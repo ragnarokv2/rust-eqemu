@@ -1149,7 +1149,7 @@ zone/client.cpp Client::RemoveDzLockouts	present	crates/zone/src/quest_dz_lockou
 zone/client.cpp Client::RemoveEbonCrystals	present	crates/zone/src/augments.rs	-	
 zone/client.cpp Client::RemoveExpendedAA	present	crates/zone/src/aa.rs	-	
 zone/client.cpp Client::RemoveFromInstance	present	crates/zone/src/worldops.rs	-	evidence.tsv
-zone/client.cpp Client::RemoveGroupXTargets	unknown		-	
+zone/client.cpp Client::RemoveGroupXTargets	present	crates/zone/src/group_roles.rs	-	
 zone/client.cpp Client::RemoveItem	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::RemoveItemBySerialNumber	present	crates/zone/src/parcels.rs	-	
 zone/client.cpp Client::RemoveRadiantCrystals	present	crates/zone/src/augments.rs	-	evidence.tsv
@@ -1299,7 +1299,7 @@ zone/client.cpp Client::UpdateLDoNPoints	present	crates/zone/src/ldon.rs	-
 zone/client.cpp Client::UpdateLDoNWinLoss	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::UpdateLFP	present	crates/zone/src/lfg.rs	-	
 zone/client.cpp Client::UpdatePersonalFaction	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client.cpp Client::UpdateRestTimer	unknown		-	
+zone/client.cpp Client::UpdateRestTimer	present	crates/zone/src/spell_effects.rs	-	
 zone/client.cpp Client::UpdateWho	present	crates/zone/src/entity.rs	-	
 zone/client.cpp Client::UpdateXTargetType	present	crates/zone/src/group_roles.rs	-	
 zone/client.cpp Client::UseAugmentContainer	present	crates/eq-quest-lua/src/host.rs	-	
@@ -3421,9 +3421,9 @@ zone/groups.cpp Group::BalanceMana	present	crates/zone/src/spell_tail.rs	-	evide
 zone/groups.cpp Group::CastGroupSpell	present	crates/zone/src/quest_group.rs	-	
 zone/groups.cpp Group::ChangeLeader	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::ClearAllNPCMarks	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::ClearGroupMentor	present	crates/zone/src/leadership.rs	-	evidence.tsv
+zone/groups.cpp Group::ClearGroupMentor	present	crates/zone/src/group_roles.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/groups.cpp Group::DelMember	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::DelMemberOOZ	unknown		-	
+zone/groups.cpp Group::DelMemberOOZ	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::DelegateMainAssist	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::DelegateMainTank	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::DelegateMarkNPC	present	crates/zone/src/group_roles.rs	-	
@@ -3453,7 +3453,7 @@ zone/groups.cpp Group::IsNPCMarker	present	crates/zone/src/group_roles.rs	-	evid
 zone/groups.cpp Group::JoinRaidXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/groups.cpp Group::LearnMembers	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::MarkNPC	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::MemberZoned	unknown		-	
+zone/groups.cpp Group::MemberZoned	present	crates/zone/src/entity.rs	-	
 zone/groups.cpp Group::NotifyAssistTarget	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::NotifyMainAssist	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::NotifyMainTank	present	crates/zone/src/group_roles.rs	-	
@@ -3462,7 +3462,7 @@ zone/groups.cpp Group::NotifyPuller	present	crates/zone/src/group_roles.rs	-	evi
 zone/groups.cpp Group::NotifyPullerTarget	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::NotifyTankTarget	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::Process	excluded	trivial: only reads and resets the disbandcheck flag, and EntityList::GroupProcess ignores its result; Rust keeps no disbandcheck flag	-	evidence.tsv
-zone/groups.cpp Group::QueueClients	unknown		-	
+zone/groups.cpp Group::QueueClients	present	crates/zone/src/client_process.rs	-	
 zone/groups.cpp Group::QueueHPPacketsForNPCHealthAA	present	crates/zone/src/leadership.rs	-	
 zone/groups.cpp Group::QueuePacket	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::RemoveClientsBots	excluded	S1 bots	-	evidence.tsv
@@ -10570,7 +10570,7 @@ zone/raids.cpp Raid::LockRaid	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::MemberZoned	present	crates/zone/src/client_process.rs	-	evidence.tsv
 zone/raids.cpp Raid::MoveMember	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::Process	excluded	trivial: only reads the forceDisband/disbandCheck flags and the member names, and EntityList::RaidProcess ignores its result	-	evidence.tsv
-zone/raids.cpp Raid::QueueClients	unknown		-	
+zone/raids.cpp Raid::QueueClients	present	crates/zone/src/client_process.rs	-	
 zone/raids.cpp Raid::QueuePacket	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::Raid	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::RaidClearNPCMarks	present	crates/zone/src/raid_roles.rs	-	
@@ -10603,9 +10603,9 @@ zone/raids.cpp Raid::SendMakeLeaderPacketTo	present	crates/zone/src/raids.rs	-	e
 zone/raids.cpp Raid::SendManaPacketFrom	present	crates/zone/src/party_health.rs	-	
 zone/raids.cpp Raid::SendMarkTargets	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::SendRaidAdd	present	crates/zone/src/raids.rs	-	evidence.tsv
-zone/raids.cpp Raid::SendRaidAddAll	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::SendRaidAddAll	present	crates/zone/src/raids.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/raids.cpp Raid::SendRaidAssistTarget	present	crates/zone/src/raid_roles.rs	-	
-zone/raids.cpp Raid::SendRaidAssister	unknown		-	
+zone/raids.cpp Raid::SendRaidAssister	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::SendRaidAssisterTo	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::SendRaidCreate	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidDisband	present	crates/zone/src/raids.rs	-	evidence.tsv
@@ -10616,13 +10616,13 @@ zone/raids.cpp Raid::SendRaidLock	present	crates/zone/src/raids.rs	-	evidence.ts
 zone/raids.cpp Raid::SendRaidLockTo	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidMOTD	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidMOTDToWorld	present	crates/zone/src/raids.rs	-	evidence.tsv
-zone/raids.cpp Raid::SendRaidMarker	unknown		-	
+zone/raids.cpp Raid::SendRaidMarker	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::SendRaidMarkerTo	present	crates/zone/src/raid_roles.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidMove	excluded	no caller: grep of SendRaidMove( over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h (callers use SendRaidMoveAll)	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidMoveAll	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidNotes	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::SendRaidNotesToWorld	present	crates/zone/src/raids.rs	-	evidence.tsv
-zone/raids.cpp Raid::SendRaidRemove	unknown		-	
+zone/raids.cpp Raid::SendRaidRemove	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::SendRaidRemoveAll	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidUnlock	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidUnlockTo	present	crates/zone/src/raids.rs	-	evidence.tsv

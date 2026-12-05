@@ -364,7 +364,8 @@ impl Server {
         self.raid_queue_to(to, OP_RaidJoin, to_vec(&rc));
     }
 
-    fn send_raid_add_all(&mut self, rid: u32, who: &str) {
+    /// Raid::SendRaidAddAll: the member's row, then its assister and marker roles.
+    pub(crate) fn send_raid_add_all(&mut self, rid: u32, who: &str) {
         let Some(m) = self
             .raids
             .raids
@@ -374,6 +375,25 @@ impl Server {
             return;
         };
         self.raid_queue(rid, OP_RaidUpdate, &add_packet(&m));
+        if m.main_assister != 0 {
+            self.raid_send_delegate_all(rid, crate::raid_roles::RAID_DELEGATE_MAIN_ASSIST, who);
+        }
+        if m.main_marker != 0 {
+            self.raid_send_delegate_all(rid, crate::raid_roles::RAID_DELEGATE_MAIN_MARKER, who);
+        }
+    }
+
+    /// Raid::SendRaidRemove: drop `who`'s row on one client.
+    fn send_raid_remove_to(&mut self, rid: u32, who: &str, to: u16) {
+        if self
+            .raids
+            .raids
+            .get(&rid)
+            .and_then(|r| r.member(who))
+            .is_some()
+        {
+            self.raid_queue_to(to, OP_RaidUpdate, general(RAID_REMOVE2, who, who, 0));
+        }
     }
 
     fn send_raid_remove_all(&mut self, rid: u32, who: &str) {
@@ -856,6 +876,16 @@ impl Server {
         self.send_raid_add_all(rid, name);
         for n in changed.iter().skip(1) {
             if let Some(i) = self.entity.by_name(n.as_bytes()) {
+                // its own row again, now as group leader
+                self.send_raid_remove_to(rid, n, i);
+                if let Some(m) = self
+                    .raids
+                    .raids
+                    .get(&rid)
+                    .and_then(|r| r.member(n).cloned())
+                {
+                    self.raid_queue_to(i, OP_RaidUpdate, add_packet(&m));
+                }
                 self.send_raid_state_to(rid, i);
             }
         }
@@ -1790,6 +1820,41 @@ mod tests {
             s.raid_remove_member(r.id, n).await;
         }
         assert!(s.raids.raids.is_empty());
+    }
+
+    /// RaidCommandMoveGroup: a group leader moved out of its group hands the group on, and the
+    /// new leader is sent its own row again (Raid::SendRaidRemove, then the add). Before, it
+    /// got the raid state but its own row kept it as a plain member.
+    #[tokio::test]
+    async fn the_new_group_leader_gets_its_own_row_again() {
+        let (mut s, ids) = fixture(4);
+        for (gid, (a, b)) in [(1u32, ("Raider0", "Raider1")), (2, ("Raider2", "Raider3"))] {
+            let mut g = crate::groups::Group::new(gid, a.to_string());
+            g.add_member(a.to_string(), 0, false);
+            g.add_member(b.to_string(), 0, false);
+            s.groups.groups.insert(gid, g);
+        }
+        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
+            .await;
+        drain(&mut s, ids[1]);
+        s.handle_raid_command(ids[0], &cmd(CMD_MOVE_GROUP, "Raider0", "Raider0", 1))
+            .await;
+        let rid = s.raids.by_member("Raider1").unwrap().id;
+        assert!(
+            s.raids.raids[&rid]
+                .member("Raider1")
+                .unwrap()
+                .is_group_leader
+        );
+        let own: Vec<u32> = drain(&mut s, ids[1])
+            .iter()
+            .filter(|(o, d)| {
+                *o == OP_RaidUpdate && d.len() > 68 && d[4..68].starts_with(b"Raider1\0")
+            })
+            .map(|(_, d)| u32::from_le_bytes(d[..4].try_into().unwrap()))
+            .collect();
+        let rm = own.iter().position(|&a| a == RAID_REMOVE2).expect("remove");
+        assert!(own[rm..].contains(&RAID_ADD), "{own:?}");
     }
 
     #[tokio::test]

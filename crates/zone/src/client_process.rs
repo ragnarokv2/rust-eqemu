@@ -99,9 +99,7 @@ impl Server {
             .wrapping_add((now - c.pp.lastlogin as i64) as u32);
         c.pp.timePlayedMin = c.total_seconds_played / 60;
         // RestTimer: GetRestTimer() (the saved value while a mob hates us, else the time left)
-        if c.vitals.aggro_count == 0 {
-            c.pp.RestTimer = c.vitals.rest_timer.remaining() / 1000;
-        }
+        c.pp.RestTimer = c.get_rest_timer();
         c.pp.lastlogin = now as u32;
         c.tribute_save_state();
         if c.pp.hunger_level < 0 {
@@ -423,9 +421,58 @@ impl Server {
                 self.entity
                     .queue_close_clients(id, true, range, OP_ClientUpdate, &b);
             }
+            // the group (or raid group) always gets it, also beyond the close range
+            for o in self.far_group_members(id, range) {
+                if let Some(c) = self.entity.clients.get_mut(&o) {
+                    c.queue_connected(OP_ClientUpdate, b.clone());
+                }
+            }
         }
         self.check_region_type_changes(id);
         self.check_virtual_zone_lines(id);
+    }
+
+    /// Raid::QueueClients / Group::QueueClients with a negative distance (group only, not the
+    /// sender): the members of the client's raid group, or else its group, in this zone that
+    /// are at least `range` away.
+    fn far_group_members(&self, id: u16, range: f32) -> Vec<u16> {
+        let Some(me) = self.entity.clients.get(&id) else {
+            return vec![];
+        };
+        let name = String::from_utf8_lossy(&me.name).to_string();
+        let members = if let Some(r) = self
+            .raid_of_client(id)
+            .and_then(|rid| self.raids.raids.get(&rid))
+        {
+            let g = r.group_of(&name);
+            if g == crate::raids::RAID_GROUPLESS {
+                return vec![];
+            }
+            r.members
+                .iter()
+                .filter(|m| m.group == g)
+                .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                .collect()
+        } else if let Some(gid) = self.group_id_of_client(id) {
+            self.group_zone_clients(gid)
+        } else {
+            return vec![];
+        };
+        let at = me.position;
+        members
+            .into_iter()
+            .filter(|o| *o != id)
+            .filter(|o| {
+                self.entity.clients.get(o).is_some_and(|c| {
+                    let (dx, dy, dz) = (
+                        c.position[0] - at[0],
+                        c.position[1] - at[1],
+                        c.position[2] - at[2],
+                    );
+                    dx * dx + dy * dy + dz * dz >= range * range
+                })
+            })
+            .collect()
     }
 
     /// Client::CheckVirtualZoneLines: a zone point with `is_virtual` is a box (its width around x and y,
@@ -1011,6 +1058,44 @@ mod tests {
         ppu.delta_x = 0.0;
         assert_eq!(send(&mut s, &ppu), 1);
         assert_eq!(send(&mut s, &ppu), 0);
+    }
+    /// Group::QueueClients (Handle_OP_ClientUpdate): a group member beyond
+    /// Range:ClientPositionUpdates still gets the update, a stranger that far does not.
+    /// Before, only the clients in range were sent it.
+    #[tokio::test]
+    async fn client_update_reaches_far_group_members() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let ids: Vec<u16> = [&b"Aaa"[..], b"Bbb", b"Ccc"]
+            .iter()
+            .enumerate()
+            .map(|(i, n)| {
+                let id = s.client_new(format!("127.0.0.1:{}", i + 1).parse().unwrap());
+                let c = s.cl(id).unwrap();
+                c.client_state = ClientState::Connected;
+                c.name = n.to_vec();
+                if i > 0 {
+                    c.position = [5000.0, 0.0, 0.0, 0.0];
+                }
+                id
+            })
+            .collect();
+        let mut g = crate::groups::Group::new(9, "Aaa".into());
+        g.add_member("Aaa".into(), 1, false);
+        g.add_member("Bbb".into(), 2, false);
+        s.groups.groups.insert(9, g);
+        let mut ppu: PlayerPositionUpdateClient_Struct = pod::zeroed();
+        ppu.spawn_id = ids[0];
+        ppu.x_pos = 10.0;
+        s.handle_client_update(ids[0], pod::bytes(&ppu));
+        let got = |s: &Server, id: u16| {
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == OP_ClientUpdate)
+                .count()
+        };
+        assert_eq!(got(&s, ids[1]), 1, "the far group member");
+        assert_eq!(got(&s, ids[2]), 0, "a far stranger");
     }
 }
 

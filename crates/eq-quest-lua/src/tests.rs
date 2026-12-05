@@ -10500,3 +10500,21 @@ end"#,
     assert_eq!(log.matches("corpse_item_at").count(), 1, "{log}");
     assert!(log.contains("id: 31") && log.contains("\"2\""), "{log}");
 }
+
+/// Client:SendToInstance reads the instance of its data bucket and moves the client there.
+/// Before, the method was missing.
+#[test]
+fn send_to_instance_uses_the_bucket() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:SendToInstance("Solo", "qeynos", 0, 1, 2, 3, 4, "abc", 3600)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let log = host.data_log.borrow().join("|");
+    assert!(
+        log.contains("solo_") && log.contains("_abc_qeynos"),
+        "{log}"
+    );
+}

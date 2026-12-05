@@ -445,6 +445,22 @@ impl UserData for Inventory {
                 Ok(i.host.inventory_calc(kind, a, 0))
             });
         }
+        // GetSlotByItemInst(inst): the slot of an instance this inventory handed out (GetItem), -1 for any other.
+        // shortcut: the C++ compares instance pointers, so an event's item that sits in the inventory is found
+        // there too; here only an instance that came from this inventory is
+        m.add_method("GetSlotByItemInst", |_, i, inst: Option<AnyUserData>| {
+            let origin = inst.and_then(|u| {
+                let it = u.borrow::<ItemInst>().ok()?;
+                it.info.as_ref().and(it.origin)
+            });
+            Ok(match origin {
+                Some((c, slot, bag)) if c == i.client && i.client != 0 => match bag {
+                    Some(b) => i.host.inventory_calc(1, i32::from(slot), i32::from(b)),
+                    None => i32::from(slot),
+                },
+                _ => -1,
+            })
+        });
         // the equipment slots are 0 ..= 22 (EQUIPMENT_BEGIN .. EQUIPMENT_END); a stack in the ammo slot counts 1
         macro_rules! worn {
             ($name:literal, |$items:ident, $id:ident| $body:expr) => {

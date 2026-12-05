@@ -5752,7 +5752,8 @@ fn inventory_augments_faction_and_corpse_items_reach_the_host() {
     .. " " .. tostring(none:GetAugment(1).valid)
     .. " " .. e.other:GetFactionLevel(555, 0, 1, 2, 3, 77, e.self)
     .. " " .. e.other:GetFactionLevel(555, 0, 1, 2, 3, 77, nil)
-    .. " " .. tostring(e.other:HasItemOnCorpse(300)) .. " " .. tostring(e.other:HasItemOnCorpse(301)))
+    .. " " .. tostring(e.other:HasItemOnCorpse(300)) .. " " .. tostring(e.other:HasItemOnCorpse(301))
+    .. " " .. inv:GetSlotByItemInst(it) .. ":" .. inv:GetSlotByItemInst(none) .. ":" .. inv:GetSlotByItemInst(nil))
 end"#,
     );
     host.mobs
@@ -5780,7 +5781,7 @@ end"#,
     );
     assert_eq!(
         calls.last().unwrap(),
-        "say 7 100 false false false 300 false 3 3 true false None"
+        "say 7 100 false false false 300 false 3 3 true false 13:-1:-1 None"
     );
     let d = host.data_log.borrow();
     assert!(

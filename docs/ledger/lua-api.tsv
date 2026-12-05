@@ -1092,7 +1092,7 @@ Inventory:DeleteItem	present	crates/eq-quest-lua		method, 2 overloads
 Inventory:FindFreeSlot	present	crates/eq-quest-lua		method, 3 overloads
 Inventory:GetAugmentIDsBySlotID	present	crates/eq-quest-lua		method
 Inventory:GetItem	present	crates/eq-quest-lua		method, 2 overloads
-Inventory:GetSlotByItemInst	missing			method
+Inventory:GetSlotByItemInst	present	crates/eq-quest-lua		method
 Inventory:HasAugmentEquippedByID	present	crates/eq-quest-lua		method
 Inventory:HasItem	present	crates/eq-quest-lua		method, 3 overloads
 Inventory:HasItemByLoreGroup	present	crates/eq-quest-lua		method, 2 overloads

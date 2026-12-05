@@ -118,6 +118,7 @@ impl Server {
                     .and_then(|o| o.item.as_mut())
                     .filter(|i| i.is_class_bag());
                 if let Some(inst) = bag {
+                    // EQ::ItemInstance::DeleteItem
                     inst.contents.remove(&index);
                     self.save_world_container(id, 0).await;
                 }

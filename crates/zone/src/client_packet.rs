@@ -1023,6 +1023,7 @@ impl Server {
         );
         // ReloadExpansionProfileSetting: the client's own mask (RoF2: 0x7FFFF) unless the rule is off
         pp.expansions = if rules.b("World:UseClientBasedExpansionSettings") {
+            // EQ::expansions::ConvertClientVersionToExpansionsMask(RoF2)
             0x7_FFFF
         } else {
             rules.i("World:ExpansionSettings") as u32
@@ -1794,6 +1795,7 @@ impl Server {
             }
             self.phase("cc: tasks", t);
             self.load_exp_modifier(id).await;
+            self.load_client_shared_completed_tasks(id).await;
             self.load_shared_task_state(id).await;
             self.phase("cc: shared task", t);
             if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -2183,6 +2185,7 @@ impl Server {
         let led = self
             .db
             .raw(&format!(
+                // BaseGuildManager::DoesAccountContainAGuildLeader
                 "SELECT COUNT(*) FROM {} g JOIN {} c ON c.`id` = g.`leader` WHERE c.`account_id` = {account}",
                 self.db.t("guilds"),
                 self.db.t("character_data")

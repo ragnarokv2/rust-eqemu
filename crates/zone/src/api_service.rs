@@ -203,14 +203,14 @@ const MOB_FALSE: &[&str] = &[
 #[rustfmt::skip]
 const CLIENT_ZERO: &[&str] = &[
     "aa_percent", "aaxp", "account_age", "account_creation", "act_agi", "act_cha", "act_dex", "act_int",
-    "act_sta", "act_str", "act_wis", "active_task_count", "aggro_count", "atk_rating", "base_agi",
+    "act_sta", "act_str", "act_wis", "active_task_count", "aggro_count", "base_agi",
     "base_cha", "base_corrup", "base_dex", "base_hp", "base_int", "base_ph_r", "base_sta", "base_str",
     "base_wis", "calc_atk", "calc_base_mana", "calc_current_weight", "calc_endurance_regen_cap",
     "calc_hp_regen_cap", "calc_mana_regen_cap", "calc_max_mana", "char_max_level_from_bucket",
     "char_max_level_from_q_global", "client_version_bit", "corpse_count", "ebon_crystals",
     "endurance_percent", "interrogate_inv_state", "last_inv_snapshot_time", "level_regen", "max_x_tars",
     "merc_id", "merc_slot", "next_inv_snapshot_time", "num_mercs", "pending_guild_invitation",
-    "primary_skill_value", "proximity_x", "proximity_y", "proximity_z", "pvp_points", "radiant_crystals",
+    "proximity_x", "proximity_y", "proximity_z", "pvp_points", "radiant_crystals",
     "raw_item_ac", "required_aa_experience", "total_atk", "weight",
 ];
 #[rustfmt::skip]
@@ -942,6 +942,8 @@ impl Server {
                     "total_seconds_played": c.total_seconds_played,
                     "wid": c.wid,
                     "x_tarting_available": true,
+                    "atk_rating": crate::stats_record::atk_rating(c),
+                    "primary_skill_value": crate::stats_record::primary_skill_value(c),
                 });
                 defaults(&mut row, CLIENT_ZERO, CLIENT_FALSE);
                 row

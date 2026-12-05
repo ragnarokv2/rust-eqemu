@@ -74,6 +74,10 @@ pub struct ItemBonuses {
 }
 
 /// Mob::CalcRecommendedLevelBonus
+/// `EQ::skills::GetExtraDamageSkills`: backstab, bash, dragon punch (tail rake), eagle strike, flying kick,
+/// kick, round kick, tiger claw, frenzy
+const EXTRA_DAMAGE_SKILLS: [usize; 9] = [8, 10, 21, 23, 26, 30, 38, 52, 74];
+
 pub fn recommended_level_bonus(current_level: u8, recommended_level: i32, base_stat: i32) -> i32 {
     let current = i32::from(current_level);
     if recommended_level != 0 && current < recommended_level {
@@ -308,18 +312,24 @@ fn add_item(
         b.heroic_resist[i] += bonus(hv);
         b.resist_cap_mod[i] += hv;
     }
-    // ExtraDmgAmt / ExtraDmgSkill: flat damage for one skill (ExtraDmgSkill is unsigned: ALL_SKILLS, -1,
-    // is never <= HIGHEST_SKILL, so that branch of the C++ is unreachable)
-    if item.ExtraDmgAmt != 0 && (item.ExtraDmgSkill as usize) <= eq_formulas::mob::HIGHEST_SKILL {
-        let cur = b
-            .skill_damage_amount
-            .entry(item.ExtraDmgSkill as usize)
-            .or_insert(0);
-        *cur = capped(
-            *cur,
-            item.ExtraDmgAmt,
-            cx.rules.i("Character:ItemExtraDmgCap"),
-        );
+    // ExtraDmgAmt / ExtraDmgSkill: flat damage for one skill, or ALL_SKILLS (-1) for every skill of
+    // `EQ::skills::GetExtraDamageSkills`
+    if item.ExtraDmgAmt != 0 && item.ExtraDmgSkill <= eq_formulas::mob::HIGHEST_SKILL as i32 {
+        let skills: &[usize] = if item.ExtraDmgSkill == -1 {
+            &EXTRA_DAMAGE_SKILLS
+        } else if item.ExtraDmgSkill >= 0 {
+            &[item.ExtraDmgSkill as usize]
+        } else {
+            &[]
+        };
+        for &skill in skills {
+            let cur = b.skill_damage_amount.entry(skill).or_insert(0);
+            *cur = capped(
+                *cur,
+                item.ExtraDmgAmt,
+                cx.rules.i("Character:ItemExtraDmgCap"),
+            );
+        }
     }
     // SkillModValue / SkillModType: the largest raise or the largest cut per skill
     if item.SkillModValue != 0 && (item.SkillModType as usize) <= eq_formulas::mob::HIGHEST_SKILL {
@@ -793,6 +803,37 @@ mod tests {
         assert_eq!(recommended_level_bonus(10, 20, -11), -6);
         assert_eq!(recommended_level_bonus(20, 20, 11), 0);
         assert_eq!(recommended_level_bonus(10, 0, 11), 0);
+    }
+
+    /// An item's extra damage for ALL_SKILLS (-1) goes to each of the nine special attack skills; a skill id
+    /// gives it to that skill only.
+    #[test]
+    fn extra_damage_for_all_skills_reaches_the_special_attacks() {
+        let rules = Rules::default();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &rules);
+        c.level = 50;
+        c.class_ = 7;
+        c.pp.race = 1;
+        let mut serials = crate::item_instance::Serials::default();
+        let mut wear = |c: &mut Client, slot: i16, skill: i32, amt: i32| {
+            let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            d.ID = 6000 + slot as u32;
+            d.Slots = 0xffff_ffff;
+            d.Races = 0xffff;
+            d.Classes = 0xffff;
+            d.ExtraDmgSkill = skill;
+            d.ExtraDmgAmt = amt;
+            let inst = ItemInstance::create_base(std::sync::Arc::new(d), 1, &mut serials);
+            c.items.inv.put_item(slot, inst);
+        };
+        wear(&mut c, 1, -1, 5);
+        wear(&mut c, 2, 0, 3);
+        let b = ItemBonuses::calc(&c, &rules);
+        for skill in EXTRA_DAMAGE_SKILLS {
+            assert_eq!(b.skill_damage_amount.get(&skill), Some(&5), "skill {skill}");
+        }
+        assert_eq!(b.skill_damage_amount.get(&0), Some(&3));
+        assert_eq!(b.skill_damage_amount.get(&1), None);
     }
 
     /// The faction modifier of a worn item counts for its faction: the largest raise among the items, not

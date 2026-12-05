@@ -61,6 +61,30 @@ pub struct DzLockout {
 }
 
 impl DzLockout {
+    /// `DzLockout::Create`: `seconds` scaled by `Expedition:LockoutDurationMultiplier` (`mult`), a new uuid
+    /// when none is given, expiring `seconds` after `now`.
+    pub fn create(
+        expedition: &str,
+        event: &str,
+        seconds: u32,
+        uuid: &str,
+        mult: f32,
+        now: i64,
+    ) -> DzLockout {
+        let seconds = (seconds as f32 * mult) as u32;
+        DzLockout {
+            expedition: expedition.to_string(),
+            event: event.to_string(),
+            expire_time: now + i64::from(seconds),
+            duration: seconds,
+            uuid: if uuid.is_empty() {
+                new_uuid()
+            } else {
+                uuid.to_string()
+            },
+        }
+    }
+
     pub fn is_expired(&self, now: i64) -> bool {
         self.expire_time <= now
     }
@@ -922,6 +946,17 @@ mod tests {
         assert_eq!(dz.seconds_remaining(500), 0);
         dz.never_expires = true;
         assert_eq!(dz.seconds_remaining(110), 0);
+    }
+
+    #[test]
+    fn create_scales_the_seconds_and_fills_a_missing_uuid() {
+        let l = DzLockout::create("Exp", "Boss", 100, "", 1.5, 1000);
+        assert_eq!((l.duration, l.expire_time), (150, 1150));
+        assert_eq!(l.uuid.len(), 36);
+        assert_eq!(
+            DzLockout::create("Exp", "Boss", 10, "u-1", 1.0, 0).uuid,
+            "u-1"
+        );
     }
 
     #[test]

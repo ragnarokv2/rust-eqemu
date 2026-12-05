@@ -60,7 +60,7 @@ fn the_statements_only_select() {
     let (count, rows) = a.listings_sql(&q);
     assert_eq!(
         count,
-        "SELECT COUNT(*) FROM `trader` t LEFT JOIN `items` i ON i.id = t.item_id LEFT JOIN `character_data` c ON c.id = t.char_id WHERE 1 AND t.item_id = 7 AND t.item_cost >= 10 AND t.item_cost <= 20"
+        "SELECT COUNT(*) FROM `trader` t LEFT JOIN items i ON i.id = t.item_id LEFT JOIN `character_data` c ON c.id = t.char_id WHERE 1 AND t.item_id = 7 AND t.item_cost >= 10 AND t.item_cost <= 20"
     );
     assert!(
         rows.ends_with(" ORDER BY t.listing_date DESC, t.id DESC LIMIT 6, 3"),

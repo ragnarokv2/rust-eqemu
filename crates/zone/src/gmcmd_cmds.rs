@@ -40,6 +40,14 @@ impl Tgt {
     }
 }
 
+/// `EQ::constants::GetWeatherTypeName`: "" past the three types
+pub(crate) fn weather_type_name(weather: u8) -> &'static str {
+    ["None", "Raining", "Snowing"]
+        .get(usize::from(weather))
+        .copied()
+        .unwrap_or("")
+}
+
 impl Server {
     /// Client::GetTarget as a client or an NPC
     pub(crate) fn gm_target(&self, id: u16) -> Option<Tgt> {
@@ -1520,7 +1528,10 @@ impl Server {
                 if command > 2 {
                     w = to_int(&sep.a(3)) as u8;
                     intensity = to_int(&sep.a(4)) as u8;
-                    m = format!("Sending weather type {w} with an intensity of {intensity}.");
+                    m = format!(
+                        "Sending {} ({w}) with an intensity of {intensity}.",
+                        weather_type_name(w)
+                    );
                 } else if command == 2 {
                     (w, intensity, m) =
                         (2, 2, "Snowflakes begin to fall from the sky.".to_string());
@@ -1574,7 +1585,7 @@ impl Server {
         let rows = self
             .db
             .raw(&format!(
-                "SELECT `id`, `name` FROM `{items}` WHERE LOWER(`name`) LIKE '%{}%' ORDER BY id ASC LIMIT 50",
+                "SELECT `id`, `name` FROM {items} WHERE LOWER(`name`) LIKE '%{}%' ORDER BY id ASC LIMIT 50",
                 escape(&crit)
             ))
             .await;
@@ -1618,7 +1629,7 @@ impl Server {
         let rows = self
             .db
             .raw(&format!(
-                "SELECT `id`, `name` FROM `{}` WHERE {filter} ORDER BY `id` ASC LIMIT 50",
+                "SELECT `id`, `name` FROM {} WHERE {filter} ORDER BY `id` ASC LIMIT 50",
                 self.db.t("npc_types")
             ))
             .await;
@@ -2248,5 +2259,15 @@ impl Server {
             self.save_spells(t).await;
         }
         scribed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn weather_type_names() {
+        assert_eq!(super::weather_type_name(0), "None");
+        assert_eq!(super::weather_type_name(2), "Snowing");
+        assert_eq!(super::weather_type_name(3), "");
     }
 }

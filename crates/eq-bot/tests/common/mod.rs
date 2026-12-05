@@ -151,7 +151,7 @@ const EMPTY: &[&str] = &[
     "timers",
     "faction_values",
     "adventure_members",
-    // OP_AdventureStatsRequest
+    // Database::GetAdventureStats at zone-in
     "adventure_stats",
     // Horse::GetHorseType, read when a mount spell is cast
     "horses",

@@ -1,5 +1,15 @@
 //! `WebInterface` (world/web_interface.cpp, web_interface_eqw.cpp): the JSON calls of a servertalk
 //! connection that identified as "WebInterface" (ServerOP_WebInterfaceCall), answered on the same opcode.
+//!
+//! The C++ keeps a WebInterfaceList (WebInterfaceList::AddConnection /
+//! WebInterfaceList::RemoveConnection, at the
+//! handshake and the disconnect) of WebInterface objects (WebInterface::WebInterface), each with a
+//! method table filled by RegisterEQW (WebInterface::AddCall). Here the connection's ident is the
+//! list, the `match` in `web_interface_call` is the table (EQW__GetConfig, EQW__IsLocked, EQW__Lock,
+//! EQW__Unlock, EQW__GetPlayerCount, EQW__GetZoneCount, EQW__GetLauncherCount,
+//! EQW__GetLoginServerCount), and the answer goes to the calling connection
+//! (WebInterface::SendResponse / WebInterface::SendError; WebInterfaceList::SendResponse /
+//! WebInterfaceList::SendError find it by its uuid).
 
 use serde_json::{Value, json};
 

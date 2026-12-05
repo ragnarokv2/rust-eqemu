@@ -455,6 +455,7 @@ impl Db {
     }
 
     /// GetGroupID + GetGroupLeaderForLogin: the leader's name when the character is grouped
+    /// `Database::GetGroupLeaderForLogin`
     pub async fn group_leader_for_login(&self, name: &str) -> Option<String> {
         let rows = self
             .rows(&format!(

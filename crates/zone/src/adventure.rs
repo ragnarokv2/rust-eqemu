@@ -99,6 +99,43 @@ impl AdventureClient {
     }
 }
 
+/// `Database::GetAdventureStats`: the character's `adventure_stats` row (None: none, or the read failed)
+pub(crate) async fn load_adventure_stats(
+    db: &crate::db::Db,
+    cid: u32,
+) -> Option<eq_db_repos::tables::adventure_stats::AdventureStats> {
+    use eq_db_repos::tables::adventure_stats::AdventureStats;
+    crate::db::ok(
+        async {
+            let mut c = db.conn().await?;
+            db.repo::<AdventureStats>()
+                .get_where(&mut c, &format!("player_id = {cid}"))
+                .await
+        }
+        .await,
+        "GetAdventureStats",
+    )
+    .into_iter()
+    .next()
+}
+
+/// The LDoN wins and losses of an `adventure_stats` row in the profile (the zone-in load and the stats request)
+pub(crate) fn apply_adventure_stats(
+    pp: &mut crate::structs::emu::PlayerProfile_Struct,
+    s: &eq_db_repos::tables::adventure_stats::AdventureStats,
+) {
+    pp.ldon_wins_guk = s.guk_wins as i32;
+    pp.ldon_wins_mir = s.mir_wins as i32;
+    pp.ldon_wins_mmc = s.mmc_wins as i32;
+    pp.ldon_wins_ruj = s.ruj_wins as i32;
+    pp.ldon_wins_tak = s.tak_wins as i32;
+    pp.ldon_losses_guk = s.guk_losses as i32;
+    pp.ldon_losses_mir = s.mir_losses as i32;
+    pp.ldon_losses_mmc = s.mmc_losses as i32;
+    pp.ldon_losses_ruj = s.ruj_losses as i32;
+    pp.ldon_losses_tak = s.tak_losses as i32;
+}
+
 impl Server {
     /// `Zone::LoadAdventureFlavor`
     pub(crate) async fn load_adventure_flavor(&mut self) {
@@ -279,8 +316,8 @@ impl Server {
     }
 
     /// `Handle_OP_AdventureStatsRequest`: the character's wins and losses, from the database
+    /// (`Database::GetAdventureStats`)
     pub(crate) async fn handle_adventure_stats_request(&mut self, id: u16) {
-        use eq_db_repos::tables::adventure_stats::AdventureStats;
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
@@ -289,19 +326,7 @@ impl Server {
         }
         c.adventure.stats_until = deadline(8000);
         let cid = c.character_id;
-        let db = &self.db;
-        let row = crate::db::ok(
-            async {
-                let mut c = db.conn().await?;
-                db.repo::<AdventureStats>()
-                    .get_where(&mut c, &format!("player_id = {cid}"))
-                    .await
-            }
-            .await,
-            "GetAdventureStats",
-        )
-        .into_iter()
-        .next();
+        let row = load_adventure_stats(&self.db, cid).await;
         let mut p = vec![0u8; 96];
         if let Some(s) = row {
             let wins = [s.guk_wins, s.mir_wins, s.mmc_wins, s.ruj_wins, s.tak_wins];
@@ -319,16 +344,7 @@ impl Server {
                 p[28 + 4 * i..32 + 4 * i].copy_from_slice(&losses[i].to_le_bytes());
             }
             if let Some(c) = self.cl(id) {
-                c.pp.ldon_wins_guk = wins[0] as i32;
-                c.pp.ldon_wins_mir = wins[1] as i32;
-                c.pp.ldon_wins_mmc = wins[2] as i32;
-                c.pp.ldon_wins_ruj = wins[3] as i32;
-                c.pp.ldon_wins_tak = wins[4] as i32;
-                c.pp.ldon_losses_guk = losses[0] as i32;
-                c.pp.ldon_losses_mir = losses[1] as i32;
-                c.pp.ldon_losses_mmc = losses[2] as i32;
-                c.pp.ldon_losses_ruj = losses[3] as i32;
-                c.pp.ldon_losses_tak = losses[4] as i32;
+                apply_adventure_stats(&mut c.pp, &s);
             }
         }
         if let Some(c) = self.cl(id) {
@@ -1270,6 +1286,24 @@ fn clear_requested(a: &mut AdventureClient) {
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+
+    /// The zone-in load and the stats request put a row's wins and losses in the profile.
+    #[test]
+    fn adventure_stats_fill_the_profile() {
+        let mut pp: crate::structs::emu::PlayerProfile_Struct = crate::pod::zeroed();
+        let row = eq_db_repos::tables::adventure_stats::AdventureStats {
+            guk_wins: 3,
+            tak_losses: 2,
+            ..Default::default()
+        };
+        super::apply_adventure_stats(&mut pp, &row);
+        assert_eq!(
+            ({ pp.ldon_wins_guk }, { pp.ldon_losses_tak }, {
+                pp.ldon_wins_mir
+            }),
+            (3, 2, 0)
+        );
+    }
 
     use super::*;
     use crate::client::{Client, ClientState};

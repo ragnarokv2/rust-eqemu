@@ -120,7 +120,8 @@ impl World {
         }
     }
 
-    /// OnConnect: SendInfo, SendStatus, SendLSZones, and the 15 s status timer
+    /// LoginServer::Connect's OnConnect (the connection itself is the loginserver task): SendInfo,
+    /// SendStatus, SendLSZones, and the 15 s status timer
     pub fn ls_connected(&mut self, idx: usize, tx: UnboundedSender<Vec<u8>>, local_ip: String) {
         let Some(l) = self.ls.get_mut(idx) else {
             return;

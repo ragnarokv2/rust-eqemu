@@ -66,7 +66,7 @@ impl Repo<RespawnTimes> {
 impl Repo<Spawn2> {
     pub fn get_pathgrid_by_spawn2_id_sql(&self, spawn2_id: u32) -> String {
         format!(
-            "SELECT `pathgrid` FROM `{}` WHERE `id` = {spawn2_id}",
+            "SELECT `pathgrid` FROM {} WHERE `id` = {spawn2_id}",
             self.table_name()
         )
     }
@@ -82,7 +82,7 @@ impl Repo<Spawn2> {
 
     pub fn set_pathgrid_by_spawn2_id_sql(&self, spawn2_id: u32, grid_id: u32) -> String {
         format!(
-            "UPDATE `{}` SET `pathgrid` = {grid_id} WHERE `id` = {spawn2_id}",
+            "UPDATE {} SET `pathgrid` = {grid_id} WHERE `id` = {spawn2_id}",
             self.table_name()
         )
     }
@@ -108,7 +108,7 @@ impl Repo<Grid> {
 
     pub fn get_highest_grid_sql(&self, zone_id: u32) -> String {
         format!(
-            "SELECT COALESCE(MAX(`id`), 0) FROM `{}` WHERE `zoneid` = {zone_id}",
+            "SELECT COALESCE(MAX(`id`), 0) FROM {} WHERE `zoneid` = {zone_id}",
             self.table_name()
         )
     }
@@ -154,7 +154,7 @@ impl Repo<GridEntries> {
 
     pub fn get_highest_waypoint_sql(&self, zone_id: u32, grid_id: u32) -> String {
         format!(
-            "SELECT COALESCE(MAX(`number`), 0) FROM `{}` WHERE `zoneid` = {zone_id} AND `gridid` = {grid_id}",
+            "SELECT COALESCE(MAX(`number`), 0) FROM {} WHERE `zoneid` = {zone_id} AND `gridid` = {grid_id}",
             self.table_name()
         )
     }
@@ -171,7 +171,7 @@ impl Repo<GridEntries> {
 
     pub fn get_next_waypoint_sql(&self, zone_id: u32, grid_id: u32) -> String {
         format!(
-            "SELECT COALESCE(MAX(`number`), 0) FROM `{}` WHERE `zoneid` = {zone_id} AND `gridid` = {grid_id}",
+            "SELECT COALESCE(MAX(`number`), 0) FROM {} WHERE `zoneid` = {zone_id} AND `gridid` = {grid_id}",
             self.table_name()
         )
     }
@@ -227,7 +227,7 @@ impl Repo<ZoneStateSpawns> {
 impl Repo<Zone> {
     pub fn set_time_zone_sql(&self, zone_id: u32, instance_version: u32, timezone: u32) -> String {
         format!(
-            "UPDATE `{}` SET `timezone` = {timezone} WHERE `zoneidnumber` = {zone_id} AND `version` = {instance_version}",
+            "UPDATE {} SET `timezone` = {timezone} WHERE `zoneidnumber` = {zone_id} AND `version` = {instance_version}",
             self.table_name()
         )
     }
@@ -251,7 +251,7 @@ impl Repo<Zone> {
 impl Repo<NpcTypes> {
     pub fn get_open_id_in_zone_range_sql(&self, min_id: u32, max_id: u32) -> String {
         format!(
-            "SELECT MAX(`{}`) FROM `{}` WHERE `{}` BETWEEN {min_id} AND {max_id}",
+            "SELECT MAX(`{}`) FROM {} WHERE `{}` BETWEEN {min_id} AND {max_id}",
             self.primary_key(),
             self.table_name(),
             self.primary_key()

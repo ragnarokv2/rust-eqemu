@@ -204,7 +204,7 @@ async fn run_with(dir: std::path::PathBuf, hooks: Hooks, hosted: Option<Hosted>)
         &cfg.db_pass,
         &cfg.db_name,
     ));
-    let db = Db::new(pool.clone());
+    let mut db = Db::new(pool.clone());
     if !db.ping().await {
         die("Cannot continue without a database connection");
     }
@@ -226,10 +226,21 @@ async fn run_with(dir: std::path::PathBuf, hooks: Hooks, hosted: Option<Hosted>)
             std::process::exit(1);
         }
     }
+    // WorldBoot::LoadDatabaseConnections: the content database (multi-tenancy)
     if !cfg.content_db_host.is_empty() {
-        eq_log::info!(
-            "[main] content_database is set: this port reads content from the main database"
-        );
+        db = match db.with_content(&cfg) {
+            Ok(d) => {
+                eq_log::info!(
+                    "[main] Content tables are read from [{}]",
+                    cfg.content_db_name
+                );
+                d
+            }
+            Err((d, why)) => {
+                eq_log::error!("[main] {why}; reading content from [{}]", cfg.db_name);
+                d
+            }
+        };
     }
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let metrics_port = cfg.metrics_port;

@@ -2191,6 +2191,14 @@ pub enum DataCall {
     LearnRecipe { char_id: u32, recipe_id: u32 },
     /// `Client:GetAlternateCurrencyValue(currency)`: the saved balance as text
     AltCurrencyValue { char_id: u32, currency_id: u32 },
+    /// `Group::AnyMemberHasDzLockout` / `Raid::AnyMemberHasDzLockout` (`raid`): "1" when a member of group
+    /// (raid) `id`, in this zone or not, has the unexpired lockout
+    MembersHaveDzLockout {
+        raid: bool,
+        id: u32,
+        expedition: String,
+        event: String,
+    },
     /// `Client:HasExpeditionLockout(expedition, event)`: "1" or "0"
     HasDzLockout {
         char_id: u32,

@@ -1281,8 +1281,8 @@ functions	zone/doors.cpp Doors::SetPosition	present	crates/zone/src/quest_mob_op
 functions	zone/doors.cpp Doors::SetOpenType	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetOpenType(v) => {
 functions	zone/doors.cpp Doors::SetSize	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetSize(v) => {
 functions	zone/doors.cpp Doors::ToggleState	excluded		S3 Perl: only QuestManager::toggledoorstate calls it, which only embparser_api.cpp (Perl) binds
-functions	zone/doors.cpp ZoneDatabase::GetDoorsCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	SELECT COALESCE(MAX(id), 0) + 1 FROM `{doors}`
-functions	zone/doors.cpp ZoneDatabase::GetDoorsDBCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	SELECT COALESCE(MAX(doorid), 0) FROM `{doors}` WHERE zone
+functions	zone/doors.cpp ZoneDatabase::GetDoorsCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	SELECT COALESCE(MAX(id), 0) + 1 FROM {doors}
+functions	zone/doors.cpp ZoneDatabase::GetDoorsDBCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	SELECT COALESCE(MAX(doorid), 0) FROM {doors} WHERE zone
 functions	zone/corpse.cpp Corpse::~Corpse	excluded		a destructor: the corpse is dropped with the entity list
 functions	zone/corpse.cpp Corpse::AddLooter	present	crates/zone/src/quest_corpses.rs	CorpseOp::AddLooter(char_id) =>
 functions	zone/corpse.cpp Corpse::CheckIsOwnerOnline	present	crates/zone/src/player_corpse.rs	CheckIsOwnerOnline
@@ -1443,7 +1443,7 @@ functions	zone/object.cpp Object::ResetState	excluded		never called upstream
 functions	zone/object.cpp ObjectType::GetName	present	crates/zone/src/gm_tables.rs	pub const OBJECT_TYPES: &[(u32, &str)] = &[
 functions	zone/object.cpp ObjectType::IsValid	present	crates/zone/src/gm_tables.rs	pub const OBJECT_TYPES: &[(u32, &str)] = &[
 functions	zone/object.cpp ZoneDatabase::AddObject	present	crates/zone/src/quest_objects.rs	else `AddObject`
-functions	zone/object.cpp ZoneDatabase::DeleteObject	present	crates/zone/src/gmcmd_rest29.rs	"DELETE FROM `{}` WHERE id = {db_id} AND zoneid = {} AND version = {}",
+functions	zone/object.cpp ZoneDatabase::DeleteObject	present	crates/zone/src/gmcmd_rest29.rs	"DELETE FROM {} WHERE id = {db_id} AND zoneid = {} AND version = {}",
 functions	zone/object.cpp ZoneDatabase::LoadGroundSpawns	present	crates/zone/src/doors.rs	pub async fn load_ground_spawns(&mut self) {
 functions	zone/zone.cpp Zone::DeleteBucket	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("DeleteBucket", |_, z, key: String| {
 functions	zone/zone.cpp Zone::GetAAEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("GetAAEXPModifierByCharacterID", "MemAAEXPModifierByChar"),
@@ -4199,7 +4199,7 @@ functions	client_files/import/main.cpp ImportBaseData	present	crates/eq-devtools
 functions	client_files/import/main.cpp ImportDBStrings	present	crates/eq-devtools/src/client_files.rs	pub fn db_str_insert(line: &[u8]) -> Option<Vec<u8>> {
 functions	client_files/import/main.cpp GetSpellColumns	present	crates/eq-devtools/src/client_files.rs	.query::<mysql_async::Row, _>("DESCRIBE spells_new")
 functions	client_files/import/main.cpp IsStringField	present	crates/eq-devtools/src/client_files.rs	fn is_string_field(i: usize) -> bool {
-functions	client_files/import/main.cpp main	present	crates/eq-devtools/src/client_files.rs	pub async fn import(conn: &mut Conn, server_dir: &std::path::Path) -> Vec<String> {
+functions	client_files/import/main.cpp main	present	crates/eq-devtools/src/client_files.rs	pub async fn import(
 functions	eqlaunch/eqlaunch.cpp main	present	crates/tools/src/bin/eqlaunch.rs	async fn main() -> ExitCode {
 functions	eqlaunch/zone_launch.cpp ZoneLaunch::Start	present	crates/tools/src/bin/eqlaunch.rs	fn start(z: &mut Zone, c: &mut Ctx) {
 functions	eqlaunch/zone_launch.cpp ZoneLaunch::Restart	present	crates/tools/src/bin/eqlaunch.rs	fn restart(z: &mut Zone, c: &mut Ctx) {
@@ -4213,6 +4213,23 @@ functions	eqlaunch/worldserver.cpp WorldServer::~WorldServer	excluded		a destruc
 functions	zone/mob_appearance.cpp Mob::GetTextureProfileMaterial	excluded		mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it
 functions	zone/mob_appearance.cpp Mob::GetTextureProfileColor	excluded		mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it
 functions	zone/mob_appearance.cpp Mob::GetTextureProfileHeroForgeModel	excluded		mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it
+functions	common/cli/eqemu_command_handler.cpp DisplayDebug	excluded		prints the parsed command line arguments under -d/--debug; the port's CLI parses its own arguments
+functions	common/database.cpp Database::Connect	excluded		the MySQL connection setup; the Rust Db pools its connections (eq-db-repos)
+functions	common/database.cpp Database::Database	excluded		a C++ constructor
+functions	common/database.cpp Database::GetRaidLeaderName	excluded		only FlagInstanceByRaidLeader calls it; the port takes the leader from the zone's raid in memory
+functions	common/database.cpp Database::SourceDatabaseTableFromUrl	excluded		downloads and runs SQL from a URL at runtime (#door when tool_game_objects is missing); the port runs no downloaded SQL and #door says the table is missing
+functions	common/database.cpp Database::SourceSqlFromUrl	excluded		only the world CLI commands bots:enable and mercs:enable call it; bots and mercs are not ported
+functions	common/dynamic_zone_lockout.cpp DzLockout::serialize	excluded		the cereal archive of the C++ server packets; the Rust zones reload lockouts from the database
+functions	common/emu_versions.cpp EQ::expansions::ConvertClientVersionToExpansion	excluded		no caller upstream
+functions	common/eqemu_config.cpp EQEmuConfig::Dump	excluded		no caller upstream (a debug print of the config)
+functions	common/evolving_items.cpp EvolvingItemsManager::GetFirstItemInLoreGroupByItemID	excluded		its only caller is a log line argument (client_evolving_items.cpp)
+functions	common/guild_base.cpp BaseGuildManager::RankInfo::RankInfo	excluded		a C++ constructor
+functions	common/inventory_profile.cpp EQ::InventoryProfile::CleanDirty	excluded		the deferred delete of ItemInstance pointers each tick; Rust ownership frees the items
+functions	common/inventory_profile.cpp EQ::InventoryProfile::MarkDirty	excluded		the deferred delete list of the C++ (only bot.cpp marks); Rust ownership frees the items
+functions	common/item_data.cpp EQ::ItemData::CheckLoreConflict	excluded		the two-item form is only called by the bot ^itemuse command; the client's lore check is Client::CheckLoreConflict (inventory.rs)
+functions	common/shared_tasks.cpp SharedTask::GetTaskActivityData	excluded		no caller upstream
+functions	common/shared_tasks.cpp SharedTask::SetTaskActivityData	excluded		stores a copy per task that nothing reads (the getter has no caller); world keeps one activity_data (shared_tasks.rs)
+functions	common/database/database_update.cpp is_atty	present	crates/eq-db-update/src/lib.rs	/// `is_atty()`
 functions	zone/guild.cpp Client::SendGuildMemberAdd	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
 functions	zone/guild.cpp EntityList::SendGuildMemberAdd	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
 functions	zone/guild.cpp EntityList::SendGuildMemberRemove	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
@@ -4257,8 +4274,27 @@ functions	zone/queryserv.cpp QueryServ::QueryServ	present	crates/zone/src/lib.rs
 functions	zone/queryserv.cpp QueryServ::~QueryServ	excluded		a destructor
 functions	zone/client.cpp Client::AddRespawnOption	excluded		no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)
 functions	zone/client.cpp Client::RemoveRespawnOption	excluded		no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)
-functions	zone/client.cpp Client::GetATKRating	excluded		only the zone's web API (api_service.cpp) calls it; bots have their own
 functions	zone/client_packet.cpp Client::GetSharedTaskId	present	crates/zone/src/client.rs	pub shared_task_id: i64,
+functions	world/cli/cli_database_concurrency.cpp DatabaseTest	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_database_concurrency.cpp DatabaseTestSecondConnection	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_database_concurrency.cpp WorldserverCLI::TestDatabaseConcurrency	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_database_concurrency.cpp inthand	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_test.cpp WorldserverCLI::TestCommand	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_test_colors.cpp WorldserverCLI::TestColors	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_test_expansion.cpp WorldserverCLI::ExpansionTestCommand	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_test_repository.cpp WorldserverCLI::TestRepository	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_test_repository_2.cpp WorldserverCLI::TestRepository2	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_test_string_benchmark.cpp WorldserverCLI::TestStringBenchmarkCommand	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/main.cpp UpdateWindowTitle	excluded		the console window title (Windows only)
+functions	world/clientlist.cpp ClientList::OnTick	excluded		no effect upstream: nothing calls EventSubscriptionWatcher::Subscribe, so the EQW::ClientUpdate / EQW::ZoneUpdate events are never sent
+functions	world/zonelist.cpp ZSList::OnTick	excluded		no effect upstream: nothing calls EventSubscriptionWatcher::Subscribe, so the EQW::ClientUpdate / EQW::ZoneUpdate events are never sent
+functions	world/web_interface.cpp WebInterface::SendEvent	excluded		no effect upstream: nothing calls EventSubscriptionWatcher::Subscribe, so the EQW::ClientUpdate / EQW::ZoneUpdate events are never sent
+functions	world/web_interface.cpp WebInterfaceList::SendEvent	excluded		no effect upstream: nothing calls EventSubscriptionWatcher::Subscribe, so the EQW::ClientUpdate / EQW::ZoneUpdate events are never sent
+functions	world/client.cpp Client::LoadDataBucketsCache	excluded		no data bucket cache: the buckets are read from the table on each call
+functions	world/client.cpp Client::ClearDataBucketsCache	excluded		no data bucket cache: the buckets are read from the table on each call
+functions	world/shared_task_manager.cpp SharedTaskManager::PurgeExpiredSharedTasks	present	crates/world/src/shared_tasks.rs	(t.members.is_empty(), t.is_expired())
+functions	world/shared_task_manager.cpp SharedTaskManager::PrintSharedTaskState	excluded		a log line helper
+functions	world/world_boot.cpp WorldBoot::CheckForPossibleConfigurationIssues	excluded		boot-time log warnings about the address settings only; nothing on the server changes
 functions	zone/loot.cpp NPC::GetItem	excluded		no caller (grep zone/ world/ common/, Lua included; the name matches only other classes' GetItem)
 functions	zone/parcels.cpp Client::AddParcel	excluded		no caller (only its declaration in client.h; grep zone/ world/ common/, Lua included); the parcel rows are inserted by do_parcel_send (parcels.rs)
 functions	zone/quest_parser_collection.cpp QuestParserCollection::AddVar	excluded		Perl only: only PerlembParser overrides it, QuestInterface::AddVar is empty for Lua (S3 Perl)

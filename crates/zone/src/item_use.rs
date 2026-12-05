@@ -355,6 +355,7 @@ impl Server {
             }
         }
         let c = &self.entity.clients[&id];
+        // EQ::InventoryProfile::SupportsClickCasting, EQ::InventoryProfile::SupportsPotionBeltCasting
         let supported = (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&slot)
             || (invslot::GENERAL_BEGIN..=invslot::GENERAL_END).contains(&slot)
             || (invbag::GENERAL_BAGS_BEGIN..=invbag::GENERAL_BAGS_END).contains(&slot);

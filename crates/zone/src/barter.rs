@@ -911,7 +911,7 @@ impl Server {
                 eq_db_repos::repo::query_raw(
                     &mut c,
                     &format!(
-                        "SELECT id, name, icon FROM `{}` WHERE nodrop <> 0 AND LOWER(name) LIKE '%{}%' ORDER BY id LIMIT {max}",
+                        "SELECT id, name, icon FROM {} WHERE nodrop <> 0 AND LOWER(name) LIKE '%{}%' ORDER BY id LIMIT {max}",
                         db.t("items"),
                         eq_db_repos::escape(&text)
                     ),

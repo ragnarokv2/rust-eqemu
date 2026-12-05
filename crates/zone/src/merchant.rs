@@ -1788,9 +1788,9 @@ impl Server {
         let db = self.db.clone();
         let query = format!(
             "`merchantid` IN (\
-                SELECT `merchant_id` FROM `{}` WHERE `id` IN (\
-                    SELECT `npcID` FROM `{}` WHERE `spawngroupID` IN (\
-                        SELECT `spawngroupID` FROM `{}` WHERE `zone` = '{}' AND (`version` = {} OR `version` = -1)\
+                SELECT `merchant_id` FROM {} WHERE `id` IN (\
+                    SELECT `npcID` FROM {} WHERE `spawngroupID` IN (\
+                        SELECT `spawngroupID` FROM {} WHERE `zone` = '{}' AND (`version` = {} OR `version` = -1)\
                     )\
                 )\
             ) {} ORDER BY `slot`",

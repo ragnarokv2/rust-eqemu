@@ -185,6 +185,7 @@ pub async fn read_connect(
     } else {
         None
     };
+    // Database::GetRaidID
     let raid_id = {
         use eq_db_repos::tables::raid_members::RaidMembers;
         match db.conn().await {
@@ -202,7 +203,7 @@ pub async fn read_connect(
         }
     };
     let shared_task = if task_system {
-        Some(read_shared_task_rows(db, cid).await)
+        read_shared_task_rows(db, cid).await
     } else {
         None
     };
@@ -227,15 +228,16 @@ pub async fn read_connect(
 }
 
 /// The two reads of `load_shared_task_state`.
-pub async fn read_shared_task_rows(db: &Db, cid: u32) -> SharedTaskRows {
+/// None when the first read fails (not "no membership": the zone-in then reads again).
+pub async fn read_shared_task_rows(db: &Db, cid: u32) -> Option<SharedTaskRows> {
     let t = |n: &str| db.t(n);
     let task = db
-        .raw(&format!(
+        .raw_ok(&format!(
             "SELECT st.id, st.task_id, UNIX_TIMESTAMP(st.accepted_time) FROM {} m JOIN {} st ON st.id = m.shared_task_id              WHERE m.character_id = {cid} LIMIT 1",
             t("shared_task_members"),
             t("shared_tasks")
         ))
-        .await;
+        .await?;
     let shared_id = task
         .first()
         .and_then(|r| r.first())
@@ -251,7 +253,7 @@ pub async fn read_shared_task_rows(db: &Db, cid: u32) -> SharedTaskRows {
         }
         None => vec![],
     };
-    SharedTaskRows { task, activities }
+    Some(SharedTaskRows { task, activities })
 }
 
 /// What the task needs from the server, copied.
@@ -319,6 +321,7 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         tasks,
         client_max_level,
         heroic_buckets,
+        adventure_stats,
     ) = tokio::join!(
         read_inventory(&db, cid),
         db.mail_key(cid),
@@ -372,7 +375,12 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
                 vec![]
             }
         },
+        // Load AdventureStats (Database::GetAdventureStats) into the profile
+        crate::adventure::load_adventure_stats(&db, cid),
     );
+    if let Some(s) = &adventure_stats {
+        crate::adventure::apply_adventure_stats(&mut pp, s);
+    }
     let (pet, suspended_pet) = pet;
     ZoneEntryReads {
         account,

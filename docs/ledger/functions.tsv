@@ -11941,27 +11941,27 @@ world/login_server.cpp LoginServer::ProcessLSRemoteAddr	present	crates/world/src
 world/login_server.cpp LoginServer::ProcessSystemwideMessage	present	crates/world/src/login.rs	-	evidence.tsv
 world/login_server.cpp LoginServer::ProcessUsertoWorldReq	present	crates/world/src/login.rs	-	evidence.tsv
 world/login_server.cpp LoginServer::ProcessUsertoWorldReqLeg	present	crates/world/src/login.rs	-	evidence.tsv
-world/login_server.cpp LoginServer::SendAccountUpdate	unknown		-	
+world/login_server.cpp LoginServer::SendAccountUpdate	present	crates/world/src/login.rs	-	evidence.tsv
 world/login_server.cpp LoginServer::SendInfo	present	crates/world/src/login.rs	-	
-world/login_server.cpp LoginServer::SendPacket	unknown		-	
+world/login_server.cpp LoginServer::SendPacket	present	crates/world/src/login.rs	-	evidence.tsv
 world/login_server.cpp LoginServer::SendStatus	present	crates/world/src/login.rs	-	
-world/login_server.cpp LoginServer::~LoginServer	unknown		-	
-world/login_server_list.cpp LoginServerList::Add	unknown		-	
-world/login_server_list.cpp LoginServerList::Connected	unknown		-	
-world/login_server_list.cpp LoginServerList::LoginServerList	unknown		-	
+world/login_server.cpp LoginServer::~LoginServer	excluded	trivial: empty destructor	-	evidence.tsv
+world/login_server_list.cpp LoginServerList::Add	present	crates/world/src/world.rs	-	evidence.tsv
+world/login_server_list.cpp LoginServerList::Connected	present	crates/world/src/login.rs	-	evidence.tsv
+world/login_server_list.cpp LoginServerList::LoginServerList	excluded	trivial: empty constructor	-	evidence.tsv
 world/login_server_list.cpp LoginServerList::SendAccountUpdate	present	crates/world/src/login.rs	-	
-world/login_server_list.cpp LoginServerList::SendPacket	unknown		-	
-world/login_server_list.cpp LoginServerList::SendStatus	unknown		-	
-world/login_server_list.cpp LoginServerList::~LoginServerList	unknown		-	
+world/login_server_list.cpp LoginServerList::SendPacket	present	crates/world/src/login.rs	-	evidence.tsv
+world/login_server_list.cpp LoginServerList::SendStatus	present	crates/world/src/login.rs	-	evidence.tsv
+world/login_server_list.cpp LoginServerList::~LoginServerList	excluded	trivial: empty destructor	-	evidence.tsv
 world/main.cpp CatchSignal	present	crates/eq-servertalk/src/lib.rs	-	
 world/main.cpp UpdateWindowTitle	unknown		-	
-world/main.cpp main	unknown		-	
-world/queryserv.cpp QueryServConnection::AddConnection	unknown		-	
-world/queryserv.cpp QueryServConnection::HandleGenericMessage	unknown		-	
-world/queryserv.cpp QueryServConnection::HandleLFGuildUpdateMessage	unknown		-	
-world/queryserv.cpp QueryServConnection::QueryServConnection	unknown		-	
-world/queryserv.cpp QueryServConnection::RemoveConnection	unknown		-	
-world/queryserv.cpp QueryServConnection::SendPacket	unknown		-	
+world/main.cpp main	present	crates/world/src/lib.rs	-	evidence.tsv
+world/queryserv.cpp QueryServConnection::AddConnection	present	crates/world/src/world.rs	-	evidence.tsv
+world/queryserv.cpp QueryServConnection::HandleGenericMessage	present	crates/world/src/world.rs	-	evidence.tsv
+world/queryserv.cpp QueryServConnection::HandleLFGuildUpdateMessage	present	crates/world/src/world.rs	-	evidence.tsv
+world/queryserv.cpp QueryServConnection::QueryServConnection	excluded	trivial: empty constructor	-	evidence.tsv
+world/queryserv.cpp QueryServConnection::RemoveConnection	present	crates/world/src/world.rs	-	evidence.tsv
+world/queryserv.cpp QueryServConnection::SendPacket	present	crates/world/src/world.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::AddPlayerByCharacterIdAndName	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::AddReplayTimers	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::AttemptSharedTaskCreation	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
@@ -12023,11 +12023,11 @@ world/shared_task_manager.cpp SharedTaskManager::SharedTaskManager	present	crate
 world/shared_task_manager.cpp SharedTaskManager::StartTerminateTimer	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::Terminate	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_world_messaging.cpp SharedTaskWorldMessaging::HandleZoneMessage	present	crates/world/src/shared_tasks.rs	-	
-world/ucs.cpp UCSConnection::GetConnection	unknown		-	
-world/ucs.cpp UCSConnection::ProcessPacket	unknown		-	
+world/ucs.cpp UCSConnection::GetConnection	present	crates/world/src/world.rs	-	evidence.tsv
+world/ucs.cpp UCSConnection::ProcessPacket	present	crates/world/src/world.rs	-	evidence.tsv
 world/ucs.cpp UCSConnection::SendMessage	present	crates/world/src/world.rs	-	
-world/ucs.cpp UCSConnection::SendPacket	unknown		-	
-world/ucs.cpp UCSConnection::SetConnection	unknown		-	
+world/ucs.cpp UCSConnection::SendPacket	present	crates/world/src/world.rs	-	evidence.tsv
+world/ucs.cpp UCSConnection::SetConnection	present	crates/world/src/world.rs	-	evidence.tsv
 world/ucs.cpp UCSConnection::UCSConnection	unknown		-	
 world/web_interface.cpp WebInterface::AddCall	unknown		-	
 world/web_interface.cpp WebInterface::OnCall	unknown		-	

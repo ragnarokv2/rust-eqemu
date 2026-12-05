@@ -998,3 +998,23 @@ functions	world/login_server.cpp LoginServer::ProcessLSRemoteAddr	present	crates
 functions	world/login_server.cpp LoginServer::ProcessSystemwideMessage	present	crates/world/src/login.rs	ops::SystemwideMessage => {
 functions	world/login_server.cpp LoginServer::ProcessUsertoWorldReq	present	crates/world/src/login.rs	ops::UsertoWorldReq => self.ls_user_to_world(idx, false, p).await,
 functions	world/login_server.cpp LoginServer::ProcessUsertoWorldReqLeg	present	crates/world/src/login.rs	ops::UsertoWorldReqLeg => self.ls_user_to_world(idx, true, p).await,
+functions	world/login_server.cpp LoginServer::SendAccountUpdate	present	crates/world/src/login.rs	set_cstr(&mut req.world_account[..30], l.account.as_bytes());
+functions	world/login_server.cpp LoginServer::SendPacket	present	crates/world/src/login.rs	pub fn ls_send(&self, idx: usize, op: u16, data: &[u8]) {
+functions	world/login_server.cpp LoginServer::~LoginServer	excluded		trivial: empty destructor
+functions	world/login_server_list.cpp LoginServerList::Add	present	crates/world/src/world.rs	ls: cfg.logins.iter().map(LoginServer::new).collect(),
+functions	world/login_server_list.cpp LoginServerList::Connected	present	crates/world/src/login.rs	pub fn ls_connected_any(
+functions	world/login_server_list.cpp LoginServerList::LoginServerList	excluded		trivial: empty constructor
+functions	world/login_server_list.cpp LoginServerList::SendPacket	present	crates/world/src/login.rs	pub fn ls_send_all(
+functions	world/login_server_list.cpp LoginServerList::SendStatus	present	crates/world/src/login.rs	pub fn ls_send_status_all(
+functions	world/login_server_list.cpp LoginServerList::~LoginServerList	excluded		trivial: empty destructor
+functions	world/main.cpp main	present	crates/world/src/lib.rs	async fn run_with(
+functions	world/queryserv.cpp QueryServConnection::AddConnection	present	crates/world/src/world.rs	self.qs.push(id);
+functions	world/queryserv.cpp QueryServConnection::HandleGenericMessage	present	crates/world/src/world.rs	ops::QueryServGeneric if data.len() >= 8 => {
+functions	world/queryserv.cpp QueryServConnection::HandleLFGuildUpdateMessage	present	crates/world/src/world.rs	ops::LFGuildUpdate => self.zones_send_all(op, &data),
+functions	world/queryserv.cpp QueryServConnection::QueryServConnection	excluded		trivial: empty constructor
+functions	world/queryserv.cpp QueryServConnection::RemoveConnection	present	crates/world/src/world.rs	self.qs.retain(|q| *q != id);
+functions	world/queryserv.cpp QueryServConnection::SendPacket	present	crates/world/src/world.rs	pub fn qs_send(
+functions	world/ucs.cpp UCSConnection::GetConnection	present	crates/world/src/world.rs	if let Some(id) = self.ucs {
+functions	world/ucs.cpp UCSConnection::ProcessPacket	present	crates/world/src/world.rs	"[world] Got authentication from UCS when they are already authenticated"
+functions	world/ucs.cpp UCSConnection::SendPacket	present	crates/world/src/world.rs	pub fn ucs_send(
+functions	world/ucs.cpp UCSConnection::SetConnection	present	crates/world/src/world.rs	self.ucs = Some(id);

@@ -105,6 +105,40 @@ impl Server {
         }
     }
 
+    /// `EntityList::RemoveDebuffs(caster)`: the detrimental buffs `caster` put on any mob fade
+    /// (`Mob::BuffFadeDetrimentalByCaster` on each).
+    pub(crate) fn remove_debuffs_by(&mut self, caster: u16) {
+        let ids: Vec<u16> = self
+            .entity
+            .clients
+            .keys()
+            .chain(self.entity.npcs.keys())
+            .copied()
+            .collect();
+        for id in ids {
+            let slots: Vec<usize> = self.entity.mob_ref(id).map_or(vec![], |m| {
+                m.buffs
+                    .slots
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, b)| {
+                        b.as_ref().is_some_and(|b| {
+                            b.caster == caster
+                                && self
+                                    .spells
+                                    .get(b.row.spell_id)
+                                    .is_some_and(|e| !e.is_beneficial())
+                        })
+                    })
+                    .map(|(i, _)| i)
+                    .collect()
+            });
+            for slot in slots {
+                self.fade_spell_buff(id, slot);
+            }
+        }
+    }
+
     /// The charm part of `Mob::SpellEffect` for an NPC `target` charmed by the client `caster`.
     /// `buff_slot` is the slot the charm buff took, `effectiveness` the resist result (`partial`).
     pub(crate) fn charm_effect(
@@ -127,6 +161,7 @@ impl Server {
             n.guard_point_charm = n.guard_point;
         }
         self.interrupt_active_spell(target);
+        self.remove_debuffs_by(target);
         self.remove_from_hate_lists(target);
         if let Some(n) = self.entity.npcs.get_mut(&target) {
             n.combat.hate = Default::default();

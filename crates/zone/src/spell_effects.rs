@@ -1979,6 +1979,21 @@ pub(crate) mod tests {
         s.land_spell(caster, npc, &mob, &low).await;
         assert!(s.pet_of(caster).is_none());
         assert!(s.entity.npcs[&npc].combat.hate.contains(caster));
+        // a debuff the NPC cast on the caster and one from someone else: the charm fades only the NPC's
+        let dot = spell(302, 0, -10, 10, true);
+        s.spells.insert_for_test(dot);
+        {
+            let b = s.buffs_mut(caster).unwrap();
+            b.slots.resize_with(4, || None);
+            for (i, from) in [(0, npc), (1, other)] {
+                let row = CharacterBuffs {
+                    spell_id: 302,
+                    ticsremaining: 10,
+                    ..Default::default()
+                };
+                b.slots[i] = Some(Buff { row, caster: from });
+            }
+        }
         // the real charm
         let sp = charm_spell(301, 20);
         s.spells.insert_for_test(sp.clone());
@@ -1989,6 +2004,15 @@ pub(crate) mod tests {
         let n = &s.entity.npcs[&npc];
         assert!(n.combat.hate.is_empty() && n.combat.target.is_none());
         assert!(!s.entity.npcs[&other].combat.hate.contains(npc));
+        let left: Vec<u16> = s
+            .buffs_mut(caster)
+            .unwrap()
+            .slots
+            .iter()
+            .flatten()
+            .map(|b| b.caster)
+            .collect();
+        assert_eq!(left, vec![other], "EntityList::RemoveDebuffs");
         // one pet only: a second charm does not land
         s.land_spell(caster, other, &sp_mob(&s, caster), &sp).await;
         assert!(s.entity.npcs[&other].pet.is_none());

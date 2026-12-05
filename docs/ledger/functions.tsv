@@ -2991,7 +2991,7 @@ zone/entity.cpp EntityList::RemoveAuraFromMobs	present	crates/zone/src/aura.rs	-
 zone/entity.cpp EntityList::RemoveClient	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveCorpse	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveCorpseByDBID	unknown		-	
-zone/entity.cpp EntityList::RemoveDebuffs	unknown		-	
+zone/entity.cpp EntityList::RemoveDebuffs	present	crates/zone/src/pet_kinds.rs	-	
 zone/entity.cpp EntityList::RemoveDoor	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveEntity	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveFromAutoXTargets	present	crates/zone/src/xtargets.rs	-	evidence.tsv
@@ -10855,7 +10855,7 @@ zone/spells.cpp Mob::BuffFadeBySitModifier	present	crates/zone/src/horse.rs	-
 zone/spells.cpp Mob::BuffFadeBySpellID	present	crates/zone/src/spell_client_ops.rs	-	
 zone/spells.cpp Mob::BuffFadeBySpellIDAndCaster	present	crates/zone/src/aura.rs	-	
 zone/spells.cpp Mob::BuffFadeDetrimental	present	crates/zone/src/quest_mob_ops.rs	-	
-zone/spells.cpp Mob::BuffFadeDetrimentalByCaster	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/spells.cpp Mob::BuffFadeDetrimentalByCaster	present	crates/zone/src/pet_kinds.rs	-	
 zone/spells.cpp Mob::BuffFadeNonPersistDeath	present	crates/zone/src/quest_mob_get.rs	-	
 zone/spells.cpp Mob::BuffFadeSongs	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/spells.cpp Mob::BuffModifyDurationBySpellID	present	crates/zone/src/spell_invis.rs	-	

@@ -1448,8 +1448,8 @@ impl Server {
             }
         }
 
-        // Fire TaskUpdate event
-        let upd_str = format!("{count} {activity_id} {task_id}");
+        // EVENT_TASK_UPDATE (ClientTaskState::IncrementDoneCount): the activity's new done count, its id, the task
+        let upd_str = format!("{done} {activity_id} {task_id}");
         self.quest_event_player(crate::quest::Event::TaskUpdate, client_id, &upd_str);
         // PlayerEvent::TASK_UPDATE (the activity is not done yet) / TASK_COMPLETE (the task is)
         let pe_kind = if is_task_complete {
@@ -1480,7 +1480,8 @@ impl Server {
         }
 
         if is_task_complete {
-            self.complete_task(client_id, task_id).await;
+            self.complete_task(client_id, task_id, (done, activity_id))
+                .await;
         } else if task.type_ != TaskType::Shared {
             self.queue_task_state(client_id).await;
         }
@@ -1533,7 +1534,36 @@ impl Server {
         }
     }
 
-    pub async fn complete_task(&mut self, client_id: u16, task_id: u32) {
+    /// ClientTaskState::CompleteTask (Client::CompleteTask): each activity of the task gets its goal count through
+    /// ClientTaskState::UpdateTaskActivity's checks (the client holds the task, the activity is not hidden), which
+    /// completes the task the usual way. False for an unknown task.
+    pub(crate) async fn client_complete_task(&mut self, id: u16, task_id: u32) -> bool {
+        let Some(goals) = self.tasks.get_task(task_id).map(|t| {
+            t.activities
+                .iter()
+                .map(|a| a.goal_count)
+                .collect::<Vec<i32>>()
+        }) else {
+            return false;
+        };
+        for (activity_id, count) in goals.into_iter().enumerate() {
+            let ok = self.entity.clients.get(&id).is_some_and(|c| {
+                c.tasks.get_task(task_id).is_some_and(|t| {
+                    t.activity
+                        .get(activity_id)
+                        .is_some_and(|a| a.activity_state != ActivityState::Hidden)
+                })
+            });
+            if ok {
+                Box::pin(self.update_task_activity(id, task_id, activity_id, count)).await;
+            }
+        }
+        true
+    }
+
+    /// `last`: the done count and id of the activity that completed the task, for EVENT_TASK_COMPLETE
+    /// (ClientTaskState::DispatchEventTaskComplete)
+    pub async fn complete_task(&mut self, client_id: u16, task_id: u32, last: (i32, usize)) {
         let Some(task) = self.tasks.get_task(task_id).cloned() else {
             return;
         };
@@ -1543,7 +1573,7 @@ impl Server {
         self.add_replay_timer(client_id, &task).await;
 
         // Fire TaskComplete event
-        let complete_str = format!("0 0 {task_id}");
+        let complete_str = format!("{} {} {task_id}", last.0, last.1);
         let event_res =
             self.quest_event_player(crate::quest::Event::TaskComplete, client_id, &complete_str);
 

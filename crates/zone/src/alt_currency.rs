@@ -957,7 +957,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        s.complete_task(id, 31).await;
+        s.complete_task(id, 31, (0, 0)).await;
         assert_eq!(s.alt_currency_value(id, CURRENCY).await, 7);
         let said = s.entity.clients[&id].outbox.iter().any(|(o, b)| {
             *o == eq_rof2::ops::OP_SpecialMesg
@@ -988,12 +988,12 @@ mod tests {
                 .filter(|t| t.task_id == 32)
                 .count()
         };
-        s.complete_task(id, 32).await;
-        s.complete_task(id, 32).await;
+        s.complete_task(id, 32, (0, 0)).await;
+        s.complete_task(id, 32, (0, 0)).await;
         assert_eq!(count(&s), 1);
         s.rules
             .set("TaskSystem:KeepOneRecordPerCompletedTask", "false");
-        s.complete_task(id, 32).await;
+        s.complete_task(id, 32, (0, 0)).await;
         assert_eq!(count(&s), 2);
     }
 
@@ -1069,6 +1069,70 @@ mod tests {
         s.quest_mob_set_async(id, "CompleteTask", [34.0, 0.0, 0.0, 0.0])
             .await;
         assert!(done(&s));
+    }
+
+    /// EVENT_TASK_UPDATE carries the activity's new done count (ClientTaskState::IncrementDoneCount) and
+    /// EVENT_TASK_COMPLETE the done count and id of the activity that completed the task
+    /// (DispatchEventTaskComplete). Before, the update carried the increment and the completion "0 0".
+    #[tokio::test]
+    async fn task_events_carry_the_done_counts() {
+        use crate::tasks::{
+            ActivityInformation, ActivityState, ClientTaskInformation, TaskInformation,
+        };
+        let (mut s, id, _npc) = world();
+        let dir = std::env::temp_dir().join(format!("zz_task_events_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_player.lua"),
+            "function event_task_update(e) e.self:Message(15, 'upd ' .. e.count .. ' ' .. e.activity_id .. ' ' .. e.task_id) end
+             function event_task_complete(e) e.self:Message(15, 'done ' .. e.count .. ' ' .. e.activity_id .. ' ' .. e.task_id) end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.tasks.tasks.insert(
+            35,
+            TaskInformation {
+                id: 35,
+                activity_count: 1,
+                activities: vec![ActivityInformation {
+                    goal_count: 3,
+                    req_activity_id: -1,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+        let mut t = ClientTaskInformation {
+            task_id: 35,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        s.entity.clients.get_mut(&id).unwrap().tasks.active_task = t;
+        s.update_task_activity(id, 35, 0, 2).await;
+        s.quest_flush().await;
+        s.update_task_activity(id, 35, 0, 1).await;
+        s.quest_flush().await;
+        let has = |s: &Server, text: &str| {
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(text.len()).any(|w| w == text.as_bytes()))
+        };
+        assert!(has(&s, "upd 2 0 35"));
+        assert!(has(&s, "upd 3 0 35"));
+        assert!(has(&s, "done 3 0 35"));
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// eq.collect_items: QuestManager::collectitems counts a stack's charges and a single item as 1 in the

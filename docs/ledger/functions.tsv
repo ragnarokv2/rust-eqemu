@@ -10946,7 +10946,7 @@ zone/task_client_state.cpp ClientTaskState::CompleteTask	present	crates/zone/src
 zone/task_client_state.cpp ClientTaskState::CompletedTasksInSet	present	crates/zone/src/quest_tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::CreateTaskDynamicZone	present	crates/zone/src/dz.rs	-	
 zone/task_client_state.cpp ClientTaskState::DisableTask	present	crates/zone/src/tasks.rs	-	
-zone/task_client_state.cpp ClientTaskState::DispatchEventTaskComplete	unknown		-	
+zone/task_client_state.cpp ClientTaskState::DispatchEventTaskComplete	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::EnableTask	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::EnabledTaskCount	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::EndSharedTask	unknown		-	
@@ -10963,7 +10963,7 @@ zone/task_client_state.cpp ClientTaskState::HasActiveSharedTask	present	crates/z
 zone/task_client_state.cpp ClientTaskState::HasActiveTasks	excluded	no caller: declared in task_client_state.h, called nowhere (grep zone/ world/ common/, Lua and Perl included)	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::HasExploreTask	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::HasSlotForTask	present	crates/zone/src/tasks.rs	-	evidence.tsv
-zone/task_client_state.cpp ClientTaskState::IncrementDoneCount	unknown		-	
+zone/task_client_state.cpp ClientTaskState::IncrementDoneCount	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::IsTaskActive	present	crates/zone/src/tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::IsTaskActivityActive	present	crates/zone/src/quest_api.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::IsTaskActivityCompleted	excluded	no caller: only the Client::IsTaskActivityCompleted wrapper in client.h, which nothing calls (grep zone/ world/ common/, Lua and Perl included)	-	evidence.tsv

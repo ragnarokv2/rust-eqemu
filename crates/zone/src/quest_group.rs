@@ -151,6 +151,17 @@ impl Server {
                 inst.timers.clear();
                 return;
             }
+            // Client::SendItemScale: ScaleItem, the charm update packet, CalcBonuses
+            "SendItemScale" => {
+                inst.scale_item();
+                let inst = inst.clone();
+                self.send_item_packet(client, slot, &inst, 0x6E);
+                let (data, rules) = (&self.combat_data, &self.rules);
+                if let Some(c) = self.entity.clients.get_mut(&client) {
+                    c.calc_bonuses(data, rules);
+                }
+                return;
+            }
             _ => {}
         }
         match key {
@@ -382,6 +393,34 @@ mod tests {
             .await;
         let i = s.cl(id).unwrap().items.inv.get(23).unwrap();
         assert_eq!((i.charges, i.task_delivered_count), (6, 0));
+    }
+
+    /// Client:SendItemScale scales the item in the slot again and sends it as a charm update.
+    /// Before, the method was missing.
+    #[tokio::test]
+    async fn send_item_scale_resends_the_item() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let id = s.entity.add_client(c);
+        let d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        let inst = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        s.cl(id).unwrap().items.inv.put_item(23, inst);
+        s.quest_item_set(id, 23, -1, "SendItemScale", 0, "").await;
+        assert!(
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_ItemPacket)
+        );
     }
 
     /// ItemInst:SetScaling sets the flag of the item in the slot. Before, the method was missing.

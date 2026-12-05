@@ -503,7 +503,7 @@ Client:ScribeSpell	present	crates/eq-quest-lua		method, 2 overloads
 Client:ScribeSpells	present	crates/eq-quest-lua		method
 Client:SendColoredText	present	crates/eq-quest-lua		method
 Client:SendGMCommand	present	crates/eq-quest-lua		method, 2 overloads
-Client:SendItemScale	missing			method
+Client:SendItemScale	present	crates/eq-quest-lua		method
 Client:SendMarqueeMessage	present	crates/eq-quest-lua		method, 3 overloads
 Client:SendOPTranslocateConfirm	present	crates/eq-quest-lua		method
 Client:SendPEQZoneFlagInfo	present	crates/eq-quest-lua		method

@@ -2007,6 +2007,25 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
+    // SendItemScale(inst): Client::SendItemScale, an instance of this client's inventory is scaled again and
+    // sent (GetSlotByItemInst: another instance is not found, as in GetSlotByItemInst above)
+    m.add_method("SendItemScale", |_, e, inst: AnyUserData| {
+        client_only(e, "SendItemScale")?;
+        let it = inst.borrow::<ItemInst>()?;
+        if let (Some(_), Some((client, slot, bag))) = (it.info.as_ref(), it.origin)
+            && client == e.r.id
+        {
+            e.host.act(HostAction::ItemSet {
+                client,
+                slot: i32::from(slot),
+                bag: bag.map_or(-1, i32::from),
+                key: "SendItemScale",
+                num: 0,
+                text: String::new(),
+            });
+        }
+        Ok(())
+    });
     m.add_method("UseAugmentContainer", |_, e, slot: i32| {
         client_only(e, "UseAugmentContainer")?;
         e.host.act(HostAction::MobOp {

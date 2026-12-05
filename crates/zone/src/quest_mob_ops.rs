@@ -413,7 +413,9 @@ impl Server {
             }
             MobOp::Set { key, args } => self.quest_mob_set(id, key, args),
             // applied by the async dispatch in quest_api.rs
-            MobOp::MeleeSkillAttack { .. } | MobOp::ProjectileAnimation { .. } => {}
+            MobOp::MeleeSkillAttack { .. }
+            | MobOp::ProjectileAnimation { .. }
+            | MobOp::RangedAttackDmg { .. } => {}
             MobOp::FaceTarget(to) => {
                 // Mob::FaceTarget: an NPC turns by the movement manager (a client's heading is its
                 // own, so a client turning is not ported)

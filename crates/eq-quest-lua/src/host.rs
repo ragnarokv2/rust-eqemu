@@ -1694,6 +1694,17 @@ pub enum MobOp {
         tilt: f32,
         arc: f32,
     },
+    /// `Mob:DoArcheryAttackDmg(other[, range_weapon[, ammo[, weapon_damage[, chance_mod[, focus]]]]])` and
+    /// `Mob:DoThrowingAttackDmg(other[, range_weapon[, item[, ...]]])`: the items by item id (0 = none)
+    RangedAttackDmg {
+        target: u32,
+        throwing: bool,
+        range_id: u32,
+        ammo_id: u32,
+        weapon_damage: i32,
+        chance_mod: i32,
+        focus: i32,
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

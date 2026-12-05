@@ -1613,11 +1613,11 @@ Mob:DeleteEntityVariable	present	crates/eq-quest-lua	tests/gm_events_more.rs	met
 Mob:Depop	present	crates/eq-quest-lua		method, 2 overloads
 Mob:DivineAura	present	crates/eq-quest-lua		method
 Mob:DoAnim	present	crates/eq-quest-lua		method, 4 overloads
-Mob:DoArcheryAttackDmg	missing			method, 6 overloads
+Mob:DoArcheryAttackDmg	present	crates/eq-quest-lua		method, 6 overloads
 Mob:DoKnockback	present	crates/eq-quest-lua		method
 Mob:DoMeleeSkillAttackDmg	present	crates/eq-quest-lua		method, 4 overloads
 Mob:DoSpecialAttackDamage	present	crates/eq-quest-lua		method, 4 overloads
-Mob:DoThrowingAttackDmg	missing			method, 6 overloads
+Mob:DoThrowingAttackDmg	present	crates/eq-quest-lua		method, 6 overloads
 Mob:DoubleAggro	present	crates/eq-quest-lua		method
 Mob:Emote	present	crates/eq-quest-lua		method
 Mob:EntityVariableExists	present	crates/eq-quest-lua		method

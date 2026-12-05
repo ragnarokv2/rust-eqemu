@@ -1069,6 +1069,26 @@ impl Server {
                     ))
                     .await;
                 }
+                eq_quest_lua::MobOp::RangedAttackDmg {
+                    target,
+                    throwing,
+                    range_id,
+                    ammo_id,
+                    weapon_damage,
+                    chance_mod,
+                    focus,
+                } => {
+                    let shot = crate::special_attacks::ScriptShot {
+                        throwing,
+                        range_id,
+                        ammo_id,
+                        weapon_damage: i64::from(weapon_damage),
+                        chance_mod,
+                        focus: i64::from(focus),
+                    };
+                    self.quest_ranged_attack_dmg(id as u16, target as u16, shot)
+                        .await;
+                }
                 op => self.quest_mob_op(id as u16, op),
             },
             HostAction::Act { id, op } => self.quest_act(id as u16, op).await,

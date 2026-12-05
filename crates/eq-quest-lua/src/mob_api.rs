@@ -325,6 +325,50 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(skill)
         },
     );
+    // DoArcheryAttackDmg(other[, range_weapon[, ammo[, weapon_damage[, chance_mod[, focus]]]]]) (ItemInsts) and
+    // DoThrowingAttackDmg(other[, range_weapon[, item[, ...]]]) (an ItemInst and an Item)
+    for (name, throwing) in [("DoArcheryAttackDmg", false), ("DoThrowingAttackDmg", true)] {
+        #[allow(clippy::type_complexity)]
+        m.add_method(
+            name,
+            move |_,
+                  e,
+                  (o, range, ammo, weapon_damage, chance_mod, focus): (
+                Option<AnyUserData>,
+                Option<AnyUserData>,
+                Option<AnyUserData>,
+                Option<i32>,
+                Option<i32>,
+                Option<i32>,
+            )| {
+                let id_of = |u: Option<AnyUserData>| {
+                    u.map_or(0, |u| {
+                        u.borrow::<crate::api::ItemInst>()
+                            .ok()
+                            .and_then(|i| i.info.as_ref().map(|i| i.id))
+                            .or_else(|| u.borrow::<crate::item_api::Item>().ok().map(|i| i.id))
+                            .unwrap_or(0)
+                    })
+                };
+                let t = target(o);
+                if e.r.kind != EntKind::Null && t.kind != EntKind::Null {
+                    e.host.act(HostAction::MobOp {
+                        id: e.r.id,
+                        op: MobOp::RangedAttackDmg {
+                            target: t.id,
+                            throwing,
+                            range_id: id_of(range),
+                            ammo_id: id_of(ammo),
+                            weapon_damage: weapon_damage.unwrap_or(0),
+                            chance_mod: chance_mod.unwrap_or(0),
+                            focus: focus.unwrap_or(0),
+                        },
+                    });
+                }
+                Ok(())
+            },
+        );
+    }
     // NPC::SetNPCFactionID(id)
     m.add_method("SetNPCFactionID", |_, e, id: i32| {
         if e.r.kind == EntKind::Npc {

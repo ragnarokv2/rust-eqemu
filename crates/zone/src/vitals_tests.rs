@@ -682,3 +682,21 @@ fn a_mana_drain_works_at_full_mana() {
     c.vitals_tic(&s.combat_data, &s.rules);
     assert!(c.mana < c.max_mana, "{} < {}", c.mana, c.max_mana);
 }
+
+/// `Client::UpdateRestTimer`: a longer timer of a helped player replaces the own one (the saved timer in
+/// combat, the running timer and an OP_RestState out of it); a shorter one or 0 changes nothing. Before, a
+/// healer kept its own rest timer.
+#[test]
+fn a_helper_takes_on_a_longer_rest_timer() {
+    let (mut c, s) = client(1, 1);
+    c.update_rest_timer(&s.rules, 25);
+    assert_eq!(c.get_rest_timer(), 25);
+    assert_eq!(c.outbox.last().unwrap().1[..], [0, 25, 0, 0, 0]);
+    c.outbox.clear();
+    c.update_rest_timer(&s.rules, 10);
+    c.update_rest_timer(&s.rules, 0);
+    assert!(c.outbox.is_empty());
+    c.increment_aggro(&s.rules);
+    c.update_rest_timer(&s.rules, 90);
+    assert_eq!({ c.pp.RestTimer }, 90);
+}

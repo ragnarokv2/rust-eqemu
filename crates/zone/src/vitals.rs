@@ -581,6 +581,32 @@ impl Client {
         self.queue(OP_RestState, vec![1]);
     }
 
+    /// `Client::GetRestTimer`: the saved timer while a mob hates us, else the seconds left.
+    pub fn get_rest_timer(&self) -> u32 {
+        if self.vitals.aggro_count != 0 {
+            self.pp.RestTimer
+        } else {
+            self.vitals.rest_timer.remaining() / 1000
+        }
+    }
+
+    /// `Client::UpdateRestTimer`: a longer rest timer (seconds) of a player this client helped replaces its own.
+    pub fn update_rest_timer(&mut self, rules: &Rules, new_timer: u32) {
+        if new_timer == 0 || !rules.b("Character:RestRegenEnabled") {
+            return;
+        }
+        if self.vitals.aggro_count != 0 {
+            if self.pp.RestTimer < new_timer {
+                self.pp.RestTimer = new_timer;
+            }
+        } else if self.vitals.rest_timer.remaining() / 1000 < new_timer {
+            self.vitals.rest_timer.start(new_timer * 1000);
+            let mut b = vec![0u8];
+            b.extend(new_timer.to_le_bytes());
+            self.queue(OP_RestState, b);
+        }
+    }
+
     /// Client::DecrementAggroCount
     pub fn decrement_aggro(&mut self, rules: &Rules) {
         if self.vitals.aggro_count == 0 {

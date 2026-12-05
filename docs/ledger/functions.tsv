@@ -1299,7 +1299,7 @@ zone/client.cpp Client::UpdateLDoNPoints	present	crates/zone/src/ldon.rs	-
 zone/client.cpp Client::UpdateLDoNWinLoss	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::UpdateLFP	present	crates/zone/src/lfg.rs	-	
 zone/client.cpp Client::UpdatePersonalFaction	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client.cpp Client::UpdateRestTimer	unknown		-	
+zone/client.cpp Client::UpdateRestTimer	present	crates/zone/src/spell_effects.rs	-	
 zone/client.cpp Client::UpdateWho	present	crates/zone/src/entity.rs	-	
 zone/client.cpp Client::UpdateXTargetType	present	crates/zone/src/group_roles.rs	-	
 zone/client.cpp Client::UseAugmentContainer	unknown		-	

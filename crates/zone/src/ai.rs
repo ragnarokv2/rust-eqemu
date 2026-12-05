@@ -395,6 +395,9 @@ pub fn calculate_new_fearpoint(ctx: &mut Ctx, n: &mut Npc, rng: &mut dyn ZoneRan
     }
 }
 
+/// PlayerState::Aggressive (zone/common.h)
+const AGGRESSIVE: u32 = 4;
+
 /// The pursuit and fear step of `Mob::AI_Process` for an engaged NPC (movement only: the swings
 /// are `npc_melee_tick`). `target` is the body of the NPC's target and whether it sees it.
 /// Returns false when the NPC is not engaged and the caller runs the idle walk.
@@ -524,6 +527,21 @@ impl Server {
             self.ai_event_engaged(id);
         } else if !engaged && n.ai.engaged {
             self.ai_event_no_longer_engaged(id);
+        }
+        // PlayerState::Aggressive follows the engagement (Mob::SendAddPlayerState / Mob::SendRemovePlayerState)
+        if let Some(n) = self.entity.npcs.get_mut(&id)
+            && engaged != (n.player_state & AGGRESSIVE != 0)
+        {
+            let op = if engaged {
+                n.player_state |= AGGRESSIVE;
+                eq_rof2::ops::OP_PlayerStateAdd
+            } else {
+                n.player_state &= !AGGRESSIVE;
+                eq_rof2::ops::OP_PlayerStateRemove
+            };
+            let mut b = u32::from(id).to_le_bytes().to_vec();
+            b.extend(AGGRESSIVE.to_le_bytes());
+            self.entity.queue_clients(None, false, op, &b);
         }
         // the tic timer: ProcessFlee (a fleeing NPC whose hate list emptied still stops)
         if let Some(n) = self.entity.npcs.get_mut(&id)
@@ -904,6 +922,46 @@ mod tests {
             gray_hp_ratio: 50,
             if_not_alone: false,
         }
+    }
+
+    /// An NPC that engages is sent as PlayerState::Aggressive to the clients and loses it when it disengages
+    /// (`Mob::SendAddPlayerState` / `Mob::SendRemovePlayerState` in AI_Process). Before, no NPC sent it.
+    #[test]
+    fn an_engaged_npc_is_aggressive_to_the_clients() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        let t = std::sync::Arc::new(crate::npc_types::NpcType::default());
+        let id = s.add_npc(crate::npc::Npc::new(t, 0, [0.0; 4], None));
+        s.entity.npcs.get_mut(&id).unwrap().spawned = true;
+        let sent = |s: &mut crate::Server| -> Vec<eq_rof2::EmuOp> {
+            let c = s.entity.clients.get_mut(&cid).unwrap();
+            c.outbox.drain(..).map(|(op, _)| op).collect()
+        };
+        sent(&mut s);
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .combat
+            .hate
+            .add(cid, 10, 0);
+        s.ai_pass(id);
+        assert!(sent(&mut s).contains(&eq_rof2::ops::OP_PlayerStateAdd));
+        assert_eq!(s.entity.npcs[&id].player_state, AGGRESSIVE);
+        s.entity.npcs.get_mut(&id).unwrap().combat.hate.clear();
+        s.ai_pass(id);
+        assert!(sent(&mut s).contains(&eq_rof2::ops::OP_PlayerStateRemove));
+        assert_eq!(s.entity.npcs[&id].player_state, 0);
     }
 
     /// `Mob::AI_Event_NoLongerEngaged` clears the rampage list (Mob::ClearRampage). Before, an NPC kept the

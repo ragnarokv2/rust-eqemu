@@ -7366,13 +7366,13 @@ zone/mob.cpp Mob::RemoveNimbusEffect	present	crates/zone/src/quest_mob_ops.rs	-
 zone/mob.cpp Mob::ResistElementalWeaponDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/mob.cpp Mob::Say	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/mob.cpp Mob::SayString	present	crates/zone/src/pets.rs	-	4 definitions
-zone/mob.cpp Mob::SendAddPlayerState	unknown		-	
+zone/mob.cpp Mob::SendAddPlayerState	present	crates/zone/src/ai.rs	-	
 zone/mob.cpp Mob::SendAppearanceEffect	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/mob.cpp Mob::SendAppearancePacket	present	crates/zone/src/gmcmd_more.rs	-	
 zone/mob.cpp Mob::SendHPUpdate	present	crates/zone/src/client_process.rs	-	
 zone/mob.cpp Mob::SendIllusionPacket	present	crates/zone/src/illusion.rs	-	
 zone/mob.cpp Mob::SendLevelAppearance	present	crates/zone/src/gmcmd_cmds.rs	-	
-zone/mob.cpp Mob::SendRemovePlayerState	unknown		-	
+zone/mob.cpp Mob::SendRemovePlayerState	present	crates/zone/src/ai.rs	-	
 zone/mob.cpp Mob::SendRename	present	crates/zone/src/death.rs	-	
 zone/mob.cpp Mob::SendSavedAppearanceEffects	present	crates/zone/src/client_packet.rs	-	
 zone/mob.cpp Mob::SendSpellEffect	present	crates/zone/src/quest_api.rs	-	

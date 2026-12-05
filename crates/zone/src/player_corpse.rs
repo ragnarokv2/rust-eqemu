@@ -1798,12 +1798,30 @@ impl Server {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
+        // Mob::HasPersistDeathIllusion: with IllusionPersistence above 1 (or the rule) a beneficial illusion stays
+        let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+        let persist = [&m.spellbonuses, &m.aabonuses, &m.itembonuses]
+            .iter()
+            .any(|b| b.illusion_persistence > 1)
+            || self.rules.b("Spells:IllusionsAlwaysPersist");
+        let keeps_illusion = |spell_id: u16| {
+            persist
+                && !matches!(spell_id, 287 | 601)
+                && self
+                    .spells
+                    .get(spell_id)
+                    .is_some_and(|sp| sp.formula.effect_id.contains(&58) && sp.is_beneficial())
+        };
         let slots: Vec<usize> = c
             .buffs
             .slots
             .iter()
             .enumerate()
-            .filter_map(|(slot, b)| b.as_ref().filter(|b| b.row.persistent == 0).map(|_| slot))
+            .filter_map(|(slot, b)| {
+                b.as_ref()
+                    .filter(|b| b.row.persistent == 0 && !keeps_illusion(b.row.spell_id))
+                    .map(|_| slot)
+            })
             .collect();
         for slot in slots {
             self.fade_spell_buff(id, slot);

@@ -10765,7 +10765,7 @@ zone/spell_effects.cpp Mob::GetSympatheticProcChances	unknown		-
 zone/spell_effects.cpp Mob::GetSympatheticSpellProcID	unknown		-	
 zone/spell_effects.cpp Mob::GetSympatheticSpellProcRate	unknown		-	
 zone/spell_effects.cpp Mob::HarmonySpellLevelCheck	present	crates/zone/src/spell_rest.rs	-	
-zone/spell_effects.cpp Mob::HasPersistDeathIllusion	unknown		-	
+zone/spell_effects.cpp Mob::HasPersistDeathIllusion	present	crates/zone/src/player_corpse.rs	-	
 zone/spell_effects.cpp Mob::ImprovedTaunt	present	crates/zone/src/combat.rs	-	
 zone/spell_effects.cpp Mob::IsFocusProcLimitTimerActive	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::IsProcLimitTimerActive	present	crates/zone/src/procs.rs	-	

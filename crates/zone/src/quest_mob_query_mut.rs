@@ -304,6 +304,37 @@ mod tests {
         assert!(told);
     }
 
+    /// `Mob::HasPersistDeathIllusion` at death (`BuffFadeNonPersistDeath`): with Spells:IllusionsAlwaysPersist a
+    /// beneficial illusion buff stays; without, it fades. Before, every illusion faded.
+    #[test]
+    fn an_illusion_persists_through_death_under_the_rule() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let (mut s, c, _) = zone_fixture();
+        let mut illusion = spell(996, 58, 1, 100, false);
+        illusion.formula.good_effect = 1;
+        s.spells.insert_for_test(illusion.clone());
+        for (always, kept) in [("true", true), ("false", false)] {
+            s.rules.set("Spells:IllusionsAlwaysPersist", always);
+            let row = CharacterBuffs {
+                spell_id: 996,
+                caster_level: 30,
+                ticsremaining: 50,
+                ..Default::default()
+            };
+            s.add_spell_buff(c, &illusion, Buff { row, caster: c })
+                .unwrap();
+            s.fade_non_persist_buffs(c);
+            let has = s.entity.clients[&c]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 996);
+            assert_eq!(has, kept, "IllusionsAlwaysPersist {always}");
+        }
+    }
+
     /// The live state reads of a script: a spell without foci keeps its damage and cost, a resist answers an
     /// effectiveness, a fist hurts an NPC, an unknown spell answers nothing. Before, the calls were nil.
     #[test]

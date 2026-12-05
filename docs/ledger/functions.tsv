@@ -13651,108 +13651,108 @@ common/md5.cpp MD5::Update	excluded	C++ infrastructure: Rust uses std, tokio and
 common/md5.cpp MD5::byteSwap	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/md5.cpp MD5::operator=	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/md5.cpp MD5::operator==	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
-common/memory/ksm.cpp AlignHeapToPageBoundary	unknown		-	2 definitions
-common/memory/ksm.cpp AllocatePageAligned	unknown		-	2 definitions
-common/memory/ksm.cpp CheckPageAlignment	unknown		-	2 definitions
-common/memory/ksm.cpp MarkHeapStart	unknown		-	2 definitions
-common/memory/ksm.cpp MarkMemoryForKSM	unknown		-	2 definitions
-common/memory/ksm.cpp MeasureHeapUsage	unknown		-	2 definitions
-common/memory/ksm.cpp PageAlignedAllocatorBase::allocateInternal	unknown		-	2 definitions
-common/memory/ksm.cpp PageAlignedAllocatorBase::getPageSize	unknown		-	2 definitions
-common/memory_buffer.cpp EQ::MemoryBuffer::Capacity	unknown		-	2 definitions
-common/memory_buffer.cpp EQ::MemoryBuffer::Clear	unknown		-	
-common/memory_buffer.cpp EQ::MemoryBuffer::Empty	unknown		-	2 definitions
-common/memory_buffer.cpp EQ::MemoryBuffer::MemoryBuffer	unknown		-	4 definitions
-common/memory_buffer.cpp EQ::MemoryBuffer::Read	unknown		-	2 definitions
-common/memory_buffer.cpp EQ::MemoryBuffer::Resize	unknown		-	
-common/memory_buffer.cpp EQ::MemoryBuffer::Size	unknown		-	2 definitions
-common/memory_buffer.cpp EQ::MemoryBuffer::Write	unknown		-	
-common/memory_buffer.cpp EQ::MemoryBuffer::Zero	unknown		-	
-common/memory_buffer.cpp EQ::MemoryBuffer::operator+=	unknown		-	
-common/memory_buffer.cpp EQ::MemoryBuffer::operator=	unknown		-	2 definitions
-common/memory_buffer.cpp EQ::MemoryBuffer::operator[]	unknown		-	2 definitions
-common/memory_buffer.cpp EQ::MemoryBuffer::~MemoryBuffer	unknown		-	
-common/memory_buffer.cpp EQ::OutBuffer::detach	unknown		-	
+common/memory/ksm.cpp AlignHeapToPageBoundary	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/memory/ksm.cpp AllocatePageAligned	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/memory/ksm.cpp CheckPageAlignment	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/memory/ksm.cpp MarkHeapStart	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/memory/ksm.cpp MarkMemoryForKSM	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/memory/ksm.cpp MeasureHeapUsage	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/memory/ksm.cpp PageAlignedAllocatorBase::allocateInternal	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/memory/ksm.cpp PageAlignedAllocatorBase::getPageSize	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/memory_buffer.cpp EQ::MemoryBuffer::Capacity	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/memory_buffer.cpp EQ::MemoryBuffer::Clear	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/memory_buffer.cpp EQ::MemoryBuffer::Empty	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/memory_buffer.cpp EQ::MemoryBuffer::MemoryBuffer	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/memory_buffer.cpp EQ::MemoryBuffer::Read	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/memory_buffer.cpp EQ::MemoryBuffer::Resize	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/memory_buffer.cpp EQ::MemoryBuffer::Size	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/memory_buffer.cpp EQ::MemoryBuffer::Write	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/memory_buffer.cpp EQ::MemoryBuffer::Zero	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/memory_buffer.cpp EQ::MemoryBuffer::operator+=	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/memory_buffer.cpp EQ::MemoryBuffer::operator=	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/memory_buffer.cpp EQ::MemoryBuffer::operator[]	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/memory_buffer.cpp EQ::MemoryBuffer::~MemoryBuffer	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/memory_buffer.cpp EQ::OutBuffer::detach	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
 common/memory_buffer.cpp EQ::OutBuffer::overwrite	present	crates/eq-rof2/src/buf.rs	-	
-common/memory_mapped_file.cpp MemoryMappedFile::MemoryMappedFile	unknown		-	2 definitions
-common/memory_mapped_file.cpp MemoryMappedFile::ZeroFile	unknown		-	
-common/memory_mapped_file.cpp MemoryMappedFile::~MemoryMappedFile	unknown		-	
-common/misc.cpp EQsprintf	unknown		-	
-common/misc.cpp ItemParse	unknown		-	
-common/misc.cpp Protect	unknown		-	
-common/misc.cpp Tokenize	unknown		-	
-common/misc.cpp Unprotect	unknown		-	
-common/misc.cpp build_hex_line	unknown		-	
-common/misc.cpp dump_message_column	unknown		-	
+common/memory_mapped_file.cpp MemoryMappedFile::MemoryMappedFile	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/memory_mapped_file.cpp MemoryMappedFile::ZeroFile	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/memory_mapped_file.cpp MemoryMappedFile::~MemoryMappedFile	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc.cpp EQsprintf	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc.cpp ItemParse	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc.cpp Protect	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc.cpp Tokenize	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc.cpp Unprotect	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc.cpp build_hex_line	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc.cpp dump_message_column	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/misc.cpp long2ip	present	crates/world/src/text.rs	-	evidence.tsv
-common/misc.cpp pop_arg	unknown		-	
-common/misc.cpp print_hex	unknown		-	
-common/misc.cpp print_stacktrace	unknown		-	2 definitions
-common/misc.cpp string_from_time	unknown		-	
+common/misc.cpp pop_arg	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc.cpp print_hex	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc.cpp print_stacktrace	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc.cpp string_from_time	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/misc.cpp timestamp	present	crates/eq-bot/src/soak.rs	-	
-common/misc_functions.cpp Catch22	unknown		-	
+common/misc_functions.cpp Catch22	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/misc_functions.cpp EQ10toFloat	present	crates/zone/src/client.rs	-	
 common/misc_functions.cpp EQ12toFloat	present	crates/zone/src/client.rs	-	
-common/misc_functions.cpp EQ13toFloat	unknown		-	
-common/misc_functions.cpp EQ19toFloat	unknown		-	
-common/misc_functions.cpp EQHtoFloat	unknown		-	
-common/misc_functions.cpp EQSpeedRunToFloat	unknown		-	
+common/misc_functions.cpp EQ13toFloat	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc_functions.cpp EQ19toFloat	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc_functions.cpp EQHtoFloat	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc_functions.cpp EQSpeedRunToFloat	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/misc_functions.cpp FixHeading	present	crates/zone/src/movement.rs	-	
 common/misc_functions.cpp FloatToEQ10	present	crates/zone/src/client.rs	-	
 common/misc_functions.cpp FloatToEQ12	present	crates/zone/src/client.rs	-	
 common/misc_functions.cpp FloatToEQ13	present	crates/zone/src/client.rs	-	
 common/misc_functions.cpp FloatToEQ19	present	crates/zone/src/client.rs	-	
-common/misc_functions.cpp FloatToEQH	unknown		-	
-common/misc_functions.cpp FloatToEQSpeedRun	unknown		-	
-common/misc_functions.cpp InitWinsock::InitWinsock	unknown		-	
-common/misc_functions.cpp InitWinsock::~InitWinsock	unknown		-	
-common/misc_functions.cpp ParseAddress	unknown		-	
+common/misc_functions.cpp FloatToEQH	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc_functions.cpp FloatToEQSpeedRun	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc_functions.cpp InitWinsock::InitWinsock	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc_functions.cpp InitWinsock::~InitWinsock	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc_functions.cpp ParseAddress	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/misc_functions.cpp ResolveIP	present	crates/world/src/text.rs	-	
-common/misc_functions.cpp SwapBits21And22	unknown		-	
-common/misc_functions.cpp itoa	unknown		-	2 definitions
-common/misc_functions.cpp rnd_hash	unknown		-	
-common/mysql_request_result.cpp MySQLRequestResult::FieldName	unknown		-	
-common/mysql_request_result.cpp MySQLRequestResult::FreeInternals	unknown		-	
-common/mysql_request_result.cpp MySQLRequestResult::GetErrorMessage	unknown		-	
-common/mysql_request_result.cpp MySQLRequestResult::GetErrorNumber	unknown		-	
-common/mysql_request_result.cpp MySQLRequestResult::LengthOfColumn	unknown		-	
-common/mysql_request_result.cpp MySQLRequestResult::MySQLRequestResult	unknown		-	3 definitions
-common/mysql_request_result.cpp MySQLRequestResult::SetErrorMessage	unknown		-	
-common/mysql_request_result.cpp MySQLRequestResult::SetErrorNumber	unknown		-	
-common/mysql_request_result.cpp MySQLRequestResult::ZeroOut	unknown		-	
-common/mysql_request_result.cpp MySQLRequestResult::operator=	unknown		-	
-common/mysql_request_result.cpp MySQLRequestResult::~MySQLRequestResult	unknown		-	
-common/mysql_request_row.cpp MySQLRequestRow::MySQLRequestRow	unknown		-	4 definitions
-common/mysql_request_row.cpp MySQLRequestRow::operator!=	unknown		-	
-common/mysql_request_row.cpp MySQLRequestRow::operator*	unknown		-	
-common/mysql_request_row.cpp MySQLRequestRow::operator++	unknown		-	2 definitions
-common/mysql_request_row.cpp MySQLRequestRow::operator=	unknown		-	
-common/mysql_request_row.cpp MySQLRequestRow::operator==	unknown		-	
-common/mysql_request_row.cpp MySQLRequestRow::operator[]	unknown		-	
-common/mysql_stmt.cpp FormatTime	unknown		-	
-common/mysql_stmt.cpp FromString	unknown		-	
-common/mysql_stmt.cpp MakeBits	unknown		-	
-common/mysql_stmt.cpp MakeSeconds	unknown		-	
-common/mysql_stmt.cpp MakeTime	unknown		-	
-common/mysql_stmt.cpp PreparedStmt::BindInput	unknown		-	3 definitions
-common/mysql_stmt.cpp PreparedStmt::BindResults	unknown		-	
-common/mysql_stmt.cpp PreparedStmt::CheckArgs	unknown		-	
-common/mysql_stmt.cpp PreparedStmt::DoExecute	unknown		-	
-common/mysql_stmt.cpp PreparedStmt::Execute	unknown		-	3 definitions
-common/mysql_stmt.cpp PreparedStmt::Fetch	unknown		-	
-common/mysql_stmt.cpp PreparedStmt::FetchTruncated	unknown		-	
-common/mysql_stmt.cpp PreparedStmt::GetResultBufferSize	unknown		-	
-common/mysql_stmt.cpp PreparedStmt::GetStmtError	unknown		-	
-common/mysql_stmt.cpp PreparedStmt::PreparedStmt	unknown		-	
-common/mysql_stmt.cpp PreparedStmt::ThrowError	unknown		-	
-common/mysql_stmt.cpp StmtColumn::Get	unknown		-	
-common/mysql_stmt.cpp StmtColumn::GetStr	unknown		-	
-common/mysql_stmt.cpp StmtColumn::GetStrView	unknown		-	
-common/mysql_stmt.cpp StmtResult::StmtResult	unknown		-	
-common/mysql_stmt.cpp StmtRow::Get	unknown		-	2 definitions
-common/mysql_stmt.cpp StmtRow::GetColumn	unknown		-	2 definitions
-common/mysql_stmt.cpp StmtRow::GetStr	unknown		-	2 definitions
-common/mysql_stmt.cpp StmtRow::operator[]	unknown		-	2 definitions
+common/misc_functions.cpp SwapBits21And22	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc_functions.cpp itoa	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/misc_functions.cpp rnd_hash	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/mysql_request_result.cpp MySQLRequestResult::FieldName	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_result.cpp MySQLRequestResult::FreeInternals	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_result.cpp MySQLRequestResult::GetErrorMessage	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_result.cpp MySQLRequestResult::GetErrorNumber	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_result.cpp MySQLRequestResult::LengthOfColumn	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_result.cpp MySQLRequestResult::MySQLRequestResult	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_result.cpp MySQLRequestResult::SetErrorMessage	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_result.cpp MySQLRequestResult::SetErrorNumber	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_result.cpp MySQLRequestResult::ZeroOut	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_result.cpp MySQLRequestResult::operator=	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_result.cpp MySQLRequestResult::~MySQLRequestResult	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_row.cpp MySQLRequestRow::MySQLRequestRow	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_row.cpp MySQLRequestRow::operator!=	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_row.cpp MySQLRequestRow::operator*	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_row.cpp MySQLRequestRow::operator++	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_row.cpp MySQLRequestRow::operator=	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_row.cpp MySQLRequestRow::operator==	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_request_row.cpp MySQLRequestRow::operator[]	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp FormatTime	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp FromString	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp MakeBits	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp MakeSeconds	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp MakeTime	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp PreparedStmt::BindInput	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp PreparedStmt::BindResults	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp PreparedStmt::CheckArgs	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp PreparedStmt::DoExecute	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp PreparedStmt::Execute	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp PreparedStmt::Fetch	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp PreparedStmt::FetchTruncated	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp PreparedStmt::GetResultBufferSize	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp PreparedStmt::GetStmtError	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp PreparedStmt::PreparedStmt	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp PreparedStmt::ThrowError	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp StmtColumn::Get	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp StmtColumn::GetStr	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp StmtColumn::GetStrView	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp StmtResult::StmtResult	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp StmtRow::Get	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp StmtRow::GetColumn	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp StmtRow::GetStr	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/mysql_stmt.cpp StmtRow::operator[]	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/net/console_server.cpp EQ::Net::ConsoleServer::ConnectionDisconnected	excluded	S6b telnet console	-	
 common/net/console_server.cpp EQ::Net::ConsoleServer::ConsoleServer	excluded	S6b telnet console	-	
 common/net/console_server.cpp EQ::Net::ConsoleServer::FindByAccountName	excluded	S6b telnet console	-	
@@ -13774,93 +13774,93 @@ common/net/console_server_connection.cpp EQ::Net::ConsoleServerConnection::SendN
 common/net/console_server_connection.cpp EQ::Net::ConsoleServerConnection::SendPrompt	excluded	S6b telnet console	-	
 common/net/console_server_connection.cpp EQ::Net::ConsoleServerConnection::~ConsoleServerConnection	excluded	S6b telnet console	-	
 common/net/crc32.cpp EQ::Crc32	present	crates/eq-stream/src/lib.rs	-	2 definitions
-common/net/dns.cpp DNSLookup	unknown		-	
-common/net/dns.cpp DNSLookupSync	unknown		-	
+common/net/dns.cpp DNSLookup	excluded	C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk	-	evidence.tsv
+common/net/dns.cpp DNSLookupSync	excluded	C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk	-	evidence.tsv
 common/net/eqstream.cpp EQ::Net::EQStream::CheckSignature	present	crates/zone/src/net.rs	-	
-common/net/eqstream.cpp EQ::Net::EQStream::CheckState	unknown		-	
+common/net/eqstream.cpp EQ::Net::EQStream::CheckState	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
 common/net/eqstream.cpp EQ::Net::EQStream::Close	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
-common/net/eqstream.cpp EQ::Net::EQStream::EQStream	unknown		-	
-common/net/eqstream.cpp EQ::Net::EQStream::FastQueuePacket	unknown		-	
-common/net/eqstream.cpp EQ::Net::EQStream::GetManager	unknown		-	
-common/net/eqstream.cpp EQ::Net::EQStream::GetRemoteAddr	unknown		-	
-common/net/eqstream.cpp EQ::Net::EQStream::GetRemoteIP	unknown		-	
-common/net/eqstream.cpp EQ::Net::EQStream::GetState	unknown		-	
-common/net/eqstream.cpp EQ::Net::EQStream::GetStats	unknown		-	
-common/net/eqstream.cpp EQ::Net::EQStream::PopPacket	unknown		-	
+common/net/eqstream.cpp EQ::Net::EQStream::EQStream	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/eqstream.cpp EQ::Net::EQStream::FastQueuePacket	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/eqstream.cpp EQ::Net::EQStream::GetManager	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/eqstream.cpp EQ::Net::EQStream::GetRemoteAddr	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/eqstream.cpp EQ::Net::EQStream::GetRemoteIP	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/eqstream.cpp EQ::Net::EQStream::GetState	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/eqstream.cpp EQ::Net::EQStream::GetStats	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/eqstream.cpp EQ::Net::EQStream::PopPacket	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
 common/net/eqstream.cpp EQ::Net::EQStream::QueuePacket	present	crates/zone/src/net.rs	-	
-common/net/eqstream.cpp EQ::Net::EQStream::ResetStats	unknown		-	
-common/net/eqstream.cpp EQ::Net::EQStream::~EQStream	unknown		-	
-common/net/eqstream.cpp EQ::Net::EQStreamManager::EQStreamManager	unknown		-	
-common/net/eqstream.cpp EQ::Net::EQStreamManager::ReliableStreamConnectionStateChange	unknown		-	
-common/net/eqstream.cpp EQ::Net::EQStreamManager::ReliableStreamNewConnection	unknown		-	
-common/net/eqstream.cpp EQ::Net::EQStreamManager::ReliableStreamPacketRecv	unknown		-	
-common/net/eqstream.cpp EQ::Net::EQStreamManager::SetOptions	unknown		-	
-common/net/eqstream.cpp EQ::Net::EQStreamManager::~EQStreamManager	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::GetCString	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::GetDouble	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::GetFloat	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::GetInt16	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::GetInt32	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::GetInt64	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::GetInt8	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::GetString	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::GetUInt16	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::GetUInt32	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::GetUInt64	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::GetUInt8	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::PutCString	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::PutData	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::PutDouble	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::PutFloat	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::PutInt16	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::PutInt32	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::PutInt64	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::PutInt8	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::PutPacket	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::PutString	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::PutUInt16	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::PutUInt32	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::PutUInt64	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::PutUInt8	unknown		-	
-common/net/packet.cpp EQ::Net::Packet::ToString	unknown		-	2 definitions
-common/net/packet.cpp EQ::Net::StaticPacket::Resize	unknown		-	
-common/net/packet.cpp ToSafePrint	unknown		-	
+common/net/eqstream.cpp EQ::Net::EQStream::ResetStats	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/eqstream.cpp EQ::Net::EQStream::~EQStream	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/eqstream.cpp EQ::Net::EQStreamManager::EQStreamManager	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/eqstream.cpp EQ::Net::EQStreamManager::ReliableStreamConnectionStateChange	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/eqstream.cpp EQ::Net::EQStreamManager::ReliableStreamNewConnection	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/eqstream.cpp EQ::Net::EQStreamManager::ReliableStreamPacketRecv	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/eqstream.cpp EQ::Net::EQStreamManager::SetOptions	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/eqstream.cpp EQ::Net::EQStreamManager::~EQStreamManager	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::GetCString	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::GetDouble	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::GetFloat	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::GetInt16	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::GetInt32	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::GetInt64	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::GetInt8	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::GetString	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::GetUInt16	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::GetUInt32	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::GetUInt64	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::GetUInt8	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::PutCString	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::PutData	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::PutDouble	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::PutFloat	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::PutInt16	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::PutInt32	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::PutInt64	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::PutInt8	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::PutPacket	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::PutString	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::PutUInt16	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::PutUInt32	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::PutUInt64	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::PutUInt8	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::Packet::ToString	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp EQ::Net::StaticPacket::Resize	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/net/packet.cpp ToSafePrint	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
 common/net/reliable_stream_connection.cpp Deflate	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Ack	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::AddToQueue	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::AppendCRC	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ChangeStatus	unknown		-	
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::AddToQueue	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::AppendCRC	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ChangeStatus	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Close	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::CompareSequence	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Compress	present	crates/eq-stream/src/lib.rs	-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Decode	present	crates/eq-stream/src/lib.rs	-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Decompress	present	crates/eq-stream/src/lib.rs	-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Encode	present	crates/eq-stream/src/lib.rs	-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::FlushBuffer	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::GetStats	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::InternalBufferedSend	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::InternalQueuePacket	unknown		-	
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::FlushBuffer	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::GetStats	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::InternalBufferedSend	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::InternalQueuePacket	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::InternalSend	present	crates/eq-stream/src/lib.rs	-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::OutOfOrderAck	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::PacketCanBeEncoded	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Process	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ProcessDecodedPacket	unknown		-	
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::PacketCanBeEncoded	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Process	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ProcessDecodedPacket	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ProcessPacket	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ProcessQueue	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ProcessResend	unknown		-	2 definitions
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ProcessQueue	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ProcessResend	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::QueuePacket	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ReliableStreamConnection	unknown		-	2 definitions
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::RemoveFromQueue	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ResetStats	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendAck	unknown		-	
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ReliableStreamConnection	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::RemoveFromQueue	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ResetStats	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendAck	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendConnect	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendDisconnect	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendKeepAlive	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendOutOfOrderAck	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::UpdateDataBudget	unknown		-	
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendKeepAlive	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendOutOfOrderAck	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::UpdateDataBudget	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ValidateCRC	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::~ReliableStreamConnection	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::Attach	unknown		-	
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::~ReliableStreamConnection	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::Attach	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::Connect	unknown		-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::Detach	unknown		-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::FindConnectionByEndpoint	unknown		-	

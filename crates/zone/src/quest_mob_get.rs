@@ -974,6 +974,35 @@ impl Server {
             | "OpenDoorsNear" | "SetAFK" | "SetFeigned" | "SetClientMaxLevel"
             | "SetConsumption" | "SetEXPEnabled" | "SetBindPoint" | "SetSkillPoints"
             | "IncreaseSkill" | "SetBaseClass" => self.quest_mob_more_set(id, key, a).await,
+            // Client::SetPrimary/SecondaryWeaponOrnamentation(model): the held weapon takes the ornament's model,
+            // is saved and resent, and the look goes to the zone. shortcut: the C++ also needs the slot's
+            // inventory row to exist already; here the save writes it.
+            "SetPrimaryWeaponOrnamentation" | "SetSecondaryWeaponOrnamentation" => {
+                use crate::inventory_profile::invslot;
+                let primary = key == "SetPrimaryWeaponOrnamentation";
+                let slot = if primary {
+                    invslot::slotPrimary
+                } else {
+                    invslot::slotSecondary
+                };
+                let Some(inst) = self.cl(id).and_then(|c| {
+                    let i = c.items.inv.get_mut(slot)?;
+                    i.ornament_idfile = n;
+                    Some(i.clone())
+                }) else {
+                    return;
+                };
+                self.inv_save(id, crate::inventory::Save::Slot(slot)).await;
+                self.send_item_packet(id, slot, &inst, crate::inventory::packet_type::TRADE);
+                self.send_wear_change(id, if primary { 7 } else { 8 });
+                if let Some(c) = self.cl(id) {
+                    let which = if primary { "primary" } else { "secondary" };
+                    c.message(
+                        crate::worldserver::chat::YELLOW,
+                        &format!("Your {which} weapon appearance has been modified."),
+                    );
+                }
+            }
             "SendZoneFlagInfo" => self.send_zone_flag_info(id, a[0] as i64 as u16),
             "SendPEQZoneFlagInfo" => self.send_peq_zone_flag_info(id, a[0] as i64 as u16).await,
             // Client::LoadZoneFlags

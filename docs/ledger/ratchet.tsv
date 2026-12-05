@@ -6,7 +6,7 @@ server-opcodes	4	0	0
 gm-commands	1	0	113
 gm-sub-commands	0	0	131
 quest-events	0	0	113
-lua-api	182	0	4508
+lua-api	180	0	4508
 spell-effects	0	0	0
 rules	0	0	0
 functions	0	4875	0

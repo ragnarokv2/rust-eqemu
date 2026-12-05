@@ -559,9 +559,9 @@ Client:SetLanguageSkill	present	crates/eq-quest-lua		method
 Client:SetMaterial	present	crates/eq-quest-lua		method
 Client:SetPEQZoneFlag	present	crates/eq-quest-lua		method
 Client:SetPVP	present	crates/eq-quest-lua		method
-Client:SetPrimaryWeaponOrnamentation	missing			method
+Client:SetPrimaryWeaponOrnamentation	present	crates/eq-quest-lua		method
 Client:SetRadiantCrystals	present	crates/eq-quest-lua		method
-Client:SetSecondaryWeaponOrnamentation	missing			method
+Client:SetSecondaryWeaponOrnamentation	present	crates/eq-quest-lua		method
 Client:SetSkill	present	crates/eq-quest-lua		method
 Client:SetSkillPoints	present	crates/eq-quest-lua		method
 Client:SetSpellDuration	missing			method, 5 overloads

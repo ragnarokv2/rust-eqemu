@@ -477,6 +477,18 @@ mod tests {
             0,
             "an unknown item: nothing"
         );
+        // Client:SetPrimaryWeaponOrnamentation: nothing held, nothing done; held, the model is worn and shown
+        s.quest_mob_set_async(a, "SetPrimaryWeaponOrnamentation", [12345.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!(count(&mut s, b, OP_WearChange), 2);
+        give(&mut s, a, invslot::slotPrimary, 1001, 1);
+        s.quest_mob_set_async(a, "SetPrimaryWeaponOrnamentation", [12345.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!(
+            s.quest_mob_get(a, "GetEquipmentMaterial", [7.0, 0.0]),
+            Some(12345.0)
+        );
+        assert_eq!(count(&mut s, b, OP_WearChange), 3);
     }
 
     #[tokio::test]

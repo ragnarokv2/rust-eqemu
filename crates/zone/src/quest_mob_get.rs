@@ -1493,6 +1493,16 @@ impl Server {
                     self.set_hide_me(id, a[0] != 0.0).await;
                 }
             }
+            // Client::AddPVPPoints: the current and career points, Save, then SendPVPStats
+            "AddPVPPoints" => {
+                let Some(c) = self.entity.clients.get_mut(&id) else {
+                    return;
+                };
+                c.pp.PVPCurrentPoints = c.pp.PVPCurrentPoints.wrapping_add(n);
+                c.pp.PVPCareerPoints = c.pp.PVPCareerPoints.wrapping_add(n);
+                Box::pin(self.client_save(id, 0)).await;
+                self.send_pvp_stats(id);
+            }
             // eq.collect_items(item, true): QuestManager::collectitems_processSlot deletes each match
             "CollectItemsRemove" => {
                 for slot in self.collect_item_slots(id, n) {
@@ -1915,14 +1925,6 @@ impl Server {
             "SetHorseId" => {
                 if let Some(c) = self.entity.clients.get_mut(&id) {
                     c.horse_id = a[0] as i64 as u16;
-                }
-                return;
-            }
-            "AddPVPPoints" => {
-                if let Some(c) = self.entity.clients.get_mut(&id) {
-                    let p = a[0] as i64 as u32;
-                    c.pp.PVPCurrentPoints = c.pp.PVPCurrentPoints.wrapping_add(p);
-                    c.pp.PVPCareerPoints = c.pp.PVPCareerPoints.wrapping_add(p);
                 }
                 return;
             }
@@ -2715,6 +2717,13 @@ mod tests {
         s.quest_mob_set_async(id, "AddPVPPoints", [6.0, 0.0, 0.0, 0.0])
             .await;
         assert_eq!({ s.entity.clients[&id].pp.PVPCurrentPoints }, 6);
+        // Client::AddPVPPoints ends with SendPVPStats. Before, the client was not told
+        assert!(
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_PVPStats)
+        );
         s.quest_mob_set_async(id, "SetHunger", [123.0, 0.0, 0.0, 0.0])
             .await;
         assert_eq!({ s.entity.clients[&id].pp.hunger_level }, 123);

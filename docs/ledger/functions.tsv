@@ -916,7 +916,7 @@ zone/client.cpp Client::AddDzLockout	present	crates/zone/src/quest_api.rs	-	2 de
 zone/client.cpp Client::AddDzLockoutDuration	present	crates/zone/src/quest_dz_lockouts.rs	-	evidence.tsv
 zone/client.cpp Client::AddEbonCrystals	present	crates/zone/src/augments.rs	-	
 zone/client.cpp Client::AddMoneyToPP	present	crates/eq-quest-lua/src/handin.rs	-	2 definitions
-zone/client.cpp Client::AddPVPPoints	unknown		-	
+zone/client.cpp Client::AddPVPPoints	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::AddPacket	present	crates/zone/src/client.rs	-	2 definitions
 zone/client.cpp Client::AddPlatinum	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::AddRadiantCrystals	present	crates/zone/src/augments.rs	-	evidence.tsv

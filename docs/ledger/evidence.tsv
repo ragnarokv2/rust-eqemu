@@ -4261,3 +4261,18 @@ functions	zone/client.cpp Client::RemoveRespawnOption	excluded		no caller: decla
 functions	zone/client.cpp Client::GetATKRating	excluded		only the zone's web API (api_service.cpp) calls it; bots have their own
 functions	zone/client_packet.cpp Client::GetSharedTaskId	present	crates/zone/src/client.rs	pub shared_task_id: i64,
 functions	zone/loot.cpp NPC::GetItem	excluded		no caller (grep zone/ world/ common/, Lua included; the name matches only other classes' GetItem)
+functions	zone/parcels.cpp Client::AddParcel	excluded		no caller (only its declaration in client.h; grep zone/ world/ common/, Lua included); the parcel rows are inserted by do_parcel_send (parcels.rs)
+functions	zone/quest_parser_collection.cpp QuestParserCollection::AddVar	excluded		Perl only: only PerlembParser overrides it, QuestInterface::AddVar is empty for Lua (S3 Perl)
+functions	zone/command.cpp command_notavail	excluded		the dispatch pointer before command_init and after command_deinit; the port's command table is static (gmcmd_table.rs)
+functions	zone/zone_cli.cpp ZoneCLI::RanConsoleCommand	excluded		main.cpp's logging switch for a console command; the port matches each command by name in lib.rs
+functions	zone/cli/cli_benchmark_databuckets.cpp ZoneCLI::BenchmarkDatabuckets	excluded		a developer benchmark that fills and empties data_buckets with up to a million rows, not server behaviour
+functions	zone/cli/cli_benchmark_databuckets.cpp RunBenchmarkCycle	excluded		a developer benchmark that fills and empties data_buckets with up to a million rows, not server behaviour
+functions	zone/trap.cpp EntityList::ClearTrapPointers	excluded		with UpdateAllTraps the trap reset of Zone::Depop/Repop, which traps.rs lists as not ported
+functions	zone/dialogue_window.cpp DialogueWindow::Break	present	crates/eq-quest-lua/src/eq_lookup_api.rs	"popup_break",
+functions	zone/dialogue_window.cpp DialogueWindow::Indent	present	crates/eq-quest-lua/src/eq_lookup_api.rs	"popup_indent",
+functions	zone/dialogue_window.cpp DialogueWindow::Link	present	crates/eq-quest-lua/src/eq_lookup_api.rs	"popup_link",
+functions	zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::GetPolyHeightNoConnections	present	crates/eq-map/src/pathfinder.rs	// GetPolyHeightNoConnections
+functions	zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::ShowPath	present	crates/zone/src/gmcmd_rest18.rs	// ShowPath: the old nodes go first
+functions	zone/titles.cpp TitleManager::GetPrefix	present	crates/zone/src/titles.rs	if suffix { t.suffix } else { t.prefix }
+functions	zone/titles.cpp TitleManager::GetSuffix	present	crates/zone/src/titles.rs	if suffix { t.suffix } else { t.prefix }
+functions	zone/aura.cpp Aura::GetOwner	present	crates/zone/src/aura.rs	pub owner: u16,

@@ -178,7 +178,7 @@ zone/attack.cpp NPC::Death	present	crates/zone/src/adventure.rs	-
 zone/attack.cpp NPC::SetAttackTimer	present	crates/zone/src/combat.rs	-	
 zone/aura.cpp Aura::Aura	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Aura::Depop	present	crates/zone/src/aura.rs	-	
-zone/aura.cpp Aura::GetOwner	unknown		-	
+zone/aura.cpp Aura::GetOwner	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Aura::Process	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Aura::ProcessEnterTrap	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Aura::ProcessExitTrap	present	crates/zone/src/aura.rs	-	evidence.tsv
@@ -876,8 +876,8 @@ zone/cheat_manager.cpp CheatManager::ProcessMovementHistory	present	crates/zone/
 zone/cheat_manager.cpp CheatManager::ProcessSpawnApperance	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cheat_manager.cpp CheatManager::SetClient	excluded	the Rust cheat state is a field of its client; no back pointer to set	-	evidence.tsv
 zone/cheat_manager.cpp CheatManager::SetExemptStatus	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
-zone/cli/cli_benchmark_databuckets.cpp RunBenchmarkCycle	unknown		-	
-zone/cli/cli_benchmark_databuckets.cpp ZoneCLI::BenchmarkDatabuckets	unknown		-	
+zone/cli/cli_benchmark_databuckets.cpp RunBenchmarkCycle	excluded	a developer benchmark that fills and empties data_buckets with up to a million rows, not server behaviour	-	evidence.tsv
+zone/cli/cli_benchmark_databuckets.cpp ZoneCLI::BenchmarkDatabuckets	excluded	a developer benchmark that fills and empties data_buckets with up to a million rows, not server behaviour	-	evidence.tsv
 zone/cli/cli_sidecar_serve_http.cpp ZoneCLI::SidecarServeHttp	present	crates/zone/src/lib.rs	-	
 zone/cli/tests/cli_databuckets.cpp ZoneCLI::TestDataBuckets	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
 zone/cli/tests/cli_npc_handins.cpp RunSerializedTest	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
@@ -1783,7 +1783,7 @@ zone/command.cpp command_help	present	crates/zone/src/gmcmd.rs	-
 zone/command.cpp command_hotfix	present	crates/zone/src/gmcmd_rest16.rs	-	
 zone/command.cpp command_init	present	crates/zone/src/gmcmd.rs	-	
 zone/command.cpp command_load_shared_memory	present	crates/zone/src/gmcmd_rest16.rs	-	
-zone/command.cpp command_notavail	unknown		-	
+zone/command.cpp command_notavail	excluded	the dispatch pointer before command_init and after command_deinit; the port's command table is static (gmcmd_table.rs)	-	evidence.tsv
 zone/command.cpp command_realdispatch	present	crates/zone/src/gmcmd.rs	-	
 zone/corpse.cpp Corpse::AddConsentName	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::AddItem	present	crates/eq-quest-lua/src/host.rs	-	
@@ -1838,11 +1838,11 @@ zone/corpse.cpp Corpse::Summon	present	crates/zone/src/gm_opcodes.rs	-
 zone/corpse.cpp Corpse::SyncEntityVariablesToCorpseDB	excluded	never called upstream (declared and defined in corpse.h/.cpp only)	-	evidence.tsv
 zone/corpse.cpp Corpse::UpdateEquipmentLight	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::~Corpse	excluded	a destructor: the corpse is dropped with the entity list	-	evidence.tsv
-zone/dialogue_window.cpp DialogueWindow::Break	unknown		-	
+zone/dialogue_window.cpp DialogueWindow::Break	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 zone/dialogue_window.cpp DialogueWindow::CenterMessage	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 zone/dialogue_window.cpp DialogueWindow::ColorMessage	present	crates/zone/src/gmcmd_rest.rs	-	
-zone/dialogue_window.cpp DialogueWindow::Indent	unknown		-	
-zone/dialogue_window.cpp DialogueWindow::Link	unknown		-	
+zone/dialogue_window.cpp DialogueWindow::Indent	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
+zone/dialogue_window.cpp DialogueWindow::Link	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 zone/dialogue_window.cpp DialogueWindow::Render	present	crates/eq-quest-lua/src/host.rs	-	
 zone/dialogue_window.cpp DialogueWindow::Table	present	crates/zone/src/gmcmd_more.rs	-	
 zone/dialogue_window.cpp DialogueWindow::TableCell	present	crates/zone/src/gmcmd_sub_gap.rs	-	
@@ -3657,11 +3657,11 @@ zone/heal_rotation.cpp IsHealRotationTargetMobType	excluded	S1 bots: the heal ro
 zone/horse.cpp Client::SetHorseId	present	crates/zone/src/horse.rs	-	
 zone/horse.cpp Client::SummonHorse	present	crates/zone/src/horse.rs	-	
 zone/horse.cpp Horse::BuildHorseType	present	crates/zone/src/horse.rs	-	
-zone/horse.cpp Horse::FillSpawnStruct	unknown		-	
+zone/horse.cpp Horse::FillSpawnStruct	present	crates/zone/src/horse.rs	-	
 zone/horse.cpp Horse::GetHorseType	present	crates/zone/src/horse.rs	-	
 zone/horse.cpp Horse::Horse	present	crates/zone/src/horse.rs	-	evidence.tsv
 zone/horse.cpp Horse::IsHorseSpell	present	crates/zone/src/horse.rs	-	evidence.tsv
-zone/horse.cpp Mob::CreateHorseSpawnPacket	unknown		-	
+zone/horse.cpp Mob::CreateHorseSpawnPacket	present	crates/zone/src/horse.rs	-	
 zone/inventory.cpp BandolierSlotToWeaponSlot	present	crates/zone/src/bandolier.rs	-	
 zone/inventory.cpp Bot::GetAugmentIDAt	excluded	S1 bots	-	evidence.tsv
 zone/inventory.cpp Bot::GetItemIDAt	excluded	S1 bots	-	evidence.tsv
@@ -7710,7 +7710,7 @@ zone/oriented_bounding_box.cpp CreateScaleMatrix	present	crates/eq-map/src/water
 zone/oriented_bounding_box.cpp CreateTranslateMatrix	present	crates/eq-map/src/water.rs	-	evidence.tsv
 zone/oriented_bounding_box.cpp OrientedBoundingBox::ContainsPoint	present	crates/eq-map/src/water.rs	-	evidence.tsv
 zone/oriented_bounding_box.cpp OrientedBoundingBox::OrientedBoundingBox	present	crates/eq-map/src/water.rs	-	evidence.tsv
-zone/parcels.cpp Client::AddParcel	unknown		-	
+zone/parcels.cpp Client::AddParcel	excluded	no caller (only its declaration in client.h; grep zone/ world/ common/, Lua included); the parcel rows are inserted by do_parcel_send (parcels.rs)	-	evidence.tsv
 zone/parcels.cpp Client::DeleteParcel	present	crates/zone/src/parcels.rs	-	evidence.tsv
 zone/parcels.cpp Client::DoParcelCancel	present	crates/zone/src/parcels.rs	-	
 zone/parcels.cpp Client::DoParcelRetrieve	present	crates/zone/src/parcels.rs	-	
@@ -7731,12 +7731,12 @@ zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::Clear	excluded	teardown: the Rus
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::DebugCommand	present	crates/zone/src/gmcmd_rest18.rs	-	
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::FindPath	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::FindRoute	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
-zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::GetPolyHeightNoConnections	unknown		-	
+zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::GetPolyHeightNoConnections	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::GetPolyHeightOnPath	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::GetRandomLocation	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::Load	present	crates/eq-map/src/pathfinder.rs	-	
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::PathfinderNavmesh	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
-zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::ShowPath	unknown		-	
+zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::ShowPath	present	crates/zone/src/gmcmd_rest18.rs	-	evidence.tsv
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::~PathfinderNavmesh	excluded	a destructor	-	evidence.tsv
 zone/pathfinder_null.cpp PathfinderNull::FindPath	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_null.cpp PathfinderNull::FindRoute	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
@@ -10143,7 +10143,7 @@ zone/queryserv.cpp QueryServ::SendPacket	present	crates/zone/src/lib.rs	-	eviden
 zone/queryserv.cpp QueryServ::SendQuery	present	crates/zone/src/lib.rs	-	
 zone/queryserv.cpp QueryServ::~QueryServ	excluded	a destructor	-	evidence.tsv
 zone/quest_db.cpp QuestDB::QuestDB	excluded	construction	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::AddVar	unknown		-	
+zone/quest_parser_collection.cpp QuestParserCollection::AddVar	excluded	Perl only: only PerlembParser overrides it, QuestInterface::AddVar is empty for Lua (S3 Perl)	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSub	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSubGlobal	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSubLocal	excluded	S1 bots	-	evidence.tsv
@@ -10723,7 +10723,7 @@ zone/special_attacks.cpp Mob::ProjectileAnimation	present	crates/eq-quest-lua/sr
 zone/special_attacks.cpp Mob::ProjectileAttack	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::RogueAssassinate	excluded	only Perl calls it	-	evidence.tsv
 zone/special_attacks.cpp Mob::RogueBackstab	present	crates/zone/src/combat.rs	-	
-zone/special_attacks.cpp Mob::SendItemAnimation	unknown		-	
+zone/special_attacks.cpp Mob::SendItemAnimation	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::Taunt	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::TryAssassinate	present	crates/eq-formulas/src/combat.rs	-	
 zone/special_attacks.cpp Mob::TryBackstab	present	crates/zone/src/special_attacks.rs	-	
@@ -11051,8 +11051,8 @@ zone/titles.cpp Client::SetTitleSuffix	present	crates/zone/src/titles.rs	-	evide
 zone/titles.cpp TitleManager::CreateNewPlayerSuffix	present	crates/zone/src/gmcmd_rest3.rs	-	evidence.tsv
 zone/titles.cpp TitleManager::CreateNewPlayerTitle	present	crates/zone/src/gmcmd_rest3.rs	-	
 zone/titles.cpp TitleManager::GetEligibleTitles	present	crates/zone/src/titles.rs	-	
-zone/titles.cpp TitleManager::GetPrefix	unknown		-	
-zone/titles.cpp TitleManager::GetSuffix	unknown		-	
+zone/titles.cpp TitleManager::GetPrefix	present	crates/zone/src/titles.rs	-	evidence.tsv
+zone/titles.cpp TitleManager::GetSuffix	present	crates/zone/src/titles.rs	-	evidence.tsv
 zone/titles.cpp TitleManager::HasTitle	present	crates/zone/src/titles.rs	-	evidence.tsv
 zone/titles.cpp TitleManager::IsNewAATitleAvailable	present	crates/zone/src/titles.rs	-	evidence.tsv
 zone/titles.cpp TitleManager::IsNewTradeSkillTitleAvailable	present	crates/zone/src/titles.rs	-	
@@ -11151,7 +11151,7 @@ zone/trading.cpp Trade::With	present	crates/zone/src/trade.rs	-	evidence.tsv
 zone/trading.cpp Trade::~Trade	excluded	trivial: destructor that only resets the state fields; the Rust TradeState is a plain value dropped with its client	-	evidence.tsv
 zone/trading.cpp UpdateTraderCustomerItemsAdded	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp UpdateTraderCustomerPriceChanged	present	crates/zone/src/trader.rs	-	
-zone/trap.cpp EntityList::ClearTrapPointers	unknown		-	
+zone/trap.cpp EntityList::ClearTrapPointers	excluded	with UpdateAllTraps the trap reset of Zone::Depop/Repop, which traps.rs lists as not ported	-	evidence.tsv
 zone/trap.cpp EntityList::FindNearbyTrap	present	crates/zone/src/traps.rs	-	
 zone/trap.cpp EntityList::GetTrapInfo	present	crates/zone/src/gmcmd_rest23.rs	-	
 zone/trap.cpp EntityList::GetTrapTrigger	present	crates/zone/src/traps.rs	-	
@@ -11439,7 +11439,7 @@ zone/zone_base_data.cpp Zone::GetBaseData	present	crates/eq-formulas/src/formula
 zone/zone_base_data.cpp Zone::LoadBaseData	present	crates/zone/src/combat_data.rs	-	evidence.tsv
 zone/zone_base_data.cpp Zone::ReloadBaseData	present	crates/zone/src/gmcmd_rest32.rs	-	evidence.tsv
 zone/zone_cli.cpp ZoneCLI::CommandHandler	present	crates/zone/src/lib.rs	-	
-zone/zone_cli.cpp ZoneCLI::RanConsoleCommand	unknown		-	
+zone/zone_cli.cpp ZoneCLI::RanConsoleCommand	excluded	main.cpp's logging switch for a console command; the port matches each command by name in lib.rs	-	evidence.tsv
 zone/zone_cli.cpp ZoneCLI::RanSidecarCommand	excluded	the sidecar API (no such program in the port)	-	evidence.tsv
 zone/zone_cli.cpp ZoneCLI::RanTestCommand	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
 zone/zone_event_scheduler.cpp ZoneEventScheduler::Process	present	crates/zone/src/scheduler.rs	-	

@@ -10622,7 +10622,7 @@ zone/raids.cpp Raid::SendRaidMove	excluded	no caller: grep of SendRaidMove( over
 zone/raids.cpp Raid::SendRaidMoveAll	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidNotes	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::SendRaidNotesToWorld	present	crates/zone/src/raids.rs	-	evidence.tsv
-zone/raids.cpp Raid::SendRaidRemove	unknown		-	
+zone/raids.cpp Raid::SendRaidRemove	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::SendRaidRemoveAll	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidUnlock	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidUnlockTo	present	crates/zone/src/raids.rs	-	evidence.tsv

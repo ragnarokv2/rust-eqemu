@@ -1119,6 +1119,20 @@ impl Server {
             ) && !(effect == 192 && !timed)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
+                // SE_CurrentHP of a DoT: "so dots with hit counters tic down on initial cast" (the amount is
+                // not used)
+                if effect == se::CURRENT_HP
+                    && s.base_value[i] < 0
+                    && self.entity.mob_ref(caster).is_some()
+                {
+                    self.act_dot_damage_ex(
+                        caster,
+                        entry,
+                        i64::from(s.base_value[i]),
+                        target,
+                        false,
+                    );
+                }
                 continue;
             }
             let amount = self.rules.f().calc_spell_effect_value(
@@ -1968,7 +1982,7 @@ impl Server {
                     let amount = if amount < 0 {
                         self.act_dot_damage(buff.caster, &entry, amount, id)
                     } else if amount > 0 {
-                        self.act_spell_healing(buff.caster, &entry, amount, id)
+                        self.act_spell_healing_ex(buff.caster, &entry, amount, id, true)
                     } else {
                         amount
                     };

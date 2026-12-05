@@ -3147,6 +3147,29 @@ mod tests {
         assert!(focus_limits(&[eff(423, 2)], &spell, &who).is_none());
     }
 
+    /// GetActDoTDamage: the landing of a DoT uses up a hit of the damage focus that counts it (SpellEffect's
+    /// "dots with hit counters tic down on initial cast"); its ticks leave the count alone.
+    #[test]
+    fn a_dot_landing_uses_a_focus_hit_and_its_ticks_do_not() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(focus_of(600, 286, 50, 0));
+        buff_at(&mut s, client, 0, 600, |r| r.numhits = 3);
+        let mut dot = nuke();
+        dot.formula.buff_duration = 10;
+        dot.formula.buff_duration_formula = 3;
+        let hits = |s: &mut Server| {
+            s.buffs_mut(client).unwrap().slots[0]
+                .as_ref()
+                .unwrap()
+                .row
+                .numhits
+        };
+        s.act_dot_damage_ex(client, &dot, -10, npc, false);
+        assert_eq!(hits(&mut s), 2);
+        s.act_dot_damage(client, &dot, -10, npc);
+        assert_eq!(hits(&mut s), 2);
+    }
+
     /// SE 511: a focus with a timer applies once per `limit` ms.
     #[test]
     fn focus_timer_min_limits_how_often_a_focus_applies() {

@@ -664,7 +664,9 @@ impl Server {
                 } else {
                     aa.ability(args[0] as i32)
                 };
-                let ranks = c.map(|c| &c.aa.ranks).or(npc.map(|n| &n.aa.ranks));
+                let ranks = c
+                    .map(|c| &c.aa.ranks)
+                    .or(npc.and_then(|n| n.aa.as_ref()).map(|a| &a.ranks));
                 b(a.and_then(|a| ranks?.get(&a.id)).map_or(0, |r| r.0))
             }
             // SkillCaps::GetSkillTrainLevel(class, skill, MaxLevel): 1 when the class has a cap row at
@@ -1621,14 +1623,16 @@ impl Server {
                 let state = match self.entity.clients.get_mut(&id) {
                     Some(c) => &mut c.aa,
                     None => match self.entity.npcs.get_mut(&id) {
-                        Some(n) => &mut n.aa,
+                        Some(n) => &mut **n.aa.get_or_insert_with(Default::default),
                         None => return,
                     },
                 };
                 env.set_aa(state, a[0] as i32, a[1] as u32, a[2] as u32);
                 // an NPC's CalcBonuses: the ranks become its AA bonuses and its max HP follows
-                if let Some(n) = self.entity.npcs.get_mut(&id) {
-                    n.aa.bonuses = env.calc_bonuses(&n.aa);
+                if let Some(n) = self.entity.npcs.get_mut(&id)
+                    && let Some(aa) = n.aa.as_mut()
+                {
+                    aa.bonuses = env.calc_bonuses(aa);
                     crate::spell_effects::npc_calc_max_hp(n);
                 }
             }

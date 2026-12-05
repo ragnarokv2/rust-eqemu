@@ -615,6 +615,15 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     m
 }
 
+/// An NPC's AA bonuses through the formulas' adjustment (its own frame: a `StatBonuses` is large and `npc_mob`
+/// is on deep paths).
+#[inline(never)]
+fn npc_aa_bonuses(m: &mut Mob, aa: &crate::aa::ClientAa, rules: &Rules) {
+    let mut b = aa.bonuses.clone();
+    rules.f().adjust_aa_bonuses(m, &rules.formula, &mut b);
+    m.aabonuses = b;
+}
+
 pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     let t = &n.npc_type.combat;
     let mut m = Mob {
@@ -677,9 +686,9 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         m.itembonuses = item;
     }
     // the AA ranks a script gave it (`Mob::CalcAABonuses`)
-    let mut aa = n.aa.bonuses.clone();
-    rules.f().adjust_aa_bonuses(&m, &rules.formula, &mut aa);
-    m.aabonuses = aa;
+    if let Some(aa) = &n.aa {
+        npc_aa_bonuses(&mut m, aa, rules);
+    }
     // an NPC's buff bonuses pass through the same adjustment as a client's
     let mut spell = std::mem::take(&mut m.spellbonuses);
     rules

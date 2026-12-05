@@ -1313,6 +1313,109 @@ mod stack_tests {
         );
     }
 
+    /// The spell path of `itest_spells` without a database: a nuke, a heal and a HoT cast through the packet
+    /// dispatch (`handle_packet`, as `serve` runs it), the damage and its side effects, then the HoT's ticks.
+    /// The flow's own future is on the heap, as the spawned `serve` task is.
+    pub(crate) fn spell_path_flow() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        use crate::spell_effects::tests::spell;
+        use std::sync::Arc;
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(Box::pin(async {
+            crate::timer::set_for_test(10_000);
+            let (mut s, _) = crate::itest::server(
+                0,
+                crate::itest::dead_db(),
+                vec![crate::itest::test_zone_row()],
+            );
+            let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+            z.can_combat = true;
+            s.zone = Some(z);
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.class_ = 6;
+            c.level = 5;
+            c.pp.gm = 1;
+            c.max_hp = 100;
+            c.set_combat_hp(15);
+            c.mana = 100;
+            c.position = [1.0, 2.0, 3.0, 0.0];
+            let client = s.entity.add_client(c);
+            let npc = s.add_npc(Npc::new(
+                Arc::new(NpcType {
+                    max_hp: 200,
+                    current_hp: 200,
+                    level: 1,
+                    ..Default::default()
+                }),
+                0,
+                [1.1, 6.0, 3.0, 0.0],
+                None,
+            ));
+            let mut dd = spell(901, 0, -5, 0, true);
+            dd.formula.target_type = 5;
+            let mut heal = spell(902, 0, 12, 0, false);
+            heal.formula.good_effect = 1;
+            heal.formula.target_type = 6;
+            let mut hot = spell(903, 100, 4, 1, false);
+            hot.formula.good_effect = 1;
+            hot.formula.target_type = 6;
+            for mut sp in [dd, heal, hot] {
+                sp.formula.classes = [1; 16];
+                sp.formula.mana = 1;
+                sp.range = 50.0;
+                s.spells.insert_for_test(sp);
+            }
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.pp.mem_spells[0] = 901;
+            c.pp.mem_spells[1] = 902;
+            c.pp.mem_spells[2] = 903;
+            for (gem, spell, target) in [(0u32, 901u16, npc), (1, 902, client), (2, 903, client)] {
+                s.entity.clients.get_mut(&client).unwrap().combat.target = Some(target);
+                let mut r: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
+                r.slot = gem;
+                r.spell_id = u32::from(spell);
+                r.inventoryslot = 0xFFFF;
+                r.target_id = u32::from(target);
+                s.handle_packet(
+                    client,
+                    eq_rof2::ops::OP_CastSpell,
+                    &eq_rof2::pod::to_vec(&r),
+                )
+                .await;
+                s.entity.clients.get_mut(&client).unwrap().casting.active = None;
+            }
+            assert!(s.entity.npcs[&npc].current_hp < 200, "the nuke landed");
+            for t in [16_001, 22_002] {
+                crate::timer::set_for_test(t);
+                s.process_spell_ticks().await;
+            }
+        }));
+    }
+
+    /// The same path without a database (the DB flow below skips here), held 64 KiB under the 1 MiB budget: the
+    /// DB flow needs more than this path, and it overflowed 1 MiB when this one needed 968 KiB (an `Npc` grown by
+    /// an inline `StatBonuses`); it needs 945 KiB.
+    #[test]
+    fn spell_path_fits_960k_of_stack() {
+        small(960 << 10, spell_path_flow);
+    }
+
+    /// `STACK_PROBE=<bytes> cargo test -p rust-zone --lib stack_probe`: the spell path on a stack of that size
+    /// (to find the smallest that fits; an overflow aborts the run).
+    #[test]
+    fn stack_probe() {
+        if let Ok(bytes) = std::env::var("STACK_PROBE") {
+            small(bytes.parse().unwrap(), spell_path_flow);
+        }
+    }
+
     #[test]
     fn spell_flow_fits_a_1mb_stack() {
         small(

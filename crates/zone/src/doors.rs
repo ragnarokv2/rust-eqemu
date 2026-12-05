@@ -1163,6 +1163,15 @@ impl Server {
                 }
             }
         }
+        // open type 40 in Corathus Creep: Client::SendEvolveXPTransferWindow (EvolveItemToggle
+        // action 1)
+        if open_type == 40 && self.zone.as_ref().is_some_and(|z| z.zone_id == 365) {
+            let mut p = vec![0u8; 24];
+            p[0] = 1;
+            if let Some(c) = self.entity.clients.get_mut(&sender) {
+                c.queue(eq_rof2::ops::OP_EvolveItem, p);
+            }
+        }
     }
 
     /// Client::MovePC(zone, instance, x, y, z, heading) with ZoneSolicited: ProcessMovePC then
@@ -1740,6 +1749,28 @@ mod tests {
         // an unknown door id is a message, not a packet
         s.handle_click_door(id, &click(99)).await;
         assert_eq!(sent(&mut s, id, OP_MoveDoor).len(), 2);
+    }
+
+    /// Doors::HandleClick: an open type 40 door in Corathus Creep opens the evolving item XP
+    /// transfer window (Client::SendEvolveXPTransferWindow). Before, nothing.
+    #[tokio::test]
+    async fn the_corathus_door_opens_the_evolve_xp_window() {
+        let (mut s, id) = zone_server();
+        s.add_door(Door::new(row(|r| r.opentype = 40)));
+        s.add_door(Door::new(row(|r| {
+            r.opentype = 40;
+            r.doorid = 8;
+        })));
+        s.handle_click_door(id, &click(7)).await;
+        assert!(
+            sent(&mut s, id, eq_rof2::ops::OP_EvolveItem).is_empty(),
+            "another zone"
+        );
+        s.zone.as_mut().unwrap().zone_id = 365;
+        s.handle_click_door(id, &click(8)).await;
+        let p = sent(&mut s, id, eq_rof2::ops::OP_EvolveItem);
+        assert_eq!(p.len(), 1);
+        assert_eq!(&p[0][..4], &1u32.to_le_bytes());
     }
 
     #[tokio::test]

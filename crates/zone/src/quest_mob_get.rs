@@ -323,7 +323,8 @@ impl Server {
         let c = self.entity.clients.get(&id);
         let ms = self.entity.mob_ref(id);
         // the formula view of the mob, for the combat stats
-        let fm = || self.fighter(id).map(|m| *m);
+        // boxed: each call site of an unboxed Mob takes its own stack slot in a debug build
+        let fm = || self.fighter(id);
         let f = self.rules.f();
         let r = &self.rules.formula;
         let class = ms
@@ -455,7 +456,7 @@ impl Server {
                 (1000 * (i64::from(f.ac_sum(&m, r, true)) + i64::from(f.compute_defense(&m, r)))
                     / 847) as f64
             }
-            "GetHaste" => b(f.haste(&fm()?, r, None)),
+            "GetHaste" => b(f.haste(&*fm()?, r, None)),
             "GetExtraHaste" => b(fm()?.extra_haste),
             "GetMana" => ms?.mana as f64,
             "GetManaRatio" => {
@@ -490,7 +491,7 @@ impl Server {
             // GetSpecialAbilityParam(SpecialAbility::Flurry, 0)
             "GetFlurryChance" => b(fm()?.special_param[5][0]),
             "GetHeroicStrikethrough" => b(fm()?.heroic_strikethrough),
-            "GetResist" => b(f.get_resist(&fm()?, args[0] as i64 as u8)),
+            "GetResist" => b(f.get_resist(&*fm()?, args[0] as i64 as u8)),
             "GetPhR" => b(fm()?.phr),
             "GetCorruption" => b(fm()?.corrup),
             "GetLevelCon" => b(f.level_con(r, ms?.level, args[0] as i64 as u8)),
@@ -513,11 +514,11 @@ impl Server {
             "HasShieldEquipped" => b(fm()?.shield),
             "HasTwoHanderEquipped" => b(fm()?.two_hander),
             "HasTwoHandBluntEquipped" => b(fm()?.two_hand_blunt),
-            "CanThisClassDoubleAttack" => b(f.can_this_class_double_attack(&fm()?)),
-            "CanThisClassParry" => b(f.can_this_class_parry(&fm()?)),
-            "CanThisClassDodge" => b(f.can_this_class_dodge(&fm()?)),
-            "CanThisClassRiposte" => b(f.can_this_class_riposte(&fm()?)),
-            "CanThisClassBlock" => b(f.can_this_class_block(&fm()?)),
+            "CanThisClassDoubleAttack" => b(f.can_this_class_double_attack(&*fm()?)),
+            "CanThisClassParry" => b(f.can_this_class_parry(&*fm()?)),
+            "CanThisClassDodge" => b(f.can_this_class_dodge(&*fm()?)),
+            "CanThisClassRiposte" => b(f.can_this_class_riposte(&*fm()?)),
+            "CanThisClassBlock" => b(f.can_this_class_block(&*fm()?)),
             "IsAttackAllowed" => b(self.attack_allowed(id, args[0] as i64 as u16)),
             "HasOwner" => b(self.owner_of(id).is_some()),
             "HasPet" => b(self.pet_of(id).is_some()),
@@ -690,7 +691,7 @@ impl Server {
                     .sum();
                 ac as f64
             }
-            "GetEXPForLevel" => b(f.exp_for_level(&fm()?, r, args[0] as i64 as u16)),
+            "GetEXPForLevel" => b(f.exp_for_level(&*fm()?, r, args[0] as i64 as u16)),
             // GetEXPPercentage: the position between this level's and the next one's experience
             "GetEXPPercentage" => {
                 let m = fm()?;

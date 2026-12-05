@@ -29,11 +29,8 @@ impl Server {
         let off = weapon(c, SLOT_SECONDARY);
         let two = main.is_some_and(|i| matches!(i.item.ItemType, 1 | 4 | 35));
         let shield = off.is_some_and(|i| i.item.ItemType == 8);
-        // shortcut: a weapon in each hand (the off hand not a shield and with damage), not a two hander;
-        // upstream's flag comes from the equip code
-        let dual = !two
-            && main.is_some()
-            && off.is_some_and(|i| i.item.ItemType != 8 && i.item.Damage > 0);
+        // HasDualWeaponsEquipped: Mob::CalcItemBonuses sets it from CanThisClassDualWield
+        let dual = crate::combat::can_dual_wield(c, &self.combat_data);
         (two, shield, dual)
     }
 
@@ -180,6 +177,37 @@ mod tests {
 
     /// A buff with SE 476 (base: the stance spell, limit 0: two hander) casts the stance buff while a two
     /// hander is wielded, takes it off when the weapon goes, and the stance buff fades with its parent.
+    /// The dual wield stance is `CanThisClassDualWield` (Mob::CalcItemBonuses): two weapons count only with the
+    /// dual wield skill.
+    #[test]
+    fn the_dual_wield_stance_needs_the_class_to_dual_wield() {
+        let (mut s, c, _) = zone_fixture();
+        let mut serials = Serials::default();
+        let mut wield = |s: &mut crate::Server, skill: u32, weapons: bool| {
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.class_ = 1;
+            cl.pp.skills[22] = skill; // Dual Wield
+            for slot in [13, 14] {
+                cl.items.inv.pop_item(slot);
+                if weapons {
+                    let w = ItemInstance::new(
+                        test_item(10 + slot as u32, |d| {
+                            d.ItemType = 0;
+                            d.Damage = 5;
+                            d.Delay = 30;
+                        }),
+                        0,
+                        &mut serials,
+                    );
+                    cl.items.inv.put_item(slot, w);
+                }
+            }
+            s.stance_equipment(c).2
+        };
+        assert!(!wield(&mut s, 0, true), "two weapons without the skill");
+        assert!(wield(&mut s, 50, true), "two weapons with the skill");
+    }
+
     #[tokio::test]
     async fn the_stance_buff_follows_the_weapon_and_its_parent() {
         let (mut s, c, _) = zone_fixture();

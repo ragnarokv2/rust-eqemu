@@ -69,6 +69,8 @@ pub struct SpellData {
     pub name: String,
     /// spellgroup / rank (scribing keeps only the top rank of a group)
     pub spell_group: i32,
+    /// spell_category (`GlobalGroup`, e.g. 46 Lich)
+    pub spell_category: i32,
     /// `spell_class` / `spell_subclass` (columns 221 / 222): the categories SE 403 / 404 limit a focus to
     pub spell_class: i32,
     pub spell_subclass: i32,
@@ -143,9 +145,28 @@ pub struct SpellData {
     pub reflectable: bool,
     /// `no_detrimental_spell_aggro`
     pub no_detrimental_spell_aggro: bool,
+    /// `damage_shield_type`: the `damageshieldtypes` row of the spell (0: none)
+    pub damage_shield_type: u8,
 }
 
 impl SpellData {
+    /// `IsAegolismSpell`: StackingCommand_Block, TotalHP, CurrentHPOnce, ArmorClass, StackingCommand_Overwrite.
+    pub fn is_aegolism(&self) -> bool {
+        self.formula.effect_id[..5] == [148, 69, 79, 1, 149]
+    }
+
+    /// `AegolismStackingIsSymbolSpell`: two CHA spacers, TotalHP, CurrentHPOnce, the rest blank.
+    pub fn is_aegolism_symbol(&self) -> bool {
+        let e = &self.formula.effect_id;
+        e[..4] == [10, 10, 69, 79] && e[4..].iter().all(|&x| x == 254)
+    }
+
+    /// `AegolismStackingIsArmorClassSpell`: three CHA spacers, ArmorClass, the rest blank.
+    pub fn is_aegolism_armor_class(&self) -> bool {
+        let e = &self.formula.effect_id;
+        e[..4] == [10, 10, 10, 1] && e[4..].iter().all(|&x| x == 254)
+    }
+
     /// common/spdat.cpp IsBeneficialSpell (with IsGroupSpell)
     pub fn is_beneficial(&self) -> bool {
         const ST_TARGET: i32 = 5;
@@ -261,6 +282,7 @@ impl SpellData {
             id,
             name: r.name.clone(),
             spell_group: r.spellgroup,
+            spell_category: r.spell_category,
             spell_class: r.field221,
             spell_subclass: r.field222,
             rank: r.rank_,
@@ -329,6 +351,7 @@ impl SpellData {
             hate_added: r.HateAdded,
             reflectable: r.reflectable != 0,
             no_detrimental_spell_aggro: r.field198 != 0,
+            damage_shield_type: 0,
             formula: Spell {
                 valid: true,
                 detrimental: r.goodEffect == 0,
@@ -458,6 +481,21 @@ impl Spells {
         let mut entries = HashMap::new();
         let repo = db.repo::<SpellsNew>();
         let mut conn = db.conn().await.ok();
+        // SharedDatabase::LoadDamageShieldTypes
+        let mut ds_types = HashMap::new();
+        if let Some(c) = conn.as_mut() {
+            match db
+                .repo::<eq_db_repos::tables::damageshieldtypes::Damageshieldtypes>()
+                .all(c)
+                .await
+            {
+                Ok(rows) => ds_types.extend(rows.into_iter().map(|r| (r.spellid, r.r#type))),
+                Err(e) => {
+                    crate::db::note_err(&e);
+                    crate::log!(Error, "MySQL query failed (LoadDamageShieldTypes): {e}");
+                }
+            }
+        }
         // Limit how many full database rows are in memory at once.
         for start in (2..records.min(u32::from(u16::MAX))).step_by(1024) {
             let end = (start + 1023).min(u32::from(u16::MAX) - 1);
@@ -491,7 +529,9 @@ impl Spells {
             };
             entries.extend(rows.into_iter().map(|r| {
                 let id = r.id as u16;
-                (id, Arc::new(SpellData::from_row(r, id)))
+                let mut s = SpellData::from_row(r, id);
+                s.damage_shield_type = ds_types.get(&u32::from(id)).copied().unwrap_or(0);
+                (id, Arc::new(s))
             }));
         }
         if failed_reads == 0 {

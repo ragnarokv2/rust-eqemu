@@ -103,6 +103,8 @@ pub struct Combat {
     /// and `pTimerHarmTouch` are persistent timers (`crate::ptimer`)
     /// `aa_timers[aaTimerRampage]` (SE_AEMelee)
     pub(crate) aa_rampage: TimerState,
+    /// `use_double_melee_round_dmg_bonus`: the last `TryDoubleMeleeRoundEffect` gave a second round
+    pub(crate) double_melee_round: bool,
     /// `bind_sight_target` (SE_BindSight)
     pub(crate) bind_sight: Option<u16>,
     /// `HasMGB` (SE_MassGroupBuff): the next group buff hits everyone in range
@@ -124,6 +126,7 @@ pub struct Combat {
     pub hate: HateList,
     /// `RampageArray`: entity ids that hit this NPC, in order (scrubbed in `clear_combat_target`)
     pub rampage: Vec<u16>,
+    /// Mob::IsEnraged
     pub(crate) enraged: bool,
     pub(crate) enrage: TimerState,
     /// `classattack_timer` (1000 ms from creation)
@@ -185,6 +188,7 @@ fn extra_attacks(m: &Mob, kind: u8) -> (i32, i32) {
 }
 
 impl Combat {
+    /// Mob::AddRampage: the `rampage` push below.
     /// `Mob::AddToHateList` bookkeeping on the NPC: the entry, and `AddRampage` for an NPC with
     /// the rampage ability (an id already on the array is not added again).
     pub fn add_hate(&mut self, id: u16, hate: i64, damage: i64, rampage: bool) {
@@ -232,6 +236,7 @@ impl Default for Combat {
             feigned: false,
             feign: TimerState::default(),
             aa_rampage: TimerState::default(),
+            double_melee_round: false,
             bind_sight: None,
             mgb: false,
             warcry: TimerState::default(),
@@ -366,10 +371,12 @@ pub(crate) fn in_range(a: Body, b: Body, hitbox_mod: f32, los: bool) -> bool {
     dx * dx + dy * dy <= limit && (a.flying || dz * dz <= 500.0 || los)
 }
 
+/// Mob::HeadingAngleToMob: the heading angle from a to b
 pub(crate) fn heading(a: Body, b: Body) -> f32 {
     calculate_heading_angle_between_positions(a.pos[0], a.pos[1], b.pos[0], b.pos[1])
 }
 
+/// Mob::IsFacingMob
 pub(crate) fn is_facing(a: Body, b: Body) -> bool {
     let angle = heading(a, b);
     let h = a.pos[3];
@@ -395,6 +402,30 @@ pub(crate) fn can_dual_wield(c: &Client, data: &CombatData) -> bool {
         && (main.is_some()
             || off.is_some()
             || matches!(c.class_, class::MONK | class::BEASTLORD | 26 | 34))
+}
+
+/// `Mob::GetItemTypeBySkill`: the item type a projectile of `skill` shows (Hand to Hand and the rest: martial)
+pub(crate) fn item_type_by_skill(s: usize) -> u8 {
+    match s {
+        skill::THROWING => 19,
+        skill::ARCHERY => 27,
+        skill::ONE_HAND_SLASHING => 0,
+        skill::TWO_HAND_SLASHING => 1,
+        skill::ONE_HAND_PIERCING => 2,
+        skill::TWO_HAND_PIERCING => 35,
+        skill::ONE_HAND_BLUNT => 3,
+        skill::TWO_HAND_BLUNT => 4,
+        _ => 45,
+    }
+}
+
+/// `Mob::GetSkillByItemType`: the melee skills of `weapon_skill`, a bow's Archery and a thrown item's Throwing
+pub(crate) fn skill_by_item_type(itemtype: u8) -> usize {
+    match itemtype {
+        5 => skill::ARCHERY,
+        7 | 19 => skill::THROWING,
+        t => weapon_skill(t),
+    }
 }
 
 pub(crate) fn weapon_skill(itemtype: u8) -> usize {
@@ -453,6 +484,7 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         deity: c.deity,
         sitting: c.combat.sitting,
         berserk: c.combat.berserk,
+        use_double_melee_round_dmg_bonus: c.combat.double_melee_round,
         gm: pp.gm,
         exp: pp.exp,
         current_hp: c.combat_hp(),
@@ -679,7 +711,7 @@ fn fist(c: &Client, rules: &Rules) -> (i64, i32) {
     )
 }
 
-/// `Mob::GetHandToHandDamage` and `GetHandToHandDelay` of a (class, level, race) with the hand to hand skill and
+/// `Mob::GetHandToHandDamage` and `Mob::GetHandToHandDelay` of a (class, level, race) with the hand to hand skill and
 /// whether it wears the monk epic (item 10652 in the hands slot): (damage, delay).
 pub(crate) fn fist_of(
     (class_, level_, race): (u8, u8, u16),
@@ -1008,6 +1040,8 @@ impl Server {
         }
     }
 
+    /// `Client::SetAttackTimer`: the primary and dual wield timers of the weapons (or the fist), hasted, with
+    /// Hundred Hands and the minimum hasted delay
     pub(crate) fn refresh_client_attack_timers(&mut self, id: u16) {
         let Some(c) = self
             .entity
@@ -1076,6 +1110,7 @@ impl Server {
                     return;
                 }
                 if let Some(m) = self.entity.mob_mut(id) {
+                    // Mob::ZeroInvisibleVars(T_INVISIBLE)
                     (m.invisible, m.nobuff_invisible) = (0, 0); // ZeroInvisibleVars(T_INVISIBLE)
                 }
                 if let Some(c) = self.cl(id) {
@@ -1185,6 +1220,7 @@ impl Server {
         // sitting down or crouching breaks a cast that is not a bard's song (UseBardSpellLogic), lying down
         // breaks any; with no cast in the air a pulsing song ends without a word (InterruptSpell in song mode)
         if matches!(parameter, 110 | 111 | 115) {
+            // Mob::UseBardSpellLogic: a bard's song from a gem
             let bard_cast = parameter != 115
                 && c.class_ == 8
                 && c.casting
@@ -1284,6 +1320,17 @@ impl Server {
         let m = Box::new(client_mob(c, &self.combat_data, &self.rules));
         if main {
             Box::pin(self.client_attack_rounds(id, target, &m)).await;
+            // Mob::TryDoubleMeleeRoundEffect (SE 471): a chance of a second round, with its damage mod
+            let chance = m.itembonuses.more.double_melee_round[0]
+                + m.aabonuses.more.double_melee_round[0]
+                + m.spellbonuses.more.double_melee_round[0];
+            let twice = chance != 0 && self.roll_percent(i64::from(chance));
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.combat.double_melee_round = twice;
+            }
+            if twice && self.combat_body(target).is_some() {
+                Box::pin(self.client_attack_rounds(id, target, &m)).await;
+            }
             // the Rampage AA / SE_AEMelee timer: an area attack with every round
             if self
                 .entity
@@ -1326,6 +1373,7 @@ impl Server {
                     Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
                 }
             }
+            // Mob::CanThisClassTripleAttack: classic level 60 war/rng/mnk/ber, else the triple attack skill
             let triple = if self.rules.b("Combat:ClassicTripleAttack") {
                 m.level >= 60
                     && matches!(
@@ -1463,6 +1511,7 @@ impl Server {
         if m.special[DISABLE_MELEE] != 0 {
             return;
         }
+        // NPC::SetAttackTimer: the type's delay, hasted, with Hundred Hands
         let haste = self.rules.f().haste(&m, &self.rules.formula, None);
         let units = n.npc_type.combat.attack_delay as i32;
         let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
@@ -1495,6 +1544,7 @@ impl Server {
             // flurry, rampage or area rampage: one of them a round
             Box::pin(self.npc_special_round(id, target)).await;
         }
+        // Mob::DoOffHandAttackRounds
         if secondary
             && self.rules.f().check_dual_wield(
                 &m,
@@ -2549,6 +2599,7 @@ pub(crate) fn weapon_damage_bonus_offhand(
     i64::from(bonus as u8)
 }
 
+/// `Mob::DoDamageCaps`
 fn damage_cap(level: u8, class: u8, base: i64, rules: &Rules) -> i64 {
     let level = i32::from(level);
     let stop = rules.i("Combat:LevelToStopDamageCaps");
@@ -2577,6 +2628,17 @@ fn damage_cap(level: u8, class: u8, base: i64, rules: &Rules) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `Mob::GetSkillByItemType` (the skill limit of a spell proc): a bow is Archery, a thrown item Throwing,
+    /// martial and unknown types Hand to Hand. Before, a ranged weapon's proc was limited as Hand to Hand.
+    #[test]
+    fn skill_by_item_type_knows_the_ranged_weapons() {
+        assert_eq!(skill_by_item_type(5), skill::ARCHERY);
+        assert_eq!(skill_by_item_type(7), skill::THROWING);
+        assert_eq!(skill_by_item_type(19), skill::THROWING);
+        assert_eq!(skill_by_item_type(0), skill::ONE_HAND_SLASHING);
+        assert_eq!(skill_by_item_type(45), skill::HAND_TO_HAND);
+    }
     use crate::random::Scripted;
 
     /// What the client says of itself by OP_SpawnAppearance: an invisibility or a hide it dropped, /anon and
@@ -3011,6 +3073,68 @@ mod tests {
         crate::timer::set_for_test(1000 + 2 * delay + 2);
         s.client_melee_tick(id).await;
         assert!(damage(&mut s) > 0);
+    }
+
+    /// TryDoubleMeleeRoundEffect (SE 471): at 100 percent the primary hand's rounds run twice a tick.
+    #[tokio::test]
+    async fn a_double_melee_round_swings_the_rounds_twice() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        crate::timer::set_for_test(1000);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.level = 1;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [1.1, 6.0, 3.0, 256.0];
+        c.current_hp = 50;
+        let id = s.entity.add_client(c);
+        let t = NpcType {
+            class_: 1,
+            level: 1,
+            max_hp: 100_000,
+            current_hp: 100_000,
+            ..Default::default()
+        };
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 2.0, 3.0, 0.0], None));
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.combat.target = Some(npc);
+        c.combat.auto_attack = true;
+        s.refresh_client_attack_timers(id);
+        let delay = s.entity.clients[&id].combat.timers.primary.duration();
+        // the client's own swings: Damage_Struct source (offset 2) is the client
+        let swings = |s: &mut crate::Server| {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            let n = c
+                .outbox
+                .iter()
+                .filter(|(op, p)| *op == OP_Damage && u16::from_le_bytes([p[2], p[3]]) == id)
+                .count();
+            c.outbox.clear();
+            n
+        };
+        crate::timer::set_for_test(1000 + delay + 1);
+        s.client_melee_tick(id).await;
+        let once = swings(&mut s);
+        assert!(once > 0);
+        assert!(!s.entity.clients[&id].combat.double_melee_round);
+
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.aa.bonuses.more.double_melee_round = [100, 50];
+        crate::timer::set_for_test(1000 + 2 * delay + 2);
+        s.client_melee_tick(id).await;
+        assert_eq!(swings(&mut s), 2 * once);
+        assert!(s.entity.clients[&id].combat.double_melee_round);
     }
 
     /// DoubleRiposte (SE 223, 100 percent) on the riposting NPC: a second counter after the first.

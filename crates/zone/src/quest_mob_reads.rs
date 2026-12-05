@@ -53,7 +53,18 @@ impl Server {
             "GetMeleeDamageMod_SE" => f64::from(f.melee_damage_mod_se(&m()?, skill)),
             "GetMeleeMinDamageMod_SE" => f64::from(f.melee_min_damage_mod_se(&m()?, skill)),
             // the damage the mob takes from a skill's hits (SE_SkillDamageTaken, all skills and this one)
-            "GetSkillDmgTaken" | "GetModSkillDmgTaken" => {
+            // Mob::GetModSkillDmgTaken: the script's own modifier of the skill (-1: the all skills slot)
+            "GetModSkillDmgTaken" => {
+                let combat = npc.map(|n| &n.combat).or(client.map(|c| &c.combat))?;
+                let all = eq_formulas::mob::ALL_SKILLS;
+                let slot = match args[0] as i64 {
+                    -1 => all,
+                    s if (0..all as i64).contains(&s) => s as usize,
+                    _ => return Some(0.0),
+                };
+                f64::from(combat.skill_dmg_taken.get(slot).copied().unwrap_or(0))
+            }
+            "GetSkillDmgTaken" => {
                 let m = m()?;
                 let at = |i: usize| m.spellbonuses.skill_dmg_taken.get(i).copied().unwrap_or(0);
                 f64::from((at(skill) + at(eq_formulas::mob::ALL_SKILLS)).max(-100))
@@ -87,6 +98,7 @@ impl Server {
                     f64::from(delay)
                 }
             }
+            // Mob::GetItemHPBonuses
             "GetItemHPBonuses" => {
                 let m = m()?;
                 let item_hp = m.itembonuses.hp;
@@ -95,6 +107,7 @@ impl Server {
                     + m.aabonuses.flat_max_hp_change;
                 (item_hp + (item_hp as f64 * f64::from(change as f32 / 10000.0)) as i64) as f64
             }
+            // Mob::GetSpellHPBonuses
             "GetSpellHPBonuses" => m()?.spellbonuses.flat_max_hp_change as f64,
             "IsAlwaysAggro" => b(npc?.npc_type.combat.always_aggro),
             // Mob::IsControllableBoat: the Boat and Rowboat races
@@ -105,22 +118,26 @@ impl Server {
             // not charmed, is an NPC / a client
             "IsPetOwnerNPC" => b(npc.is_some_and(|n| self.pet_owner_kind(n).1)),
             "IsPetOwnerOfClientBot" => b(npc.is_some_and(|n| self.pet_owner_kind(n).0)),
+            // Mob::HasSpellEffect: a buff whose spell has the effect id
             "HasSpellEffect" => b(ms.buffs.slots.iter().flatten().any(|bf| {
                 self.spells
                     .get(bf.row.spell_id)
                     .is_some_and(|s| s.formula.effect_id.contains(&(args[0] as i64 as i32)))
             })),
             "HasProcs" => b(self.has_procs(id)),
+            // Mob::CanThisClassDualWield: a client's skill and weapons, an NPC's dual wield skill
             "CanThisClassDualWield" => match client {
                 Some(c) => b(crate::combat::can_dual_wield(c, &self.combat_data)),
                 None => b(m()?.get_skill(eq_formulas::mob::skill::DUAL_WIELD) > 0),
             },
+            // Mob::CanClassEquipItem: all classes (65535), or the player class bit
             "CanClassEquipItem" => {
                 let item = self.get_item(args[0] as i64 as u32)?;
                 let classes = item.Classes;
                 b(classes == 65535
                     || ((1..=16).contains(&ms.class_) && classes & (1 << (ms.class_ - 1)) != 0))
             }
+            // Mob::CanRaceEquipItem: all races (65535), or the player race bit of the base race
             "CanRaceEquipItem" => {
                 let item = self.get_item(args[0] as i64 as u32)?;
                 let races = item.Races;
@@ -136,6 +153,7 @@ impl Server {
                 }
                 f64::from(self.reverse_faction_con(id, looker))
             }
+            // Mob::IsEliteMaterialItem
             // `EliteMaterial` of the item in the slot of a texture slot (an NPC's equipment, a client's worn item)
             "IsEliteMaterialItem" => f64::from(
                 self.item_of_material_slot(id, args[0] as i64 as u8)
@@ -339,6 +357,26 @@ mod tests {
         assert_eq!(get(&s, "GetWeaponDamageBonus", [0.0; 2]), Some(251.0));
         s.entity.clients.get_mut(&c).unwrap().level = 60;
         assert_eq!(get(&s, "GetWeaponDamageBonus", [0.0, 1.0]), Some(11.0));
+    }
+
+    /// `Mob:GetModSkillDmgTaken(skill)` answers what `ModSkillDmgTaken` set (-1: all skills), not the buffs'
+    /// SE_SkillDamageTaken. Before, it answered the buff value (`GetSkillDmgTaken`).
+    #[test]
+    fn mod_skill_dmg_taken_reads_the_scripts_modifier() {
+        use eq_quest_lua::MobOp;
+        let (mut s, _, npc) = zone_fixture();
+        let set = |s: &mut crate::Server, skill, value| {
+            s.quest_mob_op(npc, MobOp::ModSkillDmgTaken { skill, value });
+        };
+        set(&mut s, 1, 25);
+        set(&mut s, -1, -10);
+        let get = |s: &crate::Server, skill: f64| {
+            s.quest_mob_reads(npc, "GetModSkillDmgTaken", [skill, 0.0])
+        };
+        assert_eq!(get(&s, 1.0), Some(25.0));
+        assert_eq!(get(&s, -1.0), Some(-10.0));
+        assert_eq!(get(&s, 2.0), Some(0.0));
+        assert_eq!(get(&s, 500.0), Some(0.0));
     }
 
     #[test]

@@ -50,6 +50,8 @@ impl Server {
         };
         let mut mana_regen = 0i64;
         let mut rooted = false;
+        // Mob::IsAffectedByBuffByGlobalGroup(GlobalGroup::Lich)
+        let mut lich = false;
         let mut flags = [false; 6];
         // spellbonuses.movementspeed: SE 3 of every buff adds up (a slow of -35 and a +48 run buff leave +13);
         // with Spells:SnareOverridesSpeedBonuses a negative SE 272 (CastingLevel2) replaces what the buffs
@@ -82,6 +84,7 @@ impl Server {
                 let Some(entry) = self.spells.get(buff.row.spell_id) else {
                     continue;
                 };
+                lich |= entry.spell_category == 46;
                 // Mesmerize(), Silence(true), Amnesia(true), SetInvul(true) of Divine Aura
                 for &effect in &entry.formula.effect_id {
                     match effect {
@@ -225,6 +228,7 @@ impl Server {
         buffs.stats = bonus;
         buffs.mana_regen = mana_regen;
         buffs.rooted = rooted;
+        buffs.lich = lich;
         [
             buffs.mezzed,
             buffs.silenced,
@@ -241,6 +245,9 @@ impl Server {
         }
         if rooted && let Some(n) = self.entity.npcs.get_mut(&id) {
             crate::movement::stop_navigation(n);
+        }
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            npc_calc_max_hp(n);
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.mob.buffs.fill_profile(&mut c.pp);
@@ -287,6 +294,7 @@ impl Server {
             .clients
             .get(&caster)
             .and_then(|c| c.casting.song.as_ref())
+            // Mob::IsActiveBardSong: the caster's pulsing song is this spell
             .is_some_and(|s| s.spell.id == entry.id);
         if song {
             return false;
@@ -524,11 +532,42 @@ impl Server {
         if !self.check_spell_level_restriction(target, caster, entry) {
             return;
         }
+        Box::pin(self.spell_effect(
+            caster,
+            target,
+            m,
+            entry,
+            &defender,
+            resist,
+            imod,
+            reflect_effectiveness,
+            true,
+        ))
+        .await;
+    }
+
+    /// `Mob::SpellEffect` on `target`: the buff (of a timed spell), the spell effect event, the effects with
+    /// `resist` (the partial effectiveness) and the cast-on-land spells. `on_target`: called by SpellOnTarget,
+    /// which also sends the action packet and raises EVENT_CAST_ON between the buff and the effects.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn spell_effect(
+        &mut self,
+        caster: u16,
+        target: u16,
+        m: &Mob,
+        entry: &SpellData,
+        defender: &Mob,
+        resist: f32,
+        imod: u32,
+        reflect_effectiveness: i32,
+        on_target: bool,
+    ) {
+        let s = &entry.formula;
         let r = &self.rules.formula;
         let duration = self
             .rules
             .f()
-            .calc_buff_duration(r, entry.id, s, m, &defender, 0);
+            .calc_buff_duration(r, entry.id, s, m, defender, 0);
         let duration = if duration > 0 {
             self.rules.f().act_spell_duration(m, entry.id, s, duration)
         } else {
@@ -560,11 +599,12 @@ impl Server {
                 },
                 caster,
             };
-            self.init_buff_runes(&mut buff, entry, &defender, caster);
+            self.init_buff_runes(&mut buff, entry, defender, caster);
             let Some(slot) = self.add_spell_buff(target, entry, buff) else {
                 return;
             };
             buff_slot = slot as i32;
+            self.start_virus(target, slot, entry);
             if entry.formula.effect_id.contains(&ROOT) {
                 let rb = [&m.aabonuses, &m.itembonuses, &m.spellbonuses]
                     .iter()
@@ -577,7 +617,7 @@ impl Server {
             }
         }
 
-        let from = self.combat_body(caster);
+        let from = self.combat_body(caster).filter(|_| on_target);
         if let Some(from) = from {
             let mut action: Action_Struct = pod::zeroed();
             action.target = target;
@@ -619,7 +659,7 @@ impl Server {
         }
 
         // EVENT_CAST_ON (EventMob on the target: a client's player script or an NPC's script)
-        {
+        if on_target {
             let data = format!("{} {} {} {}", entry.id, caster, m.level, target);
             if self.entity.clients.contains_key(&target) {
                 self.quest_event_player_ex(
@@ -680,7 +720,7 @@ impl Server {
             target,
             m,
             entry,
-            &defender,
+            defender,
             resist,
             imod,
             buff_slot,
@@ -713,7 +753,22 @@ impl Server {
 
         let mut trigger_done = false;
         let mut summoned: Option<crate::item_instance::ItemInstance> = None;
+        // shortcut: the distance is the caster's to the target at the landing, not the AE center's at the cast
+        let distance_mod = match (self.mob_pos(caster), self.mob_pos(target)) {
+            (Some(a), Some(b)) => {
+                let d2: f32 = (0..3).map(|k| (a[k] - b[k]).powi(2)).sum();
+                spell_power_distance_mod(entry, d2.sqrt())
+            }
+            _ => 0,
+        };
         for (i, &effect) in s.effect_id.iter().enumerate() {
+            // spellbonuses.NegateEffects: a buff of the target that negates this effect keeps it from applying
+            if !matches!(effect, 254 | 382) && self.negate_spell_effect(target, entry.id, effect) {
+                if let Some(c) = self.entity.clients.get_mut(&caster) {
+                    c.message(13, "Part or all of this spell has lost its effectiveness.");
+                }
+                continue;
+            }
             // SE_Illusion and SE_IllusionCopy (spell_illusion.rs); a client who blocks illusions refuses
             // the ones a client casts
             if matches!(effect, 58 | 156) {
@@ -1032,6 +1087,10 @@ impl Server {
                     | 509
                     | 522
                     | 523
+                    | 11
+                    | 98
+                    | 119
+                    | 171
             ) && !(effect == 192 && !timed)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
@@ -1052,6 +1111,11 @@ impl Server {
                 },
                 &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
             );
+            let amount = if distance_mod != 0 {
+                amount * i64::from(distance_mod) / 100
+            } else {
+                amount
+            };
             match effect {
                 se::CURRENT_HP | se::CURRENT_HP_ONCE => {
                     // a restriction in the limit value: nothing happens (and no message) when the target fails it
@@ -1247,10 +1311,60 @@ impl Server {
                 crate::spell_rest::SE_PERCENTAL_HEAL | crate::spell_rest::SE_COMPLETE_HEAL => {
                     Box::pin(self.percental_heal_effect(caster, target, entry, i, amount)).await;
                 }
+                // SE_AttackSpeed / AttackSpeed2 under 100, AttackSpeed3 under 0, AttackSpeed4: a slow
+                11 | 98 if entry.formula.base_value[i] < 100 => {
+                    self.slow_mitigation(caster, target)
+                }
+                119 if entry.formula.base_value[i] < 0 => self.slow_mitigation(caster, target),
+                171 => self.slow_mitigation(caster, target),
                 _ => {}
             }
         }
         summoned
+    }
+
+    /// `Mob::NegateSpellEffect`: another spell's SE_NegateSpellEffect (382) buff on `id` names `effect` (limit)
+    /// with a spell bonus kind (base 0, 1, 3 or 5)
+    fn negate_spell_effect(&self, id: u16, spell_id: u16, effect: i32) -> bool {
+        let Some(m) = self.entity.mob_ref(id) else {
+            return false;
+        };
+        if !m.buffs.stats.negate_effects {
+            return false;
+        }
+        m.buffs.slots.iter().flatten().any(|b| {
+            b.row.spell_id != spell_id
+                && self.spells.get(b.row.spell_id).is_some_and(|sp| {
+                    (0..sp.formula.effect_id.len()).any(|j| {
+                        sp.formula.effect_id[j] == 382
+                            && sp.limit_value[j] == effect
+                            && matches!(sp.formula.base_value[j], 0 | 1 | 3 | 5)
+                    })
+                })
+        })
+    }
+
+    /// `Mob::SlowMitigation`: the client caster hears how much of the slow the NPC's `slow_mitigation` let through
+    fn slow_mitigation(&mut self, caster: u16, target: u16) {
+        let Some(m) = self
+            .entity
+            .npcs
+            .get(&target)
+            .map(|n| n.npc_type.combat.slow_mitigation)
+        else {
+            return;
+        };
+        let string = match m {
+            1..=25 => 9029,   // SLOW_MOSTLY_SUCCESSFUL
+            26..=73 => 9030,  // SLOW_PARTIALLY_SUCCESSFUL
+            74..=100 => 9031, // SLOW_SLIGHTLY_SUCCESSFUL
+            101.. => 9032,    // SPELL_OPPOSITE_EFFECT
+            _ => return,
+        };
+        if let Some(c) = self.entity.clients.get_mut(&caster) {
+            // Chat::SpellFailure
+            c.message_string(289, string);
+        }
     }
 
     /// `Mob::CastSpellOnLand`: the target casts the spells its 481 buffs name (a helpful one on itself, a harmful one at
@@ -1332,6 +1446,18 @@ impl Server {
                 self.break_root_from_damage(caster, target, spell);
             }
         } else if amount > 0 {
+            // LuaMod::HealDamage: a Lua mod may set the amount (ignore_default + return_value)
+            let amount = match self.mod_hook("HealDamage", &[target, caster], |s| {
+                vec![
+                    ("self", s.mod_mob(target)),
+                    ("caster", s.mod_mob(caster)),
+                    ("value", eq_quest_lua::ModVal::Num(amount as f64)),
+                    ("spell_id", eq_quest_lua::ModVal::Num(f64::from(spell))),
+                ]
+            }) {
+                Some(o) if o.ignore_default => o.num().unwrap_or(0.0) as i64,
+                _ => amount,
+            };
             let Some(m) = self.spell_mob(target) else {
                 return;
             };
@@ -1376,6 +1502,7 @@ impl Server {
         }
     }
 
+    /// `Mob::TryRootFadeByDamage`: direct spell damage may break the first detrimental root of the target
     fn break_root_from_damage(&mut self, caster: u16, target: u16, spell: u16) {
         let Some((from, to)) = self.spell_mob(caster).zip(self.spell_mob(target)) else {
             return;
@@ -1449,6 +1576,7 @@ impl Server {
         }
     }
 
+    /// Client::Stun (OP_Stun with the duration) / NPC::Stun (StopNavigation) on top of Mob::Stun
     pub(crate) fn spell_stun(&mut self, id: u16, duration: i64, max_level: i32, detrimental: bool) {
         let Some(mob) = self.spell_mob(id) else {
             return;
@@ -1541,6 +1669,7 @@ impl Server {
         }
     }
 
+    /// Mob::BuffProcess (with DoBuffTic) for every mob on the 6 s tic
     pub(crate) async fn process_spell_ticks(&mut self) {
         self.flush_fade_casts().await;
         self.process_endurance_upkeep();
@@ -1855,6 +1984,32 @@ impl Server {
     }
 }
 
+/// `Mob::CalcMaxHP` for an NPC: its base hit points and item HP, the percent change of SE 214, then the
+/// flat change of SE 69 (`NPC::CalcBonuses`). The hit points are held to the new maximum (`Mob::SetHP`).
+pub(crate) fn npc_calc_max_hp(n: &mut crate::npc::Npc) {
+    let item = n.item_bonuses.as_deref();
+    let spell = &n.mob.buffs.stats;
+    let mut max = n.npc_type.max_hp + item.map_or(0, |b| b.hp);
+    let pct = spell.percent_max_hp_change + item.map_or(0, |b| b.percent_max_hp_change);
+    max += (max as f32 * (pct as f32 / 10000.0)) as i64;
+    max += spell.flat_max_hp_change + item.map_or(0, |b| b.flat_max_hp_change);
+    n.mob.max_hp = max;
+    n.mob.current_hp = n.mob.current_hp.min(max);
+}
+
+/// `Mob::CalcSpellPowerDistanceMod`: for a distance modifier spell (`IsDistanceModifierSpell`), the percent of its
+/// effect values at `distance`: from the min distance mod to the max one along the clamped distance (0: no change).
+pub(crate) fn spell_power_distance_mod(entry: &SpellData, distance: f32) -> i32 {
+    let e = &entry.extra.ints;
+    if e.max_dist <= e.min_dist || (e.max_dist_mod == 0.0 && e.min_dist_mod == 0.0) {
+        return 0;
+    }
+    let d = distance.clamp(e.min_dist, e.max_dist);
+    let m = e.min_dist_mod
+        + (d - e.min_dist) * ((e.max_dist_mod - e.min_dist_mod) / (e.max_dist - e.min_dist));
+    (m * 100.0) as i32
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -1918,12 +2073,158 @@ pub(crate) mod tests {
         (s, caster, npc)
     }
 
+    /// Lua mods' damage and spell hooks: `IsImmuneToSpell` keeps a spell from landing, `CommonDamage` sets a
+    /// hit's damage and `HealDamage` a heal's amount (each with `ignore_default`); without it the zone's own
+    /// numbers stand.
+    #[tokio::test]
+    async fn lua_mods_set_damage_heals_and_spell_immunity() {
+        let (mut s, caster, npc) = zone_fixture();
+        let dir = crate::quest::tests::mods_dir(
+            "dmg",
+            "function IsImmuneToSpell(e)
+               if e.spell_id == 360 then return { ignore_default = true, return_value = true } end
+             end
+             function CommonDamage(e)
+               if e.spell_id == 361 then
+                 return { ignore_default = true, return_value = e.value + 2 + e.attacker:GetLevel() }
+               end
+             end
+             function HealDamage(e) return { ignore_default = true, return_value = e.value * 2 } end",
+        );
+        crate::quest::tests::start_with_mods(&mut s, &dir);
+        let mut nuke = spell(361, 0, -30, 0, true);
+        nuke.formula.no_resist = 1;
+        let mut immune = spell(360, 0, -30, 0, true);
+        immune.formula.no_resist = 1;
+        let mut other = spell(363, 0, -10, 0, true);
+        other.formula.no_resist = 1;
+        let heal = spell(362, 0, 5, 0, false);
+        for sp in [&nuke, &immune, &other, &heal] {
+            s.spells.insert_for_test(sp.clone());
+        }
+        let hp = |s: &Server, id: u16| s.entity.mob_ref(id).unwrap().current_hp;
+        // 30 + 2 + the caster's level 10
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &nuke).await;
+        assert_eq!(hp(&s, npc), 100 - 42);
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &immune)
+            .await;
+        assert_eq!(hp(&s, npc), 58);
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &other).await;
+        assert_eq!(hp(&s, npc), 48);
+        s.land_spell(caster, caster, &sp_mob(&s, caster), &heal)
+            .await;
+        assert_eq!(hp(&s, caster), 30);
+    }
+
+    /// `Mob::CalcSpellPowerDistanceMod`: a distance modifier spell's values scale from its min distance mod to
+    /// its max one along the distance (clamped); a nuke at half the range does 1.5 times its damage.
+    #[tokio::test]
+    async fn a_distance_modifier_spell_scales_with_the_distance() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut sp = spell(340, 0, -10, 0, true);
+        sp.formula.no_resist = 1;
+        let e = &mut sp.extra.ints;
+        (e.min_dist, e.max_dist, e.min_dist_mod, e.max_dist_mod) = (0.0, 100.0, 1.0, 2.0);
+        assert_eq!(spell_power_distance_mod(&sp, 50.0), 150);
+        assert_eq!(spell_power_distance_mod(&sp, 500.0), 200);
+        assert_eq!(
+            spell_power_distance_mod(&spell(341, 0, -10, 0, true), 50.0),
+            0
+        );
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0, 0.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [50.0, 0.0, 0.0, 0.0];
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 85);
+    }
+
+    /// `Mob::CalcMaxHP` on an NPC: SE 214 (percent, in hundredths) then SE 69 (flat) raise its maximum
+    /// while the buff holds; the fade puts the base back and holds the hit points to it.
+    #[tokio::test]
+    async fn an_npc_max_hp_buff_raises_its_maximum_until_it_fades() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut sp = spell(320, 69, 500, 10, false);
+        sp.formula.effect_id[1] = 214;
+        sp.formula.formula[1] = 100;
+        sp.formula.base_value[1] = 1000;
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        assert_eq!(s.entity.npcs[&npc].max_hp, 610);
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 600;
+        s.buff_fade_by_spell_id(npc, 320);
+        let n = &s.entity.npcs[&npc];
+        assert_eq!((n.max_hp, n.current_hp), (100, 100));
+    }
+
     fn charm_spell(id: u16, max_level: i32) -> SpellData {
         let mut sp = spell(id, 22, 1, 100, true);
         sp.formula.max_value[0] = max_level;
         // a fixed duration: no resist roll, no break check
         sp.formula.no_resist = 1;
         sp
+    }
+
+    /// Mob::AddBuff: an Aegolism line buff takes off the symbol and AC buffs; another buff leaves them.
+    #[tokio::test]
+    async fn an_aegolism_buff_strips_the_symbol_and_ac_buffs() {
+        let (mut s, caster, _) = zone_fixture();
+        let with = |id: u16, effects: &[i32]| {
+            let mut sp = spell(id, 254, 0, 100, false);
+            sp.formula.effect_id[..effects.len()].copy_from_slice(effects);
+            sp
+        };
+        let symbol = with(401, &[10, 10, 69, 79]);
+        let ac = with(402, &[10, 10, 10, 1]);
+        let aego = with(403, &[148, 69, 79, 1, 149]);
+        let other = with(404, &[69]);
+        for sp in [&symbol, &ac, &aego, &other] {
+            assert_eq!(
+                (
+                    sp.is_aegolism(),
+                    sp.is_aegolism_symbol(),
+                    sp.is_aegolism_armor_class()
+                ),
+                (sp.id == 403, sp.id == 401, sp.id == 402)
+            );
+            s.spells.insert_for_test(sp.clone());
+        }
+        let worn = |s: &mut Server| -> Vec<u16> {
+            s.buffs_mut(caster)
+                .unwrap()
+                .slots
+                .iter()
+                .flatten()
+                .map(|b| b.row.spell_id)
+                .collect()
+        };
+        {
+            let b = s.buffs_mut(caster).unwrap();
+            b.slots.resize_with(15, || None);
+            for (i, id) in [(0, 401), (1, 402)] {
+                let row = CharacterBuffs {
+                    spell_id: id,
+                    ticsremaining: 100,
+                    ..Default::default()
+                };
+                b.slots[i] = Some(Buff { row, caster });
+            }
+        }
+        let b = |id: u16| Buff {
+            row: CharacterBuffs {
+                spell_id: id,
+                ticsremaining: 100,
+                caster_level: 60,
+                ..Default::default()
+            },
+            caster,
+        };
+        s.add_spell_buff(caster, &other, b(404));
+        assert_eq!(worn(&mut s), vec![401, 402, 404]);
+        s.add_spell_buff(caster, &aego, b(403))
+            .expect("the Aegolism buff lands");
+        let mut left = worn(&mut s);
+        left.sort();
+        assert_eq!(left, vec![403, 404]);
     }
 
     /// SE_Charm: the NPC becomes the caster's charmed pet (nothing hates it, it hates nothing), a
@@ -1965,6 +2266,21 @@ pub(crate) mod tests {
         s.land_spell(caster, npc, &mob, &low).await;
         assert!(s.pet_of(caster).is_none());
         assert!(s.entity.npcs[&npc].combat.hate.contains(caster));
+        // a debuff the NPC cast on the caster and one from someone else: the charm fades only the NPC's
+        let dot = spell(302, 0, -10, 10, true);
+        s.spells.insert_for_test(dot);
+        {
+            let b = s.buffs_mut(caster).unwrap();
+            b.slots.resize_with(4, || None);
+            for (i, from) in [(0, npc), (1, other)] {
+                let row = CharacterBuffs {
+                    spell_id: 302,
+                    ticsremaining: 10,
+                    ..Default::default()
+                };
+                b.slots[i] = Some(Buff { row, caster: from });
+            }
+        }
         // the real charm
         let sp = charm_spell(301, 20);
         s.spells.insert_for_test(sp.clone());
@@ -1975,6 +2291,15 @@ pub(crate) mod tests {
         let n = &s.entity.npcs[&npc];
         assert!(n.combat.hate.is_empty() && n.combat.target.is_none());
         assert!(!s.entity.npcs[&other].combat.hate.contains(npc));
+        let left: Vec<u16> = s
+            .buffs_mut(caster)
+            .unwrap()
+            .slots
+            .iter()
+            .flatten()
+            .map(|b| b.caster)
+            .collect();
+        assert_eq!(left, vec![other], "EntityList::RemoveDebuffs");
         // one pet only: a second charm does not land
         s.land_spell(caster, other, &sp_mob(&s, caster), &sp).await;
         assert!(s.entity.npcs[&other].pet.is_none());

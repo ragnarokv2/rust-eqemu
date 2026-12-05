@@ -25,6 +25,7 @@ impl Server {
                 .iter()
                 .map(|i| (i.item_id, i.equip_slot, i.lootslot))
                 .collect(),
+            charges: c.loot.items.iter().map(|i| i.charges).collect(),
             empty: c.loot.is_empty(),
             looters: c
                 .loot
@@ -68,6 +69,28 @@ impl Server {
                 }
             }
             CorpseOp::RemoveCash => c.loot.coin = crate::loot::Coin::default(),
+            CorpseOp::AddItem {
+                item_id,
+                charges,
+                slot,
+                augs,
+            } => {
+                // Corpse::AddItem: a known item only; the corpse counts as changed (it is saved)
+                if self.get_item(item_id).is_none() {
+                    return;
+                }
+                let Some(c) = self.entity.corpses.get_mut(&id) else {
+                    return;
+                };
+                let mut li = crate::loot::LootItem::new(item_id);
+                li.charges = charges;
+                li.equip_slot = slot;
+                li.augs[..5].copy_from_slice(&augs);
+                c.loot.items.push(li);
+                if let Some(p) = c.player.as_mut() {
+                    p.changed = true;
+                }
+            }
             CorpseOp::RemoveItemById { item_id, quantity } => {
                 // 0: every entry of the item; else that many entries
                 let mut left = if quantity == 0 {
@@ -180,5 +203,36 @@ mod tests {
         s.quest_corpse_op(40, CorpseOp::RemoveCash);
         assert!(s.quest_corpse_info(40).unwrap().empty);
         assert!(s.quest_corpse_info(41).is_none());
+    }
+
+    /// Corpse:AddItem puts a known item in the loot (an unknown item id is refused) and the corpse
+    /// counts it. Before, the corpse calls reached the Client methods and failed.
+    #[test]
+    fn a_script_adds_an_item_to_a_corpse() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut src = crate::item_data::DbItems::default();
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 77001;
+        src.insert(d);
+        s.items.source = Box::new(src);
+        let corpse = Corpse {
+            position: [0.0; 4],
+            spawn: crate::pod::zeroed(),
+            decay: Timer::new(60_000),
+            loot: crate::corpse::CorpseLoot::empty(10, 0),
+            player: None,
+        };
+        s.entity.corpses.insert(40, corpse);
+        let add = |item_id| CorpseOp::AddItem {
+            item_id,
+            charges: 3,
+            slot: 22,
+            augs: [0; 5],
+        };
+        s.quest_corpse_op(40, add(77001));
+        s.quest_corpse_op(40, add(99_999_999));
+        let i = s.quest_corpse_info(40).unwrap();
+        assert_eq!(i.items, [(77001, 22, 0xFFFF)]);
+        assert_eq!(i.charges, [3]);
     }
 }

@@ -68,6 +68,17 @@ impl Server {
         target: u16,
         spell: &SpellData,
     ) -> bool {
+        // LuaMod::IsImmuneToSpell: a Lua mod may answer (ignore_default) with its return_value
+        if let Some(o) = self.mod_hook("IsImmuneToSpell", &[target, caster], |s| {
+            vec![
+                ("self", s.mod_mob(target)),
+                ("caster", s.mod_mob(caster)),
+                ("spell_id", eq_quest_lua::ModVal::Num(f64::from(spell.id))),
+            ]
+        }) && o.ignore_default
+        {
+            return o.flag().unwrap_or(false);
+        }
         let f = &spell.formula;
         // a beneficial spell of an NPC never counts, so NPCs do not aggro each other with buffs
         if spell.is_beneficial() && self.entity.npcs.contains_key(&caster) {

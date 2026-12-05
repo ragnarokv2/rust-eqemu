@@ -15,7 +15,8 @@ use crate::Server;
 use crate::inventory_profile::{InventoryProfile, invbag, invslot};
 use crate::item_instance::ItemInstance;
 
-use crate::inventory::packet_type::CHARM_UPDATE;
+/// ItemPacketCharmUpdate ("noted as incorrect" upstream)
+const CHARM_UPDATE: i32 = 0x6E;
 /// invslot::slotAmmo
 const SLOT_AMMO: i16 = 22;
 
@@ -130,7 +131,7 @@ impl Server {
         mob: Option<eq_quest_lua::EntRef>,
         extra_items: Vec<eq_quest_lua::ItemInfo>,
     ) -> (i32, u32) {
-        let Some(q) = self.quests.as_ref() else {
+        let Some(q) = self.quests.take() else {
             return (0, inst.exp);
         };
         let mut snap = self.snap_begin();
@@ -139,7 +140,7 @@ impl Server {
             self.snap_add(&mut snap, m.id);
         }
         let (r, exp) = q.event_item(
-            Some(&*self),
+            Some(&mut *self),
             snap,
             eq_quest_lua::EntRef::client(u32::from(client)),
             item_info(inst),
@@ -151,6 +152,9 @@ impl Server {
             mob,
             extra_items,
         );
+        if self.quests.is_none() {
+            self.quests = Some(q);
+        }
         self.quest_apply(r.actions);
         (r.ret, exp)
     }
@@ -379,7 +383,7 @@ impl Server {
         }
     }
 
-    pub(crate) fn client_calc_bonuses(&mut self, id: u16) {
+    fn client_calc_bonuses(&mut self, id: u16) {
         let (data, rules) = (&self.combat_data, &self.rules);
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.calc_bonuses(data, rules);

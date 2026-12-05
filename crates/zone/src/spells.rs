@@ -206,6 +206,7 @@ fn distance(a: Body, b: Body) -> f32 {
     (a.pos[0] - b.pos[0]).powi(2) + (a.pos[1] - b.pos[1]).powi(2) + (a.pos[2] - b.pos[2]).powi(2)
 }
 
+/// Client::CheckFizzle: the fizzle roll (Mob::CheckFizzle, for an NPC, is always true)
 fn passes_fizzle(
     mob: &Mob,
     entry: &SpellData,
@@ -327,6 +328,20 @@ impl Server {
         targets: &[u16],
         target: Option<u16>,
     ) {
+        // Mob::TrySympatheticProc: a beneficial proc of a beneficial spell lands on the target, a
+        // detrimental one on the caster (a cursed item); the other way round for a detrimental spell
+        if let Some(t) = target
+            && let Some(proc) = self.sympathetic_proc(id, entry)
+            && let Some(ps) = self.spells.get(proc).cloned()
+        {
+            let on = if ps.is_beneficial() == entry.is_beneficial() {
+                t
+            } else {
+                id
+            };
+            self.spell_finished(id, on, &ps).await;
+        }
+        // Mob::TryTwincast
         // TryTwincast: the focus is the chance of casting it once more for free
         let twin = self.focus_effect(id, crate::spell_mods::FocusKind::Twincast, entry);
         if twin > 0 && self.roll_percent(i64::from(twin)) {
@@ -337,6 +352,7 @@ impl Server {
                 self.land_spell(id, target, mob, entry).await;
             }
         }
+        // Mob::TryTriggerOnCastProc: each spell lands on the caster's target
         // TryTriggerOnCastFocusEffect: the focus spells fire at the caster's target
         if let Some(t) = target {
             for proc in self.trigger_on_cast_spells(id, entry) {
@@ -665,6 +681,7 @@ impl Server {
             && slot < crate::linked_reuse::MAX_GEMS
             && !self.linked_spell_reuse_ready(id, linked)
         {
+            // Mob::StopCastSpell
             // StopCastSpell: the cast bar is free again
             self.send_spell_bar_enable(id, i32::from(spell_id));
             return;
@@ -793,6 +810,7 @@ impl Server {
             return;
         };
         let mut rng = FormulaRandom(zone.spawns.random.as_mut());
+        // Mob::DoCastSpell
         // DoCastSpell: only a spell cast from a gem can fizzle (`slot < CastingSlot::MaxGems`)
         if slot < MAX_GEMS && !passes_fizzle(&mob, &entry, &self.rules, &mut rng, no_fizzle) {
             let c = self.entity.clients.get_mut(&id).unwrap();
@@ -815,6 +833,7 @@ impl Server {
             spell_id,
             cast_time: f.cast_time,
         };
+        // Mob::SendBeginCast
         // DoCastSpell: everybody near sees the cast begin, a discipline aside
         if !discipline {
             self.entity.queue_close_clients(
@@ -864,6 +883,7 @@ impl Server {
         let entry = self.spells.get(spell_id).cloned();
         let now_ms = crate::timer::current_time();
         let now = crate::unix_now() as u32;
+        // Mob::HasDiscBuff
         // HasDiscBuff: a discipline that is a buff on oneself (`IsDisciplineBuff`) runs already
         let has_disc_buff = self.entity.clients.get(&id).is_some_and(|c| {
             c.buffs.slots.iter().flatten().any(|b| {
@@ -1056,6 +1076,7 @@ impl Server {
         }
     }
 
+    /// Mob::SpellProcess for clients: a cast whose timer ran out is finished
     pub(crate) async fn process_client_spells(&mut self) {
         let ids: Vec<_> = self.entity.clients.keys().copied().collect();
         for id in ids {
@@ -1453,6 +1474,7 @@ impl Server {
             self.set_item_recast_timer(id, entry.id, cast.item_slot)
                 .await;
         }
+        // Mob::GetItemSlotToConsumeCharge
         // DeleteChargeFromSlot: an item click that landed uses a charge (or the item, when it has
         // none left) unless the item has unlimited charges (MaxCharges -1)
         if cast.item_slot >= 0 {
@@ -1568,6 +1590,7 @@ impl Server {
         let mana = f.mana.max(0) as u32;
         let c = &self.entity.clients[&id];
         if i64::from(mana) > c.mana {
+            // Mob::DoSpellInterrupt: too little mana
             self.send_cast_interrupt(id, entry.id, slot, INSUFFICIENT_MANA);
             return false;
         }
@@ -1750,6 +1773,7 @@ impl Server {
         }
     }
 
+    /// Mob::StopCasting: OP_ManaChange with keepcasting 0 ends the client's cast quietly
     pub(crate) fn send_spell_mana(&mut self, id: u16, spell: u16, slot: i32, keep_casting: bool) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;

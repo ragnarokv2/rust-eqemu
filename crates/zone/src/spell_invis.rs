@@ -177,6 +177,7 @@ impl Server {
         let (hidden, improved) = self.entity.clients.get(&id).map_or((false, false), |c| {
             (c.combat.hidden, c.combat.improved_hidden)
         });
+        // Mob::HasAnInvisibilityEffect: invisible, vs undead, vs animals, hidden or improved hidden
         let invisible = self.entity.mob_ref(id).is_some_and(|m| {
             m.invisible != 0 || m.invisible_animals != 0 || m.invisible_undead != 0
         }) || hidden
@@ -287,6 +288,7 @@ impl Server {
             if roll < chance
                 && let Some(Some(b)) = self.buffs_mut(id).and_then(|b| b.slots.get_mut(slot))
             {
+                // Mob::BuffModifyDurationBySpellID
                 // BuffModifyDurationBySpellID(spell, 3)
                 b.row.ticsremaining = 3;
             }

@@ -286,6 +286,7 @@ impl Server {
             if npc.race == RACE_BOAT || npc.race == RACE_ROWBOAT {
                 // a controllable boat: the delta of the steerer, the old position with it to the clients
                 // near the boat (not the steerer; upstream builds the update before the move), then the move
+                // Mob::SetDelta: the steered boat's delta
                 npc.delta = [
                     ppu.delta_x,
                     ppu.delta_y,

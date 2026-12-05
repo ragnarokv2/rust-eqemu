@@ -43,8 +43,6 @@ pub mod packet_type {
     pub const LIMBO: i32 = 0x6A;
     pub const TRIBUTE_ITEM: i32 = 0x6C;
     pub const GUILD_TRIBUTE_ITEM: i32 = 0x6D;
-    /// ItemPacketCharmUpdate ("noted as incorrect" upstream)
-    pub const CHARM_UPDATE: i32 = 0x6E;
 }
 
 /// USE_NPC_RANGE2 (200 squared)

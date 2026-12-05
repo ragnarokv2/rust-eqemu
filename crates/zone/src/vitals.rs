@@ -329,8 +329,8 @@ impl Client {
                 }
             }
             let sat = current_time().wrapping_sub(v.tm_sitting);
-            if sat > 60000 {
-                // (no Lich global group: buffs are not ported)
+            // a Lich spell's buff takes the long sit bonus away
+            if sat > 60000 && !self.buffs.lich {
                 let tic_diff = (sat / 60000).min(9) as i64;
                 if tic_diff != 1 {
                     let mut tic_bonus = (tic_diff as f64 * 1.5 * base as f64) as i64;
@@ -420,6 +420,7 @@ impl Client {
         cap * i64::from(rules.i("Character:EnduranceRegenMultiplier")) / 100
     }
 
+    /// `Client::CalcManaRegen`: the value `Mob::GetManaRegen` answers
     pub fn calc_mana_regen(&self, rules: &Rules, in_combat: bool) -> i64 {
         let level = i64::from(self.level);
         let mut regen: i64 = 0;

@@ -156,6 +156,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             .position(|&s| i64::from(s) == spell)
             .map_or(-1, |p| p as i64))
     });
+    // Client::GetNextAvailableDisciplineSlot
     m.add_method("GetNextAvailableDisciplineSlot", |_, e, ()| {
         crate::api::client_only(e, "GetNextAvailableDisciplineSlot")?;
         let d = e.host.client_spells(e.r.id).disciplines;

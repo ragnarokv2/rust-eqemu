@@ -54,6 +54,7 @@ mod fuzz;
 pub mod names;
 pub mod text;
 pub mod timer;
+pub mod web_interface;
 pub mod who;
 pub mod world;
 pub mod zones;

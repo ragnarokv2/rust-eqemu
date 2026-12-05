@@ -1,8 +1,5 @@
 //! The `Lua_Spell` getters over `SpellData`. `index` is the effect, class or component slot of the
 //! getters that take one (out of range: 0, as the C++ arrays would be read for a valid index only).
-//!
-//! `DamageShieldType` reads 0 (shortcut: the `damageshieldtypes` table is not loaded, so every spell has the
-//! C++ default; load it when a script needs the real type), as `eq.get_spell_stat` does.
 
 use eq_quest_lua::ItemVal;
 
@@ -109,7 +106,7 @@ pub(crate) fn spell_field(s: &SpellData, name: &str, index: usize) -> Option<Ite
         "Suspendable" => Int(i64::from(s.suspendable)),
         "ViralRange" => Int(i64::from(s.extra.ints.viral_range)),
         "NoResist" | "PowerfulFlag" => Int(i64::from(f.no_resist)),
-        "DamageShieldType" => Int(0),
+        "DamageShieldType" => Int(i64::from(s.damage_shield_type)),
         "NoHealDamageItemMod" => Int(i64::from(s.no_heal_damage_item_mod)),
         _ => return None,
     })

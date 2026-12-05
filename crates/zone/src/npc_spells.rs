@@ -309,6 +309,7 @@ impl Server {
         }));
     }
 
+    /// (the loading of ZoneDatabase::GetNPCSpellsEffects: header row, then entries ORDER BY minlevel, uncached)
     /// NPC::AI_AddNPCSpellsEffects: the effect rows of the NPC's `npc_spells_effects_id` list and its parent
     /// list (parent rows the child list also has are skipped), filtered by level.
     pub(crate) async fn npc_add_spell_effects(&mut self, n: &mut Npc) {
@@ -356,6 +357,7 @@ impl Server {
         };
         for e in parent.iter().filter(|e| ok(e)) {
             let r = row(e);
+            // IsSpellEffectInList: a parent row the child list already has is skipped
             if !own.iter().any(|o| row(o) == r) {
                 n.spell_effects.push(r);
             }
@@ -747,7 +749,8 @@ impl Server {
                     && (innates
                         || (self.roll(70) && self.can_buff_stack(tar, &entry, level, false))))
                 .then_some(tar),
-                DISPEL => (innates || self.roll(15)).then_some(tar),
+                DISPEL => ((innates || self.roll(15)) && self.count_dispellable_buffs(tar) > 0)
+                    .then_some(tar),
                 MEZ | CHARM => {
                     if s.kind == MEZ || self.entity.npcs[&id].pet.is_none() {
                         let t = self.hate_random(id);
@@ -1005,6 +1008,7 @@ impl Server {
         );
     }
 
+    /// (NPC::SpellProcess: a cast whose timer ran out is finished)
     /// The NPC AI's spell pass, once per loop: finish casts that are due, then the engaged / pursue /
     /// idle cast checks of NPCs whose autocast timer fired.
     pub(crate) async fn process_npc_spells(&mut self) {
@@ -1111,6 +1115,7 @@ impl Server {
                     continue;
                 }
                 if close {
+                    // NPC::AI_EngagedCastCheck
                     // AI_EngagedCastCheck
                     let v = &idle_vars;
                     let casted = self.npc_ai_cast(id, t, 0, OFFENSIVE, true)
@@ -1133,6 +1138,7 @@ impl Server {
                         recast(self, v.engaged_no_sp_recast_min, v.engaged_no_sp_recast_max);
                     }
                 } else {
+                    // NPC::AI_PursueCastCheck
                     // AI_PursueCastCheck
                     let v = &idle_vars;
                     let casted = self.npc_ai_cast(id, t, v.pursue_detrimental_chance, PURSUE, true)
@@ -1142,6 +1148,7 @@ impl Server {
                     }
                 }
             } else {
+                // NPC::AI_IdleCastCheck
                 // AI_IdleCastCheck
                 let v = &idle_vars;
                 if !self.npc_ai_cast(id, id, v.idle_beneficial_chance, HEAL | BUFF | PET, false)
@@ -1243,6 +1250,23 @@ impl crate::random::ZoneRandom for Lowest {
     }
     fn real(&mut self, low: f64, high: f64) -> f64 {
         low.min(high)
+    }
+}
+
+impl Server {
+    /// `Mob::CountDispellableBuffs`: the beneficial, not permanent buffs without counters
+    pub(crate) fn count_dispellable_buffs(&self, id: u16) -> usize {
+        let Some(m) = self.entity.mob_ref(id) else {
+            return 0;
+        };
+        m.buffs
+            .slots
+            .iter()
+            .flatten()
+            .filter(|b| b.row.counters == 0)
+            .filter_map(|b| self.spells.get(b.row.spell_id))
+            .filter(|sp| !sp.formula.detrimental && sp.formula.buff_duration_formula != 50)
+            .count()
     }
 }
 

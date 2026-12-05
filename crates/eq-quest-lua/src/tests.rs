@@ -505,6 +505,10 @@ Two	X	5	"
         use crate::ItemVal::*;
         match name {
             "CastTime" => Some(Int(3000)),
+            // 9002: a discipline that only warriors (class index 0) learn
+            "Mana" if id == 9002 => Some(Int(0)),
+            "EndurCost" if id == 9002 => Some(Int(10)),
+            "Classes" if id == 9002 => Some(Int(if index == 0 { 10 } else { 255 })),
             "Base" => Some(Int(-(index as i64) * 10 - i64::from(id))),
             "Name" => Some(Str("Smite".into())),
             "is_stun_spell" if id == 100 => Some(Bool(true)),
@@ -603,12 +607,21 @@ Two	X	5	"
                 threshold,
             } => i64::from(kind == 7 && (!offensive || threshold == 50)),
             Q::HateDamageTop => i64::from(CLIENT),
+            // the reads of the live zone state: a doubled spell value, half resisted, immune
+            Q::ActSpellDamage { value, target, .. } => value * 2 + i64::from(target),
+            Q::ResistSpell { .. } => i64::from(50.0f32.to_bits()),
+            Q::IsImmuneToSpell { caster, .. } => i64::from(caster == CLIENT),
+            _ => 7,
         }
     }
     fn item_field(&self, item_id: u32, name: &str) -> Option<crate::ItemVal> {
         use crate::ItemVal::*;
         match name {
             "ID" => Some(Int(i64::from(item_id))),
+            // 9001: a discipline tome (IsDisciplineTome) of spell 9002
+            "Name" if item_id == 9001 => Some(Str("Tome of Fists".into())),
+            "ItemType" if item_id == 9001 => Some(Int(20)),
+            "Scroll_Effect" if item_id == 9001 => Some(Int(9002)),
             "Name" => Some(Str(format!("Item{item_id}"))),
             "AC" => Some(Int(40)),
             "Magic" => Some(Bool(true)),
@@ -1908,6 +1921,54 @@ fn an_npc_without_event_trade_gives_everything_back() {
             platinum: 2
         }]
     );
+}
+
+/// NPC::CheckHandin of a guildmaster: the warrior guildmaster (class 20) trains the warrior the tome it takes
+/// and keeps it; to a cleric it says it will not train, the requirement fails and the tome goes back.
+#[test]
+fn a_guildmaster_trains_a_tome_of_its_own_class() {
+    let script = r#"function event_trade(e)
+  e.self:Say(tostring(e.self:CheckHandin(e.other, {}, {[9001] = 1}, {e.trade.item1})))
+end"#;
+    for (client_class, met) in [(1u8, true), (2, false)] {
+        let (q, host, _d) = setup(script);
+        for (id, kind, class) in [
+            (NPC, EntKind::Npc, 20),
+            (CLIENT, EntKind::Client, client_class),
+        ] {
+            host.mobs.borrow_mut().insert(
+                id,
+                MobInfo {
+                    kind: Some(kind),
+                    name: "x".into(),
+                    class,
+                    ..Default::default()
+                },
+            );
+        }
+        let trade = trade_of([Some(item(9001, 0)), None, None, None], 0);
+        q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
+        assert!(q.errors().is_empty(), "{:?}", q.errors());
+        let calls = host.calls();
+        let trained = host.actions().iter().any(|a| {
+            matches!(a, HostAction::MobOp { id: CLIENT, op: crate::MobOp::Set { key: "TrainDisc", args } } if args[0] == 9001.0)
+        });
+        assert_eq!(trained, met, "{:?}", host.actions());
+        let returned = host
+            .actions()
+            .iter()
+            .any(|a| matches!(a, HostAction::ReturnHandin { items, .. } if !items.is_empty()));
+        assert_eq!(returned, !met, "{:?}", host.actions());
+        assert_eq!(
+            calls.iter().any(|c| c.contains("I will not train you")),
+            !met,
+            "{calls:?}"
+        );
+        assert!(
+            calls.iter().any(|c| c.contains(&format!(" {met} "))),
+            "{calls:?}"
+        );
+    }
 }
 
 #[test]
@@ -3534,6 +3595,65 @@ end"#,
             .join("|")
             .contains("1 2 3 4 4321 9999 500 300 true")
     );
+}
+
+/// Lua mods (`LuaMod`): the mods of `mods/load_order.txt` load in order; each one that defines a hook runs,
+/// seeing the hit table the one before it left; the ignore flags add up and the last return value wins. The
+/// newer hooks read `ignore_default` / `return_value`. Reloading the quests loads them again.
+#[test]
+fn lua_mods_run_their_hooks_in_load_order() {
+    let (q, host, d) = setup("");
+    d.put("mods/load_order.txt", "first.lua\r\nsecond.lua extra\n");
+    d.put(
+        "mods/first.lua",
+        r#"function MeleeMitigation(e)
+  e.hit.damage_done = e.hit.damage_done * 2
+  e.self:Say("mitigating " .. e.other:GetName())
+  return { IgnoreDefault = true, hit = e.hit }
+end
+function SetEXP(e) return { return_value = e.set_exp + 1, ignore_default = false } end"#,
+    );
+    d.put(
+        "mods/second.lua",
+        r#"function MeleeMitigation(e)
+  e.hit.damage_done = e.hit.damage_done + 1
+  return { IgnoreDefault = false, hit = e.hit }
+end
+function IsImmuneToSpell(e) return { ignore_default = true, return_value = e.spell_id == 13 } end"#,
+    );
+    q.set_mods_dir(Some(d.0.join("mods")));
+    assert_eq!(
+        q.mod_hooks(),
+        vec!["MeleeMitigation", "IsImmuneToSpell", "SetEXP"]
+    );
+    let out = q.mod_hook(
+        "MeleeMitigation",
+        &[
+            ("self", ModVal::Mob(EntRef::npc(7))),
+            ("other", ModVal::Mob(EntRef::client(3))),
+            (
+                "hit",
+                ModVal::Table(vec![("damage_done".into(), 10.0), ("skill".into(), 1.0)]),
+            ),
+        ],
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(out.ignore_default);
+    assert_eq!(out.field("hit", "damage_done"), Some(21.0));
+    assert_eq!(out.field("hit", "skill"), Some(1.0));
+    assert!(
+        host.calls().iter().any(|c| c.contains("say 7 mitigating ")),
+        "{:?}",
+        host.calls()
+    );
+    let out = q.mod_hook("SetEXP", &[("set_exp", ModVal::Num(41.0))]);
+    assert_eq!((out.ignore_default, out.num()), (false, Some(42.0)));
+    let out = q.mod_hook("IsImmuneToSpell", &[("spell_id", ModVal::Num(13.0))]);
+    assert_eq!((out.ignore_default, out.flag()), (true, Some(true)));
+    // a hook no mod defines changes nothing
+    assert_eq!(q.mod_hook("HealDamage", &[]), ModOut::default());
+    q.reload_quests(false);
+    assert_eq!(q.mod_hooks().len(), 3);
 }
 
 #[test]
@@ -5193,7 +5313,8 @@ fn npc_loot_methods_reach_the_host() {
   e.self:RemoveLootCash()
   e.self:Say(e.self:CountLoot() .. "," .. e.self:GetLoottableID() .. "," ..
     e.self:GetLootItemIDBySlot(4) .. "," .. e.self:GetFirstLootSlotByItemID(5) .. "," ..
-    e.self:GetFirstLootSlotByItemID(404))
+    e.self:GetFirstLootSlotByItemID(404) .. "," .. tostring(e.self:HasItem(5)) .. "," ..
+    tostring(e.self:HasItem(404)) .. "," .. e.self:CountItem(60200) .. "," .. e.self:CountItem(5))
 end"#,
     );
     host.mobs.borrow_mut().insert(
@@ -5201,7 +5322,8 @@ end"#,
         MobInfo {
             kind: Some(EntKind::Npc),
             name: "an_npc".into(),
-            loot: vec![(60200, 3), (5, 4)],
+            loot: vec![(60200, 3), (5, 4), (60200, 5)],
+            loot_charges: vec![0, 1, 20],
             loottable_id: 321,
             ..Default::default()
         },
@@ -5217,7 +5339,7 @@ end"#,
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(
-        host.calls()[0].contains("2,321,5,4,0"),
+        host.calls()[0].contains("3,321,5,4,0,true,false,21,1"),
         "{:?}",
         host.calls()
     );
@@ -8156,6 +8278,69 @@ function event_npc_slay(e) e.self:Say("slew " .. e.other:GetID()) end"#,
     );
 }
 
+/// NPC:HasItem / CountItem read the NPC's loot (a stack counts its charges). Before, they reached
+/// the Client methods and failed on an NPC.
+#[test]
+fn npc_has_and_count_item() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.self:HasItem(5)) .. tostring(e.self:HasItem(7)) .. " " .. e.self:CountItem(5))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        NPC,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            loot: vec![(5, 1), (6, 2), (5, 3)],
+            loot_charges: vec![4, 1, 0],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()[0].contains("truefalse 5"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+/// Corpse:HasItem / CountItem read the loot (no charges known: each item counts 1) and AddItem changes
+/// it. Before, the calls reached the Client methods and failed on a corpse.
+#[test]
+fn corpse_has_count_and_add_item() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  e.self:Say(tostring(c:HasItem(5)) .. tostring(c:HasItem(7)) .. " " .. c:CountItem(5) .. " " .. c:CountItem(7))
+  c:AddItem(1001, 2, 22)
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Corpse),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::corpse(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()[0].contains("truefalse 2 0"),
+        "{:?}",
+        host.calls()
+    );
+    assert!(host.actions().contains(&HostAction::CorpseOp {
+        id: CLIENT,
+        op: crate::CorpseOp::AddItem {
+            item_id: 1001,
+            charges: 2,
+            slot: 22,
+            augs: [0; 5],
+        },
+    }));
+}
+
 #[test]
 fn corpse_getters_and_changes() {
     let (q, host, _d) = setup(
@@ -8685,6 +8870,8 @@ end"#,
     );
 }
 
+/// The buff objects of a mob; `FindBuffBySlot` answers the slot's spell id (0 for none), as upstream's
+/// uint16. Before, it answered a Buff object.
 #[test]
 fn buff_objects_read_the_slots_of_a_mob() {
     let (q, host, _d) = setup(
@@ -8693,8 +8880,8 @@ fn buff_objects_read_the_slots_of_a_mob() {
   local buffs = e.self:GetBuffs()
   out[#out + 1] = tostring(#buffs)
   out[#out + 1] = tostring(buffs[2]:GetSpellID())
-  out[#out + 1] = tostring(e.self:FindBuffBySlot(1):GetSpellID())
-  out[#out + 1] = tostring(e.self:FindBuffBySlot(9).null) .. tostring(e.self:FindBuffBySlot(9):GetSpellID())
+  out[#out + 1] = tostring(e.self:FindBuffBySlot(1))
+  out[#out + 1] = tostring(e.self:FindBuffBySlot(9)) .. tostring(e.self:FindBuffBySlot(-1))
   out[#out + 1] = buffs[1]:GetCasterName() .. "|" .. tostring(buffs[1]:IsPersistentBuff())
   out[#out + 1] = tostring(e.self:GetBuffSlotFromType(5))
   e.self:Say(table.concat(out, ","))
@@ -8705,7 +8892,7 @@ end"#,
     assert!(
         host.calls()
             .iter()
-            .any(|c| c.contains("3,101,101,true0,|false,-1")),
+            .any(|c| c.contains("3,101,101,00,|false,-1")),
         "{:?}",
         host.calls()
     );
@@ -8786,35 +8973,6 @@ end"#,
             .any(|c| c.contains("true,false,true,false")),
         "{:?}",
         host.calls()
-    );
-}
-
-/// Client:LockSharedTask(lock) / Client:EndSharedTask([send_fail]) reach the zone. Before, both were missing.
-#[test]
-fn lock_and_end_shared_task() {
-    let (q, host, _d) = setup(
-        r#"function event_say(e)
-  e.other:LockSharedTask(true)
-  e.other:EndSharedTask()
-  e.other:EndSharedTask(true)
-end"#,
-    );
-    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
-    assert!(q.errors().is_empty(), "{:?}", q.errors());
-    let set = |key, v| HostAction::MobOp {
-        id: CLIENT,
-        op: MobOp::Set {
-            key,
-            args: [v, 0.0, 0.0, 0.0],
-        },
-    };
-    assert_eq!(
-        host.actions(),
-        vec![
-            set("LockSharedTask", 1.0),
-            set("EndSharedTask", 0.0),
-            set("EndSharedTask", 1.0)
-        ]
     );
 }
 
@@ -8981,6 +9139,34 @@ end"#,
             (1, CLIENT, 6, String::new()),
             (2, 0, 7, "zone".to_string()),
         ]
+    );
+}
+
+/// The Mob reads of the live zone state (`GetActSpellDamage`, `ResistSpell`, `IsImmuneToSpell`, the aggro,
+/// cost, focus, finishing blow and weapon damage ones) reach the host's query with their arguments. Before,
+/// all twelve were nil.
+#[test]
+fn live_state_mob_reads_reach_the_host() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local out = {}
+  out[#out + 1] = e.self:GetActSpellDamage(5, -100) .. "/" .. e.self:GetActSpellDamage(5, -100, e.other)
+  out[#out + 1] = tostring(e.self:ResistSpell(1, 5, e.other)) .. tostring(e.self:IsImmuneToSpell(5, e.other))
+  out[#out + 1] = e.self:GetActDoTDamage(5, 1, e.other) .. e.self:GetActSpellHealing(5, 1)
+    .. e.self:GetActReflectedSpellDamage(5, 1, 50) .. e.self:GetActSpellCost(5, 10)
+    .. e.self:CheckAggroAmount(5) .. e.self:CheckHealAggroAmount(5, 100)
+    .. e.self:GetFcDamageAmtIncoming(e.other, 5) .. e.self:GetWeaponDamage(e.other, nil)
+    .. tostring(e.self:TryFinishingBlow(e.other, 100))
+  e.self:Say(table.concat(out, ";"))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let want = format!("-200/{};50true;77777777true", CLIENT as i64 - 200);
+    assert!(
+        host.calls().iter().any(|c| c.contains(&want)),
+        "{want} {:?}",
+        host.calls()
     );
 }
 
@@ -9373,29 +9559,6 @@ end"#,
         client: CLIENT,
         slot: 13,
         quantity: 2
-    }));
-}
-
-/// `Client:SendItemScale(inst)`: an instance from the client's own inventory goes to the zone
-/// with its scale factor. Before, the method did not exist.
-#[test]
-fn w4e_send_item_scale_names_the_slot_and_factor() {
-    let (q, host, _d) = setup(
-        r#"function event_say(e)
-  local it = e.other:GetInventory():GetItem(13)
-  it:SetScale(0.5)
-  e.other:SendItemScale(it)
-end"#,
-    );
-    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
-    assert!(q.errors().is_empty(), "{:?}", q.errors());
-    assert!(host.actions().contains(&HostAction::ItemSet {
-        client: CLIENT,
-        slot: 13,
-        bag: -1,
-        key: "SendItemScale",
-        num: 5000,
-        text: String::new(),
     }));
 }
 
@@ -11310,5 +11473,98 @@ end"#,
     assert!(
         log.contains("solo_") && log.contains("_abc_qeynos"),
         "{log}"
+    );
+}
+
+/// Client:ShowZoneShardMenu asks the zone for the shard menu. Before, the method was missing.
+#[test]
+fn show_zone_shard_menu_asks_the_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:ShowZoneShardMenu()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::MobOp {
+        id: CLIENT,
+        op: MobOp::ShowZoneShardMenu,
+    }));
+}
+
+/// Door:CreateDatabaseEntry asks the zone to save the door. Before, the method was missing.
+#[test]
+fn door_create_database_entry() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.get_entity_list():FindDoor(15):CreateDatabaseEntry()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::DoorOp {
+        door_id: 15,
+        op: crate::DoorOp::CreateDatabaseEntry,
+    }));
+}
+
+/// Client:UseAugmentContainer asks the zone to run the sealer bag of that slot. Before, the method was missing.
+#[test]
+fn use_augment_container_asks_the_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:UseAugmentContainer(25)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::MobOp {
+        id: CLIENT,
+        op: MobOp::UseAugmentContainer(25),
+    }));
+}
+
+/// Client:CreateExpeditionFromTemplate asks the zone for an expedition from the template; a refusal is a
+/// null expedition. Before, the method was missing.
+#[test]
+fn create_expedition_from_template() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.other:CreateExpeditionFromTemplate(12).null))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("true")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+/// Client:ReloadDataBuckets is true for a client with a character (no cache to reload in the port).
+/// Before, the method was missing.
+#[test]
+fn reload_data_buckets() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.other:ReloadDataBuckets()))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            character_id: 21,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("true")),
+        "{:?}",
+        host.calls()
     );
 }

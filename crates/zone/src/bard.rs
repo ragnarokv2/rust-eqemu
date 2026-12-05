@@ -278,6 +278,7 @@ impl Server {
         }
     }
 
+    /// (Mob::ZeroBardPulseVars)
     /// ZeroBardPulseVars (and the interrupt message when `abrupt`).
     pub(crate) fn end_song(&mut self, id: u16, abrupt: bool) {
         let Some(c) = self.entity.clients.get_mut(&id) else {

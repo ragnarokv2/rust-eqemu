@@ -81,6 +81,7 @@ impl Server {
                 .iter()
                 .map(|i| (i.item_id, i.lootslot))
                 .collect(),
+            loot_charges: n.loot_items.iter().map(|i| i.charges).collect(),
             loottable_id: n.npc_type.loottable_id,
             hate_entries: n
                 .combat
@@ -465,6 +466,7 @@ impl Server {
                     + std::time::Duration::from_millis(u64::from(wait_ms));
                 self.signal_timers.push((at, npc_type, signal));
             }
+            // NPC::CheckSignal: EVENT_SIGNAL goes out at once, not queued for the next signal check
             HostAction::SignalNpc { npc, signal } => {
                 self.quest_event_npc(Event::Signal, npc as u16, None, &signal.to_string(), 0, &[]);
             }
@@ -713,19 +715,28 @@ impl Server {
                 language,
                 msg_type,
             } => {
-                // Client::QuestJournalledMessage: the NPC's name is the sender
+                // Mob::QuestJournalledSay: EntityList::QuestJournalledSayClose to the clients within 200 (or the
+                // dialogue windows of those that target the NPC); the initiator is the target spawn
+                if self.rules.b("Chat:QuestDialogueUsesDialogueWindow") {
+                    self.say_in_dialogue_windows(npc as u16, &text);
+                    return;
+                }
                 let name = self.mob_clean_name(npc as u16);
                 let mut b = vec![speak_mode as u8, journal_mode as u8, language as u8];
                 b.extend(msg_type.to_le_bytes());
-                b.extend(0u32.to_le_bytes());
+                b.extend(client.to_le_bytes());
                 b.extend(name.as_bytes());
                 b.push(0);
                 b.extend([0u8; 12]);
                 b.extend(eq_db_repos::latin1_encode(&text));
                 b.push(0);
-                if let Some(c) = self.entity.clients.get_mut(&(client as u16)) {
-                    c.queue(eq_rof2::ops::OP_SpecialMesg, b);
-                }
+                self.entity.queue_close_clients(
+                    npc as u16,
+                    false,
+                    200.0,
+                    eq_rof2::ops::OP_SpecialMesg,
+                    &b,
+                );
             }
             HostAction::Illusion { id, args } => {
                 let id = id as u16;
@@ -839,26 +850,12 @@ impl Server {
                 .await;
             }
             HostAction::Spawn2Enabled { spawn2_id, enabled } => {
-                if let Some(z) = self.zone.as_mut()
-                    && let Some(s) = z
-                        .spawns
-                        .spawn2_list
-                        .iter_mut()
-                        .find(|s| s.spawn2_id == spawn2_id)
-                {
-                    s.enabled = enabled;
-                }
-                self.db
-                    .raw(&format!(
-                        "UPDATE {} SET enabled = {} WHERE id = {spawn2_id}",
-                        self.db.t("spawn2"),
-                        u8::from(enabled)
-                    ))
-                    .await;
+                self.quest_spawn2_status(spawn2_id, enabled).await;
             }
             HostAction::SignalClient { client, signal } => {
                 self.quest_event_player(Event::Signal, client as u16, &signal.to_string());
             }
+            // Mob::CameraEffect: OP_CameraEffect to one client or to everyone
             HostAction::CameraEffect {
                 client,
                 duration,
@@ -1112,6 +1109,27 @@ impl Server {
                     self.quest_read_book_by_name(id as u16, &name, ty).await;
                 }
                 eq_quest_lua::MobOp::ResetTrade => self.quest_reset_trade(id as u16).await,
+                eq_quest_lua::MobOp::SetBindPoint2 {
+                    to_zone,
+                    to_instance,
+                    loc,
+                } => {
+                    let xyz = [loc[0], loc[1], loc[2]];
+                    self.set_bind_point_to(id as u16, to_zone, to_instance, xyz, Some(loc[3]))
+                        .await;
+                }
+                eq_quest_lua::MobOp::SetExp {
+                    exp,
+                    aa_exp,
+                    resexp,
+                } => self.quest_set_exp(id as u16, exp, aa_exp, resexp).await,
+                eq_quest_lua::MobOp::UseAugmentContainer(slot) => {
+                    // Object::HandleAugmentation(this, {container_slot, augment_slot -1}, no world object)
+                    Box::pin(self.handle_augmentation(id as u16, slot, -1, false)).await;
+                }
+                eq_quest_lua::MobOp::ShowZoneShardMenu => {
+                    self.show_zone_shard_menu(id as u16).await;
+                }
                 eq_quest_lua::MobOp::ProjectileAnimation {
                     to,
                     item_id,
@@ -1158,9 +1176,31 @@ impl Server {
                         self.reset_aa_rank(id as u16, &data, aa_id).await;
                     }
                 }
+                eq_quest_lua::MobOp::SpellEffect {
+                    caster,
+                    spell,
+                    partial,
+                } => {
+                    self.quest_spell_effect(id as u16, caster as u16, spell, partial)
+                        .await
+                }
                 op => self.quest_mob_op(id as u16, op),
             },
             HostAction::Act { id, op } => self.quest_act(id as u16, op).await,
+            HostAction::DoorOp {
+                door_id,
+                op: eq_quest_lua::DoorOp::CreateDatabaseEntry,
+            } => {
+                let eid = self
+                    .entity
+                    .doors
+                    .iter()
+                    .find(|(_, d)| u32::from(d.door_id) == door_id)
+                    .map(|(&eid, _)| eid);
+                if let Some(eid) = eid {
+                    self.door_save(eid).await;
+                }
+            }
             HostAction::DoorOp { door_id, op } => self.quest_door_op(door_id, op),
             HostAction::CorpseOp {
                 id,
@@ -1727,6 +1767,7 @@ impl Server {
                     c.message(color, &msg);
                 }
             }
+            // Mob::SetNextHPEvent / Mob::SetNextIncHPEvent (inc)
             HostAction::SetNextHpEvent { npc, percent, inc } => {
                 if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
                     if inc {
@@ -1765,8 +1806,8 @@ impl Server {
             }
             HostAction::SetLevel { id, level } => {
                 let id = id as u16;
-                if let Some(n) = self.entity.npcs.get_mut(&id) {
-                    n.level = level;
+                if self.entity.npcs.contains_key(&id) {
+                    self.npc_set_level(id, level);
                 } else if self.entity.clients.contains_key(&id) {
                     Box::pin(self.client_set_level(id, level)).await;
                 }
@@ -2064,6 +2105,7 @@ impl Server {
                     }
                 }
             }
+            // Mob::WipeHateList
             HostAction::WipeHateList { npc } => {
                 if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
                     let ids: Vec<u16> = n.combat.hate.ids().collect();
@@ -2109,6 +2151,7 @@ impl Server {
                 );
             }
             HostAction::CrossZone(m) => self.send_cz_ww(&m),
+            // Mob::SendSpellEffect: to one client, the zone, or the close clients
             HostAction::SendSpellEffect {
                 id,
                 effect,

@@ -49,6 +49,7 @@ pub struct MobState {
     /// Mob::current_hp / max_hp (a client's max comes from CalcMaxHP, an NPC's from its type)
     pub current_hp: i64,
     pub max_hp: i64,
+    /// (Mob::GetCombatRecord reads this field)
     /// `Mob::m_combat_record` (combat_record.rs)
     pub combat_record: crate::combat_record::CombatRecord,
     pub mana: i64,
@@ -70,6 +71,7 @@ impl MobState {
         self.casting.detach_target(id);
         self.buffs.detach_caster(id);
         self.combat.hate.remove(id);
+        // Mob::RemoveFromRampageList
         // RemoveFromRampageList
         self.combat.rampage.retain(|&r| r != id);
         // a bind wound on it is over: the C++ pointer is gone, the timer then reports "gone"

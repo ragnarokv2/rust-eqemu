@@ -264,6 +264,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetMeleeMitigation", Mob, Int),
     ("GetWeaponDamageBonus", Mob, Int),
     ("CalcEXP", Client, Int),
+    ("GetInstrumentMod", Client, Int),
 ];
 
 /// (Lua name, class): `MobOp::Set { key: name, args }` with the numeric arguments of the call
@@ -416,8 +417,6 @@ const SETTERS: &[(&str, Who)] = &[
     ("UntrainDiscAll", Client),
     ("LearnDisciplines", Client),
     ("SetDestructibleObject", Mob),
-    ("LockSharedTask", Client),
-    ("EndSharedTask", Client),
 ];
 
 fn allowed(e: &Ent, who: Who, name: &str) -> mlua::Result<bool> {
@@ -712,6 +711,18 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 Some(Value::Number(v)) => *v,
                 _ => 0.0,
             };
+            // the six argument form is Client::SetBindPoint2: the heading is given too
+            if a.len() >= 6 {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::SetBindPoint2 {
+                        to_zone: n(0) as i32,
+                        to_instance: n(1) as u32,
+                        loc: [n(2) as f32, n(3) as f32, n(4) as f32, n(5) as f32],
+                    },
+                });
+                return Ok(());
+            }
             let packed = if a.is_empty() {
                 0.0
             } else {

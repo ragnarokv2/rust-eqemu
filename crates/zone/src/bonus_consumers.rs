@@ -132,8 +132,8 @@ impl Server {
             .fold(0i32, |a, (v, _)| a.wrapping_add(*v))
     }
 
-    /// The owner-side bonuses of a client's pet: `GetPetACBonusFromOwner`, `GetPetAvoidanceBonusFromOwner`
-    /// and what `TryPetCriticalHit` reads (the item bonuses are not computed).
+    /// The owner-side bonuses of a client's pet: `Mob::GetPetACBonusFromOwner`,
+    /// `Mob::GetPetAvoidanceBonusFromOwner`, `Mob::GetPetATKBonusFromOwner` and what `TryPetCriticalHit` reads (the item bonuses are not computed).
     fn pet_owner_bonus(&mut self, owner: u16, now: u32) -> PetOwnerBonus {
         let mut b = PetOwnerBonus {
             at: Some(now),

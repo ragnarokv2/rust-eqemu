@@ -151,7 +151,9 @@ impl Server {
             OP_REZZ_PLAYER => self.world_rezz_player(d),
             OP_REZZ_PLAYER_REJECT => self.world_rezz_reject(&pod::cstr_u8(d)),
             OP_IS_OWNER_ONLINE => self.world_owner_online(d),
-            OP_DEPOP_ALL_PLAYERS_CORPSES | OP_DEPOP_PLAYER_CORPSE => {}
+            OP_DEPOP_ALL_PLAYERS_CORPSES | OP_DEPOP_PLAYER_CORPSE => {
+                self.world_depop_player_corpses(op, d)
+            }
             OP_SHUTDOWN_ALL => {
                 self.defer(Deferred::ShutdownAll);
             }
@@ -429,14 +431,26 @@ impl Server {
             crate::lfg::OP_QUERY_SERV_GENERIC => self.world_query_serv_generic(d),
             OP_BUYER_MESSAGING => self.defer(Deferred::Barter(d.to_vec())),
             // ServerOP_ServerReloadRequest: type (i32) first; world fans it out to the zones
+            // ServerReload::Request {type, requires_zone_booted, reload_at_unix @8, ...}: WorldServer::QueueReload,
+            // one per type (a later request of the type replaces it)
             OP_SERVER_RELOAD_REQUEST if d.len() >= 24 => {
                 let kind = i32::from_le_bytes([d[0], d[1], d[2], d[3]]);
-                self.defer(Deferred::Reload(kind))
+                let at = i64::from_le_bytes(d[8..16].try_into().unwrap_or_default());
+                self.reload_queue.insert(kind, at);
             }
             // ServerOP_UpdateSchedulerEvents
             0x4007 => self.defer(Deferred::SchedulerReload),
             // ServerOP_HotReloadQuests
             0x4001 => self.world_hot_reload_quests(d),
+            // ServerOP_ChangeSharedMem (hotfix name): the items and spells are read again. The hotfix name
+            // picks upstream's shared memory files; this zone reads both from the database.
+            0x0065 => {
+                self.defer(Deferred::Reload(crate::hot_reload::kind::ITEMS));
+                self.defer(Deferred::Reload(crate::hot_reload::kind::SPELLS));
+            }
+            // ServerOP_QGlobalUpdate / QGlobalDelete: upstream updates its cache of another zone's quest
+            // global; this zone keeps no cache (the quest globals are read from the table on every call)
+            0x0061 | 0x0062 => {}
             _ => self.world_handle_client_message(op, d),
         }
     }
@@ -587,6 +601,18 @@ impl Server {
         self.deferred.push(d);
     }
 
+    /// WorldServer::Process: the first queued reload whose time has passed runs (one per pass).
+    pub(crate) async fn process_reload_queue(&mut self) {
+        let now = crate::unix_now();
+        let Some((&kind, _)) = self.reload_queue.iter().find(|e| *e.1 < now) else {
+            return;
+        };
+        self.reload_queue.remove(&kind);
+        for l in self.server_reload(kind, None).await {
+            eq_log::info!("[zone] {l}");
+        }
+    }
+
     pub async fn run_deferred(&mut self) {
         while !self.deferred.is_empty() {
             let d = self.deferred.remove(0);
@@ -649,6 +675,28 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ServerOP_ChangeSharedMem queues the item and spell reloads; ServerOP_QGlobalUpdate / QGlobalDelete are
+    /// taken and dropped (no quest global cache). Before, all three fell through to the client messages.
+    #[test]
+    fn shared_mem_change_reloads_items_and_spells_and_qglobals_are_dropped() {
+        use crate::hot_reload::kind;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.world_handle_message(0x0065, b"hotfix_\0");
+        let kinds: Vec<i32> = s
+            .deferred
+            .iter()
+            .filter_map(|d| match d {
+                Deferred::Reload(k) => Some(*k),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(kinds, [kind::ITEMS, kind::SPELLS]);
+        let before = s.deferred.len();
+        s.world_handle_message(0x0061, &[0u8; 220]);
+        s.world_handle_message(0x0062, &[0u8; 80]);
+        assert_eq!(s.deferred.len(), before);
+    }
 
     #[test]
     fn uptime_text_like_strings_cpp() {

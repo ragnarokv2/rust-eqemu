@@ -444,6 +444,7 @@ impl Server {
             }
             "remove" => {
                 let all = sep.a(2).eq_ignore_ascii_case("all");
+                // NPC::GetLootList: each item id of the loot once, in list order
                 let ids: Vec<u32> = if all {
                     let mut v: Vec<u32> = vec![];
                     if let Some(x) = self.entity.npcs.get(&n) {

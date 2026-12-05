@@ -1051,9 +1051,9 @@ fn npc_elemental_weapon_damage_adds_to_the_base_damage() {
     s.rules.set("NPC:UseItemBonusesForNonPets", "false");
     let plain = base(&mut s);
     s.rules.set("NPC:UseItemBonusesForNonPets", "true");
-    assert_eq!(
-        base(&mut s),
-        plain + 100,
+    // the bonus is scaled by a resist roll (a full resist adds 0): one unresisted swing shows it
+    assert!(
+        (0..50).any(|_| base(&mut s) == plain + 100),
         "the weapon's elemental damage is added"
     );
     s.entity.npcs.get_mut(&t).unwrap().npc_type = Arc::new(NpcType {

@@ -66,6 +66,7 @@ impl Server {
         }
     }
 
+    /// (Mob::SendSpellBarEnable)
     /// Client::SendSpellBarEnable
     pub(crate) fn send_spell_bar_enable(&mut self, id: u16, spell_id: i32) {
         self.send_spell_mana(id, u16::try_from(spell_id).unwrap_or(0), -1, false);
@@ -188,6 +189,7 @@ impl Server {
             .map(|a| (a.item.RecastType, a.item.RecastDelay, a.item.ID, true))
     }
 
+    /// Client::HasItemRecastTimer
     /// HasItemRecastTimer's timer test
     fn item_recast_active(&mut self, id: u16, recast_type: i32, item_id: u32) -> bool {
         let now = crate::unix_now() as u32;
@@ -409,6 +411,10 @@ impl Server {
         {
             target = self.pet_of(id).unwrap_or(0);
         }
+        // CastSpell's check of an item click (the item's or one of its augments'): Mob::CheckItemRaceClassDietyRestrictionsOnCast
+        if item_type != ITEM_TYPE_SPELL && !self.item_cast_allowed(id, slot, &inst.item) {
+            return;
+        }
         if item_type == ITEM_TYPE_SPELL {
             // tomes and skill books (TrainDiscipline) and scribing a scroll from a click (MemorizeSpellFromItem)
             self.click_spell_item(id, slot, inst.item.ID).await;
@@ -441,6 +447,35 @@ impl Server {
                 inst.item.Click.Type
             );
         }
+    }
+
+    /// `Mob::CheckItemRaceClassDietyRestrictionsOnCast`: an equip-click or Click2 effect of an item the class cannot
+    /// use, or an equip-click effect of an item that is not worn, does not go off (RoF2 messages)
+    fn item_cast_allowed(&mut self, id: u16, slot: i16, item: &crate::item_data::ItemData) -> bool {
+        const EQUIP_CLICK: u8 = 4;
+        const CLICK2: u8 = 5;
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return false;
+        };
+        let bit = 1u32 << (u32::from(c.class_).max(1) - 1);
+        let click_type = item.Click.Type;
+        if item.Classes != 65535 && item.Classes & bit == 0 {
+            if click_type == EQUIP_CLICK {
+                // Chat::Red, MUST_EQUIP_ITEM
+                c.message_string(13, 179);
+                return false;
+            }
+            if click_type == CLICK2 {
+                // Chat::Yellow (line 181 of eqstr_us.txt changed in RoF and later)
+                c.message(15, "Your race, class, or deity cannot use this item.");
+                return false;
+            }
+        }
+        if click_type == EQUIP_CLICK && slot > crate::inventory_profile::invslot::EQUIPMENT_END {
+            c.message_string(13, 179);
+            return false;
+        }
+        true
     }
 
     /// Handle_OP_ConfirmDelete: nothing.
@@ -819,6 +854,37 @@ mod tests {
         );
         s.handle_item_verify_request(id, &[0; 3]).await;
         assert!(out(&mut s, id, OP_ItemVerifyReply).is_empty());
+    }
+
+    /// `Mob::CheckItemRaceClassDietyRestrictionsOnCast`: an equip-click effect of an item in a bag slot, or a
+    /// Click2 effect of an item the class cannot use, does not cast; a worn equip-click item does. Before, any
+    /// click cast.
+    #[tokio::test]
+    async fn an_equip_click_needs_the_item_worn_and_a_click2_the_class() {
+        let (mut s, id) = fixture();
+        s.spells.insert_for_test(spell(900));
+        s.spells.records = 901;
+        let clicky = |kind: u8, classes: u32| {
+            move |d: &mut ItemData| {
+                d.Click.Effect = 900;
+                d.Click.Type = kind;
+                d.CastTime = 1000;
+                d.Classes = classes;
+            }
+        };
+        let casting = |s: &Server| s.entity.clients[&id].casting.is_casting();
+        put(&mut s, id, 24, clicky(4, 65535), 3);
+        s.handle_item_verify_request(id, &request(24, u32::from(id)))
+            .await;
+        assert!(!casting(&s));
+        put(&mut s, id, 24, clicky(5, 0), 3);
+        s.handle_item_verify_request(id, &request(24, u32::from(id)))
+            .await;
+        assert!(!casting(&s));
+        put(&mut s, id, 2, clicky(4, 65535), 3);
+        s.handle_item_verify_request(id, &request(2, u32::from(id)))
+            .await;
+        assert!(casting(&s));
     }
 
     #[tokio::test]

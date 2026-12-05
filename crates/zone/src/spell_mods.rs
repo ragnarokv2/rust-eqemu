@@ -147,6 +147,8 @@ pub enum FocusKind {
     /// SE_FcTimerRefresh (389) and SE_FcTimerLockout (390): read from the casting spell's own effects, per memorized spell
     TimerRefresh,
     TimerLockout,
+    /// SE_SympatheticProc (383): the focus passes its limits (the proc is the effect's limit value)
+    SympatheticProc,
 }
 
 impl FocusKind {
@@ -194,9 +196,11 @@ impl FocusKind {
             FocusKind::IncreaseNumHits => &[421],
             FocusKind::TimerRefresh => &[389],
             FocusKind::TimerLockout => &[390],
+            FocusKind::SympatheticProc => &[383],
         }
     }
 
+    /// (Mob::CanFocusUseRandomEffectivenessByType)
     /// `CanFocusUseRandomEffectivenessByType`
     fn random_effectiveness(self) -> bool {
         matches!(
@@ -567,6 +571,7 @@ pub fn focus_allows(focus: &SpellData, target: &SpellData, level: i32) -> bool {
     focus_limits(&effs, target, &who).is_some()
 }
 
+/// (Mob::GetFocusRandomEffectivenessValue)
 /// `GetFocusRandomEffectivenessValue`: the best focus takes the limit (or the base), others roll.
 fn random_effectiveness_value(
     base: i32,
@@ -591,6 +596,7 @@ impl Server {
             .map_or(lo, |z| z.spawns.random.int(lo, hi))
     }
 
+    /// (Mob::CalcFocusEffect / Mob::CalcAAFocus)
     /// `CalcFocusEffect` / `CalcAAFocus` for the effects of one focus: its value for `kind` when the
     /// limits pass.
     fn calc_focus(
@@ -608,6 +614,7 @@ impl Server {
         let Some(level_modifier) = focus_limits(effs, target, who) else {
             return 0;
         };
+        // Mob::IsFocusProcLimitTimerActive
         // SE 511 Ff_FocusTimerMin: the focus is off while its timer runs, and starts it when it applies
         let timer_ms = effs.iter().find(|e| e.id == 511).map_or(0, |e| e.limit);
         if let (Some((mob, key)), true) = (who.timer, effs.iter().any(|e| e.id == 511))
@@ -711,6 +718,8 @@ impl Server {
                     }
                 }
                 FocusKind::ReduceRecast => value = e.base / 1000,
+                // CalcFocusEffect gives the focus spell's id: here only whether it passed
+                FocusKind::SympatheticProc => value = 100,
                 FocusKind::TriggerOnCast | FocusKind::CastSpellOnLand => {
                     value = if self.roll_percent(i64::from(e.base)) {
                         e.limit
@@ -726,6 +735,7 @@ impl Server {
                 }
             }
         }
+        // Mob::SetFocusProcLimitTimer
         // the best-focus pass only picks; the rolled pass that follows starts the timer
         if timer_ms > 0
             && !best_focus
@@ -758,6 +768,7 @@ impl Server {
         self.focus_effect_from(caster, kind, spell, from_tic, None)
     }
 
+    /// (also NPC::GetFocusEffect: an NPC's buff foci; shortcut: an NPC's item foci are not read here)
     /// `GetFocusEffect(type, spell_id, caster)`: `spell_caster` is who cast the spell (the target-side foci).
     pub(crate) fn focus_effect_from(
         &mut self,
@@ -1036,6 +1047,7 @@ impl Server {
         })
     }
 
+    /// (Mob::TryTriggerOnCastFocusEffect)
     /// `TryTriggerOnCastFocusEffect`: the spells that the SE_TriggerOnCast foci of the caster's worn items, augments and
     /// buffs (not AA ranks) fire after `spell` (a bard song fires none), with the buff slot that rolled it.
     pub(crate) fn trigger_on_cast_spells(&mut self, caster: u16, spell: &SpellData) -> Vec<u16> {
@@ -1094,6 +1106,82 @@ impl Server {
             }
         }
         out
+    }
+
+    /// (Mob::GetSympatheticFocusEffect, Mob::GetSympatheticSpellProcID, Mob::GetSympatheticSpellProcRate)
+    /// `GetSympatheticFocusEffect`: the spell one SE_SympatheticProc focus of a client's worn items, augments or buffs
+    /// fires after `spell` (a bard song none). Each focus that passes its limits rolls its own chance (an item's
+    /// with its focus spell's first base value and its proc rate, a buff's with the effect's base value); one of
+    /// those that rolled, at random, gives the proc: the effect's limit value.
+    pub(crate) fn sympathetic_proc(&mut self, caster: u16, spell: &SpellData) -> Option<u16> {
+        const MAX_SYMPATHETIC_PROCS: usize = 10;
+        if crate::bard::is_bard_song(spell) {
+            return None;
+        }
+        let c = self.entity.clients.get(&caster)?;
+        // (focus spell, item proc rate: None for a buff)
+        let mut foci: Vec<(u16, Option<i32>)> = vec![];
+        for inst in c.items.inv.worn.values() {
+            let own = (inst.item.Focus.Effect, { inst.item.ProcRate });
+            let augs = (0..6u8)
+                .filter_map(|i| inst.augment(i))
+                .map(|a| (a.item.Focus.Effect, { a.item.ProcRate }));
+            foci.extend(
+                std::iter::once(own)
+                    .chain(augs)
+                    .filter(|&(e, _)| e > 0)
+                    .map(|(e, r)| (e as u16, Some(r))),
+            );
+        }
+        foci.extend(
+            c.mob
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .map(|b| (b.row.spell_id, None)),
+        );
+        let mut list = vec![];
+        for (focus_id, item_rate) in foci {
+            if list.len() > MAX_SYMPATHETIC_PROCS {
+                break;
+            }
+            let Some(fs) = self.spells.get(focus_id).cloned() else {
+                continue;
+            };
+            let Some(i) = fs.formula.effect_id.iter().position(|&e| e == 383) else {
+                continue;
+            };
+            let Some(who) = self.focus_who(caster, spell) else {
+                continue;
+            };
+            let effs = spell_effs(&fs);
+            if self.calc_focus(FocusKind::SympatheticProc, &effs, spell, &who, false, false) <= 0 {
+                continue;
+            }
+            let (rate, item_rate) = match item_rate {
+                Some(r) => (fs.formula.base_value[0], r),
+                None => (fs.formula.base_value[i], 0),
+            };
+            let chance = sympathetic_proc_chance(
+                spell,
+                rate,
+                item_rate,
+                self.rules.r("Spells:AvgSpellProcsPerMinute"),
+            );
+            let roll = self
+                .zone
+                .as_mut()
+                .map_or(1.0, |z| z.spawns.random.real(0.0, 1.0));
+            if roll <= f64::from(chance) {
+                list.push(fs.limit_value[i]);
+            }
+        }
+        if list.is_empty() {
+            return None;
+        }
+        let pick = self.focus_rng(0, list.len() as i32 - 1) as usize;
+        u16::try_from(list[pick]).ok()
     }
 
     /// `Mob::CastSpellOnLand`: the spells the SE_Fc_Cast_Spell_On_Land buffs of `target` fire (cast by the target) when
@@ -1423,10 +1511,13 @@ impl Server {
             // `--hit_number == 0`: a buff without a count goes below zero and never fades
             let counted = b.row.numhits > 0;
             b.row.numhits = b.row.numhits.saturating_sub(1);
-            counted && b.row.numhits == 0
+            (counted && b.row.numhits == 0, b.row.numhits > 0)
         };
+        let (faded, left) = faded;
         if faded && !self.try_fade_effect(id, m.slot) {
             self.fade_spell_buff(id, m.slot);
+        } else if left {
+            self.send_buff_num_hit_packet(id, m.slot);
         }
         if m.pool != 0 && damage > m.pool {
             Some(damage - m.pool)
@@ -1471,6 +1562,9 @@ impl Server {
         {
             b.row.numhits -= 1;
             fade = b.row.numhits == 0;
+            if !fade {
+                self.send_buff_num_hit_packet(id, slot);
+            }
         }
         if fade {
             self.fade_spell_buff(id, slot);
@@ -1501,15 +1595,21 @@ impl Server {
             })
             .unwrap_or_default();
         let mut fade = vec![];
+        let mut left = vec![];
         if let Some(b) = self.buffs_mut(id) {
             for slot in counted {
                 if let Some(Some(b)) = b.slots.get_mut(slot) {
                     b.row.numhits -= 1;
                     if b.row.numhits == 0 {
                         fade.push(slot);
+                    } else {
+                        left.push(slot);
                     }
                 }
             }
+        }
+        for slot in left {
+            self.send_buff_num_hit_packet(id, slot);
         }
         for slot in fade {
             self.num_hits_spent(id, slot);
@@ -1715,17 +1815,18 @@ impl Server {
             .sum()
     }
 
-    /// `GetDamageShieldType`: the damage shield packet type of a spell (there is no `damageshieldtypes`
-    /// table here: the guess from the resist type).
+    /// `GetDamageShieldType`: the damage shield packet type of a spell: its `damageshieldtypes` row, else
+    /// the guess from the resist type.
     fn damage_shield_type(&self, spell: Option<u16>) -> u32 {
         const DS_DECAY: u32 = 244;
         const DS_TORMENT: u32 = 247;
         const DS_BURN: u32 = 248;
         const DS_THORNS: u32 = 249;
-        match spell
-            .and_then(|s| self.spells.get(s))
-            .map(|s| s.formula.resist_type)
-        {
+        let s = spell.and_then(|s| self.spells.get(s));
+        if let Some(t) = s.map(|s| s.damage_shield_type).filter(|&t| t != 0) {
+            return u32::from(t);
+        }
+        match s.map(|s| s.formula.resist_type) {
             Some(3) => DS_TORMENT,
             Some(2) => DS_BURN,
             Some(5) => DS_DECAY,
@@ -1850,6 +1951,29 @@ impl Server {
     }
 }
 
+/// `Mob::GetSympatheticProcChances`: the chance (a fraction) that a sympathetic focus of `rate_mod` (100 is
+/// the average) procs on `spell`, from its cast and recast (or recovery) time and the item's proc rate.
+pub(crate) fn sympathetic_proc_chance(
+    spell: &SpellData,
+    rate_mod: i32,
+    item_rate: i32,
+    per_minute: f32,
+) -> f32 {
+    let f = &spell.formula;
+    let total = f.recast_time.max(f.recovery_time) + f.cast_time;
+    let cast_time_mod = if total > 0 && total <= 2500 {
+        0.25
+    } else if total > 2500 && total < 7000 {
+        0.167 * ((total as f32 - 1000.0) / 1000.0)
+    } else {
+        total as f32 / 7000.0
+    };
+    (per_minute / 100.0)
+        * (rate_mod as f32 / 10.0)
+        * cast_time_mod
+        * ((100 + item_rate) as f32 / 100.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1921,6 +2045,24 @@ mod tests {
     use crate::npc_types::NpcType;
     use eq_db_repos::tables::character_buffs::CharacterBuffs;
     use eq_formulas::combat::DamageHitInfo;
+
+    /// GetDamageShieldType: the spell's `damageshieldtypes` row wins over the guess from the resist type.
+    #[test]
+    fn the_damage_shield_type_row_wins_over_the_resist_guess() {
+        let (mut s, _, _) = world();
+        let mut sp = SpellData::from_row(SpellsNew::default(), 900);
+        sp.formula.resist_type = 2;
+        s.spells.insert_for_test(sp.clone());
+        assert_eq!(s.damage_shield_type(Some(900)), 248, "fire: DS_BURN");
+        sp.damage_shield_type = 250;
+        s.spells.insert_for_test(sp.clone());
+        assert_eq!(s.damage_shield_type(Some(900)), 250);
+        assert_eq!(
+            crate::quest_spell_fields::spell_field(&sp, "DamageShieldType", 0),
+            Some(eq_quest_lua::ItemVal::Int(250))
+        );
+        assert_eq!(s.damage_shield_type(None), 249, "DS_THORNS");
+    }
 
     fn world() -> (Server, u16, u16) {
         crate::timer::set_for_test(10_000);
@@ -2418,6 +2560,29 @@ mod tests {
         let mut heal = nuke();
         heal.formula.detrimental = false;
         assert_eq!(s.focus_effect(client, FocusKind::Heal, &heal), 11);
+    }
+
+    /// GetSympatheticProcChances: (6 per minute / 100) x (rate / 10) x the cast time mod x the item rate;
+    /// a buff with SE_SympatheticProc whose chance is sure gives its limit value as the proc.
+    #[tokio::test]
+    async fn a_sympathetic_focus_buff_procs_its_spell() {
+        use crate::spell_effects::tests::{spell, zone_fixture};
+        let mut nuke = spell(332, 0, -10, 0, true);
+        nuke.formula.cast_time = 2000;
+        assert!((sympathetic_proc_chance(&nuke, 100, 0, 6.0) - 0.15).abs() < 1e-6);
+        assert!((sympathetic_proc_chance(&nuke, 100, 100, 6.0) - 0.30).abs() < 1e-6);
+        nuke.formula.cast_time = 4000;
+        assert!((sympathetic_proc_chance(&nuke, 100, 0, 6.0) - 0.6 * 0.501).abs() < 1e-4);
+
+        let (mut s, caster, _) = zone_fixture();
+        assert_eq!(s.sympathetic_proc(caster, &nuke), None);
+        let mut focus = spell(330, 383, 1000, 10, false);
+        focus.limit_value[0] = 331;
+        s.spells.insert_for_test(focus.clone());
+        s.spells.insert_for_test(nuke.clone());
+        let m = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, caster, &m, &focus).await;
+        assert_eq!(s.sympathetic_proc(caster, &nuke), Some(331));
     }
 
     /// A focus limited by a maximum level loses `limit` percent per level over it (lvlModifier),

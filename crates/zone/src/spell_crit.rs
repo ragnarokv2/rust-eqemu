@@ -336,6 +336,7 @@ impl Server {
             // the target's foci are told who cast the spell
             i64::from(s.focus_effect_from(who, k, spell, tic, k.targeted().then_some(caster)))
         };
+        // Mob::GetVulnerability
         // `GetVulnerability`: the foci stop at -99, the innate mod of the spell's resist type (else of every
         // type) is added past that
         let innate = self.entity.mob_ref(target).map_or(0, |m| {

@@ -47,6 +47,7 @@ pub(crate) fn client_faction_mob(c: &Client, faction_id: i32, npc_on_hate_list: 
         is_client: true,
         char_id: c.character_id,
         char_faction: c.combat.factions.get(&faction_id).copied().unwrap_or(0),
+        // Mob::GetFactionBonus: the alliance mod for the current alliance faction
         faction_bonus: if c.combat.alliance.0 == faction_id {
             c.combat.alliance.1
         } else {
@@ -204,6 +205,7 @@ impl Server {
         })
     }
 
+    /// (Mob::GetOwnerOrSelf)
     /// `GetOwnerOrSelf`: the client or NPC that owns this pet, else the mob itself.
     pub(crate) fn owner_or_self(&self, id: u16) -> u16 {
         match self.entity.npcs.get(&id).and_then(|n| n.pet.as_ref()) {
@@ -278,6 +280,7 @@ impl Server {
         )
     }
 
+    /// NPC::GetReverseFactionCon is the branch where `of` is an NPC
     /// `of.GetReverseFactionCon(looker)`: what `looker` (the one doing the looking, an NPC)
     /// thinks of `of` (a client or an NPC).
     pub(crate) fn reverse_faction_con(&self, of: u16, looker: u16) -> i32 {

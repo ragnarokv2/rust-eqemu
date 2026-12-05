@@ -108,6 +108,7 @@ const FULL_TABLES: &[&str] = &[
     "command_settings",
     "command_subsettings",
     "base_data",
+    "damageshieldtypes",
     "npc_faction",
     "faction_list",
     "faction_list_mod",

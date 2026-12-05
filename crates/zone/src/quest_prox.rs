@@ -31,6 +31,7 @@ impl Area {
 /// ClientProximity_interval
 const CLIENT_PROXIMITY_INTERVAL: u32 = 150;
 
+/// `min` / `max` are what NPC::GetProximityMinX, NPC::GetProximityMaxX, NPC::GetProximityMinY, NPC::GetProximityMaxY, NPC::GetProximityMinZ and NPC::GetProximityMaxZ return
 /// NPCProximity
 #[derive(Clone, Copy, Debug)]
 pub struct Prox {
@@ -41,6 +42,7 @@ pub struct Prox {
 
 #[derive(Default)]
 pub struct QuestProx {
+    /// an NPC with an entry here is NPC::IsProximitySet
     /// EntityList::proximity_list with each NPC's NPCProximity
     pub npcs: HashMap<u16, Prox>,
     /// QuestManager::HaveProximitySays
@@ -83,6 +85,7 @@ impl Server {
         self.quest_prox.last.insert(id, loc);
     }
 
+    /// (`Mob::SetRaidGrouped`'s EVENT_GROUP_CHANGE; the flag itself is the raid membership)
     /// What the script events of this loop pass need that the engines only mark: EVENT_HATE_LIST (who joined or
     /// left an NPC's hate list; shortcut: raised here, at the start of the quest pass, not at the change) and
     /// EVENT_GROUP_CHANGE (`Mob::SetGrouped` / `SetRaidGrouped`; shortcut: raised when a client's group or raid
@@ -239,6 +242,7 @@ impl Server {
         }
     }
 
+    /// (NPC::~NPC's entity_list.RemoveProximity; the rest of the destructor is the drop of the Npc)
     /// An entity left the zone: its proximity and the client's last place go.
     pub(crate) fn quest_prox_removed(&mut self, id: u16) {
         self.quest_prox.npcs.remove(&id);

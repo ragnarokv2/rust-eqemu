@@ -149,7 +149,7 @@ Character:EnableTestBuff	present	crates/zone/src/spell_client_ops.rs	-	bool
 Character:UseResurrectionSickness	present	crates/zone/src/player_corpse.rs	-	bool
 Character:OldResurrectionSicknessSpellID	present	crates/zone/src/buffs.rs	-	int
 Character:ResurrectionSicknessSpellID	present	crates/zone/src/buffs.rs	-	int
-Character:EnableBardMelody	present	crates/zone/src/spells.rs	-	evidence.tsv entry not needed (the scan says present)
+Character:EnableBardMelody	present	crates/zone/src/spells.rs	-	bool
 Character:EnableRangerAutoFire	present	crates/zone/src/ops_skills.rs	-	bool
 Character:EnableTGB	present	crates/zone/src/live_opcodes.rs	-	bool
 Character:SkillUpMaximumChancePercentage	present	crates/zone/src/special_attacks.rs	-	int
@@ -234,7 +234,7 @@ Skills:MaxTrainSpecializations	present	crates/zone/src/gm_training.rs	-	int
 Skills:SwimmingStartValue	present	crates/world/src/charcreate.rs	-	int
 Skills:TrainSenseHeading	present	crates/zone/src/player_skills.rs	-	bool
 Skills:SenseHeadingStartValue	present	crates/world/src/charcreate.rs	-	int
-Skills:SelfLanguageLearning	present	crates/zone/src/gm_training.rs	-	evidence.tsv entry not needed (the scan says present)
+Skills:SelfLanguageLearning	present	crates/zone/src/gm_training.rs	-	bool
 Skills:RequireTomeHandin	present	crates/zone/src/item_scroll.rs	-	bool
 Skills:TradeSkillClamp	present	crates/zone/src/tradeskills.rs	-	int
 Skills:UseAltSinisterStrikeFormula	present	crates/zone/src/combat.rs	-	bool
@@ -374,7 +374,7 @@ Spells:ReflectMessagesClose	present	crates/zone/src/spell_rest.rs	-	bool
 Spells:LiveLikeFocusEffects	present	crates/zone/src/spell_mods.rs	-	bool
 Spells:BaseImmunityLevel	present	crates/zone/src/spell_effects.rs	-	int
 Spells:NPCIgnoreBaseImmunity	present	crates/zone/src/spell_immunity.rs	-	bool
-Spells:AvgSpellProcsPerMinute	excluded	upstream reads Casting:AvgSpellProcsPerMinute (spell_effects.cpp) instead; this name is never read at 1d9cb5c	-	evidence.tsv
+Spells:AvgSpellProcsPerMinute	present	crates/zone/src/spell_mods.rs	-	real
 Spells:ResistFalloff	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:CharismaEffectiveness	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:CharismaEffectivenessCap	present	crates/eq-formulas/src/rules.rs	-	int
@@ -835,9 +835,9 @@ Chat:IntervalDurationMS	present	crates/ucs/src/rules.rs	-	int
 Chat:KarmaUpdateIntervalMS	present	crates/zone/src/client.rs	-	int
 Chat:KarmaGlobalChatLimit	present	crates/ucs/src/rules.rs	-	int
 Chat:GlobalChatLevelLimit	present	crates/ucs/src/rules.rs	-	int
-Chat:AutoInjectSaylinksToSay	present	crates/eq-quest-lua/src/bindings.rs	-	bool
+Chat:AutoInjectSaylinksToSay	present	crates/eq-quest-lua/src/api.rs	-	bool
 Chat:AutoInjectSaylinksToClientMessage	present	crates/eq-quest-lua/src/api.rs	-	bool
-Chat:QuestDialogueUsesDialogueWindow	present	crates/eq-quest-lua/src/bindings.rs	-	bool
+Chat:QuestDialogueUsesDialogueWindow	present	crates/eq-quest-lua/src/api.rs	-	bool
 Chat:DialogueWindowAnimatesNPCsIfNoneSet	present	crates/zone/src/dialogue_window.rs	-	bool
 Chat:AlwaysCaptureCommandText	present	crates/zone/src/chat.rs	-	bool
 Merchant:UsePriceMod	present	crates/zone/src/merchant.rs	-	bool

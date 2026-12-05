@@ -118,6 +118,7 @@ impl Server {
         let respawn = if extra > 0 { extra as u32 } else { 1200 };
         let esc_short = eq_db_repos::escape(&short);
         match sub.as_str() {
+            // ZoneDatabase::AddNewNPCSpawnGroupCommand
             "add" => {
                 // a new group and spawn2 for the same NPC type
                 self.db
@@ -137,6 +138,7 @@ impl Server {
                     ))
                     .await;
             }
+            // ZoneDatabase::CreateNewNPCCommand
             "create" => {
                 // a new npc_types row (the ids of the zone's range), a group and a spawn2
                 let (min, max) = (zone_id * 1000, zone_id * 1000 + 999);
@@ -232,6 +234,7 @@ impl Server {
                 self.insert_spawn2(&short, version, me, respawn, sg_id)
                     .await;
             }
+            // ZoneDatabase::UpdateNPCTypeAppearance
             "update" => {
                 let (level, race, class, hp, gender, tex, helm, size, loot, merch, _, _) = snap;
                 self.db
@@ -242,6 +245,7 @@ impl Server {
                     ))
                     .await;
             }
+            // ZoneDatabase::DeleteSpawnLeaveInNPCTypeTable
             "remove" => {
                 let found = if spawn2 == 0 {
                     0
@@ -266,6 +270,7 @@ impl Server {
                 }
             }
             _ => {
+                // ZoneDatabase::DeleteSpawnRemoveFromNPCTypeTable
                 // delete: the group's first spawn2 of this zone and version, the group, the
                 // entries and the NPC type
                 let found = self

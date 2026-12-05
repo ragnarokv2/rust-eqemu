@@ -233,6 +233,13 @@ impl Server {
             ..Default::default()
         };
         let who = eq_db_repos::latin1_decode(&clean_mob_name(&c.name));
+        // LuaParser::RegisterBug: a Lua mod may take the report over (ignore_default)
+        if self
+            .mod_hook("RegisterBug", &[id], |_| bug_event(id, &b))
+            .is_some_and(|o| o.ignore_default)
+        {
+            return;
+        }
         let (account, cid) = (b.account_id, b.character_id);
         let (zone, report) = (b.zone.clone(), b.bug_report.clone());
         let db = self.db.clone();
@@ -324,6 +331,40 @@ impl Server {
     }
 }
 
+/// The event table of the `RegisterBug` mod hook (`LuaMod::RegisterBug`): the report's columns.
+fn bug_event(id: u16, b: &BugReports) -> Vec<(&'static str, eq_quest_lua::ModVal)> {
+    use eq_quest_lua::ModVal::{Mob, Num, Str};
+    vec![
+        ("self", Mob(eq_quest_lua::EntRef::client(u32::from(id)))),
+        ("zone", Str(b.zone.clone())),
+        ("client_version_id", Num(f64::from(b.client_version_id))),
+        ("client_version_name", Str(b.client_version_name.clone())),
+        ("account_id", Num(f64::from(b.account_id))),
+        ("character_id", Num(f64::from(b.character_id))),
+        ("character_name", Str(b.character_name.clone())),
+        ("reporter_spoof", Num(f64::from(b.reporter_spoof))),
+        ("category_id", Num(f64::from(b.category_id))),
+        ("category_name", Str(b.category_name.clone())),
+        ("reporter_name", Str(b.reporter_name.clone())),
+        ("ui_path", Str(b.ui_path.clone())),
+        ("pos_x", Num(f64::from(b.pos_x))),
+        ("pos_y", Num(f64::from(b.pos_y))),
+        ("pos_z", Num(f64::from(b.pos_z))),
+        ("heading", Num(f64::from(b.heading))),
+        ("time_played", Num(f64::from(b.time_played))),
+        ("target_id", Num(f64::from(b.target_id))),
+        ("target_name", Str(b.target_name.clone())),
+        ("optional_info_mask", Num(f64::from(b.optional_info_mask))),
+        ("_can_duplicate", Num(f64::from(b._can_duplicate))),
+        ("_crash_bug", Num(f64::from(b._crash_bug))),
+        ("_target_info", Num(f64::from(b._target_info))),
+        ("_character_flags", Num(f64::from(b._character_flags))),
+        ("_unknown_value", Num(f64::from(b._unknown_value))),
+        ("bug_report", Str(b.bug_report.clone())),
+        ("system_info", Str(b.system_info.clone())),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -409,6 +450,33 @@ mod tests {
         // a delete of a petition nobody has says so
         s.handle_pdelete_petition(a, b"Nobody\0").await;
         assert_eq!(s.cl(a).unwrap().outbox.len(), 1);
+    }
+
+    /// A Lua mod's `RegisterBug` (LuaParser::RegisterBug) sees the report and, with `ignore_default`, keeps
+    /// it out of the database (no "Failed to created" from the dead test database).
+    #[tokio::test]
+    async fn a_lua_mod_can_take_a_bug_report_over() {
+        let (mut s, a) = fixture();
+        let dir = crate::quest::tests::mods_dir(
+            "bug",
+            "function RegisterBug(e)
+               e.self:Message(15, 'bug: ' .. e.bug_report .. ' in ' .. e.category_name)
+               return { ignore_default = true }
+             end",
+        );
+        crate::quest::tests::start_with_mods(&mut s, &dir);
+        let mut d = vec![0; 8740];
+        d[4..7].copy_from_slice(b"Art");
+        d[2592..2597].copy_from_slice(b"stuck");
+        s.handle_bug(a, &d).await;
+        s.quest_flush().await;
+        let out = &s.cl(a).unwrap().outbox;
+        let has = |t: &str| {
+            out.iter()
+                .any(|(_, b)| b.windows(t.len()).any(|w| w == t.as_bytes()))
+        };
+        assert!(has("bug: stuck in Art"));
+        assert!(!has("Failed to created"));
     }
 
     #[tokio::test]

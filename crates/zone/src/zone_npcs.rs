@@ -1064,6 +1064,7 @@ impl Server {
             && z.spawns.map.is_some()
             && let Some(w) = z.spawns.water.as_ref()
         {
+            // Mob::SetSpawnedInWater (the roam box reads it back: Mob::GetWasSpawnedInWater)
             npc.spawned_in_water = w.in_liquid(&Vec3::new(
                 npc.position[0],
                 npc.position[1],
@@ -1180,6 +1181,7 @@ impl Server {
                 n.appearance = guard_anim;
                 self.npc_appearance_packet(sid, guard_anim, false);
             }
+            // Mob::SendTargetable(false): OP_Untargetable to every client
             if !targetable {
                 let mut b = (sid as u32).to_le_bytes().to_vec();
                 b.extend(0u32.to_le_bytes());
@@ -1270,6 +1272,7 @@ impl Server {
             if let Some(n) = self.entity.npcs.get_mut(&id) {
                 n.item_key = key;
                 n.item_bonuses = bonuses;
+                crate::spell_effects::npc_calc_max_hp(n);
             }
         }
     }

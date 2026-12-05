@@ -3,7 +3,7 @@
 //! choice of a client that is moved into the zone (`Client::ProcessMovePC`: the first shard under the player
 //! limit, else a new instance with the shard duration). shortcut: the choice runs in `handle_zone_change`
 //! (the OP_ZoneChange that follows every `MovePC`), not inside `MovePC` itself, and not for zone lines.
-//! Not ported: the Lua `ShowZoneShardMenu` binding.
+//! The Lua `Client:ShowZoneShardMenu` runs `show_zone_shard_menu` (`MobOp::ShowZoneShardMenu`).
 
 use crate::Server;
 use crate::gmcmd::{Sep, to_int};
@@ -74,7 +74,7 @@ impl Server {
     }
 
     /// GetOrSaveSaylink + Saylink::Silent
-    async fn shard_link(&self, phrase: &str, text: &str) -> String {
+    pub(crate) async fn shard_link(&self, phrase: &str, text: &str) -> String {
         let t = self.db.t("saylink");
         let esc = phrase.replace('\\', "\\\\").replace('\'', "\\'");
         let find = || async {

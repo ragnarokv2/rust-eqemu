@@ -144,6 +144,7 @@ impl Server {
         })
     }
 
+    /// (Mob::DetermineSpellTargets: spell_aim / spell_aim_slot pick the target or AE center, spell_target_list the rest)
     /// The entity a caster aims at when the spell does not use the requested target
     /// (DetermineSpellTargets' spell_target / ae_center).
     pub(crate) fn spell_aim(&self, caster: u16, requested: u16, spell: &SpellData) -> Option<u16> {
@@ -565,6 +566,7 @@ impl Server {
                 v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
                 v.into_iter().map(|(_, m)| m).collect()
             }
+            // Mob::BeamDirectional / Mob::ConeDirectional: the mobs in the strip or arc in front of the caster
             CastAction::Beam | CastAction::Cone => {
                 let ch = cpos[3];
                 let (len, width) = if action == CastAction::Beam {

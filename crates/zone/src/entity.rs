@@ -337,6 +337,7 @@ impl Server {
         r
     }
 
+    /// (Mob::CreateDespawnPacket: DeleteSpawn_Struct with the id and Decay)
     /// Second half: OP_DeleteSpawn to everyone and the id back to the pool (delete_combat_spawn).
     pub(crate) fn release_entity_id(&mut self, id: u16, decay: u8) {
         let packet = DeleteSpawn_Struct {

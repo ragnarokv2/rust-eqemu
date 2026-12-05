@@ -91,6 +91,8 @@ pub struct MobInfo {
     pub hate_list: Vec<u32>,
     /// an NPC's loot: (item id, corpse slot) in list order, and its loot table id
     pub loot: Vec<(u32, u16)>,
+    /// the charges of each loot item, in the order of `loot`
+    pub loot_charges: Vec<u16>,
     pub loottable_id: u32,
     /// the same with (entity id, damage, hate)
     pub hate_entries: Vec<(u32, i64, i64)>,
@@ -1258,6 +1260,8 @@ pub struct CorpseInfo {
     pub locked: bool,
     /// the loot: (item id, equip slot, loot slot)
     pub items: Vec<(u32, i16, u16)>,
+    /// the charges of each item of `items`, in the same order
+    pub charges: Vec<u16>,
     pub empty: bool,
     /// the characters allowed to loot (0 slots left out)
     pub looters: Vec<u32>,
@@ -1295,6 +1299,13 @@ pub enum CorpseOp {
     AllowLooter {
         slot: u8,
         char_id: u32,
+    },
+    /// `Corpse:AddItem(item_id, charges[, slot[, aug1 .. aug5]])` (`Corpse::AddItem`)
+    AddItem {
+        item_id: u32,
+        charges: u16,
+        slot: i16,
+        augs: [u32; 5],
     },
 }
 
@@ -1442,6 +1453,66 @@ pub enum MobQuery {
     },
     /// `Mob::GetHateDamageTop(other)`: the entity id (0 = none)
     HateDamageTop,
+    /// `GetActSpellDamage(spell, value[, target])` (0 = no target), and the DoT and heal ones
+    ActSpellDamage {
+        spell: u32,
+        value: i64,
+        target: u32,
+    },
+    ActDotDamage {
+        spell: u32,
+        value: i64,
+        target: u32,
+    },
+    ActSpellHealing {
+        spell: u32,
+        value: i64,
+        target: u32,
+    },
+    ActReflectedSpellDamage {
+        spell: u32,
+        value: i64,
+        effectiveness: i32,
+    },
+    ActSpellCost {
+        spell: u32,
+        cost: i32,
+    },
+    CheckAggroAmount {
+        spell: u32,
+        is_proc: bool,
+    },
+    CheckHealAggroAmount {
+        spell: u32,
+        heal: i64,
+    },
+    /// the mob is the target
+    IsImmuneToSpell {
+        spell: u32,
+        caster: u32,
+    },
+    /// the answer is the f32 bits of the effectiveness
+    ResistSpell {
+        resist_type: u8,
+        spell: u32,
+        caster: u32,
+        use_resist_override: bool,
+        resist_override: i32,
+        charisma_check: bool,
+    },
+    TryFinishingBlow {
+        defender: u32,
+        damage: i64,
+    },
+    FcDamageAmtIncoming {
+        caster: u32,
+        spell: u32,
+    },
+    /// `GetWeaponDamage(against, weapon)` by the weapon's item id (0 = none)
+    WeaponDamage {
+        against: u32,
+        item_id: u32,
+    },
 }
 
 /// What `Mob:CheckLoS` / `Mob:CheckLoSToLoc` look at.
@@ -1481,6 +1552,8 @@ pub enum DoorOp {
         sender: u32,
         alt: bool,
     },
+    /// `Door:CreateDatabaseEntry()`: the door is saved to `doors` (`Doors::CreateDatabaseEntry`)
+    CreateDatabaseEntry,
 }
 
 /// What a script changes about one mob (`HostAction::MobOp`), applied by the zone after the event.
@@ -1832,6 +1905,41 @@ pub enum MobOp {
         clip_through_walls: bool,
         calculate_speed: bool,
     },
+    /// `Mob:SpellEffect(caster, spell_id, partial)`: the spell's buff and effects on the mob at `partial`
+    /// percent (no resist, no action packet); caster 0 is the mob itself
+    SpellEffect {
+        caster: u32,
+        spell: u32,
+        partial: f32,
+    },
+    /// `Zone:ShowZoneGlobalLoot(client)`: the global loot window to the client (`Zone::ShowZoneGlobalLoot`)
+    ShowZoneGlobalLoot,
+    /// `Client:ShowZoneShardMenu()` (`Client::ShowZoneShardMenu`)
+    ShowZoneShardMenu,
+    /// `Client:UseAugmentContainer(container_slot)`: the sealer bag in that slot combines (`Client::UseAugmentContainer`)
+    UseAugmentContainer(i32),
+    /// `Client:LockSharedTask(lock)` / `EndSharedTask([send_fail])`: world is asked about the client's shared task
+    SharedTaskLockEnd {
+        end: bool,
+        flag: bool,
+    },
+    /// `Client:SetEXP(exp, aa_exp[, resexp])` (`Client::SetEXP` with ExpSource::Quest)
+    SetExp {
+        exp: u64,
+        aa_exp: u64,
+        resexp: bool,
+    },
+    /// `Client:SetBindPoint(to_zone, to_instance, x, y, z, heading)` (`Client::SetBindPoint2`)
+    SetBindPoint2 {
+        to_zone: i32,
+        to_instance: u32,
+        loc: [f32; 4],
+    },
+    /// `NPC:MoveTo(x, y, z, h, save_guard)` / `eq.move_to`: the NPC walks there (`NPC::MoveTo`)
+    MoveTo {
+        pos: [f32; 4],
+        save_guard: bool,
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).
@@ -1875,6 +1983,14 @@ pub enum ExpCall {
     ByZoneInstance {
         zone: u32,
         instance: u32,
+    },
+    /// `Client:CreateExpeditionFromTemplate(template_id)`: an expedition from a `dynamic_zone_templates` row
+    CreateFromTemplate {
+        requester: u32,
+        character_id: u32,
+        character_name: String,
+        gm: bool,
+        template_id: u32,
     },
 }
 

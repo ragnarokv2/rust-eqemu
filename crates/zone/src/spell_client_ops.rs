@@ -52,6 +52,7 @@ impl Server {
         self.add_spell_buff(target, &entry, buff).is_some()
     }
 
+    /// (Mob::BuffFadeBySpellID)
     /// `BuffFadeBySpellID`: every buff of the spell goes
     pub fn buff_fade_by_spell_id(&mut self, id: u16, spell: u32) {
         let Some(m) = self.entity.mob_ref(id) else {
@@ -128,6 +129,7 @@ impl Server {
         if slot > m.buffs.slots.len() {
             return;
         }
+        // Mob::GetSpellIDFromSlot
         let Some(spell) = m
             .buffs
             .slots

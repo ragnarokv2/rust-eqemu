@@ -75,6 +75,23 @@ const HIDE_REUSE: i32 = 8;
 const SNEAK_REUSE: i32 = 7;
 
 // zone/common.h: animations (DoAnim)
+/// `NPC::CanTalk`: the races (common/races.h values of its case labels) that speak, sorted
+const TALKING_RACES: [u16; 241] = [
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 18, 19, 20, 23, 25, 32, 39, 40, 44, 49, 51,
+    53, 54, 55, 56, 57, 58, 62, 64, 65, 66, 67, 70, 71, 77, 78, 79, 81, 82, 86, 90, 92, 93, 94, 95,
+    98, 99, 101, 103, 110, 111, 112, 123, 126, 127, 128, 130, 131, 136, 138, 139, 140, 144, 150,
+    151, 152, 153, 156, 183, 184, 187, 188, 189, 195, 196, 198, 202, 205, 208, 217, 219, 226, 229,
+    230, 235, 236, 238, 239, 240, 241, 242, 243, 244, 246, 247, 251, 254, 255, 256, 257, 266, 267,
+    270, 271, 277, 278, 283, 284, 286, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299,
+    300, 304, 320, 322, 323, 324, 325, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341,
+    342, 359, 360, 361, 362, 364, 365, 366, 368, 369, 385, 386, 392, 393, 394, 395, 396, 397, 398,
+    400, 402, 406, 408, 411, 413, 417, 420, 425, 433, 453, 454, 458, 467, 470, 473, 486, 489, 490,
+    491, 495, 496, 497, 498, 499, 520, 521, 522, 523, 524, 526, 527, 529, 532, 561, 562, 563, 564,
+    565, 566, 568, 570, 574, 575, 579, 587, 588, 602, 604, 605, 607, 610, 617, 622, 624, 626, 637,
+    638, 639, 640, 645, 646, 653, 658, 663, 664, 667, 670, 678, 695, 708, 718, 722, 724, 728, 729,
+    731,
+];
+
 const ANIM_KICK: u8 = 1;
 const ANIM_1H_PIERCING: u8 = 2;
 const ANIM_1H_WEAPON: u8 = 5;
@@ -148,10 +165,9 @@ pub(crate) struct ItemView {
     pub backstab: i64,
     /// `ExpendableArrow`
     pub expendable_arrow: u16,
-    pub bane_body: u32,
-    pub bane_amt: i64,
-    pub bane_race: u32,
-    pub bane_race_amt: i64,
+    /// (bane body, its amount, bane race, its amount) of the item, then of each augment
+    /// (`GetItemBaneDamageBody` / `GetItemBaneDamageRace` with augments)
+    pub banes: [(u32, i64, u32, i64); 7],
     pub charges: i16,
     pub delay: i32,
     pub weapon_type: bool,
@@ -180,16 +196,37 @@ pub(crate) fn view_of(i: &ItemInstance, race: u16, class: u8) -> ItemView {
             || (0..6)
                 .filter_map(|n| i.augment(n))
                 .any(|a| a.item.Magic != 0),
-        req_level: i.item.ReqLevel,
-        rec_level: i.item.RecLevel,
+        // GetItemRequiredLevel(true) / GetItemRecommendedLevel(true): the highest of the item and its augments
+        req_level: std::iter::once(i)
+            .chain((0..6).filter_map(|n| i.augment(n)))
+            .map(|a| a.item.ReqLevel)
+            .max()
+            .unwrap_or(0),
+        rec_level: std::iter::once(i)
+            .chain((0..6).filter_map(|n| i.augment(n)))
+            .map(|a| a.item.RecLevel)
+            .max()
+            .unwrap_or(0),
         usable: i.is_equipable_by(race, u16::from(class)),
         range: i.item.Range,
         backstab: i64::from(i.item.BackstabDmg) + aug(|a| i64::from(a.item.BackstabDmg)),
         expendable_arrow: i.item.ExpendableArrow,
-        bane_body: i.item.BaneDmgBody,
-        bane_amt: i64::from(i.item.BaneDmgAmt),
-        bane_race: i.item.BaneDmgRace,
-        bane_race_amt: i64::from(i.item.BaneDmgRaceAmt),
+        banes: {
+            let mut b = [(0, 0, 0, 0); 7];
+            for (k, a) in std::iter::once(i)
+                .chain((0..6).filter_map(|n| i.augment(n)))
+                .enumerate()
+            {
+                let it = &a.item;
+                b[k] = (
+                    it.BaneDmgBody,
+                    i64::from(it.BaneDmgAmt),
+                    it.BaneDmgRace,
+                    i64::from(it.BaneDmgRaceAmt),
+                );
+            }
+            b
+        },
         charges: i.charges,
         delay: i32::from(i.item.Delay),
         weapon_type: i.is_weapon(),
@@ -728,14 +765,16 @@ impl Server {
         }
     }
 
-    /// The bane damage of a weapon against a target (`Mob::CheckBaneDamage`, the item's own amounts).
+    /// The bane damage of a weapon against a target (`Mob::CheckBaneDamage`): the item's and its augments'.
     pub(crate) fn bane_damage(w: &ItemView, against: &Mob) -> i64 {
         let mut bane = 0;
-        if w.bane_body != 0 && w.bane_body == u32::from(against.bodytype) {
-            bane += w.bane_amt;
-        }
-        if w.bane_race != 0 && w.bane_race == u32::from(against.race) {
-            bane += w.bane_race_amt;
+        for &(body, amt, race, race_amt) in &w.banes {
+            if body != 0 && body == u32::from(against.bodytype) {
+                bane += amt;
+            }
+            if race != 0 && race == u32::from(against.race) {
+                bane += race_amt;
+            }
         }
         bane
     }
@@ -952,12 +991,7 @@ impl Server {
         {
             let mut extra = 0;
             if !self.rules.b("Combat:BackstabIgnoresBane") {
-                if w.bane_body != 0 && w.bane_body == u32::from(t.bodytype) {
-                    extra += w.bane_amt;
-                }
-                if w.bane_race != 0 && w.bane_race == u32::from(t.race) {
-                    extra += w.bane_race_amt;
-                }
+                extra += Self::bane_damage(&w, &t);
             }
             if !self.rules.b("Combat:BackstabIgnoresElemental") && w.elem.iter().any(|&e| e != 0) {
                 let resists = ElemResists {
@@ -1788,7 +1822,17 @@ impl Server {
                 let rampage = n.rampage_ability();
                 n.combat.add_hate(taunter, amount, 0, rampage);
             }
-            // who->SayString(SUCCESSFUL_TAUNT) (an NPC that can talk) is not ported
+            // who->SayString(SUCCESSFUL_TAUNT, taunter): an NPC of a race that speaks (NPC::CanTalk)
+            let talks = self
+                .entity
+                .npcs
+                .get(&who)
+                .is_some_and(|n| TALKING_RACES.binary_search(&n.race).is_ok());
+            if talks {
+                let name = self.clean_name(taunter);
+                // SUCCESSFUL_TAUNT: "I'll teach you to interfere with me %3."
+                self.pet_say_close(who, 1095, &[name]);
+            }
         } else if let Some(c) = self.entity.clients.get_mut(&taunter) {
             c.message_string(CHAT_SKILLS, FAILED_TAUNT);
         }
@@ -2471,15 +2515,39 @@ impl Server {
             if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
                 return;
             }
+            let skill = self.npc_ranged_skill(id);
             // Combat:ProjectileDmgOnImpact (NPC::DoRangedAttackDmg with Launch): the shot flies, the damage is
             // done when it arrives; the picture is the NPC's ammo model ("IT10")
             if self.rules.b("Combat:ProjectileDmgOnImpact") {
-                self.try_projectile_attack(id, target, sk::ARCHERY, 0, 0, 4.0)
+                self.try_projectile_attack(id, target, skill, 0, 0, 4.0)
                     .await;
                 continue;
             }
+            // the launch: the ammo model ("IT10") showing the item type of the NPC's ranged skill
+            Box::pin(self.projectile_animation_skill(
+                id,
+                target,
+                0,
+                false,
+                4.0,
+                0.0,
+                0.0,
+                0.0,
+                Some("IT10"),
+                skill,
+            ))
+            .await;
             Box::pin(self.npc_ranged_damage(id, target)).await;
         }
+    }
+
+    /// `NPC::GetRangedSkill`: npc_types.ranged_type (Archery by default)
+    fn npc_ranged_skill(&self, id: u16) -> usize {
+        self.entity
+            .npcs
+            .get(&id)
+            .and_then(|n| n.npc_type.ranged_type)
+            .map_or(sk::ARCHERY, usize::from)
     }
 
     /// `NPC::DoRangedAttackDmg` (the damage part): one shot of the ranged attack ability at `target`.
@@ -2506,7 +2574,7 @@ impl Server {
         let hit = DamageHitInfo {
             base_damage: base,
             min_damage: min,
-            skill: sk::ARCHERY,
+            skill: self.npc_ranged_skill(id),
             hand: SLOT_RANGE,
             ..Default::default()
         };
@@ -2623,6 +2691,7 @@ impl Server {
             return false;
         }
         let duration = if p[0] > 0 { p[0] as u32 } else { 6000 };
+        // Mob::StartSpecialAbilityTimer(Summon, duration): a new timer or a restart
         match n.combat.summon.as_mut() {
             None => n.combat.summon = Some(crate::timer::Timer::new(duration)),
             Some(t) => {
@@ -2895,7 +2964,7 @@ impl Server {
         dx * dx + dy * dy <= reach * size
     }
 
-    /// `DoMainHandAttackRounds` for an NPC.
+    /// `Mob::DoMainHandAttackRounds` for an NPC.
     pub(crate) async fn npc_main_hand_rounds(&mut self, id: u16, target: u16, rampage: bool) {
         let Some(n) = self.entity.npcs.get(&id) else {
             return;
@@ -3560,6 +3629,39 @@ mod tests {
             extra_options(&p, false, Special::AreaRampage).packet_special(),
             1
         );
+    }
+
+    /// GetItemBaneDamageBody/Race(.., true) and GetItemRequired/RecommendedLevel(true): a weapon's augments add
+    /// their bane damage and raise its level requirements.
+    #[test]
+    fn augments_add_bane_damage_and_raise_the_weapon_levels() {
+        let mut ids = Serials::default();
+        let sword = test_item(1001, |d| {
+            d.BaneDmgBody = 3;
+            d.BaneDmgAmt = 10;
+            d.ReqLevel = 20;
+            d.RecLevel = 30;
+        });
+        let aug = test_item(1002, |d| {
+            d.BaneDmgBody = 3;
+            d.BaneDmgAmt = 5;
+            d.BaneDmgRace = 7;
+            d.BaneDmgRaceAmt = 4;
+            d.ReqLevel = 40;
+            d.RecLevel = 25;
+        });
+        let mut inst = ItemInstance::new(sword, 0, &mut ids);
+        inst.put_augment(0, ItemInstance::new(aug, 0, &mut ids));
+        let w = view_of(&inst, 1, 1);
+        assert_eq!((w.req_level, w.rec_level), (40, 30));
+        let mut m = eq_formulas::Mob {
+            bodytype: 3,
+            race: 7,
+            ..Default::default()
+        };
+        assert_eq!(Server::bane_damage(&w, &m), 19);
+        m.race = 1;
+        assert_eq!(Server::bane_damage(&w, &m), 15);
     }
 
     // ---- fixtures -------------------------------------------------------------------------
@@ -4227,6 +4329,34 @@ mod tests {
         assert_eq!(s.entity.npcs[&imm].combat.hate.target(), Some(other));
     }
 
+    /// A taunted NPC of a race that speaks answers SUCCESSFUL_TAUNT (1095, the GENERIC_STRINGID_SAY argument) to the
+    /// clients near
+    /// (`NPC::CanTalk`); one that does not (race 0) stays quiet. Before, no NPC said anything.
+    #[tokio::test]
+    async fn a_taunted_npc_that_can_talk_answers() {
+        let mut s = server_with_zone(&[]);
+        let tank = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let said = |s: &mut Server| {
+            let c = s.entity.clients.get_mut(&tank).unwrap();
+            let n = c
+                .outbox
+                .iter()
+                .filter(|(op, d)| {
+                    *op == OP_FormattedMessage && d.windows(5).any(|w| w == b"1095\0")
+                })
+                .count();
+            c.outbox.clear();
+            n
+        };
+        for (race, want) in [(1u16, 1), (0, 0)] {
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 0.0));
+            s.entity.npcs.get_mut(&n).unwrap().race = race;
+            said(&mut s);
+            s.taunt(tank, n, true, 0, false, 0);
+            assert_eq!(said(&mut s), want, "race {race}");
+        }
+    }
+
     // ---- ranged ---------------------------------------------------------------------------
 
     fn archer(s: &mut Server) -> u16 {
@@ -4586,6 +4716,42 @@ mod tests {
         clear(&mut s, c);
         s.npc_ranged_attack(n, c).await;
         assert!(damage_packets(&mut s, c).is_empty());
+    }
+
+    /// NPC::DoRangedAttackDmg launches each shot (`ProjectileAnimation` with the ammo "IT10") showing the item type
+    /// of its ranged skill (`GetItemTypeBySkill`), and the hit is of that skill (npc_types.ranged_type).
+    #[tokio::test]
+    async fn an_npc_ranged_shot_flies_with_its_ranged_skill() {
+        assert_eq!(crate::combat::item_type_by_skill(sk::ARCHERY), 27);
+        assert_eq!(crate::combat::item_type_by_skill(sk::THROWING), 19);
+        assert_eq!(crate::combat::item_type_by_skill(28), 45);
+        let mut s = server_with_zone(&[]);
+        let mut src = crate::item_data::DbItems::default();
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 8005;
+        src.insert(d);
+        s.items.source = Box::new(src);
+        let c = add_client(&mut s, class::WARRIOR, 50, [0.0, 100.0, 3.0, 0.0]);
+        let n = add_npc(&mut s, 50, 100_000, "11,1,1,300", NEAR);
+        let npc = s.entity.npcs.get_mut(&n).unwrap();
+        std::sync::Arc::make_mut(&mut npc.npc_type).ranged_type = Some(sk::THROWING as u8);
+        npc.combat.target = Some(c);
+        hate(&mut s, n, c, 100);
+        s.npc_ranged_attack(n, c).await;
+        let arrows: Vec<eq_rof2::structs::emu::Arrow_Struct> = s.entity.clients[&c]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == OP_SomeItemPacketMaybe)
+            .map(|(_, b)| eq_rof2::pod::read(b).unwrap())
+            .collect();
+        assert_eq!(arrows.len(), 1);
+        assert_eq!({ arrows[0].item_type }, 19);
+        assert_eq!(crate::pod::cstr(&arrows[0].model_name), b"IT10");
+        let shots = damage_packets(&mut s, c)
+            .into_iter()
+            .filter(|h| h.source == n && h.r#type == sk::THROWING as u8)
+            .count();
+        assert_eq!(shots, 1);
     }
 
     // ---- NPC special abilities ------------------------------------------------------------

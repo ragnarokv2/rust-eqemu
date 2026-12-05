@@ -68,6 +68,7 @@ pub(crate) fn corpse_name(n: &Npc, apostrophe: u8) -> Vec<u8> {
     name
 }
 
+/// Mob::SendRename's MobRename_Struct for the corpse rename at death
 fn rename_packet(n: &Npc) -> Vec<u8> {
     let old = corpse_name(n, b'\'');
     let new = corpse_name(n, b'`');
@@ -247,6 +248,34 @@ impl Server {
                 &pvp_hit
             }
             None => hit,
+        };
+        // LuaMod::CommonDamage: a Lua mod may set the damage (ignore_default + return_value)
+        let mod_hit;
+        let hit = {
+            use eq_quest_lua::ModVal::{Bool, Num};
+            let e = |s: &Server| {
+                vec![
+                    ("self", s.mod_mob(target)),
+                    ("attacker", s.mod_mob(source)),
+                    ("value", Num(hit.damage_done as f64)),
+                    ("spell_id", Num(f64::from(spell.map_or(0, |s| s.0)))),
+                    ("skill_used", Num(hit.skill as f64)),
+                    ("avoidable", Bool(spell.is_none())),
+                    ("buff_slot", Num(-1.0)),
+                    ("buff_tic", Bool(dot)),
+                    ("special", Num(0.0)),
+                ]
+            };
+            match self.mod_hook("CommonDamage", &[target, source], e) {
+                Some(o) if o.ignore_default => {
+                    mod_hit = DamageHitInfo {
+                        damage_done: o.num().unwrap_or(0.0) as i64,
+                        ..hit.clone()
+                    };
+                    &mod_hit
+                }
+                _ => hit,
+            }
         };
         // NPC::Damage: EVENT_ATTACK when 12 seconds passed without a hit (the timer restarts with every one)
         if let Some(n) = self.entity.npcs.get_mut(&target) {
@@ -506,6 +535,9 @@ impl Server {
         if hit.damage_done > 0 && self.entity.clients.contains_key(&target) {
             // Mob::Damage: a pet joins the fight when its owner is attacked
             self.pet_defend_owner(target, source);
+        }
+        if hit.damage_done > 0 && source != target {
+            self.swarm_defend_owner(target, source);
         }
         if let Some(health) = targeter_health {
             self.send_health_to_targeters(target, Some(health));
@@ -906,6 +938,7 @@ impl Server {
             spell.unwrap_or(0xFFFF),
             hit.skill
         );
+        // Client::CheckIfAlreadyDead: a client dies once
         if self
             .entity
             .clients
@@ -1290,36 +1323,7 @@ pub(crate) fn apply_exp(
     c.pp.expAA = aa % required;
     let gained = c.pp.aapoints.saturating_sub(before);
     if aa >= required && gained > 0 {
-        // SetEXP: the ability point gain message (Chat::Experience)
-        let points = c.pp.aapoints;
-        let (gained_text, total_text) = (gained.to_string(), points.to_string());
-        if gained == 1 && points == 1 {
-            c.message_string_args(334, 8019, &[total_text.as_bytes()]);
-        } else if gained == 1 && points > 1 {
-            c.message_string_args(334, 8020, &[total_text.as_bytes()]);
-        } else {
-            c.message_string_args(334, 8021, &[gained_text.as_bytes(), total_text.as_bytes()]);
-        }
-        if rules.b("AA:SoundForAAEarned") {
-            // Client::SendSound
-            let mut x = vec![0u8; 68];
-            x[0] = 0x22;
-            x[4..6].fill(0x02);
-            x[8..10].fill(0x24);
-            x[12..14].fill(0x01);
-            x[16] = 0x05;
-            for o in [40, 44, 48, 52, 56, 60, 64] {
-                x[o..o + 4].fill(0xFF);
-            }
-            c.queue(eq_rof2::ops::OP_Sound, x);
-        }
-        c.combat.aa_points_gained = gained;
-        c.pending_events
-            .push((crate::quest::Event::AaGain, gained.to_string()));
-        c.player_event(
-            crate::player_events::kind::AA_GAIN,
-            || crate::pe_body!("aa_gained" => gained),
-        );
+        aa_points_gained(c, rules, gained);
     }
     finish_set_exp(c, data, rules, &m, xp);
     // SetEXP's gain message is sent by `send_exp_message` (it knows the group and the raid)
@@ -1346,7 +1350,45 @@ pub(crate) fn set_exp(
     finish_set_exp(c, data, rules, &m, xp);
 }
 
-fn finish_set_exp(
+/// Client::SetEXP when ability points were gained: the message (Chat::Experience), the sound,
+/// EVENT_AA_GAIN and the player event
+pub(crate) fn aa_points_gained(
+    c: &mut crate::client::Client,
+    rules: &crate::rules::Rules,
+    gained: u32,
+) {
+    let points = c.pp.aapoints;
+    let (gained_text, total_text) = (gained.to_string(), points.to_string());
+    if gained == 1 && points == 1 {
+        c.message_string_args(334, 8019, &[total_text.as_bytes()]);
+    } else if gained == 1 && points > 1 {
+        c.message_string_args(334, 8020, &[total_text.as_bytes()]);
+    } else {
+        c.message_string_args(334, 8021, &[gained_text.as_bytes(), total_text.as_bytes()]);
+    }
+    if rules.b("AA:SoundForAAEarned") {
+        // Client::SendSound
+        let mut x = vec![0u8; 68];
+        x[0] = 0x22;
+        x[4..6].fill(0x02);
+        x[8..10].fill(0x24);
+        x[12..14].fill(0x01);
+        x[16] = 0x05;
+        for o in [40, 44, 48, 52, 56, 60, 64] {
+            x[o..o + 4].fill(0xFF);
+        }
+        c.queue(eq_rof2::ops::OP_Sound, x);
+    }
+    c.combat.aa_points_gained = gained;
+    c.pending_events
+        .push((crate::quest::Event::AaGain, gained.to_string()));
+    c.player_event(
+        crate::player_events::kind::AA_GAIN,
+        || crate::pe_body!("aa_gained" => gained),
+    );
+}
+
+pub(crate) fn finish_set_exp(
     c: &mut crate::client::Client,
     data: &crate::combat_data::CombatData,
     rules: &crate::rules::Rules,

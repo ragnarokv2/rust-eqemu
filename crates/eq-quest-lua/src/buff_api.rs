@@ -100,20 +100,24 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         Ok(t)
     });
     // FindBuffBySlot(slot): the slot's buff, a null buff when the slot is out of range
-    m.add_method("FindBuffBySlot", |lua, e, slot: i32| {
-        let max = if e.r.kind == EntKind::Null {
-            0
+    // FindBuffBySlot(slot): Mob::FindBuffBySlot, the spell id of the slot (0 for an empty or unknown slot)
+    m.add_method("FindBuffBySlot", |_, e, slot: i32| {
+        if e.r.kind == EntKind::Null || slot < 0 {
+            return Ok(0u16);
+        }
+        let max = e.host.mob_get(e.r.id, "Buff:Max", [0.0; 2]).unwrap_or(0.0) as i32;
+        if slot >= max {
+            return Ok(0);
+        }
+        let id = e
+            .host
+            .mob_get(e.r.id, "Buff:GetSpellID", [f64::from(slot), 0.0])
+            .unwrap_or(0.0) as u32;
+        // IsValidSpell: an empty slot holds 0xFFFF
+        Ok(if (1..0xFFFF).contains(&id) {
+            id as u16
         } else {
-            e.host.mob_get(e.r.id, "Buff:Max", [0.0; 2]).unwrap_or(0.0) as i32
-        };
-        lua.create_userdata(Buff {
-            host: e.host.clone(),
-            mob: e.r.id,
-            slot: if (0..max).contains(&slot) {
-                slot as u32
-            } else {
-                u32::MAX
-            },
+            0
         })
     });
 }

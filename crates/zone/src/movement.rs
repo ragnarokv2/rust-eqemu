@@ -124,6 +124,7 @@ pub enum Cmd {
         z: f64,
         heading: f64,
     },
+    /// StopMovingCommand (queued inline where MobMovementManager::PushStopMoving is called)
     Stop,
     EvadeCombat,
 }
@@ -243,6 +244,7 @@ pub fn fill_command_struct(
     u
 }
 
+/// MobMovementManager::SendCommandToClients (the delivery loop is in zone_npcs.rs)
 /// SendCommandToClients for an NPC: queued for the server to deliver (the clients' side
 /// of the distance test happens there, with the mob position captured here).
 fn send(ctx: &mut Ctx, n: &Npc, dh: f64, anim: i32, range: u8) {
@@ -320,6 +322,7 @@ pub fn get_fixed_z(ctx: &Ctx, n: &Npc, dest: Vec3, z_find_offset: i32) -> f32 {
     if ctx.in_liquid(v3(&n.position)) {
         return new_z;
     }
+    // Mob::FindDestGroundZ: the map's best z at the destination raised by the offset
     // FindDestGroundZ(destination, (-GetZOffset() / 2) + z_find_offset)
     let mut d = dest;
     d.z += (-n.z_offset() / 2.0) + z_find_offset as f32;
@@ -421,6 +424,7 @@ pub fn can_path_to(ctx: &mut Ctx, n: &Npc, x: f32, y: f32, z: f32) -> bool {
 
 // ---- MobMovementManager ---------------------------------------------------------------------
 
+/// MobMovementManager::PushMoveTo / MobMovementManager::PushSwimTo (`kind` picks the command)
 fn push_move(n: &mut Npc, kind: MoveKind, x: f32, y: f32, z: f32, mode: Mode) {
     n.mv.commands.push_back(Cmd::Move {
         kind,
@@ -437,6 +441,7 @@ fn push_move(n: &mut Npc, kind: MoveKind, x: f32, y: f32, z: f32, mode: Mode) {
     });
 }
 
+/// MobMovementManager::PushTeleportTo
 fn push_teleport(n: &mut Npc, x: f32, y: f32, z: f32, heading: f32) {
     n.mv.commands.push_back(Cmd::Teleport {
         x: x as f64,
@@ -446,6 +451,7 @@ fn push_teleport(n: &mut Npc, x: f32, y: f32, z: f32, heading: f32) {
     });
 }
 
+/// MobMovementManager::PushRotateTo
 /// PushRotateTo
 fn push_rotate(n: &mut Npc, to: f32, mode: Mode) {
     let from = fix_heading(n.position[3]);
@@ -476,6 +482,7 @@ pub fn rotate_to(n: &mut Npc, to: f32, mode: Mode) {
     push_rotate(n, to, mode);
 }
 
+/// (`Mob::Teleport` calls it with the mob's own heading)
 /// MobMovementManager::Teleport: the queue is replaced by the teleport.
 pub fn teleport(n: &mut Npc, x: f32, y: f32, z: f32, heading: f32) {
     n.mv.commands.clear();
@@ -540,7 +547,7 @@ pub fn mob_rotate_to(n: &mut Npc, h: f32) {
     rotate_to(n, h, m);
 }
 
-/// MobMovementManager::UpdatePath (no target: the flying-to-target branch is not taken).
+/// MobMovementManager::UpdatePath
 fn update_path(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
     if ctx.map.is_none() || ctx.water.is_none() {
         push_move(n, MoveKind::Move, x, y, z, mode);
@@ -550,6 +557,7 @@ fn update_path(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
     let dest = Vec3::new(x, y, z);
     let here = v3(&n.position);
     if n.is_boat {
+        // MobMovementManager::UpdatePathBoat
         // UpdatePathBoat
         let to = calculate_heading_angle_between_positions(n.position[0], n.position[1], x, y);
         push_rotate(n, to, mode);
@@ -557,6 +565,14 @@ fn update_path(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
         n.mv.commands.push_back(Cmd::Stop);
     } else if n.npc_type.underwater {
         update_path_underwater(ctx, n, x, y, z, mode);
+    } else if n.combat.target.is_some()
+        && n.flymode == GRAVITY_FLYING
+        && check_los_fn(ctx.map, n, x, y, z, 0.0)
+    {
+        // a flier that sees where it goes flies straight there (MobMovementManager::PushFlyTo).
+        // shortcut: the target's size is the default 6 (CheckLosFN takes the target's)
+        push_move(n, MoveKind::Fly, x, y, z, mode);
+        n.mv.commands.push_back(Cmd::Stop);
     } else if n.flymode == crate::npc::GRAVITY_WATER
         && ctx.in_liquid(here)
         && ctx.in_liquid(dest)
@@ -632,6 +648,7 @@ fn push_route(
     }
 }
 
+/// MobMovementManager::UpdatePathGround
 fn update_path_ground(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
     let opts = path_opts(ctx, n);
     let (mut partial, mut stuck) = (false, false);
@@ -665,6 +682,7 @@ fn update_path_ground(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: 
     }
 }
 
+/// MobMovementManager::UpdatePathUnderwater
 fn update_path_underwater(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
     let here = v3(&n.position);
     let dest = Vec3::new(x, y, z);
@@ -714,6 +732,7 @@ fn handle_stuck(n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
             n.mv.commands.push_back(Cmd::Stop);
         }
         2 => n.mv.commands.push_back(Cmd::Stop),
+        // MobMovementManager::PushEvadeCombat
         3 => n.mv.commands.push_back(Cmd::EvadeCombat),
         _ => {}
     }
@@ -1622,6 +1641,55 @@ mod tests {
             now,
             out,
         }
+    }
+
+    /// A flying NPC with a target flies straight to a point it can see (PushFlyTo then stop); behind a wall,
+    /// or without a target, it takes the ground path.
+    #[test]
+    fn a_flier_with_a_target_flies_straight_when_it_sees_the_point() {
+        let mut m = vec![];
+        let face = |m: &mut Vec<u8>, f: [f32; 9]| {
+            for v in f.iter().chain(&[0.0, 0.0, 1.0, 0.0]) {
+                m.extend_from_slice(&v.to_le_bytes());
+            }
+        };
+        m.extend_from_slice(&0x0100_0000u32.to_le_bytes());
+        m.extend_from_slice(&4u32.to_le_bytes());
+        m.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
+        // a floor at z 0 and a wall at x 50
+        face(&mut m, [0., 0., 0., 100., 0., 0., 100., 100., 0.]);
+        face(&mut m, [0., 0., 0., 100., 100., 0., 0., 100., 0.]);
+        face(&mut m, [50., 0., 0., 50., 100., 0., 50., 100., 20.]);
+        face(&mut m, [50., 0., 0., 50., 100., 20., 50., 0., 20.]);
+        let map = Map::from_bytes(&m).unwrap();
+        let mut w = b"EQEMUWATER".to_vec();
+        for v in [1u32, 1, 1] {
+            w.extend_from_slice(&v.to_le_bytes());
+        }
+        w.extend_from_slice(&[0; 32]);
+        let water = WaterMap::from_bytes(&w).unwrap();
+        let rules = Rules::default();
+        let fly = |target: bool, to: [f32; 3]| {
+            let (mut pf, mut out) = (PathfinderNull, vec![]);
+            let mut c = ctx(&rules, &mut pf, &mut out, 1000, 0.032);
+            c.map = Some(&map);
+            c.water = Some(&water);
+            let mut n = npc();
+            n.position = [10.0, 10.0, 5.0, 0.0];
+            n.flymode = GRAVITY_FLYING;
+            n.combat.target = target.then_some(9);
+            update_path(&mut c, &mut n, to[0], to[1], to[2], Mode::Running);
+            matches!(
+                n.mv.commands.front(),
+                Some(Cmd::Move {
+                    kind: MoveKind::Fly,
+                    ..
+                })
+            )
+        };
+        assert!(fly(true, [40.0, 30.0, 8.0]));
+        assert!(!fly(false, [40.0, 30.0, 8.0]));
+        assert!(!fly(true, [80.0, 30.0, 8.0]));
     }
 
     #[test]

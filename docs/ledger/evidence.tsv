@@ -1078,3 +1078,23 @@ functions	world/zoneserver.cpp ZoneServer::ZoneServer	present	crates/world/src/z
 functions	world/zoneserver.cpp ZoneServer::~ZoneServer	present	crates/world/src/zones.rs	self.cle_remove_zs_ref(id);
 functions	zone/raids.cpp Raid::TeleportGroup	present	crates/eq-quest-lua/src/api.rs	// Raid::TeleportRaid / TeleportGroup move every client of the raid (group), the sender
 functions	zone/raids.cpp Raid::TeleportRaid	present	crates/eq-quest-lua/src/api.rs	// Raid::TeleportRaid / TeleportGroup move every client of the raid (group), the sender
+functions	zone/client.cpp CLIENTPACKET::CLIENTPACKET	excluded		trivial: constructor that only sets the app pointer and ack flag of the held-packet record; Rust holds (opcode, bytes) pairs in Client::pending
+functions	zone/client.cpp CLIENTPACKET::~CLIENTPACKET	excluded		trivial: destructor that only frees the held packet; the Rust (opcode, bytes) pairs in Client::pending drop themselves
+functions	zone/client.cpp Client::AddAutoXTarget	present	crates/zone/src/xtargets.rs	pub(crate) fn process_xtarget_auto_haters(
+functions	zone/client.cpp Client::AddDynamicZoneID	excluded		trivial: only pushes the id onto the client's dz id list (m_dynamic_zone_ids); Rust keeps no per-client list, a client's dynamic zones are the cached dzs that have it as a member
+functions	zone/client.cpp Client::AddDzLockoutDuration	present	crates/zone/src/quest_dz_lockouts.rs	.dz_add_character_lockout_duration(&targets, &fresh, scaled)
+functions	zone/client.cpp Client::AddPlatinum	present	crates/zone/src/quest_mob_get.rs	"AddPlatinum" => {
+functions	zone/client.cpp Client::AddRadiantCrystals	present	crates/zone/src/augments.rs	pub(crate) async fn add_crystal_kind(
+functions	zone/client.cpp Client::AdventureFinish	present	crates/zone/src/adventure.rs	OP_ADVENTURE_FINISH => {
+functions	zone/client.cpp Client::BroadcastPositionUpdate	present	crates/zone/src/client_process.rs	// BroadcastPositionUpdate: the position to everyone else
+functions	zone/client.cpp Client::CheckClientToNpcAggroTimer	present	crates/zone/src/combat.rs	"Aggro:ClientAggroCheckMovingInterval"
+functions	zone/client.cpp Client::ClearAccountFlag	present	crates/zone/src/data_bucket.rs	"acct_flag_clear" => {
+functions	zone/client.cpp Client::ClearGroupAAs	excluded		no caller: grep of ClearGroupAAs over zone/ world/ common/ finds only the declaration in zone/client.h and the definition
+functions	zone/client.cpp Client::ClearGuildBank	excluded		S4 client versions other than RoF2
+functions	zone/client.cpp Client::ClearPendingAdventureData	present	crates/zone/src/adventure.rs	fn clear_requested(a: &mut AdventureClient) {
+functions	zone/client.cpp Client::ClearPetNameChange	present	crates/zone/src/pet_rename.rs	async fn clear_pet_name_change(
+functions	zone/client.cpp Client::ClientToNpcAggroProcess	present	crates/zone/src/combat.rs	pub(crate) fn scan_npc_aggro(
+functions	zone/client.cpp Client::CreateCompassPacket	present	crates/zone/src/dz.rs	pub fn dz_compass_packet(
+functions	zone/client.cpp Client::CreateExpedition	present	crates/zone/src/quest_instances.rs	ExpCall::Create {
+functions	zone/client.cpp Client::DeleteAccountBucket	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("DeleteAccountBucket"
+functions	zone/client.cpp Client::Duck	present	crates/zone/src/quest_mob_get.rs	"Stand" 

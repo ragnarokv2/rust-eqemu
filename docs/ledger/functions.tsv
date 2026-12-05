@@ -906,28 +906,28 @@ zone/cli/tests/cli_zone_state.cpp TestSpawns	unknown		-
 zone/cli/tests/cli_zone_state.cpp TestZLocationDrift	unknown		-	
 zone/cli/tests/cli_zone_state.cpp TestZoneVariables	unknown		-	
 zone/cli/tests/cli_zone_state.cpp ZoneCLI::TestZoneState	unknown		-	
-zone/client.cpp CLIENTPACKET::CLIENTPACKET	unknown		-	
-zone/client.cpp CLIENTPACKET::~CLIENTPACKET	unknown		-	
+zone/client.cpp CLIENTPACKET::CLIENTPACKET	excluded	trivial: constructor that only sets the app pointer and ack flag of the held-packet record; Rust holds (opcode, bytes) pairs in Client::pending	-	evidence.tsv
+zone/client.cpp CLIENTPACKET::~CLIENTPACKET	excluded	trivial: destructor that only frees the held packet; the Rust (opcode, bytes) pairs in Client::pending drop themselves	-	evidence.tsv
 zone/client.cpp Client::AddAAPoints	present	crates/zone/src/quest_api.rs	-	
 zone/client.cpp Client::AddAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
-zone/client.cpp Client::AddAutoXTarget	unknown		-	
-zone/client.cpp Client::AddDynamicZoneID	unknown		-	
+zone/client.cpp Client::AddAutoXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
+zone/client.cpp Client::AddDynamicZoneID	excluded	trivial: only pushes the id onto the client's dz id list (m_dynamic_zone_ids); Rust keeps no per-client list, a client's dynamic zones are the cached dzs that have it as a member	-	evidence.tsv
 zone/client.cpp Client::AddDzLockout	present	crates/zone/src/quest_api.rs	-	2 definitions
-zone/client.cpp Client::AddDzLockoutDuration	unknown		-	
+zone/client.cpp Client::AddDzLockoutDuration	present	crates/zone/src/quest_dz_lockouts.rs	-	evidence.tsv
 zone/client.cpp Client::AddEbonCrystals	present	crates/zone/src/augments.rs	-	
 zone/client.cpp Client::AddMoneyToPP	present	crates/eq-quest-lua/src/handin.rs	-	2 definitions
 zone/client.cpp Client::AddPVPPoints	unknown		-	
 zone/client.cpp Client::AddPacket	present	crates/zone/src/client.rs	-	2 definitions
-zone/client.cpp Client::AddPlatinum	unknown		-	
-zone/client.cpp Client::AddRadiantCrystals	unknown		-	
+zone/client.cpp Client::AddPlatinum	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
+zone/client.cpp Client::AddRadiantCrystals	present	crates/zone/src/augments.rs	-	evidence.tsv
 zone/client.cpp Client::AddRespawnOption	unknown		-	
 zone/client.cpp Client::AddSkill	present	crates/zone/src/quest_mob_get.rs	-	
-zone/client.cpp Client::AdventureFinish	unknown		-	
+zone/client.cpp Client::AdventureFinish	present	crates/zone/src/adventure.rs	-	evidence.tsv
 zone/client.cpp Client::ApplySpell	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::ApplyWeaponsStance	present	crates/zone/src/weapon_stance.rs	-	
 zone/client.cpp Client::AssignToInstance	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::BindWound	present	crates/zone/src/mend.rs	-	
-zone/client.cpp Client::BroadcastPositionUpdate	unknown		-	
+zone/client.cpp Client::BroadcastPositionUpdate	present	crates/zone/src/client_process.rs	-	evidence.tsv
 zone/client.cpp Client::BuryPlayerCorpses	unknown		-	
 zone/client.cpp Client::CalcClassicPriceMod	present	crates/zone/src/merchant.rs	-	
 zone/client.cpp Client::CalcNewPriceMod	present	crates/zone/src/merchant.rs	-	
@@ -941,7 +941,7 @@ zone/client.cpp Client::ChangeLastName	present	crates/zone/src/gmcmd_more.rs	-
 zone/client.cpp Client::ChangePetName	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::ChannelMessageReceived	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::ChannelMessageSend	present	crates/zone/src/chat.rs	-	
-zone/client.cpp Client::CheckClientToNpcAggroTimer	unknown		-	
+zone/client.cpp Client::CheckClientToNpcAggroTimer	present	crates/zone/src/combat.rs	-	evidence.tsv
 zone/client.cpp Client::CheckEmoteHail	present	crates/zone/src/npc_emotes.rs	-	
 zone/client.cpp Client::CheckIncreaseSkill	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client.cpp Client::CheckItemDiscoverability	present	crates/zone/src/discovery.rs	-	
@@ -951,26 +951,26 @@ zone/client.cpp Client::CheckManaEndUpdate	present	crates/zone/src/party_health.
 zone/client.cpp Client::CheckRegionTypeChanges	present	crates/zone/src/pvp.rs	-	
 zone/client.cpp Client::CheckSendBulkNpcPositions	present	crates/zone/src/zone_npcs.rs	-	
 zone/client.cpp Client::CheckVirtualZoneLines	present	crates/zone/src/client_process.rs	-	
-zone/client.cpp Client::ClearAccountFlag	unknown		-	
+zone/client.cpp Client::ClearAccountFlag	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/client.cpp Client::ClearCurrentAdventure	present	crates/zone/src/adventure.rs	-	
-zone/client.cpp Client::ClearGroupAAs	unknown		-	
-zone/client.cpp Client::ClearGuildBank	unknown		-	
+zone/client.cpp Client::ClearGroupAAs	excluded	no caller: grep of ClearGroupAAs over zone/ world/ common/ finds only the declaration in zone/client.h and the definition	-	evidence.tsv
+zone/client.cpp Client::ClearGuildBank	excluded	S4 client versions other than RoF2	-	evidence.tsv
 zone/client.cpp Client::ClearNameChange	present	crates/zone/src/pet_rename.rs	-	
-zone/client.cpp Client::ClearPendingAdventureData	unknown		-	
-zone/client.cpp Client::ClearPetNameChange	unknown		-	
+zone/client.cpp Client::ClearPendingAdventureData	present	crates/zone/src/adventure.rs	-	evidence.tsv
+zone/client.cpp Client::ClearPetNameChange	present	crates/zone/src/pet_rename.rs	-	evidence.tsv
 zone/client.cpp Client::ClearXTargets	present	crates/zone/src/xtargets.rs	-	
 zone/client.cpp Client::Client	present	crates/zone/src/client.rs	-	2 definitions
-zone/client.cpp Client::ClientToNpcAggroProcess	unknown		-	
+zone/client.cpp Client::ClientToNpcAggroProcess	present	crates/zone/src/combat.rs	-	evidence.tsv
 zone/client.cpp Client::ConsentCorpses	present	crates/zone/src/player_corpse.rs	-	
 zone/client.cpp Client::Consume	present	crates/zone/src/item_use.rs	-	
 zone/client.cpp Client::CountItem	present	crates/eq-quest-lua/src/host.rs	-	
-zone/client.cpp Client::CreateCompassPacket	unknown		-	
+zone/client.cpp Client::CreateCompassPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/client.cpp Client::CreateDzSwitchListPacket	present	crates/zone/src/dz.rs	-	
-zone/client.cpp Client::CreateExpedition	unknown		-	2 definitions
+zone/client.cpp Client::CreateExpedition	present	crates/zone/src/quest_instances.rs	-	evidence.tsv
 zone/client.cpp Client::CreateExpeditionFromTemplate	unknown		-	
 zone/client.cpp Client::CreateTaskDynamicZone	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::DecrementAggroCount	present	crates/zone/src/vitals.rs	-	
-zone/client.cpp Client::DeleteAccountBucket	unknown		-	
+zone/client.cpp Client::DeleteAccountBucket	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/client.cpp Client::DepopAllCorpses	unknown		-	
 zone/client.cpp Client::DepopPlayerCorpse	present	crates/zone/src/player_corpse.rs	-	
 zone/client.cpp Client::DisableAreaEndRegen	unknown		-	
@@ -981,7 +981,7 @@ zone/client.cpp Client::Disarm	present	crates/zone/src/disarm.rs	-
 zone/client.cpp Client::DiscoverItem	present	crates/zone/src/discovery.rs	-	
 zone/client.cpp Client::Doppelganger	present	crates/zone/src/spell_pets.rs	-	
 zone/client.cpp Client::DragCorpses	present	crates/zone/src/player_corpse.rs	-	
-zone/client.cpp Client::Duck	unknown		-	
+zone/client.cpp Client::Duck	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::DuplicateLoreMessage	unknown		-	
 zone/client.cpp Client::DzListTimers	unknown		-	
 zone/client.cpp Client::EnableAreaEndRegen	unknown		-	

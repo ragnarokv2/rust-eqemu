@@ -978,3 +978,23 @@ functions	world/launcher_link.cpp LauncherLink::~LauncherLink	excluded		trivial:
 functions	world/launcher_list.cpp LauncherList::Add	present	crates/world/src/launchers.rs	pub fn add(&mut self, conn: ConnId) {
 functions	world/launcher_list.cpp LauncherList::Get	present	crates/world/src/launchers.rs	if self.launchers.active.contains_key(&l.name) {
 functions	world/launcher_list.cpp LauncherList::GetConfig	present	crates/world/src/launchers.rs	let Some(cfg) = self.launchers.configs.get(&name).cloned() else {
+functions	world/launcher_list.cpp LauncherList::GetLauncherCount	present	crates/world/src/launchers.rs	pub active: BTreeMap<String, Link>,
+functions	world/launcher_list.cpp LauncherList::LauncherList	present	crates/world/src/launchers.rs	self.next_id = self.next_id.max(1);
+functions	world/launcher_list.cpp LauncherList::Remove	present	crates/world/src/launchers.rs	pub fn remove(&mut self, conn: ConnId) {
+functions	world/launcher_list.cpp LauncherList::~LauncherList	excluded		trivial: destructor only deletes the pending and active LauncherLink objects (Rust drops them with the maps)
+functions	world/lfplist.cpp GroupLFP::GroupLFP	present	crates/world/src/lfp.rs	fn new(leader: u32) -> Self {
+functions	world/lfplist.cpp GroupLFP::RemoveMember	present	crates/world/src/lfp.rs	g.members[i].Name[0] = 0;
+functions	world/lfplist.cpp GroupLFP::SetDetails	present	crates/world/src/lfp.rs	fn lfp_set_details(
+functions	world/lfplist.cpp GroupLFPList::GroupLFPList	present	crates/world/src/lfp.rs	stale: Timer::new(60000),
+functions	world/lfplist.cpp GroupLFPList::RemoveGroup	present	crates/world/src/lfp.rs	self.lfp.groups.remove(i);
+functions	world/lfplist.cpp GroupLFPList::SendLFPMatches	present	crates/world/src/lfp.rs	pub fn lfp_matches(
+functions	world/lfplist.cpp GroupLFPList::UpdateGroup	present	crates/world/src/lfp.rs	pub fn lfp_update(
+functions	world/login_server.cpp LoginServer::LoginServer	present	crates/world/src/login.rs	pub fn new(cfg: &LoginConfig) -> Self {
+functions	world/login_server.cpp LoginServer::ProcessLSAccountUpdate	present	crates/world/src/login.rs	ops::LSAccountUpdate => {
+functions	world/login_server.cpp LoginServer::ProcessLSClientAuth	present	crates/world/src/login.rs	ops::LSClientAuth => {
+functions	world/login_server.cpp LoginServer::ProcessLSClientAuthLegacy	present	crates/world/src/login.rs	ops::LSClientAuthLeg => {
+functions	world/login_server.cpp LoginServer::ProcessLSFatalError	present	crates/world/src/login.rs	ops::LSFatalError => {
+functions	world/login_server.cpp LoginServer::ProcessLSRemoteAddr	present	crates/world/src/login.rs	ops::LSRemoteAddr => {
+functions	world/login_server.cpp LoginServer::ProcessSystemwideMessage	present	crates/world/src/login.rs	ops::SystemwideMessage => {
+functions	world/login_server.cpp LoginServer::ProcessUsertoWorldReq	present	crates/world/src/login.rs	ops::UsertoWorldReq => self.ls_user_to_world(idx, false, p).await,
+functions	world/login_server.cpp LoginServer::ProcessUsertoWorldReqLeg	present	crates/world/src/login.rs	ops::UsertoWorldReqLeg => self.ls_user_to_world(idx, true, p).await,

@@ -11917,30 +11917,30 @@ world/launcher_link.cpp LauncherLink::~LauncherLink	excluded	trivial: empty dest
 world/launcher_list.cpp LauncherList::Add	present	crates/world/src/launchers.rs	-	evidence.tsv
 world/launcher_list.cpp LauncherList::Get	present	crates/world/src/launchers.rs	-	evidence.tsv
 world/launcher_list.cpp LauncherList::GetConfig	present	crates/world/src/launchers.rs	-	evidence.tsv
-world/launcher_list.cpp LauncherList::GetLauncherCount	unknown		-	
-world/launcher_list.cpp LauncherList::LauncherList	unknown		-	
+world/launcher_list.cpp LauncherList::GetLauncherCount	present	crates/world/src/launchers.rs	-	evidence.tsv
+world/launcher_list.cpp LauncherList::LauncherList	present	crates/world/src/launchers.rs	-	evidence.tsv
 world/launcher_list.cpp LauncherList::LoadList	present	crates/world/src/launchers.rs	-	
 world/launcher_list.cpp LauncherList::Process	present	crates/world/src/launchers.rs	-	
-world/launcher_list.cpp LauncherList::Remove	unknown		-	2 definitions
-world/launcher_list.cpp LauncherList::~LauncherList	unknown		-	
-world/lfplist.cpp GroupLFP::GroupLFP	unknown		-	
-world/lfplist.cpp GroupLFP::RemoveMember	unknown		-	
-world/lfplist.cpp GroupLFP::SetDetails	unknown		-	
-world/lfplist.cpp GroupLFPList::GroupLFPList	unknown		-	
+world/launcher_list.cpp LauncherList::Remove	present	crates/world/src/launchers.rs	-	evidence.tsv
+world/launcher_list.cpp LauncherList::~LauncherList	excluded	trivial: destructor only deletes the pending and active LauncherLink objects (Rust drops them with the maps)	-	evidence.tsv
+world/lfplist.cpp GroupLFP::GroupLFP	present	crates/world/src/lfp.rs	-	evidence.tsv
+world/lfplist.cpp GroupLFP::RemoveMember	present	crates/world/src/lfp.rs	-	evidence.tsv
+world/lfplist.cpp GroupLFP::SetDetails	present	crates/world/src/lfp.rs	-	evidence.tsv
+world/lfplist.cpp GroupLFPList::GroupLFPList	present	crates/world/src/lfp.rs	-	evidence.tsv
 world/lfplist.cpp GroupLFPList::Process	present	crates/world/src/lfp.rs	-	
-world/lfplist.cpp GroupLFPList::RemoveGroup	unknown		-	
-world/lfplist.cpp GroupLFPList::SendLFPMatches	unknown		-	
-world/lfplist.cpp GroupLFPList::UpdateGroup	unknown		-	
+world/lfplist.cpp GroupLFPList::RemoveGroup	present	crates/world/src/lfp.rs	-	evidence.tsv
+world/lfplist.cpp GroupLFPList::SendLFPMatches	present	crates/world/src/lfp.rs	-	evidence.tsv
+world/lfplist.cpp GroupLFPList::UpdateGroup	present	crates/world/src/lfp.rs	-	evidence.tsv
 world/login_server.cpp LoginServer::Connect	unknown		-	
-world/login_server.cpp LoginServer::LoginServer	unknown		-	
-world/login_server.cpp LoginServer::ProcessLSAccountUpdate	unknown		-	
-world/login_server.cpp LoginServer::ProcessLSClientAuth	unknown		-	
-world/login_server.cpp LoginServer::ProcessLSClientAuthLegacy	unknown		-	
-world/login_server.cpp LoginServer::ProcessLSFatalError	unknown		-	
-world/login_server.cpp LoginServer::ProcessLSRemoteAddr	unknown		-	
-world/login_server.cpp LoginServer::ProcessSystemwideMessage	unknown		-	
-world/login_server.cpp LoginServer::ProcessUsertoWorldReq	unknown		-	
-world/login_server.cpp LoginServer::ProcessUsertoWorldReqLeg	unknown		-	
+world/login_server.cpp LoginServer::LoginServer	present	crates/world/src/login.rs	-	evidence.tsv
+world/login_server.cpp LoginServer::ProcessLSAccountUpdate	present	crates/world/src/login.rs	-	evidence.tsv
+world/login_server.cpp LoginServer::ProcessLSClientAuth	present	crates/world/src/login.rs	-	evidence.tsv
+world/login_server.cpp LoginServer::ProcessLSClientAuthLegacy	present	crates/world/src/login.rs	-	evidence.tsv
+world/login_server.cpp LoginServer::ProcessLSFatalError	present	crates/world/src/login.rs	-	evidence.tsv
+world/login_server.cpp LoginServer::ProcessLSRemoteAddr	present	crates/world/src/login.rs	-	evidence.tsv
+world/login_server.cpp LoginServer::ProcessSystemwideMessage	present	crates/world/src/login.rs	-	evidence.tsv
+world/login_server.cpp LoginServer::ProcessUsertoWorldReq	present	crates/world/src/login.rs	-	evidence.tsv
+world/login_server.cpp LoginServer::ProcessUsertoWorldReqLeg	present	crates/world/src/login.rs	-	evidence.tsv
 world/login_server.cpp LoginServer::SendAccountUpdate	unknown		-	
 world/login_server.cpp LoginServer::SendInfo	present	crates/world/src/login.rs	-	
 world/login_server.cpp LoginServer::SendPacket	unknown		-	

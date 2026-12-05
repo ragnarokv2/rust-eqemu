@@ -631,8 +631,9 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
 
         // register_npc_event([name,] evt, npc_id, func) / register_player_event([name,] evt, func):
         // the name-less forms use the encounter that is currently running (quest_manager.GetEncounter()).
-        // register_spell_event / unregister_spell_event have the npc forms' shape (`spell_<id>`)
-        for kind in ["npc", "spell"] {
+        // register_spell_event / unregister_spell_event and register_item_event / unregister_item_event have the
+        // npc forms' shape (`spell_<id>`, `item_<id>`)
+        for kind in ["npc", "spell", "item"] {
             let i = inner.clone();
             eq.set(
                 format!("register_{kind}_event"),

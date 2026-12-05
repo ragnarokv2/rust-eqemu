@@ -4565,7 +4565,7 @@ eq.popup_table_cell	present	crates/eq-quest-lua		function, 2 overloads
 eq.popup_table_row	present	crates/eq-quest-lua		function
 eq.process_mobs_while_zone_empty	present	crates/eq-quest-lua		function
 eq.rain	present	crates/eq-quest-lua		function
-eq.register_item_event	missing			function, 2 overloads
+eq.register_item_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.register_npc_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.register_player_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.register_spell_event	present	crates/eq-quest-lua		function, 2 overloads
@@ -4640,7 +4640,7 @@ eq.uncomplete_task	present	crates/eq-quest-lua		function
 eq.unique_spawn	present	crates/eq-quest-lua		function, 2 overloads
 eq.unload_encounter	present	crates/eq-quest-lua		function
 eq.unload_encounter_with_data	present	crates/eq-quest-lua		function
-eq.unregister_item_event	missing			function, 2 overloads
+eq.unregister_item_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.unregister_npc_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.unregister_player_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.unregister_spell_event	present	crates/eq-quest-lua		function, 2 overloads

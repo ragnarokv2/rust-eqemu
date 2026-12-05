@@ -10888,3 +10888,46 @@ fn quest_item_and_spell_of_the_running_event() {
     assert!(calls.contains("item 4001 false"), "{calls}");
     assert!(calls.contains("spell 2000 false"), "{calls}");
 }
+
+/// eq.register_item_event / eq.unregister_item_event: an encounter's handler for an item id runs on that
+/// item's event until it is unregistered. Before, neither function existed.
+#[test]
+fn register_and_unregister_item_event() {
+    let d = Dir::new();
+    d.put(
+        "global/encounters/watch.lua",
+        r#"function event_encounter_load(e)
+  eq.register_item_event(Event.item_click, 4001, function(ev) ev.owner:Message(4, "enc " .. ev.self:GetID()) return 3 end)
+end
+function event_encounter_unload(e)
+  eq.unregister_item_event(Event.item_click, 4001)
+end"#,
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    let c = Some(EntRef::client(CLIENT));
+    let item = ItemInfo {
+        id: 4001,
+        ..Default::default()
+    };
+    q.load_encounter("watch", None);
+    assert_eq!(
+        q.event_item(Event::ItemClick, c, &item, "4001", "", 23, 0, None)
+            .0,
+        3
+    );
+    q.unload_encounter("watch", None);
+    assert_eq!(
+        q.event_item(Event::ItemClick, c, &item, "4001", "", 23, 0, None)
+            .0,
+        0
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls()
+            .iter()
+            .filter(|c| c.contains("enc 4001"))
+            .count(),
+        1
+    );
+}

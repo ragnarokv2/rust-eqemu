@@ -10665,7 +10665,7 @@ zone/spawn2.cpp Spawn2::DeathReset	present	crates/zone/src/spawn2.rs	-
 zone/spawn2.cpp Spawn2::Depop	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::Disable	present	crates/zone/src/worldops.rs	-	
 zone/spawn2.cpp Spawn2::ForceDespawn	present	crates/eq-quest-lua/src/data_api.rs	-	
-zone/spawn2.cpp Spawn2::LoadGrid	present	crates/zone/src/zone_npcs.rs	-	
+zone/spawn2.cpp Spawn2::LoadGrid	present	crates/eq-quest-lua/src/host.rs	-	
 zone/spawn2.cpp Spawn2::Process	present	crates/zone/src/loot.rs	-	
 zone/spawn2.cpp Spawn2::Repop	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::Reset	present	crates/zone/src/spawn2.rs	-	

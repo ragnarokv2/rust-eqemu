@@ -2954,7 +2954,7 @@ Spawn:GetVariance	present	crates/eq-quest-lua		method
 Spawn:GetX	present	crates/eq-quest-lua		method
 Spawn:GetY	present	crates/eq-quest-lua		method
 Spawn:GetZ	present	crates/eq-quest-lua		method
-Spawn:LoadGrid	missing			method
+Spawn:LoadGrid	present	crates/eq-quest-lua		method
 Spawn:NPCPointerValid	present	crates/eq-quest-lua		method
 Spawn:Repop	present	crates/eq-quest-lua		method, 2 overloads
 Spawn:Reset	present	crates/eq-quest-lua		method

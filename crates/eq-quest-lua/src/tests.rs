@@ -10412,3 +10412,22 @@ end"#,
         op: crate::SpawnOp::ForceDespawn,
     }));
 }
+
+/// Spawn:LoadGrid asks the zone to give the point's NPC its grid. Before, the method was missing.
+#[test]
+fn spawn_load_grid() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:GetSpawn():LoadGrid()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().iter().any(|a| matches!(
+        a,
+        HostAction::SpawnOp {
+            op: crate::SpawnOp::LoadGrid,
+            ..
+        }
+    )));
+}

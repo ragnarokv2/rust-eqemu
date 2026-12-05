@@ -118,6 +118,7 @@ impl UserData for Spawn {
             ("ForceDespawn", SpawnOp::ForceDespawn),
             ("Enable", SpawnOp::Enable(true)),
             ("Disable", SpawnOp::Enable(false)),
+            ("LoadGrid", SpawnOp::LoadGrid),
         ] {
             m.add_method(name, move |_, s, ()| {
                 s.host.act(HostAction::SpawnOp {

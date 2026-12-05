@@ -1137,6 +1137,8 @@ pub enum SpawnOp {
     Reset,
     ForceDespawn,
     Enable(bool),
+    /// `Spawn:LoadGrid()`: the point's NPC walks the point's grid from waypoint 0 (`Spawn2::LoadGrid`)
+    LoadGrid,
 }
 
 /// A client's LDoN counters (`m_pp.ldon_*`), indexed by theme - 1 (GUK, MIR, MMC, RUJ, TAK).

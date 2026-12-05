@@ -749,6 +749,7 @@ impl Server {
                     SpawnOp::SetRespawnTimer(v) => z.spawns.spawn2_list[idx].respawn_time = v,
                     SpawnOp::SetCurrentNpcId(v) => z.spawns.spawn2_list[idx].current_npc_id = v,
                     SpawnOp::ForceDespawn => self.spawn2_force_despawn(idx).await,
+                    SpawnOp::LoadGrid => self.spawn2_load_grid(idx, 0),
                 }
             }
             HostAction::SendSound { client } => {

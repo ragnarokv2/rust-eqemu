@@ -11311,76 +11311,76 @@ zone/xtargetautohaters.cpp XTargetAutoHaters::decrement_count	unknown		-
 zone/xtargetautohaters.cpp XTargetAutoHaters::demerge	unknown		-	
 zone/xtargetautohaters.cpp XTargetAutoHaters::increment_count	unknown		-	
 zone/xtargetautohaters.cpp XTargetAutoHaters::merge	unknown		-	
-zone/zone.cpp Zone::AddAuth	unknown		-	
+zone/zone.cpp Zone::AddAuth	present	crates/zone/src/zone.rs	-	evidence.tsv
 zone/zone.cpp Zone::Bootup	present	crates/zone/src/lib.rs	-	
-zone/zone.cpp Zone::ChangeWeather	unknown		-	
-zone/zone.cpp Zone::ClearBlockedSpells	unknown		-	
-zone/zone.cpp Zone::ClearEXPModifier	unknown		-	
-zone/zone.cpp Zone::ClearEXPModifierByCharacterID	unknown		-	
+zone/zone.cpp Zone::ChangeWeather	present	crates/zone/src/zone.rs	-	evidence.tsv
+zone/zone.cpp Zone::ClearBlockedSpells	present	crates/zone/src/blocked_spells.rs	-	evidence.tsv
+zone/zone.cpp Zone::ClearEXPModifier	present	crates/zone/src/exp_modifiers.rs	-	evidence.tsv
+zone/zone.cpp Zone::ClearEXPModifierByCharacterID	excluded	never called upstream (no caller of zone->ClearEXPModifierByCharacterID)	-	evidence.tsv
 zone/zone.cpp Zone::ClearNPCTypeCache	present	crates/zone/src/quest_api.rs	-	
 zone/zone.cpp Zone::ClearSpawnTimers	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/zone.cpp Zone::ClearVariables	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::CompareDataBucket	present	crates/zone/src/spell_gates.rs	-	
-zone/zone.cpp Zone::CountAuth	unknown		-	
-zone/zone.cpp Zone::DeleteBucket	unknown		-	
-zone/zone.cpp Zone::DeleteQGlobal	unknown		-	
+zone/zone.cpp Zone::CountAuth	excluded	only the zone's web API (api_service.cpp) calls it	-	evidence.tsv
+zone/zone.cpp Zone::DeleteBucket	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::DeleteQGlobal	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
 zone/zone.cpp Zone::DeleteVariable	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::Depop	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/zone.cpp Zone::DisableRespawnTimers	present	crates/zone/src/quest_api.rs	-	
 zone/zone.cpp Zone::DoAdventureActions	present	crates/zone/src/adventure.rs	-	
 zone/zone.cpp Zone::DoAdventureAssassinationCountIncrease	present	crates/zone/src/adventure.rs	-	
 zone/zone.cpp Zone::DoAdventureCountIncrease	present	crates/zone/src/adventure.rs	-	
-zone/zone.cpp Zone::DoesAlternateCurrencyExist	unknown		-	
+zone/zone.cpp Zone::DoesAlternateCurrencyExist	present	crates/zone/src/alt_currency.rs	-	evidence.tsv
 zone/zone.cpp Zone::GetAAEXPModifier	present	crates/zone/src/death.rs	-	
-zone/zone.cpp Zone::GetAAEXPModifierByCharacterID	unknown		-	
+zone/zone.cpp Zone::GetAAEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::GetAAName	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
-zone/zone.cpp Zone::GetAuth	unknown		-	
-zone/zone.cpp Zone::GetBucket	unknown		-	
-zone/zone.cpp Zone::GetBucketExpires	unknown		-	
-zone/zone.cpp Zone::GetBucketRemaining	unknown		-	
+zone/zone.cpp Zone::GetAuth	present	crates/zone/src/zone.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetBucket	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetBucketExpires	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetBucketRemaining	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::GetClosestZonePoint	present	crates/zone/src/zoning.rs	-	2 definitions
 zone/zone.cpp Zone::GetClosestZonePointWithoutZone	present	crates/zone/src/zoning.rs	-	
 zone/zone.cpp Zone::GetCurrencyID	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 zone/zone.cpp Zone::GetCurrencyItemID	present	crates/zone/src/alt_currency.rs	-	
 zone/zone.cpp Zone::GetDynamicZone	present	crates/zone/src/dz.rs	-	
 zone/zone.cpp Zone::GetEXPModifier	present	crates/zone/src/client.rs	-	
-zone/zone.cpp Zone::GetEXPModifierByCharacterID	unknown		-	
-zone/zone.cpp Zone::GetInitgridsTimer	unknown		-	
-zone/zone.cpp Zone::GetInstanceTimeRemaining	unknown		-	
-zone/zone.cpp Zone::GetPausedTimers	unknown		-	
-zone/zone.cpp Zone::GetSecondsBeforeIdle	unknown		-	
-zone/zone.cpp Zone::GetSpawnKillCount	unknown		-	
+zone/zone.cpp Zone::GetEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetInitgridsTimer	present	crates/zone/src/quest_spawn2.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetInstanceTimeRemaining	present	crates/eq-quest-lua/src/item_fields.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetPausedTimers	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetSecondsBeforeIdle	present	crates/eq-quest-lua/src/item_fields.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetSpawnKillCount	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::GetSpellBlockedMessage	present	crates/zone/src/blocked_spells.rs	-	
 zone/zone.cpp Zone::GetTempMerchantQuantity	present	crates/zone/src/merchant.rs	-	
 zone/zone.cpp Zone::GetTimeSync	present	crates/zone/src/zone_boot.rs	-	
-zone/zone.cpp Zone::GetTimerDuration	unknown		-	
-zone/zone.cpp Zone::GetTimerRemainingTime	unknown		-	
-zone/zone.cpp Zone::GetTimers	unknown		-	
+zone/zone.cpp Zone::GetTimerDuration	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetTimerRemainingTime	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetTimers	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/zone.cpp Zone::GetVariable	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::GetVariables	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::GetZoneDescription	present	crates/eq-quest-lua/src/data_api.rs	-	
-zone/zone.cpp Zone::HasGraveyard	unknown		-	
-zone/zone.cpp Zone::HasTimer	unknown		-	
+zone/zone.cpp Zone::HasGraveyard	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::HasTimer	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/zone.cpp Zone::HasWeather	present	crates/zone/src/quest_zone_fields.rs	-	
 zone/zone.cpp Zone::Init	present	crates/zone/src/data_bucket.rs	-	
-zone/zone.cpp Zone::IsIdleWhenEmpty	unknown		-	
-zone/zone.cpp Zone::IsLoaded	unknown		-	
-zone/zone.cpp Zone::IsPausedTimer	unknown		-	
+zone/zone.cpp Zone::IsIdleWhenEmpty	present	crates/eq-quest-lua/src/item_fields.rs	-	evidence.tsv
+zone/zone.cpp Zone::IsLoaded	present	crates/zone/src/lib.rs	-	evidence.tsv
+zone/zone.cpp Zone::IsPausedTimer	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/zone.cpp Zone::IsQuestHotReloadQueued	present	crates/zone/src/lib.rs	-	
 zone/zone.cpp Zone::IsSpecialBindLocation	present	crates/zone/src/bind_effects.rs	-	
 zone/zone.cpp Zone::IsSpellBlocked	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::IsWaterZone	present	crates/eq-quest-lua/src/data_api.rs	-	
-zone/zone.cpp Zone::IsZone	unknown		-	
+zone/zone.cpp Zone::IsZone	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/zone.cpp Zone::LoadAdventureFlavor	present	crates/zone/src/adventure.rs	-	
-zone/zone.cpp Zone::LoadAlternateCurrencies	unknown		-	
-zone/zone.cpp Zone::LoadDynamicZoneTemplates	unknown		-	
+zone/zone.cpp Zone::LoadAlternateCurrencies	present	crates/zone/src/alt_currency.rs	-	evidence.tsv
+zone/zone.cpp Zone::LoadDynamicZoneTemplates	present	crates/zone/src/quest_instances.rs	-	evidence.tsv
 zone/zone.cpp Zone::LoadGrids	present	crates/zone/src/zone_npcs.rs	-	
 zone/zone.cpp Zone::LoadGroundSpawns	present	crates/zone/src/doors.rs	-	
-zone/zone.cpp Zone::LoadLDoNTrapEntries	unknown		-	
+zone/zone.cpp Zone::LoadLDoNTrapEntries	present	crates/zone/src/ldon.rs	-	evidence.tsv
 zone/zone.cpp Zone::LoadLDoNTraps	present	crates/zone/src/ldon.rs	-	
 zone/zone.cpp Zone::LoadLevelEXPMods	present	crates/zone/src/zone_npcs.rs	-	
-zone/zone.cpp Zone::LoadMercenarySpells	unknown		-	
-zone/zone.cpp Zone::LoadMercenaryTemplates	unknown		-	
+zone/zone.cpp Zone::LoadMercenarySpells	excluded	S2 mercenaries	-	evidence.tsv
+zone/zone.cpp Zone::LoadMercenaryTemplates	excluded	S2 mercenaries	-	evidence.tsv
 zone/zone.cpp Zone::LoadMerchants	present	crates/zone/src/merchant.rs	-	
 zone/zone.cpp Zone::LoadNPCEmotes	present	crates/zone/src/npc_emotes.rs	-	
 zone/zone.cpp Zone::LoadNewMerchantData	present	crates/zone/src/merchant.rs	-	
@@ -11395,43 +11395,43 @@ zone/zone.cpp Zone::Process	present	crates/zone/src/instance_zone.rs	-
 zone/zone.cpp Zone::ReloadContentFlags	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::ReloadMaps	present	crates/zone/src/gmcmd_rest32.rs	-	
 zone/zone.cpp Zone::ReloadStaticData	present	crates/zone/src/gmcmd_rest32.rs	-	
-zone/zone.cpp Zone::RemoveAuth	unknown		-	2 definitions
+zone/zone.cpp Zone::RemoveAuth	present	crates/zone/src/zone.rs	-	evidence.tsv
 zone/zone.cpp Zone::Repop	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::RequestUCSServerStatus	present	crates/zone/src/zone_boot.rs	-	
-zone/zone.cpp Zone::ResetAuth	unknown		-	
-zone/zone.cpp Zone::ResetShutdownTimer	unknown		-	
-zone/zone.cpp Zone::ResumeTimer	unknown		-	
+zone/zone.cpp Zone::ResetAuth	excluded	called only from Zone::~Zone: the auth list is dropped with the Zone value	-	evidence.tsv
+zone/zone.cpp Zone::ResetShutdownTimer	present	crates/zone/src/zoning.rs	-	evidence.tsv
+zone/zone.cpp Zone::ResumeTimer	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/zone.cpp Zone::SaveTempItem	present	crates/zone/src/merchant.rs	-	
 zone/zone.cpp Zone::SaveZoneCFG	present	crates/zone/src/gmcmd_gap_b.rs	-	
 zone/zone.cpp Zone::SendDiscordMessage	present	crates/eq-quest-lua/src/host.rs	-	2 definitions
-zone/zone.cpp Zone::SendPayload	unknown		-	
+zone/zone.cpp Zone::SendPayload	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::SendReloadMessage	present	crates/zone/src/gmcmd_rest32.rs	-	
-zone/zone.cpp Zone::SetAAEXPModifier	unknown		-	
-zone/zone.cpp Zone::SetAAEXPModifierByCharacterID	unknown		-	
-zone/zone.cpp Zone::SetBucket	unknown		-	
+zone/zone.cpp Zone::SetAAEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::SetAAEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::SetBucket	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::SetDate	present	crates/zone/src/gmcmd_rest23.rs	-	
-zone/zone.cpp Zone::SetEXPModifier	unknown		-	
-zone/zone.cpp Zone::SetEXPModifierByCharacterID	unknown		-	
-zone/zone.cpp Zone::SetIdleWhenEmpty	unknown		-	
-zone/zone.cpp Zone::SetInstanceTimeRemaining	unknown		-	
+zone/zone.cpp Zone::SetEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::SetEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::SetIdleWhenEmpty	present	crates/zone/src/zone.rs	-	evidence.tsv
+zone/zone.cpp Zone::SetInstanceTimeRemaining	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::SetInstanceTimer	present	crates/zone/src/instance_zone.rs	-	
 zone/zone.cpp Zone::SetIsHotzone	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	
-zone/zone.cpp Zone::SetQuestHotReloadQueued	unknown		-	
-zone/zone.cpp Zone::SetSecondsBeforeIdle	unknown		-	
+zone/zone.cpp Zone::SetQuestHotReloadQueued	present	crates/zone/src/misc_ops.rs	-	evidence.tsv
+zone/zone.cpp Zone::SetSecondsBeforeIdle	present	crates/zone/src/zone.rs	-	evidence.tsv
 zone/zone.cpp Zone::SetTime	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::SetTimer	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/zone.cpp Zone::SetUCSServerAvailable	unknown		-	
+zone/zone.cpp Zone::SetUCSServerAvailable	present	crates/zone/src/worldserver.rs	-	evidence.tsv
 zone/zone.cpp Zone::SetVariable	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::Shutdown	present	crates/zone/src/entity.rs	-	
-zone/zone.cpp Zone::Signal	unknown		-	
+zone/zone.cpp Zone::Signal	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::StartShutdownTimer	present	crates/zone/src/zone_boot.rs	-	
-zone/zone.cpp Zone::StopAllTimers	unknown		-	
-zone/zone.cpp Zone::StopShutdownTimer	unknown		-	
-zone/zone.cpp Zone::StopTimer	unknown		-	
-zone/zone.cpp Zone::UpdateQGlobal	unknown		-	
-zone/zone.cpp Zone::VariableExists	unknown		-	
+zone/zone.cpp Zone::StopAllTimers	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
+zone/zone.cpp Zone::StopShutdownTimer	excluded	only the sidecar API and the zone's CLI tests call it (no such programs in the port)	-	evidence.tsv
+zone/zone.cpp Zone::StopTimer	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
+zone/zone.cpp Zone::UpdateQGlobal	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
+zone/zone.cpp Zone::VariableExists	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::Zone	present	crates/zone/src/instance_zone.rs	-	
-zone/zone.cpp Zone::weatherSend	unknown		-	
+zone/zone.cpp Zone::weatherSend	present	crates/zone/src/zone.rs	-	evidence.tsv
 zone/zone.cpp Zone::~Zone	present	crates/zone/src/zone_boot.rs	-	
 zone/zone.cpp ZoneDatabase::GetDecayTimes	present	crates/zone/src/corpse.rs	-	
 zone/zone.cpp ZoneDatabase::LoadStaticZonePoints	present	crates/zone/src/zone_boot.rs	-	

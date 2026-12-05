@@ -339,3 +339,59 @@ functions	zone/object.cpp ObjectType::IsValid	present	crates/zone/src/gm_tables.
 functions	zone/object.cpp ZoneDatabase::AddObject	present	crates/zone/src/quest_objects.rs	else `AddObject`
 functions	zone/object.cpp ZoneDatabase::DeleteObject	present	crates/zone/src/gmcmd_rest29.rs	"DELETE FROM `{}` WHERE id = {db_id} AND zoneid = {} AND version = {}",
 functions	zone/object.cpp ZoneDatabase::LoadGroundSpawns	present	crates/zone/src/doors.rs	pub async fn load_ground_spawns(&mut self) {
+functions	zone/zone.cpp Zone::DeleteBucket	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("DeleteBucket", |_, z, key: String| {
+functions	zone/zone.cpp Zone::GetAAEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("GetAAEXPModifierByCharacterID", "MemAAEXPModifierByChar"),
+functions	zone/zone.cpp Zone::GetBucket	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("GetBucket", |_, z, key: String| {
+functions	zone/zone.cpp Zone::GetBucketExpires	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("GetBucketExpires", |_, z, key: String| {
+functions	zone/zone.cpp Zone::GetBucketRemaining	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("GetBucketRemaining", |_, z, key: String| {
+functions	zone/zone.cpp Zone::GetEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("GetEXPModifierByCharacterID", "MemEXPModifierByChar"),
+functions	zone/zone.cpp Zone::GetInstanceTimeRemaining	present	crates/eq-quest-lua/src/item_fields.rs	"GetInstanceTimeRemaining",
+functions	zone/zone.cpp Zone::GetPausedTimers	present	crates/eq-quest-lua/src/bindings.rs	for (name, paused) in [("GetTimers", false), ("GetPausedTimers", true)] {
+functions	zone/zone.cpp Zone::GetSecondsBeforeIdle	present	crates/eq-quest-lua/src/item_fields.rs	"GetSecondsBeforeIdle",
+functions	zone/zone.cpp Zone::GetSpawnKillCount	present	crates/eq-quest-lua/src/mob_api.rs	m.add_method("GetSpawnKillCount", |_, e, ()| {
+functions	zone/zone.cpp Zone::GetTimerDuration	present	crates/eq-quest-lua/src/bindings.rs	for (name, remaining) in [("GetTimerRemainingTime", true), ("GetTimerDuration", false)]
+functions	zone/zone.cpp Zone::GetTimerRemainingTime	present	crates/eq-quest-lua/src/bindings.rs	for (name, remaining) in [("GetTimerRemainingTime", true), ("GetTimerDuration", false)]
+functions	zone/zone.cpp Zone::GetTimers	present	crates/eq-quest-lua/src/bindings.rs	for (name, paused) in [("GetTimers", false), ("GetPausedTimers", true)] {
+functions	zone/zone.cpp Zone::HasGraveyard	present	crates/eq-quest-lua/src/eq_lookup_api.rs	m.add_method("HasGraveyard", |_, z, ()| {
+functions	zone/zone.cpp Zone::HasTimer	present	crates/eq-quest-lua/src/bindings.rs	"HasTimer",
+functions	zone/zone.cpp Zone::IsIdleWhenEmpty	present	crates/eq-quest-lua/src/item_fields.rs	"IsIdleWhenEmpty",
+functions	zone/zone.cpp Zone::IsPausedTimer	present	crates/eq-quest-lua/src/bindings.rs	"IsPausedTimer",
+functions	zone/zone.cpp Zone::ResumeTimer	present	crates/eq-quest-lua/src/bindings.rs	"ResumeTimer",
+functions	zone/zone.cpp Zone::SendPayload	present	crates/eq-quest-lua/src/data_api.rs	"SendPayload",
+functions	zone/zone.cpp Zone::SetAAEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	for (name, aa) in [("SetEXPModifier", false), ("SetAAEXPModifier", true)] {
+functions	zone/zone.cpp Zone::SetAAEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("SetAAEXPModifierByCharacterID", true),
+functions	zone/zone.cpp Zone::SetBucket	present	crates/eq-quest-lua/src/data_api.rs	"SetBucket",
+functions	zone/zone.cpp Zone::SetEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	for (name, aa) in [("SetEXPModifier", false), ("SetAAEXPModifier", true)] {
+functions	zone/zone.cpp Zone::SetEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("SetEXPModifierByCharacterID", false),
+functions	zone/zone.cpp Zone::SetInstanceTimeRemaining	present	crates/eq-quest-lua/src/data_api.rs	("SetInstanceTimeRemaining", "instance_time_remaining"),
+functions	zone/zone.cpp Zone::Signal	present	crates/eq-quest-lua/src/data_api.rs	("Signal", "signal"),
+functions	zone/zone.cpp Zone::StopAllTimers	present	crates/eq-quest-lua/src/bindings.rs	"StopAllTimers",
+functions	zone/zone.cpp Zone::StopTimer	present	crates/eq-quest-lua/src/bindings.rs	for (name, stop) in [("StopTimer", true), ("PauseTimer", false)] {
+functions	zone/zone.cpp Zone::VariableExists	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("VariableExists", |_, z, name: String| {
+functions	zone/zone.cpp Zone::AddAuth	present	crates/zone/src/zone.rs	pub fn add_auth(&mut self, s: &ServerZoneIncomingClient_Struct) {
+functions	zone/zone.cpp Zone::RemoveAuth	present	crates/zone/src/zone.rs	pub fn remove_auth_lsid(&mut self, lsid: u32) {
+functions	zone/zone.cpp Zone::GetAuth	present	crates/zone/src/zone.rs	pub fn get_auth(&mut self, name: &[u8]) -> Option<ClientAuth> {
+functions	zone/zone.cpp Zone::CountAuth	excluded		only the zone's web API (api_service.cpp) calls it
+functions	zone/zone.cpp Zone::ResetAuth	excluded		called only from Zone::~Zone: the auth list is dropped with the Zone value
+functions	zone/zone.cpp Zone::ChangeWeather	present	crates/zone/src/zone.rs	pub fn change_weather(
+functions	zone/zone.cpp Zone::weatherSend	present	crates/zone/src/zone.rs	the weather changed and must be sent to the clients (weatherSend)
+functions	zone/zone.cpp Zone::ClearBlockedSpells	present	crates/zone/src/blocked_spells.rs	z.blocked_spells = rows.iter().map(BlockedSpell::from_row).collect();
+functions	zone/zone.cpp Zone::ClearEXPModifier	present	crates/zone/src/exp_modifiers.rs	the per-character experience modifiers
+functions	zone/zone.cpp Zone::ClearEXPModifierByCharacterID	excluded		never called upstream (no caller of zone->ClearEXPModifierByCharacterID)
+functions	zone/zone.cpp Zone::DeleteQGlobal	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
+functions	zone/zone.cpp Zone::UpdateQGlobal	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
+functions	zone/zone.cpp Zone::DoesAlternateCurrencyExist	present	crates/zone/src/alt_currency.rs	pub(crate) async fn alt_currencies(&mut self) -> Vec<(u32, u32)> {
+functions	zone/zone.cpp Zone::LoadAlternateCurrencies	present	crates/zone/src/alt_currency.rs	pub(crate) async fn alt_currencies(&mut self) -> Vec<(u32, u32)> {
+functions	zone/zone.cpp Zone::GetInitgridsTimer	present	crates/zone/src/quest_spawn2.rs	spawns.initgrids_timer.enabled()
+functions	zone/zone.cpp Zone::IsLoaded	present	crates/zone/src/lib.rs	pub fn is_zone_loaded(&self) -> bool {
+functions	zone/zone.cpp Zone::IsZone	present	crates/zone/src/dz.rs	fn dz_zone_ident(&self) -> (u32, u16) {
+functions	zone/zone.cpp Zone::LoadDynamicZoneTemplates	present	crates/zone/src/quest_instances.rs	Zone::dz_template_cache is the table, read here
+functions	zone/zone.cpp Zone::LoadLDoNTrapEntries	present	crates/zone/src/ldon.rs	`LoadLDoNTrapEntries`
+functions	zone/zone.cpp Zone::LoadMercenarySpells	excluded		S2 mercenaries
+functions	zone/zone.cpp Zone::LoadMercenaryTemplates	excluded		S2 mercenaries
+functions	zone/zone.cpp Zone::ResetShutdownTimer	present	crates/zone/src/zoning.rs	// zone->ResetShutdownTimer()
+functions	zone/zone.cpp Zone::StopShutdownTimer	excluded		only the sidecar API and the zone's CLI tests call it (no such programs in the port)
+functions	zone/zone.cpp Zone::SetIdleWhenEmpty	present	crates/zone/src/zone.rs	z.idle_when_empty = r.idle_when_empty != 0;
+functions	zone/zone.cpp Zone::SetSecondsBeforeIdle	present	crates/zone/src/zone.rs	pub seconds_before_idle: u32,
+functions	zone/zone.cpp Zone::SetQuestHotReloadQueued	present	crates/zone/src/misc_ops.rs	self.quest_hot_reload_queued = true;
+functions	zone/zone.cpp Zone::SetUCSServerAvailable	present	crates/zone/src/worldserver.rs	z.set_ucs_server_available(u.available != 0, u.timestamp)

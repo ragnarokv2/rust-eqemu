@@ -821,6 +821,56 @@ mod tests {
         assert!(out(&mut s, id, OP_ItemVerifyReply).is_empty());
     }
 
+    /// `Mob::CheckItemRaceClassDietyRestrictionsOnCast`: a click effect the clicker's class may not use is
+    /// refused ("Your race, class, or deity cannot use this item." for a click-anywhere item, MUST_EQUIP_ITEM
+    /// for an equip-click one), and so is an equip-click item clicked from a bag or the general slots. Before,
+    /// any class could cast any click effect from anywhere in its inventory.
+    #[tokio::test]
+    async fn a_click_needs_the_class_and_an_equip_click_needs_the_item_worn() {
+        let (mut s, id) = fixture();
+        s.entity.clients.get_mut(&id).unwrap().class_ = 1;
+        s.spells.insert_for_test(spell(900));
+        s.spells.records = 901;
+        let clicky = |kind: u8, classes: u32| {
+            move |d: &mut ItemData| {
+                d.Click.Effect = 900;
+                d.Click.Type = kind;
+                d.CastTime = 1000;
+                d.Classes = classes;
+            }
+        };
+        let refused = |s: &mut Server| {
+            let simple = out(s, id, OP_SimpleMessage);
+            let special = out(s, id, OP_SpecialMesg);
+            assert!(!s.entity.clients[&id].casting.is_casting());
+            (simple, special)
+        };
+        // a click-anywhere item for clerics only, clicked by a warrior
+        put(&mut s, id, 24, clicky(5, 2), 3);
+        s.handle_item_verify_request(id, &request(24, 0)).await;
+        let (_, special) = refused(&mut s);
+        assert!(
+            special
+                .iter()
+                .any(|b| b.windows(14).any(|w| w == b"cannot use thi"))
+        );
+        // an equip-click item for clerics only, worn by a warrior
+        put(&mut s, id, 13, clicky(4, 2), 3);
+        s.handle_item_verify_request(id, &request(13, 0)).await;
+        let (simple, _) = refused(&mut s);
+        assert!(simple.iter().any(|b| b[..4] == 179u32.to_le_bytes()));
+        // an equip-click item for every class, in a general slot
+        put(&mut s, id, 24, clicky(4, 0xffff), 3);
+        s.handle_item_verify_request(id, &request(24, 0)).await;
+        let (simple, _) = refused(&mut s);
+        assert!(simple.iter().any(|b| b[..4] == 179u32.to_le_bytes()));
+        // worn, it casts
+        put(&mut s, id, 13, clicky(4, 0xffff), 3);
+        s.handle_item_verify_request(id, &request(13, u32::from(id)))
+            .await;
+        assert!(s.entity.clients[&id].casting.is_casting());
+    }
+
     #[tokio::test]
     async fn clicking_an_item_casts_its_spell_and_refuses_when_it_cannot() {
         let (mut s, id) = fixture();

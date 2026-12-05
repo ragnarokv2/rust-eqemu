@@ -10867,7 +10867,7 @@ zone/spells.cpp Mob::CanBuffStack	present	crates/zone/src/npc_spells.rs	-
 zone/spells.cpp Mob::CastSpell	present	crates/zone/src/gmcmd_gap_b.rs	-	
 zone/spells.cpp Mob::CastedSpellFinished	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::CheckFizzle	unknown		-	
-zone/spells.cpp Mob::CheckItemRaceClassDietyRestrictionsOnCast	unknown		-	
+zone/spells.cpp Mob::CheckItemRaceClassDietyRestrictionsOnCast	present	crates/zone/src/item_use.rs	-	
 zone/spells.cpp Mob::CheckSpellLevelRestriction	present	crates/zone/src/spell_restriction.rs	-	
 zone/spells.cpp Mob::CheckStackConflict	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Mob::CheckWaterLoS	present	crates/zone/src/los_cheat.rs	-	

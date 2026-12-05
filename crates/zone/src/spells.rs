@@ -437,6 +437,48 @@ impl Server {
         }
     }
 
+    /// `Mob::CheckItemRaceClassDietyRestrictionsOnCast` (a RoF2 client): the item in `item_slot` refuses its click
+    /// effect to a class its class mask leaves out ("Your race, class, or deity cannot use this item." for
+    /// ItemEffectClick2, MUST_EQUIP_ITEM for ItemEffectEquipClick), and an equip-click item works only worn.
+    /// Only the class is checked, as upstream.
+    fn item_click_allowed(&mut self, caster: u16, item_slot: i16) -> bool {
+        const EQUIP_CLICK: u8 = 4;
+        const CLICK2: u8 = 5;
+        const MUST_EQUIP_ITEM: u32 = 179;
+        if item_slot == -1 {
+            return true;
+        }
+        let Some(c) = self.entity.clients.get_mut(&caster) else {
+            return true;
+        };
+        let Some((classes, kind)) = c
+            .items
+            .inv
+            .get(item_slot)
+            .map(|i| (i.item.Classes, i.item.Click.Type))
+        else {
+            return true;
+        };
+        let class_ok =
+            classes == 65535 || c.class_ == 0 || classes & (1 << (u32::from(c.class_) - 1)) != 0;
+        if !class_ok && kind == CLICK2 {
+            // eqstr_us.txt line 181 changed in RoF+: the text is sent instead
+            c.message(
+                crate::inventory::chat_color::YELLOW,
+                "Your race, class, or deity cannot use this item.",
+            );
+            return false;
+        }
+        let worn = (crate::inventory_profile::invslot::EQUIPMENT_BEGIN
+            ..=crate::inventory_profile::invslot::EQUIPMENT_END)
+            .contains(&item_slot);
+        if kind == EQUIP_CLICK && (!class_ok || !worn) {
+            c.message_string(crate::inventory::chat_color::RED, MUST_EQUIP_ITEM);
+            return false;
+        }
+        true
+    }
+
     /// Mob::CastSpell(spell_id, target, CastingSlot::Item, cast_time): the client's cast starts and
     /// runs for `cast_time` ms (the item's, for a click) without a gem, mana or components; an
     /// instant one lands at once.
@@ -452,6 +494,16 @@ impl Server {
             return;
         };
         if c.casting.is_casting() {
+            return;
+        }
+        if !self.item_click_allowed(caster, item_slot) {
+            if cast_time != 0
+                && let Some(c) = self.entity.clients.get_mut(&caster)
+            {
+                // CastSpell zeroes the pulsing song before this check
+                c.casting.song = None;
+            }
+            self.send_spell_bar_enable(caster, i32::from(entry.id));
             return;
         }
         let level = self.entity.clients.get(&caster).map_or(0, |c| c.level);

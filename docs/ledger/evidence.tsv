@@ -2617,3 +2617,38 @@ functions	zone/questmgr.cpp QuestManager::traindisc	excluded		only Perl calls it
 functions	zone/questmgr.cpp QuestManager::unscribespells	excluded		only Perl calls it (the port runs Lua quests only)
 functions	zone/questmgr.cpp QuestManager::untraindiscs	excluded		only Perl calls it (the port runs Lua quests only)
 functions	zone/questmgr.cpp QuestManager::write	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/entity.cpp EntityList::AddClient	present	crates/zone/src/entity.rs	pub fn add_client(&mut self, mut c: Client) -> u16 {
+functions	zone/entity.cpp EntityList::Save	present	crates/zone/src/entity.rs	pub async fn save_all(&mut self) {
+functions	zone/entity.cpp EntityList::Process	present	crates/zone/src/lib.rs	// entity_list.Process (CheckSpawnQueue), then MobProcess: clients, then NPCs
+functions	zone/entity.cpp EntityList::IsNPCSpawned	present	crates/eq-quest-lua/src/api.rs	def!("is_npc_spawned", |_l, inn, a: mlua::Table| {
+functions	zone/entity.cpp EntityList::LimitRemoveNPC	present	crates/zone/src/entity.rs	self.npcs.limits.remove(&id);
+functions	zone/entity.cpp EntityList::ListNPCCorpses	present	crates/zone/src/gmcmd_rest4.rs	"listnpc" | "listplayer" => {
+functions	zone/entity.cpp EntityList::ListPlayerCorpses	present	crates/zone/src/gmcmd_rest4.rs	"listnpc" | "listplayer" => {
+functions	zone/entity.cpp EntityList::ReloadMerchants	present	crates/zone/src/gmcmd_rest32.rs	self.load_merchants().await;
+functions	zone/entity.cpp EntityList::ReloadAllClientsTaskState	present	crates/zone/src/gmcmd_rest32.rs	async fn reload_all_tasks(&mut self) {
+functions	zone/entity.cpp EntityList::SaveAllClientsTaskState	present	crates/zone/src/gmcmd_rest32.rs	async fn reload_all_tasks(&mut self) {
+functions	zone/entity.cpp EntityList::RemoveFromXTargets	present	crates/zone/src/xtargets.rs	pub(crate) fn xtarget_mob_removed(&mut self, mob: u16) {
+functions	zone/entity.cpp EntityList::RemoveFromAutoXTargets	present	crates/zone/src/xtargets.rs	pub(crate) fn xtarget_mob_removed(&mut self, mob: u16) {
+functions	zone/entity.cpp EntityList::RemoveProximity	present	crates/zone/src/quest_prox.rs	pub(crate) fn quest_prox_removed(&mut self, id: u16) {
+functions	zone/entity.cpp EntityList::AddProximity	present	crates/eq-quest-lua/src/api.rs	def!("set_proximity", |_l, inn, a: Variadic<Value>| {
+functions	zone/entity.cpp EntityList::RestoreCorpse	present	crates/zone/src/zone_state.rs	async fn restore_state_corpse(&mut self, s: &ZoneStateSpawns) {
+functions	zone/entity.cpp EntityList::SendZoneSpawns	present	crates/zone/src/client_packet.rs	pub(crate) fn send_zone_spawns_bulk(&mut self, id: u16) {
+functions	zone/entity.cpp EntityList::SendZoneCorpsesBulk	present	crates/zone/src/client_packet.rs	.chain(self.entity.corpses.keys())
+functions	zone/entity.cpp EntityList::SendMerchantInventory	present	crates/zone/src/merchant.rs	.queue_clients(None, false, OP_ShopDelItem, pod::bytes(&delitem));
+functions	zone/entity.cpp EntityList::RemoveClient	present	crates/zone/src/entity.rs	pub fn remove_entity(&mut self, id: u16, decay: Option<u8>) -> Removed {
+functions	zone/entity.cpp EntityList::RemoveCorpse	present	crates/zone/src/entity.rs	pub fn remove_entity(&mut self, id: u16, decay: Option<u8>) -> Removed {
+functions	zone/entity.cpp EntityList::RemoveDoor	present	crates/zone/src/entity.rs	pub fn remove_entity(&mut self, id: u16, decay: Option<u8>) -> Removed {
+functions	zone/entity.cpp EntityList::RemoveTrap	present	crates/zone/src/entity.rs	pub fn remove_entity(&mut self, id: u16, decay: Option<u8>) -> Removed {
+functions	zone/entity.cpp EntityList::GetID	present	crates/zone/src/entity.rs	pub fn remove_entity(&mut self, id: u16, decay: Option<u8>) -> Removed {
+functions	zone/entity.cpp EntityList::StopMobAI	excluded		the zone shutdown drops the NPCs with their AI state
+functions	zone/entity.cpp EntityList::RemoveAllMobs	excluded		only Perl calls it
+functions	zone/entity.cpp EntityList::RemoveAllNPCs	excluded		only Perl calls it
+functions	zone/entity.cpp EntityList::RemoveAllGroups	excluded		only Perl calls it
+functions	zone/entity.cpp EntityList::FindNearbyObject	excluded		nothing upstream calls it
+functions	zone/entity.cpp EntityList::FindObject	excluded		nothing upstream calls it
+functions	zone/entity.cpp EntityList::SendTraders	excluded		nothing upstream calls it
+functions	zone/entity.cpp EntityList::CheckGroupList	excluded		a debug check nothing upstream calls
+functions	zone/entity.cpp EntityList::GetFilteredEntityList	excluded		nothing upstream calls it
+functions	zone/entity.cpp EntityList::CheckToClearTraderAndBuyerTables	excluded		nothing upstream calls it
+functions	zone/entity.cpp EntityList::GetGroupByMobName	excluded		only bots call it (bots are not ported)
+functions	zone/entity.cpp EntityList::GetCorpseByOwnerWithinRange	excluded		only mercenaries call it (mercenaries are not ported)

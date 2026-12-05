@@ -2990,7 +2990,7 @@ zone/entity.cpp EntityList::RemoveArea	present	crates/eq-quest-lua/src/act_api.r
 zone/entity.cpp EntityList::RemoveAuraFromMobs	present	crates/zone/src/aura.rs	-	
 zone/entity.cpp EntityList::RemoveClient	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveCorpse	present	crates/zone/src/entity.rs	-	evidence.tsv
-zone/entity.cpp EntityList::RemoveCorpseByDBID	unknown		-	
+zone/entity.cpp EntityList::RemoveCorpseByDBID	present	crates/zone/src/spell_corpse.rs	-	
 zone/entity.cpp EntityList::RemoveDebuffs	present	crates/zone/src/pet_kinds.rs	-	
 zone/entity.cpp EntityList::RemoveDoor	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveEntity	present	crates/zone/src/entity.rs	-	evidence.tsv

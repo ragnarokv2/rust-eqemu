@@ -137,21 +137,21 @@ OP_GroupRoles	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	c
 OP_GroupUpdate	present	crates/zone/src/client_packet.rs	src/soak.rs	connected; RoF2 0x3abb; upstream's handler tests app->size!=sizeof(GroupUpdate_Struct)
 OP_GuildBank	present	crates/zone/src/ops_ad.rs	tests/coverage.rs	connected; RoF2 0x5134; decoded by the RoF2 patch; upstream's handler tests app->size<sizeof(uint32)
 OP_GuildCreate	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x76d9
-OP_GuildDelete	present	crates/zone/src/client_packet.rs		connected; RoF2 0x3708; upstream's handler reads nothing
-OP_GuildDemote	present	crates/zone/src/client_packet.rs		connected; RoF2 0x2d4e; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GuildDemoteStruct)
+OP_GuildDelete	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x3708; upstream's handler reads nothing
+OP_GuildDemote	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x2d4e; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GuildDemoteStruct)
 OP_GuildInvite	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x7099; upstream's handler tests app->size!=sizeof(GuildCommand_Struct)
 OP_GuildInviteAccept	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x7053; upstream's handler tests app->size!=sizeof(GuildInviteAccept_Struct)
-OP_GuildLeader	present	crates/zone/src/ops_ad.rs		connected; RoF2 0x7e09; upstream's handler tests app->size!=sizeof(GuildMakeLeader_Struct)
+OP_GuildLeader	present	crates/zone/src/ops_ad.rs	tests/coverage.rs	connected; RoF2 0x7e09; upstream's handler tests app->size!=sizeof(GuildMakeLeader_Struct)
 OP_GuildManageBanker	present	crates/zone/src/ops_ad.rs		connected; RoF2 0x3f35; upstream's handler tests app->size!=sizeof(GuildManageBanker_Struct)
 OP_GuildModifyBenefits	present	crates/zone/src/client_packet.rs		connected; RoF2 0x34cd; upstream's handler tests app->size!=sizeof(GuildTributeModifyBenefits_Struct)
 OP_GuildOptInOut	present	crates/zone/src/client_packet.rs		connected; RoF2 0x0727; upstream's handler tests app->size!=sizeof(GuildTributeOptInOutReq_Struct)
 OP_GuildPeace	present	crates/zone/src/ops_ad.rs		connected; RoF2 0x67e3
 OP_GuildPromote	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x6a98; upstream's handler tests app->size!=sizeof(GuildPromoteStruct)
 OP_GuildPublicNote	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x5053; upstream's handler tests app->size!=sizeof(GuildUpdate_PublicNote)
-OP_GuildRemove	present	crates/zone/src/client_packet.rs		connected; RoF2 0x1444; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GuildCommand_Struct)
+OP_GuildRemove	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x1444; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GuildCommand_Struct)
 OP_GuildSaveActiveTributes	present	crates/zone/src/client_packet.rs		connected; RoF2 0x5f3f; upstream's handler tests app->size!=sizeof(GuildTributeSaveActive_Struct)
 OP_GuildSelectTribute	present	crates/zone/src/client_packet.rs		connected; RoF2 0x649f; upstream's handler tests app->size!=sizeof(GuildTributeSelectReq_Struct)
-OP_GuildStatus	present	crates/zone/src/ops_ad.rs		connected; RoF2 0x7326; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GuildStatus_Struct)
+OP_GuildStatus	present	crates/zone/src/ops_ad.rs	tests/coverage.rs	connected; RoF2 0x7326; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GuildStatus_Struct)
 OP_GuildTributeDonateItem	present	crates/zone/src/client_packet.rs		connected; RoF2 0x5bcb; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GuildTributeDonateItemRequest_Struct)
 OP_GuildTributeDonatePlat	present	crates/zone/src/client_packet.rs		connected; RoF2 0x43d2; upstream's handler tests app->size!=sizeof(GuildTributeDonatePlatRequest_Struct)
 OP_GuildTributeToggleReq	present	crates/zone/src/client_packet.rs		connected; RoF2 0x7745; upstream's handler tests app->size!=sizeof(GuildTributeToggleReq_Struct)

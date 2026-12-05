@@ -149,7 +149,7 @@ Character:EnableTestBuff	present	crates/zone/src/spell_client_ops.rs	-	bool
 Character:UseResurrectionSickness	present	crates/zone/src/player_corpse.rs	-	bool
 Character:OldResurrectionSicknessSpellID	present	crates/zone/src/buffs.rs	-	int
 Character:ResurrectionSicknessSpellID	present	crates/zone/src/buffs.rs	-	int
-Character:EnableBardMelody	present	crates/zone/src/spells.rs	-	evidence.tsv entry not needed (the scan says present)
+Character:EnableBardMelody	present	crates/zone/src/spells.rs	-	bool
 Character:EnableRangerAutoFire	present	crates/zone/src/ops_skills.rs	-	bool
 Character:EnableTGB	present	crates/zone/src/live_opcodes.rs	-	bool
 Character:SkillUpMaximumChancePercentage	present	crates/zone/src/special_attacks.rs	-	int
@@ -234,7 +234,7 @@ Skills:MaxTrainSpecializations	present	crates/zone/src/gm_training.rs	-	int
 Skills:SwimmingStartValue	present	crates/world/src/charcreate.rs	-	int
 Skills:TrainSenseHeading	present	crates/zone/src/player_skills.rs	-	bool
 Skills:SenseHeadingStartValue	present	crates/world/src/charcreate.rs	-	int
-Skills:SelfLanguageLearning	present	crates/zone/src/gm_training.rs	-	evidence.tsv entry not needed (the scan says present)
+Skills:SelfLanguageLearning	present	crates/zone/src/gm_training.rs	-	bool
 Skills:RequireTomeHandin	present	crates/zone/src/item_scroll.rs	-	bool
 Skills:TradeSkillClamp	present	crates/zone/src/tradeskills.rs	-	int
 Skills:UseAltSinisterStrikeFormula	present	crates/zone/src/combat.rs	-	bool

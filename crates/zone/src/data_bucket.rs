@@ -1304,6 +1304,11 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             .await;
             Some("1".to_string())
         }
+        DataCall::GuildPublicNote { char_id } => {
+            crate::guilds::GuildManager::get_char_info(db, char_id)
+                .await
+                .map(|g| g.public_note)
+        }
         DataCall::GlobalDelete {
             name,
             npc_id,

@@ -1874,6 +1874,17 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
+    m.add_method("GetGuildPublicNote", |_, e, ()| {
+        client_only(e, "GetGuildPublicNote")?;
+        Ok(info(e)
+            .filter(|i| i.guild_id != 0)
+            .and_then(|i| {
+                e.host.data_call(DataCall::GuildPublicNote {
+                    char_id: i.character_id,
+                })
+            })
+            .unwrap_or_default())
+    });
     m.add_method("SetGM", |_, e, on: bool| {
         if e.r.kind == EntKind::Client {
             e.host.act(HostAction::MobOp {

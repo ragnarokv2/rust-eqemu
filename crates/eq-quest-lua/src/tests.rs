@@ -399,6 +399,7 @@ impl QuestHost for Fake {
             crate::DataCall::BucketDelete { .. } => Some("1".into()),
             crate::DataCall::ItemName { item_id } => Some(format!("item{item_id}")),
             crate::DataCall::KeyRingList { .. } => Some("7,11".into()),
+            crate::DataCall::GuildPublicNote { char_id } => Some(format!("note{char_id}")),
             crate::DataCall::DzLockouts { char_id } => Some(format!(
                 "Exp	Boss	300	u{char_id}
 Exp	Add	60	
@@ -10348,4 +10349,32 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let calls = host.calls().join("|");
     assert!(calls.contains("true,false,false,true"), "{calls}");
+}
+
+/// Client:GetGuildPublicNote reads the note of a character in a guild, "" outside one.
+/// Before, the method was missing.
+#[test]
+fn guild_public_note_needs_a_guild() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say("[" .. e.other:GetGuildPublicNote() .. "]")
+end"#,
+    );
+    let pc = |guild_id| MobInfo {
+        kind: Some(EntKind::Client),
+        name: "Pc".into(),
+        character_id: 21,
+        guild_id,
+        ..Default::default()
+    };
+    host.mobs.borrow_mut().insert(CLIENT, pc(0));
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    host.mobs.borrow_mut().insert(CLIENT, pc(9));
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls().join("|");
+    assert!(
+        calls.contains("[]") && calls.contains("[note21]"),
+        "{calls}"
+    );
 }

@@ -1034,7 +1034,7 @@ zone/client.cpp Client::GetExpedition	unknown		-
 zone/client.cpp Client::GetExpeditionID	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::GetFactionLevel	present	crates/eq-formulas/src/faction.rs	-	
 zone/client.cpp Client::GetGroupAAs	unknown		-	
-zone/client.cpp Client::GetGuildPublicNote	unknown		-	
+zone/client.cpp Client::GetGuildPublicNote	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::GetIPExemption	unknown		-	
 zone/client.cpp Client::GetIPString	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::GetInventorySlots	unknown		-	

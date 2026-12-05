@@ -1988,6 +1988,8 @@ pub enum DataCall {
         char_id: i32,
         zone_id: u32,
     },
+    /// `Client:GetGuildPublicNote`: the character's note of `guild_members` (`Client::GetGuildPublicNote`)
+    GuildPublicNote { char_id: u32 },
 }
 
 /// What `QuestHost::spawn_slot` answers.

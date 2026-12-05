@@ -7439,8 +7439,8 @@ zone/mob.cpp Mob::_GetRunSpeed	present	crates/zone/src/run_speed.rs	-
 zone/mob.cpp Mob::_GetWalkSpeed	present	crates/zone/src/npc.rs	-	
 zone/mob.cpp Mob::~Mob	present	crates/zone/src/client_process.rs	-	
 zone/mob_ai.cpp Client::AI_Init	excluded	only sets a fighting delay the client fear run never reads	-	evidence.tsv
-zone/mob_ai.cpp Client::AI_Process	present	crates/zone/src/client_fear.rs	-	
-zone/mob_ai.cpp Client::AI_SpellCast	unknown		-	
+zone/mob_ai.cpp Client::AI_Process	present	crates/zone/src/client_charm.rs	-	
+zone/mob_ai.cpp Client::AI_SpellCast	present	crates/zone/src/client.rs	-	
 zone/mob_ai.cpp Client::AI_Start	present	crates/zone/src/client.rs	-	
 zone/mob_ai.cpp Client::AI_Stop	present	crates/zone/src/client_fear.rs	-	
 zone/mob_ai.cpp IsSpellEffectInList	present	crates/zone/src/npc_spells.rs	-	

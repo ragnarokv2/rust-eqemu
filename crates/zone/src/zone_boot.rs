@@ -628,6 +628,7 @@ impl Server {
         }
         // spawn_conditions.Process, the spawn2 pass, delayed grids; MobMovementManager last
         self.zone_spawn_process().await;
+        Box::pin(self.client_charm_process()).await;
         self.client_fear_process();
         self.movement_process();
         self.scheduler_process().await;

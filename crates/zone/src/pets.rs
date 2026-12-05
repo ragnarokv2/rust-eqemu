@@ -826,6 +826,10 @@ impl Server {
 
     /// Mob::GetUltimateOwner for the damage and kill credit: a pet's owning client, else `id`.
     pub(crate) fn ultimate_owner(&self, id: u16) -> u16 {
+        // a client an NPC charmed fights on its owner's side
+        if let Some(o) = self.entity.clients.get(&id).and_then(|c| c.charmed_by) {
+            return o;
+        }
         self.entity
             .npcs
             .get(&id)

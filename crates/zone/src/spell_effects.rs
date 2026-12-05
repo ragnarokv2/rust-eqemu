@@ -2217,6 +2217,67 @@ pub(crate) mod tests {
         assert_eq!(left, vec![403, 404]);
     }
 
+    /// An NPC's charm on a client (client_charm.rs): the client is its pet and the zone's (`IsAIControlled`); it
+    /// takes on its owner's target, faces and fights it in range, casts a memorized nuke at it
+    /// (`Client::AI_SpellCast`), is on its owner's side for `IsAttackAllowed`; the fade gives it control back.
+    #[tokio::test]
+    async fn an_npc_charms_a_client_that_fights_for_it_until_the_fade() {
+        let (mut s, client, owner) = zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        let enemy = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 1000,
+                current_hp: 1000,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 4.0, 1.0, 0.0],
+            None,
+        ));
+        let mut nuke = spell(370, 0, -25, 0, true);
+        nuke.formula.no_resist = 1;
+        nuke.range = 200.0;
+        nuke.formula.target_type = crate::spell_targets::st::TARGET;
+        s.spells.insert_for_test(nuke);
+        let mut charm = charm_spell(371, 0);
+        charm.formula.buff_duration = 100;
+        s.spells.insert_for_test(charm.clone());
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.position = [1.0, 1.0, 1.0, 0.0];
+            c.pp.mem_spells[0] = 370;
+        }
+        s.land_spell(owner, client, &sp_mob(&s, owner), &charm)
+            .await;
+        assert_eq!(s.entity.clients[&client].charmed_by, Some(owner));
+        assert!(s.client_ai_controlled(client));
+        // another player is fair game for the charmed one (it is on the NPC's side), not after the charm
+        let mut other = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        other.client_state = ClientState::Connected;
+        other.conn_state = ConnState::ClientConnectFinished;
+        other.current_hp = 20;
+        let other = s.entity.add_client(other);
+        assert!(s.attack_allowed(client, other));
+        // the owner fights the enemy: the charmed client takes it on
+        let o = s.entity.npcs.get_mut(&owner).unwrap();
+        o.combat.hate.add(enemy, 10, 0);
+        o.combat.target = Some(enemy);
+        crate::timer::set_for_test(10_000);
+        s.client_charm_process().await;
+        let c = &s.entity.clients[&client];
+        assert!(c.combat.hate.contains(enemy));
+        assert_eq!(c.combat.target, Some(enemy));
+        assert!(c.combat.auto_attack, "in combat range it swings");
+        // AI_SpellCast: the memorized nuke landed on the enemy
+        assert_eq!(s.entity.npcs[&enemy].current_hp, 975);
+        s.buff_fade_by_spell_id(client, 371);
+        assert_eq!(s.entity.clients[&client].charmed_by, None);
+        assert!(!s.client_ai_controlled(client));
+        assert!(!s.attack_allowed(client, other));
+    }
+
     /// SE_Charm: the NPC becomes the caster's charmed pet (nothing hates it, it hates nothing), a
     /// second charm is refused (one pet), a too-high level is refused with hate, and the fade (a caster
     /// death or a camp: `depop_pet_of`) returns the NPC to the world hating its former owner.

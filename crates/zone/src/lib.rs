@@ -29,6 +29,7 @@ pub mod buffs;
 pub mod chat;
 pub mod cheat_manager;
 pub mod client;
+mod client_charm;
 pub mod client_fear;
 pub mod client_packet;
 pub mod client_process;

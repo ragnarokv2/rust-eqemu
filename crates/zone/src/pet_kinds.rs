@@ -42,6 +42,10 @@ impl Server {
             self.msg_red_string(caster, CANNOT_AFFECT_PC);
             return false;
         }
+        // an NPC's charm on a client: not on one that is a pet already, not on itself; no level limit
+        if let Some(c) = self.entity.clients.get(&target) {
+            return c.charmed_by.is_none() && caster != target;
+        }
         let Some(n) = self.entity.npcs.get(&target) else {
             return false;
         };
@@ -149,6 +153,14 @@ impl Server {
         buff_slot: i32,
         effectiveness: f32,
     ) {
+        // a client charmed by an NPC (client_charm.rs)
+        if self.entity.clients.contains_key(&target) {
+            if self.entity.npcs.contains_key(&caster) {
+                self.client_charm_start(target, caster);
+                self.charm_duration(target, spell, buff_slot, effectiveness);
+            }
+            return;
+        }
         // can't be someone's pet unless we know who that someone is; only clients own pets here
         let Some(owner_name) = self.entity.clients.get(&caster).map(|c| c.name.clone()) else {
             return;
@@ -194,7 +206,18 @@ impl Server {
         self.send_charm_packet(caster, target, 1);
         self.send_pet_buffs(target);
         self.send_appearance(target, APPEARANCE_PET, u32::from(caster), true);
-        // the duration: resist and charisma shorten it unless the spell has a fixed one
+        self.charm_duration(target, spell, buff_slot, effectiveness);
+    }
+
+    /// The charm's duration: resist and charisma shorten it unless the spell has a fixed one, and
+    /// `Character:MaxCharmDurationForPlayerCharacter` caps it.
+    fn charm_duration(
+        &mut self,
+        target: u16,
+        spell: &SpellData,
+        buff_slot: i32,
+        effectiveness: f32,
+    ) {
         if buff_slot > -1 {
             let cha = self.spell_mob(target).map_or(0, |m| m.cha);
             let fixed = spell.formula.no_resist != 0;
@@ -236,6 +259,9 @@ impl Server {
     /// again, its guard spot comes back, everyone who hated it hates the former owner, and the NPC
     /// hates the owner too.
     pub(crate) fn charm_faded(&mut self, id: u16) {
+        if self.client_charm_faded(id) {
+            return;
+        }
         let Some(owner) = self
             .entity
             .npcs

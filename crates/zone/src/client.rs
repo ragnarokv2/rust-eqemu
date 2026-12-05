@@ -111,6 +111,10 @@ pub struct Client {
     pub requested_shared_task_removal: bool,
     /// `Client::AI_Start` while feared: the stand-in mob the movement engine walks (`client_fear.rs`)
     pub fear_run: Option<Box<crate::npc::Npc>>,
+    /// `GetOwner()` of a client an NPC charmed (SE_Charm): the AI fights for it (`client_charm.rs`)
+    pub charmed_by: Option<u16>,
+    /// `charm_cast_timer` (3.5 s): how often a charmed client casts (`Client::AI_SpellCast`)
+    pub charm_cast: crate::timer::Timer,
     /// `m_shared_task_id`
     pub shared_task_id: i64,
     /// the entity id of the horse the client rides (0 = none)
@@ -414,6 +418,8 @@ impl Client {
             shared_task_update: false,
             requested_shared_task_removal: false,
             fear_run: None,
+            charmed_by: None,
+            charm_cast: crate::timer::Timer::new(3500),
             shared_task_id: 0,
             horse_id: 0,
             filters: [1; crate::live_opcodes::FILTER_COUNT],

@@ -157,3 +157,4 @@ lua-api	Mob:GetHateListBotCount	excluded		S1 bots: a call about the bots of a ha
 lua-api	Mob:GetHateListBots	excluded		S1 bots: a call about the bots of a hate list or an area
 lua-api	Mob:GetHateRandomBot	excluded		S1 bots: a call about the bots of a hate list or an area
 lua-api	Mob:GetHateTopBot	excluded		S1 bots: a call about the bots of a hate list or an area
+db-tables	launcher	present	crates/world/src/db.rs	WorldDatabase::GetLauncherList

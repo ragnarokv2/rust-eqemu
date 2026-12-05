@@ -136,7 +136,7 @@ ip_exemptions	present	crates/eq-db-repos/src/tables/ip_exemptions.rs	-
 items_evolving_details	present	crates/eq-db-repos/src/tables/items_evolving_details.rs	-	
 items	present	crates/eq-db-repos/src/tables/items.rs	-	
 keyring	present	crates/eq-db-repos/src/tables/keyring.rs	-	
-launcher	missing		-	
+launcher	present	crates/world/src/db.rs	-	evidence.tsv
 ldon_trap_entries	present	crates/eq-db-repos/src/tables/ldon_trap_entries.rs	-	
 ldon_trap_templates	present	crates/eq-db-repos/src/tables/ldon_trap_templates.rs	-	
 level_exp_mods	present	crates/eq-db-repos/src/tables/level_exp_mods.rs	-	

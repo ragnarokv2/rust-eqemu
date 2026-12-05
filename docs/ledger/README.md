@@ -17,7 +17,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Spell effect ids | `spell-effects.tsv` | 527 | 65 | 462 | 462 | 0 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 198 | 805 | 805 | 0 | 0 | not counted |
 | Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 2232 | 0 | 4801 | not counted |
-| Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
+| Database tables | `db-tables.tsv` | 250 | 40 | 210 | 210 | 0 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
 
@@ -116,8 +116,6 @@ Excluded: S1 bots: 785; S2 mercenaries: 232; S3 Perl: 3029; S4 client versions o
 Unit: a table with a generated repository in `common/repositories/base/`. Present: `crates/eq-db-repos/src/tables/<table>.rs` exists.
 
 Excluded: S1 bots: 23; S2 mercenaries: 17.
-
-Missing (1): `launcher`.
 
 ### Database update entries (`db-updates.tsv`)
 

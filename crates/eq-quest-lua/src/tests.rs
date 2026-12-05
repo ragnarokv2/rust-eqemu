@@ -2465,7 +2465,9 @@ end"#,
     }));
     assert!(acts.contains(&HostAction::MovePcDynamicZone {
         client: CLIENT,
-        zone: "testzone".into()
+        zone: "testzone".into(),
+        version: -1,
+        msg_if_invalid: false,
     }));
     assert!(host.exp_log.borrow()[0].starts_with("Create { requester: 3, character_id: 555"));
 }

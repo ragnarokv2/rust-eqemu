@@ -691,19 +691,49 @@ impl Server {
         self.world.send(0x0311, &p);
     }
 
-    /// Client:MovePCDynamicZone(zone): the client's dynamic zone of that zone
-    pub fn quest_move_pc_dynamic_zone(&mut self, client: u16, zone: &str) {
+    /// Client::MovePCDynamicZone (Lua Client:MovePCDynamicZone): the client's dynamic zones of
+    /// that zone (and version, -1 any): none is DZ_WAY_IS_BLOCKED when asked, one takes the
+    /// client in, several make it choose (CreateDzSwitchListPacket).
+    pub fn quest_move_pc_dynamic_zone(
+        &mut self,
+        client: u16,
+        zone: &str,
+        version: i32,
+        msg_if_invalid: bool,
+    ) {
         let zone_id = self.dz_zone_arg(zone);
+        if zone_id == 0 {
+            return;
+        }
         let Some(char_id) = self.entity.clients.get(&client).map(|c| c.character_id) else {
             return;
         };
-        let dz = self
+        let mut found: Vec<&Dz> = self
             .dzs
             .values()
-            .find(|d| d.has_member(char_id) && (zone_id == 0 || d.zone_id == zone_id))
-            .map(|d| d.id);
-        if let Some(dz) = dz {
-            self.dz_move_pc_into(client, dz);
+            .filter(|d| {
+                d.has_member(char_id)
+                    && d.zone_id == zone_id
+                    && (version < 0 || d.version == version as u32)
+            })
+            .collect();
+        found.sort_by_key(|d| d.id);
+        match found.len() {
+            0 => {
+                if msg_if_invalid && let Some(c) = self.cl(client) {
+                    c.message_string(RED, str_id::DZ_WAY_IS_BLOCKED);
+                }
+            }
+            1 => {
+                let dz_id = found[0].id;
+                self.dz_move_pc_into(client, dz_id);
+            }
+            _ => {
+                let p = Self::dz_choose_zone_packet(&found);
+                if let Some(c) = self.cl(client) {
+                    c.queue(eq_rof2::ops::OP_DzChooseZone, p);
+                }
+            }
         }
     }
 
@@ -1977,6 +2007,39 @@ mod tests {
                 .iter()
                 .all(|o| o.0 != eq_rof2::ops::OP_DzChooseZone)
         );
+    }
+
+    /// Client::MovePCDynamicZone: two dynamic zones of the zone make the client choose, a
+    /// version filters them, none tells DZ_WAY_IS_BLOCKED only when asked. Before, the first
+    /// found was entered and the version was ignored.
+    #[tokio::test]
+    async fn move_pc_dynamic_zone_chooses_filters_and_blocks() {
+        let (mut s, id) = switch_fixture();
+        s.dzs.get_mut(&11).unwrap().version = 1;
+        s.quest_move_pc_dynamic_zone(id, "3", -1, false);
+        assert_eq!(
+            s.cl(id).unwrap().outbox.last().unwrap().0,
+            eq_rof2::ops::OP_DzChooseZone
+        );
+        s.cl(id).unwrap().outbox.clear();
+        // version 1: only dz 11, entered (no list)
+        s.quest_move_pc_dynamic_zone(id, "3", 1, false);
+        assert!(
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .all(|o| o.0 != eq_rof2::ops::OP_DzChooseZone)
+        );
+        s.cl(id).unwrap().outbox.clear();
+        s.quest_move_pc_dynamic_zone(id, "3", 7, false);
+        assert!(
+            s.cl(id).unwrap().outbox.is_empty(),
+            "no message unless asked"
+        );
+        s.quest_move_pc_dynamic_zone(id, "3", 7, true);
+        let (_, p) = s.cl(id).unwrap().outbox.last().unwrap().clone();
+        assert_eq!(&p[..4], &str_id::DZ_WAY_IS_BLOCKED.to_le_bytes());
     }
 
     #[tokio::test]

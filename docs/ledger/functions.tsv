@@ -1121,7 +1121,7 @@ zone/client.cpp Client::MemorizeSpell	present	crates/zone/src/spell_book.rs	-
 zone/client.cpp Client::MerchantRejectMessage	present	crates/zone/src/merchant.rs	-	
 zone/client.cpp Client::Message	present	crates/eq-bot/src/wire.rs	-	
 zone/client.cpp Client::MessageString	present	crates/zone/src/chat.rs	-	3 definitions
-zone/client.cpp Client::MovePCDynamicZone	unknown		-	2 definitions
+zone/client.cpp Client::MovePCDynamicZone	present	crates/zone/src/dz.rs	-	2 definitions
 zone/client.cpp Client::NPCSpawn	excluded	S3 Perl	-	evidence.tsv
 zone/client.cpp Client::NewAdventure	present	crates/zone/src/adventure.rs	-	evidence.tsv
 zone/client.cpp Client::NotifyNewTitlesAvailable	present	crates/zone/src/quest_api.rs	-	evidence.tsv

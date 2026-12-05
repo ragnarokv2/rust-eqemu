@@ -878,7 +878,7 @@ zone/cheat_manager.cpp CheatManager::SetClient	unknown		-
 zone/cheat_manager.cpp CheatManager::SetExemptStatus	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cli/cli_benchmark_databuckets.cpp RunBenchmarkCycle	unknown		-	
 zone/cli/cli_benchmark_databuckets.cpp ZoneCLI::BenchmarkDatabuckets	unknown		-	
-zone/cli/cli_sidecar_serve_http.cpp ZoneCLI::SidecarServeHttp	unknown		-	
+zone/cli/cli_sidecar_serve_http.cpp ZoneCLI::SidecarServeHttp	present	crates/zone/src/lib.rs	-	
 zone/cli/tests/cli_databuckets.cpp ZoneCLI::TestDataBuckets	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
 zone/cli/tests/cli_npc_handins.cpp RunSerializedTest	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
 zone/cli/tests/cli_npc_handins.cpp SerializeHandin	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
@@ -10655,12 +10655,12 @@ zone/raycast_mesh.cpp loadRaycastMesh	present	crates/eq-map/src/raycast.rs	-	evi
 zone/raycast_mesh.cpp rayIntersectsTriangle	present	crates/eq-map/src/raycast.rs	-	evidence.tsv
 zone/raycast_mesh.cpp serializeRaycastMesh	excluded	the map cache file of the C++ (serialized raycast mesh) is not written; the Rust zone builds the mesh from the map file	-	evidence.tsv
 zone/shared_task_zone_messaging.cpp SharedTaskZoneMessaging::HandleWorldMessage	present	crates/zone/src/shared_tasks.rs	-	
-zone/sidecar_api/loot_simulator_controller.cpp SidecarApi::LootSimulatorController	unknown		-	
-zone/sidecar_api/sidecar_api.cpp CatchSidecarSignal	unknown		-	
-zone/sidecar_api/sidecar_api.cpp SidecarApi::BootWebserver	unknown		-	
-zone/sidecar_api/sidecar_api.cpp SidecarApi::MapBestZController	unknown		-	
-zone/sidecar_api/sidecar_api.cpp SidecarApi::RequestLogHandler	unknown		-	
-zone/sidecar_api/sidecar_api.cpp SidecarApi::TestController	unknown		-	
+zone/sidecar_api/loot_simulator_controller.cpp SidecarApi::LootSimulatorController	present	crates/zone/src/sidecar_api.rs	-	
+zone/sidecar_api/sidecar_api.cpp CatchSidecarSignal	present	crates/zone/src/sidecar_api.rs	-	
+zone/sidecar_api/sidecar_api.cpp SidecarApi::BootWebserver	present	crates/zone/src/sidecar_api.rs	-	
+zone/sidecar_api/sidecar_api.cpp SidecarApi::MapBestZController	present	crates/zone/src/sidecar_api.rs	-	
+zone/sidecar_api/sidecar_api.cpp SidecarApi::RequestLogHandler	present	crates/zone/src/sidecar_api.rs	-	
+zone/sidecar_api/sidecar_api.cpp SidecarApi::TestController	present	crates/zone/src/sidecar_api.rs	-	
 zone/spawn2.cpp Spawn2::DeathReset	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::Depop	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::Disable	present	crates/zone/src/worldops.rs	-	

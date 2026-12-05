@@ -316,6 +316,7 @@ pub mod random;
 mod rule_read_tests;
 pub mod scheduler;
 pub mod shared_tasks;
+pub mod sidecar_api;
 pub mod spell_client_ops;
 pub mod spell_crit;
 pub mod task_timers;
@@ -1334,6 +1335,10 @@ async fn run_with(
     // main.cpp: ZoneCLI::CommandHandler runs the `tests:` commands instead of the zone
     if args.first().map(String::as_str) == Some("tests:zone-state") {
         return s.cli_test_zone_state("soldungb").await;
+    }
+    // ZoneCLI::SidecarServeHttp
+    if args.first().map(String::as_str) == Some("sidecar:serve-http") {
+        return s.sidecar_serve_http(&args[1..]).await;
     }
     s.load_player_event_settings().await;
     s.load_profanity().await;

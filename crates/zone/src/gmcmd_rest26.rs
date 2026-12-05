@@ -1927,47 +1927,14 @@ impl Server {
         let npc_id = to_int(&sep.a(1)) as u32;
         let table_id = to_int(&sep.a(2)) as u32;
         let iterations = (to_int(&sep.a(3)) as u32).min(1000);
-        let disable_last = self.rules.b("NPC:DisableLastNames");
-        let Some(z) = self.zone.as_mut() else { return };
-        let mut table = std::mem::take(&mut z.spawns.npctable);
-        let t = self
-            .db
-            .load_npc_types_data(&mut table, npc_id, None, disable_last)
-            .await;
-        if let Some(z) = self.zone.as_mut() {
-            z.spawns.npctable = table;
-        }
-        let Some(t) = t else {
+        let pos = self.gm_position(Tgt::Client(id));
+        let started = std::time::Instant::now();
+        let Some((npc, globals, counts)) =
+            self.loot_simulate(npc_id, table_id, iterations, pos).await
+        else {
             self.gm_msg(id, &format!("Failed to spawn NPC ID {npc_id}."));
             return;
         };
-        let started = std::time::Instant::now();
-        let pos = self.gm_position(Tgt::Client(id));
-        let mut npc = Npc::new(Arc::clone(&t), 0, pos, None);
-        let mob = crate::loot::GlobalLootMob {
-            level: npc.level,
-            raid: t.raid_target,
-            rare: t.rare_spawn,
-            race: npc.race,
-            class: npc.class_,
-            body_type: t.bodytype,
-            hotzone: self.zone.as_ref().is_some_and(|z| z.is_hotzone),
-        };
-        let globals = self
-            .zone
-            .as_ref()
-            .map(|z| crate::loot::global_loot_tables(&z.spawns.global_loot, &mob))
-            .unwrap_or_default();
-        for _ in 0..iterations {
-            self.roll_loot_table(&mut npc, table_id, false).await;
-            for g in &globals {
-                self.roll_loot_table(&mut npc, *g, true).await;
-            }
-        }
-        let mut counts: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
-        for i in &npc.loot_items {
-            *counts.entry(i.item_id).or_default() += 1;
-        }
         let name = eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(&npc.name));
         // NPC::GetRolledItems().size(): every entry the simulator rolled
         let rolled: usize = counts.values().sum();
@@ -2038,6 +2005,55 @@ impl Server {
             ),
         );
         self.gm_msg(id, line);
+    }
+
+    /// The loot simulator's rolls (`#lootsim`, the sidecar's loot-simulate): an NPC of `npc_id` with
+    /// `iterations` rolls of `table_id` and of its global loot tables, those global table ids and the
+    /// rolled count of each item (None: no such NPC).
+    pub(crate) async fn loot_simulate(
+        &mut self,
+        npc_id: u32,
+        table_id: u32,
+        iterations: u32,
+        pos: [f32; 4],
+    ) -> Option<(Npc, Vec<u32>, std::collections::HashMap<u32, usize>)> {
+        let disable_last = self.rules.b("NPC:DisableLastNames");
+        let z = self.zone.as_mut()?;
+        let mut table = std::mem::take(&mut z.spawns.npctable);
+        let t = self
+            .db
+            .load_npc_types_data(&mut table, npc_id, None, disable_last)
+            .await;
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.npctable = table;
+        }
+        let t = t?;
+        let mut npc = Npc::new(Arc::clone(&t), 0, pos, None);
+        let mob = crate::loot::GlobalLootMob {
+            level: npc.level,
+            raid: t.raid_target,
+            rare: t.rare_spawn,
+            race: npc.race,
+            class: npc.class_,
+            body_type: t.bodytype,
+            hotzone: self.zone.as_ref().is_some_and(|z| z.is_hotzone),
+        };
+        let globals = self
+            .zone
+            .as_ref()
+            .map(|z| crate::loot::global_loot_tables(&z.spawns.global_loot, &mob))
+            .unwrap_or_default();
+        for _ in 0..iterations {
+            self.roll_loot_table(&mut npc, table_id, false).await;
+            for g in &globals {
+                self.roll_loot_table(&mut npc, *g, true).await;
+            }
+        }
+        let mut counts: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
+        for i in &npc.loot_items {
+            *counts.entry(i.item_id).or_default() += 1;
+        }
+        Some((npc, globals, counts))
     }
 
     fn gm_red(&mut self, id: u16, m: &str) {

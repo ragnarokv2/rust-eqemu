@@ -165,10 +165,9 @@ pub(crate) struct ItemView {
     pub backstab: i64,
     /// `ExpendableArrow`
     pub expendable_arrow: u16,
-    pub bane_body: u32,
-    pub bane_amt: i64,
-    pub bane_race: u32,
-    pub bane_race_amt: i64,
+    /// (bane body, its amount, bane race, its amount) of the item, then of each augment
+    /// (`GetItemBaneDamageBody` / `GetItemBaneDamageRace` with augments)
+    pub banes: [(u32, i64, u32, i64); 7],
     pub charges: i16,
     pub delay: i32,
     pub weapon_type: bool,
@@ -197,16 +196,37 @@ pub(crate) fn view_of(i: &ItemInstance, race: u16, class: u8) -> ItemView {
             || (0..6)
                 .filter_map(|n| i.augment(n))
                 .any(|a| a.item.Magic != 0),
-        req_level: i.item.ReqLevel,
-        rec_level: i.item.RecLevel,
+        // GetItemRequiredLevel(true) / GetItemRecommendedLevel(true): the highest of the item and its augments
+        req_level: std::iter::once(i)
+            .chain((0..6).filter_map(|n| i.augment(n)))
+            .map(|a| a.item.ReqLevel)
+            .max()
+            .unwrap_or(0),
+        rec_level: std::iter::once(i)
+            .chain((0..6).filter_map(|n| i.augment(n)))
+            .map(|a| a.item.RecLevel)
+            .max()
+            .unwrap_or(0),
         usable: i.is_equipable_by(race, u16::from(class)),
         range: i.item.Range,
         backstab: i64::from(i.item.BackstabDmg) + aug(|a| i64::from(a.item.BackstabDmg)),
         expendable_arrow: i.item.ExpendableArrow,
-        bane_body: i.item.BaneDmgBody,
-        bane_amt: i64::from(i.item.BaneDmgAmt),
-        bane_race: i.item.BaneDmgRace,
-        bane_race_amt: i64::from(i.item.BaneDmgRaceAmt),
+        banes: {
+            let mut b = [(0, 0, 0, 0); 7];
+            for (k, a) in std::iter::once(i)
+                .chain((0..6).filter_map(|n| i.augment(n)))
+                .enumerate()
+            {
+                let it = &a.item;
+                b[k] = (
+                    it.BaneDmgBody,
+                    i64::from(it.BaneDmgAmt),
+                    it.BaneDmgRace,
+                    i64::from(it.BaneDmgRaceAmt),
+                );
+            }
+            b
+        },
         charges: i.charges,
         delay: i32::from(i.item.Delay),
         weapon_type: i.is_weapon(),
@@ -745,14 +765,16 @@ impl Server {
         }
     }
 
-    /// The bane damage of a weapon against a target (`Mob::CheckBaneDamage`, the item's own amounts).
+    /// The bane damage of a weapon against a target (`Mob::CheckBaneDamage`): the item's and its augments'.
     pub(crate) fn bane_damage(w: &ItemView, against: &Mob) -> i64 {
         let mut bane = 0;
-        if w.bane_body != 0 && w.bane_body == u32::from(against.bodytype) {
-            bane += w.bane_amt;
-        }
-        if w.bane_race != 0 && w.bane_race == u32::from(against.race) {
-            bane += w.bane_race_amt;
+        for &(body, amt, race, race_amt) in &w.banes {
+            if body != 0 && body == u32::from(against.bodytype) {
+                bane += amt;
+            }
+            if race != 0 && race == u32::from(against.race) {
+                bane += race_amt;
+            }
         }
         bane
     }
@@ -969,12 +991,7 @@ impl Server {
         {
             let mut extra = 0;
             if !self.rules.b("Combat:BackstabIgnoresBane") {
-                if w.bane_body != 0 && w.bane_body == u32::from(t.bodytype) {
-                    extra += w.bane_amt;
-                }
-                if w.bane_race != 0 && w.bane_race == u32::from(t.race) {
-                    extra += w.bane_race_amt;
-                }
+                extra += Self::bane_damage(&w, &t);
             }
             if !self.rules.b("Combat:BackstabIgnoresElemental") && w.elem.iter().any(|&e| e != 0) {
                 let resists = ElemResists {
@@ -3612,6 +3629,39 @@ mod tests {
             extra_options(&p, false, Special::AreaRampage).packet_special(),
             1
         );
+    }
+
+    /// GetItemBaneDamageBody/Race(.., true) and GetItemRequired/RecommendedLevel(true): a weapon's augments add
+    /// their bane damage and raise its level requirements.
+    #[test]
+    fn augments_add_bane_damage_and_raise_the_weapon_levels() {
+        let mut ids = Serials::default();
+        let sword = test_item(1001, |d| {
+            d.BaneDmgBody = 3;
+            d.BaneDmgAmt = 10;
+            d.ReqLevel = 20;
+            d.RecLevel = 30;
+        });
+        let aug = test_item(1002, |d| {
+            d.BaneDmgBody = 3;
+            d.BaneDmgAmt = 5;
+            d.BaneDmgRace = 7;
+            d.BaneDmgRaceAmt = 4;
+            d.ReqLevel = 40;
+            d.RecLevel = 25;
+        });
+        let mut inst = ItemInstance::new(sword, 0, &mut ids);
+        inst.put_augment(0, ItemInstance::new(aug, 0, &mut ids));
+        let w = view_of(&inst, 1, 1);
+        assert_eq!((w.req_level, w.rec_level), (40, 30));
+        let mut m = eq_formulas::Mob {
+            bodytype: 3,
+            race: 7,
+            ..Default::default()
+        };
+        assert_eq!(Server::bane_damage(&w, &m), 19);
+        m.race = 1;
+        assert_eq!(Server::bane_damage(&w, &m), 15);
     }
 
     // ---- fixtures -------------------------------------------------------------------------

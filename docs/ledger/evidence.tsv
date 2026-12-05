@@ -4171,3 +4171,4 @@ functions	zone/zonedb.cpp ZoneDatabase::SaveCharacterDiscipline	present	crates/z
 functions	zone/zonedb.cpp ZoneDatabase::RemoveBuyLine	present	crates/zone/src/barter.rs	async fn remove_buy_line(&mut self, id: u16, slot: u32) {
 functions	zone/zonedb.cpp ZoneDatabase::ZoneDatabase	excluded		construction
 functions	zone/zonedb.cpp ZoneDatabase::ZDBInitVars	excluded		constructor reset of the C++ caches; the Rust Db has none
+lua-api	NPCLootList.entries (property)	present	crates/eq-quest-lua/src/mob_api.rs	m.add_method("GetLootList"

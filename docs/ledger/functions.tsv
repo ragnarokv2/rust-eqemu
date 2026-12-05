@@ -7557,7 +7557,7 @@ zone/npc.cpp NPC::DoQuestPause	present	crates/zone/src/quest_mob_ops.rs	-
 zone/npc.cpp NPC::FacesTarget	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/npc.cpp NPC::FillSpawnStruct	present	crates/zone/src/npc.rs	-	
 zone/npc.cpp NPC::GetEquipmentMaterial	present	crates/zone/src/npc.rs	-	
-zone/npc.cpp NPC::GetLootList	present	crates/zone/src/gmcmd_rest6.rs	-	
+zone/npc.cpp NPC::GetLootList	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/npc.cpp NPC::GetMaxDamage	present	crates/zone/src/quest_mob_get.rs	-	
 zone/npc.cpp NPC::GetMeleeTexture1	present	crates/zone/src/npc.rs	-	
 zone/npc.cpp NPC::GetMeleeTexture2	present	crates/zone/src/npc.rs	-	

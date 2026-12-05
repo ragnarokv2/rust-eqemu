@@ -395,3 +395,42 @@ functions	zone/zone.cpp Zone::SetIdleWhenEmpty	present	crates/zone/src/zone.rs	z
 functions	zone/zone.cpp Zone::SetSecondsBeforeIdle	present	crates/zone/src/zone.rs	pub seconds_before_idle: u32,
 functions	zone/zone.cpp Zone::SetQuestHotReloadQueued	present	crates/zone/src/misc_ops.rs	self.quest_hot_reload_queued = true;
 functions	zone/zone.cpp Zone::SetUCSServerAvailable	present	crates/zone/src/worldserver.rs	z.set_ucs_server_available(u.available != 0, u.timestamp)
+functions	zone/entity.cpp EntityList::CanAddHateForMob	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("CanAddHateForMob", |_, l, who: Option<AnyUserData>| {
+functions	zone/entity.cpp EntityList::DeleteNPCCorpses	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, player) in [("DeleteNPCCorpses", false), ("DeletePlayerCorpses", true)] {
+functions	zone/entity.cpp EntityList::DeletePlayerCorpses	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, player) in [("DeleteNPCCorpses", false), ("DeletePlayerCorpses", true)] {
+functions	zone/entity.cpp EntityList::DoubleAggro	present	crates/eq-quest-lua/src/act_api.rs	for (name, double) in [("HalveAggro", false), ("DoubleAggro", true)] {
+functions	zone/entity.cpp EntityList::EntityList	present	crates/eq-quest-lua/src/api.rs	crate::bindings::class_lookup(lua, &["EntityList"], key)
+functions	zone/entity.cpp EntityList::Fighting	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("Fighting", |_, l, who: Option<AnyUserData>| {
+functions	zone/entity.cpp EntityList::FindDoor	present	crates/eq-quest-lua/src/api.rs	for name in ["FindDoor", "GetDoorsByDoorID"] {
+functions	zone/entity.cpp EntityList::GetClientByAccID	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("GetClientByAccID", |lua, l, acct: u32| {
+functions	zone/entity.cpp EntityList::GetClientByCharID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetClientByCharID", |lua, l, cid: u32| {
+functions	zone/entity.cpp EntityList::GetClientByName	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetClientByName", |lua, l, name: String| {
+functions	zone/entity.cpp EntityList::GetClientList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetClientList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetCorpseList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetCorpseList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetDoorsByDBID	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("GetDoorsByDBID", |lua, l, db_id: u32| {
+functions	zone/entity.cpp EntityList::GetDoorsByDoorID	present	crates/eq-quest-lua/src/api.rs	for name in ["FindDoor", "GetDoorsByDoorID"] {
+functions	zone/entity.cpp EntityList::GetDoorsList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetDoorsList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetGroupByClient	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetGroupByClient", |lua, l, c: Option<AnyUserData>| {
+functions	zone/entity.cpp EntityList::GetGroupByID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetGroupByID", |lua, l, id: u32| {
+functions	zone/entity.cpp EntityList::GetGroupByLeaderName	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("GetGroupByLeaderName", |lua, l, name: String| {
+functions	zone/entity.cpp EntityList::GetGroupByMob	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("GetGroupByMob", |lua, l, c: Option<AnyUserData>| {
+functions	zone/entity.cpp EntityList::GetMobByNpcTypeID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetMobByNpcTypeID", move |lua, l, id: u32| {
+functions	zone/entity.cpp EntityList::GetMobList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetMobList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetNPCByNPCTypeID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetNPCByNPCTypeID", move |lua, l, id: u32| {
+functions	zone/entity.cpp EntityList::GetNPCBySpawnID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetNPCBySpawnID", |lua, l, spawn_id: u32| {
+functions	zone/entity.cpp EntityList::GetNPCList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetNPCList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetNPCsByIDs	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, in_list) in [("GetNPCsByIDs", false), ("GetNPCsByExcludedIDs", true)] {
+functions	zone/entity.cpp EntityList::GetObjectByDBID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetObjectByDBID", |lua, l, db_id: u32| {
+functions	zone/entity.cpp EntityList::GetObjectList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetObjectList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetRaidByClient	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetRaidByClient", |lua, l, c: Option<AnyUserData>| {
+functions	zone/entity.cpp EntityList::GetRaidByID	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("GetRaidByID", |lua, l, id: u32| {
+functions	zone/entity.cpp EntityList::GetRandomClient	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetRandomClient", |lua, l, args: Variadic<f32>| {
+functions	zone/entity.cpp EntityList::GetRandomMob	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, npcs_only) in [("GetRandomMob", false), ("GetRandomNPC", true)] {
+functions	zone/entity.cpp EntityList::GetRandomNPC	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, npcs_only) in [("GetRandomMob", false), ("GetRandomNPC", true)] {
+functions	zone/entity.cpp EntityList::GetSpawnByID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetSpawnByID", |lua, l, id: u32| {
+functions	zone/entity.cpp EntityList::GetSpawnList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetSpawnList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::HalveAggro	present	crates/eq-quest-lua/src/act_api.rs	for (name, double) in [("HalveAggro", false), ("DoubleAggro", true)] {
+functions	zone/entity.cpp EntityList::IsMobSpawnedByNpcTypeID	present	crates/eq-quest-lua/src/api.rs	m.add_method("IsMobSpawnedByNpcTypeID", move |_, l, id: u32| {
+functions	zone/entity.cpp EntityList::RemoveFromTargets	present	crates/eq-quest-lua/src/entity_list_api.rs	("RemoveFromTargets", ListOp::RemoveFromTargets),
+functions	zone/entity.cpp EntityList::ReplaceWithTarget	present	crates/eq-quest-lua/src/entity_list_api.rs	"ReplaceWithTarget",
+functions	zone/entity.cpp EntityList::SignalAllClients	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("SignalAllClients", |_, l, signal: i32| {

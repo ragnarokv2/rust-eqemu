@@ -10977,7 +10977,7 @@ zone/task_client_state.cpp ClientTaskState::RecordCompletedTask	unknown		-
 zone/task_client_state.cpp ClientTaskState::RemoveTask	unknown		-	
 zone/task_client_state.cpp ClientTaskState::RemoveTaskByTaskID	unknown		-	
 zone/task_client_state.cpp ClientTaskState::ResetTaskActivity	present	crates/zone/src/task_manager.rs	-	
-zone/task_client_state.cpp ClientTaskState::RewardTask	unknown		-	
+zone/task_client_state.cpp ClientTaskState::RewardTask	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::SendTaskHistory	present	crates/zone/src/ops_w3.rs	-	
 zone/task_client_state.cpp ClientTaskState::SharedTaskIncrementDoneCount	unknown		-	
 zone/task_client_state.cpp ClientTaskState::ShowClientTaskInfoMessage	unknown		-	

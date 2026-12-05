@@ -652,7 +652,7 @@ Aggro:InitialAggroBonus	present	crates/zone/src/aggro.rs	-	int
 Aggro:InitialPetAggroBonus	present	crates/zone/src/aggro.rs	-	int
 Aggro:ExcludedFleeAllyFactionIDs	present	crates/zone/src/aggro.rs	-	string
 Aggro:AggroBotPets	excluded	S1 bots: read only for bot pets	-	evidence.tsv
-TaskSystem:EnableTaskSystem	present	crates/zone/src/client_packet.rs	-	bool
+TaskSystem:EnableTaskSystem	present	crates/eq-quest-lua/src/eq_world_api.rs	-	bool
 TaskSystem:PeriodicCheckTimer	present	crates/zone/src/client.rs	-	int
 TaskSystem:RecordCompletedTasks	present	crates/eq-quest-lua/src/task_api.rs	-	bool
 TaskSystem:RecordCompletedOptionalActivities	present	crates/zone/src/client_process.rs	-	bool

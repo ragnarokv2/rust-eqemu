@@ -10724,3 +10724,28 @@ end"#,
         ]
     );
 }
+
+/// eq.get_dz_task_id() / eq.end_dz_task([send_fail]): 0 with the task system off; end asks the zone.
+/// Before, neither function existed.
+#[test]
+fn dz_task_id_and_end_dz_task() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(eq.get_dz_task_id()))
+  eq.end_dz_task()
+  eq.end_dz_task(true)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let end = |value| HostAction::ZoneSet {
+        key: "end_dz_task",
+        value,
+    };
+    assert_eq!(host.actions(), vec![end(0), end(1)]);
+    assert!(
+        host.calls().iter().any(|c| c.starts_with("say 7 0")),
+        "{:?}",
+        host.calls()
+    );
+}

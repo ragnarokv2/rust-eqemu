@@ -2028,6 +2028,8 @@ pub enum DataCall {
     },
     /// `Client:GetGuildPublicNote`: the character's note of `guild_members` (`Client::GetGuildPublicNote`)
     GuildPublicNote { char_id: u32 },
+    /// `eq.get_dz_task_id()`: the task of the shared task that has this dynamic zone (TaskManager::GetCurrentDzTaskID)
+    DzTaskId { dz_id: u32 },
 }
 
 /// What `QuestHost::spawn_slot` answers.

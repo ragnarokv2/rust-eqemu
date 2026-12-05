@@ -10253,7 +10253,7 @@ zone/questmgr.cpp QuestManager::FlyMode	present	crates/eq-quest-lua/src/api.rs	-
 zone/questmgr.cpp QuestManager::GetAAEXPModifierByCharID	unknown		-	
 zone/questmgr.cpp QuestManager::GetAutoLoginCharacterNameByAccountID	unknown		-	
 zone/questmgr.cpp QuestManager::GetBot	unknown		-	
-zone/questmgr.cpp QuestManager::GetCurrentDzTaskID	unknown		-	
+zone/questmgr.cpp QuestManager::GetCurrentDzTaskID	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/questmgr.cpp QuestManager::GetEXPModifierByCharID	unknown		-	
 zone/questmgr.cpp QuestManager::GetEncounter	unknown		-	
 zone/questmgr.cpp QuestManager::GetInitiator	present	crates/eq-quest-lua/src/api.rs	-	
@@ -11001,11 +11001,11 @@ zone/task_client_state.cpp ClientTaskState::UpdateTasksOnTouch	unknown		-
 zone/task_client_state.cpp ClientTaskState::~ClientTaskState	unknown		-	
 zone/task_client_state.cpp DeleteCompletedTaskFromDatabase	unknown		-	
 zone/task_manager.cpp TaskManager::CanOfferSharedTask	unknown		-	
-zone/task_manager.cpp TaskManager::EndCurrentDzTask	unknown		-	
+zone/task_manager.cpp TaskManager::EndCurrentDzTask	present	crates/zone/src/dz.rs	-	
 zone/task_manager.cpp TaskManager::EndSharedTask	unknown		-	2 definitions
 zone/task_manager.cpp TaskManager::FirstTaskInSet	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::GetActivityCount	unknown		-	
-zone/task_manager.cpp TaskManager::GetCurrentDzTaskID	unknown		-	
+zone/task_manager.cpp TaskManager::GetCurrentDzTaskID	present	crates/eq-quest-lua/src/host.rs	-	
 zone/task_manager.cpp TaskManager::GetTaskName	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_manager.cpp TaskManager::GetTaskType	unknown		-	
 zone/task_manager.cpp TaskManager::HandleUpdateTasksOnKill	unknown		-	

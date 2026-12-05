@@ -3,7 +3,7 @@
 
 use crate::Inner;
 use crate::act_api::ActOp;
-use crate::host::{EntKind, HostAction};
+use crate::host::{DataCall, EntKind, HostAction};
 use mlua::{Lua, Table, Value, Variadic};
 use std::rc::Weak;
 
@@ -162,6 +162,38 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
                 i.host.act(HostAction::ZoneSet {
                     key: "process_mobs_while_zone_empty",
                     value: i64::from(on),
+                });
+            }
+            Ok(())
+        })?,
+    )?;
+    // get_dz_task_id(): QuestManager::GetCurrentDzTaskID; end_dz_task([send_fail]): EndCurrentDzTask
+    let m = me.clone();
+    eq.set(
+        "get_dz_task_id",
+        lua.create_function(move |_, ()| {
+            let Some(i) = m.upgrade() else { return Ok(0) };
+            if i.host.rule("TaskSystem:EnableTaskSystem").as_deref() != Some("true") {
+                return Ok(0);
+            }
+            let dz_id = i.host.mob_get(0, "DzHereId", [0.0; 2]).unwrap_or(0.0) as u32;
+            if dz_id == 0 {
+                return Ok(0);
+            }
+            Ok(i.host
+                .data_call(DataCall::DzTaskId { dz_id })
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(0))
+        })?,
+    )?;
+    let m = me.clone();
+    eq.set(
+        "end_dz_task",
+        lua.create_function(move |_, send_fail: Option<bool>| {
+            if let Some(i) = m.upgrade() {
+                i.host.act(HostAction::ZoneSet {
+                    key: "end_dz_task",
+                    value: i64::from(send_fail.unwrap_or(false)),
                 });
             }
             Ok(())

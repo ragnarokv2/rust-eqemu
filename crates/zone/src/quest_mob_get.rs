@@ -132,6 +132,10 @@ impl Server {
         if crate::quest_mob_reads::KEYS.contains(&key) {
             return self.quest_mob_reads(id, key, args);
         }
+        // eq.get_dz_task_id / end_dz_task: the id of the dynamic zone this zone is (0: none)
+        if key == "DzHereId" {
+            return Some(f64::from(self.dz_here().map_or(0, |d| d.id)));
+        }
         // eq.collect_items: QuestManager::collectitems' count, read before any removal
         if key == "CollectItemsCount" {
             let c = self.entity.clients.get(&id)?;

@@ -593,6 +593,18 @@ impl Server {
                         z.zone_signals.push_back(value as i32);
                     }
                 }
+                // eq.end_dz_task([send_fail]): TaskManager::EndCurrentDzTask, ServerOP_SharedTaskEndByDz
+                // (ServerSharedTaskEnd_Struct { character_id, task_id, dz_id, send_fail }) for this zone's dz
+                "end_dz_task" => {
+                    if self.rules.b("TaskSystem:EnableTaskSystem")
+                        && let Some(dz_id) = self.dz_here().map(|d| d.id)
+                    {
+                        let mut b = vec![0u8; 16];
+                        b[8..12].copy_from_slice(&dz_id.to_le_bytes());
+                        b[12] = u8::from(value != 0);
+                        self.world.send(0x0318, &b);
+                    }
+                }
                 // eq.clear_npctype_cache(id): Zone::ClearNPCTypeCache, every type for an id <= 0
                 "clear_npctype_cache" => {
                     if let Some(z) = self.zone.as_mut() {

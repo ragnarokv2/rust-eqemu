@@ -4179,7 +4179,7 @@ eq.enable_spawn2	present	crates/eq-quest-lua		function
 eq.enable_task	present	crates/eq-quest-lua		function
 eq.enable_title	present	crates/eq-quest-lua		function
 eq.enabled_task_count	present	crates/eq-quest-lua		function
-eq.end_dz_task	missing			function, 2 overloads
+eq.end_dz_task	present	crates/eq-quest-lua		function, 2 overloads
 eq.faction_value	present	crates/eq-quest-lua		function
 eq.fail_task	present	crates/eq-quest-lua		function
 eq.first_task_in_set	present	crates/eq-quest-lua		function
@@ -4211,7 +4211,7 @@ eq.get_data_expires	present	crates/eq-quest-lua		function
 eq.get_data_remaining	present	crates/eq-quest-lua		function
 eq.get_deity_bitmask	present	crates/eq-quest-lua		function
 eq.get_deity_name	present	crates/eq-quest-lua		function
-eq.get_dz_task_id	missing			function
+eq.get_dz_task_id	present	crates/eq-quest-lua		function
 eq.get_encounter	present	crates/eq-quest-lua		function
 eq.get_entity_list	present	crates/eq-quest-lua		function
 eq.get_environmental_damage_name	present	crates/eq-quest-lua		function

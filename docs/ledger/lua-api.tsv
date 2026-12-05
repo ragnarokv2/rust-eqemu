@@ -217,7 +217,7 @@ Client:CanHaveSkill	present	crates/eq-quest-lua		method
 Client:CashReward	present	crates/eq-quest-lua		method
 Client:ChangeLastName	present	crates/eq-quest-lua		method
 Client:CharacterID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	method
-Client:CheckIncreaseSkill	missing			method, 2 overloads
+Client:CheckIncreaseSkill	present	crates/eq-quest-lua		method, 2 overloads
 Client:CheckSpecializeIncrease	missing			method
 Client:ClearAccountFlag	present	crates/eq-quest-lua		method
 Client:ClearCompassMark	present	crates/eq-quest-lua		method
@@ -512,7 +512,7 @@ Client:SendPayload	present	crates/eq-quest-lua		method, 2 overloads
 Client:SendSound	present	crates/eq-quest-lua		method
 Client:SendToGuildHall	present	crates/eq-quest-lua		method
 Client:SendToInstance	missing			method
-Client:SendWebLink	missing			method
+Client:SendWebLink	present	crates/eq-quest-lua		method
 Client:SendZoneFlagInfo	present	crates/eq-quest-lua		method
 Client:SetAAEXPModifier	present	crates/eq-quest-lua		method, 3 overloads
 Client:SetAAEXPPercentage	present	crates/eq-quest-lua		method

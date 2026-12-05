@@ -1500,6 +1500,8 @@ pub enum MobOp {
     SetHeading(f32),
     /// `Mob:SetFlyMode(mode)`
     SetFlyMode(i8),
+    /// `Client:SendWebLink(site)`: OP_Weblink, nothing for an empty site
+    WebLink(String),
     /// `Mob:SendAppearanceEffect(parm1..5[, client])`: in slot 0, not on the ground
     AppearanceEffect {
         parms: [u32; 5],

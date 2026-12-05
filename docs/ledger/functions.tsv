@@ -1214,7 +1214,7 @@ zone/client.cpp Client::SendTargetCommand	unknown		-
 zone/client.cpp Client::SendToGuildHall	present	crates/zone/src/guild_hall.rs	-	
 zone/client.cpp Client::SendToInstance	unknown		-	
 zone/client.cpp Client::SendTopLevelInventory	unknown		-	
-zone/client.cpp Client::SendWebLink	unknown		-	
+zone/client.cpp Client::SendWebLink	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/client.cpp Client::SendWindow	unknown		-	
 zone/client.cpp Client::SendXTargetPacket	present	crates/zone/src/xtargets.rs	-	
 zone/client.cpp Client::SendXTargetUpdates	present	crates/zone/src/xtargets.rs	-	

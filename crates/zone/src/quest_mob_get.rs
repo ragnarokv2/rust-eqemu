@@ -1314,6 +1314,13 @@ impl Server {
                 }
             }
             "Escape" => self.client_escape(id),
+            // Client:CheckIncreaseSkill(skill, target[, chance_mod])
+            "CheckIncreaseSkill" => {
+                if (0.0..=f64::from(u16::MAX)).contains(&a[0]) {
+                    let against = (a[1] != 0.0).then_some(a[1] as u16);
+                    self.check_increase_skill(id, a[0] as usize, against, a[2] as i32);
+                }
+            }
             // NPC::RecalculateSkills: nothing to do, `combat::npc_mob` sets the skills from the class, level and
             // the same double attack / dual wield overrides each time it builds the NPC
             "RecalculateSkills" => {}
@@ -1860,6 +1867,16 @@ mod tests {
         src.insert(it);
         s.items.source = Box::new(src);
         assert_eq!(count(&s), Some(4.0));
+
+        // Client:SendWebLink: the site and two NULs
+        s.quest_mob_op(me, eq_quest_lua::MobOp::WebLink("eq.example".into()));
+        let link = s.entity.clients[&me]
+            .outbox
+            .iter()
+            .rev()
+            .find(|(o, _)| *o == eq_rof2::ops::OP_Weblink)
+            .map(|(_, d)| d.clone());
+        assert_eq!(link.as_deref(), Some(&b"eq.example\0\0"[..]));
         assert!(
             !s.entity.npcs[&npc].combat.hate.contains(me),
             "off the hate list"

@@ -1852,6 +1852,15 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    m.add_method("SendWebLink", |_, e, site: String| {
+        if e.r.kind == EntKind::Client && !site.is_empty() {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::WebLink(site),
+            });
+        }
+        Ok(())
+    });
     m.add_method("SetFlyMode", |_, e, mode: i32| {
         if e.r.kind != EntKind::Null {
             e.host.act(HostAction::MobOp {

@@ -533,6 +533,14 @@ impl Server {
                 let to = to.map(|c| c as u16);
                 self.send_appearance_effects(id, parms, [0; 5], [0; 5], to);
             }
+            // Client::SendWebLink: the site, its NUL and one more (sizeof(Weblink_Struct) + len)
+            MobOp::WebLink(site) => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    let mut d = site.into_bytes();
+                    d.extend([0, 0]);
+                    c.queue(eq_rof2::ops::OP_Weblink, d);
+                }
+            }
             MobOp::FlyMode(mode) => {
                 // AppearanceType::FlyMode (an int: a negative mode goes out as its two's complement)
                 self.send_appearance(id, 19, mode as i32 as u32, true);

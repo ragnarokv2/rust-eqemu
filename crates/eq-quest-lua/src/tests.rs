@@ -10117,3 +10117,36 @@ end"#,
         ]
     );
 }
+
+/// `Lua_Mob::DoSpecialAttackDamage(other, skill, max_damage)`: the C++ `Mob::DoSpecialAttackDamage` defaults
+/// `min_damage` to 0, `hate_override` to -1 and `ReuseTime` to 10. Before, the Lua call left out `min_damage` as 1.
+#[test]
+fn special_attack_damage_takes_the_cpp_defaults() {
+    use crate::ActOp;
+    let (q, host, _d) =
+        setup("function event_say(e) e.self:DoSpecialAttackDamage(e.other, 8, 10) end");
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::Act {
+            id: NPC,
+            op: ActOp::SpecialAttackDamage {
+                target: CLIENT,
+                skill: 8,
+                max_damage: 10,
+                min_damage: 0,
+                hate_override: -1,
+                reuse_time: 10,
+            }
+        }]
+    );
+}

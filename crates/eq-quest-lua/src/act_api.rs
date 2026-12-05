@@ -356,7 +356,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                         target: t.id,
                         skill,
                         max_damage,
-                        min_damage: min_damage.unwrap_or(1),
+                        min_damage: min_damage.unwrap_or(0),
                         hate_override: hate.unwrap_or(-1),
                         reuse_time: reuse.unwrap_or(10),
                     },

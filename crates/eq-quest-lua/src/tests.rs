@@ -8826,13 +8826,14 @@ end"#,
     );
 }
 
+/// The hate list reads; `GetDamageAmount` (the damage the entry did, 0 before: the call was nil).
 #[test]
 fn hate_list_reads_by_kind_amount_and_distance() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
   local out = {}
   out[#out + 1] = tostring(e.self:CheckAggro(e.other)) .. tostring(e.self:CheckAggro(e.self))
-  out[#out + 1] = tostring(e.self:GetHateAmount(e.other)) .. "/" .. tostring(e.self:GetHateAmount(e.self))
+  out[#out + 1] = tostring(e.self:GetHateAmount(e.other)) .. "/" .. tostring(e.self:GetHateAmount(e.self)) .. "/" .. tostring(e.self:GetDamageAmount(e.other))
   out[#out + 1] = tostring(e.self:GetHateListClientCount()) .. tostring(e.self:GetHateListNPCCount())
   out[#out + 1] = tostring(#e.self:GetHateListClients().entries) .. tostring(#e.self:GetHateListNPCs().entries) .. tostring(#e.self:GetShuffledHateList().entries) .. tostring(#e.self:GetHateListByDistance().entries)
   out[#out + 1] = e.self:GetHateTopClient():GetID() .. "," .. e.self:GetHateTopNPC():GetID()
@@ -8852,7 +8853,7 @@ end"#,
     assert!(
         host.calls()
             .iter()
-            .any(|c| c.contains("truefalse;50/0;11;1122;3,8;3,8;8,8")),
+            .any(|c| c.contains("truefalse;50/0/10;11;1122;3,8;3,8;8,8")),
         "{:?}",
         host.calls()
     );

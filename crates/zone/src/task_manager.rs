@@ -959,6 +959,15 @@ pub fn has_explore_task_check(cts: &ClientTaskState, tm: &TaskManager) -> bool {
     false
 }
 
+/// The mob of a `TaskUpdateFilter` (`filter.mob`, and `filter.pos` when `use_pos`): the NPC type id, the name
+/// and clean name the match lists are read against, and the place an area is checked at (None: the client's)
+pub(crate) struct TaskMob {
+    pub type_id: u32,
+    pub name: String,
+    pub clean: String,
+    pub pos: Option<[f32; 3]>,
+}
+
 impl Server {
     /// `TaskSystem:UpdateOneElementPerTask`: only the first element of each task is updated
     /// (the `break` in `ClientTaskState::UpdateTasks`).
@@ -1629,45 +1638,125 @@ impl Server {
         .await;
     }
 
-    pub async fn handle_task_kill(&mut self, client_id: u16, npc_type_id: u32) {
+    /// TaskManager::HandleUpdateTasksOnKill: every party member in the zone (Client::GetPartyMembers) gets
+    /// ClientTaskState::UpdateTasksOnKill with the NPC as the filter's mob, at the NPC's position; a shared task
+    /// is updated through the client with the experience (`winner`) only.
+    pub async fn handle_task_kill(&mut self, winner: u16, npc: &crate::npc::Npc) {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
             return;
         }
-        let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
-        let updates = {
-            let Some(c) = self.entity.clients.get(&client_id) else {
-                return;
-            };
-            let mut to_update = Vec::new();
-            let all_tasks = c.tasks.all_active_tasks();
-            for ti in all_tasks {
-                let Some(task) = self.tasks.get_task(ti.task_id) else {
-                    continue;
-                };
-                for (act_id, act) in task.activities.iter().enumerate() {
-                    if act.activity_type != TaskActivityType::Kill {
-                        continue;
-                    }
-                    if ti.activity[act_id].activity_state != ActivityState::Active {
-                        continue;
-                    }
-                    if !act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id) {
-                        continue;
-                    }
-                    if is_in_match_list_u32(&act.npc_match_list, npc_type_id)
-                        || (!act.target_name.is_empty()
-                            && act.target_name.parse::<u32>().ok() == Some(npc_type_id))
-                    {
-                        to_update.push((ti.task_id, act_id));
-                    }
-                }
-            }
-            to_update
+        let mob = TaskMob {
+            type_id: npc.npc_type.npc_id,
+            name: String::from_utf8_lossy(&npc.name)
+                .trim_end_matches(' ')
+                .to_string(),
+            clean: crate::quest::clean_mob_name(&String::from_utf8_lossy(&npc.name)),
+            pos: Some([npc.position[0], npc.position[1], npc.position[2]]),
         };
-        for (task_id, act_id) in self.one_per_task(updates) {
-            self.update_task_activity(client_id, task_id, act_id, 1)
-                .await;
+        for c in self.get_party_members(winner) {
+            let updates =
+                self.task_updates_for_mob(c, TaskActivityType::Kill, 0, 1, &mob, Some(winner));
+            let pairs = self.one_per_task(updates.iter().map(|&(t, a, _)| (t, a)).collect());
+            for (task_id, act_id) in pairs {
+                self.update_task_activity(c, task_id, act_id, 1).await;
+            }
         }
+    }
+
+    /// Client::GetPartyMembers: the raid's clients in this zone, else the group's, else the client alone
+    pub(crate) fn get_party_members(&self, id: u16) -> Vec<u16> {
+        if let Some(rid) = self.raid_of_client(id) {
+            let v = self.raid_zone_clients(rid);
+            if !v.is_empty() {
+                return v;
+            }
+        }
+        let name = self.name_of(id);
+        if let Some(g) = self.groups.get_group_by_client_name(&name) {
+            let v: Vec<u16> = g
+                .members
+                .iter()
+                .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                .filter(|m| self.entity.clients.contains_key(m))
+                .collect();
+            if !v.is_empty() {
+                return v;
+            }
+        }
+        vec![id]
+    }
+
+    /// ClientTaskState::UpdateTasks' loop with ClientTaskState::CanUpdate for a filter that names a mob: the (task, activity,
+    /// count it can take) of the client's active tasks. `mob.pos` None: the area is checked at the client.
+    pub(crate) fn task_updates_for_mob(
+        &self,
+        client_id: u16,
+        activity_type: TaskActivityType,
+        item_id: u32,
+        count: i32,
+        mob: &TaskMob,
+        exp_client: Option<u16>,
+    ) -> Vec<(u32, usize, i32)> {
+        let (zone_id, version) = self.zone.as_ref().map_or((0, 0), |z| {
+            (z.zone_id as i32, i32::from(z.instance_version))
+        });
+        let proximity = self.rules.b("TaskSystem:EnableTaskProximity");
+        let Some(c) = self.entity.clients.get(&client_id) else {
+            return vec![];
+        };
+        let p = mob
+            .pos
+            .unwrap_or([c.position[0], c.position[1], c.position[2]]);
+        let mut to_update = Vec::new();
+        for ti in c.tasks.all_active_tasks() {
+            let Some(task) = self.tasks.get_task(ti.task_id) else {
+                continue;
+            };
+            if activity_type == TaskActivityType::Kill
+                && task.type_ == TaskType::Shared
+                && exp_client != Some(client_id)
+            {
+                continue;
+            }
+            for (act_id, act) in task.activities.iter().enumerate() {
+                // CanUpdate (the filter's method is never METHODQUEST here; its dz switch id is 0)
+                if act.goal_method == TaskMethodType::Quest
+                    || ti.activity[act_id].activity_state != ActivityState::Active
+                    || act.activity_type != activity_type
+                    || act.dz_switch_id != 0
+                    || !act.check_zone(zone_id, version)
+                {
+                    continue;
+                }
+                if act.has_area
+                    && proximity
+                    && (p[0] < act.min_x
+                        || p[0] > act.max_x
+                        || p[1] < act.min_y
+                        || p[1] > act.max_y
+                        || p[2] < act.min_z
+                        || p[2] > act.max_z)
+                {
+                    continue;
+                }
+                if !act.item_id_list.is_empty()
+                    && item_id != 0
+                    && !is_in_match_list_u32(&act.item_id_list, item_id)
+                {
+                    continue;
+                }
+                if !act.npc_match_list.is_empty()
+                    && !is_in_match_list_partial(&act.npc_match_list, &mob.name)
+                    && !is_in_match_list_partial(&act.npc_match_list, &mob.clean)
+                    && !is_in_match_list_u32(&act.npc_match_list, mob.type_id)
+                {
+                    continue;
+                }
+                let remaining = act.goal_count - ti.activity[act_id].done_count;
+                to_update.push((ti.task_id, act_id, count.min(remaining)));
+            }
+        }
+        to_update
     }
 
     pub async fn handle_task_loot(&mut self, client_id: u16, item_id: u32) {
@@ -1720,49 +1809,37 @@ impl Server {
         }
     }
 
-    /// True when an activity was updated (the NPC then pauses for the speaker).
-    pub async fn handle_task_speak_with(&mut self, client_id: u16, npc_type_id: u32) -> bool {
+    /// ClientTaskState::UpdateTasksOnSpeakWith (ClientTaskState::UpdateTasksByNPC): the SpeakWith activities CanUpdate lets the
+    /// NPC update. True when an activity was updated (the NPC then pauses for the speaker).
+    pub async fn handle_task_speak_with(&mut self, client_id: u16, npc: u16) -> bool {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
             return false;
         }
-        let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
-        let updates = {
-            let Some(c) = self.entity.clients.get(&client_id) else {
-                return false;
-            };
-            let mut to_update = Vec::new();
-            let all_tasks = c.tasks.all_active_tasks();
-            for ti in all_tasks {
-                let Some(task) = self.tasks.get_task(ti.task_id) else {
-                    continue;
-                };
-                for (act_id, act) in task.activities.iter().enumerate() {
-                    if act.activity_type != TaskActivityType::SpeakWith {
-                        continue;
-                    }
-                    if ti.activity[act_id].activity_state != ActivityState::Active {
-                        continue;
-                    }
-                    if !act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id) {
-                        continue;
-                    }
-                    if is_in_match_list_u32(&act.npc_match_list, npc_type_id)
-                        || (!act.target_name.is_empty()
-                            && act.target_name.parse::<u32>().ok() == Some(npc_type_id))
-                    {
-                        to_update.push((ti.task_id, act_id));
-                    }
-                }
-            }
-            to_update
+        let Some(mob) = self.task_mob(npc) else {
+            return false;
         };
-        let updates = self.one_per_task(updates);
+        let updates =
+            self.task_updates_for_mob(client_id, TaskActivityType::SpeakWith, 0, 1, &mob, None);
+        let updates = self.one_per_task(updates.iter().map(|&(t, a, _)| (t, a)).collect());
         let updated = !updates.is_empty();
         for (task_id, act_id) in updates {
             self.update_task_activity(client_id, task_id, act_id, 1)
                 .await;
         }
         updated
+    }
+
+    /// The filter's mob for an NPC of this zone
+    fn task_mob(&self, npc: u16) -> Option<TaskMob> {
+        let n = self.entity.npcs.get(&npc)?;
+        Some(TaskMob {
+            type_id: n.npc_type.npc_id,
+            name: String::from_utf8_lossy(&n.name)
+                .trim_end_matches(' ')
+                .to_string(),
+            clean: self.mob_clean_name(npc),
+            pos: None,
+        })
     }
 
     /// Client::UpdateTasksOnTouchSwitch: the Touch activities of the door's dynamic zone switch
@@ -1823,65 +1900,11 @@ impl Server {
         item_id: u32,
         count: i32,
     ) -> i32 {
-        let Some(n) = self.entity.npcs.get(&npc) else {
+        let Some(mob) = self.task_mob(npc) else {
             return 0;
         };
-        let npc_type_id = n.npc_type.npc_id;
-        let name = String::from_utf8_lossy(&n.name)
-            .trim_end_matches(' ')
-            .to_string();
-        let clean = self.mob_clean_name(npc);
-        let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
-        let proximity = self.rules.b("TaskSystem:EnableTaskProximity");
-        let updates = {
-            let Some(c) = self.entity.clients.get(&client_id) else {
-                return 0;
-            };
-            let mut to_update = Vec::new();
-            for ti in c.tasks.all_active_tasks() {
-                let Some(task) = self.tasks.get_task(ti.task_id) else {
-                    continue;
-                };
-                for (act_id, act) in task.activities.iter().enumerate() {
-                    // CanUpdate
-                    if act.goal_method == TaskMethodType::Quest
-                        || act.activity_type != activity_type
-                        || ti.activity[act_id].activity_state != ActivityState::Active
-                        || (!act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id))
-                    {
-                        continue;
-                    }
-                    if act.has_area && proximity {
-                        let p = c.position;
-                        if p[0] < act.min_x
-                            || p[0] > act.max_x
-                            || p[1] < act.min_y
-                            || p[1] > act.max_y
-                            || p[2] < act.min_z
-                            || p[2] > act.max_z
-                        {
-                            continue;
-                        }
-                    }
-                    if !act.item_id_list.is_empty()
-                        && item_id != 0
-                        && !is_in_match_list_u32(&act.item_id_list, item_id)
-                    {
-                        continue;
-                    }
-                    if !act.npc_match_list.is_empty()
-                        && !is_in_match_list_partial(&act.npc_match_list, &name)
-                        && !is_in_match_list_partial(&act.npc_match_list, &clean)
-                        && !is_in_match_list_u32(&act.npc_match_list, npc_type_id)
-                    {
-                        continue;
-                    }
-                    let remaining = act.goal_count - ti.activity[act_id].done_count;
-                    to_update.push((ti.task_id, act_id, count.min(remaining)));
-                }
-            }
-            to_update
-        };
+        let updates =
+            self.task_updates_for_mob(client_id, activity_type, item_id, count, &mob, None);
         let pairs = self.one_per_task(updates.iter().map(|&(t, a, _)| (t, a)).collect());
         let max_taken = updates
             .iter()

@@ -2633,10 +2633,8 @@ impl Server {
                     enforce_level_requirement,
                 )
                 .await;
-            } else if let Action::SpeakWith(client_id, npc_type_id, npc) = a
-                && self
-                    .handle_task_speak_with(client_id as u16, npc_type_id)
-                    .await
+            } else if let Action::SpeakWith(client_id, _, npc) = a
+                && self.handle_task_speak_with(client_id as u16, npc).await
             {
                 self.npc_do_quest_pause(npc, client_id as u16);
             }

@@ -675,6 +675,80 @@ mod tests {
         assert_eq!(get(&s, "ActiveSpeakTask", a, 0.0), Some(0.0));
     }
 
+    /// TaskManager::HandleUpdateTasksOnKill / UpdateTasksOnKill: a kill credits every group member here whose
+    /// activity's match list names the NPC (by part of its name too), and a shared task only through the
+    /// client with the experience. Before, only the killer was credited and only by NPC type id.
+    #[tokio::test]
+    async fn a_kill_credits_the_party_by_npc_name() {
+        use crate::tasks::{ActivityState, ClientTaskInformation, TaskInformation};
+        let (mut s, a, _rx) = world();
+        let mut c = Client::new("127.0.0.1:2".parse().unwrap(), 0, &s.rules);
+        c.character_id = 22;
+        c.name = b"Bob".to_vec();
+        let b = s.entity.add_client(c);
+        let mut g = crate::groups::Group::new(3, "Alice".into());
+        g.add_member("Alice".into(), 21, false);
+        g.add_member("Bob".into(), 22, false);
+        s.groups.groups.insert(3, g);
+        s.tasks.tasks.insert(
+            8,
+            TaskInformation {
+                id: 8,
+                activity_count: 1,
+                activities: vec![ActivityInformation {
+                    activity_type: TaskActivityType::Kill,
+                    npc_match_list: "orc".into(),
+                    goal_count: 5,
+                    req_activity_id: -1,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+        let active = |task_id| {
+            let mut t = ClientTaskInformation {
+                task_id,
+                ..Default::default()
+            };
+            t.activity[0].activity_state = ActivityState::Active;
+            t
+        };
+        for id in [a, b] {
+            s.entity.clients.get_mut(&id).unwrap().tasks.active_task = active(8);
+        }
+        s.entity
+            .clients
+            .get_mut(&b)
+            .unwrap()
+            .tasks
+            .active_shared_task = active(7);
+        let npc = crate::npc::Npc::new(
+            std::sync::Arc::new(crate::npc_types::NpcType {
+                npc_id: 4321,
+                name: "a_orc_pawn".into(),
+                ..Default::default()
+            }),
+            0,
+            [0.0; 4],
+            None,
+        );
+        s.handle_task_kill(a, &npc).await;
+        let done = |s: &Server, id: u16, shared: bool| {
+            let t = &s.entity.clients[&id].tasks;
+            if shared {
+                t.active_shared_task.activity[0].done_count
+            } else {
+                t.active_task.activity[0].done_count
+            }
+        };
+        assert_eq!((done(&s, a, false), done(&s, b, false)), (1, 1));
+        assert_eq!(
+            done(&s, b, true),
+            0,
+            "a shared task goes through the client with the experience"
+        );
+    }
+
     fn to_world(rx: &mut Rx) -> Vec<(u16, Vec<u8>)> {
         let mut out = vec![];
         while let Ok(m) = rx.try_recv() {

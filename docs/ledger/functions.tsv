@@ -1049,7 +1049,7 @@ zone/client.cpp Client::GetMemmedSpells	present	crates/eq-quest-lua/src/api.rs	-
 zone/client.cpp Client::GetModCharacterFactionLevel	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client.cpp Client::GetMoney	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::GetObjectToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
-zone/client.cpp Client::GetPartyMembers	unknown		-	
+zone/client.cpp Client::GetPartyMembers	present	crates/zone/src/task_manager.rs	-	
 zone/client.cpp Client::GetPlayerEvent	present	crates/queryserv/src/events.rs	-	
 zone/client.cpp Client::GetPrimarySkillValue	present	crates/zone/src/stats_record.rs	-	
 zone/client.cpp Client::GetQuiverHaste	present	crates/zone/src/special_attacks.rs	-	
@@ -10938,7 +10938,7 @@ zone/task_client_state.cpp ClientTaskState::ActiveTasksInSet	present	crates/zone
 zone/task_client_state.cpp ClientTaskState::AddReplayTimer	present	crates/zone/src/task_timers.rs	-	
 zone/task_client_state.cpp ClientTaskState::AreTasksCompleted	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanAcceptNewTask	present	crates/zone/src/tasks.rs	-	
-zone/task_client_state.cpp ClientTaskState::CanUpdate	unknown		-	
+zone/task_client_state.cpp ClientTaskState::CanUpdate	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::CancelAllTasks	unknown		-	
 zone/task_client_state.cpp ClientTaskState::CancelTask	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::ClientTaskState	present	crates/zone/src/tasks.rs	-	evidence.tsv
@@ -10990,13 +10990,13 @@ zone/task_client_state.cpp ClientTaskState::UncompleteTask	present	crates/zone/s
 zone/task_client_state.cpp ClientTaskState::UnlockActivities	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::UpdateTaskActivity	present	crates/zone/src/quest_api.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasks	present	crates/zone/src/task_manager.rs	-	
-zone/task_client_state.cpp ClientTaskState::UpdateTasksByNPC	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UpdateTasksByNPC	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksForItem	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnDeliver	present	crates/zone/src/trade.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnExplore	unknown		-	
-zone/task_client_state.cpp ClientTaskState::UpdateTasksOnKill	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UpdateTasksOnKill	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnLoot	unknown		-	
-zone/task_client_state.cpp ClientTaskState::UpdateTasksOnSpeakWith	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UpdateTasksOnSpeakWith	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnTouch	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::~ClientTaskState	excluded	trivial: empty destructor; the Rust ClientTaskState is a plain value dropped with its client	-	evidence.tsv
 zone/task_client_state.cpp DeleteCompletedTaskFromDatabase	unknown		-	
@@ -11008,7 +11008,7 @@ zone/task_manager.cpp TaskManager::GetActivityCount	present	crates/zone/src/task
 zone/task_manager.cpp TaskManager::GetCurrentDzTaskID	present	crates/eq-quest-lua/src/host.rs	-	
 zone/task_manager.cpp TaskManager::GetTaskName	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_manager.cpp TaskManager::GetTaskType	present	crates/zone/src/tasks.rs	-	evidence.tsv
-zone/task_manager.cpp TaskManager::HandleUpdateTasksOnKill	unknown		-	
+zone/task_manager.cpp TaskManager::HandleUpdateTasksOnKill	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_manager.cpp TaskManager::IsActiveTaskComplete	unknown		-	
 zone/task_manager.cpp TaskManager::IsTaskRepeatable	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::LastTaskInSet	present	crates/zone/src/task_manager.rs	-	

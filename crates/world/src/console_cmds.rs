@@ -1,9 +1,8 @@
 //! The commands of the world telnet console (world/console.cpp RegisterConsoleFunctions) and the glue between the
 //! sockets (console.rs) and the world loop. Ported: acceptmessages, auction, broadcast, echo, emote, flag, gmsay,
-//! guildsay, kick, lock, lsreconnect, md5, ooc, ping, quit, exit, setpass, tell, unlock, version, whoami,
-//! worldshutdown, zoneshutdown, zonelock list, iplookup is not (it needs the client list's ip view).
-//! Not ported: who, zonestatus, uptime, api, czcast, czmove, wwcast, wwmove, wwmarquee, reloadworld,
-//! reloadzonequests, signalcharbyname, zonebootup, zonelock lock/unlock; "Command not found" answers them.
+//! guildsay, iplookup, kick, lock, lsreconnect, md5, ooc, ping, quit, exit, setpass, signalcharbyname, tell,
+//! unlock, version, who, whoami, worldshutdown, zoneshutdown, zonestatus, uptime, reloadworld; console_cmds2.rs has
+//! api, czcast, czmove, wwcast, wwmove, wwmarquee, reloadzonequests, zonebootup and zonelock.
 //! Kept C++ behavior: the account password is compared as plain text or MD5 (Database::CheckLogin).
 
 use crate::console::{Action, ConsoleEv, Session, split_command};

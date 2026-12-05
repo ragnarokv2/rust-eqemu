@@ -533,6 +533,8 @@ impl Server {
                 if too_long {
                     return elog!("[world] failed validation rules");
                 }
+                // Fixed vs C++: HandleNewLoginserverInfoUnregisteredAllowed copies the registration's addresses over
+                // these defaults, so an empty address is listed empty (no client can connect); the defaults stay
                 w.local_ip = if r.local_ip.is_empty() {
                     "127.0.0.1".into()
                 } else {

@@ -508,7 +508,7 @@ impl World {
         self.launchers_process();
         self.lfp_process();
         self.adventure_process().await;
-        // SharedTaskManager, DynamicZoneManager::Process: not ported
+        // (SharedTaskManager::Process is shared_tasks_process above, DynamicZoneManager::Process dz_process below)
         if self.interserver_timer.check() {
             self.db.ping().await;
         }

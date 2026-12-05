@@ -1519,6 +1519,50 @@ end
         let leader = bots[0].with_model(|m| m.expedition.clone()).unwrap().1;
         assert_eq!(leader, names[0], "the group leader leads the expedition");
 
+        // member statuses (OP_DzMemberListStatus): the second member logs out, the leader sees it offline
+        // (2); it comes back, the leader sees it online (1)
+        let status = |bot: &Bot| bot.with_model(|m| m.expedition_status.get(names[1]).copied());
+        bots[0]
+            .wait_until(
+                |m| m.expedition_status.get(names[1]) == Some(&1),
+                Duration::from_secs(5),
+            )
+            .await
+            .unwrap_or_else(|_| panic!("the member starts online: {:?}", status(&bots[0])));
+        bots[1]
+            .camp(Duration::from_millis(500))
+            .await
+            .expect("the member camps");
+        bots[0]
+            .wait_until(
+                |m| m.expedition_status.get(names[1]) == Some(&2),
+                Duration::from_secs(10),
+            )
+            .await
+            .unwrap_or_else(|_| {
+                panic!("the leader sees the member offline: {:?}", status(&bots[0]))
+            });
+        let mut back = Bot::connect(cfg.clone()).await.expect("connect");
+        back.login("expuser1", "exppass").await.expect("login");
+        back.enter_world(names[1]).await.expect("enter world again");
+        bots[1] = back;
+        bots[0]
+            .wait_until(
+                |m| m.expedition_status.get(names[1]) == Some(&1),
+                Duration::from_secs(10),
+            )
+            .await
+            .unwrap_or_else(|_| {
+                panic!(
+                    "the leader sees the member online again: {:?}",
+                    status(&bots[0])
+                )
+            });
+        bots[1]
+            .wait_until(|m| m.expedition_members.len() == 2, Duration::from_secs(5))
+            .await
+            .expect("the returning member has the expedition window again");
+
         // both enter the instance
         let home = bots[0].with_model(|m| m.me.zone_id);
         for bot in &bots {

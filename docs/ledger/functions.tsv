@@ -13158,16 +13158,16 @@ common/inventory_profile.cpp EQ::InventoryProfile::CheckNoDrop	present	crates/zo
 common/inventory_profile.cpp EQ::InventoryProfile::CleanDirty	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::CountAugmentEquippedByID	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::CountItemEquippedByID	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::DeleteItem	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::DeleteItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::FindBrightestLightType	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::FindFirstFreeSlotThatFitsItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::FindFirstFreeSlotThatFitsItemWithStacking	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::FindFreeSlot	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::FindFreeSlotForTradeItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
-common/inventory_profile.cpp EQ::InventoryProfile::GetAugmentIDsBySlotID	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::GetAugmentIDsBySlotID	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::GetCursorItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::GetItem	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
-common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInst	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInst	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInstCollection	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::HasAugmentEquippedByID	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::HasEvolvingItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
@@ -13186,12 +13186,12 @@ common/inventory_profile.cpp EQ::InventoryProfile::SupportsClickCasting	unknown	
 common/inventory_profile.cpp EQ::InventoryProfile::SupportsContainers	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::SupportsPotionBeltCasting	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::SwapItem	present	crates/eq-quest-lua/src/host.rs	-	
-common/inventory_profile.cpp EQ::InventoryProfile::_GetItem	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::_HasEvolvingItem	unknown		-	2 definitions
-common/inventory_profile.cpp EQ::InventoryProfile::_HasItem	unknown		-	2 definitions
-common/inventory_profile.cpp EQ::InventoryProfile::_HasItemByLoreGroup	unknown		-	2 definitions
-common/inventory_profile.cpp EQ::InventoryProfile::_HasItemByUse	unknown		-	2 definitions
-common/inventory_profile.cpp EQ::InventoryProfile::_PutItem	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::_GetItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::_HasEvolvingItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::_HasItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::_HasItemByLoreGroup	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::_HasItemByUse	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::_PutItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::~InventoryProfile	excluded	a destructor	-	evidence.tsv
 common/inventory_profile.cpp ItemInstQueue::peek_front	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp ItemInstQueue::pop	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
@@ -13199,35 +13199,35 @@ common/inventory_profile.cpp ItemInstQueue::pop_back	present	crates/zone/src/inv
 common/inventory_profile.cpp ItemInstQueue::push	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp ItemInstQueue::push_front	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp ItemInstQueue::~ItemInstQueue	excluded	a destructor	-	evidence.tsv
-common/inventory_slot.cpp EQ::InventorySlot::IsContainer	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsContainerSocket	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsCursorIndex	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsCursorSlot	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsDeleteSlot	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsEquipmentIndex	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsEquipmentSlot	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsGeneralIndex	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsGeneralSlot	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsSlot	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsSlotSocket	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsTextureIndex	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsTextureSlot	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsTintableIndex	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsTintableSlot	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsValidSlot	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsWeaponIndex	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::IsWeaponSlot	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::SetInvalidSlot	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::ToName	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::ToOwner	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::ToString	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::ToTopOwner	unknown		-	
-common/inventory_slot.cpp EQ::InventorySlot::operator<	unknown		-	
-common/inventory_slot.cpp EQ::inventory::ConvertEquipmentIndexToTextureIndex	unknown		-	
-common/inventory_slot.cpp EQ::inventory::ConvertEquipmentSlotToTextureIndex	unknown		-	
-common/inventory_slot.cpp EQ::inventory::ConvertTextureIndexToEquipmentIndex	unknown		-	
-common/inventory_slot.cpp EQ::operator==	unknown		-	
-common/inventory_slot.cpp inventory_slot_typeless_lessthan	unknown		-	
+common/inventory_slot.cpp EQ::InventorySlot::IsContainer	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsContainerSocket	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsCursorIndex	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsCursorSlot	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsDeleteSlot	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsEquipmentIndex	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsEquipmentSlot	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsGeneralIndex	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsGeneralSlot	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsSlot	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsSlotSocket	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsTextureIndex	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsTextureSlot	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsTintableIndex	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsTintableSlot	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsValidSlot	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsWeaponIndex	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::IsWeaponSlot	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::SetInvalidSlot	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::ToName	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::ToOwner	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::ToString	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::ToTopOwner	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::InventorySlot::operator<	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::inventory::ConvertEquipmentIndexToTextureIndex	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::inventory::ConvertEquipmentSlotToTextureIndex	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::inventory::ConvertTextureIndexToEquipmentIndex	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp EQ::operator==	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
+common/inventory_slot.cpp inventory_slot_typeless_lessthan	excluded	no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)	-	evidence.tsv
 common/ip_util.cpp IpUtil::GetLocalIPAddress	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/ip_util.cpp IpUtil::GetPublicIPAddress	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/ip_util.cpp IpUtil::IPToUInt	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
@@ -13243,11 +13243,11 @@ common/item_data.cpp EQ::ItemData::CheckLoreConflict	unknown		-
 common/item_data.cpp EQ::ItemData::IsClassBag	present	crates/zone/src/item_data.rs	-	evidence.tsv
 common/item_data.cpp EQ::ItemData::IsClassBook	present	crates/zone/src/item_data.rs	-	evidence.tsv
 common/item_data.cpp EQ::ItemData::IsClassCommon	present	crates/zone/src/item_data.rs	-	evidence.tsv
-common/item_data.cpp EQ::ItemData::IsClassEquipable	unknown		-	
+common/item_data.cpp EQ::ItemData::IsClassEquipable	present	crates/zone/src/item_data.rs	-	evidence.tsv
 common/item_data.cpp EQ::ItemData::IsEquipable	present	crates/zone/src/item_data.rs	-	
-common/item_data.cpp EQ::ItemData::IsPetUsable	unknown		-	
+common/item_data.cpp EQ::ItemData::IsPetUsable	present	crates/zone/src/trade.rs	-	evidence.tsv
 common/item_data.cpp EQ::ItemData::IsQuestItem	unknown		-	
-common/item_data.cpp EQ::ItemData::IsRaceEquipable	unknown		-	
+common/item_data.cpp EQ::ItemData::IsRaceEquipable	present	crates/zone/src/item_data.rs	-	evidence.tsv
 common/item_data.cpp EQ::ItemData::IsType1HWeapon	unknown		-	
 common/item_data.cpp EQ::ItemData::IsType2HWeapon	unknown		-	
 common/item_data.cpp EQ::ItemData::IsTypeShield	unknown		-	
@@ -13264,7 +13264,7 @@ common/item_instance.cpp EQ::ItemInstance::ClearTimers	present	crates/eq-quest-l
 common/item_instance.cpp EQ::ItemInstance::Clone	present	crates/zone/src/item_instance.rs	-	
 common/item_instance.cpp EQ::ItemInstance::ContainsAugmentByID	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::CountAugmentByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::DeleteAugment	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::DeleteAugment	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::DeleteCustomData	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::DeleteItem	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::FirstOpenSlot	present	crates/zone/src/item_instance.rs	-	evidence.tsv
@@ -13272,7 +13272,7 @@ common/item_instance.cpp EQ::ItemInstance::GetAugment	present	crates/eq-quest-lu
 common/item_instance.cpp EQ::ItemInstance::GetAugmentEvolveUniqueID	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetAugmentIDs	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetAugmentItemID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetAugmentNames	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetAugmentNames	present	crates/zone/src/player_events_more.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetCustomData	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetCustomDataString	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItem	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
@@ -13327,11 +13327,11 @@ common/item_instance.cpp EQ::ItemInstance::GetItemSta	excluded	never called upst
 common/item_instance.cpp EQ::ItemInstance::GetItemStr	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemWeaponDamage	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemWis	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetOrnamentHeroModel	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetOrnamentHeroModel	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetOrnamentationAugment	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::GetTotalItemCount	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetUnscaledItem	present	crates/zone/src/item_instance.rs	-	
-common/item_instance.cpp EQ::ItemInstance::Initialize	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::Initialize	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsAmmo	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsAugmentSlotAvailable	present	crates/eq-quest-lua/src/eq_misc.rs	-	
 common/item_instance.cpp EQ::ItemInstance::IsAugmentable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
@@ -13340,20 +13340,20 @@ common/item_instance.cpp EQ::ItemInstance::IsCharged	present	crates/zone/src/ite
 common/item_instance.cpp EQ::ItemInstance::IsClassBag	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsClassBook	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::IsClassCommon	present	crates/zone/src/item_instance.rs	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::IsClassEquipable	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::IsClassEquipable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsDroppable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsEquipable	present	crates/zone/src/item_data.rs	-	2 definitions
 common/item_instance.cpp EQ::ItemInstance::IsNoneEmptyContainer	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsOrnamentationAugment	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::IsRaceEquipable	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::IsRaceEquipable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsSlotAllowed	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsStackable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsType	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsWeapon	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::ItemInstance	present	crates/zone/src/item_instance.rs	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::PopItem	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::PopItem	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::PutAugment	present	crates/zone/src/inventory_db.rs	-	2 definitions
-common/item_instance.cpp EQ::ItemInstance::PutItem	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::PutItem	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::RemoveAugment	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::RemoveTaskDeliveredItems	present	crates/eq-quest-lua/src/item_inst_api.rs	-	
 common/item_instance.cpp EQ::ItemInstance::ScaleItem	present	crates/zone/src/item_instance.rs	-	

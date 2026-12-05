@@ -3727,3 +3727,52 @@ functions	common/rulesys.cpp RuleManager::UpdateOrphanedRules	excluded		delibera
 functions	common/rulesys.cpp RuleManager::UpdateInjectedRules	excluded		deliberately not run at world boot (crates/world/src/lib.rs): it would delete or rewrite the rule rows this build does not know, e.g. a fork's own rules
 functions	common/rulesys.cpp RuleManager::RestoreRuleNotes	excluded		deliberately not run at world boot (crates/world/src/lib.rs): it would delete or rewrite the rule rows this build does not know, e.g. a fork's own rules
 functions	common/rulesys.cpp RuleManager::_GetRuleNotes	excluded		only UpdateInjectedRules and RestoreRuleNotes read the notes, and world does not run them (crates/world/src/lib.rs)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsContainer	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsContainerSocket	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsCursorIndex	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsCursorSlot	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsDeleteSlot	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsEquipmentIndex	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsEquipmentSlot	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsGeneralIndex	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsGeneralSlot	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsSlot	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsSlotSocket	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsTextureIndex	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsTextureSlot	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsTintableIndex	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsTintableSlot	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsValidSlot	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsWeaponIndex	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::IsWeaponSlot	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::SetInvalidSlot	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::ToName	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::ToOwner	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::ToString	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::ToTopOwner	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::InventorySlot::operator<	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::inventory::ConvertEquipmentIndexToTextureIndex	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::inventory::ConvertEquipmentSlotToTextureIndex	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::inventory::ConvertTextureIndexToEquipmentIndex	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp EQ::operator==	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/inventory_slot.cpp inventory_slot_typeless_lessthan	excluded		no caller: the EQ::InventorySlot class and its helpers are used nowhere outside common/inventory_slot.cpp (grep zone/ world/ common/)
+functions	common/item_instance.cpp EQ::ItemInstance::PopItem	present	crates/zone/src/item_instance.rs	pub fn pop(&mut self, index: u8) -> Option<ItemInstance> {
+functions	common/item_instance.cpp EQ::ItemInstance::PutItem	present	crates/zone/src/item_instance.rs	pub fn put(&mut self, index: u8, inst: ItemInstance) {
+functions	common/item_instance.cpp EQ::ItemInstance::DeleteAugment	present	crates/zone/src/item_instance.rs	pub fn remove_augment(&mut self, index: u8) -> Option<ItemInstance> {
+functions	common/item_instance.cpp EQ::ItemInstance::IsClassEquipable	present	crates/zone/src/item_instance.rs	pub fn is_equipable_by(&self, race: u16, class: u16) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::IsRaceEquipable	present	crates/zone/src/item_instance.rs	pub fn is_equipable_by(&self, race: u16, class: u16) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::GetOrnamentHeroModel	present	crates/zone/src/item_instance.rs	pub fn ornament_hero_model(&self, material_slot: i32) -> u32 {
+functions	common/item_instance.cpp EQ::ItemInstance::Initialize	present	crates/zone/src/item_instance.rs	pub fn new(item: Arc<ItemData>, charges: i16, serials: &mut Serials) -> ItemInstance {
+functions	common/item_instance.cpp EQ::ItemInstance::GetAugmentNames	present	crates/zone/src/player_events_more.rs	("augment_names", format!("[{}]", names.join(","))),
+functions	common/inventory_profile.cpp EQ::InventoryProfile::DeleteItem	present	crates/zone/src/inventory_profile.rs	pub fn delete_item(&mut self, slot: i16, quantity: i16) -> bool {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::GetAugmentIDsBySlotID	present	crates/zone/src/inventory_profile.rs	pub fn augment_ids_by_slot(&self, slot: i16) -> Vec<u32> {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::_HasItem	present	crates/zone/src/inventory_profile.rs	pub fn has_item(&self, item_id: u32, quantity: u8, wh: u8) -> i16 {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::_HasItemByUse	present	crates/zone/src/inventory_profile.rs	pub fn has_item_by_use(&self, use_: u8, quantity: u8, wh: u8) -> i16 {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::_HasEvolvingItem	present	crates/zone/src/inventory_profile.rs	pub fn has_evolving_item(&self, unique_id: u64, quantity: u8, wh: u8) -> i16 {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::_HasItemByLoreGroup	present	crates/zone/src/inventory_profile.rs	pub fn has_item_by_lore_group(&self, loregroup: u32, wh: u8) -> i16 {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::_PutItem	present	crates/zone/src/inventory_profile.rs	fn put_internal(
+functions	common/inventory_profile.cpp EQ::InventoryProfile::_GetItem	present	crates/zone/src/inventory_profile.rs	fn get_top(&self, slot: i16) -> Option<&ItemInstance> {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInst	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetSlotByItemInst", |_, i, inst: Option<AnyUserData>| {
+functions	common/item_data.cpp EQ::ItemData::IsClassEquipable	present	crates/zone/src/item_data.rs	fn is_equipable(&self, race: u16, class: u16) -> bool {
+functions	common/item_data.cpp EQ::ItemData::IsRaceEquipable	present	crates/zone/src/item_data.rs	fn is_equipable(&self, race: u16, class: u16) -> bool {
+functions	common/item_data.cpp EQ::ItemData::IsPetUsable	present	crates/zone/src/trade.rs	// IsPetUsable (its misc test compares ItemClass with ItemTypeMisc, 11, as the C++ does)

@@ -13255,116 +13255,116 @@ common/item_data.cpp EQ::item::ConvertAugTypeBitToAugType	unknown		-
 common/item_data.cpp EQ::item::ConvertAugTypeToAugTypeBit	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::AddGUIDToMap	present	crates/zone/src/item_instance.rs	-	
 common/item_instance.cpp EQ::ItemInstance::AvailableAugmentSlot	present	crates/eq-quest-lua/src/eq_misc.rs	-	
-common/item_instance.cpp EQ::ItemInstance::AvailableWearSlot	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::AvailableWearSlot	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::CanTransform	present	crates/zone/src/tradeskills.rs	-	
-common/item_instance.cpp EQ::ItemInstance::Clear	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::ClearByFlags	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::Clear	present	crates/zone/src/item_instance.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::ClearByFlags	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::ClearGUIDMap	present	crates/zone/src/item_instance.rs	-	
-common/item_instance.cpp EQ::ItemInstance::ClearTimers	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::ClearTimers	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::Clone	present	crates/zone/src/item_instance.rs	-	
-common/item_instance.cpp EQ::ItemInstance::ContainsAugmentByID	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::CountAugmentByID	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::ContainsAugmentByID	present	crates/zone/src/item_instance.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::CountAugmentByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::DeleteAugment	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::DeleteCustomData	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::DeleteCustomData	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::DeleteItem	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::FirstOpenSlot	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::FirstOpenSlot	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetAugment	present	crates/eq-quest-lua/src/api.rs	-	
-common/item_instance.cpp EQ::ItemInstance::GetAugmentEvolveUniqueID	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetAugmentIDs	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetAugmentItemID	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetAugmentEvolveUniqueID	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetAugmentIDs	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetAugmentItemID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetAugmentNames	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetCustomData	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetCustomDataString	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetCustomData	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetCustomDataString	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItem	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
-common/item_instance.cpp EQ::ItemInstance::GetItemAgi	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemArmorClass	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemAttack	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetItemAgi	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemArmorClass	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemAttack	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemBackstabDamage	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::GetItemBaneDamageBody	unknown		-	2 definitions
 common/item_instance.cpp EQ::ItemInstance::GetItemBaneDamageRace	unknown		-	2 definitions
-common/item_instance.cpp EQ::ItemInstance::GetItemCR	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemCha	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemClairvoyance	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemCorrup	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemDR	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemDSMitigation	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemDamageShield	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemDex	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemElementalDamage	unknown		-	2 definitions
+common/item_instance.cpp EQ::ItemInstance::GetItemCR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemCha	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemClairvoyance	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemCorrup	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemDR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemDSMitigation	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemDamageShield	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemDex	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemElementalDamage	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemElementalFlag	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemEndur	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemFR	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetItemEndur	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemFR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemGuildFavor	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemHP	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemHaste	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemHealAmt	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemHeroicAgi	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemHeroicCR	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemHeroicCha	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemHeroicCorrup	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemHeroicDR	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemHeroicDex	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemHeroicFR	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemHeroicInt	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemHeroicMR	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemHeroicPR	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemHeroicSta	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemHeroicStr	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemHeroicWis	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemID	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemInt	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemMR	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetItemHP	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemHaste	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemHealAmt	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemHeroicAgi	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemHeroicCR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemHeroicCha	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemHeroicCorrup	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemHeroicDR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemHeroicDex	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemHeroicFR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemHeroicInt	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemHeroicMR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemHeroicPR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemHeroicSta	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemHeroicStr	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemHeroicWis	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemInt	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemMR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemMagical	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemMana	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemManaRegen	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemPR	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetItemMana	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemManaRegen	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemPR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemRecommendedLevel	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemRegen	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetItemRegen	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemRequiredLevel	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemSkillsStat	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemSpellDamage	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemSta	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemStr	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemWeaponDamage	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemWis	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetItemSkillsStat	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemSpellDamage	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemSta	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemStr	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemWeaponDamage	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemWis	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetOrnamentHeroModel	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::GetOrnamentationAugment	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetTotalItemCount	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetTotalItemCount	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetUnscaledItem	present	crates/zone/src/item_instance.rs	-	
 common/item_instance.cpp EQ::ItemInstance::Initialize	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::IsAmmo	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::IsAmmo	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsAugmentSlotAvailable	present	crates/eq-quest-lua/src/eq_misc.rs	-	
-common/item_instance.cpp EQ::ItemInstance::IsAugmentable	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::IsAugmented	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::IsCharged	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::IsClassBag	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::IsAugmentable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::IsAugmented	present	crates/zone/src/item_instance.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::IsCharged	present	crates/zone/src/item_instance.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::IsClassBag	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsClassBook	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::IsClassCommon	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::IsClassCommon	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsClassEquipable	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::IsDroppable	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::IsDroppable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsEquipable	present	crates/zone/src/item_data.rs	-	2 definitions
-common/item_instance.cpp EQ::ItemInstance::IsNoneEmptyContainer	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::IsNoneEmptyContainer	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsOrnamentationAugment	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::IsRaceEquipable	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::IsSlotAllowed	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::IsStackable	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::IsType	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::IsWeapon	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::ItemInstance	unknown		-	4 definitions
+common/item_instance.cpp EQ::ItemInstance::IsSlotAllowed	present	crates/zone/src/item_instance.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::IsStackable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::IsType	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::IsWeapon	present	crates/zone/src/item_instance.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::ItemInstance	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::PopItem	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::PutAugment	present	crates/zone/src/inventory_db.rs	-	2 definitions
 common/item_instance.cpp EQ::ItemInstance::PutItem	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::RemoveAugment	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::RemoveAugment	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::RemoveTaskDeliveredItems	present	crates/eq-quest-lua/src/item_inst_api.rs	-	
 common/item_instance.cpp EQ::ItemInstance::ScaleItem	present	crates/zone/src/item_instance.rs	-	
-common/item_instance.cpp EQ::ItemInstance::SetCustomData	unknown		-	4 definitions
-common/item_instance.cpp EQ::ItemInstance::SetCustomDataString	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::SetEvolveEquipped	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::SetCustomData	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::SetCustomDataString	present	crates/zone/src/item_instance.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::SetEvolveEquipped	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::SetTimer	present	crates/zone/src/quest_group.rs	-	2 definitions
-common/item_instance.cpp EQ::ItemInstance::StopTimer	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::StopTimer	present	crates/eq-quest-lua/src/item_inst_api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::TransferOwnership	present	crates/zone/src/evolving_items.rs	-	
 common/item_instance.cpp EQ::ItemInstance::UpdateOrnamentationInfo	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::~ItemInstance	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::~ItemInstance	excluded	a destructor	-	evidence.tsv
 common/item_instance.cpp GetNextItemInstSerialNumber	present	crates/world/src/charcreate.rs	-	
 common/json/jsoncpp.cpp BuiltStyledStreamWriter::BuiltStyledStreamWriter	excluded	third-party library	-	
 common/json/jsoncpp.cpp BuiltStyledStreamWriter::hasCommentForValue	excluded	third-party library	-	

@@ -701,3 +701,79 @@ functions	common/spdat.cpp IsTeleportSpell	present	crates/zone/src/quest_spell_p
 functions	common/spdat.cpp IsTranslocateSpell	present	crates/zone/src/quest_spell_preds.rs	"is_translocate_spell" => b(has(s, se::TRANSLOCATE)),
 functions	common/spdat.cpp IsVeryFastHealSpell	present	crates/zone/src/quest_spell_preds.rs	"is_very_fast_heal_spell" => b(heal_speed(c, s, true)),
 functions	common/spdat.cpp IsVirusSpell	present	crates/zone/src/quest_spell_preds.rs	"is_virus_spell" => b(valid(s)
+functions	common/item_instance.cpp EQ::ItemInstance::AvailableWearSlot	present	crates/zone/src/item_instance.rs	pub fn available_wear_slot(&self, aug_wear_slots: u32) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::Clear	present	crates/zone/src/item_instance.rs	pub fn clear(&mut self) {
+functions	common/item_instance.cpp EQ::ItemInstance::ClearByFlags	present	crates/zone/src/item_instance.rs	pub fn clear_by_flags(&mut self, is_nodrop: ByFlag, is_norent: ByFlag) {
+functions	common/item_instance.cpp EQ::ItemInstance::ClearTimers	present	crates/eq-quest-lua/src/item_inst_api.rs	m.add_method_mut("ClearTimers", |lua, i, ()| {
+functions	common/item_instance.cpp EQ::ItemInstance::ContainsAugmentByID	present	crates/zone/src/item_instance.rs	pub fn contains_augment_by_id(&self, item_id: u32) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::CountAugmentByID	present	crates/eq-quest-lua/src/api.rs	m.add_method("CountAugmentByID", |_, i, id: u32| {
+functions	common/item_instance.cpp EQ::ItemInstance::DeleteCustomData	present	crates/eq-quest-lua/src/item_inst_api.rs	m.add_method_mut("DeleteCustomData", |lua, i, k: String| {
+functions	common/item_instance.cpp EQ::ItemInstance::FirstOpenSlot	present	crates/zone/src/item_instance.rs	pub fn first_open_slot(&self) -> u8 {
+functions	common/item_instance.cpp EQ::ItemInstance::GetAugmentEvolveUniqueID	present	crates/eq-quest-lua/src/item_inst_api.rs	m.add_method("GetAugmentEvolveUniqueID", |_, i, slot: usize| {
+functions	common/item_instance.cpp EQ::ItemInstance::GetAugmentIDs	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetAugmentIDs", |lua, i, ()| {
+functions	common/item_instance.cpp EQ::ItemInstance::GetAugmentItemID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetAugmentItemID", |_, i, slot: usize| {
+functions	common/item_instance.cpp EQ::ItemInstance::GetCustomData	present	crates/eq-quest-lua/src/item_inst_api.rs	m.add_method("GetCustomData", |_, i, key: String| {
+functions	common/item_instance.cpp EQ::ItemInstance::GetCustomDataString	present	crates/eq-quest-lua/src/item_inst_api.rs	m.add_method("GetCustomDataString", |_, i, ()| {
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetItemID", |_, i, ()| {
+functions	common/item_instance.cpp EQ::ItemInstance::GetTotalItemCount	present	crates/eq-quest-lua/src/item_inst_api.rs	m.add_method("GetTotalItemCount", |_, i, ()| {
+functions	common/item_instance.cpp EQ::ItemInstance::IsAmmo	present	crates/zone/src/item_instance.rs	pub fn is_ammo(&self) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::IsAugmentable	present	crates/zone/src/item_instance.rs	pub fn is_augmentable(&self) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::IsAugmented	present	crates/zone/src/item_instance.rs	pub fn is_augmented(&self) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::IsCharged	present	crates/zone/src/item_instance.rs	pub fn is_charged(&self) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::IsClassBag	present	crates/zone/src/item_instance.rs	pub fn is_class_bag(&self) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::IsClassCommon	present	crates/zone/src/item_instance.rs	pub fn is_class_common(&self) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::IsDroppable	present	crates/zone/src/item_instance.rs	pub fn is_droppable(&self, recurse: bool, fv_rule: i32) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::IsNoneEmptyContainer	present	crates/zone/src/item_instance.rs	pub fn is_none_empty_container(&self) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::IsSlotAllowed	present	crates/zone/src/item_instance.rs	pub fn is_slot_allowed(&self, slot_id: i16) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::IsStackable	present	crates/zone/src/item_instance.rs	pub fn is_stackable(&self) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::IsType	present	crates/eq-quest-lua/src/item_inst_api.rs	m.add_method("IsType", |lua, i, class: i64| {
+functions	common/item_instance.cpp EQ::ItemInstance::IsWeapon	present	crates/zone/src/item_instance.rs	pub fn is_weapon(&self) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::RemoveAugment	present	crates/zone/src/item_instance.rs	pub fn remove_augment(&mut self, index: u8) -> Option<ItemInstance> {
+functions	common/item_instance.cpp EQ::ItemInstance::SetCustomData	present	crates/eq-quest-lua/src/item_inst_api.rs	m.add_method_mut("SetCustomData", |lua, i, (k, v): (String, mlua::Value)| {
+functions	common/item_instance.cpp EQ::ItemInstance::SetCustomDataString	present	crates/zone/src/item_instance.rs	pub fn set_custom_data_string(&mut self, s: &str) {
+functions	common/item_instance.cpp EQ::ItemInstance::SetEvolveEquipped	present	crates/zone/src/item_instance.rs	pub fn set_evolve_equipped(&mut self, v: bool) {
+functions	common/item_instance.cpp EQ::ItemInstance::StopTimer	present	crates/eq-quest-lua/src/item_inst_api.rs	m.add_method_mut("StopTimer", |lua, i, name: String| {
+functions	common/item_instance.cpp EQ::ItemInstance::~ItemInstance	excluded		a destructor
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemAgi	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemAttack	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemCR	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemCha	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemClairvoyance	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemCorrup	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemDR	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemDSMitigation	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemDamageShield	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemDex	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemEndur	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemFR	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemHP	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemHaste	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemHealAmt	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemInt	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemMR	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemMana	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemManaRegen	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemPR	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemRegen	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemSkillsStat	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemSpellDamage	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemSta	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemStr	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemWis	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemHeroicAgi	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemHeroicCR	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemHeroicCha	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemHeroicCorrup	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemHeroicDR	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemHeroicDex	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemHeroicFR	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemHeroicInt	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemHeroicMR	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemHeroicPR	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemHeroicSta	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemHeroicStr	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemHeroicWis	excluded		never called upstream (only itself, for the augments)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemWeaponDamage	present	crates/zone/src/special_attacks.rs	(`GetItemWeaponDamage(true)`)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemElementalDamage	present	crates/zone/src/special_attacks.rs	(`GetItemElementalDamage`)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemArmorClass	present	crates/zone/src/special_attacks.rs	(`GetItemArmorClass(true)`)
+functions	common/item_instance.cpp EQ::ItemInstance::ItemInstance	present	crates/zone/src/item_instance.rs	pub fn new(item: Arc<ItemData>, charges: i16, serials: &mut Serials) -> ItemInstance {

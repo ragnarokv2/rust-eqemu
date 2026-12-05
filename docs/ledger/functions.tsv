@@ -3498,11 +3498,11 @@ zone/groups.cpp Group::UpdateXTargetMarkedNPC	present	crates/zone/src/group_role
 zone/groups.cpp Group::VerifyGroup	unknown		-	
 zone/groups.cpp Group::~Group	unknown		-	
 zone/guild.cpp Client::RefreshGuildInfo	unknown		-	
-zone/guild.cpp Client::SendGuildChannel	unknown		-	
+zone/guild.cpp Client::SendGuildChannel	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildDeletePacket	unknown		-	
 zone/guild.cpp Client::SendGuildJoin	unknown		-	
-zone/guild.cpp Client::SendGuildList	unknown		-	
-zone/guild.cpp Client::SendGuildMOTD	unknown		-	
+zone/guild.cpp Client::SendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
+zone/guild.cpp Client::SendGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMemberAdd	unknown		-	
 zone/guild.cpp Client::SendGuildMemberDelete	unknown		-	
 zone/guild.cpp Client::SendGuildMemberDetails	unknown		-	
@@ -3512,19 +3512,19 @@ zone/guild.cpp Client::SendGuildMemberRankAltBanker	unknown		-
 zone/guild.cpp Client::SendGuildMemberRename	unknown		-	
 zone/guild.cpp Client::SendGuildMembers	unknown		-	
 zone/guild.cpp Client::SendGuildMembersList	unknown		-	
-zone/guild.cpp Client::SendGuildRankNames	unknown		-	
-zone/guild.cpp Client::SendGuildRanks	unknown		-	
+zone/guild.cpp Client::SendGuildRankNames	present	crates/zone/src/guilds.rs	-	evidence.tsv
+zone/guild.cpp Client::SendGuildRanks	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildRenameGuild	unknown		-	
-zone/guild.cpp Client::SendGuildSpawnAppearance	unknown		-	
-zone/guild.cpp Client::SendGuildURL	unknown		-	
-zone/guild.cpp Client::SetGuildID	unknown		-	
-zone/guild.cpp Client::SetGuildRank	unknown		-	
-zone/guild.cpp Client::SetGuildTributeOptIn	unknown		-	
+zone/guild.cpp Client::SendGuildSpawnAppearance	present	crates/zone/src/guilds.rs	-	evidence.tsv
+zone/guild.cpp Client::SendGuildURL	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/guild.cpp Client::SetGuildID	present	crates/zone/src/guilds.rs	-	evidence.tsv
+zone/guild.cpp Client::SetGuildRank	present	crates/zone/src/guilds.rs	-	evidence.tsv
+zone/guild.cpp Client::SetGuildTributeOptIn	present	crates/zone/src/guild_tribute.rs	-	evidence.tsv
 zone/guild.cpp EntityList::GuildSetPreRoFBankerFlag	unknown		-	
 zone/guild.cpp EntityList::RefreshAllGuildInfo	unknown		-	
 zone/guild.cpp EntityList::SendGuildChannel	unknown		-	
-zone/guild.cpp EntityList::SendGuildList	unknown		-	
-zone/guild.cpp EntityList::SendGuildMOTD	unknown		-	
+zone/guild.cpp EntityList::SendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
+zone/guild.cpp EntityList::SendGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMemberAdd	unknown		-	
 zone/guild.cpp EntityList::SendGuildMemberDetails	unknown		-	
 zone/guild.cpp EntityList::SendGuildMemberLevel	present	crates/zone/src/guilds.rs	-	
@@ -3532,18 +3532,18 @@ zone/guild.cpp EntityList::SendGuildMemberPublicNote	unknown		-
 zone/guild.cpp EntityList::SendGuildMemberRankAltBanker	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildMemberRemove	unknown		-	
 zone/guild.cpp EntityList::SendGuildMemberRename	unknown		-	
-zone/guild.cpp EntityList::SendGuildMembers	unknown		-	
+zone/guild.cpp EntityList::SendGuildMembers	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMembersList	unknown		-	
 zone/guild.cpp EntityList::SendGuildRenameGuild	unknown		-	
-zone/guild.cpp EntityList::SendGuildSpawnAppearance	unknown		-	
+zone/guild.cpp EntityList::SendGuildSpawnAppearance	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildURL	unknown		-	
 zone/guild.cpp EntityList::UpdateGuildTributes	unknown		-	
-zone/guild_mgr.cpp GuildBankManager::AddItem	unknown		-	
-zone/guild_mgr.cpp GuildBankManager::DeleteItem	unknown		-	
-zone/guild_mgr.cpp GuildBankManager::GetGuildBank	unknown		-	
-zone/guild_mgr.cpp GuildBankManager::GetItem	unknown		-	
-zone/guild_mgr.cpp GuildBankManager::HasItem	unknown		-	
-zone/guild_mgr.cpp GuildBankManager::IsAreaFull	unknown		-	
+zone/guild_mgr.cpp GuildBankManager::AddItem	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
+zone/guild_mgr.cpp GuildBankManager::DeleteItem	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
+zone/guild_mgr.cpp GuildBankManager::GetGuildBank	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
+zone/guild_mgr.cpp GuildBankManager::GetItem	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
+zone/guild_mgr.cpp GuildBankManager::HasItem	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
+zone/guild_mgr.cpp GuildBankManager::IsAreaFull	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
 zone/guild_mgr.cpp GuildBankManager::IsLoaded	unknown		-	
 zone/guild_mgr.cpp GuildBankManager::Load	unknown		-	
 zone/guild_mgr.cpp GuildBankManager::MergeStacks	present	crates/zone/src/guild_bank.rs	-	

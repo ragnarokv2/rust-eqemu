@@ -444,3 +444,23 @@ functions	zone/client_packet.cpp Client::Handle_OP_XTargetAutoAddHaters	present	
 functions	zone/client_packet.cpp Client::Handle_OP_XTargetOpen	present	crates/zone/src/client_packet.rs	OP_XTargetOpen
 functions	zone/client_packet.cpp Client::Handle_OP_XTargetRequest	present	crates/zone/src/client_packet.rs	OP_XTargetRequest
 functions	zone/client_packet.cpp Client::Handle_OP_YellForHelp	present	crates/zone/src/ops_ad.rs	OP_YellForHelp
+functions	zone/guild.cpp Client::SendGuildChannel	present	crates/zone/src/client_packet.rs	pkt.action = crate::guilds::GUILD_UPDATE_CHANNEL;
+functions	zone/guild.cpp Client::SendGuildList	present	crates/zone/src/guilds.rs	pub fn make_guild_list(
+functions	zone/guild.cpp Client::SendGuildMOTD	present	crates/zone/src/guilds.rs	pub fn make_guild_motd(
+functions	zone/guild.cpp Client::SendGuildRankNames	present	crates/zone/src/guilds.rs	pub fn make_guild_rank_names_packets(
+functions	zone/guild.cpp Client::SendGuildRanks	present	crates/zone/src/guilds.rs	pub fn make_guild_ranks_packets(
+functions	zone/guild.cpp Client::SendGuildSpawnAppearance	present	crates/zone/src/guilds.rs	pub fn send_guild_spawn_appearance_for_guild(
+functions	zone/guild.cpp Client::SendGuildURL	present	crates/zone/src/client_packet.rs	pkt.action = crate::guilds::GUILD_UPDATE_URL;
+functions	zone/guild.cpp Client::SetGuildID	present	crates/zone/src/guilds.rs	c.guild_id = gid;
+functions	zone/guild.cpp Client::SetGuildRank	present	crates/zone/src/guilds.rs	c.guildrank = s.rank as u8;
+functions	zone/guild.cpp Client::SetGuildTributeOptIn	present	crates/zone/src/guild_tribute.rs	c.guild_tribute_opt_in = toggle != 0;
+functions	zone/guild.cpp EntityList::SendGuildList	present	crates/zone/src/guilds.rs	OP_GUILD_SEND_GUILD_LIST => {
+functions	zone/guild.cpp EntityList::SendGuildMOTD	present	crates/zone/src/guilds.rs	pub fn send_guild_motd_to_guild(
+functions	zone/guild.cpp EntityList::SendGuildMembers	present	crates/zone/src/guilds.rs	pub async fn send_guild_members_list_to_guild(
+functions	zone/guild.cpp EntityList::SendGuildSpawnAppearance	present	crates/zone/src/guilds.rs	pub fn send_guild_spawn_appearance_for_guild(
+functions	zone/guild_mgr.cpp GuildBankManager::AddItem	present	crates/zone/src/guild_bank.rs	async fn bank_deposit(
+functions	zone/guild_mgr.cpp GuildBankManager::DeleteItem	present	crates/zone/src/guild_bank.rs	async fn bank_withdraw(
+functions	zone/guild_mgr.cpp GuildBankManager::GetGuildBank	present	crates/zone/src/guild_bank.rs	pub type Banks = HashMap<u32, Bank>;
+functions	zone/guild_mgr.cpp GuildBankManager::GetItem	present	crates/zone/src/guild_bank.rs	fn bank_instance(
+functions	zone/guild_mgr.cpp GuildBankManager::HasItem	present	crates/zone/src/guild_bank.rs	pub fn has_item(
+functions	zone/guild_mgr.cpp GuildBankManager::IsAreaFull	present	crates/zone/src/guild_bank.rs	fn bank_full(

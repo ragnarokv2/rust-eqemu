@@ -272,3 +272,17 @@ functions	zone/waypoints.cpp ZoneDatabase::GridExistsInZone	present	crates/zone/
 functions	zone/waypoints.cpp ZoneDatabase::ModifyGrid	present	crates/zone/src/gmcmd_edit.rs	DELETE FROM {grid_t} WHERE `id` = {grid} AND `zoneid` = {zone}
 functions	zone/waypoints.cpp Bot::RunTo	excluded		S1 bots
 functions	zone/waypoints.cpp Bot::WalkTo	excluded		S1 bots
+functions	zone/worldserver.cpp WorldServer::WorldServer	present	crates/zone/src/servertalk.rs	pub async fn run_link(
+functions	zone/worldserver.cpp WorldServer::~WorldServer	excluded		a destructor: the link task ends with the zone
+functions	zone/worldserver.cpp WorldServer::Connected	present	crates/zone/src/servertalk.rs	pub fn connected(&self) -> bool {
+functions	zone/worldserver.cpp WorldServer::SendPacket	present	crates/zone/src/servertalk.rs	pub fn send(&self, opcode: u16, data: &[u8]) -> bool {
+functions	zone/worldserver.cpp WorldServer::Process	present	crates/zone/src/worldserver.rs	/// WorldServer::Process: the first queued reload
+functions	zone/worldserver.cpp WorldServer::QueueReload	present	crates/zone/src/worldserver.rs	WorldServer::QueueReload
+functions	zone/worldserver.cpp WorldServer::NextGroupID	present	crates/zone/src/groups.rs	pub fn next_group_id(&mut self, world: &mut crate::servertalk::Link) -> u32 {
+functions	zone/worldserver.cpp WorldServer::RequestTellQueue	present	crates/zone/src/client_packet.rs	self.world.send(OP_REQUEST_TELL_QUEUE, pod::bytes(&rq));
+functions	zone/worldserver.cpp WorldServer::UpdateLFP	present	crates/zone/src/lfg.rs	worldserver.cpp `UpdateLFP`
+functions	zone/worldserver.cpp WorldServer::GetScheduler	present	crates/zone/src/worldserver.rs	Deferred::SchedulerReload => {
+functions	zone/worldserver.cpp WorldServer::SetScheduler	present	crates/zone/src/scheduler.rs	pub(crate) async fn scheduler_load(&mut self) {
+functions	zone/worldserver.cpp WorldServer::SendReloadTasks	excluded		never called upstream (declared in worldserver.h only)
+functions	zone/worldserver.cpp WorldServer::GetIP	excluded		never called upstream (no caller of worldserver.GetIP)
+functions	zone/worldserver.cpp WorldServer::GetPort	excluded		never called upstream (no caller of worldserver.GetPort)

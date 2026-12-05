@@ -3663,8 +3663,8 @@ zone/horse.cpp Horse::Horse	unknown		-
 zone/horse.cpp Horse::IsHorseSpell	unknown		-	
 zone/horse.cpp Mob::CreateHorseSpawnPacket	unknown		-	
 zone/inventory.cpp BandolierSlotToWeaponSlot	present	crates/zone/src/bandolier.rs	-	
-zone/inventory.cpp Bot::GetAugmentIDAt	unknown		-	
-zone/inventory.cpp Bot::GetItemIDAt	unknown		-	
+zone/inventory.cpp Bot::GetAugmentIDAt	excluded	S1 bots	-	evidence.tsv
+zone/inventory.cpp Bot::GetItemIDAt	excluded	S1 bots	-	evidence.tsv
 zone/inventory.cpp Client::AutoPutLootInInventory	present	crates/zone/src/corpse.rs	-	
 zone/inventory.cpp Client::CheckLoreConflict	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::CreateBandolier	present	crates/zone/src/bandolier.rs	-	
@@ -3675,15 +3675,15 @@ zone/inventory.cpp Client::DropInst	unknown		-
 zone/inventory.cpp Client::DropItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/inventory.cpp Client::DyeArmor	present	crates/zone/src/appearance_ops.rs	-	
 zone/inventory.cpp Client::DyeArmorBySlot	present	crates/zone/src/appearance_ops.rs	-	
-zone/inventory.cpp Client::FindNumberOfFreeInventorySlotsWithSizeCheck	unknown		-	
-zone/inventory.cpp Client::GetAugmentIDAt	unknown		-	
-zone/inventory.cpp Client::GetEquipmentColor	unknown		-	
-zone/inventory.cpp Client::GetEquippedItemFromTextureSlot	unknown		-	
-zone/inventory.cpp Client::GetItemIDAt	unknown		-	
-zone/inventory.cpp Client::GetItemLinkHash	unknown		-	
+zone/inventory.cpp Client::FindNumberOfFreeInventorySlotsWithSizeCheck	present	crates/zone/src/barter.rs	-	evidence.tsv
+zone/inventory.cpp Client::GetAugmentIDAt	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/inventory.cpp Client::GetEquipmentColor	present	crates/zone/src/client.rs	-	evidence.tsv
+zone/inventory.cpp Client::GetEquippedItemFromTextureSlot	present	crates/zone/src/client.rs	-	evidence.tsv
+zone/inventory.cpp Client::GetItemIDAt	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/inventory.cpp Client::GetItemLinkHash	excluded	no caller: the body is compiled out under #if 0 and its only call (MakeItemLink) is commented out (grep zone/ world/ common/)	-	evidence.tsv
 zone/inventory.cpp Client::HasItemOnCorpse	present	crates/zone/src/data_bucket.rs	-	
 zone/inventory.cpp Client::InterrogateInventory	present	crates/zone/src/gmcmd_rest26.rs	-	
-zone/inventory.cpp Client::InterrogateInventory_	unknown		-	
+zone/inventory.cpp Client::InterrogateInventory_	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/inventory.cpp Client::InterrogateInventory_error	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/inventory.cpp Client::IsAugmentRestricted	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::IsBankSlot	present	crates/zone/src/inventory.rs	-	
@@ -3694,15 +3694,15 @@ zone/inventory.cpp Client::MoveSlotNotAllowed	present	crates/zone/src/inventory.
 zone/inventory.cpp Client::NukeItem	present	crates/zone/src/alt_currency.rs	-	
 zone/inventory.cpp Client::PushItemOnCursor	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/inventory.cpp Client::PutItemInInventory	present	crates/zone/src/inventory.rs	-	
-zone/inventory.cpp Client::PutItemInInventoryWithStacking	unknown		-	
+zone/inventory.cpp Client::PutItemInInventoryWithStacking	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/inventory.cpp Client::PutLootInInventory	present	crates/zone/src/corpse.rs	-	
 zone/inventory.cpp Client::RemoveBandolier	present	crates/zone/src/bandolier.rs	-	
 zone/inventory.cpp Client::RemoveDuplicateLore	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::RemoveNoRent	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::SendCursorBuffer	present	crates/zone/src/inventory.rs	-	
-zone/inventory.cpp Client::SendItemLink	unknown		-	
+zone/inventory.cpp Client::SendItemLink	excluded	S4 client versions other than RoF2	-	evidence.tsv
 zone/inventory.cpp Client::SendItemPacket	present	crates/zone/src/inventory.rs	-	
-zone/inventory.cpp Client::SendLootItemInPacket	unknown		-	
+zone/inventory.cpp Client::SendLootItemInPacket	present	crates/zone/src/inventory.rs	-	evidence.tsv
 zone/inventory.cpp Client::SetBandolier	present	crates/zone/src/bandolier.rs	-	
 zone/inventory.cpp Client::SummonItem	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/inventory.cpp Client::SummonItemIntoInventory	present	crates/zone/src/quest_api.rs	-	
@@ -3710,12 +3710,12 @@ zone/inventory.cpp Client::SwapItem	present	crates/zone/src/inventory.rs	-
 zone/inventory.cpp Client::SwapItemResync	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::TryStacking	present	crates/zone/src/corpse.rs	-	
 zone/inventory.cpp CopyBagContents	unknown		-	
-zone/inventory.cpp EQ::InventoryProfile::GetCustomItemData	unknown		-	
+zone/inventory.cpp EQ::InventoryProfile::GetCustomItemData	excluded	S3 Perl	-	evidence.tsv
 zone/inventory.cpp EQ::InventoryProfile::GetItemStatValue	present	crates/eq-quest-lua/src/mob_api.rs	-	
-zone/inventory.cpp EQ::InventoryProfile::SetCustomItemData	unknown		-	4 definitions
+zone/inventory.cpp EQ::InventoryProfile::SetCustomItemData	excluded	S3 Perl	-	evidence.tsv
 zone/inventory.cpp GetDisenchantedBagID	unknown		-	
 zone/inventory.cpp IsSummonedBagID	unknown		-	
-zone/inventory.cpp MakeItemLink	unknown		-	
+zone/inventory.cpp MakeItemLink	excluded	no caller: only named in comments of the packet struct headers (grep zone/ world/ common/)	-	evidence.tsv
 zone/loot.cpp NPC::AddItem	present	crates/zone/src/loot.rs	-	2 definitions
 zone/loot.cpp NPC::AddLootCash	unknown		-	
 zone/loot.cpp NPC::AddLootDrop	present	crates/eq-quest-lua/src/lib.rs	-	
@@ -10932,18 +10932,18 @@ zone/spells.cpp NPC::Stun	unknown		-
 zone/spells.cpp NPC::UnStun	unknown		-	
 zone/spells.cpp NPC::UninitializeBuffSlots	unknown		-	
 zone/task_client_state.cpp ClientTaskState::AcceptNewTask	present	crates/zone/src/task_manager.rs	-	
-zone/task_client_state.cpp ClientTaskState::ActiveSpeakActivity	unknown		-	
+zone/task_client_state.cpp ClientTaskState::ActiveSpeakActivity	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::ActiveSpeakTask	present	crates/zone/src/quest_mob_get.rs	-	
-zone/task_client_state.cpp ClientTaskState::ActiveTasksInSet	unknown		-	
+zone/task_client_state.cpp ClientTaskState::ActiveTasksInSet	present	crates/zone/src/quest_tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::AddReplayTimer	present	crates/zone/src/task_timers.rs	-	
 zone/task_client_state.cpp ClientTaskState::AreTasksCompleted	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanAcceptNewTask	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanUpdate	unknown		-	
 zone/task_client_state.cpp ClientTaskState::CancelAllTasks	unknown		-	
-zone/task_client_state.cpp ClientTaskState::CancelTask	unknown		-	
-zone/task_client_state.cpp ClientTaskState::ClientTaskState	unknown		-	
+zone/task_client_state.cpp ClientTaskState::CancelTask	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::ClientTaskState	present	crates/zone/src/tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::CompleteTask	unknown		-	
-zone/task_client_state.cpp ClientTaskState::CompletedTasksInSet	unknown		-	
+zone/task_client_state.cpp ClientTaskState::CompletedTasksInSet	present	crates/zone/src/quest_tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::CreateTaskDynamicZone	present	crates/zone/src/dz.rs	-	
 zone/task_client_state.cpp ClientTaskState::DisableTask	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::DispatchEventTaskComplete	unknown		-	

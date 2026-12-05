@@ -772,3 +772,23 @@ functions	zone/raids.cpp Raid::SetRaidLeader	present	crates/zone/src/raids.rs	as
 functions	zone/raids.cpp Raid::UpdateRaidAAs	present	crates/zone/src/leadership.rs	fn raid_update_aas(&mut self, rid: u32) -> Vec<(u32, [u32; 16])> {
 functions	zone/raids.cpp Raid::VerifyRaid	present	crates/zone/src/raid_roles.rs	fn raid_assisters(&self, rid: u32) -> [String; MAX_RAID_MAIN_ASSISTERS] {
 functions	zone/raids.cpp Raid::~Raid	excluded		trivial: empty destructor
+functions	zone/inventory.cpp Bot::GetAugmentIDAt	excluded		S1 bots
+functions	zone/inventory.cpp Bot::GetItemIDAt	excluded		S1 bots
+functions	zone/inventory.cpp Client::FindNumberOfFreeInventorySlotsWithSizeCheck	present	crates/zone/src/barter.rs	fn barter_room_all(
+functions	zone/inventory.cpp Client::GetAugmentIDAt	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetAugmentIDAt", |_, e, (slot, aug): (i32, usize)| {
+functions	zone/inventory.cpp Client::GetEquipmentColor	present	crates/zone/src/client.rs	s.equipment_tint.Slot[m].Color = if tint != 0 { tint } else { item.Color };
+functions	zone/inventory.cpp Client::GetEquippedItemFromTextureSlot	present	crates/zone/src/client.rs	.get(InventoryProfile::calc_slot_from_material(m as u8));
+functions	zone/inventory.cpp Client::GetItemIDAt	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetItemIDAt", |_, e, slot: i32| {
+functions	zone/inventory.cpp Client::GetItemLinkHash	excluded		no caller: the body is compiled out under #if 0 and its only call (MakeItemLink) is commented out (grep zone/ world/ common/)
+functions	zone/inventory.cpp Client::InterrogateInventory_	present	crates/zone/src/gmcmd_rest26.rs	fn walk<'a>(
+functions	zone/inventory.cpp Client::PutItemInInventoryWithStacking	present	crates/zone/src/barter.rs	async fn barter_give(
+functions	zone/inventory.cpp Client::SendItemLink	excluded		S4 client versions other than RoF2
+functions	zone/inventory.cpp Client::SendLootItemInPacket	present	crates/zone/src/inventory.rs	self.send_item_packet(id, slot, &inst, packet_type::TRADE);
+functions	zone/inventory.cpp EQ::InventoryProfile::GetCustomItemData	excluded		S3 Perl
+functions	zone/inventory.cpp EQ::InventoryProfile::SetCustomItemData	excluded		S3 Perl
+functions	zone/inventory.cpp MakeItemLink	excluded		no caller: only named in comments of the packet struct headers (grep zone/ world/ common/)
+functions	zone/task_client_state.cpp ClientTaskState::ActiveSpeakActivity	present	crates/zone/src/quest_mob_get.rs	pub(crate) fn active_speak(
+functions	zone/task_client_state.cpp ClientTaskState::ActiveTasksInSet	present	crates/zone/src/quest_tasks.rs	"ActiveTasksInSet" => in_set(
+functions	zone/task_client_state.cpp ClientTaskState::CancelTask	present	crates/zone/src/task_manager.rs	pub async fn cancel_task(&mut self, client_id: u16, slot: usize, task_type: TaskType) {
+functions	zone/task_client_state.cpp ClientTaskState::ClientTaskState	present	crates/zone/src/tasks.rs	let active_quests = core::array::from_fn(|i| ClientTaskInformation {
+functions	zone/task_client_state.cpp ClientTaskState::CompletedTasksInSet	present	crates/zone/src/quest_tasks.rs	_ => in_set(&|t| t >= 0 && c.tasks.is_task_completed(t as u32)),

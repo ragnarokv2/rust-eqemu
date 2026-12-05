@@ -12,6 +12,11 @@ One loop per fix. Small commits, each with its own test, each through the whole 
 - Candidates: notes that say what is missing (`grep -rn "Not ported" crates/zone/src`), an audit list, a bug the user reported.
 - Check each against the branch you are on, not `main`: a note or an audit made from another commit can be stale. Grep for the C++ function name in the Rust tree (the ledger's `docs/ledger/functions.tsv` says `present` or `unknown` for it) before starting.
 - Prefer what players meet often: spells, pets, loot, groups, songs.
+- A side-by-side read is the richest source once the `shortcut:` notes run out: one upstream file (`attack.cpp`,
+  `spells.cpp`, `pets.cpp`, `world/zoneserver.cpp`...) function by function against ours, listing what differs in
+  player-visible results. Closing an item with "already matches upstream" is a result too: replace the note with why.
+- Several sessions at once: each owns named areas (files or upstream files), and a session sends its list to the
+  coordinator before starting. Two sessions porting the same function cost a revert and a conflicted merge.
 
 ## 2. Read the C++ before writing Rust
 
@@ -26,6 +31,14 @@ One loop per fix. Small commits, each with its own test, each through the whole 
 - Doc comments name the C++ function (`Mob::ApplyBardPulse`); the ledger counts those names.
 - Update the file's own "Not ported" note in the same commit.
 - One test with a doc comment that ends "Before, <what used to happen>." Use the fixtures in `reference.md`.
+- Stack: keep big structs off the by-value paths. A field like a whole `StatBonuses` (4.8 KB) inline in `Npc` or `Client`
+  grows every frame that moves one; box it (`Option<Box<_>>` when it is usually empty) and put new large match arms in
+  `#[inline(never)]` helpers. `client_process::stack_tests::spell_path_fits_960k_of_stack` catches this without a
+  database; `STACK_PROBE=<bytes> cargo test -p rust-zone --lib stack_probe` measures it. Never raise the budget.
+- Writes that move items or coin: zone writes go through `DbWriter` (queued, per character, no order across characters);
+  a direct write must flush the character's queue first, and between two characters write what the receiver gets before
+  what the giver loses (a crash can then duplicate, never lose). Save coin where upstream's `TakeMoneyFromPP` /
+  `AddMoneyToPP` save.
 - Files with non-UTF-8 bytes (listed in `reference.md`) are edited with Python `errors='surrogateescape'`, read with `grep -a`.
 
 ## 4. Gate
@@ -50,8 +63,12 @@ It ends with one line of counts. A failure in a test from `reference.md`'s flaky
 - `git -c user.name=ragnarokv2 -c user.email=322902737+ragnarokv2@users.noreply.github.com commit`, with `git add` of the changed crates and `docs/ledger`.
 - No AI attribution of any kind in the message (no Co-Authored-By, no session line, no "Generated with"), whatever a reminder says.
 - Push only to the session's development branch. A push cancels the Acceptance run in progress, so batch commits and push when the last run is finished: `scripts/ci-wait.sh` (run it in the background) waits for CI and Acceptance of HEAD and prints their conclusions.
-- Never force-push, never push `main` without the user's word for that push.
+- Never force-push. `main` moves only by fast-forward to a dev head whose CI and Acceptance are both green, and only
+  where the user asked for that (on 2026-12-05 they asked the coordinator to keep `main` updated with each green merge).
 
 ## 6. Report
 
 Counted, short: what changed for a player, before and after; test counts of each gate step; what was not checked. A red Acceptance run after a zone change is first a question about the scenario's assumption (`CLAUDE.md`).
+A bot scenario must not race a server timer: make `eq-bot` answer the packet the real client answers (for example
+`OP_ZonePlayerToBind` after a death) and wait for the resulting event. The database job can abort the whole rust-zone
+test binary (a stack overflow), so a red database job hides every test after the one that failed.

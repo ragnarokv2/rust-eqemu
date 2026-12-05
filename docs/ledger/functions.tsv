@@ -65,7 +65,7 @@ zone/aggro.cpp Mob::CheckHealAggroAmount	present	crates/zone/src/spell_hate.rs	-
 zone/aggro.cpp Mob::CheckLosFN	present	crates/eq-map/src/map.rs	-	3 definitions
 zone/aggro.cpp Mob::CheckPositioningLosFN	unknown		-	
 zone/aggro.cpp Mob::CheckWillAggro	present	crates/zone/src/aggro.rs	-	
-zone/aggro.cpp Mob::ClearFeignMemory	unknown		-	
+zone/aggro.cpp Mob::ClearFeignMemory	present	crates/zone/src/feign.rs	-	
 zone/aggro.cpp Mob::CombatRange	present	crates/eq-quest-lua/src/host.rs	-	
 zone/aggro.cpp Mob::IsAttackAllowed	present	crates/zone/src/special_attacks.rs	-	
 zone/aggro.cpp Mob::IsBeneficialAllowed	present	crates/zone/src/quest_mob_reads.rs	-	

@@ -270,6 +270,14 @@ impl crate::combat::Combat {
             self.feign_remember = crate::timer::Timer::disabled();
         }
     }
+
+    /// `Mob::ClearFeignMemory`: the memory empties and its timer stops; the ids wait in `feign_forgotten`
+    /// for the server's `RemoveXTarget` (the caller resets the last-fighting delay).
+    pub(crate) fn clear_feign_memory(&mut self) {
+        self.feign_forgotten
+            .extend(std::mem::take(&mut self.feign_memory));
+        self.feign_remember = crate::timer::Timer::disabled();
+    }
 }
 
 #[cfg(test)]

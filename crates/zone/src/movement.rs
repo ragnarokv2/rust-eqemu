@@ -1309,6 +1309,12 @@ pub fn ai_process(
     None
 }
 
+/// `Mob::ClearFeignMemory` with its `minLastFightingDelayMoving` / `max...` reset to the rules.
+fn clear_feign_memory(n: &mut Npc) {
+    n.combat.clear_feign_memory();
+    n.last_fighting_delay_zero = false;
+}
+
 /// NPC::AI_DoMovement
 pub fn ai_do_movement(
     ctx: &mut Ctx,
@@ -1376,7 +1382,10 @@ pub fn ai_do_movement(
                             return o;
                         }
                     }
-                    // ClearFeignMemory at cur_wp 1: no feign memory here
+                    // wipe feign memory since we reached our first waypoint
+                    if n.wp.cur_wp == 1 {
+                        clear_feign_memory(n);
+                    }
                     if n.wp.cur_wp_pause == 0 {
                         n.wp.pause_timer_complete = true;
                         let o = ai_setup_next_waypoint(n, ctx.map, rng, appearance_changes);
@@ -1401,6 +1410,7 @@ pub fn ai_do_movement(
         let at_gp = is_position_equal_within_certain_z(&v3(&n.position), &v3(&n.guard_point), 15.0);
         if at_gp {
             if n.moved {
+                clear_feign_memory(n);
                 n.moved = false;
                 // no target: RotateTo(guard heading)
                 let h = n.guard_point[3];
@@ -1605,6 +1615,55 @@ mod tests {
                 assert_eq!((n.wp.departed, n.wp.cur_wp), (Some(1), 2));
             }
         }
+    }
+
+    /// `ClearFeignMemory`: reaching the first waypoint, or a guard point after moving, wipes the feign memory
+    /// (its ids wait for the server's RemoveXTarget) and the last-fighting delay goes back to the rules.
+    #[test]
+    fn the_first_waypoint_and_the_guard_point_wipe_feign_memory() {
+        let rules = Rules::default();
+        let remember = |n: &mut Npc| {
+            n.combat.add_feign_memory(7);
+            n.last_fighting_delay_zero = true;
+        };
+        let wiped = |n: &Npc| {
+            n.combat.feign_memory.is_empty()
+                && !n.combat.feign_remember.enabled()
+                && n.combat.feign_forgotten == [7]
+                && !n.last_fighting_delay_zero
+        };
+        let mut n = npc();
+        n.wp.list = (0..3)
+            .map(|i| Wp {
+                index: i,
+                x: i as f32 * 50.0,
+                ..Wp::default()
+            })
+            .collect();
+        n.wp.max_wp = 3;
+        n.wp.wandertype = GRID_CIRCULAR;
+        n.wp.roamer = true;
+        n.wp.grid = 7;
+        n.wp.cur_wp = 1;
+        update_waypoint(&mut n, 1);
+        n.position = [50.0, 0.0, 0.0, 0.0];
+        remember(&mut n);
+        let (mut pf, mut out, mut changes) = (PathfinderNull, vec![], vec![]);
+        let mut c = ctx(&rules, &mut pf, &mut out, 1000, 0.032);
+        ai_do_movement(&mut c, &mut n, &mut Scripted::default(), &mut changes);
+        assert!(wiped(&n));
+
+        let mut g = npc();
+        g.guard_point = [0.0, 0.0, 0.0, 128.0];
+        remember(&mut g);
+        ai_do_movement(&mut c, &mut g, &mut Scripted::default(), &mut changes);
+        assert!(
+            !g.combat.feign_memory.is_empty(),
+            "standing at the guard point, not arriving"
+        );
+        g.moved = true;
+        ai_do_movement(&mut c, &mut g, &mut Scripted::default(), &mut changes);
+        assert!(wiped(&g));
     }
 
     pub fn npc() -> Npc {

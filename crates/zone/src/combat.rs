@@ -123,6 +123,8 @@ pub struct Combat {
     pub(crate) forget: Option<Timer>,
     pub(crate) feign_memory: std::collections::BTreeSet<u16>,
     pub(crate) feign_remember: Timer,
+    /// the ids `ClearFeignMemory` let go of: the server takes them off those clients' XTargets
+    pub(crate) feign_forgotten: Vec<u16>,
     pub hate: HateList,
     /// `RampageArray`: entity ids that hit this NPC, in order (scrubbed in `clear_combat_target`)
     pub rampage: Vec<u16>,
@@ -248,6 +250,7 @@ impl Default for Combat {
             forget: None,
             feign_memory: std::collections::BTreeSet::new(),
             feign_remember: Timer::disabled(),
+            feign_forgotten: Vec::new(),
             hate: HateList::default(),
             rampage: Vec::new(),
             enraged: false,

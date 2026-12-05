@@ -10898,7 +10898,7 @@ zone/spells.cpp Mob::HasBuffWithSpellGroup	present	crates/zone/src/spell_restric
 zone/spells.cpp Mob::HasDiscBuff	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::InterruptSpell	present	crates/zone/src/aa.rs	-	2 definitions
 zone/spells.cpp Mob::IsActiveBardSong	present	crates/zone/src/spell_effects.rs	-	
-zone/spells.cpp Mob::IsAffectedByBuffByGlobalGroup	unknown		-	
+zone/spells.cpp Mob::IsAffectedByBuffByGlobalGroup	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Mob::IsCombatProc	present	crates/zone/src/procs.rs	-	
 zone/spells.cpp Mob::IsFromTriggeredSpell	excluded	triggered spells run without a cast or item slot here; nothing to tell apart	-	evidence.tsv
 zone/spells.cpp Mob::IsImmuneToSpell	present	crates/zone/src/spell_effects.rs	-	

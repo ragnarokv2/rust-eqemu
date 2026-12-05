@@ -695,3 +695,21 @@ fn a_client_spawn_shows_its_hp_ratio() {
     let hp = c.fill_spawn_struct(false).spawn.curHp;
     assert_eq!(hp, 0);
 }
+
+/// Five minutes of sitting raise the regen (1.5 * base per minute sat); a buff of a Lich spell (GlobalGroup 46,
+/// `Mob::IsAffectedByBuffByGlobalGroup`) takes that away. Before, a lich buff did not stop it.
+#[test]
+fn a_lich_buff_stops_the_long_sit_regen() {
+    let (mut c, mut s) = client(20, 1);
+    std::sync::Arc::make_mut(&mut s.combat_data)
+        .base
+        .push(row(20, 1, 2.0, 4.0));
+    crate::timer::set_for_test(1_000_000);
+    c.pp.InnateSkills[10] = 255;
+    c.combat.sitting = true;
+    c.vitals.tm_sitting = 1_000_000 - 300_000;
+    let (d, r) = (&s.combat_data, &s.rules);
+    assert_eq!(c.calc_hp_regen(d, r, true), 15);
+    c.buffs.lich = true;
+    assert_eq!(c.calc_hp_regen(d, r, true), 2);
+}

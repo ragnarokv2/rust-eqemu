@@ -50,6 +50,8 @@ impl Server {
         };
         let mut mana_regen = 0i64;
         let mut rooted = false;
+        // Mob::IsAffectedByBuffByGlobalGroup(GlobalGroup::Lich)
+        let mut lich = false;
         let mut flags = [false; 6];
         // spellbonuses.movementspeed: SE 3 of every buff adds up (a slow of -35 and a +48 run buff leave +13);
         // with Spells:SnareOverridesSpeedBonuses a negative SE 272 (CastingLevel2) replaces what the buffs
@@ -82,6 +84,7 @@ impl Server {
                 let Some(entry) = self.spells.get(buff.row.spell_id) else {
                     continue;
                 };
+                lich |= entry.spell_category == 46;
                 // Mesmerize(), Silence(true), Amnesia(true), SetInvul(true) of Divine Aura
                 for &effect in &entry.formula.effect_id {
                     match effect {
@@ -225,6 +228,7 @@ impl Server {
         buffs.stats = bonus;
         buffs.mana_regen = mana_regen;
         buffs.rooted = rooted;
+        buffs.lich = lich;
         [
             buffs.mezzed,
             buffs.silenced,

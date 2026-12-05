@@ -180,7 +180,10 @@ pub(crate) fn view_of(i: &ItemInstance, race: u16, class: u8) -> ItemView {
             || (0..6)
                 .filter_map(|n| i.augment(n))
                 .any(|a| a.item.Magic != 0),
-        req_level: i.item.ReqLevel,
+        req_level: (0..6)
+            .filter_map(|n| i.augment(n))
+            .map(|a| a.item.ReqLevel)
+            .fold(i.item.ReqLevel, u8::max),
         rec_level: i.item.RecLevel,
         usable: i.is_equipable_by(race, u16::from(class)),
         range: i.item.Range,

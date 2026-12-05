@@ -1115,3 +1115,109 @@ async fn a_say_pauses_an_npc_only_when_a_script_handles_it() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// The an_ancient_sentry of the Sleeper's Tomb (level 66, bodytype 5, no melee immunity): a player's plain
+/// weapon and bare fists both give a swing with damage, not an invulnerable one.
+#[test]
+fn a_player_can_hurt_the_ancient_sentry() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.level = 50;
+    c.class_ = 1;
+    c.pp.race = 1;
+    let me = s.entity.add_client(c);
+    let foe = s.add_npc(Npc::new(
+        Arc::new(NpcType {
+            class_: 1,
+            level: 66,
+            bodytype: 5,
+            max_hp: 100,
+            current_hp: 100,
+            special_abilities: "1,1^2,1^5,1,10^6,1^7,1^10,1^13,1^14,1^15,1^17,1^31,1^37,1,5".into(),
+            ..Default::default()
+        }),
+        0,
+        [0.0; 4],
+        None,
+    ));
+    let base = |s: &mut Server| {
+        s.single_swing(me, foe, 13, false)
+            .map_or(-99, |(h, _)| h.base_damage)
+    };
+    assert!(base(&mut s) > 0, "fists");
+    let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    d.ID = 9000;
+    d.ItemType = 0;
+    d.Damage = 10;
+    d.Delay = 20;
+    d.Slots = 0xffff_ffff;
+    d.Races = 0xffff;
+    d.Classes = 0xffff;
+    let inst =
+        crate::item_instance::ItemInstance::create_base(Arc::new(d), 1, &mut s.items.serials);
+    s.entity
+        .clients
+        .get_mut(&me)
+        .unwrap()
+        .items
+        .inv
+        .put_item(13, inst);
+    assert!(base(&mut s) > 0, "a plain weapon");
+}
+
+/// `GetItemMagical(true)`: a plain weapon with a magic augment hurts a target that only magic weapons hurt.
+#[test]
+fn a_magic_augment_makes_the_weapon_magical() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.level = 50;
+    c.class_ = 1;
+    c.pp.race = 1;
+    let me = s.entity.add_client(c);
+    let foe = npc(&mut s, 66, "23,1");
+    let item = |id: u32, magic: u8| {
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        d.ItemType = 0;
+        d.Damage = 10;
+        d.Delay = 20;
+        d.Magic = magic;
+        d.Slots = 0xffff_ffff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        d
+    };
+    let mut w = crate::item_instance::ItemInstance::create_base(
+        Arc::new(item(9000, 0)),
+        1,
+        &mut s.items.serials,
+    );
+    let base = |s: &mut Server| {
+        s.single_swing(me, foe, 13, false)
+            .map_or(-99, |(h, _)| h.base_damage)
+    };
+    s.entity
+        .clients
+        .get_mut(&me)
+        .unwrap()
+        .items
+        .inv
+        .put_item(13, w.clone());
+    assert_eq!(base(&mut s), -1, "a plain weapon");
+    let aug = crate::item_instance::ItemInstance::create_base(
+        Arc::new(item(9001, 1)),
+        1,
+        &mut s.items.serials,
+    );
+    w.put_augment(0, aug);
+    let inv = &mut s.entity.clients.get_mut(&me).unwrap().items.inv;
+    inv.pop_item(13);
+    inv.put_item(13, w);
+    assert!(base(&mut s) > 0, "a magic augment");
+}

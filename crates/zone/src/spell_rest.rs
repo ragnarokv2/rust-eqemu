@@ -1203,6 +1203,8 @@ mod tests {
         let divine = spell(471, 232, 100, 100, false);
         s.spells.insert_for_test(divine.clone());
         s.land_spell(caster, caster, &mob, &divine).await;
+        // (a landing buff recalculates the maximum, CalcBonuses: the test's 100 again)
+        s.entity.clients.get_mut(&caster).unwrap().max_hp = 100;
         s.entity.clients.get_mut(&caster).unwrap().set_combat_hp(20);
         s.apply_spell_damage(npc, caster, 500, 0, false).await;
         assert!(!s.entity.clients[&caster].combat.dead);
@@ -1218,6 +1220,8 @@ mod tests {
         let pact = spell(472, 150, 1, 100, false);
         s.spells.insert_for_test(pact.clone());
         s.land_spell(caster, caster, &mob, &pact).await;
+        // (a landing buff recalculates the maximum, CalcBonuses: the test's 100 again)
+        s.entity.clients.get_mut(&caster).unwrap().max_hp = 100;
         s.entity.clients.get_mut(&caster).unwrap().set_combat_hp(20);
         s.apply_spell_damage(npc, caster, 15, 0, false).await;
         assert!(

@@ -251,6 +251,8 @@ impl Server {
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.mob.buffs.fill_profile(&mut c.pp);
+            // Mob::CalcBonuses on a buff change: the stats and the maximums follow at once (not at the next tic)
+            c.calc_max_values(&self.combat_data, &self.rules);
         }
         self.calc_invisible_levels(id);
     }
@@ -2058,6 +2060,25 @@ pub(crate) mod tests {
     use crate::npc_types::NpcType;
     use eq_db_repos::tables::spells_new::SpellsNew;
     use std::sync::Arc;
+
+    /// `Mob::CalcBonuses` on a buff change: the client's stats (the stats window, tradeskill and attack
+    /// rating reads) follow a buff landing and fading at once, not at the next tic.
+    #[tokio::test]
+    async fn a_buff_refreshes_the_clients_stats_at_once() {
+        let (mut s, client, _npc) = zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().pp.STR = 75;
+        s.spells.insert_for_test(spell(4500, 4, 20, 10, false));
+        assert!(s.spell_on_target(client, client, 4500).await);
+        assert_eq!(s.entity.clients[&client].vitals.stats[0], 95);
+        let slot = s.entity.clients[&client]
+            .buffs
+            .slots
+            .iter()
+            .position(|b| b.as_ref().is_some_and(|b| b.row.spell_id == 4500))
+            .unwrap();
+        s.fade_spell_buff(client, slot);
+        assert_eq!(s.entity.clients[&client].vitals.stats[0], 75);
+    }
 
     /// `Mob::BuffFadeNonPersistDeath` of an NPC: its buffs that do not persist through death fade too.
     #[tokio::test]

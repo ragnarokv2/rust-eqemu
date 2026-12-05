@@ -1031,6 +1031,46 @@ end"#,
         assert!(t.contains("I have no need for this Giver"), "{t}");
     }
 
+    /// NPC_HANDIN's is_quest_handin is HasQuestSub(npc, EVENT_TRADE): false for an NPC whose script has no
+    /// event_trade, true for one that has. Before, it was true whenever a quest engine ran.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_handin_is_a_quest_handin_only_with_event_trade() {
+        use crate::player_events::kind;
+        use rust_queryserv::events::{self, PlayerEvents};
+        for (script, quest) in [
+            ("function event_say(e) end", false),
+            (
+                "function event_trade(e) e.self:ReturnHandinItems(e.other) end",
+                true,
+            ),
+        ] {
+            let (mut s, cid, nid) = setup(script);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            let (link, mut rx) = crate::servertalk::test_link();
+            s.world = link;
+            let mut p = PlayerEvents::new();
+            p.settings[kind::NPC_HANDIN as usize].event_enabled = 1;
+            s.pe_settings_from_qs(&events::settings_packet(&p.settings));
+            hand(&mut s, cid, nid, &[(3000, 999)]).await;
+            let mut body = None;
+            while let Ok(f) = rx.try_recv() {
+                if let Some((crate::servertalk::OP_PLAYER_EVENT, d)) =
+                    eq_servertalk::parse_message(&f[5..])
+                {
+                    let e = events::decode_player_event(d).unwrap();
+                    body = Some(String::from_utf8(e.event_data).unwrap());
+                }
+            }
+            let body = body.expect("an NPC_HANDIN event");
+            assert!(
+                body.contains(&format!("\"is_quest_handin\":{quest}")),
+                "{body}"
+            );
+        }
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn without_a_quest_engine_the_npc_gives_it_all_back() {
         let (mut s, cid, nid) = setup("");

@@ -796,6 +796,15 @@ impl Server {
             }
             return;
         }
+        // DevTools Load Settings: a GM (EQ::DevTools::GM_ACCOUNT_STATUS_LEVEL) whose account turned the menu off
+        // (Client::SetDevToolsEnabled) keeps it off. Only GMs read it, so the query stays off the common path.
+        if let Some((admin, accid)) = self.cl(id).map(|c| (c.admin, c.account_id))
+            && admin >= 150
+            && self.dev_tools_disabled(accid).await
+            && let Some(c) = self.cl(id)
+        {
+            c.dev_tools_enabled = false;
+        }
         // database.RemoveTempFactions / LoadCharacterFactionValues: `combat_data::character_factions`
         if let Some(c) = self.cl(id)
             && a.found
@@ -1388,6 +1397,23 @@ impl Server {
         }
     }
 
+    /// `Mob::SendWearChangeAndLighting(LastTexture)`: a wear change for each texture slot, then the active light
+    /// (`Mob::UpdateActiveLight`: a player's brightest worn light, an NPC's own) as AppearanceType::Light
+    pub(crate) fn send_wear_change_and_lighting(&mut self, id: u16) {
+        for slot in 0..=8 {
+            self.send_wear_change(id, slot);
+        }
+        let light = if let Some(c) = self.entity.clients.get(&id) {
+            c.items.inv.find_brightest_light_type()
+        } else if let Some(n) = self.entity.npcs.get(&id) {
+            n.light
+        } else {
+            return;
+        };
+        // AppearanceType::Light
+        self.send_appearance(id, 5, u32::from(light), true);
+    }
+
     /// Mob::MakeBuffsPacket(for_target = false) for a client: OP_BuffCreate with every buff
     pub(crate) fn send_buffs_packet(&mut self, id: u16) {
         if let Some(b) = self.make_buffs_packet(id)
@@ -1404,6 +1430,31 @@ impl Server {
         {
             c.queue(OP_BuffCreate, b);
         }
+    }
+
+    /// `Client::SendBuffNumHitPacket`: a one-entry OP_BuffCreate with the hits left of the client's buff in `slot`
+    pub(crate) fn send_buff_num_hit_packet(&mut self, id: u16, slot: usize) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let Some(Some(b)) = c.buffs.slots.get(slot) else {
+            return;
+        };
+        let mut e: eq_rof2::structs::emu::BuffIconEntry_Struct = eq_rof2::pod::zeroed();
+        e.buff_slot = slot as u32;
+        e.spell_id = u32::from(b.row.spell_id);
+        e.tics_remaining = b.row.ticsremaining;
+        e.num_hits = b.row.numhits;
+        strn0cpy(&mut e.caster, b.row.caster_name.as_bytes());
+        let mut h: eq_rof2::structs::emu::BuffIcon_Struct = eq_rof2::pod::zeroed();
+        h.entity_id = u32::from(id);
+        h.count = 1;
+        h.all_buffs = 0;
+        h.tic_timer = c.tic_timer.remaining() as i32;
+        h.name_lengths = b.row.caster_name.len().min(63) as i32;
+        let mut p = eq_rof2::pod::bytes(&h).to_vec();
+        p.extend_from_slice(eq_rof2::pod::bytes(&e));
+        c.queue(OP_BuffCreate, p);
     }
 
     /// Mob::MakeBuffsPacket(for_target = false): the body of OP_BuffCreate for a client or an NPC
@@ -1640,6 +1691,10 @@ impl Server {
             }
         }
         self.send_illusion_wear_changes(id);
+        // Mob::SendWearChangeAndLighting(LastTexture) of the client and of its pet
+        for who in std::iter::once(id).chain(self.pet_of(id)) {
+            self.send_wear_change_and_lighting(who);
+        }
         if let Some(c) = self.cl(id) {
             c.conn_state = ConnState::ClientConnectFinished;
         }
@@ -3044,7 +3099,9 @@ mod exp_bar_tests {
             .filter(|(op, _)| *op == eq_rof2::ops::OP_WearChange)
             .map(|(_, b)| u16::from_le_bytes([b[0], b[1]]))
             .collect();
-        assert_eq!(wear, vec![ids[1]; 7]);
+        assert_eq!(wear.iter().filter(|&&w| w == ids[1]).count(), 7);
+        // and its own wear changes, one per texture slot (Mob::SendWearChangeAndLighting)
+        assert_eq!(wear.iter().filter(|&&w| w == ids[0]).count(), 9);
         let effects: Vec<Vec<u8>> = s.entity.clients[&ids[0]]
             .outbox
             .iter()

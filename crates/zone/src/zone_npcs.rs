@@ -1272,6 +1272,7 @@ impl Server {
             if let Some(n) = self.entity.npcs.get_mut(&id) {
                 n.item_key = key;
                 n.item_bonuses = bonuses;
+                crate::spell_effects::npc_calc_max_hp(n);
             }
         }
     }

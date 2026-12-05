@@ -309,14 +309,20 @@ impl Server {
         }
         let Some(b) = self.buffs_mut(id) else { return };
         let mut fade = None;
+        let mut left = vec![];
         for (slot, b) in b.slots.iter_mut().enumerate() {
             let Some(b) = b else { continue };
             if b.row.spell_id == spell && b.row.numhits > 0 {
                 b.row.numhits -= 1;
                 if b.row.numhits == 0 {
                     fade = Some(slot);
+                } else {
+                    left.push(slot);
                 }
             }
+        }
+        for slot in left {
+            self.send_buff_num_hit_packet(id, slot);
         }
         if let Some(slot) = fade {
             self.num_hits_spent(id, slot);
@@ -1212,6 +1218,8 @@ mod tests {
 
     /// A buff with numhits of the offensive proc kind fades after that many procs.
     #[tokio::test]
+    /// The proc buff's hit count goes down per proc, the client is told the hits left (`Client::SendBuffNumHitPacket`,
+    /// before: nothing), and at none left the buff fades.
     async fn numhits_count_procs_and_the_buff_fades() {
         let (mut s, client, npc) = world();
         s.spells.insert_for_test(nuke(800, 25));
@@ -1225,7 +1233,21 @@ mod tests {
             .unwrap()
             .row
             .numhits = 2;
-        for _ in 0..3 {
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        s.try_combat_procs(client, npc, SLOT_PRIMARY, None).await;
+        // Client::SendBuffNumHitPacket: one entry with the one hit left
+        let update = s.entity.clients[&client]
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_BuffCreate)
+            .map(|(_, d)| d.clone())
+            .expect("the hits left");
+        let h: eq_rof2::structs::emu::BuffIcon_Struct = eq_rof2::pod::read(&update).unwrap();
+        assert_eq!(({ h.count }, { h.all_buffs }), (1, 0));
+        let e: eq_rof2::structs::emu::BuffIconEntry_Struct =
+            eq_rof2::pod::read(&update[core::mem::size_of_val(&h)..]).unwrap();
+        assert_eq!(({ e.buff_slot }, { e.num_hits }), (0, 1));
+        for _ in 0..2 {
             s.try_combat_procs(client, npc, SLOT_PRIMARY, None).await;
         }
         assert_eq!(s.entity.npcs[&npc].current_hp, 950, "two procs, then gone");

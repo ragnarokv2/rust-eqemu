@@ -1430,10 +1430,13 @@ impl Server {
             // `--hit_number == 0`: a buff without a count goes below zero and never fades
             let counted = b.row.numhits > 0;
             b.row.numhits = b.row.numhits.saturating_sub(1);
-            counted && b.row.numhits == 0
+            (counted && b.row.numhits == 0, b.row.numhits > 0)
         };
+        let (faded, left) = faded;
         if faded && !self.try_fade_effect(id, m.slot) {
             self.fade_spell_buff(id, m.slot);
+        } else if left {
+            self.send_buff_num_hit_packet(id, m.slot);
         }
         if m.pool != 0 && damage > m.pool {
             Some(damage - m.pool)
@@ -1478,6 +1481,9 @@ impl Server {
         {
             b.row.numhits -= 1;
             fade = b.row.numhits == 0;
+            if !fade {
+                self.send_buff_num_hit_packet(id, slot);
+            }
         }
         if fade {
             self.fade_spell_buff(id, slot);
@@ -1508,15 +1514,21 @@ impl Server {
             })
             .unwrap_or_default();
         let mut fade = vec![];
+        let mut left = vec![];
         if let Some(b) = self.buffs_mut(id) {
             for slot in counted {
                 if let Some(Some(b)) = b.slots.get_mut(slot) {
                     b.row.numhits -= 1;
                     if b.row.numhits == 0 {
                         fade.push(slot);
+                    } else {
+                        left.push(slot);
                     }
                 }
             }
+        }
+        for slot in left {
+            self.send_buff_num_hit_packet(id, slot);
         }
         for slot in fade {
             self.num_hits_spent(id, slot);

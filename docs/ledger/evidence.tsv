@@ -105,12 +105,9 @@ rules	Character:EnchanterTrackingDistanceMultiplier	present	crates/zone/src/play
 rules	Character:BeastlordTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	15 => "Beastlord",
 rules	Character:BerserkerTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	16 => "Berserker",
 rules	Character:EmptyCorpseDecayTime	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
-rules	Character:EnableBardMelody	excluded		upstream reads Spells:EnableBardMelody (spells.cpp) instead; this name is never read at 1d9cb5c
-rules	Skills:SelfLanguageLearning	excluded		upstream reads Client:SelfLanguageLearning (client.cpp) instead; this name is never read at 1d9cb5c
 rules	Spells:AvgSpellProcsPerMinute	excluded		upstream reads Casting:AvgSpellProcsPerMinute (spell_effects.cpp) instead; this name is never read at 1d9cb5c
 rules	Combat:UseIntervalAC	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
 rules	Combat:MaximumLevelStunsCripplingBlow	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
-rules	TaskSystem:KeepOneRecordPerCompletedTask	excluded		upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c
 rules	EventLog:RecordSellToMerchant	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
 rules	EventLog:RecordBuyFromMerchant	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
 rules	Console:SessionTimeOut	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)

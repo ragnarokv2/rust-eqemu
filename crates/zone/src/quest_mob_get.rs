@@ -153,36 +153,10 @@ impl Server {
             .collect()
     }
 
-    pub(crate) fn quest_mob_get(&self, id: u16, key: &str, args: [f64; 2]) -> Option<f64> {
-        if matches!(
-            key,
-            "FirstTaskInSet"
-                | "LastTaskInSet"
-                | "NextTaskInSet"
-                | "EnabledTaskCount"
-                | "ActiveTasksInSet"
-                | "CompletedTasksInSet"
-                | "TaskTimeLeft"
-        ) {
-            return Some(self.quest_task_set_get(id, key, args));
-        }
-        if key.starts_with("Mem") && key.contains("EXPModifier") {
-            return Some(self.quest_exp_mod_get(id, key, args));
-        }
-        if matches!(
-            key,
-            "GetRunspeed"
-                | "GetWalkspeed"
-                | "IsBerserk"
-                | "IsTargeted"
-                | "GetClientMaxLevel"
-                | "CalcCurrentWeight"
-        ) {
-            return self.quest_mob_more_get(id, key);
-        }
-        if crate::quest_mob_reads::KEYS.contains(&key) {
-            return self.quest_mob_reads(id, key, args);
-        }
+    /// The `eq.*` reads of a client the quest functions need (kept out of `quest_mob_get`, whose frame is
+    /// already deep on a test thread's stack)
+    #[inline(never)]
+    fn quest_mob_get_eq(&self, id: u16, key: &str, args: [f64; 2]) -> Option<f64> {
         // eq.active_speak_task / active_speak_activity(task): the client's task (0) or activity (-1) to speak
         // with the NPC (args[0])
         if key == "ActiveSpeakTask" || key == "ActiveSpeakActivity" {
@@ -229,6 +203,49 @@ impl Server {
                 .learnable_disciplines(id, args[0] as u8, args[1] as u8)
                 .len();
             return Some(n.min(free) as f64);
+        }
+        None
+    }
+
+    pub(crate) fn quest_mob_get(&self, id: u16, key: &str, args: [f64; 2]) -> Option<f64> {
+        if matches!(
+            key,
+            "FirstTaskInSet"
+                | "LastTaskInSet"
+                | "NextTaskInSet"
+                | "EnabledTaskCount"
+                | "ActiveTasksInSet"
+                | "CompletedTasksInSet"
+                | "TaskTimeLeft"
+        ) {
+            return Some(self.quest_task_set_get(id, key, args));
+        }
+        if key.starts_with("Mem") && key.contains("EXPModifier") {
+            return Some(self.quest_exp_mod_get(id, key, args));
+        }
+        if matches!(
+            key,
+            "GetRunspeed"
+                | "GetWalkspeed"
+                | "IsBerserk"
+                | "IsTargeted"
+                | "GetClientMaxLevel"
+                | "CalcCurrentWeight"
+        ) {
+            return self.quest_mob_more_get(id, key);
+        }
+        if crate::quest_mob_reads::KEYS.contains(&key) {
+            return self.quest_mob_reads(id, key, args);
+        }
+        if matches!(
+            key,
+            "ActiveSpeakTask"
+                | "ActiveSpeakActivity"
+                | "DzHereId"
+                | "CollectItemsCount"
+                | "LearnDisciplinesCount"
+        ) {
+            return self.quest_mob_get_eq(id, key, args);
         }
         if matches!(key, "LearnListCount" | "LearnListAt") {
             return self.quest_learn_get(id, key, args);
@@ -306,7 +323,8 @@ impl Server {
         let c = self.entity.clients.get(&id);
         let ms = self.entity.mob_ref(id);
         // the formula view of the mob, for the combat stats
-        let fm = || self.fighter(id).map(|m| *m);
+        // boxed: each call site of an unboxed Mob takes its own stack slot in a debug build
+        let fm = || self.fighter(id);
         let f = self.rules.f();
         let r = &self.rules.formula;
         let class = ms
@@ -439,7 +457,7 @@ impl Server {
                 (1000 * (i64::from(f.ac_sum(&m, r, true)) + i64::from(f.compute_defense(&m, r)))
                     / 847) as f64
             }
-            "GetHaste" => b(f.haste(&fm()?, r, None)),
+            "GetHaste" => b(f.haste(&*fm()?, r, None)),
             "GetExtraHaste" => b(fm()?.extra_haste),
             "GetMana" => ms?.mana as f64,
             "GetManaRatio" => {
@@ -476,7 +494,7 @@ impl Server {
             // GetSpecialAbilityParam(SpecialAbility::Flurry, 0)
             "GetFlurryChance" => b(fm()?.special_param[5][0]),
             "GetHeroicStrikethrough" => b(fm()?.heroic_strikethrough),
-            "GetResist" => b(f.get_resist(&fm()?, args[0] as i64 as u8)),
+            "GetResist" => b(f.get_resist(&*fm()?, args[0] as i64 as u8)),
             "GetPhR" => b(fm()?.phr),
             "GetCorruption" => b(fm()?.corrup),
             "GetLevelCon" => b(f.level_con(r, ms?.level, args[0] as i64 as u8)),
@@ -499,11 +517,11 @@ impl Server {
             "HasShieldEquipped" => b(fm()?.shield),
             "HasTwoHanderEquipped" => b(fm()?.two_hander),
             "HasTwoHandBluntEquipped" => b(fm()?.two_hand_blunt),
-            "CanThisClassDoubleAttack" => b(f.can_this_class_double_attack(&fm()?)),
-            "CanThisClassParry" => b(f.can_this_class_parry(&fm()?)),
-            "CanThisClassDodge" => b(f.can_this_class_dodge(&fm()?)),
-            "CanThisClassRiposte" => b(f.can_this_class_riposte(&fm()?)),
-            "CanThisClassBlock" => b(f.can_this_class_block(&fm()?)),
+            "CanThisClassDoubleAttack" => b(f.can_this_class_double_attack(&*fm()?)),
+            "CanThisClassParry" => b(f.can_this_class_parry(&*fm()?)),
+            "CanThisClassDodge" => b(f.can_this_class_dodge(&*fm()?)),
+            "CanThisClassRiposte" => b(f.can_this_class_riposte(&*fm()?)),
+            "CanThisClassBlock" => b(f.can_this_class_block(&*fm()?)),
             "IsAttackAllowed" => b(self.attack_allowed(id, args[0] as i64 as u16)),
             "HasOwner" => b(self.owner_of(id).is_some()),
             "HasPet" => b(self.pet_of(id).is_some()),
@@ -678,7 +696,7 @@ impl Server {
                     .sum();
                 ac as f64
             }
-            "GetEXPForLevel" => b(f.exp_for_level(&fm()?, r, args[0] as i64 as u16)),
+            "GetEXPForLevel" => b(f.exp_for_level(&*fm()?, r, args[0] as i64 as u16)),
             // GetEXPPercentage: the position between this level's and the next one's experience
             "GetEXPPercentage" => {
                 let m = fm()?;
@@ -875,13 +893,21 @@ impl Server {
         let client = |name: &str| self.entity.by_name(name.as_bytes());
         Some(match key {
             "Group:GetLeader" => f64::from(client(&self.groups.get_group(gid)?.leader_name)?),
+            // Group::GetMemberRole: MemberRoles (RoleAssist 1, RoleTank 2, RolePuller 4, kept here as the
+            // role holders' names) and RoleLeader 8 for the leader; 0 for a mob not in the group
             "Group:GetMemberRole" => {
                 let name = self.name_of(args[1] as i64 as u16);
                 let g = self.groups.get_group(gid)?;
-                g.members
-                    .iter()
-                    .find(|m| m.name.eq_ignore_ascii_case(&name))
-                    .map_or(0.0, |m| f64::from(m.roles))
+                if !g.members.iter().any(|m| m.name.eq_ignore_ascii_case(&name)) {
+                    return Some(0.0);
+                }
+                let is = |n: &str| !n.is_empty() && n.eq_ignore_ascii_case(&name);
+                let r = &g.roles;
+                let role = u8::from(is(&r.main_assist))
+                    | (u8::from(is(&r.main_tank)) << 1)
+                    | (u8::from(is(&r.puller)) << 2)
+                    | (u8::from(is(&g.leader_name)) << 3);
+                f64::from(role)
             }
             "Raid:GetLeader" => f64::from(client(&self.raids.raids.get(&gid)?.leader)?),
             // Group / Raid::GetTotalGroupDamage(other): the damage on other's hate list of the members in
@@ -971,6 +997,16 @@ impl Server {
             let gid = args[0] as i64 as u32;
             return match key {
                 "Group:GetLeaderName" => Some(self.groups.get_group(gid)?.leader_name.clone()),
+                // Group::IsLeader(name)'s membername list, one per line
+                "Group:MemberNames" => Some(
+                    self.groups
+                        .get_group(gid)?
+                        .members
+                        .iter()
+                        .map(|m| m.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                ),
                 "Raid:GetLeaderName" => Some(self.raids.raids.get(&gid)?.leader.clone()),
                 "TaskName" => Some(self.quest_task_name(args[0] as i64 as u32)),
                 // eq.get_aa_name: Zone::GetAAName ("" without a zone)
@@ -2854,7 +2890,8 @@ mod tests {
         let id = s.entity.add_client(c);
         let mut g = crate::groups::Group::new(9, "tester".into());
         g.add_member("Tester".into(), 1, false);
-        g.members[0].roles = 3;
+        g.roles.main_tank = "Tester".into();
+        g.roles.main_assist = "Tester".into();
         s.groups.groups.insert(9, g);
         let name = s.name_of(id);
         assert_eq!(name, "Tester");
@@ -2862,15 +2899,26 @@ mod tests {
             s.quest_mob_get(0, "Group:GetLeader", [9.0, 0.0]),
             Some(f64::from(id))
         );
+        // Group::GetMemberRole: assist 1 | tank 2 | leader 8 (names compared without case). Before, the role
+        // byte was never set and every member read 0
         assert_eq!(
             s.quest_mob_get(0, "Group:GetMemberRole", [9.0, f64::from(id)]),
-            Some(3.0)
+            Some(11.0)
+        );
+        assert_eq!(
+            s.quest_mob_get(0, "Group:GetMemberRole", [9.0, f64::from(npc)]),
+            Some(0.0)
         );
         assert_eq!(s.quest_mob_get(0, "Group:GetLeader", [10.0, 0.0]), None);
         assert_eq!(
             s.quest_mob_get_str(0, "Group:GetLeaderName", [9.0, 0.0])
                 .as_deref(),
             Some("tester")
+        );
+        assert_eq!(
+            s.quest_mob_get_str(0, "Group:MemberNames", [9.0, 0.0])
+                .as_deref(),
+            Some("Tester")
         );
         // Raid::GetLowestLevel: the lowest of the named member rows, 1000 for none
         let mut r = crate::raids::Raid::new(4, "tester");

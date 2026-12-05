@@ -547,14 +547,17 @@ impl Server {
         // hate lists, pets, pending expedition invites: not in this port
         log!(
             Zoning,
-            "Client [{}] char_name [{}] zoning to [{zone_id}] instance_id [{instance_id}] x [{}] y [{}] z [{}] zone_reason [{}] success [{}]",
+            "Client [{}] char_name [{}] zoning to [{zone_id}] instance_id [{instance_id}] x [{}] y [{}] z [{}] zone_reason [{}] success [{}] zone_mode [{:?}] ({})",
             String::from_utf8_lossy(&c.name),
             String::from_utf8_lossy(&pod::cstr(&zc.char_name)),
             dest[0],
             dest[1],
             dest[2],
             { zc.zone_reason },
-            { zc.success }
+            { zc.success },
+            // GetZoneModeString: the variant names are the C++ ones
+            c.zone_mode,
+            c.zone_mode as i32
         );
         c.position = dest;
         c.pp.heading = dest[3];
@@ -618,6 +621,22 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// GetZoneModeString: the names (and numbers) the zoning log shows are the C++ ones. Before, the log left
+    /// the zone mode out.
+    #[test]
+    fn zone_mode_names_match_get_zone_mode_string() {
+        use crate::client::ZoneMode;
+        assert_eq!(
+            format!("{:?}", ZoneMode::ZoneToSafeCoords),
+            "ZoneToSafeCoords"
+        );
+        assert_eq!(
+            format!("{:?}", ZoneMode::EvacToSafeCoords),
+            "EvacToSafeCoords"
+        );
+        assert_eq!(ZoneMode::EvacToSafeCoords as i32, 9);
+    }
     use crate::rules::Rules;
     use crate::zone_store::ZoneStore;
 

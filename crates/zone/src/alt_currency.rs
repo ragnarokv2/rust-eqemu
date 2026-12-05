@@ -942,6 +942,61 @@ mod tests {
         assert_eq!(count_of(&mut s, id, WARES), 2);
     }
 
+    /// ClientTaskState::RewardTask's reward points: a task whose point type is an alternate currency adds that
+    /// many and says so. Before, a completed task gave no reward points.
+    #[tokio::test]
+    async fn a_completed_task_gives_its_reward_points() {
+        use crate::tasks::TaskInformation;
+        let (mut s, id, _npc) = world();
+        s.tasks.tasks.insert(
+            31,
+            TaskInformation {
+                id: 31,
+                reward_points: 7,
+                reward_point_type: CURRENCY as i32,
+                ..Default::default()
+            },
+        );
+        s.complete_task(id, 31).await;
+        assert_eq!(s.alt_currency_value(id, CURRENCY).await, 7);
+        let said = s.entity.clients[&id].outbox.iter().any(|(o, b)| {
+            *o == eq_rof2::ops::OP_SpecialMesg
+                && String::from_utf8_lossy(b).contains("You have received (7)")
+        });
+        assert!(said);
+    }
+
+    /// ClientTaskState::RecordCompletedTask: with TaskSystem:KeepOneRecordPerCompletedTask (on by default) a
+    /// task done again keeps one completed record; off, each completion is kept. Before, the rule was never
+    /// read and every completion stayed.
+    #[tokio::test]
+    async fn keep_one_record_per_completed_task() {
+        use crate::tasks::TaskInformation;
+        let (mut s, id, _npc) = world();
+        s.tasks.tasks.insert(
+            32,
+            TaskInformation {
+                id: 32,
+                ..Default::default()
+            },
+        );
+        let count = |s: &Server| {
+            s.entity.clients[&id]
+                .tasks
+                .completed_tasks
+                .iter()
+                .filter(|t| t.task_id == 32)
+                .count()
+        };
+        s.complete_task(id, 32).await;
+        s.complete_task(id, 32).await;
+        assert_eq!(count(&s), 1);
+        s.rules
+            .set("TaskSystem:KeepOneRecordPerCompletedTask", "false");
+        s.complete_task(id, 32).await;
+        assert_eq!(count(&s), 2);
+    }
+
     /// eq.collect_items: QuestManager::collectitems counts a stack's charges and a single item as 1 in the
     /// general slots (not the cursor), and deletes them with remove. Before, eq.collect_items did not exist.
     #[tokio::test]

@@ -35,11 +35,32 @@ pub(crate) fn add_group_methods<M: UserDataMethods<Group>>(m: &mut M) {
                 .unwrap_or_default()
         })
     });
-    m.add_method("IsLeader", |_, g, name: String| {
-        Ok(g.id != 0
-            && g.host
-                .mob_get_str(0, "Group:GetLeaderName", [f64::from(g.id), 0.0])
-                .is_some_and(|l| l.eq_ignore_ascii_case(&name)))
+    // IsLeader(name) / IsLeader(mob): Group::IsLeader(const char*) is true for ANY member of that name (strcmp
+    // over membername, kept as upstream); Group::IsLeader(Mob*) is the leader check
+    m.add_method("IsLeader", |_, g, who: mlua::Value| {
+        if g.id == 0 {
+            return Ok(false);
+        }
+        let gid = [f64::from(g.id), 0.0];
+        Ok(match who {
+            mlua::Value::String(n) => {
+                let n = n.to_str()?.to_string();
+                g.host
+                    .mob_get_str(0, "Group:MemberNames", gid)
+                    .is_some_and(|l| l.split('\n').any(|m| m == n))
+            }
+            mlua::Value::UserData(u) => {
+                let name = ent_of(Some(u))
+                    .and_then(|r| g.host.mob(r.id))
+                    .map(|i| i.name.clone());
+                name.is_some_and(|name| {
+                    g.host
+                        .mob_get_str(0, "Group:GetLeaderName", gid)
+                        .is_some_and(|l| l.eq_ignore_ascii_case(&name))
+                })
+            }
+            _ => false,
+        })
     });
     m.add_method("GetMemberRole", |_, g, member: Option<AnyUserData>| {
         let id = member

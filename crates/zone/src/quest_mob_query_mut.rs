@@ -228,6 +228,113 @@ mod tests {
         assert_eq!(s.entity.npcs[&npc].current_hp, 70);
     }
 
+    /// A slow on an NPC with `slow_mitigation` 50 tells the client caster SLOW_PARTIALLY_SUCCESSFUL (9030),
+    /// `Mob::SlowMitigation`. Before, the caster heard nothing.
+    #[tokio::test]
+    async fn a_mitigated_slow_tells_the_caster() {
+        let (mut s, c, npc) = zone_fixture();
+        s.spells.insert_for_test(spell(991, 11, 70, 10, true));
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        std::sync::Arc::make_mut(&mut n.npc_type)
+            .combat
+            .slow_mitigation = 50;
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        s.quest_spell_effect(npc, c, 991, 100.0).await;
+        let heard = s.entity.clients[&c].outbox.iter().any(|(op, d)| {
+            *op == eq_rof2::ops::OP_SimpleMessage && d[..4] == 9030u32.to_le_bytes()
+        });
+        assert!(heard);
+    }
+
+    /// `Mob::CountDispellableBuffs` (an NPC only casts a dispel at a target with one): a beneficial buff
+    /// counts, a detrimental one or one with counters does not. Before, the NPC dispelled whatever it fought.
+    #[test]
+    fn only_beneficial_buffs_without_counters_are_dispellable() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let (mut s, c, _) = zone_fixture();
+        for (id, detrimental) in [(992u16, false), (993, true), (994, false)] {
+            s.spells.insert_for_test(spell(id, 1, 10, 100, detrimental));
+        }
+        let add = |s: &mut Server, spell_id: u16, counters: u32| {
+            let sp = s.spells.get(spell_id).cloned().unwrap();
+            let row = CharacterBuffs {
+                spell_id,
+                caster_level: 30,
+                ticsremaining: 50,
+                counters,
+                ..Default::default()
+            };
+            s.add_spell_buff(c, &sp, Buff { row, caster: c }).unwrap();
+        };
+        assert_eq!(s.count_dispellable_buffs(c), 0);
+        add(&mut s, 993, 0);
+        add(&mut s, 994, 3);
+        assert_eq!(s.count_dispellable_buffs(c), 0);
+        add(&mut s, 992, 0);
+        assert_eq!(s.count_dispellable_buffs(c), 1);
+    }
+
+    /// `Mob::NegateSpellEffect`: an NPC with a buff that negates SE_CurrentHP (382, base 1, limit 0) takes no
+    /// damage from a nuke, and the caster hears that the spell lost its effectiveness. Before, the effect landed.
+    #[tokio::test]
+    async fn a_negated_effect_does_not_land() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let (mut s, c, npc) = zone_fixture();
+        s.spells.insert_for_test(spell(990, 0, -30, 0, true));
+        let negate = spell(995, 382, 1, 100, false);
+        s.spells.insert_for_test(negate.clone());
+        let row = CharacterBuffs {
+            spell_id: 995,
+            caster_level: 30,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        s.add_spell_buff(npc, &negate, Buff { row, caster: npc })
+            .unwrap();
+        s.recalculate_buffs(npc);
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        s.quest_spell_effect(npc, c, 990, 100.0).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 100);
+        let told = s.entity.clients[&c]
+            .outbox
+            .iter()
+            .any(|(_, d)| d.windows(14).any(|w| w == b"lost its effec"));
+        assert!(told);
+    }
+
+    /// `Mob::HasPersistDeathIllusion` at death (`BuffFadeNonPersistDeath`): with Spells:IllusionsAlwaysPersist a
+    /// beneficial illusion buff stays; without, it fades. Before, every illusion faded.
+    #[test]
+    fn an_illusion_persists_through_death_under_the_rule() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let (mut s, c, _) = zone_fixture();
+        let mut illusion = spell(996, 58, 1, 100, false);
+        illusion.formula.good_effect = 1;
+        s.spells.insert_for_test(illusion.clone());
+        for (always, kept) in [("true", true), ("false", false)] {
+            s.rules.set("Spells:IllusionsAlwaysPersist", always);
+            let row = CharacterBuffs {
+                spell_id: 996,
+                caster_level: 30,
+                ticsremaining: 50,
+                ..Default::default()
+            };
+            s.add_spell_buff(c, &illusion, Buff { row, caster: c })
+                .unwrap();
+            s.fade_non_persist_buffs(c);
+            let has = s.entity.clients[&c]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 996);
+            assert_eq!(has, kept, "IllusionsAlwaysPersist {always}");
+        }
+    }
+
     /// The live state reads of a script: a spell without foci keeps its damage and cost, a resist answers an
     /// effectiveness, a fist hurts an NPC, an unknown spell answers nothing. Before, the calls were nil.
     #[test]

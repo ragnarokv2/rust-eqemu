@@ -723,7 +723,7 @@ impl Server {
                     Box::pin(self.try_spell_on_kill(source, n.level, spell)).await;
                 }
             }
-            Box::pin(self.handle_task_kill(winner, n.npc_type.npc_id)).await;
+            Box::pin(self.handle_task_kill(winner, &n)).await;
             self.adventure_npc_killed(n.npc_type.npc_id);
             if (!merchant || self.rules.b("Merchant:AllowCorpse")) && n.pet.is_none() {
                 let mut spawn = n.create_spawn_packet(&self.rules);

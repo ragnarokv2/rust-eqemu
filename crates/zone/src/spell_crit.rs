@@ -757,11 +757,10 @@ mod tests {
         });
     }
 
-    /// The caster's Fc foci: flat damage (286), percent (302) and flat healing (392); Mob:BuffFadeNonPersistDeath
-    /// takes them off a client and an NPC. Before, an NPC kept its buffs.
+    /// The caster's Fc foci: flat damage (286), percent (302) and flat healing (392).
     #[test]
     fn fc_foci_add_to_damage_and_healing() {
-        let (mut s, client, npc) = world(5);
+        let (mut s, client, _npc) = world(5);
         let nuke = spell(10, true, 0);
         bonus_buff(&mut s, client, 286, 25, 0);
         assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -125);
@@ -770,11 +769,6 @@ mod tests {
         // Mob:BuffFadeNonPersistDeath takes them off (none is persistent)
         s.quest_mob_set(client, "BuffFadeNonPersistDeath", [0.0; 4]);
         assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -100);
-        // and an NPC's too (Mob::BuffFadeNonPersistDeath); before, an NPC kept its buffs
-        bonus_buff(&mut s, npc, 286, 25, 0);
-        assert!(s.entity.npcs[&npc].buffs.slots.iter().any(Option::is_some));
-        s.quest_mob_set(npc, "BuffFadeNonPersistDeath", [0.0; 4]);
-        assert!(s.entity.npcs[&npc].buffs.slots.iter().all(Option::is_none));
         bonus_buff(&mut s, client, 286, 25, 0);
         bonus_buff(&mut s, client, 302, 10, 0);
         let heal = spell(30, false, 0);

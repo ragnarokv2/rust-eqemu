@@ -565,12 +565,8 @@ impl Server {
             }
         };
         if expired {
-            // DisenchantSummonedBags (Inventory:TransformSummonedBags) is not ported
             if self.rules.b("Inventory:TransformSummonedBags") {
-                log!(
-                    Inventory,
-                    "Inventory:TransformSummonedBags is not ported: summoned bags kept"
-                );
+                self.disenchant_summoned_bags(id).await;
             }
             self.remove_no_rent(id, false).await;
         }
@@ -1986,6 +1982,100 @@ async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<In
     }
 }
 
+/// IsSummonedBagID: the bags a spell summons (the 12 slot "Artisan Satchel" 96960 is left out upstream: no
+/// disenchanted bag has 12 slots)
+fn is_summoned_bag_id(item_id: u32) -> bool {
+    matches!(
+        item_id,
+        17147
+            | 17303..=17310
+            | 17510
+            | 17900
+            | 57260..=57262
+            | 60224
+            | 95199..=95204
+    )
+}
+
+/// GetDisenchantedBagID: the disenchanted backpack with the same number of slots
+fn disenchanted_bag_id(bag_slots: u8) -> u32 {
+    match bag_slots {
+        4 => 77772,
+        6 => 77774,
+        8 => 77776,
+        10 => 77778,
+        _ => 0,
+    }
+}
+
+impl Server {
+    /// CopyBagContents: the new bag takes the old one's contents if it has as many slots and each item fits
+    fn copy_bag_contents(new_bag: &mut ItemInstance, old_bag: &ItemInstance) -> bool {
+        if new_bag.item.BagSlots < old_bag.item.BagSlots {
+            return false;
+        }
+        if old_bag
+            .contents
+            .values()
+            .any(|i| i.item.Size > new_bag.item.BagSize)
+        {
+            return false;
+        }
+        new_bag.contents = old_bag.contents.clone();
+        true
+    }
+
+    /// The disenchanted bag for a summoned bag with something in it (None: leave it as it is)
+    fn disenchanted_bag(&mut self, old: &ItemInstance) -> Option<ItemInstance> {
+        if !is_summoned_bag_id(old.item.ID) || !old.is_class_bag() || old.total_item_count() == 1 {
+            return None;
+        }
+        let data = self.get_item(disenchanted_bag_id(old.item.BagSlots))?;
+        let mut new = ItemInstance::create_base(data, 0, &mut self.items.serials);
+        Self::copy_bag_contents(&mut new, old).then_some(new)
+    }
+
+    /// Client::DisenchantSummonedBags (Inventory:TransformSummonedBags, at a zone in after the no-rent time
+    /// ran out): a summoned bag with contents in a general, bank or shared bank slot, or at the front of the
+    /// cursor, becomes the disenchanted backpack of its size with the contents in it. Nothing is lost: a bag
+    /// whose contents would not fit stays as it is.
+    pub(crate) async fn disenchant_summoned_bags(&mut self, id: u16) {
+        self.load_items(vec![77772, 77774, 77776, 77778]).await;
+        let slots: Vec<i16> = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
+            .chain(invslot::BANK_BEGIN..=invslot::BANK_END)
+            .chain(invslot::SHARED_BANK_BEGIN..=invslot::SHARED_BANK_END)
+            .collect();
+        for slot in slots {
+            let Some(old) = self.cl(id).and_then(|c| c.items.inv.get(slot).cloned()) else {
+                continue;
+            };
+            let Some(new) = self.disenchanted_bag(&old) else {
+                continue;
+            };
+            log!(
+                Inventory,
+                "Disenchant Summoned Bags: Replacing [{}] with [{}] in slot [{slot}]",
+                old.item.name(),
+                new.item.name()
+            );
+            self.put_item_in_inventory(id, slot, new, false).await;
+        }
+        // the cursor: its front bag (the C++ walks the queue while the front qualifies; a replaced front goes
+        // back to the front)
+        let front = self
+            .cl(id)
+            .and_then(|c| c.items.inv.cursor.front().cloned());
+        if let Some(old) = front
+            && let Some(new) = self.disenchanted_bag(&old)
+        {
+            if let Some(c) = self.cl(id) {
+                c.items.inv.cursor[0] = new;
+            }
+            self.inv_save(id, Save::Cursor).await;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2011,6 +2101,46 @@ mod tests {
     }
 
     use std::sync::Arc;
+
+    /// Client::DisenchantSummonedBags: a summoned bag holding something becomes the disenchanted backpack of its
+    /// size with the contents in it; an empty one stays. Before, Inventory:TransformSummonedBags only logged.
+    #[tokio::test]
+    async fn summoned_bags_are_disenchanted_with_their_contents() {
+        let (mut s, id) = server_with_client();
+        let mut src = DbItems::default();
+        let bag = |item_id: u32, slots: u8| {
+            let mut d: ItemData = eq_rof2::pod::zeroed();
+            d.ID = item_id;
+            d.ItemClass = crate::item_data::item::ITEM_CLASS_BAG;
+            d.BagSlots = slots;
+            d.BagSize = 4;
+            d
+        };
+        src.insert(bag(17306, 8));
+        src.insert(bag(77776, 8));
+        let mut gem: ItemData = eq_rof2::pod::zeroed();
+        gem.ID = 1234;
+        gem.Size = 1;
+        src.insert(gem);
+        s.items.source = Box::new(src);
+        s.load_items(vec![17306, 77776, 1234]).await;
+        let summoned = s.get_item(17306).unwrap();
+        let mut full = ItemInstance::create_base(summoned.clone(), 0, &mut s.items.serials);
+        let g = ItemInstance::create_base(s.get_item(1234).unwrap(), 0, &mut s.items.serials);
+        full.contents.insert(2, g);
+        s.cl(id).unwrap().items.inv.put_item(23, full);
+        put(&mut s, id, 24, summoned, 0);
+        s.disenchant_summoned_bags(id).await;
+        let inv = &s.cl(id).unwrap().items.inv;
+        let new = inv.get(23).unwrap();
+        assert_eq!(new.id(), 77776);
+        assert_eq!(new.contents.get(&2).map(|i| i.id()), Some(1234));
+        assert_eq!(
+            inv.get(24).unwrap().id(),
+            17306,
+            "an empty summoned bag stays"
+        );
+    }
 
     #[tokio::test]
     async fn failed_load_never_writes() {

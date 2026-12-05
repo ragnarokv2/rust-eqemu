@@ -3670,7 +3670,7 @@ zone/inventory.cpp Client::CheckLoreConflict	present	crates/zone/src/inventory.r
 zone/inventory.cpp Client::CreateBandolier	present	crates/zone/src/bandolier.rs	-	
 zone/inventory.cpp Client::DecreaseByID	present	crates/eq-quest-lua/src/api.rs	-	
 zone/inventory.cpp Client::DeleteItemInInventory	present	crates/zone/src/inventory.rs	-	
-zone/inventory.cpp Client::DisenchantSummonedBags	unknown		-	
+zone/inventory.cpp Client::DisenchantSummonedBags	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::DropInst	present	crates/zone/src/trade.rs	-	
 zone/inventory.cpp Client::DropItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/inventory.cpp Client::DyeArmor	present	crates/zone/src/appearance_ops.rs	-	
@@ -3709,12 +3709,12 @@ zone/inventory.cpp Client::SummonItemIntoInventory	present	crates/zone/src/quest
 zone/inventory.cpp Client::SwapItem	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::SwapItemResync	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::TryStacking	present	crates/zone/src/corpse.rs	-	
-zone/inventory.cpp CopyBagContents	unknown		-	
+zone/inventory.cpp CopyBagContents	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp EQ::InventoryProfile::GetCustomItemData	excluded	S3 Perl	-	evidence.tsv
 zone/inventory.cpp EQ::InventoryProfile::GetItemStatValue	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/inventory.cpp EQ::InventoryProfile::SetCustomItemData	excluded	S3 Perl	-	evidence.tsv
-zone/inventory.cpp GetDisenchantedBagID	unknown		-	
-zone/inventory.cpp IsSummonedBagID	unknown		-	
+zone/inventory.cpp GetDisenchantedBagID	present	crates/zone/src/inventory.rs	-	
+zone/inventory.cpp IsSummonedBagID	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp MakeItemLink	excluded	no caller: only named in comments of the packet struct headers (grep zone/ world/ common/)	-	evidence.tsv
 zone/loot.cpp NPC::AddItem	present	crates/zone/src/loot.rs	-	2 definitions
 zone/loot.cpp NPC::AddLootCash	unknown		-	

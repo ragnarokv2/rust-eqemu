@@ -584,3 +584,23 @@ functions	world/shared_task_manager.cpp SharedTaskManager::SendMembersMessageID	
 functions	world/shared_task_manager.cpp SharedTaskManager::SendRemovePlayerFromSharedTaskPacket	present	crates/world/src/shared_tasks.rs	fn st_send_quit(
 functions	world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskFailed	present	crates/world/src/shared_tasks.rs	fn st_send_failed(
 functions	world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskInvitePacket	present	crates/world/src/shared_tasks.rs	self.st_send(character_id, ops::SharedTaskInvitePlayer, &p);
+functions	world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberAddedToAllMembers	present	crates/world/src/shared_tasks.rs	self.st_member_change_to_all(t, name, false);
+functions	world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberChange	present	crates/world/src/shared_tasks.rs	fn st_member_change(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberList	present	crates/world/src/shared_tasks.rs	fn st_send_member_list(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberListToAllMembers	present	crates/world/src/shared_tasks.rs	fn st_member_list_to_all(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberRemovedToAllMembers	present	crates/world/src/shared_tasks.rs	self.st_member_change_to_all(t, &member.name, true);
+functions	world/shared_task_manager.cpp SharedTaskManager::SetSharedTasks	present	crates/world/src/shared_tasks.rs	self.shared_tasks = SharedTasks {
+functions	world/shared_task_manager.cpp SharedTaskManager::SharedTaskActivityUpdate	present	crates/world/src/shared_tasks.rs	pub async fn shared_task_activity_update(
+functions	world/shared_task_manager.cpp SharedTaskManager::SharedTaskManager	present	crates/world/src/shared_tasks.rs	process_timer: Timer::new(rate),
+functions	world/shared_task_manager.cpp SharedTaskManager::StartTerminateTimer	present	crates/world/src/shared_tasks.rs	fn st_start_terminate_timer(
+functions	world/shared_task_manager.cpp SharedTaskManager::Terminate	present	crates/world/src/shared_tasks.rs	async fn st_terminate(
+functions	zone/guild.cpp Client::SendGuildJoin	excluded		no caller: the only call is inside the commented-out EntityList::SendGuildJoin block of zone/guild.cpp (grep zone/ world/ common/)
+functions	zone/guild.cpp Client::SendGuildMemberDelete	excluded		no caller: grep of SendGuildMemberDelete( over zone/ world/ common/ finds only the definition
+functions	zone/guild.cpp Client::SendGuildMemberDetails	excluded		no caller: grep of SendGuildMemberDetails( over zone/ world/ common/ finds only the Client and EntityList definitions
+functions	zone/guild.cpp Client::SendGuildMemberLevel	excluded		no caller: only entity_list.SendGuildMemberLevel is called (guild_mgr.cpp); grep finds no call of the Client method
+functions	zone/guild.cpp Client::SendGuildMemberPublicNote	excluded		no caller: only entity_list.SendGuildMemberPublicNote is called (guild_mgr.cpp); grep finds no call of the Client method
+functions	zone/guild.cpp Client::SendGuildMemberRankAltBanker	excluded		no caller: only entity_list.SendGuildMemberRankAltBanker is called (guild_mgr.cpp); grep finds no call of the Client method
+functions	zone/guild.cpp Client::SendGuildMemberRename	excluded		no caller: grep of SendGuildMemberRename( over zone/ world/ common/ finds only the Client and EntityList definitions
+functions	zone/guild.cpp Client::SendGuildRenameGuild	excluded		no caller: grep of SendGuildRenameGuild( over zone/ world/ common/ finds only the Client and EntityList definitions
+functions	zone/guild.cpp EntityList::RefreshAllGuildInfo	excluded		no caller: grep of RefreshAllGuildInfo( over zone/ world/ common/ finds only the definition
+functions	zone/guild.cpp EntityList::SendGuildMemberDetails	excluded		no caller: grep of SendGuildMemberDetails( over zone/ world/ common/ finds only the Client and EntityList definitions

@@ -3500,33 +3500,33 @@ zone/groups.cpp Group::~Group	unknown		-
 zone/guild.cpp Client::RefreshGuildInfo	unknown		-	
 zone/guild.cpp Client::SendGuildChannel	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildDeletePacket	unknown		-	
-zone/guild.cpp Client::SendGuildJoin	unknown		-	
+zone/guild.cpp Client::SendGuildJoin	excluded	no caller: the only call is inside the commented-out EntityList::SendGuildJoin block of zone/guild.cpp (grep zone/ world/ common/)	-	evidence.tsv
 zone/guild.cpp Client::SendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMemberAdd	unknown		-	
-zone/guild.cpp Client::SendGuildMemberDelete	unknown		-	
-zone/guild.cpp Client::SendGuildMemberDetails	unknown		-	
-zone/guild.cpp Client::SendGuildMemberLevel	unknown		-	
-zone/guild.cpp Client::SendGuildMemberPublicNote	unknown		-	
-zone/guild.cpp Client::SendGuildMemberRankAltBanker	unknown		-	
-zone/guild.cpp Client::SendGuildMemberRename	unknown		-	
+zone/guild.cpp Client::SendGuildMemberDelete	excluded	no caller: grep of SendGuildMemberDelete( over zone/ world/ common/ finds only the definition	-	evidence.tsv
+zone/guild.cpp Client::SendGuildMemberDetails	excluded	no caller: grep of SendGuildMemberDetails( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
+zone/guild.cpp Client::SendGuildMemberLevel	excluded	no caller: only entity_list.SendGuildMemberLevel is called (guild_mgr.cpp); grep finds no call of the Client method	-	evidence.tsv
+zone/guild.cpp Client::SendGuildMemberPublicNote	excluded	no caller: only entity_list.SendGuildMemberPublicNote is called (guild_mgr.cpp); grep finds no call of the Client method	-	evidence.tsv
+zone/guild.cpp Client::SendGuildMemberRankAltBanker	excluded	no caller: only entity_list.SendGuildMemberRankAltBanker is called (guild_mgr.cpp); grep finds no call of the Client method	-	evidence.tsv
+zone/guild.cpp Client::SendGuildMemberRename	excluded	no caller: grep of SendGuildMemberRename( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMembers	unknown		-	
 zone/guild.cpp Client::SendGuildMembersList	unknown		-	
 zone/guild.cpp Client::SendGuildRankNames	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildRanks	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild.cpp Client::SendGuildRenameGuild	unknown		-	
+zone/guild.cpp Client::SendGuildRenameGuild	excluded	no caller: grep of SendGuildRenameGuild( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp Client::SendGuildSpawnAppearance	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildURL	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/guild.cpp Client::SetGuildID	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SetGuildRank	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SetGuildTributeOptIn	present	crates/zone/src/guild_tribute.rs	-	evidence.tsv
 zone/guild.cpp EntityList::GuildSetPreRoFBankerFlag	unknown		-	
-zone/guild.cpp EntityList::RefreshAllGuildInfo	unknown		-	
+zone/guild.cpp EntityList::RefreshAllGuildInfo	excluded	no caller: grep of RefreshAllGuildInfo( over zone/ world/ common/ finds only the definition	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildChannel	unknown		-	
 zone/guild.cpp EntityList::SendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMemberAdd	unknown		-	
-zone/guild.cpp EntityList::SendGuildMemberDetails	unknown		-	
+zone/guild.cpp EntityList::SendGuildMemberDetails	excluded	no caller: grep of SendGuildMemberDetails( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMemberLevel	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildMemberPublicNote	unknown		-	
 zone/guild.cpp EntityList::SendGuildMemberRankAltBanker	present	crates/zone/src/guilds.rs	-	
@@ -12010,18 +12010,18 @@ world/shared_task_manager.cpp SharedTaskManager::SendMembersMessageID	present	cr
 world/shared_task_manager.cpp SharedTaskManager::SendRemovePlayerFromSharedTaskPacket	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskFailed	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskInvitePacket	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
-world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberAddedToAllMembers	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberChange	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberList	unknown		-	2 definitions
-world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberListToAllMembers	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberRemovedToAllMembers	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberAddedToAllMembers	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberChange	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberList	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberListToAllMembers	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberRemovedToAllMembers	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::SetContentDatabase	unknown		-	
 world/shared_task_manager.cpp SharedTaskManager::SetDatabase	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::SetSharedTasks	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::SharedTaskActivityUpdate	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::SharedTaskManager	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::StartTerminateTimer	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::Terminate	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::SetSharedTasks	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::SharedTaskActivityUpdate	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::SharedTaskManager	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::StartTerminateTimer	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::Terminate	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_world_messaging.cpp SharedTaskWorldMessaging::HandleZoneMessage	present	crates/world/src/shared_tasks.rs	-	
 world/ucs.cpp UCSConnection::GetConnection	unknown		-	
 world/ucs.cpp UCSConnection::ProcessPacket	unknown		-	

@@ -1055,6 +1055,12 @@ impl Server {
                 eq_quest_lua::MobOp::AltCurrencySet { currency, value } => {
                     self.set_alt_currency(id as u16, currency, value).await;
                 }
+                eq_quest_lua::MobOp::SetGmStatus(status) => {
+                    self.quest_set_gm_status(id as u16, status).await;
+                }
+                eq_quest_lua::MobOp::UpdateAdmin(from_db) => {
+                    self.quest_update_admin(id as u16, from_db).await;
+                }
                 op => self.quest_mob_op(id as u16, op),
             },
             HostAction::Act { id, op } => self.quest_act(id as u16, op).await,

@@ -167,7 +167,7 @@ impl Server {
 
 impl Server {
     /// AccountRepository::FindOne (a row with id 0 when there is none or the query fails)
-    async fn gap_b_account(&self, account_id: u32) -> Account {
+    pub(crate) async fn gap_b_account(&self, account_id: u32) -> Account {
         let r: crate::db::R<Account> = async {
             let mut c = self.db.conn().await?;
             self.db
@@ -180,7 +180,7 @@ impl Server {
     }
 
     /// AccountRepository::UpdateOne: the rows changed (0 when the query fails)
-    async fn gap_b_update_account(&self, a: &Account) -> u64 {
+    pub(crate) async fn gap_b_update_account(&self, a: &Account) -> u64 {
         let r: crate::db::R<u64> = async {
             let mut c = self.db.conn().await?;
             self.db.repo::<Account>().update_one(&mut c, a).await

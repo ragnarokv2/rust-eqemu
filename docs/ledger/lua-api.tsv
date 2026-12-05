@@ -547,7 +547,7 @@ Client:SetFactionLevel	present	crates/eq-quest-lua		method
 Client:SetFactionLevel2	present	crates/eq-quest-lua		method
 Client:SetFeigned	present	crates/eq-quest-lua		method
 Client:SetGM	present	crates/eq-quest-lua		method
-Client:SetGMStatus	missing			method
+Client:SetGMStatus	present	crates/eq-quest-lua		method
 Client:SetHideMe	present	crates/eq-quest-lua		method
 Client:SetHorseId	present	crates/eq-quest-lua		method
 Client:SetHunger	present	crates/eq-quest-lua		method
@@ -605,7 +605,7 @@ Client:UnscribeSpellBySpellID	present	crates/eq-quest-lua		method, 2 overloads
 Client:UntrainDisc	present	crates/eq-quest-lua		method, 2 overloads
 Client:UntrainDiscAll	present	crates/eq-quest-lua		method, 2 overloads
 Client:UntrainDiscBySpellID	present	crates/eq-quest-lua		method, 2 overloads
-Client:UpdateAdmin	missing			method, 2 overloads
+Client:UpdateAdmin	present	crates/eq-quest-lua		method, 2 overloads
 Client:UpdateGroupAAs	missing			method
 Client:UpdateLDoNPoints	present	crates/eq-quest-lua		method
 Client:UpdateTaskActivity	present	crates/eq-quest-lua		method

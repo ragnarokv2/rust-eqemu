@@ -1675,6 +1675,10 @@ pub enum MobOp {
         focus: i32,
         can_riposte: bool,
     },
+    /// `Client:SetGMStatus(status)`: the account's status is saved, then read back (`Client::SetGMStatus`)
+    SetGmStatus(i32),
+    /// `Client:UpdateAdmin([from_database])` (`Client::UpdateAdmin`)
+    UpdateAdmin(bool),
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

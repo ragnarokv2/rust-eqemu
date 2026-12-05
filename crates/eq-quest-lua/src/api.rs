@@ -1839,6 +1839,22 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    m.add_method("SetGMStatus", |_, e, status: i32| {
+        client_only(e, "SetGMStatus")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::SetGmStatus(status),
+        });
+        Ok(())
+    });
+    m.add_method("UpdateAdmin", |_, e, from_db: Option<bool>| {
+        client_only(e, "UpdateAdmin")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::UpdateAdmin(from_db.unwrap_or(true)),
+        });
+        Ok(())
+    });
     m.add_method("SetGM", |_, e, on: bool| {
         if e.r.kind == EntKind::Client {
             e.host.act(HostAction::MobOp {

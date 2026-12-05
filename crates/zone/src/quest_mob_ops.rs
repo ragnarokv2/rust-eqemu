@@ -414,6 +414,7 @@ impl Server {
             MobOp::Set { key, args } => self.quest_mob_set(id, key, args),
             // applied by the async dispatch in quest_api.rs
             MobOp::MeleeSkillAttack { .. } => {}
+            MobOp::SetGmStatus(_) | MobOp::UpdateAdmin(_) => {}
             MobOp::FaceTarget(to) => {
                 // Mob::FaceTarget: an NPC turns by the movement manager (a client's heading is its
                 // own, so a client turning is not ported)
@@ -1054,6 +1055,50 @@ impl Server {
             }
         }
     }
+
+    /// Client::SetGMStatus: a changed status is saved to the account (ZoneDatabase::UpdateGMStatus),
+    /// then read back.
+    pub(crate) async fn quest_set_gm_status(&mut self, id: u16, status: i32) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        if i32::from(c.admin) == status {
+            return;
+        }
+        let mut a = self.gap_b_account(c.account_id).await;
+        if a.id != 0 {
+            a.status = status;
+            self.gap_b_update_account(&a).await;
+        }
+        self.quest_update_admin(id, true).await;
+    }
+
+    /// Client::UpdateAdmin: the status is read again from the account (Database::GetAccountStatus,
+    /// which ends a suspension that ran out) and the who entry sent to world. Not ported: the
+    /// PetitionList::UpdateGMQueue resend, as the port keeps no petition list in memory.
+    pub(crate) async fn quest_update_admin(&mut self, id: u16, from_db: bool) {
+        let Some(account_id) = self.entity.clients.get(&id).map(|c| c.account_id) else {
+            return;
+        };
+        if from_db {
+            let mut a = self.gap_b_account(account_id).await;
+            if a.suspendeduntil > 0 && a.suspendeduntil < crate::instances::unix_now() as i64 {
+                a.status = 0;
+                a.suspendeduntil = 0;
+                a.suspend_reason.clear();
+                self.gap_b_update_account(&a).await;
+            }
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                return;
+            };
+            let before = c.admin;
+            c.admin = a.status as i16;
+            if before == c.admin {
+                return;
+            }
+        }
+        self.client_update_who(id, 0);
+    }
 }
 
 #[cfg(test)]
@@ -1268,6 +1313,26 @@ mod tests {
         assert_eq!(s.entity.clients[&cid].pp.gm, 1);
         s.quest_mob_op(cid, MobOp::SetGm(false));
         assert_eq!(s.entity.clients[&cid].pp.gm, 0);
+    }
+
+    /// Client:SetGMStatus does nothing for the status the client has, else saves it and reads the
+    /// account back (here no account row, so status 0 like AccountRepository::FindOne's new entity).
+    /// Before, the methods were missing.
+    #[tokio::test]
+    async fn set_gm_status_reads_the_account_back() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.admin = 100;
+        let cid = s.entity.add_client(c);
+        s.quest_set_gm_status(cid, 100).await;
+        assert_eq!(s.entity.clients[&cid].admin, 100);
+        s.quest_update_admin(cid, false).await;
+        assert_eq!(s.entity.clients[&cid].admin, 100);
+        s.quest_set_gm_status(cid, 150).await;
+        assert_eq!(s.entity.clients[&cid].admin, 0);
     }
 
     /// Client:MarkSingleCompassLoc / ClearCompassMark remember the spot and send the compass; the area regens

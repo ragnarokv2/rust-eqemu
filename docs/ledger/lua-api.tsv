@@ -1755,7 +1755,7 @@ Mob:GetMeleeMinDamageMod_SE	present	crates/eq-quest-lua		method
 Mob:GetMeleeMitigation	missing			method
 Mob:GetMobTypeIdentifier	present	crates/eq-quest-lua		method
 Mob:GetModSkillDmgTaken	present	crates/eq-quest-lua		method
-Mob:GetModVulnerability	missing			method
+Mob:GetModVulnerability	present	crates/eq-quest-lua		method
 Mob:GetNPCTypeID	present	crates/eq-quest-lua		method
 Mob:GetName	present	crates/eq-quest-lua		method
 Mob:GetNimbusEffect1	present	crates/eq-quest-lua		method
@@ -1874,7 +1874,7 @@ Mob:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs t
 Mob:MessageString	present	crates/eq-quest-lua		method
 Mob:Message_StringID	present	crates/eq-quest-lua		method
 Mob:ModSkillDmgTaken	present	crates/eq-quest-lua		method
-Mob:ModVulnerability	missing			method
+Mob:ModVulnerability	present	crates/eq-quest-lua		method
 Mob:NPCSpecialAttacks	missing			method, 3 overloads
 Mob:NavigateTo	present	crates/eq-quest-lua		method
 Mob:PauseTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method

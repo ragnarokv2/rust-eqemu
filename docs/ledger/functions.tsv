@@ -7292,7 +7292,7 @@ zone/mob.cpp Mob::GetMeleeMitigation	unknown		-
 zone/mob.cpp Mob::GetMobDescription	unknown		-	
 zone/mob.cpp Mob::GetMobTypeIdentifier	unknown		-	
 zone/mob.cpp Mob::GetModSkillDmgTaken	unknown		-	
-zone/mob.cpp Mob::GetModVulnerability	unknown		-	
+zone/mob.cpp Mob::GetModVulnerability	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob.cpp Mob::GetOwner	unknown		-	
 zone/mob.cpp Mob::GetOwnerOrSelf	unknown		-	
 zone/mob.cpp Mob::GetPositionalDmgAmt	unknown		-	
@@ -7353,7 +7353,7 @@ zone/mob.cpp Mob::MeleeLifeTap	present	crates/zone/src/combat.rs	-
 zone/mob.cpp Mob::Mob	present	crates/zone/src/client.rs	-	
 zone/mob.cpp Mob::MobAngle	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/mob.cpp Mob::ModSkillDmgTaken	unknown		-	
-zone/mob.cpp Mob::ModVulnerability	unknown		-	
+zone/mob.cpp Mob::ModVulnerability	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob.cpp Mob::PlotPositionAroundTarget	unknown		-	
 zone/mob.cpp Mob::ProcessSpecialAbilities	present	crates/eq-quest-lua/src/api.rs	-	
 zone/mob.cpp Mob::QGVarDuration	present	crates/zone/src/data_bucket.rs	-	

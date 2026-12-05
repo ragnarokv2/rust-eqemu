@@ -336,10 +336,24 @@ impl Server {
             // the target's foci are told who cast the spell
             i64::from(s.focus_effect_from(who, k, spell, tic, k.targeted().then_some(caster)))
         };
-        // `GetVulnerability`'s innate part (quest / npc_spells_effects) is not ported
+        // `GetVulnerability`: the foci stop at -99, the innate mod of the spell's resist type (else of every
+        // type) is added past that
+        let innate = self.entity.mob_ref(target).map_or(0, |m| {
+            let v = m.vulnerability_mod;
+            let r = spell.formula.resist_type;
+            match if (0..10).contains(&r) {
+                v[r as usize]
+            } else {
+                0
+            } {
+                0 => v[10],
+                x => x,
+            }
+        });
         let vuln = (f(self, target, FocusKind::Vulnerability)
             + f(self, target, FocusKind::DamagePctIncomingPc))
-        .max(-99);
+        .max(-99)
+            + i64::from(innate);
         FcDamage {
             pct: f(self, caster, FocusKind::FcDamagePctCrit)
                 + f(self, caster, FocusKind::FcAmplifyMod),
@@ -758,6 +772,29 @@ mod tests {
         // a DoT tick takes the flat and percent damage foci too
         let dot = spell(20, true, 10);
         assert_eq!(s.act_dot_damage(client, &dot, -10, client), -10 - 1 - 25);
+    }
+
+    /// `Mob:ModVulnerability`: the innate mod of the spell's resist type, else the one for every type (255),
+    /// adds to the damage the target takes.
+    #[test]
+    fn innate_vulnerability_adds_to_incoming_spell_damage() {
+        let (mut s, client, npc) = world(5);
+        let nuke = spell(10, true, 0);
+        assert_eq!(s.act_spell_damage(client, &nuke, -100, npc), -100);
+        s.quest_mob_set(npc, "ModVulnerability", [255.0, 50.0, 0.0, 0.0]);
+        assert_eq!(
+            s.quest_mob_get(npc, "GetModVulnerability", [255.0, 0.0]),
+            Some(50.0)
+        );
+        assert_eq!(s.act_spell_damage(client, &nuke, -100, npc), -150);
+        let r = f64::from(nuke.formula.resist_type);
+        s.quest_mob_set(npc, "ModVulnerability", [r, -20.0, 0.0, 0.0]);
+        assert_eq!(s.act_spell_damage(client, &nuke, -100, npc), -80);
+        s.quest_mob_set(npc, "ModVulnerability", [10.0, 99.0, 0.0, 0.0]);
+        assert_eq!(
+            s.quest_mob_get(npc, "GetModVulnerability", [10.0, 0.0]),
+            Some(0.0)
+        );
     }
 
     /// SE_SpellCritChance (170) is a critical chance of its own: with no base chance a sure one makes a critical.

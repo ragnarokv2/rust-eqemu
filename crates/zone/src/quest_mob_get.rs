@@ -300,6 +300,12 @@ impl Server {
             "GetATK" => b(fm()?.atk),
             // Client::CalcATK: the item, spell and AA ATK and the leadership offense bonus
             "CalcATK" => self.calc_atk(id)?,
+            // Mob::GetModVulnerability(resist): 0..=9, 255 for every type, else 0
+            "GetModVulnerability" => b(match args[0] as i64 {
+                r @ 0..=9 => ms?.vulnerability_mod[r as usize],
+                255 => ms?.vulnerability_mod[10],
+                _ => 0,
+            }),
             "GetDisplayAC" => {
                 let m = fm()?;
                 (1000 * (i64::from(f.ac_sum(&m, r, true)) + i64::from(f.compute_defense(&m, r)))
@@ -1427,6 +1433,17 @@ impl Server {
                 if (0.0..=f64::from(u16::MAX)).contains(&a[0]) {
                     let against = (a[1] != 0.0).then_some(a[1] as u16);
                     self.check_increase_skill(id, a[0] as usize, against, a[2] as i32);
+                }
+            }
+            // Mob::ModVulnerability(resist, value): 0..=9, 255 for every type; the value is an int16
+            "ModVulnerability" => {
+                let i = match a[0] as i64 {
+                    r @ 0..=9 => r as usize,
+                    255 => 10,
+                    _ => return,
+                };
+                if let Some(m) = self.entity.mob_mut(id) {
+                    m.vulnerability_mod[i] = a[1] as i64 as i16;
                 }
             }
             // Client::OpenLFGuildWindow: OP_LFGuild of 8 bytes, the command 6 first

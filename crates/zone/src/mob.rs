@@ -33,6 +33,9 @@ pub struct MobState {
     pub invisible_animals: u8,
     /// `m_AllowBeneficial` (`SetAllowBeneficial`): beneficial spells may land on the mob
     pub allow_beneficial: bool,
+    /// `Vulnerability_Mod` (`ModVulnerability`): the innate percent added to incoming spell damage by resist
+    /// type 0..=9, the last entry for every type
+    pub vulnerability_mod: [i16; 11],
     /// `see_invis` (`CalcSeeInvisibleLevel`) and the NPC type's innate level and level versus invisible undead
     pub see_invis: u8,
     pub innate_see_invis: u8,

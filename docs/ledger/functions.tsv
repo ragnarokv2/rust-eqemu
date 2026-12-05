@@ -7232,7 +7232,7 @@ zone/mob.cpp Mob::ClearDataBucketCache	unknown		-
 zone/mob.cpp Mob::ClearEntityVariables	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::ClearItemFactionBonuses	unknown		-	
 zone/mob.cpp Mob::ClearSpecialAbilities	unknown		-	
-zone/mob.cpp Mob::CloneAppearance	unknown		-	
+zone/mob.cpp Mob::CloneAppearance	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::CommonBreakInvisible	present	crates/zone/src/aa.rs	-	
 zone/mob.cpp Mob::ConvertItemTypeToSkillID	unknown		-	
 zone/mob.cpp Mob::CopyHateList	unknown		-	

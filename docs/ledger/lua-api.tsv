@@ -1587,7 +1587,7 @@ Mob:CheckLoSToLoc	present	crates/eq-quest-lua		method, 2 overloads
 Mob:CheckNumHitsRemaining	present	crates/eq-quest-lua		method
 Mob:ClearEntityVariables	present	crates/eq-quest-lua		method
 Mob:ClearSpecialAbilities	present	crates/eq-quest-lua		method
-Mob:CloneAppearance	missing			method, 2 overloads
+Mob:CloneAppearance	present	crates/eq-quest-lua		method, 2 overloads
 Mob:CombatRange	present	crates/eq-quest-lua		method
 Mob:CopyHateList	present	crates/eq-quest-lua		method
 Mob:Damage	present	crates/eq-quest-lua		method, 4 overloads

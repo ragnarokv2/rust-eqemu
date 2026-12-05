@@ -174,6 +174,9 @@ impl Server {
                 combat.skill_dmg_taken[slot] = value as i16;
             }
             MobOp::TempName(new) => self.quest_temp_name(id, new),
+            MobOp::CloneAppearance { other, clone_name } => {
+                self.clone_appearance(id, other as u16, clone_name)
+            }
             MobOp::AssignWaypoints(grid) => {
                 // NPC::AssignWaypoints(grid_id)
                 let Some(z) = self.zone.as_mut() else { return };
@@ -931,6 +934,48 @@ impl Server {
         }
     }
 
+    /// `Mob::CloneAppearance(other, clone_name)`: the other's look as an illusion, then each of its nine slots
+    /// worn here (its material and color), and with clone_name its clean name as a temporary one.
+    /// shortcut: an NPC clone keeps its own primary and secondary skills (the C++ copies them).
+    fn clone_appearance(&mut self, id: u16, other: u16, clone_name: bool) {
+        let (Some(cur), Some(b)) = (self.illusion_cur(other), self.entity.mob_ref(other)) else {
+            return;
+        };
+        let a = crate::illusion::Appearance {
+            beard: cur.beard,
+            beard_color: cur.beard_color,
+            drakkin_details: cur.details,
+            drakkin_heritage: cur.heritage,
+            drakkin_tattoo: cur.tattoo,
+            eye_color_one: cur.eye1,
+            eye_color_two: cur.eye2,
+            face: cur.face,
+            gender_id: b.gender,
+            hair: cur.hair,
+            hair_color: cur.hair_color,
+            helmet_texture: cur.helm,
+            race_id: b.race,
+            size: b.size,
+            texture: cur.texture,
+            ..Default::default()
+        };
+        self.send_illusion(id, &a);
+        for slot in 0..9u8 {
+            let at = [f64::from(slot), 0.0];
+            let material = self
+                .quest_mob_get(other, "GetEquipmentMaterial", at)
+                .unwrap_or(0.0);
+            let color = self
+                .quest_mob_get(other, "GetEquipmentColor", at)
+                .unwrap_or(0.0);
+            self.quest_mob_set(id, "WearChange", [f64::from(slot), material, color, 0.0]);
+        }
+        if clone_name {
+            let name = self.clean_name_s(other);
+            self.quest_temp_name(id, Some(name));
+        }
+    }
+
     /// Mob::TempName: a new name (or the original one back) made unique, sent to every client. A client's
     /// original name is its `pp.name` (the saved identity is never touched).
     pub(crate) fn quest_temp_name(&mut self, id: u16, new: Option<String>) {
@@ -1482,6 +1527,40 @@ mod tests {
         s.quest_mob_op(id, MobOp::TempName(None));
         assert_ne!(s.entity.npcs[&id].name, renamed);
         assert!(before.len() >= 3);
+    }
+
+    /// Mob:CloneAppearance: the race and size of the other, and with clone_name its name.
+    #[test]
+    fn clone_appearance_copies_the_look_and_the_name() {
+        let (mut s, id) = server_with_npc();
+        let t = NpcType {
+            name: "Orc_Pawn".into(),
+            race: 54,
+            size: 7.0,
+            ..Default::default()
+        };
+        let orc = s.add_npc(Npc::new(Arc::new(t), 0, [0.0; 4], None));
+        s.quest_mob_op(
+            id,
+            MobOp::CloneAppearance {
+                other: u32::from(orc),
+                clone_name: false,
+            },
+        );
+        assert_eq!(
+            (s.entity.npcs[&id].race, s.entity.npcs[&id].size),
+            (54, 7.0)
+        );
+        assert!(s.entity.npcs[&id].name.starts_with(b"Guard"));
+        s.quest_mob_op(
+            id,
+            MobOp::CloneAppearance {
+                other: u32::from(orc),
+                clone_name: true,
+            },
+        );
+        let name = s.entity.npcs[&id].name.clone();
+        assert!(name.starts_with(b"Orc"), "{name:?}");
     }
 
     #[test]

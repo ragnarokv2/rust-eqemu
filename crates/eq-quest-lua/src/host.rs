@@ -1452,6 +1452,12 @@ pub enum MobOp {
         skill: i32,
         value: i32,
     },
+    /// `Mob:CloneAppearance(other[, clone_name])`: the other mob's look as an illusion, its nine slots worn, and
+    /// with clone_name its name as a temporary one
+    CloneAppearance {
+        other: u32,
+        clone_name: bool,
+    },
     /// `Mob:TempName([name])`: None puts the original name back
     TempName(Option<String>),
     /// `NPC:SaveGuardSpot([clear | x, y, z, heading])`

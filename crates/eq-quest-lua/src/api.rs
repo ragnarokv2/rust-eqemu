@@ -1203,6 +1203,24 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             if t == 0 { null() } else { kind_of(&e.host, t) },
         )
     });
+    m.add_method(
+        "CloneAppearance",
+        |_, e, (other, clone_name): (Option<AnyUserData>, Option<bool>)| {
+            let other = other
+                .and_then(|o| o.borrow::<Ent>().ok().map(|o| o.r.id))
+                .unwrap_or(0);
+            if e.r.kind != EntKind::Null && other != 0 {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::CloneAppearance {
+                        other,
+                        clone_name: clone_name.unwrap_or(false),
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
     // GetBuffStatValueBySlot / BySpell(slot | spell, identifier): luabind binds them as void, so a script
     // always gets nothing back
     m.add_method("GetBuffStatValueBySlot", |_, _, _: (u8, String)| Ok(()));

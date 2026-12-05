@@ -217,11 +217,18 @@ impl Comparison {
                 ));
             }
         }
-        o.push_str(
-            "\nA ratio below 1 means the second stack has less of it. The latencies are measured by the bots \
-             (send to answer), so they include the network stack of the machine; both stacks ran on the same \
-             machine and database, one after the other.\n",
-        );
+        if self.sides.len() > 1 {
+            o.push_str(
+                "\nA ratio below 1 means the second stack has less of it. The latencies are measured by the bots \
+                 (send to answer), so they include the network stack of the machine; both stacks ran on the same \
+                 machine and database, one after the other.\n",
+            );
+        } else {
+            o.push_str(
+                "\nOne stack only: a baseline of this machine. The latencies are measured by the bots (send to \
+                 answer), so they include the network stack of the machine.\n",
+            );
+        }
         o
     }
 

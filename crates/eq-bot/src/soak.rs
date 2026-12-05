@@ -498,6 +498,12 @@ impl ServerLogCollector {
         l.iter()
             .filter(|line| {
                 let lower = line.to_lowercase();
+                // a line the server logged at an informational level is not an error, even when it quotes
+                // one ("No map for [qeynos] (No such file or directory (os error 2))")
+                let level = lower.split('|').nth(1).map(str::trim);
+                if matches!(level, Some("info" | "detail" | "debug")) {
+                    return false;
+                }
                 (lower.contains("error")
                     || lower.contains("panic")
                     || lower.contains("fatal")
@@ -2355,5 +2361,23 @@ impl BotWorker {
                 self.step_login_and_zone_in().await
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod log_scan_tests {
+    use super::ServerLogCollector;
+
+    /// A zone without map files logs "No map for [qeynos] (... os error 2)" at Info; the scan counted it as a
+    /// server error. Before, every comparison run reported one error per zone with no map.
+    #[test]
+    fn info_lines_quoting_an_error_are_not_errors() {
+        let c = ServerLogCollector::new();
+        c.push("[zone2]   Zone |    Info    | rust_zone::zone_npcs No map for [qeynos] (No such file or directory (os error 2))".into());
+        c.push("[zone2]   Zone |    Error   | rust_zone::db query failed".into());
+        c.push("thread 'main' panicked at src/main.rs:1".into());
+        let e = c.scan_errors();
+        assert_eq!(e.len(), 2, "{e:?}");
+        assert!(e[0].contains("query failed"));
     }
 }

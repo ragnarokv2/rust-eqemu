@@ -12414,13 +12414,13 @@ client_files/export/main.cpp ExportDBStrings	present	crates/eq-devtools/src/clie
 client_files/export/main.cpp ExportSkillCaps	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
 client_files/export/main.cpp ExportSpells	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
 client_files/export/main.cpp main	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
-client_files/import/main.cpp GetSpellColumns	unknown		-	
-client_files/import/main.cpp ImportBaseData	unknown		-	
-client_files/import/main.cpp ImportDBStrings	unknown		-	
-client_files/import/main.cpp ImportSkillCaps	unknown		-	
-client_files/import/main.cpp ImportSpells	unknown		-	
-client_files/import/main.cpp IsStringField	unknown		-	
-client_files/import/main.cpp main	unknown		-	
+client_files/import/main.cpp GetSpellColumns	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
+client_files/import/main.cpp ImportBaseData	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv entry not needed (the scan says present)
+client_files/import/main.cpp ImportDBStrings	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv entry not needed (the scan says present)
+client_files/import/main.cpp ImportSkillCaps	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv entry not needed (the scan says present)
+client_files/import/main.cpp ImportSpells	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv entry not needed (the scan says present)
+client_files/import/main.cpp IsStringField	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv entry not needed (the scan says present)
+client_files/import/main.cpp main	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
 common/StackWalker/StackWalker.cpp StackWalker::LoadModules	excluded	third-party library	-	
 common/StackWalker/StackWalker.cpp StackWalker::OnCallstackEntry	excluded	third-party library	-	
 common/StackWalker/StackWalker.cpp StackWalker::OnDbgHelpErr	excluded	third-party library	-	

@@ -31,6 +31,11 @@ const TOOLS: &[(&str, &str, &str)] = &[
         "[spells|skills|basedata|dbstr]: spells_us.txt, SkillCaps.txt, BaseData.txt, dbstr_us.txt to export/ (all without a type), from the eqemu_config.json of the current folder",
     ),
     (
+        "import-client-files",
+        "client_files/import (import_client_files)",
+        "spells_us.txt, SkillCaps.txt, BaseData.txt, dbstr_us.txt of import/ into their tables (each emptied first), with the eqemu_config.json of the current folder",
+    ),
+    (
         "export-spells",
         "utils/scripts/export_spells.pl",
         "[-c config] [-t table] [-i column] [-s path] [-o]: the spells table to a spells_us.txt",
@@ -204,6 +209,13 @@ async fn main() {
             let (_, mut conn) = database("eqemu_config.json").await;
             let kind = rest.first().map_or("", String::as_str);
             for l in client_files::export(&mut conn, std::path::Path::new("."), kind).await {
+                println!("{l}");
+            }
+            let _ = conn.disconnect().await;
+        }
+        "import-client-files" => {
+            let (_, mut conn) = database("eqemu_config.json").await;
+            for l in client_files::import(&mut conn, std::path::Path::new(".")).await {
                 println!("{l}");
             }
             let _ = conn.disconnect().await;

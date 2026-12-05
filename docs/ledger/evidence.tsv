@@ -4194,3 +4194,10 @@ functions	client_files/export/main.cpp ExportSkillCaps	present	crates/eq-devtool
 functions	client_files/export/main.cpp ExportBaseData	present	crates/eq-devtools/src/client_files.rs	"BaseData.txt",
 functions	client_files/export/main.cpp ExportDBStrings	present	crates/eq-devtools/src/client_files.rs	"dbstr_us.txt",
 functions	client_files/export/main.cpp main	present	crates/eq-devtools/src/client_files.rs	pub fn selected(kind: &str) -> Vec<usize> {
+functions	client_files/import/main.cpp ImportSpells	present	crates/eq-devtools/src/client_files.rs	pub fn spell_insert(line: &[u8], columns: usize) -> Vec<u8> {
+functions	client_files/import/main.cpp ImportSkillCaps	present	crates/eq-devtools/src/client_files.rs	pub fn skill_cap_insert(line: &[u8]) -> Option<String> {
+functions	client_files/import/main.cpp ImportBaseData	present	crates/eq-devtools/src/client_files.rs	pub fn base_data_row(line: &[u8]) -> Option<BaseData> {
+functions	client_files/import/main.cpp ImportDBStrings	present	crates/eq-devtools/src/client_files.rs	pub fn db_str_insert(line: &[u8]) -> Option<Vec<u8>> {
+functions	client_files/import/main.cpp GetSpellColumns	present	crates/eq-devtools/src/client_files.rs	.query::<mysql_async::Row, _>("DESCRIBE spells_new")
+functions	client_files/import/main.cpp IsStringField	present	crates/eq-devtools/src/client_files.rs	fn is_string_field(i: usize) -> bool {
+functions	client_files/import/main.cpp main	present	crates/eq-devtools/src/client_files.rs	pub async fn import(conn: &mut Conn, server_dir: &std::path::Path) -> Vec<String> {

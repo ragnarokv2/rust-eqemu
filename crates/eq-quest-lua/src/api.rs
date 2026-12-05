@@ -2828,6 +2828,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 .map_or(-1, |(i, _)| i as i32))
         },
     );
+    // Client::HasDisciplineLearned
     m.add_method("HasDisciplineLearned", |_, e, spell: u32| {
         client_only(e, "HasDisciplineLearned")?;
         Ok(spell != 0 && e.host.client_spells(e.r.id).disciplines.contains(&spell))

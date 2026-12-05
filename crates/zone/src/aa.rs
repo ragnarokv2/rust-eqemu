@@ -710,6 +710,7 @@ impl<'a> Env<'a> {
 
     /// Client::CalcAABonuses / Mob::ApplyAABonuses for the effects the bonus structure has
     /// (see `aa_bonuses`).
+    /// `Mob::CalcAABonuses`
     pub fn calc_bonuses(&self, state: &ClientAa) -> StatBonuses {
         let mut n = StatBonuses::default();
         for (&id, &(value, _)) in &state.ranks {

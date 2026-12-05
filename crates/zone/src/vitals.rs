@@ -257,6 +257,7 @@ impl Client {
 
     /// Client::CalcBonuses as far as it is ported: the item bonuses, the weight, the seven stats
     /// and the three maximums.
+    /// `Mob::CalcBonuses`
     pub fn calc_bonuses(&mut self, data: &CombatData, rules: &Rules) {
         self.vitals.item = ItemBonuses::calc(self, rules);
         self.vitals.weight = current_weight(self);
@@ -312,6 +313,7 @@ impl Client {
         let v = &self.vitals;
         let level = self.level;
         // ProcessItemCaps: the item regen is capped
+        // Mob::ProcessItemCaps: the item regen and the other item caps
         let item_regen =
             i64::from(v.item.hp_regen).min(self.calc_hp_regen_cap(rules)) + v.item.heroic_hp_regen;
         let mut base: i64 = 0;

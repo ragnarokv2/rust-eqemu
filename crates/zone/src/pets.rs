@@ -939,6 +939,7 @@ impl Server {
     }
 
     /// The pets-table row for `pet_type`: ZoneDatabase::GetPoweredPetEntry.
+    /// `ZoneDatabase::GetPetEntry`
     pub(crate) async fn powered_pet_entry(&self, pet_type: &str, power: i16) -> Option<Pets> {
         let mut conn = self.db.conn().await.ok()?;
         crate::db::ok(
@@ -1129,6 +1130,7 @@ impl Server {
             let d = async {
                 let mut conn = self.db.conn().await.ok()?;
                 self.db
+                    // ZoneDatabase::GetBeastlordPetData
                     .repo::<PetsBeastlordData>()
                     .get_where(&mut conn, &format!("player_race = {race}"))
                     .await
@@ -1897,6 +1899,7 @@ impl Server {
     // ---- character_pet_info / character_pet_buffs / character_pet_inventory ----
 
     /// The pet's state for Client::Save (None when there is no saveable pet).
+    /// `NPC::GetPetState`
     pub(crate) fn pet_to_save(&self, owner: u16) -> Option<SavedPet> {
         let c = self.entity.clients.get(&owner)?;
         if c.combat.dead {

@@ -1130,6 +1130,7 @@ impl Server {
             self.dz_try_add_client(target, &dz, &inviter, swap, Some(id))
                 .await;
         } else {
+            // DynamicZone::SendWorldPlayerInvite
             // another zone: world finds the character and sends ServerOP_DzAddPlayer to its zone
             let mut b = dz.id.to_le_bytes().to_vec();
             b.push(0);
@@ -1222,6 +1223,7 @@ impl Server {
                 &[&tname],
             );
         }
+        // DynamicZone::SendClientInvite
         let packet = Self::dz_invite_packet(dz, inviter, swap);
         if let Some(c) = self.entity.clients.get_mut(&target) {
             c.pending_dz_invite = Some(PendingDzInvite {
@@ -1265,6 +1267,7 @@ impl Server {
         }
         let char_id = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
         let swap = invite.swap_name;
+        // DynamicZone::ProcessAddConflicts
         let mut conflicts = dz.locked;
         if dz.locked {
             tell(self, RED, 3585, &[]);
@@ -1354,6 +1357,7 @@ impl Server {
         self.dz_remove_member(dz.id, char_id).await;
     }
 
+    /// `DynamicZone::SendWorldMakeLeaderRequest`: the zone checks the new leader and `dz_set_leader` tells world
     pub async fn handle_dz_make_leader(&mut self, id: u16, d: &[u8]) {
         let name = Self::dz_command_name(d);
         let Some(dz) = self.dz_of_client(id) else {

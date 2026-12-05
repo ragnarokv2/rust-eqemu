@@ -348,6 +348,7 @@ fn add_item(
     // the worn effect (`ItemEffectWorn`) is a spell whose effects join the item bonuses
     // Spells:AdditiveBonusWornType: that worn type (2 = every worn effect) stacks its effects
     let additive_type = cx.rules.i("Spells:AdditiveBonusWornType");
+    // Mob::AdditiveWornBonuses: an additive worn effect adds up instead of keeping the best
     let additive = additive_type != 0 && i32::from(item.Worn.Type) == additive_type;
     if item.Worn.Effect > 0 && (item.Worn.Type == 2 || additive) {
         b.worn_effects
@@ -608,6 +609,7 @@ impl ItemBonuses {
             ],
         );
         if h_wis != 0 {
+            // Mob::SetHeroicWisBonuses
             let m = rules.r("Character:HeroicWisdomMultiplier");
             let caster = matches!(class, 2 | 3 | 4 | 6 | 10 | 15);
             if caster {
@@ -625,6 +627,7 @@ impl ItemBonuses {
             }
         }
         if h_int != 0 {
+            // Mob::SetHeroicIntBonuses
             let m = rules.r("Character:HeroicIntelligenceMultiplier");
             if matches!(class, 5 | 11 | 12 | 13 | 14) {
                 self.heroic_max_mana += (f(h_int) * m * 10.0) as i64;
@@ -642,6 +645,7 @@ impl ItemBonuses {
             }
         }
         if h_dex != 0 {
+            // Mob::SetHeroicDexBonuses
             let m = rules.r("Character:HeroicDexterityMultiplier");
             self.heroic_dex_ranged_damage += (f(h_dex) * m / 10.0) as i32;
             self.heroic_max_end += (f(h_dex) * m / 4.0 * 10.0) as i64;
@@ -651,6 +655,7 @@ impl ItemBonuses {
             self.heroic_end_regen += (f(h_dex) * bucket("HDEX-EnduranceRegen") / 4.0 / 50.0) as i64;
         }
         if h_agi != 0 {
+            // Mob::SetHeroicAgiBonuses
             let m = rules.r("Character:HeroicAgilityMultiplier");
             self.heroic_agi_avoidance += (f(h_agi) * m / 10.0) as i32;
             self.heroic_max_end += (f(h_agi) * m / 4.0 * 10.0) as i64;
@@ -660,6 +665,7 @@ impl ItemBonuses {
             self.heroic_end_regen += (f(h_agi) * bucket("HAGI-EnduranceRegen") / 4.0 / 50.0) as i64;
         }
         if h_sta != 0 {
+            // Mob::SetHeroicStaBonuses
             let m = rules.r("Character:HeroicStaminaMultiplier");
             self.heroic_max_hp += (f(h_sta) * m * 10.0) as i64;
             self.heroic_hp_regen += (f(h_sta) * m / 20.0) as i64;
@@ -671,6 +677,7 @@ impl ItemBonuses {
             self.heroic_end_regen += (f(h_sta) * bucket("HSTA-EnduranceRegen") / 4.0 / 50.0) as i64;
         }
         if h_str != 0 {
+            // Mob::SetHeroicStrBonuses
             let m = rules.r("Character:HeroicStrengthMultiplier");
             self.heroic_str_shield_ac += (f(h_str) * m / 10.0) as i32;
             self.heroic_str_melee_damage += (f(h_str) * m / 10.0) as i32;

@@ -106,6 +106,7 @@ impl Server {
             let Some(n) = self.entity.npcs.get(&nid) else {
                 continue;
             };
+            // Mob::IsOnFeignMemory
             let has_aggro = n.combat.hate.contains(id) || n.combat.feign_memory.contains(&id);
             if !has_aggro || n.ai.special[FEIGN_DEATH_IMMUNITY] != 0 {
                 continue;

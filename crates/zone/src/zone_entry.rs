@@ -366,6 +366,7 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         },
         async {
             if heroic_scale {
+                // Mob::CheckHeroicBonusesDataBuckets
                 db.character_buckets(cid, &HEROIC_BUCKETS).await
             } else {
                 vec![]

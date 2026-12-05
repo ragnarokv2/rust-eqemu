@@ -1198,3 +1198,21 @@ functions	zone/client.cpp Client::SetHunger	present	crates/zone/src/quest_mob_ge
 functions	zone/client.cpp Client::SetIPExemption	present	crates/zone/src/data_bucket.rs	DataCall::SetIpExemption { ip, amount } => {
 functions	zone/client.cpp Client::SetIntoxication	present	crates/zone/src/item_use.rs	// SetIntoxication clamps to 0..200
 functions	zone/client.cpp Client::SetLockSavePosition	present	crates/zone/src/zoning.rs	c.lock_save_position = true;
+functions	zone/client.cpp Client::SetObjectToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	self.gm_tools.object.insert(id, eid);
+functions	zone/client.cpp Client::SetPrimaryWeaponOrnamentation	present	crates/zone/src/quest_mob_get.rs	"SetPrimaryWeaponOrnamentation" 
+functions	zone/client.cpp Client::SetRadiantCrystals	present	crates/zone/src/quest_mob_get.rs	"SetEbonCrystals" 
+functions	zone/client.cpp Client::SetSecondaryWeaponOrnamentation	present	crates/zone/src/quest_mob_get.rs	"SetPrimaryWeaponOrnamentation" 
+functions	zone/client.cpp Client::SetThirst	present	crates/zone/src/quest_mob_get.rs	"SetHunger" 
+functions	zone/client.cpp Client::ShowDevToolsMenu	present	crates/zone/src/gmcmd_rest26.rs	fn show_dev_tools_menu(
+functions	zone/client.cpp Client::ShowSpells	present	crates/zone/src/gmcmd_rest8.rs	fn show_spells(
+functions	zone/client.cpp Client::ShowXTargets	present	crates/zone/src/gmcmd_rest3.rs	fn show_xtargets(
+functions	zone/client.cpp Client::Signal	present	crates/zone/src/quest_api.rs	HostAction::SignalClient { client, signal } => {
+functions	zone/client.cpp Client::Sit	present	crates/zone/src/quest_mob_get.rs	"Stand" 
+functions	zone/client.cpp Client::SlotConvert	present	crates/zone/src/appearance_ops.rs	(SlotConvert: an unknown slot
+functions	zone/client.cpp Client::SlotConvert2	present	crates/zone/src/inventory.rs	SendWearChange(SlotConvert2(dst))
+functions	zone/client.cpp Client::Tell_StringID	present	crates/zone/src/chat.rs	// Tell_StringID(id, to, message): TELL_QUEUED_MESSAGE with (to, "<id>", message)
+functions	zone/client.cpp Client::TryItemTimer	present	crates/zone/src/quest_group.rs	pub(crate) fn item_timer_check(
+functions	zone/client.cpp Client::UpdateClientXTarget	present	crates/zone/src/xtargets.rs	pub(crate) fn xtarget_refresh_client(
+functions	zone/client_packet.cpp Client::IsFilteredAFKPacket	present	crates/zone/src/client.rs	if self.afk_idle && op == OP_ClientUpdate {
+functions	zone/client_packet.cpp Client::ReloadExpansionProfileSetting	present	crates/zone/src/client_packet.rs	pp.expansions = if rules.b("World:UseClientBasedExpansionSettings") {
+functions	zone/client_packet.cpp Client::SetSharedTaskId	present	crates/zone/src/shared_tasks.rs	c.shared_task_id = sid;

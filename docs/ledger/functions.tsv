@@ -1256,28 +1256,28 @@ zone/client.cpp Client::SetMana	present	crates/zone/src/vitals.rs	-
 zone/client.cpp Client::SetMaterial	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SetMaxHP	unknown		-	
 zone/client.cpp Client::SetMaxXTargets	present	crates/zone/src/bonus_consumers.rs	-	
-zone/client.cpp Client::SetObjectToolEntityId	unknown		-	
+zone/client.cpp Client::SetObjectToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
 zone/client.cpp Client::SetPVP	present	crates/zone/src/gmcmd_rest19.rs	-	
 zone/client.cpp Client::SetPetCommandState	present	crates/zone/src/pets.rs	-	
-zone/client.cpp Client::SetPrimaryWeaponOrnamentation	unknown		-	
-zone/client.cpp Client::SetRadiantCrystals	unknown		-	
-zone/client.cpp Client::SetSecondaryWeaponOrnamentation	unknown		-	
+zone/client.cpp Client::SetPrimaryWeaponOrnamentation	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
+zone/client.cpp Client::SetRadiantCrystals	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
+zone/client.cpp Client::SetSecondaryWeaponOrnamentation	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::SetSkill	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::SetSpellDuration	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::SetStartZone	present	crates/zone/src/gmcmd_rest10.rs	-	
 zone/client.cpp Client::SetStats	present	crates/zone/src/quest_mob_get.rs	-	
-zone/client.cpp Client::SetThirst	unknown		-	
+zone/client.cpp Client::SetThirst	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::SetTint	present	crates/zone/src/appearance_ops.rs	-	2 definitions
 zone/client.cpp Client::SetTrackingID	present	crates/zone/src/quest_mob_get.rs	-	
-zone/client.cpp Client::ShowDevToolsMenu	unknown		-	
+zone/client.cpp Client::ShowDevToolsMenu	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/client.cpp Client::ShowSkillsWindow	unknown		-	
-zone/client.cpp Client::ShowSpells	unknown		-	
-zone/client.cpp Client::ShowXTargets	unknown		-	
+zone/client.cpp Client::ShowSpells	present	crates/zone/src/gmcmd_rest8.rs	-	evidence.tsv
+zone/client.cpp Client::ShowXTargets	present	crates/zone/src/gmcmd_rest3.rs	-	evidence.tsv
 zone/client.cpp Client::ShowZoneShardMenu	present	crates/zone/src/zone_shard.rs	-	
-zone/client.cpp Client::Signal	unknown		-	
-zone/client.cpp Client::Sit	unknown		-	
-zone/client.cpp Client::SlotConvert	unknown		-	
-zone/client.cpp Client::SlotConvert2	unknown		-	
+zone/client.cpp Client::Signal	present	crates/zone/src/quest_api.rs	-	evidence.tsv
+zone/client.cpp Client::Sit	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
+zone/client.cpp Client::SlotConvert	present	crates/zone/src/appearance_ops.rs	-	evidence.tsv
+zone/client.cpp Client::SlotConvert2	present	crates/zone/src/inventory.rs	-	evidence.tsv
 zone/client.cpp Client::SplitCommandHelpText	unknown		-	
 zone/client.cpp Client::Stand	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SummonAllCorpses	present	crates/zone/src/quest_api.rs	-	
@@ -1286,14 +1286,14 @@ zone/client.cpp Client::SummonBaggedItems	present	crates/zone/src/spell_summon_i
 zone/client.cpp Client::SuspendMinion	present	crates/zone/src/pets.rs	-	
 zone/client.cpp Client::TakeMoneyFromPP	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::TakePlatinum	present	crates/zone/src/gmcmd_more.rs	-	
-zone/client.cpp Client::Tell_StringID	unknown		-	
-zone/client.cpp Client::TryItemTimer	unknown		-	
+zone/client.cpp Client::Tell_StringID	present	crates/zone/src/chat.rs	-	evidence.tsv
+zone/client.cpp Client::TryItemTimer	present	crates/zone/src/quest_group.rs	-	evidence.tsv
 zone/client.cpp Client::TryMovePCDynamicZoneSwitch	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::TryReward	present	crates/zone/src/ops_items.rs	-	
 zone/client.cpp Client::UncompleteTask	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/client.cpp Client::Undye	present	crates/zone/src/appearance_ops.rs	-	
 zone/client.cpp Client::UpdateAdmin	present	crates/eq-quest-lua/src/host.rs	-	
-zone/client.cpp Client::UpdateClientXTarget	unknown		-	
+zone/client.cpp Client::UpdateClientXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/client.cpp Client::UpdateGroupAAs	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::UpdateLDoNPoints	present	crates/zone/src/ldon.rs	-	
 zone/client.cpp Client::UpdateLDoNWinLoss	present	crates/eq-quest-lua/src/host.rs	-	
@@ -1726,12 +1726,12 @@ zone/client_packet.cpp Client::Handle_OP_XTargetAutoAddHaters	present	crates/zon
 zone/client_packet.cpp Client::Handle_OP_XTargetOpen	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_XTargetRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_YellForHelp	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
-zone/client_packet.cpp Client::IsFilteredAFKPacket	unknown		-	
+zone/client_packet.cpp Client::IsFilteredAFKPacket	present	crates/zone/src/client.rs	-	evidence.tsv
 zone/client_packet.cpp Client::RecordKilledNPCEvent	present	crates/zone/src/player_events_more.rs	-	
 zone/client_packet.cpp Client::RecordStats	present	crates/zone/src/stats_record.rs	-	
-zone/client_packet.cpp Client::ReloadExpansionProfileSetting	unknown		-	
+zone/client_packet.cpp Client::ReloadExpansionProfileSetting	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::SendMobPositions	present	crates/eq-bot/src/bot.rs	-	
-zone/client_packet.cpp Client::SetSharedTaskId	unknown		-	
+zone/client_packet.cpp Client::SetSharedTaskId	present	crates/zone/src/shared_tasks.rs	-	evidence.tsv
 zone/client_packet.cpp Client::SyncWorldPositionsToClient	present	crates/zone/src/afk.rs	-	
 zone/client_packet.cpp MapOpcodes	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/client_process.cpp Client::BreakInvis	present	crates/zone/src/quest_mob_get.rs	-	

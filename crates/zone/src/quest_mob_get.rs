@@ -1314,6 +1314,7 @@ impl Server {
                 }
             }
             "Escape" => self.client_escape(id),
+            "ClearXTargets" => self.client_clear_xtargets(id),
             // Client:CheckIncreaseSkill(skill, target[, chance_mod])
             "CheckIncreaseSkill" => {
                 if (0.0..=f64::from(u16::MAX)).contains(&a[0]) {

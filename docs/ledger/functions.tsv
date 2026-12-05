@@ -958,7 +958,7 @@ zone/client.cpp Client::ClearGuildBank	unknown		-
 zone/client.cpp Client::ClearNameChange	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::ClearPendingAdventureData	unknown		-	
 zone/client.cpp Client::ClearPetNameChange	unknown		-	
-zone/client.cpp Client::ClearXTargets	unknown		-	
+zone/client.cpp Client::ClearXTargets	present	crates/zone/src/xtargets.rs	-	
 zone/client.cpp Client::Client	present	crates/zone/src/client.rs	-	2 definitions
 zone/client.cpp Client::ClientToNpcAggroProcess	unknown		-	
 zone/client.cpp Client::ConsentCorpses	present	crates/zone/src/player_corpse.rs	-	

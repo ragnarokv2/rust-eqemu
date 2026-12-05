@@ -223,7 +223,7 @@ Client:ClearAccountFlag	present	crates/eq-quest-lua		method
 Client:ClearCompassMark	present	crates/eq-quest-lua		method
 Client:ClearNameChange	present	crates/eq-quest-lua		method
 Client:ClearPEQZoneFlag	present	crates/eq-quest-lua		method
-Client:ClearXTargets	missing			method
+Client:ClearXTargets	present	crates/eq-quest-lua		method
 Client:ClearZoneFlag	present	crates/eq-quest-lua		method
 Client:CompleteTask	present	crates/eq-quest-lua		method
 Client:Connected	present	crates/eq-quest-lua		method

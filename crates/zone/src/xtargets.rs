@@ -316,6 +316,35 @@ impl Server {
         }
     }
 
+    /// `Client::ClearXTargets` (Lua `Client:ClearXTargets`): every held slot lets go of its mob and is
+    /// emptied (id and name), then sent (one bulk packet where the C++ sends one per slot).
+    pub(crate) fn client_clear_xtargets(&mut self, cid: u16) {
+        if !self.xtarget_available() {
+            return;
+        }
+        let held: Vec<(usize, u16)> = match self.entity.clients.get(&cid) {
+            Some(c) => c.xt.slots[..usize::from(c.xt.max)]
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.id != 0)
+                .map(|(i, s)| (i, s.id))
+                .collect(),
+            None => return,
+        };
+        let slots: Vec<usize> = held.iter().map(|h| h.0).collect();
+        if let Some(c) = self.entity.clients.get_mut(&cid) {
+            // RemoveXTarget(m, false) of each mob, then the slot itself
+            for &(_, mob) in &held {
+                c.xt.forget(mob);
+            }
+            for &i in &slots {
+                c.xt.slots[i].id = 0;
+                c.xt.slots[i].name.clear();
+            }
+        }
+        self.send_xtarget_bulk(cid, &slots);
+    }
+
     /// `Client::RemoveXTarget(mob)`: one client's slots that hold `mob` let go.
     pub(crate) fn client_remove_xtarget(&mut self, cid: u16, mob: u16) {
         let slots: Vec<usize> = {
@@ -652,6 +681,24 @@ mod tests {
                 .count()
                 == 4
         );
+    }
+
+    /// Client:ClearXTargets: every held slot empties and goes out in one bulk packet
+    #[test]
+    fn clear_xtargets_empties_every_held_slot() {
+        let (mut s, me, orcs) = fixture();
+        for &o in &orcs[..3] {
+            s.entity.npcs.get_mut(&o).unwrap().combat.hate.add(me, 5, 0);
+        }
+        s.process_xtarget_auto_haters(me);
+        packets(&mut s, me);
+        s.client_clear_xtargets(me);
+        assert!(s.entity.clients[&me].xt.slots.iter().all(|x| x.id == 0));
+        let p = packets(&mut s, me);
+        assert_eq!(p.len(), 1);
+        assert_eq!(u32::from_le_bytes(p[0][4..8].try_into().unwrap()), 3);
+        s.client_clear_xtargets(me);
+        assert!(packets(&mut s, me).is_empty(), "nothing held: nothing sent");
     }
 
     #[test]

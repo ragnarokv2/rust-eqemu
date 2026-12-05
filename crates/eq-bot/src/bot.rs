@@ -414,6 +414,7 @@ impl Bot {
             logout_sent: false,
             zeros: 0,
             zoning_zeros: None,
+            zoning_to: 0,
             ready_at: None,
         };
         self.task = Some(tokio::spawn(task.run()));
@@ -809,6 +810,8 @@ struct ZoneTask {
     /// `zeros` when a zone change was requested: the real client sends OP_DeleteSpawn on the
     /// OP_PreLogoutReply and goes to world on the OP_LogoutReply (both wire opcode 0)
     zoning_zeros: Option<u32>,
+    /// the zone the pending OP_ZoneChange asked for
+    zoning_to: u16,
     ready_at: Option<tokio::time::Instant>,
 }
 
@@ -895,8 +898,13 @@ impl ZoneTask {
             }
             ops::OP_RaidUpdate if self.stage == Stage::WaitReady => self.client_ready(),
             ops::OP_RequestClientZoneChange => {
-                if let Some((z, i, x, y, zz)) = wire::request_zone_change(&d) {
+                // one zone request at a time: a second one is cancelled by the zone (success 1 naming
+                // the current zone), which must not be read as the answer to the first
+                if self.zoning_zeros.is_none()
+                    && let Some((z, i, x, y, zz)) = wire::request_zone_change(&d)
+                {
                     self.zoning_zeros = Some(self.zeros);
+                    self.zoning_to = z;
                     let n = self.name();
                     send(
                         &self.zone,
@@ -906,8 +914,15 @@ impl ZoneTask {
                 }
             }
             ops::OP_ZoneChange => {
-                if let Some((_, _, success)) = wire::zone_change_reply(&d)
+                let reply = wire::zone_change_reply(&d);
+                // a refused zone request (success 0 or an error) ends it: the next request is answered
+                if reply.is_some_and(|(_, _, success)| success != 1) {
+                    self.zoning_zeros = None;
+                }
+                // SendZoneCancel also says success 1, naming the current zone: only the zone asked for is a go
+                if let Some((z, _, success)) = reply
                     && success == 1
+                    && z == self.zoning_to
                     && self.zoning_zeros.take().is_some()
                     && let Err(e) = self.rezone().await
                 {
@@ -982,6 +997,7 @@ impl ZoneTask {
             Cmd::Logout => self.send_logout(),
             Cmd::ZoneTo(z, i) => {
                 self.zoning_zeros = Some(self.zeros);
+                self.zoning_to = z;
                 let (n, me) = {
                     let m = self.model.lock().unwrap();
                     (m.me.name.clone(), m.me.clone())

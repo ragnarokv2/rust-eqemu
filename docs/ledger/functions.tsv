@@ -3499,7 +3499,7 @@ zone/groups.cpp Group::VerifyGroup	present	crates/zone/src/group_roles.rs	-	evid
 zone/groups.cpp Group::~Group	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/guild.cpp Client::RefreshGuildInfo	unknown		-	
 zone/guild.cpp Client::SendGuildChannel	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/guild.cpp Client::SendGuildDeletePacket	unknown		-	
+zone/guild.cpp Client::SendGuildDeletePacket	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp Client::SendGuildJoin	excluded	no caller: the only call is inside the commented-out EntityList::SendGuildJoin block of zone/guild.cpp (grep zone/ world/ common/)	-	evidence.tsv
 zone/guild.cpp Client::SendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
@@ -3516,19 +3516,19 @@ zone/guild.cpp Client::SendGuildRankNames	present	crates/zone/src/guilds.rs	-	ev
 zone/guild.cpp Client::SendGuildRanks	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildRenameGuild	excluded	no caller: grep of SendGuildRenameGuild( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp Client::SendGuildSpawnAppearance	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild.cpp Client::SendGuildURL	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/guild.cpp Client::SendGuildURL	present	crates/zone/src/guilds.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/guild.cpp Client::SetGuildID	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SetGuildRank	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SetGuildTributeOptIn	present	crates/zone/src/guild_tribute.rs	-	evidence.tsv
 zone/guild.cpp EntityList::GuildSetPreRoFBankerFlag	unknown		-	
 zone/guild.cpp EntityList::RefreshAllGuildInfo	excluded	no caller: grep of RefreshAllGuildInfo( over zone/ world/ common/ finds only the definition	-	evidence.tsv
-zone/guild.cpp EntityList::SendGuildChannel	unknown		-	
+zone/guild.cpp EntityList::SendGuildChannel	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMemberAdd	unknown		-	
 zone/guild.cpp EntityList::SendGuildMemberDetails	excluded	no caller: grep of SendGuildMemberDetails( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMemberLevel	present	crates/zone/src/guilds.rs	-	
-zone/guild.cpp EntityList::SendGuildMemberPublicNote	unknown		-	
+zone/guild.cpp EntityList::SendGuildMemberPublicNote	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildMemberRankAltBanker	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildMemberRemove	unknown		-	
 zone/guild.cpp EntityList::SendGuildMemberRename	excluded	no caller: grep of SendGuildMemberRename( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
@@ -3536,7 +3536,7 @@ zone/guild.cpp EntityList::SendGuildMembers	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildMembersList	unknown		-	
 zone/guild.cpp EntityList::SendGuildRenameGuild	excluded	no caller: grep of SendGuildRenameGuild( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildSpawnAppearance	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild.cpp EntityList::SendGuildURL	unknown		-	
+zone/guild.cpp EntityList::SendGuildURL	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::UpdateGuildTributes	excluded	no caller: only the declaration in zone/entity.h; grep of UpdateGuildTributes( over zone/ world/ common/ finds no call	-	evidence.tsv
 zone/guild_mgr.cpp GuildBankManager::AddItem	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
 zone/guild_mgr.cpp GuildBankManager::DeleteItem	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
@@ -3573,11 +3573,11 @@ zone/guild_mgr.cpp ZoneGuildManager::SendGuildRefresh	present	crates/zone/src/gu
 zone/guild_mgr.cpp ZoneGuildManager::SendPermissionUpdate	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendRankName	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendRankUpdate	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild_mgr.cpp ZoneGuildManager::SendToWorldGuildChannel	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::SendToWorldGuildURL	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::SendToWorldGuildChannel	present	crates/zone/src/guilds.rs	-	
+zone/guild_mgr.cpp ZoneGuildManager::SendToWorldGuildURL	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberAdd	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberLevelUpdate	present	crates/zone/src/guilds.rs	-	
-zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberPublicNote	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberPublicNote	present	crates/zone/src/client_packet.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRankUpdate	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
@@ -13118,11 +13118,11 @@ common/guild_base.cpp BaseGuildManager::RenameGuild	present	crates/zone/src/gmcm
 common/guild_base.cpp BaseGuildManager::SetAltFlag	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::SetBankerFlag	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::SetGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::SetGuildChannel	unknown		-	
+common/guild_base.cpp BaseGuildManager::SetGuildChannel	present	crates/zone/src/guilds.rs	-	
 common/guild_base.cpp BaseGuildManager::SetGuildLeader	present	crates/zone/src/guild_ops.rs	-	
 common/guild_base.cpp BaseGuildManager::SetGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::SetGuildRank	present	crates/zone/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::SetGuildURL	unknown		-	
+common/guild_base.cpp BaseGuildManager::SetGuildURL	present	crates/zone/src/guilds.rs	-	
 common/guild_base.cpp BaseGuildManager::SetPublicNote	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::SetTributeFlag	excluded	no caller (grep zone/ world/ common/)	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::StoreGuildDB	present	crates/zone/src/guilds.rs	-	evidence.tsv

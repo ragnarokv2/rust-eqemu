@@ -1316,6 +1316,63 @@ impl GuildManager {
 
 impl crate::Server {
     /// `ZoneGuildManager::ProcessWorldPacket` (zone/guild_mgr.cpp): the guild messages of world.
+    /// BaseGuildManager::SetGuildURL / BaseGuildManager::SetGuildChannel (the row and the cache,
+    /// then the guild refresh), then ZoneGuildManager::SendToWorldGuildURL /
+    /// ZoneGuildManager::SendToWorldGuildChannel.
+    pub(crate) async fn set_guild_url_or_channel(&mut self, gid: u32, url: bool, text: &str) {
+        let Some(g) = self.guilds.guilds.get_mut(&gid) else {
+            return;
+        };
+        if url {
+            g.url = text.to_string();
+        } else {
+            g.channel = text.to_string();
+        }
+        let col = if url { "url" } else { "channel" };
+        self.db
+            .raw(&format!(
+                "UPDATE {} SET `{col}` = '{}' WHERE `id` = {gid}",
+                self.db.t("guilds"),
+                eq_db_repos::escape(text)
+            ))
+            .await;
+        GuildManager::send_guild_refresh(&self.world, gid, false, true, false, false);
+        let mut m: ServerOP_GuildMessage_Struct = zeroed();
+        m.guild_id = gid;
+        let (field, op) = if url {
+            (&mut m.url, crate::servertalk::OP_GUILD_URL)
+        } else {
+            (&mut m.channel, crate::servertalk::OP_GUILD_CHANNEL)
+        };
+        strcpy(field, text.as_bytes());
+        self.world.send(op, pod::bytes(&m));
+    }
+
+    /// EntityList::SendGuildURL / EntityList::SendGuildChannel: Client::SendGuildURL / SendGuildChannel to
+    /// the guild's clients here (OP_GuildUpdate with the guild's current text).
+    pub(crate) fn send_guild_url_or_channel(&mut self, gid: u32, url: bool) {
+        if gid == GUILD_NONE {
+            return;
+        }
+        let Some(g) = self.guilds.get_guild(gid) else {
+            return;
+        };
+        let mut p: GuildUpdateURLAndChannel_Struct = zeroed();
+        if url {
+            p.action = GUILD_UPDATE_URL;
+            strcpy(&mut p.text, g.url.as_bytes());
+        } else {
+            p.action = GUILD_UPDATE_CHANNEL;
+            strcpy(&mut p.text, g.channel.as_bytes());
+        }
+        let b = to_vec(&p);
+        for c in self.entity.clients.values_mut() {
+            if c.guild_id == gid {
+                c.queue(OP_GuildUpdate, b.clone());
+            }
+        }
+    }
+
     pub async fn world_handle_guild_message(&mut self, op: u16, d: &[u8]) {
         use crate::servertalk::*;
         match op {
@@ -1407,11 +1464,25 @@ impl crate::Server {
                 }
                 let gid = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
                 let list = self.guilds.make_guild_list();
-                for c in self.entity.clients.values_mut() {
-                    if c.guild_id == gid {
+                let ids: Vec<u16> = self
+                    .entity
+                    .clients
+                    .values()
+                    .filter(|c| c.guild_id == gid)
+                    .map(|c| c.id)
+                    .collect();
+                for id in ids {
+                    if let Some(c) = self.entity.clients.get_mut(&id) {
                         c.guild_id = GUILD_NONE;
                         c.guildrank = GUILD_RANK_NONE;
-                        c.message(0, "Your guild has been disbanded!");
+                        c.guild_tribute_opt_in = false;
+                    }
+                    self.send_guild_active_tributes(id, GUILD_NONE);
+                    if let Some(c) = self.entity.clients.get_mut(&id) {
+                        // Client::SendGuildDeletePacket: GuildDelete_Struct {guild_id}
+                        c.queue(OP_GuildDeleteGuild, gid.to_le_bytes().to_vec());
+                        // GUILD_DISBANDED
+                        c.message_string(259, 1377);
                         c.queue(OP_GuildsList, list.clone());
                     }
                 }
@@ -1558,6 +1629,30 @@ impl crate::Server {
                     }
                 }
             }
+            // EntityList::SendGuildMemberPublicNote: GuildMemberPublicNote_Struct {guild_id,
+            // player_name[64], public_note[256]} to the guild's clients here
+            OP_GUILD_MEMBER_PUBLIC_NOTE => {
+                let Some(m) = pod::read::<ServerOP_GuildMessage_Struct>(d) else {
+                    return;
+                };
+                let gid = m.guild_id;
+                let mut b = vec![0u8; 324];
+                b[..4].copy_from_slice(&gid.to_le_bytes());
+                let name = pod::cstr(&m.player_name);
+                let note = pod::cstr(&m.note);
+                b[4..4 + name.len().min(63)].copy_from_slice(&name[..name.len().min(63)]);
+                b[68..68 + note.len().min(255)].copy_from_slice(&note[..note.len().min(255)]);
+                for c in self.entity.clients.values_mut() {
+                    if c.guild_id == gid {
+                        c.queue(OP_GuildMemberPublicNote, b.clone());
+                    }
+                }
+            }
+            OP_GUILD_URL | OP_GUILD_CHANNEL => {
+                if let Some(m) = pod::read::<ServerOP_GuildMessage_Struct>(d) {
+                    self.send_guild_url_or_channel(m.guild_id, op == OP_GUILD_URL);
+                }
+            }
             OP_GUILD_SEND_GUILD_LIST => {
                 let list = self.guilds.make_guild_list();
                 for c in self.entity.clients.values_mut() {
@@ -1583,10 +1678,7 @@ impl crate::Server {
                     }
                 }
             }
-            OP_GUILD_MEMBERS_LIST
-            | OP_GUILD_MEMBER_PUBLIC_NOTE
-            | OP_GUILD_MEMBER_REMOVE
-            | OP_GUILD_MEMBER_ADD
+            OP_GUILD_MEMBERS_LIST | OP_GUILD_MEMBER_REMOVE | OP_GUILD_MEMBER_ADD
                 if d.len() >= 4 =>
             {
                 let gid = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
@@ -1788,6 +1880,129 @@ mod tests {
         s.world_handle_guild_message(OP_GUILD_CHAR_REFRESH, &refresh(GUILD_NONE, 5))
             .await;
         assert_eq!(told(&mut s), [GUILD_NONE]);
+    }
+
+    /// Handle_OP_GuildUpdate (GuildUpdateURL): the URL is kept and world told
+    /// (ServerOP_RefreshGuild, ServerOP_GuildURL); world's ServerOP_GuildURL then sends it to the
+    /// guild's clients (EntityList::SendGuildURL). Before, the change was dropped.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_new_guild_url_is_kept_and_reaches_the_guild() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::servertalk::{OP_GUILD_URL, OP_REFRESH_GUILD};
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.guilds.guilds.insert(
+            5,
+            Guild {
+                id: 5,
+                ..Default::default()
+            },
+        );
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.guild_id = 5;
+        let id = s.entity.add_client(c);
+        let mut p: GuildUpdateURLAndChannel_Struct = zeroed();
+        p.action = GUILD_UPDATE_URL;
+        strcpy(&mut p.text, b"https://guild.example");
+        s.handle_guild_update(id, pod::bytes(&p)).await;
+        assert_eq!(s.guilds.get_guild(5).unwrap().url, "https://guild.example");
+        let sent: Vec<(u16, Vec<u8>)> = std::iter::from_fn(|| rx.try_recv().ok())
+            .map(|f| (u16::from_le_bytes([f[9], f[10]]), f[11..].to_vec()))
+            .collect();
+        let ops: Vec<u16> = sent.iter().map(|x| x.0).collect();
+        assert_eq!(ops, [OP_REFRESH_GUILD, OP_GUILD_URL]);
+        s.world_handle_guild_message(OP_GUILD_URL, &sent[1].1).await;
+        let out: Vec<&Vec<u8>> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_GuildUpdate)
+            .map(|(_, d)| d)
+            .collect();
+        assert_eq!(out.len(), 1);
+        assert_eq!(&out[0][..4], &GUILD_UPDATE_URL.to_le_bytes());
+        assert!(out[0][80..].starts_with(b"https://guild.example\0"));
+    }
+
+    /// Handle_OP_GuildPublicNote reads the target from `GuildUpdate_PublicNote.target` (offset
+    /// 68) and world's ServerOP_GuildMemberPublicNote sends OP_GuildMemberPublicNote to the
+    /// guild. Before, the target was read from the note's bytes and only this zone's member list
+    /// was sent again.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_public_note_names_its_target_and_reaches_the_guild() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::servertalk::OP_GUILD_MEMBER_PUBLIC_NOTE;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.guild_id = 5;
+        let id = s.entity.add_client(c);
+        let mut p = vec![0u8; 388];
+        p[4..9].copy_from_slice(b"Owner");
+        p[68..74].copy_from_slice(b"Target");
+        p[132..136].copy_from_slice(b"note");
+        s.handle_guild_public_note(id, &p).await;
+        // no database here: the target is not found, by its name
+        let said: Vec<String> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_SpecialMesg)
+            .map(|(_, d)| String::from_utf8_lossy(d).to_string())
+            .collect();
+        assert!(
+            said.iter().any(|m| m.contains("Unable to find 'Target'")),
+            "{said:?}"
+        );
+        let mut m: ServerOP_GuildMessage_Struct = zeroed();
+        m.guild_id = 5;
+        strcpy(&mut m.player_name, b"Target");
+        strcpy(&mut m.note, b"a fine tank");
+        s.world_handle_guild_message(OP_GUILD_MEMBER_PUBLIC_NOTE, pod::bytes(&m))
+            .await;
+        let out: Vec<&Vec<u8>> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_GuildMemberPublicNote)
+            .map(|(_, d)| d)
+            .collect();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].len(), 324);
+        assert_eq!(&out[0][..4], &5u32.to_le_bytes());
+        assert!(out[0][4..].starts_with(b"Target\0"));
+        assert!(out[0][68..].starts_with(b"a fine tank\0"));
+    }
+
+    /// ServerOP_DeleteGuild: a member here is told with OP_GuildDeleteGuild and GUILD_DISBANDED
+    /// and leaves the guild tribute. Before, it got a plain text message only.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_deleted_guild_sends_the_delete_packet() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.guild_id = 5;
+        c.guild_tribute_opt_in = true;
+        let id = s.entity.add_client(c);
+        s.world_handle_guild_message(crate::servertalk::OP_DELETE_GUILD, &5u32.to_le_bytes())
+            .await;
+        let c = &s.entity.clients[&id];
+        assert_eq!((c.guild_id, c.guild_tribute_opt_in), (GUILD_NONE, false));
+        let del: Vec<&Vec<u8>> = c
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_GuildDeleteGuild)
+            .map(|(_, d)| d)
+            .collect();
+        assert_eq!(del, [&5u32.to_le_bytes().to_vec()]);
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(o, d)| *o == OP_SimpleMessage && d[..4] == 1377u32.to_le_bytes())
+        );
     }
 
     #[test]

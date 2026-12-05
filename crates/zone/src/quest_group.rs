@@ -228,6 +228,23 @@ impl Server {
                         .queue_clients(Some(id), false, eq_rof2::ops::OP_GMLastName, &p);
                 }
             }
+            ClientOp::ItemSay {
+                item_name,
+                language,
+                text,
+            } => {
+                // Lua_ItemInst::ItemSay: ChannelMessageSend(item name, 0, say, language, Language::MaxValue)
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.channel_message_send(
+                        Some(item_name.as_bytes()),
+                        None,
+                        crate::chat::CHAN_SAY,
+                        language,
+                        100,
+                        &text,
+                    );
+                }
+            }
         }
     }
 }
@@ -290,6 +307,37 @@ mod tests {
         s.cl(id).unwrap().items.inv.put_item(23, inst);
         s.quest_item_set(id, 23, -1, "SetScaling", 1, "").await;
         assert!(s.cl(id).unwrap().items.inv.get(23).unwrap().scaling);
+    }
+
+    /// ItemInst:ItemSay: the client sees /say from the item's name. Before, the method was missing.
+    #[tokio::test]
+    async fn item_say_comes_from_the_item() {
+        use eq_quest_lua::ClientOp;
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let id = s.entity.add_client(c);
+        s.quest_client_op(
+            id,
+            ClientOp::ItemSay {
+                item_name: "Shiny Ring".into(),
+                language: 0,
+                text: b"hello".to_vec(),
+            },
+        )
+        .await;
+        let c = s.cl(id).unwrap();
+        let (_, b) = c
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_ChannelMessage)
+            .unwrap();
+        // clean_mob_name keeps letters only
+        assert!(b.windows(9).any(|w| w == b"ShinyRing"));
+        assert!(b.ends_with(b"hello\0"));
     }
 
     #[tokio::test]

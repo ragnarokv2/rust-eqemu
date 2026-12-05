@@ -1315,6 +1315,12 @@ pub enum ClientOp {
     Title { text: String, suffix: bool },
     /// `Client:ChangeLastName`, `NPC:ChangeLastName` / `ClearLastName`
     LastName { text: String },
+    /// `ItemInst:ItemSay(text[, language])`: the client says it in /say under the item's name
+    ItemSay {
+        item_name: String,
+        language: u8,
+        text: Vec<u8>,
+    },
 }
 
 /// What an `EntityList` call changes (`HostAction::ListOp`).

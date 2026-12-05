@@ -2434,6 +2434,7 @@ fn mob_state_changes_reach_the_host_as_mob_ops() {
   e.self:SaveGuardSpot(true)
   e.self:SaveGuardSpot(1, 2, 3, 4)
   eq.get_entity_list():MessageClose(e.self, true, 100, 15, "hi")
+  eq.get_entity_list():FilteredMessageClose(e.self, false, 50, 15, 4, "yo")
   e.self:Say(tostring(e.self:GetSp2()) .. e.self:GetRaceName() .. e.self:GetClassName())
 end"#,
     );
@@ -2486,6 +2487,13 @@ end"#,
                 ty: 15,
                 msg: "hi".into()
             },
+            op(MobOp::FilteredMessageClose {
+                skip_sender: false,
+                dist: 50.0,
+                typ: 15,
+                filter: 4,
+                text: "yo".into()
+            }),
         ]
     );
 }

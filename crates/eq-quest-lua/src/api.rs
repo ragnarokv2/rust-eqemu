@@ -3974,6 +3974,36 @@ impl UserData for EntityList {
         m.add_method("IsMobSpawnedByNpcTypeID", move |_, l, id: u32| {
             Ok(by_type(&l.host, id).is_some())
         });
+        // FilteredMessageClose(sender, skip_sender, distance, type, filter, message)
+        m.add_method(
+            "FilteredMessageClose",
+            |_,
+             l,
+             (sender, skip_sender, dist, typ, filter, text): (
+                AnyUserData,
+                bool,
+                f32,
+                u32,
+                i32,
+                String,
+            )| {
+                if let Ok(s) = sender.borrow::<Ent>()
+                    && s.r.kind != EntKind::Null
+                {
+                    l.host.act(HostAction::MobOp {
+                        id: s.r.id,
+                        op: MobOp::FilteredMessageClose {
+                            skip_sender,
+                            dist,
+                            typ,
+                            filter,
+                            text,
+                        },
+                    });
+                }
+                Ok(())
+            },
+        );
         // MessageClose(sender, skip_sender, distance, type, message)
         m.add_method(
             "MessageClose",

@@ -1502,6 +1502,15 @@ pub enum MobOp {
     SetFlyMode(i8),
     /// `Client:SendWebLink(site)`: OP_Weblink, nothing for an empty site
     WebLink(String),
+    /// `EntityList:FilteredMessageClose(sender, skip_sender, dist, type, filter, text)`: to the clients near
+    /// this mob whose filter shows it
+    FilteredMessageClose {
+        skip_sender: bool,
+        dist: f32,
+        typ: u32,
+        filter: i32,
+        text: String,
+    },
     /// `Client:FilteredMessage(sender, type, filter, text)`: shown unless the client's filter hides it
     FilteredMessage {
         sender: u32,

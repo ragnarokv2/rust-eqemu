@@ -43,6 +43,13 @@ pub(crate) fn faces_target(excluded_races: &str, race: u16) -> bool {
     excluded_races.is_empty() || !excluded_races.split(',').any(|r| r == race.to_string())
 }
 
+/// A script's filter id, `None` past the clients' list (the C++ reads past it).
+fn filter_index(filter: i32) -> Option<usize> {
+    usize::try_from(filter)
+        .ok()
+        .filter(|&f| f < crate::live_opcodes::FILTER_COUNT)
+}
+
 impl Server {
     /// `NPC::DoQuestPause(m)` (run before the say event of the script): a walking NPC that does not hate
     /// `m` stops for `NPC:SayPauseTimeInSec` seconds and faces `m`; a standing one that is not sitting or
@@ -533,6 +540,17 @@ impl Server {
                 let to = to.map(|c| c as u16);
                 self.send_appearance_effects(id, parms, [0; 5], [0; 5], to);
             }
+            MobOp::FilteredMessageClose {
+                skip_sender,
+                dist,
+                typ,
+                filter,
+                text,
+            } => {
+                if let Some(f) = filter_index(filter) {
+                    self.filtered_message_close(id, skip_sender, dist, typ, f, &text);
+                }
+            }
             // Client::FilteredMessage; a filter past the client's list is not shown (the C++ reads past it)
             MobOp::FilteredMessage {
                 sender,
@@ -540,13 +558,7 @@ impl Server {
                 filter,
                 text,
             } => {
-                let filter = usize::try_from(filter).ok().filter(|&f| {
-                    self.entity
-                        .clients
-                        .get(&id)
-                        .is_some_and(|c| f < c.filters.len())
-                });
-                if let Some(f) = filter {
+                if let Some(f) = filter_index(filter) {
                     let sender = (sender != 0).then_some(sender as u16);
                     self.filtered_message(id, sender, typ, f, &text);
                 }

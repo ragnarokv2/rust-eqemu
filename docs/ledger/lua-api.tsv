@@ -755,7 +755,7 @@ EntityList:DeleteNPCCorpses	present	crates/eq-quest-lua		method
 EntityList:DeletePlayerCorpses	present	crates/eq-quest-lua		method
 EntityList:DoubleAggro	present	crates/eq-quest-lua		method
 EntityList:Fighting	present	crates/eq-quest-lua		method
-EntityList:FilteredMessageClose	missing			method
+EntityList:FilteredMessageClose	present	crates/eq-quest-lua		method
 EntityList:FindDoor	present	crates/eq-quest-lua		method
 EntityList:GetBotByID	missing			method
 EntityList:GetBotByName	missing			method

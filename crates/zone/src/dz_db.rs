@@ -181,6 +181,8 @@ pub mod str_id {
     pub const DZ_ADDED: u32 = 3523;
     pub const DZ_INVITE_DECLINED: u32 = 3525;
     pub const DZ_INVITED: u32 = 3527;
+    /// "The way is blocked to you.  Perhaps you would be able to enter if there was a reason to come here."
+    pub const DZ_WAY_IS_BLOCKED: u32 = 3528;
     pub const DZ_NO_TIMERS: u32 = 3529;
     pub const DZ_EVENT_TIMER: u32 = 3561;
 }

@@ -1842,7 +1842,13 @@ impl Server {
             .exp_for_level(&m, r, u16::from(old_level) + 1)
             .saturating_sub(f.exp_for_level(&m, r, u16::from(old_level)));
         let gained = xp.saturating_sub(u64::from(c.pp.exp));
-        crate::death::set_exp(c, &self.combat_data, &self.rules, xp);
+        crate::death::set_exp(
+            c,
+            &self.combat_data,
+            &self.rules,
+            xp,
+            crate::death::EXP_SOURCE_RESURRECTION,
+        );
         if gained > 0 {
             const REZ_REGAIN: u32 = 289;
             let show = self.rules.i("Character:ShowExpValues");

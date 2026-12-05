@@ -6026,15 +6026,15 @@ zone/lua_mod.cpp LuaMod::CheckHitChance	present	crates/eq-formulas/src/formulas.
 zone/lua_mod.cpp LuaMod::CommonDamage	present	crates/zone/src/death.rs	-	
 zone/lua_mod.cpp LuaMod::CommonOutgoingHitSuccess	present	crates/zone/src/combat.rs	-	
 zone/lua_mod.cpp LuaMod::GetEXPForLevel	present	crates/eq-formulas/src/formulas.rs	-	
-zone/lua_mod.cpp LuaMod::GetExperienceForKill	unknown		-	
+zone/lua_mod.cpp LuaMod::GetExperienceForKill	present	crates/zone/src/death.rs	-	
 zone/lua_mod.cpp LuaMod::GetRequiredAAExperience	present	crates/eq-formulas/src/formulas.rs	-	
 zone/lua_mod.cpp LuaMod::HealDamage	present	crates/zone/src/spell_effects.rs	-	
 zone/lua_mod.cpp LuaMod::Init	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_mod.cpp LuaMod::IsImmuneToSpell	present	crates/zone/src/spell_immunity.rs	-	
 zone/lua_mod.cpp LuaMod::MeleeMitigation	present	crates/eq-formulas/src/formulas.rs	-	
 zone/lua_mod.cpp LuaMod::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
-zone/lua_mod.cpp LuaMod::SetAAEXP	unknown		-	
-zone/lua_mod.cpp LuaMod::SetEXP	unknown		-	
+zone/lua_mod.cpp LuaMod::SetAAEXP	present	crates/zone/src/death.rs	-	
+zone/lua_mod.cpp LuaMod::SetEXP	present	crates/zone/src/death.rs	-	
 zone/lua_mod.cpp LuaMod::TryCriticalHit	present	crates/eq-formulas/src/formulas.rs	-	
 zone/lua_mod.cpp LuaMod::UpdatePersonalFaction	present	crates/zone/src/faction.rs	-	
 zone/lua_mod.cpp PutDamageHitInfo	unknown		-	
@@ -6322,7 +6322,7 @@ zone/lua_parser.cpp LuaParser::RegisterBug	present	crates/zone/src/ops_misc.rs	-
 zone/lua_parser.cpp LuaParser::ReloadQuests	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser.cpp LuaParser::RemoveEncounter	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::SetAAEXP	unknown		-	
-zone/lua_parser.cpp LuaParser::SetEXP	unknown		-	
+zone/lua_parser.cpp LuaParser::SetEXP	present	crates/zone/src/death.rs	-	
 zone/lua_parser.cpp LuaParser::SpellHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::TryCriticalHit	unknown		-	
 zone/lua_parser.cpp LuaParser::UpdatePersonalFaction	unknown		-	

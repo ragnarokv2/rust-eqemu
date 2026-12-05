@@ -17,7 +17,7 @@ pub struct ModCall {
     pub flag: Option<bool>,
 }
 
-/// The scripts' side: runs `hook` with the event table of `mobs` (`self`, `other`), `nums` and the hit (the
+/// The scripts' side: runs `hook` with the event table of `mobs` (`self`, `other`), `nums`, `flags` and the hit (the
 /// `hit` table, read back into `hit`). None when no mod defines the hook.
 pub trait ModHooks: Send + Sync {
     fn call(
@@ -25,6 +25,7 @@ pub trait ModHooks: Send + Sync {
         hook: &'static str,
         mobs: &[(&'static str, &Mob)],
         nums: &[(&'static str, f64)],
+        flags: &[(&'static str, bool)],
         hit: Option<&mut DamageHitInfo>,
     ) -> Option<ModCall>;
 }
@@ -59,9 +60,21 @@ impl Mods {
         nums: &[(&'static str, f64)],
         hit: Option<&mut DamageHitInfo>,
     ) -> Option<ModCall> {
+        self.ignore_with(hook, mobs, nums, &[], hit)
+    }
+
+    /// [`Mods::ignore`] with boolean fields too.
+    pub fn ignore_with(
+        &self,
+        hook: &'static str,
+        mobs: &[(&'static str, &Mob)],
+        nums: &[(&'static str, f64)],
+        flags: &[(&'static str, bool)],
+        hit: Option<&mut DamageHitInfo>,
+    ) -> Option<ModCall> {
         self.0
             .as_ref()?
-            .call(hook, mobs, nums, hit)
+            .call(hook, mobs, nums, flags, hit)
             .filter(|c| c.ignore_default)
     }
 }

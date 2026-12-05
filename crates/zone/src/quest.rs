@@ -291,6 +291,7 @@ impl eq_formulas::mods::ModHooks for ModBridge {
         hook: &'static str,
         mobs: &[(&'static str, &eq_formulas::Mob)],
         nums: &[(&'static str, f64)],
+        flags: &[(&'static str, bool)],
         hit: Option<&mut eq_formulas::combat::DamageHitInfo>,
     ) -> Option<eq_formulas::mods::ModCall> {
         use eq_quest_lua::ModVal;
@@ -312,6 +313,7 @@ impl eq_formulas::mods::ModHooks for ModBridge {
             e.push((k, ModVal::Mob(r)));
         }
         e.extend(nums.iter().map(|&(k, n)| (k, ModVal::Num(n))));
+        e.extend(flags.iter().map(|&(k, b)| (k, ModVal::Bool(b))));
         if let Some(h) = &hit {
             e.push((
                 "hit",

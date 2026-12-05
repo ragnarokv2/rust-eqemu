@@ -1354,6 +1354,14 @@ impl Server {
             return;
         };
         let m = crate::combat::client_mob(c, data, rules);
+        let (set_exp, set_aaxp) = crate::death::mod_set_exp(
+            rules,
+            &m,
+            crate::death::EXP_SOURCE_QUEST,
+            (u64::from(c.pp.exp), set_exp),
+            (u64::from(c.pp.expAA), set_aaxp),
+            rez,
+        );
         let (f, r) = (rules.f(), &rules.formula);
         let required = u64::from(f.required_aa_experience(&m, r));
         if required == 0 || f.exp_for_level(&m, r, u16::from(c.level)) == u32::MAX {

@@ -1074,7 +1074,13 @@ impl Server {
                     .exp_for_level(&m, &self.rules.formula, u16::from(old_level) + 1)
                     .saturating_sub(exp_for_level);
                 let lost = u64::from(c.pp.exp.saturating_sub(left));
-                set_exp(c, &self.combat_data, &self.rules, u64::from(left));
+                set_exp(
+                    c,
+                    &self.combat_data,
+                    &self.rules,
+                    u64::from(left),
+                    EXP_SOURCE_DEATH,
+                );
                 if lost > 0 {
                     self.send_exp_lost_message(target, lost, u64::from(span));
                 }
@@ -1201,7 +1207,16 @@ fn apply_kill_exp(
     if consider == con::GRAY {
         return false;
     }
-    let raw = rules.f().experience_for_kill(Some(npc));
+    // LuaMod::GetExperienceForKill
+    let them = [("self", &m), ("other", npc)];
+    let raw = match rules
+        .formula
+        .mods
+        .ignore("GetExperienceForKill", &them, &[], None)
+    {
+        Some(o) => o.ret.unwrap_or(0.0) as u64,
+        None => rules.f().experience_for_kill(Some(npc)),
+    };
     apply_exp(c, data, rules, z, raw, consider as u8, bonus_pct, mods)
 }
 
@@ -1297,7 +1312,21 @@ pub(crate) fn apply_exp(
     if bonus_pct > 0 {
         aa += (aa as f64 * (f64::from(bonus_pct) / 100.0)) as u64;
     }
-    let mut aa = aa.saturating_add(u64::from(c.pp.expAA));
+    let aa = aa.saturating_add(u64::from(c.pp.expAA));
+    // Client::SetEXP from AddEXP: a kill (ExpSource::Kill) or a quest's AddEXP without a con level (Quest)
+    let source = if consider == 0xFF {
+        EXP_SOURCE_QUEST
+    } else {
+        EXP_SOURCE_KILL
+    };
+    let (xp, mut aa) = mod_set_exp(
+        rules,
+        &m,
+        source,
+        (u64::from(c.pp.exp), xp),
+        (u64::from(c.pp.expAA), aa),
+        false,
+    );
     let point_cap = rules.i("AA:UnusedAAPointCap");
     if point_cap >= 0 && aa > 0 && c.pp.aapoints >= point_cap as u32 {
         c.pp.aapoints = point_cap as u32;
@@ -1345,9 +1374,54 @@ pub(crate) fn set_exp(
     data: &crate::combat_data::CombatData,
     rules: &crate::rules::Rules,
     xp: u64,
+    source: u8,
 ) {
     let m = client_mob(c, data, rules);
+    let aa = u64::from(c.pp.expAA);
+    let rezz = source == EXP_SOURCE_RESURRECTION;
+    let (xp, _) = mod_set_exp(rules, &m, source, (u64::from(c.pp.exp), xp), (aa, aa), rezz);
     finish_set_exp(c, data, rules, &m, xp);
+}
+
+/// `ExpSource` (common/eq_constants.h)
+pub(crate) const EXP_SOURCE_QUEST: u8 = 0;
+pub(crate) const EXP_SOURCE_GM: u8 = 1;
+pub(crate) const EXP_SOURCE_KILL: u8 = 2;
+pub(crate) const EXP_SOURCE_DEATH: u8 = 3;
+pub(crate) const EXP_SOURCE_RESURRECTION: u8 = 4;
+pub(crate) const EXP_SOURCE_SACRIFICE: u8 = 7;
+
+/// `LuaParser::SetEXP` and `SetAAEXP` at the start of `Client::SetEXP` (`LuaMod::SetEXP`, `LuaMod::SetAAEXP`): a
+/// Lua mod may set the new experience and AA experience (`ignore_default` + `return_value`).
+pub(crate) fn mod_set_exp(
+    rules: &crate::rules::Rules,
+    m: &eq_formulas::Mob,
+    source: u8,
+    (current_exp, set_exp): (u64, u64),
+    (current_aa_exp, set_aa_exp): (u64, u64),
+    rezz: bool,
+) -> (u64, u64) {
+    let mods = &rules.formula.mods;
+    let me = [("self", m)];
+    let rez = [("is_rezz_exp", rezz)];
+    let src = f64::from(source);
+    let nums = [
+        ("exp_source", src),
+        ("current_exp", current_exp as f64),
+        ("set_exp", set_exp as f64),
+    ];
+    let xp = mods
+        .ignore_with("SetEXP", &me, &nums, &rez, None)
+        .map_or(set_exp, |o| o.ret.unwrap_or(0.0) as u64);
+    let nums = [
+        ("exp_source", src),
+        ("current_aa_exp", current_aa_exp as f64),
+        ("set_aa_exp", set_aa_exp as f64),
+    ];
+    let aa = mods
+        .ignore_with("SetAAEXP", &me, &nums, &rez, None)
+        .map_or(set_aa_exp, |o| o.ret.unwrap_or(0.0) as u64);
+    (xp, aa)
 }
 
 /// Client::SetEXP when ability points were gained: the message (Chat::Experience), the sound,
@@ -1817,6 +1891,63 @@ mod tests {
             *seen.0.lock().unwrap(),
             vec![(client, con::WHITE as u8, 100)]
         );
+    }
+
+    /// The Lua mods' experience hooks (LuaMod::GetEXPForLevel, GetRequiredAAExperience, GetExperienceForKill,
+    /// SetEXP, SetAAEXP): the level table and the AA point size are the mods', and a kill's new experience is
+    /// what SetEXP returns (it sees the kill's source and the experience before).
+    #[tokio::test]
+    async fn lua_mods_set_the_experience() {
+        use crate::client::Client;
+        use crate::itest::{dead_db, server, test_zone_row};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let dir = crate::quest::tests::mods_dir(
+            "exp",
+            "function GetEXPForLevel(e) return { IgnoreDefault = true, ReturnValue = e.level * 1000 } end
+             function GetRequiredAAExperience(e) return { IgnoreDefault = true, ReturnValue = 777 } end
+             function GetExperienceForKill(e)
+               return { IgnoreDefault = true, ReturnValue = 1234 + e.other:GetLevel() }
+             end
+             function SetEXP(e)
+               if e.exp_source ~= 2 or e.is_rezz_exp or e.current_exp ~= 10000 then return end
+               return { ignore_default = true, return_value = 10000 + 4242 }
+             end
+             function SetAAEXP(e) return { ignore_default = false, return_value = 1 } end",
+        );
+        crate::quest::tests::start_with_mods(&mut s, &dir);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.level = 10;
+        c.class_ = 1;
+        c.race = 1;
+        c.pp.race = 1;
+        c.pp.level = 10;
+        c.pp.level2 = 10;
+        c.pp.exp = 10_000;
+        c.exp_enabled = true;
+        c.data_loaded = true;
+        let client = s.entity.add_client(c);
+        let m = crate::combat::client_mob(&s.entity.clients[&client], &s.combat_data, &s.rules);
+        let (f, r) = (s.rules.f(), &s.rules.formula);
+        assert_eq!(f.exp_for_level(&m, r, 5), 5000);
+        assert_eq!(f.required_aa_experience(&m, r), 777);
+        let npc = Npc::new(
+            Arc::new(NpcType {
+                level: 10,
+                ..Default::default()
+            }),
+            0,
+            [0.0; 4],
+            None,
+        );
+        s.award_kill_exp(client, &npc).await;
+        let c = &s.entity.clients[&client];
+        assert_eq!((c.pp.exp, c.level), (14_242, 14));
     }
 
     #[tokio::test]

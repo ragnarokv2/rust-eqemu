@@ -10444,3 +10444,43 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(host.actions().is_empty());
 }
+
+/// Client:ApplySpellRaid / SetSpellDuration(Group/Raid) reach the raid's clients (not its NPC member),
+/// or the client alone without a group. Before, the methods were missing.
+#[test]
+fn apply_spell_raid_and_set_spell_duration() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:ApplySpellRaid(300)
+  e.other:SetSpellDurationRaid(300, 10)
+  e.other:SetSpellDurationGroup(301)
+  e.other:SetSpellDuration(302, 5)
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.raid_id = 9;
+        c.raid_members = vec![("Tester".into(), 3, 0), ("Guard_Bob00".into(), 7, 0)];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    let on = |want: fn(&crate::ActOp) -> bool| {
+        acts.iter()
+            .filter_map(|a| match a {
+                HostAction::Act { id, op } if want(op) => Some(*id),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        on(|o| matches!(o, crate::ActOp::ApplySpellBuff { spell: 300, .. })),
+        vec![3]
+    );
+    assert_eq!(
+        on(|o| matches!(o, crate::ActOp::SetBuffDuration { .. })),
+        vec![3, 3, 3],
+        "{acts:?}"
+    );
+}

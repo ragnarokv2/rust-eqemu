@@ -200,7 +200,7 @@ Client:AddSkill	present	crates/eq-quest-lua		method
 Client:Admin	present	crates/eq-quest-lua		method
 Client:ApplySpell	present	crates/eq-quest-lua		method, 5 overloads
 Client:ApplySpellGroup	present	crates/eq-quest-lua		method, 5 overloads
-Client:ApplySpellRaid	missing			method, 6 overloads
+Client:ApplySpellRaid	present	crates/eq-quest-lua		method, 6 overloads
 Client:AreTasksCompleted	present	crates/eq-quest-lua		method
 Client:AreaTaunt	present	crates/eq-quest-lua		method, 3 overloads
 Client:AssignTask	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/soak.rs	method, 3 overloads
@@ -564,9 +564,9 @@ Client:SetRadiantCrystals	present	crates/eq-quest-lua		method
 Client:SetSecondaryWeaponOrnamentation	present	crates/eq-quest-lua		method
 Client:SetSkill	present	crates/eq-quest-lua		method
 Client:SetSkillPoints	present	crates/eq-quest-lua		method
-Client:SetSpellDuration	missing			method, 5 overloads
-Client:SetSpellDurationGroup	missing			method, 5 overloads
-Client:SetSpellDurationRaid	missing			method, 6 overloads
+Client:SetSpellDuration	present	crates/eq-quest-lua		method, 5 overloads
+Client:SetSpellDurationGroup	present	crates/eq-quest-lua		method, 5 overloads
+Client:SetSpellDurationRaid	present	crates/eq-quest-lua		method, 6 overloads
 Client:SetStartZone	present	crates/eq-quest-lua		method, 4 overloads
 Client:SetStats	present	crates/eq-quest-lua		method
 Client:SetThirst	present	crates/eq-quest-lua		method

@@ -1013,7 +1013,7 @@ zone/client.cpp Client::GetAccountFlags	unknown		-
 zone/client.cpp Client::GetAggroCount	unknown		-	
 zone/client.cpp Client::GetAllMoney	present	crates/zone/src/quest_api.rs	-	
 zone/client.cpp Client::GetAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
-zone/client.cpp Client::GetApplySpellList	unknown		-	
+zone/client.cpp Client::GetApplySpellList	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::GetBandolierItemID	unknown		-	
 zone/client.cpp Client::GetBandolierItemIcon	unknown		-	
 zone/client.cpp Client::GetBandolierItemName	unknown		-	
@@ -1263,7 +1263,7 @@ zone/client.cpp Client::SetPrimaryWeaponOrnamentation	unknown		-
 zone/client.cpp Client::SetRadiantCrystals	unknown		-	
 zone/client.cpp Client::SetSecondaryWeaponOrnamentation	unknown		-	
 zone/client.cpp Client::SetSkill	present	crates/eq-quest-lua/src/api.rs	-	
-zone/client.cpp Client::SetSpellDuration	unknown		-	
+zone/client.cpp Client::SetSpellDuration	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::SetStartZone	present	crates/zone/src/gmcmd_rest10.rs	-	
 zone/client.cpp Client::SetStats	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SetThirst	unknown		-	

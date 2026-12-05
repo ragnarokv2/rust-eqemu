@@ -3053,6 +3053,20 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
+    // GetInventorySlots(): every slot id of the possessions, bank and shared bank and of their bags
+    m.add_method("GetInventorySlots", |lua, e, ()| {
+        client_only(e, "GetInventorySlots")?;
+        const RANGES: [(i16, i16); 7] = [
+            (0, 33),
+            (4010, 6009),
+            (6010, 6209),
+            (2000, 2023),
+            (6210, 11009),
+            (2500, 2501),
+            (11010, 11409),
+        ];
+        lua.create_sequence_from(RANGES.iter().flat_map(|&(b, e)| b..=e))
+    });
     // GetRaidOrGroupOrSelf([clients_only]): the raid's members in this zone, else the group's, else the
     // client itself (clients_only leaves out bots and mercenaries)
     m.add_method(

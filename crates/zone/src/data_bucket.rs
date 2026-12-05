@@ -993,6 +993,56 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                         .join(","),
                 );
             }
+            // the zone id of a short name (0 when there is none)
+            if what == "zone_id_short_name" {
+                return Some(
+                    db.raw(&format!(
+                        "SELECT zoneidnumber FROM {} WHERE short_name = '{}' ORDER BY id LIMIT 1",
+                        db.t("zone"),
+                        esc(&name)
+                    ))
+                    .await
+                    .first()
+                    .and_then(|r| cell(r, 0))
+                    .unwrap_or_else(|| "0".into()),
+                );
+            }
+            // Client::GetInventorySlots: the slot ids of the possessions, bags and banks
+            if what == "inventory_slots" {
+                return Some(
+                    crate::Server::inventory_slots()
+                        .iter()
+                        .map(i16::to_string)
+                        .collect::<Vec<_>>()
+                        .join(","),
+                );
+            }
+            // Client::GetCorpseItemAt(corpse, slot): the item id of that equipment slot of a saved corpse
+            if what == "corpse_item_at" {
+                if id == 0 {
+                    return Some("0".into());
+                }
+                let missing = db
+                    .raw(&format!(
+                        "SELECT id FROM {} WHERE id = {id}",
+                        db.t("character_corpses")
+                    ))
+                    .await
+                    .is_empty();
+                let item = if !missing {
+                    db.raw(&format!(
+                        "SELECT item_id FROM {} WHERE corpse_id = {id} AND equip_slot = {} LIMIT 1",
+                        db.t("character_corpse_items"),
+                        name.parse::<i32>().unwrap_or(0)
+                    ))
+                    .await
+                    .first()
+                    .and_then(|r| cell(r, 0))
+                } else {
+                    None
+                };
+                return Some(item.unwrap_or_else(|| "0".into()));
+            }
             // Client::GetGuildPublicNote: the guild member row's note (empty outside a guild)
             if what == "guild_public_note" {
                 return Some(
@@ -1612,6 +1662,38 @@ mod db_tests {
                 .await;
             assert_eq!(cell(&n[0], 0).as_deref(), Some("1"));
         })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn corpse_item_at_and_the_inventory_slot_list() {
+        crate::itest::with_scratch(
+            &[("character_corpses", ""), ("character_corpse_items", "")],
+            |db| async move {
+                db.raw(&format!(
+                    "INSERT INTO {} (id, charid, zone_id) VALUES (51, 9, 2)",
+                    db.t("character_corpses")
+                ))
+                .await;
+                db.raw(&format!(
+                    "INSERT INTO {} (corpse_id, equip_slot, item_id) VALUES (51, 13, 1001), (51, 2, 1002)",
+                    db.t("character_corpse_items")
+                ))
+                .await;
+                let get = |what: &'static str, id: u32, name: &str| {
+                    run(&db, DataCall::NameLookup { what, id, name: name.to_string() })
+                };
+                assert_eq!(get("corpse_item_at", 51, "13").await.as_deref(), Some("1001"));
+                assert_eq!(get("corpse_item_at", 51, "2").await.as_deref(), Some("1002"));
+                assert_eq!(get("corpse_item_at", 51, "5").await.as_deref(), Some("0"));
+                assert_eq!(get("corpse_item_at", 52, "13").await.as_deref(), Some("0"));
+                assert_eq!(get("corpse_item_at", 0, "13").await.as_deref(), Some("0"));
+                let slots = get("inventory_slots", 0, "").await.unwrap();
+                let slots: Vec<i32> = slots.split(',').map(|s| s.parse().unwrap()).collect();
+                assert_eq!(slots[0], 0);
+                assert!(slots.contains(&33) && slots.len() > 100);
+            },
+        )
         .await;
     }
 

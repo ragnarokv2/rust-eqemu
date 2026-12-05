@@ -146,6 +146,19 @@ impl Server {
                 crate::bind_effects::special_bind_location(zone_id, args[0] as f32, args[1] as f32),
             )));
         }
+        // Client::CanEnterZone(zone, version): the zone id looked up from the short name by the script (-1: this zone)
+        if key == "CanEnterZone" {
+            let zid = if args[0] < 0.0 {
+                self.zone.as_ref().map_or(0, |z| z.zone_id)
+            } else {
+                args[0] as u32
+            };
+            return Some(f64::from(u8::from(self.can_enter_zone_id(
+                id,
+                zid,
+                args[1] as i64 as i32,
+            ))));
+        }
         if key == "ZoneUptime" {
             // Timer::GetCurrentTime() / 1000
             return Some(f64::from(crate::timer::current_time() / 1000));
@@ -846,6 +859,7 @@ impl Server {
             | "SetGMStatus"
             | "UpdateAdmin"
             | "SetEXP"
+            | "Escape"
             | "ClearXTargets"
             | "ResetTrade"
             | "SetStats"

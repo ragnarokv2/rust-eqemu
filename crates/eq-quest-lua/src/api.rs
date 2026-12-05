@@ -2834,6 +2834,62 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
     }
     // GetCorpseCount() / GetCorpseID(nth): the character corpse rows (GetCorpseItemAt is not ported)
+    // CanEnterZone(short_name[, instance_version = -1]): the zone id of the name is looked up here
+    m.add_method(
+        "CanEnterZone",
+        |_, e, (zone, version): (String, Option<i32>)| {
+            client_only(e, "CanEnterZone")?;
+            // -1: the zone the client is in; an unknown name is zone 0, which has no row
+            let zid: i64 = if zone.is_empty() {
+                -1
+            } else {
+                e.host
+                    .data_call(DataCall::NameLookup {
+                        what: "zone_id_short_name",
+                        id: 0,
+                        name: zone,
+                    })
+                    .and_then(|v| v.parse::<i64>().ok())
+                    .unwrap_or(0)
+            };
+            Ok(e.host.mob_get(
+                e.r.id,
+                "CanEnterZone",
+                [zid as f64, f64::from(version.unwrap_or(-1))],
+            ) == Some(1.0))
+        },
+    );
+    m.add_method("GetInventorySlots", |lua, e, ()| {
+        client_only(e, "GetInventorySlots")?;
+        let t = lua.create_table()?;
+        let list = e
+            .host
+            .data_call(DataCall::NameLookup {
+                what: "inventory_slots",
+                id: 0,
+                name: String::new(),
+            })
+            .unwrap_or_default();
+        for (n, s) in list
+            .split(',')
+            .filter_map(|s| s.parse::<i32>().ok())
+            .enumerate()
+        {
+            t.set(n + 1, s)?;
+        }
+        Ok(t)
+    });
+    m.add_method("GetCorpseItemAt", |_, e, (corpse, slot): (u32, i32)| {
+        client_only(e, "GetCorpseItemAt")?;
+        Ok(e.host
+            .data_call(DataCall::NameLookup {
+                what: "corpse_item_at",
+                id: corpse,
+                name: slot.to_string(),
+            })
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(0))
+    });
     m.add_method("GetGuildPublicNote", |_, e, ()| {
         client_only(e, "GetGuildPublicNote")?;
         Ok(e.host

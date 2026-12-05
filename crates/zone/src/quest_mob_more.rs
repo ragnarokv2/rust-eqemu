@@ -501,6 +501,8 @@ impl Server {
                     );
                 }
             }
+            // Client::Escape
+            "Escape" => self.client_escape(id),
             // Client::ResetLeadershipAA
             "ResetLeadershipAA" => Box::pin(self.reset_leadership_aa(id)).await,
             // Client::ResetAlternateAdvancementRank(aa_id)
@@ -862,6 +864,8 @@ mod tests {
             .await;
         assert_eq!(stat(&s), before);
         // the calls with nothing to act on
+        s.quest_mob_more_set(cid, "Escape", [0.0; 4]).await;
+        assert_ne!({ s.entity.clients[&cid].mob.nobuff_invisible }, 0);
         s.quest_mob_more_set(cid, "ClearXTargets", [0.0; 4]).await;
         s.quest_mob_more_set(cid, "ResetTrade", [0.0; 4]).await;
         s.quest_mob_more_set(cid, "SetMaterial", [7.0, 999_999.0, 0.0, 0.0])

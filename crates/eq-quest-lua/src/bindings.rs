@@ -880,6 +880,35 @@ for _, kind in ipairs({ "solo", "group", "raid" }) do
         end
     end
 end
+-- Client:GetRaidOrGroupOrSelf([clients_only]): the raid members in this zone, or the group's members (the
+-- clients only when asked), or the client alone
+function Client:GetRaidOrGroupOrSelf(clients_only)
+    local v = {}
+    if self:IsRaidGrouped() then
+        local r = self:GetRaid()
+        if r.valid then
+            for i = 0, r:RaidCount() - 1 do
+                local m = r:GetMember(i)
+                if m.valid then v[#v + 1] = m end
+            end
+        end
+    elseif self:IsGrouped() then
+        local g = self:GetGroup()
+        if g.valid then
+            for i = 0, g:GroupCount() - 1 do
+                local m = g:GetMember(i)
+                if m.valid and (m:IsClient() or not clients_only) then v[#v + 1] = m end
+            end
+        end
+    else
+        v[1] = self
+    end
+    return v
+end
+-- Client:GetAugmentIDsBySlotID(slot): the Inventory call on the client's own inventory
+function Client:GetAugmentIDsBySlotID(slot)
+    return self:GetInventory():GetAugmentIDsBySlotID(slot)
+end
 -- Client:IsNameChangeAllowed(): Client::IsNameChangeAllowed, the rule Character:AlwaysAllowNameChange or the
 -- character's NameChangesAllowed bucket (GrantNameChange sets it, a rename or ClearNameChange takes it)
 function Client:IsNameChangeAllowed()

@@ -6528,6 +6528,7 @@ fn stats_trade_xtarget_material_dye_and_ornamentation_calls() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
   local c = e.other
+  c:Escape() e.self:Say(tostring(c:CanEnterZone("qeynos2")) .. tostring(c:CanEnterZone("", 1)))
   c:SetStats(0, 70) c:IncStats(1, 3) c:ClearXTargets() c:ResetTrade() c:SetMaterial(7, 1001)
   c:SetPrimaryWeaponOrnamentation(55) c:SetSecondaryWeaponOrnamentation(56)
   c:DyeArmorBySlot(2, 10, 20, 30) c:DyeArmorBySlot(3, 1, 2, 3, 1)
@@ -6556,6 +6557,7 @@ end"#,
     assert_eq!(
         keys,
         vec![
+            ("Escape", 0, 0, 0),
             ("SetStats", 0, 70, 0),
             ("IncStats", 1, 3, 0),
             ("ClearXTargets", 0, 0, 0),
@@ -9854,6 +9856,35 @@ end"#,
     assert_eq!(
         count(|o| matches!(o, crate::ActOp::SetBuffDuration { spell: 303, .. })),
         1
+    );
+}
+
+#[test]
+fn raid_or_group_or_self_augment_ids_and_inventory_slot_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  local v = c:GetRaidOrGroupOrSelf()
+  local aug = c:GetAugmentIDsBySlotID(2)
+  e.self:Say(#v .. "," .. #aug .. "," .. #c:GetInventorySlots() .. "," .. c:GetCorpseItemAt(4, 13))
+end"#,
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            slot_items: vec![(2, 1001, [77, 0, 0, 0, 0, 0])],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("1,6,0,0")),
+        "{:?}",
+        host.calls()
     );
 }
 

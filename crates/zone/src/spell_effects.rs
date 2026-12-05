@@ -531,8 +531,20 @@ impl Server {
             self.break_feign_death_when_cast_on(target, resist <= 0.0);
         }
         if resist <= 0.0 {
+            // SpellOnTarget: TARGET_RESISTED (PHYSICAL_RESIST_FAIL for a physical spell) to the caster, YOU_RESIST to
+            // the target, both Chat::SpellFailure with the spell's name
+            const RESIST_PHYSICAL: i32 = 9;
+            let name = entry.name.as_bytes();
+            let caster_says = if s.resist_type == RESIST_PHYSICAL {
+                5817
+            } else {
+                425
+            };
             if let Some(c) = self.entity.clients.get_mut(&caster) {
-                c.message(13, "Your target resisted the spell.");
+                c.message_string_args(289, caster_says, &[name]);
+            }
+            if let Some(c) = self.entity.clients.get_mut(&target) {
+                c.message_string_args(289, 426, &[name]);
             }
             return;
         }
@@ -2585,6 +2597,32 @@ pub(crate) mod tests {
         assert!(n.pet.is_none() && !n.p_depop);
         assert!(n.combat.hate.contains(caster));
         assert!(n.buffs.slots.iter().flatten().next().is_none());
+    }
+
+    /// SpellOnTarget: a fully resisted spell tells the caster TARGET_RESISTED with the spell's name (Chat::SpellFailure).
+    #[tokio::test]
+    async fn a_resisted_spell_names_itself_to_the_caster() {
+        let (mut s, caster, npc) = zone_fixture();
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            let mut t = (*n.npc_type).clone();
+            t.combat.resists = [32000; 7];
+            n.npc_type = Arc::new(t);
+            n.mob.level = 60;
+        }
+        let mut nuke = spell(354, 0, -10, 0, true);
+        nuke.formula.resist_type = 1;
+        nuke.name = "Bolt".into();
+        s.spells.insert_for_test(nuke.clone());
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &nuke).await;
+        let told = s.entity.clients[&caster].outbox.iter().any(|(o, p)| {
+            *o == eq_rof2::ops::OP_FormattedMessage
+                && p.len() > 12
+                && u32::from_le_bytes(p[4..8].try_into().unwrap()) == 425
+                && p.windows(4).any(|w| w == b"Bolt")
+        });
+        assert!(told);
     }
 
     /// `DoBuffTic`: a positive SE_CurrentHP in a buff is a regeneration the regen bonus carries (`HPRegen`);

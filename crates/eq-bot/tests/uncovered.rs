@@ -249,6 +249,7 @@ fn group7_a_targeted_area_spell_hits_at_most_the_cap_of_a_crowd() {
         gm.wait_until(|m| m.target == Some(crowd[0]), Duration::from_secs(5))
             .await
             .expect("target one of them");
+        let seen = gm.with_model(|m| m.messages.len());
         gm.say("#castspell 73");
         tokio::time::sleep(Duration::from_secs(3)).await;
         let hurt = gm.with_model(|m| {
@@ -262,11 +263,9 @@ fn group7_a_targeted_area_spell_hits_at_most_the_cap_of_a_crowd() {
             "[aoe] gm texts: {:?}",
             &texts[texts.len().saturating_sub(12)..]
         );
-        // a target that resists is still a target of the spell: count both
-        let resisted = texts
-            .iter()
-            .filter(|t| t.contains("resisted the spell"))
-            .count();
+        // a target that resists is still a target of the spell: count both (TARGET_RESISTED, string 425)
+        let resisted =
+            gm.with_model(|m| m.messages[seen..].iter().filter(|&&id| id == 425).count());
         assert_eq!(
             hurt + resisted,
             4,

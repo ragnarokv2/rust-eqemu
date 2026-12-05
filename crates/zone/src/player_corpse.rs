@@ -1825,13 +1825,20 @@ impl Server {
         self.land_spell(id, id, &m, &entry).await;
     }
 
-    /// BuffFadeNonPersistDeath
+    /// Mob::BuffFadeNonPersistDeath: a client's or an NPC's buffs that do not persist through death fade
     pub(crate) fn fade_non_persist_buffs(&mut self, id: u16) {
-        let Some(c) = self.entity.clients.get(&id) else {
+        // the mob of a client that is already dead too (Client::Death fades its buffs)
+        let m = if let Some(c) = self.entity.clients.get(&id) {
+            crate::combat::client_mob(c, &self.combat_data, &self.rules)
+        } else if let Some(n) = self.entity.npcs.get(&id) {
+            crate::combat::npc_mob(n, &self.combat_data, &self.rules)
+        } else {
+            return;
+        };
+        let Some(c) = self.entity.mob_ref(id) else {
             return;
         };
         // Mob::HasPersistDeathIllusion: with IllusionPersistence above 1 (or the rule) a beneficial illusion stays
-        let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
         let persist = [&m.spellbonuses, &m.aabonuses, &m.itembonuses]
             .iter()
             .any(|b| b.illusion_persistence > 1)

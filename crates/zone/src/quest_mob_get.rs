@@ -1743,7 +1743,7 @@ impl Server {
                     self.check_numhits_type(id, kind);
                 }
             }
-            // Mob::BuffFadeNonPersistDeath. shortcut: a client's buffs only, an NPC keeps its own
+            // Mob::BuffFadeNonPersistDeath
             "BuffFadeNonPersistDeath" => self.fade_non_persist_buffs(id),
             // Mob::ModVulnerability(resist, value): 0..=9, 255 for every type; the value is an int16
             "ModVulnerability" => {

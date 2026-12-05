@@ -6036,7 +6036,7 @@ zone/lua_mod.cpp LuaMod::RegisterBug	present	crates/zone/src/ops_misc.rs	-
 zone/lua_mod.cpp LuaMod::SetAAEXP	unknown		-	
 zone/lua_mod.cpp LuaMod::SetEXP	unknown		-	
 zone/lua_mod.cpp LuaMod::TryCriticalHit	unknown		-	
-zone/lua_mod.cpp LuaMod::UpdatePersonalFaction	unknown		-	
+zone/lua_mod.cpp LuaMod::UpdatePersonalFaction	present	crates/zone/src/faction.rs	-	
 zone/lua_mod.cpp PutDamageHitInfo	unknown		-	
 zone/lua_mod.cpp PutExtraAttackOptions	unknown		-	
 zone/lua_npc.cpp Lua_NPC::AI_SetRoambox	excluded	counted in lua-api	-	2 definitions

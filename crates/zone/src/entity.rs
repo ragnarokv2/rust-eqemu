@@ -293,6 +293,7 @@ impl Server {
         self.zone_in_connect.remove(&id);
         self.afk_forget(id);
         self.gm_tools.forget(id);
+        let zoned = self.group_member_zoned_roles(id);
         let r = Removed {
             npc: self.entity.npcs.remove(&id),
             client: self.entity.detach_client(id),
@@ -300,6 +301,12 @@ impl Server {
             object: self.entity.objects.remove(&id),
         };
         self.clear_combat_target(id);
+        // Group::MemberZoned: the target of a role the client held is no one's now
+        if let Some((gid, roles)) = zoned {
+            for role in roles {
+                self.group_set_role_target(gid, role, None);
+            }
+        }
         self.groups_unmark_npc(id);
         self.raids_unmark_npc(id);
         self.xtarget_mob_removed(id);

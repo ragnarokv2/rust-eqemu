@@ -636,6 +636,19 @@ impl Server {
         }
     }
 
+    /// Group::MemberZoned (first half): the group of a client leaving this zone and the roles
+    /// (tank, assist, puller) it holds there, whose targets then go.
+    pub(crate) fn group_member_zoned_roles(&self, id: u16) -> Option<(u32, Vec<Role>)> {
+        let gid = self.group_id_of_client(id)?;
+        let name = String::from_utf8_lossy(&self.entity.clients.get(&id)?.name).to_string();
+        let r = self.group_roles(gid)?;
+        let roles: Vec<Role> = [Role::Assist, Role::Tank, Role::Puller]
+            .into_iter()
+            .filter(|&role| r.has_role(&name, role))
+            .collect();
+        (!roles.is_empty()).then_some((gid, roles))
+    }
+
     /// Group::ClearGroupMentor when the member leaving is the mentoree (Group::DelMember,
     /// Group::DelMemberOOZ).
     pub(crate) async fn group_clear_mentor_of(&mut self, gid: u32, name: &str) {
@@ -946,6 +959,20 @@ mod tests {
         strcpy(&mut d.name, b"Healer");
         s.handle_delegate_ability(tank, pod::bytes(&d)).await;
         assert_eq!(s.group_roles(1).unwrap().main_assist, "Healer");
+    }
+
+    /// Group::MemberZoned: the main assist leaving the zone takes the group's assist target
+    /// with it (the role stays). Before, the others kept the target of a member gone.
+    #[tokio::test]
+    async fn a_zoning_assist_clears_the_assist_target() {
+        let (mut s, [_tank, healer, dps], npc) = fixture();
+        s.entity.clients.get_mut(&dps).unwrap().combat.target = Some(npc);
+        s.group_delegate_role(1, Role::Assist, "Dps", 1).await;
+        assert_eq!(s.group_roles(1).unwrap().assist_target, npc);
+        s.remove_entity(dps, None);
+        let r = s.group_roles(1).unwrap();
+        assert_eq!((r.assist_target, r.main_assist.as_str()), (0, "Dps"));
+        assert_eq!(slot(&s, healer, kind::GROUP_ASSIST_TARGET), 0);
     }
 
     #[tokio::test]

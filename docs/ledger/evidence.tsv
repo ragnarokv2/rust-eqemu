@@ -157,3 +157,23 @@ lua-api	Mob:GetHateListBotCount	excluded		S1 bots: a call about the bots of a ha
 lua-api	Mob:GetHateListBots	excluded		S1 bots: a call about the bots of a hate list or an area
 lua-api	Mob:GetHateRandomBot	excluded		S1 bots: a call about the bots of a hate list or an area
 lua-api	Mob:GetHateTopBot	excluded		S1 bots: a call about the bots of a hate list or an area
+functions	zone/client_packet.cpp Client::Handle_0x0193	present	crates/zone/src/ops_ad.rs	OP_0x0193
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_ApproveZone	present	crates/zone/src/client_packet.rs	OP_ApproveZone
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_ClientError	present	crates/zone/src/client_packet.rs	OP_ClientError
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_ClientReady	present	crates/zone/src/client_packet.rs	OP_ClientReady
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_ClientUpdate	present	crates/zone/src/client_packet.rs	OP_ClientUpdate
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_ReqClientSpawn	present	crates/zone/src/client_packet.rs	OP_ReqClientSpawn
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_ReqNewZone	present	crates/zone/src/client_packet.rs	OP_ReqNewZone
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_SendAAStats	present	crates/zone/src/client_packet.rs	OP_SendAAStats
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_SendAATable	present	crates/zone/src/client_packet.rs	OP_SendAATable
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_SendExpZonein	present	crates/zone/src/client_packet.rs	OP_SendExpZonein
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_SendGuildTributes	present	crates/zone/src/client_packet.rs	OP_RequestGuildTributes
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_SendTributes	present	crates/zone/src/client_packet.rs	OP_SendTributes
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_SetServerFilter	present	crates/zone/src/client_packet.rs	OP_SetServerFilter
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_SpawnAppearance	present	crates/zone/src/client_packet.rs	OP_SpawnAppearance
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_TGB	present	crates/zone/src/client_packet.rs	OP_TGB
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_UpdateAA	present	crates/zone/src/client_packet.rs	OP_UpdateAA
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_WearChange	present	crates/zone/src/client_packet.rs	OP_WearChange
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_WorldObjectsSent	present	crates/zone/src/client_packet.rs	OP_WorldObjectsSent
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_ZoneComplete	present	crates/zone/src/client_packet.rs	OP_ZoneComplete
+functions	zone/client_packet.cpp Client::Handle_OP_AAAction	present	crates/zone/src/client_packet.rs	OP_AAAction

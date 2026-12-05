@@ -1391,27 +1391,27 @@ zone/client_packet.cpp Client::CheckAutoIdleAFK	present	crates/zone/src/afk.rs	-
 zone/client_packet.cpp Client::CompleteConnect	present	crates/zone/src/client_packet.rs	-	
 zone/client_packet.cpp Client::GetSharedTaskId	unknown		-	
 zone/client_packet.cpp Client::HandlePacket	present	crates/world/src/client.rs	-	
-zone/client_packet.cpp Client::Handle_0x0193	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_ApproveZone	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_ClientError	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_ClientReady	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_ClientUpdate	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_ReqClientSpawn	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_ReqNewZone	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_SendAAStats	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_SendAATable	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_SendExpZonein	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_SendGuildTributes	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_SendTributes	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_SetServerFilter	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_SpawnAppearance	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_TGB	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_UpdateAA	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_WearChange	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_WorldObjectsSent	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_ZoneComplete	unknown		-	
+zone/client_packet.cpp Client::Handle_0x0193	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_ApproveZone	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_ClientError	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_ClientReady	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_ClientUpdate	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_ReqClientSpawn	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_ReqNewZone	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_SendAAStats	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_SendAATable	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_SendExpZonein	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_SendGuildTributes	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_SendTributes	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_SetServerFilter	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_SpawnAppearance	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_TGB	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_UpdateAA	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_WearChange	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_WorldObjectsSent	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_Connect_OP_ZoneComplete	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_Connect_OP_ZoneEntry	present	crates/zone/src/dz_db.rs	-	
-zone/client_packet.cpp Client::Handle_OP_AAAction	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_AAAction	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_AcceptNewTask	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_AdventureInfoRequest	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_AdventureLeaderboardRequest	unknown		-	

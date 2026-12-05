@@ -11668,28 +11668,28 @@ world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageMmc	
 world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageRuj	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageTak	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWins	present	crates/world/src/adventure.rs	-	evidence.tsv
-world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsGuk	unknown		-	
-world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsMir	unknown		-	
-world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsMmc	unknown		-	
-world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsRuj	unknown		-	
-world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsTak	unknown		-	
-world/adventure_manager.cpp AdventureManager::GetActiveAdventure	unknown		-	
+world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsGuk	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsMir	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsMmc	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsRuj	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsTak	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::GetActiveAdventure	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure_manager.cpp AdventureManager::GetAdventureData	present	crates/world/src/adventure.rs	-	2 definitions
-world/adventure_manager.cpp AdventureManager::GetAdventureTemplate	unknown		-	2 definitions
-world/adventure_manager.cpp AdventureManager::GetFinishedAdventures	unknown		-	
-world/adventure_manager.cpp AdventureManager::GetZoneData	unknown		-	
-world/adventure_manager.cpp AdventureManager::IncrementAssassinationCount	unknown		-	
-world/adventure_manager.cpp AdventureManager::IncrementCount	unknown		-	
-world/adventure_manager.cpp AdventureManager::IsInExcludedZoneInList	unknown		-	
-world/adventure_manager.cpp AdventureManager::IsInExcludedZoneList	unknown		-	
-world/adventure_manager.cpp AdventureManager::LeaveAdventure	unknown		-	
-world/adventure_manager.cpp AdventureManager::LoadAdventureEntries	unknown		-	
-world/adventure_manager.cpp AdventureManager::LoadAdventureTemplates	unknown		-	
-world/adventure_manager.cpp AdventureManager::LoadLeaderboardInfo	unknown		-	
-world/adventure_manager.cpp AdventureManager::PlayerClickedDoor	unknown		-	
-world/adventure_manager.cpp AdventureManager::PopFinishedEvent	unknown		-	
+world/adventure_manager.cpp AdventureManager::GetAdventureTemplate	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::GetFinishedAdventures	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::GetZoneData	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::IncrementAssassinationCount	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::IncrementCount	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::IsInExcludedZoneInList	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::IsInExcludedZoneList	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::LeaveAdventure	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::LoadAdventureEntries	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::LoadAdventureTemplates	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::LoadLeaderboardInfo	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::PlayerClickedDoor	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::PopFinishedEvent	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure_manager.cpp AdventureManager::Process	present	crates/world/src/adventure.rs	-	
-world/adventure_manager.cpp AdventureManager::Save	unknown		-	
+world/adventure_manager.cpp AdventureManager::Save	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure_manager.cpp AdventureManager::SendAdventureFinish	unknown		-	
 world/adventure_manager.cpp AdventureManager::TryAdventureCreate	unknown		-	
 world/adventure_manager.cpp AdventureManager::~AdventureManager	unknown		-	

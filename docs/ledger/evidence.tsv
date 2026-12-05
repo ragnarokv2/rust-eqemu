@@ -504,3 +504,23 @@ functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPerc
 functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageRuj	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
 functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageTak	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
 functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWins	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsGuk	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsMir	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsMmc	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsRuj	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsTak	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::GetActiveAdventure	present	crates/world/src/adventure.rs	fn adv_active_of(
+functions	world/adventure_manager.cpp AdventureManager::GetAdventureTemplate	present	crates/world/src/adventure.rs	.and_then(|l| l.iter().find(|t| t.id == id))
+functions	world/adventure_manager.cpp AdventureManager::GetFinishedAdventures	present	crates/world/src/adventure.rs	fn adv_finished_of(
+functions	world/adventure_manager.cpp AdventureManager::GetZoneData	present	crates/world/src/adventure.rs	pub fn adv_zone_data(
+functions	world/adventure_manager.cpp AdventureManager::IncrementAssassinationCount	present	crates/world/src/adventure.rs	pub fn adv_assassination(
+functions	world/adventure_manager.cpp AdventureManager::IncrementCount	present	crates/world/src/adventure.rs	pub async fn adv_count_update(
+functions	world/adventure_manager.cpp AdventureManager::IsInExcludedZoneInList	present	crates/world/src/adventure.rs	let mut excluded_ins: Vec<(u32, i32)> = vec![];
+functions	world/adventure_manager.cpp AdventureManager::IsInExcludedZoneList	present	crates/world/src/adventure.rs	let mut excluded_zones: Vec<(Vec<u8>, u32)> = vec![];
+functions	world/adventure_manager.cpp AdventureManager::LeaveAdventure	present	crates/world/src/adventure.rs	pub async fn adv_leave(
+functions	world/adventure_manager.cpp AdventureManager::LoadAdventureEntries	present	crates/world/src/adventure.rs	let entries: Vec<AdventureTemplateEntry> = self.db.get_where("1 = 1").await;
+functions	world/adventure_manager.cpp AdventureManager::LoadAdventureTemplates	present	crates/world/src/adventure.rs	pub async fn adventure_load(
+functions	world/adventure_manager.cpp AdventureManager::LoadLeaderboardInfo	present	crates/world/src/adventure.rs	pub async fn adventure_load_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::PlayerClickedDoor	present	crates/world/src/adventure.rs	pub async fn adv_clicked_door(
+functions	world/adventure_manager.cpp AdventureManager::PopFinishedEvent	present	crates/world/src/adventure.rs	self.adventures.finished.remove(at);
+functions	world/adventure_manager.cpp AdventureManager::Save	present	crates/world/src/adventure.rs	here as the plain comparison of the two percentages. The manager's `Save` is disabled upstream and is

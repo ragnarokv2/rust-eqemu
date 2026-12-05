@@ -164,6 +164,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             id,
         })
     });
+    // NPC::GetSpawnKillCount: the kill count of the NPC's spawn2 (0 without one)
     m.add_method("GetSpawnKillCount", |_, e, ()| {
         let id = if e.r.kind == EntKind::Npc {
             info(e).map_or(0, |i| i.spawn_point_id)
@@ -176,6 +177,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             e.host.spawn_info(id).map_or(0, |s| s.kill_count)
         })
     });
+    // NPC::SendPayload is the NPC case
     // SendPayload(payload_id, payload_value): EVENT_PAYLOAD of the NPC or the client
     m.add_method(
         "SendPayload",

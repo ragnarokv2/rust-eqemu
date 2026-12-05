@@ -1929,6 +1929,7 @@ impl Server {
             *counts.entry(i.item_id).or_default() += 1;
         }
         let name = eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(&npc.name));
+        // NPC::GetRolledItems().size(): every entry the simulator rolled
         let rolled: usize = counts.values().sum();
         let line = "------------------------------------------------";
         self.add_npc(npc);
@@ -3157,6 +3158,7 @@ impl Server {
                 };
                 let name =
                     String::from_utf8_lossy(&crate::npc::remove_numbers(&n.name)).into_owned();
+                // ZoneDatabase::AddNPCTypes: an npc_types row from the target NPC
                 let row = eq_db_repos::tables::npc_types::NpcTypes {
                     name: name.clone(),
                     level: n.level,

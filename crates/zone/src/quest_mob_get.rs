@@ -756,6 +756,7 @@ impl Server {
             }
             "GetNPCHate" => npc?.combat.hate.hate_of(args[0] as u16) as f64,
             "GetSwarmOwner" => f64::from(npc?.swarm.as_ref().map_or(0, |s| s.owner)),
+            // NPC::GetSwarmTarget
             "GetSwarmTarget" => f64::from(npc?.swarm.as_ref().map_or(0, |s| s.target)),
             "IsLDoNTrapped" => f64::from(npc?.ldon.trapped),
             "GetLDoNTrapType" => f64::from(npc?.ldon.trap_type),
@@ -2001,6 +2002,7 @@ impl Server {
             "SetLDoNLocked" => n.ldon.locked = a[0] != 0.0,
             "SetLDoNLockedSkill" => n.ldon.locked_skill = a[0] as i64 as u16,
             "SetLDoNTrapDetected" => n.ldon.detected = a[0] != 0.0,
+            // NPC::SetNPCTintIndex
             // SetNPCTintIndex: only the appearance packet (the stored index is not changed)
             "SetNPCTintIndex" => {
                 // AppearanceType::NPCTintIndex

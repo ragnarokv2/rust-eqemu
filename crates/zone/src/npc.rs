@@ -178,6 +178,7 @@ pub fn destructible_from_special_abilities(s: &str) -> bool {
     d
 }
 
+/// what NPC::GetRoamboxMaxX, NPC::GetRoamboxMaxY, NPC::GetRoamboxMinX, NPC::GetRoamboxMinY, NPC::GetRoamboxDistance, NPC::GetRoamboxDestinationX, NPC::GetRoamboxDestinationY, NPC::GetRoamboxDestinationZ, NPC::GetRoamboxDelay and NPC::GetRoamboxMinDelay return
 /// m_roambox
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Roambox {
@@ -236,6 +237,7 @@ pub struct Npc {
     pub feettexture: u8,
     pub multitexture: bool,
     pub herosforgemodel: u32,
+    /// read where upstream calls NPC::GetMeleeTexture1 and NPC::GetMeleeTexture2
     pub d_melee_texture1: u32,
     pub d_melee_texture2: u32,
     pub armor_tint: [u32; 9],

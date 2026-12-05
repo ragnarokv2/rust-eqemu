@@ -1101,6 +1101,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(n)
     });
+    // NPC::CountLoot: the number of loot entries
     read!("CountLoot", 0usize, |i| i.loot.len());
     read!("GetLoottableID", 0u32, |i| i.loottable_id);
     m.add_method("GetLootItemIDBySlot", |_, e, slot: u16| {
@@ -1483,6 +1484,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         Ok(info(e).map_or(0, |i| i.account_id))
     });
     read!("GetSp2", 0u32, |i| i.spawn_group_id);
+    // NPC::GetSpawnPointID: the spawn2 id (0 without respawn2)
     read!("GetSpawnPointID", 0u32, |i| i.spawn_point_id);
     read!("GetGuardPointX", 0.0f32, |i| i.guard_point[0]);
     read!("GetGuardPointY", 0.0f32, |i| i.guard_point[1]);
@@ -2122,6 +2124,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         Ok(info(e).is_some_and(|i| i.casting))
     });
     read!("GetAppearance", 0u8, |i| i.appearance);
+    // NPC::GetNPCStat: the stat by lower-case name
     m.add_method("GetNPCStat", |_, e, name: String| {
         Ok(info(e).map_or(0.0f32, |i| {
             let n = name.to_lowercase();

@@ -278,6 +278,7 @@ impl Server {
         )
     }
 
+    /// NPC::GetReverseFactionCon is the branch where `of` is an NPC
     /// `of.GetReverseFactionCon(looker)`: what `looker` (the one doing the looking, an NPC)
     /// thinks of `of` (a client or an NPC).
     pub(crate) fn reverse_faction_con(&self, of: u16, looker: u16) -> i32 {

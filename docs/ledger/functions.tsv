@@ -7545,8 +7545,8 @@ zone/npc.cpp NPC::CanTalk	unknown		-
 zone/npc.cpp NPC::ChangeLastName	present	crates/zone/src/quest_group.rs	-	
 zone/npc.cpp NPC::CheckHandin	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/npc.cpp NPC::CheckNPCFactionAlly	present	crates/zone/src/faction.rs	-	
-zone/npc.cpp NPC::ClearLastName	unknown		-	
-zone/npc.cpp NPC::CountLoot	unknown		-	
+zone/npc.cpp NPC::ClearLastName	present	crates/eq-quest-lua/src/move_api.rs	-	
+zone/npc.cpp NPC::CountLoot	present	crates/eq-quest-lua/src/api.rs	-	
 zone/npc.cpp NPC::Depop	present	crates/zone/src/horse.rs	-	
 zone/npc.cpp NPC::DepopSwarmPets	present	crates/zone/src/pet_kinds.rs	-	
 zone/npc.cpp NPC::DescribeSpecialAbilities	present	crates/zone/src/gmcmd_show2.rs	-	
@@ -7557,42 +7557,42 @@ zone/npc.cpp NPC::DoQuestPause	present	crates/zone/src/quest_mob_ops.rs	-
 zone/npc.cpp NPC::FacesTarget	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/npc.cpp NPC::FillSpawnStruct	present	crates/zone/src/npc.rs	-	
 zone/npc.cpp NPC::GetEquipmentMaterial	present	crates/zone/src/npc.rs	-	
-zone/npc.cpp NPC::GetLootList	unknown		-	
+zone/npc.cpp NPC::GetLootList	present	crates/zone/src/gmcmd_rest6.rs	-	
 zone/npc.cpp NPC::GetMaxDamage	present	crates/zone/src/quest_mob_get.rs	-	
-zone/npc.cpp NPC::GetMeleeTexture1	unknown		-	
-zone/npc.cpp NPC::GetMeleeTexture2	unknown		-	
+zone/npc.cpp NPC::GetMeleeTexture1	present	crates/zone/src/npc.rs	-	
+zone/npc.cpp NPC::GetMeleeTexture2	present	crates/zone/src/npc.rs	-	
 zone/npc.cpp NPC::GetNPCEmote	present	crates/zone/src/npc_emotes.rs	-	
-zone/npc.cpp NPC::GetNPCStat	unknown		-	
-zone/npc.cpp NPC::GetProximityMaxX	unknown		-	
-zone/npc.cpp NPC::GetProximityMaxY	unknown		-	
-zone/npc.cpp NPC::GetProximityMaxZ	unknown		-	
-zone/npc.cpp NPC::GetProximityMinX	unknown		-	
-zone/npc.cpp NPC::GetProximityMinY	unknown		-	
-zone/npc.cpp NPC::GetProximityMinZ	unknown		-	
-zone/npc.cpp NPC::GetReverseFactionCon	unknown		-	
-zone/npc.cpp NPC::GetRoamboxDelay	unknown		-	
-zone/npc.cpp NPC::GetRoamboxDestinationX	unknown		-	
-zone/npc.cpp NPC::GetRoamboxDestinationY	unknown		-	
-zone/npc.cpp NPC::GetRoamboxDestinationZ	unknown		-	
-zone/npc.cpp NPC::GetRoamboxDistance	unknown		-	
-zone/npc.cpp NPC::GetRoamboxMaxX	unknown		-	
-zone/npc.cpp NPC::GetRoamboxMaxY	unknown		-	
-zone/npc.cpp NPC::GetRoamboxMinDelay	unknown		-	
-zone/npc.cpp NPC::GetRoamboxMinX	unknown		-	
-zone/npc.cpp NPC::GetRoamboxMinY	unknown		-	
+zone/npc.cpp NPC::GetNPCStat	present	crates/eq-quest-lua/src/api.rs	-	
+zone/npc.cpp NPC::GetProximityMaxX	present	crates/zone/src/quest_prox.rs	-	
+zone/npc.cpp NPC::GetProximityMaxY	present	crates/zone/src/quest_prox.rs	-	
+zone/npc.cpp NPC::GetProximityMaxZ	present	crates/zone/src/quest_prox.rs	-	
+zone/npc.cpp NPC::GetProximityMinX	present	crates/zone/src/quest_prox.rs	-	
+zone/npc.cpp NPC::GetProximityMinY	present	crates/zone/src/quest_prox.rs	-	
+zone/npc.cpp NPC::GetProximityMinZ	present	crates/zone/src/quest_prox.rs	-	
+zone/npc.cpp NPC::GetReverseFactionCon	present	crates/zone/src/faction.rs	-	
+zone/npc.cpp NPC::GetRoamboxDelay	present	crates/zone/src/npc.rs	-	
+zone/npc.cpp NPC::GetRoamboxDestinationX	present	crates/zone/src/npc.rs	-	
+zone/npc.cpp NPC::GetRoamboxDestinationY	present	crates/zone/src/npc.rs	-	
+zone/npc.cpp NPC::GetRoamboxDestinationZ	present	crates/zone/src/npc.rs	-	
+zone/npc.cpp NPC::GetRoamboxDistance	present	crates/zone/src/npc.rs	-	
+zone/npc.cpp NPC::GetRoamboxMaxX	present	crates/zone/src/npc.rs	-	
+zone/npc.cpp NPC::GetRoamboxMaxY	present	crates/zone/src/npc.rs	-	
+zone/npc.cpp NPC::GetRoamboxMinDelay	present	crates/zone/src/npc.rs	-	
+zone/npc.cpp NPC::GetRoamboxMinX	present	crates/zone/src/npc.rs	-	
+zone/npc.cpp NPC::GetRoamboxMinY	present	crates/zone/src/npc.rs	-	
 zone/npc.cpp NPC::GetRolledItemCount	present	crates/zone/src/gmcmd_rest26.rs	-	
-zone/npc.cpp NPC::GetRolledItems	unknown		-	
+zone/npc.cpp NPC::GetRolledItems	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/npc.cpp NPC::GetScore	present	crates/zone/src/quest_mob_get.rs	-	
-zone/npc.cpp NPC::GetSpawnKillCount	unknown		-	
-zone/npc.cpp NPC::GetSpawnPointID	unknown		-	
+zone/npc.cpp NPC::GetSpawnKillCount	present	crates/eq-quest-lua/src/mob_api.rs	-	
+zone/npc.cpp NPC::GetSpawnPointID	present	crates/eq-quest-lua/src/api.rs	-	
 zone/npc.cpp NPC::GetSwarmOwner	present	crates/eq-formulas/src/mob.rs	-	
-zone/npc.cpp NPC::GetSwarmTarget	unknown		-	
+zone/npc.cpp NPC::GetSwarmTarget	present	crates/zone/src/quest_mob_get.rs	-	
 zone/npc.cpp NPC::HandleRoambox	present	crates/zone/src/movement.rs	-	
-zone/npc.cpp NPC::IsFactionListAlly	unknown		-	
+zone/npc.cpp NPC::IsFactionListAlly	excluded	only Perl calls it; the faction check is CheckNPCFactionAlly (faction.rs)	-	evidence.tsv
 zone/npc.cpp NPC::IsGuard	present	crates/zone/src/pvp.rs	-	
 zone/npc.cpp NPC::IsGuildmasterForClient	unknown		-	
-zone/npc.cpp NPC::IsProximitySet	unknown		-	
-zone/npc.cpp NPC::IsRecordLootStats	unknown		-	
+zone/npc.cpp NPC::IsProximitySet	present	crates/zone/src/quest_prox.rs	-	
+zone/npc.cpp NPC::IsRecordLootStats	excluded	#lootsim counts the loot of a throwaway NPC; no record flag is needed	-	evidence.tsv
 zone/npc.cpp NPC::LevelScale	present	crates/zone/src/npc_types.rs	-	
 zone/npc.cpp NPC::ModifyNPCStat	present	crates/zone/src/gmcmd_rest6.rs	-	
 zone/npc.cpp NPC::ModifyStatsOnCharm	present	crates/zone/src/npc.rs	-	
@@ -7604,16 +7604,16 @@ zone/npc.cpp NPC::Process	present	crates/eq-quest-lua/src/lib.rs	-
 zone/npc.cpp NPC::RecalculateSkills	present	crates/zone/src/quest_mob_get.rs	-	
 zone/npc.cpp NPC::ReloadSpells	present	crates/zone/src/quest_act_npc.rs	-	
 zone/npc.cpp NPC::ResetHandin	present	crates/eq-quest-lua/src/handin.rs	-	
-zone/npc.cpp NPC::ResetMultiQuest	unknown		-	
+zone/npc.cpp NPC::ResetMultiQuest	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/npc.cpp NPC::ReturnHandinItems	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/npc.cpp NPC::ScaleNPC	present	crates/zone/src/quest_act_npc.rs	-	
-zone/npc.cpp NPC::SendPayload	unknown		-	
+zone/npc.cpp NPC::SendPayload	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/npc.cpp NPC::SendPositionToClients	present	crates/zone/src/zone_npcs.rs	-	
 zone/npc.cpp NPC::SetLevel	unknown		-	
-zone/npc.cpp NPC::SetNPCTintIndex	unknown		-	
-zone/npc.cpp NPC::SetRecordLootStats	unknown		-	
+zone/npc.cpp NPC::SetNPCTintIndex	present	crates/zone/src/quest_mob_get.rs	-	
+zone/npc.cpp NPC::SetRecordLootStats	excluded	#lootsim counts the loot of a throwaway NPC; no record flag is needed	-	evidence.tsv
 zone/npc.cpp NPC::SetSimpleRoamBox	present	crates/zone/src/quest_act_npc.rs	-	
-zone/npc.cpp NPC::SetSwarmTarget	unknown		-	
+zone/npc.cpp NPC::SetSwarmTarget	present	crates/zone/src/quest_act_npc.rs	-	
 zone/npc.cpp NPC::SetTarget	present	crates/zone/src/pets.rs	-	
 zone/npc.cpp NPC::SetTaunting	present	crates/zone/src/pets.rs	-	
 zone/npc.cpp NPC::SignalNPC	present	crates/zone/src/zone_npcs.rs	-	
@@ -7623,15 +7623,15 @@ zone/npc.cpp NPC::SpawnNodeNPC	present	crates/zone/src/gmcmd_rest26.rs	-
 zone/npc.cpp NPC::SpawnZoneController	present	crates/zone/src/zone_controller.rs	-	
 zone/npc.cpp NPC::SpawnZonePointNodeNPC	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/npc.cpp NPC::UpdateEquipmentLight	unknown		-	
-zone/npc.cpp NPC::~NPC	unknown		-	
-zone/npc.cpp ZoneDatabase::AddNPCTypes	unknown		-	
-zone/npc.cpp ZoneDatabase::AddNewNPCSpawnGroupCommand	unknown		-	
+zone/npc.cpp NPC::~NPC	present	crates/zone/src/quest_prox.rs	-	
+zone/npc.cpp ZoneDatabase::AddNPCTypes	present	crates/zone/src/gmcmd_rest26.rs	-	
+zone/npc.cpp ZoneDatabase::AddNewNPCSpawnGroupCommand	present	crates/zone/src/gmcmd_npcspawn.rs	-	
 zone/npc.cpp ZoneDatabase::AddSpawnFromSpawnGroup	present	crates/zone/src/gmcmd_rest26.rs	-	
-zone/npc.cpp ZoneDatabase::CreateNewNPCCommand	unknown		-	
-zone/npc.cpp ZoneDatabase::DeleteSpawnLeaveInNPCTypeTable	unknown		-	
-zone/npc.cpp ZoneDatabase::DeleteSpawnRemoveFromNPCTypeTable	unknown		-	
+zone/npc.cpp ZoneDatabase::CreateNewNPCCommand	present	crates/zone/src/gmcmd_npcspawn.rs	-	
+zone/npc.cpp ZoneDatabase::DeleteSpawnLeaveInNPCTypeTable	present	crates/zone/src/gmcmd_npcspawn.rs	-	
+zone/npc.cpp ZoneDatabase::DeleteSpawnRemoveFromNPCTypeTable	present	crates/zone/src/gmcmd_npcspawn.rs	-	
 zone/npc.cpp ZoneDatabase::NPCSpawnDB	present	crates/zone/src/gmcmd_npcspawn.rs	-	
-zone/npc.cpp ZoneDatabase::UpdateNPCTypeAppearance	unknown		-	
+zone/npc.cpp ZoneDatabase::UpdateNPCTypeAppearance	present	crates/zone/src/gmcmd_npcspawn.rs	-	
 zone/npc_scale_manager.cpp NpcScaleManager::ApplyGlobalBaseScalingToNPCDynamically	unknown		-	
 zone/npc_scale_manager.cpp NpcScaleManager::ApplyGlobalBaseScalingToNPCStatically	present	crates/zone/src/npc_scale.rs	-	
 zone/npc_scale_manager.cpp NpcScaleManager::GetClassLevelDamageMod	present	crates/zone/src/npc_scale.rs	-	

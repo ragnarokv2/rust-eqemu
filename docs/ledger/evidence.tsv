@@ -159,3 +159,6 @@ lua-api	Mob:GetHateRandomBot	excluded		S1 bots: a call about the bots of a hate 
 lua-api	Mob:GetHateTopBot	excluded		S1 bots: a call about the bots of a hate list or an area
 db-tables	launcher	present	crates/world/src/db.rs	WorldDatabase::GetLauncherList
 functions	zone/attack.cpp Mob::SetAttackTimer	excluded		the 4 s default under Client::SetAttackTimer and NPC::SetAttackTimer; no other mob attacks
+functions	zone/npc.cpp NPC::IsFactionListAlly	excluded		only Perl calls it; the faction check is CheckNPCFactionAlly (faction.rs)
+functions	zone/npc.cpp NPC::IsRecordLootStats	excluded		#lootsim counts the loot of a throwaway NPC; no record flag is needed
+functions	zone/npc.cpp NPC::SetRecordLootStats	excluded		#lootsim counts the loot of a throwaway NPC; no record flag is needed

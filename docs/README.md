@@ -1,9 +1,10 @@
 # Documentation index
 
-Every document of the repository, grouped by what it is for. Links are relative to this folder.
+Repository documentation, grouped by purpose.
 
 ## Project
 
+- Read the [rust-eqemu book](https://ragnarokv2.github.io/rust-eqemu/) for setup, architecture, contributor guides and generated status. [Build the book locally](book/README.md).
 - [README.md](../README.md): A port of the EQEmu server to Rust, one program at a time; each Rust binary is a drop-in for one C++ exe.
 - [CONTRIBUTING.md](../CONTRIBUTING.md): This project ports the EQEmu server to Rust one program at a time, and the C++ is the spec.
 - [CLAUDE.md](../CLAUDE.md): The four commands CI runs and fails on before every push, and the rules for the generated ledger and the bot scenarios.

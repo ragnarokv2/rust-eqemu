@@ -1276,7 +1276,19 @@ impl Server {
                 }
             }
             HostAction::SetRule { name, value } => {
-                self.rules.set(&name, &value);
+                // the script thread reads its own copy of the rules (eq.get_rule)
+                if self.rules.set(&name, &value)
+                    && let Some(q) = &self.quests
+                {
+                    q.set_content(self.quest_rules(), self.spells.valid());
+                }
+            }
+            HostAction::SetContentFlag { name, enabled } => {
+                self.content
+                    .set_content_flag(&self.db, &name, enabled)
+                    .await;
+                // Zone::ReloadContentFlags: ServerReload::Type::ContentFlags to every zone
+                self.send_reload(6, true);
             }
             HostAction::DoAnim { id, anim, speed } => {
                 self.do_anim_speed(id as u16, anim as u8, speed as u8);

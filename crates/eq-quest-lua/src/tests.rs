@@ -10664,3 +10664,63 @@ end"#,
         "{acts:?}"
     );
 }
+
+/// eq.train_discs(max[, min]): Client::LearnDisciplines(min = 1, max) of the initiator; 0 without one.
+/// Before, the function did not exist.
+#[test]
+fn train_discs_learns_on_the_initiator() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(eq.train_discs(30)) .. " " .. tostring(eq.train_discs(30, 5)))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let set = |min, max| HostAction::MobOp {
+        id: CLIENT,
+        op: MobOp::Set {
+            key: "LearnDisciplines",
+            args: [min, max, 0.0, 0.0],
+        },
+    };
+    assert_eq!(host.actions(), vec![set(1.0, 30.0), set(5.0, 30.0)]);
+}
+
+/// eq.set_content_flag(name, enabled): the zone saves the flag. Before, the function did not exist.
+#[test]
+fn set_content_flag_asks_the_zone_to_save_it() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.set_content_flag("peq_halloween", true)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::SetContentFlag {
+            name: "peq_halloween".into(),
+            enabled: true
+        }]
+    );
+}
+
+/// eq.collect_items(item, remove): the zone's count of the initiator's items; remove deletes them (only
+/// when there is something to delete). Before, the function did not exist.
+#[test]
+fn collect_items_counts_and_asks_to_remove() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(eq.collect_items(1001, false)) .. " " .. tostring(eq.collect_items(1001, true)))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // the test host has no count: nothing to remove
+    assert!(host.actions().is_empty(), "{:?}", host.actions());
+    assert!(
+        host.calls().iter().any(|c| c.contains("0 0")),
+        "{:?}",
+        host.calls()
+    );
+}

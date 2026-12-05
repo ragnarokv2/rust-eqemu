@@ -7454,7 +7454,7 @@ zone/mob_ai.cpp Mob::AI_Start	present	crates/zone/src/npc.rs	-
 zone/mob_ai.cpp Mob::AI_Stop	present	crates/zone/src/client_fear.rs	-	
 zone/mob_ai.cpp Mob::AddRampage	present	crates/zone/src/combat.rs	-	
 zone/mob_ai.cpp Mob::AreaRampage	present	crates/zone/src/special_attacks.rs	-	
-zone/mob_ai.cpp Mob::ClearRampage	unknown		-	
+zone/mob_ai.cpp Mob::ClearRampage	present	crates/zone/src/ai.rs	-	
 zone/mob_ai.cpp Mob::Flurry	present	crates/zone/src/special_attacks.rs	-	
 zone/mob_ai.cpp Mob::GetLevelCon	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob_ai.cpp Mob::IsEnraged	present	crates/zone/src/combat.rs	-	

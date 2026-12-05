@@ -648,6 +648,8 @@ impl Server {
         n.ai_walking_timer.start(walking);
         n.time_until_can_move = current_time().wrapping_add(delay);
         movement::stop_navigation(n);
+        // Mob::ClearRampage: the rampage list starts over at the next fight
+        n.combat.rampage.clear();
         n.ai.primary_aggro = false;
         n.ai.assist_aggro = false;
         n.combat.target = None;
@@ -902,6 +904,25 @@ mod tests {
             gray_hp_ratio: 50,
             if_not_alone: false,
         }
+    }
+
+    /// `Mob::AI_Event_NoLongerEngaged` clears the rampage list (Mob::ClearRampage). Before, an NPC kept the
+    /// names of its last fight and rampaged on them in the next one.
+    #[test]
+    fn leaving_combat_clears_the_rampage_list() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let t = std::sync::Arc::new(crate::npc_types::NpcType::default());
+        let id = s.add_npc(crate::npc::Npc::new(t, 0, [0.0; 4], None));
+        s.entity.npcs.get_mut(&id).unwrap().combat.rampage = vec![5, 6];
+        s.ai_event_no_longer_engaged(id);
+        assert!(s.entity.npcs[&id].combat.rampage.is_empty());
     }
 
     #[test]

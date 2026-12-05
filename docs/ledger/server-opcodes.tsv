@@ -206,7 +206,7 @@ world ServerOP_WWSetEntityVariable	present	crates/world/src/zones.rs	-	0x4755 wo
 world ServerOP_WWSignal	present	crates/world/src/zones.rs	-	0x4756 world/zoneserver.cpp
 world ServerOP_WWSpell	present	crates/world/src/zones.rs	-	0x4757 world/zoneserver.cpp
 world ServerOP_WWTaskUpdate	present	crates/world/src/zones.rs	-	0x4758 world/zoneserver.cpp
-world ServerOP_WebInterfaceCall	missing		-	0x002f world/web_interface.cpp
+world ServerOP_WebInterfaceCall	present	crates/world/src/world.rs	-	0x002f world/web_interface.cpp
 world ServerOP_Who	present	crates/world/src/zones.rs	-	0x000b world/zoneserver.cpp
 world ServerOP_ZAAuth	present	crates/world/src/launchers.rs	-	0x0025 world/launcher_link.cpp world/ucs.cpp world/zoneserver.cpp
 world ServerOP_ZoneBootup	present	crates/world/src/zones.rs	-	0x0006 world/zoneserver.cpp

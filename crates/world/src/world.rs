@@ -421,11 +421,11 @@ impl World {
                 ops::LFGuildUpdate => self.zones_send_all(op, &data),
                 _ => {}
             },
-            b"WebInterface" => {
-                if op == ops::WebInterfaceCall {
-                    self.web_interface_call(id, &data);
-                }
-            }
+            b"WebInterface" => match op {
+                ops::WebInterfaceCall => self.web_interface_call(id, &data),
+                0 | ops::KeepAlive => {}
+                _ => {}
+            },
             b"UCS" => match op {
                 0 | ops::KeepAlive => {}
                 ops::ZAAuth => {

@@ -313,6 +313,20 @@ pub(crate) mod tests {
         b.slots[slot] = Some(Buff { row, caster: 0 });
     }
 
+    /// Lua `Client:GetSTR()` is `Client::GetSTR`, the computed stat: a +20 STR buff (SE_STR) counts.
+    /// Before, a script read the base plus item bonuses only.
+    #[test]
+    fn a_scripts_get_str_counts_the_buffs() {
+        let (mut s, c, _) = zone_fixture();
+        s.cl(c).unwrap().pp.STR = 75;
+        let before = s.lua_client_stat(c, 0);
+        assert_eq!(before, 75);
+        s.spells.insert_for_test(spell(904, 4, 20, 100, false));
+        put(&mut s, c, 0, 904);
+        s.recalculate_buffs(c);
+        assert_eq!(s.lua_client_stat(c, 0), before + 20);
+    }
+
     /// The tradeskill effects of a buff: the sum per limit value (the skill), the sum of all, the best.
     #[test]
     fn buff_effects_sum_per_limit_and_pick_the_best() {

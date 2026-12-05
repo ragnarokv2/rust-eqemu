@@ -11779,7 +11779,7 @@ world/cliententry.cpp ClientListEntry::ClearVars	unknown		-
 world/cliententry.cpp ClientListEntry::ClientListEntry	unknown		-	2 definitions
 world/cliententry.cpp ClientListEntry::LSUpdate	unknown		-	
 world/cliententry.cpp ClientListEntry::LSZoneChange	unknown		-	
-world/cliententry.cpp ClientListEntry::LeavingZone	unknown		-	
+world/cliententry.cpp ClientListEntry::LeavingZone	present	crates/world/src/dz.rs	-	
 world/cliententry.cpp ClientListEntry::ProcessTellQueue	unknown		-	
 world/cliententry.cpp ClientListEntry::SetChar	unknown		-	
 world/cliententry.cpp ClientListEntry::SetOnline	unknown		-	

@@ -114,7 +114,7 @@ zone/attack.cpp Mob::CommonBreakInvisibleFromCombat	present	crates/zone/src/spel
 zone/attack.cpp Mob::CommonDamage	present	crates/zone/src/bash_stun.rs	-	
 zone/attack.cpp Mob::CommonOutgoingHitSuccess	present	crates/eq-formulas/src/combat.rs	-	
 zone/attack.cpp Mob::DamageShield	present	crates/zone/src/spell_mods.rs	-	
-zone/attack.cpp Mob::DoAttack	present	crates/eq-formulas/src/combat.rs	-	
+zone/attack.cpp Mob::DoAttack	present	crates/zone/src/bash_stun.rs	-	
 zone/attack.cpp Mob::DoDamageCaps	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp Mob::DoMainHandAttackRounds	present	crates/zone/src/special_attacks.rs	-	
 zone/attack.cpp Mob::DoOffHandAttackRounds	present	crates/zone/src/combat.rs	-	
@@ -172,7 +172,7 @@ zone/attack.cpp Mob::TryWeaponProc	present	crates/zone/src/hooks.rs	-
 zone/attack.cpp Mob::compute_defense	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::compute_tohit	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::offense	present	crates/eq-formulas/src/formulas.rs	-	
-zone/attack.cpp NPC::Attack	present	crates/zone/src/combat.rs	-	
+zone/attack.cpp NPC::Attack	present	crates/eq-formulas/src/combat.rs	-	
 zone/attack.cpp NPC::Damage	present	crates/zone/src/death.rs	-	
 zone/attack.cpp NPC::Death	present	crates/zone/src/adventure.rs	-	
 zone/attack.cpp NPC::SetAttackTimer	present	crates/zone/src/combat.rs	-	

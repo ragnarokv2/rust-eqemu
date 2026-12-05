@@ -451,6 +451,32 @@ pub(crate) fn skill_by_item_type(itemtype: u8) -> usize {
     }
 }
 
+/// `NPC::Attack`'s weapon: None without one, Some(None) when the off hand holds no one-handed weapon (the
+/// swing is cancelled), else the skill its item type gives (a bow archery, a throwing item throwing).
+fn npc_swing_weapon_skill(n: &Npc, hand: i32) -> Option<Option<usize>> {
+    let slot = |h: i32| {
+        usize::try_from(h)
+            .ok()
+            .and_then(|h| n.equipment.get(h))
+            .and_then(|w| w.as_ref())
+    };
+    let w = if hand == SLOT_PRIMARY {
+        slot(SLOT_PRIMARY).or_else(|| slot(SLOT_SECONDARY))
+    } else {
+        slot(SLOT_SECONDARY)
+    }?;
+    let t = w.ItemType;
+    // EQ::ItemData::IsType1HWeapon
+    if hand == SLOT_SECONDARY && !matches!(t, 0 | 2 | 3 | 45) {
+        return Some(None);
+    }
+    Some(Some(match t {
+        5 => skill::ARCHERY,
+        7 | 19 => skill::THROWING,
+        t => weapon_skill(t),
+    }))
+}
+
 pub(crate) fn weapon_skill(itemtype: u8) -> usize {
     match itemtype {
         0 => skill::ONE_HAND_SLASHING,
@@ -624,6 +650,14 @@ fn npc_aa_bonuses(m: &mut Mob, aa: &crate::aa::ClientAa, rules: &Rules) {
     m.aabonuses = b;
 }
 
+/// The owner bonuses a pet or a swarm pet carries.
+fn owner_bonus(n: &Npc) -> Option<&crate::pets::PetOwnerBonus> {
+    n.pet
+        .as_ref()
+        .map(|p| &p.owner_bonus)
+        .or_else(|| n.swarm.as_ref().map(|s| &s.owner_bonus))
+}
+
 pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     let t = &n.npc_type.combat;
     let mut m = Mob {
@@ -655,10 +689,12 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         pet_ac_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.ac),
         pet_atk_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.atk),
         pet_avoidance_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.avoidance),
-        pet_crit_chance: n.pet.as_ref().map_or(0, |p| p.owner_bonus.crit_chance),
-        owner_crit_dmg_mod: n.pet.as_ref().map_or([0; 79], |p| {
+        // a pet's (or a swarm pet's: `NPC::GetSwarmOwner`) owner bonuses for `TryPetCriticalHit`
+        swarm_owner: n.swarm.as_ref().map_or(0, |s| s.owner),
+        pet_crit_chance: owner_bonus(n).map_or(0, |b| b.crit_chance),
+        owner_crit_dmg_mod: owner_bonus(n).map_or([0; 79], |b| {
             let mut a = [0; 79];
-            for (d, s) in a.iter_mut().zip(&p.owner_bonus.crit_dmg_mod) {
+            for (d, s) in a.iter_mut().zip(&b.crit_dmg_mod) {
                 *d = *s;
             }
             a
@@ -816,7 +852,7 @@ pub(crate) fn resolve(
     riposte: bool,
     rng: &mut impl EqRandom,
 ) -> (DamageHitInfo, Option<i32>) {
-    resolve_with(f, a, d, r, hit, riposte, rng, &mut Vec::new())
+    resolve_with(f, a, d, r, hit, riposte, rng, &mut Vec::new(), None)
 }
 
 /// `resolve`, also collecting the defensive skills `AvoidDamage` asked a client to skill up.
@@ -830,8 +866,9 @@ pub(crate) fn resolve_with(
     riposte: bool,
     rng: &mut impl EqRandom,
     ups: &mut Vec<usize>,
+    pen: Option<eq_formulas::combat::ArmorPen>,
 ) -> (DamageHitInfo, Option<i32>) {
-    resolve_chance(f, a, d, r, hit, riposte, rng, ups, 0)
+    resolve_chance(f, a, d, r, hit, riposte, rng, ups, 0, pen)
 }
 
 /// `Combat:RogueBackstabHasteCorrection` (`Mob::RogueBackstab`): haste shortens the backstab timer by at most 2 s
@@ -872,6 +909,8 @@ pub(crate) fn resolve_chance(
     rng: &mut impl EqRandom,
     ups: &mut Vec<usize>,
     chance_mod: i32,
+    // the armor penetration of the attack options (an NPC's flurry or rampage)
+    pen: Option<eq_formulas::combat::ArmorPen>,
 ) -> (DamageHitInfo, Option<i32>) {
     if hit.base_damage < 0 {
         hit.damage_done = DMG_INVULNERABLE;
@@ -886,11 +925,12 @@ pub(crate) fn resolve_chance(
     if !(riposte && r.combat_use_live_riposte_mechanics)
         && f.avoid_damage(d, r, a, &mut hit, rng, &mut |s| ups.push(s))
     {
-        // DoAttack: a strike through bonus turns the avoided swing into one that still rolls to hit
+        // DoAttack (auto attack and the special attacks alike): a strike through bonus turns the avoided swing
+        // into one that still rolls to hit
         let strike_through = a.itembonuses.strike_through
             + a.spellbonuses.strike_through
             + a.aabonuses.strike_through;
-        if hit.main_attack && strike_through != 0 && rng.roll(strike_through) {
+        if strike_through != 0 && rng.roll(strike_through) {
             hit.strike_through = true;
             hit.damage_done = 1;
         } else {
@@ -901,7 +941,7 @@ pub(crate) fn resolve_chance(
         hit.damage_done = 0;
         return (hit, None);
     }
-    f.melee_mitigation(d, r, a, &mut hit, None, rng);
+    f.melee_mitigation(d, r, a, &mut hit, pen.as_ref(), rng);
     if hit.damage_done <= 0 {
         return (hit, None);
     }
@@ -935,11 +975,12 @@ pub(crate) fn resolve_chance(
     hit.damage_done += hit.min_damage;
     // heroic STR (melee) and DEX (ranged, thrown) damage of a client's worn items
     if a.is_client {
-        hit.damage_done += i64::from(if matches!(skill, skill::THROWING | skill::ARCHERY) {
+        hit.heroic_extra = i64::from(if matches!(skill, skill::THROWING | skill::ARCHERY) {
             a.itembonuses.heroic_dex_ranged_damage
         } else {
             a.itembonuses.heroic_str_melee_damage
         });
+        hit.damage_done += hit.heroic_extra;
     }
     (hit, stun)
 }
@@ -1719,6 +1760,20 @@ impl Server {
         }
     }
 
+    /// The hit counters of a melee swing: `CommonDamage` counts an incoming attempt on the defender and an
+    /// outgoing attempt on the attacker, hit or miss; `CommonOutgoingHitSuccess` an outgoing success on a hit.
+    #[inline(never)]
+    fn count_melee_hits(&mut self, source: u16, target: u16, damage: i64) {
+        use crate::spell_mods::{
+            NUMHIT_INCOMING_HIT_ATTEMPTS, NUMHIT_OUTGOING_HIT_ATTEMPTS, NUMHIT_OUTGOING_HIT_SUCCESS,
+        };
+        self.check_numhits_type(target, NUMHIT_INCOMING_HIT_ATTEMPTS);
+        self.check_numhits_type(source, NUMHIT_OUTGOING_HIT_ATTEMPTS);
+        if damage > 0 {
+            self.check_numhits_type(source, NUMHIT_OUTGOING_HIT_SUCCESS);
+        }
+    }
+
     /// The tail of an attack: hate and damage credit on an NPC defender (`AddToHateList`), then
     /// the damage itself (`Damage`). Shared by melee swings and the special attacks.
     pub(crate) async fn deliver_hit(
@@ -1728,6 +1783,7 @@ impl Server {
         hit: DamageHitInfo,
         hate: Option<i64>,
     ) {
+        self.count_melee_hits(source, target, hit.damage_done);
         {
             let mut first_hate = false;
             let hate_mod = self.hate_mod(source);
@@ -1983,6 +2039,13 @@ impl Server {
                 } else {
                     skill
                 };
+                // NPC::Attack: an equipped weapon (the primary for the primary hand, else the secondary) sets the
+                // skill; an off hand item that is no one-handed weapon does not swing
+                let s = match npc_swing_weapon_skill(n, hand) {
+                    Some(Some(w)) => w,
+                    Some(None) => return None,
+                    None => s,
+                };
                 (
                     npc_mob(n, &self.combat_data, &self.rules),
                     d,
@@ -2090,6 +2153,7 @@ impl Server {
             riposte,
             &mut FormulaRandom(rng),
             &mut ups,
+            self.attack_ctx.armor_pen(),
         );
         self.melee_hit_messages(source, target, &hit, stun.is_some());
         // the defender's riposte, block, parry and dodge skill-ups (a client only)
@@ -2996,6 +3060,72 @@ mod tests {
         let (landed, _) = resolve(&eq_formulas::Vanilla, &mut a, &d, &r, hit, false, &mut rng);
         assert!(landed.damage_done > 0);
         assert_eq!(mob_health(0x1234, 2, 3), [0x34, 0x12, 66]);
+    }
+
+    /// NPC::Attack: a looted weapon decides the NPC's skill (a 2H slasher slashes, a bow shoots); the primary
+    /// hand falls back to the off hand's weapon, and an off hand item that is no one-handed weapon does not swing.
+    #[test]
+    fn an_npcs_equipped_weapon_sets_its_skill() {
+        use std::sync::Arc;
+        let item = |t: u8| {
+            let mut w: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            w.ItemType = t;
+            Some(Arc::new(w))
+        };
+        let mut n = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+        assert_eq!(npc_swing_weapon_skill(&n, SLOT_PRIMARY), None);
+        n.equipment[SLOT_PRIMARY as usize] = item(1);
+        assert_eq!(
+            npc_swing_weapon_skill(&n, SLOT_PRIMARY),
+            Some(Some(skill::TWO_HAND_SLASHING))
+        );
+        n.equipment[SLOT_PRIMARY as usize] = None;
+        n.equipment[SLOT_SECONDARY as usize] = item(5);
+        assert_eq!(
+            npc_swing_weapon_skill(&n, SLOT_PRIMARY),
+            Some(Some(skill::ARCHERY))
+        );
+        assert_eq!(npc_swing_weapon_skill(&n, SLOT_SECONDARY), Some(None));
+        n.equipment[SLOT_SECONDARY as usize] = item(2);
+        assert_eq!(
+            npc_swing_weapon_skill(&n, SLOT_SECONDARY),
+            Some(Some(skill::ONE_HAND_PIERCING))
+        );
+    }
+
+    /// DoAttack: a strike through bonus also saves an avoided special attack (not only the auto attack).
+    #[test]
+    fn a_special_attack_strikes_through_too() {
+        let r = eq_formulas::Rules::default();
+        // an enraged mob ripostes whatever comes from its front
+        let d = Mob {
+            is_npc: true,
+            level: 50,
+            enraged: true,
+            ..Default::default()
+        };
+        let swing = |a: &mut Mob| {
+            let mut script = Scripted::default();
+            let mut rng = FormulaRandom(&mut script);
+            let hit = DamageHitInfo {
+                base_damage: 10,
+                skill: 30, // kick
+                ..Default::default()
+            };
+            resolve(&eq_formulas::Vanilla, a, &d, &r, hit, false, &mut rng).0
+        };
+        let mut a = Mob {
+            is_npc: true,
+            level: 50,
+            ..Default::default()
+        };
+        assert_eq!(
+            swing(&mut a).damage_done,
+            DMG_RIPOSTED,
+            "avoided without the bonus"
+        );
+        a.spellbonuses.strike_through = 100;
+        assert!(swing(&mut a).strike_through);
     }
 
     /// SE 185 / 186 / 220 in the melee resolver: a damage modifier scales the hit, a minimum raises it, a

@@ -936,7 +936,19 @@ impl Server {
             }
             // SE_Charm (pet_kinds.rs)
             if effect == crate::pet_kinds::SE_CHARM {
+                let own_pet = self.pet_of(target);
                 self.charm_effect(target, caster, entry, buff_slot, resist);
+                // the charmed NPC's own pet dies (`my_pet->Kill()`)
+                let charmed = self
+                    .entity
+                    .npcs
+                    .get(&target)
+                    .and_then(|n| n.pet.as_ref())
+                    .is_some_and(|p| p.owner == caster);
+                if let Some(pet) = own_pet.filter(|_| charmed) {
+                    let hp = self.mob_hp(pet).map_or(0, |(h, _)| h);
+                    Box::pin(self.apply_spell_damage(0, pet, hp.max(0) + 20, 0xFFFF, true)).await;
+                }
                 continue;
             }
             // SE_SuspendPet (pets.rs)
@@ -2751,6 +2763,40 @@ pub(crate) mod tests {
         crate::timer::set_for_test(6001);
         s.process_spell_ticks().await;
         assert_eq!(s.entity.npcs[&npc].current_hp, before);
+    }
+
+    /// SE_Charm: the charmed NPC's own pet dies (`my_pet->Kill()`).
+    #[tokio::test]
+    async fn a_charmed_npcs_own_pet_dies() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut st =
+            crate::pets::PetState::new(npc, b"Orc".to_vec(), crate::pets::pet_type::NORMAL, 0, 0);
+        st.owner_npc = true;
+        let mut p = Npc::new(
+            Arc::new(crate::npc_types::NpcType {
+                max_hp: 50,
+                current_hp: 50,
+                level: 5,
+                ..Default::default()
+            }),
+            0,
+            [2.0, 2.0, 0.0, 0.0],
+            None,
+        );
+        p.pet = Some(st);
+        let pet = s.add_npc(p);
+        assert_eq!(s.pet_of(npc), Some(pet));
+        let sp = charm_spell(312, 20);
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        assert_eq!(s.pet_of(caster), Some(npc), "charmed");
+        assert!(
+            s.entity
+                .npcs
+                .get(&pet)
+                .is_none_or(|n| n.current_hp <= 0 || n.p_depop),
+            "the old pet is dead"
+        );
     }
 
     /// `Character:MaxCharmDurationForPlayerCharacter` (15 tics) caps a charm on a player only: a player's charm

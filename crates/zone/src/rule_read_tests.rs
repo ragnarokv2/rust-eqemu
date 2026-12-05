@@ -495,6 +495,7 @@ fn untargetable_mobs_and_swarm_pets() {
     assert!(s.untargetable(foe));
     assert!(!s.attack_allowed(me, foe));
     s.entity.npcs.get_mut(&foe).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
+        owner_bonus: Default::default(),
         owner: me,
         duration: crate::timer::Timer::new(1000),
         target: 0,

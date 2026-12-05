@@ -604,7 +604,7 @@ impl Server {
     }
 
     /// NPC::PickPocket
-    async fn npc_pick_pocket(&mut self, npc: u16, thief: u16) {
+    pub(crate) async fn npc_pick_pocket(&mut self, npc: u16, thief: u16) {
         self.check_increase_skill(thief, SKILL_PICK_POCKETS, None, 5);
         let Some(n) = self.entity.npcs.get(&npc) else {
             return;
@@ -2124,6 +2124,23 @@ mod tests {
         let mut d = vec![0u8; 92];
         d[88..92].copy_from_slice(&complete.to_le_bytes());
         d
+    }
+
+    /// Client:SendOPTranslocateConfirm asks the client like the spell does. Before, the method was missing.
+    #[tokio::test]
+    async fn a_script_sends_the_translocate_confirm() {
+        let (mut s, a) = setup();
+        let caster = npc(&mut s, "a_wizard", 50, true, [0.0; 4]);
+        s.spells
+            .insert_for_test(translocate_spell(2000, "qeytoqrg", 11, 22, 33));
+        s.quest_mob_op(
+            a,
+            eq_quest_lua::MobOp::TranslocateConfirm {
+                caster: u32::from(caster),
+                spell_id: 2000,
+            },
+        );
+        assert_eq!(sent(&mut s, a, OP_Translocate).len(), 1);
     }
 
     #[tokio::test]

@@ -17,7 +17,7 @@ zone/aa.cpp Client::ListPurchasedAAs	present	crates/zone/src/gmcmd_sub_gap.rs	-
 zone/aa.cpp Client::PurchaseAlternateAdvancementRank	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::RefundAA	unknown		-	
 zone/aa.cpp Client::ResetAA	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Client::ResetAlternateAdvancementRank	present	crates/zone/src/aa.rs	-	
+zone/aa.cpp Client::ResetAlternateAdvancementRank	present	crates/eq-quest-lua/src/host.rs	-	
 zone/aa.cpp Client::ResetAlternateAdvancementTimer	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::ResetAlternateAdvancementTimers	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::ResetLeadershipAA	present	crates/zone/src/gmcmd_rest30.rs	-	
@@ -105,7 +105,7 @@ zone/attack.cpp Mob::AffectMagicalDamage	present	crates/zone/src/spell_mods.rs	-
 zone/attack.cpp Mob::ApplyDamageTable	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::ApplyMeleeDamageMods	present	crates/eq-formulas/src/combat.rs	-	
 zone/attack.cpp Mob::Attack	present	crates/zone/src/player_skills.rs	-	
-zone/attack.cpp Mob::AttackAnimation	unknown		-	
+zone/attack.cpp Mob::AttackAnimation	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/attack.cpp Mob::AvoidDamage	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::CheckDoubleAttack	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::CheckDualWield	present	crates/eq-formulas/src/formulas.rs	-	
@@ -996,7 +996,7 @@ zone/client.cpp Client::FillSpawnStruct	present	crates/zone/src/client.rs	-
 zone/client.cpp Client::FilteredMessage	present	crates/zone/src/filtered_msgs.rs	-	
 zone/client.cpp Client::FilteredMessageCheck	present	crates/zone/src/filtered_msgs.rs	-	
 zone/client.cpp Client::FilteredMessageString	present	crates/zone/src/filtered_msgs.rs	-	2 definitions
-zone/client.cpp Client::Fling	unknown		-	
+zone/client.cpp Client::Fling	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::FriendsWho	present	crates/zone/src/ops_ad.rs	-	
 zone/client.cpp Client::GMHideMe	present	crates/zone/src/chat.rs	-	
 zone/client.cpp Client::GMKill	present	crates/zone/src/worldops.rs	-	
@@ -1013,7 +1013,7 @@ zone/client.cpp Client::GetAccountFlags	unknown		-
 zone/client.cpp Client::GetAggroCount	unknown		-	
 zone/client.cpp Client::GetAllMoney	present	crates/zone/src/quest_api.rs	-	
 zone/client.cpp Client::GetAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
-zone/client.cpp Client::GetApplySpellList	unknown		-	
+zone/client.cpp Client::GetApplySpellList	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::GetBandolierItemID	unknown		-	
 zone/client.cpp Client::GetBandolierItemIcon	unknown		-	
 zone/client.cpp Client::GetBandolierItemName	unknown		-	
@@ -1097,7 +1097,7 @@ zone/client.cpp Client::IsNameChangeAllowed	present	crates/eq-quest-lua/src/bind
 zone/client.cpp Client::IsOnAdventure	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::IsPetNameChangeAllowed	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::IsXTarget	unknown		-	
-zone/client.cpp Client::ItemTimerCheck	unknown		-	
+zone/client.cpp Client::ItemTimerCheck	present	crates/eq-quest-lua/src/item_inst_api.rs	-	
 zone/client.cpp Client::JoinGroupXTargets	unknown		-	
 zone/client.cpp Client::KeyRingAdd	present	crates/zone/src/data_bucket.rs	-	
 zone/client.cpp Client::KeyRingCheck	present	crates/zone/src/items_small.rs	-	
@@ -1187,7 +1187,7 @@ zone/client.cpp Client::SendDzLockoutTimers	present	crates/zone/src/dz.rs	-
 zone/client.cpp Client::SendEnduranceUpdate	unknown		-	
 zone/client.cpp Client::SendFactionMessage	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::SendFullPopup	present	crates/eq-quest-lua/src/host.rs	-	
-zone/client.cpp Client::SendGMCommand	present	crates/zone/src/gmcmd.rs	-	
+zone/client.cpp Client::SendGMCommand	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::SendGroupCreatePacket	unknown		-	
 zone/client.cpp Client::SendGroupJoinAcknowledge	unknown		-	
 zone/client.cpp Client::SendGroupLeaderChangePacket	unknown		-	
@@ -1199,7 +1199,7 @@ zone/client.cpp Client::SendMarqueeMessage	present	crates/eq-quest-lua/src/host.
 zone/client.cpp Client::SendMercPersonalInfo	unknown		-	
 zone/client.cpp Client::SendMerchantEnd	present	crates/zone/src/merchant.rs	-	
 zone/client.cpp Client::SendMoneyUpdate	present	crates/zone/src/merchant.rs	-	
-zone/client.cpp Client::SendOPTranslocateConfirm	present	crates/zone/src/player_skills.rs	-	
+zone/client.cpp Client::SendOPTranslocateConfirm	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::SendPVPStats	present	crates/zone/src/gmcmd_rest20.rs	-	
 zone/client.cpp Client::SendPath	present	crates/zone/src/find_person.rs	-	
 zone/client.cpp Client::SendPayload	unknown		-	
@@ -1212,7 +1212,7 @@ zone/client.cpp Client::SendRules	present	crates/zone/src/gmcmd_rest20.rs	-
 zone/client.cpp Client::SendSound	present	crates/zone/src/death.rs	-	
 zone/client.cpp Client::SendTargetCommand	unknown		-	
 zone/client.cpp Client::SendToGuildHall	present	crates/zone/src/guild_hall.rs	-	
-zone/client.cpp Client::SendToInstance	unknown		-	
+zone/client.cpp Client::SendToInstance	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::SendTopLevelInventory	unknown		-	
 zone/client.cpp Client::SendWebLink	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/client.cpp Client::SendWindow	unknown		-	
@@ -1263,7 +1263,7 @@ zone/client.cpp Client::SetPrimaryWeaponOrnamentation	unknown		-
 zone/client.cpp Client::SetRadiantCrystals	unknown		-	
 zone/client.cpp Client::SetSecondaryWeaponOrnamentation	unknown		-	
 zone/client.cpp Client::SetSkill	present	crates/eq-quest-lua/src/api.rs	-	
-zone/client.cpp Client::SetSpellDuration	unknown		-	
+zone/client.cpp Client::SetSpellDuration	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::SetStartZone	present	crates/zone/src/gmcmd_rest10.rs	-	
 zone/client.cpp Client::SetStats	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SetThirst	unknown		-	
@@ -1294,7 +1294,7 @@ zone/client.cpp Client::UncompleteTask	present	crates/eq-quest-lua/src/task_api.
 zone/client.cpp Client::Undye	present	crates/zone/src/appearance_ops.rs	-	
 zone/client.cpp Client::UpdateAdmin	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::UpdateClientXTarget	unknown		-	
-zone/client.cpp Client::UpdateGroupAAs	unknown		-	
+zone/client.cpp Client::UpdateGroupAAs	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::UpdateLDoNPoints	present	crates/zone/src/ldon.rs	-	
 zone/client.cpp Client::UpdateLDoNWinLoss	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::UpdateLFP	present	crates/zone/src/lfg.rs	-	
@@ -1809,7 +1809,7 @@ zone/corpse.cpp Corpse::GetFirstLootSlotByItemID	unknown		-
 zone/corpse.cpp Corpse::GetItem	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::GetItemIDBySlot	unknown		-	
 zone/corpse.cpp Corpse::GetLootList	unknown		-	
-zone/corpse.cpp Corpse::GetWornItem	unknown		-	
+zone/corpse.cpp Corpse::GetWornItem	present	crates/zone/src/data_bucket.rs	-	
 zone/corpse.cpp Corpse::HasItem	unknown		-	
 zone/corpse.cpp Corpse::IsEmpty	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::LoadCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	
@@ -1843,7 +1843,7 @@ zone/dialogue_window.cpp DialogueWindow::CenterMessage	present	crates/eq-quest-l
 zone/dialogue_window.cpp DialogueWindow::ColorMessage	present	crates/zone/src/gmcmd_sub_gap.rs	-	
 zone/dialogue_window.cpp DialogueWindow::Indent	unknown		-	
 zone/dialogue_window.cpp DialogueWindow::Link	unknown		-	
-zone/dialogue_window.cpp DialogueWindow::Render	present	crates/zone/src/dialogue_window.rs	-	
+zone/dialogue_window.cpp DialogueWindow::Render	present	crates/eq-quest-lua/src/host.rs	-	
 zone/dialogue_window.cpp DialogueWindow::Table	present	crates/zone/src/gmcmd_more.rs	-	
 zone/dialogue_window.cpp DialogueWindow::TableCell	present	crates/zone/src/gmcmd_sub_gap.rs	-	
 zone/dialogue_window.cpp DialogueWindow::TableRow	present	crates/zone/src/gmcmd_sub_gap.rs	-	
@@ -1880,7 +1880,7 @@ zone/dynamic_zone.cpp DynamicZone::AddCharacterLockout	present	crates/zone/src/d
 zone/dynamic_zone.cpp DynamicZone::AddClientsLockout	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::CacheAllFromDatabase	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::CacheNewDynamicZone	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::CanClientLootCorpse	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::CanClientLootCorpse	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::ConfirmLeaderCommand	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::CreateExpireWarningPacket	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::CreateInfoPacket	unknown		-	
@@ -1906,12 +1906,12 @@ zone/dynamic_zone.cpp DynamicZone::GetCharacterLockouts	unknown		-
 zone/dynamic_zone.cpp DynamicZone::GetCurrentInstanceID	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::GetCurrentZoneID	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::GetDatabase	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::GetLootEvent	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::GetLootEvent	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::HandleLockoutDuration	present	crates/zone/src/dz_db.rs	-	
 zone/dynamic_zone.cpp DynamicZone::HandleLockoutUpdate	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::HandleWorldMessage	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::HasCharacterLockout	unknown		-	2 definitions
-zone/dynamic_zone.cpp DynamicZone::IsCurrentZoneDz	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::IsCurrentZoneDz	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::MovePCInto	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::ProcessAddConflicts	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::ProcessCompassChange	unknown		-	
@@ -1938,7 +1938,7 @@ zone/dynamic_zone.cpp DynamicZone::SendWorldMakeLeaderRequest	unknown		-
 zone/dynamic_zone.cpp DynamicZone::SendWorldPendingInvite	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::SendWorldPlayerInvite	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::SetLocked	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::SetLootEvent	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::SetLootEvent	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::SetSecondsRemaining	present	crates/world/src/dz_process.rs	-	
 zone/dynamic_zone.cpp DynamicZone::SetUpdatedDuration	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::StartAllClientRemovalTimers	unknown		-	
@@ -7231,7 +7231,7 @@ zone/mob.cpp Mob::ClearAppearanceEffects	unknown		-
 zone/mob.cpp Mob::ClearDataBucketCache	unknown		-	
 zone/mob.cpp Mob::ClearEntityVariables	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::ClearItemFactionBonuses	unknown		-	
-zone/mob.cpp Mob::ClearSpecialAbilities	unknown		-	
+zone/mob.cpp Mob::ClearSpecialAbilities	present	crates/zone/src/quest_act_npc.rs	-	
 zone/mob.cpp Mob::CloneAppearance	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::CommonBreakInvisible	present	crates/zone/src/aa.rs	-	
 zone/mob.cpp Mob::ConvertItemTypeToSkillID	unknown		-	
@@ -7535,7 +7535,7 @@ zone/mob_movement_manager.cpp MobMovementManager::UpdatePathGround	unknown		-
 zone/mob_movement_manager.cpp MobMovementManager::UpdatePathUnderwater	unknown		-	
 zone/mob_movement_manager.cpp MobMovementManager::~MobMovementManager	unknown		-	
 zone/npc.cpp Mob::HasNPCSpecialAtk	present	crates/eq-quest-lua/src/get_api.rs	-	
-zone/npc.cpp Mob::NPCSpecialAttacks	unknown		-	
+zone/npc.cpp Mob::NPCSpecialAttacks	present	crates/zone/src/quest_act_npc.rs	-	
 zone/npc.cpp NPC::AICheckCloseBeneficialSpells	present	crates/zone/src/npc_spells.rs	-	
 zone/npc.cpp NPC::AIYellForHelp	present	crates/zone/src/aggro.rs	-	
 zone/npc.cpp NPC::CalcMaxMana	present	crates/zone/src/npc_spells.rs	-	
@@ -7602,7 +7602,7 @@ zone/npc.cpp NPC::PetOnSpawn	present	crates/zone/src/quest_mob_reads.rs	-
 zone/npc.cpp NPC::PickPocket	present	crates/zone/src/player_skills.rs	-	
 zone/npc.cpp NPC::Process	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/npc.cpp NPC::RecalculateSkills	present	crates/zone/src/quest_mob_get.rs	-	
-zone/npc.cpp NPC::ReloadSpells	unknown		-	
+zone/npc.cpp NPC::ReloadSpells	present	crates/zone/src/quest_act_npc.rs	-	
 zone/npc.cpp NPC::ResetHandin	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/npc.cpp NPC::ResetMultiQuest	unknown		-	
 zone/npc.cpp NPC::ReturnHandinItems	present	crates/eq-quest-lua/src/handin.rs	-	
@@ -7679,11 +7679,11 @@ zone/object.cpp Object::PutItem	present	crates/zone/src/world_containers.rs	-
 zone/object.cpp Object::RandomSpawn	present	crates/zone/src/doors.rs	-	
 zone/object.cpp Object::Repop	unknown		-	
 zone/object.cpp Object::ResetState	unknown		-	
-zone/object.cpp Object::Save	present	crates/zone/src/world_containers.rs	-	
+zone/object.cpp Object::Save	present	crates/eq-quest-lua/src/object_api.rs	-	
 zone/object.cpp Object::SetDisplayName	unknown		-	
 zone/object.cpp Object::SetEntityVariable	unknown		-	
 zone/object.cpp Object::SetHeading	unknown		-	
-zone/object.cpp Object::SetID	unknown		-	
+zone/object.cpp Object::SetID	present	crates/zone/src/quest_objects.rs	-	
 zone/object.cpp Object::SetIcon	unknown		-	
 zone/object.cpp Object::SetItemID	unknown		-	
 zone/object.cpp Object::SetLocation	unknown		-	
@@ -7704,7 +7704,7 @@ zone/object.cpp ObjectType::IsValid	unknown		-
 zone/object.cpp ZoneDatabase::AddObject	unknown		-	
 zone/object.cpp ZoneDatabase::DeleteObject	unknown		-	
 zone/object.cpp ZoneDatabase::LoadGroundSpawns	unknown		-	
-zone/object.cpp ZoneDatabase::UpdateObject	unknown		-	
+zone/object.cpp ZoneDatabase::UpdateObject	present	crates/zone/src/quest_objects.rs	-	
 zone/oriented_bounding_box.cpp CreateRotateMatrix	unknown		-	
 zone/oriented_bounding_box.cpp CreateScaleMatrix	unknown		-	
 zone/oriented_bounding_box.cpp CreateTranslateMatrix	unknown		-	
@@ -10531,7 +10531,7 @@ zone/raids.cpp Raid::AddBot	unknown		-
 zone/raids.cpp Raid::AddMember	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::AddRaidLooter	unknown		-	
 zone/raids.cpp Raid::AnyMemberHasDzLockout	unknown		-	
-zone/raids.cpp Raid::BalanceHP	unknown		-	
+zone/raids.cpp Raid::BalanceHP	present	crates/eq-quest-lua/src/api.rs	-	
 zone/raids.cpp Raid::BalanceMana	unknown		-	
 zone/raids.cpp Raid::CastGroupSpell	present	crates/zone/src/quest_group.rs	-	
 zone/raids.cpp Raid::ChangeLootType	unknown		-	
@@ -10664,8 +10664,8 @@ zone/sidecar_api/sidecar_api.cpp SidecarApi::TestController	unknown		-
 zone/spawn2.cpp Spawn2::DeathReset	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::Depop	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::Disable	present	crates/zone/src/worldops.rs	-	
-zone/spawn2.cpp Spawn2::ForceDespawn	present	crates/zone/src/zone_npcs.rs	-	
-zone/spawn2.cpp Spawn2::LoadGrid	present	crates/zone/src/zone_npcs.rs	-	
+zone/spawn2.cpp Spawn2::ForceDespawn	present	crates/eq-quest-lua/src/data_api.rs	-	
+zone/spawn2.cpp Spawn2::LoadGrid	present	crates/eq-quest-lua/src/host.rs	-	
 zone/spawn2.cpp Spawn2::Process	present	crates/zone/src/loot.rs	-	
 zone/spawn2.cpp Spawn2::Repop	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::Reset	present	crates/zone/src/spawn2.rs	-	
@@ -10690,7 +10690,7 @@ zone/spawn2.cpp SpawnConditionManager::UpdateSpawnCondition	unknown		-
 zone/spawn2.cpp SpawnConditionManager::UpdateSpawnEvent	unknown		-	
 zone/spawn2.cpp SpawnEvent::SpawnEvent	unknown		-	
 zone/spawn2.cpp Zone::CountSpawn2	unknown		-	
-zone/spawn2.cpp Zone::Despawn	present	crates/zone/src/zone_npcs.rs	-	
+zone/spawn2.cpp Zone::Despawn	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/spawn2.cpp Zone::SpawnConditionChanged	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp ZoneDatabase::CreateSpawn2	present	crates/zone/src/gmcmd_gap_b.rs	-	
 zone/spawn2.cpp ZoneDatabase::PopulateZoneSpawnList	present	crates/zone/src/zone_npcs.rs	-	
@@ -10719,7 +10719,7 @@ zone/special_attacks.cpp Mob::GetBaseSkillDamage	present	crates/zone/src/special
 zone/special_attacks.cpp Mob::GetRangeDistTargetSizeMod	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::InstillDoubt	present	crates/zone/src/player_skills.rs	-	
 zone/special_attacks.cpp Mob::MonkSpecialAttack	present	crates/zone/src/special_attacks.rs	-	
-zone/special_attacks.cpp Mob::ProjectileAnimation	present	crates/zone/src/spell_projectile.rs	-	
+zone/special_attacks.cpp Mob::ProjectileAnimation	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/special_attacks.cpp Mob::ProjectileAttack	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::RogueAssassinate	unknown		-	
 zone/special_attacks.cpp Mob::RogueBackstab	present	crates/zone/src/combat.rs	-	
@@ -10729,7 +10729,7 @@ zone/special_attacks.cpp Mob::TryAssassinate	present	crates/eq-formulas/src/comb
 zone/special_attacks.cpp Mob::TryBackstab	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::TryHeadShot	present	crates/eq-formulas/src/combat.rs	-	
 zone/special_attacks.cpp Mob::TryProjectileAttack	present	crates/zone/src/spell_projectile.rs	-	
-zone/special_attacks.cpp NPC::DoClassAttacks	present	crates/zone/src/special_attacks.rs	-	
+zone/special_attacks.cpp NPC::DoClassAttacks	present	crates/zone/src/quest_act_npc.rs	-	
 zone/special_attacks.cpp NPC::DoRangedAttackDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp NPC::RangedAttack	present	crates/zone/src/quest_act.rs	-	
 zone/spell_effects.cpp Client::BreakFeignDeathWhenCastOn	present	crates/zone/src/feign.rs	-	
@@ -11358,7 +11358,7 @@ zone/zone.cpp Zone::GetTimerRemainingTime	unknown		-
 zone/zone.cpp Zone::GetTimers	unknown		-	
 zone/zone.cpp Zone::GetVariable	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::GetVariables	present	crates/eq-quest-lua/src/host.rs	-	
-zone/zone.cpp Zone::GetZoneDescription	unknown		-	
+zone/zone.cpp Zone::GetZoneDescription	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/zone.cpp Zone::HasGraveyard	unknown		-	
 zone/zone.cpp Zone::HasTimer	unknown		-	
 zone/zone.cpp Zone::HasWeather	present	crates/zone/src/quest_zone_fields.rs	-	
@@ -11511,7 +11511,7 @@ zone/zonedb.cpp ZoneDatabase::GetCharacterBuriedCorpseCount	unknown		-
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseCount	present	crates/zone/src/data_bucket.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseDecayTimer	unknown		-	
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseID	unknown		-	
-zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseItemAt	unknown		-	
+zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseItemAt	present	crates/zone/src/data_bucket.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetEXPModifierByCharID	unknown		-	
 zone/zonedb.cpp ZoneDatabase::GetFactionData	present	crates/eq-formulas/src/formulas.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetFactionIDsForNPC	unknown		-	
@@ -11612,7 +11612,7 @@ zone/zonedb.cpp ZoneDatabase::ZeroPlayerProfileCurrency	unknown		-
 zone/zonedb.cpp ZoneDatabase::ZoneDatabase	unknown		-	2 definitions
 zone/zonedb.cpp ZoneDatabase::getZoneShutDownDelay	unknown		-	
 zone/zonedb.cpp ZoneDatabase::~ZoneDatabase	unknown		-	
-zone/zoning.cpp Client::CanEnterZone	present	crates/zone/src/zoning.rs	-	
+zone/zoning.cpp Client::CanEnterZone	present	crates/zone/src/quest_mob_get.rs	-	
 zone/zoning.cpp Client::ClearPEQZoneFlag	unknown		-	
 zone/zoning.cpp Client::ClearZoneFlag	unknown		-	
 zone/zoning.cpp Client::DoZoneSuccess	present	crates/zone/src/zoning.rs	-	
@@ -13355,12 +13355,12 @@ common/item_instance.cpp EQ::ItemInstance::PopItem	unknown		-
 common/item_instance.cpp EQ::ItemInstance::PutAugment	present	crates/zone/src/inventory_db.rs	-	2 definitions
 common/item_instance.cpp EQ::ItemInstance::PutItem	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::RemoveAugment	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::RemoveTaskDeliveredItems	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::RemoveTaskDeliveredItems	present	crates/eq-quest-lua/src/item_inst_api.rs	-	
 common/item_instance.cpp EQ::ItemInstance::ScaleItem	present	crates/zone/src/item_instance.rs	-	
 common/item_instance.cpp EQ::ItemInstance::SetCustomData	unknown		-	4 definitions
 common/item_instance.cpp EQ::ItemInstance::SetCustomDataString	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::SetEvolveEquipped	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::SetTimer	unknown		-	2 definitions
+common/item_instance.cpp EQ::ItemInstance::SetTimer	present	crates/zone/src/quest_group.rs	-	2 definitions
 common/item_instance.cpp EQ::ItemInstance::StopTimer	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::TransferOwnership	present	crates/zone/src/evolving_items.rs	-	
 common/item_instance.cpp EQ::ItemInstance::UpdateOrnamentationInfo	unknown		-	
@@ -14265,7 +14265,7 @@ common/races.cpp GetPlayerRaceValue	present	crates/zone/src/aa.rs	-
 common/races.cpp GetRaceGenderDefaultHeight	present	crates/eq-quest-lua/src/host.rs	-	
 common/races.cpp GetRaceIDFromPlayerRaceValue	present	crates/zone/src/bazaar.rs	-	
 common/races.cpp GetRaceIDName	present	crates/eq-quest-lua/src/api.rs	-	
-common/races.cpp IsPlayerRace	present	crates/world/src/charcreate.rs	-	
+common/races.cpp IsPlayerRace	present	crates/eq-quest-lua/src/get_api.rs	-	
 common/races.cpp RaceAppearance::IsValidBeard	unknown		-	
 common/races.cpp RaceAppearance::IsValidBeardColor	unknown		-	
 common/races.cpp RaceAppearance::IsValidDetail	unknown		-	

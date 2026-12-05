@@ -11,7 +11,7 @@ EVENT_SLAY	present	crates/zone/src/death.rs		event_slay
 EVENT_NPC_SLAY	present	crates/zone/src/death.rs		event_npc_slay
 EVENT_WAYPOINT_ARRIVE	present	crates/zone/src/zone_npcs.rs		event_waypoint_arrive
 EVENT_WAYPOINT_DEPART	present	crates/zone/src/zone_npcs.rs		event_waypoint_depart
-EVENT_TIMER	present	crates/eq-quest-lua/src/lib.rs	tests/soak.rs	event_timer
+EVENT_TIMER	present	crates/zone/src/quest_group.rs	tests/soak.rs	event_timer
 EVENT_SIGNAL	present	crates/zone/src/czww.rs		event_signal
 EVENT_HP	present	crates/zone/src/quest_api.rs		event_hp
 EVENT_ENTER	present	crates/zone/src/quest_prox.rs		event_enter

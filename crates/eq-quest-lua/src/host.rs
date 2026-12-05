@@ -1197,6 +1197,8 @@ pub enum SpawnOp {
     Reset,
     ForceDespawn,
     Enable(bool),
+    /// `Spawn:LoadGrid()`: the point's NPC walks the point's grid from waypoint 0 (`Spawn2::LoadGrid`)
+    LoadGrid,
 }
 
 /// A client's LDoN counters (`m_pp.ldon_*`), indexed by theme - 1 (GUK, MIR, MMC, RUJ, TAK).
@@ -1323,6 +1325,10 @@ pub enum ObjectOp {
     Depop,
     /// `Repop`: the clients get it again
     Repop,
+    /// `Save` / `VarSave`: the object row is written (a new one is added), a container's contents too
+    Save,
+    /// `SetID(id)`: the object's id and drop id (the id the clients click it by)
+    SetId(u16),
 }
 
 /// What a `Group` call changes (`HostAction::GroupOp`).
@@ -1373,6 +1379,12 @@ pub enum ClientOp {
     Title { text: String, suffix: bool },
     /// `Client:ChangeLastName`, `NPC:ChangeLastName` / `ClearLastName`
     LastName { text: String },
+    /// `ItemInst:ItemSay(text[, language])`: the client says it in /say under the item's name
+    ItemSay {
+        item_name: String,
+        language: u8,
+        text: Vec<u8>,
+    },
 }
 
 /// What an `EntityList` call changes (`HostAction::ListOp`).
@@ -1760,6 +1772,54 @@ pub enum MobOp {
     },
     /// `Client:ResetTrade()`: the coin and items of the trade window go back (`Client::ResetTrade`)
     ResetTrade,
+    /// `Mob:ProjectileAnimation(to, item_id[, is_arrow[, speed[, angle[, tilt[, arc]]]]])`: 0 is the default
+    ProjectileAnimation {
+        to: u32,
+        item_id: u32,
+        is_arrow: bool,
+        speed: f32,
+        angle: f32,
+        tilt: f32,
+        arc: f32,
+    },
+    /// `Mob:DoArcheryAttackDmg(other[, range_weapon[, ammo[, weapon_damage[, chance_mod[, focus]]]]])` and
+    /// `Mob:DoThrowingAttackDmg(other[, range_weapon[, item[, ...]]])`: the items by item id (0 = none)
+    RangedAttackDmg {
+        target: u32,
+        throwing: bool,
+        range_id: u32,
+        ammo_id: u32,
+        weapon_damage: i32,
+        chance_mod: i32,
+        focus: i32,
+    },
+    /// `Client:ResetAlternateAdvancementRank(aa_id)` (`Client::ResetAlternateAdvancementRank`)
+    ResetAaRank(i32),
+    /// `Client:SendOPTranslocateConfirm(caster, spell_id)` (`Client::SendOPTranslocateConfirm`)
+    TranslocateConfirm {
+        caster: u32,
+        spell_id: u16,
+    },
+    /// `Client:UpdateGroupAAs(points, type)`: group (0) or raid (1) leadership points (`Client::UpdateGroupAAs`)
+    UpdateGroupAas {
+        points: i32,
+        kind: u32,
+    },
+    /// `Client:DialogueWindow(markdown)` / `DiaWind` (`DialogueWindow::Render`)
+    DialogueWindow(String),
+    /// `Client:SendGMCommand(message[, ignore_status])`: the command runs as if the client typed it
+    GmCommand {
+        message: String,
+        ignore_status: bool,
+    },
+    /// `Client:Fling([value,] x, y, z[, ignore_los[, clip_through_walls]])` (`Client::Fling`)
+    Fling {
+        value: f32,
+        pos: [f32; 3],
+        ignore_los: bool,
+        clip_through_walls: bool,
+        calculate_speed: bool,
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).
@@ -1870,6 +1930,12 @@ pub enum DzOpKind {
     },
     RemoveAllMembers,
     SetDuration(u32),
+    /// `Expedition:SetLootEventByNPCTypeID` (kind 0) / `SetLootEventBySpawnID` (kind 1)
+    SetLootEvent {
+        id: u32,
+        kind: u8,
+        event: String,
+    },
 }
 
 /// A database call of the instance functions (create_instance and the like), answered at once.
@@ -2288,6 +2354,11 @@ pub trait QuestHost {
     /// The answer to a `MobQuery` about the mob `id` (0 when it cannot be answered).
     fn mob_query(&self, _id: u32, _q: MobQuery) -> i64 {
         0
+    }
+    /// command_dispatch's answer for a client's GM command before it runs: 0 runs, -1 refused, -2 not a
+    /// command; None when the zone cannot tell yet (the commands are not loaded).
+    fn gm_command_check(&self, _client: u32, _message: &str, _ignore_status: bool) -> Option<i32> {
+        None
     }
     /// The spawn points of the zone (`EntityList:GetSpawnList`) and one by its spawn2 id.
     fn spawn_ids(&self) -> Vec<u32> {

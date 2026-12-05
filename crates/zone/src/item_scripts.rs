@@ -501,6 +501,77 @@ mod tests {
     use crate::item_instance::{ItemInstance, test_item};
     use eq_rof2::ops::OP_ItemPacket;
 
+    /// ItemInst:SetTimer: the item's EVENT_TIMER names the timer each time it runs out (checked every
+    /// 500 ms, Client::ItemTimerCheck); StopTimer ends it. Before, the methods were missing.
+    #[tokio::test]
+    async fn an_item_timer_raises_the_item_event() {
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let id = s.entity.add_client(c);
+        let dir = std::env::temp_dir().join(format!("zz_item_timer_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global/items")).unwrap();
+        std::fs::write(
+            dir.join("global/items/9101.lua"),
+            "function event_timer(e) e.owner:Message(15, 'tick ' .. e.timer) end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let inst = ItemInstance::create_base(
+            test_item(9101, |_| {}),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .items
+            .inv
+            .put_item(23, inst);
+        s.quest_item_set(id, 23, -1, "SetTimer", 1000, "glow").await;
+        let ticks = |s: &mut crate::Server| {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            let n = c
+                .outbox
+                .iter()
+                .filter(|(_, d)| d.windows(9).any(|w| w == b"tick glow"))
+                .count();
+            c.outbox.clear();
+            n
+        };
+        s.item_timer_check(id);
+        assert_eq!(ticks(&mut s), 0, "not yet");
+        crate::timer::set_for_test(1500);
+        s.item_timer_check(id);
+        assert_eq!(ticks(&mut s), 1);
+        s.quest_item_set(id, 23, -1, "StopTimer", 0, "glow").await;
+        crate::timer::set_for_test(5000);
+        s.item_timer_check(id);
+        assert_eq!(ticks(&mut s), 0, "stopped");
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// A charm item scales with the factor its script sets (`CHRMTest.lua`, global/items): the stats
     /// of the copy are the database ones times the factor, the unscaled item is kept, the client
     /// gets the item again, the bonuses follow, and a second pass with the same factor changes

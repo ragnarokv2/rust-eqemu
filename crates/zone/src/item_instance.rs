@@ -96,6 +96,8 @@ pub struct ItemInstance {
     /// m_contents (bag contents, or augments of a common item)
     pub contents: BTreeMap<u8, ItemInstance>,
     pub custom_data: BTreeMap<String, String>,
+    /// m_timers: the script timers of the instance (`ItemInst:SetTimer`), each repeating
+    pub timers: BTreeMap<String, crate::timer::Timer>,
 }
 
 impl std::fmt::Debug for ItemInstance {
@@ -145,6 +147,7 @@ impl ItemInstance {
             evolve_timer,
             contents: BTreeMap::new(),
             custom_data: BTreeMap::new(),
+            timers: BTreeMap::new(),
         }
     }
 

@@ -541,7 +541,7 @@ Combat:UseNPCDamageClassLevelMods	present	crates/zone/src/npc_scale.rs	-	bool
 Combat:UseExtendedPoisonProcs	present	crates/zone/src/procs.rs	-	bool
 Combat:EnableSneakPull	present	crates/zone/src/aggro.rs	-	bool
 Combat:SneakPullAssistRange	present	crates/zone/src/aggro.rs	-	int
-Combat:Classic2HBAnimation	present	crates/zone/src/combat.rs	-	bool
+Combat:Classic2HBAnimation	present	crates/eq-quest-lua/src/mob_api.rs	-	bool
 Combat:ArcheryConsumesAmmo	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:ThrowingConsumesAmmo	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:UseLiveRiposteMechanics	present	crates/eq-formulas/src/rules.rs	-	bool

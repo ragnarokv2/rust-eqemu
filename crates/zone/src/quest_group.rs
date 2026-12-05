@@ -4,6 +4,7 @@ use crate::Server;
 use crate::inventory::Save;
 use crate::inventory::packet_type;
 use crate::inventory_profile::InventoryProfile;
+use crate::item_instance::ItemInstance;
 
 impl Server {
     /// `Group::SplitExp(ExpSource::Quest, exp, other)` / `Raid::SplitExp`: `other` is an NPC (the
@@ -135,6 +136,23 @@ impl Server {
         let Some(inst) = self.cl(client).and_then(|c| c.items.inv.get_mut(slot)) else {
             return;
         };
+        // ItemInstance::SetTimer / StopTimer / ClearTimers: the client sees nothing of them
+        match key {
+            "SetTimer" => {
+                inst.timers
+                    .insert(text.to_string(), crate::timer::Timer::new(num as u32));
+                return;
+            }
+            "StopTimer" => {
+                inst.timers.remove(text);
+                return;
+            }
+            "ClearTimers" => {
+                inst.timers.clear();
+                return;
+            }
+            _ => {}
+        }
         match key {
             "SetCharges" => inst.charges = num as i16,
             "SetColor" => inst.color = num as u32,
@@ -154,11 +172,65 @@ impl Server {
                     inst.evolving.current_amount.wrapping_add(num as u64);
             }
             "SetEvolveProgression" => inst.evolving.progression = f64::from_bits(num as u64),
+            // ItemInstance::SetScaling
+            "SetScaling" => inst.scaling = num != 0,
+            // ItemInstance::RemoveTaskDeliveredItems
+            "RemoveTaskDeliveredItems" => {
+                if inst.is_stackable() {
+                    inst.charges = (i32::from(inst.charges) - inst.task_delivered_count) as i16;
+                }
+                inst.task_delivered_count = 0;
+            }
             _ => return,
         }
         let inst = inst.clone();
         self.send_item_packet(client, slot, &inst, packet_type::TRADE);
         self.inv_save(client, Save::Slot(slot)).await;
+    }
+
+    /// Client::ItemTimerCheck / TryItemTimer: every possessions and bag item, and the augments of the
+    /// equipment, raise EVENT_TIMER for each of their timers that ran out (the timer starts again).
+    pub(crate) fn item_timer_check(&mut self, client: u16) {
+        use crate::inventory_profile::{invbag, invslot};
+        let slots = (invslot::POSSESSIONS_BEGIN..=invslot::POSSESSIONS_END)
+            .chain(invbag::GENERAL_BAGS_BEGIN..=invbag::CURSOR_BAG_END);
+        let mut fired: Vec<(ItemInstance, String)> = vec![];
+        let Some(c) = self.cl(client) else { return };
+        for slot in slots {
+            let Some(inst) = c.items.inv.get_mut(slot) else {
+                continue;
+            };
+            let mut take = |i: &mut ItemInstance| {
+                let names: Vec<String> = i
+                    .timers
+                    .iter_mut()
+                    .filter_map(|(n, t)| t.check().then(|| n.clone()))
+                    .collect();
+                for n in names {
+                    fired.push((i.clone(), n));
+                }
+            };
+            take(inst);
+            if slot <= invslot::EQUIPMENT_END {
+                for a in 0..6u8 {
+                    if let Some(aug) = inst.contents.get_mut(&a) {
+                        take(aug);
+                    }
+                }
+            }
+        }
+        for (inst, name) in fired {
+            if self.quest_item_has_sub(&inst, crate::quest::Event::Timer) {
+                self.quest_event_item_with(
+                    client,
+                    &inst,
+                    crate::quest::Event::Timer,
+                    &name,
+                    0,
+                    None,
+                );
+            }
+        }
     }
 
     /// `Inventory:DeleteItem(slot[, quantity])`: `DeleteItemInInventory` with the client told and the row saved
@@ -226,6 +298,23 @@ impl Server {
                         .queue_clients(Some(id), false, eq_rof2::ops::OP_GMLastName, &p);
                 }
             }
+            ClientOp::ItemSay {
+                item_name,
+                language,
+                text,
+            } => {
+                // Lua_ItemInst::ItemSay: ChannelMessageSend(item name, 0, say, language, Language::MaxValue)
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.channel_message_send(
+                        Some(item_name.as_bytes()),
+                        None,
+                        crate::chat::CHAN_SAY,
+                        language,
+                        100,
+                        &text,
+                    );
+                }
+            }
         }
     }
 }
@@ -267,6 +356,84 @@ mod tests {
         s.quest_item_set(id, 24, -1, "SetCharges", 3, "").await;
         s.quest_inv_delete(id, 23, 0).await;
         assert!(s.cl(id).unwrap().items.inv.get(23).is_none());
+    }
+
+    /// ItemInst:RemoveTaskDeliveredItems takes the delivered count off a stack. Before, the method was missing.
+    #[tokio::test]
+    async fn item_remove_task_delivered_items() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let id = s.entity.add_client(c);
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.Stackable = 1;
+        d.StackSize = 20;
+        let mut inst = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            10,
+            &mut crate::item_instance::Serials::default(),
+        );
+        inst.task_delivered_count = 4;
+        s.cl(id).unwrap().items.inv.put_item(23, inst);
+        s.quest_item_set(id, 23, -1, "RemoveTaskDeliveredItems", 0, "")
+            .await;
+        let i = s.cl(id).unwrap().items.inv.get(23).unwrap();
+        assert_eq!((i.charges, i.task_delivered_count), (6, 0));
+    }
+
+    /// ItemInst:SetScaling sets the flag of the item in the slot. Before, the method was missing.
+    #[tokio::test]
+    async fn item_set_scaling() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let id = s.entity.add_client(c);
+        let d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        let inst = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        s.cl(id).unwrap().items.inv.put_item(23, inst);
+        s.quest_item_set(id, 23, -1, "SetScaling", 1, "").await;
+        assert!(s.cl(id).unwrap().items.inv.get(23).unwrap().scaling);
+    }
+
+    /// ItemInst:ItemSay: the client sees /say from the item's name. Before, the method was missing.
+    #[tokio::test]
+    async fn item_say_comes_from_the_item() {
+        use eq_quest_lua::ClientOp;
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let id = s.entity.add_client(c);
+        s.quest_client_op(
+            id,
+            ClientOp::ItemSay {
+                item_name: "Shiny Ring".into(),
+                language: 0,
+                text: b"hello".to_vec(),
+            },
+        )
+        .await;
+        let c = s.cl(id).unwrap();
+        let (_, b) = c
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_ChannelMessage)
+            .unwrap();
+        // clean_mob_name keeps letters only
+        assert!(b.windows(9).any(|w| w == b"ShinyRing"));
+        assert!(b.ends_with(b"hello\0"));
     }
 
     #[tokio::test]

@@ -131,6 +131,14 @@ impl UserData for Zone {
             });
             Ok(())
         });
+        // Zone::Despawn(spawn2_id): Spawn2::ForceDespawn on that spawn point
+        m.add_method("Despawn", |_, z, spawn2_id: u32| {
+            z.host.act(HostAction::SpawnOp {
+                spawn2_id,
+                op: crate::host::SpawnOp::ForceDespawn,
+            });
+            Ok(())
+        });
         m.add_method("SetIsHotzone", |_, z, on: bool| {
             z.host.act(HostAction::ZoneSet {
                 key: "hotzone",
@@ -207,6 +215,19 @@ impl UserData for Zone {
         m.add_method("GetShortName", |_, z, ()| Ok(z.host.zone_short_name()));
         m.add_method("GetInstanceVersion", |_, z, ()| {
             Ok(z.host.instance_version())
+        });
+        // Zone::GetZoneDescription (a script only runs in a loaded zone)
+        m.add_method("GetZoneDescription", |_, z, ()| {
+            let (zone_id, instance_id, long_name) = z.host.zone_ids();
+            let version = z.host.instance_version();
+            let mut d = format!("PID ({}) {long_name} ({zone_id})", std::process::id());
+            if instance_id != 0 {
+                d += &format!(" (Instance ID {instance_id})");
+            }
+            if version != 0 {
+                d += &format!(" (Version {version})");
+            }
+            Ok(d)
         });
         m.add_method("GetBucket", |_, z, key: String| {
             Ok(get(&z.host, z.scope(), key))

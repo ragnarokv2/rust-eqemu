@@ -267,6 +267,19 @@ impl Server {
                 self.is_disc_tome(args[0] as i64 as u32),
             )));
         }
+        if key == "CanEnterZone" {
+            // Client::CanEnterZone: args are the zone id (-1 this zone, 0 an unknown name) and the version
+            // (a name no zone has stands for the unknown one: still true for a GM status)
+            let name = match args[0] as i64 {
+                -1 => "",
+                zid => self.store.zone_name(zid as u32).unwrap_or("\0"),
+            };
+            let ok = self.can_enter_zone(id, name, args[1] as i32);
+            return Some(f64::from(u8::from(ok)));
+        }
+        if key == "CalcEXP" {
+            return self.quest_calc_exp(id, args[0] as i64 as u8, args[1] != 0.0);
+        }
         if matches!(key, "GetItemCooldown" | "GetDisciplineTimer") {
             return self.quest_cooldown_get(id, key, args);
         }
@@ -750,6 +763,19 @@ impl Server {
             "IsLDoNLocked" => f64::from(npc?.ldon.locked),
             "GetLDoNLockedSkill" => f64::from(npc?.ldon.locked_skill),
             "IsLDoNTrapDetected" => f64::from(npc?.ldon.detected),
+            // Mob::SetAA's answer: the rank is of an ability and the value is not above its max level for the
+            // client. shortcut: an NPC keeps no AA ranks here, so its SetAA answers false.
+            "SetAA:Check" => {
+                let (c, data) = (c?, &self.zone.as_ref()?.aa);
+                let env = crate::aa::Env {
+                    data,
+                    rules: crate::aa::AaRules::from_rules(&self.rules),
+                    who: crate::aa::Subject::of(c),
+                    required_exp: 0,
+                };
+                let a = data.ability_by_rank(args[0] as i32);
+                b(a.is_some_and(|a| args[1] as i64 <= i64::from(env.max_level(a))))
+            }
             _ => return None,
         })
     }
@@ -940,6 +966,11 @@ impl Server {
                 "TaskName" => Some(self.quest_task_name(args[0] as i64 as u32)),
                 // eq.get_aa_name: Zone::GetAAName ("" without a zone)
                 "AAName" => Some(self.aa_name(args[0] as i32)),
+                // Expedition:GetLootEventBy*: args[1] is dz id * 2 + type
+                "Dz:GetLootEvent" => {
+                    let a = args[1] as i64;
+                    Some(self.dz_loot_event((a / 2) as u32, gid, (a % 2) as u8))
+                }
                 // EQ::invslot::GetInvPossessionsSlotName
                 "InvSlotName" => {
                     Some(crate::inventory::possessions_slot_name(args[0] as i64 as i16).to_string())
@@ -1488,6 +1519,27 @@ impl Server {
                     c.tracking.id = n as u16;
                 }
             }
+            // Mob::RandomizeFeatures(send_illusion, set_variables). shortcut: the illusion always goes out and
+            // the look is always kept (both flags true); a script asking otherwise needs the flags ported.
+            "RandomizeFeatures" => {
+                self.randomize_features(id);
+            }
+            // Mob::SetAA(rank_id, value, charges): the ability's rank value and charges
+            "SetAA" => {
+                let Some(data) = self.zone.as_ref().map(|z| z.aa.clone()) else {
+                    return;
+                };
+                let rules = crate::aa::AaRules::from_rules(&self.rules);
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    let env = crate::aa::Env {
+                        data: &data,
+                        rules,
+                        who: crate::aa::Subject::of(c),
+                        required_exp: 0,
+                    };
+                    env.set_aa(&mut c.aa, a[0] as i32, a[1] as u32, a[2] as u32);
+                }
+            }
             _ => self.quest_mob_set(id, key, a),
         }
     }
@@ -1954,6 +2006,8 @@ impl Server {
                 // AppearanceType::NPCTintIndex
                 self.send_appearance(id, 39, a[0] as i64 as u32, true);
             }
+            // Mob::SetDestructibleObject: the flag of the spawn packet (an NPC's here)
+            "SetDestructibleObject" => n.destructible = a[0] != 0.0,
             _ => {}
         }
     }
@@ -2016,6 +2070,22 @@ fn npc_score(n: &crate::npc::Npc) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    /// Lua `Mob:SetDestructibleObject(true)`: the NPC is a destructible object (`IsDestructibleObject`).
+    /// Before, the call was nil.
+    #[test]
+    fn a_script_makes_an_npc_destructible() {
+        let (mut s, _, npc) = crate::spell_effects::tests::zone_fixture();
+        assert_eq!(
+            s.quest_mob_get(npc, "IsDestructibleObject", [0.0; 2]),
+            Some(0.0)
+        );
+        s.quest_mob_set(npc, "SetDestructibleObject", [1.0, 0.0, 0.0, 0.0]);
+        assert_eq!(
+            s.quest_mob_get(npc, "IsDestructibleObject", [0.0; 2]),
+            Some(1.0)
+        );
+    }
+
     use super::*;
     use crate::npc::Npc;
     use crate::npc_types::NpcType;

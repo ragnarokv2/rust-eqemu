@@ -10553,6 +10553,168 @@ end"#,
     );
 }
 
+/// `Mob:RandomizeFeatures`: false for a race that is not a player race, true (and the zone redraws the look)
+/// for one. Before, the call was nil.
+#[test]
+fn randomize_features_answers_by_player_race() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.self:RandomizeFeatures()) .. tostring(e.other:RandomizeFeatures(true, false)))
+end"#,
+    );
+    host.mobs.borrow_mut().get_mut(&3).unwrap().race = 1;
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("falsetrue")),
+        "{:?}",
+        host.calls()
+    );
+    assert!(host.actions().contains(&HostAction::MobOp {
+        id: CLIENT,
+        op: MobOp::Set {
+            key: "RandomizeFeatures",
+            args: [1.0, 0.0, 0.0, 0.0],
+        },
+    }));
+}
+
+/// `Mob:AttackAnimation(hand, weapon)`: an NPC without a weapon swings 1H Blunt (animation 5), the secondary
+/// hand plays the dual wield animation (6); the answer is the skill. Before, the call was nil.
+#[test]
+fn attack_animation_answers_the_skill_and_plays_the_swing() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local w = e.other:GetInventory():GetItem(13)
+  e.self:Say(e.self:AttackAnimation(13, nil) .. "," .. e.other:AttackAnimation(14, w))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("0,28")),
+        "{:?}",
+        host.calls()
+    );
+    let a = host.actions();
+    assert!(a.contains(&HostAction::DoAnim {
+        id: NPC,
+        anim: 5,
+        speed: 0
+    }));
+    assert!(a.contains(&HostAction::DoAnim {
+        id: CLIENT,
+        anim: 6,
+        speed: 0
+    }));
+}
+
+/// Zone:GetZoneDescription names the process, the zone and its instance.
+/// Before, the method was missing.
+#[test]
+fn zone_description() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(eq.get_zone():GetZoneDescription())
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let want = format!(
+        "PID ({}) Test Zone (77) (Instance ID 3)",
+        std::process::id()
+    );
+    assert!(host.calls().join("|").contains(&want), "{:?}", host.calls());
+}
+
+/// Zone:Despawn force-despawns the spawn point of that id. Before, the method was missing.
+#[test]
+fn zone_despawn_forces_the_spawn_point() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.get_zone():Despawn(42)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::SpawnOp {
+        spawn2_id: 42,
+        op: crate::SpawnOp::ForceDespawn,
+    }));
+}
+
+/// Spawn:LoadGrid asks the zone to give the point's NPC its grid. Before, the method was missing.
+#[test]
+fn spawn_load_grid() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:GetSpawn():LoadGrid()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().iter().any(|a| matches!(
+        a,
+        HostAction::SpawnOp {
+            op: crate::SpawnOp::LoadGrid,
+            ..
+        }
+    )));
+}
+
+/// Raid:BalanceHP exists and does nothing, like the C++ (no caster). Before, the method was missing.
+#[test]
+fn raid_balance_hp_is_a_no_op() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:GetRaid():BalanceHP(10, 1)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().is_empty());
+}
+
+/// Client:ApplySpellRaid / SetSpellDuration(Group/Raid) reach the raid's clients (not its NPC member),
+/// or the client alone without a group. Before, the methods were missing.
+#[test]
+fn apply_spell_raid_and_set_spell_duration() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:ApplySpellRaid(300)
+  e.other:SetSpellDurationRaid(300, 10)
+  e.other:SetSpellDurationGroup(301)
+  e.other:SetSpellDuration(302, 5)
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.raid_id = 9;
+        c.raid_members = vec![("Tester".into(), 3, 0), ("Guard_Bob00".into(), 7, 0)];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    let on = |want: fn(&crate::ActOp) -> bool| {
+        acts.iter()
+            .filter_map(|a| match a {
+                HostAction::Act { id, op } if want(op) => Some(*id),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        on(|o| matches!(o, crate::ActOp::ApplySpellBuff { spell: 300, .. })),
+        vec![3]
+    );
+    assert_eq!(
+        on(|o| matches!(o, crate::ActOp::SetBuffDuration { .. })),
+        vec![3, 3, 3],
+        "{acts:?}"
+    );
+}
+
 /// eq.train_discs(max[, min]): Client::LearnDisciplines(min = 1, max) of the initiator; 0 without one.
 /// Before, the function did not exist.
 #[test]
@@ -10939,5 +11101,39 @@ end"#,
             .filter(|c| c.contains("enc 4001"))
             .count(),
         1
+    );
+}
+
+/// Client:GetCorpseItemAt asks for the corpse's slot; corpse 0 is 0 without a lookup.
+/// Before, the method was missing.
+#[test]
+fn corpse_item_at_looks_up_the_slot() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(e.other:GetCorpseItemAt(0, 1) .. " " .. e.other:GetCorpseItemAt(31, 2))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let log = host.data_log.borrow().join("|");
+    assert_eq!(log.matches("corpse_item_at").count(), 1, "{log}");
+    assert!(log.contains("id: 31") && log.contains("\"2\""), "{log}");
+}
+
+/// Client:SendToInstance reads the instance of its data bucket and moves the client there.
+/// Before, the method was missing.
+#[test]
+fn send_to_instance_uses_the_bucket() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:SendToInstance("Solo", "qeynos", 0, 1, 2, 3, 4, "abc", 3600)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let log = host.data_log.borrow().join("|");
+    assert!(
+        log.contains("solo_") && log.contains("_abc_qeynos"),
+        "{log}"
     );
 }

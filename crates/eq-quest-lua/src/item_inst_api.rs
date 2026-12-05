@@ -218,6 +218,64 @@ pub(crate) fn add_setters<M: UserDataMethods<ItemInst>>(m: &mut M) {
             Ok(())
         });
     }
+    // ItemSay(text[, language]): the initiator's ChannelMessageSend(item name, say, language,
+    // Language::MaxValue); nothing without a client initiator (the C++ dereferences it)
+    m.add_method(
+        "ItemSay",
+        |lua, i, (text, language): (mlua::String, Option<u8>)| {
+            let q = lua
+                .app_data_ref::<std::rc::Weak<crate::Inner>>()
+                .and_then(|w| w.upgrade());
+            let who = q.and_then(|q| q.st.borrow().running.last().and_then(|r| r.initiator));
+            if let (Some(who), Some(info), Some(h)) = (who, i.info.as_ref(), host(lua))
+                && who.kind == crate::host::EntKind::Client
+            {
+                h.act(HostAction::ClientOp {
+                    id: who.id,
+                    op: crate::host::ClientOp::ItemSay {
+                        item_name: info.name.clone(),
+                        language: language.unwrap_or(0),
+                        text: text.as_bytes().to_vec(),
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
+    // RemoveTaskDeliveredItems(): ItemInstance::RemoveTaskDeliveredItems, the count left after the task
+    // deliveries (a stack keeps that many charges) and the delivered count goes to 0
+    m.add_method_mut("RemoveTaskDeliveredItems", |lua, i, ()| {
+        let Some(info) = i.info.as_ref() else {
+            return Ok(0);
+        };
+        let stackable = info.stackable;
+        let count = if stackable { info.charges } else { 1 } - ext(i).task_delivered_count;
+        set(lua, i, "RemoveTaskDeliveredItems", 0, String::new(), |x| {
+            if stackable {
+                x.charges = i32::from(count as i16);
+            }
+            ext_mut(x).task_delivered_count = 0;
+        });
+        Ok(count)
+    });
+    // SetTimer(name, ms) / StopTimer(name) / ClearTimers(): ItemInstance's script timers; the item's
+    // EVENT_TIMER names the timer that ran out (Client::ItemTimerCheck)
+    m.add_method_mut("SetTimer", |lua, i, (name, ms): (String, u32)| {
+        set(lua, i, "SetTimer", i64::from(ms), name, |_| {});
+        Ok(())
+    });
+    m.add_method_mut("StopTimer", |lua, i, name: String| {
+        set(lua, i, "StopTimer", 0, name, |_| {});
+        Ok(())
+    });
+    m.add_method_mut("ClearTimers", |lua, i, ()| {
+        set(lua, i, "ClearTimers", 0, String::new(), |_| {});
+        Ok(())
+    });
+    m.add_method_mut("SetScaling", |lua, i, v: bool| {
+        set(lua, i, "SetScaling", i64::from(v), String::new(), |_| {});
+        Ok(())
+    });
     m.add_method_mut("SetPrice", |lua, i, p: u32| {
         set(lua, i, "SetPrice", i64::from(p), String::new(), |x| {
             ext_mut(x).price = p;

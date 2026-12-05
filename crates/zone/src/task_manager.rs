@@ -18,7 +18,12 @@ use crate::Server;
 use crate::client::Client;
 use crate::tasks::*;
 
+/// The crystal items of task reward points (task_client_state.cpp)
+const EBON_CRYSTAL: u32 = 40902;
+const RADIANT_CRYSTAL: u32 = 40903;
+
 #[derive(Clone, Debug, Default)]
+
 pub struct TaskManager {
     pub tasks: HashMap<u32, TaskInformation>,
     /// The last load of the task definitions failed and none are held from an earlier one: which
@@ -1477,6 +1482,64 @@ impl Server {
         }
     }
 
+    /// The faction and reward point part of `ClientTaskState::RewardTask` (boxed as a `dyn` future, so its state is
+    /// not part of `complete_task`'s and of every caller's future: the quest calls run on a test thread's stack).
+    #[inline(never)]
+    fn reward_task_faction_and_points<'a>(
+        &'a mut self,
+        client_id: u16,
+        task: &'a TaskInformation,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+        Box::pin(async move {
+            // Faction (RewardTask): an NPC faction list without an amount, else the faction itself
+            if task.faction_reward != 0 && task.faction_amount == 0 {
+                self.set_faction_level(client_id, task.faction_reward, false)
+                    .await;
+            } else if task.faction_reward != 0 {
+                self.reward_faction(client_id, task.faction_reward, task.faction_amount)
+                    .await;
+            }
+            // Reward points (RewardTask): crystals when the point type is a crystal's currency (Zone::GetCurrencyID
+            // gives 0 for a crystal no currency row names, so a type of 0 then pays radiant crystals, as upstream),
+            // else the alternate currency of that id
+            if task.reward_points > 0 {
+                let points = task.reward_points as u32;
+                let currencies = self.alt_currencies().await;
+                let currency_of = |item: u32| {
+                    currencies
+                        .iter()
+                        .find(|(_, i)| *i == item)
+                        .map_or(0, |(c, _)| *c as i32)
+                };
+                if task.reward_point_type == currency_of(RADIANT_CRYSTAL) {
+                    self.add_crystals(client_id, 0, points, false).await;
+                } else if task.reward_point_type == currency_of(EBON_CRYSTAL) {
+                    self.add_crystals(client_id, points, 0, false).await;
+                } else {
+                    for (currency, item) in currencies {
+                        if task.reward_point_type == currency as i32
+                            && let Some(d) = self.get_item(item)
+                        {
+                            let name =
+                                String::from_utf8_lossy(&crate::pod::cstr(&d.Name)).into_owned();
+                            self.add_alt_currency(client_id, currency, i64::from(points))
+                                .await;
+                            if let Some(c) = self.cl(client_id) {
+                                c.message(
+                                    crate::worldserver::chat::YELLOW,
+                                    &format!("You have received ({points}) {name}!"),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        })
+    }
+
+    /// The task's completion with `ClientTaskState::RewardTask`: the emote, cash, experience, items, faction and
+    /// reward points (when the completion event returns 0). Not ported: RewardTask's item placement (it stacks a
+    /// reward item or puts it in a free slot and says YOU_HAVE_BEEN_GIVEN; here it goes to the cursor, unsaid).
     pub async fn complete_task(&mut self, client_id: u16, task_id: u32) {
         let Some(task) = self.tasks.get_task(task_id).cloned() else {
             return;
@@ -1557,6 +1620,7 @@ impl Server {
                     }
                 }
             }
+            self.reward_task_faction_and_points(client_id, &task).await;
         }
 
         // a shared task lingers at the completion step; world records it and adds the timers
@@ -2175,6 +2239,55 @@ mod accept_tests {
         b.extend(task.to_le_bytes());
         b.extend(u32::from(npc).to_le_bytes());
         b
+    }
+
+    /// `ClientTaskState::RewardTask`: a completed task pays its reward points (radiant crystals when the point
+    /// type is the radiant crystal's currency, else the alternate currency of that id, with "You have received
+    /// (7) Token!") and its faction reward. Before, the points and the faction of a task were never paid.
+    #[tokio::test]
+    async fn a_completed_task_pays_its_reward_points_and_faction() {
+        let (mut s, id) = setup(quest(|t| {
+            t.reward_points = 5;
+            t.reward_point_type = 3;
+            t.faction_reward = 77;
+            t.faction_amount = 25;
+        }));
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.alt_currency_list = Some(vec![(3, 40903), (9, 1234)]);
+        let mut src = crate::item_data::DbItems::default();
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1234;
+        d.Name[..5].copy_from_slice(&[84, 111, 107, 101, 110]);
+        src.insert(d);
+        s.items.source = Box::new(src);
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.alt_currency_loaded = true;
+        c.outbox.clear();
+        s.complete_task(id, TASK).await;
+        let c = &s.entity.clients[&id];
+        assert_eq!({ c.pp.currentRadCrystals }, 5);
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(o, _)| *o == OP_SimpleMessage || *o == OP_FormattedMessage),
+            "the faction hit says so"
+        );
+        let mut other = quest(|t| {
+            t.reward_points = 7;
+            t.reward_point_type = 9;
+        });
+        other.id = TASK + 1;
+        s.tasks.tasks.insert(other.id, other);
+        s.complete_task(id, TASK + 1).await;
+        let c = &s.entity.clients[&id];
+        assert_eq!(c.alt_currency.get(&9), Some(&7));
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(_, b)| b.windows(23).any(|w| w == b"You have received (7) T"))
+        );
     }
 
     /// F-TASK-1: with no offer open the client cannot take any task id.

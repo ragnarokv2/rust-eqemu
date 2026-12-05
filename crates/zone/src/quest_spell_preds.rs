@@ -432,9 +432,7 @@ pub(crate) fn spell_pred(s: &SpellData, c: &Ctx, name: &str, a: usize) -> Option
             .effect_id
             .iter()
             .any(|&e| matches!(e, 289 | 373 | 377))),
-        "is_distance_modifier_spell" => b(valid(s)
-            && ints.max_dist > ints.min_dist
-            && (ints.max_dist_mod != 0.0 || ints.min_dist_mod != 0.0)),
+        "is_distance_modifier_spell" => b(valid(s) && s.is_distance_modifier()),
         "is_rest_allowed_spell" => b(valid(s) && ints.allow_rest != 0),
         "is_no_detrimental_spell_aggro_spell" => b(valid(s) && s.no_detrimental_spell_aggro),
         "is_stackable_dot" => b(valid(s)

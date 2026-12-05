@@ -17,15 +17,16 @@ cargo fmt --all -- --check || fail "cargo fmt"
 cargo clippy -q --workspace --all-targets -- -D warnings || fail "clippy"
 if [ "${1:-}" = quick ]; then
   shift
-  out=$(cargo test -q "$@" 2>&1); t=$(counts <<<"$out")
-  [[ $t == */0 && $t != 0/0 ]] || { grep -E "FAILED|panicked|error" <<<"$out" | head -20; fail "cargo test $* ($t)"; }
+  # the exit status too: a test binary that aborts (a stack overflow) prints no "test result" line to count
+  out=$(cargo test -q "$@" 2>&1); rc=$?; t=$(counts <<<"$out")
+  [[ $rc == 0 && $t == */0 && $t != 0/0 ]] || { grep -E "FAILED|panicked|overflow|error" <<<"$out" | head -20; fail "cargo test $* ($t)"; }
   cargo run -q -p eq-ledger -- write >/dev/null || fail "eq-ledger write"
   cargo run -q -p eq-ledger -- check || fail "eq-ledger check"
   echo "gate quick: tests $t (passed/failed); run the full gate before the push"
   exit 0
 fi
-out=$(cargo test -q --workspace 2>&1); ws=$(counts <<<"$out")
-[[ $ws == */0 ]] || { grep -E "FAILED|panicked" <<<"$out" | head -20; fail "cargo test ($ws)"; }
+out=$(cargo test -q --workspace 2>&1); rc=$?; ws=$(counts <<<"$out")
+[[ $rc == 0 && $ws == */0 ]] || { grep -E "FAILED|panicked|overflow|error" <<<"$out" | head -20; fail "cargo test ($ws, exit $rc)"; }
 cargo run -q -p eq-ledger -- write >/dev/null || fail "eq-ledger write"
 cargo run -q -p eq-ledger -- check || fail "eq-ledger check"
 

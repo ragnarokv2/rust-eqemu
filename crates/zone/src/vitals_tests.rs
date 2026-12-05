@@ -673,12 +673,63 @@ fn a_mana_drain_works_at_full_mana() {
     let (mut c, s) = client(30, 11);
     c.max_hp = 100;
     c.set_combat_hp(100);
-    c.vitals_tic(&s.combat_data, &s.rules);
+    c.vitals_tic(&s.combat_data, &s.rules, false);
     assert!(c.max_mana > 100, "the fixture has mana: {}", c.max_mana);
     c.mana = c.max_mana;
-    c.vitals_tic(&s.combat_data, &s.rules);
+    c.vitals_tic(&s.combat_data, &s.rules, false);
     assert_eq!(c.mana, c.max_mana, "no drain: full stays full");
     c.buffs.mana_regen = -40;
-    c.vitals_tic(&s.combat_data, &s.rules);
+    c.vitals_tic(&s.combat_data, &s.rules, false);
     assert!(c.mana < c.max_mana, "{} < {}", c.mana, c.max_mana);
+}
+
+/// `Client::UpdateRestTimer`: a longer timer of a helped player replaces the own one (the saved timer in
+/// combat, the running timer and an OP_RestState out of it); a shorter one or 0 changes nothing. Before, a
+/// healer kept its own rest timer.
+#[test]
+fn a_helper_takes_on_a_longer_rest_timer() {
+    let (mut c, s) = client(1, 1);
+    c.update_rest_timer(&s.rules, 25);
+    assert_eq!(c.get_rest_timer(), 25);
+    assert_eq!(c.outbox.last().unwrap().1[..], [0, 25, 0, 0, 0]);
+    c.outbox.clear();
+    c.update_rest_timer(&s.rules, 10);
+    c.update_rest_timer(&s.rules, 0);
+    assert!(c.outbox.is_empty());
+    c.increment_aggro(&s.rules);
+    c.update_rest_timer(&s.rules, 90);
+    assert_eq!({ c.pp.RestTimer }, 90);
+}
+
+/// `Client::CalcRestState`: a sitting client past its rest timer rests, unless a buff blocks it. Before, no
+/// buff stopped rest regen.
+#[test]
+fn a_blocked_rest_gives_no_rest_regen() {
+    crate::timer::set_for_test(0);
+    let (mut c, s) = client(1, 1);
+    crate::timer::set_for_test(10);
+    c.combat.sitting = true;
+    c.vitals_tic(&s.combat_data, &s.rules, false);
+    assert!(c.vitals.ooc_regen, "sitting, timer done");
+    c.vitals_tic(&s.combat_data, &s.rules, true);
+    assert!(!c.vitals.ooc_regen, "a buff blocks it");
+}
+
+/// `Client::CalcHPRegen`: after two minutes sitting the tic bonus grows the base regen, but not under a
+/// buff of the Lich global group. Before, a Lich buff kept the sitting bonus.
+#[test]
+fn a_lich_buff_takes_the_sitting_bonus_away() {
+    crate::timer::set_for_test(0);
+    let (mut c, mut s) = client(20, 1);
+    std::sync::Arc::make_mut(&mut s.combat_data)
+        .base
+        .push(row(20, 1, 2.0, 4.0));
+    c.combat.sitting = true;
+    c.vitals.tm_sitting = 0;
+    crate::timer::set_for_test(5 * 60000);
+    let (d, r) = (&s.combat_data, &s.rules);
+    let sitting = c.calc_hp_regen(d, r, true);
+    c.buffs.lich = true;
+    let lich = c.calc_hp_regen(d, r, true);
+    assert!(sitting > lich, "{sitting} > {lich}");
 }

@@ -10,6 +10,20 @@ use crate::structs::emu::*;
 use crate::{Server, log, unix_now};
 
 impl Server {
+    /// The buff check of `Client::CalcRestState`: a detrimental buff (`IsDetrimentalSpell`) with tics left
+    /// whose spell does not allow rest (`IsRestAllowedSpell`) keeps the client out of the rest state.
+    pub(crate) fn rest_blocked(&self, id: u16) -> bool {
+        self.entity.clients.get(&id).is_some_and(|c| {
+            c.buffs.slots.iter().flatten().any(|b| {
+                b.row.ticsremaining > 0
+                    && self
+                        .spells
+                        .get(b.row.spell_id)
+                        .is_some_and(|s| !s.is_beneficial() && s.extra.ints.allow_rest == 0)
+            })
+        })
+    }
+
     /// `KarmaUpdateTimer` of `Client::Process`: every `Chat:KarmaUpdateIntervalMS` the account's karma
     /// grows by one and is saved.
     pub(crate) async fn karma_tick(&mut self, id: u16) {
@@ -99,9 +113,7 @@ impl Server {
             .wrapping_add((now - c.pp.lastlogin as i64) as u32);
         c.pp.timePlayedMin = c.total_seconds_played / 60;
         // RestTimer: GetRestTimer() (the saved value while a mob hates us, else the time left)
-        if c.vitals.aggro_count == 0 {
-            c.pp.RestTimer = c.vitals.rest_timer.remaining() / 1000;
-        }
+        c.pp.RestTimer = c.get_rest_timer();
         c.pp.lastlogin = now as u32;
         c.tribute_save_state();
         if c.pp.hunger_level < 0 {
@@ -659,12 +671,13 @@ impl Server {
                 self.sync_consume_timer(id);
                 self.meditate_skill_check(id);
                 // CalcMaxHP/Mana/Endurance, CalcRestState and the three regens (not while dead)
+                let blocked = self.rest_blocked(id);
                 let health = {
                     let (data, rules) = (&self.combat_data, &self.rules);
                     self.entity
                         .clients
                         .get_mut(&id)
-                        .and_then(|c| c.vitals_tic(data, rules))
+                        .and_then(|c| c.vitals_tic(data, rules, blocked))
                 };
                 self.send_health_to_targeters(id, health);
                 let t = self.timed().then(std::time::Instant::now);

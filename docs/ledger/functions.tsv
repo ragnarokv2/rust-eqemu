@@ -165,7 +165,7 @@ zone/attack.cpp Mob::TryCriticalHit	present	crates/eq-formulas/src/formulas.rs	-
 zone/attack.cpp Mob::TryDefensiveProc	present	crates/zone/src/procs.rs	-	
 zone/attack.cpp Mob::TryFinishingBlow	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::TryPetCriticalHit	present	crates/eq-formulas/src/combat.rs	-	
-zone/attack.cpp Mob::TryRootFadeByDamage	unknown		-	
+zone/attack.cpp Mob::TryRootFadeByDamage	present	crates/zone/src/spell_effects.rs	-	
 zone/attack.cpp Mob::TrySkillProc	present	crates/zone/src/spell_rest.rs	-	
 zone/attack.cpp Mob::TrySpellProc	present	crates/zone/src/procs.rs	-	
 zone/attack.cpp Mob::TryWeaponProc	present	crates/zone/src/hooks.rs	-	
@@ -919,7 +919,7 @@ zone/client.cpp Client::AddMoneyToPP	present	crates/eq-quest-lua/src/handin.rs	-
 zone/client.cpp Client::AddPVPPoints	unknown		-	
 zone/client.cpp Client::AddPacket	present	crates/zone/src/client.rs	-	2 definitions
 zone/client.cpp Client::AddPlatinum	unknown		-	
-zone/client.cpp Client::AddRadiantCrystals	unknown		-	
+zone/client.cpp Client::AddRadiantCrystals	present	crates/zone/src/augments.rs	-	
 zone/client.cpp Client::AddRespawnOption	unknown		-	
 zone/client.cpp Client::AddSkill	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::AdventureFinish	unknown		-	
@@ -982,7 +982,7 @@ zone/client.cpp Client::DiscoverItem	present	crates/zone/src/discovery.rs	-
 zone/client.cpp Client::Doppelganger	present	crates/zone/src/spell_pets.rs	-	
 zone/client.cpp Client::DragCorpses	present	crates/zone/src/player_corpse.rs	-	
 zone/client.cpp Client::Duck	unknown		-	
-zone/client.cpp Client::DuplicateLoreMessage	unknown		-	
+zone/client.cpp Client::DuplicateLoreMessage	present	crates/zone/src/spell_summon_item.rs	-	
 zone/client.cpp Client::DzListTimers	unknown		-	
 zone/client.cpp Client::EnableAreaEndRegen	unknown		-	
 zone/client.cpp Client::EnableAreaHPRegen	unknown		-	
@@ -1021,7 +1021,7 @@ zone/client.cpp Client::GetBandolierName	unknown		-
 zone/client.cpp Client::GetCarriedMoney	present	crates/zone/src/merchant.rs	-	
 zone/client.cpp Client::GetCarriedPlatinum	unknown		-	
 zone/client.cpp Client::GetCharacterFactionLevel	present	crates/eq-quest-lua/src/host.rs	-	
-zone/client.cpp Client::GetClassTrackingDistanceMultiplier	unknown		-	
+zone/client.cpp Client::GetClassTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	
 zone/client.cpp Client::GetCommandHelpHeader	unknown		-	
 zone/client.cpp Client::GetDisplayMobInfoWindow	unknown		-	
 zone/client.cpp Client::GetDoorToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	-	
@@ -1277,7 +1277,7 @@ zone/client.cpp Client::ShowZoneShardMenu	present	crates/zone/src/zone_shard.rs	
 zone/client.cpp Client::Signal	unknown		-	
 zone/client.cpp Client::Sit	unknown		-	
 zone/client.cpp Client::SlotConvert	unknown		-	
-zone/client.cpp Client::SlotConvert2	unknown		-	
+zone/client.cpp Client::SlotConvert2	present	crates/zone/src/inventory.rs	-	
 zone/client.cpp Client::SplitCommandHelpText	unknown		-	
 zone/client.cpp Client::Stand	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SummonAllCorpses	present	crates/zone/src/spell_corpse.rs	-	
@@ -1299,7 +1299,7 @@ zone/client.cpp Client::UpdateLDoNPoints	present	crates/zone/src/ldon.rs	-
 zone/client.cpp Client::UpdateLDoNWinLoss	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::UpdateLFP	present	crates/zone/src/lfg.rs	-	
 zone/client.cpp Client::UpdatePersonalFaction	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client.cpp Client::UpdateRestTimer	unknown		-	
+zone/client.cpp Client::UpdateRestTimer	present	crates/zone/src/spell_effects.rs	-	
 zone/client.cpp Client::UpdateWho	present	crates/zone/src/entity.rs	-	
 zone/client.cpp Client::UpdateXTargetType	present	crates/zone/src/group_roles.rs	-	
 zone/client.cpp Client::UseAugmentContainer	unknown		-	
@@ -1737,7 +1737,7 @@ zone/client_packet.cpp MapOpcodes	unknown		-
 zone/client_process.cpp Client::BreakInvis	unknown		-	
 zone/client_process.cpp Client::BulkSendInventoryItems	present	crates/zone/src/inventory.rs	-	
 zone/client_process.cpp Client::BulkSendMerchantInventory	present	crates/zone/src/merchant.rs	-	
-zone/client_process.cpp Client::CalcRestState	present	crates/zone/src/vitals.rs	-	
+zone/client_process.cpp Client::CalcRestState	present	crates/zone/src/client_process.rs	-	
 zone/client_process.cpp Client::CancelSneakHide	unknown		-	
 zone/client_process.cpp Client::CheckWaterAutoFireLoS	present	crates/zone/src/ops_skills.rs	-	
 zone/client_process.cpp Client::ClearHover	present	crates/zone/src/respawn.rs	-	
@@ -3455,10 +3455,10 @@ zone/groups.cpp Group::LearnMembers	unknown		-
 zone/groups.cpp Group::MarkNPC	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::MemberZoned	unknown		-	
 zone/groups.cpp Group::NotifyAssistTarget	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::NotifyMainAssist	unknown		-	
+zone/groups.cpp Group::NotifyMainAssist	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::NotifyMainTank	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::NotifyMarkNPC	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::NotifyPuller	unknown		-	
+zone/groups.cpp Group::NotifyPuller	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::NotifyPullerTarget	unknown		-	
 zone/groups.cpp Group::NotifyTankTarget	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::Process	unknown		-	
@@ -7315,7 +7315,7 @@ zone/mob.cpp Mob::GetSpellStat	unknown		-
 zone/mob.cpp Mob::GetTargetDescription	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/mob.cpp Mob::GetUltimateOwner	present	crates/zone/src/pets.rs	-	
 zone/mob.cpp Mob::GetVulnerability	unknown		-	
-zone/mob.cpp Mob::GetWeaponSpeedbyHand	unknown		-	
+zone/mob.cpp Mob::GetWeaponSpeedbyHand	present	crates/zone/src/procs.rs	-	
 zone/mob.cpp Mob::GetZoneID	unknown		-	
 zone/mob.cpp Mob::HandleDoorOpen	present	crates/zone/src/doors.rs	-	
 zone/mob.cpp Mob::HasAnInvisibilityEffect	unknown		-	
@@ -7422,7 +7422,7 @@ zone/mob.cpp Mob::StopSpecialAbilityTimer	unknown		-
 zone/mob.cpp Mob::TarGlobal	unknown		-	
 zone/mob.cpp Mob::Teleport	unknown		-	2 definitions
 zone/mob.cpp Mob::TempName	present	crates/zone/src/gmcmd_rest25.rs	-	
-zone/mob.cpp Mob::TriggerDefensiveProcs	unknown		-	
+zone/mob.cpp Mob::TriggerDefensiveProcs	present	crates/zone/src/procs.rs	-	
 zone/mob.cpp Mob::TryDoubleMeleeRoundEffect	unknown		-	
 zone/mob.cpp Mob::TryFadeEffect	present	crates/zone/src/spell_cures.rs	-	
 zone/mob.cpp Mob::TrySpellOnDeath	present	crates/zone/src/death.rs	-	
@@ -7443,7 +7443,7 @@ zone/mob_ai.cpp Client::AI_Process	present	crates/zone/src/client_fear.rs	-
 zone/mob_ai.cpp Client::AI_SpellCast	unknown		-	
 zone/mob_ai.cpp Client::AI_Start	present	crates/zone/src/client.rs	-	
 zone/mob_ai.cpp Client::AI_Stop	present	crates/zone/src/client_fear.rs	-	
-zone/mob_ai.cpp IsSpellEffectInList	unknown		-	
+zone/mob_ai.cpp IsSpellEffectInList	present	crates/zone/src/npc_spells.rs	-	
 zone/mob_ai.cpp IsSpellInList	present	crates/zone/src/npc_spells.rs	-	
 zone/mob_ai.cpp Mob::AI_Event_Engaged	present	crates/zone/src/ai.rs	-	
 zone/mob_ai.cpp Mob::AI_Event_NoLongerEngaged	present	crates/zone/src/ai.rs	-	
@@ -10713,7 +10713,7 @@ zone/special_attacks.cpp Client::ThrowingAttack	present	crates/zone/src/special_
 zone/special_attacks.cpp Mob::CanDoSpecialAttack	unknown		-	
 zone/special_attacks.cpp Mob::DoArcheryAttackDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::DoMeleeSkillAttackDmg	present	crates/eq-quest-lua/src/mob_api.rs	-	
-zone/special_attacks.cpp Mob::DoSpecialAttackDamage	present	crates/zone/src/special_attacks.rs	-	
+zone/special_attacks.cpp Mob::DoSpecialAttackDamage	present	crates/zone/src/procs.rs	-	
 zone/special_attacks.cpp Mob::DoThrowingAttackDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::GetBaseSkillDamage	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::GetRangeDistTargetSizeMod	present	crates/zone/src/special_attacks.rs	-	
@@ -10724,7 +10724,7 @@ zone/special_attacks.cpp Mob::ProjectileAttack	present	crates/zone/src/special_a
 zone/special_attacks.cpp Mob::RogueAssassinate	unknown		-	
 zone/special_attacks.cpp Mob::RogueBackstab	present	crates/zone/src/combat.rs	-	
 zone/special_attacks.cpp Mob::SendItemAnimation	unknown		-	
-zone/special_attacks.cpp Mob::Taunt	present	crates/zone/src/special_attacks.rs	-	
+zone/special_attacks.cpp Mob::Taunt	present	crates/zone/src/procs.rs	-	
 zone/special_attacks.cpp Mob::TryAssassinate	present	crates/eq-formulas/src/combat.rs	-	
 zone/special_attacks.cpp Mob::TryBackstab	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::TryHeadShot	present	crates/eq-formulas/src/combat.rs	-	
@@ -10745,7 +10745,7 @@ zone/spell_effects.cpp Mob::CalcAAFocus	unknown		-
 zone/spell_effects.cpp Mob::CalcFocusEffect	unknown		-	
 zone/spell_effects.cpp Mob::CalcSpellEffectValue	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spell_effects.cpp Mob::CalcSpellEffectValue_formula	present	crates/eq-formulas/src/formulas.rs	-	
-zone/spell_effects.cpp Mob::CalcSpellPowerDistanceMod	unknown		-	
+zone/spell_effects.cpp Mob::CalcSpellPowerDistanceMod	present	crates/zone/src/spell_targets.rs	-	
 zone/spell_effects.cpp Mob::CanFocusUseRandomEffectivenessByType	unknown		-	
 zone/spell_effects.cpp Mob::CastSpellOnLand	present	crates/zone/src/spell_effects.rs	-	
 zone/spell_effects.cpp Mob::CheckNumHitsRemaining	unknown		-	
@@ -10867,12 +10867,12 @@ zone/spells.cpp Mob::CanBuffStack	present	crates/zone/src/npc_spells.rs	-
 zone/spells.cpp Mob::CastSpell	present	crates/zone/src/gmcmd_gap_b.rs	-	
 zone/spells.cpp Mob::CastedSpellFinished	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::CheckFizzle	unknown		-	
-zone/spells.cpp Mob::CheckItemRaceClassDietyRestrictionsOnCast	unknown		-	
+zone/spells.cpp Mob::CheckItemRaceClassDietyRestrictionsOnCast	present	crates/zone/src/item_use.rs	-	
 zone/spells.cpp Mob::CheckSpellLevelRestriction	present	crates/zone/src/spell_restriction.rs	-	
 zone/spells.cpp Mob::CheckStackConflict	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Mob::CheckWaterLoS	present	crates/zone/src/los_cheat.rs	-	
 zone/spells.cpp Mob::ConeDirectional	unknown		-	
-zone/spells.cpp Mob::DetermineSpellTargets	unknown		-	
+zone/spells.cpp Mob::DetermineSpellTargets	present	crates/zone/src/spell_targets.rs	-	
 zone/spells.cpp Mob::DoBardCastingFromItemClick	present	crates/zone/src/item_use.rs	-	
 zone/spells.cpp Mob::DoCastSpell	unknown		-	
 zone/spells.cpp Mob::DoCastingChecksOnCaster	unknown		-	
@@ -10977,7 +10977,7 @@ zone/task_client_state.cpp ClientTaskState::RecordCompletedTask	unknown		-
 zone/task_client_state.cpp ClientTaskState::RemoveTask	unknown		-	
 zone/task_client_state.cpp ClientTaskState::RemoveTaskByTaskID	unknown		-	
 zone/task_client_state.cpp ClientTaskState::ResetTaskActivity	present	crates/zone/src/task_manager.rs	-	
-zone/task_client_state.cpp ClientTaskState::RewardTask	unknown		-	
+zone/task_client_state.cpp ClientTaskState::RewardTask	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::SendTaskHistory	present	crates/zone/src/ops_w3.rs	-	
 zone/task_client_state.cpp ClientTaskState::SharedTaskIncrementDoneCount	unknown		-	
 zone/task_client_state.cpp ClientTaskState::ShowClientTaskInfoMessage	unknown		-	
@@ -14486,7 +14486,7 @@ common/spdat.cpp IsDisciplineBuff	present	crates/zone/src/spells.rs	-
 common/spdat.cpp IsDisciplineTome	present	crates/zone/src/quest_lookup.rs	-	
 common/spdat.cpp IsDiseaseCounterSpell	unknown		-	
 common/spdat.cpp IsDispelSpell	present	crates/eq-formulas/src/formulas.rs	-	
-common/spdat.cpp IsDistanceModifierSpell	unknown		-	
+common/spdat.cpp IsDistanceModifierSpell	present	crates/zone/src/spell_data.rs	-	
 common/spdat.cpp IsEffectIgnoredInStacking	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/spdat.cpp IsEffectInSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsEscapeSpell	unknown		-	
@@ -14540,7 +14540,7 @@ common/spdat.cpp IsResistDebuffSpell	unknown		-
 common/spdat.cpp IsResistableSpell	present	crates/zone/src/spell_effects.rs	-	
 common/spdat.cpp IsResistanceBuffSpell	unknown		-	
 common/spdat.cpp IsResistanceOnlySpell	unknown		-	
-common/spdat.cpp IsRestAllowedSpell	unknown		-	
+common/spdat.cpp IsRestAllowedSpell	present	crates/zone/src/client_process.rs	-	
 common/spdat.cpp IsResurrectSpell	unknown		-	
 common/spdat.cpp IsResurrectionEffects	present	crates/zone/src/buffs.rs	-	
 common/spdat.cpp IsResurrectionSicknessSpell	present	crates/eq-formulas/src/formulas.rs	-	

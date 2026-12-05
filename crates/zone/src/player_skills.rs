@@ -51,7 +51,7 @@ fn dist_no_z(a: [f32; 4], b: [f32; 4]) -> f32 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()
 }
 
-/// What a class adds to the tracking range per skill point (GetClassTrackingDistanceMultiplier)
+/// What a class adds to the tracking range per skill point (`Client::GetClassTrackingDistanceMultiplier`)
 fn tracking_multiplier(s: &Server, class_: u8) -> i32 {
     let name = match class_ {
         1 => "Warrior",

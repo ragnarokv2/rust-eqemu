@@ -50,6 +50,7 @@ impl Server {
         };
         let mut mana_regen = 0i64;
         let mut rooted = false;
+        let mut lich = false;
         let mut flags = [false; 6];
         // spellbonuses.movementspeed: SE 3 of every buff adds up (a slow of -35 and a +48 run buff leave +13);
         // with Spells:SnareOverridesSpeedBonuses a negative SE 272 (CastingLevel2) replaces what the buffs
@@ -82,6 +83,8 @@ impl Server {
                 let Some(entry) = self.spells.get(buff.row.spell_id) else {
                     continue;
                 };
+                // GlobalGroup::Lich
+                lich |= entry.spell_category == 46;
                 // Mesmerize(), Silence(true), Amnesia(true), SetInvul(true) of Divine Aura
                 for &effect in &entry.formula.effect_id {
                     match effect {
@@ -225,6 +228,7 @@ impl Server {
         buffs.stats = bonus;
         buffs.mana_regen = mana_regen;
         buffs.rooted = rooted;
+        buffs.lich = lich;
         [
             buffs.mezzed,
             buffs.silenced,
@@ -480,6 +484,22 @@ impl Server {
                         .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
                 }))
         {
+            // Client::UpdateRestTimer: a client helping another player, or another player's pet, takes on
+            // that player's rest timer
+            if caster != target && self.entity.clients.contains_key(&caster) {
+                let player = if self.entity.clients.contains_key(&target) {
+                    Some(target)
+                } else {
+                    self.pet_owner_of(target).filter(|&o| o != caster)
+                };
+                if let Some(t) = player
+                    .and_then(|p| self.entity.clients.get(&p))
+                    .map(|c| c.get_rest_timer())
+                    && let Some(c) = self.entity.clients.get_mut(&caster)
+                {
+                    c.update_rest_timer(&self.rules, t);
+                }
+            }
             let missing = self.mob_hp(target).map_or(0, |(hp, max)| (max - hp).max(0));
             let hate = self.check_heal_aggro_amount(caster, entry, target, missing);
             self.add_heal_aggro(target, caster, hate);
@@ -689,6 +709,17 @@ impl Server {
         reflect_effectiveness: i32,
     ) -> Option<crate::item_instance::ItemInstance> {
         let s = &entry.formula;
+        // SpellEffect: a spell without distance columns clears the target's distance mod; a distance
+        // modifier spell keeps the one its target selection set
+        if !entry.is_distance_modifier()
+            && let Some(mob) = self.entity.mob_mut(target)
+        {
+            mob.spell_power_distance_mod = 0;
+        }
+        let distance_mod = self
+            .entity
+            .mob_ref(target)
+            .map_or(0, |mob| i64::from(mob.spell_power_distance_mod));
 
         let mut trigger_done = false;
         let mut summoned: Option<crate::item_instance::ItemInstance> = None;
@@ -767,8 +798,11 @@ impl Server {
                         .npcs
                         .get(&caster)
                         .map_or(0, |n| i64::from(n.npc_type.combat.min_damage));
-                    Box::pin(self.do_special_attack_damage(caster, target, skill, base, min, -1))
-                        .await;
+                    // DoMeleeSkillAttackDmg tries no skill proc: a reuse of 0 gives them no chance
+                    Box::pin(
+                        self.do_special_attack_damage(caster, target, skill, base, min, -1, 0),
+                    )
+                    .await;
                 }
                 continue;
             }
@@ -922,6 +956,11 @@ impl Server {
                             },
                             &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
                         );
+                        let value = if distance_mod != 0 {
+                            value * distance_mod / 100
+                        } else {
+                            value
+                        };
                         self.gate_effect(target, caster, entry, i, value as i32);
                         continue;
                     }
@@ -1031,6 +1070,11 @@ impl Server {
                 },
                 &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
             );
+            let amount = if distance_mod != 0 {
+                amount * distance_mod / 100
+            } else {
+                amount
+            };
             match effect {
                 se::CURRENT_HP | se::CURRENT_HP_ONCE => {
                     // a restriction in the limit value: nothing happens (and no message) when the target fails it
@@ -1355,6 +1399,9 @@ impl Server {
         }
     }
 
+    /// `Mob::TryRootFadeByDamage`: a direct damage spell may break the first detrimental root on the target
+    /// (`RootBreakFromSpells`, lowered by the root's SE_RootBreakChance and the level gap). The root fades through
+    /// `TryFadeEffect`, so a root with a cast-on-fade effect casts it.
     fn break_root_from_damage(&mut self, caster: u16, target: u16, spell: u16) {
         let Some((from, to)) = self.spell_mob(caster).zip(self.spell_mob(target)) else {
             return;
@@ -1398,7 +1445,9 @@ impl Server {
             .map_or(0, |r| r.2);
         let base = self.rules.i("Spells:RootBreakFromSpells");
         let chance = ((base - base * rb / 100) * scale / 100).max(1);
-        if FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()).roll(chance) {
+        if FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()).roll(chance)
+            && !self.try_fade_effect(target, slot)
+        {
             self.fade_spell_buff(target, slot);
         }
     }
@@ -2444,6 +2493,55 @@ pub(crate) mod tests {
         s.land_spell(caster, npc, &mob, &sp).await;
         // the override comes last: it replaces +13
         assert_eq!(s.entity.npcs[&npc].buffs.speed, -20);
+    }
+
+    /// `Client::CalcRestState`: a detrimental buff with tics left keeps a client out of the rest state unless
+    /// its spell allows rest. Before, no buff stopped rest regen.
+    #[tokio::test]
+    async fn a_detrimental_buff_blocks_rest_unless_its_spell_allows_rest() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(npc).unwrap();
+        assert!(!s.rest_blocked(caster));
+        let mut dot = spell(106, 0, -1, 5, true);
+        s.spells.insert_for_test(dot.clone());
+        s.land_spell(npc, caster, &mob, &dot).await;
+        assert!(s.rest_blocked(caster), "a detrimental buff");
+        dot.extra.ints.allow_rest = 1;
+        s.spells.insert_for_test(dot);
+        assert!(!s.rest_blocked(caster), "a spell that allows rest");
+        // a buff of the Lich global group (spell_category 46) marks the buffs (Client::CalcHPRegen reads it)
+        let mut lich = spell(107, 15, 10, 5, false);
+        lich.spell_category = 46;
+        s.spells.insert_for_test(lich.clone());
+        let me = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, caster, &me, &lich).await;
+        assert!(s.entity.clients[&caster].buffs.lich);
+    }
+
+    /// `Mob::TryRootFadeByDamage`: a root that a spell breaks fades through `TryFadeEffect` and queues its
+    /// SE_CastOnFadeEffectAlways spell. Before, the root faded without its fade cast.
+    #[tokio::test]
+    async fn a_root_broken_by_a_spell_casts_its_fade_spell() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.rules.set("Spells:RootBreakFromSpells", "100");
+        let mob = s.spell_mob(caster).unwrap();
+        let mut root = spell(101, ROOT, 0, 1, true);
+        root.formula.effect_id[1] = 373;
+        root.formula.base_value[1] = 104;
+        let fade = spell(104, 0, 25, 0, false);
+        let nuke = spell(105, 0, -10, 0, true);
+        for entry in [&root, &fade, &nuke] {
+            s.spells.insert_for_test(entry.clone());
+        }
+        s.land_spell(caster, npc, &mob, &root).await;
+        assert!(s.entity.npcs[&npc].buffs.rooted);
+        s.land_spell(caster, npc, &mob, &nuke).await;
+        assert!(!s.entity.npcs[&npc].buffs.rooted);
+        assert_eq!(
+            s.fade_casts,
+            vec![(npc, 104)],
+            "the root's SE_CastOnFadeEffectAlways"
+        );
     }
 
     #[tokio::test]

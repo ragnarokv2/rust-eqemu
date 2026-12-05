@@ -325,8 +325,8 @@ impl Client {
                 }
             }
             let sat = current_time().wrapping_sub(v.tm_sitting);
-            if sat > 60000 {
-                // (no Lich global group: buffs are not ported)
+            // a Lich buff takes the sitting bonus away (IsAffectedByBuffByGlobalGroup(GlobalGroup::Lich))
+            if sat > 60000 && !self.buffs.lich {
                 let tic_diff = (sat / 60000).min(9) as i64;
                 if tic_diff != 1 {
                     let mut tic_bonus = (tic_diff as f64 * 1.5 * base as f64) as i64;
@@ -547,8 +547,9 @@ impl Client {
             .adjust_end_regen(&self.regen_mob(), &rules.formula, regen, in_combat)
     }
 
-    /// Client::CalcRestState
-    fn calc_rest_state(&mut self, rules: &Rules) {
+    /// `Client::CalcRestState`; `rest_blocked`: a detrimental buff with tics left whose spell does not allow
+    /// rest (`IsRestAllowedSpell`), which the server reads off the buffs (`Server::rest_blocked`).
+    fn calc_rest_state(&mut self, rules: &Rules, rest_blocked: bool) {
         if !rules.b("Character:RestRegenEnabled") {
             return;
         }
@@ -560,7 +561,9 @@ impl Client {
             return;
         }
         self.pp.RestTimer = 0;
-        // detrimental buffs would stop it: buffs are not ported
+        if rest_blocked {
+            return;
+        }
         self.vitals.ooc_regen = true;
     }
 
@@ -579,6 +582,32 @@ impl Client {
             return;
         }
         self.queue(OP_RestState, vec![1]);
+    }
+
+    /// `Client::GetRestTimer`: the saved timer while a mob hates us, else the seconds left.
+    pub fn get_rest_timer(&self) -> u32 {
+        if self.vitals.aggro_count != 0 {
+            self.pp.RestTimer
+        } else {
+            self.vitals.rest_timer.remaining() / 1000
+        }
+    }
+
+    /// `Client::UpdateRestTimer`: a longer rest timer (seconds) of a player this client helped replaces its own.
+    pub fn update_rest_timer(&mut self, rules: &Rules, new_timer: u32) {
+        if new_timer == 0 || !rules.b("Character:RestRegenEnabled") {
+            return;
+        }
+        if self.vitals.aggro_count != 0 {
+            if self.pp.RestTimer < new_timer {
+                self.pp.RestTimer = new_timer;
+            }
+        } else if self.vitals.rest_timer.remaining() / 1000 < new_timer {
+            self.vitals.rest_timer.start(new_timer * 1000);
+            let mut b = vec![0u8];
+            b.extend(new_timer.to_le_bytes());
+            self.queue(OP_RestState, b);
+        }
     }
 
     /// Client::DecrementAggroCount
@@ -647,12 +676,17 @@ impl Client {
 
     /// The per-tic work of Client::Process: CalcMaxHP/Mana/Endurance, CalcRestState and the three
     /// regens. The returned bytes go to the clients that target this one (OP_MobHealth).
-    pub fn vitals_tic(&mut self, data: &CombatData, rules: &Rules) -> Option<Vec<u8>> {
+    pub fn vitals_tic(
+        &mut self,
+        data: &CombatData,
+        rules: &Rules,
+        rest_blocked: bool,
+    ) -> Option<Vec<u8>> {
         if self.combat.dead {
             return None;
         }
         self.calc_max_values(data, rules);
-        self.calc_rest_state(rules);
+        self.calc_rest_state(rules, rest_blocked);
         // DoHPRegen
         let regen = self.calc_hp_regen(data, rules, false);
         self.set_hp(self.combat_hp() + regen);

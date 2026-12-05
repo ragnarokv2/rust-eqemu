@@ -2,8 +2,9 @@
 //! Kept C++ quirks: Rampage's attack rounds are `Attack` calls from the spell, so a caster that is casting is
 //! not stopped; the AE rampage timer's length is the spell value x 10 seconds ("live bug"); Fading Memories
 //! with a non-client target removes the CASTER from the hate lists (`RemoveFromTargets(caster)`).
-//! Not ported: horses are not skipped by `AEAttack` (a mount NPC is hit too), the Shroud of Stealth hide of
-//! Fading Memories. The extra attack chance bonuses of `DoAttackRounds` are in `client_attack_rounds`.
+//! A horse is skipped by `AEAttack` through `attack_allowed` (`Mob::IsAttackAllowed`); Fading Memories with
+//! Shroud of Stealth leaves the client improved hidden. The extra attack chance bonuses of `DoAttackRounds` are
+//! in `client_attack_rounds`.
 
 use crate::Server;
 use crate::procs::SLOT_PRIMARY;
@@ -466,6 +467,22 @@ mod tests {
         };
         assert!(touched(&s, near));
         assert!(!touched(&s, far));
+    }
+
+    /// `EntityList::AEAttack` skips a horse (`IsHorse`, here through `attack_allowed`): a rampage next to a
+    /// mount leaves it alone.
+    #[tokio::test]
+    async fn rampage_skips_a_horse() {
+        let (mut s, caster, near) = zone_fixture();
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0, 0.0, 0.0, 0.0];
+        let n = s.entity.npcs.get_mut(&near).unwrap();
+        n.position = [5.0, 5.0, 0.0, 0.0];
+        n.is_horse = true;
+        let sp = spell(921, SE_RAMPAGE, 3, 0, true);
+        land(&mut s, caster, caster, &sp).await;
+        let n = &s.entity.npcs[&near];
+        assert!(!n.combat.hate.contains(caster));
+        assert_eq!(n.current_hp, n.max_hp);
     }
 
     /// SE_FadingMemories (a certain roll): every NPC forgets the caster and the caster turns invisible.

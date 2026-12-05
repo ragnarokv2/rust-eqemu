@@ -122,6 +122,7 @@ impl Server {
                 max_damage,
                 min_damage,
                 hate_override,
+                reuse_time,
             } => {
                 if let Ok(s) = usize::try_from(skill) {
                     self.do_special_attack_damage(
@@ -131,6 +132,7 @@ impl Server {
                         max_damage,
                         min_damage,
                         hate_override,
+                        reuse_time,
                     )
                     .await;
                 }
@@ -155,7 +157,7 @@ impl Server {
             ActOp::AddArea { id, kind, bounds } => self.quest_add_area(id, kind, bounds),
             ActOp::RemoveArea(area) => self.quest_prox.areas.retain(|a| a.id != area),
             ActOp::ClearAreas => self.quest_prox.areas.clear(),
-            ActOp::AreaTaunt { range, bonus_hate } => self.ae_taunt(id, range, bonus_hate),
+            ActOp::AreaTaunt { range, bonus_hate } => self.ae_taunt(id, range, bonus_hate).await,
             ActOp::AreaSpell {
                 center,
                 spell,

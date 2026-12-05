@@ -310,7 +310,7 @@ impl Server {
     }
 
     /// NPC::AI_AddNPCSpellsEffects: the effect rows of the NPC's `npc_spells_effects_id` list and its parent
-    /// list (parent rows the child list also has are skipped), filtered by level.
+    /// list (parent rows the child list also has are skipped: `IsSpellEffectInList`), filtered by level.
     async fn npc_add_spell_effects(&mut self, n: &mut Npc) {
         use eq_db_repos::tables::npc_spells_effects::NpcSpellsEffects;
         use eq_db_repos::tables::npc_spells_effects_entries::NpcSpellsEffectsEntries;

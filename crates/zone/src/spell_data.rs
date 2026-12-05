@@ -18,7 +18,8 @@ pub struct Spells {
     entries: Arc<HashMap<u16, Arc<SpellData>>>,
 }
 
-/// The spell columns only a script reads (`Lua_Spell`), kept boxed so `SpellData` stays small.
+/// The spell columns a script reads (`Lua_Spell`), kept boxed so `SpellData` stays small; the zone reads the
+/// distance columns too (`SpellData::is_distance_modifier`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SpellExtra {
     pub player_1: String,
@@ -69,6 +70,8 @@ pub struct SpellData {
     pub name: String,
     /// spellgroup / rank (scribing keeps only the top rank of a group)
     pub spell_group: i32,
+    /// `spell_category` (the global group `IsAffectedByBuffByGlobalGroup` asks for: 46 Lich)
+    pub spell_category: i32,
     /// `spell_class` / `spell_subclass` (columns 221 / 222): the categories SE 403 / 404 limit a focus to
     pub spell_class: i32,
     pub spell_subclass: i32,
@@ -146,6 +149,12 @@ pub struct SpellData {
 }
 
 impl SpellData {
+    /// `IsDistanceModifierSpell` without its `IsValidSpell`: a distance range and a modifier at either end.
+    pub fn is_distance_modifier(&self) -> bool {
+        let i = &self.extra.ints;
+        i.max_dist > i.min_dist && (i.max_dist_mod != 0.0 || i.min_dist_mod != 0.0)
+    }
+
     /// common/spdat.cpp IsBeneficialSpell (with IsGroupSpell)
     pub fn is_beneficial(&self) -> bool {
         const ST_TARGET: i32 = 5;
@@ -261,6 +270,7 @@ impl SpellData {
             id,
             name: r.name.clone(),
             spell_group: r.spellgroup,
+            spell_category: r.spell_category,
             spell_class: r.field221,
             spell_subclass: r.field222,
             rank: r.rank_,

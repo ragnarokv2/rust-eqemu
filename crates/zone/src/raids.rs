@@ -1016,7 +1016,10 @@ impl Server {
                 {
                     m.is_looter = add;
                 }
+                // Raid::AddRaidLooter / Raid::RemoveRaidLooter: the row, then ServerOP_DetailsChange so the
+                // raid's other zones read it again
                 self.raid_db_set_flags(rid, &leader_name).await;
+                self.raid_world_send(OP_DETAILS_CHANGE, rid, 0, "");
             }
             CMD_MAKE_LEADER => {
                 let Some(rid) = my_raid else { return };
@@ -1724,6 +1727,25 @@ mod tests {
         let r = s.raids.by_member("Raider1").unwrap();
         assert_eq!(r.member("Raider1").unwrap().level, 21);
         assert_eq!(r.member("Raider0").unwrap().level, 20);
+    }
+
+    /// Raid::AddRaidLooter / RemoveRaidLooter end with ServerOP_DetailsChange to world. Before, the other zones
+    /// of the raid kept the old looters.
+    #[tokio::test]
+    async fn a_looter_change_tells_world() {
+        let (mut s, ids) = fixture(2);
+        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.handle_raid_command(ids[0], &cmd(CMD_ADD_LOOTER, "Raider0", "Raider1", 0))
+            .await;
+        let r = s.raids.by_member("Raider1").unwrap();
+        assert!(r.member("Raider1").unwrap().is_looter);
+        let ops: Vec<u16> = std::iter::from_fn(|| rx.try_recv().ok())
+            .map(|f| u16::from_le_bytes([f[9], f[10]]))
+            .collect();
+        assert!(ops.contains(&OP_DETAILS_CHANGE), "{ops:?}");
     }
 
     #[tokio::test]

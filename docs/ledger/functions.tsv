@@ -10529,7 +10529,7 @@ zone/questmgr.cpp QuestManager::ze	unknown		-
 zone/questmgr.cpp QuestManager::~QuestManager	unknown		-	
 zone/raids.cpp Raid::AddBot	excluded	S1 bots	-	evidence.tsv
 zone/raids.cpp Raid::AddMember	present	crates/zone/src/raids.rs	-	
-zone/raids.cpp Raid::AddRaidLooter	unknown		-	
+zone/raids.cpp Raid::AddRaidLooter	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::AnyMemberHasDzLockout	unknown		-	
 zone/raids.cpp Raid::BalanceHP	present	crates/eq-quest-lua/src/api.rs	-	
 zone/raids.cpp Raid::BalanceMana	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
@@ -10581,7 +10581,7 @@ zone/raids.cpp Raid::RaidMessageString	present	crates/zone/src/corpse.rs	-
 zone/raids.cpp Raid::RaidSay	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::RemoveMember	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::RemoveRaidDelegates	present	crates/zone/src/raid_roles.rs	-	
-zone/raids.cpp Raid::RemoveRaidLooter	unknown		-	
+zone/raids.cpp Raid::RemoveRaidLooter	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::SaveGroupLeaderAA	present	crates/zone/src/leadership.rs	-	
 zone/raids.cpp Raid::SaveRaidLeaderAA	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/raids.cpp Raid::SaveRaidMOTD	present	crates/zone/src/raids.rs	-	evidence.tsv

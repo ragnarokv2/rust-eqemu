@@ -928,7 +928,7 @@ zone/client.cpp Client::ApplyWeaponsStance	present	crates/zone/src/weapon_stance
 zone/client.cpp Client::AssignToInstance	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::BindWound	present	crates/zone/src/mend.rs	-	
 zone/client.cpp Client::BroadcastPositionUpdate	present	crates/zone/src/client_process.rs	-	evidence.tsv
-zone/client.cpp Client::BuryPlayerCorpses	unknown		-	
+zone/client.cpp Client::BuryPlayerCorpses	present	crates/zone/src/gmcmd_rest4.rs	-	
 zone/client.cpp Client::CalcClassicPriceMod	present	crates/zone/src/merchant.rs	-	
 zone/client.cpp Client::CalcNewPriceMod	present	crates/zone/src/merchant.rs	-	
 zone/client.cpp Client::CalcPriceMod	present	crates/zone/src/merchant.rs	-	
@@ -971,7 +971,7 @@ zone/client.cpp Client::CreateExpeditionFromTemplate	present	crates/eq-quest-lua
 zone/client.cpp Client::CreateTaskDynamicZone	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::DecrementAggroCount	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::DeleteAccountBucket	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
-zone/client.cpp Client::DepopAllCorpses	unknown		-	
+zone/client.cpp Client::DepopAllCorpses	present	crates/zone/src/gmcmd_rest4.rs	-	
 zone/client.cpp Client::DepopPlayerCorpse	present	crates/zone/src/player_corpse.rs	-	
 zone/client.cpp Client::DisableAreaEndRegen	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/client.cpp Client::DisableAreaHPRegen	present	crates/zone/src/quest_mob_ops.rs	-	
@@ -1069,7 +1069,7 @@ zone/client.cpp Client::GotoPlayerGroup	present	crates/zone/src/quest_group.rs	-
 zone/client.cpp Client::GotoPlayerRaid	present	crates/zone/src/quest_group.rs	-	evidence.tsv
 zone/client.cpp Client::GrantNameChange	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::GrantPetNameChange	present	crates/zone/src/pet_rename.rs	-	
-zone/client.cpp Client::GroupFollow	unknown		-	
+zone/client.cpp Client::GroupFollow	present	crates/zone/src/groups.rs	-	
 zone/client.cpp Client::GuildBankAck	present	crates/zone/src/guild_bank.rs	-	
 zone/client.cpp Client::GuildBankDepositAck	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
 zone/client.cpp Client::HandleLDoNDisarm	present	crates/zone/src/ldon.rs	-	
@@ -1137,7 +1137,7 @@ zone/client.cpp Client::QuestReward	present	crates/eq-quest-lua/src/api.rs	-	2 d
 zone/client.cpp Client::QueuePacket	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::ReadBook	present	crates/zone/src/item_use.rs	-	
 zone/client.cpp Client::ReadBookByName	present	crates/eq-quest-lua/src/host.rs	-	
-zone/client.cpp Client::ReconnectUCS	unknown		-	
+zone/client.cpp Client::ReconnectUCS	present	crates/zone/src/live_opcodes.rs	-	
 zone/client.cpp Client::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
 zone/client.cpp Client::ReloadCharacterFaction	present	crates/zone/src/gmcmd_rest2.rs	-	evidence.tsv
 zone/client.cpp Client::RemoveAAPoints	present	crates/zone/src/quest_mob_more.rs	-	
@@ -1181,14 +1181,14 @@ zone/client.cpp Client::SendCrossZoneMessage	unknown		-
 zone/client.cpp Client::SendCrossZoneMessageString	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SendCrystalCounts	present	crates/zone/src/augments.rs	-	evidence.tsv
 zone/client.cpp Client::SendDisciplineTimers	present	crates/zone/src/gmcmd_rest.rs	-	
-zone/client.cpp Client::SendDynamicZoneUpdates	unknown		-	
+zone/client.cpp Client::SendDynamicZoneUpdates	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SendDzCompassUpdate	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SendDzLockoutTimers	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SendEnduranceUpdate	present	crates/zone/src/vitals.rs	-	evidence.tsv
 zone/client.cpp Client::SendFactionMessage	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::SendFullPopup	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::SendGMCommand	present	crates/eq-quest-lua/src/api.rs	-	
-zone/client.cpp Client::SendGroupCreatePacket	unknown		-	
+zone/client.cpp Client::SendGroupCreatePacket	present	crates/zone/src/groups.rs	-	
 zone/client.cpp Client::SendGroupJoinAcknowledge	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/client.cpp Client::SendGroupLeaderChangePacket	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/client.cpp Client::SendHPUpdateMarquee	present	crates/zone/src/vitals.rs	-	
@@ -1270,7 +1270,7 @@ zone/client.cpp Client::SetThirst	present	crates/zone/src/quest_mob_get.rs	-	evi
 zone/client.cpp Client::SetTint	present	crates/zone/src/appearance_ops.rs	-	2 definitions
 zone/client.cpp Client::SetTrackingID	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::ShowDevToolsMenu	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
-zone/client.cpp Client::ShowSkillsWindow	unknown		-	
+zone/client.cpp Client::ShowSkillsWindow	present	crates/zone/src/gmcmd_more.rs	-	
 zone/client.cpp Client::ShowSpells	present	crates/zone/src/gmcmd_rest8.rs	-	evidence.tsv
 zone/client.cpp Client::ShowXTargets	present	crates/zone/src/gmcmd_rest3.rs	-	evidence.tsv
 zone/client.cpp Client::ShowZoneShardMenu	present	crates/eq-quest-lua/src/host.rs	-	
@@ -3503,7 +3503,7 @@ zone/guild.cpp Client::SendGuildDeletePacket	present	crates/zone/src/guilds.rs	-
 zone/guild.cpp Client::SendGuildJoin	excluded	no caller: the only call is inside the commented-out EntityList::SendGuildJoin block of zone/guild.cpp (grep zone/ world/ common/)	-	evidence.tsv
 zone/guild.cpp Client::SendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild.cpp Client::SendGuildMemberAdd	unknown		-	
+zone/guild.cpp Client::SendGuildMemberAdd	excluded	join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMemberDelete	excluded	no caller: grep of SendGuildMemberDelete( over zone/ world/ common/ finds only the definition	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMemberDetails	excluded	no caller: grep of SendGuildMemberDetails( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMemberLevel	excluded	no caller: only entity_list.SendGuildMemberLevel is called (guild_mgr.cpp); grep finds no call of the Client method	-	evidence.tsv
@@ -3525,12 +3525,12 @@ zone/guild.cpp EntityList::RefreshAllGuildInfo	excluded	no caller: grep of Refre
 zone/guild.cpp EntityList::SendGuildChannel	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild.cpp EntityList::SendGuildMemberAdd	unknown		-	
+zone/guild.cpp EntityList::SendGuildMemberAdd	excluded	join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMemberDetails	excluded	no caller: grep of SendGuildMemberDetails( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMemberLevel	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildMemberPublicNote	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildMemberRankAltBanker	present	crates/zone/src/guilds.rs	-	
-zone/guild.cpp EntityList::SendGuildMemberRemove	unknown		-	
+zone/guild.cpp EntityList::SendGuildMemberRemove	excluded	join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMemberRename	excluded	no caller: grep of SendGuildMemberRename( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMembers	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMembersList	present	crates/zone/src/guilds.rs	-	
@@ -3559,7 +3559,7 @@ zone/guild_mgr.cpp ZoneGuildManager::GetGuildByGuildID	present	crates/zone/src/g
 zone/guild_mgr.cpp ZoneGuildManager::IsActionABankAction	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::ListGuilds	present	crates/zone/src/gmcmd_rest11.rs	-	2 definitions
 zone/guild_mgr.cpp ZoneGuildManager::MakeGuildMembers	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild_mgr.cpp ZoneGuildManager::MemberAdd	present	crates/zone/src/guilds.rs	-	evidence.tsv
+zone/guild_mgr.cpp ZoneGuildManager::MemberAdd	present	crates/zone/src/guilds.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/guild_mgr.cpp ZoneGuildManager::MemberRankUpdate	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::ProcessWorldPacket	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::RecordInvite	present	crates/zone/src/guilds.rs	-	evidence.tsv
@@ -3575,11 +3575,11 @@ zone/guild_mgr.cpp ZoneGuildManager::SendRankName	present	crates/zone/src/client
 zone/guild_mgr.cpp ZoneGuildManager::SendRankUpdate	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldGuildChannel	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldGuildURL	present	crates/zone/src/guilds.rs	-	
-zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberAdd	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberAdd	excluded	join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberLevelUpdate	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberPublicNote	present	crates/zone/src/client_packet.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRankUpdate	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	excluded	join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildMembersList	excluded	no caller: grep of SendToWorldSendGuildMembersList( over zone/ world/ common/ finds only the definition	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SetGuild	present	crates/zone/src/quest_guild.rs	-	
@@ -11484,7 +11484,7 @@ zone/zone_save_state.cpp Zone::LoadZoneState	present	crates/zone/src/zone_state.
 zone/zone_save_state.cpp Zone::LoadZoneVariablesState	present	crates/zone/src/zone_state.rs	-	
 zone/zone_save_state.cpp Zone::SaveZoneState	present	crates/zone/src/zone_state.rs	-	
 zone/zonedb.cpp ZoneDatabase::AddBuyLine	unknown		-	
-zone/zonedb.cpp ZoneDatabase::BuryAllCharacterCorpses	unknown		-	
+zone/zonedb.cpp ZoneDatabase::BuryAllCharacterCorpses	present	crates/zone/src/gmcmd_rest4.rs	-	
 zone/zonedb.cpp ZoneDatabase::BuryCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	
 zone/zonedb.cpp ZoneDatabase::ClearCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::CountCharacterCorpses	present	crates/zone/src/data_bucket.rs	-	
@@ -12775,7 +12775,7 @@ common/dynamic_zone_base.cpp DynamicZoneBase::SetSafeReturn	present	crates/zone/
 common/dynamic_zone_base.cpp DynamicZoneBase::SetSwitchID	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::SetZoneInLocation	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::SwapMember	present	crates/zone/src/dz.rs	-	evidence.tsv
-common/dynamic_zone_base.cpp DynamicZoneBase::SyncCharacterLockouts	present	crates/zone/src/dz_db.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::SyncCharacterLockouts	present	crates/zone/src/dz.rs	-	evidence.tsv entry not needed (the scan says present)
 common/dynamic_zone_base.cpp DynamicZoneBase::Unserialize	present	crates/world/src/dz_mgr.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::UpdateLockoutDuration	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_lockout.cpp DzLockout::AddLockoutTime	present	crates/zone/src/dz_db.rs	-	evidence.tsv

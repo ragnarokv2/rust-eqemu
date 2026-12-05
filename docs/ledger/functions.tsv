@@ -1280,7 +1280,7 @@ zone/client.cpp Client::SlotConvert	unknown		-
 zone/client.cpp Client::SlotConvert2	unknown		-	
 zone/client.cpp Client::SplitCommandHelpText	unknown		-	
 zone/client.cpp Client::Stand	present	crates/zone/src/quest_mob_get.rs	-	
-zone/client.cpp Client::SummonAllCorpses	present	crates/zone/src/spell_corpse.rs	-	
+zone/client.cpp Client::SummonAllCorpses	present	crates/zone/src/quest_api.rs	-	
 zone/client.cpp Client::SummonAndRezzAllCorpses	present	crates/zone/src/spell_corpse.rs	-	
 zone/client.cpp Client::SummonBaggedItems	present	crates/zone/src/spell_summon_item.rs	-	
 zone/client.cpp Client::SuspendMinion	present	crates/zone/src/pets.rs	-	
@@ -10305,7 +10305,7 @@ zone/questmgr.cpp QuestManager::StartQuest	unknown		-
 zone/questmgr.cpp QuestManager::TrackNPC	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::UpdateInstanceTimer	unknown		-	
 zone/questmgr.cpp QuestManager::UpdateSpawnTimer	present	crates/zone/src/quest_mob_ops.rs	-	
-zone/questmgr.cpp QuestManager::UpdateZoneHeader	unknown		-	
+zone/questmgr.cpp QuestManager::UpdateZoneHeader	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::WorldWideDialogueWindow	unknown		-	
 zone/questmgr.cpp QuestManager::WorldWideLDoNUpdate	unknown		-	
 zone/questmgr.cpp QuestManager::WorldWideMarquee	unknown		-	
@@ -10502,7 +10502,7 @@ zone/questmgr.cpp QuestManager::start	unknown		-
 zone/questmgr.cpp QuestManager::stop	unknown		-	
 zone/questmgr.cpp QuestManager::stopalltimers	unknown		-	3 definitions
 zone/questmgr.cpp QuestManager::stoptimer	unknown		-	3 definitions
-zone/questmgr.cpp QuestManager::summonallplayercorpses	unknown		-	
+zone/questmgr.cpp QuestManager::summonallplayercorpses	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::summonburiedplayercorpse	unknown		-	
 zone/questmgr.cpp QuestManager::summonitem	unknown		-	
 zone/questmgr.cpp QuestManager::surname	unknown		-	
@@ -10520,7 +10520,7 @@ zone/questmgr.cpp QuestManager::unscribespells	unknown		-
 zone/questmgr.cpp QuestManager::untraindiscs	unknown		-	
 zone/questmgr.cpp QuestManager::updatetaskactivity	unknown		-	
 zone/questmgr.cpp QuestManager::varlink	unknown		-	2 definitions
-zone/questmgr.cpp QuestManager::voicetell	unknown		-	
+zone/questmgr.cpp QuestManager::voicetell	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::we	unknown		-	
 zone/questmgr.cpp QuestManager::wearchange	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::whisper	unknown		-	

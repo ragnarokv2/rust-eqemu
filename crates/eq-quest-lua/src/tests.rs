@@ -10516,3 +10516,65 @@ end"#,
         host.calls()
     );
 }
+
+/// eq.voice_tell(to, macro, race, gender): the owner's voice macro, voice = race * 2 + gender.
+/// Before, the function did not exist.
+#[test]
+fn voice_tell_sends_the_owner_macro() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.voice_tell("Pc", 4, 3, 1)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::VoiceTell {
+            owner: NPC,
+            to: "Pc".into(),
+            macro_num: 4,
+            voice: 7
+        }]
+    );
+}
+
+/// eq.summon_all_player_corpses(char_id, x, y, z, h): the character's corpses to the spot; nothing for
+/// character 0. Before, the function did not exist.
+#[test]
+fn summon_all_player_corpses_asks_the_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.summon_all_player_corpses(9, 1, 2, 3, 4)
+  eq.summon_all_player_corpses(0, 1, 2, 3, 4)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::SummonAllCorpses {
+            char_id: 9,
+            pos: [1.0, 2.0, 3.0, 4.0]
+        }]
+    );
+}
+
+/// eq.update_zone_header(type, value): the zone sets the header field. Before, the function did not exist.
+#[test]
+fn update_zone_header_asks_the_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.update_zone_header("fog_red", "200")
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::UpdateZoneHeader {
+            key: "fog_red".into(),
+            value: "200".into()
+        }]
+    );
+}

@@ -5458,6 +5458,51 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         }
         Ok(n)
     });
+    // summon_all_player_corpses(char_id, x, y, z, h): QuestManager::summonallplayercorpses
+    def!("summon_all_player_corpses", |_l,
+                                       inn,
+                                       a: (
+        u32,
+        f32,
+        f32,
+        f32,
+        f32
+    )| {
+        if a.0 != 0 {
+            inn.host.act(HostAction::SummonAllCorpses {
+                char_id: a.0,
+                pos: [a.1, a.2, a.3, a.4],
+            });
+        }
+        Ok(())
+    });
+    // update_zone_header(type, value): QuestManager::UpdateZoneHeader
+    def!("update_zone_header", |_l, inn, a: (String, String)| {
+        inn.host.act(HostAction::UpdateZoneHeader {
+            key: a.0,
+            value: a.1,
+        });
+        Ok(())
+    });
+    // voice_tell(to, macro, race, gender): QuestManager::voicetell, the owner's voice macro to a client
+    def!("voice_tell", |_l, inn, a: (String, u32, u32, u32)| {
+        if let Some(o) = inn
+            .st
+            .borrow()
+            .running
+            .last()
+            .and_then(|r| r.owner)
+            .filter(|o| o.kind != EntKind::Null)
+        {
+            inn.host.act(HostAction::VoiceTell {
+                owner: o.id,
+                to: a.0,
+                macro_num: a.1,
+                voice: a.2.wrapping_mul(2).wrapping_add(a.3),
+            });
+        }
+        Ok(())
+    });
     // set_content_flag(name, enabled): WorldContentService::SetContentFlag
     def!("set_content_flag", |_l, inn, a: (String, bool)| {
         inn.host.act(HostAction::SetContentFlag {

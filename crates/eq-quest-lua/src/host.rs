@@ -1079,6 +1079,23 @@ pub enum HostAction {
         name: String,
         enabled: bool,
     },
+    /// `eq.voice_tell(to, macro, race, gender)`: QuestManager::voicetell from the owner
+    VoiceTell {
+        owner: u32,
+        to: String,
+        macro_num: u32,
+        voice: u32,
+    },
+    /// `eq.summon_all_player_corpses(char_id, x, y, z, h)`: QuestManager::summonallplayercorpses
+    SummonAllCorpses {
+        char_id: u32,
+        pos: [f32; 4],
+    },
+    /// `eq.update_zone_header(type, value)`: QuestManager::UpdateZoneHeader
+    UpdateZoneHeader {
+        key: String,
+        value: String,
+    },
 }
 
 /// What a script reads about a door (`Lua_Door`): a snapshot of `Doors`.

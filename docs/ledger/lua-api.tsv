@@ -4626,7 +4626,7 @@ eq.stop	present	crates/eq-quest-lua		function
 eq.stop_all_timers	present	crates/eq-quest-lua		function, 4 overloads
 eq.stop_follow	present	crates/eq-quest-lua		function
 eq.stop_timer	present	crates/eq-quest-lua	tests/soak.rs	function, 4 overloads
-eq.summon_all_player_corpses	missing			function
+eq.summon_all_player_corpses	present	crates/eq-quest-lua		function
 eq.summon_buried_player_corpse	present	crates/eq-quest-lua		function
 eq.target_global	present	crates/eq-quest-lua		function
 eq.task_selector	present	crates/eq-quest-lua		function, 2 overloads
@@ -4647,8 +4647,8 @@ eq.unregister_spell_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.update_instance_timer	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	function
 eq.update_spawn_timer	present	crates/eq-quest-lua		function
 eq.update_task_activity	present	crates/eq-quest-lua		function
-eq.update_zone_header	missing			function
-eq.voice_tell	missing			function
+eq.update_zone_header	present	crates/eq-quest-lua		function
+eq.voice_tell	present	crates/eq-quest-lua		function
 eq.wear_change	present	crates/eq-quest-lua		function
 eq.whisper	present	crates/eq-quest-lua		function
 eq.world_emote	present	crates/eq-quest-lua		function

@@ -1262,6 +1262,44 @@ impl Server {
                 // Zone::ReloadContentFlags: ServerReload::Type::ContentFlags to every zone
                 self.send_reload(6, true);
             }
+            HostAction::VoiceTell {
+                owner,
+                to,
+                macro_num,
+                voice,
+            } => {
+                // ServerVoiceMacro_Struct { From[64], To[64], Type 1 (tell), Voice, MacroNumber }, as world
+                // would hand it to this zone
+                let mut d = vec![0u8; 140];
+                let from = eq_db_repos::latin1_encode(&self.mob_clean_name(owner as u16));
+                let to = eq_db_repos::latin1_encode(&to);
+                d[..from.len().min(63)].copy_from_slice(&from[..from.len().min(63)]);
+                d[64..64 + to.len().min(63)].copy_from_slice(&to[..to.len().min(63)]);
+                d[128..132].copy_from_slice(&1u32.to_le_bytes());
+                d[132..136].copy_from_slice(&voice.to_le_bytes());
+                d[136..140].copy_from_slice(&macro_num.to_le_bytes());
+                self.world_voice_macro(&d);
+            }
+            HostAction::SummonAllCorpses { char_id, pos } => {
+                // Client::SummonAllCorpses of the character's client in this zone (the C++ assumes one)
+                let id = self
+                    .entity
+                    .clients
+                    .iter()
+                    .find(|(_, c)| char_id != 0 && c.character_id == char_id)
+                    .map(|(id, _)| *id);
+                if let Some(id) = id {
+                    self.summon_all_corpses(id, pos).await;
+                }
+            }
+            HostAction::UpdateZoneHeader { key, value } => {
+                if let Some(z) = self.zone.as_mut() {
+                    crate::quest_zone_rows::update_zone_header(&mut z.newzone_data, &key, &value);
+                    let p = crate::pod::to_vec(&z.newzone_data);
+                    self.entity
+                        .queue_clients(None, false, eq_rof2::ops::OP_NewZone, &p);
+                }
+            }
             HostAction::DoAnim { id, anim, speed } => {
                 self.do_anim_speed(id as u16, anim as u8, speed as u8);
             }
@@ -2297,6 +2335,74 @@ mod weather_tests {
         })
         .await;
         assert!(s.vet_rewards.is_none());
+    }
+
+    /// QuestManager::voicetell: OP_VoiceMacroOut from the owner's clean name to the named client, voice and
+    /// macro in place. Before, eq.voice_tell did not exist.
+    #[tokio::test]
+    async fn voice_tell_reaches_the_named_client() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        c.name = b"Target".to_vec();
+        let a = s.entity.add_client(c);
+        s.quest_do(HostAction::VoiceTell {
+            owner: u32::from(a),
+            to: "Target".into(),
+            macro_num: 4,
+            voice: 7,
+        })
+        .await;
+        let sent: Vec<Vec<u8>> = s.entity.clients[&a]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_VoiceMacroOut)
+            .map(|(_, d)| d.clone())
+            .collect();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(&sent[0][..6], b"Target");
+        assert_eq!((sent[0][64], sent[0][72], sent[0][76]), (1, 7, 4));
+    }
+
+    /// QuestManager::UpdateZoneHeader: the named field (any case; arrays take the value four times) and
+    /// the header to every client. Before, eq.update_zone_header did not exist.
+    #[tokio::test]
+    async fn update_zone_header_sets_the_field_and_resends() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        let a = s.entity.add_client(c);
+        let set = |k: &str, v: &str| HostAction::UpdateZoneHeader {
+            key: k.into(),
+            value: v.into(),
+        };
+        s.quest_do(set("FOG_RED", "200")).await;
+        s.quest_do(set("gravity", "0.25")).await;
+        s.quest_do(set("nonsense", "1")).await;
+        let n = s.zone.as_ref().unwrap().newzone_data;
+        assert_eq!({ n.fog_red }, [200; 4]);
+        assert_eq!({ n.gravity }, 0.25);
+        let sent = s.entity.clients[&a]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_NewZone)
+            .count();
+        assert_eq!(sent, 3);
     }
 
     /// RuleManager::SetRule: a known rule takes the value; an unknown one or an empty value changes nothing.

@@ -89,6 +89,12 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("IsMedding", Client, Bool),
     ("InZone", Client, Bool),
     ("GetAggroCount", Client, Int),
+    ("TGB", Client, Bool),
+    ("GetTargetRingX", Client, Float),
+    ("GetTargetRingY", Client, Float),
+    ("GetTargetRingZ", Client, Float),
+    ("GetRawItemAC", Client, Int),
+    ("CalcATK", Client, Int),
     ("GetEnvironmentDamageModifier", Client, Int),
     ("GetInvulnerableEnvironmentDamage", Client, Bool),
     ("GetAAEXPPercentage", Client, Int),
@@ -268,6 +274,13 @@ const SETTERS: &[(&str, Who)] = &[
     ("SetSkillPoints", Client),
     ("SetGMStatus", Client),
     ("SetEXP", Client),
+    ("ClearXTargets", Client),
+    ("ResetTrade", Client),
+    ("SetStats", Client),
+    ("IncStats", Client),
+    ("SetMaterial", Client),
+    ("SetPrimaryWeaponOrnamentation", Client),
+    ("SetSecondaryWeaponOrnamentation", Client),
     ("ResetLeadershipAA", Client),
     ("ResetAlternateAdvancementRank", Client),
     ("TrainDisc", Client),
@@ -534,6 +547,27 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                     op: MobOp::Set {
                         key: "IncreaseSkill",
                         args: [f64::from(skill), f64::from(value.unwrap_or(1)), 0.0, 0.0],
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
+    // DyeArmorBySlot(slot, red, green, blue[, use_tint = 0])
+    m.add_method(
+        "DyeArmorBySlot",
+        |_, e, (slot, r, g, b, tint): (u8, u8, u8, u8, Option<u8>)| {
+            if allowed(e, Client, "DyeArmorBySlot")? {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::Set {
+                        key: "DyeArmorBySlot",
+                        args: [
+                            f64::from(slot),
+                            f64::from(r),
+                            f64::from(g),
+                            f64::from(u32::from(b) | (u32::from(tint.unwrap_or(0)) << 8)),
+                        ],
                     },
                 });
             }

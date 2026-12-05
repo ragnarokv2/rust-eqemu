@@ -110,6 +110,12 @@ impl Server {
                 | "IsMedding"
                 | "InZone"
                 | "GetAggroCount"
+                | "TGB"
+                | "GetTargetRingX"
+                | "GetTargetRingY"
+                | "GetTargetRingZ"
+                | "GetRawItemAC"
+                | "CalcATK"
         ) {
             return self.quest_mob_more_get(id, key);
         }
@@ -840,6 +846,14 @@ impl Server {
             | "SetGMStatus"
             | "UpdateAdmin"
             | "SetEXP"
+            | "ClearXTargets"
+            | "ResetTrade"
+            | "SetStats"
+            | "IncStats"
+            | "SetMaterial"
+            | "DyeArmorBySlot"
+            | "SetPrimaryWeaponOrnamentation"
+            | "SetSecondaryWeaponOrnamentation"
             | "ResetLeadershipAA"
             | "ResetAlternateAdvancementRank"
             | "UseDiscipline" => self.quest_mob_more_set(id, key, a).await,

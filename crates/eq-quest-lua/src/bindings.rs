@@ -826,21 +826,58 @@ end
 function Client:AssignToInstance(instance_id)
     eq.assign_to_instance_by_char_id(instance_id, self:CharacterID())
 end
--- Client:ApplySpell(spell[, duration]) / ApplySpellGroup(spell[, duration]): Client::ApplySpell
--- with ApplySpellType::Solo / Group: ApplySpellBuff on the client, or on each group member in this
--- zone (the client alone when it has no group). shortcut: level, allow_pets and allow_bots are not taken
-function Client:ApplySpell(spell_id, duration)
-    self:ApplySpellBuff(spell_id, duration or 0)
-end
-function Client:ApplySpellGroup(spell_id, duration)
-    local g = self:GetGroup()
-    if not g.valid then
-        self:ApplySpellBuff(spell_id, duration or 0)
-        return
+-- Client::GetApplySpellList: the client (and its pet), or the clients of its group, or of its raid (the raid
+-- group only with `raid_group_only`) that are in this zone, each with the pet when `allow_pets`.
+-- shortcut: bots are not taken (allow_bots has no list here), the buff level is not passed on
+local function apply_list(c, kind, allow_pets, raid_group_only)
+    local l = {}
+    local function add(m)
+        l[#l + 1] = m
+        if allow_pets then
+            local p = m:GetPet()
+            if p.valid then l[#l + 1] = p end
+        end
     end
-    for i = 0, g:GroupCount() - 1 do
-        local m = g:GetMember(i)
-        if m.valid then m:ApplySpellBuff(spell_id, duration or 0) end
+    if kind == "raid" and c:IsRaidGrouped() then
+        local r = c:GetRaid()
+        local gid = r.valid and r:GetGroup(c) or -1
+        if gid >= 0 and gid < 12 then
+            for i = 0, r:RaidCount() - 1 do
+                local m = r:GetMember(i)
+                if m.valid and m:IsClient() and (not raid_group_only or r:GetGroup(m:CastToClient()) == gid) then
+                    add(m)
+                end
+            end
+        end
+    elseif kind == "group" and c:IsGrouped() then
+        local g = c:GetGroup()
+        if g.valid then
+            for i = 0, g:GroupCount() - 1 do
+                local m = g:GetMember(i)
+                if m.valid and m:IsClient() then add(m) end
+            end
+        end
+    else
+        add(c)
+    end
+    return l
+end
+-- Client:ApplySpell / ApplySpellGroup / ApplySpellRaid(spell[, duration[, level[, allow_pets[, raid_group_only[, allow_bots]]]]])
+-- and SetSpellDuration / SetSpellDurationGroup / SetSpellDurationRaid(spell[, duration[, level[, allow_pets[, ...]]]]):
+-- ApplySpellBuff / SetBuffDuration on each mob of the list. As Lua_Client the solo forms take allow_pets and
+-- allow_bots only, the group form allow_pets only, the raid form allow_pets and raid_group_only.
+for _, kind in ipairs({ "solo", "group", "raid" }) do
+    local suffix = kind == "solo" and "" or (kind == "group" and "Group" or "Raid")
+    Client["ApplySpell" .. suffix] = function(self, spell_id, duration, level, allow_pets, raid_group_only)
+        if kind == "solo" then raid_group_only = false end
+        for _, m in ipairs(apply_list(self, kind, allow_pets, kind == "raid" and (raid_group_only ~= false))) do
+            m:ApplySpellBuff(spell_id, duration or 0)
+        end
+    end
+    Client["SetSpellDuration" .. suffix] = function(self, spell_id, duration, level, allow_pets, raid_group_only)
+        for _, m in ipairs(apply_list(self, kind, allow_pets, kind == "raid" and (raid_group_only ~= false))) do
+            m:SetBuffDuration(spell_id, duration or 0)
+        end
     end
 end
 -- Client:IsNameChangeAllowed(): Client::IsNameChangeAllowed, the rule Character:AlwaysAllowNameChange or the

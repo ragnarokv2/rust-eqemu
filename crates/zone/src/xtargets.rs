@@ -135,7 +135,7 @@ fn slot_packet(max: u8, slot: usize, s: &Slot, name: &[u8], found: bool) -> Vec<
 
 impl Server {
     /// `Client::XTargettingAvailable`: UF and later (RoF2 is the only client here) and `Character:EnableXTargetting`
-    fn xtarget_available(&self) -> bool {
+    pub(crate) fn xtarget_available(&self) -> bool {
         self.rules.b("Character:EnableXTargetting")
     }
 }

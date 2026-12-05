@@ -819,6 +819,35 @@ impl Server {
 
     // ---- small client commands --------------------------------------------------------------
 
+    /// Client::ClearXTargets: every held extended target goes (nothing without extended targetting)
+    pub(crate) fn clear_xtargets(&mut self, id: u16) {
+        if !self.xtarget_available() {
+            return;
+        }
+        let held: Vec<(usize, u16)> = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| {
+                c.xt.slots
+                    .iter()
+                    .enumerate()
+                    .take(usize::from(c.xt.max))
+                    .filter(|(_, s)| s.id != 0)
+                    .map(|(i, s)| (i, s.id))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for (i, mob) in held {
+            self.client_remove_xtarget(id, mob);
+            if let Some(c) = self.cl(id) {
+                c.xt.slots[i].id = 0;
+                c.xt.slots[i].name.clear();
+            }
+            self.send_xtarget_slot(id, i);
+        }
+    }
+
     fn cmd_clearxtargets(&mut self, id: u16, sep: &Sep) {
         const P_TIMER_CLEAR_X_TARGET: u32 = 50;
         let reuse = self.rules.i("Character:ClearXTargetDelay");
@@ -854,28 +883,7 @@ impl Server {
                 return;
             }
         }
-        let held: Vec<(usize, u16)> = self
-            .entity
-            .clients
-            .get(&id)
-            .map(|c| {
-                c.xt.slots
-                    .iter()
-                    .enumerate()
-                    .take(usize::from(c.xt.max))
-                    .filter(|(_, s)| s.id != 0)
-                    .map(|(i, s)| (i, s.id))
-                    .collect()
-            })
-            .unwrap_or_default();
-        for (i, mob) in held {
-            self.client_remove_xtarget(id, mob);
-            if let Some(c) = self.cl(id) {
-                c.xt.slots[i].id = 0;
-                c.xt.slots[i].name.clear();
-            }
-            self.send_xtarget_slot(id, i);
-        }
+        self.clear_xtargets(id);
         self.gm_msg(id, "Extended Target window has been cleared.");
         if reuse != 0
             && let Some(c) = self.cl(id)

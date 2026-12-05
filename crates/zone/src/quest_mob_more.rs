@@ -32,6 +32,30 @@ impl Server {
             "IsMedding" => f64::from(u8::from(self.entity.clients.get(&id)?.is_medding())),
             // Client::InZone: connected or link dead, which every client of the list is
             "InZone" => f64::from(u8::from(self.entity.clients.contains_key(&id))),
+            // Client::TGB: the target group buff toggle
+            "TGB" => f64::from(u8::from(self.entity.clients.get(&id)?.tgb)),
+            // Client::GetTargetRingX/Y/Z: the ring of the last OP_CastSpell
+            "GetTargetRingX" => f64::from(self.entity.clients.get(&id)?.casting.target_ring[0]),
+            "GetTargetRingY" => f64::from(self.entity.clients.get(&id)?.casting.target_ring[1]),
+            "GetTargetRingZ" => f64::from(self.entity.clients.get(&id)?.casting.target_ring[2]),
+            // Client::GetRawItemAC: the AC of the worn common items, charm to power source (not the ammo)
+            "GetRawItemAC" => {
+                let c = self.entity.clients.get(&id)?;
+                (0..=21i16)
+                    .filter_map(|slot| c.items.inv.get(slot))
+                    .filter(|i| i.is_class_common())
+                    .map(|i| f64::from(i.item.AC))
+                    .sum()
+            }
+            // Client::CalcATK: the item, spell and AA ATK and the group leadership offense bonus
+            "CalcATK" => {
+                let c = self.entity.clients.get(&id)?;
+                let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+                f64::from(m.itembonuses.atk)
+                    + f64::from(m.spellbonuses.atk)
+                    + f64::from(m.aabonuses.atk)
+                    + f64::from(c.lead_bonus.offense)
+            }
             "GetAggroCount" => f64::from(self.entity.clients.get(&id)?.vitals.aggro_count),
             "CalcCurrentWeight" => {
                 f64::from(crate::vitals::current_weight(self.entity.clients.get(&id)?))
@@ -365,6 +389,118 @@ impl Server {
                 let n = |v: f64| if v > 0.0 { v as u64 } else { 0 };
                 Box::pin(self.client_quest_set_exp(id, n(a[0]), n(a[1]), a[2] != 0.0)).await;
             }
+            // Client::ClearXTargets / ResetTrade (the trade window's items and coin go back to the character)
+            "ClearXTargets" => self.clear_xtargets(id),
+            "ResetTrade" => {
+                if let Some(coin) = self.cl(id).map(|c| c.trade.coin) {
+                    Box::pin(self.finish_trade(id, id, coin)).await;
+                }
+            }
+            // Client::SetStats(type, value) / IncStats(type, value): a stat of the profile and OP_IncreaseStats
+            "SetStats" | "IncStats" => {
+                let kind = a[0] as i64;
+                let value = a[1] as i64 as i16;
+                if !(0..=11).contains(&kind) {
+                    return;
+                }
+                let Some(c) = self.cl(id) else { return };
+                let mut b = vec![0u8; 141];
+                if kind <= 6 {
+                    let cur = match kind {
+                        0 => c.pp.STR,
+                        1 => c.pp.STA,
+                        2 => c.pp.AGI,
+                        3 => c.pp.DEX,
+                        4 => c.pp.INT,
+                        5 => c.pp.WIS,
+                        _ => c.pp.CHA,
+                    };
+                    if value > 0 {
+                        b[1 + kind as usize] = value as u8;
+                    }
+                    let new = if key == "SetStats" {
+                        value.clamp(0, 255) as u32
+                    } else {
+                        // uint32 arithmetic as the C++: a decrease below zero wraps and lands on 255
+                        let sum = cur.wrapping_add((i32::from(value) * 2) as u32);
+                        if sum > 255 { 255 } else { sum }
+                    };
+                    match kind {
+                        0 => c.pp.STR = new,
+                        1 => c.pp.STA = new,
+                        2 => c.pp.AGI = new,
+                        3 => c.pp.DEX = new,
+                        4 => c.pp.INT = new,
+                        5 => c.pp.WIS = new,
+                        _ => c.pp.CHA = new,
+                    }
+                }
+                c.queue(eq_rof2::ops::OP_IncreaseStats, b);
+            }
+            // Client::SetMaterial(slot, item_id): the profile's material of the slot from the worn item
+            "SetMaterial" => {
+                let item_id = a[1] as i64 as u32;
+                self.load_items(vec![item_id]).await;
+                let common = self
+                    .get_item(item_id)
+                    .is_some_and(|i| crate::item_data::ItemDataExt::is_class_common(&*i));
+                let mat = crate::inventory_profile::InventoryProfile::calc_material_from_slot(
+                    a[0] as i64 as i16,
+                );
+                if common
+                    && mat != 255
+                    && mat < 9
+                    && let Some(c) = self.cl(id)
+                {
+                    let mut s: crate::structs::emu::Spawn_Struct = crate::pod::zeroed();
+                    c.fill_equipment(&mut s);
+                    c.pp.item_material.Slot[usize::from(mat)].Material =
+                        s.equipment.Slot[usize::from(mat)].Material;
+                }
+            }
+            // Client::DyeArmorBySlot(slot, red, green, blue, use_tint): the blue argument carries use_tint in bits 8 and up
+            "DyeArmorBySlot" => {
+                let packed = a[3] as i64 as u32;
+                Box::pin(self.dye_armor_by_slot(
+                    id,
+                    a[0] as i64 as u8,
+                    a[1] as i64 as u8,
+                    a[2] as i64 as u8,
+                    packed as u8,
+                    (packed >> 8) as u8,
+                ))
+                .await;
+            }
+            // Client::SetPrimaryWeaponOrnamentation / SetSecondaryWeaponOrnamentation(model_id)
+            "SetPrimaryWeaponOrnamentation" | "SetSecondaryWeaponOrnamentation" => {
+                let (slot, texture) = if key == "SetPrimaryWeaponOrnamentation" {
+                    (crate::inventory_profile::invslot::slotPrimary, 7.0)
+                } else {
+                    (crate::inventory_profile::invslot::slotSecondary, 8.0)
+                };
+                let model = a[0] as i64 as u32;
+                let Some(inst) = self.cl(id).and_then(|c| {
+                    c.items.inv.get_mut(slot).map(|i| {
+                        i.ornament_idfile = model;
+                        i.clone()
+                    })
+                }) else {
+                    return;
+                };
+                Box::pin(self.inv_save(id, crate::inventory::Save::Slot(slot))).await;
+                self.send_item_packet(id, slot, &inst, crate::inventory::packet_type::TRADE);
+                self.quest_mob_set(id, "WearChange", [texture, f64::from(model), 0.0, 0.0]);
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        crate::inventory::chat_color::YELLOW,
+                        if slot == crate::inventory_profile::invslot::slotPrimary {
+                            "Your primary weapon appearance has been modified."
+                        } else {
+                            "Your secondary weapon appearance has been modified."
+                        },
+                    );
+                }
+            }
             // Client::ResetLeadershipAA
             "ResetLeadershipAA" => Box::pin(self.reset_leadership_aa(id)).await,
             // Client::ResetAlternateAdvancementRank(aa_id)
@@ -690,6 +826,59 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn stats_trade_xtargets_material_dye_and_ornamentation_calls() {
+        let (mut s, _id, cid) = server_with_npc();
+        let stat = |s: &Server| {
+            ({ s.entity.clients[&cid].pp.STR }, {
+                s.entity.clients[&cid].pp.CHA
+            })
+        };
+        s.quest_mob_more_set(cid, "SetStats", [0.0, 70.0, 0.0, 0.0])
+            .await;
+        assert_eq!(stat(&s).0, 70);
+        s.quest_mob_more_set(cid, "SetStats", [0.0, 300.0, 0.0, 0.0])
+            .await;
+        assert_eq!(stat(&s).0, 255);
+        s.quest_mob_more_set(cid, "SetStats", [0.0, -5.0, 0.0, 0.0])
+            .await;
+        assert_eq!(stat(&s).0, 0);
+        s.quest_mob_more_set(cid, "IncStats", [6.0, 10.0, 0.0, 0.0])
+            .await;
+        assert_eq!(stat(&s).1, 20, "twice the value");
+        s.quest_mob_more_set(cid, "IncStats", [6.0, 200.0, 0.0, 0.0])
+            .await;
+        assert_eq!(stat(&s).1, 255);
+        // a decrease past zero wraps in the C++ and lands on 255
+        s.quest_mob_more_set(cid, "SetStats", [0.0, 1.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_more_set(cid, "IncStats", [0.0, -5.0, 0.0, 0.0])
+            .await;
+        assert_eq!(stat(&s).0, 255);
+        // a type past the stats is refused, one of the resists changes nothing
+        let before = stat(&s);
+        s.quest_mob_more_set(cid, "SetStats", [12.0, 9.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_more_set(cid, "SetStats", [8.0, 9.0, 0.0, 0.0])
+            .await;
+        assert_eq!(stat(&s), before);
+        // the calls with nothing to act on
+        s.quest_mob_more_set(cid, "ClearXTargets", [0.0; 4]).await;
+        s.quest_mob_more_set(cid, "ResetTrade", [0.0; 4]).await;
+        s.quest_mob_more_set(cid, "SetMaterial", [7.0, 999_999.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_more_set(cid, "SetPrimaryWeaponOrnamentation", [5.0, 0.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_more_set(cid, "SetSecondaryWeaponOrnamentation", [5.0, 0.0, 0.0, 0.0])
+            .await;
+        // DyeArmorBySlot with nothing worn: the profile's tint and the wear change
+        let packed = f64::from(30u32 | (1 << 8));
+        s.quest_mob_more_set(cid, "DyeArmorBySlot", [2.0, 10.0, 20.0, packed])
+            .await;
+        let t = { s.entity.clients[&cid].pp.item_tint.Slot[2].Color };
+        assert_eq!(t & 0xFF_FFFF, (10 << 16) | (20 << 8) | 30);
+    }
+
+    #[tokio::test]
     async fn medding_in_zone_and_aggro_count_reads() {
         let (mut s, _id, cid) = server_with_npc();
         assert_eq!(s.quest_mob_more_get(cid, "InZone"), Some(1.0));
@@ -697,6 +886,14 @@ mod tests {
         assert_eq!(s.quest_mob_more_get(cid, "GetAggroCount"), Some(0.0));
         s.entity.clients.get_mut(&cid).unwrap().vitals.aggro_count = 3;
         assert_eq!(s.quest_mob_more_get(cid, "GetAggroCount"), Some(3.0));
+        assert_eq!(s.quest_mob_more_get(cid, "TGB"), Some(0.0));
+        s.entity.clients.get_mut(&cid).unwrap().tgb = true;
+        assert_eq!(s.quest_mob_more_get(cid, "TGB"), Some(1.0));
+        s.entity.clients.get_mut(&cid).unwrap().casting.target_ring = [1.5, 2.5, 3.5];
+        assert_eq!(s.quest_mob_more_get(cid, "GetTargetRingY"), Some(2.5));
+        assert_eq!(s.quest_mob_more_get(cid, "GetRawItemAC"), Some(0.0));
+        s.entity.clients.get_mut(&cid).unwrap().lead_bonus.offense = 19;
+        assert_eq!(s.quest_mob_more_get(cid, "CalcATK"), Some(19.0));
         let standing = s.quest_mob_more_get(cid, "IsMedding");
         assert_eq!(standing, Some(0.0));
     }

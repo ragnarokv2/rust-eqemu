@@ -4493,6 +4493,20 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
             Ok(())
         }
     );
+    // merchant_count_item(npc_type_id, item_id)
+    def!("merchant_count_item", |_l, inn, a: (u32, u32)| {
+        Ok(inn
+            .host
+            .mob_get(0, "MerchantCountItem", [f64::from(a.0), f64::from(a.1)])
+            .map_or(0, |v| v as i64))
+    });
+    // get_level(type): QuestManager::getlevel of the client initiator (0 without one)
+    def!("get_level", |_l, inn, kind: i64| {
+        let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
+        Ok(o.filter(|o| o.kind == EntKind::Client)
+            .and_then(|o| inn.host.mob_get(o.id, "QuestGetLevel", [kind as f64, 0.0]))
+            .map_or(0, |v| v as i64))
+    });
     // fly_mode(mode): QuestManager::FlyMode on the initiator, else the owner
     def!("fly_mode", |_l, inn, mode: i32| {
         let r = inn

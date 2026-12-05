@@ -4244,7 +4244,7 @@ eq.get_item_name	present	crates/eq-quest-lua		function
 eq.get_item_stat	present	crates/eq-quest-lua		function
 eq.get_language_name	present	crates/eq-quest-lua		function
 eq.get_ldon_theme_name	present	crates/eq-quest-lua		function
-eq.get_level	missing			function
+eq.get_level	present	crates/eq-quest-lua		function
 eq.get_npc_name_by_id	present	crates/eq-quest-lua		function
 eq.get_owner	present	crates/eq-quest-lua		function
 eq.get_paused_timers	present	crates/eq-quest-lua		function
@@ -4546,7 +4546,7 @@ eq.log_combat	present	crates/eq-quest-lua		function
 eq.log_spells	present	crates/eq-quest-lua		function
 eq.map_opcodes	missing			function
 eq.marquee	present	crates/eq-quest-lua		function, 3 overloads
-eq.merchant_count_item	missing			function
+eq.merchant_count_item	present	crates/eq-quest-lua		function
 eq.merchant_set_item	present	crates/eq-quest-lua		function, 2 overloads
 eq.message	present	crates/eq-quest-lua		function
 eq.modify_npc_stat	present	crates/eq-quest-lua		function

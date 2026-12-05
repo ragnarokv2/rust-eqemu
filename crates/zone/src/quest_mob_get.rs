@@ -449,6 +449,44 @@ impl Server {
             "GetTargetRingZ" => f64::from(c?.casting.target_ring[2]),
             "GetAggroCount" => f64::from(c?.vitals.aggro_count),
             "TGB" => b(c?.tgb),
+            // QuestManager::getlevel(type) of the initiator: 0 own, 1 group, 2 raid, 3 raid else group
+            // else own, 4 level2; the averages are Group/Raid::GetAvgLevel (rounded half up)
+            "QuestGetLevel" => {
+                let own = f64::from(c?.level);
+                let level2 = f64::from(c?.pp.level2);
+                let name = self.name_of(id);
+                let avg = |ls: Vec<f64>| {
+                    (!ls.is_empty())
+                        .then(|| (ls.iter().sum::<f64>() / ls.len() as f64 + 0.5).floor())
+                };
+                let group = || {
+                    let g = self.groups.get_group_by_client_name(&name)?;
+                    avg(g
+                        .members
+                        .iter()
+                        .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                        .filter_map(|i| self.entity.mob_ref(i))
+                        .map(|m| f64::from(m.level))
+                        .collect())
+                };
+                let raid = || {
+                    let r = self.raids.by_member(&name)?;
+                    avg(r
+                        .members
+                        .iter()
+                        .filter(|m| !m.name.is_empty())
+                        .map(|m| f64::from(m.level))
+                        .collect())
+                };
+                match args[0] as i64 {
+                    0 => own,
+                    1 => group().unwrap_or(0.0),
+                    2 => raid().unwrap_or(0.0),
+                    3 => raid().or_else(group).unwrap_or(own),
+                    4 => level2,
+                    _ => 0.0,
+                }
+            }
             // Client::CalcPriceMod(other, reverse): the merchant price factor against the NPC's faction
             "CalcPriceMod" => {
                 let f = self
@@ -671,6 +709,24 @@ impl Server {
                     .map_or(0.0, |m| f64::from(m.roles))
             }
             "Raid:GetLeader" => f64::from(client(&self.raids.raids.get(&gid)?.leader)?),
+            // QuestManager::MerchantCountItem(npc_type_id, item): the charges of the item on the merchant's
+            // temporary (sold back) list; 0 for no such merchant (class 41) or item
+            "MerchantCountItem" => {
+                let item = args[1] as i64 as u32;
+                let merchant = self
+                    .entity
+                    .npcs
+                    .values()
+                    .any(|n| n.npc_type.npc_id == gid && n.class_ == 41);
+                if !merchant || self.items.source.get_item(item).is_none() {
+                    return Some(0.0);
+                }
+                self.merchants
+                    .temporary
+                    .get(&gid)
+                    .and_then(|l| l.iter().find(|t| t.item == item))
+                    .map_or(0.0, |t| f64::from(t.charges))
+            }
             // Raid::GetLowestLevel: every member row with a name, 1000 for none
             "Raid:GetLowestLevel" => f64::from(
                 self.raids
@@ -1753,6 +1809,29 @@ mod tests {
             .hate
             .add(me, 10, 10);
         s.quest_mob_set(me, "Escape", [0.0; 4]);
+
+        // eq.merchant_count_item: only a merchant's sold-back row of a known item counts
+        let count = |s: &Server| s.quest_mob_get(0, "MerchantCountItem", [77.0, 1001.0]);
+        s.merchants.temporary.insert(
+            77,
+            vec![crate::merchant::TempMerchantEntry {
+                npcid: 77,
+                slot: 1,
+                item: 1001,
+                charges: 4,
+                origslot: 1,
+            }],
+        );
+        Arc::make_mut(&mut s.entity.npcs.get_mut(&npc).unwrap().npc_type).npc_id = 77;
+        assert_eq!(count(&s), Some(0.0), "not a merchant");
+        s.entity.npcs.get_mut(&npc).unwrap().class_ = 41;
+        assert_eq!(count(&s), Some(0.0), "no such item");
+        let mut src = crate::item_data::DbItems::default();
+        let mut it: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        it.ID = 1001;
+        src.insert(it);
+        s.items.source = Box::new(src);
+        assert_eq!(count(&s), Some(4.0));
         assert!(
             !s.entity.npcs[&npc].combat.hate.contains(me),
             "off the hate list"
@@ -2182,6 +2261,23 @@ mod tests {
         // Raid::GetLowestLevel: the lowest of the named member rows, 1000 for none
         let mut r = crate::raids::Raid::new(4, "tester");
         assert_eq!(s.raids.raids.insert(4, r.clone()).map(|_| ()), None::<()>);
+        // eq.get_level: own 30, the group (Tester 30 + Other 35, rounded half up) 33, no raid yet
+        s.entity.mob_mut(id).unwrap().level = 30;
+        s.entity.clients.get_mut(&id).unwrap().pp.level2 = 7;
+        let mut o = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        o.name = b"Other".to_vec();
+        let other = s.entity.add_client(o);
+        s.entity.mob_mut(other).unwrap().level = 35;
+        s.groups
+            .groups
+            .get_mut(&9)
+            .unwrap()
+            .add_member("Other".into(), 2, false);
+        let lvl = |s: &Server, t: f64| s.quest_mob_get(id, "QuestGetLevel", [t, 0.0]);
+        assert_eq!(
+            [0.0, 1.0, 2.0, 3.0, 4.0, 5.0].map(|t| lvl(&s, t)),
+            [30.0, 33.0, 0.0, 33.0, 7.0, 0.0].map(Some)
+        );
         let low = |s: &Server| s.quest_mob_get(0, "Raid:GetLowestLevel", [4.0, 0.0]);
         assert_eq!(low(&s), Some(1000.0));
         for (name, level) in [("A", 40u8), ("B", 12), ("", 3)] {

@@ -10280,7 +10280,7 @@ zone/questmgr.cpp QuestManager::HasRecipeLearned	unknown		-
 zone/questmgr.cpp QuestManager::InsertQuestGlobal	unknown		-	
 zone/questmgr.cpp QuestManager::IsRunning	unknown		-	
 zone/questmgr.cpp QuestManager::LearnRecipe	unknown		-	
-zone/questmgr.cpp QuestManager::MerchantCountItem	unknown		-	
+zone/questmgr.cpp QuestManager::MerchantCountItem	present	crates/zone/src/quest_mob_get.rs	-	
 zone/questmgr.cpp QuestManager::MerchantSetItem	present	crates/zone/src/quest_api.rs	-	
 zone/questmgr.cpp QuestManager::ModifyNPCStat	unknown		-	
 zone/questmgr.cpp QuestManager::MovePCInstance	unknown		-	
@@ -10394,7 +10394,7 @@ zone/questmgr.cpp QuestManager::getitemname	unknown		-
 zone/questmgr.cpp QuestManager::getitemstat	unknown		-	
 zone/questmgr.cpp QuestManager::getlanguagename	unknown		-	
 zone/questmgr.cpp QuestManager::getldonthemename	unknown		-	
-zone/questmgr.cpp QuestManager::getlevel	unknown		-	
+zone/questmgr.cpp QuestManager::getlevel	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::getnpcnamebyid	unknown		-	
 zone/questmgr.cpp QuestManager::getplayerburiedcorpsecount	unknown		-	
 zone/questmgr.cpp QuestManager::getplayercorpsecount	unknown		-	
@@ -10542,7 +10542,7 @@ zone/raids.cpp Raid::DelegateAbilityMark	present	crates/zone/src/raid_roles.rs	-
 zone/raids.cpp Raid::DisbandRaid	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::EmptyRaidMembers	unknown		-	
 zone/raids.cpp Raid::FindNextRaidDelegateSlot	unknown		-	
-zone/raids.cpp Raid::GetAvgLevel	unknown		-	
+zone/raids.cpp Raid::GetAvgLevel	present	crates/zone/src/quest_mob_get.rs	-	
 zone/raids.cpp Raid::GetClientByIndex	unknown		-	
 zone/raids.cpp Raid::GetClientNameByIndex	unknown		-	
 zone/raids.cpp Raid::GetFreeGroup	present	crates/zone/src/raids.rs	-	

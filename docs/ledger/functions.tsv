@@ -973,10 +973,10 @@ zone/client.cpp Client::DecrementAggroCount	present	crates/zone/src/vitals.rs	-
 zone/client.cpp Client::DeleteAccountBucket	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/client.cpp Client::DepopAllCorpses	unknown		-	
 zone/client.cpp Client::DepopPlayerCorpse	present	crates/zone/src/player_corpse.rs	-	
-zone/client.cpp Client::DisableAreaEndRegen	unknown		-	
-zone/client.cpp Client::DisableAreaHPRegen	unknown		-	
-zone/client.cpp Client::DisableAreaManaRegen	unknown		-	
-zone/client.cpp Client::DisableAreaRegens	unknown		-	
+zone/client.cpp Client::DisableAreaEndRegen	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/client.cpp Client::DisableAreaHPRegen	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/client.cpp Client::DisableAreaManaRegen	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/client.cpp Client::DisableAreaRegens	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/client.cpp Client::Disarm	present	crates/zone/src/disarm.rs	-	
 zone/client.cpp Client::DiscoverItem	present	crates/zone/src/discovery.rs	-	
 zone/client.cpp Client::Doppelganger	present	crates/zone/src/spell_pets.rs	-	
@@ -984,10 +984,10 @@ zone/client.cpp Client::DragCorpses	present	crates/zone/src/player_corpse.rs	-
 zone/client.cpp Client::Duck	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::DuplicateLoreMessage	present	crates/zone/src/spell_summon_item.rs	-	evidence.tsv
 zone/client.cpp Client::DzListTimers	unknown		-	
-zone/client.cpp Client::EnableAreaEndRegen	unknown		-	
-zone/client.cpp Client::EnableAreaHPRegen	unknown		-	
-zone/client.cpp Client::EnableAreaManaRegen	unknown		-	
-zone/client.cpp Client::EnableAreaRegens	unknown		-	
+zone/client.cpp Client::EnableAreaEndRegen	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/client.cpp Client::EnableAreaHPRegen	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/client.cpp Client::EnableAreaManaRegen	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/client.cpp Client::EnableAreaRegens	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/client.cpp Client::EnteringMessages	present	crates/zone/src/client_packet.rs	-	
 zone/client.cpp Client::Escape	present	crates/zone/src/spell_melee.rs	-	
 zone/client.cpp Client::ExpeditionSay	excluded	S3 Perl	-	evidence.tsv

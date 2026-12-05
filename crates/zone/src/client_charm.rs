@@ -230,10 +230,11 @@ impl Server {
                 a.pos[0], a.pos[1], to[0], to[1],
             );
             // Client::DoClassAttacks every 3 s (charm_class_attacks_timer), once its ability timer is up
-            if c.charm_class_attacks.check() && !c.combat.ability.active() {
-                if let Some(skill) = class_attack_skill(c.class_, c.level) {
-                    Box::pin(self.op_combat_ability(id, u32::from(target), 0, skill)).await;
-                }
+            if c.charm_class_attacks.check()
+                && !c.combat.ability.active()
+                && let Some(skill) = class_attack_skill(c.class_, c.level)
+            {
+                Box::pin(self.op_combat_ability(id, u32::from(target), 0, skill)).await;
             }
             Move::Stop
         } else if !rooted {

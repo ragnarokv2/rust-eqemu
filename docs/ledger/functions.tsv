@@ -10706,7 +10706,7 @@ zone/spawngroup.cpp SpawnGroupList::ReloadSpawnGroups	present	crates/zone/src/zo
 zone/spawngroup.cpp SpawnGroupList::~SpawnGroupList	excluded	a destructor	-	evidence.tsv
 zone/spawngroup.cpp ZoneDatabase::LoadSpawnGroups	present	crates/zone/src/spawngroup.rs	-	
 zone/spawngroup.cpp ZoneDatabase::LoadSpawnGroupsByID	present	crates/zone/src/spawngroup.rs	-	
-zone/special_attacks.cpp Client::DoClassAttacks	present	crates/zone/src/special_attacks.rs	-	
+zone/special_attacks.cpp Client::DoClassAttacks	present	crates/zone/src/client_charm.rs	-	
 zone/special_attacks.cpp Client::OPCombatAbility	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Client::RangedAttack	present	crates/zone/src/quest_act.rs	-	
 zone/special_attacks.cpp Client::ThrowingAttack	present	crates/zone/src/special_attacks.rs	-	

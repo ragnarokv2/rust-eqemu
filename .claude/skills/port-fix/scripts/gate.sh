@@ -15,7 +15,7 @@ counts() { grep -E "^test result" | awk '{p+=$4; f+=$6} END {printf "%d/%d", p, 
 fail() { echo "gate: $1 failed" >&2; exit 1; }
 # a test binary that aborts (stack overflow, SIGABRT) prints no "test result" line: the sum alone would read green
 aborted() { grep -E "fatal runtime error|has overflowed its stack|signal: [0-9]+|SIGABRT|SIGSEGV" <<<"$1" | head -5; }
-STACK_GUARD='client_process::stack_tests::spell_path_fits_960k_of_stack'
+STACK_GUARD='client_process::stack_tests::spell_path_fits_800k_of_stack'
 
 cargo fmt --all -- --check || fail "cargo fmt"
 cargo clippy -q --workspace --all-targets -- -D warnings || fail "clippy"

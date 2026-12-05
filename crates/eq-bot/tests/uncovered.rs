@@ -860,3 +860,65 @@ fn group7_small_window_requests_are_answered() {
         );
     });
 }
+
+/// The tradeskill window with one recipe of the scenario (Bot Brew, 1900060: a ration in container type 17 makes a
+/// ration): a search and the favorites list it (OP_RecipeReply), its components are listed (OP_RecipeDetails) and
+/// its result can be inspected (OP_ItemPacket).
+#[test]
+fn group7_the_tradeskill_window_finds_and_shows_a_recipe() {
+    let tweaks = vec![
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = 1425".to_string(),
+        "INSERT INTO {p}tradeskill_recipe (id, name, tradeskill, skillneeded, trivial, nofail, replace_container, notes, \
+         must_learn, quest, enabled) VALUES (1900060, 'Bot Brew', 60, 0, 10, 0, 0, '', 0, 0, 1)"
+            .to_string(),
+        "INSERT INTO {p}tradeskill_recipe_entries (recipe_id, item_id, successcount, failcount, componentcount, \
+         salvagecount, iscontainer) VALUES (1900060, 17, 0, 0, 0, 0, 1), (1900060, 1425, 0, 0, 1, 0, 0), \
+         (1900060, 1425, 1, 0, 0, 0, 0)"
+            .to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        let name = "Brewbot";
+        let mut bot = st.new_character("brewbot", name).await;
+        st.enter(&mut bot, name).await;
+        let t = Duration::from_secs(5);
+        // RecipesSearch_Struct {object_type, some_id, mintrivial, maxtrivial, query[56], unknown, unknown}
+        let mut search = Vec::with_capacity(80);
+        for v in [17u32, 0, 0, 1000] {
+            search.extend(v.to_le_bytes());
+        }
+        search.resize(80, 0);
+        let since = bot.op_count(ops::OP_RecipeReply);
+        bot.send_raw(ops::OP_RecipesSearch, search);
+        assert!(
+            bot.wait_op(ops::OP_RecipeReply, since, t).await,
+            "the search lists the recipe"
+        );
+        // TradeskillFavorites_Struct {object_type, some_id, favorite_recipes[500]}
+        let mut fav = Vec::with_capacity(8 + 4 * 500);
+        for v in [17u32, 0, 1900060] {
+            fav.extend(v.to_le_bytes());
+        }
+        fav.resize(8 + 4 * 500, 0);
+        let since = bot.op_count(ops::OP_RecipeReply);
+        bot.send_raw(ops::OP_RecipesFavorite, fav);
+        assert!(
+            bot.wait_op(ops::OP_RecipeReply, since, t).await,
+            "the favorites list the recipe"
+        );
+        let since = bot.op_count(ops::OP_RecipeDetails);
+        bot.send_raw(ops::OP_RecipeDetails, 1900060u32.to_le_bytes().to_vec());
+        assert!(
+            bot.wait_op(ops::OP_RecipeDetails, since, t).await,
+            "the components are listed"
+        );
+        // TradeSkillRecipeInspect_Struct {recipe_id, unknown}
+        let mut inspect = 1900060u32.to_le_bytes().to_vec();
+        inspect.extend(0u32.to_le_bytes());
+        let since = bot.op_count(ops::OP_ItemPacket);
+        bot.send_raw(ops::OP_TradeSkillRecipeInspect, inspect);
+        assert!(
+            bot.wait_op(ops::OP_ItemPacket, since, t).await,
+            "the result can be inspected"
+        );
+    });
+}

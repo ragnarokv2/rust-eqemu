@@ -7,7 +7,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 
 | Inventory | File | Upstream units | Excluded | In scope | Present | Missing | Unknown | In scope and not named by eq-bot |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 208 |
+| Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 204 |
 | World client opcodes | `world-client-opcodes.tsv` | 20 | 0 | 20 | 20 | 0 | 0 | 5 |
 | Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 385 | 0 | 0 | not counted |
 | GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 163 | 0 | 0 | 111 |
@@ -53,7 +53,7 @@ the text is the reason. An entry applies only to a row the scan left `missing` o
 
 Unit: an opcode of `ConnectedOpcodes` / `ConnectingOpcodes` in `zone/client_packet.cpp`. Present: `OP_x` is in the pattern of a `match` arm in `crates/zone/src`. Bot: an eq-bot file names `OP_x`. The note says which table has the opcode and what upstream gives for sending it: its number in `utils/patches/patch_RoF2.conf` (without one a RoF2 client cannot send it), whether the RoF2 patch decodes it (`common/patches/rof2_ops.h`: the client's layout differs from the server's), and the first test of the packet's size in upstream's handler, or that the handler reads nothing from the packet.
 
-Of the 208 rows in scope that no eq-bot file names, 180 have a RoF2 number and 28 have none. Of the 180 with a number: 31 are decoded by the RoF2 patch, the upstream handler of 124 tests the packet's size and that of 39 reads nothing from the packet.
+Of the 204 rows in scope that no eq-bot file names, 176 have a RoF2 number and 28 have none. Of the 176 with a number: 31 are decoded by the RoF2 patch, the upstream handler of 120 tests the packet's size and that of 39 reads nothing from the packet.
 
 Excluded: S2 mercenaries: 8.
 

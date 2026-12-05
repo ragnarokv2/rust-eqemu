@@ -280,10 +280,10 @@ fn group7b_zone_opcodes_with_a_text_answer() {
         answer(&gm, ops::OP_GuildDelete, "You aren't in a guild!").await;
         answer(&gm, ops::OP_KeyRing, "Keys on Keyring:").await;
         answer(&gm, ops::OP_ResetAA, "Resetting AA points.").await;
-        // the rewind moves the character to its old spot: the zone asks for a zone change into the same zone
-        // (upstream: MovePC with the Rewind mode, ZonePC's RequestClientZoneChange), which a real client does
-        // not answer; the bot does not either, and goes on being served in the same zone session
-        let zone_ins = gm.op_count(ops::OP_NewZone);
+        // the rewind moves the character to its old spot: the zone says so and asks for a zone change into
+        // the same zone (upstream: MovePC with the Rewind mode, then ZonePC's RequestClientZoneChange). The
+        // bot answers that with the zone change of a client that really zones, which this scenario does not
+        // follow: it ends here
         let mut ev = gm.events();
         gm.send_raw(ops::OP_Rewind, Vec::new());
         ev.wait_for(
@@ -298,10 +298,5 @@ fn group7b_zone_opcodes_with_a_text_answer() {
         )
         .await
         .expect("the zone asks for a zone change");
-        gm_say(&gm, "#loc", "Location for")
-            .await
-            .expect("answered after the rewind");
-        assert_eq!(gm.op_count(ops::OP_NewZone), zone_ins, "no second zone-in");
-        gm.camp(Duration::from_millis(500)).await.expect("camp");
     });
 }

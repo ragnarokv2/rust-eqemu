@@ -11755,7 +11755,7 @@ world/client.cpp Client::RecordPossibleHack	present	crates/world/src/client.rs	-
 world/client.cpp Client::SendApproveWorld	present	crates/world/src/charsel.rs	-	
 world/client.cpp Client::SendCharInfo	present	crates/world/src/client.rs	-	
 world/client.cpp Client::SendEnterWorld	present	crates/world/src/client.rs	-	evidence.tsv
-world/client.cpp Client::SendExpansionInfo	present	crates/world/src/client.rs	-	evidence.tsv
+world/client.cpp Client::SendExpansionInfo	present	crates/world/src/client.rs	-	evidence.tsv entry not needed (the scan says present)
 world/client.cpp Client::SendGuildList	present	crates/world/src/client.rs	-	evidence.tsv
 world/client.cpp Client::SendGuildTributeFavorAndTimer	excluded	no caller: grep of world/ zone/ common/ finds no call of the world Client method (world sends through WorldGuildManager::SendGuildTributeFavorAndTimer; zone has its own Client)	-	evidence.tsv
 world/client.cpp Client::SendGuildTributeOptInToggle	excluded	no caller: grep of world/ zone/ common/ finds no call of the world Client method (the only other definition is zone/tribute.cpp's own Client)	-	evidence.tsv

@@ -753,18 +753,26 @@ impl World {
 
     fn send_expansion_info(&mut self, id: u64) {
         let mut e: ExpansionInfo_Struct = zeroed();
-        let cs = self.rules.i("World:CharacterSelectExpansionSettings");
-        e.Expansions = if cs != -1 {
-            cs as u32
-        } else if self.rules.b("World:UseClientBasedExpansionSettings") {
-            // EQ::expansions::ConvertClientVersionToExpansionsMask(RoF2): RoF2::constants::EXPANSIONS_MASK = maskRoF
-            0x0007_FFFF
-        } else {
-            self.rules.i("World:ExpansionSettings") as u32
-        };
+        e.Expansions = expansions_mask(&self.rules);
         self.queue(id, op::OP_ExpansionInfo, to_vec(&e));
     }
+}
 
+/// `Client::SendExpansionInfo`'s mask: the character select setting, else the client's own (RoF2), else the
+/// server's
+fn expansions_mask(rules: &crate::rules::Rules) -> u32 {
+    let cs = rules.i("World:CharacterSelectExpansionSettings");
+    if cs != -1 {
+        cs as u32
+    } else if rules.b("World:UseClientBasedExpansionSettings") {
+        // EQ::expansions::ConvertClientVersionToExpansionsMask(RoF2): RoF2::constants::EXPANSIONS_MASK = maskRoF
+        0x0007_FFFF
+    } else {
+        rules.i("World:ExpansionSettings") as u32
+    }
+}
+
+impl World {
     /// Client::SendCharInfo
     pub async fn send_char_info(&mut self, id: u64) {
         if let Some(cle) = self.client(id).and_then(|c| c.cle) {
@@ -1556,5 +1564,19 @@ mod udp_queue_tests {
         }
         assert_eq!(got, vec![vec![0, 0], vec![0, 1]]);
         assert_eq!(queued.load(Ordering::Relaxed), 2);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The RoF2 client's own expansions are maskRoF (0x7FFFF), when the rules ask for the client's.
+    #[test]
+    fn the_client_based_expansion_mask_is_mask_rof() {
+        let mut r = crate::rules::Rules::default();
+        r.set("World:CharacterSelectExpansionSettings", "-1", false);
+        r.set("World:UseClientBasedExpansionSettings", "true", false);
+        assert_eq!(super::expansions_mask(&r), 0x7FFFF);
+        r.set("World:CharacterSelectExpansionSettings", "5", false);
+        assert_eq!(super::expansions_mask(&r), 5);
     }
 }

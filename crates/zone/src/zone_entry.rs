@@ -320,6 +320,7 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         tasks,
         client_max_level,
         heroic_buckets,
+        adventure_stats,
     ) = tokio::join!(
         read_inventory(&db, cid),
         db.mail_key(cid),
@@ -373,7 +374,12 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
                 vec![]
             }
         },
+        // Load AdventureStats (Database::GetAdventureStats) into the profile
+        crate::adventure::load_adventure_stats(&db, cid),
     );
+    if let Some(s) = &adventure_stats {
+        crate::adventure::apply_adventure_stats(&mut pp, s);
+    }
     let (pet, suspended_pet) = pet;
     ZoneEntryReads {
         account,

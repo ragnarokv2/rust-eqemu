@@ -21,7 +21,7 @@ OP_ApplyPoison	present	crates/zone/src/client_packet.rs		connected; RoF2 0x31e6;
 OP_ApproveZone	present	crates/zone/src/client_packet.rs		connecting; no RoF2 number; upstream's handler tests app->size!=sizeof(ApproveZone_Struct)
 OP_Assist	present	crates/zone/src/client_packet.rs		connected; RoF2 0x4478; upstream's handler tests app->size!=sizeof(EntityId_Struct)
 OP_AssistGroup	present	crates/zone/src/client_packet.rs		connected; RoF2 0x27f8; upstream's handler tests app->size!=sizeof(EntityId_Struct)
-OP_AugmentInfo	present	crates/zone/src/client_packet.rs		connected; RoF2 0x0afb; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(AugmentInfo_Struct)
+OP_AugmentInfo	present	crates/zone/src/client_packet.rs	tests/uncovered.rs	connected; RoF2 0x0afb; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(AugmentInfo_Struct)
 OP_AugmentItem	present	crates/zone/src/client_packet.rs		connected; RoF2 0x661b; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(AugmentItem_Struct)
 OP_AutoAttack	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x109d; upstream's handler tests app->size!=4
 OP_AutoAttack2	present	crates/zone/src/client_packet.rs		connected; RoF2 0x3526; upstream's handler reads nothing
@@ -66,8 +66,8 @@ OP_ControlBoat	present	crates/zone/src/client_packet.rs		connected; RoF2 0x0ae7;
 OP_CorpseDrag	present	crates/zone/src/client_packet.rs		connected; RoF2 0x0904; upstream's handler tests VERIFY_PACKET_LENGTH(OP_CorpseDrag,app,CorpseDrag_Struct)
 OP_CorpseDrop	present	crates/zone/src/client_packet.rs		connected; RoF2 0x7037; upstream's handler tests app->size==1
 OP_CrashDump	present	crates/zone/src/ops_ad.rs		connected; no RoF2 number; upstream's handler reads nothing
-OP_CrystalCreate	present	crates/zone/src/client_packet.rs		connected; RoF2 0x7aee; upstream's handler tests VERIFY_PACKET_LENGTH(OP_CrystalCreate,app,CrystalReclaim_Struct)
-OP_CrystalReclaim	present	crates/zone/src/client_packet.rs		connected; RoF2 0x2439; upstream's handler reads nothing
+OP_CrystalCreate	present	crates/zone/src/client_packet.rs	tests/uncovered.rs	connected; RoF2 0x7aee; upstream's handler tests VERIFY_PACKET_LENGTH(OP_CrystalCreate,app,CrystalReclaim_Struct)
+OP_CrystalReclaim	present	crates/zone/src/client_packet.rs	tests/uncovered.rs	connected; RoF2 0x2439; upstream's handler reads nothing
 OP_Damage	present	crates/zone/src/ops_w3.rs	src/model.rs src/soak.rs tests/coverage.rs tests/full_flow.rs	connected; RoF2 0x6f15; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(CombatDamage_Struct)
 OP_Death	present	crates/zone/src/ops_w3.rs	src/model.rs tests/coverage.rs	connected; RoF2 0x6517; upstream's handler tests app->size!=sizeof(Death_Struct)
 OP_DelegateAbility	present	crates/zone/src/client_packet.rs	src/model.rs	connected; RoF2 0x76b8; upstream's handler tests app->size!=sizeof(DelegateAbility_Struct)

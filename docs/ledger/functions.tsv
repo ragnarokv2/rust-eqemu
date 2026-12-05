@@ -12391,20 +12391,20 @@ queryserv/zoneserver.cpp ZoneServer::SendPlayerEventLogSettings	present	crates/q
 queryserv/zoneserver.cpp ZoneServer::ZoneServer	present	crates/queryserv/src/lib.rs	-	evidence.tsv
 queryserv/zoneserver.cpp ZoneServer::~ZoneServer	excluded	teardown	-	evidence.tsv
 eqlaunch/eqlaunch.cpp CatchSignal	present	crates/eq-servertalk/src/lib.rs	-	
-eqlaunch/eqlaunch.cpp main	unknown		-	
+eqlaunch/eqlaunch.cpp main	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
 eqlaunch/worldserver.cpp WorldServer::HandleMessage	present	crates/zone/src/chat.rs	-	
 eqlaunch/worldserver.cpp WorldServer::OnConnected	present	crates/tools/src/bin/eqlaunch.rs	-	
-eqlaunch/worldserver.cpp WorldServer::SendStatus	unknown		-	
-eqlaunch/worldserver.cpp WorldServer::WorldServer	unknown		-	
-eqlaunch/worldserver.cpp WorldServer::~WorldServer	unknown		-	
+eqlaunch/worldserver.cpp WorldServer::SendStatus	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
+eqlaunch/worldserver.cpp WorldServer::WorldServer	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
+eqlaunch/worldserver.cpp WorldServer::~WorldServer	excluded	a destructor	-	evidence.tsv
 eqlaunch/zone_launch.cpp ZoneLaunch::OnTerminate	present	crates/tools/src/bin/eqlaunch.rs	-	
 eqlaunch/zone_launch.cpp ZoneLaunch::Process	present	crates/tools/src/bin/eqlaunch.rs	-	
-eqlaunch/zone_launch.cpp ZoneLaunch::Restart	unknown		-	
-eqlaunch/zone_launch.cpp ZoneLaunch::SendStatus	unknown		-	
-eqlaunch/zone_launch.cpp ZoneLaunch::Start	unknown		-	
-eqlaunch/zone_launch.cpp ZoneLaunch::Stop	unknown		-	
-eqlaunch/zone_launch.cpp ZoneLaunch::ZoneLaunch	unknown		-	
-eqlaunch/zone_launch.cpp ZoneLaunch::~ZoneLaunch	unknown		-	
+eqlaunch/zone_launch.cpp ZoneLaunch::Restart	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
+eqlaunch/zone_launch.cpp ZoneLaunch::SendStatus	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
+eqlaunch/zone_launch.cpp ZoneLaunch::Start	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
+eqlaunch/zone_launch.cpp ZoneLaunch::Stop	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
+eqlaunch/zone_launch.cpp ZoneLaunch::ZoneLaunch	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
+eqlaunch/zone_launch.cpp ZoneLaunch::~ZoneLaunch	excluded	a destructor	-	evidence.tsv
 shared_memory/items.cpp LoadItems	present	crates/tools/src/shared_memory.rs	-	
 shared_memory/main.cpp MakeDirectory	unknown		-	
 shared_memory/main.cpp main	unknown		-	

@@ -4201,3 +4201,13 @@ functions	client_files/import/main.cpp ImportDBStrings	present	crates/eq-devtool
 functions	client_files/import/main.cpp GetSpellColumns	present	crates/eq-devtools/src/client_files.rs	.query::<mysql_async::Row, _>("DESCRIBE spells_new")
 functions	client_files/import/main.cpp IsStringField	present	crates/eq-devtools/src/client_files.rs	fn is_string_field(i: usize) -> bool {
 functions	client_files/import/main.cpp main	present	crates/eq-devtools/src/client_files.rs	pub async fn import(conn: &mut Conn, server_dir: &std::path::Path) -> Vec<String> {
+functions	eqlaunch/eqlaunch.cpp main	present	crates/tools/src/bin/eqlaunch.rs	async fn main() -> ExitCode {
+functions	eqlaunch/zone_launch.cpp ZoneLaunch::Start	present	crates/tools/src/bin/eqlaunch.rs	fn start(z: &mut Zone, c: &mut Ctx) {
+functions	eqlaunch/zone_launch.cpp ZoneLaunch::Restart	present	crates/tools/src/bin/eqlaunch.rs	fn restart(z: &mut Zone, c: &mut Ctx) {
+functions	eqlaunch/zone_launch.cpp ZoneLaunch::Stop	present	crates/tools/src/bin/eqlaunch.rs	fn stop(z: &mut Zone, c: &mut Ctx) {
+functions	eqlaunch/zone_launch.cpp ZoneLaunch::SendStatus	present	crates/tools/src/bin/eqlaunch.rs	fn send_status(&mut self, z: &Zone) {
+functions	eqlaunch/worldserver.cpp WorldServer::SendStatus	present	crates/tools/src/bin/eqlaunch.rs	fn send_status(&mut self, z: &Zone) {
+functions	eqlaunch/worldserver.cpp WorldServer::WorldServer	present	crates/tools/src/bin/eqlaunch.rs	fn on_connected(&mut self) {
+functions	eqlaunch/zone_launch.cpp ZoneLaunch::ZoneLaunch	present	crates/tools/src/bin/eqlaunch.rs	fn zone_request(&mut self, command: u8, name: String, port: u16) {
+functions	eqlaunch/zone_launch.cpp ZoneLaunch::~ZoneLaunch	excluded		a destructor
+functions	eqlaunch/worldserver.cpp WorldServer::~WorldServer	excluded		a destructor

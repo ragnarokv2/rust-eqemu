@@ -700,8 +700,9 @@ impl Server {
 
     /// One item of step 1 / step 3 of `FinishTrade`: into the receiver's free slot, or back onto the
     /// giver's cursor when it cannot go (no drop, no room); then out of the trade slot. The
-    /// receiver's copy is saved before the giver's slot is cleared, so a crash in between duplicates
-    /// the item at worst (the trade slot comes back into the inventory at the next login).
+    /// receiver's copy is saved (and waited for: the characters' saves are on separate queues) before the
+    /// giver's slot is cleared, so a crash in between duplicates the item at worst (the trade slot comes back
+    /// into the inventory at the next login).
     async fn trade_give(
         &mut self,
         giver: u16,
@@ -781,6 +782,11 @@ impl Server {
             log!(Trading, "Item [{}] returned to the giver", inst.item.name());
             self.push_item_on_cursor(giver, inst, true).await;
         }
+        // the two characters' saves run on separate queues: the receiver's copy reaches the database
+        // before the giver's slot is cleared, as upstream's synchronous writes (a crash duplicates at worst)
+        if placed && let Some(cid) = self.entity.clients.get(&with).map(|c| c.character_id) {
+            self.writer.flush_at(cid, "trade give").await;
+        }
         self.delete_item_in_inventory(giver, slot, 0, false, true)
             .await;
     }
@@ -812,5 +818,68 @@ impl Server {
                 c.trade = TradeState::default();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::inventory_profile::invslot;
+
+    /// FinishTrade between two players: the item reaches the receiver, and the receiver's saves are waited
+    /// for before the giver's trade slot is cleared (the two characters' saves are on separate queues).
+    /// Before, the giver's clear could reach the database first, and a crash lost the item.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_traded_item_is_saved_on_the_receiver_before_it_leaves_the_giver() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut ids = vec![];
+        for (n, name) in [(31u32, "Giver"), (32, "Taker")] {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.character_id = n;
+            c.name = name.as_bytes().to_vec();
+            c.items.loaded = true;
+            ids.push(s.entity.add_client(c));
+        }
+        let (giver, taker) = (ids[0], ids[1]);
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1234;
+        d.NoDrop = 1;
+        let inst = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        s.cl(giver)
+            .unwrap()
+            .items
+            .inv
+            .put_item(invslot::TRADE_BEGIN, inst);
+        let f0 = s.writer.flushes(32);
+        s.finish_trade(giver, taker, [0; 4]).await;
+        assert!(
+            s.cl(giver)
+                .unwrap()
+                .items
+                .inv
+                .get(invslot::TRADE_BEGIN)
+                .is_none()
+        );
+        assert!(
+            (invslot::GENERAL_BEGIN..=invslot::GENERAL_END).any(|g| s
+                .cl(taker)
+                .unwrap()
+                .items
+                .inv
+                .get(g)
+                .is_some_and(|i| i.id() == 1234)),
+            "the taker has it"
+        );
+        assert_eq!(
+            s.writer.flushes(32) - f0,
+            1,
+            "the taker's save was waited for"
+        );
     }
 }

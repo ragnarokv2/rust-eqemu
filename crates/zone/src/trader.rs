@@ -1262,11 +1262,19 @@ impl Server {
             )
             .await;
         }
-        // the buyer's coin is saved (above), then the item leaves the trader and reaches the buyer, then
-        // the trader is paid, as upstream
+        // the buyer's coin is saved (above), then the item reaches the buyer and leaves the trader, then the
+        // trader is paid
+        // the trader's inventory save is held until the buyer's copy is saved (the two characters' saves run
+        // on separate queues), so a crash duplicates at worst and never loses
+        self.hold_inventory_saves();
         self.find_and_nuke_trader_item(trader, tbs.item_id as i32, out.quantity as i16, id)
             .await;
+        let trader_out = self.take_held_saves(true);
         self.send_trader_item(id, buy.id(), give, &t).await;
+        let cid = |s: &Self, id: u16| s.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        let (buyer_cid, trader_cid) = (cid(self, id), cid(self, trader));
+        self.writer.flush_at(buyer_cid, "bazaar buy").await;
+        self.submit_held_saves(trader_cid, trader_out).await;
         if let Some(c) = self.cl(trader) {
             c.add_money_to_pp(total, true);
         }

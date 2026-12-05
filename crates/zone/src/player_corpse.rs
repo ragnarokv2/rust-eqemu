@@ -22,7 +22,6 @@ use eq_rof2::structs::emu::Resurrect_Struct;
 
 use crate::Server;
 use crate::death::Corpse;
-use crate::inventory::Save;
 use crate::inventory_profile::{InventoryProfile, invbag, invslot};
 use crate::log;
 use crate::loot::{Coin, LootItem};
@@ -65,9 +64,21 @@ mod consent {
     pub const RAID: u8 = 2;
 }
 
+/// What the death took from the character, written with the new corpse in one transaction (Corpse::Corpse(client):
+/// TransactionBegin, the inventory rows, the coin, the corpse, TransactionCommit), so a crash leaves either the
+/// character with everything or the corpse with it.
+pub(crate) struct DeathSave {
+    /// the inventory writes: the emptied slots, then the cursor queue
+    pub inv: Vec<crate::inventory::InvOp>,
+    /// platinum, gold, silver, copper, then the cursor's, as the character has them now
+    pub coin: [i32; 8],
+}
+
 /// What a player corpse is on top of the shared corpse state (the `m_is_player_corpse` half of
 /// `Corpse`).
 pub struct PlayerCorpseData {
+    /// the new corpse's death save (save_player_corpse writes it with the corpse)
+    pub(crate) death_save: Option<DeathSave>,
     pub character_id: u32,
     pub account_id: u32,
     /// m_corpse_db_id (character_corpses.id; 0 = not stored)
@@ -108,6 +119,7 @@ impl PlayerCorpseData {
         owner_check_ms: u32,
     ) -> Self {
         PlayerCorpseData {
+            death_save: None,
             character_id,
             account_id,
             db_id: 0,
@@ -439,11 +451,37 @@ impl Server {
         if let Some(p) = corpse.player.as_mut() {
             p.set_rez_timer(duel, res, true);
         }
-        // the inventory table: the removed slots, then the cursor queue
-        for slot in removed {
-            self.inv_save(id, Save::Clear(slot)).await;
+        // the inventory table: the removed slots, then the cursor queue, written with the corpse
+        // (save_player_corpse) in one transaction, as upstream
+        if let Some(c) = self.entity.clients.get(&id) {
+            if c.items.loaded {
+                let mut inv: Vec<crate::inventory::InvOp> = removed
+                    .iter()
+                    .map(|&s| crate::inventory::InvOp::Slot(s, None))
+                    .collect();
+                inv.push(crate::inventory::InvOp::Cursor(c.items.inv.cursor.clone()));
+                let pp = &c.pp;
+                let coin = [
+                    pp.platinum,
+                    pp.gold,
+                    pp.silver,
+                    pp.copper,
+                    pp.platinum_cursor,
+                    pp.gold_cursor,
+                    pp.silver_cursor,
+                    pp.copper_cursor,
+                ];
+                if let Some(p) = corpse.player.as_mut() {
+                    p.death_save = Some(DeathSave { inv, coin });
+                }
+            } else {
+                log!(
+                    Error,
+                    "Inventory of [{}] was not loaded: save skipped",
+                    String::from_utf8_lossy(&c.name)
+                );
+            }
         }
-        self.inv_save(id, Save::Cursor).await;
         Some(corpse)
     }
 
@@ -643,8 +681,15 @@ impl Server {
         let Some((row, items)) = Self::corpse_rows(c, z.0, z.1) else {
             return;
         };
-        // what the owner's character lost or gained is queued (write-behind); the corpse rows
-        // follow only after it reached the database, so a crash cannot leave both with the item
+        let death_save = self
+            .entity
+            .corpses
+            .get_mut(&id)
+            .and_then(|c| c.player.as_mut())
+            .and_then(|p| p.death_save.take());
+        // the owner's earlier queued saves land first; a new corpse's death save (the inventory and coin the
+        // death took) goes in one transaction with the corpse rows, so a crash leaves the items and coin on
+        // exactly one of them
         self.writer.flush(owner_character).await;
         let db = self.db.clone();
         let mut conn = match db.conn().await {
@@ -656,11 +701,52 @@ impl Server {
         };
         let corpses = db.repo::<CharacterCorpses>();
         let new_id = if row.id == 0 {
+            // the death's inventory and coin writes go in the corpse's transaction
+            if let Some(ds) = &death_save {
+                let tx = eq_db_repos::repo::query_affected(&mut conn, "START TRANSACTION").await;
+                crate::db::ok(tx.map(|_| ()), "TransactionBegin");
+                for op in &ds.inv {
+                    let r = match op {
+                        crate::inventory::InvOp::Slot(s, inst) => {
+                            db.save_inventory(&mut conn, owner_character, inst.as_ref(), *s)
+                                .await
+                        }
+                        crate::inventory::InvOp::Cursor(cur) => {
+                            db.save_cursor(&mut conn, owner_character, cur).await
+                        }
+                    };
+                    crate::db::ok(r, "SaveInventory");
+                }
+                let v = ds.coin.map(|c| c.max(0));
+                let r = eq_db_repos::repo::query_affected(
+                    &mut conn,
+                    &format!(
+                        "UPDATE {} SET platinum = {}, gold = {}, silver = {}, copper = {}, platinum_cursor = {}, gold_cursor = {}, silver_cursor = {}, copper_cursor = {} WHERE id = {owner_character}",
+                        db.t("character_currency"),
+                        v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]
+                    ),
+                )
+                .await;
+                crate::db::ok(r.map(|_| ()), "SaveCharacterCurrency");
+            }
             let r = crate::db::ok(
                 corpses.insert_one(&mut conn, row).await,
                 "SaveCharacterCorpse",
             );
             if r.id == 0 {
+                if death_save.is_some() {
+                    // nothing of the death is written: the character keeps it in the database, and the next
+                    // save of the corpse tries again
+                    let _ = eq_db_repos::repo::query_affected(&mut conn, "ROLLBACK").await;
+                    if let Some(p) = self
+                        .entity
+                        .corpses
+                        .get_mut(&id)
+                        .and_then(|c| c.player.as_mut())
+                    {
+                        p.death_save = death_save;
+                    }
+                }
                 return;
             }
             let mut items = items;
@@ -674,6 +760,10 @@ impl Server {
                         .await,
                     "SaveCharacterCorpse items",
                 );
+            }
+            if death_save.is_some() {
+                let r = eq_db_repos::repo::query_affected(&mut conn, "COMMIT").await;
+                crate::db::ok(r.map(|_| ()), "TransactionCommit");
             }
             r.id
         } else {
@@ -1966,6 +2056,46 @@ mod tests {
 
     fn rules() -> Rules {
         Rules::default()
+    }
+
+    /// Corpse::Corpse(client): what the death takes is not queued on its own; it waits on the corpse (DeathSave)
+    /// to be written with it in one transaction: the emptied slots, the cursor, the coin at 0. Before, the
+    /// inventory rows were cleared by queued saves and the coin only at the next save, so a crash could leave
+    /// the items nowhere or the coin twice.
+    #[tokio::test]
+    async fn a_death_keeps_its_inventory_and_coin_writes_for_the_corpse() {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1001;
+        let inst = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        let cid = {
+            let cl = s.cl(c).unwrap();
+            cl.items.loaded = true;
+            cl.items.inv.put_item(23, inst);
+            cl.pp.platinum = 5;
+            cl.character_id
+        };
+        let n0 = s.writer.submitted(cid);
+        let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        assert_eq!(s.writer.submitted(cid), n0, "nothing queued on its own");
+        assert_eq!(corpse.loot.coin.platinum, 5);
+        let ds = corpse
+            .player
+            .as_ref()
+            .unwrap()
+            .death_save
+            .as_ref()
+            .expect("a death save");
+        assert_eq!(ds.coin, [0; 8]);
+        assert!(matches!(ds.inv[0], crate::inventory::InvOp::Slot(23, None)));
+        assert!(matches!(
+            ds.inv.last(),
+            Some(crate::inventory::InvOp::Cursor(_))
+        ));
     }
 
     /// Corpse::GetEquipmentColor and UpdateEquipmentLight: a slot shows the saved tint only where its UseTint

@@ -2273,6 +2273,8 @@ pub(crate) mod tests {
             let c = s.entity.clients.get_mut(&client).unwrap();
             c.position = [1.0, 1.0, 1.0, 0.0];
             c.pp.mem_spells[0] = 370;
+            // a GM never fizzles: the gem cast lands every time
+            c.pp.gm = 1;
         }
         s.land_spell(owner, client, &sp_mob(&s, owner), &charm)
             .await;

@@ -11119,7 +11119,7 @@ zone/trading.cpp Client::SendBecomeTraderToWorld	present	crates/zone/src/trader.
 zone/trading.cpp Client::SendBulkBazaarBuyers	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/trading.cpp Client::SendBulkBazaarTraders	present	crates/zone/src/bazaar.rs	-	
 zone/trading.cpp Client::SendBuyLineUpdate	present	crates/zone/src/barter.rs	-	evidence.tsv
-zone/trading.cpp Client::SendBuyerGreeting	unknown		-	
+zone/trading.cpp Client::SendBuyerGreeting	present	crates/zone/src/barter.rs	-	
 zone/trading.cpp Client::SendBuyerMode	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/trading.cpp Client::SendBuyerPacket	excluded	no caller: only EntityList::SendTraders calls it, and nothing calls SendTraders (grep zone/ world/ common/)	-	evidence.tsv
 zone/trading.cpp Client::SendBuyerResults	present	crates/zone/src/barter.rs	-	evidence.tsv

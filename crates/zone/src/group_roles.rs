@@ -636,6 +636,21 @@ impl Server {
         }
     }
 
+    /// Group::ClearGroupMentor when the member leaving is the mentoree (Group::DelMember,
+    /// Group::DelMemberOOZ).
+    pub(crate) async fn group_clear_mentor_of(&mut self, gid: u32, name: &str) {
+        let Some(g) = self.groups.get_group_mut(gid) else {
+            return;
+        };
+        if g.mentor_name.is_empty() || g.mentor_name != name {
+            return;
+        }
+        g.mentor_name.clear();
+        g.mentor_percent = 0;
+        self.group_leaders_set(gid, "mentoree", "").await;
+        self.group_leaders_set(gid, "mentor_percent", "0").await;
+    }
+
     // ---- client packets ----
 
     /// Handle_OP_GroupRoles
@@ -993,6 +1008,33 @@ mod tests {
         // two members left: the marks go too
         s.groups.get_group_mut(1).unwrap().remove_member("Healer");
         s.group_check_small(1).await;
+        assert_eq!(s.group_roles(1).unwrap().marked, [0; 3]);
+    }
+
+    /// Group::DelMemberOOZ (a member in another zone leaves, from world): with two left the
+    /// marks go, and a mentoree that leaves ends the mentoring. Before, the marks and the
+    /// mentor stayed.
+    #[tokio::test]
+    async fn a_member_leaving_in_another_zone_clears_marks_and_mentor() {
+        let (mut s, _, npc) = fixture();
+        s.group_mark_npc(1, npc, 1);
+        {
+            let g = s.groups.get_group_mut(1).unwrap();
+            g.mentor_name = "Dps".into();
+            g.mentor_percent = 20;
+        }
+        // Dps is not in this zone (the message is from zone 99)
+        let dps = s.entity.by_name(b"Dps").unwrap();
+        s.entity.clients.remove(&dps);
+        let mut gl: crate::groups::ServerGroupLeave_Struct = crate::pod::zeroed();
+        gl.zoneid = 99;
+        gl.gid = 1;
+        crate::pod::strcpy(&mut gl.member_name, b"Dps");
+        s.world_handle_group_message(crate::servertalk::OP_GROUP_LEAVE, crate::pod::bytes(&gl))
+            .await;
+        let g = s.groups.get_group(1).unwrap();
+        assert_eq!(g.count(), 2);
+        assert_eq!((g.mentor_name.as_str(), g.mentor_percent), ("", 0));
         assert_eq!(s.group_roles(1).unwrap().marked, [0; 3]);
     }
 }

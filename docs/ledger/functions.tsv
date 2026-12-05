@@ -3421,9 +3421,9 @@ zone/groups.cpp Group::BalanceMana	present	crates/zone/src/spell_tail.rs	-	evide
 zone/groups.cpp Group::CastGroupSpell	present	crates/zone/src/quest_group.rs	-	
 zone/groups.cpp Group::ChangeLeader	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::ClearAllNPCMarks	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::ClearGroupMentor	present	crates/zone/src/leadership.rs	-	evidence.tsv
+zone/groups.cpp Group::ClearGroupMentor	present	crates/zone/src/group_roles.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/groups.cpp Group::DelMember	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::DelMemberOOZ	unknown		-	
+zone/groups.cpp Group::DelMemberOOZ	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::DelegateMainAssist	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::DelegateMainTank	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::DelegateMarkNPC	present	crates/zone/src/group_roles.rs	-	

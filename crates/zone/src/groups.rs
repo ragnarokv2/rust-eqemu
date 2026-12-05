@@ -886,6 +886,7 @@ impl Server {
         }
         self.group_member_leaving(gid, member_name, leaver).await;
         self.group_check_small(gid).await;
+        self.group_clear_mentor_of(gid, member_name).await;
 
         if let Some(leader) = &new_leader {
             self.q_set_leader(gid, leader).await;
@@ -1275,8 +1276,15 @@ impl Server {
                 }
                 let member_name = String::from_utf8_lossy(&cstr(&gl.member_name)).to_string();
                 self.group_log.note(gl.gid, 0, &member_name);
-                if let Some(group) = self.groups.get_group_mut(gl.gid) {
-                    group.remove_member(&member_name);
+                // Group::DelMemberOOZ: the name, the marks of a small group, the mentoree
+                let removed = self
+                    .groups
+                    .get_group_mut(gl.gid)
+                    .and_then(|g| g.remove_member(&member_name))
+                    .is_some();
+                if removed {
+                    self.group_check_small(gl.gid).await;
+                    self.group_clear_mentor_of(gl.gid, &member_name).await;
                 }
                 for c in self.entity.clients.values_mut() {
                     let cname = String::from_utf8_lossy(&c.name).to_string();

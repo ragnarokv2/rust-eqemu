@@ -50,6 +50,7 @@ impl Server {
         };
         let mut mana_regen = 0i64;
         let mut rooted = false;
+        let mut lich = false;
         let mut flags = [false; 6];
         // spellbonuses.movementspeed: SE 3 of every buff adds up (a slow of -35 and a +48 run buff leave +13);
         // with Spells:SnareOverridesSpeedBonuses a negative SE 272 (CastingLevel2) replaces what the buffs
@@ -82,6 +83,8 @@ impl Server {
                 let Some(entry) = self.spells.get(buff.row.spell_id) else {
                     continue;
                 };
+                // GlobalGroup::Lich
+                lich |= entry.spell_category == 46;
                 // Mesmerize(), Silence(true), Amnesia(true), SetInvul(true) of Divine Aura
                 for &effect in &entry.formula.effect_id {
                     match effect {
@@ -225,6 +228,7 @@ impl Server {
         buffs.stats = bonus;
         buffs.mana_regen = mana_regen;
         buffs.rooted = rooted;
+        buffs.lich = lich;
         [
             buffs.mezzed,
             buffs.silenced,
@@ -2505,6 +2509,13 @@ pub(crate) mod tests {
         dot.extra.ints.allow_rest = 1;
         s.spells.insert_for_test(dot);
         assert!(!s.rest_blocked(caster), "a spell that allows rest");
+        // a buff of the Lich global group (spell_category 46) marks the buffs (Client::CalcHPRegen reads it)
+        let mut lich = spell(107, 15, 10, 5, false);
+        lich.spell_category = 46;
+        s.spells.insert_for_test(lich.clone());
+        let me = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, caster, &me, &lich).await;
+        assert!(s.entity.clients[&caster].buffs.lich);
     }
 
     /// `Mob::TryRootFadeByDamage`: a root that a spell breaks fades through `TryFadeEffect` and queues its

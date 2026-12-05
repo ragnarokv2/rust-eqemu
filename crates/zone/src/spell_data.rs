@@ -70,6 +70,8 @@ pub struct SpellData {
     pub name: String,
     /// spellgroup / rank (scribing keeps only the top rank of a group)
     pub spell_group: i32,
+    /// `spell_category` (the global group `IsAffectedByBuffByGlobalGroup` asks for: 46 Lich)
+    pub spell_category: i32,
     /// `spell_class` / `spell_subclass` (columns 221 / 222): the categories SE 403 / 404 limit a focus to
     pub spell_class: i32,
     pub spell_subclass: i32,
@@ -268,6 +270,7 @@ impl SpellData {
             id,
             name: r.name.clone(),
             spell_group: r.spellgroup,
+            spell_category: r.spell_category,
             spell_class: r.field221,
             spell_subclass: r.field222,
             rank: r.rank_,

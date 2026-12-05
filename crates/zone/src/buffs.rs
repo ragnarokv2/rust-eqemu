@@ -24,6 +24,8 @@ pub struct Buffs {
     pub(crate) stats: StatBonuses,
     pub(crate) mana_regen: i64,
     pub(crate) rooted: bool,
+    /// a buff of the Lich global group (`IsAffectedByBuffByGlobalGroup(GlobalGroup::Lich)`)
+    pub(crate) lich: bool,
     /// what the buffs make of the mob (`mezzed`, `Silence(true)`, `Amnesia(true)`, `DivineAura()`)
     pub(crate) mezzed: bool,
     pub(crate) silenced: bool,
@@ -52,6 +54,7 @@ impl Default for Buffs {
             stats: StatBonuses::default(),
             mana_regen: 0,
             rooted: false,
+            lich: false,
             mezzed: false,
             silenced: false,
             amnesiac: false,

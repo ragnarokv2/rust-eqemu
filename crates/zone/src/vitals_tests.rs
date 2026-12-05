@@ -714,3 +714,22 @@ fn a_blocked_rest_gives_no_rest_regen() {
     c.vitals_tic(&s.combat_data, &s.rules, true);
     assert!(!c.vitals.ooc_regen, "a buff blocks it");
 }
+
+/// `Client::CalcHPRegen`: after two minutes sitting the tic bonus grows the base regen, but not under a
+/// buff of the Lich global group. Before, a Lich buff kept the sitting bonus.
+#[test]
+fn a_lich_buff_takes_the_sitting_bonus_away() {
+    crate::timer::set_for_test(0);
+    let (mut c, mut s) = client(20, 1);
+    std::sync::Arc::make_mut(&mut s.combat_data)
+        .base
+        .push(row(20, 1, 2.0, 4.0));
+    c.combat.sitting = true;
+    c.vitals.tm_sitting = 0;
+    crate::timer::set_for_test(5 * 60000);
+    let (d, r) = (&s.combat_data, &s.rules);
+    let sitting = c.calc_hp_regen(d, r, true);
+    c.buffs.lich = true;
+    let lich = c.calc_hp_regen(d, r, true);
+    assert!(sitting > lich, "{sitting} > {lich}");
+}

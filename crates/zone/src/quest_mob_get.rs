@@ -1493,6 +1493,17 @@ impl Server {
                     self.set_hide_me(id, a[0] != 0.0).await;
                 }
             }
+            // Mob::RestoreHealth of a client: Client::SetMaxHP (nothing for a dead client; the hit points to
+            // the max, then Save), then SendHPUpdate. An NPC goes the sync way (Mob::SetMaxHP)
+            "RestoreHealth" if self.entity.clients.contains_key(&id) => {
+                if self.entity.clients[&id].combat.dead {
+                    return;
+                }
+                if let Some((_, max)) = self.mob_hp(id) {
+                    self.set_hp_and_send(id, max);
+                }
+                Box::pin(self.client_save(id, 0)).await;
+            }
             // Client::AddPVPPoints: the current and career points, Save, then SendPVPStats
             "AddPVPPoints" => {
                 let Some(c) = self.entity.clients.get_mut(&id) else {
@@ -2724,6 +2735,16 @@ mod tests {
                 .iter()
                 .any(|(op, _)| *op == eq_rof2::ops::OP_PVPStats)
         );
+        // Client::SetMaxHP through RestoreHealth: a dead client keeps its hit points. Before, it was healed
+        s.entity.clients.get_mut(&id).unwrap().max_hp = 100;
+        let max = 100;
+        s.set_hp_and_send(id, 1);
+        s.entity.clients.get_mut(&id).unwrap().combat.dead = true;
+        s.quest_mob_set_async(id, "RestoreHealth", [0.0; 4]).await;
+        assert_eq!(s.mob_hp(id).unwrap().0, 1);
+        s.entity.clients.get_mut(&id).unwrap().combat.dead = false;
+        s.quest_mob_set_async(id, "RestoreHealth", [0.0; 4]).await;
+        assert_eq!(s.mob_hp(id).unwrap().0, max);
         s.quest_mob_set_async(id, "SetHunger", [123.0, 0.0, 0.0, 0.0])
             .await;
         assert_eq!({ s.entity.clients[&id].pp.hunger_level }, 123);

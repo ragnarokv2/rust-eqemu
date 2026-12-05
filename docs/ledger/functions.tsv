@@ -1254,7 +1254,7 @@ zone/client.cpp Client::SetLanguageSkill	present	crates/zone/src/gmcmd_more.rs	-
 zone/client.cpp Client::SetLockSavePosition	present	crates/zone/src/zoning.rs	-	evidence.tsv
 zone/client.cpp Client::SetMana	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::SetMaterial	present	crates/zone/src/quest_mob_get.rs	-	
-zone/client.cpp Client::SetMaxHP	unknown		-	
+zone/client.cpp Client::SetMaxHP	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SetMaxXTargets	present	crates/zone/src/bonus_consumers.rs	-	
 zone/client.cpp Client::SetObjectToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
 zone/client.cpp Client::SetPVP	present	crates/zone/src/gmcmd_rest19.rs	-	

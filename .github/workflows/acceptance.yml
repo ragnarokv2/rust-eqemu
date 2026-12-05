@@ -262,7 +262,14 @@ jobs:
           cargo test -p eq-bot --test compare_cpp -- --ignored --nocapture
           md=$(ls .acceptance/compare/compare_*.md | head -1)
           cat "$md" >> "$GITHUB_STEP_SUMMARY"
-          grep '^|' "$md" | grep -v '^|[- |]*$' | while IFS= read -r l; do echo "::notice title=compare::$l"; done
+          # one notice holds the whole report: a step shows at most 10 notices
+          body=$(sed 's/%/%25/g' "$md" | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=compare::$body"
+          # what the bots and the log scan found (server errors, step failures), one notice
+          js=${md%.md}.json
+          found=$(jq -r '.sides[].soak.findings[] | "\(.kind) x\(.occurrences): \(.detail) \(.server_log_excerpt // "")"' "$js" |
+            sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          [ -z "$found" ] || echo "::notice title=compare findings::$found"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

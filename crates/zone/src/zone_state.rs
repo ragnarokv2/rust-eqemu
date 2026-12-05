@@ -264,7 +264,7 @@ impl Server {
                 ..Default::default()
             });
         }
-        // the zone variables
+        // the zone variables (GetZoneVariablesSerialized: one JSON object of name to value)
         if !self.quest_prox.zone_vars.is_empty() {
             spawns.push(ZoneStateSpawns {
                 zone_id,
@@ -315,6 +315,7 @@ impl Server {
             "LoadZoneVariablesState",
         );
         let Some(r) = rows.first() else { return false };
+        // LoadZoneVariables: each saved name and value back as a zone variable
         match serde_json::from_str::<BTreeMap<String, String>>(&r.entity_variables) {
             Ok(m) => self.quest_prox.zone_vars.extend(m),
             Err(_) => log!(
@@ -562,7 +563,7 @@ impl Server {
             self.clear_zone_state(zid, inst).await;
             return false;
         }
-        // the lootdrops and items the saved loot names
+        // the lootdrops and items the saved loot names (GetLootdropIds, each once)
         let mut drop_ids: Vec<u32> = Vec::new();
         let mut item_ids: Vec<u32> = Vec::new();
         for s in &rows {
@@ -751,6 +752,7 @@ impl Server {
             self.npc_add_spells(&mut n).await;
             self.npc_add_extra_spells(&mut n).await;
             let nid = self.add_npc(n);
+            // LoadNPCStatePreSpawn -> LoadNPCEntityVariables (with Zone:StateSaveEntityVariables)
             if self.rules.b("Zone:StateSaveEntityVariables") {
                 for (k, v) in vars_parse(&s.entity_variables) {
                     self.quest_prox.npc_vars.insert((nid, k), v);

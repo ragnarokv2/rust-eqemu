@@ -11453,31 +11453,31 @@ zone/zone_loot.cpp Zone::LoadLootDrops	present	crates/zone/src/zone_state.rs	-
 zone/zone_loot.cpp Zone::LoadLootTable	present	crates/zone/src/loot.rs	-	
 zone/zone_loot.cpp Zone::LoadLootTables	present	crates/zone/src/loot.rs	-	
 zone/zone_loot.cpp Zone::ReloadLootTables	unknown		-	
-zone/zone_npc_factions.cpp Zone::ClearFactionAssociations	unknown		-	
-zone/zone_npc_factions.cpp Zone::ClearNPCFactions	unknown		-	
+zone/zone_npc_factions.cpp Zone::ClearFactionAssociations	present	crates/zone/src/gmcmd_rest32.rs	-	
+zone/zone_npc_factions.cpp Zone::ClearNPCFactions	present	crates/zone/src/gmcmd_rest32.rs	-	
 zone/zone_npc_factions.cpp Zone::GetFactionAssociation	present	crates/zone/src/combat_data.rs	-	
-zone/zone_npc_factions.cpp Zone::GetNPCFaction	unknown		-	
+zone/zone_npc_factions.cpp Zone::GetNPCFaction	present	crates/zone/src/combat_data.rs	-	
 zone/zone_npc_factions.cpp Zone::GetNPCFactionEntries	present	crates/zone/src/combat_data.rs	-	
-zone/zone_npc_factions.cpp Zone::LoadFactionAssociation	unknown		-	
-zone/zone_npc_factions.cpp Zone::LoadFactionAssociations	unknown		-	
-zone/zone_npc_factions.cpp Zone::LoadNPCFaction	unknown		-	
-zone/zone_npc_factions.cpp Zone::LoadNPCFactionAssociation	unknown		-	
-zone/zone_npc_factions.cpp Zone::LoadNPCFactionAssociations	unknown		-	
-zone/zone_npc_factions.cpp Zone::LoadNPCFactions	unknown		-	
-zone/zone_npc_factions.cpp Zone::ReloadFactionAssociations	unknown		-	
-zone/zone_npc_factions.cpp Zone::ReloadNPCFactions	unknown		-	
+zone/zone_npc_factions.cpp Zone::LoadFactionAssociation	present	crates/zone/src/combat_data.rs	-	
+zone/zone_npc_factions.cpp Zone::LoadFactionAssociations	present	crates/zone/src/combat_data.rs	-	
+zone/zone_npc_factions.cpp Zone::LoadNPCFaction	present	crates/zone/src/combat_data.rs	-	
+zone/zone_npc_factions.cpp Zone::LoadNPCFactionAssociation	present	crates/zone/src/combat_data.rs	-	
+zone/zone_npc_factions.cpp Zone::LoadNPCFactionAssociations	present	crates/zone/src/combat_data.rs	-	
+zone/zone_npc_factions.cpp Zone::LoadNPCFactions	present	crates/zone/src/combat_data.rs	-	
+zone/zone_npc_factions.cpp Zone::ReloadFactionAssociations	present	crates/zone/src/gmcmd_rest32.rs	-	
+zone/zone_npc_factions.cpp Zone::ReloadNPCFactions	present	crates/zone/src/gmcmd_rest32.rs	-	
 zone/zone_reload.cpp ZoneReload::HotReloadQuests	present	crates/zone/src/misc_ops.rs	-	
 zone/zone_save_state.cpp GetLootSerialized	present	crates/zone/src/zone_state.rs	-	2 definitions
-zone/zone_save_state.cpp GetLootdropIds	unknown		-	
+zone/zone_save_state.cpp GetLootdropIds	present	crates/zone/src/zone_state.rs	-	
 zone/zone_save_state.cpp GetVariablesDeserialized	present	crates/zone/src/zone_state.rs	-	
-zone/zone_save_state.cpp GetZoneVariablesSerialized	unknown		-	
+zone/zone_save_state.cpp GetZoneVariablesSerialized	present	crates/zone/src/zone_state.rs	-	
 zone/zone_save_state.cpp IsZoneStateValid	present	crates/zone/src/zone_state.rs	-	
 zone/zone_save_state.cpp LoadLootStateData	present	crates/zone/src/zone_state.rs	-	
 zone/zone_save_state.cpp LoadNPCBuffs	present	crates/zone/src/zone_state.rs	-	
-zone/zone_save_state.cpp LoadNPCEntityVariables	unknown		-	
+zone/zone_save_state.cpp LoadNPCEntityVariables	present	crates/zone/src/zone_state.rs	-	
 zone/zone_save_state.cpp LoadNPCState	present	crates/zone/src/zone_state.rs	-	
-zone/zone_save_state.cpp LoadNPCStatePreSpawn	unknown		-	
-zone/zone_save_state.cpp LoadZoneVariables	unknown		-	
+zone/zone_save_state.cpp LoadNPCStatePreSpawn	present	crates/zone/src/zone_state.rs	-	
+zone/zone_save_state.cpp LoadZoneVariables	present	crates/zone/src/zone_state.rs	-	
 zone/zone_save_state.cpp SaveNPCState	present	crates/zone/src/zone_state.rs	-	
 zone/zone_save_state.cpp Zone::ClearZoneState	present	crates/zone/src/zone_state.rs	-	
 zone/zone_save_state.cpp Zone::LoadZoneState	present	crates/zone/src/zone_state.rs	-	

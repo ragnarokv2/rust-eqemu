@@ -14,7 +14,10 @@
 //! The undead/summoned/animal/plant/dragon/giant target types take only a target of that body
 //! (`body_target_refusal`).
 //!
-//! Not ported: Project Illusion, aura and trap exclusions, faction checks for NPC against NPC area spells, and `CalcSpellPowerDistanceMod`.
+//! `CalcSpellPowerDistanceMod` is set here for every target but the caster; the landing scales the values it
+//! computes with `calc_spell_effect_value` (the instant hit point, mana and endurance family, Gate) by it. Not
+//! ported: the arms that read their base value themselves take it unscaled.
+//! Not ported: Project Illusion, aura and trap exclusions, faction checks for NPC against NPC area spells.
 
 use crate::Server;
 use crate::spell_data::SpellData;
@@ -651,7 +654,44 @@ impl Server {
         if caster_first {
             out.insert(0, caster);
         }
+        // CalcSpellPowerDistanceMod: measured from the area's center (the aim of a targeted area spell, the ring
+        // location) and from the caster otherwise; the caster itself is never measured
+        let center = match action {
+            CastAction::AeTarget if f.target_type == RING => self.target_ring_pos(caster),
+            CastAction::AeTarget => apos,
+            _ => cpos,
+        };
+        for &t in &out {
+            if t != caster {
+                self.calc_spell_power_distance_mod(t, spell, center);
+            }
+        }
         out
+    }
+
+    /// `Mob::CalcSpellPowerDistanceMod`: a distance modifier spell gives `target` the percent of its effect values
+    /// for its distance from `from`, clamped to the spell's `min_dist`..`max_dist`, from `min_dist_mod` to
+    /// `max_dist_mod` in a straight line. Any other spell leaves the value as it was (the landing clears it).
+    pub(crate) fn calc_spell_power_distance_mod(
+        &mut self,
+        target: u16,
+        spell: &SpellData,
+        from: [f32; 4],
+    ) {
+        if !spell.is_distance_modifier() {
+            return;
+        }
+        let Some(p) = self.mob_pos(target) else {
+            return;
+        };
+        let i = &spell.extra.ints;
+        let distance = d2(from, p).sqrt().clamp(i.min_dist, i.max_dist);
+        let m = i.min_dist_mod
+            + (distance - i.min_dist)
+                * ((i.max_dist_mod - i.min_dist_mod) / (i.max_dist - i.min_dist));
+        if let Some(mob) = self.entity.mob_mut(target) {
+            mob.spell_power_distance_mod = (m * 100.0) as i16;
+        }
     }
 
     /// The mobs of an area spell around `cp`, with their squared distance: in the area (`aoe_range`
@@ -723,6 +763,10 @@ impl Server {
         if max > 0 {
             out.truncate(max as usize);
         }
+        // EntityList::AESpell's CalcSpellPowerDistanceMod, from the beacon
+        for &t in &out {
+            self.calc_spell_power_distance_mod(t, spell, pos);
+        }
         out
     }
 
@@ -775,6 +819,50 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `Mob::CalcSpellPowerDistanceMod`: a spell with distance columns scales its effect values by the caster's
+    /// distance to the target (1.0 at `min_dist`, 3.0 at `max_dist` here: 2.0 at half way, 3.0 beyond the end);
+    /// a later spell without them lands at its own value. Before, the distance columns were read by nothing
+    /// but the quest predicate and every target took the base value.
+    #[tokio::test]
+    async fn the_distance_mod_scales_a_spell_by_the_distance_to_its_target() {
+        let (mut s, caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0, 0.0, 0.0, 0.0];
+        let far = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [0.0, 150.0, 0.0, 0.0],
+            None,
+        ));
+        s.entity.npcs.get_mut(&npc).unwrap().position = [30.0, 40.0, 0.0, 0.0];
+        let mut nuke = crate::spell_effects::tests::spell(4100, 0, -10, 0, true);
+        nuke.formula.target_type = st::TARGET;
+        nuke.formula.no_resist = 1;
+        nuke.range = 200.0;
+        nuke.extra.ints.min_dist = 0.0;
+        nuke.extra.ints.max_dist = 100.0;
+        nuke.extra.ints.min_dist_mod = 1.0;
+        nuke.extra.ints.max_dist_mod = 3.0;
+        s.spells.insert_for_test(nuke.clone());
+        let nuke = Arc::new(nuke);
+        s.spell_finished(caster, npc, &nuke).await;
+        s.spell_finished(caster, far, &nuke).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 80);
+        assert_eq!(s.entity.npcs[&far].current_hp, 70);
+        let mut plain = crate::spell_effects::tests::spell(4101, 0, -10, 0, true);
+        plain.formula.target_type = st::TARGET;
+        plain.formula.no_resist = 1;
+        plain.range = 200.0;
+        s.spells.insert_for_test(plain.clone());
+        s.spell_finished(caster, npc, &Arc::new(plain)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 70);
+    }
 
     #[test]
     fn target_types_map_to_cast_actions() {

@@ -689,6 +689,17 @@ impl Server {
         reflect_effectiveness: i32,
     ) -> Option<crate::item_instance::ItemInstance> {
         let s = &entry.formula;
+        // SpellEffect: a spell without distance columns clears the target's distance mod; a distance
+        // modifier spell keeps the one its target selection set
+        if !entry.is_distance_modifier()
+            && let Some(mob) = self.entity.mob_mut(target)
+        {
+            mob.spell_power_distance_mod = 0;
+        }
+        let distance_mod = self
+            .entity
+            .mob_ref(target)
+            .map_or(0, |mob| i64::from(mob.spell_power_distance_mod));
 
         let mut trigger_done = false;
         let mut summoned: Option<crate::item_instance::ItemInstance> = None;
@@ -922,6 +933,11 @@ impl Server {
                             },
                             &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
                         );
+                        let value = if distance_mod != 0 {
+                            value * distance_mod / 100
+                        } else {
+                            value
+                        };
                         self.gate_effect(target, caster, entry, i, value as i32);
                         continue;
                     }
@@ -1031,6 +1047,11 @@ impl Server {
                 },
                 &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
             );
+            let amount = if distance_mod != 0 {
+                amount * distance_mod / 100
+            } else {
+                amount
+            };
             match effect {
                 se::CURRENT_HP | se::CURRENT_HP_ONCE => {
                     // a restriction in the limit value: nothing happens (and no message) when the target fails it

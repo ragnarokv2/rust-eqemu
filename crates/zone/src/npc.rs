@@ -489,6 +489,7 @@ impl Npc {
                 buffs: Default::default(),
                 casting: Default::default(),
                 combat: Default::default(),
+                spell_power_distance_mod: 0,
             },
             npc_type: t.clone(),
             spawn_point: position,

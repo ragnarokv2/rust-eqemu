@@ -377,6 +377,7 @@ impl Client {
                 buffs: Default::default(),
                 casting: Default::default(),
                 combat: Default::default(),
+                spell_power_distance_mod: 0,
             },
             addr,
             ip,

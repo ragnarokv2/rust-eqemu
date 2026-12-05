@@ -118,6 +118,7 @@ impl UserData for Spawn {
             ("ForceDespawn", SpawnOp::ForceDespawn),
             ("Enable", SpawnOp::Enable(true)),
             ("Disable", SpawnOp::Enable(false)),
+            ("LoadGrid", SpawnOp::LoadGrid),
         ] {
             m.add_method(name, move |_, s, ()| {
                 s.host.act(HostAction::SpawnOp {
@@ -169,6 +170,9 @@ impl UserData for Raid {
         });
         crate::group_api::add_raid_methods(m);
         crate::group_api::add_raid_actions(m);
+        // Lua_Raid::BalanceHP(penalty, group_id) calls Raid::BalanceHP without a caster, which
+        // returns at once: nothing happens.
+        m.add_method("BalanceHP", |_, _, _: (i32, u32)| Ok(()));
         m.add_method("GetID", |_, r, ()| Ok(r.id));
         m.add_method(
             "DoesAnyMemberHaveExpeditionLockout",

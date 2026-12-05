@@ -10531,7 +10531,6 @@ end"#,
             value: "12".into()
         }]
     );
-    );
 }
 
 /// `Mob:RandomizeFeatures`: false for a race that is not a player race, true (and the zone redraws the look)
@@ -10558,4 +10557,110 @@ end"#,
             args: [1.0, 0.0, 0.0, 0.0],
         },
     }));
+}
+
+/// Zone:GetZoneDescription names the process, the zone and its instance.
+/// Before, the method was missing.
+#[test]
+fn zone_description() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(eq.get_zone():GetZoneDescription())
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let want = format!(
+        "PID ({}) Test Zone (77) (Instance ID 3)",
+        std::process::id()
+    );
+    assert!(host.calls().join("|").contains(&want), "{:?}", host.calls());
+}
+
+/// Zone:Despawn force-despawns the spawn point of that id. Before, the method was missing.
+#[test]
+fn zone_despawn_forces_the_spawn_point() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.get_zone():Despawn(42)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::SpawnOp {
+        spawn2_id: 42,
+        op: crate::SpawnOp::ForceDespawn,
+    }));
+}
+
+/// Spawn:LoadGrid asks the zone to give the point's NPC its grid. Before, the method was missing.
+#[test]
+fn spawn_load_grid() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:GetSpawn():LoadGrid()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().iter().any(|a| matches!(
+        a,
+        HostAction::SpawnOp {
+            op: crate::SpawnOp::LoadGrid,
+            ..
+        }
+    )));
+}
+
+/// Raid:BalanceHP exists and does nothing, like the C++ (no caster). Before, the method was missing.
+#[test]
+fn raid_balance_hp_is_a_no_op() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:GetRaid():BalanceHP(10, 1)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().is_empty());
+}
+
+/// Client:ApplySpellRaid / SetSpellDuration(Group/Raid) reach the raid's clients (not its NPC member),
+/// or the client alone without a group. Before, the methods were missing.
+#[test]
+fn apply_spell_raid_and_set_spell_duration() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:ApplySpellRaid(300)
+  e.other:SetSpellDurationRaid(300, 10)
+  e.other:SetSpellDurationGroup(301)
+  e.other:SetSpellDuration(302, 5)
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.raid_id = 9;
+        c.raid_members = vec![("Tester".into(), 3, 0), ("Guard_Bob00".into(), 7, 0)];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    let on = |want: fn(&crate::ActOp) -> bool| {
+        acts.iter()
+            .filter_map(|a| match a {
+                HostAction::Act { id, op } if want(op) => Some(*id),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        on(|o| matches!(o, crate::ActOp::ApplySpellBuff { spell: 300, .. })),
+        vec![3]
+    );
+    assert_eq!(
+        on(|o| matches!(o, crate::ActOp::SetBuffDuration { .. })),
+        vec![3, 3, 3],
+        "{acts:?}"
+    );
 }

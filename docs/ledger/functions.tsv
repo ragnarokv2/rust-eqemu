@@ -1013,7 +1013,7 @@ zone/client.cpp Client::GetAccountFlags	unknown		-
 zone/client.cpp Client::GetAggroCount	unknown		-	
 zone/client.cpp Client::GetAllMoney	present	crates/zone/src/quest_api.rs	-	
 zone/client.cpp Client::GetAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
-zone/client.cpp Client::GetApplySpellList	unknown		-	
+zone/client.cpp Client::GetApplySpellList	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::GetBandolierItemID	unknown		-	
 zone/client.cpp Client::GetBandolierItemIcon	unknown		-	
 zone/client.cpp Client::GetBandolierItemName	unknown		-	
@@ -1263,7 +1263,7 @@ zone/client.cpp Client::SetPrimaryWeaponOrnamentation	unknown		-
 zone/client.cpp Client::SetRadiantCrystals	unknown		-	
 zone/client.cpp Client::SetSecondaryWeaponOrnamentation	unknown		-	
 zone/client.cpp Client::SetSkill	present	crates/eq-quest-lua/src/api.rs	-	
-zone/client.cpp Client::SetSpellDuration	unknown		-	
+zone/client.cpp Client::SetSpellDuration	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::SetStartZone	present	crates/zone/src/gmcmd_rest10.rs	-	
 zone/client.cpp Client::SetStats	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SetThirst	unknown		-	
@@ -10531,7 +10531,7 @@ zone/raids.cpp Raid::AddBot	unknown		-
 zone/raids.cpp Raid::AddMember	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::AddRaidLooter	unknown		-	
 zone/raids.cpp Raid::AnyMemberHasDzLockout	unknown		-	
-zone/raids.cpp Raid::BalanceHP	unknown		-	
+zone/raids.cpp Raid::BalanceHP	present	crates/eq-quest-lua/src/api.rs	-	
 zone/raids.cpp Raid::BalanceMana	unknown		-	
 zone/raids.cpp Raid::CastGroupSpell	present	crates/zone/src/quest_group.rs	-	
 zone/raids.cpp Raid::ChangeLootType	unknown		-	
@@ -10664,8 +10664,8 @@ zone/sidecar_api/sidecar_api.cpp SidecarApi::TestController	unknown		-
 zone/spawn2.cpp Spawn2::DeathReset	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::Depop	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::Disable	present	crates/zone/src/worldops.rs	-	
-zone/spawn2.cpp Spawn2::ForceDespawn	present	crates/zone/src/zone_npcs.rs	-	
-zone/spawn2.cpp Spawn2::LoadGrid	present	crates/zone/src/zone_npcs.rs	-	
+zone/spawn2.cpp Spawn2::ForceDespawn	present	crates/eq-quest-lua/src/data_api.rs	-	
+zone/spawn2.cpp Spawn2::LoadGrid	present	crates/eq-quest-lua/src/host.rs	-	
 zone/spawn2.cpp Spawn2::Process	present	crates/zone/src/loot.rs	-	
 zone/spawn2.cpp Spawn2::Repop	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::Reset	present	crates/zone/src/spawn2.rs	-	
@@ -10690,7 +10690,7 @@ zone/spawn2.cpp SpawnConditionManager::UpdateSpawnCondition	unknown		-
 zone/spawn2.cpp SpawnConditionManager::UpdateSpawnEvent	unknown		-	
 zone/spawn2.cpp SpawnEvent::SpawnEvent	unknown		-	
 zone/spawn2.cpp Zone::CountSpawn2	unknown		-	
-zone/spawn2.cpp Zone::Despawn	present	crates/zone/src/zone_npcs.rs	-	
+zone/spawn2.cpp Zone::Despawn	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/spawn2.cpp Zone::SpawnConditionChanged	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp ZoneDatabase::CreateSpawn2	present	crates/zone/src/gmcmd_gap_b.rs	-	
 zone/spawn2.cpp ZoneDatabase::PopulateZoneSpawnList	present	crates/zone/src/zone_npcs.rs	-	
@@ -11358,7 +11358,7 @@ zone/zone.cpp Zone::GetTimerRemainingTime	unknown		-
 zone/zone.cpp Zone::GetTimers	unknown		-	
 zone/zone.cpp Zone::GetVariable	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::GetVariables	present	crates/eq-quest-lua/src/host.rs	-	
-zone/zone.cpp Zone::GetZoneDescription	unknown		-	
+zone/zone.cpp Zone::GetZoneDescription	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/zone.cpp Zone::HasGraveyard	unknown		-	
 zone/zone.cpp Zone::HasTimer	unknown		-	
 zone/zone.cpp Zone::HasWeather	present	crates/zone/src/quest_zone_fields.rs	-	

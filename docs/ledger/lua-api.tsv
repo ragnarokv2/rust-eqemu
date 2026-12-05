@@ -200,7 +200,7 @@ Client:AddSkill	present	crates/eq-quest-lua		method
 Client:Admin	present	crates/eq-quest-lua		method
 Client:ApplySpell	present	crates/eq-quest-lua		method, 5 overloads
 Client:ApplySpellGroup	present	crates/eq-quest-lua		method, 5 overloads
-Client:ApplySpellRaid	missing			method, 6 overloads
+Client:ApplySpellRaid	present	crates/eq-quest-lua		method, 6 overloads
 Client:AreTasksCompleted	present	crates/eq-quest-lua		method
 Client:AreaTaunt	present	crates/eq-quest-lua		method, 3 overloads
 Client:AssignTask	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/soak.rs	method, 3 overloads
@@ -209,7 +209,7 @@ Client:AutoSplitEnabled	present	crates/eq-quest-lua		method
 Client:BreakInvis	present	crates/eq-quest-lua		method
 Client:CalcATK	present	crates/eq-quest-lua		method
 Client:CalcCurrentWeight	present	crates/eq-quest-lua		method
-Client:CalcEXP	missing			method, 2 overloads
+Client:CalcEXP	present	crates/eq-quest-lua		method, 2 overloads
 Client:CalcPriceMod	present	crates/eq-quest-lua		method
 Client:CampAllBots	missing			method, 2 overloads
 Client:CanEnterZone	missing			method, 2 overloads
@@ -564,9 +564,9 @@ Client:SetRadiantCrystals	present	crates/eq-quest-lua		method
 Client:SetSecondaryWeaponOrnamentation	present	crates/eq-quest-lua		method
 Client:SetSkill	present	crates/eq-quest-lua		method
 Client:SetSkillPoints	present	crates/eq-quest-lua		method
-Client:SetSpellDuration	missing			method, 5 overloads
-Client:SetSpellDurationGroup	missing			method, 5 overloads
-Client:SetSpellDurationRaid	missing			method, 6 overloads
+Client:SetSpellDuration	present	crates/eq-quest-lua		method, 5 overloads
+Client:SetSpellDurationGroup	present	crates/eq-quest-lua		method, 5 overloads
+Client:SetSpellDurationRaid	present	crates/eq-quest-lua		method, 6 overloads
 Client:SetStartZone	present	crates/eq-quest-lua		method, 4 overloads
 Client:SetStats	present	crates/eq-quest-lua		method
 Client:SetThirst	present	crates/eq-quest-lua		method
@@ -1338,7 +1338,7 @@ ItemInst:IsInstNoDrop	present	crates/eq-quest-lua		method
 ItemInst:IsStackable	present	crates/eq-quest-lua		method
 ItemInst:IsType	present	crates/eq-quest-lua		method
 ItemInst:IsWeapon	present	crates/eq-quest-lua		method
-ItemInst:ItemSay	missing			method, 2 overloads
+ItemInst:ItemSay	present	crates/eq-quest-lua		method, 2 overloads
 ItemInst:RemoveTaskDeliveredItems	missing			method
 ItemInst:SetAttuned	present	crates/eq-quest-lua		method
 ItemInst:SetCharges	present	crates/eq-quest-lua		method
@@ -1350,7 +1350,7 @@ ItemInst:SetExp	present	crates/eq-quest-lua		method
 ItemInst:SetInstNoDrop	present	crates/eq-quest-lua		method
 ItemInst:SetPrice	present	crates/eq-quest-lua		method
 ItemInst:SetScale	present	crates/eq-quest-lua		method
-ItemInst:SetScaling	missing			method
+ItemInst:SetScaling	present	crates/eq-quest-lua		method
 ItemInst:SetTimer	missing		tests/gm_events_more.rs	method
 ItemInst:StopTimer	missing		tests/gm_events_more.rs	method
 ItemInst.null (property)	present	crates/eq-quest-lua		property
@@ -2732,7 +2732,7 @@ Packet:WriteInt8	present	crates/eq-quest-lua	tests/common/mod.rs	method, 2 overl
 Packet:WriteString	present	crates/eq-quest-lua	tests/common/mod.rs	method, 2 overloads
 Packet.null (property)	present	crates/eq-quest-lua		property
 Packet.valid (property)	present	crates/eq-quest-lua		property
-Raid:BalanceHP	missing			method
+Raid:BalanceHP	present	crates/eq-quest-lua		method
 Raid:CastGroupSpell	present	crates/eq-quest-lua		method
 Raid:DoesAnyMemberHaveExpeditionLockout	present	crates/eq-quest-lua		method, 2 overloads
 Raid:GetClientByIndex	present	crates/eq-quest-lua		method
@@ -2954,7 +2954,7 @@ Spawn:GetVariance	present	crates/eq-quest-lua		method
 Spawn:GetX	present	crates/eq-quest-lua		method
 Spawn:GetY	present	crates/eq-quest-lua		method
 Spawn:GetZ	present	crates/eq-quest-lua		method
-Spawn:LoadGrid	missing			method
+Spawn:LoadGrid	present	crates/eq-quest-lua		method
 Spawn:NPCPointerValid	present	crates/eq-quest-lua		method
 Spawn:Repop	present	crates/eq-quest-lua		method, 2 overloads
 Spawn:Reset	present	crates/eq-quest-lua		method
@@ -3865,7 +3865,7 @@ Zones:ClearVariables	present	crates/eq-quest-lua		method
 Zones:DeleteBucket	present	crates/eq-quest-lua		method
 Zones:DeleteVariable	present	crates/eq-quest-lua		method
 Zones:Depop	present	crates/eq-quest-lua		method, 2 overloads
-Zones:Despawn	missing			method
+Zones:Despawn	present	crates/eq-quest-lua		method
 Zones:DisableRespawnTimers	present	crates/eq-quest-lua		method
 Zones:GetAAEXPModifier	present	crates/eq-quest-lua		method
 Zones:GetAAEXPModifierByCharacterID	present	crates/eq-quest-lua		method
@@ -3939,7 +3939,7 @@ Zones:GetUnderworldTeleportIndex	present	crates/eq-quest-lua		method
 Zones:GetVariable	present	crates/eq-quest-lua		method
 Zones:GetVariables	present	crates/eq-quest-lua		method
 Zones:GetWalkSpeed	present	crates/eq-quest-lua		method
-Zones:GetZoneDescription	missing			method
+Zones:GetZoneDescription	present	crates/eq-quest-lua		method
 Zones:GetZoneID	present	crates/eq-quest-lua		method
 Zones:GetZoneTotalBlockedSpells	present	crates/eq-quest-lua		method
 Zones:GetZoneType	present	crates/eq-quest-lua		method

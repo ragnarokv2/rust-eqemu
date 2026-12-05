@@ -157,6 +157,9 @@ impl Server {
                 self.is_disc_tome(args[0] as i64 as u32),
             )));
         }
+        if key == "CalcEXP" {
+            return self.quest_calc_exp(id, args[0] as i64 as u8, args[1] != 0.0);
+        }
         if matches!(key, "GetItemCooldown" | "GetDisciplineTimer") {
             return self.quest_cooldown_get(id, key, args);
         }

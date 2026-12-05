@@ -1307,7 +1307,7 @@ zone/client.cpp Client::VoiceMacroReceived	present	crates/zone/src/ops_w3.rs	-
 zone/client.cpp Client::WhoAll	present	crates/zone/src/chat.rs	-	
 zone/client.cpp Client::WorldKick	present	crates/zone/src/client.rs	-	
 zone/client.cpp Client::~Client	present	crates/eq-bot/src/soak.rs	-	
-zone/client.cpp GetZoneModeString	unknown		-	
+zone/client.cpp GetZoneModeString	present	crates/zone/src/zoning.rs	-	
 zone/client_bot.cpp Client::CampAllBots	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::GetBotCreationLimit	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::GetBotOption	excluded	S1 bots	-	evidence.tsv

@@ -639,3 +639,23 @@ functions	zone/client_bot.cpp Client::SetBotSpawnLimit	excluded		S1 bots
 functions	zone/client_mods.cpp Client::CalcCR	present	crates/eq-formulas/src/stats.rs	ResistKind::Cold => {
 functions	zone/client_mods.cpp Client::CalcCorrup	present	crates/eq-formulas/src/stats.rs	ResistKind::Corruption => {
 functions	zone/client_mods.cpp Client::CalcDR	present	crates/eq-formulas/src/stats.rs	ResistKind::Disease => {
+functions	zone/client_mods.cpp Client::CalcFR	present	crates/eq-formulas/src/stats.rs	ResistKind::Fire => {
+functions	zone/client_mods.cpp Client::CalcHPRegenCap	present	crates/zone/src/vitals.rs	pub fn calc_hp_regen_cap(&self, rules: &Rules) -> i64 {
+functions	zone/client_mods.cpp Client::CalcManaRegenCap	present	crates/zone/src/vitals.rs	pub fn calc_mana_regen_cap(&self, rules: &Rules) -> i64 {
+functions	zone/client_mods.cpp Client::CalcPR	present	crates/eq-formulas/src/stats.rs	ResistKind::Poison => {
+functions	zone/client_mods.cpp Client::GetMaxCR	present	crates/eq-formulas/src/stats.rs	crate::mob::sum3(mob, |b| b.cr_cap_mod),
+functions	zone/client_mods.cpp Client::GetMaxCorrup	present	crates/eq-formulas/src/stats.rs	let max = f.max_resist(m) + crate::mob::sum3(mob, |b| b.corrup_cap_mod);
+functions	zone/client_mods.cpp Client::GetMaxDR	present	crates/eq-formulas/src/stats.rs	crate::mob::sum3(mob, |b| b.dr_cap_mod),
+functions	zone/client_mods.cpp Client::GetMaxFR	present	crates/eq-formulas/src/stats.rs	crate::mob::sum3(mob, |b| b.fr_cap_mod),
+functions	zone/client_mods.cpp Client::GetMaxMR	present	crates/eq-formulas/src/stats.rs	crate::mob::sum3(mob, |b| b.mr_cap_mod),
+functions	zone/client_mods.cpp Client::GetMaxPR	present	crates/eq-formulas/src/stats.rs	crate::mob::sum3(mob, |b| b.pr_cap_mod),
+functions	zone/client_process.cpp Client::CancelSneakHide	present	crates/zone/src/bonus_consumers.rs	c.queue(eq_rof2::ops::OP_CancelSneakHide, vec![]);
+functions	zone/client_process.cpp Client::DoEnduranceRegen	present	crates/zone/src/vitals.rs	if regen < 0 || (regen > 0 && self.endurance < self.max_end) {
+functions	zone/client_process.cpp Client::DoHPRegen	present	crates/zone/src/vitals.rs	// DoHPRegen
+functions	zone/client_process.cpp Client::HandleLFGuildResponse	present	crates/zone/src/lfg.rs	pub(crate) fn world_query_serv_generic(&mut self, d: &[u8]) {
+functions	zone/client_process.cpp Client::OPGMSummon	present	crates/zone/src/gm_opcodes.rs	pub(crate) async fn handle_gm_summon(&mut self, id: u16, d: &[u8]) {
+functions	zone/client_process.cpp Client::SendGuildLFGuildStatus	present	crates/zone/src/lfg.rs	w.u32(QSG_REQUEST_GUILD_INFO);
+functions	zone/client_process.cpp Client::SendLFGuildStatus	present	crates/zone/src/lfg.rs	pub(crate) fn send_lfguild_status(&mut self, id: u16) {
+functions	zone/client_process.cpp CoinTypeCoppers	present	crates/zone/src/trade.rs	let value = [1u64, 10, 100, 1000];
+functions	zone/groups.cpp Group::AddToGroup	present	crates/zone/src/groups.rs	async fn db_add_member(db: &crate::db::Db, gid: u32, name: &str, char_id: u32) {
+functions	zone/groups.cpp Group::AmIMainAssist	excluded		S1 bots

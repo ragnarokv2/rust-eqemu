@@ -1349,32 +1349,32 @@ zone/client_mods.cpp Client::CalcDEX	present	crates/eq-formulas/src/formulas.rs	
 zone/client_mods.cpp Client::CalcDR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
 zone/client_mods.cpp Client::CalcEnduranceRegen	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcEnduranceRegenCap	present	crates/zone/src/vitals.rs	-	
-zone/client_mods.cpp Client::CalcFR	unknown		-	
+zone/client_mods.cpp Client::CalcFR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
 zone/client_mods.cpp Client::CalcHPRegen	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::CalcHPRegenCap	unknown		-	
+zone/client_mods.cpp Client::CalcHPRegenCap	present	crates/zone/src/vitals.rs	-	evidence.tsv
 zone/client_mods.cpp Client::CalcHaste	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcINT	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcItemATKCap	present	crates/zone/src/bonuses.rs	-	
 zone/client_mods.cpp Client::CalcMR	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcManaRegen	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::CalcManaRegenCap	unknown		-	
+zone/client_mods.cpp Client::CalcManaRegenCap	present	crates/zone/src/vitals.rs	-	evidence.tsv
 zone/client_mods.cpp Client::CalcMaxEndurance	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcMaxHP	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcMaxMana	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::CalcPR	unknown		-	
+zone/client_mods.cpp Client::CalcPR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
 zone/client_mods.cpp Client::CalcSTA	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcSTR	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcWIS	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::GetMaxAGI	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::GetMaxCHA	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::GetMaxCR	unknown		-	
-zone/client_mods.cpp Client::GetMaxCorrup	unknown		-	
+zone/client_mods.cpp Client::GetMaxCR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
+zone/client_mods.cpp Client::GetMaxCorrup	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
 zone/client_mods.cpp Client::GetMaxDEX	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::GetMaxDR	unknown		-	
-zone/client_mods.cpp Client::GetMaxFR	unknown		-	
+zone/client_mods.cpp Client::GetMaxDR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
+zone/client_mods.cpp Client::GetMaxFR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
 zone/client_mods.cpp Client::GetMaxINT	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::GetMaxMR	unknown		-	
-zone/client_mods.cpp Client::GetMaxPR	unknown		-	
+zone/client_mods.cpp Client::GetMaxMR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
+zone/client_mods.cpp Client::GetMaxPR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
 zone/client_mods.cpp Client::GetMaxResist	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::GetMaxSTA	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::GetMaxSTR	present	crates/eq-formulas/src/formulas.rs	-	
@@ -1738,19 +1738,19 @@ zone/client_process.cpp Client::BreakInvis	present	crates/zone/src/quest_mob_get
 zone/client_process.cpp Client::BulkSendInventoryItems	present	crates/zone/src/inventory.rs	-	
 zone/client_process.cpp Client::BulkSendMerchantInventory	present	crates/zone/src/merchant.rs	-	
 zone/client_process.cpp Client::CalcRestState	present	crates/zone/src/vitals.rs	-	
-zone/client_process.cpp Client::CancelSneakHide	unknown		-	
+zone/client_process.cpp Client::CancelSneakHide	present	crates/zone/src/bonus_consumers.rs	-	evidence.tsv
 zone/client_process.cpp Client::CheckWaterAutoFireLoS	present	crates/zone/src/ops_skills.rs	-	
 zone/client_process.cpp Client::ClearHover	present	crates/zone/src/respawn.rs	-	
-zone/client_process.cpp Client::DoEnduranceRegen	unknown		-	
+zone/client_process.cpp Client::DoEnduranceRegen	present	crates/zone/src/vitals.rs	-	evidence.tsv
 zone/client_process.cpp Client::DoEnduranceUpkeep	present	crates/zone/src/spell_invis.rs	-	
-zone/client_process.cpp Client::DoHPRegen	unknown		-	
+zone/client_process.cpp Client::DoHPRegen	present	crates/zone/src/vitals.rs	-	evidence.tsv
 zone/client_process.cpp Client::DoManaRegen	present	crates/zone/src/special_attacks.rs	-	
 zone/client_process.cpp Client::DoStaminaHungerUpdate	present	crates/zone/src/food.rs	-	
 zone/client_process.cpp Client::DoTracking	present	crates/zone/src/player_skills.rs	-	
-zone/client_process.cpp Client::HandleLFGuildResponse	unknown		-	
+zone/client_process.cpp Client::HandleLFGuildResponse	present	crates/zone/src/lfg.rs	-	evidence.tsv
 zone/client_process.cpp Client::HandleRespawnFromHover	present	crates/zone/src/respawn.rs	-	
 zone/client_process.cpp Client::OPGMEndTraining	present	crates/zone/src/gm_training.rs	-	
-zone/client_process.cpp Client::OPGMSummon	unknown		-	
+zone/client_process.cpp Client::OPGMSummon	present	crates/zone/src/gm_opcodes.rs	-	evidence.tsv
 zone/client_process.cpp Client::OPGMTrainSkill	present	crates/zone/src/gm_training.rs	-	
 zone/client_process.cpp Client::OPGMTraining	present	crates/zone/src/gm_training.rs	-	
 zone/client_process.cpp Client::OPMemorizeSpell	present	crates/zone/src/spell_book.rs	-	
@@ -1759,10 +1759,10 @@ zone/client_process.cpp Client::OPRezzAnswer	present	crates/zone/src/player_corp
 zone/client_process.cpp Client::OPTGB	present	crates/zone/src/live_opcodes.rs	-	
 zone/client_process.cpp Client::OnDisconnect	present	crates/zone/src/client_process.rs	-	
 zone/client_process.cpp Client::Process	present	crates/loginserver/src/lib.rs	-	
-zone/client_process.cpp Client::SendGuildLFGuildStatus	unknown		-	
-zone/client_process.cpp Client::SendLFGuildStatus	unknown		-	
+zone/client_process.cpp Client::SendGuildLFGuildStatus	present	crates/zone/src/lfg.rs	-	evidence.tsv
+zone/client_process.cpp Client::SendLFGuildStatus	present	crates/zone/src/lfg.rs	-	evidence.tsv
 zone/client_process.cpp Client::WithCustomer	present	crates/zone/src/trader.rs	-	
-zone/client_process.cpp CoinTypeCoppers	unknown		-	
+zone/client_process.cpp CoinTypeCoppers	present	crates/zone/src/trade.rs	-	evidence.tsv
 zone/combat_record.cpp CombatRecord::GetDamageReceived	unknown		-	
 zone/combat_record.cpp CombatRecord::GetDamageReceivedPerSecond	unknown		-	
 zone/combat_record.cpp CombatRecord::GetEndTime	unknown		-	
@@ -3411,8 +3411,8 @@ zone/gm_commands/zonevariable.cpp command_zonevariable	excluded	counted in gm-co
 zone/gm_commands/zsave.cpp command_zsave	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/groups.cpp Client::LeaveGroup	present	crates/zone/src/quest_mob_get.rs	-	
 zone/groups.cpp Group::AddMember	present	crates/zone/src/group_roles.rs	-	2 definitions
-zone/groups.cpp Group::AddToGroup	unknown		-	2 definitions
-zone/groups.cpp Group::AmIMainAssist	unknown		-	
+zone/groups.cpp Group::AddToGroup	present	crates/zone/src/groups.rs	-	evidence.tsv
+zone/groups.cpp Group::AmIMainAssist	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::AmIMainTank	unknown		-	
 zone/groups.cpp Group::AmIPuller	unknown		-	
 zone/groups.cpp Group::AnyMemberHasDzLockout	unknown		-	

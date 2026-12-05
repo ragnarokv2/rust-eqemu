@@ -2773,3 +2773,82 @@ functions	ucs/ucs.cpp main	present	crates/ucs/src/main.rs	async fn main() {
 functions	ucs/ucs.cpp crash_func	excluded		a debug crash hook
 functions	ucs/ucs.cpp UpdateWindowTitle	excluded		the console window title (Windows only)
 functions	ucs/ucsconfig.cpp ucsconfig::GetByName	present	crates/ucs/src/lib.rs	fn jstr(v: &serde_json::Value, path: &[&str], default: &str) -> String {
+functions	loginserver/client.cpp Client::AttemptLoginAccountCreation	present	crates/loginserver/src/auth.rs	pub async fn create_account_from_context(
+functions	loginserver/client.cpp Client::DoSuccessfulLogin	present	crates/loginserver/src/lib.rs	fn on_login_done(&mut self, key: (usize, SocketAddr), r: LoginOutcome) {
+functions	loginserver/client.cpp Client::GenerateRandomLoginKey	present	crates/loginserver/src/login.rs	pub fn random_key() -> String {
+functions	loginserver/client.cpp Client::HandleSessionReady	present	crates/loginserver/src/lib.rs	"OP_SessionReady" => {
+functions	loginserver/client.cpp Client::SendFailedLogin	present	crates/loginserver/src/lib.rs	fn send_failed_login(&mut self, key: (usize, SocketAddr)) {
+functions	loginserver/client.cpp Client::SendPlayResponse	present	crates/loginserver/src/lib.rs	self.send_app(key, "OP_PlayEverquestResponse", &pkt);
+functions	loginserver/client.cpp Client::SendPlayToWorld	present	crates/loginserver/src/world.rs	pub fn user_to_world_request(account_id: u32, world_id: u32, loginserver: &str) -> Vec<u8> {
+functions	loginserver/client.cpp Client::SendServerListPacket	present	crates/loginserver/src/login.rs	pub fn server_list(sequence: u32, servers: &[ServerEntry], version: Version) -> Vec<u8> {
+functions	loginserver/client_manager.cpp CheckLarionOpcodeFile	present	crates/loginserver/src/lib.rs	// a missing opcode file is written with the defaults (`Check*OpcodeFile`), as the C++ does
+functions	loginserver/client_manager.cpp CheckSoDOpcodeFile	present	crates/loginserver/src/lib.rs	// a missing opcode file is written with the defaults (`Check*OpcodeFile`), as the C++ does
+functions	loginserver/client_manager.cpp CheckTitaniumOpcodeFile	present	crates/loginserver/src/lib.rs	// a missing opcode file is written with the defaults (`Check*OpcodeFile`), as the C++ does
+functions	loginserver/client_manager.cpp ClientManager::Process	present	crates/loginserver/src/lib.rs	fn tick(&mut self) {
+functions	loginserver/client_manager.cpp ClientManager::ProcessDisconnect	present	crates/loginserver/src/lib.rs	log!("[client] {} disconnected, removing client", k.1);
+functions	loginserver/client_manager.cpp ClientManager::GetClient	present	crates/loginserver/src/lib.rs	fn process_client(&mut self, key: (usize, SocketAddr)) {
+functions	loginserver/encryption.cpp GetEncryptionByModeId	present	crates/loginserver/src/crypto.rs	pub fn mode_name(mode: i32) -> &'static str {
+functions	loginserver/encryption.cpp eqcrypt_argon2	present	crates/loginserver/src/crypto.rs	MODE_ARGON2 => {
+functions	loginserver/encryption.cpp eqcrypt_scrypt	present	crates/loginserver/src/crypto.rs	MODE_SCRYPT => {
+functions	loginserver/encryption.cpp eqcrypt_md5	present	crates/loginserver/src/crypto.rs	fn md5(s: &[u8]) -> String {
+functions	loginserver/encryption.cpp eqcrypt_sha1	present	crates/loginserver/src/crypto.rs	fn sha1(s: &[u8]) -> String {
+functions	loginserver/encryption.cpp eqcrypt_sha512	present	crates/loginserver/src/crypto.rs	fn sha512(s: &[u8]) -> String {
+functions	loginserver/loginserver_command_handler.cpp CreateLocalLoginserverAccount	present	crates/loginserver/src/cli.rs	"login-user:create" => {
+functions	loginserver/loginserver_command_handler.cpp CreateLoginserverApiToken	present	crates/loginserver/src/cli.rs	"web-api-token:create" => {
+functions	loginserver/loginserver_command_handler.cpp ListLoginserverApiTokens	present	crates/loginserver/src/cli.rs	"web-api-token:list" => match db.api_token_rows().await {
+functions	loginserver/loginserver_command_handler.cpp HealthCheckLogin	present	crates/loginserver/src/cli.rs	"health:check-login" => {
+functions	loginserver/loginserver_command_handler.cpp UpdateLoginserverWorldAdminAccountPassword	present	crates/loginserver/src/cli.rs	"world-admin:update" => world_admin_update(&db, opts.mode, user, pass).await,
+functions	loginserver/loginserver_webserver.cpp LoginserverWebserver::TokenManager::AuthCanRead	present	crates/loginserver/src/web.rs	let ok = token.is_some_and(|t| if write { t.can_write } else { t.can_read });
+functions	loginserver/loginserver_webserver.cpp LoginserverWebserver::TokenManager::AuthCanWrite	present	crates/loginserver/src/web.rs	let ok = token.is_some_and(|t| if write { t.can_write } else { t.can_read });
+functions	loginserver/loginserver_webserver.cpp TokenManager::GetToken	present	crates/loginserver/src/web.rs	.and_then(|k| api.tokens.get(&k));
+functions	loginserver/loginserver_webserver.cpp TokenManager::TokenExists	present	crates/loginserver/src/web.rs	.and_then(|k| api.tokens.get(&k));
+functions	loginserver/loginserver_webserver.cpp RegisterRoutes	present	crates/loginserver/src/web.rs	pub fn router(api: Arc<Api>) -> Router {
+functions	loginserver/loginserver_webserver.cpp SendResponse	present	crates/loginserver/src/web.rs	fn send(status: StatusCode, payload: Value) -> Response {
+functions	loginserver/main.cpp LoadDatabaseConnection	present	crates/loginserver/src/lib.rs	fn db_of(cfg: &Config) -> db::Db {
+functions	loginserver/main.cpp LoadServerConfig	present	crates/loginserver/src/lib.rs	fn opts_of(cfg: &Config) -> Opts {
+functions	loginserver/main.cpp main	present	crates/loginserver/src/main.rs	async fn main() {
+functions	loginserver/world_server.cpp WorldServer::FormatWorldServerName	present	crates/loginserver/src/world.rs	pub fn format_world_name(
+functions	loginserver/world_server.cpp WorldServer::HandleNewWorldserverValidation	present	crates/loginserver/src/auth.rs	pub async fn register_world(db: &Db, o: &Opts, r: &NewLsInfo, remote_ip: &str) -> WorldReg {
+functions	loginserver/world_server.cpp WorldServer::ProcessNewLSInfo	present	crates/loginserver/src/lib.rs	world::OP_NEW_LS_INFO => {
+functions	loginserver/world_server.cpp WorldServer::ProcessLSStatus	present	crates/loginserver/src/lib.rs	world::OP_LS_STATUS => {
+functions	loginserver/world_server.cpp WorldServer::HandleWorldserverStatusUpdate	present	crates/loginserver/src/world.rs	pub fn parse_status(p: &[u8]) -> Option<(i32, i32, i32)> {
+functions	loginserver/world_server.cpp WorldServer::ProcessUserToWorldResponse	present	crates/loginserver/src/lib.rs	world::OP_USER_TO_WORLD_RESP | world::OP_USER_TO_WORLD_RESP_LEG => {
+functions	loginserver/world_server.cpp WorldServer::ProcessUserToWorldResponseLegacy	present	crates/loginserver/src/lib.rs	world::OP_USER_TO_WORLD_RESP | world::OP_USER_TO_WORLD_RESP_LEG => {
+functions	loginserver/world_server.cpp WorldServer::SendClientAuthToWorld	present	crates/loginserver/src/world.rs	pub fn client_auth(
+functions	loginserver/world_server.cpp WorldServer::WorldServer	present	crates/loginserver/src/lib.rs	async fn tcp_world(
+functions	loginserver/world_server_manager.cpp WorldServerManager::DestroyServerByName	present	crates/loginserver/src/lib.rs	self.drop_world(k, "duplicate world server");
+functions	loginserver/world_server_manager.cpp WorldServerManager::DoesServerExist	present	crates/loginserver/src/lib.rs	"[world] tried to login but a server with that name already exists"
+functions	loginserver/world_server_manager.cpp WorldServerManager::GetWorldServers	present	crates/loginserver/src/lib.rs	fn api_server_list(&self) -> Value {
+functions	queryserv/database.cpp QSDatabase::GeneralQueryReceive	present	crates/queryserv/src/lib.rs	OP_QS_SEND_QUERY => match p.get(4..) {
+functions	queryserv/lfguild.cpp LFGuildManager::ExpireEntries	present	crates/queryserv/src/lfguild.rs	pub fn expire(&mut self, now: i64) -> Vec<Stmt> {
+functions	queryserv/lfguild.cpp LFGuildManager::HandlePacket	present	crates/queryserv/src/lfguild.rs	pub fn handle(&mut self, p: &[u8], now: u32) -> Option<Out> {
+functions	queryserv/lfguild.cpp LFGuildManager::LoadDatabase	present	crates/queryserv/src/lfguild.rs	pub fn load(&mut self, rows: &[Vec<Option<Vec<u8>>>]) {
+functions	queryserv/lfguild.cpp LFGuildManager::SendGuildMatches	present	crates/queryserv/src/lfguild.rs	fn guild_matches(
+functions	queryserv/lfguild.cpp LFGuildManager::SendPlayerMatches	present	crates/queryserv/src/lfguild.rs	fn player_matches(
+functions	queryserv/lfguild.cpp LFGuildManager::SendGuildStatus	present	crates/queryserv/src/lfguild.rs	fn guild_status(
+functions	queryserv/lfguild.cpp LFGuildManager::SendPlayerStatus	present	crates/queryserv/src/lfguild.rs	fn player_status(&self, zone: u32, inst: u32, from: &[u8]) -> Option<(u16, Vec<u8>)> {
+functions	queryserv/lfguild.cpp LFGuildManager::ToggleGuild	present	crates/queryserv/src/lfguild.rs	fn toggle_guild(
+functions	queryserv/lfguild.cpp LFGuildManager::TogglePlayer	present	crates/queryserv/src/lfguild.rs	fn toggle_player(
+functions	queryserv/lfguild.cpp GuildLookingForPlayers::GuildLookingForPlayers	present	crates/queryserv/src/lfguild.rs	pub struct Guild {
+functions	queryserv/lfguild.cpp PlayerLookingForGuild::PlayerLookingForGuild	present	crates/queryserv/src/lfguild.rs	pub struct Player {
+functions	queryserv/queryserv.cpp main	present	crates/queryserv/src/main.rs	fn main
+functions	queryserv/queryservconfig.cpp queryservconfig::GetByName	present	crates/queryserv/src/config.rs	fn g(v: &Value, k: &str, d: &str) -> String {
+functions	queryserv/worldserver.cpp WorldServer::WorldServer	present	crates/queryserv/src/lib.rs	async fn world_client(addr: String, key: String, tx: UnboundedSender<Ev>) {
+functions	queryserv/zonelist.cpp ZSList::Add	present	crates/queryserv/src/lib.rs	zones.insert(id, z);
+functions	queryserv/zonelist.cpp ZSList::SendPlayerEventLogSettings	present	crates/queryserv/src/events.rs	pub fn settings_packet(settings: &[Setting]) -> Vec<u8> {
+functions	queryserv/zoneserver.cpp ZoneServer::ZoneServer	present	crates/queryserv/src/lib.rs	async fn zone_conn(
+functions	loginserver/client.cpp Client::GetClientLoggingDescription	excluded		a log line helper
+functions	loginserver/client_manager.cpp ClientManager::ClientManager	excluded		construction: the listeners are opened in run_with
+functions	loginserver/client_manager.cpp ClientManager::~ClientManager	excluded		teardown
+functions	loginserver/encryption.cpp eqcrypt_init	excluded		libsodium init; the Rust crates need none
+functions	loginserver/encryption.cpp eqcrypt_shutdown	excluded		libsodium teardown; the Rust crates need none
+functions	loginserver/main.cpp start_web_server	excluded		the web server is started in run_with
+functions	loginserver/world_server.cpp WorldServer::Reset	excluded		the C++ resets the fields for a reconnect; here a dropped world is removed and a new one built
+functions	loginserver/world_server_manager.cpp WorldServerManager::WorldServerManager	excluded		construction
+functions	queryserv/queryserv.cpp UpdateWindowTitle	excluded		the console window title (Windows only)
+functions	queryserv/worldserver.cpp WorldServer::~WorldServer	excluded		teardown
+functions	queryserv/worldserver.cpp WorldServer::Connected	excluded		a state accessor of the C++ client
+functions	queryserv/worldserver.cpp WorldServer::GetIP	excluded		a state accessor of the C++ client
+functions	queryserv/worldserver.cpp WorldServer::GetPort	excluded		a state accessor of the C++ client
+functions	queryserv/worldserver.cpp WorldServer::SendPacket	present	crates/queryserv/src/lib.rs	send_world(&world, op, &b);
+functions	queryserv/zoneserver.cpp ZoneServer::~ZoneServer	excluded		teardown

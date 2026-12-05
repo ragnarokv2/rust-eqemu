@@ -564,3 +564,23 @@ functions	world/shared_task_manager.cpp SharedTaskManager::HandleCompletedActivi
 functions	world/shared_task_manager.cpp SharedTaskManager::HandleCompletedTask	present	crates/world/src/shared_tasks.rs	async fn st_handle_completed_task(
 functions	world/shared_task_manager.cpp SharedTaskManager::InvitePlayerByPlayerName	present	crates/world/src/shared_tasks.rs	async fn st_invite(
 functions	world/shared_task_manager.cpp SharedTaskManager::IsInvitationActive	present	crates/world/src/shared_tasks.rs	.any(|i| i.shared_task_id == shared_id && i.character_id == source)
+functions	world/shared_task_manager.cpp SharedTaskManager::LoadSharedTaskState	present	crates/world/src/shared_tasks.rs	pub async fn shared_tasks_load(
+functions	world/shared_task_manager.cpp SharedTaskManager::LockTask	present	crates/world/src/shared_tasks.rs	async fn st_lock(
+functions	world/shared_task_manager.cpp SharedTaskManager::MakeLeaderByPlayerName	present	crates/world/src/shared_tasks.rs	async fn st_make_leader(
+functions	world/shared_task_manager.cpp SharedTaskManager::PurgeAllSharedTasks	present	crates/world/src/shared_tasks.rs	async fn st_purge_all(
+functions	world/shared_task_manager.cpp SharedTaskManager::QueueActiveInvitation	present	crates/world/src/shared_tasks.rs	fn queue_invitation(
+functions	world/shared_task_manager.cpp SharedTaskManager::RecordSharedTaskCompletion	present	crates/world/src/shared_tasks.rs	async fn st_record_completion(
+functions	world/shared_task_manager.cpp SharedTaskManager::RemoveActiveInvitation	present	crates/world/src/shared_tasks.rs	.retain(|i| !(i.shared_task_id == shared_id && i.character_id == source));
+functions	world/shared_task_manager.cpp SharedTaskManager::RemoveAllMembersFromDynamicZones	present	crates/world/src/shared_tasks.rs	async fn st_dz_remove_all(
+functions	world/shared_task_manager.cpp SharedTaskManager::RemoveEveryoneFromSharedTask	present	crates/world/src/shared_tasks.rs	async fn st_remove_everyone(
+functions	world/shared_task_manager.cpp SharedTaskManager::RemoveMember	present	crates/world/src/shared_tasks.rs	async fn st_remove_member(
+functions	world/shared_task_manager.cpp SharedTaskManager::RemovePlayerFromSharedTask	present	crates/world/src/shared_tasks.rs	async fn st_remove_player(
+functions	world/shared_task_manager.cpp SharedTaskManager::SaveMembers	present	crates/world/src/shared_tasks.rs	async fn st_save_members(
+functions	world/shared_task_manager.cpp SharedTaskManager::SaveSharedTaskActivityState	present	crates/world/src/shared_tasks.rs	async fn st_save_activity_state(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendAcceptNewSharedTaskPacket	present	crates/world/src/shared_tasks.rs	fn st_accept_new(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendLeaderMessage	present	crates/world/src/shared_tasks.rs	fn st_leader_message(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendLeaderMessageID	present	crates/world/src/shared_tasks.rs	fn st_leader_message_id(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendMembersMessageID	present	crates/world/src/shared_tasks.rs	fn st_members_message_id(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendRemovePlayerFromSharedTaskPacket	present	crates/world/src/shared_tasks.rs	fn st_send_quit(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskFailed	present	crates/world/src/shared_tasks.rs	fn st_send_failed(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskInvitePacket	present	crates/world/src/shared_tasks.rs	self.st_send(character_id, ops::SharedTaskInvitePlayer, &p);

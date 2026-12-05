@@ -11984,32 +11984,32 @@ world/shared_task_manager.cpp SharedTaskManager::InvitePlayerByPlayerName	presen
 world/shared_task_manager.cpp SharedTaskManager::IsInvitationActive	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::IsSharedTaskLeader	unknown		-	
 world/shared_task_manager.cpp SharedTaskManager::LoadDynamicZoneTemplate	present	crates/world/src/shared_tasks.rs	-	
-world/shared_task_manager.cpp SharedTaskManager::LoadSharedTaskState	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::LoadSharedTaskState	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::LoadTaskData	present	crates/world/src/shared_tasks.rs	-	
-world/shared_task_manager.cpp SharedTaskManager::LockTask	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::MakeLeaderByPlayerName	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::LockTask	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::MakeLeaderByPlayerName	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::PrintSharedTaskState	unknown		-	
 world/shared_task_manager.cpp SharedTaskManager::Process	present	crates/world/src/shared_tasks.rs	-	
-world/shared_task_manager.cpp SharedTaskManager::PurgeAllSharedTasks	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::PurgeAllSharedTasks	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::PurgeExpiredSharedTasks	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::QueueActiveInvitation	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::RecordSharedTaskCompletion	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::RemoveActiveInvitation	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::QueueActiveInvitation	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::RecordSharedTaskCompletion	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::RemoveActiveInvitation	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::RemoveActiveInvitationByCharacterID	present	crates/world/src/dz.rs	-	
-world/shared_task_manager.cpp SharedTaskManager::RemoveAllMembersFromDynamicZones	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::RemoveEveryoneFromSharedTask	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::RemoveMember	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::RemovePlayerFromSharedTask	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::SaveMembers	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::SaveSharedTaskActivityState	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::SendAcceptNewSharedTaskPacket	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::SendLeaderMessage	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::SendLeaderMessageID	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::RemoveAllMembersFromDynamicZones	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::RemoveEveryoneFromSharedTask	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::RemoveMember	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::RemovePlayerFromSharedTask	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::SaveMembers	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::SaveSharedTaskActivityState	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::SendAcceptNewSharedTaskPacket	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::SendLeaderMessage	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::SendLeaderMessageID	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::SendMembersMessage	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::SendMembersMessageID	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::SendRemovePlayerFromSharedTaskPacket	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskFailed	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskInvitePacket	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::SendMembersMessageID	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::SendRemovePlayerFromSharedTaskPacket	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskFailed	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskInvitePacket	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberAddedToAllMembers	unknown		-	
 world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberChange	unknown		-	
 world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberList	unknown		-	2 definitions

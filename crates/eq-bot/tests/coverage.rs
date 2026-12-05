@@ -2918,30 +2918,6 @@ fn group6_death_resurrection_and_the_corpse_loot_back() {
             .unwrap();
         assert_eq!(left, 0, "and the character keeps none of them");
 
-        // ---- consent (OP_Consent / OP_ConsentDeny, the name the client types): the corpse's owner and the
-        // player named are both told
-        for (op, what) in [
-            (ops::OP_Consent, "given"),
-            (ops::OP_ConsentDeny, "taken back"),
-        ] {
-            let (sa, sg) = (
-                a.op_count(ops::OP_ConsentResponse),
-                g.op_count(ops::OP_ConsentResponse),
-            );
-            let mut name = gm.as_bytes().to_vec();
-            name.push(0);
-            a.send_raw(op, name);
-            assert!(
-                a.wait_op(ops::OP_ConsentResponse, sa, Duration::from_secs(5))
-                    .await
-                    && g.wait_op(ops::OP_ConsentResponse, sg, Duration::from_secs(5))
-                        .await,
-                "consent {what}: the owner and the GM are told"
-            );
-            // Client::consent_throttle_timer: one consent every 2 s
-            tokio::time::sleep(Duration::from_millis(2500)).await;
-        }
-
         // ---- the GM's spell offers a resurrection (the corpse is the dead player's old spawn id)
         // the dying entity keeps its id as the corpse (the player gets a new one)
         let cid = a
@@ -3005,6 +2981,32 @@ fn group6_death_resurrection_and_the_corpse_loot_back() {
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
         assert_eq!(rezzed, Some(1), "the corpse is marked resurrected");
+
+        // ---- consent (OP_Consent / OP_ConsentDeny, the name the client types) on the corpse, now that the
+        // owner is alive again (a dead client left lying is dropped): the owner and the player named are told
+        // (Client::consent_throttle_timer: one consent every 2 s, from the client's creation at the zone-in)
+        tokio::time::sleep(Duration::from_millis(2500)).await;
+        for (op, what) in [
+            (ops::OP_Consent, "given"),
+            (ops::OP_ConsentDeny, "taken back"),
+        ] {
+            let (sa, sg) = (
+                a.op_count(ops::OP_ConsentResponse),
+                g.op_count(ops::OP_ConsentResponse),
+            );
+            let mut name = gm.as_bytes().to_vec();
+            name.push(0);
+            a.send_raw(op, name);
+            assert!(
+                a.wait_op(ops::OP_ConsentResponse, sa, Duration::from_secs(5))
+                    .await
+                    && g.wait_op(ops::OP_ConsentResponse, sg, Duration::from_secs(5))
+                        .await,
+                "consent {what}: the owner and the GM are told"
+            );
+            // Client::consent_throttle_timer: one consent every 2 s
+            tokio::time::sleep(Duration::from_millis(2500)).await;
+        }
 
         // ---- the items are still on the corpse: loot them back
         a.wait_until(

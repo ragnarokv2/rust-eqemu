@@ -1176,33 +1176,33 @@ zone/client.cpp Client::SendAlternateCurrencyValues	present	crates/zone/src/alt_
 zone/client.cpp Client::SendBotCommandHelpWindow	unknown		-	
 zone/client.cpp Client::SendChatLineBreak	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/client.cpp Client::SendClearMercInfo	excluded	S2 mercenaries	-	evidence.tsv
-zone/client.cpp Client::SendColoredText	unknown		-	
+zone/client.cpp Client::SendColoredText	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
 zone/client.cpp Client::SendCrossZoneMessage	unknown		-	
 zone/client.cpp Client::SendCrossZoneMessageString	present	crates/zone/src/dz.rs	-	
-zone/client.cpp Client::SendCrystalCounts	unknown		-	
+zone/client.cpp Client::SendCrystalCounts	present	crates/zone/src/augments.rs	-	evidence.tsv
 zone/client.cpp Client::SendDisciplineTimers	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::SendDynamicZoneUpdates	unknown		-	
 zone/client.cpp Client::SendDzCompassUpdate	unknown		-	
 zone/client.cpp Client::SendDzLockoutTimers	present	crates/zone/src/dz.rs	-	
-zone/client.cpp Client::SendEnduranceUpdate	unknown		-	
+zone/client.cpp Client::SendEnduranceUpdate	present	crates/zone/src/vitals.rs	-	evidence.tsv
 zone/client.cpp Client::SendFactionMessage	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::SendFullPopup	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::SendGMCommand	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::SendGroupCreatePacket	unknown		-	
-zone/client.cpp Client::SendGroupJoinAcknowledge	unknown		-	
-zone/client.cpp Client::SendGroupLeaderChangePacket	unknown		-	
+zone/client.cpp Client::SendGroupJoinAcknowledge	present	crates/zone/src/groups.rs	-	evidence.tsv
+zone/client.cpp Client::SendGroupLeaderChangePacket	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/client.cpp Client::SendHPUpdateMarquee	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::SendItemScale	unknown		-	
 zone/client.cpp Client::SendLogoutPackets	present	crates/zone/src/client_packet.rs	-	
 zone/client.cpp Client::SendManaUpdate	present	crates/zone/src/hooks.rs	-	
 zone/client.cpp Client::SendMarqueeMessage	present	crates/eq-quest-lua/src/host.rs	-	2 definitions
-zone/client.cpp Client::SendMercPersonalInfo	unknown		-	
+zone/client.cpp Client::SendMercPersonalInfo	excluded	S2 mercenaries	-	evidence.tsv
 zone/client.cpp Client::SendMerchantEnd	present	crates/zone/src/merchant.rs	-	
 zone/client.cpp Client::SendMoneyUpdate	present	crates/zone/src/merchant.rs	-	
 zone/client.cpp Client::SendOPTranslocateConfirm	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::SendPVPStats	present	crates/zone/src/gmcmd_rest20.rs	-	
 zone/client.cpp Client::SendPath	present	crates/zone/src/find_person.rs	-	
-zone/client.cpp Client::SendPayload	unknown		-	
+zone/client.cpp Client::SendPayload	present	crates/zone/src/quest_api.rs	-	evidence.tsv
 zone/client.cpp Client::SendPickPocketResponse	present	crates/zone/src/player_skills.rs	-	
 zone/client.cpp Client::SendPopupToClient	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::SendReloadCommandMessages	present	crates/zone/src/gmcmd_rest32.rs	-	
@@ -1210,33 +1210,33 @@ zone/client.cpp Client::SendRespawnBinds	present	crates/zone/src/respawn.rs	-
 zone/client.cpp Client::SendRewards	present	crates/zone/src/ops_items.rs	-	
 zone/client.cpp Client::SendRules	present	crates/zone/src/gmcmd_rest20.rs	-	
 zone/client.cpp Client::SendSound	present	crates/zone/src/death.rs	-	
-zone/client.cpp Client::SendTargetCommand	unknown		-	
+zone/client.cpp Client::SendTargetCommand	present	crates/zone/src/spell_corpse.rs	-	evidence.tsv
 zone/client.cpp Client::SendToGuildHall	present	crates/zone/src/guild_hall.rs	-	
 zone/client.cpp Client::SendToInstance	present	crates/eq-quest-lua/src/bindings.rs	-	
-zone/client.cpp Client::SendTopLevelInventory	unknown		-	
+zone/client.cpp Client::SendTopLevelInventory	present	crates/zone/src/bandolier.rs	-	evidence.tsv
 zone/client.cpp Client::SendWebLink	present	crates/zone/src/quest_mob_ops.rs	-	
-zone/client.cpp Client::SendWindow	unknown		-	
+zone/client.cpp Client::SendWindow	present	crates/zone/src/stats_window.rs	-	evidence.tsv
 zone/client.cpp Client::SendXTargetPacket	present	crates/zone/src/xtargets.rs	-	
 zone/client.cpp Client::SendXTargetUpdates	present	crates/zone/src/xtargets.rs	-	
 zone/client.cpp Client::SendZoneInPackets	present	crates/zone/src/client_packet.rs	-	
 zone/client.cpp Client::SendZonePoints	present	crates/zone/src/zone.rs	-	
 zone/client.cpp Client::ServerFilter	present	crates/zone/src/live_opcodes.rs	-	
-zone/client.cpp Client::SetAAEXPModifier	unknown		-	
+zone/client.cpp Client::SetAAEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
 zone/client.cpp Client::SetAAEXPPercentage	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::SetAAPoints	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SetAFK	present	crates/zone/src/afk.rs	-	
-zone/client.cpp Client::SetAccountBucket	unknown		-	
-zone/client.cpp Client::SetAccountFlag	unknown		-	
+zone/client.cpp Client::SetAccountBucket	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
+zone/client.cpp Client::SetAccountFlag	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/client.cpp Client::SetAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
 zone/client.cpp Client::SetAnon	present	crates/zone/src/gmcmd_more.rs	-	
 zone/client.cpp Client::SetConsumption	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::SetDevToolsEnabled	unknown		-	
-zone/client.cpp Client::SetDisplayMobInfoWindow	unknown		-	
-zone/client.cpp Client::SetDoorToolEntityId	unknown		-	
+zone/client.cpp Client::SetDisplayMobInfoWindow	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+zone/client.cpp Client::SetDoorToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
 zone/client.cpp Client::SetDynamicZoneMemberStatus	unknown		-	
 zone/client.cpp Client::SetDzRemovalTimer	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SetEXPEnabled	present	crates/zone/src/gmcmd_rest.rs	-	
-zone/client.cpp Client::SetEXPModifier	unknown		-	
+zone/client.cpp Client::SetEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
 zone/client.cpp Client::SetEbonCrystals	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::SetEndurance	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::SetFactionLevel	present	crates/zone/src/faction.rs	-	
@@ -1245,13 +1245,13 @@ zone/client.cpp Client::SetGM	present	crates/zone/src/quest_mob_ops.rs	-
 zone/client.cpp Client::SetGMStatus	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::SetHideMe	present	crates/zone/src/gm_opcodes.rs	-	
 zone/client.cpp Client::SetHoTT	present	crates/zone/src/client.rs	-	
-zone/client.cpp Client::SetHunger	unknown		-	
-zone/client.cpp Client::SetIPExemption	unknown		-	
-zone/client.cpp Client::SetIntoxication	unknown		-	
+zone/client.cpp Client::SetHunger	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
+zone/client.cpp Client::SetIPExemption	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+zone/client.cpp Client::SetIntoxication	present	crates/zone/src/item_use.rs	-	evidence.tsv
 zone/client.cpp Client::SetItemCooldown	present	crates/zone/src/quest_cooldowns.rs	-	
 zone/client.cpp Client::SetLDoNPoints	present	crates/zone/src/ldon.rs	-	
 zone/client.cpp Client::SetLanguageSkill	present	crates/zone/src/gmcmd_more.rs	-	
-zone/client.cpp Client::SetLockSavePosition	unknown		-	
+zone/client.cpp Client::SetLockSavePosition	present	crates/zone/src/zoning.rs	-	evidence.tsv
 zone/client.cpp Client::SetMana	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::SetMaterial	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SetMaxHP	unknown		-	

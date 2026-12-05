@@ -1178,3 +1178,23 @@ functions	zone/client.cpp Client::SendAllPackets	present	crates/zone/src/client.
 functions	zone/client.cpp Client::SendAlternateCurrencyValues	present	crates/zone/src/alt_currency.rs	pub(crate) async fn alt_currency_zone_in(
 functions	zone/client.cpp Client::SendChatLineBreak	present	crates/zone/src/gmcmd_rest26.rs	let line = "------------------------------------------------";
 functions	zone/client.cpp Client::SendClearMercInfo	excluded		S2 mercenaries
+functions	zone/client.cpp Client::SendColoredText	present	crates/zone/src/quest_mob_ops.rs	MobOp::ColoredText { color, msg } => {
+functions	zone/client.cpp Client::SendCrystalCounts	present	crates/zone/src/augments.rs	pub(crate) fn send_crystal_counts(
+functions	zone/client.cpp Client::SendEnduranceUpdate	present	crates/zone/src/vitals.rs	self.queue(OP_EnduranceUpdate, upd(end, max_end));
+functions	zone/client.cpp Client::SendGroupJoinAcknowledge	present	crates/zone/src/groups.rs	pub fn send_group_acknowledge(
+functions	zone/client.cpp Client::SendGroupLeaderChangePacket	present	crates/zone/src/groups.rs	pub fn send_group_leader_change(
+functions	zone/client.cpp Client::SendMercPersonalInfo	excluded		S2 mercenaries
+functions	zone/client.cpp Client::SendPayload	present	crates/zone/src/quest_api.rs	// EVENT_PAYLOAD with "payload_id payload_value"
+functions	zone/client.cpp Client::SendTargetCommand	present	crates/zone/src/spell_corpse.rs	c.queue(OP_TargetCommand, u32::from(target).to_le_bytes().to_vec());
+functions	zone/client.cpp Client::SendTopLevelInventory	present	crates/zone/src/bandolier.rs	self.send_zone_in_inventory(id).await;
+functions	zone/client.cpp Client::SendWindow	present	crates/zone/src/stats_window.rs	let r = crate::dialogue_window::Rendered {
+functions	zone/client.cpp Client::SetAAEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	("SetAAEXPModifier", true)
+functions	zone/client.cpp Client::SetAccountBucket	present	crates/eq-quest-lua/src/data_api.rs	"SetAccountBucket",
+functions	zone/client.cpp Client::SetAccountFlag	present	crates/zone/src/data_bucket.rs	"acct_flag_set" => {
+functions	zone/client.cpp Client::SetDisplayMobInfoWindow	present	crates/zone/src/gmcmd_rest26.rs	c.display_mob_info_window = toggle;
+functions	zone/client.cpp Client::SetDoorToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	self.gm_tools.door.insert(id, new_eid);
+functions	zone/client.cpp Client::SetEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	("SetEXPModifier", false)
+functions	zone/client.cpp Client::SetHunger	present	crates/zone/src/quest_mob_get.rs	"SetHunger" 
+functions	zone/client.cpp Client::SetIPExemption	present	crates/zone/src/data_bucket.rs	DataCall::SetIpExemption { ip, amount } => {
+functions	zone/client.cpp Client::SetIntoxication	present	crates/zone/src/item_use.rs	// SetIntoxication clamps to 0..200
+functions	zone/client.cpp Client::SetLockSavePosition	present	crates/zone/src/zoning.rs	c.lock_save_position = true;

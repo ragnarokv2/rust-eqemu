@@ -1620,7 +1620,7 @@ impl Server {
 
     /// Mob::CastSpell(spell, target, CastingSlot::AltAbility, -1, -1, 0, -1, timer, duration, nullptr,
     /// rank): an AA's spell. No gem, no fizzle; the persistent timer starts when it lands.
-    /// shortcut: the song start is not ported.
+    /// No song starts here: CastedSpellFinished's bard song mode is for a gem slot only (`slot < MaxGems`).
     pub(crate) async fn begin_aa_cast(
         &mut self,
         id: u16,

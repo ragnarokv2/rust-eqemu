@@ -521,6 +521,25 @@ impl Server {
         for i in replace {
             self.fade_spell_buff(id, i);
         }
+        // Mob::AddBuff: an Aegolism line buff takes off the symbol and AC buffs it replaces
+        if spell.is_aegolism() {
+            let strip: Vec<usize> = self.entity.mob_ref(id).map_or(vec![], |m| {
+                m.buffs
+                    .slots
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, b)| {
+                        b.as_ref()
+                            .and_then(|b| self.spells.get(b.row.spell_id))
+                            .is_some_and(|e| e.is_aegolism_symbol() || e.is_aegolism_armor_class())
+                    })
+                    .map(|(i, _)| i)
+                    .collect()
+            });
+            for i in strip {
+                self.fade_spell_buff(id, i);
+            }
+        }
         let mut buff = buff;
         // SE_DeathSave: the caster's Unfailing Divinity (SE 277) becomes the buff's extra chance
         if spell.formula.effect_id.contains(&150) {

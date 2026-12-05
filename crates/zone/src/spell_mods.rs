@@ -1734,17 +1734,18 @@ impl Server {
             .sum()
     }
 
-    /// `GetDamageShieldType`: the damage shield packet type of a spell (there is no `damageshieldtypes`
-    /// table here: the guess from the resist type).
+    /// `GetDamageShieldType`: the damage shield packet type of a spell: its `damageshieldtypes` row, else
+    /// the guess from the resist type.
     fn damage_shield_type(&self, spell: Option<u16>) -> u32 {
         const DS_DECAY: u32 = 244;
         const DS_TORMENT: u32 = 247;
         const DS_BURN: u32 = 248;
         const DS_THORNS: u32 = 249;
-        match spell
-            .and_then(|s| self.spells.get(s))
-            .map(|s| s.formula.resist_type)
-        {
+        let s = spell.and_then(|s| self.spells.get(s));
+        if let Some(t) = s.map(|s| s.damage_shield_type).filter(|&t| t != 0) {
+            return u32::from(t);
+        }
+        match s.map(|s| s.formula.resist_type) {
             Some(3) => DS_TORMENT,
             Some(2) => DS_BURN,
             Some(5) => DS_DECAY,
@@ -1940,6 +1941,24 @@ mod tests {
     use crate::npc_types::NpcType;
     use eq_db_repos::tables::character_buffs::CharacterBuffs;
     use eq_formulas::combat::DamageHitInfo;
+
+    /// GetDamageShieldType: the spell's `damageshieldtypes` row wins over the guess from the resist type.
+    #[test]
+    fn the_damage_shield_type_row_wins_over_the_resist_guess() {
+        let (mut s, _, _) = world();
+        let mut sp = SpellData::from_row(SpellsNew::default(), 900);
+        sp.formula.resist_type = 2;
+        s.spells.insert_for_test(sp.clone());
+        assert_eq!(s.damage_shield_type(Some(900)), 248, "fire: DS_BURN");
+        sp.damage_shield_type = 250;
+        s.spells.insert_for_test(sp.clone());
+        assert_eq!(s.damage_shield_type(Some(900)), 250);
+        assert_eq!(
+            crate::quest_spell_fields::spell_field(&sp, "DamageShieldType", 0),
+            Some(eq_quest_lua::ItemVal::Int(250))
+        );
+        assert_eq!(s.damage_shield_type(None), 249, "DS_THORNS");
+    }
 
     fn world() -> (Server, u16, u16) {
         crate::timer::set_for_test(10_000);

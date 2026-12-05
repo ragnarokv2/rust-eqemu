@@ -264,6 +264,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetMeleeMitigation", Mob, Int),
     ("GetWeaponDamageBonus", Mob, Int),
     ("CalcEXP", Client, Int),
+    ("GetInstrumentMod", Client, Int),
 ];
 
 /// (Lua name, class): `MobOp::Set { key: name, args }` with the numeric arguments of the call

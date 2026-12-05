@@ -508,6 +508,9 @@ impl Server {
             // Mob::Damage: a pet joins the fight when its owner is attacked
             self.pet_defend_owner(target, source);
         }
+        if hit.damage_done > 0 && source != target {
+            self.swarm_defend_owner(target, source);
+        }
         if let Some(health) = targeter_health {
             self.send_health_to_targeters(target, Some(health));
         }

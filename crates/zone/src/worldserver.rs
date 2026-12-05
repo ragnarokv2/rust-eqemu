@@ -151,7 +151,9 @@ impl Server {
             OP_REZZ_PLAYER => self.world_rezz_player(d),
             OP_REZZ_PLAYER_REJECT => self.world_rezz_reject(&pod::cstr_u8(d)),
             OP_IS_OWNER_ONLINE => self.world_owner_online(d),
-            OP_DEPOP_ALL_PLAYERS_CORPSES | OP_DEPOP_PLAYER_CORPSE => {}
+            OP_DEPOP_ALL_PLAYERS_CORPSES | OP_DEPOP_PLAYER_CORPSE => {
+                self.world_depop_player_corpses(op, d)
+            }
             OP_SHUTDOWN_ALL => {
                 self.defer(Deferred::ShutdownAll);
             }

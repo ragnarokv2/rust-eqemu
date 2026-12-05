@@ -3053,6 +3053,32 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
+    // GetRaidOrGroupOrSelf([clients_only]): the raid's members in this zone, else the group's, else the
+    // client itself (clients_only leaves out bots and mercenaries)
+    m.add_method(
+        "GetRaidOrGroupOrSelf",
+        |lua, e, clients_only: Option<bool>| {
+            client_only(e, "GetRaidOrGroupOrSelf")?;
+            let i = info(e).unwrap_or_default();
+            let ids: Vec<u32> = if i.raid_id != 0 {
+                i.raid_members.iter().map(|m| m.1).collect()
+            } else if i.group_id != 0 {
+                i.group_members.clone()
+            } else {
+                vec![e.r.id]
+            };
+            let refs = ids
+                .into_iter()
+                .filter(|&id| id != 0)
+                .map(|id| kind_of(&e.host, id))
+                .filter(|r| !clients_only.unwrap_or(false) || r.kind == EntKind::Client);
+            let t = lua.create_table()?;
+            for r in refs {
+                t.push(mk(lua, &e.host, r)?)?;
+            }
+            Ok(t)
+        },
+    );
     m.add_method("IsRaidGrouped", |_, e, ()| {
         Ok(info(e).is_some_and(|i| i.raid_id != 0))
     });

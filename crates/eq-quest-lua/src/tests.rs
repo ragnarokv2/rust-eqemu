@@ -3875,7 +3875,7 @@ fn start_stop_spawn_timers_conditions_quest_say_and_groups() {
   e.self:QuestSay(e.other, "hello", {speak_mode = 2, message_type = 12})
   local g = e.other:GetGroup()
   local m = g:GetMember(1)
-  e.self:Say(g:GetID() .. "," .. g:GroupCount() .. "," .. m:GetName() .. "," .. tostring(g:IsGroupMember(e.other)) .. "," .. tostring(g:GetMember(2):GetID()))
+  e.self:Say(g:GetID() .. "," .. g:GroupCount() .. "," .. m:GetName() .. "," .. tostring(g:IsGroupMember(e.other)) .. "," .. tostring(g:GetMember(2):GetID()) .. "," .. #e.other:GetRaidOrGroupOrSelf() .. "," .. e.other:GetRaidOrGroupOrSelf(true)[2]:GetID())
   e.self:Say(tostring(e.self:GetGroup()))
 end"#,
     );
@@ -3927,7 +3927,7 @@ end"#,
         ]
     );
     assert!(
-        host.calls()[0].contains("9,3,mob4,true,0"),
+        host.calls()[0].contains("9,3,mob4,true,0,2,4"),
         "{:?}",
         host.calls()
     );

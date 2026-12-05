@@ -378,7 +378,7 @@ Client:GetRaceAbbreviation	present	crates/eq-quest-lua		method
 Client:GetRaceBitmask	present	crates/eq-quest-lua		method
 Client:GetRadiantCrystals	present	crates/eq-quest-lua		method
 Client:GetRaid	present	crates/eq-quest-lua		method
-Client:GetRaidOrGroupOrSelf	missing			method, 2 overloads
+Client:GetRaidOrGroupOrSelf	present	crates/eq-quest-lua		method, 2 overloads
 Client:GetRaidPoints	present	crates/eq-quest-lua		method
 Client:GetRawItemAC	present	crates/eq-quest-lua		method
 Client:GetRawSkill	present	crates/eq-quest-lua		method

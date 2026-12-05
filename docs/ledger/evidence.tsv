@@ -4249,3 +4249,10 @@ functions	zone/command.cpp command_bot	excluded		S1 bots
 functions	zone/command.cpp command_deinit	excluded		teardown of the command map; Rust drops it
 functions	zone/zone_cli.cpp ZoneCLI::RanSidecarCommand	excluded		the sidecar API (no such program in the port)
 functions	zone/zone_cli.cpp ZoneCLI::RanTestCommand	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/parcels.cpp Client::SendParcelDelete	present	crates/zone/src/parcels.rs	c.queue(OP_ShopDeleteParcel, b);
+functions	zone/parcels.cpp Client::DeleteParcel	present	crates/zone/src/parcels.rs	db.repo::<CharacterParcels>().delete_one(&mut c, pid).await
+functions	zone/titles.cpp TitleManager::CreateNewPlayerSuffix	present	crates/zone/src/gmcmd_rest3.rs	/// #set title / #set title_suffix (SetTitle, SetTitleSuffix); TitleManager::CreateNewPlayerTitle and
+functions	zone/queryserv.cpp QueryServ::Connect	present	crates/zone/src/lib.rs	pub fn qs_check_for_connect_state(&mut self) {
+functions	zone/queryserv.cpp QueryServ::SendPacket	present	crates/zone/src/lib.rs	pub fn qs_send_query(&self, query: &str) {
+functions	zone/queryserv.cpp QueryServ::QueryServ	present	crates/zone/src/lib.rs	pub fn qs_check_for_connect_state(&mut self) {
+functions	zone/queryserv.cpp QueryServ::~QueryServ	excluded		a destructor

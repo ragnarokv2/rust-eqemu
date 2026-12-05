@@ -154,6 +154,10 @@ impl Server {
                 Box::pin(self.reload_static_data()).await;
                 done("Static zone data")
             }
+            14 => {
+                self.reload_loot_tables().await;
+                done("Loot")
+            }
             15 => {
                 self.reload_maps();
                 done("Maps")

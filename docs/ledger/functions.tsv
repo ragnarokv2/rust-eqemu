@@ -7711,7 +7711,7 @@ zone/oriented_bounding_box.cpp CreateTranslateMatrix	present	crates/eq-map/src/w
 zone/oriented_bounding_box.cpp OrientedBoundingBox::ContainsPoint	present	crates/eq-map/src/water.rs	-	evidence.tsv
 zone/oriented_bounding_box.cpp OrientedBoundingBox::OrientedBoundingBox	present	crates/eq-map/src/water.rs	-	evidence.tsv
 zone/parcels.cpp Client::AddParcel	unknown		-	
-zone/parcels.cpp Client::DeleteParcel	unknown		-	
+zone/parcels.cpp Client::DeleteParcel	present	crates/zone/src/parcels.rs	-	evidence.tsv
 zone/parcels.cpp Client::DoParcelCancel	present	crates/zone/src/parcels.rs	-	
 zone/parcels.cpp Client::DoParcelRetrieve	present	crates/zone/src/parcels.rs	-	
 zone/parcels.cpp Client::DoParcelSend	present	crates/zone/src/parcels.rs	-	
@@ -7721,7 +7721,7 @@ zone/parcels.cpp Client::LoadParcels	present	crates/zone/src/parcels.rs	-
 zone/parcels.cpp Client::SendBulkParcels	present	crates/zone/src/parcels.rs	-	
 zone/parcels.cpp Client::SendParcel	present	crates/zone/src/parcels.rs	-	
 zone/parcels.cpp Client::SendParcelAck	present	crates/zone/src/parcels.rs	-	
-zone/parcels.cpp Client::SendParcelDelete	unknown		-	
+zone/parcels.cpp Client::SendParcelDelete	present	crates/zone/src/parcels.rs	-	evidence.tsv
 zone/parcels.cpp Client::SendParcelDeliveryToWorld	present	crates/zone/src/parcels.rs	-	
 zone/parcels.cpp Client::SendParcelIconStatus	present	crates/zone/src/parcels.rs	-	
 zone/parcels.cpp Client::SendParcelRetrieveAck	present	crates/zone/src/parcels.rs	-	evidence.tsv
@@ -10136,12 +10136,12 @@ zone/qglobals.cpp QGlobalCache::LoadByNPCID	excluded	the port keeps no quest glo
 zone/qglobals.cpp QGlobalCache::LoadByZoneID	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
 zone/qglobals.cpp QGlobalCache::PurgeExpiredGlobals	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
 zone/qglobals.cpp QGlobalCache::RemoveGlobal	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
-zone/queryserv.cpp QueryServ::Connect	unknown		-	
+zone/queryserv.cpp QueryServ::Connect	present	crates/zone/src/lib.rs	-	evidence.tsv
 zone/queryserv.cpp QueryServ::HandleMessage	present	crates/queryserv/src/events.rs	-	
-zone/queryserv.cpp QueryServ::QueryServ	unknown		-	
-zone/queryserv.cpp QueryServ::SendPacket	unknown		-	
+zone/queryserv.cpp QueryServ::QueryServ	present	crates/zone/src/lib.rs	-	evidence.tsv
+zone/queryserv.cpp QueryServ::SendPacket	present	crates/zone/src/lib.rs	-	evidence.tsv
 zone/queryserv.cpp QueryServ::SendQuery	present	crates/zone/src/lib.rs	-	
-zone/queryserv.cpp QueryServ::~QueryServ	unknown		-	
+zone/queryserv.cpp QueryServ::~QueryServ	excluded	a destructor	-	evidence.tsv
 zone/quest_db.cpp QuestDB::QuestDB	excluded	construction	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::AddVar	unknown		-	
 zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSub	excluded	S1 bots	-	evidence.tsv
@@ -11048,7 +11048,7 @@ zone/titles.cpp Client::EnableTitle	present	crates/eq-quest-lua/src/api.rs	-
 zone/titles.cpp Client::RemoveTitle	present	crates/eq-quest-lua/src/api.rs	-	
 zone/titles.cpp Client::SetAATitle	present	crates/zone/src/titles.rs	-	
 zone/titles.cpp Client::SetTitleSuffix	present	crates/zone/src/titles.rs	-	evidence.tsv
-zone/titles.cpp TitleManager::CreateNewPlayerSuffix	unknown		-	
+zone/titles.cpp TitleManager::CreateNewPlayerSuffix	present	crates/zone/src/gmcmd_rest3.rs	-	evidence.tsv
 zone/titles.cpp TitleManager::CreateNewPlayerTitle	present	crates/zone/src/gmcmd_rest3.rs	-	
 zone/titles.cpp TitleManager::GetEligibleTitles	present	crates/zone/src/titles.rs	-	
 zone/titles.cpp TitleManager::GetPrefix	unknown		-	
@@ -11452,7 +11452,7 @@ zone/zone_loot.cpp Zone::GetLootdropEntries	present	crates/zone/src/loot.rs	-	ev
 zone/zone_loot.cpp Zone::LoadLootDrops	present	crates/zone/src/zone_state.rs	-	
 zone/zone_loot.cpp Zone::LoadLootTable	present	crates/zone/src/loot.rs	-	
 zone/zone_loot.cpp Zone::LoadLootTables	present	crates/zone/src/loot.rs	-	
-zone/zone_loot.cpp Zone::ReloadLootTables	unknown		-	
+zone/zone_loot.cpp Zone::ReloadLootTables	present	crates/zone/src/loot.rs	-	
 zone/zone_npc_factions.cpp Zone::ClearFactionAssociations	present	crates/zone/src/gmcmd_rest32.rs	-	
 zone/zone_npc_factions.cpp Zone::ClearNPCFactions	present	crates/zone/src/gmcmd_rest32.rs	-	
 zone/zone_npc_factions.cpp Zone::GetFactionAssociation	present	crates/zone/src/combat_data.rs	-	

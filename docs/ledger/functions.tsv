@@ -12450,20 +12450,20 @@ common/classes.cpp GetClassIDName	present	crates/eq-quest-lua/src/api.rs	-
 common/classes.cpp GetPlayerClassAbbreviation	present	crates/zone/src/quest_mob_get.rs	-	
 common/classes.cpp GetPlayerClassBit	present	crates/eq-formulas/src/formulas.rs	-	
 common/classes.cpp GetPlayerClassValue	present	crates/zone/src/item_data.rs	-	
-common/classes.cpp IsCasterClass	unknown		-	
+common/classes.cpp IsCasterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/classes.cpp IsChainClass	unknown		-	
 common/classes.cpp IsClothClass	unknown		-	
-common/classes.cpp IsFighterClass	unknown		-	
+common/classes.cpp IsFighterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/classes.cpp IsHeroicINTCasterClass	unknown		-	
 common/classes.cpp IsHeroicWISCasterClass	unknown		-	
-common/classes.cpp IsHybridClass	unknown		-	
-common/classes.cpp IsINTCasterClass	unknown		-	
+common/classes.cpp IsHybridClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
+common/classes.cpp IsINTCasterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/classes.cpp IsLeatherClass	unknown		-	
-common/classes.cpp IsNonSpellFighterClass	unknown		-	
-common/classes.cpp IsPlateClass	unknown		-	
+common/classes.cpp IsNonSpellFighterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
+common/classes.cpp IsPlateClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/classes.cpp IsPlayerClass	present	crates/eq-formulas/src/formulas.rs	-	
 common/classes.cpp IsSpellFighterClass	unknown		-	
-common/classes.cpp IsWISCasterClass	unknown		-	
+common/classes.cpp IsWISCasterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/cli/eqemu_command_handler.cpp DisplayDebug	unknown		-	
 common/cli/eqemu_command_handler.cpp HandleMenu	present	crates/loginserver/src/cli.rs	-	
 common/cli/eqemu_command_handler.cpp ValidateCmdInput	present	crates/loginserver/src/cli.rs	-	
@@ -12485,7 +12485,7 @@ common/content/world_content_service.cpp WorldContentService::IsContentFlagDisab
 common/content/world_content_service.cpp WorldContentService::IsContentFlagEnabled	present	crates/zone/src/content.rs	-	
 common/content/world_content_service.cpp WorldContentService::IsInPublicStaticInstance	unknown		-	
 common/content/world_content_service.cpp WorldContentService::LoadStaticGlobalZoneInstances	unknown		-	
-common/content/world_content_service.cpp WorldContentService::ReloadContentFlags	unknown		-	
+common/content/world_content_service.cpp WorldContentService::ReloadContentFlags	present	crates/zone/src/content.rs	-	evidence.tsv
 common/content/world_content_service.cpp WorldContentService::SetContentDatabase	unknown		-	
 common/content/world_content_service.cpp WorldContentService::SetContentFlag	present	crates/eq-quest-lua/src/api.rs	-	
 common/content/world_content_service.cpp WorldContentService::SetContentFlags	unknown		-	
@@ -12608,8 +12608,8 @@ common/database.cpp Database::UpdateLiveChar	present	crates/world/src/dbchar.rs	
 common/database.cpp Database::UpdateName	unknown		-	
 common/database.cpp Database::UpdateNameByID	unknown		-	
 common/database.cpp Database::~Database	excluded	a destructor	-	evidence.tsv
-common/database/database_dump_service.cpp DatabaseDumpService::BuildCredentialsFile	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::DatabaseDump	unknown		-	
+common/database/database_dump_service.cpp DatabaseDumpService::BuildCredentialsFile	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::DatabaseDump	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
 common/database/database_dump_service.cpp DatabaseDumpService::GetBaseMySQLDumpCommand	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::GetBotTablesList	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::GetContentTablesList	unknown		-	
@@ -12623,7 +12623,7 @@ common/database/database_dump_service.cpp DatabaseDumpService::GetPlayerTablesLi
 common/database/database_dump_service.cpp DatabaseDumpService::GetSetDumpPath	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::GetStateTablesList	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::GetSystemTablesList	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::HasCompressionBinary	unknown		-	
+common/database/database_dump_service.cpp DatabaseDumpService::HasCompressionBinary	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
 common/database/database_dump_service.cpp DatabaseDumpService::Is7ZipAvailable	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::IsDumpAllTables	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::IsDumpBotTables	unknown		-	
@@ -12640,9 +12640,9 @@ common/database/database_dump_service.cpp DatabaseDumpService::IsDumpTableLock	u
 common/database/database_dump_service.cpp DatabaseDumpService::IsDumpWithCompression	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::IsDumpWithNoData	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::IsMySQLInstalled	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::IsTarAvailable	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::RemoveCredentialsFile	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::RemoveSqlBackup	unknown		-	
+common/database/database_dump_service.cpp DatabaseDumpService::IsTarAvailable	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::RemoveCredentialsFile	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::RemoveSqlBackup	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpAllTables	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpBotTables	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpContentTables	unknown		-	
@@ -12651,7 +12651,7 @@ common/database/database_dump_service.cpp DatabaseDumpService::SetDumpFileName	u
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpLoginServerTables	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpMercTables	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpOutputToConsole	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::SetDumpPath	unknown		-	
+common/database/database_dump_service.cpp DatabaseDumpService::SetDumpPath	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpPlayerTables	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpStateTables	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpStaticInstanceData	unknown		-	
@@ -12660,25 +12660,25 @@ common/database/database_dump_service.cpp DatabaseDumpService::SetDumpTableLock	
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpWithCompression	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpWithNoData	unknown		-	
 common/database/database_dump_service.cpp GetDumpDate	present	crates/eq-db-update/src/dump.rs	-	
-common/database/database_update.cpp DatabaseUpdate::CheckDbUpdates	unknown		-	
-common/database/database_update.cpp DatabaseUpdate::CheckVersionsUpToDate	unknown		-	
-common/database/database_update.cpp DatabaseUpdate::GetBinaryDatabaseVersions	unknown		-	
-common/database/database_update.cpp DatabaseUpdate::GetDatabaseVersions	unknown		-	
-common/database/database_update.cpp DatabaseUpdate::GetQueryResult	unknown		-	
-common/database/database_update.cpp DatabaseUpdate::HasPendingUpdates	unknown		-	
-common/database/database_update.cpp DatabaseUpdate::InjectBotsVersionColumn	unknown		-	
-common/database/database_update.cpp DatabaseUpdate::InjectCustomVersionColumn	unknown		-	
-common/database/database_update.cpp DatabaseUpdate::SetContentDatabase	unknown		-	
+common/database/database_update.cpp DatabaseUpdate::CheckDbUpdates	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
+common/database/database_update.cpp DatabaseUpdate::CheckVersionsUpToDate	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
+common/database/database_update.cpp DatabaseUpdate::GetBinaryDatabaseVersions	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
+common/database/database_update.cpp DatabaseUpdate::GetDatabaseVersions	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
+common/database/database_update.cpp DatabaseUpdate::GetQueryResult	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
+common/database/database_update.cpp DatabaseUpdate::HasPendingUpdates	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
+common/database/database_update.cpp DatabaseUpdate::InjectBotsVersionColumn	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
+common/database/database_update.cpp DatabaseUpdate::InjectCustomVersionColumn	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
+common/database/database_update.cpp DatabaseUpdate::SetContentDatabase	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
 common/database/database_update.cpp DatabaseUpdate::SetDatabase	unknown		-	
-common/database/database_update.cpp DatabaseUpdate::SetSkipBackup	unknown		-	
-common/database/database_update.cpp DatabaseUpdate::ShouldRunMigration	unknown		-	
-common/database/database_update.cpp DatabaseUpdate::UpdateManifest	unknown		-	
+common/database/database_update.cpp DatabaseUpdate::SetSkipBackup	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
+common/database/database_update.cpp DatabaseUpdate::ShouldRunMigration	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
+common/database/database_update.cpp DatabaseUpdate::UpdateManifest	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
 common/database/database_update.cpp is_atty	unknown		-	
-common/database_instances.cpp Database::AddClientToInstance	unknown		-	
+common/database_instances.cpp Database::AddClientToInstance	present	crates/zone/src/instances.rs	-	evidence.tsv
 common/database_instances.cpp Database::AssignGroupToInstance	present	crates/zone/src/instances.rs	-	
 common/database_instances.cpp Database::AssignRaidToInstance	present	crates/zone/src/instances.rs	-	
-common/database_instances.cpp Database::CheckInstanceByCharID	unknown		-	
-common/database_instances.cpp Database::CheckInstanceExists	unknown		-	
+common/database_instances.cpp Database::CheckInstanceByCharID	present	crates/zone/src/instances.rs	-	evidence.tsv
+common/database_instances.cpp Database::CheckInstanceExists	present	crates/zone/src/instances.rs	-	evidence.tsv
 common/database_instances.cpp Database::CheckInstanceExpired	present	crates/zone/src/instances.rs	-	
 common/database_instances.cpp Database::CleanupInstanceCorpses	present	crates/world/src/db.rs	-	
 common/database_instances.cpp Database::CreateInstance	present	crates/zone/src/instances.rs	-	
@@ -12689,21 +12689,21 @@ common/database_instances.cpp Database::GetCharactersInInstance	present	crates/z
 common/database_instances.cpp Database::GetInstanceID	present	crates/zone/src/instances.rs	-	
 common/database_instances.cpp Database::GetInstanceIDs	unknown		-	
 common/database_instances.cpp Database::GetInstanceVersion	present	crates/zone/src/zone_boot.rs	-	
-common/database_instances.cpp Database::GetInstanceZoneID	unknown		-	
+common/database_instances.cpp Database::GetInstanceZoneID	present	crates/zone/src/instances.rs	-	evidence.tsv
 common/database_instances.cpp Database::GetTimeRemainingInstance	present	crates/zone/src/instances.rs	-	
 common/database_instances.cpp Database::GetUnusedInstanceID	present	crates/world/src/dz_mgr.rs	-	
-common/database_instances.cpp Database::IsGlobalInstance	unknown		-	
+common/database_instances.cpp Database::IsGlobalInstance	present	crates/zone/src/instances.rs	-	evidence.tsv
 common/database_instances.cpp Database::PurgeExpiredInstances	present	crates/world/src/db.rs	-	
-common/database_instances.cpp Database::RemoveClientFromInstance	unknown		-	
-common/database_instances.cpp Database::RemoveClientsFromInstance	unknown		-	
+common/database_instances.cpp Database::RemoveClientFromInstance	present	crates/zone/src/instances.rs	-	evidence.tsv
+common/database_instances.cpp Database::RemoveClientsFromInstance	present	crates/zone/src/instances.rs	-	evidence.tsv
 common/database_instances.cpp Database::SetInstanceDuration	present	crates/zone/src/instances.rs	-	
 common/database_instances.cpp Database::TryGetUnusedInstanceID	present	crates/world/src/dz_mgr.rs	-	
 common/database_instances.cpp Database::VerifyInstanceAlive	present	crates/zone/src/instances.rs	-	
-common/database_instances.cpp Database::VerifyZoneInstance	unknown		-	
+common/database_instances.cpp Database::VerifyZoneInstance	present	crates/world/src/dbchar.rs	-	evidence.tsv
 common/dbcore.cpp DBcore::DBcore	unknown		-	
 common/dbcore.cpp DBcore::DoEscapeString	unknown		-	
 common/dbcore.cpp DBcore::DoesTableExist	unknown		-	
-common/dbcore.cpp DBcore::Escape	unknown		-	
+common/dbcore.cpp DBcore::Escape	present	crates/eq-db-repos/src/lib.rs	-	evidence.tsv
 common/dbcore.cpp DBcore::GetOriginHost	unknown		-	
 common/dbcore.cpp DBcore::Open	present	crates/eq-db-repos/src/conn.rs	-	2 definitions
 common/dbcore.cpp DBcore::Prepare	unknown		-	
@@ -12726,41 +12726,41 @@ common/discord/discord.cpp Discord::ValidateWebhookUrl	unknown		-
 common/discord/discord_manager.cpp DiscordManager::ProcessMessageQueue	present	crates/ucs/src/discord.rs	-	
 common/discord/discord_manager.cpp DiscordManager::QueuePlayerEventMessage	present	crates/ucs/src/discord.rs	-	
 common/discord/discord_manager.cpp DiscordManager::QueueWebhookMessage	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::AddInternalMember	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::AddInternalMember	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::AddLockout	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::AddLockoutDuration	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::AddMember	present	crates/world/src/dz_mgr.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::AddMemberFromRepositoryResult	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::Create	present	crates/zone/src/dz_db.rs	-	
-common/dynamic_zone_base.cpp DynamicZoneBase::CreateInstance	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::CreateLockoutDurationPacket	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::CreateLockoutPacket	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerDzLocationPacket	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerDzSwitchIDPacket	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerMemberAddRemovePacket	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerMemberStatusPacket	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerMemberSwapPacket	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerPacket	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerRemoveAllMembersPacket	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::DynamicZoneBase	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::CreateInstance	present	crates/zone/src/dz_db.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::CreateLockoutDurationPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::CreateLockoutPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerDzLocationPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerDzSwitchIDPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerMemberAddRemovePacket	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerMemberStatusPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerMemberSwapPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerRemoveAllMembersPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::DynamicZoneBase	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::GetDatabaseMemberCount	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::GetDynamicZoneTypeName	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::GetMemberData	unknown		-	2 definitions
+common/dynamic_zone_base.cpp DynamicZoneBase::GetMemberData	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::GetMemberIds	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::GetSecondsRemaining	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::GetSerialized	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::HandleLockoutDuration	present	crates/zone/src/dz_db.rs	-	evidence.tsv
-common/dynamic_zone_base.cpp DynamicZoneBase::HandleLockoutUpdate	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::HandleLockoutUpdate	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::HasDatabaseMember	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::HasLockout	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::HasMember	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::HasReplayLockout	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::LoadRepositoryResult	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::LoadTemplate	present	crates/zone/src/quest_instances.rs	-	
-common/dynamic_zone_base.cpp DynamicZoneBase::ProcessMemberAddRemove	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::ProcessMemberStatusChange	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::ProcessMemberAddRemove	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::ProcessMemberStatusChange	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::RemoveAllMembers	present	crates/world/src/dz_mgr.rs	-	
-common/dynamic_zone_base.cpp DynamicZoneBase::RemoveInternalMember	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::RemoveInternalMember	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::RemoveLockout	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::RemoveMember	present	crates/world/src/dz_mgr.rs	-	3 definitions
 common/dynamic_zone_base.cpp DynamicZoneBase::SaveMembers	present	crates/zone/src/dz_db.rs	-	evidence.tsv
@@ -12769,18 +12769,18 @@ common/dynamic_zone_base.cpp DynamicZoneBase::SetCompass	present	crates/zone/src
 common/dynamic_zone_base.cpp DynamicZoneBase::SetInternalMemberStatus	present	crates/zone/src/dz.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::SetLeader	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::SetLocked	present	crates/zone/src/dz.rs	-	evidence.tsv
-common/dynamic_zone_base.cpp DynamicZoneBase::SetMemberStatus	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::SetMemberStatus	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::SetReplayOnJoin	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::SetSafeReturn	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::SetSwitchID	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::SetZoneInLocation	present	crates/zone/src/dz.rs	-	evidence.tsv
-common/dynamic_zone_base.cpp DynamicZoneBase::SwapMember	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::SwapMember	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::SyncCharacterLockouts	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::Unserialize	present	crates/world/src/dz_mgr.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::UpdateLockoutDuration	present	crates/zone/src/dz.rs	-	evidence.tsv
-common/dynamic_zone_lockout.cpp DzLockout::AddLockoutTime	unknown		-	
+common/dynamic_zone_lockout.cpp DzLockout::AddLockoutTime	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_lockout.cpp DzLockout::Create	unknown		-	
-common/dynamic_zone_lockout.cpp DzLockout::DzLockout	unknown		-	2 definitions
+common/dynamic_zone_lockout.cpp DzLockout::DzLockout	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_lockout.cpp DzLockout::GetSecondsRemaining	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_lockout.cpp DzLockout::GetTimeRemainingStrs	present	crates/zone/src/dz_db.rs	-	
 common/dynamic_zone_lockout.cpp DzLockout::IsSame	present	crates/zone/src/dz_db.rs	-	evidence.tsv
@@ -12887,8 +12887,8 @@ common/eq_packet.cpp EQPacket::DumpRawHeaderNoTime	unknown		-
 common/eq_packet.cpp EQPacket::EQPacket	unknown		-	3 definitions
 common/eq_packet.cpp EQPacket::build_header_dump	unknown		-	
 common/eq_packet.cpp EQPacket::build_raw_header_dump	unknown		-	
-common/eq_packet.cpp EQProtocolPacket::Compress	unknown		-	
-common/eq_packet.cpp EQProtocolPacket::Decompress	unknown		-	
+common/eq_packet.cpp EQProtocolPacket::Compress	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
+common/eq_packet.cpp EQProtocolPacket::Decompress	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
 common/eq_packet.cpp EQProtocolPacket::DumpRawHeader	unknown		-	
 common/eq_packet.cpp EQProtocolPacket::DumpRawHeaderNoTime	unknown		-	
 common/eq_packet.cpp EQProtocolPacket::MakeAppPacket	unknown		-	
@@ -12945,7 +12945,7 @@ common/eqemu_config.cpp EQEmuConfig::parse_config	present	crates/world/src/confi
 common/eqemu_exception.cpp Exception::Exception	unknown		-	3 definitions
 common/eqemu_exception.cpp Exception::full_description	unknown		-	
 common/eqemu_exception.cpp Exception::operator=	unknown		-	
-common/eqemu_logsys.cpp EQEmuLogSys::CloseFileLogs	unknown		-	
+common/eqemu_logsys.cpp EQEmuLogSys::CloseFileLogs	present	crates/eq-log/src/sys.rs	-	evidence.tsv
 common/eqemu_logsys.cpp EQEmuLogSys::DisableMySQLErrorLogs	unknown		-	
 common/eqemu_logsys.cpp EQEmuLogSys::EQEmuLogSys	unknown		-	
 common/eqemu_logsys.cpp EQEmuLogSys::EnableConsoleLogging	unknown		-	
@@ -12954,28 +12954,28 @@ common/eqemu_logsys.cpp EQEmuLogSys::GetDiscordWebhooks	unknown		-
 common/eqemu_logsys.cpp EQEmuLogSys::GetGMSayColorFromCategory	unknown		-	
 common/eqemu_logsys.cpp EQEmuLogSys::GetLogPath	unknown		-	
 common/eqemu_logsys.cpp EQEmuLogSys::GetLogsEnabled	unknown		-	
-common/eqemu_logsys.cpp EQEmuLogSys::InjectTablesIfNotExist	unknown		-	
+common/eqemu_logsys.cpp EQEmuLogSys::InjectTablesIfNotExist	present	crates/eq-log/src/db.rs	-	evidence.tsv
 common/eqemu_logsys.cpp EQEmuLogSys::IsLogEnabled	unknown		-	
 common/eqemu_logsys.cpp EQEmuLogSys::LoadLogDatabaseSettings	present	crates/eq-log/src/db.rs	-	
 common/eqemu_logsys.cpp EQEmuLogSys::LoadLogSettingsDefaults	unknown		-	
 common/eqemu_logsys.cpp EQEmuLogSys::MakeDirectory	unknown		-	
-common/eqemu_logsys.cpp EQEmuLogSys::Out	unknown		-	
+common/eqemu_logsys.cpp EQEmuLogSys::Out	present	crates/eq-log/src/sys.rs	-	evidence.tsv
 common/eqemu_logsys.cpp EQEmuLogSys::ProcessConsoleMessage	present	crates/eq-log/src/console.rs	-	
-common/eqemu_logsys.cpp EQEmuLogSys::ProcessLogWrite	unknown		-	
+common/eqemu_logsys.cpp EQEmuLogSys::ProcessLogWrite	present	crates/eq-log/src/sys.rs	-	evidence.tsv
 common/eqemu_logsys.cpp EQEmuLogSys::SetCurrentTimeStamp	unknown		-	
 common/eqemu_logsys.cpp EQEmuLogSys::SetDatabase	unknown		-	
-common/eqemu_logsys.cpp EQEmuLogSys::SetLogPath	unknown		-	
+common/eqemu_logsys.cpp EQEmuLogSys::SetLogPath	present	crates/eq-log/src/sys.rs	-	evidence.tsv
 common/eqemu_logsys.cpp EQEmuLogSys::SilenceConsoleLogging	unknown		-	
-common/eqemu_logsys.cpp EQEmuLogSys::StartFileLogs	unknown		-	
+common/eqemu_logsys.cpp EQEmuLogSys::StartFileLogs	present	crates/eq-log/src/sys.rs	-	evidence.tsv
 common/eqemu_logsys.cpp str_end	unknown		-	
 common/eqtime.cpp EQTime::AddMinutes	present	crates/zone/src/eqtime.rs	-	
 common/eqtime.cpp EQTime::EQTime	unknown		-	2 definitions
-common/eqtime.cpp EQTime::GetCurrentEQTimeOfDay	unknown		-	
+common/eqtime.cpp EQTime::GetCurrentEQTimeOfDay	present	crates/zone/src/eqtime.rs	-	evidence.tsv
 common/eqtime.cpp EQTime::IsDayTime	present	crates/zone/src/blocked_spells.rs	-	
 common/eqtime.cpp EQTime::IsInbetweenTime	present	crates/zone/src/eqtime.rs	-	
 common/eqtime.cpp EQTime::IsNightTime	unknown		-	
 common/eqtime.cpp EQTime::IsTimeBefore	present	crates/zone/src/eqtime.rs	-	
-common/eqtime.cpp EQTime::SetCurrentEQTimeOfDay	unknown		-	
+common/eqtime.cpp EQTime::SetCurrentEQTimeOfDay	present	crates/zone/src/eqtime.rs	-	evidence.tsv
 common/eqtime.cpp EQTime::ToString	present	crates/zone/src/eqtime.rs	-	
 common/event/event_loop.cpp EventLoop::EventLoop	unknown		-	
 common/event/event_loop.cpp EventLoop::Get	unknown		-	
@@ -13240,9 +13240,9 @@ common/ipc_mutex.cpp IPCMutex::Lock	unknown		-
 common/ipc_mutex.cpp IPCMutex::Unlock	unknown		-	
 common/ipc_mutex.cpp IPCMutex::~IPCMutex	unknown		-	
 common/item_data.cpp EQ::ItemData::CheckLoreConflict	unknown		-	
-common/item_data.cpp EQ::ItemData::IsClassBag	unknown		-	
-common/item_data.cpp EQ::ItemData::IsClassBook	unknown		-	
-common/item_data.cpp EQ::ItemData::IsClassCommon	unknown		-	
+common/item_data.cpp EQ::ItemData::IsClassBag	present	crates/zone/src/item_data.rs	-	evidence.tsv
+common/item_data.cpp EQ::ItemData::IsClassBook	present	crates/zone/src/item_data.rs	-	evidence.tsv
+common/item_data.cpp EQ::ItemData::IsClassCommon	present	crates/zone/src/item_data.rs	-	evidence.tsv
 common/item_data.cpp EQ::ItemData::IsClassEquipable	unknown		-	
 common/item_data.cpp EQ::ItemData::IsEquipable	present	crates/zone/src/item_data.rs	-	
 common/item_data.cpp EQ::ItemData::IsPetUsable	unknown		-	
@@ -13684,7 +13684,7 @@ common/misc.cpp Tokenize	unknown		-
 common/misc.cpp Unprotect	unknown		-	
 common/misc.cpp build_hex_line	unknown		-	
 common/misc.cpp dump_message_column	unknown		-	
-common/misc.cpp long2ip	unknown		-	
+common/misc.cpp long2ip	present	crates/world/src/text.rs	-	evidence.tsv
 common/misc.cpp pop_arg	unknown		-	
 common/misc.cpp print_hex	unknown		-	
 common/misc.cpp print_stacktrace	unknown		-	2 definitions
@@ -13778,7 +13778,7 @@ common/net/dns.cpp DNSLookup	unknown		-
 common/net/dns.cpp DNSLookupSync	unknown		-	
 common/net/eqstream.cpp EQ::Net::EQStream::CheckSignature	present	crates/zone/src/net.rs	-	
 common/net/eqstream.cpp EQ::Net::EQStream::CheckState	unknown		-	
-common/net/eqstream.cpp EQ::Net::EQStream::Close	unknown		-	
+common/net/eqstream.cpp EQ::Net::EQStream::Close	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
 common/net/eqstream.cpp EQ::Net::EQStream::EQStream	unknown		-	
 common/net/eqstream.cpp EQ::Net::EQStream::FastQueuePacket	unknown		-	
 common/net/eqstream.cpp EQ::Net::EQStream::GetManager	unknown		-	
@@ -13825,13 +13825,13 @@ common/net/packet.cpp EQ::Net::Packet::PutUInt8	unknown		-
 common/net/packet.cpp EQ::Net::Packet::ToString	unknown		-	2 definitions
 common/net/packet.cpp EQ::Net::StaticPacket::Resize	unknown		-	
 common/net/packet.cpp ToSafePrint	unknown		-	
-common/net/reliable_stream_connection.cpp Deflate	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Ack	unknown		-	
+common/net/reliable_stream_connection.cpp Deflate	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Ack	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::AddToQueue	unknown		-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::AppendCRC	unknown		-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ChangeStatus	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Close	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::CompareSequence	unknown		-	
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Close	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::CompareSequence	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Compress	present	crates/eq-stream/src/lib.rs	-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Decode	present	crates/eq-stream/src/lib.rs	-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Decompress	present	crates/eq-stream/src/lib.rs	-	
@@ -13841,24 +13841,24 @@ common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Get
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::InternalBufferedSend	unknown		-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::InternalQueuePacket	unknown		-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::InternalSend	present	crates/eq-stream/src/lib.rs	-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::OutOfOrderAck	unknown		-	
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::OutOfOrderAck	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::PacketCanBeEncoded	unknown		-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Process	unknown		-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ProcessDecodedPacket	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ProcessPacket	unknown		-	
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ProcessPacket	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ProcessQueue	unknown		-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ProcessResend	unknown		-	2 definitions
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::QueuePacket	unknown		-	3 definitions
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::QueuePacket	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ReliableStreamConnection	unknown		-	2 definitions
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::RemoveFromQueue	unknown		-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ResetStats	unknown		-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendAck	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendConnect	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendDisconnect	unknown		-	
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendConnect	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendDisconnect	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendKeepAlive	unknown		-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendOutOfOrderAck	unknown		-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::UpdateDataBudget	unknown		-	
-common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ValidateCRC	unknown		-	
+common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ValidateCRC	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::~ReliableStreamConnection	unknown		-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::Attach	unknown		-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::Connect	unknown		-	
@@ -13871,7 +13871,7 @@ common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManag
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::SendDisconnect	unknown		-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::UpdateDataBudget	present	crates/eq-stream/src/lib.rs	-	
 common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::~ReliableStreamConnectionManager	unknown		-	
-common/net/reliable_stream_connection.cpp Inflate	unknown		-	
+common/net/reliable_stream_connection.cpp Inflate	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
 common/net/servertalk_client_connection.cpp EQ::Net::ServertalkClient::Connect	unknown		-	
 common/net/servertalk_client_connection.cpp EQ::Net::ServertalkClient::InternalSend	unknown		-	
 common/net/servertalk_client_connection.cpp EQ::Net::ServertalkClient::OnMessage	unknown		-	2 definitions
@@ -13899,7 +13899,7 @@ common/net/servertalk_server.cpp EQ::Net::ServertalkServer::ConnectionIdentified
 common/net/servertalk_server.cpp EQ::Net::ServertalkServer::Listen	unknown		-	
 common/net/servertalk_server.cpp EQ::Net::ServertalkServer::OnConnectionIdentified	unknown		-	
 common/net/servertalk_server.cpp EQ::Net::ServertalkServer::OnConnectionRemoved	unknown		-	
-common/net/servertalk_server.cpp EQ::Net::ServertalkServer::ServertalkServer	unknown		-	
+common/net/servertalk_server.cpp EQ::Net::ServertalkServer::ServertalkServer	present	crates/world/src/world.rs	-	evidence.tsv
 common/net/servertalk_server.cpp EQ::Net::ServertalkServer::~ServertalkServer	unknown		-	
 common/net/servertalk_server_connection.cpp EQ::Net::ServertalkServerConnection::InternalSend	unknown		-	
 common/net/servertalk_server_connection.cpp EQ::Net::ServertalkServerConnection::OnDisconnect	unknown		-	
@@ -13982,8 +13982,8 @@ common/opcodemgr.cpp OpcodeManager::EmuToName	unknown		-
 common/opcodemgr.cpp OpcodeManager::LoadOpcodesFile	unknown		-	
 common/opcodemgr.cpp OpcodeManager::NameSearch	unknown		-	
 common/opcodemgr.cpp OpcodeManager::OpcodeManager	unknown		-	
-common/opcodemgr.cpp RegularOpcodeManager::EQToEmu	unknown		-	
-common/opcodemgr.cpp RegularOpcodeManager::EmuToEQ	unknown		-	
+common/opcodemgr.cpp RegularOpcodeManager::EQToEmu	present	crates/eq-rof2/src/lib.rs	-	evidence.tsv
+common/opcodemgr.cpp RegularOpcodeManager::EmuToEQ	present	crates/eq-rof2/src/lib.rs	-	evidence.tsv
 common/opcodemgr.cpp RegularOpcodeManager::LoadOpcodes	present	crates/eq-rof2/src/lib.rs	-	
 common/opcodemgr.cpp RegularOpcodeManager::NormalMemStrategy::Set	unknown		-	
 common/opcodemgr.cpp RegularOpcodeManager::RegularOpcodeManager	unknown		-	
@@ -14256,7 +14256,7 @@ common/ptimer.cpp PersistentTimer::LoadTimer	unknown		-
 common/ptimer.cpp PersistentTimer::PersistentTimer	unknown		-	2 definitions
 common/ptimer.cpp PersistentTimer::SetTimer	unknown		-	
 common/ptimer.cpp PersistentTimer::Start	unknown		-	
-common/ptimer.cpp PersistentTimer::Store	unknown		-	
+common/ptimer.cpp PersistentTimer::Store	present	crates/zone/src/ptimer.rs	-	evidence.tsv
 common/ptimer.cpp PersistentTimer::get_current_time	unknown		-	
 common/races.cpp GetGenderName	unknown		-	
 common/races.cpp GetPlayerRaceAbbreviation	present	crates/zone/src/quest_mob_get.rs	-	
@@ -14349,7 +14349,7 @@ common/shared_tasks.cpp SharedTask::GetMembers	unknown		-
 common/shared_tasks.cpp SharedTask::GetRequestCharacters	present	crates/world/src/shared_tasks.rs	-	
 common/shared_tasks.cpp SharedTask::GetTaskActivityData	unknown		-	
 common/shared_tasks.cpp SharedTask::GetTaskData	unknown		-	
-common/shared_tasks.cpp SharedTask::IsExpired	unknown		-	
+common/shared_tasks.cpp SharedTask::IsExpired	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 common/shared_tasks.cpp SharedTask::SetDbSharedTask	unknown		-	
 common/shared_tasks.cpp SharedTask::SetMembers	unknown		-	
 common/shared_tasks.cpp SharedTask::SetSharedTaskActivityState	unknown		-	
@@ -14388,8 +14388,8 @@ common/shareddb.cpp SharedDatabase::SaveCursor	present	crates/zone/src/inventory
 common/shareddb.cpp SharedDatabase::SaveInventory	present	crates/zone/src/inventory_db.rs	-	
 common/shareddb.cpp SharedDatabase::SetGMFlymode	unknown		-	
 common/shareddb.cpp SharedDatabase::SetGMInvul	unknown		-	
-common/shareddb.cpp SharedDatabase::SetGMSpeed	unknown		-	
-common/shareddb.cpp SharedDatabase::SetHideMe	unknown		-	
+common/shareddb.cpp SharedDatabase::SetGMSpeed	present	crates/zone/src/gmcmd_more.rs	-	evidence.tsv
+common/shareddb.cpp SharedDatabase::SetHideMe	present	crates/zone/src/gm_opcodes.rs	-	evidence.tsv
 common/shareddb.cpp SharedDatabase::SetMailKey	present	crates/world/src/dbchar.rs	-	
 common/shareddb.cpp SharedDatabase::SetSharedItemsCount	unknown		-	
 common/shareddb.cpp SharedDatabase::SetSharedSpellsCount	unknown		-	
@@ -14417,7 +14417,7 @@ common/skills.cpp EQ::skills::GetSkillTypeMap	present	crates/zone/src/gm_names.r
 common/skills.cpp EQ::skills::IsBardInstrumentSkill	present	crates/eq-formulas/src/formulas.rs	-	
 common/skills.cpp EQ::skills::IsCastingSkill	unknown		-	
 common/skills.cpp EQ::skills::IsSpecializedSkill	unknown		-	
-common/skills.cpp EQ::skills::IsTradeskill	unknown		-	
+common/skills.cpp EQ::skills::IsTradeskill	present	crates/world/src/charcreate.rs	-	evidence.tsv
 common/spdat.cpp AegolismStackingIsArmorClassSpell	unknown		-	
 common/spdat.cpp AegolismStackingIsSymbolSpell	unknown		-	
 common/spdat.cpp CalculateCorruptionCounters	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
@@ -14638,7 +14638,7 @@ common/strings_legacy.cpp ConvertArrayF	unknown		-
 common/strings_legacy.cpp FormatName	present	crates/zone/src/gmcmd_dz.rs	-	
 common/strings_legacy.cpp IsAllowedWorldServerCharacterList	unknown		-	
 common/strings_legacy.cpp MakeLowerString	unknown		-	2 definitions
-common/strings_legacy.cpp RemoveApostrophes	unknown		-	2 definitions
+common/strings_legacy.cpp RemoveApostrophes	present	crates/ucs/src/text.rs	-	evidence.tsv
 common/strings_legacy.cpp SanitizeWorldServerName	present	crates/loginserver/src/world.rs	-	
 common/strings_legacy.cpp StringFormat	unknown		-	
 common/strings_legacy.cpp atobool	unknown		-	
@@ -14672,7 +14672,7 @@ common/timer.cpp Timer::GetCurrentTime	present	crates/ucs/src/ucs.rs	-
 common/timer.cpp Timer::GetRemainingTime	unknown		-	
 common/timer.cpp Timer::GetTimeSeconds	unknown		-	
 common/timer.cpp Timer::RollForward	unknown		-	
-common/timer.cpp Timer::SetAtTrigger	unknown		-	
+common/timer.cpp Timer::SetAtTrigger	present	crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp Timer::SetCurrentTime	present	crates/world/src/timer.rs	-	
 common/timer.cpp Timer::SetTimer	unknown		-	
 common/timer.cpp Timer::Start	unknown		-	

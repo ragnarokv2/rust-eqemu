@@ -2852,3 +2852,96 @@ functions	queryserv/worldserver.cpp WorldServer::GetIP	excluded		a state accesso
 functions	queryserv/worldserver.cpp WorldServer::GetPort	excluded		a state accessor of the C++ client
 functions	queryserv/worldserver.cpp WorldServer::SendPacket	present	crates/queryserv/src/lib.rs	send_world(&world, op, &b);
 functions	queryserv/zoneserver.cpp ZoneServer::~ZoneServer	excluded		teardown
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::AddInternalMember	present	crates/zone/src/dz.rs	pub async fn dz_add_member(&mut self, dz_id: u32, add: DzMember) -> bool {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::RemoveInternalMember	present	crates/zone/src/dz.rs	pub async fn dz_remove_member(&mut self, dz_id: u32, char_id: u32) -> bool {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::SwapMember	present	crates/zone/src/dz.rs	pub async fn handle_dz_swap_player(&mut self, id: u16, d: &[u8]) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::SetMemberStatus	present	crates/zone/src/dz.rs	fn dz_set_member_online(&mut self, char_id: u32, online: bool) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::GetMemberData	present	crates/zone/src/dz_db.rs	pub fn member_by_name(&self, name: &str) -> Option<&DzMember> {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::CreateInstance	present	crates/zone/src/dz_db.rs	.create_instance(iid, dz.zone_id, dz.version, dz.duration)
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::DynamicZoneBase	present	crates/zone/src/dz_db.rs	pub struct Dz {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerPacket	present	crates/zone/src/dz.rs	pub(crate) fn dz_announce(&mut self, op: u16, dz_id: u32) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerDzLocationPacket	present	crates/zone/src/dz.rs	pub(crate) fn dz_announce(&mut self, op: u16, dz_id: u32) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerDzSwitchIDPacket	present	crates/zone/src/dz.rs	pub(crate) fn dz_announce(&mut self, op: u16, dz_id: u32) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerMemberAddRemovePacket	present	crates/zone/src/dz.rs	pub(crate) fn dz_announce(&mut self, op: u16, dz_id: u32) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerMemberStatusPacket	present	crates/zone/src/dz.rs	pub(crate) fn dz_announce(&mut self, op: u16, dz_id: u32) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerMemberSwapPacket	present	crates/zone/src/dz.rs	pub(crate) fn dz_announce(&mut self, op: u16, dz_id: u32) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerRemoveAllMembersPacket	present	crates/zone/src/dz.rs	pub(crate) fn dz_announce(&mut self, op: u16, dz_id: u32) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::CreateLockoutPacket	present	crates/zone/src/dz.rs	pub(crate) fn dz_announce(&mut self, op: u16, dz_id: u32) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::CreateLockoutDurationPacket	present	crates/zone/src/dz.rs	pub(crate) fn dz_announce(&mut self, op: u16, dz_id: u32) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::ProcessMemberAddRemove	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::ProcessMemberStatusChange	present	crates/zone/src/dz.rs	pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::HandleLockoutUpdate	present	crates/zone/src/dz.rs	if op == OP_DZ_LOCKOUT || op == OP_DZ_LOCKOUT_DURATION {
+functions	common/dynamic_zone_lockout.cpp DzLockout::DzLockout	present	crates/zone/src/dz_db.rs	pub struct DzLockout {
+functions	common/dynamic_zone_lockout.cpp DzLockout::AddLockoutTime	present	crates/zone/src/dz_db.rs	pub async fn dz_add_character_lockout_duration(
+functions	common/classes.cpp IsCasterClass	present	crates/zone/src/spell_restriction.rs	fn is_caster_class(c: u8) -> bool {
+functions	common/classes.cpp IsFighterClass	present	crates/zone/src/spell_restriction.rs	fn is_fighter_class(c: u8) -> bool {
+functions	common/classes.cpp IsHybridClass	present	crates/zone/src/spell_restriction.rs	fn is_hybrid_class(c: u8) -> bool {
+functions	common/classes.cpp IsINTCasterClass	present	crates/zone/src/spell_restriction.rs	fn is_int_caster_class(c: u8) -> bool {
+functions	common/classes.cpp IsNonSpellFighterClass	present	crates/zone/src/spell_restriction.rs	fn is_non_spell_fighter_class(c: u8) -> bool {
+functions	common/classes.cpp IsPlateClass	present	crates/zone/src/spell_restriction.rs	fn is_plate_class(c: u8) -> bool {
+functions	common/classes.cpp IsWISCasterClass	present	crates/zone/src/spell_restriction.rs	fn is_wis_caster_class(c: u8) -> bool {
+functions	common/content/world_content_service.cpp WorldContentService::ReloadContentFlags	present	crates/zone/src/content.rs	pub async fn reload_content_flags(&mut self, db: &Db) {
+functions	common/database/database_dump_service.cpp DatabaseDumpService::BuildCredentialsFile	present	crates/eq-db-update/src/dump.rs	fn build_credentials_file(&self, cnf: &str) -> Result<(), Fatal> {
+functions	common/database/database_dump_service.cpp DatabaseDumpService::DatabaseDump	present	crates/eq-db-update/src/dump.rs	pub fn database_dump(&self) -> Result<(), Fatal> {
+functions	common/database/database_dump_service.cpp DatabaseDumpService::HasCompressionBinary	present	crates/eq-db-update/src/dump.rs	pub fn has_compression_binary(&self) -> bool {
+functions	common/database/database_dump_service.cpp DatabaseDumpService::IsTarAvailable	present	crates/eq-db-update/src/dump.rs	pub fn is_tar_available(&self) -> bool {
+functions	common/database/database_dump_service.cpp DatabaseDumpService::RemoveCredentialsFile	present	crates/eq-db-update/src/dump.rs	fn remove_credentials_file(&self, cnf: &str) {
+functions	common/database/database_dump_service.cpp DatabaseDumpService::RemoveSqlBackup	present	crates/eq-db-update/src/dump.rs	fn remove_sql_backup(&self, file_with_path: &str, cnf: &str) {
+functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpPath	present	crates/eq-db-update/src/dump.rs	fn set_dump_path(&self) -> &str {
+functions	common/database/database_update.cpp DatabaseUpdate::CheckDbUpdates	present	crates/eq-db-update/src/lib.rs	pub async fn check_db_updates(&self) -> Result<(), Fatal> {
+functions	common/database/database_update.cpp DatabaseUpdate::CheckVersionsUpToDate	present	crates/eq-db-update/src/lib.rs	fn check_versions_up_to_date(v: DatabaseVersion, b: DatabaseVersion) -> bool {
+functions	common/database/database_update.cpp DatabaseUpdate::GetBinaryDatabaseVersions	present	crates/eq-db-update/src/lib.rs	pub fn get_binary_database_versions(&self) -> DatabaseVersion {
+functions	common/database/database_update.cpp DatabaseUpdate::GetDatabaseVersions	present	crates/eq-db-update/src/lib.rs	pub async fn get_database_versions(&self) -> DatabaseVersion {
+functions	common/database/database_update.cpp DatabaseUpdate::GetQueryResult	present	crates/eq-db-update/src/lib.rs	pub async fn get_query_result(&self, e: &Entry) -> String {
+functions	common/database/database_update.cpp DatabaseUpdate::HasPendingUpdates	present	crates/eq-db-update/src/lib.rs	pub async fn has_pending_updates(&self) -> bool {
+functions	common/database/database_update.cpp DatabaseUpdate::InjectBotsVersionColumn	present	crates/eq-db-update/src/lib.rs	async fn inject_bots_version_column(&self) {
+functions	common/database/database_update.cpp DatabaseUpdate::InjectCustomVersionColumn	present	crates/eq-db-update/src/lib.rs	async fn inject_custom_version_column(&self) {
+functions	common/database/database_update.cpp DatabaseUpdate::SetContentDatabase	present	crates/eq-db-update/src/lib.rs	pub fn set_content_database(mut self, db: Pool) -> DatabaseUpdate {
+functions	common/database/database_update.cpp DatabaseUpdate::SetSkipBackup	present	crates/eq-db-update/src/lib.rs	pub fn set_skip_backup(mut self, skip: bool) -> DatabaseUpdate {
+functions	common/database/database_update.cpp DatabaseUpdate::ShouldRunMigration	present	crates/eq-db-update/src/lib.rs	pub fn should_run_migration(e: &Entry, query_result: &str) -> bool {
+functions	common/database/database_update.cpp DatabaseUpdate::UpdateManifest	present	crates/eq-db-update/src/lib.rs	pub async fn update_manifest(
+functions	common/database_instances.cpp Database::AddClientToInstance	present	crates/zone/src/instances.rs	pub async fn add_client_to_instance(&self, instance_id: u16, character_id: u32) -> bool {
+functions	common/database_instances.cpp Database::CheckInstanceByCharID	present	crates/zone/src/instances.rs	pub async fn check_instance_by_char_id(&self, instance_id: u16, character_id: u32) -> bool {
+functions	common/database_instances.cpp Database::CheckInstanceExists	present	crates/zone/src/instances.rs	pub async fn check_instance_exists(&self, instance_id: u16) -> bool {
+functions	common/database_instances.cpp Database::GetInstanceZoneID	present	crates/zone/src/instances.rs	pub async fn get_instance_zone_id(&self, instance_id: u16) -> u32 {
+functions	common/database_instances.cpp Database::IsGlobalInstance	present	crates/zone/src/instances.rs	pub async fn is_global_instance(&self, instance_id: u16) -> bool {
+functions	common/database_instances.cpp Database::RemoveClientFromInstance	present	crates/zone/src/instances.rs	pub async fn remove_client_from_instance(&self, instance_id: u16, char_id: u32) -> bool {
+functions	common/database_instances.cpp Database::RemoveClientsFromInstance	present	crates/zone/src/instances.rs	pub async fn remove_clients_from_instance(&self, instance_id: u16) -> bool {
+functions	common/database_instances.cpp Database::VerifyZoneInstance	present	crates/world/src/dbchar.rs	pub async fn verify_zone_instance(&self, zone: u32, inst: u32) -> bool {
+functions	common/dbcore.cpp DBcore::Escape	present	crates/eq-db-repos/src/lib.rs	pub fn escape(s: &str) -> String {
+functions	common/eq_packet.cpp EQProtocolPacket::Compress	present	crates/eq-stream/src/lib.rs	pub fn compress(p: &mut Vec<u8>, offset: usize) {
+functions	common/eq_packet.cpp EQProtocolPacket::Decompress	present	crates/eq-stream/src/lib.rs	pub fn decompress(p: &mut Vec<u8>, offset: usize) {
+functions	common/eqemu_logsys.cpp EQEmuLogSys::CloseFileLogs	present	crates/eq-log/src/sys.rs	pub fn close_file_logs(&self) {
+functions	common/eqemu_logsys.cpp EQEmuLogSys::InjectTablesIfNotExist	present	crates/eq-log/src/db.rs	async fn inject_tables_if_not_exist(
+functions	common/eqemu_logsys.cpp EQEmuLogSys::Out	present	crates/eq-log/src/sys.rs	pub fn out(&self, level: Level, c: Category, file: &str, func: &str, line: u32, message: &str) {
+functions	common/eqemu_logsys.cpp EQEmuLogSys::ProcessLogWrite	present	crates/eq-log/src/sys.rs	fn process_log_write(&self, c: Category, message: &str) {
+functions	common/eqemu_logsys.cpp EQEmuLogSys::SetLogPath	present	crates/eq-log/src/sys.rs	pub fn set_log_path(&self, path: &str) {
+functions	common/eqemu_logsys.cpp EQEmuLogSys::StartFileLogs	present	crates/eq-log/src/sys.rs	pub fn start_file_logs(&self, log_name: &str) {
+functions	common/eqtime.cpp EQTime::GetCurrentEQTimeOfDay	present	crates/zone/src/eqtime.rs	pub fn get_current_eq_time_of_day(&self, time_convert: i64) -> Option<TimeOfDay_Struct> {
+functions	common/eqtime.cpp EQTime::SetCurrentEQTimeOfDay	present	crates/zone/src/eqtime.rs	pub fn set_current_eq_time_of_day(&mut self, start_eq: TimeOfDay_Struct, start_real: i64) {
+functions	common/item_data.cpp EQ::ItemData::IsClassBag	present	crates/zone/src/item_data.rs	fn is_class_bag(&self) -> bool;
+functions	common/item_data.cpp EQ::ItemData::IsClassBook	present	crates/zone/src/item_data.rs	fn is_class_book(&self) -> bool;
+functions	common/item_data.cpp EQ::ItemData::IsClassCommon	present	crates/zone/src/item_data.rs	fn is_class_common(&self) -> bool;
+functions	common/misc.cpp long2ip	present	crates/world/src/text.rs	pub fn long2ip(ip: u32) -> String {
+functions	common/net/eqstream.cpp EQ::Net::EQStream::Close	present	crates/eq-stream/src/lib.rs	pub fn close(&mut self, now: Instant) {
+functions	common/net/reliable_stream_connection.cpp Deflate	present	crates/eq-stream/src/lib.rs	fn deflate(input: &[u8], cap: usize) -> Vec<u8> {
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Ack	present	crates/eq-stream/src/lib.rs	fn ack(&mut self, sid: usize, seq: u16, now: Instant) {
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::Close	present	crates/eq-stream/src/lib.rs	pub fn close(&mut self, now: Instant) {
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::CompareSequence	present	crates/eq-stream/src/lib.rs	fn compare_sequence(expected: u16, actual: u16) -> Order {
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::OutOfOrderAck	present	crates/eq-stream/src/lib.rs	fn out_of_order_ack(&mut self, sid: usize, seq: u16, now: Instant) {
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ProcessPacket	present	crates/eq-stream/src/lib.rs	pub fn process_packet(&mut self, p: &[u8], now: Instant) {
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::QueuePacket	present	crates/eq-stream/src/lib.rs	pub fn queue_packet(&mut self, app: &[u8], now: Instant) {
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendConnect	present	crates/eq-stream/src/lib.rs	fn send_connect(&mut self, now: Instant) {
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::SendDisconnect	present	crates/eq-stream/src/lib.rs	fn send_disconnect(&mut self, now: Instant) {
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::ValidateCRC	present	crates/eq-stream/src/lib.rs	fn validate_crc(&self, p: &[u8]) -> bool {
+functions	common/net/reliable_stream_connection.cpp Inflate	present	crates/eq-stream/src/lib.rs	fn inflate(input: &[u8], cap: usize) -> Vec<u8> {
+functions	common/net/servertalk_server.cpp EQ::Net::ServertalkServer::ServertalkServer	present	crates/world/src/world.rs	pub async fn servertalk_server(listener: TcpListener, key: Vec<u8>, ev: UnboundedSender<Ev>) {
+functions	common/opcodemgr.cpp RegularOpcodeManager::EQToEmu	present	crates/eq-rof2/src/lib.rs	pub fn eq_to_emu(&self, wire: u16) -> EmuOp {
+functions	common/opcodemgr.cpp RegularOpcodeManager::EmuToEQ	present	crates/eq-rof2/src/lib.rs	pub fn emu_to_eq(&self, op: EmuOp) -> u16 {
+functions	common/ptimer.cpp PersistentTimer::Store	present	crates/zone/src/ptimer.rs	pub async fn store(&mut self, db: &Db, char_id: u32, now: u32) {
+functions	common/shared_tasks.cpp SharedTask::IsExpired	present	crates/world/src/shared_tasks.rs	fn is_expired(&self) -> bool {
+functions	common/shareddb.cpp SharedDatabase::SetGMSpeed	present	crates/zone/src/gmcmd_more.rs	async fn set_gm_speed(&mut self, id: u16, sep: &Sep) {
+functions	common/shareddb.cpp SharedDatabase::SetHideMe	present	crates/zone/src/gm_opcodes.rs	pub(crate) async fn set_hide_me(&mut self, id: u16, flag: bool) {
+functions	common/skills.cpp EQ::skills::IsTradeskill	present	crates/world/src/charcreate.rs	fn is_tradeskill(s: usize) -> bool {
+functions	common/strings_legacy.cpp RemoveApostrophes	present	crates/ucs/src/text.rs	pub fn remove_apostrophes(s: &[u8]) -> B {
+functions	common/timer.cpp Timer::SetAtTrigger	present	crates/world/src/timer.rs	pub fn set_at_trigger(&mut self, t: u32) {

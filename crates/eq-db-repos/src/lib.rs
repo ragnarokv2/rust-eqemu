@@ -99,11 +99,12 @@ pub const CONTENT_TABLES: &[&str] = &[
     "zone_points",
 ];
 
-/// `table` named in `schema` when it is a content table (DatabaseSchema::GetContentTables) and a
-/// content schema is set; else `table` as it is. The schema must be a plain identifier.
+/// `table` named in `schema`, both quoted (`` `schema`.`table` ``), when it is a content table
+/// (DatabaseSchema::GetContentTables) and a content schema is set; else `table` as it is. The
+/// schema must be a plain identifier (`plain_schema_name`).
 pub fn content_table(schema: Option<&str>, table: &str, name: String) -> String {
     match schema {
-        Some(sc) if CONTENT_TABLES.contains(&table) => format!("{sc}.{name}"),
+        Some(sc) if CONTENT_TABLES.contains(&table) => format!("`{sc}`.`{name}`"),
         _ => name,
     }
 }
@@ -162,11 +163,11 @@ mod tests {
     fn content_tables_go_to_the_content_schema() {
         assert_eq!(
             content_table(Some("peq_content"), "items", "items".into()),
-            "peq_content.items"
+            "`peq_content`.`items`"
         );
         assert_eq!(
             content_table(Some("c"), "npc_types", "zz_x_npc_types".into()),
-            "c.zz_x_npc_types"
+            "`c`.`zz_x_npc_types`"
         );
         assert_eq!(
             content_table(Some("c"), "character_data", "character_data".into()),

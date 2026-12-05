@@ -212,6 +212,9 @@ impl Db {
     pub fn with_content(mut self, main: &DbCfg, content: &DbCfg) -> Result<Db, (Db, String)> {
         // port 0: the MySQL default
         let port = |p: u16| if p == 0 { 3306 } else { p };
+        // shortcut: a content database on another host, port or user is not opened: the content
+        // tables are read from the main database; upgrade: a second pool and the content reads
+        // routed to it
         if (
             content.host.as_str(),
             port(content.port),
@@ -221,7 +224,7 @@ impl Db {
             return Err((
                 self,
                 format!(
-                    "content_database [{}] is on another server or user than the main database; only a content schema on the same server is supported",
+                    "content_database [{}] is on another host, port or user than the main database, which this server cannot open: the content tables are read from the main database instead",
                     content.name
                 ),
             ));
@@ -237,6 +240,20 @@ impl Db {
         }
         self.content = Some(content.name.as_str().into());
         Ok(self)
+    }
+
+    /// The table's name without a schema (the scratch copy in tests): for INFORMATION_SCHEMA.
+    pub fn bare(&self, table: &str) -> String {
+        format!("{}{table}", self.prefix)
+    }
+
+    /// The schema a table is in, as SQL: the content schema as a string for a routed content
+    /// table, else `DATABASE()`.
+    pub fn schema_sql(&self, table: &str) -> String {
+        match self.content.as_deref() {
+            Some(sc) if eq_db_repos::CONTENT_TABLES.contains(&table) => format!("'{sc}'"),
+            _ => "DATABASE()".into(),
+        }
     }
 
     /// The content schema, when one is set.
@@ -430,14 +447,18 @@ mod content_tests {
             .with_content(&main, &cfg("db", "eq", "content"))
             .ok()
             .unwrap();
-        assert_eq!(db.t("items"), "content.zz_rustzone_items");
+        assert_eq!(db.t("items"), "`content`.`zz_rustzone_items`");
         assert_eq!(db.t("character_data"), "zz_rustzone_character_data");
-        assert_eq!(db.detached().t("spawn2"), "content.zz_rustzone_spawn2");
+        assert_eq!(
+            (db.bare("npc_types"), db.schema_sql("npc_types")),
+            ("zz_rustzone_npc_types".to_string(), "'content'".to_string())
+        );
+        assert_eq!(db.detached().t("spawn2"), "`content`.`zz_rustzone_spawn2`");
         let other = Db::none().with_content(&main, &cfg("elsewhere", "eq", "content"));
         let Err((db, why)) = other else {
             panic!("another server is refused")
         };
-        assert!(why.contains("another server"));
+        assert!(why.contains("another host"));
         assert_eq!(db.t("items"), "zz_rustzone_items");
         assert!(
             Db::none()

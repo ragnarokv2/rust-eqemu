@@ -82,6 +82,9 @@ impl Db {
     /// an unusable name, is refused: content stays in this database, and the reason is returned.
     pub fn with_content(mut self, cfg: &crate::config::Config) -> Result<Db, (Db, String)> {
         let port = |p: u16| if p == 0 { 3306 } else { p };
+        // shortcut: a content database on another host, port or user is not opened: the content
+        // tables are read from the main database; upgrade: a second pool and the content reads
+        // routed to it
         if (
             cfg.content_db_host.as_str(),
             port(cfg.content_db_port),
@@ -94,7 +97,7 @@ impl Db {
             return Err((
                 self,
                 format!(
-                    "content_database [{}] is on another server or user than the main database; only a content schema on the same server is supported",
+                    "content_database [{}] is on another host, port or user than the main database, which this server cannot open: the content tables are read from the main database instead",
                     cfg.content_db_name
                 ),
             ));
@@ -792,7 +795,7 @@ mod content_tests {
         assert_eq!(Db::offline().t("items"), "items");
         let same = parse(r#"{"host": "db", "username": "eq", "db": "content"}"#);
         let db = Db::offline().with_content(&same).ok().unwrap();
-        assert_eq!(db.t("items"), "content.items");
+        assert_eq!(db.t("items"), "`content`.`items`");
         assert_eq!(db.t("account"), "account");
         let other = parse(r#"{"host": "far", "username": "eq", "db": "content"}"#);
         let Err((db, _)) = Db::offline().with_content(&other) else {

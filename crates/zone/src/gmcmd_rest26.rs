@@ -1813,8 +1813,9 @@ impl Server {
             .db
             .raw(&format!(
                 "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE table_name = '{}' \
-                 AND table_schema = DATABASE() AND COLUMN_NAME != 'id'",
-                self.db.t("npc_types")
+                 AND table_schema = {} AND COLUMN_NAME != 'id'",
+                self.db.bare("npc_types"),
+                self.db.schema_sql("npc_types")
             ))
             .await
             .iter()

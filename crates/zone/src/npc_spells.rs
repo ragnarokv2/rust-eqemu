@@ -631,11 +631,7 @@ impl Server {
             ) {
                 crate::buffs::Stack::Reject => return -1,
                 crate::buffs::Stack::Replace if fail_if_overwrite => return -1,
-                crate::buffs::Stack::Replace => {
-                    if first_free == -2 {
-                        first_free = i as i32;
-                    }
-                }
+                crate::buffs::Stack::Replace if first_free == -2 => first_free = i as i32,
                 _ => {}
             }
         }

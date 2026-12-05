@@ -749,6 +749,59 @@ mod tests {
         );
     }
 
+    /// ClientTaskState::UpdateTasksOnLoot: a Loot activity whose match list names the NPC counts the item looted
+    /// from that NPC's corpse (by part of the corpse's name), with the stack's count, and not from another
+    /// NPC's. Before, the match list was ignored for loot.
+    #[tokio::test]
+    async fn loot_counts_from_the_named_npc_corpse() {
+        use crate::tasks::{ActivityState, ClientTaskInformation, TaskInformation};
+        let (mut s, a, _rx) = world();
+        s.tasks.tasks.insert(
+            9,
+            TaskInformation {
+                id: 9,
+                activity_count: 1,
+                activities: vec![ActivityInformation {
+                    activity_type: TaskActivityType::Loot,
+                    npc_match_list: "orc".into(),
+                    item_id_list: "1001".into(),
+                    goal_count: 10,
+                    req_activity_id: -1,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+        let mut t = ClientTaskInformation {
+            task_id: 9,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        s.entity.clients.get_mut(&a).unwrap().tasks.active_task = t;
+        for (id, name) in [
+            (900u16, &b"a_orc_pawn`s_corpse900"[..]),
+            (901, b"a_bat`s_corpse901"),
+        ] {
+            let mut spawn: crate::structs::emu::NewSpawn_Struct = crate::pod::zeroed();
+            crate::pod::strcpy(&mut spawn.spawn.name, name);
+            s.entity.corpses.insert(
+                id,
+                crate::death::Corpse {
+                    position: [0.0; 4],
+                    spawn,
+                    decay: crate::timer::Timer::new(1000),
+                    loot: crate::corpse::CorpseLoot::empty(1, 1000),
+                    player: None,
+                },
+            );
+        }
+        let done = |s: &Server| s.entity.clients[&a].tasks.active_task.activity[0].done_count;
+        s.handle_task_loot(a, 901, 1001, 3).await;
+        assert_eq!(done(&s), 0, "another NPC's corpse");
+        s.handle_task_loot(a, 900, 1001, 3).await;
+        assert_eq!(done(&s), 3);
+    }
+
     fn to_world(rx: &mut Rx) -> Vec<(u16, Vec<u8>)> {
         let mut out = vec![];
         while let Ok(m) = rx.try_recv() {

@@ -1838,9 +1838,43 @@ impl Server {
         to_update
     }
 
-    pub async fn handle_task_loot(&mut self, client_id: u16, item_id: u32) {
-        self.update_tasks_for_item(client_id, TaskActivityType::Loot, item_id, 1)
-            .await;
+    /// ClientTaskState::UpdateTasksOnLoot: the corpse is the filter's mob (its name, clean name and NPC type id
+    /// meet the activity's match list), the item and the count (a stack's charges, else 1) are the update's
+    pub async fn handle_task_loot(
+        &mut self,
+        client_id: u16,
+        corpse: u16,
+        item_id: u32,
+        count: i32,
+    ) {
+        if !self.rules.b("TaskSystem:EnableTaskSystem") {
+            return;
+        }
+        let Some(mob) = self.entity.corpses.get(&corpse).map(|cp| {
+            let name =
+                String::from_utf8_lossy(&crate::pod::cstr(&cp.spawn.spawn.name)).into_owned();
+            TaskMob {
+                type_id: cp.loot.npc_type_id,
+                clean: crate::quest::clean_mob_name(&name),
+                name,
+                pos: None,
+            }
+        }) else {
+            return;
+        };
+        let updates = self.task_updates_for_mob(
+            client_id,
+            TaskActivityType::Loot,
+            item_id,
+            count,
+            &mob,
+            None,
+        );
+        let pairs = self.one_per_task(updates.iter().map(|&(t, a, _)| (t, a)).collect());
+        for (task_id, act_id) in pairs {
+            self.update_task_activity(client_id, task_id, act_id, count)
+                .await;
+        }
     }
 
     /// Client::UpdateTasksForItem(type, item, count): the Loot, Fish, Forage and TradeSkill activities

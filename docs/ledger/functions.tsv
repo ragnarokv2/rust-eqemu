@@ -3510,7 +3510,7 @@ zone/guild.cpp Client::SendGuildMemberLevel	excluded	no caller: only entity_list
 zone/guild.cpp Client::SendGuildMemberPublicNote	excluded	no caller: only entity_list.SendGuildMemberPublicNote is called (guild_mgr.cpp); grep finds no call of the Client method	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMemberRankAltBanker	excluded	no caller: only entity_list.SendGuildMemberRankAltBanker is called (guild_mgr.cpp); grep finds no call of the Client method	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMemberRename	excluded	no caller: grep of SendGuildMemberRename( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
-zone/guild.cpp Client::SendGuildMembers	unknown		-	
+zone/guild.cpp Client::SendGuildMembers	present	crates/zone/src/ops_ad.rs	-	
 zone/guild.cpp Client::SendGuildMembersList	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp Client::SendGuildRankNames	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildRanks	present	crates/zone/src/guilds.rs	-	evidence.tsv

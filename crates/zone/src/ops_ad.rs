@@ -73,8 +73,21 @@ impl Server {
             for (op, p) in ranks {
                 c.queue(op, p);
             }
+            // Client::SendGuildMembers: the list, world asked who is online, then the URL and
+            // the channel again (the list clears them in the client)
             if let Some(m) = members {
                 c.queue(OP_GuildMemberList, m);
+            }
+        }
+        let char_id = self.cl(id).map_or(0, |c| c.character_id);
+        crate::guilds::GuildManager::request_online_guild_members(&self.world, char_id, gid);
+        let extra: Vec<Vec<u8>> = [true, false]
+            .iter()
+            .filter_map(|&url| self.guilds.url_channel_packet(gid, url))
+            .collect();
+        if let Some(c) = self.cl(id) {
+            for p in extra {
+                c.queue(OP_GuildUpdate, p);
             }
             for (op, p) in names {
                 c.queue(op, p);
@@ -142,6 +155,44 @@ mod tests {
         c.conn_state = crate::client::ConnState::ClientConnectFinished;
         let id = s.entity.add_client(c);
         (s, id)
+    }
+
+    /// Handle_OP_ReloadUI -> Client::SendGuildMembers: after the member list, world is asked
+    /// who is online and the URL and channel are sent again. Before, neither followed and the
+    /// reloaded window showed every member offline and no URL or channel.
+    #[tokio::test]
+    async fn reload_ui_asks_world_and_resends_url_and_channel() {
+        let (mut s, id) = fixture();
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.guilds.guilds.insert(
+            5,
+            crate::guilds::Guild {
+                id: 5,
+                ..Default::default()
+            },
+        );
+        s.cl(id).unwrap().guild_id = 5;
+        s.handle_ops_ad(id, OP_ReloadUI, &[]).await;
+        let ops: Vec<u16> = std::iter::from_fn(|| rx.try_recv().ok())
+            .map(|f| u16::from_le_bytes([f[9], f[10]]))
+            .collect();
+        assert_eq!(ops, [crate::servertalk::OP_REQUEST_ONLINE_GUILD_MEMBERS]);
+        let ups: Vec<u32> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_GuildUpdate)
+            .map(|(_, d)| u32::from_le_bytes(d[..4].try_into().unwrap()))
+            .filter(|a| *a <= 1)
+            .collect();
+        // between the ranks (5) and the rank names (4)
+        assert_eq!(
+            ups,
+            [
+                crate::guilds::GUILD_UPDATE_URL,
+                crate::guilds::GUILD_UPDATE_CHANNEL
+            ]
+        );
     }
 
     #[tokio::test]

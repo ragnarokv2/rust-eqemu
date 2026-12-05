@@ -710,8 +710,8 @@ async fn a_script_sets_an_aa_rank_value() {
     assert_eq!(s.entity.clients[&id].aa.ranks.get(&10), Some(&(2, 5)));
 }
 
-/// `Mob::SetAA` on an NPC keeps the rank on the NPC (`Mob::aa_ranks`), which `GetAA` reads back; before, an
-/// NPC's SetAA answered false and kept nothing.
+/// `Mob::SetAA` on an NPC keeps the rank on the NPC (`Mob::aa_ranks`), which `GetAA` reads back and its
+/// bonuses carry; before, an NPC's SetAA answered false and kept nothing.
 #[tokio::test]
 async fn a_script_sets_an_npcs_aa_rank() {
     use std::sync::Arc;
@@ -737,6 +737,12 @@ async fn a_script_sets_an_npcs_aa_rank() {
         .await;
     assert_eq!(s.entity.npcs[&id].aa.ranks.get(&10), Some(&(2, 5)));
     assert_eq!(s.quest_mob_get(id, "GetAA", [101.0, 0.0]), Some(2.0));
+    // rank 100 (AC 7) becomes the NPC's AA bonuses, which its combat stats carry (`CalcAABonuses`)
+    s.quest_mob_set_async(id, "SetAA", [100.0, 1.0, 0.0, 0.0])
+        .await;
+    assert_eq!(s.entity.npcs[&id].aa.bonuses.ac, 7);
+    let m = crate::combat::npc_mob(&s.entity.npcs[&id], &s.combat_data, &s.rules);
+    assert_eq!(m.aabonuses.ac, 7);
 }
 
 /// `Client:ResetAlternateAdvancementRank(aa_id)`: the ability the character has is gone; another id

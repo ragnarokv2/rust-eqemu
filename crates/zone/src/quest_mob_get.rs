@@ -1626,6 +1626,11 @@ impl Server {
                     },
                 };
                 env.set_aa(state, a[0] as i32, a[1] as u32, a[2] as u32);
+                // an NPC's CalcBonuses: the ranks become its AA bonuses and its max HP follows
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.aa.bonuses = env.calc_bonuses(&n.aa);
+                    crate::spell_effects::npc_calc_max_hp(n);
+                }
             }
             _ => self.quest_mob_set(id, key, a),
         }

@@ -676,6 +676,10 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         rules.f().adjust_item_bonuses(&m, &rules.formula, &mut item);
         m.itembonuses = item;
     }
+    // the AA ranks a script gave it (`Mob::CalcAABonuses`)
+    let mut aa = n.aa.bonuses.clone();
+    rules.f().adjust_aa_bonuses(&m, &rules.formula, &mut aa);
+    m.aabonuses = aa;
     // an NPC's buff bonuses pass through the same adjustment as a client's
     let mut spell = std::mem::take(&mut m.spellbonuses);
     rules

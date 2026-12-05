@@ -305,8 +305,7 @@ pub struct Npc {
     /// CombatRange or a script's SetPseudoRoot
     pub pseudo_rooted: bool,
     /// `Mob::aa_ranks` a script gave it (`SetAA`): ability id -> (rank value, charges)
-    /// (read by `GetAA` and the AA effect lookups). shortcut: not folded into stat bonuses (`CalcAABonuses`
-    /// of an NPC), upgrade when a script's NPC AA must change its stats.
+    /// (read by `GetAA` and the AA effect lookups); `aa.bonuses` is its `CalcAABonuses`
     pub aa: crate::aa::ClientAa,
     /// m_loot_items (loot.rs)
     pub loot_items: Vec<crate::loot::LootItem>,

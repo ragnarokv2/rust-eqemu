@@ -1994,10 +1994,14 @@ impl Server {
 pub(crate) fn npc_calc_max_hp(n: &mut crate::npc::Npc) {
     let item = n.item_bonuses.as_deref();
     let spell = &n.mob.buffs.stats;
+    let aa = &n.aa.bonuses;
     let mut max = n.npc_type.max_hp + item.map_or(0, |b| b.hp);
-    let pct = spell.percent_max_hp_change + item.map_or(0, |b| b.percent_max_hp_change);
+    let pct = spell.percent_max_hp_change
+        + item.map_or(0, |b| b.percent_max_hp_change)
+        + aa.percent_max_hp_change;
     max += (max as f32 * (pct as f32 / 10000.0)) as i64;
-    max += spell.flat_max_hp_change + item.map_or(0, |b| b.flat_max_hp_change);
+    max +=
+        spell.flat_max_hp_change + item.map_or(0, |b| b.flat_max_hp_change) + aa.flat_max_hp_change;
     n.mob.max_hp = max;
     n.mob.current_hp = n.mob.current_hp.min(max);
 }

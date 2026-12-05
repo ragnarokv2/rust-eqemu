@@ -200,14 +200,14 @@ Client:AddSkill	present	crates/eq-quest-lua		method
 Client:Admin	present	crates/eq-quest-lua		method
 Client:ApplySpell	present	crates/eq-quest-lua		method, 5 overloads
 Client:ApplySpellGroup	present	crates/eq-quest-lua		method, 5 overloads
-Client:ApplySpellRaid	missing			method, 6 overloads
+Client:ApplySpellRaid	present	crates/eq-quest-lua		method, 6 overloads
 Client:AreTasksCompleted	present	crates/eq-quest-lua		method
 Client:AreaTaunt	present	crates/eq-quest-lua		method, 3 overloads
 Client:AssignTask	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/soak.rs	method, 3 overloads
 Client:AssignToInstance	present	crates/eq-quest-lua		method
 Client:AutoSplitEnabled	present	crates/eq-quest-lua		method
 Client:BreakInvis	present	crates/eq-quest-lua		method
-Client:CalcATK	missing			method
+Client:CalcATK	present	crates/eq-quest-lua		method
 Client:CalcCurrentWeight	present	crates/eq-quest-lua		method
 Client:CalcEXP	missing			method, 2 overloads
 Client:CalcPriceMod	missing			method
@@ -223,7 +223,7 @@ Client:ClearAccountFlag	present	crates/eq-quest-lua		method
 Client:ClearCompassMark	present	crates/eq-quest-lua		method
 Client:ClearNameChange	present	crates/eq-quest-lua		method
 Client:ClearPEQZoneFlag	present	crates/eq-quest-lua		method
-Client:ClearXTargets	missing			method
+Client:ClearXTargets	present	crates/eq-quest-lua		method
 Client:ClearZoneFlag	present	crates/eq-quest-lua		method
 Client:CompleteTask	present	crates/eq-quest-lua		method
 Client:Connected	present	crates/eq-quest-lua		method
@@ -247,7 +247,7 @@ Client:DisableAreaRegens	present	crates/eq-quest-lua		method
 Client:Disconnect	present	crates/eq-quest-lua		method
 Client:DropItem	present	crates/eq-quest-lua		method
 Client:Duck	present	crates/eq-quest-lua		method
-Client:DyeArmorBySlot	missing			method, 2 overloads
+Client:DyeArmorBySlot	present	crates/eq-quest-lua		method, 2 overloads
 Client:EnableAreaEndRegen	present	crates/eq-quest-lua		method
 Client:EnableAreaHPRegen	present	crates/eq-quest-lua		method
 Client:EnableAreaManaRegen	present	crates/eq-quest-lua		method
@@ -380,7 +380,7 @@ Client:GetRadiantCrystals	present	crates/eq-quest-lua		method
 Client:GetRaid	present	crates/eq-quest-lua		method
 Client:GetRaidOrGroupOrSelf	missing			method, 2 overloads
 Client:GetRaidPoints	present	crates/eq-quest-lua		method
-Client:GetRawItemAC	missing			method
+Client:GetRawItemAC	present	crates/eq-quest-lua		method
 Client:GetRawSkill	present	crates/eq-quest-lua		method
 Client:GetRecipeMadeCount	present	crates/eq-quest-lua		method
 Client:GetScribeableSpells	present	crates/eq-quest-lua		method, 3 overloads
@@ -391,9 +391,9 @@ Client:GetSpellDamage	present	crates/eq-quest-lua		method
 Client:GetSpellIDByBookSlot	present	crates/eq-quest-lua		method
 Client:GetSpentAA	present	crates/eq-quest-lua		method
 Client:GetStartZone	present	crates/eq-quest-lua		method
-Client:GetTargetRingX	missing			method
-Client:GetTargetRingY	missing			method
-Client:GetTargetRingZ	missing			method
+Client:GetTargetRingX	present	crates/eq-quest-lua		method
+Client:GetTargetRingY	present	crates/eq-quest-lua		method
+Client:GetTargetRingZ	present	crates/eq-quest-lua		method
 Client:GetThirst	present	crates/eq-quest-lua		method
 Client:GetTotalSecondsPlayed	present	crates/eq-quest-lua		method
 Client:GetWeight	present	crates/eq-quest-lua		method
@@ -417,7 +417,7 @@ Client:HasSpellScribed	present	crates/eq-quest-lua		method
 Client:HasZoneFlag	present	crates/eq-quest-lua		method
 Client:Hungry	present	crates/eq-quest-lua		method
 Client:InZone	present	crates/eq-quest-lua		method
-Client:IncStats	missing			method
+Client:IncStats	present	crates/eq-quest-lua		method
 Client:IncreaseLanguageSkill	present	crates/eq-quest-lua		method, 2 overloads
 Client:IncreaseSkill	present	crates/eq-quest-lua		method, 2 overloads
 Client:IncrementAA	present	crates/eq-quest-lua		method
@@ -496,7 +496,7 @@ Client:ResetCastbarCooldownBySpellID	present	crates/eq-quest-lua		method
 Client:ResetDisciplineTimer	present	crates/eq-quest-lua		method
 Client:ResetItemCooldown	present	crates/eq-quest-lua		method
 Client:ResetLeadershipAA	present	crates/eq-quest-lua		method
-Client:ResetTrade	missing			method
+Client:ResetTrade	present	crates/eq-quest-lua		method
 Client:RewardFaction	present	crates/eq-quest-lua		method
 Client:Save	present	crates/eq-quest-lua		method, 2 overloads
 Client:ScribeSpell	present	crates/eq-quest-lua		method, 2 overloads
@@ -556,19 +556,19 @@ Client:SetInvulnerableEnvironmentDamage	present	crates/eq-quest-lua		method
 Client:SetItemCooldown	present	crates/eq-quest-lua		method
 Client:SetLDoNPoints	present	crates/eq-quest-lua		method
 Client:SetLanguageSkill	present	crates/eq-quest-lua		method
-Client:SetMaterial	missing			method
+Client:SetMaterial	present	crates/eq-quest-lua		method
 Client:SetPEQZoneFlag	present	crates/eq-quest-lua		method
 Client:SetPVP	present	crates/eq-quest-lua		method
-Client:SetPrimaryWeaponOrnamentation	missing			method
+Client:SetPrimaryWeaponOrnamentation	present	crates/eq-quest-lua		method
 Client:SetRadiantCrystals	present	crates/eq-quest-lua		method
-Client:SetSecondaryWeaponOrnamentation	missing			method
+Client:SetSecondaryWeaponOrnamentation	present	crates/eq-quest-lua		method
 Client:SetSkill	present	crates/eq-quest-lua		method
 Client:SetSkillPoints	present	crates/eq-quest-lua		method
-Client:SetSpellDuration	missing			method, 5 overloads
-Client:SetSpellDurationGroup	missing			method, 5 overloads
-Client:SetSpellDurationRaid	missing			method, 6 overloads
+Client:SetSpellDuration	present	crates/eq-quest-lua		method, 5 overloads
+Client:SetSpellDurationGroup	present	crates/eq-quest-lua		method, 5 overloads
+Client:SetSpellDurationRaid	present	crates/eq-quest-lua		method, 6 overloads
 Client:SetStartZone	present	crates/eq-quest-lua		method, 4 overloads
-Client:SetStats	missing			method
+Client:SetStats	present	crates/eq-quest-lua		method
 Client:SetThirst	present	crates/eq-quest-lua		method
 Client:SetTint	present	crates/eq-quest-lua		method
 Client:SetTitleSuffix	present	crates/eq-quest-lua		method
@@ -580,7 +580,7 @@ Client:Stand	present	crates/eq-quest-lua		method
 Client:SummonBaggedItems	present	crates/eq-quest-lua		method
 Client:SummonItem	present	crates/eq-quest-lua		method, 9 overloads
 Client:SummonItemIntoInventory	present	crates/eq-quest-lua		method
-Client:TGB	missing			method
+Client:TGB	present	crates/eq-quest-lua		method
 Client:TakeMoneyFromPP	present	crates/eq-quest-lua		method, 2 overloads
 Client:TakePlatinum	present	crates/eq-quest-lua		method, 2 overloads
 Client:TaskSelector	present	crates/eq-quest-lua		method, 2 overloads

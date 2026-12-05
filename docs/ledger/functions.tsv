@@ -923,7 +923,7 @@ zone/client.cpp Client::AddRadiantCrystals	present	crates/zone/src/augments.rs	-
 zone/client.cpp Client::AddRespawnOption	unknown		-	
 zone/client.cpp Client::AddSkill	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::AdventureFinish	unknown		-	
-zone/client.cpp Client::ApplySpell	present	crates/eq-quest-lua/src/bindings.rs	-	
+zone/client.cpp Client::ApplySpell	unknown		-	
 zone/client.cpp Client::ApplyWeaponsStance	present	crates/zone/src/weapon_stance.rs	-	
 zone/client.cpp Client::AssignToInstance	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::BindWound	present	crates/zone/src/mend.rs	-	
@@ -958,7 +958,7 @@ zone/client.cpp Client::ClearGuildBank	unknown		-
 zone/client.cpp Client::ClearNameChange	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::ClearPendingAdventureData	unknown		-	
 zone/client.cpp Client::ClearPetNameChange	unknown		-	
-zone/client.cpp Client::ClearXTargets	unknown		-	
+zone/client.cpp Client::ClearXTargets	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::Client	present	crates/zone/src/client.rs	-	2 definitions
 zone/client.cpp Client::ClientToNpcAggroProcess	unknown		-	
 zone/client.cpp Client::ConsentCorpses	present	crates/zone/src/player_corpse.rs	-	
@@ -1013,7 +1013,7 @@ zone/client.cpp Client::GetAccountFlags	unknown		-
 zone/client.cpp Client::GetAggroCount	unknown		-	
 zone/client.cpp Client::GetAllMoney	present	crates/zone/src/quest_api.rs	-	
 zone/client.cpp Client::GetAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
-zone/client.cpp Client::GetApplySpellList	unknown		-	
+zone/client.cpp Client::GetApplySpellList	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::GetBandolierItemID	unknown		-	
 zone/client.cpp Client::GetBandolierItemIcon	unknown		-	
 zone/client.cpp Client::GetBandolierItemName	unknown		-	
@@ -1253,19 +1253,19 @@ zone/client.cpp Client::SetLDoNPoints	present	crates/zone/src/ldon.rs	-
 zone/client.cpp Client::SetLanguageSkill	present	crates/zone/src/gmcmd_more.rs	-	
 zone/client.cpp Client::SetLockSavePosition	unknown		-	
 zone/client.cpp Client::SetMana	present	crates/zone/src/vitals.rs	-	
-zone/client.cpp Client::SetMaterial	unknown		-	
+zone/client.cpp Client::SetMaterial	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::SetMaxHP	unknown		-	
 zone/client.cpp Client::SetMaxXTargets	present	crates/zone/src/bonus_consumers.rs	-	
 zone/client.cpp Client::SetObjectToolEntityId	unknown		-	
 zone/client.cpp Client::SetPVP	present	crates/zone/src/gmcmd_rest19.rs	-	
 zone/client.cpp Client::SetPetCommandState	present	crates/zone/src/pets.rs	-	
-zone/client.cpp Client::SetPrimaryWeaponOrnamentation	unknown		-	
+zone/client.cpp Client::SetPrimaryWeaponOrnamentation	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::SetRadiantCrystals	unknown		-	
 zone/client.cpp Client::SetSecondaryWeaponOrnamentation	unknown		-	
 zone/client.cpp Client::SetSkill	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::SetSpellDuration	unknown		-	
 zone/client.cpp Client::SetStartZone	present	crates/zone/src/gmcmd_rest10.rs	-	
-zone/client.cpp Client::SetStats	unknown		-	
+zone/client.cpp Client::SetStats	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::SetThirst	unknown		-	
 zone/client.cpp Client::SetTint	present	crates/zone/src/appearance_ops.rs	-	2 definitions
 zone/client.cpp Client::SetTrackingID	unknown		-	
@@ -1335,7 +1335,7 @@ zone/client_evolving_items.cpp Client::SendEvolveXPTransferWindow	unknown		-
 zone/client_evolving_items.cpp Client::SendEvolveXPWindowDetails	present	crates/zone/src/evolving_items.rs	-	
 zone/client_evolving_items.cpp Client::SendEvolvingPacket	present	crates/zone/src/evolving_items.rs	-	
 zone/client_mods.cpp Client::CalcAGI	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::CalcATK	unknown		-	
+zone/client_mods.cpp Client::CalcATK	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client_mods.cpp Client::CalcAlcoholPhysicalEffect	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcBaseEndurance	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcBaseHP	present	crates/eq-formulas/src/formulas.rs	-	
@@ -1381,7 +1381,7 @@ zone/client_mods.cpp Client::GetMaxSTR	present	crates/eq-formulas/src/formulas.r
 zone/client_mods.cpp Client::GetMaxStat	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::GetMaxWIS	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::GetRawACNoShield	present	crates/zone/src/stats_window.rs	-	
-zone/client_mods.cpp Client::GetRawItemAC	unknown		-	
+zone/client_mods.cpp Client::GetRawItemAC	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client_mods.cpp Client::LevelRegen	present	crates/zone/src/stats_window.rs	-	
 zone/client_mods.cpp Mob::GetClassLevelFactor	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Mob::GetInstrumentMod	present	crates/zone/src/bard.rs	-	

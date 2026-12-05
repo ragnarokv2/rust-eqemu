@@ -1708,6 +1708,15 @@ mod tests {
                 && u32::from_le_bytes(p[4..8].try_into().unwrap()) == 9037
         });
         assert!(awakened);
+        // BuffFadeBySlot SE_Mez: the Standing animation (14, 100) unfreezes it
+        let standing = c.outbox.iter().any(|(o, p)| {
+            *o == OP_SpawnAppearance
+                && p.len() >= 8
+                && u16::from_le_bytes([p[0], p[1]]) == npc
+                && u16::from_le_bytes([p[2], p[3]]) == 14
+                && u32::from_le_bytes(p[4..8].try_into().unwrap()) == 100
+        });
+        assert!(standing);
     }
 
     /// The kill belongs to the party with the most damage together: two grouped players with 30 each

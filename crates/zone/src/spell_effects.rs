@@ -225,6 +225,7 @@ impl Server {
         let Some(buffs) = self.buffs_mut(id) else {
             return;
         };
+        let was_mezzed = buffs.mezzed;
         buffs.stats = bonus;
         buffs.mana_regen = mana_regen;
         buffs.rooted = rooted;
@@ -238,6 +239,7 @@ impl Server {
             buffs.blind,
         ] = flags;
         buffs.speed = speed;
+        let woke = was_mezzed && !buffs.mezzed;
         if let Some(level) = alter_level
             && let Some(n) = self.entity.npcs.get_mut(&id)
         {
@@ -255,6 +257,10 @@ impl Server {
             c.calc_max_values(&self.combat_data, &self.rules);
         }
         self.calc_invisible_levels(id);
+        // BuffFadeBySlot SE_Mez: the Standing animation unfreezes the mob
+        if woke {
+            self.send_appearance(id, 14, 100, true);
+        }
     }
 
     /// `Mob::SpellOnTarget`: `spell` lands on exactly `target` (no target list, no mana, no cast

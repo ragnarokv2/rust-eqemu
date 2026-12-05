@@ -1061,6 +1061,12 @@ impl Server {
                 eq_quest_lua::MobOp::UpdateAdmin(from_db) => {
                     self.quest_update_admin(id as u16, from_db).await;
                 }
+                eq_quest_lua::MobOp::QuestReadBook { text, ty } => {
+                    self.quest_send_book(id as u16, ty, text);
+                }
+                eq_quest_lua::MobOp::ReadBookByName { name, ty } => {
+                    self.quest_read_book_by_name(id as u16, &name, ty).await;
+                }
                 op => self.quest_mob_op(id as u16, op),
             },
             HostAction::Act { id, op } => self.quest_act(id as u16, op).await,

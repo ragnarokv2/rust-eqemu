@@ -1679,6 +1679,16 @@ pub enum MobOp {
     SetGmStatus(i32),
     /// `Client:UpdateAdmin([from_database])` (`Client::UpdateAdmin`)
     UpdateAdmin(bool),
+    /// `Client:QuestReadBook(text, type)`: the text in a book window (`Client::QuestReadBook`)
+    QuestReadBook {
+        text: Vec<u8>,
+        ty: u8,
+    },
+    /// `Client:ReadBookByName(name, type)`: a row of `books` in a book window (`Client::ReadBookByName`)
+    ReadBookByName {
+        name: String,
+        ty: u8,
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

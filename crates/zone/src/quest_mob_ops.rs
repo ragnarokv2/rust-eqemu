@@ -414,7 +414,10 @@ impl Server {
             MobOp::Set { key, args } => self.quest_mob_set(id, key, args),
             // applied by the async dispatch in quest_api.rs
             MobOp::MeleeSkillAttack { .. } => {}
-            MobOp::SetGmStatus(_) | MobOp::UpdateAdmin(_) => {}
+            MobOp::SetGmStatus(_)
+            | MobOp::UpdateAdmin(_)
+            | MobOp::QuestReadBook { .. }
+            | MobOp::ReadBookByName { .. } => {}
             MobOp::FaceTarget(to) => {
                 // Mob::FaceTarget: an NPC turns by the movement manager (a client's heading is its
                 // own, so a client turning is not ported)
@@ -1099,6 +1102,55 @@ impl Server {
         }
         self.client_update_who(id, 0);
     }
+
+    /// Client::QuestReadBook: the text goes to a new book window (none for an empty text).
+    pub(crate) fn quest_send_book(&mut self, id: u16, ty: u8, text: Vec<u8>) {
+        if text.first().is_none_or(|&b| b == 0) {
+            return;
+        }
+        // BookText_Struct {window 0xFF, type, invslot 0, target_id 0, can_cast 0, can_scribe 0, booktext}
+        let mut p = vec![0xFF, ty, 0, 0, 0, 0, 0, 0, 0, 0];
+        p.extend(text);
+        p.push(0);
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.queue(eq_rof2::ops::OP_ReadBook, p);
+        }
+    }
+
+    /// Client::ReadBookByName: the book of that name (ContentDb::GetBook), garbled when the
+    /// character does not know its language well.
+    pub(crate) async fn quest_read_book_by_name(&mut self, id: u16, name: &str, ty: u8) {
+        use eq_db_repos::tables::books::Books;
+        let db = self.db.clone();
+        let w = format!("`name` = '{}' LIMIT 1", eq_db_repos::escape(name));
+        let books: Vec<Books> = crate::db::ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<Books>().get_where(&mut c, &w).await
+            }
+            .await,
+            "GetBook",
+        );
+        let Some(book) = books.into_iter().next() else {
+            return;
+        };
+        let mut text = eq_db_repos::latin1_encode(&book.txtfile);
+        if text.is_empty() {
+            return;
+        }
+        // Language::CommonTongue (0) to Unknown27, Language::MaxValue 100
+        if (0..=27).contains(&book.language) {
+            let known = self
+                .entity
+                .clients
+                .get(&id)
+                .map_or(100, |c| c.pp.languages[book.language as usize]);
+            if known < 100 {
+                self.garble_message(&mut text, 100 - known);
+            }
+        }
+        self.quest_send_book(id, ty, text);
+    }
 }
 
 #[cfg(test)]
@@ -1333,6 +1385,28 @@ mod tests {
         assert_eq!(s.entity.clients[&cid].admin, 100);
         s.quest_set_gm_status(cid, 150).await;
         assert_eq!(s.entity.clients[&cid].admin, 0);
+    }
+
+    /// Client:QuestReadBook opens a book window with the text; an empty text sends nothing.
+    /// Before, the method was missing.
+    #[test]
+    fn quest_read_book_sends_the_text() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        s.quest_send_book(cid, 1, Vec::new());
+        s.quest_send_book(cid, 1, b"Hi".to_vec());
+        let c = s.entity.clients.get_mut(&cid).unwrap();
+        let books: Vec<_> = c
+            .outbox
+            .drain(..)
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_ReadBook)
+            .collect();
+        assert_eq!(books.len(), 1);
+        assert_eq!(books[0].1, b"\xff\x01\0\0\0\0\0\0\0\0Hi\0");
     }
 
     /// Client:MarkSingleCompassLoc / ClearCompassMark remember the spot and send the compass; the area regens

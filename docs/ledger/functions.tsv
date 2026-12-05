@@ -1132,11 +1132,11 @@ zone/client.cpp Client::ProcessAggroMeter	present	crates/zone/src/aggro_meter.rs
 zone/client.cpp Client::ProcessAlternateCurrencyQueue	unknown		-	
 zone/client.cpp Client::ProcessInspectRequest	unknown		-	
 zone/client.cpp Client::ProcessXTargetAutoHaters	present	crates/zone/src/xtargets.rs	-	
-zone/client.cpp Client::QuestReadBook	unknown		-	
+zone/client.cpp Client::QuestReadBook	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::QuestReward	unknown		-	2 definitions
 zone/client.cpp Client::QueuePacket	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::ReadBook	present	crates/zone/src/item_use.rs	-	
-zone/client.cpp Client::ReadBookByName	unknown		-	
+zone/client.cpp Client::ReadBookByName	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::ReconnectUCS	unknown		-	
 zone/client.cpp Client::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
 zone/client.cpp Client::ReloadCharacterFaction	unknown		-	

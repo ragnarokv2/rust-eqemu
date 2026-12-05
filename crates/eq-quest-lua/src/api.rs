@@ -1855,6 +1855,25 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
+    m.add_method("QuestReadBook", |_, e, (text, ty): (mlua::String, i32)| {
+        client_only(e, "QuestReadBook")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::QuestReadBook {
+                text: text.as_bytes().to_vec(),
+                ty: ty as u8,
+            },
+        });
+        Ok(())
+    });
+    m.add_method("ReadBookByName", |_, e, (name, ty): (String, u8)| {
+        client_only(e, "ReadBookByName")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::ReadBookByName { name, ty },
+        });
+        Ok(())
+    });
     m.add_method("SetGM", |_, e, on: bool| {
         if e.r.kind == EntKind::Client {
             e.host.act(HostAction::MobOp {

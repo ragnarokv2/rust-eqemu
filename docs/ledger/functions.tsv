@@ -176,29 +176,29 @@ zone/attack.cpp NPC::Attack	present	crates/zone/src/combat.rs	-
 zone/attack.cpp NPC::Damage	present	crates/zone/src/death.rs	-	
 zone/attack.cpp NPC::Death	present	crates/zone/src/adventure.rs	-	
 zone/attack.cpp NPC::SetAttackTimer	unknown		-	
-zone/aura.cpp Aura::Aura	unknown		-	
+zone/aura.cpp Aura::Aura	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Aura::Depop	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Aura::GetOwner	unknown		-	
 zone/aura.cpp Aura::Process	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Aura::ProcessEnterTrap	unknown		-	
 zone/aura.cpp Aura::ProcessExitTrap	unknown		-	
 zone/aura.cpp Aura::ProcessOnAllFriendlies	unknown		-	
-zone/aura.cpp Aura::ProcessOnAllGroupMembers	unknown		-	
+zone/aura.cpp Aura::ProcessOnAllGroupMembers	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Aura::ProcessOnGroupMembersPets	unknown		-	
 zone/aura.cpp Aura::ProcessSpawns	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Aura::ProcessTotem	unknown		-	
 zone/aura.cpp Aura::ShouldISpawnFor	present	crates/zone/src/aura.rs	-	
-zone/aura.cpp Mob::AddAura	unknown		-	
+zone/aura.cpp Mob::AddAura	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Mob::AddTrap	unknown		-	
 zone/aura.cpp Mob::CanSpawnAura	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Mob::MakeAura	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Mob::RemoveAllAuras	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Mob::RemoveAura	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp ZoneDatabase::GetAuraEntry	present	crates/zone/src/aura.rs	-	
-zone/beacon.cpp Beacon::AELocationSpell	unknown		-	
-zone/beacon.cpp Beacon::Beacon	unknown		-	
+zone/beacon.cpp Beacon::AELocationSpell	present	crates/zone/src/beacons.rs	-	evidence.tsv
+zone/beacon.cpp Beacon::Beacon	present	crates/zone/src/beacons.rs	-	evidence.tsv
 zone/beacon.cpp Beacon::Process	present	crates/zone/src/beacons.rs	-	
-zone/beacon.cpp Beacon::~Beacon	unknown		-	
+zone/beacon.cpp Beacon::~Beacon	excluded	a destructor	-	evidence.tsv
 zone/bonuses.cpp Client::CalcBonuses	present	crates/zone/src/combat.rs	-	
 zone/bonuses.cpp Client::CalcEdibleBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bonuses.cpp Client::CalcItemScale	present	crates/zone/src/item_scripts.rs	-	2 definitions
@@ -3092,7 +3092,7 @@ zone/fearpath.cpp Mob::CheckFlee	present	crates/zone/src/ai.rs	-
 zone/fearpath.cpp Mob::FleeInfo	present	crates/zone/src/gmcmd_gap_b.rs	-	
 zone/fearpath.cpp Mob::GetFleeRatio	present	crates/zone/src/ai.rs	-	
 zone/fearpath.cpp Mob::ProcessFlee	present	crates/zone/src/ai.rs	-	
-zone/fearpath.cpp Mob::StopFleeing	unknown		-	
+zone/fearpath.cpp Mob::StopFleeing	present	crates/zone/src/ai.rs	-	evidence.tsv
 zone/forage.cpp Client::CanFish	present	crates/zone/src/fishing.rs	-	
 zone/forage.cpp Client::ForageItem	present	crates/zone/src/fishing.rs	-	
 zone/forage.cpp Client::GoFish	present	crates/zone/src/fishing.rs	-	
@@ -3659,8 +3659,8 @@ zone/horse.cpp Client::SummonHorse	present	crates/zone/src/horse.rs	-
 zone/horse.cpp Horse::BuildHorseType	present	crates/zone/src/horse.rs	-	
 zone/horse.cpp Horse::FillSpawnStruct	unknown		-	
 zone/horse.cpp Horse::GetHorseType	present	crates/zone/src/horse.rs	-	
-zone/horse.cpp Horse::Horse	unknown		-	
-zone/horse.cpp Horse::IsHorseSpell	unknown		-	
+zone/horse.cpp Horse::Horse	present	crates/zone/src/horse.rs	-	evidence.tsv
+zone/horse.cpp Horse::IsHorseSpell	present	crates/zone/src/horse.rs	-	evidence.tsv
 zone/horse.cpp Mob::CreateHorseSpawnPacket	unknown		-	
 zone/inventory.cpp BandolierSlotToWeaponSlot	present	crates/zone/src/bandolier.rs	-	
 zone/inventory.cpp Bot::GetAugmentIDAt	unknown		-	
@@ -3717,22 +3717,22 @@ zone/inventory.cpp GetDisenchantedBagID	unknown		-
 zone/inventory.cpp IsSummonedBagID	unknown		-	
 zone/inventory.cpp MakeItemLink	unknown		-	
 zone/loot.cpp NPC::AddItem	present	crates/zone/src/loot.rs	-	2 definitions
-zone/loot.cpp NPC::AddLootCash	unknown		-	
+zone/loot.cpp NPC::AddLootCash	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/loot.cpp NPC::AddLootDrop	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/loot.cpp NPC::AddLootDropTable	present	crates/zone/src/loot.rs	-	
 zone/loot.cpp NPC::AddLootTable	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
 zone/loot.cpp NPC::CheckGlobalLootTables	present	crates/zone/src/loot.rs	-	
 zone/loot.cpp NPC::CheckTrivialMinMaxLevelDrop	present	crates/zone/src/loot.rs	-	
-zone/loot.cpp NPC::ClearLootItems	unknown		-	
+zone/loot.cpp NPC::ClearLootItems	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/loot.cpp NPC::CountItem	present	crates/zone/src/gmcmd_more.rs	-	
-zone/loot.cpp NPC::GetFirstLootSlotByItemID	unknown		-	
+zone/loot.cpp NPC::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/loot.cpp NPC::GetItem	unknown		-	
-zone/loot.cpp NPC::GetLootItemIDBySlot	unknown		-	
+zone/loot.cpp NPC::GetLootItemIDBySlot	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/loot.cpp NPC::HasItem	unknown		-	
 zone/loot.cpp NPC::MeetsLootDropLevelRequirements	present	crates/zone/src/loot.rs	-	
 zone/loot.cpp NPC::QueryLoot	present	crates/zone/src/gmcmd_gap_a.rs	-	
 zone/loot.cpp NPC::RemoveItem	present	crates/zone/src/gmcmd_rest6.rs	-	
-zone/loot.cpp NPC::RemoveLootCash	unknown		-	
+zone/loot.cpp NPC::RemoveLootCash	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/loot.cpp ZoneDatabase::LoadGlobalLoot	present	crates/zone/src/loot.rs	-	
 zone/lua_bit.cpp barg	excluded	counted in lua-api	-	
 zone/lua_bit.cpp bit_bnot	excluded	counted in lua-api	-	
@@ -10097,11 +10097,11 @@ zone/petitions.cpp ZoneDatabase::RefreshPetitionsFromDB	excluded	the port keeps 
 zone/petitions.cpp ZoneDatabase::UpdatePetitionToDB	present	crates/zone/src/petitions.rs	-	evidence.tsv
 zone/pets.cpp GetRandPetName	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp Mob::GetPet	present	crates/zone/src/pets.rs	-	
-zone/pets.cpp Mob::HasPet	unknown		-	
-zone/pets.cpp Mob::MakePet	unknown		-	
+zone/pets.cpp Mob::HasPet	present	crates/eq-quest-lua/src/get_api.rs	-	evidence.tsv
+zone/pets.cpp Mob::MakePet	present	crates/zone/src/pets.rs	-	evidence.tsv
 zone/pets.cpp Mob::MakePoweredPet	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp Mob::SetPet	present	crates/zone/src/quest_mob_get.rs	-	
-zone/pets.cpp Mob::SetPetID	unknown		-	
+zone/pets.cpp Mob::SetPetID	present	crates/zone/src/pets.rs	-	evidence.tsv
 zone/pets.cpp NPC::GetPetState	unknown		-	
 zone/pets.cpp NPC::SetPetState	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp NPC::TryDepopTargetLockedPets	present	crates/zone/src/combat.rs	-	
@@ -10111,20 +10111,20 @@ zone/pets.cpp ZoneDatabase::GetBasePetItems	present	crates/zone/src/pets.rs	-
 zone/pets.cpp ZoneDatabase::GetBeastlordPetData	unknown		-	
 zone/pets.cpp ZoneDatabase::GetPetEntry	unknown		-	
 zone/pets.cpp ZoneDatabase::GetPoweredPetEntry	present	crates/zone/src/pets.rs	-	
-zone/position.cpp CalculateHeadingAngleBetweenPositions	unknown		-	
+zone/position.cpp CalculateHeadingAngleBetweenPositions	present	crates/eq-map/src/position.rs	-	evidence.tsv
 zone/position.cpp Distance	present	crates/zone/src/cheat_manager.rs	-	3 definitions
 zone/position.cpp DistanceNoZ	present	crates/zone/src/quest.rs	-	2 definitions
 zone/position.cpp DistanceSquared	present	crates/zone/src/spell_tail.rs	-	3 definitions
 zone/position.cpp DistanceSquaredNoZ	present	crates/zone/src/pets.rs	-	2 definitions
-zone/position.cpp GetReciprocalHeading	unknown		-	2 definitions
-zone/position.cpp IsHeadingEqual	unknown		-	
-zone/position.cpp IsOrigin	unknown		-	2 definitions
-zone/position.cpp IsPositionEqual	unknown		-	3 definitions
+zone/position.cpp GetReciprocalHeading	present	crates/eq-map/src/position.rs	-	evidence.tsv
+zone/position.cpp IsHeadingEqual	present	crates/eq-map/src/position.rs	-	evidence.tsv
+zone/position.cpp IsOrigin	present	crates/eq-map/src/position.rs	-	evidence.tsv
+zone/position.cpp IsPositionEqual	present	crates/eq-map/src/position.rs	-	evidence.tsv
 zone/position.cpp IsPositionEqualWithinCertainZ	present	crates/zone/src/quest_act_npc.rs	-	2 definitions
-zone/position.cpp IsPositionWithinSimpleCylinder	unknown		-	2 definitions
+zone/position.cpp IsPositionWithinSimpleCylinder	present	crates/eq-map/src/position.rs	-	evidence.tsv
 zone/position.cpp IsWithinAxisAlignedBox	present	crates/zone/src/bind_effects.rs	-	2 definitions
 zone/position.cpp IsWithinCircularArc	present	crates/eq-map/src/position.rs	-	
-zone/position.cpp IsWithinSquare	unknown		-	
+zone/position.cpp IsWithinSquare	present	crates/eq-map/src/position.rs	-	evidence.tsv
 zone/position.cpp to_string	present	crates/eq-bot/src/bin/eq-bot-run.rs	-	3 definitions
 zone/qglobals.cpp QGlobalCache::AddGlobal	unknown		-	
 zone/qglobals.cpp QGlobalCache::Combine	present	crates/zone/src/gmcmd_rest17.rs	-	
@@ -10673,44 +10673,44 @@ zone/spawn2.cpp Spawn2::Spawn2	present	crates/zone/src/spawn2.rs	-
 zone/spawn2.cpp Spawn2::SpawnConditionChanged	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::despawnTimer	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::resetTimer	present	crates/zone/src/spawn2.rs	-	
-zone/spawn2.cpp Spawn2::~Spawn2	unknown		-	
-zone/spawn2.cpp SpawnCondition::SpawnCondition	unknown		-	
+zone/spawn2.cpp Spawn2::~Spawn2	excluded	a destructor: the spawn point is dropped with the zone's list	-	evidence.tsv
+zone/spawn2.cpp SpawnCondition::SpawnCondition	present	crates/zone/src/spawn2.rs	-	evidence.tsv
 zone/spawn2.cpp SpawnConditionManager::Check	present	crates/zone/src/spawn2.rs	-	
-zone/spawn2.cpp SpawnConditionManager::ExecEvent	unknown		-	
-zone/spawn2.cpp SpawnConditionManager::FindNearestEvent	unknown		-	
-zone/spawn2.cpp SpawnConditionManager::GetCondition	unknown		-	
+zone/spawn2.cpp SpawnConditionManager::ExecEvent	present	crates/zone/src/spawn2.rs	-	evidence.tsv
+zone/spawn2.cpp SpawnConditionManager::FindNearestEvent	present	crates/zone/src/spawn2.rs	-	evidence.tsv
+zone/spawn2.cpp SpawnConditionManager::GetCondition	present	crates/zone/src/spawn2.rs	-	evidence.tsv
 zone/spawn2.cpp SpawnConditionManager::LoadSpawnConditions	present	crates/zone/src/zone_npcs.rs	-	
 zone/spawn2.cpp SpawnConditionManager::LoadSpawnEvent	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp SpawnConditionManager::Process	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp SpawnConditionManager::ReloadEvent	present	crates/zone/src/zone_npcs.rs	-	
-zone/spawn2.cpp SpawnConditionManager::SetCondition	unknown		-	
-zone/spawn2.cpp SpawnConditionManager::SpawnConditionManager	unknown		-	
+zone/spawn2.cpp SpawnConditionManager::SetCondition	present	crates/zone/src/spawn2.rs	-	evidence.tsv
+zone/spawn2.cpp SpawnConditionManager::SpawnConditionManager	present	crates/zone/src/spawn2.rs	-	evidence.tsv
 zone/spawn2.cpp SpawnConditionManager::ToggleEvent	present	crates/zone/src/zone_npcs.rs	-	
-zone/spawn2.cpp SpawnConditionManager::UpdateSpawnCondition	unknown		-	
-zone/spawn2.cpp SpawnConditionManager::UpdateSpawnEvent	unknown		-	
-zone/spawn2.cpp SpawnEvent::SpawnEvent	unknown		-	
-zone/spawn2.cpp Zone::CountSpawn2	unknown		-	
+zone/spawn2.cpp SpawnConditionManager::UpdateSpawnCondition	present	crates/zone/src/worldserver.rs	-	evidence.tsv
+zone/spawn2.cpp SpawnConditionManager::UpdateSpawnEvent	present	crates/zone/src/worldserver.rs	-	evidence.tsv
+zone/spawn2.cpp SpawnEvent::SpawnEvent	present	crates/zone/src/spawn2.rs	-	evidence.tsv
+zone/spawn2.cpp Zone::CountSpawn2	excluded	only the zone's web API (api_service.cpp) calls it	-	evidence.tsv
 zone/spawn2.cpp Zone::Despawn	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/spawn2.cpp Zone::SpawnConditionChanged	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp ZoneDatabase::CreateSpawn2	present	crates/zone/src/gmcmd_gap_b.rs	-	
 zone/spawn2.cpp ZoneDatabase::PopulateZoneSpawnList	present	crates/zone/src/zone_npcs.rs	-	
-zone/spawngroup.cpp SpawnEntry::SpawnEntry	unknown		-	
-zone/spawngroup.cpp SpawnGroup::AddSpawnEntry	unknown		-	
+zone/spawngroup.cpp SpawnEntry::SpawnEntry	present	crates/zone/src/spawngroup.rs	-	evidence.tsv
+zone/spawngroup.cpp SpawnGroup::AddSpawnEntry	present	crates/zone/src/spawngroup.rs	-	evidence.tsv
 zone/spawngroup.cpp SpawnGroup::GetNPCType	present	crates/zone/src/spawngroup.rs	-	
-zone/spawngroup.cpp SpawnGroup::SpawnGroup	unknown		-	
-zone/spawngroup.cpp SpawnGroup::~SpawnGroup	unknown		-	
-zone/spawngroup.cpp SpawnGroupList::AddSpawnGroup	unknown		-	
-zone/spawngroup.cpp SpawnGroupList::ClearSpawnGroups	unknown		-	
-zone/spawngroup.cpp SpawnGroupList::GetSpawnGroup	unknown		-	
+zone/spawngroup.cpp SpawnGroup::SpawnGroup	present	crates/zone/src/spawngroup.rs	-	evidence.tsv
+zone/spawngroup.cpp SpawnGroup::~SpawnGroup	excluded	a destructor	-	evidence.tsv
+zone/spawngroup.cpp SpawnGroupList::AddSpawnGroup	present	crates/zone/src/spawngroup.rs	-	evidence.tsv
+zone/spawngroup.cpp SpawnGroupList::ClearSpawnGroups	present	crates/zone/src/spawngroup.rs	-	evidence.tsv
+zone/spawngroup.cpp SpawnGroupList::GetSpawnGroup	present	crates/zone/src/spawngroup.rs	-	evidence.tsv
 zone/spawngroup.cpp SpawnGroupList::ReloadSpawnGroups	present	crates/zone/src/zone_npcs.rs	-	
-zone/spawngroup.cpp SpawnGroupList::~SpawnGroupList	unknown		-	
+zone/spawngroup.cpp SpawnGroupList::~SpawnGroupList	excluded	a destructor	-	evidence.tsv
 zone/spawngroup.cpp ZoneDatabase::LoadSpawnGroups	present	crates/zone/src/spawngroup.rs	-	
 zone/spawngroup.cpp ZoneDatabase::LoadSpawnGroupsByID	present	crates/zone/src/spawngroup.rs	-	
 zone/special_attacks.cpp Client::DoClassAttacks	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Client::OPCombatAbility	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Client::RangedAttack	present	crates/zone/src/quest_act.rs	-	
 zone/special_attacks.cpp Client::ThrowingAttack	present	crates/zone/src/special_attacks.rs	-	
-zone/special_attacks.cpp Mob::CanDoSpecialAttack	unknown		-	
+zone/special_attacks.cpp Mob::CanDoSpecialAttack	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 zone/special_attacks.cpp Mob::DoArcheryAttackDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::DoMeleeSkillAttackDmg	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/special_attacks.cpp Mob::DoSpecialAttackDamage	present	crates/zone/src/special_attacks.rs	-	
@@ -11070,9 +11070,9 @@ zone/tradeskills.cpp Client::TradeskillExecute	present	crates/zone/src/tradeskil
 zone/tradeskills.cpp Object::HandleAugmentation	present	crates/zone/src/augments.rs	-	
 zone/tradeskills.cpp Object::HandleAutoCombine	present	crates/zone/src/hooks.rs	-	
 zone/tradeskills.cpp Object::HandleCombine	present	crates/zone/src/tradeskills.rs	-	
-zone/tradeskills.cpp ZoneDatabase::DisableRecipe	unknown		-	
+zone/tradeskills.cpp ZoneDatabase::DisableRecipe	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/tradeskills.cpp ZoneDatabase::EnableRecipe	present	crates/zone/src/gmcmd_rest5.rs	-	
-zone/tradeskills.cpp ZoneDatabase::GetRecipeComponentCount	unknown		-	
+zone/tradeskills.cpp ZoneDatabase::GetRecipeComponentCount	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/tradeskills.cpp ZoneDatabase::GetRecipeComponentItemIDs	present	crates/zone/src/data_bucket.rs	-	
 zone/tradeskills.cpp ZoneDatabase::GetTradeRecipe	present	crates/zone/src/tradeskills.rs	-	2 definitions
 zone/tradeskills.cpp ZoneDatabase::UpdateRecipeMadecount	present	crates/zone/src/tradeskills.rs	-	
@@ -11156,13 +11156,13 @@ zone/trap.cpp EntityList::FindNearbyTrap	present	crates/zone/src/traps.rs	-
 zone/trap.cpp EntityList::GetTrapInfo	present	crates/zone/src/gmcmd_rest23.rs	-	
 zone/trap.cpp EntityList::GetTrapTrigger	present	crates/zone/src/traps.rs	-	
 zone/trap.cpp EntityList::IsTrapGroupSpawned	unknown		-	
-zone/trap.cpp EntityList::UpdateAllTraps	unknown		-	
+zone/trap.cpp EntityList::UpdateAllTraps	present	crates/zone/src/traps.rs	-	evidence.tsv
 zone/trap.cpp Trap::CreateHiddenTrigger	present	crates/zone/src/traps.rs	-	
 zone/trap.cpp Trap::Process	present	crates/zone/src/traps.rs	-	
-zone/trap.cpp Trap::Trap	unknown		-	
+zone/trap.cpp Trap::Trap	present	crates/zone/src/traps.rs	-	evidence.tsv
 zone/trap.cpp Trap::Trigger	present	crates/zone/src/traps.rs	-	
 zone/trap.cpp Trap::UpdateTrap	present	crates/zone/src/traps.rs	-	
-zone/trap.cpp Trap::~Trap	unknown		-	
+zone/trap.cpp Trap::~Trap	excluded	a destructor	-	evidence.tsv
 zone/trap.cpp ZoneDatabase::LoadTraps	present	crates/zone/src/traps.rs	-	
 zone/trap.cpp ZoneDatabase::SetTrapData	present	crates/zone/src/traps.rs	-	
 zone/tribute.cpp Client::AddTributePoints	present	crates/zone/src/tribute.rs	-	

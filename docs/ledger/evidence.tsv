@@ -508,3 +508,52 @@ functions	zone/entity.cpp Entity::CastToNPC	present	crates/zone/src/entity.rs	pu
 functions	zone/entity.cpp Entity::CastToMob	present	crates/zone/src/entity.rs	pub fn mob_ref(&self, id: u16) -> Option<&crate::mob::MobState> {
 functions	zone/entity.cpp Entity::CastToDoors	present	crates/zone/src/entity.rs	pub doors: BTreeMap<u16, crate::doors::Door>,
 functions	zone/entity.cpp Entity::CastToObject	present	crates/zone/src/entity.rs	pub objects: BTreeMap<u16, crate::doors::Object>,
+functions	zone/spawn2.cpp Spawn2::~Spawn2	excluded		a destructor: the spawn point is dropped with the zone's list
+functions	zone/spawn2.cpp SpawnCondition::SpawnCondition	present	crates/zone/src/spawn2.rs	pub struct SpawnCondition {
+functions	zone/spawn2.cpp SpawnEvent::SpawnEvent	present	crates/zone/src/spawn2.rs	pub struct SpawnEvent {
+functions	zone/spawn2.cpp SpawnConditionManager::SpawnConditionManager	present	crates/zone/src/spawn2.rs	impl Default for SpawnConditionManager {
+functions	zone/spawn2.cpp SpawnConditionManager::ExecEvent	present	crates/zone/src/spawn2.rs	pub fn exec_value(&self, e: &SpawnEvent, tod: &TimeOfDay_Struct) -> Option<(u16, i16)> {
+functions	zone/spawn2.cpp SpawnConditionManager::FindNearestEvent	present	crates/zone/src/spawn2.rs	pub fn find_nearest_event(&mut self) {
+functions	zone/spawn2.cpp SpawnConditionManager::GetCondition	present	crates/zone/src/spawn2.rs	pub fn get_local(&self, condition: u16) -> i16 {
+functions	zone/spawn2.cpp SpawnConditionManager::SetCondition	present	crates/zone/src/spawn2.rs	pub fn set_condition(
+functions	zone/spawn2.cpp SpawnConditionManager::UpdateSpawnCondition	present	crates/zone/src/worldserver.rs	/// ServerOP_SpawnCondition / ServerOP_SpawnEvent (they touch the database)
+functions	zone/spawn2.cpp SpawnConditionManager::UpdateSpawnEvent	present	crates/zone/src/worldserver.rs	/// ServerOP_SpawnCondition / ServerOP_SpawnEvent (they touch the database)
+functions	zone/spawn2.cpp Zone::CountSpawn2	excluded		only the zone's web API (api_service.cpp) calls it
+functions	zone/spawngroup.cpp SpawnEntry::SpawnEntry	present	crates/zone/src/spawngroup.rs	pub struct SpawnEntry {
+functions	zone/spawngroup.cpp SpawnGroup::SpawnGroup	present	crates/zone/src/spawngroup.rs	pub struct SpawnGroup {
+functions	zone/spawngroup.cpp SpawnGroup::~SpawnGroup	excluded		a destructor
+functions	zone/spawngroup.cpp SpawnGroupList::~SpawnGroupList	excluded		a destructor
+functions	zone/spawngroup.cpp SpawnGroup::AddSpawnEntry	present	crates/zone/src/spawngroup.rs	/// Rows of both queries into `list` (AddSpawnGroup replaces; entries of unknown groups are skipped).
+functions	zone/spawngroup.cpp SpawnGroupList::AddSpawnGroup	present	crates/zone/src/spawngroup.rs	/// Rows of both queries into `list` (AddSpawnGroup replaces; entries of unknown groups are skipped).
+functions	zone/spawngroup.cpp SpawnGroupList::ClearSpawnGroups	present	crates/zone/src/spawngroup.rs	pub async fn load_spawn_groups(
+functions	zone/spawngroup.cpp SpawnGroupList::GetSpawnGroup	present	crates/zone/src/spawngroup.rs	/// SpawnGroupList (a std::map by id).
+functions	zone/position.cpp CalculateHeadingAngleBetweenPositions	present	crates/eq-map/src/position.rs	pub fn calculate_heading_angle_between_positions(x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
+functions	zone/position.cpp GetReciprocalHeading	present	crates/eq-map/src/position.rs	pub fn get_reciprocal_heading(heading: f32) -> f32 {
+functions	zone/position.cpp IsHeadingEqual	present	crates/eq-map/src/position.rs	pub fn is_heading_equal(h1: f32, h2: f32) -> bool {
+functions	zone/position.cpp IsOrigin	present	crates/eq-map/src/position.rs	pub fn is_origin(p: &Vec3) -> bool {
+functions	zone/position.cpp IsPositionEqual	present	crates/eq-map/src/position.rs	pub fn is_position_equal(a: &Vec3, b: &Vec3) -> bool {
+functions	zone/position.cpp IsPositionWithinSimpleCylinder	present	crates/eq-map/src/position.rs	pub fn is_position_within_simple_cylinder(
+functions	zone/position.cpp IsWithinSquare	present	crates/eq-map/src/position.rs	pub fn is_within_square(center: &Vec4, area: u32, position: &Vec4) -> bool {
+functions	zone/aura.cpp Aura::Aura	present	crates/zone/src/aura.rs	pub(crate) async fn make_aura(&mut self, owner: u16, spell_id: u16) {
+functions	zone/aura.cpp Aura::ProcessOnAllGroupMembers	present	crates/zone/src/aura.rs	`ProcessOnAllGroupMembers`' validity of one mob
+functions	zone/aura.cpp Mob::AddAura	present	crates/zone/src/aura.rs	// AddAura: only a client's window hears of it
+functions	zone/beacon.cpp Beacon::Beacon	present	crates/zone/src/beacons.rs	//! `Beacon` (zone/beacon.cpp)
+functions	zone/beacon.cpp Beacon::AELocationSpell	present	crates/zone/src/beacons.rs	(`AELocationSpell` was called on it)
+functions	zone/beacon.cpp Beacon::~Beacon	excluded		a destructor
+functions	zone/fearpath.cpp Mob::StopFleeing	present	crates/zone/src/ai.rs	// StopFleeing (no spell fear or blindness here)
+functions	zone/horse.cpp Horse::Horse	present	crates/zone/src/horse.rs	pub(crate) async fn summon_horse(&mut self, id: u16, spell_id: u16) {
+functions	zone/horse.cpp Horse::IsHorseSpell	present	crates/zone/src/horse.rs	A horse spell (spell effect 113) names a row of the `horses` table
+functions	zone/loot.cpp NPC::AddLootCash	present	crates/eq-quest-lua/src/api.rs	NPC::AddLootTable, RemoveItem, ClearLootItems, AddLootCash, RemoveLootCash
+functions	zone/loot.cpp NPC::ClearLootItems	present	crates/eq-quest-lua/src/api.rs	NPC::AddLootTable, RemoveItem, ClearLootItems, AddLootCash, RemoveLootCash
+functions	zone/loot.cpp NPC::RemoveLootCash	present	crates/eq-quest-lua/src/api.rs	NPC::AddLootTable, RemoveItem, ClearLootItems, AddLootCash, RemoveLootCash
+functions	zone/loot.cpp NPC::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetFirstLootSlotByItemID"
+functions	zone/loot.cpp NPC::GetLootItemIDBySlot	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetLootItemIDBySlot"
+functions	zone/pets.cpp Mob::HasPet	present	crates/eq-quest-lua/src/get_api.rs	("HasPet", Mob, Bool),
+functions	zone/pets.cpp Mob::MakePet	present	crates/zone/src/pets.rs	`MakePet(spell_id, spell.teleport_zone)`
+functions	zone/pets.cpp Mob::SetPetID	present	crates/zone/src/pets.rs	// Depop(false), SetPetID(0)
+functions	zone/special_attacks.cpp Mob::CanDoSpecialAttack	present	crates/zone/src/special_attacks.rs	// CanDoSpecialAttack
+functions	zone/tradeskills.cpp ZoneDatabase::DisableRecipe	present	crates/zone/src/data_bucket.rs	`EnableRecipe` / `DisableRecipe`
+functions	zone/tradeskills.cpp ZoneDatabase::GetRecipeComponentCount	present	crates/zone/src/data_bucket.rs	`GetRecipeComponentCount`
+functions	zone/trap.cpp Trap::Trap	present	crates/zone/src/traps.rs	self.traps.traps.push(Trap::from_row(e));
+functions	zone/trap.cpp Trap::~Trap	excluded		a destructor
+functions	zone/trap.cpp EntityList::UpdateAllTraps	present	crates/zone/src/traps.rs	(`UpdateAllTraps`)

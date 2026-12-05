@@ -1850,17 +1850,32 @@ impl Server {
             return Err(Refused::SellerCannotSell);
         }
         let (snap_seller, snap_buyer) = (self.barter_snapshot(seller), self.barter_snapshot(buyer));
-        // the items out
-        if self.barter_take(seller, item_id, quantity).await.is_none() {
+        // the items out; their saves are held until what each side receives is saved (the two characters' saves
+        // run on separate queues), so a crash duplicates at worst and never loses
+        self.hold_inventory_saves();
+        let taken = self.barter_take(seller, item_id, quantity).await;
+        let seller_out = self.take_held_saves(false);
+        if taken.is_none() {
+            self.take_held_saves(true);
             return Err(Refused::SellerLacksItem);
         }
+        let mut buyer_short = false;
         for t in &line.trade_items {
-            let n = t.quantity * quantity;
-            if self.barter_take(buyer, t.item_id, n).await.is_none() {
-                self.barter_rollback(buyer, snap_buyer).await;
-                self.barter_rollback(seller, snap_seller).await;
-                return Err(Refused::BuyerLacksCompensation);
+            if self
+                .barter_take(buyer, t.item_id, t.quantity * quantity)
+                .await
+                .is_none()
+            {
+                buyer_short = true;
+                break;
             }
+        }
+        let buyer_out = self.take_held_saves(true);
+        // nothing taken was written: the rollback puts the slots back in memory (and saves them as they were)
+        if buyer_short {
+            self.barter_rollback(buyer, snap_buyer).await;
+            self.barter_rollback(seller, snap_seller).await;
+            return Err(Refused::BuyerLacksCompensation);
         }
         // room for what comes in (the items taken out may have made it)
         let room_buyer = self.barter_room_all(buyer, &[(item_id, quantity)]);
@@ -1898,6 +1913,13 @@ impl Server {
             self.barter_rollback(seller, snap_seller).await;
             return Err(Refused::NoRoomBuyer);
         }
+        // what each side received is saved; then what left each side
+        let cid = |s: &Self, id: u16| s.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        let (buyer_cid, seller_cid) = (cid(self, buyer), cid(self, seller));
+        self.writer.flush_at(buyer_cid, "barter").await;
+        self.writer.flush_at(seller_cid, "barter").await;
+        self.submit_held_saves(seller_cid, seller_out).await;
+        self.submit_held_saves(buyer_cid, buyer_out).await;
         // and last the coin
         if let Some(b) = self.cl(buyer) {
             b.take_money_from_pp(total, true);
@@ -3191,6 +3213,7 @@ mod tests {
     /// a buyer who has given them away since cannot be sold to.
     #[tokio::test]
     async fn compensation_items_move_with_the_sale() {
+        // (a sale moves the items both ways, the receiving sides saved first)
         let (mut s, _rx, buyer, seller) = world();
         s.load_items(vec![SWORD, ORE, GEM]).await;
         give(&mut s, buyer, 23, GEM, 1);
@@ -3212,8 +3235,14 @@ mod tests {
             (3, 0, 0)
         );
         s.cl(buyer).unwrap().items.inv.put_item(23, gem);
+        let cid = |s: &mut Server, id: u16| s.cl(id).unwrap().character_id;
+        let (bc, sc) = (cid(&mut s, buyer), cid(&mut s, seller));
+        let (fb, fs) = (s.writer.flushes(bc), s.writer.flushes(sc));
         s.handle_barter(seller, &sell_packet(buyer, 1, 3, ORE, 1, IN_BAZAAR, 1))
             .await;
+        // what each side received was saved before what left it (the two characters' saves are on separate
+        // queues); before, a crash could lose what had left one side
+        assert!(s.writer.flushes(bc) > fb && s.writer.flushes(sc) > fs);
         assert_eq!(
             (
                 held(&mut s, seller, ORE),

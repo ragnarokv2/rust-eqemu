@@ -1201,6 +1201,34 @@ impl Server {
         self.items.tx_open = true;
     }
 
+    /// Holds the inventory saves that follow (a cross-character transfer: what leaves one character is
+    /// written only after what reaches the other is saved); `take_held_saves` takes them out.
+    pub(crate) fn hold_inventory_saves(&mut self) {
+        self.items.tx_ops.clear();
+        self.items.tx_open = true;
+    }
+
+    /// The saves held since `hold_inventory_saves` (holding goes on unless `release`).
+    pub(crate) fn take_held_saves(&mut self, release: bool) -> Vec<InvOp> {
+        if release {
+            self.items.tx_open = false;
+        }
+        std::mem::take(&mut self.items.tx_ops)
+    }
+
+    /// Writes held saves of character `cid` as one transaction (queued).
+    pub(crate) async fn submit_held_saves(&mut self, cid: u32, ops: Vec<InvOp>) {
+        if ops.is_empty() {
+            return;
+        }
+        self.writer
+            .submit(cid, {
+                let ops = std::sync::Arc::new(ops);
+                move |db| write_inventory(db, cid, ops.clone(), true)
+            })
+            .await;
+    }
+
     /// TransactionCommit: the collected saves go out as one transaction.
     async fn commit_transaction(&mut self, id: u16) {
         self.items.tx_open = false;

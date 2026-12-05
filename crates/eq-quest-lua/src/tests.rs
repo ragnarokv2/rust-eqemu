@@ -6478,6 +6478,51 @@ end"#,
 }
 
 #[test]
+fn dialogue_window_web_link_break_invis_leadership_and_discipline_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:DialogueWindow("hi") c:DiaWind("yo") c:SendWebLink("http://x") c:BreakInvis()
+  c:ResetLeadershipAA() c:ResetAlternateAdvancementRank(7)
+  e.self:Say(tostring(c:UseDiscipline(5000, 0)))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    assert!(acts.iter().any(
+        |a| matches!(a, HostAction::MobOp { op: crate::MobOp::DialogueWindow(m), .. } if m == "hi")
+    ));
+    assert!(acts.iter().any(
+        |a| matches!(a, HostAction::MobOp { op: crate::MobOp::DialogueWindow(m), .. } if m == "yo")
+    ));
+    assert!(acts.iter().any(
+        |a| matches!(a, HostAction::MobOp { op: crate::MobOp::WebLink(u), .. } if u == "http://x")
+    ));
+    assert!(acts.iter().any(|a| matches!(
+        a,
+        HostAction::MobOp {
+            op: crate::MobOp::BreakInvis,
+            ..
+        }
+    )));
+    for k in [
+        "ResetLeadershipAA",
+        "ResetAlternateAdvancementRank",
+        "UseDiscipline",
+    ] {
+        assert!(acts.iter().any(|a| matches!(a, HostAction::MobOp { op: crate::MobOp::Set { key, .. }, .. } if *key == k)), "{k}");
+    }
+}
+
+#[test]
 fn zone_signal_instance_time_and_spawn_timer_calls() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

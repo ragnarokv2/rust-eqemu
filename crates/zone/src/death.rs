@@ -1235,6 +1235,30 @@ pub(crate) fn apply_exp(
         aa = 0;
     }
 
+    let aa_exp_gained = set_exp_and_aa(c, data, rules, &m, required, xp, aa);
+    // SetEXP's gain message is sent by `send_exp_message` (it knows the group and the raid)
+    let exp_gained = u64::from(c.pp.exp.saturating_sub(exp_before));
+    if exp_gained > 0 || aa_exp_gained > 0 {
+        c.combat.exp_gain = Some((exp_gained, aa_exp_gained));
+    }
+    // AddEXP: the gain message branch ends with ProcessEvolvingItem(exp_gained, npc)
+    if c.pp.exp > exp_before || (c.pp.aapoints, c.pp.expAA) != aa_before {
+        c.evolve_exp_gain = Some(u64::from(c.pp.exp.saturating_sub(exp_before)));
+    }
+    true
+}
+
+/// The body of Client::SetEXP from the AA points on: `aa` is the new total AA experience, `xp` the new
+/// experience. Returns the AA experience gained, in the raw units.
+pub(crate) fn set_exp_and_aa(
+    c: &mut crate::client::Client,
+    data: &crate::combat_data::CombatData,
+    rules: &crate::rules::Rules,
+    m: &eq_formulas::mob::Mob,
+    required: u32,
+    xp: u64,
+    aa: u64,
+) -> u64 {
     // SetEXP's aa_exp_gained, in the raw AA experience units
     let aa_exp_gained = aa.saturating_sub(u64::from(c.pp.expAA));
     let aa = aa.min(u64::from(u32::MAX)) as u32;
@@ -1280,17 +1304,8 @@ pub(crate) fn apply_exp(
             || crate::pe_body!("aa_gained" => gained),
         );
     }
-    finish_set_exp(c, data, rules, &m, xp);
-    // SetEXP's gain message is sent by `send_exp_message` (it knows the group and the raid)
-    let exp_gained = u64::from(c.pp.exp.saturating_sub(exp_before));
-    if exp_gained > 0 || aa_exp_gained > 0 {
-        c.combat.exp_gain = Some((exp_gained, aa_exp_gained));
-    }
-    // AddEXP: the gain message branch ends with ProcessEvolvingItem(exp_gained, npc)
-    if c.pp.exp > exp_before || (c.pp.aapoints, c.pp.expAA) != aa_before {
-        c.evolve_exp_gain = Some(u64::from(c.pp.exp.saturating_sub(exp_before)));
-    }
-    true
+    finish_set_exp(c, data, rules, m, xp);
+    aa_exp_gained
 }
 
 /// Client::SetEXP(set_exp) for the experience alone (a death or a resurrection): the level the

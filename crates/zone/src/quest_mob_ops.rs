@@ -248,6 +248,16 @@ impl Server {
                     );
                 }
             }
+            MobOp::DialogueWindow(markdown) => self.dialogue_window(id, &markdown),
+            MobOp::BreakInvis => self.client_break_invis(id),
+            // Client::SendWebLink: a Weblink_Struct, the url and its end; an empty url sends nothing
+            MobOp::WebLink(url) => {
+                if let Some(c) = self.entity.clients.get_mut(&id).filter(|_| !url.is_empty()) {
+                    let mut b = url.into_bytes();
+                    b.extend([0, 0]);
+                    c.queue(eq_rof2::ops::OP_Weblink, b);
+                }
+            }
             MobOp::PlayMp3(file) => {
                 if let Some(c) = self.entity.clients.get_mut(&id) {
                     let mut b = file.into_bytes();
@@ -1705,6 +1715,46 @@ mod tests {
         assert_eq!(
             s.entity.clients[&cid].client_state,
             crate::client::ClientState::Kicked
+        );
+    }
+
+    #[test]
+    fn web_link_and_break_invis() {
+        let (mut s, _nid) = server_with_npc();
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        let before = s.entity.clients[&cid].outbox.len();
+        s.quest_mob_op(cid, MobOp::WebLink(String::new()));
+        assert_eq!(
+            s.entity.clients[&cid].outbox.len(),
+            before,
+            "an empty url sends nothing"
+        );
+        s.quest_mob_op(cid, MobOp::WebLink("http://x".into()));
+        assert_eq!(s.entity.clients[&cid].outbox.len(), before + 1);
+        // visible: nothing changes; invisible: every kind ends and hiding with it
+        s.quest_mob_op(cid, MobOp::BreakInvis);
+        {
+            let c = s.entity.clients.get_mut(&cid).unwrap();
+            c.mob.invisible = 2;
+            c.mob.nobuff_invisible = 1;
+            c.mob.invisible_undead = 3;
+            c.mob.invisible_animals = 4;
+            c.combat.hidden = true;
+        }
+        s.quest_mob_op(cid, MobOp::BreakInvis);
+        let c = &s.entity.clients[&cid];
+        assert_eq!(
+            (
+                c.mob.invisible,
+                c.mob.nobuff_invisible,
+                c.mob.invisible_undead,
+                c.mob.invisible_animals,
+                c.combat.hidden
+            ),
+            (0, 0, 0, 0, false)
         );
     }
 

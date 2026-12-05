@@ -2146,6 +2146,47 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
+    for name in ["DialogueWindow", "DiaWind"] {
+        m.add_method(name, move |_, e, markdown: String| {
+            client_only(e, name)?;
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::DialogueWindow(markdown),
+            });
+            Ok(())
+        });
+    }
+    m.add_method("SendWebLink", |_, e, url: String| {
+        client_only(e, "SendWebLink")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::WebLink(url),
+        });
+        Ok(())
+    });
+    m.add_method("BreakInvis", |_, e, ()| {
+        client_only(e, "BreakInvis")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::BreakInvis,
+        });
+        Ok(())
+    });
+    // UseDiscipline(spell_id, target_id): true when the character has learned the discipline (the cast
+    // itself runs after the script, so a refusal of its checks is not known here)
+    m.add_method("UseDiscipline", |_, e, (spell, target): (u32, u32)| {
+        client_only(e, "UseDiscipline")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::Set {
+                key: "UseDiscipline",
+                args: [f64::from(spell), f64::from(target), 0.0, 0.0],
+            },
+        });
+        Ok(e.host
+            .mob_get(e.r.id, "HasDisciplineLearned", [f64::from(spell), 0.0])
+            == Some(1.0))
+    });
     m.add_method("PlayMP3", |_, e, file: String| {
         client_only(e, "PlayMP3")?;
         e.host.act(HostAction::MobOp {

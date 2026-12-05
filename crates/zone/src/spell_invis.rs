@@ -214,6 +214,27 @@ impl Server {
     }
 
     /// `Mob::BreakInvisibleSpells`: the invisibility buffs of every kind the mob is under fade.
+    /// Client::BreakInvis: the invisibility of any kind and hiding end, the others are told the client shows
+    pub(crate) fn client_break_invis(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if c.mob.invisible == 0 {
+            return;
+        }
+        c.mob.invisible = 0;
+        c.mob.nobuff_invisible = 0;
+        c.mob.invisible_undead = 0;
+        c.mob.invisible_animals = 0;
+        c.combat.hidden = false;
+        c.combat.improved_hidden = false;
+        let mut b = id.to_le_bytes().to_vec();
+        b.extend(3u16.to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        self.entity
+            .queue_clients(Some(id), true, eq_rof2::ops::OP_SpawnAppearance, &b);
+    }
+
     pub(crate) fn break_invisible_spells(&mut self, id: u16) {
         let Some(m) = self.entity.mob_mut(id) else {
             return;

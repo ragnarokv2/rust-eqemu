@@ -814,14 +814,35 @@ impl Server {
             }
             "EnableTask" | "DisableTask" | "ResetTaskActivity" | "TaskSetSelector"
             | "UncompleteTask" => Box::pin(self.quest_task_set(id, key, a)).await,
-            "SendWearChange" | "SetSlotTint" | "SetExtraHaste" | "SetPetOrder" | "SetPetType"
-            | "AddLDoNLoss" | "AddLDoNWin" | "RemoveLDoNLoss" | "RemoveLDoNWin"
-            | "SetLDoNPoints" | "SetAAEXPPercentage" | "RemoveAAPoints" | "ClearFeignAggro"
-            | "OpenDoorsNear" | "SetAFK" | "SetFeigned" | "SetClientMaxLevel"
-            | "SetConsumption" | "SetEXPEnabled" | "SetBindPoint" | "SetSkillPoints"
-            | "IncreaseSkill" | "SetBaseClass" | "SetGMStatus" | "UpdateAdmin" => {
-                self.quest_mob_more_set(id, key, a).await
-            }
+            "SendWearChange"
+            | "SetSlotTint"
+            | "SetExtraHaste"
+            | "SetPetOrder"
+            | "SetPetType"
+            | "AddLDoNLoss"
+            | "AddLDoNWin"
+            | "RemoveLDoNLoss"
+            | "RemoveLDoNWin"
+            | "SetLDoNPoints"
+            | "SetAAEXPPercentage"
+            | "RemoveAAPoints"
+            | "ClearFeignAggro"
+            | "OpenDoorsNear"
+            | "SetAFK"
+            | "SetFeigned"
+            | "SetClientMaxLevel"
+            | "SetConsumption"
+            | "SetEXPEnabled"
+            | "SetBindPoint"
+            | "SetSkillPoints"
+            | "IncreaseSkill"
+            | "SetBaseClass"
+            | "SetGMStatus"
+            | "UpdateAdmin"
+            | "SetEXP"
+            | "ResetLeadershipAA"
+            | "ResetAlternateAdvancementRank"
+            | "UseDiscipline" => self.quest_mob_more_set(id, key, a).await,
             "SendZoneFlagInfo" => self.send_zone_flag_info(id, a[0] as i64 as u16),
             "SendPEQZoneFlagInfo" => self.send_peq_zone_flag_info(id, a[0] as i64 as u16).await,
             // Client::LoadZoneFlags

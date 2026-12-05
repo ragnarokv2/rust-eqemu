@@ -48,6 +48,72 @@ impl Server {
         })
     }
 
+    /// Client::SetEXP(ExpSource::Quest, set_exp, set_aaxp, isrezzexp): the experience and the AA experience
+    /// become the new totals; the gain or loss message, the AA points and the levels follow. As in the C++ the
+    /// gained amounts of the message are unsigned differences: an AA gain with an experience loss shows a
+    /// huge experience amount when `Character:ShowExpValues` is on.
+    pub(crate) async fn client_quest_set_exp(
+        &mut self,
+        id: u16,
+        set_exp: u64,
+        set_aaxp: u64,
+        rez: bool,
+    ) {
+        const REZ_REGAIN: u32 = 289;
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let (old_level, old_exp) = (c.level, c.pp.exp);
+        let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+        let (f, r) = (self.rules.f(), &self.rules.formula);
+        let required = f.required_aa_experience(&m, r);
+        if required == 0 || f.exp_for_level(&m, r, u16::from(c.level)) == u32::MAX {
+            c.message(13, "Error in Client::SetEXP. EXP not set.");
+            return;
+        }
+        let (cur_exp, cur_aa) = (u64::from(c.pp.exp), u64::from(c.pp.expAA));
+        let span = u64::from(
+            f.exp_for_level(&m, r, u16::from(c.level) + 1)
+                .saturating_sub(f.exp_for_level(&m, r, u16::from(c.level))),
+        );
+        let (total_add, total_cur) = (set_exp.wrapping_add(set_aaxp), cur_exp + cur_aa);
+        let mut lost = None;
+        if total_add > total_cur {
+            let (exp_gained, aa_gained) =
+                (set_exp.wrapping_sub(cur_exp), set_aaxp.wrapping_sub(cur_aa));
+            if rez {
+                let show = self.rules.i("Character:ShowExpValues");
+                let (amount, percent) = crate::quest::exp_amount_texts(
+                    show,
+                    exp_gained,
+                    aa_gained,
+                    exp_gained as f32 / span.max(1) as f32 * 100.0,
+                    aa_gained as f32 / self.rules.i("AA:ExpPerPoint").max(1) as f32 * 100.0,
+                );
+                if show > 0 {
+                    c.message(
+                        334,
+                        &format!("You regain {amount} experience from resurrection. {percent}"),
+                    );
+                } else {
+                    c.message_string(334, REZ_REGAIN);
+                }
+            } else {
+                c.combat.exp_gain = Some((exp_gained, aa_gained));
+            }
+        } else if total_add < total_cur {
+            lost = Some(cur_exp.wrapping_sub(set_exp));
+        }
+        let aa = set_aaxp;
+        crate::death::set_exp_and_aa(c, &self.combat_data, &self.rules, &m, required, set_exp, aa);
+        if let Some(lost) = lost {
+            self.send_exp_lost_message(id, lost, span);
+        }
+        self.client_exp_changed(id, old_level, old_exp);
+        self.flush_client_events(id);
+        self.client_save_character_data(id).await;
+    }
+
     /// Client::UpdateAdmin(true): the account's status from the database
     async fn reload_admin(&mut self, id: u16) {
         let Some(acct) = self.cl(id).map(|c| c.account_id) else {
@@ -285,14 +351,36 @@ impl Server {
                         self.db.t("account")
                     );
                     self.db.raw(&sql).await;
-                    self.reload_admin(id).await;
+                    Box::pin(self.reload_admin(id)).await;
                 }
             }
             // Client::UpdateAdmin(from_database): the account's status
             "UpdateAdmin" => {
                 if a[0] != 0.0 {
-                    self.reload_admin(id).await;
+                    Box::pin(self.reload_admin(id)).await;
                 }
+            }
+            // Client::SetEXP(set_exp, set_aaxp[, isrezzexp]) (ExpSource::Quest)
+            "SetEXP" => {
+                let n = |v: f64| if v > 0.0 { v as u64 } else { 0 };
+                Box::pin(self.client_quest_set_exp(id, n(a[0]), n(a[1]), a[2] != 0.0)).await;
+            }
+            // Client::ResetLeadershipAA
+            "ResetLeadershipAA" => Box::pin(self.reset_leadership_aa(id)).await,
+            // Client::ResetAlternateAdvancementRank(aa_id)
+            "ResetAlternateAdvancementRank" => {
+                if let Some(data) = self.zone.as_ref().map(|z| z.aa.clone()) {
+                    Box::pin(self.reset_aa_rank(id, &data, a[0] as i64 as i32)).await;
+                }
+            }
+            // Client::UseDiscipline(spell_id, target_id): the cast of the discipline slot as the client sends it
+            "UseDiscipline" => {
+                let mut req: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
+                req.slot = 23;
+                req.spell_id = a[0] as i64 as u32;
+                req.target_id = a[1] as i64 as u32;
+                let bytes = eq_rof2::pod::bytes(&req).to_vec();
+                Box::pin(self.handle_cast_spell(id, &bytes)).await;
             }
             "SetBaseClass" => {
                 if let Some(c) = self.cl(id) {
@@ -564,6 +652,41 @@ mod tests {
         s.quest_mob_more_set(cid, "SetBaseClass", [4.0, 0.0, 0.0, 0.0])
             .await;
         assert_eq!({ s.entity.clients[&cid].pp.class_ }, 4);
+    }
+
+    #[tokio::test]
+    async fn leadership_reset_and_a_discipline_not_learned() {
+        let (mut s, _id, cid) = server_with_npc();
+        s.entity
+            .clients
+            .get_mut(&cid)
+            .unwrap()
+            .pp
+            .group_leadership_points = 4;
+        s.quest_mob_more_set(cid, "UseDiscipline", [5000.0, 0.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_more_set(cid, "ResetAlternateAdvancementRank", [5.0, 0.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_more_set(cid, "ResetLeadershipAA", [0.0; 4])
+            .await;
+        assert_eq!({ s.entity.clients[&cid].pp.group_leadership_points }, 0);
+    }
+
+    #[tokio::test]
+    async fn set_exp_sets_the_totals_and_turns_aa_experience_into_points() {
+        let (mut s, _id, cid) = server_with_npc();
+        s.quest_mob_more_set(cid, "SetEXP", [500.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&cid].pp.exp }, 500);
+        s.quest_mob_more_set(cid, "SetEXP", [500.0, 100_000_000.0, 0.0, 0.0])
+            .await;
+        let c = &s.entity.clients[&cid];
+        assert!({ c.pp.aapoints } > 0, "points from the AA experience");
+        assert!({ c.pp.expAA } < 100_000_000);
+        s.quest_mob_more_set(cid, "SetEXP", [100.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&cid].pp.exp }, 100);
+        assert_eq!({ s.entity.clients[&cid].pp.expAA }, 0);
     }
 
     #[tokio::test]

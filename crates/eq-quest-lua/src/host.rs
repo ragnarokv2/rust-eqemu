@@ -1552,6 +1552,12 @@ pub enum MobOp {
     SetGender(u8),
     /// `Client:PlayMP3(file)`
     PlayMp3(String),
+    /// `Client:DialogueWindow(markdown)` / `DiaWind`
+    DialogueWindow(String),
+    /// `Client:SendWebLink(url)`
+    WebLink(String),
+    /// `Client:BreakInvis()`
+    BreakInvis,
     /// `Client:SendColoredText(color, message)`
     ColoredText {
         color: u32,

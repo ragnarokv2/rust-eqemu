@@ -11289,9 +11289,9 @@ zone/worldserver.cpp WorldServer::HandleLFPMatches	present	crates/zone/src/lfg.r
 zone/worldserver.cpp WorldServer::HandleMessage	present	crates/zone/src/chat.rs	-	
 zone/worldserver.cpp WorldServer::NextGroupID	unknown		-	
 zone/worldserver.cpp WorldServer::OnConnected	present	crates/tools/src/bin/eqlaunch.rs	-	
-zone/worldserver.cpp WorldServer::Process	unknown		-	
+zone/worldserver.cpp WorldServer::Process	present	crates/zone/src/hot_reload.rs	-	
 zone/worldserver.cpp WorldServer::ProcessReload	present	crates/zone/src/gmcmd_rest32.rs	-	
-zone/worldserver.cpp WorldServer::QueueReload	unknown		-	
+zone/worldserver.cpp WorldServer::QueueReload	present	crates/zone/src/hot_reload.rs	-	
 zone/worldserver.cpp WorldServer::RequestTellQueue	unknown		-	
 zone/worldserver.cpp WorldServer::RezzPlayer	present	crates/zone/src/player_corpse.rs	-	
 zone/worldserver.cpp WorldServer::SendChannelMessage	present	crates/eq-quest-lua/src/host.rs	-	

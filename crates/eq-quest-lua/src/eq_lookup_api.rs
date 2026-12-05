@@ -1,6 +1,6 @@
 //! Small `eq.*` lookups: `get_item_comment`, `get_item_lore`, `get_zone_id_by_long_name`,
 //! `get_zone_short_name_by_long_name`, `get_player_corpse_count_by_zone_id`, `get_currency_id`,
-//! `get_currency_item_id`, `get_inventory_slot_name`, `get_zone_uptime`, `is_content_flag_enabled`,
+//! `get_currency_item_id`, `get_inventory_slot_name`, `get_aa_name`, `get_zone_uptime`, `is_content_flag_enabled`,
 //! `is_disc_tome`, `count_item` and `convert_money_to_string` (`Strings::Money`).
 
 use crate::Inner;
@@ -122,6 +122,12 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
     def!("get_inventory_slot_name", |i, slot: i32| {
         i.host
             .mob_get_str(0, "InvSlotName", [f64::from(slot), 0.0])
+            .unwrap_or_default()
+    });
+    // eq.get_aa_name(aa_id): Zone::GetAAName, the ability's name by a rank id
+    def!("get_aa_name", |i, aa_id: i32| {
+        i.host
+            .mob_get_str(0, "AAName", [f64::from(aa_id), 0.0])
             .unwrap_or_default()
     });
     def!("get_zone_uptime", |i, _a: ()| {

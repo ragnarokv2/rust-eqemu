@@ -4789,6 +4789,22 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         }
         Ok(())
     });
+    // cast_spell(spell, target): QuestManager::castspell, the owner finishes the spell on an existing mob
+    def!("cast_spell", |_l, inn, a: (u32, u32)| {
+        let (spell, target) = a;
+        let o = inn.st.borrow().running.last().and_then(|r| r.owner);
+        if let Some(o) = o.filter(|o| o.kind != EntKind::Null)
+            && inn.host.is_valid_spell(spell)
+            && inn.host.mob(target).is_some()
+        {
+            inn.host.act(HostAction::SpellFinished {
+                caster: o.id,
+                target,
+                spell,
+            });
+        }
+        Ok(())
+    });
     // get_initiator(): the client that started the running script (QuestManager::GetInitiator)
     // handin(required): QuestManager::handin on the running NPC and its initiator
     def!("handin", |lua, inn, required: Value| {
@@ -4919,6 +4935,32 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     def!("check_name_filter", |_l, inn, name: String| {
         Ok(inn.host.data_call(DataCall::NameFilter { name }).as_deref() == Some("1"))
     });
+    // safe_move(): QuestManager::safemove, the initiator goes to the zone's safe point;
+    // track_npc(entity_id): QuestManager::TrackNPC, the initiator's tracking target
+    let initiator_set = |inn: &Inner, key: &'static str, v: u32| -> mlua::Result<()> {
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.initiator)
+            && o.kind == EntKind::Client
+        {
+            inn.host.act(HostAction::MobOp {
+                id: o.id,
+                op: MobOp::Set {
+                    key,
+                    args: [f64::from(v), 0.0, 0.0, 0.0],
+                },
+            });
+        }
+        Ok(())
+    };
+    def!("safe_move", |_l, inn, _a: ()| initiator_set(
+        &inn,
+        "GoToSafeCoords",
+        0
+    ));
+    def!("track_npc", |_l, inn, id: u32| initiator_set(
+        &inn,
+        "SetTrackingID",
+        id
+    ));
     // remove_title(set): QuestManager::removetitle, Client::RemoveTitle of the initiator
     def!("remove_title", |_l, inn, set: i32| {
         if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.initiator)
@@ -5415,6 +5457,14 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     def!("get_zone_instance_version", |_l, inn, _a: ()| Ok(inn
         .host
         .instance_version()));
+    // set_rule(name, value): RuleManager::SetRule (this zone only, not saved)
+    def!("set_rule", |_l, inn, a: (String, String)| {
+        inn.host.act(HostAction::SetRule {
+            name: a.0,
+            value: a.1,
+        });
+        Ok(())
+    });
     def!("get_rule", |_l, inn, a: String| Ok(inn
         .host
         .rule(&a)

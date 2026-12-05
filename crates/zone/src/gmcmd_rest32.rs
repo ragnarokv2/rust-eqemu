@@ -258,7 +258,7 @@ impl Server {
     }
 
     /// `Zone::ReloadStaticData`: zone points, traps, ground spawns, objects, doors, the zone config
-    async fn reload_static_data(&mut self) {
+    pub(crate) async fn reload_static_data(&mut self) {
         self.entity.objects.clear();
         self.entity.doors.clear();
         self.reload_type_rest(35).await;

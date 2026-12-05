@@ -10425,3 +10425,110 @@ end"#,
         "{calls}"
     );
 }
+
+/// eq.cast_spell(spell, target): the running NPC finishes the spell on the target mob; nothing for a mob that
+/// is not there. Before, the function did not exist.
+#[test]
+fn cast_spell_has_the_owner_finish_the_spell_on_the_target() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.cast_spell(2000, e.other:GetID())
+  eq.cast_spell(2000, 4321)
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::SpellFinished {
+            caster: NPC,
+            target: CLIENT,
+            spell: 2000
+        }]
+    );
+}
+
+/// eq.process_mobs_while_zone_empty(on): the zone keeps processing NPCs with no client in it;
+/// eq.reloadzonestaticdata(): the zone reloads its static data.
+/// Before, the function did not exist.
+#[test]
+fn process_mobs_while_zone_empty_sets_the_zone_override() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.process_mobs_while_zone_empty(true)
+  eq.process_mobs_while_zone_empty(false)
+  eq.reloadzonestaticdata()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::ZoneSet {
+                key: "process_mobs_while_zone_empty",
+                value: 1
+            },
+            HostAction::ZoneSet {
+                key: "process_mobs_while_zone_empty",
+                value: 0
+            },
+            HostAction::ZoneSet {
+                key: "reload_static_data",
+                value: 0
+            }
+        ]
+    );
+}
+
+/// eq.safe_move() and eq.track_npc(id): set on the client that started the event.
+/// Before, neither function existed.
+#[test]
+fn safe_move_and_track_npc_act_on_the_initiator() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.track_npc(77)
+  eq.safe_move()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let set = |key, v| HostAction::MobOp {
+        id: CLIENT,
+        op: MobOp::Set {
+            key,
+            args: [v, 0.0, 0.0, 0.0],
+        },
+    };
+    assert_eq!(
+        host.actions(),
+        vec![set("SetTrackingID", 77.0), set("GoToSafeCoords", 0.0)]
+    );
+}
+
+/// eq.set_rule(name, value): the zone sets the rule. Before, the function did not exist.
+#[test]
+fn set_rule_asks_the_zone_to_set_it() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.set_rule("World:PVPMinLevel", "12")
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::SetRule {
+            name: "World:PVPMinLevel".into(),
+            value: "12".into()
+        }]
+    );
+}

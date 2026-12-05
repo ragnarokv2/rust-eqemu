@@ -484,3 +484,23 @@ functions	zone/guild_mgr.cpp ZoneGuildManager::SendRankUpdate	present	crates/zon
 functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRankUpdate	present	crates/zone/src/guilds.rs	pub fn send_rank_update_flag(
 functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildList	present	crates/zone/src/guilds.rs	pub fn send_to_world_send_guild_list(
 functions	zone/guild_mgr.cpp ZoneGuildManager::UpdateRankName	present	crates/zone/src/client_packet.rs	"REPLACE INTO {} (`guild_id`, `rank`, `title`) VALUES ({gid}, {rank}, '{esc}')",
+functions	zone/guild_mgr.cpp ZoneGuildManager::UpdateRankPermission	present	crates/zone/src/client_packet.rs	"REPLACE INTO {} (`guild_id`, `perm_id`, `permission`) VALUES ({gid}, {func_id}, {perm_val})",
+functions	zone/guild_mgr.cpp ZoneGuildManager::VerifyAndClearInvite	present	crates/zone/src/guilds.rs	pub fn verify_and_clear_invite(
+functions	world/adventure.cpp Adventure::AddPlayer	present	crates/world/src/adventure.rs	async fn adv_add_player(
+functions	world/adventure.cpp Adventure::Adventure	present	crates/world/src/adventure.rs	fn new(t: Arc<Template>) -> Adventure {
+functions	world/adventure.cpp Adventure::CreateInstance	present	crates/world/src/adventure.rs	// CreateInstance
+functions	world/adventure.cpp Adventure::IncrementAssassinationCount	present	crates/world/src/adventure.rs	a.assassination_count += 1;
+functions	world/adventure.cpp Adventure::IsActive	present	crates/world/src/adventure.rs	pub fn is_active(
+functions	world/adventure.cpp Adventure::PlayerExists	present	crates/world/src/adventure.rs	pub fn player_exists(
+functions	world/adventure.cpp Adventure::RemovePlayer	present	crates/world/src/adventure.rs	async fn adv_remove_player(
+functions	world/adventure.cpp Adventure::SendAdventureMessage	present	crates/world/src/adventure.rs	fn adv_message(
+functions	world/adventure_manager.cpp AdventureManager::AdventureManager	present	crates/world/src/adventure.rs	process_timer: Some(Timer::new(500)),
+functions	world/adventure_manager.cpp AdventureManager::CalculateAdventureRequestReply	present	crates/world/src/adventure.rs	pub async fn adv_request(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequest	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentage	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageGuk	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageMir	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageMmc	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageRuj	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageTak	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWins	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(

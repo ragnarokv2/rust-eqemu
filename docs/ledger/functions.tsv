@@ -3584,8 +3584,8 @@ zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildList	present	crates/zon
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildMembersList	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::SetGuild	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::UpdateRankName	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/guild_mgr.cpp ZoneGuildManager::UpdateRankPermission	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::VerifyAndClearInvite	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::UpdateRankPermission	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/guild_mgr.cpp ZoneGuildManager::VerifyAndClearInvite	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::~ZoneGuildManager	unknown		-	
 zone/hate_list.cpp HateList::AddEntToHateList	unknown		-	
 zone/hate_list.cpp HateList::AreaRampage	present	crates/zone/src/special_attacks.rs	-	
@@ -11644,30 +11644,30 @@ zone/zoning.cpp Client::SetZoneFlag	present	crates/zone/src/gmcmd_gap_a.rs	-
 zone/zoning.cpp Client::ZonePC	unknown		-	
 zone/zoning.cpp Mob::Gate	present	crates/zone/src/bind_effects.rs	-	
 zone/zoning.cpp NPC::Gate	unknown		-	
-world/adventure.cpp Adventure::AddPlayer	unknown		-	
-world/adventure.cpp Adventure::Adventure	unknown		-	2 definitions
-world/adventure.cpp Adventure::CreateInstance	unknown		-	
+world/adventure.cpp Adventure::AddPlayer	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure.cpp Adventure::Adventure	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure.cpp Adventure::CreateInstance	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure.cpp Adventure::Finished	present	crates/world/src/adventure.rs	-	
-world/adventure.cpp Adventure::IncrementAssassinationCount	unknown		-	
+world/adventure.cpp Adventure::IncrementAssassinationCount	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure.cpp Adventure::IncrementCount	present	crates/world/src/adventure.rs	-	
-world/adventure.cpp Adventure::IsActive	unknown		-	
+world/adventure.cpp Adventure::IsActive	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure.cpp Adventure::MoveCorpsesToGraveyard	present	crates/world/src/adventure.rs	-	
-world/adventure.cpp Adventure::PlayerExists	unknown		-	
+world/adventure.cpp Adventure::PlayerExists	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure.cpp Adventure::Process	present	crates/world/src/adventure.rs	-	
-world/adventure.cpp Adventure::RemovePlayer	unknown		-	
-world/adventure.cpp Adventure::SendAdventureMessage	unknown		-	
+world/adventure.cpp Adventure::RemovePlayer	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure.cpp Adventure::SendAdventureMessage	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure.cpp Adventure::SetStatus	present	crates/world/src/adventure.rs	-	
 world/adventure.cpp Adventure::~Adventure	unknown		-	
-world/adventure_manager.cpp AdventureManager::AdventureManager	unknown		-	
-world/adventure_manager.cpp AdventureManager::CalculateAdventureRequestReply	unknown		-	
-world/adventure_manager.cpp AdventureManager::DoLeaderboardRequest	unknown		-	
-world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentage	unknown		-	
-world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageGuk	unknown		-	
-world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageMir	unknown		-	
-world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageMmc	unknown		-	
-world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageRuj	unknown		-	
-world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageTak	unknown		-	
-world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWins	unknown		-	
+world/adventure_manager.cpp AdventureManager::AdventureManager	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::CalculateAdventureRequestReply	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::DoLeaderboardRequest	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentage	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageGuk	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageMir	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageMmc	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageRuj	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageTak	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWins	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsGuk	unknown		-	
 world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsMir	unknown		-	
 world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsMmc	unknown		-	

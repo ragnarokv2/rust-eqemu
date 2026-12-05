@@ -557,3 +557,66 @@ functions	zone/tradeskills.cpp ZoneDatabase::GetRecipeComponentCount	present	cra
 functions	zone/trap.cpp Trap::Trap	present	crates/zone/src/traps.rs	self.traps.traps.push(Trap::from_row(e));
 functions	zone/trap.cpp Trap::~Trap	excluded		a destructor
 functions	zone/trap.cpp EntityList::UpdateAllTraps	present	crates/zone/src/traps.rs	(`UpdateAllTraps`)
+functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterAAs	present	crates/zone/src/aa.rs	// DeleteCharacterAAs: grant-only abilities stay
+functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterBandolier	present	crates/zone/src/bandolier.rs	"DeleteCharacterBandolier",
+functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterCorpse	present	crates/zone/src/player_corpse.rs	"DeleteCharacterCorpse",
+functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterDiscipline	present	crates/zone/src/gmcmd_rest.rs	"DeleteCharacterDiscipline",
+functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterMaterialColor	present	crates/zone/src/appearance_ops.rs	"DeleteCharacterMaterialColor",
+functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterMemorizedSpell	present	crates/zone/src/spell_book.rs	"DeleteCharacterMemorizedSpell",
+functions	zone/zonedb.cpp ZoneDatabase::DeleteMerchantTemp	present	crates/zone/src/merchant.rs	"DeleteMerchantTemp",
+functions	zone/zonedb.cpp ZoneDatabase::DeleteWorldContainer	present	crates/zone/src/tradeskills.rs	// DeleteWorldContainer
+functions	zone/zonedb.cpp ZoneDatabase::DivergeCharacterInvSnapshotFromInventory	present	crates/zone/src/gmcmd_rest26.rs	// DivergeCharacterInventoryFromInvSnapshot and DivergeCharacterInvSnapshotFromInventory, the SQL as upstream
+functions	zone/zonedb.cpp ZoneDatabase::DivergeCharacterInventoryFromInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	// DivergeCharacterInventoryFromInvSnapshot and DivergeCharacterInvSnapshotFromInventory, the SQL as upstream
+functions	zone/zonedb.cpp ZoneDatabase::GetCharacterBuriedCorpseCount	present	crates/zone/src/data_bucket.rs	// ZoneDatabase::CountCharacterCorpses / GetCharacterBuriedCorpseCount
+functions	zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseDecayTimer	present	crates/zone/src/player_corpse.rs	.inspect_err(|e| failed("GetCharacterCorpseDecayTimer", e))
+functions	zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseID	present	crates/zone/src/data_bucket.rs	// ZoneDatabase::GetCharacterCorpseCount / GetCharacterCorpseID(character, nth corpse)
+functions	zone/zonedb.cpp ZoneDatabase::GetFactionIDsForNPC	present	crates/zone/src/combat_data.rs	/// `NPC::primary_faction` from `SetNPCFactionID` -> `GetFactionIDsForNPC`: a non-positive
+functions	zone/zonedb.cpp ZoneDatabase::GetFactionName	present	crates/zone/src/combat_data.rs	/// `faction_list.name` (`GetFactionName`)
+functions	zone/zonedb.cpp ZoneDatabase::GetKarma	present	crates/zone/src/client_packet.rs	// TotalKarma = database.GetKarma(AccountID()) (CompleteConnect)
+functions	zone/zonedb.cpp ZoneDatabase::LoadAltCurrencyValues	present	crates/zone/src/alt_currency.rs	/// `database.LoadAltCurrencyValues`, once. False: the balances are not known (the read failed and
+functions	zone/zonedb.cpp ZoneDatabase::LoadBuffs	present	crates/zone/src/buffs.rs	Err(error) if db.pool.is_some() => crate::log!(Error, "LoadBuffs: {error}"),
+functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterBandolier	present	crates/zone/src/zonedb.rs	ok(band, "LoadCharacterBandolier"),
+functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterBindPoint	present	crates/zone/src/zonedb.rs	ok(binds, "LoadCharacterBindPoint"),
+functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterCorpse	present	crates/zone/src/player_corpse.rs	//! Save/Delete/Bury, Process, Summon, CastRezz, CompleteResurrection, LoadCharacterCorpse,
+functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterFactionValues	present	crates/zone/src/client_packet.rs	// database.RemoveTempFactions / LoadCharacterFactionValues: `combat_data::character_factions`
+functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterLanguages	present	crates/zone/src/zonedb.rs	ok(langs, "LoadCharacterLanguages"),
+functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterLeadershipAbilities	present	crates/zone/src/zonedb.rs	ok(lead, "LoadCharacterLeadershipAbilities"),
+functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterMaterialColor	present	crates/zone/src/zonedb.rs	ok(mat, "LoadCharacterMaterialColor"),
+functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterMemmedSpells	present	crates/zone/src/zonedb.rs	/// LoadCharacterMemmedSpells, SpellBook, Languages, LeadershipAbilities, Skills, Currency,
+functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterPotionBelt	present	crates/zone/src/zonedb.rs	ok(belt, "LoadCharacterPotionBelt"),
+functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterSkills	present	crates/zone/src/zonedb.rs	ok(skills, "LoadCharacterSkills"),
+functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterSpellBook	present	crates/zone/src/zonedb.rs	ok(book, "LoadCharacterSpellBook"),
+functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterTribute	present	crates/zone/src/zonedb.rs	// LoadCharacterTribute: GetWhere(character_id = ...), no order
+functions	zone/zonedb.cpp ZoneDatabase::LoadFactionData	present	crates/zone/src/combat_data.rs	"LoadFactionData",
+functions	zone/zonedb.cpp ZoneDatabase::MarkCorpseAsResurrected	present	crates/zone/src/player_corpse.rs	"MarkCorpseAsResurrected",
+functions	zone/zonedb.cpp ZoneDatabase::SaveBuffs	present	crates/zone/src/buffs.rs	/// The rows Buffs::SaveBuffs would write (None when there is nothing to save); marks them saved, the
+functions	zone/zonedb.cpp ZoneDatabase::SaveCharacterBandolier	present	crates/zone/src/bandolier.rs	"SaveCharacterBandolier",
+functions	zone/zonedb.cpp ZoneDatabase::SaveCharacterCorpse	present	crates/zone/src/player_corpse.rs	/// Corpse::Save: SaveCharacterCorpse (a new row and its items) or UpdateCharacterCorpse (the
+functions	zone/zonedb.cpp ZoneDatabase::SaveCharacterLanguage	present	crates/zone/src/gm_training.rs	// SaveCharacterLanguage
+functions	zone/zonedb.cpp ZoneDatabase::SaveCharacterMemorizedSpell	present	crates/zone/src/spell_book.rs	"SaveCharacterMemorizedSpell",
+functions	zone/zonedb.cpp ZoneDatabase::SaveCharacterPotionBelt	present	crates/zone/src/bandolier.rs	"SaveCharacterPotionBelt",
+functions	zone/zonedb.cpp ZoneDatabase::SaveCharacterSkill	present	crates/zone/src/special_attacks.rs	/// `SaveCharacterSkill` for the skill-ups since the last call.
+functions	zone/zonedb.cpp ZoneDatabase::SaveMerchantTemp	present	crates/zone/src/merchant.rs	"SaveMerchantTemp",
+functions	zone/zonedb.cpp ZoneDatabase::SetEXPModifierByCharID	present	crates/zone/src/exp_modifiers.rs	//! `ZoneDatabase::LoadCharacterEXPModifier` / `SaveCharacterEXPModifier`, `Get/SetEXPModifierByCharID`).
+functions	zone/zonedb.cpp ZoneDatabase::SetSpecialAttkFlag	present	crates/zone/src/quest_act_npc.rs	// SetSpecialAttkFlag takes the id as a uint8, which writes another type's row past
+functions	zone/zonedb.cpp ZoneDatabase::UnburyCharacterCorpse	present	crates/zone/src/player_corpse.rs	"UnburyCharacterCorpse",
+functions	zone/zonedb.cpp ZoneDatabase::UpdateCharacterCorpse	present	crates/zone/src/player_corpse.rs	/// Corpse::Save: SaveCharacterCorpse (a new row and its items) or UpdateCharacterCorpse (the
+functions	zone/zonedb.cpp ZoneDatabase::UpdateItemRecast	present	crates/zone/src/item_use.rs	// Database::UpdateItemRecast(character, recast type (or the item id), ready time)
+functions	zone/zonedb.cpp ZoneDatabase::ZeroPlayerProfileCurrency	present	crates/zone/src/zonedb.rs	/// ZoneDatabase::SaveCharacterCurrency (after ZeroPlayerProfileCurrency).
+functions	zone/zonedb.cpp ZoneDatabase::DeleteMercenary	excluded		S2 mercenaries
+functions	zone/zonedb.cpp ZoneDatabase::GetMercenaryType	excluded		S2 mercenaries
+functions	zone/zonedb.cpp ZoneDatabase::LoadCurrentMercenary	excluded		S2 mercenaries
+functions	zone/zonedb.cpp ZoneDatabase::LoadMercenaryBuffs	excluded		S2 mercenaries
+functions	zone/zonedb.cpp ZoneDatabase::LoadMercenaryEquipment	excluded		S2 mercenaries
+functions	zone/zonedb.cpp ZoneDatabase::LoadMercenaryInfo	excluded		S2 mercenaries
+functions	zone/zonedb.cpp ZoneDatabase::SaveMercenary	excluded		S2 mercenaries
+functions	zone/zonedb.cpp ZoneDatabase::SaveMercenaryBuffs	excluded		S2 mercenaries
+functions	zone/zonedb.cpp ZoneDatabase::~ZoneDatabase	excluded		a destructor
+functions	zone/zonedb.cpp ZoneDatabase::ClearCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::CountCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::ListCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::ParseCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::RestoreCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::ValidateCharacterInvSnapshotTimestamp	present	crates/zone/src/gmcmd_rest26.rs	#invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`
+functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterTitleSets	present	crates/zone/src/data_bucket.rs	db.t("player_titlesets")
+functions	zone/zonedb.cpp ZoneDatabase::getZoneShutDownDelay	present	crates/zone/src/quest_zone_rows.rs	"shutdown_delay" => i(&|z| z.shutdowndelay as i64, 3_600_000),

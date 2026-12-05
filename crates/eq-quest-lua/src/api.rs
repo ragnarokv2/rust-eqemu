@@ -3021,6 +3021,22 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             .and_then(|v| v.parse::<i64>().ok())
             .unwrap_or(0))
     });
+    // GetCorpseItemAt(corpse_id, slot): Client::GetCorpseItemAt, the item id in that equip slot of the
+    // corpse (0 for corpse 0 or an empty slot)
+    m.add_method("GetCorpseItemAt", |_, e, (corpse, slot): (i32, i32)| {
+        client_only(e, "GetCorpseItemAt")?;
+        if corpse == 0 {
+            return Ok(0);
+        }
+        Ok(e.host
+            .data_call(DataCall::NameLookup {
+                what: "corpse_item_at",
+                id: corpse as u32,
+                name: (slot as u16).to_string(),
+            })
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(0))
+    });
     m.add_method("GetCorpseID", |_, e, nth: i32| {
         client_only(e, "GetCorpseID")?;
         Ok(e.host

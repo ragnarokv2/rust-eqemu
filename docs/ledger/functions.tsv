@@ -1809,7 +1809,7 @@ zone/corpse.cpp Corpse::GetFirstLootSlotByItemID	unknown		-
 zone/corpse.cpp Corpse::GetItem	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::GetItemIDBySlot	unknown		-	
 zone/corpse.cpp Corpse::GetLootList	unknown		-	
-zone/corpse.cpp Corpse::GetWornItem	unknown		-	
+zone/corpse.cpp Corpse::GetWornItem	present	crates/zone/src/data_bucket.rs	-	
 zone/corpse.cpp Corpse::HasItem	unknown		-	
 zone/corpse.cpp Corpse::IsEmpty	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::LoadCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	
@@ -11511,7 +11511,7 @@ zone/zonedb.cpp ZoneDatabase::GetCharacterBuriedCorpseCount	unknown		-
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseCount	present	crates/zone/src/data_bucket.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseDecayTimer	unknown		-	
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseID	unknown		-	
-zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseItemAt	unknown		-	
+zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseItemAt	present	crates/zone/src/data_bucket.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetEXPModifierByCharID	unknown		-	
 zone/zonedb.cpp ZoneDatabase::GetFactionData	present	crates/eq-formulas/src/formulas.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetFactionIDsForNPC	unknown		-	

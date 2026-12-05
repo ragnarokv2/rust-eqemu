@@ -316,7 +316,7 @@ Client:GetClientVersion	present	crates/eq-quest-lua		method
 Client:GetClientVersionBit	present	crates/eq-quest-lua		method
 Client:GetCorpseCount	present	crates/eq-quest-lua		method
 Client:GetCorpseID	present	crates/eq-quest-lua		method
-Client:GetCorpseItemAt	missing			method
+Client:GetCorpseItemAt	present	crates/eq-quest-lua		method
 Client:GetDeityBitmask	present	crates/eq-quest-lua		method
 Client:GetDiscSlotBySpellID	present	crates/eq-quest-lua		method
 Client:GetDisciplineTimer	present	crates/eq-quest-lua		method

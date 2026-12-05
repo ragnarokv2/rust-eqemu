@@ -13149,41 +13149,41 @@ common/guild_base.cpp BaseGuildManager::_CreateGuild	present	crates/zone/src/gui
 common/guild_base.cpp BaseGuildManager::_StoreGuildDB	unknown		-	
 common/guild_base.cpp BaseGuildManager::~BaseGuildManager	unknown		-	
 common/guild_base.cpp ProcessGuildMember	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::CalcBagIdx	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::CalcBagIdx	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::CalcMaterialFromSlot	present	crates/eq-rof2/src/item.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::CalcSlotFromMaterial	present	crates/world/src/charsel.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::CalcSlotId	present	crates/eq-quest-lua/src/host.rs	-	2 definitions
-common/inventory_profile.cpp EQ::InventoryProfile::CanItemFitInContainer	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::CanItemFitInContainer	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::CheckNoDrop	present	crates/zone/src/doors.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::CleanDirty	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::CountAugmentEquippedByID	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::CountItemEquippedByID	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::DeleteItem	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::FindBrightestLightType	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::FindFirstFreeSlotThatFitsItem	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::FindFirstFreeSlotThatFitsItemWithStacking	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::FindFreeSlot	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::FindFreeSlotForTradeItem	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::FindBrightestLightType	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::FindFirstFreeSlotThatFitsItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::FindFirstFreeSlotThatFitsItemWithStacking	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::FindFreeSlot	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::FindFreeSlotForTradeItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::GetAugmentIDsBySlotID	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::GetCursorItem	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::GetCursorItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::GetItem	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
 common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInst	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInstCollection	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::HasAugmentEquippedByID	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::HasEvolvingItem	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::HasEvolvingItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::HasItem	present	crates/eq-quest-lua/src/host.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::HasItemByLoreGroup	present	crates/eq-quest-lua/src/host.rs	-	
-common/inventory_profile.cpp EQ::InventoryProfile::HasItemByUse	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::HasItemEquippedByID	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::HasSpaceForItem	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::HasItemByUse	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::HasItemEquippedByID	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::HasSpaceForItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::MarkDirty	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::PopItem	present	crates/eq-quest-lua/src/host.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::PushCursor	present	crates/eq-quest-lua/src/host.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::PutItem	present	crates/eq-quest-lua/src/api.rs	-	
-common/inventory_profile.cpp EQ::InventoryProfile::SetGMInventory	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::SetGMInventory	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::SetInventoryVersion	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::SupportsClickCasting	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::SupportsContainers	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::SupportsContainers	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::SupportsPotionBeltCasting	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::SwapItem	present	crates/eq-quest-lua/src/host.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::_GetItem	unknown		-	
@@ -13192,13 +13192,13 @@ common/inventory_profile.cpp EQ::InventoryProfile::_HasItem	unknown		-	2 definit
 common/inventory_profile.cpp EQ::InventoryProfile::_HasItemByLoreGroup	unknown		-	2 definitions
 common/inventory_profile.cpp EQ::InventoryProfile::_HasItemByUse	unknown		-	2 definitions
 common/inventory_profile.cpp EQ::InventoryProfile::_PutItem	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::~InventoryProfile	unknown		-	
-common/inventory_profile.cpp ItemInstQueue::peek_front	unknown		-	
-common/inventory_profile.cpp ItemInstQueue::pop	unknown		-	
-common/inventory_profile.cpp ItemInstQueue::pop_back	unknown		-	
-common/inventory_profile.cpp ItemInstQueue::push	unknown		-	
-common/inventory_profile.cpp ItemInstQueue::push_front	unknown		-	
-common/inventory_profile.cpp ItemInstQueue::~ItemInstQueue	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::~InventoryProfile	excluded	a destructor	-	evidence.tsv
+common/inventory_profile.cpp ItemInstQueue::peek_front	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp ItemInstQueue::pop	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp ItemInstQueue::pop_back	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp ItemInstQueue::push	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp ItemInstQueue::push_front	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp ItemInstQueue::~ItemInstQueue	excluded	a destructor	-	evidence.tsv
 common/inventory_slot.cpp EQ::InventorySlot::IsContainer	unknown		-	
 common/inventory_slot.cpp EQ::InventorySlot::IsContainerSocket	unknown		-	
 common/inventory_slot.cpp EQ::InventorySlot::IsCursorIndex	unknown		-	
@@ -14697,66 +14697,66 @@ common/util/uuid.cpp EQ::Util::UUID::~UUID	unknown		-
 common/util/uuid.cpp hexDigitToChar	unknown		-	
 common/util/uuid.cpp hexPairToChar	unknown		-	
 common/zone_store.cpp ZoneStore::GetZone	present	crates/eq-quest-lua/src/host.rs	-	3 definitions
-common/zone_store.cpp ZoneStore::GetZoneBypassExpansionCheck	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneCanBind	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneCanCombat	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneCanLevitate	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneCastOutdoor	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneContentFlags	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneContentFlagsDisabled	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneExpansion	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneExperienceMultiplier	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneFastRegenEndurance	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneFastRegenHP	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneFastRegenMana	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneFlagNeeded	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneFogBlue	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneFogDensity	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneFogGreen	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneFogMaximumClip	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneFogMinimumClip	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneFogRed	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneGraveyardID	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneGravity	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneHotzone	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneID	unknown		-	2 definitions
+common/zone_store.cpp ZoneStore::GetZoneBypassExpansionCheck	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneCanBind	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneCanCombat	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneCanLevitate	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneCastOutdoor	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneContentFlags	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneContentFlagsDisabled	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneExpansion	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneExperienceMultiplier	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneFastRegenEndurance	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneFastRegenHP	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneFastRegenMana	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneFlagNeeded	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneFogBlue	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneFogDensity	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneFogGreen	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneFogMaximumClip	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneFogMinimumClip	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneFogRed	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneGraveyardID	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneGravity	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneHotzone	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneID	present	crates/zone/src/zone_store.rs	-	evidence.tsv
 common/zone_store.cpp ZoneStore::GetZoneIDByLongName	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
-common/zone_store.cpp ZoneStore::GetZoneIdleWhenEmpty	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneInstanceType	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneLavaDamage	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneLongName	unknown		-	2 definitions
-common/zone_store.cpp ZoneStore::GetZoneMaximumClip	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneMaximumExpansion	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneMaximumLevel	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneMaximumPlayers	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneMinimumClip	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneMinimumExpansion	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneMinimumLavaDamage	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneMinimumLevel	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneMinimumStatus	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneNPCMaximumAggroDistance	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneName	unknown		-	2 definitions
-common/zone_store.cpp ZoneStore::GetZoneNote	unknown		-	
-common/zone_store.cpp ZoneStore::GetZonePEQZone	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneRainChance	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneRainDuration	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneRuleSet	unknown		-	
+common/zone_store.cpp ZoneStore::GetZoneIdleWhenEmpty	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneInstanceType	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneLavaDamage	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneLongName	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneMaximumClip	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneMaximumExpansion	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneMaximumLevel	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneMaximumPlayers	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneMinimumClip	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneMinimumExpansion	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneMinimumLavaDamage	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneMinimumLevel	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneMinimumStatus	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneNPCMaximumAggroDistance	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneName	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneNote	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZonePEQZone	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneRainChance	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneRainDuration	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneRuleSet	present	crates/zone/src/zone_store.rs	-	evidence.tsv
 common/zone_store.cpp ZoneStore::GetZoneSafeCoordinates	present	crates/eq-quest-lua/src/host.rs	-	
-common/zone_store.cpp ZoneStore::GetZoneSecondsBeforeIdle	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneShortNameByLongName	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneShutdownDelay	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneSky	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneSkyLock	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneSnowChance	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneSnowDuration	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneSuspendBuffs	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneTimeType	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneTimeZone	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneType	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneUnderworld	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneUnderworldTeleportIndex	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneWalkSpeed	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneWithFallback	unknown		-	
-common/zone_store.cpp ZoneStore::GetZoneZType	unknown		-	
-common/zone_store.cpp ZoneStore::GetZones	unknown		-	
+common/zone_store.cpp ZoneStore::GetZoneSecondsBeforeIdle	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneShortNameByLongName	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneShutdownDelay	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneSky	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneSkyLock	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneSnowChance	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneSnowDuration	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneSuspendBuffs	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneTimeType	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneTimeZone	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneType	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneUnderworld	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneUnderworldTeleportIndex	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneWalkSpeed	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneWithFallback	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZoneZType	present	crates/zone/src/zone_store.rs	-	evidence.tsv
+common/zone_store.cpp ZoneStore::GetZones	present	crates/zone/src/zone_store.rs	-	evidence.tsv
 common/zone_store.cpp ZoneStore::LoadZones	present	crates/world/src/db.rs	-	

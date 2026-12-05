@@ -777,3 +777,84 @@ functions	common/item_instance.cpp EQ::ItemInstance::GetItemWeaponDamage	present
 functions	common/item_instance.cpp EQ::ItemInstance::GetItemElementalDamage	present	crates/zone/src/special_attacks.rs	(`GetItemElementalDamage`)
 functions	common/item_instance.cpp EQ::ItemInstance::GetItemArmorClass	present	crates/zone/src/special_attacks.rs	(`GetItemArmorClass(true)`)
 functions	common/item_instance.cpp EQ::ItemInstance::ItemInstance	present	crates/zone/src/item_instance.rs	pub fn new(item: Arc<ItemData>, charges: i16, serials: &mut Serials) -> ItemInstance {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::CalcBagIdx	present	crates/zone/src/inventory_profile.rs	pub fn calc_bag_idx(slot: i16) -> u8 {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::CanItemFitInContainer	present	crates/zone/src/inventory_profile.rs	pub fn can_item_fit_in_container(try_item: &ItemData, container: &ItemData) -> bool {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::FindBrightestLightType	present	crates/zone/src/inventory_profile.rs	pub fn find_brightest_light_type(&self) -> u8 {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::FindFirstFreeSlotThatFitsItem	present	crates/zone/src/inventory_profile.rs	pub fn find_first_free_slot_that_fits_item(&self, item_data: &ItemData) -> i16 {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::FindFirstFreeSlotThatFitsItemWithStacking	present	crates/zone/src/inventory_profile.rs	pub fn find_first_free_slot_that_fits_item_with_stacking(&self, inst: &ItemInstance) -> i16 {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::FindFreeSlot	present	crates/zone/src/inventory_profile.rs	pub fn find_free_slot(
+functions	common/inventory_profile.cpp EQ::InventoryProfile::FindFreeSlotForTradeItem	present	crates/zone/src/inventory_profile.rs	pub fn find_free_slot_for_trade_item(
+functions	common/inventory_profile.cpp EQ::InventoryProfile::HasEvolvingItem	present	crates/zone/src/inventory_profile.rs	pub fn has_evolving_item(&self, unique_id: u64, quantity: u8, wh: u8) -> i16 {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::HasItemByUse	present	crates/zone/src/inventory_profile.rs	pub fn has_item_by_use(&self, use_: u8, quantity: u8, wh: u8) -> i16 {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::HasItemEquippedByID	present	crates/zone/src/inventory_profile.rs	pub fn has_item_equipped_by_id(&self, item_id: u32) -> bool {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::HasSpaceForItem	present	crates/zone/src/inventory_profile.rs	pub fn has_space_for_item(&self, try_item: &ItemData, mut quantity: i16) -> bool {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::SetGMInventory	present	crates/zone/src/inventory_profile.rs	pub fn set_gm_inventory(&mut self, gm: bool) {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::SupportsContainers	present	crates/zone/src/inventory_profile.rs	pub fn supports_containers(slot: i16) -> bool {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::GetCursorItem	present	crates/zone/src/inventory_profile.rs	pub fn cursor_item(&self) -> Option<&ItemInstance> {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::~InventoryProfile	excluded		a destructor
+functions	common/inventory_profile.cpp ItemInstQueue::pop	present	crates/zone/src/inventory_profile.rs	pub cursor: VecDeque<ItemInstance>,
+functions	common/inventory_profile.cpp ItemInstQueue::push	present	crates/zone/src/inventory_profile.rs	pub cursor: VecDeque<ItemInstance>,
+functions	common/inventory_profile.cpp ItemInstQueue::peek_front	present	crates/zone/src/inventory_profile.rs	pub fn cursor_item(&self) -> Option<&ItemInstance> {
+functions	common/inventory_profile.cpp ItemInstQueue::pop_back	present	crates/zone/src/inventory_profile.rs	pub cursor: VecDeque<ItemInstance>,
+functions	common/inventory_profile.cpp ItemInstQueue::push_front	present	crates/zone/src/inventory_profile.rs	pub cursor: VecDeque<ItemInstance>,
+functions	common/inventory_profile.cpp ItemInstQueue::~ItemInstQueue	excluded		a destructor
+functions	common/zone_store.cpp ZoneStore::GetZoneBypassExpansionCheck	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneCanBind	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneCanCombat	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneCanLevitate	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneCastOutdoor	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneContentFlags	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneContentFlagsDisabled	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneExpansion	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneExperienceMultiplier	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneFastRegenEndurance	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneFastRegenHP	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneFastRegenMana	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneFlagNeeded	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneFogBlue	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneFogDensity	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneFogGreen	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneFogMaximumClip	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneFogMinimumClip	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneFogRed	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneGraveyardID	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneGravity	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneHotzone	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneID	present	crates/zone/src/zone_store.rs	pub fn zone_id(&self, name: &str) -> u32 {
+functions	common/zone_store.cpp ZoneStore::GetZoneIdleWhenEmpty	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneInstanceType	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneLavaDamage	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneLongName	present	crates/zone/src/zone_store.rs	pub fn zone_long_name(&self, zone_id: u32) -> Option<&str> {
+functions	common/zone_store.cpp ZoneStore::GetZoneMaximumClip	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneMaximumExpansion	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneMaximumLevel	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneMaximumPlayers	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneMinimumClip	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneMinimumExpansion	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneMinimumLavaDamage	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneMinimumLevel	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneMinimumStatus	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneNPCMaximumAggroDistance	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneName	present	crates/zone/src/zone_store.rs	pub fn zone_name(&self, zone_id: u32) -> Option<&str> {
+functions	common/zone_store.cpp ZoneStore::GetZoneNote	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZonePEQZone	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneRainChance	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneRainDuration	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneRuleSet	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneSecondsBeforeIdle	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneShortNameByLongName	present	crates/zone/src/data_bucket.rs	ZoneStore::GetZoneIDByLongName / GetZoneShortNameByLongName
+functions	common/zone_store.cpp ZoneStore::GetZoneShutdownDelay	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneSky	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneSkyLock	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneSnowChance	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneSnowDuration	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneSuspendBuffs	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneTimeType	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneTimeZone	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneType	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneUnderworld	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneUnderworldTeleportIndex	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneWalkSpeed	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneWithFallback	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZoneZType	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/zone_store.cpp ZoneStore::GetZones	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(

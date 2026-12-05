@@ -2966,3 +2966,17 @@ functions	common/guild_base.cpp BaseGuildManager::StoreGuildDB	present	crates/zo
 functions	common/guild_base.cpp BaseGuildManager::_StoreGuildDB	present	crates/zone/src/guilds.rs	pub async fn create_guild(&mut self, db: &Db, name: &str, leader: u32) -> Result<u32, String> {
 functions	common/guild_base.cpp ProcessGuildMember	present	crates/zone/src/guilds.rs	fn process_guild_member_row(row: &[Option<Vec<u8>>]) -> CharGuildInfo {
 functions	common/guild_base.cpp BaseGuildManager::GuildInfo::GuildInfo	present	crates/zone/src/guilds.rs	pub struct Guild {
+functions	common/database.cpp Database::CheckBannedIPs	present	crates/world/src/dbchar.rs	pub async fn check_banned_ip(&self, ip: &str) -> bool {
+functions	common/database.cpp Database::CheckGMIPs	present	crates/world/src/dbchar.rs	pub async fn check_gm_ip(&self, ip: &str, account_id: u32) -> bool {
+functions	common/database.cpp Database::SetAccountCRCField	present	crates/world/src/dbchar.rs	pub async fn set_account_crc(&self, account_id: u32, field: &str, v: u64) {
+functions	common/database.cpp Database::GetLiveChar	present	crates/world/src/dbchar.rs	pub async fn live_char(&self, account_id: u32) -> String {
+functions	common/database.cpp Database::AddBannedIP	present	crates/zone/src/gmcmd_rest2.rs	"INSERT INTO {} SET `ip_address` = '{}', `notes` = '{}'",
+functions	common/database.cpp Database::GetNPCNameByID	present	crates/zone/src/data_bucket.rs	"npc_name" | "clean_npc_name" => ("npc_types", "name", format!("id = {id}")),
+functions	common/database.cpp Database::GetCleanNPCNameByID	present	crates/zone/src/data_bucket.rs	"npc_name" | "clean_npc_name" => ("npc_types", "name", format!("id = {id}")),
+functions	common/database.cpp Database::ClearAllRaidLeaders	present	crates/world/src/db.rs	t("raid_leaders")
+functions	common/database.cpp Database::ClearGuildOnlineStatus	present	crates/world/src/db.rs	"UPDATE {} SET `online` = 0 WHERE `online` = 1;",
+functions	common/database.cpp Database::PurgeAllDeletedDataBuckets	present	crates/world/src/db.rs	self.purge_deleted_data_buckets().await;
+functions	common/database.cpp Database::GetAgreementFlag	present	crates/zone/src/gmcmd_rest5.rs	async fn cmd_acceptrules(&mut self, id: u16) {
+functions	common/database.cpp Database::SetAgreementFlag	present	crates/zone/src/gmcmd_rest5.rs	async fn cmd_acceptrules(&mut self, id: u16) {
+functions	common/database.cpp Database::GetGroupIDByCharID	present	crates/zone/src/data_bucket.rs	// GetGroupIDByCharID / GetRaidIDByCharID answer only when there is exactly one row
+functions	common/database.cpp Database::GetRaidIDByCharID	present	crates/zone/src/data_bucket.rs	// GetGroupIDByCharID / GetRaidIDByCharID answer only when there is exactly one row

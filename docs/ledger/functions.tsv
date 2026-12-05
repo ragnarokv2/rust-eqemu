@@ -12520,22 +12520,22 @@ common/data_bucket.cpp DataBucket::GetScopedDbFilters	present	crates/zone/src/da
 common/data_bucket.cpp DataBucket::LoadZoneCache	unknown		-	
 common/data_bucket.cpp DataBucket::SetData	unknown		-	2 definitions
 common/database.cpp CleanMobName	present	crates/zone/src/chat.rs	-	
-common/database.cpp Database::AddBannedIP	unknown		-	
+common/database.cpp Database::AddBannedIP	present	crates/zone/src/gmcmd_rest2.rs	-	evidence.tsv
 common/database.cpp Database::AddReport	present	crates/zone/src/ops_misc.rs	-	
 common/database.cpp Database::AddToNameFilter	unknown		-	
-common/database.cpp Database::CheckBannedIPs	unknown		-	
-common/database.cpp Database::CheckGMIPs	unknown		-	
+common/database.cpp Database::CheckBannedIPs	present	crates/world/src/dbchar.rs	-	evidence.tsv
+common/database.cpp Database::CheckGMIPs	present	crates/world/src/dbchar.rs	-	evidence.tsv
 common/database.cpp Database::CheckLogin	present	crates/world/src/console_cmds.rs	-	
 common/database.cpp Database::CheckNameFilter	present	crates/eq-quest-lua/src/host.rs	-	
 common/database.cpp Database::ClearAllGroupLeaders	present	crates/eq-db-repos/src/ext/groups_raids.rs	-	evidence.tsv
 common/database.cpp Database::ClearAllGroups	present	crates/eq-db-repos/src/ext/groups_raids.rs	-	evidence.tsv
 common/database.cpp Database::ClearAllRaidDetails	present	crates/eq-db-repos/src/ext/groups_raids.rs	-	evidence.tsv
-common/database.cpp Database::ClearAllRaidLeaders	unknown		-	
+common/database.cpp Database::ClearAllRaidLeaders	present	crates/world/src/db.rs	-	evidence.tsv
 common/database.cpp Database::ClearAllRaids	present	crates/eq-db-repos/src/ext/groups_raids.rs	-	evidence.tsv
 common/database.cpp Database::ClearBuyerDetails	unknown		-	
 common/database.cpp Database::ClearGroup	unknown		-	
 common/database.cpp Database::ClearGroupLeader	unknown		-	
-common/database.cpp Database::ClearGuildOnlineStatus	unknown		-	
+common/database.cpp Database::ClearGuildOnlineStatus	present	crates/world/src/db.rs	-	evidence.tsv
 common/database.cpp Database::ClearInvSnapshots	unknown		-	
 common/database.cpp Database::ClearMerchantTemp	present	crates/world/src/db.rs	-	evidence.tsv
 common/database.cpp Database::ClearRaid	unknown		-	
@@ -12556,25 +12556,25 @@ common/database.cpp Database::GetAccountIDFromLSID	unknown		-
 common/database.cpp Database::GetAccountName	unknown		-	
 common/database.cpp Database::GetAccountStatus	present	crates/world/src/db.rs	-	
 common/database.cpp Database::GetAdventureStats	unknown		-	
-common/database.cpp Database::GetAgreementFlag	unknown		-	
+common/database.cpp Database::GetAgreementFlag	present	crates/zone/src/gmcmd_rest5.rs	-	evidence.tsv
 common/database.cpp Database::GetCharName	unknown		-	
 common/database.cpp Database::GetCharNameByID	present	crates/zone/src/gmcmd_rest4.rs	-	
 common/database.cpp Database::GetCharacterID	present	crates/zone/src/gmcmd_dz.rs	-	
-common/database.cpp Database::GetCleanNPCNameByID	unknown		-	
+common/database.cpp Database::GetCleanNPCNameByID	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 common/database.cpp Database::GetGroupID	unknown		-	
-common/database.cpp Database::GetGroupIDByCharID	unknown		-	
+common/database.cpp Database::GetGroupIDByCharID	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 common/database.cpp Database::GetGroupLeaderForLogin	unknown		-	
 common/database.cpp Database::GetGroupLeaderName	unknown		-	
 common/database.cpp Database::GetGroupLeadershipInfo	unknown		-	2 definitions
 common/database.cpp Database::GetGuildIDByCharID	unknown		-	
 common/database.cpp Database::GetIPExemption	present	crates/eq-quest-lua/src/api.rs	-	
 common/database.cpp Database::GetInstanceID	present	crates/zone/src/instances.rs	-	
-common/database.cpp Database::GetLiveChar	unknown		-	
-common/database.cpp Database::GetNPCNameByID	unknown		-	
+common/database.cpp Database::GetLiveChar	present	crates/world/src/dbchar.rs	-	evidence.tsv
+common/database.cpp Database::GetNPCNameByID	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 common/database.cpp Database::GetNextTableId	present	crates/queryserv/src/db.rs	-	
 common/database.cpp Database::GetPEQZone	unknown		-	
 common/database.cpp Database::GetRaidID	unknown		-	
-common/database.cpp Database::GetRaidIDByCharID	unknown		-	
+common/database.cpp Database::GetRaidIDByCharID	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 common/database.cpp Database::GetRaidLeaderName	unknown		-	
 common/database.cpp Database::GetRaidLeadershipInfo	unknown		-	
 common/database.cpp Database::GetServerType	present	crates/zone/src/zone.rs	-	
@@ -12584,14 +12584,14 @@ common/database.cpp Database::IsPetNameUsed	unknown		-
 common/database.cpp Database::LoadVariables	present	crates/zone/src/db.rs	-	
 common/database.cpp Database::LoginIP	present	crates/world/src/dbchar.rs	-	evidence.tsv
 common/database.cpp Database::MoveCharacterToZone	present	crates/world/src/dbchar.rs	-	evidence.tsv
-common/database.cpp Database::PurgeAllDeletedDataBuckets	unknown		-	
+common/database.cpp Database::PurgeAllDeletedDataBuckets	present	crates/world/src/db.rs	-	evidence.tsv
 common/database.cpp Database::PurgeCharacterParcels	present	crates/world/src/db.rs	-	
 common/database.cpp Database::ReserveName	present	crates/world/src/dbchar.rs	-	evidence.tsv
 common/database.cpp Database::SaveCharacterCreate	present	crates/world/src/charcreate.rs	-	
 common/database.cpp Database::SaveTime	present	crates/world/src/db.rs	-	
-common/database.cpp Database::SetAccountCRCField	unknown		-	
+common/database.cpp Database::SetAccountCRCField	present	crates/world/src/dbchar.rs	-	evidence.tsv
 common/database.cpp Database::SetAccountStatus	present	crates/world/src/db.rs	-	
-common/database.cpp Database::SetAgreementFlag	unknown		-	
+common/database.cpp Database::SetAgreementFlag	present	crates/zone/src/gmcmd_rest5.rs	-	evidence.tsv
 common/database.cpp Database::SetGroupLeaderName	unknown		-	
 common/database.cpp Database::SetIPExemption	present	crates/eq-quest-lua/src/host.rs	-	
 common/database.cpp Database::SetIngame	present	crates/zone/src/zonedb.rs	-	

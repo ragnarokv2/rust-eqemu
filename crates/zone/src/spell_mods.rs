@@ -1464,7 +1464,7 @@ impl Server {
     }
 
     /// `CheckNumHitsRemaining(NumHit::MatchingSpells, slot)`: one buff with a hit count loses a hit.
-    fn numhit_matching(&mut self, id: u16, slot: usize) {
+    pub(crate) fn numhit_matching(&mut self, id: u16, slot: usize) {
         let mut fade = false;
         if let Some(Some(b)) = self.buffs_mut(id).and_then(|b| b.slots.get_mut(slot))
             && b.row.numhits > 0
@@ -2868,6 +2868,38 @@ mod tests {
         );
         s.cast_spell_on_land_spells(npc, client, &nuke());
         assert!(s.buffs_mut(npc).unwrap().slots[0].is_none());
+    }
+
+    /// `Mob:CheckNumHitsRemaining(type, slot, spell)`: the spell's buff, the slot for Matching Spells (7), else
+    /// every buff of the type loses a hit.
+    #[test]
+    fn script_check_numhits_remaining() {
+        let (mut s, client, _) = world();
+        let mut f = focus_of(600, 481, 100, 700);
+        f.numhits_type = 3;
+        s.spells.insert_for_test(f);
+        buff_at(&mut s, client, 0, 600, |r| r.numhits = 5);
+        buff_at(&mut s, client, 1, 600, |r| r.numhits = 5);
+        let hits = |s: &mut crate::Server, slot: usize| {
+            s.buffs_mut(client).unwrap().slots[slot]
+                .as_ref()
+                .map(|b| b.row.numhits)
+        };
+        let check = |s: &mut crate::Server, kind: f64, slot: f64, spell: f64| {
+            s.quest_mob_set(client, "CheckNumHitsRemaining", [kind, slot, spell, 0.0]);
+        };
+        check(&mut s, 7.0, 1.0, 0.0);
+        assert_eq!((hits(&mut s, 0), hits(&mut s, 1)), (Some(5), Some(4)));
+        check(&mut s, 3.0, -1.0, 0.0);
+        assert_eq!((hits(&mut s, 0), hits(&mut s, 1)), (Some(4), Some(3)));
+        check(&mut s, 2.0, -1.0, 0.0);
+        assert_eq!(
+            (hits(&mut s, 0), hits(&mut s, 1)),
+            (Some(4), Some(3)),
+            "not its type"
+        );
+        check(&mut s, 3.0, -1.0, 600.0);
+        assert_eq!((hits(&mut s, 0), hits(&mut s, 1)), (Some(3), Some(2)));
     }
 
     /// SE 420 / 421 grow the numhits of a buff the caster lands; SE 422 / 423 limit a focus to spells by numhits.

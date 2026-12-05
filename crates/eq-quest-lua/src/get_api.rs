@@ -276,6 +276,7 @@ const SETTERS: &[(&str, Who)] = &[
     ("ModVulnerability", Mob),
     ("BuffFadeNonPersistDeath", Mob),
     ("SetPet", Mob),
+    ("CheckNumHitsRemaining", Mob),
     ("ResetLeadershipAA", Client),
     ("ClearXTargets", Client),
     ("SetStats", Client),

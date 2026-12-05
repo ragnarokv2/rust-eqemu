@@ -1584,7 +1584,7 @@ Mob:CheckAggroAmount	missing			method, 2 overloads
 Mob:CheckHealAggroAmount	missing			method, 2 overloads
 Mob:CheckLoS	present	crates/eq-quest-lua		method
 Mob:CheckLoSToLoc	present	crates/eq-quest-lua		method, 2 overloads
-Mob:CheckNumHitsRemaining	missing			method
+Mob:CheckNumHitsRemaining	present	crates/eq-quest-lua		method
 Mob:ClearEntityVariables	present	crates/eq-quest-lua		method
 Mob:ClearSpecialAbilities	present	crates/eq-quest-lua		method
 Mob:CloneAppearance	missing			method, 2 overloads

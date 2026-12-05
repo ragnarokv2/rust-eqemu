@@ -10748,7 +10748,7 @@ zone/spell_effects.cpp Mob::CalcSpellEffectValue_formula	present	crates/eq-formu
 zone/spell_effects.cpp Mob::CalcSpellPowerDistanceMod	unknown		-	
 zone/spell_effects.cpp Mob::CanFocusUseRandomEffectivenessByType	unknown		-	
 zone/spell_effects.cpp Mob::CastSpellOnLand	present	crates/zone/src/spell_effects.rs	-	
-zone/spell_effects.cpp Mob::CheckNumHitsRemaining	unknown		-	
+zone/spell_effects.cpp Mob::CheckNumHitsRemaining	present	crates/zone/src/quest_mob_get.rs	-	
 zone/spell_effects.cpp Mob::DispelMagic	present	crates/zone/src/spell_dispel.rs	-	
 zone/spell_effects.cpp Mob::DoBuffTic	present	crates/zone/src/pet_kinds.rs	-	
 zone/spell_effects.cpp Mob::DoHPToManaCovert	present	crates/zone/src/spell_last.rs	-	

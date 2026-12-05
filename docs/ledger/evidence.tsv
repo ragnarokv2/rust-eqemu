@@ -3962,3 +3962,15 @@ functions	common/classes.cpp IsClothClass	excluded		S1 bots: only the bot comman
 functions	common/classes.cpp IsLeatherClass	excluded		S1 bots: only the bot commands (zone/bot_commands/) call it
 functions	common/classes.cpp IsSpellFighterClass	excluded		S1 bots: only the bot commands (zone/bot_commands/) call it
 functions	common/skills.cpp EQ::skills::GetBaseDamage	present	crates/zone/src/special_attacks.rs	pub(crate) fn base_skill_damage(rules: &Rules, s: usize, d: &DamageSource) -> i64 {
+functions	common/database.cpp Database::IsPetNameUsed	present	crates/zone/src/gmcmd_rest26.rs	"SELECT 1 FROM `{}` WHERE `name` = '{esc}' LIMIT 1",
+functions	common/database.cpp Database::UpdateName	present	crates/zone/src/gm_opcodes.rs	"UPDATE `{}` SET `name` = '{}' WHERE `name` = '{}'",
+functions	common/database.cpp Database::CountInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	/// #invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`.
+functions	common/database.cpp Database::ClearInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	/// #invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`.
+functions	common/database.cpp Database::ClearTraderDetails	present	crates/world/src/db.rs	self.exec(&format!("TRUNCATE TABLE {}", t("trader"))).await;
+functions	common/database.cpp Database::ClearBuyerDetails	present	crates/world/src/db.rs	self.exec(&format!("TRUNCATE TABLE {}", t("buyer"))).await;
+functions	common/database.cpp Database::ClearRaid	present	crates/world/src/db.rs	t("raid_members")
+functions	common/database.cpp Database::ClearRaidDetails	present	crates/world/src/db.rs	t("raid_details")
+functions	common/database.cpp Database::ClearRaidLeader	present	crates/world/src/db.rs	t("raid_leaders")
+functions	common/database.cpp Database::ClearGroup	present	crates/world/src/db.rs	self.exec(&format!("DELETE FROM `{}`", t("group_id"))).await;
+functions	common/database.cpp Database::ClearGroupLeader	present	crates/world/src/db.rs	t("group_leaders")
+functions	common/database.cpp Database::SetLocalPassword	present	crates/zone/src/gmcmd_sub_gap.rs	async fn sg_set_password(&mut self, id: u16, sep: &Sep) {

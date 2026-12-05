@@ -12532,19 +12532,19 @@ common/database.cpp Database::ClearAllGroups	present	crates/eq-db-repos/src/ext/
 common/database.cpp Database::ClearAllRaidDetails	present	crates/eq-db-repos/src/ext/groups_raids.rs	-	evidence.tsv
 common/database.cpp Database::ClearAllRaidLeaders	present	crates/world/src/db.rs	-	evidence.tsv
 common/database.cpp Database::ClearAllRaids	present	crates/eq-db-repos/src/ext/groups_raids.rs	-	evidence.tsv
-common/database.cpp Database::ClearBuyerDetails	unknown		-	
-common/database.cpp Database::ClearGroup	unknown		-	
-common/database.cpp Database::ClearGroupLeader	unknown		-	
+common/database.cpp Database::ClearBuyerDetails	present	crates/world/src/db.rs	-	evidence.tsv
+common/database.cpp Database::ClearGroup	present	crates/world/src/db.rs	-	evidence.tsv
+common/database.cpp Database::ClearGroupLeader	present	crates/world/src/db.rs	-	evidence.tsv
 common/database.cpp Database::ClearGuildOnlineStatus	present	crates/world/src/db.rs	-	evidence.tsv
-common/database.cpp Database::ClearInvSnapshots	unknown		-	
+common/database.cpp Database::ClearInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 common/database.cpp Database::ClearMerchantTemp	present	crates/world/src/db.rs	-	evidence.tsv
-common/database.cpp Database::ClearRaid	unknown		-	
-common/database.cpp Database::ClearRaidDetails	unknown		-	
-common/database.cpp Database::ClearRaidLeader	unknown		-	
-common/database.cpp Database::ClearTraderDetails	unknown		-	
+common/database.cpp Database::ClearRaid	present	crates/world/src/db.rs	-	evidence.tsv
+common/database.cpp Database::ClearRaidDetails	present	crates/world/src/db.rs	-	evidence.tsv
+common/database.cpp Database::ClearRaidLeader	present	crates/world/src/db.rs	-	evidence.tsv
+common/database.cpp Database::ClearTraderDetails	present	crates/world/src/db.rs	-	evidence.tsv
 common/database.cpp Database::Connect	unknown		-	
 common/database.cpp Database::CopyCharacter	present	crates/eq-db-repos/src/copy_character.rs	-	
-common/database.cpp Database::CountInvSnapshots	unknown		-	
+common/database.cpp Database::CountInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 common/database.cpp Database::CreateAccount	present	crates/world/src/db.rs	-	
 common/database.cpp Database::Database	unknown		-	2 definitions
 common/database.cpp Database::Decode	present	crates/zone/src/leadership.rs	-	
@@ -12580,7 +12580,7 @@ common/database.cpp Database::GetRaidLeadershipInfo	unknown		-
 common/database.cpp Database::GetServerType	present	crates/zone/src/zone.rs	-	
 common/database.cpp Database::GetVariable	present	crates/world/src/world.rs	-	
 common/database.cpp Database::IsNameUsed	present	crates/zone/src/gm_opcodes.rs	-	
-common/database.cpp Database::IsPetNameUsed	unknown		-	
+common/database.cpp Database::IsPetNameUsed	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 common/database.cpp Database::LoadVariables	present	crates/zone/src/db.rs	-	
 common/database.cpp Database::LoginIP	present	crates/world/src/dbchar.rs	-	evidence.tsv
 common/database.cpp Database::MoveCharacterToZone	present	crates/world/src/dbchar.rs	-	evidence.tsv
@@ -12597,7 +12597,7 @@ common/database.cpp Database::SetIPExemption	present	crates/eq-quest-lua/src/hos
 common/database.cpp Database::SetIngame	present	crates/zone/src/zonedb.rs	-	
 common/database.cpp Database::SetLFG	unknown		-	
 common/database.cpp Database::SetLFP	unknown		-	
-common/database.cpp Database::SetLocalPassword	unknown		-	
+common/database.cpp Database::SetLocalPassword	present	crates/zone/src/gmcmd_sub_gap.rs	-	evidence.tsv
 common/database.cpp Database::SetLoginFlags	present	crates/world/src/dbchar.rs	-	evidence.tsv
 common/database.cpp Database::SetRaidGroupLeaderInfo	unknown		-	
 common/database.cpp Database::SetVariable	unknown		-	
@@ -12605,7 +12605,7 @@ common/database.cpp Database::SourceDatabaseTableFromUrl	unknown		-
 common/database.cpp Database::SourceSqlFromUrl	unknown		-	
 common/database.cpp Database::UpdateAdventureStatsEntry	present	crates/eq-db-repos/src/ext/account_features.rs	-	evidence.tsv
 common/database.cpp Database::UpdateLiveChar	present	crates/world/src/dbchar.rs	-	evidence.tsv
-common/database.cpp Database::UpdateName	unknown		-	
+common/database.cpp Database::UpdateName	present	crates/zone/src/gm_opcodes.rs	-	evidence.tsv
 common/database.cpp Database::UpdateNameByID	unknown		-	
 common/database.cpp Database::~Database	excluded	a destructor	-	evidence.tsv
 common/database/database_dump_service.cpp DatabaseDumpService::BuildCredentialsFile	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv

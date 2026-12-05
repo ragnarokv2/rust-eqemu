@@ -1547,26 +1547,26 @@ zone/client_packet.cpp Client::Handle_OP_GuildCreate	present	crates/zone/src/cli
 zone/client_packet.cpp Client::Handle_OP_GuildDelete	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_GuildDemote	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_GuildInvite	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/client_packet.cpp Client::Handle_OP_GuildInviteAccept	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildLeader	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildManageBanker	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildPeace	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildPromote	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildPublicNote	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildRemove	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildStatus	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildTributeDonateItem	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildTributeDonatePlat	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildTributeModifyBenefits	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildTributeOptInOut	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildTributeSaveActiveTributes	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildTributeSelect	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildTributeToggle	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildUpdate	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildWar	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Heartbeat	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Hide	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_HideCorpse	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_GuildInviteAccept	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildLeader	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildManageBanker	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildPeace	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildPromote	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildPublicNote	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildRemove	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildStatus	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildTributeDonateItem	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildTributeDonatePlat	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildTributeModifyBenefits	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildTributeOptInOut	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildTributeSaveActiveTributes	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildTributeSelect	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildTributeToggle	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildUpdate	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildWar	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Heartbeat	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Hide	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_HideCorpse	present	crates/zone/src/ops_w3.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_Ignore	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_Illusion	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_InspectAnswer	unknown		-	

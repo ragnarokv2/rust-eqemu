@@ -53,7 +53,18 @@ impl Server {
             "GetMeleeDamageMod_SE" => f64::from(f.melee_damage_mod_se(&m()?, skill)),
             "GetMeleeMinDamageMod_SE" => f64::from(f.melee_min_damage_mod_se(&m()?, skill)),
             // the damage the mob takes from a skill's hits (SE_SkillDamageTaken, all skills and this one)
-            "GetSkillDmgTaken" | "GetModSkillDmgTaken" => {
+            // Mob::GetModSkillDmgTaken: the script's own modifier of the skill (-1: the all skills slot)
+            "GetModSkillDmgTaken" => {
+                let combat = npc.map(|n| &n.combat).or(client.map(|c| &c.combat))?;
+                let all = eq_formulas::mob::ALL_SKILLS;
+                let slot = match args[0] as i64 {
+                    -1 => all,
+                    s if (0..all as i64).contains(&s) => s as usize,
+                    _ => return Some(0.0),
+                };
+                f64::from(combat.skill_dmg_taken.get(slot).copied().unwrap_or(0))
+            }
+            "GetSkillDmgTaken" => {
                 let m = m()?;
                 let at = |i: usize| m.spellbonuses.skill_dmg_taken.get(i).copied().unwrap_or(0);
                 f64::from((at(skill) + at(eq_formulas::mob::ALL_SKILLS)).max(-100))
@@ -346,6 +357,26 @@ mod tests {
         assert_eq!(get(&s, "GetWeaponDamageBonus", [0.0; 2]), Some(251.0));
         s.entity.clients.get_mut(&c).unwrap().level = 60;
         assert_eq!(get(&s, "GetWeaponDamageBonus", [0.0, 1.0]), Some(11.0));
+    }
+
+    /// `Mob:GetModSkillDmgTaken(skill)` answers what `ModSkillDmgTaken` set (-1: all skills), not the buffs'
+    /// SE_SkillDamageTaken. Before, it answered the buff value (`GetSkillDmgTaken`).
+    #[test]
+    fn mod_skill_dmg_taken_reads_the_scripts_modifier() {
+        use eq_quest_lua::MobOp;
+        let (mut s, _, npc) = zone_fixture();
+        let set = |s: &mut crate::Server, skill, value| {
+            s.quest_mob_op(npc, MobOp::ModSkillDmgTaken { skill, value });
+        };
+        set(&mut s, 1, 25);
+        set(&mut s, -1, -10);
+        let get = |s: &crate::Server, skill: f64| {
+            s.quest_mob_reads(npc, "GetModSkillDmgTaken", [skill, 0.0])
+        };
+        assert_eq!(get(&s, 1.0), Some(25.0));
+        assert_eq!(get(&s, -1.0), Some(-10.0));
+        assert_eq!(get(&s, 2.0), Some(0.0));
+        assert_eq!(get(&s, 500.0), Some(0.0));
     }
 
     #[test]

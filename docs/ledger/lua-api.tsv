@@ -1875,7 +1875,7 @@ Mob:MessageString	present	crates/eq-quest-lua		method
 Mob:Message_StringID	present	crates/eq-quest-lua		method
 Mob:ModSkillDmgTaken	present	crates/eq-quest-lua		method
 Mob:ModVulnerability	present	crates/eq-quest-lua		method
-Mob:NPCSpecialAttacks	missing			method, 3 overloads
+Mob:NPCSpecialAttacks	present	crates/eq-quest-lua		method, 3 overloads
 Mob:NavigateTo	present	crates/eq-quest-lua		method
 Mob:PauseTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:ProcessSpecialAbilities	present	crates/eq-quest-lua		method

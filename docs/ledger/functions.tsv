@@ -7231,7 +7231,7 @@ zone/mob.cpp Mob::ClearAppearanceEffects	unknown		-
 zone/mob.cpp Mob::ClearDataBucketCache	unknown		-	
 zone/mob.cpp Mob::ClearEntityVariables	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::ClearItemFactionBonuses	unknown		-	
-zone/mob.cpp Mob::ClearSpecialAbilities	unknown		-	
+zone/mob.cpp Mob::ClearSpecialAbilities	present	crates/zone/src/quest_act_npc.rs	-	
 zone/mob.cpp Mob::CloneAppearance	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::CommonBreakInvisible	present	crates/zone/src/aa.rs	-	
 zone/mob.cpp Mob::ConvertItemTypeToSkillID	unknown		-	
@@ -7535,7 +7535,7 @@ zone/mob_movement_manager.cpp MobMovementManager::UpdatePathGround	unknown		-
 zone/mob_movement_manager.cpp MobMovementManager::UpdatePathUnderwater	unknown		-	
 zone/mob_movement_manager.cpp MobMovementManager::~MobMovementManager	unknown		-	
 zone/npc.cpp Mob::HasNPCSpecialAtk	present	crates/eq-quest-lua/src/get_api.rs	-	
-zone/npc.cpp Mob::NPCSpecialAttacks	unknown		-	
+zone/npc.cpp Mob::NPCSpecialAttacks	present	crates/zone/src/quest_act_npc.rs	-	
 zone/npc.cpp NPC::AICheckCloseBeneficialSpells	present	crates/zone/src/npc_spells.rs	-	
 zone/npc.cpp NPC::AIYellForHelp	present	crates/zone/src/aggro.rs	-	
 zone/npc.cpp NPC::CalcMaxMana	present	crates/zone/src/npc_spells.rs	-	

@@ -138,6 +138,13 @@ pub enum NpcOp {
     PickPocket(u32),
     /// `NPC:DoClassAttacks(target)`: the knight spell, the pet taunt and the class attack when their timers are up
     DoClassAttacks(u32),
+    /// `Mob:NPCSpecialAttacks(letters, permtag[, reset = true[, remove = false]])`
+    SpecialAttacks {
+        letters: String,
+        perm: i32,
+        reset: bool,
+        remove: bool,
+    },
 }
 
 fn client_only(e: &Ent, name: &str) -> mlua::Result<()> {
@@ -551,6 +558,21 @@ fn npc_calls<M: UserDataMethods<Ent>>(m: &mut M) {
             if t.kind != EntKind::Null {
                 op(e, NpcOp::DoClassAttacks(t.id));
             }
+            Ok(())
+        },
+    );
+    m.add_method(
+        "NPCSpecialAttacks",
+        move |_, e, (letters, perm, reset, remove): (String, i32, Option<bool>, Option<bool>)| {
+            op(
+                e,
+                NpcOp::SpecialAttacks {
+                    letters,
+                    perm,
+                    reset: reset.unwrap_or(true),
+                    remove: remove.unwrap_or(false),
+                },
+            );
             Ok(())
         },
     );

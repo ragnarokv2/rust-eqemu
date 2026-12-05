@@ -1876,6 +1876,54 @@ mod tests {
         );
     }
 
+    /// Mob:SendAppearanceEffect: the nonzero effects are kept, the packet goes to all or to one client
+    #[test]
+    fn send_appearance_effect_keeps_the_effects_and_picks_the_receiver() {
+        use eq_quest_lua::MobOp;
+        let (mut s, npc) = server_with_npc([0.0; 4]);
+        let mut ids = vec![];
+        for _ in 0..2 {
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = crate::client::ClientState::Connected;
+            ids.push(s.entity.add_client(c));
+        }
+        let got = |s: &Server, c: u16| -> Vec<Vec<u8>> {
+            s.entity.clients[&c]
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == eq_rof2::ops::OP_LevelAppearance)
+                .map(|(_, d)| d.clone())
+                .collect()
+        };
+        let op = |to| MobOp::AppearanceEffect {
+            parms: [11, 0, 33, 0, 0],
+            to,
+        };
+        s.quest_mob_op(npc, op(None));
+        let (a, b) = (got(&s, ids[0]), got(&s, ids[1]));
+        assert_eq!((a.len(), b.len()), (1, 1), "everyone");
+        assert_eq!(a[0].len(), 64);
+        assert_eq!(&a[0][4..8], &11u32.to_le_bytes());
+        assert_eq!(
+            &a[0][28..32],
+            &33u32.to_le_bytes(),
+            "parm3 after two (parm, a, b)"
+        );
+        let kept: Vec<_> = s.entity.npcs[&npc]
+            .appearance_effects
+            .iter()
+            .filter(|e| e.0 != 0)
+            .copied()
+            .collect();
+        assert_eq!(kept, vec![(11, 0), (33, 0)]);
+        s.quest_mob_op(npc, op(Some(u32::from(ids[1]))));
+        assert_eq!(
+            (got(&s, ids[0]).len(), got(&s, ids[1]).len()),
+            (1, 2),
+            "one client"
+        );
+    }
+
     /// eq.wear_change sets an NPC's weapon model and shows it; Mob:WearChange only shows it
     #[test]
     fn wear_change_shows_the_new_look_and_sets_an_npcs_weapon_model() {

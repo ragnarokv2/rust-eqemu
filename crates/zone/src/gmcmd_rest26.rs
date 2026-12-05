@@ -1362,22 +1362,52 @@ impl Server {
     /// Mob::SendAppearanceEffect(effect, 0, 0, 0, 0, nullptr, slot, 0 ...): one effect in one slot, kept in the
     /// mob's saved list and sent to everyone
     pub(crate) fn send_appearance_effect(&mut self, t: u16, effect: u32, slot: u32) {
+        let z = [0; 5];
+        self.send_appearance_effects(t, [effect, 0, 0, 0, 0], [slot, 0, 0, 0, 0], z, None);
+    }
+
+    /// Mob::SendAppearanceEffect(parm1..5, specific_target, value#slot, value#ground): each effect not on the
+    /// ground is kept in the mob's saved list; sent to everyone, or to `to` alone
+    pub(crate) fn send_appearance_effects(
+        &mut self,
+        t: u16,
+        parms: [u32; 5],
+        slots: [u32; 5],
+        grounds: [u32; 5],
+        to: Option<u16>,
+    ) {
         // higher slots can crash the client
-        let slot = if slot > 9 { 1 } else { slot };
-        if effect != 0
-            && let Some(m) = self.entity.mob_mut(t)
-            && let Some(e) = m.appearance_effects.iter_mut().find(|e| e.0 == 0)
-        {
-            *e = (effect as i32, slot as i32);
+        let slots = slots.map(|s| if s > 9 { 1 } else { s });
+        if let Some(m) = self.entity.mob_mut(t) {
+            for i in 0..5 {
+                if grounds[i] == 0
+                    && parms[i] != 0
+                    && let Some(e) = m.appearance_effects.iter_mut().find(|e| e.0 == 0)
+                {
+                    *e = (parms[i] as i32, slots[i] as i32);
+                }
+            }
         }
-        // LevelAppearance_Struct: spawn_id, then (parm, a, b) five times
+        // LevelAppearance_Struct: spawn_id, then (parm, a = slot, b = ground) five times
         let mut p = [0u32; 16];
         p[0] = u32::from(t);
-        p[1] = effect;
-        p[2] = slot;
+        for i in 0..5 {
+            p[1 + 3 * i] = parms[i];
+            p[2 + 3 * i] = slots[i];
+            p[3 + 3 * i] = grounds[i];
+        }
         let bytes: Vec<u8> = p.iter().flat_map(|v| v.to_le_bytes()).collect();
-        self.entity
-            .queue_clients(Some(t), false, eq_rof2::ops::OP_LevelAppearance, &bytes);
+        match to {
+            None => {
+                self.entity
+                    .queue_clients(Some(t), false, eq_rof2::ops::OP_LevelAppearance, &bytes)
+            }
+            Some(c) => {
+                if let Some(c) = self.entity.clients.get_mut(&c) {
+                    c.queue(eq_rof2::ops::OP_LevelAppearance, bytes);
+                }
+            }
+        }
     }
 }
 

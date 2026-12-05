@@ -1829,6 +1829,29 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
+    m.add_method(
+        "SendAppearanceEffect",
+        |_, e, (p1, p2, p3, p4, p5, to): (u32, u32, u32, u32, u32, Option<mlua::AnyUserData>)| {
+            if e.r.kind != EntKind::Null {
+                // a target that is not a client sends nothing (the C++ checks IsClient)
+                let to = match to {
+                    None => None,
+                    Some(u) => match u.borrow::<Ent>().map(|o| o.r) {
+                        Ok(r) if r.kind == EntKind::Client => Some(r.id),
+                        _ => return Ok(()),
+                    },
+                };
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::AppearanceEffect {
+                        parms: [p1, p2, p3, p4, p5],
+                        to,
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
     m.add_method("SetFlyMode", |_, e, mode: i32| {
         if e.r.kind != EntKind::Null {
             e.host.act(HostAction::MobOp {

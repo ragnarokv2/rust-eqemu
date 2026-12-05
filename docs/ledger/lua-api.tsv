@@ -1897,7 +1897,7 @@ Mob:SeeHide	present	crates/eq-quest-lua		method
 Mob:SeeImprovedHide	present	crates/eq-quest-lua		method
 Mob:SeeInvisible	present	crates/eq-quest-lua		method
 Mob:SeeInvisibleUndead	present	crates/eq-quest-lua		method
-Mob:SendAppearanceEffect	missing			method, 2 overloads
+Mob:SendAppearanceEffect	present	crates/eq-quest-lua		method, 2 overloads
 Mob:SendBeginCast	present	crates/eq-quest-lua		method
 Mob:SendIllusionPacket	present	crates/eq-quest-lua		method
 Mob:SendPayload	present	crates/eq-quest-lua		method, 2 overloads

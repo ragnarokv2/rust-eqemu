@@ -1500,6 +1500,11 @@ pub enum MobOp {
     SetHeading(f32),
     /// `Mob:SetFlyMode(mode)`
     SetFlyMode(i8),
+    /// `Mob:SendAppearanceEffect(parm1..5[, client])`: in slot 0, not on the ground
+    AppearanceEffect {
+        parms: [u32; 5],
+        to: Option<u32>,
+    },
     /// `eq.fly_mode(mode)` (QuestManager::FlyMode): the FlyMode appearance to everyone, then the mode
     FlyMode(i8),
     /// `NPC:AddAISpell(priority, spell, type, mana_cost, recast_delay, resist_adjust[, min_hp, max_hp])`

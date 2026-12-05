@@ -529,6 +529,10 @@ impl Server {
                     n.npc_aggro = on;
                 }
             }
+            MobOp::AppearanceEffect { parms, to } => {
+                let to = to.map(|c| c as u16);
+                self.send_appearance_effects(id, parms, [0; 5], [0; 5], to);
+            }
             MobOp::FlyMode(mode) => {
                 // AppearanceType::FlyMode (an int: a negative mode goes out as its two's complement)
                 self.send_appearance(id, 19, mode as i32 as u32, true);

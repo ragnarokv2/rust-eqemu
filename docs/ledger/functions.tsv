@@ -11151,12 +11151,12 @@ zone/trading.cpp Trade::With	present	crates/zone/src/trade.rs	-	evidence.tsv
 zone/trading.cpp Trade::~Trade	excluded	trivial: destructor that only resets the state fields; the Rust TradeState is a plain value dropped with its client	-	evidence.tsv
 zone/trading.cpp UpdateTraderCustomerItemsAdded	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp UpdateTraderCustomerPriceChanged	present	crates/zone/src/trader.rs	-	
-zone/trap.cpp EntityList::ClearTrapPointers	excluded	with UpdateAllTraps the trap reset of Zone::Depop/Repop, which traps.rs lists as not ported	-	evidence.tsv
+zone/trap.cpp EntityList::ClearTrapPointers	present	crates/zone/src/traps.rs	-	
 zone/trap.cpp EntityList::FindNearbyTrap	present	crates/zone/src/traps.rs	-	
 zone/trap.cpp EntityList::GetTrapInfo	present	crates/zone/src/gmcmd_rest23.rs	-	
 zone/trap.cpp EntityList::GetTrapTrigger	present	crates/zone/src/traps.rs	-	
 zone/trap.cpp EntityList::IsTrapGroupSpawned	present	crates/zone/src/traps.rs	-	evidence.tsv
-zone/trap.cpp EntityList::UpdateAllTraps	present	crates/zone/src/traps.rs	-	evidence.tsv
+zone/trap.cpp EntityList::UpdateAllTraps	present	crates/zone/src/gmcmd_rest32.rs	-	
 zone/trap.cpp Trap::CreateHiddenTrigger	present	crates/zone/src/traps.rs	-	
 zone/trap.cpp Trap::Process	present	crates/zone/src/traps.rs	-	
 zone/trap.cpp Trap::Trap	present	crates/zone/src/traps.rs	-	evidence.tsv
@@ -12406,8 +12406,8 @@ eqlaunch/zone_launch.cpp ZoneLaunch::Stop	present	crates/tools/src/bin/eqlaunch.
 eqlaunch/zone_launch.cpp ZoneLaunch::ZoneLaunch	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
 eqlaunch/zone_launch.cpp ZoneLaunch::~ZoneLaunch	excluded	a destructor	-	evidence.tsv
 shared_memory/items.cpp LoadItems	present	crates/tools/src/shared_memory.rs	-	
-shared_memory/main.cpp MakeDirectory	unknown		-	
-shared_memory/main.cpp main	unknown		-	
+shared_memory/main.cpp MakeDirectory	present	crates/tools/src/shared_memory.rs	-	
+shared_memory/main.cpp main	present	crates/tools/src/shared_memory.rs	-	evidence.tsv
 shared_memory/spells.cpp LoadSpells	present	crates/tools/src/shared_memory.rs	-	
 client_files/export/main.cpp ExportBaseData	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
 client_files/export/main.cpp ExportDBStrings	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv

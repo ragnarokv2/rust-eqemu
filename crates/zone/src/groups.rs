@@ -834,6 +834,7 @@ impl Server {
                 if let Some(c) = self.cl(mid) {
                     send_group_disband_packet(c);
                 }
+                self.remove_group_xtargets(mid);
             }
         }
         if send_world {
@@ -883,6 +884,9 @@ impl Server {
             if let Some(c) = self.cl(mid) {
                 send_group_leave_packet(c, member_name);
             }
+        }
+        if let Some(mid) = leaver {
+            self.remove_group_xtargets(mid);
         }
         self.group_member_leaving(gid, member_name, leaver).await;
         self.group_check_small(gid).await;

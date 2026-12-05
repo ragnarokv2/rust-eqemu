@@ -975,6 +975,17 @@ mod tests {
         assert_eq!(slot(&s, healer, kind::GROUP_ASSIST_TARGET), 0);
     }
 
+    /// Client::RemoveGroupXTargets: a member that leaves the group no longer shows the group's
+    /// tank. Before, its Group Tank slot kept pointing at the old group's tank.
+    #[tokio::test]
+    async fn a_leaver_loses_the_group_xtarget_slots() {
+        let (mut s, [tank, healer, _dps], _npc) = fixture();
+        s.group_delegate_role(1, Role::Tank, "Tanky", 1).await;
+        assert_eq!(slot(&s, healer, kind::GROUP_TANK), tank);
+        s.remove_group_member(1, "Healer").await;
+        assert_eq!(slot(&s, healer, kind::GROUP_TANK), 0);
+    }
+
     #[tokio::test]
     async fn marks_move_clear_and_leave_with_the_mob() {
         let (mut s, [tank, healer, _], npc) = fixture();

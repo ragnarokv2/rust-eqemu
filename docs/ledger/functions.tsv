@@ -1149,7 +1149,7 @@ zone/client.cpp Client::RemoveDzLockouts	present	crates/zone/src/quest_dz_lockou
 zone/client.cpp Client::RemoveEbonCrystals	present	crates/zone/src/augments.rs	-	
 zone/client.cpp Client::RemoveExpendedAA	present	crates/zone/src/aa.rs	-	
 zone/client.cpp Client::RemoveFromInstance	present	crates/zone/src/worldops.rs	-	evidence.tsv
-zone/client.cpp Client::RemoveGroupXTargets	unknown		-	
+zone/client.cpp Client::RemoveGroupXTargets	present	crates/zone/src/group_roles.rs	-	
 zone/client.cpp Client::RemoveItem	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::RemoveItemBySerialNumber	present	crates/zone/src/parcels.rs	-	
 zone/client.cpp Client::RemoveRadiantCrystals	present	crates/zone/src/augments.rs	-	evidence.tsv

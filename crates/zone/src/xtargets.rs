@@ -345,6 +345,32 @@ impl Server {
         self.send_xtarget_bulk(cid, &slots);
     }
 
+    /// Client::RemoveGroupXTargets (Mob::SetGrouped(false)): the group tank, group assist and
+    /// puller slots are emptied and sent.
+    pub(crate) fn remove_group_xtargets(&mut self, cid: u16) {
+        if !self.xtarget_available() {
+            return;
+        }
+        let Some(c) = self.entity.clients.get_mut(&cid) else {
+            return;
+        };
+        let slots: Vec<usize> = (0..usize::from(c.xt.max).min(HARDCAP))
+            .filter(|&i| {
+                matches!(
+                    c.xt.slots[i].kind,
+                    kind::GROUP_TANK | kind::GROUP_ASSIST | kind::PULLER
+                )
+            })
+            .collect();
+        for &i in &slots {
+            c.xt.slots[i].id = 0;
+            c.xt.slots[i].name.clear();
+        }
+        for i in slots {
+            self.send_xtarget_slot(cid, i);
+        }
+    }
+
     /// `Client::RemoveXTarget(mob)`: one client's slots that hold `mob` let go.
     pub(crate) fn client_remove_xtarget(&mut self, cid: u16, mob: u16) {
         let slots: Vec<usize> = {

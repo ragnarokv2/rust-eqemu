@@ -61,8 +61,10 @@ The work fails, even if it runs, if:
 - Upstream reference: EQEmu commit 1d9cb5c, the same as the ledger. Test-only patches to the C++ are allowed
   and are kept in `crates/eq-bot/diff/` (today: the world UDP port). They must not change behaviour when their
   variable is unset.
-- The C++ build: built in another cloud session already. The build recipe (packages, CMake options, Lua and
-  Perl on or off, time, size) is being collected from it and goes in the workflow as is.
+- The C++ build: no recipe exists yet. The other cloud session reported (2026-12-05) that it never built the
+  C++ servers: it only has the source, at upstream 57a09d4, to read while porting. The workflow's build step is
+  written from upstream's own build files (its CMake options and its CI) with Lua and Perl off, and is the first
+  open item of the plan.
 - The database: the PEQ dump, as the Acceptance workflow loads it (cached per ISO week).
 - CI time: each push runs fmt, clippy, tests and the ledger check today. The C++ build and the probe run
   must not slow those down.
@@ -86,7 +88,7 @@ quests call.
 
 A workflow `.github/workflows/differential.yml`:
 
-1. builds upstream 1d9cb5c with the patches of `crates/eq-bot/diff/` (recipe from the other session), and caches the binaries
+1. builds upstream 1d9cb5c with the patches of `crates/eq-bot/diff/` (Lua and Perl off), and caches the binaries
    keyed by the commit and the patch files' hash;
 2. loads the PEQ dump into MariaDB, as `acceptance.yml` does;
 3. builds the Rust servers in release;
@@ -184,8 +186,8 @@ choice was rows for every probe from the start: about twice the work and a slowe
    new results; no bot pushes.
 4. See the owner's question above.
 5. **Quest scripts are off on both stacks:** each runs from a folder with empty quest folders (the C++ build has no
-   Lua). The marker is a `/say`, which both echo without a script. The build recipe comes from the session
-   that built the C++ servers; until it arrives, the workflow's build step is the open item.
+   Lua). The marker is a `/say`, which both echo without a script. The build recipe is the open item (see
+   Constraints).
 6. **Each probe starts from a known state:** the bot logs out and back in between probes (a few seconds each).
    Probes that change level, class, zone or death get a fresh character. One difference then cannot spread into
    later probes.

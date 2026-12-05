@@ -1739,6 +1739,10 @@ impl Server {
             if !self.rules.b("Pets:AlwaysAllowPetRename") {
                 self.invoke_change_pet_name(id, false).await;
             }
+            // InvokeChangeNameWindow(false): the same for a character name change
+            if !self.rules.b("Character:AlwaysAllowNameChange") {
+                self.invoke_change_name_window(id, false).await;
+            }
         }
         if let Some(c) = self.cl(id) {
             // client_data_loaded: Save() writes from now on

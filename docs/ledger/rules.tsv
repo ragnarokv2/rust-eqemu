@@ -193,7 +193,7 @@ Character:MendAlwaysSucceedValue	present	crates/zone/src/mend.rs	-	int
 Character:SneakAlwaysSucceedOver100	present	crates/zone/src/special_attacks.rs	-	bool
 Character:BandolierSwapDelay	present	crates/zone/src/bandolier.rs	-	int
 Character:EnableHackedFastCampForGM	present	crates/zone/src/client_process.rs	-	bool
-Character:AlwaysAllowNameChange	present	crates/zone/src/pet_rename.rs	-	bool
+Character:AlwaysAllowNameChange	present	crates/zone/src/client_packet.rs	-	bool
 Character:EnableAutoAFK	present	crates/zone/src/afk.rs	-	bool
 Character:AutoIdleFilterPackets	present	crates/zone/src/afk.rs	-	bool
 Character:SecondsBeforeIdleCombatZone	present	crates/zone/src/afk.rs	-	int

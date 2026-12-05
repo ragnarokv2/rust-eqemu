@@ -1084,7 +1084,7 @@ zone/client.cpp Client::IncStats	present	crates/zone/src/quest_mob_get.rs	-	evid
 zone/client.cpp Client::IncreaseLanguageSkill	present	crates/zone/src/gm_training.rs	-	
 zone/client.cpp Client::IncrementAggroCount	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::InitInnates	present	crates/zone/src/client_packet.rs	-	
-zone/client.cpp Client::InvokeChangeNameWindow	unknown		-	
+zone/client.cpp Client::InvokeChangeNameWindow	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::InvokeChangePetName	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::IsClientXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/client.cpp Client::IsDevToolsEnabled	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv

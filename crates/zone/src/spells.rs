@@ -1776,6 +1776,33 @@ impl Server {
         self.interrupt_active_spell_msg(id, INTERRUPTED);
     }
 
+    /// `Mob::InterruptSpell(spellid)` of a script: the cast stops whatever it is; a valid `spell` names the
+    /// spell the message and the spell bar go by ("Your song ends abruptly." for a bard song)
+    pub(crate) fn interrupt_spell_as(&mut self, id: u16, spell: u16) {
+        let Some(s) = self.spells.get(spell).cloned() else {
+            self.interrupt_active_spell(id);
+            return;
+        };
+        let Some(cast) = self
+            .entity
+            .clients
+            .get_mut(&id)
+            .and_then(|c| c.casting.active.take())
+        else {
+            self.interrupt_active_spell(id);
+            return;
+        };
+        let message = if crate::bard::is_bard_song(&s) {
+            12686 // SONG_ENDS_ABRUPTLY
+        } else {
+            INTERRUPTED
+        };
+        self.send_cast_interrupt(id, s.id, cast.slot, message);
+        if cast.aa_rank != 0 {
+            self.aa_cast_failed(id, cast.aa_rank);
+        }
+    }
+
     /// Mob::InterruptSpell(message, color): the interrupt text of the caller's own client
     pub(crate) fn interrupt_active_spell_msg(&mut self, id: u16, message: u32) {
         // Mob::InterruptSpell of an NPC: AI_Event_SpellCastFinished(false) and the message to those near

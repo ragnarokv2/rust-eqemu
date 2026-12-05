@@ -45,8 +45,9 @@ impl Server {
                 }
             }
             ActOp::Stun(duration) => self.stun_mob(id, duration),
-            // shortcut: the spell id is not compared with the one being cast
-            ActOp::InterruptSpell(_) => self.interrupt_active_spell(id),
+            ActOp::InterruptSpell(spell) => {
+                self.interrupt_spell_as(id, u16::try_from(spell).unwrap_or(0))
+            }
             ActOp::SendTo { pos, .. } => {
                 // shortcut: no FindBestZ (Map:FixPathingZOnSendTo); the +0.1 of the no-map branch
                 if let Some(m) = self.entity.mob_mut(id) {
@@ -513,6 +514,33 @@ mod tests {
     use eq_quest_lua::ActOp;
 
     use crate::spell_effects::tests::zone_fixture;
+
+    /// `Mob::InterruptSpell(spellid)`: the cast stops; a bard song named by the script gives "Your song ends
+    /// abruptly." and its spell bar, an unknown id the cast's own message.
+    #[tokio::test]
+    async fn a_script_interrupt_goes_by_the_spell_it_names() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        let mut song = crate::spell_effects::tests::spell(4200, 0, 0, 0, false);
+        song.formula.classes = [255; 16];
+        song.formula.classes[7] = 1;
+        s.spells.insert_for_test(song);
+        let plain = std::sync::Arc::new(crate::spell_effects::tests::spell(4201, 0, 0, 0, false));
+        let interrupt = |s: &mut crate::Server, spell: u16| -> Vec<u32> {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.outbox.clear();
+            c.casting.active = Some(crate::spells::Cast::npc(plain.clone(), client, 3000, 0, 0));
+            s.interrupt_spell_as(client, spell);
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            assert!(c.casting.active.is_none());
+            c.outbox
+                .iter()
+                .filter(|(o, b)| *o == eq_rof2::ops::OP_InterruptCast && b.len() == 8)
+                .map(|(_, b)| u32::from_le_bytes(b[4..8].try_into().unwrap()))
+                .collect()
+        };
+        assert_eq!(interrupt(&mut s, 4200), [12686]);
+        assert_eq!(interrupt(&mut s, 0), [439]);
+    }
 
     #[tokio::test]
     async fn hate_list_damage_aggro_scaling_send_to_and_move_zone() {

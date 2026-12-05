@@ -2059,6 +2059,25 @@ pub(crate) mod tests {
     use eq_db_repos::tables::spells_new::SpellsNew;
     use std::sync::Arc;
 
+    /// `Mob::BuffFadeNonPersistDeath` of an NPC: its buffs that do not persist through death fade too.
+    #[tokio::test]
+    async fn an_npcs_non_persistent_buffs_fade() {
+        let (mut s, client, npc) = zone_fixture();
+        s.spells.insert_for_test(spell(4300, 4, 20, 10, false));
+        assert!(s.spell_on_target(client, npc, 4300).await);
+        let has = |s: &Server| {
+            s.entity.npcs[&npc]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 4300)
+        };
+        assert!(has(&s));
+        s.fade_non_persist_buffs(npc);
+        assert!(!has(&s));
+    }
+
     /// `Client::GetSTR` for a script: the stat with the spell bonuses (CalcSTR), not only base and items.
     #[tokio::test]
     async fn a_scripts_strength_counts_a_strength_buff() {

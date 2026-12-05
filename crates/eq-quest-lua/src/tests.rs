@@ -11227,7 +11227,8 @@ end"#,
 }
 
 /// eq.spawn_circle / eq.spawn_grid: QuestManager::SpawnCircle's points on the circle, SpawnGrid's rows and
-/// columns (5 NPCs: 3 columns, 5 / 3 = 1 row, so 3 spawn as in the C++). Before, neither function existed.
+/// columns (5 NPCs: 3 columns, 5 / 3 = 1 row, so 3 spawn as in the C++). Each NPC is then put on the ground
+/// (`FixZ`: SendToFixZ at its spot). Before, neither function existed.
 #[test]
 fn spawn_circle_and_grid_place_the_npcs() {
     let (q, host, _d) = setup(
@@ -11236,6 +11237,7 @@ fn spawn_circle_and_grid_place_the_npcs() {
   eq.spawn_grid(8, 0, 0, 3, 4, 2, 5)
 end"#,
     );
+    host.next_spawn.set(100);
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let pos: Vec<[i32; 2]> = host
@@ -11260,6 +11262,18 @@ end"#,
             [2, 0]
         ]
     );
+    let fixed: Vec<u32> = host
+        .actions()
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::Act {
+                id,
+                op: ActOp::SendTo { fix_z: true, .. },
+            } => Some(*id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(fixed, (100..107).collect::<Vec<_>>());
 }
 
 /// eq.flag_instance_by_group_leader(zone, version): an initiator with no instance of the zone joins the

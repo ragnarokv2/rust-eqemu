@@ -83,6 +83,13 @@ impl Server {
     }
 
     /// `QuestHost::mob_get`
+    /// Apart so that the getter's debug frame does not carry another `Mob`.
+    #[inline(never)]
+    fn calc_atk(&self, id: u16) -> Option<f64> {
+        let m = self.fighter(id)?;
+        Some(f64::from(m.atk + m.spellbonuses.atk + m.aabonuses.atk))
+    }
+
     pub(crate) fn quest_mob_get(&self, id: u16, key: &str, args: [f64; 2]) -> Option<f64> {
         if matches!(
             key,
@@ -291,6 +298,8 @@ impl Server {
             // beacons, doors, encounters, objects and traps are not mobs here
             "GetAC" => b(fm()?.ac),
             "GetATK" => b(fm()?.atk),
+            // Client::CalcATK: the item, spell and AA ATK and the leadership offense bonus
+            "CalcATK" => self.calc_atk(id)?,
             "GetDisplayAC" => {
                 let m = fm()?;
                 (1000 * (i64::from(f.ac_sum(&m, r, true)) + i64::from(f.compute_defense(&m, r)))
@@ -1913,6 +1922,8 @@ mod tests {
         };
         s.quest_mob_set(me, "BreakInvis", [0.0; 4]);
         assert_eq!(shown(&s), 0, "not invisible: nothing");
+        s.entity.clients.get_mut(&me).unwrap().lead_bonus.offense = 7;
+        assert_eq!(s.calc_atk(me), Some(7.0));
         s.entity.mob_mut(me).unwrap().invisible = 1;
         s.entity.clients.get_mut(&me).unwrap().combat.hidden = true;
         s.quest_mob_set(me, "BreakInvis", [0.0; 4]);

@@ -1335,7 +1335,7 @@ zone/client_evolving_items.cpp Client::SendEvolveXPTransferWindow	unknown		-
 zone/client_evolving_items.cpp Client::SendEvolveXPWindowDetails	present	crates/zone/src/evolving_items.rs	-	
 zone/client_evolving_items.cpp Client::SendEvolvingPacket	present	crates/zone/src/evolving_items.rs	-	
 zone/client_mods.cpp Client::CalcAGI	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::CalcATK	unknown		-	
+zone/client_mods.cpp Client::CalcATK	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client_mods.cpp Client::CalcAlcoholPhysicalEffect	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcBaseEndurance	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcBaseHP	present	crates/eq-formulas/src/formulas.rs	-	

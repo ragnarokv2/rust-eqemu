@@ -145,6 +145,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     // ---- Mob state ----
     ("GetAC", Mob, Int),
     ("GetATK", Mob, Int),
+    ("CalcATK", Client, Int),
     ("GetDisplayAC", Mob, Int),
     ("GetHaste", Mob, Int),
     ("GetExtraHaste", Mob, Int),

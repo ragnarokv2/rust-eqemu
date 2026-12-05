@@ -3086,7 +3086,7 @@ zone/expedition_request.cpp ExpeditionRequest::SendLeaderMemberInExpedition	unkn
 zone/expedition_request.cpp ExpeditionRequest::SendLeaderMemberReplayLockout	unknown		-	
 zone/expedition_request.cpp ExpeditionRequest::SendLeaderMessage	unknown		-	
 zone/expedition_request.cpp ExpeditionRequest::Validate	present	crates/zone/src/dz_db.rs	-	
-zone/fastmath.cpp FastMath::FastMath	unknown		-	
+zone/fastmath.cpp FastMath::FastMath	excluded	C++ infrastructure: Rust uses std math	-	evidence.tsv
 zone/fearpath.cpp Mob::CalculateNewFearpoint	present	crates/zone/src/ai.rs	-	
 zone/fearpath.cpp Mob::CheckFlee	present	crates/zone/src/ai.rs	-	
 zone/fearpath.cpp Mob::FleeInfo	present	crates/zone/src/gmcmd_gap_b.rs	-	
@@ -7025,8 +7025,8 @@ zone/map.cpp Map::LineIntersectsZone	present	crates/eq-map/src/map.rs	-
 zone/map.cpp Map::LineIntersectsZoneNoZLeaps	present	crates/eq-map/src/map.rs	-	
 zone/map.cpp Map::Load	present	crates/eq-map/src/map.rs	-	
 zone/map.cpp Map::LoadMapFile	present	crates/eq-map/src/map.rs	-	
-zone/map.cpp Map::Map	unknown		-	
-zone/map.cpp Map::~Map	unknown		-	
+zone/map.cpp Map::Map	present	crates/eq-map/src/map.rs	-	evidence.tsv
+zone/map.cpp Map::~Map	excluded	a destructor	-	evidence.tsv
 zone/merc.cpp Client::CheckCanHireMerc	excluded	S2 mercenaries	-	
 zone/merc.cpp Client::CheckCanRetainMerc	excluded	S2 mercenaries	-	
 zone/merc.cpp Client::CheckCanSpawnMerc	excluded	S2 mercenaries	-	
@@ -7705,11 +7705,11 @@ zone/object.cpp ZoneDatabase::AddObject	present	crates/zone/src/quest_objects.rs
 zone/object.cpp ZoneDatabase::DeleteObject	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
 zone/object.cpp ZoneDatabase::LoadGroundSpawns	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/object.cpp ZoneDatabase::UpdateObject	present	crates/zone/src/quest_objects.rs	-	
-zone/oriented_bounding_box.cpp CreateRotateMatrix	unknown		-	
-zone/oriented_bounding_box.cpp CreateScaleMatrix	unknown		-	
-zone/oriented_bounding_box.cpp CreateTranslateMatrix	unknown		-	
-zone/oriented_bounding_box.cpp OrientedBoundingBox::ContainsPoint	unknown		-	
-zone/oriented_bounding_box.cpp OrientedBoundingBox::OrientedBoundingBox	unknown		-	
+zone/oriented_bounding_box.cpp CreateRotateMatrix	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/oriented_bounding_box.cpp CreateScaleMatrix	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/oriented_bounding_box.cpp CreateTranslateMatrix	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/oriented_bounding_box.cpp OrientedBoundingBox::ContainsPoint	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/oriented_bounding_box.cpp OrientedBoundingBox::OrientedBoundingBox	present	crates/eq-map/src/water.rs	-	evidence.tsv
 zone/parcels.cpp Client::AddParcel	unknown		-	
 zone/parcels.cpp Client::DeleteParcel	unknown		-	
 zone/parcels.cpp Client::DoParcelCancel	present	crates/zone/src/parcels.rs	-	
@@ -7727,35 +7727,35 @@ zone/parcels.cpp Client::SendParcelIconStatus	present	crates/zone/src/parcels.rs
 zone/parcels.cpp Client::SendParcelRetrieveAck	unknown		-	
 zone/parcels.cpp Client::SendParcelStatus	present	crates/zone/src/parcels.rs	-	
 zone/pathfinder_interface.cpp IPathfinder::Load	present	crates/eq-map/src/pathfinder.rs	-	
-zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::Clear	unknown		-	
+zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::Clear	excluded	teardown: the Rust navmesh is dropped	-	evidence.tsv
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::DebugCommand	present	crates/zone/src/gmcmd_rest18.rs	-	
-zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::FindPath	unknown		-	
-zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::FindRoute	unknown		-	
+zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::FindPath	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::FindRoute	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::GetPolyHeightNoConnections	unknown		-	
-zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::GetPolyHeightOnPath	unknown		-	
-zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::GetRandomLocation	unknown		-	
+zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::GetPolyHeightOnPath	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::GetRandomLocation	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::Load	present	crates/eq-map/src/pathfinder.rs	-	
-zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::PathfinderNavmesh	unknown		-	
+zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::PathfinderNavmesh	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::ShowPath	unknown		-	
-zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::~PathfinderNavmesh	unknown		-	
-zone/pathfinder_null.cpp PathfinderNull::FindPath	unknown		-	
-zone/pathfinder_null.cpp PathfinderNull::FindRoute	unknown		-	
-zone/pathfinder_null.cpp PathfinderNull::GetRandomLocation	unknown		-	
+zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::~PathfinderNavmesh	excluded	a destructor	-	evidence.tsv
+zone/pathfinder_null.cpp PathfinderNull::FindPath	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_null.cpp PathfinderNull::FindRoute	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_null.cpp PathfinderNull::GetRandomLocation	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_waypoint.cpp DigitToWord	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::BuildGraph	unknown		-	
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::BuildGraph	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_waypoint.cpp PathfinderWaypoint::DebugCommand	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::FindPathNodeByCoordinates	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::FindRoute	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::GetRandomLocation	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::Load	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::LoadV2	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::LoadV3	unknown		-	
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::FindPathNodeByCoordinates	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::FindRoute	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::GetRandomLocation	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::Load	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::LoadV2	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::LoadV3	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_waypoint.cpp PathfinderWaypoint::NodeInfo	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::PathfinderWaypoint	unknown		-	
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::PathfinderWaypoint	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowNode	unknown		-	
 zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowNodes	unknown		-	
 zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowPath	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::~PathfinderWaypoint	unknown		-	
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::~PathfinderWaypoint	excluded	a destructor	-	evidence.tsv
 zone/pathing.cpp Client::SendPathPacket	present	crates/zone/src/find_person.rs	-	
 zone/pathing.cpp CullPoints	present	crates/zone/src/find_person.rs	-	
 zone/perl_bot.cpp Perl_Bot_AddBotItem	excluded	S1 bots	-	9 definitions
@@ -10645,15 +10645,15 @@ zone/raids.cpp Raid::UpdateXTargetType	present	crates/zone/src/raid_roles.rs	-
 zone/raids.cpp Raid::UpdateXtargetMarkedNPC	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::VerifyRaid	present	crates/zone/src/raid_roles.rs	-	evidence.tsv
 zone/raids.cpp Raid::~Raid	excluded	trivial: empty destructor	-	evidence.tsv
-zone/raycast_mesh.cpp MyRaycastMesh::MyRaycastMesh	unknown		-	
-zone/raycast_mesh.cpp MyRaycastMesh::serialize	unknown		-	
+zone/raycast_mesh.cpp MyRaycastMesh::MyRaycastMesh	present	crates/eq-map/src/raycast.rs	-	evidence.tsv
+zone/raycast_mesh.cpp MyRaycastMesh::serialize	excluded	the map cache file of the C++ (serialized raycast mesh) is not written; the Rust zone builds the mesh from the map file	-	evidence.tsv
 zone/raycast_mesh.cpp computePlane	present	crates/eq-map/src/raycast.rs	-	
 zone/raycast_mesh.cpp createRaycastMesh	present	crates/eq-map/src/raycast.rs	-	
-zone/raycast_mesh.cpp intersectLineSegmentAABB	unknown		-	
-zone/raycast_mesh.cpp intersectRayAABB	unknown		-	
-zone/raycast_mesh.cpp loadRaycastMesh	unknown		-	
-zone/raycast_mesh.cpp rayIntersectsTriangle	unknown		-	
-zone/raycast_mesh.cpp serializeRaycastMesh	unknown		-	
+zone/raycast_mesh.cpp intersectLineSegmentAABB	present	crates/eq-map/src/raycast.rs	-	evidence.tsv
+zone/raycast_mesh.cpp intersectRayAABB	present	crates/eq-map/src/raycast.rs	-	evidence.tsv
+zone/raycast_mesh.cpp loadRaycastMesh	present	crates/eq-map/src/raycast.rs	-	evidence.tsv
+zone/raycast_mesh.cpp rayIntersectsTriangle	present	crates/eq-map/src/raycast.rs	-	evidence.tsv
+zone/raycast_mesh.cpp serializeRaycastMesh	excluded	the map cache file of the C++ (serialized raycast mesh) is not written; the Rust zone builds the mesh from the map file	-	evidence.tsv
 zone/shared_task_zone_messaging.cpp SharedTaskZoneMessaging::HandleWorldMessage	present	crates/zone/src/shared_tasks.rs	-	
 zone/sidecar_api/loot_simulator_controller.cpp SidecarApi::LootSimulatorController	unknown		-	
 zone/sidecar_api/sidecar_api.cpp CatchSidecarSignal	unknown		-	
@@ -11217,26 +11217,26 @@ zone/tune.cpp Mob::Tunecompute_tohit	unknown		-
 zone/tune.cpp Mob::Tuneoffense	unknown		-	
 zone/water_map.cpp WaterMap::LoadWaterMapfile	present	crates/eq-map/src/water.rs	-	
 zone/water_map_v1.cpp WaterMapV1::BSPReturnRegionType	present	crates/eq-map/src/water.rs	-	
-zone/water_map_v1.cpp WaterMapV1::InLava	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::InLiquid	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::InPvP	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::InVWater	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::InWater	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::InZoneLine	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::Load	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::ReturnRegionType	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::WaterMapV1	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::~WaterMapV1	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::InLava	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::InLiquid	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::InPvP	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::InVWater	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::InWater	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::InZoneLine	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::Load	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::ReturnRegionType	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::WaterMapV2	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::~WaterMapV2	unknown		-	
+zone/water_map_v1.cpp WaterMapV1::InLava	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::InLiquid	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::InPvP	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::InVWater	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::InWater	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::InZoneLine	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::Load	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::ReturnRegionType	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::WaterMapV1	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::~WaterMapV1	excluded	a destructor	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::InLava	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::InLiquid	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::InPvP	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::InVWater	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::InWater	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::InZoneLine	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::Load	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::ReturnRegionType	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::WaterMapV2	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::~WaterMapV2	excluded	a destructor	-	evidence.tsv
 zone/waypoints.cpp Bot::RunTo	excluded	S1 bots	-	evidence.tsv
 zone/waypoints.cpp Bot::WalkTo	excluded	S1 bots	-	evidence.tsv
 zone/waypoints.cpp Mob::CalculateDistance	present	crates/zone/src/movement.rs	-	2 definitions

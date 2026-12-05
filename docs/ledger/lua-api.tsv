@@ -2965,8 +2965,8 @@ Spawn:SetRespawnTimer	present	crates/eq-quest-lua		method
 Spawn:SetTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Spawn:SetVariance	present	crates/eq-quest-lua		method
 Spawn:SpawnGroupID	present	crates/eq-quest-lua		method
-Spawn.null (property)	missing			property
-Spawn.valid (property)	missing			property
+Spawn.null (property)	present	crates/eq-quest-lua		property
+Spawn.valid (property)	present	crates/eq-quest-lua		property
 SpawnList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 SpeakMode.Emote	present	crates/eq-quest-lua		constant
 SpeakMode.EmoteAlt	present	crates/eq-quest-lua		constant

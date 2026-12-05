@@ -33,6 +33,11 @@ pub(crate) struct Spawn {
 }
 
 impl UserData for Spawn {
+    fn add_fields<F: mlua::UserDataFields<Self>>(f: &mut F) {
+        // GetSpawnByID answers a null spawn for a point the zone does not have
+        f.add_field_method_get("valid", |_, s| Ok(s.host.spawn_info(s.id).is_some()));
+        f.add_field_method_get("null", |_, s| Ok(s.host.spawn_info(s.id).is_none()));
+    }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
             crate::bindings::class_lookup(lua, &["Spawn"], key)

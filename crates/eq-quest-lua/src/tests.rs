@@ -4875,7 +4875,7 @@ fn spawn_points_by_id_and_charmed() {
   s:ForceDespawn()
   s:Enable()
   s:Disable()
-  e.self:Say(s:GetID() .. tostring(e.self:Charmed()))
+  e.self:Say(s:GetID() .. tostring(e.self:Charmed()) .. tostring(s.valid) .. tostring(s.null) .. tostring(eq.get_entity_list():GetSpawnByID(9).valid))
 end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
@@ -4904,7 +4904,11 @@ end"#,
             S::Enable(false)
         ]
     );
-    assert!(host.calls()[0].contains("36831false"), "{:?}", host.calls());
+    assert!(
+        host.calls()[0].contains("36831falsefalsetruetrue"),
+        "{:?}",
+        host.calls()
+    );
 }
 
 #[test]

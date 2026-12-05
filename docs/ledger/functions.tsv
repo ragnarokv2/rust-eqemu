@@ -96,7 +96,7 @@ zone/attack.cpp Client::CheckDualWield	present	crates/eq-formulas/src/formulas.r
 zone/attack.cpp Client::CheckIfAlreadyDead	present	crates/zone/src/death.rs	-	
 zone/attack.cpp Client::CheckTripleAttack	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Client::Damage	present	crates/zone/src/death.rs	-	
-zone/attack.cpp Client::Death	present	crates/zone/src/bonus_consumers.rs	-	
+zone/attack.cpp Client::Death	present	crates/eq-bot/src/bot.rs	-	
 zone/attack.cpp Client::DoAttackRounds	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp Client::SetAttackTimer	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp Mob::ACSum	present	crates/eq-formulas/src/formulas.rs	-	

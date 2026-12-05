@@ -918,6 +918,31 @@ impl ZoneTask {
                     );
                 }
             }
+            // the zone sends a dead player home (Client::Death without hover): the client asks to zone to its
+            // bind (the bind zone, or this one when the packet says 0) and follows world there on success
+            ops::OP_ZonePlayerToBind if d.len() >= 16 => {
+                if self.zoning_zeros.is_none() {
+                    let f = |i: usize| f32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);
+                    let (zone, inst) = (
+                        u16::from_le_bytes([d[0], d[1]]),
+                        u16::from_le_bytes([d[2], d[3]]),
+                    );
+                    let (z, i) = if zone == 0 {
+                        let m = self.model.lock().unwrap();
+                        (m.me.zone_id, m.me.instance)
+                    } else {
+                        (zone, inst)
+                    };
+                    self.zoning_zeros = Some(self.zeros);
+                    self.zoning_to = z;
+                    let n = self.name();
+                    send(
+                        &self.zone,
+                        ops::OP_ZoneChange,
+                        &wire::zone_change(&n, z, i, f(8), f(4), f(12)),
+                    );
+                }
+            }
             ops::OP_ZoneChange => {
                 let reply = wire::zone_change_reply(&d);
                 // a refused zone request (success 0 or an error) ends it: the next request is answered

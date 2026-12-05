@@ -2873,6 +2873,18 @@ fn group6_death_resurrection_and_the_corpse_loot_back() {
         )
         .await
         .expect("the victim dies");
+        // the dying entity keeps its id as the corpse (the player gets a new one)
+        let cid = a
+            .with_model(|m| m.dead.keys().next().copied())
+            .expect("the victim saw its own death");
+        // the zone sends the dead player home (OP_ZonePlayerToBind, 5 s before a dead client is dropped): the
+        // bot zones to its bind like the client, and is offered the resurrection there
+        ev.wait_for(
+            |e| matches!(e, eq_bot::Event::ZonedIn),
+            Duration::from_secs(30),
+        )
+        .await
+        .expect("the victim is back in the zone at its bind");
         tokio::time::sleep(Duration::from_secs(2)).await;
         let rules: Vec<(String, String)> = c
             .query(format!("SELECT rule_name, rule_value FROM {p}rule_values WHERE rule_name LIKE 'Character:%Corpse%' OR rule_name LIKE '%DeathItemLoss%'"))
@@ -2919,10 +2931,6 @@ fn group6_death_resurrection_and_the_corpse_loot_back() {
         assert_eq!(left, 0, "and the character keeps none of them");
 
         // ---- the GM's spell offers a resurrection (the corpse is the dead player's old spawn id)
-        // the dying entity keeps its id as the corpse (the player gets a new one)
-        let cid = a
-            .with_model(|m| m.dead.keys().next().copied())
-            .expect("the victim saw its own death");
         let since = a.op_count(ops::OP_RezzRequest);
         g.target_id(cid);
         g.wait_until(|m| m.target == Some(cid), Duration::from_secs(5))

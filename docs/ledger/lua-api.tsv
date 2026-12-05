@@ -1881,7 +1881,7 @@ Mob:PauseTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:ProcessSpecialAbilities	present	crates/eq-quest-lua		method
 Mob:ProjectileAnimation	missing			method, 6 overloads
 Mob:QuestSay	present	crates/eq-quest-lua		method, 2 overloads
-Mob:RandomizeFeatures	missing			method, 3 overloads
+Mob:RandomizeFeatures	present	crates/eq-quest-lua		method, 3 overloads
 Mob:RangedAttack	present	crates/eq-quest-lua		method
 Mob:RemoveAllNimbusEffects	present	crates/eq-quest-lua		method
 Mob:RemoveNimbusEffect	present	crates/eq-quest-lua		method

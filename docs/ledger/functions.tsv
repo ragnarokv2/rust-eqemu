@@ -14265,7 +14265,7 @@ common/races.cpp GetPlayerRaceValue	present	crates/zone/src/aa.rs	-
 common/races.cpp GetRaceGenderDefaultHeight	present	crates/eq-quest-lua/src/host.rs	-	
 common/races.cpp GetRaceIDFromPlayerRaceValue	present	crates/zone/src/bazaar.rs	-	
 common/races.cpp GetRaceIDName	present	crates/eq-quest-lua/src/api.rs	-	
-common/races.cpp IsPlayerRace	present	crates/world/src/charcreate.rs	-	
+common/races.cpp IsPlayerRace	present	crates/eq-quest-lua/src/get_api.rs	-	
 common/races.cpp RaceAppearance::IsValidBeard	unknown		-	
 common/races.cpp RaceAppearance::IsValidBeardColor	unknown		-	
 common/races.cpp RaceAppearance::IsValidDetail	unknown		-	

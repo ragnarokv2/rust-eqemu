@@ -10396,3 +10396,29 @@ end"#,
         host.calls()
     );
 }
+
+/// `Mob:RandomizeFeatures`: false for a race that is not a player race, true (and the zone redraws the look)
+/// for one. Before, the call was nil.
+#[test]
+fn randomize_features_answers_by_player_race() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.self:RandomizeFeatures()) .. tostring(e.other:RandomizeFeatures(true, false)))
+end"#,
+    );
+    host.mobs.borrow_mut().get_mut(&3).unwrap().race = 1;
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("falsetrue")),
+        "{:?}",
+        host.calls()
+    );
+    assert!(host.actions().contains(&HostAction::MobOp {
+        id: CLIENT,
+        op: MobOp::Set {
+            key: "RandomizeFeatures",
+            args: [1.0, 0.0, 0.0, 0.0],
+        },
+    }));
+}

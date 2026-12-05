@@ -1350,6 +1350,11 @@ impl Server {
                     self.set_hide_me(id, a[0] != 0.0).await;
                 }
             }
+            // Mob::RandomizeFeatures(send_illusion, set_variables). shortcut: the illusion always goes out and
+            // the look is always kept (both flags true); a script asking otherwise needs the flags ported.
+            "RandomizeFeatures" => {
+                self.randomize_features(id);
+            }
             _ => self.quest_mob_set(id, key, a),
         }
     }

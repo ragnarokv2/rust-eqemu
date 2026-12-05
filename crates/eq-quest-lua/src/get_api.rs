@@ -647,6 +647,31 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // RandomizeFeatures([send_illusion[, set_variables]]): false for a race that is not a player race
+    // (IsPlayerRace)
+    m.add_method(
+        "RandomizeFeatures",
+        |_, e, (send, save): (Option<bool>, Option<bool>)| {
+            if !allowed(e, Mob, "RandomizeFeatures")? {
+                return Ok(false);
+            }
+            let Some(race) = e.host.mob(e.r.id).map(|i| i.race) else {
+                return Ok(false);
+            };
+            if !((1..=12).contains(&race) || matches!(race, 128 | 130 | 330 | 522)) {
+                return Ok(false);
+            }
+            let flag = |b: Option<bool>| f64::from(u8::from(b.unwrap_or(true)));
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::Set {
+                    key: "RandomizeFeatures",
+                    args: [flag(send), flag(save), 0.0, 0.0],
+                },
+            });
+            Ok(true)
+        },
+    );
     m.add_method("SetBindPoint", |_, e, a: Variadic<Value>| {
         if allowed(e, Client, "SetBindPoint")? {
             let n = |i: usize| match a.get(i) {

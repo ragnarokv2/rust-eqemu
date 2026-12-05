@@ -1472,6 +1472,35 @@ impl Server {
                     st.owner = 0;
                 }
             }
+            // Mob::SetPet(pet): the old pet loses its owner, the new one (an NPC, not this mob) takes this one; 0
+            // only frees the old. shortcut: an NPC that was no pet becomes a Normal one (the C++ keeps PetType::None)
+            "SetPet" => {
+                let new = a[0] as i64 as u16;
+                if new == id {
+                    return;
+                }
+                if let Some(p) = self.pet_of(id)
+                    && let Some(st) = self.entity.npcs.get_mut(&p).and_then(|n| n.pet.as_mut())
+                {
+                    st.owner = 0;
+                }
+                let name = self.name_of(id).into_bytes();
+                let owner_npc = !self.entity.clients.contains_key(&id);
+                if let Some(n) = self.entity.npcs.get_mut(&new) {
+                    let st = n.pet.get_or_insert_with(|| {
+                        crate::pets::PetState::new(
+                            id,
+                            name.clone(),
+                            crate::pets::pet_type::NORMAL,
+                            0,
+                            0,
+                        )
+                    });
+                    st.owner = id;
+                    st.owner_name = name;
+                    st.owner_npc = owner_npc;
+                }
+            }
             "SetAllowBeneficial" => {
                 if let Some(m) = self.entity.mob_mut(id) {
                     m.allow_beneficial = a[0] != 0.0;
@@ -1970,6 +1999,13 @@ mod tests {
         s.quest_mob_set(me, "RemovePet", [0.0; 4]);
         assert_eq!(s.pet_of(me), None);
         assert!(s.entity.npcs.contains_key(&npc), "the pet stays");
+        // Mob:SetPet: the NPC is the pet again, then another mob's; 0 frees it
+        s.quest_mob_set(me, "SetPet", [f64::from(npc), 0.0, 0.0, 0.0]);
+        assert_eq!(s.pet_of(me), Some(npc));
+        s.quest_mob_set(other, "SetPet", [f64::from(npc), 0.0, 0.0, 0.0]);
+        assert_eq!((s.pet_of(me), s.pet_of(other)), (None, Some(npc)));
+        s.quest_mob_set(other, "SetPet", [0.0; 4]);
+        assert_eq!(s.pet_of(other), None);
 
         s.entity.mob_mut(me).unwrap().level = 10;
         let color = |s: &Server, l: f64| s.quest_mob_get_str(me, "GetConsiderColor", [l, 0.0]);

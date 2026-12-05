@@ -10100,7 +10100,7 @@ zone/pets.cpp Mob::GetPet	present	crates/zone/src/pets.rs	-
 zone/pets.cpp Mob::HasPet	unknown		-	
 zone/pets.cpp Mob::MakePet	unknown		-	
 zone/pets.cpp Mob::MakePoweredPet	present	crates/zone/src/pets.rs	-	
-zone/pets.cpp Mob::SetPet	unknown		-	
+zone/pets.cpp Mob::SetPet	present	crates/zone/src/quest_mob_get.rs	-	
 zone/pets.cpp Mob::SetPetID	unknown		-	
 zone/pets.cpp NPC::GetPetState	unknown		-	
 zone/pets.cpp NPC::SetPetState	present	crates/zone/src/pets.rs	-	

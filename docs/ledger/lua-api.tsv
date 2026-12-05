@@ -1928,7 +1928,7 @@ Mob:SetInvul	present	crates/eq-quest-lua		method
 Mob:SetLevel	present	crates/eq-quest-lua		method, 2 overloads
 Mob:SetMana	present	crates/eq-quest-lua		method
 Mob:SetOOCRegen	present	crates/eq-quest-lua		method
-Mob:SetPet	missing			method
+Mob:SetPet	present	crates/eq-quest-lua		method
 Mob:SetPetOrder	present	crates/eq-quest-lua		method
 Mob:SetPetType	present	crates/eq-quest-lua		method
 Mob:SetPseudoRoot	present	crates/eq-quest-lua		method

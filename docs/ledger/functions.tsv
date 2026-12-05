@@ -1787,57 +1787,57 @@ zone/command.cpp command_notavail	unknown		-
 zone/command.cpp command_realdispatch	present	crates/zone/src/gmcmd.rs	-	
 zone/corpse.cpp Corpse::AddConsentName	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::AddItem	present	crates/eq-quest-lua/src/host.rs	-	
-zone/corpse.cpp Corpse::AddLooter	unknown		-	
+zone/corpse.cpp Corpse::AddLooter	present	crates/zone/src/quest_corpses.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::AllowPlayerLoot	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::Bury	present	crates/zone/src/gmcmd_rest4.rs	-	
 zone/corpse.cpp Corpse::CalcCorpseName	present	crates/zone/src/death.rs	-	
 zone/corpse.cpp Corpse::CanPlayerLoot	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::CastRezz	present	crates/zone/src/player_corpse.rs	-	
-zone/corpse.cpp Corpse::CheckIsOwnerOnline	unknown		-	
+zone/corpse.cpp Corpse::CheckIsOwnerOnline	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::CompleteResurrection	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::Corpse	present	crates/zone/src/corpse.rs	-	3 definitions
 zone/corpse.cpp Corpse::CountItem	present	crates/eq-quest-lua/src/api.rs	-	
-zone/corpse.cpp Corpse::CountItems	unknown		-	
+zone/corpse.cpp Corpse::CountItems	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::Delete	present	crates/eq-quest-lua/src/api.rs	-	
-zone/corpse.cpp Corpse::DepopNPCCorpse	unknown		-	
+zone/corpse.cpp Corpse::DepopNPCCorpse	present	crates/zone/src/corpse.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::DepopPlayerCorpse	present	crates/zone/src/gmcmd_rest4.rs	-	
 zone/corpse.cpp Corpse::EndLoot	present	crates/zone/src/corpse.rs	-	
-zone/corpse.cpp Corpse::FillSpawnStruct	unknown		-	
+zone/corpse.cpp Corpse::FillSpawnStruct	present	crates/zone/src/death.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::GetEquipmentColor	unknown		-	
 zone/corpse.cpp Corpse::GetEquippedItemFromTextureSlot	unknown		-	
-zone/corpse.cpp Corpse::GetFirstLootSlotByItemID	unknown		-	
+zone/corpse.cpp Corpse::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::GetItem	present	crates/zone/src/corpse.rs	-	
-zone/corpse.cpp Corpse::GetItemIDBySlot	unknown		-	
-zone/corpse.cpp Corpse::GetLootList	unknown		-	
+zone/corpse.cpp Corpse::GetItemIDBySlot	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv
+zone/corpse.cpp Corpse::GetLootList	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::GetWornItem	present	crates/zone/src/data_bucket.rs	-	
 zone/corpse.cpp Corpse::HasItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/corpse.cpp Corpse::IsEmpty	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::LoadCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	
-zone/corpse.cpp Corpse::LoadPlayerCorpseDecayTime	unknown		-	
+zone/corpse.cpp Corpse::LoadPlayerCorpseDecayTime	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::LootCorpseItem	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::MakeLootRequestPackets	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::MoveItemToCorpse	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::MovePlayerCorpseToGraveyard	present	crates/zone/src/gmcmd_rest30.rs	-	
-zone/corpse.cpp Corpse::MovePlayerCorpseToNonInstance	unknown		-	
+zone/corpse.cpp Corpse::MovePlayerCorpseToNonInstance	present	crates/zone/src/gmcmd_rest30.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::Process	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::QueryLoot	present	crates/zone/src/gmcmd_rest30.rs	-	
-zone/corpse.cpp Corpse::RemoveCash	unknown		-	
+zone/corpse.cpp Corpse::RemoveCash	present	crates/zone/src/quest_corpses.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::RemoveConsentName	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::RemoveItem	present	crates/zone/src/corpse.rs	-	2 definitions
-zone/corpse.cpp Corpse::RemoveItemByID	unknown		-	
+zone/corpse.cpp Corpse::RemoveItemByID	present	crates/zone/src/quest_corpses.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::ResetDecayTimer	present	crates/zone/src/quest_corpses.rs	-	
 zone/corpse.cpp Corpse::Save	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::SendEndLootErrorPacket	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::SendLootReqErrorPacket	present	crates/zone/src/corpse.rs	-	
-zone/corpse.cpp Corpse::SendWorldSpawnPlayerCorpseInZone	unknown		-	
-zone/corpse.cpp Corpse::SetCash	unknown		-	
-zone/corpse.cpp Corpse::SetDecayTimer	unknown		-	
+zone/corpse.cpp Corpse::SendWorldSpawnPlayerCorpseInZone	present	crates/zone/src/gmcmd_rest30.rs	-	evidence.tsv
+zone/corpse.cpp Corpse::SetCash	present	crates/zone/src/quest_corpses.rs	-	evidence.tsv
+zone/corpse.cpp Corpse::SetDecayTimer	present	crates/zone/src/quest_corpses.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::SetRezTimer	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::Spawn	present	crates/zone/src/worldops.rs	-	
 zone/corpse.cpp Corpse::Summon	present	crates/zone/src/gm_opcodes.rs	-	
-zone/corpse.cpp Corpse::SyncEntityVariablesToCorpseDB	unknown		-	
+zone/corpse.cpp Corpse::SyncEntityVariablesToCorpseDB	excluded	never called upstream (declared and defined in corpse.h/.cpp only)	-	evidence.tsv
 zone/corpse.cpp Corpse::UpdateEquipmentLight	unknown		-	
-zone/corpse.cpp Corpse::~Corpse	unknown		-	
+zone/corpse.cpp Corpse::~Corpse	excluded	a destructor: the corpse is dropped with the entity list	-	evidence.tsv
 zone/dialogue_window.cpp DialogueWindow::Break	unknown		-	
 zone/dialogue_window.cpp DialogueWindow::CenterMessage	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 zone/dialogue_window.cpp DialogueWindow::ColorMessage	present	crates/zone/src/gmcmd_sub_gap.rs	-	

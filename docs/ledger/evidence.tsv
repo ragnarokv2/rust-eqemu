@@ -177,3 +177,20 @@ functions	zone/doors.cpp Doors::SetSize	present	crates/zone/src/quest_mob_ops.rs
 functions	zone/doors.cpp Doors::ToggleState	excluded		S3 Perl: only QuestManager::toggledoorstate calls it, which only embparser_api.cpp (Perl) binds
 functions	zone/doors.cpp ZoneDatabase::GetDoorsCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	SELECT COALESCE(MAX(id), 0) + 1 FROM `{doors}`
 functions	zone/doors.cpp ZoneDatabase::GetDoorsDBCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	SELECT COALESCE(MAX(doorid), 0) FROM `{doors}` WHERE zone
+functions	zone/corpse.cpp Corpse::~Corpse	excluded		a destructor: the corpse is dropped with the entity list
+functions	zone/corpse.cpp Corpse::AddLooter	present	crates/zone/src/quest_corpses.rs	CorpseOp::AddLooter(char_id) =>
+functions	zone/corpse.cpp Corpse::CheckIsOwnerOnline	present	crates/zone/src/player_corpse.rs	CheckIsOwnerOnline
+functions	zone/corpse.cpp Corpse::CountItems	present	crates/eq-quest-lua/src/mob_api.rs	m.add_method("CountItems"
+functions	zone/corpse.cpp Corpse::DepopNPCCorpse	present	crates/zone/src/corpse.rs	DepopNPCCorpse
+functions	zone/corpse.cpp Corpse::FillSpawnStruct	present	crates/zone/src/death.rs	spawn.spawn.max_hp = 120;
+functions	zone/corpse.cpp Corpse::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/mob_api.rs	m.add_method("GetFirstSlotByItemID"
+functions	zone/corpse.cpp Corpse::GetItemIDBySlot	present	crates/eq-quest-lua/src/mob_api.rs	m.add_method("GetItemIDBySlot"
+functions	zone/corpse.cpp Corpse::GetLootList	present	crates/eq-quest-lua/src/mob_api.rs	m.add_method("GetLootList"
+functions	zone/corpse.cpp Corpse::LoadPlayerCorpseDecayTime	present	crates/zone/src/player_corpse.rs	.get_decay_timer(&mut conn, cc.id)
+functions	zone/corpse.cpp Corpse::MovePlayerCorpseToNonInstance	present	crates/zone/src/gmcmd_rest30.rs	MovePlayerCorpseToNonInstance
+functions	zone/corpse.cpp Corpse::SendWorldSpawnPlayerCorpseInZone	present	crates/zone/src/gmcmd_rest30.rs	SendWorldSpawnPlayerCorpseInZone
+functions	zone/corpse.cpp Corpse::RemoveCash	present	crates/zone/src/quest_corpses.rs	CorpseOp::RemoveCash =>
+functions	zone/corpse.cpp Corpse::RemoveItemByID	present	crates/zone/src/quest_corpses.rs	CorpseOp::RemoveItemById { item_id, quantity } =>
+functions	zone/corpse.cpp Corpse::SetCash	present	crates/zone/src/quest_corpses.rs	CorpseOp::SetCash {
+functions	zone/corpse.cpp Corpse::SetDecayTimer	present	crates/zone/src/quest_corpses.rs	CorpseOp::SetDecayTimer(ms) => c.decay.start(ms),
+functions	zone/corpse.cpp Corpse::SyncEntityVariablesToCorpseDB	excluded		never called upstream (declared and defined in corpse.h/.cpp only)

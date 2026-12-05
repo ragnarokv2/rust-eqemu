@@ -1882,9 +1882,11 @@ impl Server {
                         _ => {}
                     }
                 }
-                if self.mob_mut(id).is_none() {
+                // Mob::WearChange / SendTextureWC: SetMobTextureProfile
+                let Some(m) = self.entity.mob_mut(id) else {
                     return;
-                }
+                };
+                m.set_texture_profile(slot, texture);
                 let mut w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::zeroed();
                 w.spawn_id = id;
                 w.material = texture;

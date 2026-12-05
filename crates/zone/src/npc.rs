@@ -242,6 +242,8 @@ pub struct Npc {
     pub d_melee_texture2: u32,
     pub armor_tint: [u32; 9],
     pub light: u8,
+    /// m_Light.Type[LightEquipment] (NPC::UpdateEquipmentLight)
+    pub equipment_light: u8,
     pub use_model: u16,
     pub findable: bool,
     pub targetable: bool,
@@ -383,6 +385,17 @@ pub(crate) fn item_slot_material(item: &crate::item_data::ItemData, slot: u8) ->
 }
 
 impl Npc {
+    /// Mob::UpdateActiveLight's pick (GetActiveLightType): the innate light, or the equipment's when it is brighter.
+    pub fn active_light(&self) -> u8 {
+        use crate::inventory_profile::light_type_to_level as lvl;
+        let innate = self.light & 0x0F;
+        if lvl(self.equipment_light) > lvl(innate) {
+            self.equipment_light
+        } else {
+            innate
+        }
+    }
+
     /// `Mob::GetAggroRange`: a Change Frenzy Radius buff replaces the NPC type's range
     pub fn aggro_range(&self) -> f32 {
         let r = self.buffs.stats.aggro_range;
@@ -479,6 +492,7 @@ impl Npc {
         lastname.truncate(63);
         let mut n = Npc {
             mob: MobState {
+                texture_profile: [0; 9],
                 appearance_effects: [(0, 0); 20],
                 id: 0,
                 name: remove_numbers(&name),
@@ -547,6 +561,7 @@ impl Npc {
             d_melee_texture2: t.d_melee_texture2,
             armor_tint: t.armor_tint,
             light: t.light,
+            equipment_light: 0,
             use_model: t.use_model,
             findable: t.findable,
             targetable: !t.untargetable,
@@ -685,9 +700,14 @@ impl Npc {
         h
     }
 
-    /// NPC::GetEquipmentMaterial (no texture profile). A worn loot item goes to
+    /// NPC::GetEquipmentMaterial: the texture profile's material first, then a worn loot item goes to
     /// Mob::GetEquipmentMaterial: the weapon IDFile number or the armor Material.
     pub fn equipment_material(&self, slot: u8) -> u32 {
+        if let Some(&t) = self.mob.texture_profile.get(usize::from(slot))
+            && t != 0
+        {
+            return t;
+        }
         // NPC::GetEquippedItemFromTextureSlot
         let inv = crate::inventory_profile::InventoryProfile::calc_slot_from_material(slot);
         if let Some(item) = usize::try_from(inv)
@@ -739,7 +759,7 @@ impl Npc {
         s.set_animation(0);
         s.findable = self.findable as u8;
         s.npc_tint_id = self.npc_type.m_npc_tint_id;
-        s.light = self.light;
+        s.light = self.active_light();
         s.showhelm = (self.helmtexture != 0xFF) as u8;
         s.invis = if self.npc_type.npc_id == crate::zone_controller::ZONE_CONTROLLER_NPC_ID {
             255 // gm invis
@@ -840,7 +860,7 @@ impl Npc {
         // NPC::FillSpawnStruct: PetOnSpawn (a client's pet: is_pet 1), then
         s.is_pet = u8::from(self.pet.is_some());
         s.is_npc = 1;
-        s.light = self.light;
+        s.light = self.active_light();
         s.show_name = t.show_name as u8;
         s.trader = 0;
         s.npc_tint_id = t.m_npc_tint_id;

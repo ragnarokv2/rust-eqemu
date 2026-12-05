@@ -19,8 +19,7 @@ impl Server {
         true
     }
 
-    /// Mob::SendTextureWC. Not ported: SetMobTextureProfile (an NPC keeps no texture profile apart from
-    /// its tints here). Fixed vs C++: a slot above the nine armor slots is refused (the C++ indexes the
+    /// Mob::SendTextureWC, the texture kept in the mob's texture profile. Fixed vs C++: a slot above the nine armor slots is refused (the C++ indexes the
     /// tint array unchecked).
     fn cmd_wc(&mut self, id: u16, sep: &Sep) {
         let n = sep.argnum;
@@ -69,6 +68,10 @@ impl Server {
         w.hero_forge_model = hero;
         w.color.Color = color;
         w.wear_slot_id = slot;
+        // Mob::SendTextureWC: the mob keeps the texture (SetMobTextureProfile)
+        if let Some(m) = self.entity.mob_mut(t.id()) {
+            m.set_texture_profile(slot, texture);
+        }
         self.entity
             .queue_clients(None, false, OP_WearChange, eq_rof2::pod::bytes(&w));
     }

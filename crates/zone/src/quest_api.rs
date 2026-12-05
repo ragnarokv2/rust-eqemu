@@ -947,6 +947,7 @@ impl Server {
                     crate::loot::npc_add_item(n, &item, charges, equip, augments);
                     // NPC::AddLootDrop: EVENT_LOOT_ADDED
                     self.quest_event_loot_added(npc as u16, item_id, charges, augments);
+                    self.npc_update_light(npc as u16);
                 }
             }
             HostAction::NpcAddLootTable { npc, table } => {
@@ -967,11 +968,13 @@ impl Server {
                 if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
                     crate::loot::npc_remove_item(n, item_id, quantity, slot);
                 }
+                self.npc_update_light(npc as u16);
             }
             HostAction::NpcClearLoot { npc } => {
                 if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
                     n.loot_items.clear();
                 }
+                self.npc_update_light(npc as u16);
             }
             HostAction::NpcLootCash {
                 npc,
@@ -2177,35 +2180,18 @@ impl Server {
                 finish_delay,
                 zone_wide,
                 unk020,
+                perm_effect,
                 client,
-            } => {
-                // SpellEffect_Struct: effect, caster, target, duration, finish delay, unk020, 1, 1, 0
-                let mut b = Vec::with_capacity(28);
-                for v in [effect, id, id, duration, finish_delay, unk020] {
-                    b.extend(v.to_le_bytes());
-                }
-                b.extend([1, 1, 0, 0]);
-                if client != 0 {
-                    if let Some(c) = self.cl(client as u16) {
-                        c.queue_connected(eq_rof2::ops::OP_SpellEffect, b);
-                    }
-                } else if zone_wide {
-                    self.entity.queue_clients(
-                        Some(id as u16),
-                        false,
-                        eq_rof2::ops::OP_SpellEffect,
-                        &b,
-                    );
-                } else {
-                    self.entity.queue_close_clients(
-                        id as u16,
-                        false,
-                        200.0,
-                        eq_rof2::ops::OP_SpellEffect,
-                        &b,
-                    );
-                }
-            }
+            } => self.send_spell_effect(
+                id as u16,
+                effect,
+                duration,
+                finish_delay,
+                zone_wide,
+                unk020,
+                perm_effect,
+                client as u16,
+            ),
             HostAction::NotifyNewTitles { client } => {
                 if let Some(c) = self.cl(client as u16) {
                     c.queue(eq_rof2::ops::OP_NewTitlesAvailable, vec![]);

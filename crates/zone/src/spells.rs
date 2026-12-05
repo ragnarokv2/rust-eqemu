@@ -1481,6 +1481,8 @@ impl Server {
                 self.add_beacon(pos, id, &cast.spell, cast.resist_adjust);
             }
         }
+        // SpellFinished: the caster shows the spell's nimbus unless it already wears it
+        self.send_spell_nimbus(id, entry.id);
         Box::pin(self.after_cast_foci(id, entry, &mob, &targets, cast.target)).await;
         // CastedSpellFinished, a cast from a gem: after the linked reuse timer above (OP_LinkedReuse "comes
         // before the OP_Memorize") the gem's own refresh with what a focus took off the reuse time

@@ -307,24 +307,40 @@ impl Server {
 
     /// `Mob::SendArmorAppearance(one_client)`: the clients do not show the armor of a spawn packet reliably, so
     /// an NPC of a player race sends a wear change for each slot that holds an item (to `to`, else everybody).
-    /// The texture profile part sends nothing: `Mob::GetTextureProfileMaterial` is always 0 upstream.
+    /// Then every mob sends a wear change for each slot its texture profile gives a texture.
     pub(crate) fn send_armor_appearance(&mut self, id: u16, to: Option<u16>) {
-        let Some(n) = self.entity.npcs.get(&id) else {
+        let Some(m) = self.entity.mob_ref(id) else {
             return;
         };
-        if !crate::npc::is_player_race(n.race) {
-            return;
+        let profile = m.texture_profile;
+        let mut packets: Vec<Vec<u8>> = vec![];
+        if let Some(n) = self.entity.npcs.get(&id)
+            && crate::npc::is_player_race(n.race)
+        {
+            packets.extend(
+                (0..=8u8)
+                    .filter(|&slot| {
+                        let inv =
+                            crate::inventory_profile::InventoryProfile::calc_slot_from_material(
+                                slot,
+                            );
+                        usize::try_from(inv)
+                            .ok()
+                            .and_then(|i| n.equipment.get(i))
+                            .is_some_and(Option::is_some)
+                    })
+                    .filter_map(|slot| self.npc_wear_change_packet(id, slot, None)),
+            );
         }
-        let packets: Vec<Vec<u8>> = (0..=8u8)
-            .filter(|&slot| {
-                let inv = crate::inventory_profile::InventoryProfile::calc_slot_from_material(slot);
-                usize::try_from(inv)
-                    .ok()
-                    .and_then(|i| n.equipment.get(i))
-                    .is_some_and(Option::is_some)
-            })
-            .filter_map(|slot| self.npc_wear_change_packet(id, slot, None))
-            .collect();
+        // Mob::SendWearChange of each slot with a texture profile material
+        for slot in (0..9u8).filter(|&s| profile[usize::from(s)] != 0) {
+            let w = if self.entity.npcs.contains_key(&id) {
+                self.npc_wear_change_packet(id, slot, None)
+            } else {
+                self.wear_change_packet(id, usize::from(slot))
+            };
+            packets.extend(w);
+        }
         for w in packets {
             match to {
                 Some(c) => {
@@ -368,6 +384,31 @@ mod tests {
         c.character_id = 8;
         let cid = s.entity.add_client(c);
         (s, id, cid)
+    }
+
+    /// Mob::SetMobTextureProfile: a texture a script's WearChange gives a mob stays its look: an NPC's later
+    /// wear changes and armor appearance show it, as does a client's spawn. Before, the next spawn or wear change
+    /// showed the old look again.
+    #[test]
+    fn a_wear_change_texture_stays_the_mobs_look() {
+        let (mut s, id, cid) = server_with_npc();
+        s.quest_mob_set(id, "WearChange", [1.0, 21.0, 0.0, 0.0]);
+        assert_eq!(s.entity.npcs[&id].equipment_material(1), 21);
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
+        s.send_armor_appearance(id, Some(cid));
+        let sent: Vec<(u8, u32)> = s.entity.clients[&cid]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_WearChange)
+            .map(|(_, b)| {
+                let w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::read(b).unwrap();
+                (w.wear_slot_id, w.material)
+            })
+            .collect();
+        assert_eq!(sent, [(1, 21)]);
+        s.quest_mob_set(cid, "WearChange", [4.0, 7.0, 0.0, 0.0]);
+        let spawn = s.entity.clients[&cid].fill_spawn_struct(false);
+        assert_eq!({ spawn.spawn.equipment.Slot[4].Material }, 7);
     }
 
     /// `Mob::SendArmorAppearance`: an NPC of a player race sends a wear change for each slot holding an item;

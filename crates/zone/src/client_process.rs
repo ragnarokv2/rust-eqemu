@@ -533,6 +533,18 @@ impl Server {
     /// Client::OnDisconnect
     pub async fn on_disconnect(&mut self, id: u16, _hard: bool) {
         let cid = self.cl(id).map_or(0, |c| c.character_id);
+        // Client::SetDynamicZoneMemberStatus: LinkDead (Client::LinkDead: its timer runs), or
+        // Offline when not zoning
+        match self
+            .cl(id)
+            .map(|c| (c.zoning, c.client_state, c.linkdead_timer.enabled()))
+        {
+            Some((false, ClientState::LinkDead, true)) => {
+                self.dz_set_member_status(cid, crate::dz_db::status::LINKDEAD)
+            }
+            Some((false, ..)) => self.dz_set_member_status(cid, crate::dz_db::status::OFFLINE),
+            _ => {}
+        }
         if self.hooks.leave_group_on_disconnect() {
             self.client_leave_group(id).await;
         }
@@ -846,8 +858,8 @@ impl Server {
                 return false;
             }
             // Client::LinkDead: the group hears it (Chat::Yellow) before the member leaves it.
-            // shortcut: AI_Start(CLIENT_LD_TIMEOUT) (a linkdead client fighting back) and the dz member status
-            // LinkDead are not ported; port them with the client melee AI and the dz status sync
+            // shortcut: AI_Start(CLIENT_LD_TIMEOUT) (a linkdead client fighting back) is not ported;
+            // port it with the client melee AI
             let name = self.name_of(id);
             self.message_group_type(id, 15, &format!("{name} has gone linkdead."));
             let ld_ms = self.rules.i("Zone:ClientLinkdeadMS") as u32;

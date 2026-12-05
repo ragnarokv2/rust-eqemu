@@ -2850,7 +2850,6 @@ functions	queryserv/zoneserver.cpp ZoneServer::~ZoneServer	excluded		teardown
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::AddInternalMember	present	crates/zone/src/dz.rs	pub async fn dz_add_member(&mut self, dz_id: u32, add: DzMember) -> bool {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::RemoveInternalMember	present	crates/zone/src/dz.rs	pub async fn dz_remove_member(&mut self, dz_id: u32, char_id: u32) -> bool {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::SwapMember	present	crates/zone/src/dz.rs	pub async fn handle_dz_swap_player(&mut self, id: u16, d: &[u8]) {
-functions	common/dynamic_zone_base.cpp DynamicZoneBase::SetMemberStatus	present	crates/zone/src/dz.rs	fn dz_set_member_online(&mut self, char_id: u32, online: bool) {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::GetMemberData	present	crates/zone/src/dz_db.rs	pub fn member_by_name(&self, name: &str) -> Option<&DzMember> {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::CreateInstance	present	crates/zone/src/dz_db.rs	.create_instance(iid, dz.zone_id, dz.version, dz.duration)
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::DynamicZoneBase	present	crates/zone/src/dz_db.rs	pub struct Dz {

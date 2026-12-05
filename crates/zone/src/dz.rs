@@ -67,6 +67,10 @@ pub struct PendingDzInvite {
     pub swap_name: String,
 }
 
+fn u32_at(d: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]])
+}
+
 fn text(c: &mut crate::client::Client, color: u32, id: u32, args: &[&str]) {
     let a: Vec<&[u8]> = args.iter().map(|s| s.as_bytes()).collect();
     c.message_string_args(color, id, &a);
@@ -275,7 +279,7 @@ impl Server {
         let Some(char_id) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return;
         };
-        self.dz_set_member_online(char_id, true);
+        self.dz_set_member_status(char_id, status::ONLINE);
         self.dz_send_window(id);
         self.dz_send_lockout_timers(id).await;
         self.dz_request_pending_invite(char_id);
@@ -296,21 +300,73 @@ impl Server {
         }
     }
 
-    /// the member is in this zone: its status in the cached dynamic zones
-    fn dz_set_member_online(&mut self, char_id: u32, online: bool) {
-        // DynamicZoneBase::SetInternalMemberStatus: without DynamicZone:EnableInDynamicZoneStatus "in the dynamic
-        // zone" is plain online
-        let in_dz = self.zone.as_ref().is_some_and(|z| z.instance_id != 0)
-            && self.rules.b("DynamicZone:EnableInDynamicZoneStatus");
-        for d in self.dzs.values_mut() {
-            if let Some(m) = d.members.iter_mut().find(|m| m.id == char_id) {
-                m.status = if !online {
-                    status::OFFLINE
-                } else if in_dz {
-                    status::IN_DZ
-                } else {
-                    status::ONLINE
-                };
+    /// Client::SetDynamicZoneMemberStatus: DynamicZoneBase::SetMemberStatus in each dynamic
+    /// zone of the character (online inside that dynamic zone's own instance is "in the
+    /// dynamic zone"): the change here (ProcessMemberStatusChange) and to world
+    /// (CreateServerMemberStatusPacket, ServerDzMemberStatus_Struct).
+    pub(crate) fn dz_set_member_status(&mut self, char_id: u32, st: u8) {
+        let (zone, inst) = self.dz_zone_ident();
+        let mut dzs: Vec<(u32, u32)> = self
+            .dzs
+            .values()
+            .filter(|d| d.has_member(char_id))
+            .map(|d| (d.id, d.instance_id))
+            .collect();
+        dzs.sort();
+        for (dz_id, dz_inst) in dzs {
+            // IsCurrentZoneDz. (The C++ keeps the changed status for the later dynamic zones of
+            // its loop; each gets its own here.)
+            let st = if st == status::ONLINE && inst != 0 && u32::from(inst) == dz_inst {
+                status::IN_DZ
+            } else {
+                st
+            };
+            self.dz_process_member_status(dz_id, char_id, st);
+            let mut b = dz_id.to_le_bytes().to_vec();
+            b.extend(zone.to_le_bytes());
+            b.extend(inst.to_le_bytes());
+            b.push(st);
+            b.extend(char_id.to_le_bytes());
+            self.world.send(OP_DZ_UPDATE_MEMBER_STATUS, &b);
+        }
+    }
+
+    /// DynamicZone::ProcessMemberStatusChange: DynamicZoneBase::SetInternalMemberStatus ("in the
+    /// dynamic zone" needs DynamicZone:EnableInDynamicZoneStatus), and an expedition's members
+    /// here are told a change (SendMemberStatusToZoneMembers: OP_DzMemberListStatus).
+    fn dz_process_member_status(&mut self, dz_id: u32, char_id: u32, st: u8) {
+        let st = if st == status::IN_DZ && !self.rules.b("DynamicZone:EnableInDynamicZoneStatus") {
+            status::ONLINE
+        } else {
+            st
+        };
+        let Some(d) = self.dzs.get_mut(&dz_id) else {
+            return;
+        };
+        if d.leader.id == char_id {
+            d.leader.status = st;
+        }
+        let Some(m) = d.members.iter_mut().find(|m| m.id == char_id) else {
+            return;
+        };
+        if m.status == st {
+            return;
+        }
+        m.status = st;
+        if d.kind != DZ_TYPE_EXPEDITION {
+            return;
+        }
+        let one = Dz {
+            members: vec![m.clone()],
+            ..Default::default()
+        };
+        let p = Self::dz_member_list_packet(Some(&one));
+        let ids: Vec<u32> = d.members.iter().map(|m| m.id).collect();
+        for cid in ids {
+            if let Some(id) = self.entity.by_char_id(cid)
+                && let Some(c) = self.entity.clients.get_mut(&id)
+            {
+                c.queue(eq_rof2::ops::OP_DzMemberListStatus, p.clone());
             }
         }
     }
@@ -1600,6 +1656,15 @@ impl Server {
             .get(..4)
             .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
         match op {
+            // ServerDzMemberStatus_Struct {dz_id, sender_zone_id u32, sender_instance_id u16,
+            // status u8, character_id}: another zone's member status change
+            OP_DZ_UPDATE_MEMBER_STATUS => {
+                if d.len() < 15 || (u32_at(d, 4), u16::from_le_bytes([d[8], d[9]])) == (zone, inst)
+                {
+                    return;
+                }
+                self.dz_process_member_status(dz_id, u32_at(d, 11), d[10]);
+            }
             OP_DZ_ADD_PLAYER => {
                 // ServerDzCommand_Struct {dz_id, is_char_online u8, requester[64], target[64], remove[64]}
                 if d.len() < 197 {
@@ -2161,6 +2226,40 @@ mod tests {
         assert_eq!(&ask[..4], &2u32.to_le_bytes());
     }
 
+    /// Client::SetDynamicZoneMemberStatus: a member's status goes to world, and another zone's
+    /// change (ServerOP_DzUpdateMemberStatus) is shown to the expedition's members here with
+    /// OP_DzMemberListStatus. Before, statuses stayed in the zone that set them.
+    #[tokio::test]
+    async fn member_status_changes_cross_zones() {
+        let (mut s, id) = switch_fixture();
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.dzs.get_mut(&10).unwrap().kind = DZ_TYPE_EXPEDITION;
+        s.dz_set_member_status(2, status::LINKDEAD);
+        let sent: Vec<Vec<u8>> = std::iter::from_fn(|| rx.try_recv().ok())
+            .filter(|f| u16::from_le_bytes([f[9], f[10]]) == OP_DZ_UPDATE_MEMBER_STATUS)
+            .map(|f| f[11..].to_vec())
+            .collect();
+        assert_eq!(sent.len(), 2, "dz 10 and 11 have the character");
+        assert_eq!(sent[0].len(), 15);
+        assert_eq!(sent[0][10], status::LINKDEAD);
+        // member 1 ("Lead") goes offline in another zone: the client here (member 2) is told
+        s.cl(id).unwrap().outbox.clear();
+        let mut b = 10u32.to_le_bytes().to_vec();
+        b.extend(99u32.to_le_bytes());
+        b.extend(0u16.to_le_bytes());
+        b.push(status::OFFLINE);
+        b.extend(1u32.to_le_bytes());
+        s.world_handle_dz_message(OP_DZ_UPDATE_MEMBER_STATUS, &b)
+            .await;
+        assert_eq!(s.dzs[&10].members[0].status, status::OFFLINE);
+        let out = &s.cl(id).unwrap().outbox;
+        let (op, p) = out.last().unwrap();
+        assert_eq!(*op, eq_rof2::ops::OP_DzMemberListStatus);
+        assert_eq!(&p[4..8], &1u32.to_le_bytes());
+        assert!(p[8..].starts_with(b"Lead\0"));
+    }
+
     #[tokio::test]
     async fn world_expire_warning_and_duration_update_reach_the_members() {
         let (mut s, id) = switch_fixture();
@@ -2195,13 +2294,15 @@ mod tests {
         let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
         s.entity.clients.get_mut(&client).unwrap().character_id = 2;
         s.zone.as_mut().unwrap().instance_id = 5;
-        s.dzs.insert(5, dz());
-        s.dz_set_member_online(2, true);
+        let mut d = dz();
+        d.instance_id = 5;
+        s.dzs.insert(5, d);
+        s.dz_set_member_status(2, status::ONLINE);
         assert_eq!(s.dzs[&5].members[1].status, status::ONLINE);
         s.rules.set("DynamicZone:EnableInDynamicZoneStatus", "true");
-        s.dz_set_member_online(2, true);
+        s.dz_set_member_status(2, status::ONLINE);
         assert_eq!(s.dzs[&5].members[1].status, status::IN_DZ);
-        s.dz_set_member_online(2, false);
+        s.dz_set_member_status(2, status::OFFLINE);
         assert_eq!(s.dzs[&5].members[1].status, status::OFFLINE);
     }
 

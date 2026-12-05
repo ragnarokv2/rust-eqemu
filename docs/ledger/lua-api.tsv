@@ -1538,7 +1538,7 @@ Mob:ApplySpellBuff	present	crates/eq-quest-lua		method, 3 overloads
 Mob:AreaAttack	present	crates/eq-quest-lua		method, 5 overloads
 Mob:AreaSpell	present	crates/eq-quest-lua		method, 4 overloads
 Mob:Attack	present	crates/eq-quest-lua		method, 6 overloads
-Mob:AttackAnimation	missing			method
+Mob:AttackAnimation	present	crates/eq-quest-lua		method
 Mob:BehindMob	present	crates/eq-quest-lua		method, 4 overloads
 Mob:BuffCount	present	crates/eq-quest-lua		method, 3 overloads
 Mob:BuffFadeAll	present	crates/eq-quest-lua		method

@@ -105,7 +105,7 @@ zone/attack.cpp Mob::AffectMagicalDamage	present	crates/zone/src/spell_mods.rs	-
 zone/attack.cpp Mob::ApplyDamageTable	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::ApplyMeleeDamageMods	present	crates/eq-formulas/src/combat.rs	-	
 zone/attack.cpp Mob::Attack	present	crates/zone/src/player_skills.rs	-	
-zone/attack.cpp Mob::AttackAnimation	unknown		-	
+zone/attack.cpp Mob::AttackAnimation	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/attack.cpp Mob::AvoidDamage	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::CheckDoubleAttack	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::CheckDualWield	present	crates/eq-formulas/src/formulas.rs	-	

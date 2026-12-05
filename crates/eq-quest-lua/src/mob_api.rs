@@ -271,6 +271,60 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // Mob::AttackAnimation(hand, weapon): the swing's animation goes out, the answer is the skill of the weapon
+    // (an NPC without a common weapon: 1H Blunt; a client: Hand to Hand). shortcut: the dual wield animation of
+    // two same delay weapons (GetDualWieldingSameDelayWeapons) is not drawn.
+    m.add_method(
+        "AttackAnimation",
+        |_, e, (hand, weapon): (i32, Option<AnyUserData>)| {
+            if e.r.kind == EntKind::Null {
+                return Ok(0);
+            }
+            let id = weapon
+                .and_then(|w| {
+                    w.borrow::<crate::api::ItemInst>()
+                        .ok()
+                        .and_then(|i| i.info.clone())
+                })
+                .map_or(0, |i| i.id);
+            let num = |f: &str| match e.host.item_field(id, f) {
+                Some(crate::host::ItemVal::Int(v)) => Some(v),
+                _ => None,
+            };
+            let common = id != 0 && num("ItemClass") == Some(0);
+            // (skill, animation): anim1HWeapon 5, anim2HSlashing 3, anim1HPiercing 2, anim2HWeapon 4,
+            // animHand2Hand 8, animDualWield 6
+            let (skill, mut anim) = if common {
+                match num("ItemType").unwrap_or(-1) {
+                    0 => (1, 5),
+                    1 => (3, 3),
+                    2 => (36, 2),
+                    3 => (0, 5),
+                    4 => {
+                        let classic =
+                            e.host.rule("Combat:Classic2HBAnimation").as_deref() == Some("true");
+                        (2, if classic { 4 } else { 3 })
+                    }
+                    35 => (77, 4),
+                    _ => (28, 8),
+                }
+            } else if e.r.kind == EntKind::Npc {
+                (0, 5)
+            } else {
+                (28, 8)
+            };
+            // EQ::invslot::slotSecondary
+            if hand == 14 {
+                anim = 6;
+            }
+            e.host.act(HostAction::DoAnim {
+                id: e.r.id,
+                anim,
+                speed: 0,
+            });
+            Ok(skill)
+        },
+    );
     // NPC::SetNPCFactionID(id)
     m.add_method("SetNPCFactionID", |_, e, id: i32| {
         if e.r.kind == EntKind::Npc {

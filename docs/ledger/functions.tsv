@@ -14420,39 +14420,39 @@ common/skills.cpp EQ::skills::IsSpecializedSkill	unknown		-
 common/skills.cpp EQ::skills::IsTradeskill	unknown		-	
 common/spdat.cpp AegolismStackingIsArmorClassSpell	unknown		-	
 common/spdat.cpp AegolismStackingIsSymbolSpell	unknown		-	
-common/spdat.cpp CalculateCorruptionCounters	unknown		-	
+common/spdat.cpp CalculateCorruptionCounters	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp CalculateCounters	present	crates/zone/src/spell_cures.rs	-	
-common/spdat.cpp CalculateCurseCounters	unknown		-	
-common/spdat.cpp CalculateDiseaseCounters	unknown		-	
-common/spdat.cpp CalculatePoisonCounters	unknown		-	
+common/spdat.cpp CalculateCurseCounters	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp CalculateDiseaseCounters	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp CalculatePoisonCounters	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp GetDamageShieldType	present	crates/zone/src/spell_mods.rs	-	
-common/spdat.cpp GetSpellEffectDescriptionNumber	unknown		-	
-common/spdat.cpp GetSpellEffectIndex	unknown		-	
+common/spdat.cpp GetSpellEffectDescriptionNumber	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp GetSpellEffectIndex	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp GetSpellFuriousBash	present	crates/zone/src/special_attacks.rs	-	
-common/spdat.cpp GetSpellLevel	unknown		-	
+common/spdat.cpp GetSpellLevel	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp GetSpellMinimumLevel	present	crates/zone/src/spell_restriction.rs	-	
 common/spdat.cpp GetSpellName	present	crates/eq-quest-lua/src/host.rs	-	
 common/spdat.cpp GetSpellNimbusEffect	present	crates/zone/src/quest_spell_preds.rs	-	
-common/spdat.cpp GetSpellPartialMagicRuneAmount	unknown		-	
-common/spdat.cpp GetSpellPartialMagicRuneReduction	unknown		-	
-common/spdat.cpp GetSpellPartialMeleeRuneAmount	unknown		-	
-common/spdat.cpp GetSpellPartialMeleeRuneReduction	unknown		-	
+common/spdat.cpp GetSpellPartialMagicRuneAmount	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp GetSpellPartialMagicRuneReduction	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp GetSpellPartialMeleeRuneAmount	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp GetSpellPartialMeleeRuneReduction	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp GetSpellProcLimitTimer	present	crates/zone/src/procs.rs	-	
-common/spdat.cpp GetSpellResistType	unknown		-	
+common/spdat.cpp GetSpellResistType	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp GetSpellResurrectionSicknessCheck	present	crates/eq-quest-lua/src/api.rs	-	
 common/spdat.cpp GetSpellStatValue	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
-common/spdat.cpp GetSpellTargetType	unknown		-	
-common/spdat.cpp GetSpellTriggerSpellID	unknown		-	
-common/spdat.cpp GetSpellViralMaximumSpreadTime	unknown		-	
-common/spdat.cpp GetSpellViralMinimumSpreadTime	unknown		-	
-common/spdat.cpp GetSpellViralSpreadRange	unknown		-	
+common/spdat.cpp GetSpellTargetType	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp GetSpellTriggerSpellID	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp GetSpellViralMaximumSpreadTime	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp GetSpellViralMinimumSpreadTime	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp GetSpellViralSpreadRange	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsAEDurationSpell	present	crates/zone/src/beacons.rs	-	
-common/spdat.cpp IsAENukeSpell	unknown		-	
-common/spdat.cpp IsAERainNukeSpell	unknown		-	
+common/spdat.cpp IsAENukeSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsAERainNukeSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsAERainSpell	unknown		-	
 common/spdat.cpp IsAESpell	unknown		-	
 common/spdat.cpp IsAegolismSpell	unknown		-	
-common/spdat.cpp IsAllianceSpell	unknown		-	
+common/spdat.cpp IsAllianceSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsAnyAESpell	unknown		-	
 common/spdat.cpp IsAnyBuffSpell	unknown		-	
 common/spdat.cpp IsAnyDamageSpell	unknown		-	
@@ -14462,112 +14462,112 @@ common/spdat.cpp IsBardOnlyStackEffect	present	crates/eq-quest-lua/src/eq_spell_
 common/spdat.cpp IsBardSong	present	crates/zone/src/bard.rs	-	
 common/spdat.cpp IsBeneficialSpell	present	crates/eq-formulas/src/spells.rs	-	
 common/spdat.cpp IsBlankSpellEffect	present	crates/eq-formulas/src/formulas.rs	-	
-common/spdat.cpp IsBlindSpell	unknown		-	
+common/spdat.cpp IsBlindSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsBuffSpell	present	crates/zone/src/aura.rs	-	
-common/spdat.cpp IsCastNotStandingSpell	unknown		-	
-common/spdat.cpp IsCastOnFadeDurationSpell	unknown		-	
+common/spdat.cpp IsCastNotStandingSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsCastOnFadeDurationSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsCastRestrictedSpell	present	crates/zone/src/quest_spell_preds.rs	-	
-common/spdat.cpp IsCastTimeReductionSpell	unknown		-	
-common/spdat.cpp IsCastWhileInvisibleSpell	unknown		-	
+common/spdat.cpp IsCastTimeReductionSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsCastWhileInvisibleSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsCharmSpell	present	crates/zone/src/pet_kinds.rs	-	
 common/spdat.cpp IsCombatSkill	present	crates/zone/src/spell_mods.rs	-	
-common/spdat.cpp IsCompleteHealDurationSpell	unknown		-	
-common/spdat.cpp IsCompleteHealSpell	unknown		-	
-common/spdat.cpp IsCureSpell	unknown		-	
+common/spdat.cpp IsCompleteHealDurationSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsCompleteHealSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsCureSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsDamageOverTimeSpell	unknown		-	
 common/spdat.cpp IsDamageShieldAndResistSpell	unknown		-	
 common/spdat.cpp IsDamageShieldOnlySpell	unknown		-	
 common/spdat.cpp IsDamageSpell	present	crates/eq-formulas/src/formulas.rs	-	
-common/spdat.cpp IsDeathSaveSpell	unknown		-	
-common/spdat.cpp IsDebuffSpell	unknown		-	
+common/spdat.cpp IsDeathSaveSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsDebuffSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsDetrimentalSpell	present	crates/eq-formulas/src/spells.rs	-	
 common/spdat.cpp IsDiscipline	present	crates/eq-db-repos/src/tables/spells_new.rs	-	
 common/spdat.cpp IsDisciplineBuff	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/spdat.cpp IsDisciplineTome	present	crates/zone/src/quest_lookup.rs	-	
-common/spdat.cpp IsDiseaseCounterSpell	unknown		-	
+common/spdat.cpp IsDiseaseCounterSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsDispelSpell	present	crates/eq-formulas/src/formulas.rs	-	
-common/spdat.cpp IsDistanceModifierSpell	unknown		-	
+common/spdat.cpp IsDistanceModifierSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsEffectIgnoredInStacking	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/spdat.cpp IsEffectInSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsEscapeSpell	unknown		-	
-common/spdat.cpp IsFastHealSpell	unknown		-	
+common/spdat.cpp IsFastHealSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsFearSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsFocusLimit	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
-common/spdat.cpp IsFullDeathSaveSpell	unknown		-	
-common/spdat.cpp IsGateSpell	unknown		-	
-common/spdat.cpp IsGroupCompleteHealSpell	unknown		-	
-common/spdat.cpp IsGroupHealOverTimeSpell	unknown		-	
-common/spdat.cpp IsGroupOnlySpell	unknown		-	
+common/spdat.cpp IsFullDeathSaveSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsGateSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsGroupCompleteHealSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsGroupHealOverTimeSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsGroupOnlySpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsGroupSpell	present	crates/zone/src/spell_data.rs	-	
 common/spdat.cpp IsHarmTouchSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsHarmonySpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsHasteSpell	present	crates/zone/src/quest_spell_preds.rs	-	
 common/spdat.cpp IsHateReduxSpell	unknown		-	
 common/spdat.cpp IsHateSpell	unknown		-	
-common/spdat.cpp IsHealOverTimeSpell	unknown		-	
-common/spdat.cpp IsHealthSpell	unknown		-	
+common/spdat.cpp IsHealOverTimeSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsHealthSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsIllusionSpell	present	crates/zone/src/spells.rs	-	
-common/spdat.cpp IsImprovedDamageSpell	unknown		-	
-common/spdat.cpp IsImprovedHealingSpell	unknown		-	
-common/spdat.cpp IsIncreaseDurationSpell	unknown		-	
-common/spdat.cpp IsIncreaseRangeSpell	unknown		-	
+common/spdat.cpp IsImprovedDamageSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsImprovedHealingSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsIncreaseDurationSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsIncreaseRangeSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsInstantHealSpell	unknown		-	
 common/spdat.cpp IsInstrumentModifierAppliedToSpellEffect	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsInvisibleSpell	present	crates/zone/src/spell_restriction.rs	-	
-common/spdat.cpp IsInvulnerabilitySpell	unknown		-	
-common/spdat.cpp IsLDoNObjectSpell	unknown		-	
+common/spdat.cpp IsInvulnerabilitySpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsLDoNObjectSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsLichSpell	unknown		-	
 common/spdat.cpp IsLifetapSpell	present	crates/eq-formulas/src/formulas.rs	-	
-common/spdat.cpp IsMagicRuneSpell	unknown		-	
-common/spdat.cpp IsManaCostReductionSpell	unknown		-	
-common/spdat.cpp IsManaTapSpell	unknown		-	
-common/spdat.cpp IsMesmerizeSpell	unknown		-	
-common/spdat.cpp IsNoDetrimentalSpellAggroSpell	unknown		-	
-common/spdat.cpp IsPBAENukeSpell	unknown		-	
+common/spdat.cpp IsMagicRuneSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsManaCostReductionSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsManaTapSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsMesmerizeSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsNoDetrimentalSpellAggroSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsPBAENukeSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsPBAESpell	present	crates/zone/src/spell_targets.rs	-	
-common/spdat.cpp IsPartialDeathSaveSpell	unknown		-	
+common/spdat.cpp IsPartialDeathSaveSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsPartialResistableSpell	present	crates/eq-formulas/src/formulas.rs	-	
-common/spdat.cpp IsPercentalHealSpell	unknown		-	
-common/spdat.cpp IsPersistDeathSpell	unknown		-	
-common/spdat.cpp IsPetSpell	unknown		-	
-common/spdat.cpp IsPoisonCounterSpell	unknown		-	
+common/spdat.cpp IsPercentalHealSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsPersistDeathSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsPetSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsPoisonCounterSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsPulsingBardSong	present	crates/zone/src/bard.rs	-	
 common/spdat.cpp IsPureNukeSpell	present	crates/eq-formulas/src/formulas.rs	-	
-common/spdat.cpp IsRegularGroupHealSpell	unknown		-	
+common/spdat.cpp IsRegularGroupHealSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsRegularPetHealSpell	unknown		-	
-common/spdat.cpp IsRegularSingleTargetHealSpell	unknown		-	
-common/spdat.cpp IsResistDebuffSpell	unknown		-	
+common/spdat.cpp IsRegularSingleTargetHealSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsResistDebuffSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsResistableSpell	present	crates/zone/src/spell_effects.rs	-	
 common/spdat.cpp IsResistanceBuffSpell	unknown		-	
 common/spdat.cpp IsResistanceOnlySpell	unknown		-	
-common/spdat.cpp IsRestAllowedSpell	unknown		-	
+common/spdat.cpp IsRestAllowedSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsResurrectSpell	unknown		-	
 common/spdat.cpp IsResurrectionEffects	present	crates/zone/src/buffs.rs	-	
 common/spdat.cpp IsResurrectionSicknessSpell	present	crates/eq-formulas/src/formulas.rs	-	
-common/spdat.cpp IsRuneSpell	unknown		-	
-common/spdat.cpp IsSacrificeSpell	unknown		-	
-common/spdat.cpp IsSelfConversionSpell	unknown		-	
-common/spdat.cpp IsShadowStepSpell	unknown		-	
-common/spdat.cpp IsShortDurationBuff	unknown		-	
+common/spdat.cpp IsRuneSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsSacrificeSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsSelfConversionSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsShadowStepSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsShortDurationBuff	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsSlowSpell	unknown		-	
-common/spdat.cpp IsSpellUsableInThisZoneType	unknown		-	
-common/spdat.cpp IsStackableDOT	unknown		-	
+common/spdat.cpp IsSpellUsableInThisZoneType	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsStackableDOT	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsStunSpell	present	crates/zone/src/quest_spell_preds.rs	-	
-common/spdat.cpp IsSuccorSpell	unknown		-	
-common/spdat.cpp IsSummonItemSpell	unknown		-	
-common/spdat.cpp IsSummonPCSpell	unknown		-	
-common/spdat.cpp IsSummonPetSpell	unknown		-	
-common/spdat.cpp IsSummonSkeletonSpell	unknown		-	
-common/spdat.cpp IsSummonSpell	unknown		-	
-common/spdat.cpp IsSuspendableSpell	unknown		-	
+common/spdat.cpp IsSuccorSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsSummonItemSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsSummonPCSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsSummonPetSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsSummonSkeletonSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsSummonSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsSuspendableSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsTGBCompatibleSpell	present	crates/zone/src/spell_targets.rs	-	
-common/spdat.cpp IsTargetRequiredForSpell	unknown		-	
-common/spdat.cpp IsTargetableAESpell	unknown		-	
-common/spdat.cpp IsTeleportSpell	unknown		-	
-common/spdat.cpp IsTranslocateSpell	unknown		-	
+common/spdat.cpp IsTargetRequiredForSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsTargetableAESpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsTeleportSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsTranslocateSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsValidSpell	present	crates/eq-formulas/src/formulas.rs	-	
-common/spdat.cpp IsVeryFastHealSpell	unknown		-	
-common/spdat.cpp IsVirusSpell	unknown		-	
+common/spdat.cpp IsVeryFastHealSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsVirusSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp SpellBreaksMez	unknown		-	
 common/spdat.cpp SpellEffectsCount	unknown		-	
 common/spdat_bot.cpp BotRequiresLoSToCast	unknown		-	

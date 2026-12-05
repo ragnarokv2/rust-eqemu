@@ -5,17 +5,17 @@ zone/aa.cpp Client::AutoGrantAAPoints	present	crates/zone/src/aa.rs	-
 zone/aa.cpp Client::FinishAlternateAdvancementPurchase	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::GrantAllAAPoints	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::GrantAlternateAdvancementAbility	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Client::GroupLeadershipAAHealthEnhancement	unknown		-	
-zone/aa.cpp Client::GroupLeadershipAAHealthRegeneration	unknown		-	
-zone/aa.cpp Client::GroupLeadershipAAManaEnhancement	unknown		-	
-zone/aa.cpp Client::GroupLeadershipAAOffenseEnhancement	unknown		-	
+zone/aa.cpp Client::GroupLeadershipAAHealthEnhancement	present	crates/zone/src/leadership.rs	-	evidence.tsv
+zone/aa.cpp Client::GroupLeadershipAAHealthRegeneration	present	crates/zone/src/leadership.rs	-	evidence.tsv
+zone/aa.cpp Client::GroupLeadershipAAManaEnhancement	present	crates/zone/src/leadership.rs	-	evidence.tsv
+zone/aa.cpp Client::GroupLeadershipAAOffenseEnhancement	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/aa.cpp Client::HasAlreadyPurchasedRank	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::IncrementAlternateAdvancementRank	present	crates/zone/src/quest_mob_get.rs	-	
 zone/aa.cpp Client::InspectBuffs	present	crates/zone/src/leadership.rs	-	
-zone/aa.cpp Client::IsEffectinAlternateAdvancementRankEffects	unknown		-	
+zone/aa.cpp Client::IsEffectinAlternateAdvancementRankEffects	present	crates/zone/src/aa.rs	-	evidence.tsv
 zone/aa.cpp Client::ListPurchasedAAs	present	crates/zone/src/gmcmd_sub_gap.rs	-	
 zone/aa.cpp Client::PurchaseAlternateAdvancementRank	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Client::RefundAA	unknown		-	
+zone/aa.cpp Client::RefundAA	present	crates/zone/src/aa.rs	-	evidence.tsv
 zone/aa.cpp Client::ResetAA	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::ResetAlternateAdvancementRank	present	crates/eq-quest-lua/src/host.rs	-	
 zone/aa.cpp Client::ResetAlternateAdvancementTimer	present	crates/zone/src/aa.rs	-	
@@ -28,29 +28,29 @@ zone/aa.cpp Client::SendAlternateAdvancementStats	present	crates/zone/src/aa.rs	
 zone/aa.cpp Client::SendAlternateAdvancementTable	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::SendAlternateAdvancementTimer	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::SendAlternateAdvancementTimers	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Client::SendClearLeadershipAA	unknown		-	
-zone/aa.cpp Client::SendClearPlayerAA	unknown		-	
+zone/aa.cpp Client::SendClearLeadershipAA	present	crates/zone/src/aa.rs	-	evidence.tsv
+zone/aa.cpp Client::SendClearPlayerAA	present	crates/zone/src/aa.rs	-	evidence.tsv
 zone/aa.cpp Client::TogglePassiveAlternativeAdvancement	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::TogglePurchaseAlternativeAdvancementRank	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::UseTogglePassiveHotkey	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Mob::CanPurchaseAlternateAdvancementRank	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Mob::CanUseAlternateAdvancementRank	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Mob::CheckAATimer	unknown		-	
+zone/aa.cpp Mob::CheckAATimer	present	crates/zone/src/spell_immunity.rs	-	evidence.tsv
 zone/aa.cpp Mob::ExpendAlternateAdvancementCharge	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Mob::GetAA	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Mob::GetAAByAAID	unknown		-	
+zone/aa.cpp Mob::GetAAByAAID	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/aa.cpp Mob::GetAlternateAdvancementCooldownReduction	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Mob::SetAA	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Mob::TemporaryPets	present	crates/zone/src/pet_kinds.rs	-	
 zone/aa.cpp Mob::TypesTemporaryPets	present	crates/zone/src/pet_kinds.rs	-	
 zone/aa.cpp Mob::WakeTheDead	present	crates/zone/src/spell_pets.rs	-	
-zone/aa.cpp SwarmPet::GetOwner	unknown		-	
-zone/aa.cpp SwarmPet::SwarmPet	unknown		-	
-zone/aa.cpp SwarmPet::~SwarmPet	unknown		-	
-zone/aa.cpp Zone::GetAlternateAdvancementAbility	unknown		-	
+zone/aa.cpp SwarmPet::GetOwner	present	crates/zone/src/pet_kinds.rs	-	evidence.tsv
+zone/aa.cpp SwarmPet::SwarmPet	present	crates/zone/src/pet_kinds.rs	-	evidence.tsv
+zone/aa.cpp SwarmPet::~SwarmPet	excluded	a destructor: the SwarmInfo is dropped with its NPC	-	evidence.tsv
+zone/aa.cpp Zone::GetAlternateAdvancementAbility	present	crates/zone/src/aa.rs	-	evidence.tsv
 zone/aa.cpp Zone::GetAlternateAdvancementAbilityAndRank	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Zone::GetAlternateAdvancementAbilityByRank	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Zone::GetAlternateAdvancementRank	unknown		-	
+zone/aa.cpp Zone::GetAlternateAdvancementRank	present	crates/zone/src/aa.rs	-	evidence.tsv
 zone/aa.cpp Zone::LoadAlternateAdvancement	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp ZoneDatabase::LoadAlternateAdvancement	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp ZoneDatabase::LoadAlternateAdvancementAbilities	present	crates/zone/src/aa.rs	-	
@@ -11613,25 +11613,25 @@ zone/zonedb.cpp ZoneDatabase::ZoneDatabase	unknown		-	2 definitions
 zone/zonedb.cpp ZoneDatabase::getZoneShutDownDelay	unknown		-	
 zone/zonedb.cpp ZoneDatabase::~ZoneDatabase	unknown		-	
 zone/zoning.cpp Client::CanEnterZone	present	crates/zone/src/quest_mob_get.rs	-	
-zone/zoning.cpp Client::ClearPEQZoneFlag	unknown		-	
-zone/zoning.cpp Client::ClearZoneFlag	unknown		-	
+zone/zoning.cpp Client::ClearPEQZoneFlag	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+zone/zoning.cpp Client::ClearZoneFlag	present	crates/zone/src/gmcmd_gap_a.rs	-	evidence.tsv
 zone/zoning.cpp Client::DoZoneSuccess	present	crates/zone/src/zoning.rs	-	
-zone/zoning.cpp Client::Gate	unknown		-	
+zone/zoning.cpp Client::Gate	present	crates/zone/src/bind_effects.rs	-	evidence.tsv
 zone/zoning.cpp Client::GoToBind	present	crates/zone/src/bind_effects.rs	-	
-zone/zoning.cpp Client::GoToDeath	unknown		-	
+zone/zoning.cpp Client::GoToDeath	present	crates/zone/src/player_skills.rs	-	evidence.tsv
 zone/zoning.cpp Client::GoToSafeCoords	present	crates/zone/src/quest_mob_get.rs	-	
-zone/zoning.cpp Client::Handle_OP_ZoneChange	unknown		-	
+zone/zoning.cpp Client::Handle_OP_ZoneChange	present	crates/zone/src/zoning.rs	-	evidence.tsv
 zone/zoning.cpp Client::HasPEQZoneFlag	present	crates/zone/src/data_bucket.rs	-	
-zone/zoning.cpp Client::HasZoneFlag	unknown		-	
+zone/zoning.cpp Client::HasZoneFlag	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/zoning.cpp Client::LoadPEQZoneFlags	present	crates/zone/src/gmcmd_rest5.rs	-	
 zone/zoning.cpp Client::LoadZoneFlags	present	crates/zone/src/quest_mob_get.rs	-	
 zone/zoning.cpp Client::MovePC	present	crates/zone/src/doors.rs	-	4 definitions
 zone/zoning.cpp Client::MoveZone	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
-zone/zoning.cpp Client::MoveZoneGroup	unknown		-	
-zone/zoning.cpp Client::MoveZoneInstance	unknown		-	
-zone/zoning.cpp Client::MoveZoneInstanceGroup	unknown		-	
-zone/zoning.cpp Client::MoveZoneInstanceRaid	unknown		-	
-zone/zoning.cpp Client::MoveZoneRaid	unknown		-	
+zone/zoning.cpp Client::MoveZoneGroup	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
+zone/zoning.cpp Client::MoveZoneInstance	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
+zone/zoning.cpp Client::MoveZoneInstanceGroup	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
+zone/zoning.cpp Client::MoveZoneInstanceRaid	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
+zone/zoning.cpp Client::MoveZoneRaid	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
 zone/zoning.cpp Client::ProcessMovePC	present	crates/zone/src/zone_shard.rs	-	
 zone/zoning.cpp Client::SendPEQZoneFlagInfo	present	crates/zone/src/gmcmd_rest24.rs	-	
 zone/zoning.cpp Client::SendZoneCancel	present	crates/zone/src/zoning.rs	-	
@@ -11639,11 +11639,11 @@ zone/zoning.cpp Client::SendZoneError	present	crates/zone/src/zoning.rs	-
 zone/zoning.cpp Client::SendZoneFlagInfo	present	crates/zone/src/gmcmd_rest3.rs	-	
 zone/zoning.cpp Client::SetBindPoint	present	crates/zone/src/bind_effects.rs	-	
 zone/zoning.cpp Client::SetBindPoint2	present	crates/eq-quest-lua/src/get_api.rs	-	
-zone/zoning.cpp Client::SetPEQZoneFlag	unknown		-	
+zone/zoning.cpp Client::SetPEQZoneFlag	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/zoning.cpp Client::SetZoneFlag	present	crates/zone/src/gmcmd_gap_a.rs	-	
-zone/zoning.cpp Client::ZonePC	unknown		-	
+zone/zoning.cpp Client::ZonePC	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/zoning.cpp Mob::Gate	present	crates/zone/src/bind_effects.rs	-	
-zone/zoning.cpp NPC::Gate	unknown		-	
+zone/zoning.cpp NPC::Gate	present	crates/zone/src/bind_effects.rs	-	evidence.tsv
 world/adventure.cpp Adventure::AddPlayer	unknown		-	
 world/adventure.cpp Adventure::Adventure	unknown		-	2 definitions
 world/adventure.cpp Adventure::CreateInstance	unknown		-	

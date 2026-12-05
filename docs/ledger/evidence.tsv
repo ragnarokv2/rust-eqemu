@@ -194,3 +194,32 @@ functions	zone/corpse.cpp Corpse::RemoveItemByID	present	crates/zone/src/quest_c
 functions	zone/corpse.cpp Corpse::SetCash	present	crates/zone/src/quest_corpses.rs	CorpseOp::SetCash {
 functions	zone/corpse.cpp Corpse::SetDecayTimer	present	crates/zone/src/quest_corpses.rs	CorpseOp::SetDecayTimer(ms) => c.decay.start(ms),
 functions	zone/corpse.cpp Corpse::SyncEntityVariablesToCorpseDB	excluded		never called upstream (declared and defined in corpse.h/.cpp only)
+functions	zone/aa.cpp Client::GroupLeadershipAAHealthEnhancement	present	crates/zone/src/leadership.rs	fn lead_bonus_of(&self, id: u16) -> LeadBonus {
+functions	zone/aa.cpp Client::GroupLeadershipAAHealthRegeneration	present	crates/zone/src/leadership.rs	fn lead_bonus_of(&self, id: u16) -> LeadBonus {
+functions	zone/aa.cpp Client::GroupLeadershipAAManaEnhancement	present	crates/zone/src/leadership.rs	fn lead_bonus_of(&self, id: u16) -> LeadBonus {
+functions	zone/aa.cpp Client::GroupLeadershipAAOffenseEnhancement	present	crates/zone/src/leadership.rs	fn lead_bonus_of(&self, id: u16) -> LeadBonus {
+functions	zone/aa.cpp Client::IsEffectinAlternateAdvancementRankEffects	present	crates/zone/src/aa.rs	r.effects.iter().any(|e| e.effect_id == 476)
+functions	zone/aa.cpp Client::RefundAA	present	crates/zone/src/aa.rs	Client::ResetAA and RefundAA
+functions	zone/aa.cpp Client::SendClearLeadershipAA	present	crates/zone/src/aa.rs	c.queue(OP_ClearLeadershipAbilities, vec![]);
+functions	zone/aa.cpp Client::SendClearPlayerAA	present	crates/zone/src/aa.rs	c.queue(OP_ClearAA, vec![]);
+functions	zone/aa.cpp Mob::CheckAATimer	present	crates/zone/src/spell_immunity.rs	c.combat.warcry.active()
+functions	zone/aa.cpp Mob::GetAAByAAID	present	crates/zone/src/quest_mob_get.rs	"GetAA" | "GetAAByAAID" => {
+functions	zone/aa.cpp SwarmPet::SwarmPet	present	crates/zone/src/pet_kinds.rs	pub struct SwarmInfo {
+functions	zone/aa.cpp SwarmPet::~SwarmPet	excluded		a destructor: the SwarmInfo is dropped with its NPC
+functions	zone/aa.cpp SwarmPet::GetOwner	present	crates/zone/src/pet_kinds.rs	pub(crate) fn swarm_owner(&self, id: u16) -> Option<u16> {
+functions	zone/aa.cpp Zone::GetAlternateAdvancementAbility	present	crates/zone/src/aa.rs	pub fn ability(&self, id: i32) -> Option<&Ability> {
+functions	zone/aa.cpp Zone::GetAlternateAdvancementRank	present	crates/zone/src/aa.rs	pub fn rank(&self, id: i32) -> Option<&Rank> {
+functions	zone/zoning.cpp Client::ClearPEQZoneFlag	present	crates/zone/src/data_bucket.rs	SetPEQZoneFlag / ClearPEQZoneFlag
+functions	zone/zoning.cpp Client::SetPEQZoneFlag	present	crates/zone/src/data_bucket.rs	SetPEQZoneFlag / ClearPEQZoneFlag
+functions	zone/zoning.cpp Client::ClearZoneFlag	present	crates/zone/src/gmcmd_gap_a.rs	// Client::SetZoneFlag / ClearZoneFlag
+functions	zone/zoning.cpp Client::HasZoneFlag	present	crates/eq-quest-lua/src/api.rs	m.add_method("HasZoneFlag"
+functions	zone/zoning.cpp Client::Gate	present	crates/zone/src/bind_effects.rs	/// Mob::Gate: a client goes to the bind
+functions	zone/zoning.cpp NPC::Gate	present	crates/zone/src/bind_effects.rs	self.message_close_string(from, range, CHAT_SPELLS, GATES, &[&name]);
+functions	zone/zoning.cpp Client::GoToDeath	present	crates/zone/src/player_skills.rs	// GoToDeath: to the bind point
+functions	zone/zoning.cpp Client::Handle_OP_ZoneChange	present	crates/zone/src/zoning.rs	/// Handle_OP_ZoneChange
+functions	zone/zoning.cpp Client::MoveZoneGroup	present	crates/eq-quest-lua/src/act_api.rs	("MoveZoneGroup", 1)
+functions	zone/zoning.cpp Client::MoveZoneRaid	present	crates/eq-quest-lua/src/act_api.rs	("MoveZoneRaid", 2)
+functions	zone/zoning.cpp Client::MoveZoneInstance	present	crates/eq-quest-lua/src/act_api.rs	("MoveZoneInstance", 0u8)
+functions	zone/zoning.cpp Client::MoveZoneInstanceGroup	present	crates/eq-quest-lua/src/act_api.rs	("MoveZoneInstanceGroup", 1)
+functions	zone/zoning.cpp Client::MoveZoneInstanceRaid	present	crates/eq-quest-lua/src/act_api.rs	("MoveZoneInstanceRaid", 2)
+functions	zone/zoning.cpp Client::ZonePC	present	crates/zone/src/doors.rs	ZonePC's OP_RequestClientZoneChange

@@ -10983,49 +10983,49 @@ zone/task_client_state.cpp ClientTaskState::SharedTaskIncrementDoneCount	present
 zone/task_client_state.cpp ClientTaskState::ShowClientTaskInfoMessage	present	crates/zone/src/gmcmd_rest20.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::ShowClientTasks	present	crates/zone/src/gmcmd_rest20.rs	-	
 zone/task_client_state.cpp ClientTaskState::SyncSharedTaskZoneClientDoneCountState	unknown		-	
-zone/task_client_state.cpp ClientTaskState::TaskOutOfTime	unknown		-	
+zone/task_client_state.cpp ClientTaskState::TaskOutOfTime	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::TaskPeriodicChecks	unknown		-	
 zone/task_client_state.cpp ClientTaskState::TaskTimeLeft	present	crates/zone/src/quest_tasks.rs	-	
-zone/task_client_state.cpp ClientTaskState::UncompleteTask	unknown		-	
-zone/task_client_state.cpp ClientTaskState::UnlockActivities	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UncompleteTask	present	crates/zone/src/gmcmd_rest30.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::UnlockActivities	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::UpdateTaskActivity	present	crates/zone/src/quest_api.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasks	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksByNPC	unknown		-	
-zone/task_client_state.cpp ClientTaskState::UpdateTasksForItem	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UpdateTasksForItem	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnDeliver	present	crates/zone/src/trade.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnExplore	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnKill	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnLoot	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnSpeakWith	unknown		-	
-zone/task_client_state.cpp ClientTaskState::UpdateTasksOnTouch	unknown		-	
-zone/task_client_state.cpp ClientTaskState::~ClientTaskState	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UpdateTasksOnTouch	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::~ClientTaskState	excluded	trivial: empty destructor; the Rust ClientTaskState is a plain value dropped with its client	-	evidence.tsv
 zone/task_client_state.cpp DeleteCompletedTaskFromDatabase	unknown		-	
 zone/task_manager.cpp TaskManager::CanOfferSharedTask	unknown		-	
 zone/task_manager.cpp TaskManager::EndCurrentDzTask	present	crates/zone/src/dz.rs	-	
 zone/task_manager.cpp TaskManager::EndSharedTask	unknown		-	2 definitions
 zone/task_manager.cpp TaskManager::FirstTaskInSet	present	crates/zone/src/task_manager.rs	-	
-zone/task_manager.cpp TaskManager::GetActivityCount	unknown		-	
+zone/task_manager.cpp TaskManager::GetActivityCount	present	crates/zone/src/tasks.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::GetCurrentDzTaskID	present	crates/eq-quest-lua/src/host.rs	-	
 zone/task_manager.cpp TaskManager::GetTaskName	present	crates/zone/src/quest_tasks.rs	-	
-zone/task_manager.cpp TaskManager::GetTaskType	unknown		-	
+zone/task_manager.cpp TaskManager::GetTaskType	present	crates/zone/src/tasks.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::HandleUpdateTasksOnKill	unknown		-	
 zone/task_manager.cpp TaskManager::IsActiveTaskComplete	unknown		-	
-zone/task_manager.cpp TaskManager::IsTaskRepeatable	unknown		-	
+zone/task_manager.cpp TaskManager::IsTaskRepeatable	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::LastTaskInSet	present	crates/zone/src/task_manager.rs	-	
-zone/task_manager.cpp TaskManager::LoadClientState	unknown		-	
+zone/task_manager.cpp TaskManager::LoadClientState	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::LoadTaskSets	present	crates/zone/src/task_manager.rs	-	
-zone/task_manager.cpp TaskManager::LoadTasks	unknown		-	
+zone/task_manager.cpp TaskManager::LoadTasks	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::NextTaskInSet	present	crates/zone/src/task_manager.rs	-	
-zone/task_manager.cpp TaskManager::SaveClientState	unknown		-	
+zone/task_manager.cpp TaskManager::SaveClientState	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::SendActiveTaskDescription	unknown		-	
-zone/task_manager.cpp TaskManager::SendActiveTaskToClient	unknown		-	
-zone/task_manager.cpp TaskManager::SendActiveTasksToClient	unknown		-	
-zone/task_manager.cpp TaskManager::SendCompletedTasksToClient	unknown		-	
-zone/task_manager.cpp TaskManager::SendSharedTaskSelector	unknown		-	
-zone/task_manager.cpp TaskManager::SendSingleActiveTaskToClient	unknown		-	
-zone/task_manager.cpp TaskManager::SendTaskActivityLong	unknown		-	
-zone/task_manager.cpp TaskManager::SendTaskActivityShort	unknown		-	
-zone/task_manager.cpp TaskManager::SendTaskSelector	unknown		-	
+zone/task_manager.cpp TaskManager::SendActiveTaskToClient	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/task_manager.cpp TaskManager::SendActiveTasksToClient	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/task_manager.cpp TaskManager::SendCompletedTasksToClient	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/task_manager.cpp TaskManager::SendSharedTaskSelector	present	crates/zone/src/shared_tasks.rs	-	evidence.tsv
+zone/task_manager.cpp TaskManager::SendSingleActiveTaskToClient	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/task_manager.cpp TaskManager::SendTaskActivityLong	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/task_manager.cpp TaskManager::SendTaskActivityShort	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/task_manager.cpp TaskManager::SendTaskSelector	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::SharedTaskSelector	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_manager.cpp TaskManager::SyncClientSharedTaskRemoveLocalIfNotExists	unknown		-	
 zone/task_manager.cpp TaskManager::SyncClientSharedTaskState	unknown		-	

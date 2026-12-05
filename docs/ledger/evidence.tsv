@@ -812,3 +812,23 @@ functions	zone/task_client_state.cpp ClientTaskState::RemoveTask	present	crates/
 functions	zone/task_client_state.cpp ClientTaskState::RemoveTaskByTaskID	present	crates/zone/src/czww.rs	TASK_REMOVE => {
 functions	zone/task_client_state.cpp ClientTaskState::SharedTaskIncrementDoneCount	present	crates/zone/src/shared_tasks.rs	// SharedTaskIncrementDoneCount: the count is absolute
 functions	zone/task_client_state.cpp ClientTaskState::ShowClientTaskInfoMessage	present	crates/zone/src/gmcmd_rest20.rs	"Task {} | Title: {} ID: {} Type: {kind} | Complete",
+functions	zone/task_client_state.cpp ClientTaskState::TaskOutOfTime	present	crates/zone/src/task_manager.rs	&& now >= c.tasks.active_task.accepted_time + task.duration
+functions	zone/task_client_state.cpp ClientTaskState::UncompleteTask	present	crates/zone/src/gmcmd_rest30.rs	pub(crate) async fn client_uncomplete_task(
+functions	zone/task_client_state.cpp ClientTaskState::UnlockActivities	present	crates/zone/src/task_manager.rs	pub fn unlock_activities_internal(
+functions	zone/task_client_state.cpp ClientTaskState::UpdateTasksForItem	present	crates/zone/src/task_manager.rs	pub async fn update_tasks_for_item(
+functions	zone/task_client_state.cpp ClientTaskState::UpdateTasksOnTouch	present	crates/zone/src/task_manager.rs	pub async fn handle_task_touch(
+functions	zone/task_client_state.cpp ClientTaskState::~ClientTaskState	excluded		trivial: empty destructor; the Rust ClientTaskState is a plain value dropped with its client
+functions	zone/task_manager.cpp TaskManager::GetActivityCount	present	crates/zone/src/tasks.rs	pub activity_count: usize,
+functions	zone/task_manager.cpp TaskManager::GetTaskType	present	crates/zone/src/tasks.rs	pub type_: TaskType,
+functions	zone/task_manager.cpp TaskManager::IsTaskRepeatable	present	crates/zone/src/task_manager.rs	pub fn is_task_repeatable(
+functions	zone/task_manager.cpp TaskManager::LoadClientState	present	crates/zone/src/task_manager.rs	pub async fn load_client_state(
+functions	zone/task_manager.cpp TaskManager::LoadTasks	present	crates/zone/src/task_manager.rs	pub async fn load_tasks_conn(
+functions	zone/task_manager.cpp TaskManager::SaveClientState	present	crates/zone/src/task_manager.rs	pub fn client_state_sql(
+functions	zone/task_manager.cpp TaskManager::SendActiveTaskToClient	present	crates/zone/src/task_manager.rs	pub fn send_active_task_to_client(
+functions	zone/task_manager.cpp TaskManager::SendActiveTasksToClient	present	crates/zone/src/task_manager.rs	pub fn send_active_tasks_to_client(
+functions	zone/task_manager.cpp TaskManager::SendCompletedTasksToClient	present	crates/zone/src/task_manager.rs	pub fn send_completed_tasks_to_client(
+functions	zone/task_manager.cpp TaskManager::SendSharedTaskSelector	present	crates/zone/src/shared_tasks.rs	c.queue(OP_SharedTaskSelectWindow, pkt);
+functions	zone/task_manager.cpp TaskManager::SendSingleActiveTaskToClient	present	crates/zone/src/task_manager.rs	pub fn send_single_active_task_to_client(
+functions	zone/task_manager.cpp TaskManager::SendTaskActivityLong	present	crates/zone/src/task_manager.rs	pub fn build_task_activity_long(
+functions	zone/task_manager.cpp TaskManager::SendTaskActivityShort	present	crates/zone/src/task_manager.rs	pub fn build_task_activity_short(
+functions	zone/task_manager.cpp TaskManager::SendTaskSelector	present	crates/zone/src/task_manager.rs	pub fn build_task_select_window(

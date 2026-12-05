@@ -1270,7 +1270,7 @@ zone/client.cpp Client::SetThirst	present	crates/zone/src/quest_mob_get.rs	-	evi
 zone/client.cpp Client::SetTint	present	crates/zone/src/appearance_ops.rs	-	2 definitions
 zone/client.cpp Client::SetTrackingID	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::ShowDevToolsMenu	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
-zone/client.cpp Client::ShowSkillsWindow	unknown		-	
+zone/client.cpp Client::ShowSkillsWindow	present	crates/zone/src/gmcmd_more.rs	-	
 zone/client.cpp Client::ShowSpells	present	crates/zone/src/gmcmd_rest8.rs	-	evidence.tsv
 zone/client.cpp Client::ShowXTargets	present	crates/zone/src/gmcmd_rest3.rs	-	evidence.tsv
 zone/client.cpp Client::ShowZoneShardMenu	present	crates/eq-quest-lua/src/host.rs	-	

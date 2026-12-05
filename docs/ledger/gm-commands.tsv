@@ -51,7 +51,7 @@ unit	state	rust	eq-bot	note
 #flagedit	present	crates/zone/src/gmcmd_gap_a.rs		command_flagedit
 #fleeinfo	present	crates/zone/src/gmcmd_gap_b.rs		command_fleeinfo
 #forage	present	crates/zone/src/gmcmd_more.rs		command_forage
-#gearup	missing			command_gearup
+#gearup	present	crates/zone/src/gmcmd_cmds.rs		command_gearup
 #giveitem	present	crates/zone/src/gmcmd_cmds.rs		command_giveitem
 #givemoney	present	crates/zone/src/gmcmd_more.rs		command_givemoney
 #gmzone	present	crates/zone/src/gmcmd_rest14.rs		command_gmzone

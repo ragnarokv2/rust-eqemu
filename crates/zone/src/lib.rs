@@ -77,6 +77,7 @@ mod gmcmd_find;
 mod gmcmd_find_data;
 mod gmcmd_gap_a;
 mod gmcmd_gap_b;
+mod gmcmd_gearup;
 mod gmcmd_more;
 mod gmcmd_npcedit;
 mod gmcmd_npcspawn;

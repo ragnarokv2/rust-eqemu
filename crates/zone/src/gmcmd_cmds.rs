@@ -173,6 +173,7 @@ impl Server {
             }
             "command_summonitem" => Box::pin(self.cmd_item(id, sep, false)).await,
             "command_giveitem" => Box::pin(self.cmd_item(id, sep, true)).await,
+            "command_gearup" => Box::pin(self.cmd_gearup(id, sep)).await,
             "command_npctypespawn" => Box::pin(self.cmd_npctypespawn(id, sep)).await,
             "command_spawn" => Box::pin(self.cmd_spawn(id, sep)).await,
             "command_reload" => Box::pin(self.cmd_reload(id, sep)).await,

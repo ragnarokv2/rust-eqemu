@@ -74,7 +74,7 @@ impl Server {
     }
 
     /// GetOrSaveSaylink + Saylink::Silent
-    async fn shard_link(&self, phrase: &str, text: &str) -> String {
+    pub(crate) async fn shard_link(&self, phrase: &str, text: &str) -> String {
         let t = self.db.t("saylink");
         let esc = phrase.replace('\\', "\\\\").replace('\'', "\\'");
         let find = || async {

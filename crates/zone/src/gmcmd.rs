@@ -545,6 +545,21 @@ mod tests {
             .collect()
     }
 
+    /// `#gearup` without the optional `tool_gearup_armor_sets` table names the SQL file to source (upstream
+    /// downloads and runs it). Before, the command was unknown.
+    #[tokio::test(flavor = "current_thread")]
+    async fn gearup_without_its_table_names_the_sql_file() {
+        let (mut s, id) = gm(250);
+        said(&mut s, id);
+        s.command_dispatch(id, b"#gearup", false).await;
+        let t = said(&mut s, id);
+        assert!(
+            t.iter()
+                .any(|l| l.contains("2020_07_20_tool_gearup_armor_sets.sql")),
+            "{t:?}"
+        );
+    }
+
     /// `#spawn`: a missing gender is the race's default (Mob::GetDefaultGender), "-" is 0
     #[tokio::test(flavor = "current_thread")]
     async fn spawn_takes_the_race_default_gender() {

@@ -10,7 +10,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 228 |
 | World client opcodes | `world-client-opcodes.tsv` | 20 | 0 | 20 | 20 | 0 | 0 | 5 |
 | Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 385 | 0 | 0 | not counted |
-| GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 113 |
+| GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 163 | 0 | 0 | 113 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 131 |
 | Quest events | `quest-events.tsv` | 150 | 8 | 142 | 142 | 0 | 0 | 113 |
 | Lua API | `lua-api.tsv` | 4680 | 112 | 4568 | 4519 | 49 | 0 | 4508 |
@@ -72,8 +72,6 @@ Unit: a program and a `ServerOP_x` it has a `case` label or an `OnMessage` regis
 Unit: a `command_add` call of `zone/command.cpp`. Present: the name of its C++ function (`"command_x"`) is the pattern of a `match` arm in `crates/zone/src`. Bot: a string in an eq-bot file holds `#name`.
 
 Excluded: S1 bots: 1.
-
-Missing (1): `#gearup`.
 
 ### `#set`, `#show` and `#find` sub commands (`gm-sub-commands.tsv`)
 

@@ -1142,7 +1142,7 @@ impl Server {
     }
 }
 
-const EXPANSION_NAMES: [&str; 27] = [
+pub(crate) const EXPANSION_NAMES: [&str; 27] = [
     "Classic",
     "The Ruins of Kunark",
     "The Scars of Velious",

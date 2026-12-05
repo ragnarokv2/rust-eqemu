@@ -958,3 +958,23 @@ functions	world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::messa
 functions	world/eqemu_api_world_data_service.cpp callGetClientList	present	crates/world/src/console_cmds2.rs	"get_client_list" => {
 functions	world/eqemu_api_world_data_service.cpp callGetDatabaseSchema	present	crates/world/src/console_cmds2.rs	"get_database_schema" => {
 functions	world/eqemu_api_world_data_service.cpp getReloadTypes	present	crates/world/src/console_cmds2.rs	"get_reload_types" => Value::Array(
+functions	world/eqemu_api_world_data_service.cpp getServerCounts	present	crates/world/src/console_cmds2.rs	"get_server_counts" => json!({
+functions	world/eql_config.cpp EQLConfig::EQLConfig	present	crates/world/src/db.rs	pub async fn launcher_config(
+functions	world/eql_config.cpp EQLConfig::GetDynamicCount	present	crates/world/src/launchers.rs	self.launcher_boot_dynamics(conn, cfg.dynamics as u8);
+functions	world/eql_config.cpp EQLConfig::GetZones	present	crates/world/src/launchers.rs	for (z, port) in &cfg.zones {
+functions	world/eql_config.cpp EQLConfig::StartZone	excluded		no caller: grep of world/ zone/ common/ finds no call of EQLConfig::StartZone (the StartZone calls are LauncherLink's own)
+functions	world/launcher_link.cpp LauncherLink::BootZone	excluded		no caller: grep of world/ zone/ common/ for BootZone( finds only the definition
+functions	world/launcher_link.cpp LauncherLink::ContainsZone	excluded		no caller: grep of world/ zone/ common/ for ContainsZone( finds only the definition
+functions	world/launcher_link.cpp LauncherLink::GetZoneDetails	excluded		no caller: grep of world/ zone/ common/ for GetZoneDetails( finds only the definition
+functions	world/launcher_link.cpp LauncherLink::GetZoneList	excluded		no caller: grep of world/ zone/ common/ for GetZoneList( finds only the definition (callGetZoneList is a different function)
+functions	world/launcher_link.cpp LauncherLink::LauncherLink	present	crates/world/src/launchers.rs	boot_timer: Timer::disabled(2000),
+functions	world/launcher_link.cpp LauncherLink::Process	present	crates/world/src/launchers.rs	pub fn launchers_process(
+functions	world/launcher_link.cpp LauncherLink::ProcessMessage	present	crates/world/src/launchers.rs	pub async fn launcher_message(
+functions	world/launcher_link.cpp LauncherLink::RestartZone	present	crates/world/src/launchers.rs	pub fn launcher_restart_zone(
+functions	world/launcher_link.cpp LauncherLink::Shutdown	excluded		no caller: grep of world/ zone/ common/ finds no call of LauncherLink::Shutdown (the Shutdown() calls are EventLoop's, WorldBoot's and zone's)
+functions	world/launcher_link.cpp LauncherLink::StartZone	present	crates/world/src/launchers.rs	fn launcher_start_zone(
+functions	world/launcher_link.cpp LauncherLink::StopZone	present	crates/world/src/launchers.rs	fn launcher_stop_zone(
+functions	world/launcher_link.cpp LauncherLink::~LauncherLink	excluded		trivial: empty destructor
+functions	world/launcher_list.cpp LauncherList::Add	present	crates/world/src/launchers.rs	pub fn add(&mut self, conn: ConnId) {
+functions	world/launcher_list.cpp LauncherList::Get	present	crates/world/src/launchers.rs	if self.launchers.active.contains_key(&l.name) {
+functions	world/launcher_list.cpp LauncherList::GetConfig	present	crates/world/src/launchers.rs	let Some(cfg) = self.launchers.configs.get(&name).cloned() else {

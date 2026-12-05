@@ -11895,28 +11895,28 @@ world/eqemu_api_world_data_service.cpp callGetClientList	present	crates/world/sr
 world/eqemu_api_world_data_service.cpp callGetDatabaseSchema	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
 world/eqemu_api_world_data_service.cpp callGetZoneList	unknown		-	
 world/eqemu_api_world_data_service.cpp getReloadTypes	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
-world/eqemu_api_world_data_service.cpp getServerCounts	unknown		-	
-world/eql_config.cpp EQLConfig::EQLConfig	unknown		-	
-world/eql_config.cpp EQLConfig::GetDynamicCount	unknown		-	
-world/eql_config.cpp EQLConfig::GetZones	unknown		-	
+world/eqemu_api_world_data_service.cpp getServerCounts	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
+world/eql_config.cpp EQLConfig::EQLConfig	present	crates/world/src/db.rs	-	evidence.tsv
+world/eql_config.cpp EQLConfig::GetDynamicCount	present	crates/world/src/launchers.rs	-	evidence.tsv
+world/eql_config.cpp EQLConfig::GetZones	present	crates/world/src/launchers.rs	-	evidence.tsv
 world/eql_config.cpp EQLConfig::LoadSettings	present	crates/world/src/db.rs	-	
-world/eql_config.cpp EQLConfig::StartZone	unknown		-	
+world/eql_config.cpp EQLConfig::StartZone	excluded	no caller: grep of world/ zone/ common/ finds no call of EQLConfig::StartZone (the StartZone calls are LauncherLink's own)	-	evidence.tsv
 world/launcher_link.cpp LauncherLink::BootDynamics	present	crates/world/src/launchers.rs	-	
-world/launcher_link.cpp LauncherLink::BootZone	unknown		-	
-world/launcher_link.cpp LauncherLink::ContainsZone	unknown		-	
-world/launcher_link.cpp LauncherLink::GetZoneDetails	unknown		-	
-world/launcher_link.cpp LauncherLink::GetZoneList	unknown		-	
-world/launcher_link.cpp LauncherLink::LauncherLink	unknown		-	
-world/launcher_link.cpp LauncherLink::Process	unknown		-	
-world/launcher_link.cpp LauncherLink::ProcessMessage	unknown		-	
-world/launcher_link.cpp LauncherLink::RestartZone	unknown		-	
-world/launcher_link.cpp LauncherLink::Shutdown	unknown		-	
-world/launcher_link.cpp LauncherLink::StartZone	unknown		-	2 definitions
-world/launcher_link.cpp LauncherLink::StopZone	unknown		-	
-world/launcher_link.cpp LauncherLink::~LauncherLink	unknown		-	
-world/launcher_list.cpp LauncherList::Add	unknown		-	
-world/launcher_list.cpp LauncherList::Get	unknown		-	
-world/launcher_list.cpp LauncherList::GetConfig	unknown		-	
+world/launcher_link.cpp LauncherLink::BootZone	excluded	no caller: grep of world/ zone/ common/ for BootZone( finds only the definition	-	evidence.tsv
+world/launcher_link.cpp LauncherLink::ContainsZone	excluded	no caller: grep of world/ zone/ common/ for ContainsZone( finds only the definition	-	evidence.tsv
+world/launcher_link.cpp LauncherLink::GetZoneDetails	excluded	no caller: grep of world/ zone/ common/ for GetZoneDetails( finds only the definition	-	evidence.tsv
+world/launcher_link.cpp LauncherLink::GetZoneList	excluded	no caller: grep of world/ zone/ common/ for GetZoneList( finds only the definition (callGetZoneList is a different function)	-	evidence.tsv
+world/launcher_link.cpp LauncherLink::LauncherLink	present	crates/world/src/launchers.rs	-	evidence.tsv
+world/launcher_link.cpp LauncherLink::Process	present	crates/world/src/launchers.rs	-	evidence.tsv
+world/launcher_link.cpp LauncherLink::ProcessMessage	present	crates/world/src/launchers.rs	-	evidence.tsv
+world/launcher_link.cpp LauncherLink::RestartZone	present	crates/world/src/launchers.rs	-	evidence.tsv
+world/launcher_link.cpp LauncherLink::Shutdown	excluded	no caller: grep of world/ zone/ common/ finds no call of LauncherLink::Shutdown (the Shutdown() calls are EventLoop's, WorldBoot's and zone's)	-	evidence.tsv
+world/launcher_link.cpp LauncherLink::StartZone	present	crates/world/src/launchers.rs	-	evidence.tsv
+world/launcher_link.cpp LauncherLink::StopZone	present	crates/world/src/launchers.rs	-	evidence.tsv
+world/launcher_link.cpp LauncherLink::~LauncherLink	excluded	trivial: empty destructor	-	evidence.tsv
+world/launcher_list.cpp LauncherList::Add	present	crates/world/src/launchers.rs	-	evidence.tsv
+world/launcher_list.cpp LauncherList::Get	present	crates/world/src/launchers.rs	-	evidence.tsv
+world/launcher_list.cpp LauncherList::GetConfig	present	crates/world/src/launchers.rs	-	evidence.tsv
 world/launcher_list.cpp LauncherList::GetLauncherCount	unknown		-	
 world/launcher_list.cpp LauncherList::LauncherList	unknown		-	
 world/launcher_list.cpp LauncherList::LoadList	present	crates/world/src/launchers.rs	-	

@@ -130,6 +130,7 @@ impl Server {
                     &mut rng,
                 ))
             }
+            // Mob::GetFcDamageAmtIncoming
             // the mob is the target: SPA 297 and 484 foci for the caster's spell
             MobQuery::FcDamageAmtIncoming { caster, spell: sp } => {
                 let sp = spell(self, sp)?;

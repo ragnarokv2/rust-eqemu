@@ -1342,6 +1342,7 @@ impl Server {
                 &format!("Appearance Effects have been removed for {desc}."),
             );
         } else if arg.eq_ignore_ascii_case("view") {
+            // Mob::ListAppearanceEffects
             let list = self.entity.mob_ref(t).map(|m| m.appearance_effects);
             let Some(list) = list else { return };
             if list[0].0 == 0 {

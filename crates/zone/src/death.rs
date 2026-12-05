@@ -68,6 +68,7 @@ pub(crate) fn corpse_name(n: &Npc, apostrophe: u8) -> Vec<u8> {
     name
 }
 
+/// Mob::SendRename's MobRename_Struct for the corpse rename at death
 fn rename_packet(n: &Npc) -> Vec<u8> {
     let old = corpse_name(n, b'\'');
     let new = corpse_name(n, b'`');

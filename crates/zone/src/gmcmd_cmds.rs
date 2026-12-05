@@ -2013,6 +2013,7 @@ impl Server {
         }
     }
 
+    /// Client::UnscribeSpellAll: every scribed slot is unscribed, then one SaveSpells
     async fn cmd_unscribespells(&mut self, id: u16) {
         let t = self.gm_client_target(id);
         for slot in 0..crate::zonedb::SPELLBOOK_SIZE {
@@ -2083,6 +2084,7 @@ impl Server {
             return 0;
         };
         let class = usize::from(c.class_).saturating_sub(1).min(15);
+        // Client::LoadSpellGroupCache
         // LoadSpellGroupCache: the top rank spells of every group the class can use in the range
         let sp = self.db.t("spells_new");
         let groups = self

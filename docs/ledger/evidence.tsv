@@ -173,3 +173,39 @@ functions	zone/mob.cpp Mob::GetSnaredAmount	excluded		only the HTTP debug api us
 functions	zone/mob.cpp Mob::GetSpecialAbilityTimer	excluded		an index accessor; the ability timers are named fields here (combat.summon, combat.enrage)
 functions	zone/mob.cpp Mob::GetSpellStat	excluded		only Perl calls it (Lua's get_spell_stat is GetSpellStatValue)
 functions	zone/mob.cpp Mob::GetZoneID	excluded		forwards to the zone's id, which the Rust code reads directly
+functions	zone/mob.cpp Mob::HasBotAttackFlag	excluded		bots only
+functions	zone/mob.cpp Mob::HealRotationExtendedHealCount	excluded		bot heal rotations only
+functions	zone/mob.cpp Mob::HealRotationExtendedHealFrequency	excluded		bot heal rotations only
+functions	zone/mob.cpp Mob::HealRotationHealCount	excluded		bot heal rotations only
+functions	zone/mob.cpp Mob::HealRotationHealFrequency	excluded		bot heal rotations only
+functions	zone/mob.cpp Mob::JoinHealRotationTargetPool	excluded		bot heal rotations only
+functions	zone/mob.cpp Mob::LeaveHealRotationTargetPool	excluded		bot heal rotations only
+functions	zone/mob.cpp Mob::IsInGroupOrRaid	excluded		bot code and a pet exp path where it is always false; clients use EntityList::IsInSameGroupOrRaidGroup
+functions	zone/mob.cpp Mob::LoadDataBucketsCache	excluded		no data bucket cache: the buckets are read from the table on each call
+functions	zone/mob.cpp Mob::PlotPositionAroundTarget	excluded		only mercenaries call it
+functions	zone/mob.cpp Mob::StopMoving	excluded		only bots call it; NPC stops go through MobMovementManager::StopNavigation
+functions	zone/mob_ai.cpp Client::AI_Init	excluded		only sets a fighting delay the client fear run never reads
+functions	zone/mob_ai.cpp Mob::AI_Init	excluded		constructor reset of the AI timers; a Rust NPC is built with its timers set
+functions	zone/mob_ai.cpp Mob::AI_ShutDown	excluded		disables the timers before teardown; the zone drops its entities
+functions	zone/mob_ai.cpp NPC::AI_Stop	excluded		only the NPC destructor calls it; Drop does the same
+functions	zone/mob_ai.cpp ZoneDatabase::GetMaxNPCSpellsEffectsID	excluded		sizes the C++ npc_spellseffects cache; the rows are loaded per NPC here
+functions	zone/mob_movement_manager.cpp MobMovementManager::AddClient	excluded		registry plumbing; updates go out by iterating the clients
+functions	zone/mob_movement_manager.cpp MobMovementManager::AddMob	excluded		registry plumbing; each NPC carries its own command queue
+functions	zone/mob_movement_manager.cpp MobMovementManager::MobMovementManager	excluded		singleton constructor; the state is on each NPC and the server
+functions	zone/mob_movement_manager.cpp MobMovementManager::RemoveClient	excluded		registry plumbing; updates go out by iterating the clients
+functions	zone/mob_movement_manager.cpp MobMovementManager::RemoveMob	excluded		registry plumbing; the queue leaves with the NPC
+functions	zone/mob_movement_manager.cpp MobMovementManager::~MobMovementManager	excluded		singleton destructor
+functions	zone/npc_scale_manager.cpp NpcScaleManager::ResetNPCScaling	excluded		resets modify_stat_ entity variables the Rust scale manager never sets
+functions	zone/spell_effects.cpp Mob::GetBuffStatValueBySlot	excluded		only Perl reads the value; the Lua binding is void
+functions	zone/spell_effects.cpp Mob::GetBuffStatValueBySpell	excluded		only Perl reads the value; the Lua binding is void
+functions	zone/spell_effects.cpp Mob::GetFocusIncoming	excluded		nothing upstream calls it (a bot healing leftover)
+functions	zone/spells.cpp Client::SendSpellAnim	excluded		only Perl and bots call it
+functions	zone/spells.cpp Client::UninitializeBuffSlots	excluded		frees the buff array; a Vec is freed on drop
+functions	zone/spells.cpp Mob::CalcDestFromHeading	excluded		BeamDirectional's end point; the Rust beam measures the angle off the caster's heading
+functions	zone/spells.cpp Mob::DrawDebugCoordinateNode	excluded		pathing debug markers behind Map:MobPathingVisualDebug
+functions	zone/spells.cpp Mob::IsFromTriggeredSpell	excluded		triggered spells run without a cast or item slot here; nothing to tell apart
+functions	zone/spells.cpp Mob::RemoveDefensiveProc	excluded		procs are read off the live buffs; no list to clear
+functions	zone/spells.cpp Mob::RemoveRangedProc	excluded		procs are read off the live buffs; no list to clear
+functions	zone/spells.cpp Mob::SendSpellBarDisable	excluded		never called upstream
+functions	zone/spells.cpp Mob::ZeroCastingVars	excluded		the cast state is one Option<Cast>; setting it to None is the reset
+functions	zone/spells.cpp NPC::UninitializeBuffSlots	excluded		frees the buff array; a Vec is freed on drop

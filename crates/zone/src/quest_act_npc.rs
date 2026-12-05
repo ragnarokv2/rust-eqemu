@@ -231,6 +231,7 @@ impl Server {
                 }
             }
             if ch == 'S' && remove {
+                // Mob::StopSpecialAbilityTimer
                 // StopSpecialAbilityTimer(Summon)
                 n.combat.summon = None;
             }

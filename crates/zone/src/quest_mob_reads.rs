@@ -107,6 +107,7 @@ impl Server {
             // not charmed, is an NPC / a client
             "IsPetOwnerNPC" => b(npc.is_some_and(|n| self.pet_owner_kind(n).1)),
             "IsPetOwnerOfClientBot" => b(npc.is_some_and(|n| self.pet_owner_kind(n).0)),
+            // Mob::HasSpellEffect: a buff whose spell has the effect id
             "HasSpellEffect" => b(ms.buffs.slots.iter().flatten().any(|bf| {
                 self.spells
                     .get(bf.row.spell_id)
@@ -141,6 +142,7 @@ impl Server {
                 }
                 f64::from(self.reverse_faction_con(id, looker))
             }
+            // Mob::IsEliteMaterialItem
             // `EliteMaterial` of the item in the slot of a texture slot (an NPC's equipment, a client's worn item)
             "IsEliteMaterialItem" => f64::from(
                 self.item_of_material_slot(id, args[0] as i64 as u8)

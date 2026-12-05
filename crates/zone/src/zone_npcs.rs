@@ -1181,6 +1181,7 @@ impl Server {
                 n.appearance = guard_anim;
                 self.npc_appearance_packet(sid, guard_anim, false);
             }
+            // Mob::SendTargetable(false): OP_Untargetable to every client
             if !targetable {
                 let mut b = (sid as u32).to_le_bytes().to_vec();
                 b.extend(0u32.to_le_bytes());

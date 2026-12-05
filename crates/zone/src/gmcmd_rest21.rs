@@ -66,6 +66,7 @@ impl Server {
             self.gm_msg(id, USAGE);
             return;
         }
+        // MobMovementManager::ClearStats
         if sub == "clear" {
             self.movement_stats = crate::movement::MovementStats {
                 last_reset_s: f64::from(crate::timer::current_time()) / 1000.0,
@@ -73,6 +74,7 @@ impl Server {
             };
             return;
         }
+        // MobMovementManager::DumpStats
         if sub == "stats" {
             let st = self.movement_stats;
             let total_time = f64::from(crate::timer::current_time()) / 1000.0 - st.last_reset_s;

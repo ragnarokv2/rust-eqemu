@@ -83,6 +83,7 @@ impl Server {
         self.send_appearance(id, APPEARANCE_LINKDEAD, 1, true);
     }
 
+    /// (Mob::AI_Stop: dropping `fear_run` drops the AI timers of the stand-in)
     /// `Client::AI_Stop`: the client has control again.
     pub(crate) fn client_ai_stop(&mut self, id: u16) {
         let Some(c) = self.entity.clients.get_mut(&id) else {

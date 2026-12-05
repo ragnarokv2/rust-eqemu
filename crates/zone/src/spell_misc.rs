@@ -30,6 +30,7 @@ impl Server {
         self.send_appearance(target, AT_FLY_MODE, how, true);
     }
 
+    /// (Mob::AffectedBySpellExcludingSlot(slot, SE_Levitate): the `other` check)
     /// `BuffFadeBySlot`'s SE_Levitate: the float ends unless another buff levitates (`slot` is gone already).
     pub(crate) fn levitate_faded(&mut self, target: u16) {
         let other = self.entity.mob_ref(target).is_some_and(|m| {

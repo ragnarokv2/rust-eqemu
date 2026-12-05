@@ -85,6 +85,7 @@ impl Server {
         self.quest_prox.last.insert(id, loc);
     }
 
+    /// (`Mob::SetRaidGrouped`'s EVENT_GROUP_CHANGE; the flag itself is the raid membership)
     /// What the script events of this loop pass need that the engines only mark: EVENT_HATE_LIST (who joined or
     /// left an NPC's hate list; shortcut: raised here, at the start of the quest pass, not at the change) and
     /// EVENT_GROUP_CHANGE (`Mob::SetGrouped` / `SetRaidGrouped`; shortcut: raised when a client's group or raid

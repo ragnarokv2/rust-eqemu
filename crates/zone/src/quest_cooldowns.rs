@@ -77,6 +77,7 @@ impl Server {
                 };
                 let cid = c.character_id;
                 let table = self.db.t("character_item_recast");
+                // Client::DeleteItemRecastTimer: the item timer and its character_item_recast row go
                 if key == "ResetItemCooldown" {
                     c.ptimers.clear(ty);
                     let sql = format!(
@@ -112,6 +113,7 @@ impl Server {
                     self.send_discipline_timer(id, ty - DISC_START, 0);
                 }
             }
+            // Client::ResetCastbarCooldownBySlot / Client::ResetAllCastbarCooldowns / Client::ResetCastbarCooldownBySpellID
             // slot < 0: every gem; a slot past the last gem: nothing
             "ResetCastbarCooldownBySlot"
             | "ResetAllCastbarCooldowns"

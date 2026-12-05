@@ -625,6 +625,7 @@ impl Npc {
         (0.2 * s as f64 * z_offset_factor(self.get_model()) as f64) as f32
     }
 
+    /// (`Mob::_GetWalkSpeed` for an NPC; a client's walk speed is not ported, see run_speed.rs)
     /// Mob::GetWalkspeed / GetRunspeed without buffs (movement.rs adds the buffs' speed modifier).
     pub fn walkspeed_int(&self) -> i32 {
         if self.base_walkspeed < 1 {
@@ -675,6 +676,7 @@ impl Npc {
     /// NPC::GetEquipmentMaterial (no texture profile). A worn loot item goes to
     /// Mob::GetEquipmentMaterial: the weapon IDFile number or the armor Material.
     pub fn equipment_material(&self, slot: u8) -> u32 {
+        // NPC::GetEquippedItemFromTextureSlot
         let inv = crate::inventory_profile::InventoryProfile::calc_slot_from_material(slot);
         if let Some(item) = usize::try_from(inv)
             .ok()

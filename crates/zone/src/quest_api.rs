@@ -465,6 +465,7 @@ impl Server {
                     + std::time::Duration::from_millis(u64::from(wait_ms));
                 self.signal_timers.push((at, npc_type, signal));
             }
+            // NPC::CheckSignal: EVENT_SIGNAL goes out at once, not queued for the next signal check
             HostAction::SignalNpc { npc, signal } => {
                 self.quest_event_npc(Event::Signal, npc as u16, None, &signal.to_string(), 0, &[]);
             }
@@ -1679,6 +1680,7 @@ impl Server {
                     c.message(color, &msg);
                 }
             }
+            // Mob::SetNextHPEvent / Mob::SetNextIncHPEvent (inc)
             HostAction::SetNextHpEvent { npc, percent, inc } => {
                 if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
                     if inc {
@@ -2016,6 +2018,7 @@ impl Server {
                     }
                 }
             }
+            // Mob::WipeHateList
             HostAction::WipeHateList { npc } => {
                 if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
                     let ids: Vec<u16> = n.combat.hate.ids().collect();
@@ -2061,6 +2064,7 @@ impl Server {
                 );
             }
             HostAction::CrossZone(m) => self.send_cz_ww(&m),
+            // Mob::SendSpellEffect: to one client, the zone, or the close clients
             HostAction::SendSpellEffect {
                 id,
                 effect,

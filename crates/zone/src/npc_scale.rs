@@ -280,6 +280,7 @@ impl Server {
         }
     }
 
+    /// (NpcScaleManager::ApplyGlobalBaseScalingToNPCDynamically: `statically` false)
     /// NpcScaleManager::ApplyGlobalBaseScalingToNPCStatically / Dynamically: the NPC type row gets the global base
     /// stats, or zeroes (so the scaling runs at every spawn). False when there is no scaling data for the NPC.
     async fn apply_global_base_scaling(&self, nid: u16, statically: bool) -> bool {

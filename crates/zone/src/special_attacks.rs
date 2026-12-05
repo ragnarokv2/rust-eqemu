@@ -2623,6 +2623,7 @@ impl Server {
             return false;
         }
         let duration = if p[0] > 0 { p[0] as u32 } else { 6000 };
+        // Mob::StartSpecialAbilityTimer(Summon, duration): a new timer or a restart
         match n.combat.summon.as_mut() {
             None => n.combat.summon = Some(crate::timer::Timer::new(duration)),
             Some(t) => {

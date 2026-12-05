@@ -386,6 +386,7 @@ impl Server {
             pos[0], pos[1], at[0], at[1],
         );
         c.queue(OP_TargetCommand, u32::from(target).to_le_bytes().to_vec());
+        // Mob::SentPositionPacket
         // SentPositionPacket(.., true): the new heading goes to everyone, the caster too
         use crate::client::{float_to_eq10, float_to_eq12, float_to_eq19};
         let mut u: crate::structs::emu::PlayerPositionUpdateServer_Struct = pod::zeroed();

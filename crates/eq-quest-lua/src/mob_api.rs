@@ -924,6 +924,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // Mob::GetBuffSpellIDs
     // GetBuffSpellIDs: the spell of every buff, in slot order
     m.add_method("GetBuffSpellIDs", |lua, e, ()| {
         let t = lua.create_table()?;

@@ -531,6 +531,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method(
         "SetBucket",
         |_, e, (key, value, expires): (String, Value, Option<Value>)| {
+            // Mob::SetBucket: the key in the mob's scope
             if let Some(s) = mob_scope(e) {
                 set(
                     &e.host,
@@ -623,6 +624,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             })
             .unwrap_or_else(|| "Undefined".to_string()))
     });
+    // Mob::SetGlobal
     // SetGlobal(name, value, options, duration[, other])
     m.add_method(
         "SetGlobal",
@@ -693,6 +695,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
+    // Mob::TarGlobal: InsertQuestGlobal with the given ids
     // TarGlobal(name, value, duration, npc_id, char_id, zone_id)
     m.add_method(
         "TarGlobal",

@@ -287,6 +287,7 @@ impl Server {
             .clients
             .get(&caster)
             .and_then(|c| c.casting.song.as_ref())
+            // Mob::IsActiveBardSong: the caster's pulsing song is this spell
             .is_some_and(|s| s.spell.id == entry.id);
         if song {
             return false;
@@ -1460,6 +1461,7 @@ impl Server {
         }
     }
 
+    /// Client::Stun (OP_Stun with the duration) / NPC::Stun (StopNavigation) on top of Mob::Stun
     pub(crate) fn spell_stun(&mut self, id: u16, duration: i64, max_level: i32, detrimental: bool) {
         let Some(mob) = self.spell_mob(id) else {
             return;
@@ -1552,6 +1554,7 @@ impl Server {
         }
     }
 
+    /// Mob::BuffProcess (with DoBuffTic) for every mob on the 6 s tic
     pub(crate) async fn process_spell_ticks(&mut self) {
         self.flush_fade_casts().await;
         self.process_endurance_upkeep();

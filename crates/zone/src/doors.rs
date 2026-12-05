@@ -720,6 +720,7 @@ impl Server {
         let Some(n) = self.entity.npcs.get(&npc_id) else {
             return;
         };
+        // Mob::SetCanOpenDoors(false) of an animal at spawn is this rule check
         // Mob::CanOpenDoors: animals only when NPC:AnimalsOpenDoors
         if n.bodytype == 21 && !self.rules.b("NPC:AnimalsOpenDoors") {
             return;

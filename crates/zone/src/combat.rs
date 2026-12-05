@@ -124,6 +124,7 @@ pub struct Combat {
     pub hate: HateList,
     /// `RampageArray`: entity ids that hit this NPC, in order (scrubbed in `clear_combat_target`)
     pub rampage: Vec<u16>,
+    /// Mob::IsEnraged
     pub(crate) enraged: bool,
     pub(crate) enrage: TimerState,
     /// `classattack_timer` (1000 ms from creation)
@@ -185,6 +186,7 @@ fn extra_attacks(m: &Mob, kind: u8) -> (i32, i32) {
 }
 
 impl Combat {
+    /// Mob::AddRampage: the `rampage` push below.
     /// `Mob::AddToHateList` bookkeeping on the NPC: the entry, and `AddRampage` for an NPC with
     /// the rampage ability (an id already on the array is not added again).
     pub fn add_hate(&mut self, id: u16, hate: i64, damage: i64, rampage: bool) {
@@ -366,10 +368,12 @@ pub(crate) fn in_range(a: Body, b: Body, hitbox_mod: f32, los: bool) -> bool {
     dx * dx + dy * dy <= limit && (a.flying || dz * dz <= 500.0 || los)
 }
 
+/// Mob::HeadingAngleToMob: the heading angle from a to b
 pub(crate) fn heading(a: Body, b: Body) -> f32 {
     calculate_heading_angle_between_positions(a.pos[0], a.pos[1], b.pos[0], b.pos[1])
 }
 
+/// Mob::IsFacingMob
 pub(crate) fn is_facing(a: Body, b: Body) -> bool {
     let angle = heading(a, b);
     let h = a.pos[3];
@@ -1078,6 +1082,7 @@ impl Server {
                     return;
                 }
                 if let Some(m) = self.entity.mob_mut(id) {
+                    // Mob::ZeroInvisibleVars(T_INVISIBLE)
                     (m.invisible, m.nobuff_invisible) = (0, 0); // ZeroInvisibleVars(T_INVISIBLE)
                 }
                 if let Some(c) = self.cl(id) {
@@ -1187,6 +1192,7 @@ impl Server {
         // sitting down or crouching breaks a cast that is not a bard's song (UseBardSpellLogic), lying down
         // breaks any; with no cast in the air a pulsing song ends without a word (InterruptSpell in song mode)
         if matches!(parameter, 110 | 111 | 115) {
+            // Mob::UseBardSpellLogic: a bard's song from a gem
             let bard_cast = parameter != 115
                 && c.class_ == 8
                 && c.casting

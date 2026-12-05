@@ -7318,24 +7318,24 @@ zone/mob.cpp Mob::GetVulnerability	present	crates/zone/src/spell_crit.rs	-
 zone/mob.cpp Mob::GetWeaponSpeedbyHand	present	crates/zone/src/procs.rs	-	
 zone/mob.cpp Mob::GetZoneID	excluded	forwards to the zone's id, which the Rust code reads directly	-	evidence.tsv
 zone/mob.cpp Mob::HandleDoorOpen	present	crates/zone/src/doors.rs	-	
-zone/mob.cpp Mob::HasAnInvisibilityEffect	unknown		-	
-zone/mob.cpp Mob::HasBotAttackFlag	unknown		-	
-zone/mob.cpp Mob::HasSpecialAbilities	unknown		-	
-zone/mob.cpp Mob::HasSpellEffect	unknown		-	
+zone/mob.cpp Mob::HasAnInvisibilityEffect	present	crates/zone/src/spell_invis.rs	-	
+zone/mob.cpp Mob::HasBotAttackFlag	excluded	bots only	-	evidence.tsv
+zone/mob.cpp Mob::HasSpecialAbilities	present	crates/zone/src/quest_mob_get.rs	-	
+zone/mob.cpp Mob::HasSpellEffect	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::HateSummon	present	crates/zone/src/special_attacks.rs	-	
-zone/mob.cpp Mob::HeadingAngleToMob	unknown		-	
-zone/mob.cpp Mob::HealRotationExtendedHealCount	unknown		-	
-zone/mob.cpp Mob::HealRotationExtendedHealFrequency	unknown		-	
-zone/mob.cpp Mob::HealRotationHealCount	unknown		-	
-zone/mob.cpp Mob::HealRotationHealFrequency	unknown		-	
-zone/mob.cpp Mob::InsertQuestGlobal	unknown		-	
+zone/mob.cpp Mob::HeadingAngleToMob	present	crates/zone/src/combat.rs	-	
+zone/mob.cpp Mob::HealRotationExtendedHealCount	excluded	bot heal rotations only	-	evidence.tsv
+zone/mob.cpp Mob::HealRotationExtendedHealFrequency	excluded	bot heal rotations only	-	evidence.tsv
+zone/mob.cpp Mob::HealRotationHealCount	excluded	bot heal rotations only	-	evidence.tsv
+zone/mob.cpp Mob::HealRotationHealFrequency	excluded	bot heal rotations only	-	evidence.tsv
+zone/mob.cpp Mob::InsertQuestGlobal	present	crates/zone/src/data_bucket.rs	-	
 zone/mob.cpp Mob::IsBoat	present	crates/zone/src/npc.rs	-	
 zone/mob.cpp Mob::IsCloseToBanker	present	crates/zone/src/inventory.rs	-	
 zone/mob.cpp Mob::IsControllableBoat	present	crates/zone/src/quest_mob_reads.rs	-	
-zone/mob.cpp Mob::IsEliteMaterialItem	unknown		-	
-zone/mob.cpp Mob::IsFacingMob	unknown		-	
+zone/mob.cpp Mob::IsEliteMaterialItem	present	crates/zone/src/quest_mob_reads.rs	-	
+zone/mob.cpp Mob::IsFacingMob	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::IsGuildmaster	unknown		-	
-zone/mob.cpp Mob::IsInGroupOrRaid	unknown		-	
+zone/mob.cpp Mob::IsInGroupOrRaid	excluded	bot code and a pet exp path where it is always false; clients use EntityList::IsInSameGroupOrRaidGroup	-	evidence.tsv
 zone/mob.cpp Mob::IsIntelligenceCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsInvisible	present	crates/eq-quest-lua/src/api.rs	-	
 zone/mob.cpp Mob::IsNimbusEffectActive	unknown		-	
@@ -7343,24 +7343,24 @@ zone/mob.cpp Mob::IsPureMeleeClass	present	crates/zone/src/spells.rs	-
 zone/mob.cpp Mob::IsTargetedFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/mob.cpp Mob::IsWarriorClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsWisdomCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
-zone/mob.cpp Mob::JoinHealRotationTargetPool	unknown		-	
+zone/mob.cpp Mob::JoinHealRotationTargetPool	excluded	bot heal rotations only	-	evidence.tsv
 zone/mob.cpp Mob::Kill	present	crates/zone/src/gm_opcodes.rs	-	
-zone/mob.cpp Mob::LeaveHealRotationTargetPool	unknown		-	
-zone/mob.cpp Mob::ListAppearanceEffects	unknown		-	
-zone/mob.cpp Mob::LoadDataBucketsCache	unknown		-	
+zone/mob.cpp Mob::LeaveHealRotationTargetPool	excluded	bot heal rotations only	-	evidence.tsv
+zone/mob.cpp Mob::ListAppearanceEffects	present	crates/zone/src/gmcmd_rest26.rs	-	
+zone/mob.cpp Mob::LoadDataBucketsCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
 zone/mob.cpp Mob::MakeSpawnUpdate	present	crates/zone/src/client.rs	-	
 zone/mob.cpp Mob::MeleeLifeTap	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::Mob	present	crates/zone/src/client.rs	-	
 zone/mob.cpp Mob::MobAngle	present	crates/eq-quest-lua/src/mob_api.rs	-	
-zone/mob.cpp Mob::ModSkillDmgTaken	unknown		-	
+zone/mob.cpp Mob::ModSkillDmgTaken	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::ModVulnerability	present	crates/zone/src/quest_mob_get.rs	-	
-zone/mob.cpp Mob::PlotPositionAroundTarget	unknown		-	
+zone/mob.cpp Mob::PlotPositionAroundTarget	excluded	only mercenaries call it	-	evidence.tsv
 zone/mob.cpp Mob::ProcessSpecialAbilities	present	crates/eq-quest-lua/src/api.rs	-	
 zone/mob.cpp Mob::QGVarDuration	present	crates/zone/src/data_bucket.rs	-	
 zone/mob.cpp Mob::QuestJournalledSay	unknown		-	
 zone/mob.cpp Mob::RandomTimer	present	crates/zone/src/movement.rs	-	
 zone/mob.cpp Mob::RandomizeFeatures	present	crates/zone/src/gmcmd_rest26.rs	-	
-zone/mob.cpp Mob::RemoveAllNimbusEffects	unknown		-	
+zone/mob.cpp Mob::RemoveAllNimbusEffects	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::RemoveFromHateList	present	crates/zone/src/quest_api.rs	-	
 zone/mob.cpp Mob::RemoveNimbusEffect	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::ResistElementalWeaponDmg	present	crates/zone/src/special_attacks.rs	-	
@@ -7373,56 +7373,56 @@ zone/mob.cpp Mob::SendHPUpdate	present	crates/zone/src/client_process.rs	-
 zone/mob.cpp Mob::SendIllusionPacket	present	crates/zone/src/illusion.rs	-	
 zone/mob.cpp Mob::SendLevelAppearance	unknown		-	
 zone/mob.cpp Mob::SendRemovePlayerState	unknown		-	
-zone/mob.cpp Mob::SendRename	unknown		-	
+zone/mob.cpp Mob::SendRename	present	crates/zone/src/death.rs	-	
 zone/mob.cpp Mob::SendSavedAppearanceEffects	present	crates/zone/src/client_packet.rs	-	
-zone/mob.cpp Mob::SendSpellEffect	unknown		-	
+zone/mob.cpp Mob::SendSpellEffect	present	crates/zone/src/quest_api.rs	-	
 zone/mob.cpp Mob::SendStatsWindow	present	crates/zone/src/stats_window.rs	-	
-zone/mob.cpp Mob::SendTargetable	unknown		-	
+zone/mob.cpp Mob::SendTargetable	present	crates/zone/src/zone_npcs.rs	-	
 zone/mob.cpp Mob::SendWearChangeAndLighting	unknown		-	
-zone/mob.cpp Mob::SentPositionPacket	unknown		-	
+zone/mob.cpp Mob::SentPositionPacket	present	crates/zone/src/spell_corpse.rs	-	
 zone/mob.cpp Mob::SetAppearance	present	crates/zone/src/pets.rs	-	
 zone/mob.cpp Mob::SetAppearanceEffects	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/mob.cpp Mob::SetBodyType	present	crates/zone/src/spell_rest.rs	-	
-zone/mob.cpp Mob::SetBottomRampageList	unknown		-	
-zone/mob.cpp Mob::SetBucket	unknown		-	
-zone/mob.cpp Mob::SetCanOpenDoors	unknown		-	
-zone/mob.cpp Mob::SetDelta	unknown		-	
+zone/mob.cpp Mob::SetBottomRampageList	present	crates/zone/src/spell_rest.rs	-	
+zone/mob.cpp Mob::SetBucket	present	crates/eq-quest-lua/src/data_api.rs	-	
+zone/mob.cpp Mob::SetCanOpenDoors	present	crates/zone/src/doors.rs	-	
+zone/mob.cpp Mob::SetDelta	present	crates/zone/src/client_process.rs	-	
 zone/mob.cpp Mob::SetEntityVariable	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/mob.cpp Mob::SetExtraHaste	present	crates/zone/src/gmcmd_rest24.rs	-	
 zone/mob.cpp Mob::SetFaceAppearance	present	crates/zone/src/appearance_ops.rs	-	
 zone/mob.cpp Mob::SetFeigned	present	crates/zone/src/feign.rs	-	
-zone/mob.cpp Mob::SetFlyMode	unknown		-	
-zone/mob.cpp Mob::SetGlobal	unknown		-	
+zone/mob.cpp Mob::SetFlyMode	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/mob.cpp Mob::SetGlobal	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::SetGrouped	present	crates/zone/src/quest_prox.rs	-	
-zone/mob.cpp Mob::SetInvisible	unknown		-	
+zone/mob.cpp Mob::SetInvisible	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::SetMana	present	crates/zone/src/client_packet.rs	-	
-zone/mob.cpp Mob::SetNextHPEvent	unknown		-	
-zone/mob.cpp Mob::SetNextIncHPEvent	unknown		-	
-zone/mob.cpp Mob::SetNimbusEffect	unknown		-	
-zone/mob.cpp Mob::SetOwnerID	unknown		-	
+zone/mob.cpp Mob::SetNextHPEvent	present	crates/zone/src/quest_api.rs	-	
+zone/mob.cpp Mob::SetNextIncHPEvent	present	crates/zone/src/quest_api.rs	-	
+zone/mob.cpp Mob::SetNimbusEffect	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/mob.cpp Mob::SetOwnerID	present	crates/zone/src/pets.rs	-	
 zone/mob.cpp Mob::SetPetOrder	present	crates/zone/src/pets.rs	-	
-zone/mob.cpp Mob::SetRaidGrouped	unknown		-	
+zone/mob.cpp Mob::SetRaidGrouped	present	crates/zone/src/quest_prox.rs	-	
 zone/mob.cpp Mob::SetSpawnLastNameByClass	present	crates/zone/src/npc.rs	-	
 zone/mob.cpp Mob::SetSpecialAbility	present	crates/zone/src/npc.rs	-	
-zone/mob.cpp Mob::SetSpecialAbilityParam	unknown		-	
+zone/mob.cpp Mob::SetSpecialAbilityParam	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::SetTarget	present	crates/zone/src/combat.rs	-	
-zone/mob.cpp Mob::SetTargetable	unknown		-	
+zone/mob.cpp Mob::SetTargetable	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::SetTopRampageList	present	crates/zone/src/spell_rest.rs	-	
 zone/mob.cpp Mob::SetZone	present	crates/zone/src/entity.rs	-	
 zone/mob.cpp Mob::ShieldAbility	present	crates/zone/src/player_skills.rs	-	
 zone/mob.cpp Mob::ShieldAbilityClearVariables	present	crates/zone/src/player_skills.rs	-	
 zone/mob.cpp Mob::ShieldAbilityFinish	present	crates/zone/src/player_skills.rs	-	
-zone/mob.cpp Mob::Shout	unknown		-	
+zone/mob.cpp Mob::Shout	present	crates/zone/src/quest.rs	-	
 zone/mob.cpp Mob::ShowBuffs	present	crates/zone/src/gmcmd_more.rs	-	
 zone/mob.cpp Mob::ShowStats	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/mob.cpp Mob::SlowMitigation	unknown		-	
-zone/mob.cpp Mob::StartSpecialAbilityTimer	unknown		-	
-zone/mob.cpp Mob::StopMoving	unknown		-	2 definitions
-zone/mob.cpp Mob::StopSpecialAbilityTimer	unknown		-	
-zone/mob.cpp Mob::TarGlobal	unknown		-	
-zone/mob.cpp Mob::Teleport	unknown		-	2 definitions
+zone/mob.cpp Mob::StartSpecialAbilityTimer	present	crates/zone/src/special_attacks.rs	-	
+zone/mob.cpp Mob::StopMoving	excluded	only bots call it; NPC stops go through MobMovementManager::StopNavigation	-	evidence.tsv
+zone/mob.cpp Mob::StopSpecialAbilityTimer	present	crates/zone/src/quest_act_npc.rs	-	
+zone/mob.cpp Mob::TarGlobal	present	crates/eq-quest-lua/src/data_api.rs	-	
+zone/mob.cpp Mob::Teleport	present	crates/zone/src/movement.rs	-	2 definitions
 zone/mob.cpp Mob::TempName	present	crates/zone/src/gmcmd_rest25.rs	-	
-zone/mob.cpp Mob::TriggerDefensiveProcs	unknown		-	
+zone/mob.cpp Mob::TriggerDefensiveProcs	present	crates/zone/src/procs.rs	-	
 zone/mob.cpp Mob::TryDoubleMeleeRoundEffect	unknown		-	
 zone/mob.cpp Mob::TryFadeEffect	present	crates/zone/src/spell_cures.rs	-	
 zone/mob.cpp Mob::TrySpellOnDeath	present	crates/zone/src/death.rs	-	
@@ -7430,38 +7430,38 @@ zone/mob.cpp Mob::TrySpellOnKill	present	crates/zone/src/spell_kill.rs	-
 zone/mob.cpp Mob::TrySpellTrigger	present	crates/zone/src/spell_triggers.rs	-	
 zone/mob.cpp Mob::TrySympatheticProc	unknown		-	
 zone/mob.cpp Mob::TryTriggerOnCastRequirement	present	crates/zone/src/spell_restriction.rs	-	
-zone/mob.cpp Mob::TryTwincast	unknown		-	
+zone/mob.cpp Mob::TryTwincast	present	crates/zone/src/spells.rs	-	
 zone/mob.cpp Mob::UpdateActiveLight	unknown		-	
-zone/mob.cpp Mob::WipeHateList	unknown		-	
-zone/mob.cpp Mob::ZeroInvisibleVars	unknown		-	
+zone/mob.cpp Mob::WipeHateList	present	crates/zone/src/quest_api.rs	-	
+zone/mob.cpp Mob::ZeroInvisibleVars	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::_GetFearSpeed	present	crates/zone/src/ai.rs	-	
 zone/mob.cpp Mob::_GetRunSpeed	present	crates/zone/src/run_speed.rs	-	
-zone/mob.cpp Mob::_GetWalkSpeed	unknown		-	
+zone/mob.cpp Mob::_GetWalkSpeed	present	crates/zone/src/npc.rs	-	
 zone/mob.cpp Mob::~Mob	present	crates/zone/src/client_process.rs	-	
-zone/mob_ai.cpp Client::AI_Init	unknown		-	
+zone/mob_ai.cpp Client::AI_Init	excluded	only sets a fighting delay the client fear run never reads	-	evidence.tsv
 zone/mob_ai.cpp Client::AI_Process	present	crates/zone/src/client_fear.rs	-	
 zone/mob_ai.cpp Client::AI_SpellCast	unknown		-	
 zone/mob_ai.cpp Client::AI_Start	present	crates/zone/src/client.rs	-	
 zone/mob_ai.cpp Client::AI_Stop	present	crates/zone/src/client_fear.rs	-	
-zone/mob_ai.cpp IsSpellEffectInList	unknown		-	
+zone/mob_ai.cpp IsSpellEffectInList	present	crates/zone/src/npc_spells.rs	-	
 zone/mob_ai.cpp IsSpellInList	present	crates/zone/src/npc_spells.rs	-	
 zone/mob_ai.cpp Mob::AI_Event_Engaged	present	crates/zone/src/ai.rs	-	
 zone/mob_ai.cpp Mob::AI_Event_NoLongerEngaged	present	crates/zone/src/ai.rs	-	
-zone/mob_ai.cpp Mob::AI_Init	unknown		-	
+zone/mob_ai.cpp Mob::AI_Init	excluded	constructor reset of the AI timers; a Rust NPC is built with its timers set	-	evidence.tsv
 zone/mob_ai.cpp Mob::AI_Process	present	crates/zone/src/ai.rs	-	
-zone/mob_ai.cpp Mob::AI_ShutDown	unknown		-	
+zone/mob_ai.cpp Mob::AI_ShutDown	excluded	disables the timers before teardown; the zone drops its entities	-	evidence.tsv
 zone/mob_ai.cpp Mob::AI_Start	present	crates/zone/src/npc.rs	-	
-zone/mob_ai.cpp Mob::AI_Stop	unknown		-	
-zone/mob_ai.cpp Mob::AddRampage	unknown		-	
+zone/mob_ai.cpp Mob::AI_Stop	present	crates/zone/src/client_fear.rs	-	
+zone/mob_ai.cpp Mob::AddRampage	present	crates/zone/src/combat.rs	-	
 zone/mob_ai.cpp Mob::AreaRampage	present	crates/zone/src/special_attacks.rs	-	
 zone/mob_ai.cpp Mob::ClearRampage	unknown		-	
 zone/mob_ai.cpp Mob::Flurry	present	crates/zone/src/special_attacks.rs	-	
 zone/mob_ai.cpp Mob::GetLevelCon	present	crates/eq-formulas/src/formulas.rs	-	
-zone/mob_ai.cpp Mob::IsEnraged	unknown		-	
+zone/mob_ai.cpp Mob::IsEnraged	present	crates/zone/src/combat.rs	-	
 zone/mob_ai.cpp Mob::ProcessEnrage	present	crates/zone/src/special_attacks.rs	-	
 zone/mob_ai.cpp Mob::ProcessForcedMovement	present	crates/zone/src/forced_movement.rs	-	
 zone/mob_ai.cpp Mob::Rampage	present	crates/zone/src/special_attacks.rs	-	
-zone/mob_ai.cpp Mob::RemoveFromRampageList	unknown		-	
+zone/mob_ai.cpp Mob::RemoveFromRampageList	present	crates/zone/src/mob.rs	-	
 zone/mob_ai.cpp Mob::StartEnrage	present	crates/zone/src/special_attacks.rs	-	
 zone/mob_ai.cpp NPC::AICastSpell	present	crates/zone/src/npc_spells.rs	-	
 zone/mob_ai.cpp NPC::AIDoSpellCast	present	crates/zone/src/npc_spells.rs	-	
@@ -7469,25 +7469,25 @@ zone/mob_ai.cpp NPC::AISpellsList	present	crates/zone/src/gmcmd_sub_gap.rs	-
 zone/mob_ai.cpp NPC::AI_AddNPCSpells	present	crates/zone/src/npc_spells.rs	-	
 zone/mob_ai.cpp NPC::AI_AddNPCSpellsEffects	present	crates/zone/src/npc_spells.rs	-	
 zone/mob_ai.cpp NPC::AI_DoMovement	present	crates/zone/src/movement.rs	-	
-zone/mob_ai.cpp NPC::AI_EngagedCastCheck	unknown		-	
+zone/mob_ai.cpp NPC::AI_EngagedCastCheck	present	crates/zone/src/npc_spells.rs	-	
 zone/mob_ai.cpp NPC::AI_Event_SpellCastFinished	present	crates/zone/src/npc_spells.rs	-	
-zone/mob_ai.cpp NPC::AI_IdleCastCheck	unknown		-	
+zone/mob_ai.cpp NPC::AI_IdleCastCheck	present	crates/zone/src/npc_spells.rs	-	
 zone/mob_ai.cpp NPC::AI_Init	present	crates/zone/src/npc.rs	-	
-zone/mob_ai.cpp NPC::AI_PursueCastCheck	unknown		-	
+zone/mob_ai.cpp NPC::AI_PursueCastCheck	present	crates/zone/src/npc_spells.rs	-	
 zone/mob_ai.cpp NPC::AI_SetupNextWaypoint	present	crates/zone/src/movement.rs	-	
 zone/mob_ai.cpp NPC::AI_Start	present	crates/zone/src/movement.rs	-	
-zone/mob_ai.cpp NPC::AI_Stop	unknown		-	
+zone/mob_ai.cpp NPC::AI_Stop	excluded	only the NPC destructor calls it; Drop does the same	-	evidence.tsv
 zone/mob_ai.cpp NPC::AddSpellEffectToNPCList	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob_ai.cpp NPC::AddSpellToNPCList	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob_ai.cpp NPC::ApplyAISpellEffects	present	crates/zone/src/spell_effects.rs	-	
-zone/mob_ai.cpp NPC::CheckSignal	unknown		-	
-zone/mob_ai.cpp NPC::HasAISpellEffect	unknown		-	
-zone/mob_ai.cpp NPC::RemoveSpellEffectFromNPCList	unknown		-	
-zone/mob_ai.cpp NPC::RemoveSpellFromNPCList	unknown		-	
-zone/mob_ai.cpp ZoneDatabase::GetMaxNPCSpellsEffectsID	unknown		-	
+zone/mob_ai.cpp NPC::CheckSignal	present	crates/zone/src/quest_api.rs	-	
+zone/mob_ai.cpp NPC::HasAISpellEffect	present	crates/zone/src/quest_mob_get.rs	-	
+zone/mob_ai.cpp NPC::RemoveSpellEffectFromNPCList	present	crates/zone/src/quest_mob_get.rs	-	
+zone/mob_ai.cpp NPC::RemoveSpellFromNPCList	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/mob_ai.cpp ZoneDatabase::GetMaxNPCSpellsEffectsID	excluded	sizes the C++ npc_spellseffects cache; the rows are loaded per NPC here	-	evidence.tsv
 zone/mob_ai.cpp ZoneDatabase::GetNPCSpells	present	crates/zone/src/npc_spells.rs	-	
-zone/mob_ai.cpp ZoneDatabase::GetNPCSpellsEffects	unknown		-	
-zone/mob_appearance.cpp Mob::GetEquipmentColor	unknown		-	
+zone/mob_ai.cpp ZoneDatabase::GetNPCSpellsEffects	present	crates/zone/src/npc_spells.rs	-	
+zone/mob_appearance.cpp Mob::GetEquipmentColor	present	crates/zone/src/client.rs	-	
 zone/mob_appearance.cpp Mob::GetEquipmentMaterial	present	crates/eq-quest-lua/src/get_api.rs	-	
 zone/mob_appearance.cpp Mob::GetEquipmentType	unknown		-	
 zone/mob_appearance.cpp Mob::GetHerosForgeModel	present	crates/zone/src/live_opcodes.rs	-	
@@ -7500,40 +7500,40 @@ zone/mob_appearance.cpp Mob::SendWearChange	present	crates/zone/src/appearance_o
 zone/mob_appearance.cpp Mob::SetMobTextureProfile	present	crates/zone/src/gmcmd_rest25.rs	-	
 zone/mob_appearance.cpp Mob::SetSlotTint	present	crates/zone/src/quest_mob_more.rs	-	
 zone/mob_appearance.cpp Mob::WearChange	present	crates/eq-quest-lua/src/api.rs	-	
-zone/mob_appearance.cpp NPC::GetEquippedItemFromTextureSlot	unknown		-	
+zone/mob_appearance.cpp NPC::GetEquippedItemFromTextureSlot	present	crates/zone/src/npc.rs	-	
 zone/mob_info.cpp GetMobAttributeByString	unknown		-	
 zone/mob_info.cpp Mob::DisplayInfo	unknown		-	
 zone/mob_info.cpp NPCCommandsMenu	unknown		-	
 zone/mob_info.cpp WriteDisplayInfoSection	unknown		-	
 zone/mob_movement_manager.cpp AdjustRoute	present	crates/zone/src/movement.rs	-	
-zone/mob_movement_manager.cpp MobMovementManager::AddClient	unknown		-	
-zone/mob_movement_manager.cpp MobMovementManager::AddMob	unknown		-	
-zone/mob_movement_manager.cpp MobMovementManager::ClearStats	unknown		-	
-zone/mob_movement_manager.cpp MobMovementManager::DumpStats	unknown		-	
+zone/mob_movement_manager.cpp MobMovementManager::AddClient	excluded	registry plumbing; updates go out by iterating the clients	-	evidence.tsv
+zone/mob_movement_manager.cpp MobMovementManager::AddMob	excluded	registry plumbing; each NPC carries its own command queue	-	evidence.tsv
+zone/mob_movement_manager.cpp MobMovementManager::ClearStats	present	crates/zone/src/gmcmd_rest21.rs	-	
+zone/mob_movement_manager.cpp MobMovementManager::DumpStats	present	crates/zone/src/gmcmd_rest21.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::FillCommandStruct	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::FixHeading	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::HandleStuckBehavior	present	crates/zone/src/movement.rs	-	
-zone/mob_movement_manager.cpp MobMovementManager::MobMovementManager	unknown		-	
+zone/mob_movement_manager.cpp MobMovementManager::MobMovementManager	excluded	singleton constructor; the state is on each NPC and the server	-	evidence.tsv
 zone/mob_movement_manager.cpp MobMovementManager::NavigateTo	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::Process	present	crates/zone/src/movement.rs	-	
-zone/mob_movement_manager.cpp MobMovementManager::PushEvadeCombat	unknown		-	
+zone/mob_movement_manager.cpp MobMovementManager::PushEvadeCombat	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::PushFlyTo	unknown		-	
-zone/mob_movement_manager.cpp MobMovementManager::PushMoveTo	unknown		-	
-zone/mob_movement_manager.cpp MobMovementManager::PushRotateTo	unknown		-	
-zone/mob_movement_manager.cpp MobMovementManager::PushStopMoving	unknown		-	
-zone/mob_movement_manager.cpp MobMovementManager::PushSwimTo	unknown		-	
-zone/mob_movement_manager.cpp MobMovementManager::PushTeleportTo	unknown		-	
-zone/mob_movement_manager.cpp MobMovementManager::RemoveClient	unknown		-	
-zone/mob_movement_manager.cpp MobMovementManager::RemoveMob	unknown		-	
+zone/mob_movement_manager.cpp MobMovementManager::PushMoveTo	present	crates/zone/src/movement.rs	-	
+zone/mob_movement_manager.cpp MobMovementManager::PushRotateTo	present	crates/zone/src/movement.rs	-	
+zone/mob_movement_manager.cpp MobMovementManager::PushStopMoving	present	crates/zone/src/movement.rs	-	
+zone/mob_movement_manager.cpp MobMovementManager::PushSwimTo	present	crates/zone/src/movement.rs	-	
+zone/mob_movement_manager.cpp MobMovementManager::PushTeleportTo	present	crates/zone/src/movement.rs	-	
+zone/mob_movement_manager.cpp MobMovementManager::RemoveClient	excluded	registry plumbing; updates go out by iterating the clients	-	evidence.tsv
+zone/mob_movement_manager.cpp MobMovementManager::RemoveMob	excluded	registry plumbing; the queue leaves with the NPC	-	evidence.tsv
 zone/mob_movement_manager.cpp MobMovementManager::RotateTo	present	crates/zone/src/movement.rs	-	
-zone/mob_movement_manager.cpp MobMovementManager::SendCommandToClients	unknown		-	
+zone/mob_movement_manager.cpp MobMovementManager::SendCommandToClients	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::StopNavigation	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::Teleport	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::UpdatePath	present	crates/zone/src/movement.rs	-	
-zone/mob_movement_manager.cpp MobMovementManager::UpdatePathBoat	unknown		-	
-zone/mob_movement_manager.cpp MobMovementManager::UpdatePathGround	unknown		-	
-zone/mob_movement_manager.cpp MobMovementManager::UpdatePathUnderwater	unknown		-	
-zone/mob_movement_manager.cpp MobMovementManager::~MobMovementManager	unknown		-	
+zone/mob_movement_manager.cpp MobMovementManager::UpdatePathBoat	present	crates/zone/src/movement.rs	-	
+zone/mob_movement_manager.cpp MobMovementManager::UpdatePathGround	present	crates/zone/src/movement.rs	-	
+zone/mob_movement_manager.cpp MobMovementManager::UpdatePathUnderwater	present	crates/zone/src/movement.rs	-	
+zone/mob_movement_manager.cpp MobMovementManager::~MobMovementManager	excluded	singleton destructor	-	evidence.tsv
 zone/npc.cpp Mob::HasNPCSpecialAtk	present	crates/eq-quest-lua/src/get_api.rs	-	
 zone/npc.cpp Mob::NPCSpecialAttacks	present	crates/zone/src/quest_act_npc.rs	-	
 zone/npc.cpp NPC::AICheckCloseBeneficialSpells	present	crates/zone/src/npc_spells.rs	-	
@@ -7632,7 +7632,7 @@ zone/npc.cpp ZoneDatabase::DeleteSpawnLeaveInNPCTypeTable	present	crates/zone/sr
 zone/npc.cpp ZoneDatabase::DeleteSpawnRemoveFromNPCTypeTable	present	crates/zone/src/gmcmd_npcspawn.rs	-	
 zone/npc.cpp ZoneDatabase::NPCSpawnDB	present	crates/zone/src/gmcmd_npcspawn.rs	-	
 zone/npc.cpp ZoneDatabase::UpdateNPCTypeAppearance	present	crates/zone/src/gmcmd_npcspawn.rs	-	
-zone/npc_scale_manager.cpp NpcScaleManager::ApplyGlobalBaseScalingToNPCDynamically	unknown		-	
+zone/npc_scale_manager.cpp NpcScaleManager::ApplyGlobalBaseScalingToNPCDynamically	present	crates/zone/src/npc_scale.rs	-	
 zone/npc_scale_manager.cpp NpcScaleManager::ApplyGlobalBaseScalingToNPCStatically	present	crates/zone/src/npc_scale.rs	-	
 zone/npc_scale_manager.cpp NpcScaleManager::GetClassLevelDamageMod	present	crates/zone/src/npc_scale.rs	-	
 zone/npc_scale_manager.cpp NpcScaleManager::GetGlobalScaleDataForTypeLevel	present	crates/zone/src/npc_scale.rs	-	
@@ -7640,7 +7640,7 @@ zone/npc_scale_manager.cpp NpcScaleManager::GetNPCScalingType	present	crates/zon
 zone/npc_scale_manager.cpp NpcScaleManager::GetNPCScalingTypeName	unknown		-	
 zone/npc_scale_manager.cpp NpcScaleManager::IsAutoScaled	present	crates/zone/src/npc_scale.rs	-	
 zone/npc_scale_manager.cpp NpcScaleManager::LoadScaleData	present	crates/zone/src/npc_scale.rs	-	
-zone/npc_scale_manager.cpp NpcScaleManager::ResetNPCScaling	unknown		-	
+zone/npc_scale_manager.cpp NpcScaleManager::ResetNPCScaling	excluded	resets modify_stat_ entity variables the Rust scale manager never sets	-	evidence.tsv
 zone/npc_scale_manager.cpp NpcScaleManager::ScaleNPC	present	crates/zone/src/npc_scale.rs	-	
 zone/object.cpp Object::ClearEntityVariables	unknown		-	
 zone/object.cpp Object::Close	present	crates/zone/src/world_containers.rs	-	
@@ -10734,30 +10734,30 @@ zone/special_attacks.cpp NPC::DoRangedAttackDmg	present	crates/zone/src/special_
 zone/special_attacks.cpp NPC::RangedAttack	present	crates/zone/src/quest_act.rs	-	
 zone/spell_effects.cpp Client::BreakFeignDeathWhenCastOn	present	crates/zone/src/feign.rs	-	
 zone/spell_effects.cpp Client::BreakSneakWhenCastOn	present	crates/zone/src/bonus_consumers.rs	-	
-zone/spell_effects.cpp Mob::AffectedBySpellExcludingSlot	unknown		-	
+zone/spell_effects.cpp Mob::AffectedBySpellExcludingSlot	present	crates/zone/src/spell_misc.rs	-	
 zone/spell_effects.cpp Mob::ApplyIllusionToCorpse	unknown		-	
 zone/spell_effects.cpp Mob::ApplySpellBuff	present	crates/zone/src/czww.rs	-	
 zone/spell_effects.cpp Mob::ApplySpellEffectIllusion	present	crates/zone/src/spell_illusion.rs	-	
 zone/spell_effects.cpp Mob::BreakInvisibleSpells	present	crates/zone/src/spell_invis.rs	-	
 zone/spell_effects.cpp Mob::BuffFadeBySlot	present	crates/zone/src/buffs.rs	-	
-zone/spell_effects.cpp Mob::BuffProcess	unknown		-	
-zone/spell_effects.cpp Mob::CalcAAFocus	unknown		-	
-zone/spell_effects.cpp Mob::CalcFocusEffect	unknown		-	
+zone/spell_effects.cpp Mob::BuffProcess	present	crates/zone/src/spell_effects.rs	-	
+zone/spell_effects.cpp Mob::CalcAAFocus	present	crates/zone/src/spell_mods.rs	-	
+zone/spell_effects.cpp Mob::CalcFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::CalcSpellEffectValue	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spell_effects.cpp Mob::CalcSpellEffectValue_formula	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spell_effects.cpp Mob::CalcSpellPowerDistanceMod	unknown		-	
-zone/spell_effects.cpp Mob::CanFocusUseRandomEffectivenessByType	unknown		-	
+zone/spell_effects.cpp Mob::CanFocusUseRandomEffectivenessByType	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::CastSpellOnLand	present	crates/zone/src/spell_effects.rs	-	
 zone/spell_effects.cpp Mob::CheckNumHitsRemaining	present	crates/zone/src/quest_mob_get.rs	-	
 zone/spell_effects.cpp Mob::DispelMagic	present	crates/zone/src/spell_dispel.rs	-	
 zone/spell_effects.cpp Mob::DoBuffTic	present	crates/zone/src/pet_kinds.rs	-	
 zone/spell_effects.cpp Mob::DoHPToManaCovert	present	crates/zone/src/spell_last.rs	-	
-zone/spell_effects.cpp Mob::GetBuffStatValueBySlot	unknown		-	
-zone/spell_effects.cpp Mob::GetBuffStatValueBySpell	unknown		-	
-zone/spell_effects.cpp Mob::GetFcDamageAmtIncoming	unknown		-	
+zone/spell_effects.cpp Mob::GetBuffStatValueBySlot	excluded	only Perl reads the value; the Lua binding is void	-	evidence.tsv
+zone/spell_effects.cpp Mob::GetBuffStatValueBySpell	excluded	only Perl reads the value; the Lua binding is void	-	evidence.tsv
+zone/spell_effects.cpp Mob::GetFcDamageAmtIncoming	present	crates/zone/src/quest_mob_query_mut.rs	-	
 zone/spell_effects.cpp Mob::GetFocusEffect	present	crates/zone/src/spell_mods.rs	-	
-zone/spell_effects.cpp Mob::GetFocusIncoming	unknown		-	
-zone/spell_effects.cpp Mob::GetFocusRandomEffectivenessValue	unknown		-	
+zone/spell_effects.cpp Mob::GetFocusIncoming	excluded	nothing upstream calls it (a bot healing leftover)	-	evidence.tsv
+zone/spell_effects.cpp Mob::GetFocusRandomEffectivenessValue	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::GetMemoryBlurChance	present	crates/zone/src/bonus_consumers.rs	-	
 zone/spell_effects.cpp Mob::GetProcID	present	crates/zone/src/procs.rs	-	
 zone/spell_effects.cpp Mob::GetSympatheticFocusEffect	unknown		-	
@@ -10767,19 +10767,19 @@ zone/spell_effects.cpp Mob::GetSympatheticSpellProcRate	unknown		-
 zone/spell_effects.cpp Mob::HarmonySpellLevelCheck	present	crates/zone/src/spell_rest.rs	-	
 zone/spell_effects.cpp Mob::HasPersistDeathIllusion	unknown		-	
 zone/spell_effects.cpp Mob::ImprovedTaunt	present	crates/zone/src/combat.rs	-	
-zone/spell_effects.cpp Mob::IsFocusProcLimitTimerActive	unknown		-	
-zone/spell_effects.cpp Mob::IsProcLimitTimerActive	unknown		-	
+zone/spell_effects.cpp Mob::IsFocusProcLimitTimerActive	present	crates/zone/src/spell_mods.rs	-	
+zone/spell_effects.cpp Mob::IsProcLimitTimerActive	present	crates/zone/src/procs.rs	-	
 zone/spell_effects.cpp Mob::NegateSpellEffect	unknown		-	
 zone/spell_effects.cpp Mob::PassCastRestriction	present	crates/zone/src/spell_restriction.rs	-	
 zone/spell_effects.cpp Mob::PassCharmTargetRestriction	present	crates/zone/src/pet_kinds.rs	-	
 zone/spell_effects.cpp Mob::PassLimitClass	present	crates/zone/src/spell_mods.rs	-	
-zone/spell_effects.cpp Mob::PassLimitToSkill	unknown		-	
+zone/spell_effects.cpp Mob::PassLimitToSkill	present	crates/zone/src/procs.rs	-	
 zone/spell_effects.cpp Mob::ResourceTap	present	crates/zone/src/spell_rest.rs	-	
 zone/spell_effects.cpp Mob::SendCastRestrictionMessage	present	crates/zone/src/spell_restriction.rs	-	
-zone/spell_effects.cpp Mob::SendIllusionWearChange	unknown		-	
-zone/spell_effects.cpp Mob::SetBuffDuration	unknown		-	
-zone/spell_effects.cpp Mob::SetFocusProcLimitTimer	unknown		-	
-zone/spell_effects.cpp Mob::SetProcLimitTimer	unknown		-	
+zone/spell_effects.cpp Mob::SendIllusionWearChange	present	crates/zone/src/appearance_ops.rs	-	
+zone/spell_effects.cpp Mob::SetBuffDuration	present	crates/zone/src/quest_act.rs	-	
+zone/spell_effects.cpp Mob::SetFocusProcLimitTimer	present	crates/zone/src/spell_mods.rs	-	
+zone/spell_effects.cpp Mob::SetProcLimitTimer	present	crates/zone/src/procs.rs	-	
 zone/spell_effects.cpp Mob::SpellEffect	present	crates/zone/src/bind_effects.rs	-	
 zone/spell_effects.cpp Mob::SpreadVirusEffect	unknown		-	
 zone/spell_effects.cpp Mob::TryDeathSave	present	crates/zone/src/death.rs	-	
@@ -10787,150 +10787,150 @@ zone/spell_effects.cpp Mob::TryDispel	present	crates/zone/src/spell_dispel.rs	-
 zone/spell_effects.cpp Mob::TryDivineSave	present	crates/zone/src/death.rs	-	
 zone/spell_effects.cpp Mob::TrySpellEffectResist	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spell_effects.cpp Mob::TrySpellProjectile	present	crates/zone/src/spell_projectile.rs	-	
-zone/spell_effects.cpp Mob::TryTriggerOnCastFocusEffect	unknown		-	
-zone/spell_effects.cpp Mob::TryTriggerOnCastProc	unknown		-	
+zone/spell_effects.cpp Mob::TryTriggerOnCastFocusEffect	present	crates/zone/src/spell_mods.rs	-	
+zone/spell_effects.cpp Mob::TryTriggerOnCastProc	present	crates/zone/src/spells.rs	-	
 zone/spell_effects.cpp Mob::TryTriggerThreshHold	present	crates/zone/src/spell_triggers.rs	-	
 zone/spell_effects.cpp Mob::VirusEffectProcess	unknown		-	
-zone/spell_effects.cpp NPC::GetFocusEffect	unknown		-	
+zone/spell_effects.cpp NPC::GetFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/spells.cpp CalcBuffDuration_formula	present	crates/eq-formulas/src/formulas.rs	-	
-zone/spells.cpp Client::CheckFizzle	unknown		-	
+zone/spells.cpp Client::CheckFizzle	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Client::CheckSongSkillIncrease	present	crates/zone/src/bard.rs	-	
 zone/spells.cpp Client::CheckSpecializeIncrease	present	crates/zone/src/quest_mob_get.rs	-	
-zone/spells.cpp Client::DeleteItemRecastTimer	unknown		-	
-zone/spells.cpp Client::FindEmptyMemSlot	unknown		-	
+zone/spells.cpp Client::DeleteItemRecastTimer	present	crates/zone/src/quest_cooldowns.rs	-	
+zone/spells.cpp Client::FindEmptyMemSlot	present	crates/zone/src/spell_book.rs	-	
 zone/spells.cpp Client::FindMemmedSpellBySlot	present	crates/eq-quest-lua/src/mob_misc_api.rs	-	
-zone/spells.cpp Client::FindMemmedSpellBySpellID	unknown		-	
-zone/spells.cpp Client::FindSpellBookSlotBySpellID	unknown		-	
+zone/spells.cpp Client::FindMemmedSpellBySpellID	present	crates/zone/src/spell_book.rs	-	
+zone/spells.cpp Client::FindSpellBookSlotBySpellID	present	crates/eq-quest-lua/src/api.rs	-	
 zone/spells.cpp Client::GetCurrentBuffSlots	present	crates/zone/src/buffs.rs	-	
-zone/spells.cpp Client::GetCurrentSongSlots	unknown		-	
-zone/spells.cpp Client::GetFirstBuffSlot	unknown		-	
+zone/spells.cpp Client::GetCurrentSongSlots	present	crates/zone/src/buffs.rs	-	
+zone/spells.cpp Client::GetFirstBuffSlot	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Client::GetHighestScribedSpellinSpellGroup	present	crates/zone/src/spell_triggers.rs	-	
-zone/spells.cpp Client::GetLastBuffSlot	unknown		-	
-zone/spells.cpp Client::GetNextAvailableDisciplineSlot	unknown		-	
-zone/spells.cpp Client::GetNextAvailableSpellBookSlot	unknown		-	
-zone/spells.cpp Client::GetSpellIDByBookSlot	unknown		-	
-zone/spells.cpp Client::HasItemRecastTimer	unknown		-	
-zone/spells.cpp Client::InitializeBuffSlots	unknown		-	
+zone/spells.cpp Client::GetLastBuffSlot	present	crates/zone/src/buffs.rs	-	
+zone/spells.cpp Client::GetNextAvailableDisciplineSlot	present	crates/eq-quest-lua/src/mob_misc_api.rs	-	
+zone/spells.cpp Client::GetNextAvailableSpellBookSlot	present	crates/zone/src/item_scroll.rs	-	
+zone/spells.cpp Client::GetSpellIDByBookSlot	present	crates/zone/src/quest_mob_get.rs	-	
+zone/spells.cpp Client::HasItemRecastTimer	present	crates/zone/src/item_use.rs	-	
+zone/spells.cpp Client::InitializeBuffSlots	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Client::IsLinkedSpellReuseTimerReady	present	crates/zone/src/linked_reuse.rs	-	
-zone/spells.cpp Client::LoadSpellGroupCache	unknown		-	
-zone/spells.cpp Client::MakeBuffFadePacket	unknown		-	
+zone/spells.cpp Client::LoadSpellGroupCache	present	crates/zone/src/gmcmd_cmds.rs	-	
+zone/spells.cpp Client::MakeBuffFadePacket	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Client::MemSpell	present	crates/zone/src/quest_mob_get.rs	-	
-zone/spells.cpp Client::MemmedCount	unknown		-	
-zone/spells.cpp Client::ResetAllCastbarCooldowns	unknown		-	
-zone/spells.cpp Client::ResetCastbarCooldownBySlot	unknown		-	
-zone/spells.cpp Client::ResetCastbarCooldownBySpellID	unknown		-	
+zone/spells.cpp Client::MemmedCount	present	crates/eq-quest-lua/src/api.rs	-	
+zone/spells.cpp Client::ResetAllCastbarCooldowns	present	crates/zone/src/quest_cooldowns.rs	-	
+zone/spells.cpp Client::ResetCastbarCooldownBySlot	present	crates/zone/src/quest_cooldowns.rs	-	
+zone/spells.cpp Client::ResetCastbarCooldownBySpellID	present	crates/zone/src/quest_cooldowns.rs	-	
 zone/spells.cpp Client::ScribeSpell	present	crates/zone/src/spell_book.rs	-	
-zone/spells.cpp Client::SendBuffDurationPacket	unknown		-	
+zone/spells.cpp Client::SendBuffDurationPacket	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Client::SendBuffNumHitPacket	unknown		-	
 zone/spells.cpp Client::SendItemRecastTimer	present	crates/zone/src/item_use.rs	-	
-zone/spells.cpp Client::SendSpellAnim	unknown		-	
+zone/spells.cpp Client::SendSpellAnim	excluded	only Perl and bots call it	-	evidence.tsv
 zone/spells.cpp Client::SetItemRecastTimer	present	crates/zone/src/item_use.rs	-	
 zone/spells.cpp Client::SetLinkedSpellReuseTimer	present	crates/zone/src/linked_reuse.rs	-	
 zone/spells.cpp Client::SpellBucketCheck	present	crates/zone/src/spell_gates.rs	-	
 zone/spells.cpp Client::SpellGlobalCheck	present	crates/zone/src/spell_gates.rs	-	
-zone/spells.cpp Client::Stun	unknown		-	
-zone/spells.cpp Client::UnStun	unknown		-	
-zone/spells.cpp Client::UninitializeBuffSlots	unknown		-	
+zone/spells.cpp Client::Stun	present	crates/zone/src/spell_effects.rs	-	
+zone/spells.cpp Client::UnStun	present	crates/zone/src/quest_mob_get.rs	-	
+zone/spells.cpp Client::UninitializeBuffSlots	excluded	frees the buff array; a Vec is freed on drop	-	evidence.tsv
 zone/spells.cpp Client::UnmemSpell	present	crates/zone/src/spell_book.rs	-	
 zone/spells.cpp Client::UnmemSpellAll	present	crates/zone/src/death.rs	-	
-zone/spells.cpp Client::UnmemSpellBySpellID	unknown		-	
+zone/spells.cpp Client::UnmemSpellBySpellID	present	crates/zone/src/quest_mob_get.rs	-	
 zone/spells.cpp Client::UnscribeSpell	present	crates/zone/src/gmcmd_cmds.rs	-	
-zone/spells.cpp Client::UnscribeSpellAll	unknown		-	
-zone/spells.cpp Client::UnscribeSpellBySpellID	unknown		-	
+zone/spells.cpp Client::UnscribeSpellAll	present	crates/zone/src/gmcmd_cmds.rs	-	
+zone/spells.cpp Client::UnscribeSpellBySpellID	present	crates/zone/src/quest_mob_get.rs	-	
 zone/spells.cpp Client::UntrainDisc	present	crates/zone/src/gmcmd_rest.rs	-	
-zone/spells.cpp Client::UntrainDiscAll	unknown		-	
-zone/spells.cpp Client::UntrainDiscBySpellID	unknown		-	
+zone/spells.cpp Client::UntrainDiscAll	present	crates/zone/src/quest_mob_get.rs	-	
+zone/spells.cpp Client::UntrainDiscBySpellID	present	crates/zone/src/quest_mob_get.rs	-	
 zone/spells.cpp Mob::AddBuff	present	crates/zone/src/quest_act.rs	-	
-zone/spells.cpp Mob::AddDefensiveProc	unknown		-	
-zone/spells.cpp Mob::AddProcToWeapon	unknown		-	
-zone/spells.cpp Mob::AddRangedProc	unknown		-	
+zone/spells.cpp Mob::AddDefensiveProc	present	crates/zone/src/procs.rs	-	
+zone/spells.cpp Mob::AddProcToWeapon	present	crates/zone/src/procs.rs	-	
+zone/spells.cpp Mob::AddRangedProc	present	crates/zone/src/procs.rs	-	
 zone/spells.cpp Mob::ApplyBardPulse	present	crates/zone/src/bard.rs	-	
-zone/spells.cpp Mob::BeamDirectional	unknown		-	
+zone/spells.cpp Mob::BeamDirectional	present	crates/zone/src/spell_targets.rs	-	
 zone/spells.cpp Mob::BuffCount	present	crates/eq-quest-lua/src/mob_api.rs	-	
-zone/spells.cpp Mob::BuffDetachCaster	unknown		-	
-zone/spells.cpp Mob::BuffFadeAll	unknown		-	
-zone/spells.cpp Mob::BuffFadeBeneficial	unknown		-	
+zone/spells.cpp Mob::BuffDetachCaster	present	crates/zone/src/buffs.rs	-	
+zone/spells.cpp Mob::BuffFadeAll	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/spells.cpp Mob::BuffFadeBeneficial	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/spells.cpp Mob::BuffFadeByEffect	present	crates/zone/src/pet_kinds.rs	-	
 zone/spells.cpp Mob::BuffFadeBySitModifier	present	crates/zone/src/horse.rs	-	
-zone/spells.cpp Mob::BuffFadeBySpellID	unknown		-	
+zone/spells.cpp Mob::BuffFadeBySpellID	present	crates/zone/src/spell_client_ops.rs	-	
 zone/spells.cpp Mob::BuffFadeBySpellIDAndCaster	present	crates/zone/src/aura.rs	-	
-zone/spells.cpp Mob::BuffFadeDetrimental	unknown		-	
-zone/spells.cpp Mob::BuffFadeDetrimentalByCaster	unknown		-	
+zone/spells.cpp Mob::BuffFadeDetrimental	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/spells.cpp Mob::BuffFadeDetrimentalByCaster	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/spells.cpp Mob::BuffFadeNonPersistDeath	present	crates/zone/src/quest_mob_get.rs	-	
-zone/spells.cpp Mob::BuffFadeSongs	unknown		-	
-zone/spells.cpp Mob::BuffModifyDurationBySpellID	unknown		-	
+zone/spells.cpp Mob::BuffFadeSongs	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/spells.cpp Mob::BuffModifyDurationBySpellID	present	crates/zone/src/spell_invis.rs	-	
 zone/spells.cpp Mob::CalcBuffDuration	present	crates/eq-formulas/src/formulas.rs	-	
-zone/spells.cpp Mob::CalcDestFromHeading	unknown		-	
+zone/spells.cpp Mob::CalcDestFromHeading	excluded	BeamDirectional's end point; the Rust beam measures the angle off the caster's heading	-	evidence.tsv
 zone/spells.cpp Mob::CalcFearResistChance	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spells.cpp Mob::CalcResistChanceBonus	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spells.cpp Mob::CanBuffStack	present	crates/zone/src/npc_spells.rs	-	
 zone/spells.cpp Mob::CastSpell	present	crates/zone/src/gmcmd_gap_b.rs	-	
 zone/spells.cpp Mob::CastedSpellFinished	present	crates/zone/src/spells.rs	-	
-zone/spells.cpp Mob::CheckFizzle	unknown		-	
+zone/spells.cpp Mob::CheckFizzle	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::CheckItemRaceClassDietyRestrictionsOnCast	unknown		-	
 zone/spells.cpp Mob::CheckSpellLevelRestriction	present	crates/zone/src/spell_restriction.rs	-	
 zone/spells.cpp Mob::CheckStackConflict	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Mob::CheckWaterLoS	present	crates/zone/src/los_cheat.rs	-	
-zone/spells.cpp Mob::ConeDirectional	unknown		-	
-zone/spells.cpp Mob::DetermineSpellTargets	unknown		-	
+zone/spells.cpp Mob::ConeDirectional	present	crates/zone/src/spell_targets.rs	-	
+zone/spells.cpp Mob::DetermineSpellTargets	present	crates/zone/src/spell_targets.rs	-	
 zone/spells.cpp Mob::DoBardCastingFromItemClick	present	crates/zone/src/item_use.rs	-	
-zone/spells.cpp Mob::DoCastSpell	unknown		-	
-zone/spells.cpp Mob::DoCastingChecksOnCaster	unknown		-	
-zone/spells.cpp Mob::DoCastingChecksOnTarget	unknown		-	
+zone/spells.cpp Mob::DoCastSpell	present	crates/zone/src/spells.rs	-	
+zone/spells.cpp Mob::DoCastingChecksOnCaster	present	crates/zone/src/spell_restriction.rs	-	
+zone/spells.cpp Mob::DoCastingChecksOnTarget	present	crates/zone/src/spell_restriction.rs	-	
 zone/spells.cpp Mob::DoCastingChecksZoneRestrictions	present	crates/zone/src/blocked_spells.rs	-	
-zone/spells.cpp Mob::DoSpellInterrupt	unknown		-	
-zone/spells.cpp Mob::DrawDebugCoordinateNode	unknown		-	
-zone/spells.cpp Mob::FindBuff	unknown		-	
+zone/spells.cpp Mob::DoSpellInterrupt	present	crates/zone/src/spells.rs	-	
+zone/spells.cpp Mob::DrawDebugCoordinateNode	excluded	pathing debug markers behind Map:MobPathingVisualDebug	-	evidence.tsv
+zone/spells.cpp Mob::FindBuff	present	crates/eq-quest-lua/src/api.rs	-	
 zone/spells.cpp Mob::FindBuffBySlot	unknown		-	
 zone/spells.cpp Mob::FindType	present	crates/eq-quest-lua/src/host.rs	-	
 zone/spells.cpp Mob::GetAOERange	present	crates/zone/src/quest_act.rs	-	
-zone/spells.cpp Mob::GetBuffSlotFromType	unknown		-	
-zone/spells.cpp Mob::GetBuffSpellIDs	unknown		-	
+zone/spells.cpp Mob::GetBuffSlotFromType	present	crates/zone/src/quest_mob_get.rs	-	
+zone/spells.cpp Mob::GetBuffSpellIDs	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/spells.cpp Mob::GetCasterLevel	present	crates/zone/src/quest_mob_reads.rs	-	
-zone/spells.cpp Mob::GetCombatRecord	unknown		-	
+zone/spells.cpp Mob::GetCombatRecord	present	crates/zone/src/mob.rs	-	
 zone/spells.cpp Mob::GetFirstBuffSlot	present	crates/zone/src/buffs.rs	-	
-zone/spells.cpp Mob::GetItemSlotToConsumeCharge	unknown		-	
-zone/spells.cpp Mob::GetLastBuffSlot	unknown		-	
+zone/spells.cpp Mob::GetItemSlotToConsumeCharge	present	crates/zone/src/spells.rs	-	
+zone/spells.cpp Mob::GetLastBuffSlot	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Mob::GetResist	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spells.cpp Mob::GetSpecializeSkillValue	present	crates/eq-formulas/src/formulas.rs	-	
-zone/spells.cpp Mob::GetSpellIDFromSlot	unknown		-	
-zone/spells.cpp Mob::HasBuffWithSpellGroup	unknown		-	
-zone/spells.cpp Mob::HasDiscBuff	unknown		-	
+zone/spells.cpp Mob::GetSpellIDFromSlot	present	crates/zone/src/spell_client_ops.rs	-	
+zone/spells.cpp Mob::HasBuffWithSpellGroup	present	crates/zone/src/spell_restriction.rs	-	
+zone/spells.cpp Mob::HasDiscBuff	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::InterruptSpell	present	crates/zone/src/aa.rs	-	2 definitions
-zone/spells.cpp Mob::IsActiveBardSong	unknown		-	
+zone/spells.cpp Mob::IsActiveBardSong	present	crates/zone/src/spell_effects.rs	-	
 zone/spells.cpp Mob::IsAffectedByBuffByGlobalGroup	unknown		-	
 zone/spells.cpp Mob::IsCombatProc	present	crates/zone/src/procs.rs	-	
-zone/spells.cpp Mob::IsFromTriggeredSpell	unknown		-	
+zone/spells.cpp Mob::IsFromTriggeredSpell	excluded	triggered spells run without a cast or item slot here; nothing to tell apart	-	evidence.tsv
 zone/spells.cpp Mob::IsImmuneToSpell	present	crates/zone/src/spell_effects.rs	-	
 zone/spells.cpp Mob::MakeBuffsPacket	present	crates/zone/src/client_packet.rs	-	
 zone/spells.cpp Mob::Mesmerize	present	crates/zone/src/quest_act.rs	-	
-zone/spells.cpp Mob::RemoveDefensiveProc	unknown		-	
-zone/spells.cpp Mob::RemoveProcFromWeapon	unknown		-	
-zone/spells.cpp Mob::RemoveRangedProc	unknown		-	
+zone/spells.cpp Mob::RemoveDefensiveProc	excluded	procs are read off the live buffs; no list to clear	-	evidence.tsv
+zone/spells.cpp Mob::RemoveProcFromWeapon	present	crates/zone/src/procs.rs	-	
+zone/spells.cpp Mob::RemoveRangedProc	excluded	procs are read off the live buffs; no list to clear	-	evidence.tsv
 zone/spells.cpp Mob::ResistPhysical	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spells.cpp Mob::ResistSpell	present	crates/eq-formulas/src/formulas.rs	-	
-zone/spells.cpp Mob::SendBeginCast	unknown		-	
+zone/spells.cpp Mob::SendBeginCast	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::SendBuffsToClient	present	crates/zone/src/client_packet.rs	-	
 zone/spells.cpp Mob::SendPetBuffsToClient	present	crates/zone/src/pets.rs	-	
-zone/spells.cpp Mob::SendSpellBarDisable	unknown		-	
-zone/spells.cpp Mob::SendSpellBarEnable	unknown		-	
+zone/spells.cpp Mob::SendSpellBarDisable	excluded	never called upstream	-	evidence.tsv
+zone/spells.cpp Mob::SendSpellBarEnable	present	crates/zone/src/item_use.rs	-	
 zone/spells.cpp Mob::SetHP	present	crates/zone/src/combat_record.rs	-	
 zone/spells.cpp Mob::SpellFinished	present	crates/zone/src/aa.rs	-	
 zone/spells.cpp Mob::SpellOnTarget	present	crates/zone/src/spell_effects.rs	-	
-zone/spells.cpp Mob::SpellProcess	unknown		-	
+zone/spells.cpp Mob::SpellProcess	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::Spin	present	crates/zone/src/quest_act.rs	-	
-zone/spells.cpp Mob::StopCastSpell	unknown		-	
-zone/spells.cpp Mob::StopCasting	unknown		-	
+zone/spells.cpp Mob::StopCastSpell	present	crates/zone/src/spells.rs	-	
+zone/spells.cpp Mob::StopCasting	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::Stun	present	crates/zone/src/bash_stun.rs	-	
 zone/spells.cpp Mob::UnStun	present	crates/zone/src/quest_mob_get.rs	-	
-zone/spells.cpp Mob::UseBardSpellLogic	unknown		-	
-zone/spells.cpp Mob::ZeroBardPulseVars	unknown		-	
-zone/spells.cpp Mob::ZeroCastingVars	unknown		-	
-zone/spells.cpp NPC::InitializeBuffSlots	unknown		-	
-zone/spells.cpp NPC::SpellProcess	unknown		-	
-zone/spells.cpp NPC::Stun	unknown		-	
-zone/spells.cpp NPC::UnStun	unknown		-	
-zone/spells.cpp NPC::UninitializeBuffSlots	unknown		-	
+zone/spells.cpp Mob::UseBardSpellLogic	present	crates/zone/src/combat.rs	-	
+zone/spells.cpp Mob::ZeroBardPulseVars	present	crates/zone/src/bard.rs	-	
+zone/spells.cpp Mob::ZeroCastingVars	excluded	the cast state is one Option<Cast>; setting it to None is the reset	-	evidence.tsv
+zone/spells.cpp NPC::InitializeBuffSlots	present	crates/zone/src/buffs.rs	-	
+zone/spells.cpp NPC::SpellProcess	present	crates/zone/src/npc_spells.rs	-	
+zone/spells.cpp NPC::Stun	present	crates/zone/src/spell_effects.rs	-	
+zone/spells.cpp NPC::UnStun	present	crates/zone/src/quest_mob_get.rs	-	
+zone/spells.cpp NPC::UninitializeBuffSlots	excluded	frees the buff array; a Vec is freed on drop	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::AcceptNewTask	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::ActiveSpeakActivity	unknown		-	
 zone/task_client_state.cpp ClientTaskState::ActiveSpeakTask	present	crates/zone/src/quest_mob_get.rs	-	

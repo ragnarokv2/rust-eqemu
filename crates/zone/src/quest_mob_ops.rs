@@ -150,9 +150,11 @@ impl Server {
                 {
                     return;
                 }
+                // Mob::SetSpecialAbilityParam
                 n.ai.special_param[ability as usize][param as usize] = value;
                 n.sync_special_abilities();
             }
+            // Mob::ModSkillDmgTaken: -1 (ALL_SKILLS) is the last slot
             MobOp::ModSkillDmgTaken { skill, value } => {
                 let slot = if skill == -1 {
                     SLOTS - 1
@@ -343,6 +345,7 @@ impl Server {
                     m.gender = gender;
                 }
             }
+            // Mob::BuffFadeAll
             MobOp::BuffFadeAll => {
                 let slots: Vec<usize> = self
                     .entity
@@ -391,6 +394,7 @@ impl Server {
                     n.sync_special_abilities();
                 }
             }
+            // Mob::SetTargetable: on a change, SendTargetable to all
             MobOp::SetTargetable(on) => {
                 if let Some(n) = self.entity.npcs.get_mut(&id)
                     && n.targetable != on
@@ -513,6 +517,7 @@ impl Server {
                     time_cancast: 0,
                 },
             ),
+            // NPC::RemoveSpellFromNPCList: every entry of the spell goes
             MobOp::RemoveAiSpell(spell_id) => {
                 if let Some(ai) = self
                     .entity
@@ -538,6 +543,7 @@ impl Server {
                     }
                 }
             }
+            // Mob::SetInvisible
             MobOp::SetInvisible(state) => {
                 if state == 0 {
                     if let Some(m) = self.entity.mob_mut(id) {
@@ -629,6 +635,7 @@ impl Server {
                     c.flymode = mode as u8;
                 }
             }
+            // Mob::SetFlyMode
             MobOp::SetFlyMode(mode) => {
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.flymode = mode;
@@ -709,9 +716,13 @@ impl Server {
                         && !self.rules.f().is_discipline(spell, &entry.formula);
                     let hit = match kind {
                         K::Slot(s) => s as usize == slot,
+                        // Mob::BuffFadeBeneficial
                         K::Beneficial => beneficial,
+                        // Mob::BuffFadeDetrimental
                         K::Detrimental => !beneficial,
+                        // Mob::BuffFadeDetrimentalByCaster
                         K::DetrimentalByCaster(c) => !beneficial && u32::from(caster) == c,
+                        // Mob::BuffFadeSongs
                         K::Songs => song,
                     };
                     if hit {
@@ -748,6 +759,7 @@ impl Server {
                 }
             }
             // Mob::AddNimbusEffect / Mob::RemoveNimbusEffect: the first free nimbus slot, then OP_AddNimbusEffect to the clients
+            // Mob::SetNimbusEffect (add)
             MobOp::Nimbus { effect, add } => {
                 if let Some(m) = self.entity.mob_mut(id) {
                     let n = &mut m.combat.nimbus;
@@ -762,6 +774,7 @@ impl Server {
                 }
                 self.send_nimbus(id, effect as u32, add);
             }
+            // Mob::RemoveAllNimbusEffects
             MobOp::RemoveAllNimbus => {
                 let all = self
                     .entity

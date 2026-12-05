@@ -826,6 +826,7 @@ impl Client {
             slot.Material = material;
             slot.EliteModel = item.EliteMaterial;
             slot.HerosForgeModel = hero;
+            // Mob::GetEquipmentColor: the profile tint, else the item's color
             s.equipment_tint.Slot[m].Color = if tint != 0 { tint } else { item.Color };
         }
     }

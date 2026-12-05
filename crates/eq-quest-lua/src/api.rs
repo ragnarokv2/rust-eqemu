@@ -2317,6 +2317,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             e.host.heading_angle([i.pos[0], i.pos[1]], [x, y]) as f64
         }))
     });
+    // Mob::FindBuff
     // FindBuff(spell_id[, caster_id])
     m.add_method("FindBuff", |_, e, (spell, caster): (u16, Option<u16>)| {
         Ok(info(e).is_some_and(|i| {
@@ -2660,6 +2661,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             == Some("1"))
     });
     // The spell book and the gems (IsValidSpell: shortcut, not 0, not 0xFFFFFFFF and below 65536)
+    // Client::MemmedCount: the gems that hold a valid spell
     m.add_method("MemmedCount", |_, e, ()| {
         client_only(e, "MemmedCount")?;
         Ok(e.host
@@ -2683,6 +2685,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(t)
     });
+    // Client::FindSpellBookSlotBySpellID
     m.add_method("FindSpellBookSlotBySpellID", |_, e, spell: u32| {
         client_only(e, "FindSpellBookSlotBySpellID")?;
         Ok(e.host

@@ -573,6 +573,7 @@ impl Server {
         }
     }
 
+    /// (`Mob::SetBottomRampageList` is the `top` false case)
     /// `Mob::SetTopRampageList` / `SetBottomRampageList`: on every NPC with the Rampage ability that has `id` on
     /// its hate list, `id` moves to the front or to the back of the rampage list (the C++ walks the mob's close
     /// mob list, here every NPC of the zone).

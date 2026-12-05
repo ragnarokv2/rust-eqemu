@@ -10457,7 +10457,7 @@ zone/questmgr.cpp QuestManager::rebind	unknown		-	2 definitions
 zone/questmgr.cpp QuestManager::removeitem	present	crates/eq-quest-lua/src/mail_api.rs	-	
 zone/questmgr.cpp QuestManager::removeldonloss	unknown		-	
 zone/questmgr.cpp QuestManager::removeldonwin	unknown		-	
-zone/questmgr.cpp QuestManager::removetitle	unknown		-	
+zone/questmgr.cpp QuestManager::removetitle	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::rename	unknown		-	
 zone/questmgr.cpp QuestManager::repopzone	unknown		-	
 zone/questmgr.cpp QuestManager::resettaskactivity	unknown		-	
@@ -11045,7 +11045,7 @@ zone/tasks.cpp Client::SendTaskRequestCooldownTimerMessage	present	crates/zone/s
 zone/tasks.cpp Client::StartTaskRequestCooldownTimer	present	crates/zone/src/task_manager.rs	-	
 zone/titles.cpp Client::CheckTitle	unknown		-	
 zone/titles.cpp Client::EnableTitle	present	crates/eq-quest-lua/src/api.rs	-	
-zone/titles.cpp Client::RemoveTitle	unknown		-	
+zone/titles.cpp Client::RemoveTitle	present	crates/eq-quest-lua/src/api.rs	-	
 zone/titles.cpp Client::SetAATitle	present	crates/zone/src/titles.rs	-	
 zone/titles.cpp Client::SetTitleSuffix	unknown		-	
 zone/titles.cpp TitleManager::CreateNewPlayerSuffix	unknown		-	

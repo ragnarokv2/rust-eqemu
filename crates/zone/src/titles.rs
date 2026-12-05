@@ -173,6 +173,61 @@ impl Server {
         }
     }
 
+    /// `Client::RemoveTitle(set)`: a set the character has goes; the prefix and suffix in use are cleared when
+    /// they are the set's first title's.
+    pub(crate) async fn remove_title(&mut self, id: u16, set: i32) {
+        let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+            return;
+        };
+        let Ok(mut conn) = self.db.conn().await else {
+            return;
+        };
+        let sets: Vec<PlayerTitlesets> = crate::db::ok(
+            self.db
+                .repo::<PlayerTitlesets>()
+                .get_where(
+                    &mut conn,
+                    &format!("`char_id` = {cid} AND `title_set` = {set}"),
+                )
+                .await,
+            "CheckTitle",
+        );
+        if sets.is_empty() {
+            return;
+        }
+        let titles: Vec<Titles> = crate::db::ok(
+            self.db
+                .repo::<Titles>()
+                .get_where(
+                    &mut conn,
+                    &format!("`title_set` = {set} ORDER BY id LIMIT 1"),
+                )
+                .await,
+            "LoadTitles",
+        );
+        drop(conn);
+        if let (Some(t), Some(c)) = (titles.first(), self.entity.clients.get(&id)) {
+            let (title, suffix) = (
+                crate::pod::cstr(&c.pp.title),
+                crate::pod::cstr(&c.pp.suffix),
+            );
+            let (clear_title, clear_suffix) =
+                (title == t.prefix.as_bytes(), suffix == t.suffix.as_bytes());
+            if clear_title {
+                self.set_title(id, "", false);
+            }
+            if clear_suffix {
+                self.set_title(id, "", true);
+            }
+        }
+        self.db
+            .raw(&format!(
+                "DELETE FROM {} WHERE `title_set` = {set} AND `char_id` = {cid}",
+                self.db.t("player_titlesets")
+            ))
+            .await;
+    }
+
     /// `Client::SetAATitle` / `SetTitleSuffix`: the title in the profile and to everybody
     pub(crate) fn set_title(&mut self, id: u16, text: &str, suffix: bool) {
         let Some(c) = self.cl(id) else { return };
@@ -564,6 +619,40 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
+    /// eq.remove_title: the set goes, and the prefix in use with it when it is the set's.
+    #[tokio::test]
+    async fn remove_title_drops_the_set_and_the_title_in_use() {
+        use crate::itest::*;
+        let tables = [("titles", "id = 0"), ("player_titlesets", "id = 0")];
+        with_scratch(&tables, |db| async move {
+            db.raw(&format!(
+                "INSERT INTO {} (id, prefix, suffix, title_set) VALUES (900001, 'Sir', 'the Brave', 77)",
+                db.t("titles")
+            ))
+            .await;
+            db.raw(&format!(
+                "INSERT INTO {} (char_id, title_set) VALUES (55, 77)",
+                db.t("player_titlesets")
+            ))
+            .await;
+            let (mut s, _rx) = server(0, db.clone(), vec![]);
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.character_id = 55;
+            crate::pod::strcpy(&mut c.pp.title, b"Sir");
+            crate::pod::strcpy(&mut c.pp.suffix, b"the Bold");
+            let id = s.entity.add_client(c);
+            s.quest_mob_set_async(id, "RemoveTitle", [77.0, 0.0, 0.0, 0.0]).await;
+            let c = &s.entity.clients[&id];
+            assert_eq!(crate::pod::cstr(&c.pp.title), b"");
+            assert_eq!(crate::pod::cstr(&c.pp.suffix), b"the Bold");
+            let n = db
+                .raw(&format!("SELECT COUNT(*) FROM {}", db.t("player_titlesets")))
+                .await;
+            assert_eq!(n[0][0].as_deref(), Some(&b"0"[..]));
+        })
+        .await;
+    }
+
     #[test]
     fn a_title_unlocks_at_its_exact_threshold() {
         use super::{TitleUnlock, new_title_available};

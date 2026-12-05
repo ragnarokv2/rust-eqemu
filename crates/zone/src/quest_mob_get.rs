@@ -1019,6 +1019,7 @@ impl Server {
                 }
             }
             "ResetLeadershipAA" => self.reset_leadership_aa(id).await,
+            "RemoveTitle" => self.remove_title(id, a[0] as i32).await,
             "SendZoneFlagInfo" => self.send_zone_flag_info(id, a[0] as i64 as u16),
             "SendPEQZoneFlagInfo" => self.send_peq_zone_flag_info(id, a[0] as i64 as u16).await,
             // Client::LoadZoneFlags

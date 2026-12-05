@@ -4862,6 +4862,21 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
                 == Some("1")
         }))
     });
+    // remove_title(set): QuestManager::removetitle, Client::RemoveTitle of the initiator
+    def!("remove_title", |_l, inn, set: i32| {
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.initiator)
+            && o.kind == EntKind::Client
+        {
+            inn.host.act(HostAction::MobOp {
+                id: o.id,
+                op: MobOp::Set {
+                    key: "RemoveTitle",
+                    args: [f64::from(set), 0.0, 0.0, 0.0],
+                },
+            });
+        }
+        Ok(())
+    });
     def!("enable_title", |_l, inn, set: i32| {
         let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
         if let Some(i) = o.and_then(|o| inn.host.mob(o.id)) {

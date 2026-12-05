@@ -4580,7 +4580,7 @@ eq.remove_item	present	crates/eq-quest-lua		function, 2 overloads
 eq.remove_ldon_loss	present	crates/eq-quest-lua		function
 eq.remove_ldon_win	present	crates/eq-quest-lua		function
 eq.remove_spawn_point	missing			function
-eq.remove_title	missing			function
+eq.remove_title	present	crates/eq-quest-lua		function
 eq.rename	missing			function
 eq.repop_zone	present	crates/eq-quest-lua		function, 2 overloads
 eq.reset_task_activity	present	crates/eq-quest-lua		function

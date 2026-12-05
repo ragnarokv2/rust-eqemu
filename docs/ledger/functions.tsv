@@ -1111,7 +1111,7 @@ zone/client.cpp Client::LearnDisciplines	present	crates/eq-quest-lua/src/api.rs	
 zone/client.cpp Client::LeaveAdventure	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::LeaveGroupXTargets	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/client.cpp Client::LeaveRaidXTargets	present	crates/zone/src/xtargets.rs	-	evidence.tsv
-zone/client.cpp Client::LinkDead	unknown		-	
+zone/client.cpp Client::LinkDead	present	crates/zone/src/client_process.rs	-	
 zone/client.cpp Client::LoadAccountFlags	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/client.cpp Client::LocateCorpse	present	crates/zone/src/spell_corpse.rs	-	
 zone/client.cpp Client::MarkSingleCompassLoc	present	crates/zone/src/quest_mob_ops.rs	-	

@@ -338,7 +338,7 @@ impl Server {
             }
         ));
         let sql = format!(
-            "UPDATE `{}` SET {} WHERE id = {}",
+            "UPDATE {} SET {} WHERE id = {}",
             self.db.t("npc_types"),
             set.join(", "),
             n.npc_type.npc_id

@@ -259,7 +259,18 @@ impl Server {
                         .collect::<Vec<_>>()
                 })
                 .collect(),
-            tasks_completed: c.tasks.completed_tasks.iter().map(|t| t.task_id).collect(),
+            // Client::IsTaskCompleted: none without TaskSystem:RecordCompletedTasks; the
+            // completed shared tasks too
+            tasks_completed: if self.rules.b("TaskSystem:RecordCompletedTasks") {
+                c.tasks
+                    .completed_tasks
+                    .iter()
+                    .map(|t| t.task_id)
+                    .chain(c.tasks.completed_shared_tasks.iter().copied())
+                    .collect()
+            } else {
+                vec![]
+            },
             slot_items: {
                 let mut v = vec![];
                 for (slot, inst) in c.items.inv.top_items() {

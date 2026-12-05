@@ -499,6 +499,8 @@ pub struct ClientTaskState {
     pub has_explore_task: bool,
     /// ClientTaskState::m_enabled_tasks (sorted)
     pub enabled_tasks: Vec<i32>,
+    /// Client::m_completed_shared_tasks (Client::LoadClientSharedCompletedTasks)
+    pub completed_shared_tasks: Vec<u32>,
 }
 
 impl ClientTaskState {
@@ -523,6 +525,7 @@ impl ClientTaskState {
             last_offers: Vec::new(),
             has_explore_task: false,
             enabled_tasks: Vec::new(),
+            completed_shared_tasks: Vec::new(),
         }
     }
 
@@ -615,6 +618,13 @@ impl ClientTaskState {
 
     pub fn is_task_completed(&self, task_id: u32) -> bool {
         self.completed_tasks.iter().any(|c| c.task_id == task_id)
+    }
+
+    /// ClientTaskState::IsTaskCompleted with the client (Client::IsTaskCompleted): with
+    /// TaskSystem:RecordCompletedTasks, a recorded completion or a completed shared task.
+    pub fn is_task_completed_client(&self, task_id: u32, record: bool) -> bool {
+        record
+            && (self.is_task_completed(task_id) || self.completed_shared_tasks.contains(&task_id))
     }
 
     pub fn has_slot_for_task(&self, task: &TaskInformation) -> bool {
@@ -901,6 +911,18 @@ impl<'a> Default for TaskUpdateFilter<'a> {
 
 #[cfg(test)]
 mod tests {
+
+    /// Client::IsTaskCompleted: a completed shared task counts, and nothing counts without
+    /// TaskSystem:RecordCompletedTasks. Before, the completed shared tasks were not known.
+    #[test]
+    fn completed_shared_tasks_count_as_completed() {
+        let mut cts = ClientTaskState::new();
+        cts.completed_shared_tasks = vec![70];
+        assert!(cts.is_task_completed_client(70, true));
+        assert!(!cts.is_task_completed_client(70, false));
+        assert!(!cts.is_task_completed_client(71, true));
+    }
+
     use super::*;
 
     #[test]

@@ -252,6 +252,8 @@ const EMPTY_TABLES: &[&str] = &[
     "shared_task_members",
     "shared_task_activity_state",
     "shared_task_dynamic_zones",
+    "completed_shared_tasks",
+    "completed_shared_task_members",
     "adventure_members",
     "adventure_template_entry_flavor",
     "traps",

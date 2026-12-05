@@ -1795,6 +1795,7 @@ impl Server {
             }
             self.phase("cc: tasks", t);
             self.load_exp_modifier(id).await;
+            self.load_client_shared_completed_tasks(id).await;
             self.load_shared_task_state(id).await;
             self.phase("cc: shared task", t);
             if let Some(c) = self.entity.clients.get_mut(&id) {

@@ -1266,15 +1266,19 @@ async fn run_with(
     if let Some(p) = port {
         cfg.zone_port = p;
     }
-    let db = Db::connect(&cfg.db);
+    let mut db = Db::connect(&cfg.db);
+    // multi-tenancy: the content tables from the content database (content_db.Connect)
     if let Some(c) = &cfg.content_db {
-        // shortcut: no separate content database (multi-tenancy) yet; content is read from `database`
-        log!(
-            Warning,
-            "content_database [{}] is not supported yet; reading content from [{}]",
-            c.name,
-            cfg.db.name
-        );
+        db = match db.with_content(&cfg.db, c) {
+            Ok(d) => {
+                log!(Info, "Content tables are read from [{}]", c.name);
+                d
+            }
+            Err((d, why)) => {
+                log!(Error, "{why}; reading content from [{}]", cfg.db.name);
+                d
+            }
+        };
     }
     log!(Info, "Connecting to MySQL");
     if let Err(e) = db.conn().await {

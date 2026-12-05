@@ -32,6 +32,8 @@ pub struct Db {
     /// None: no database (tests of the servertalk side); every query fails at once
     pub pool: Option<Pool>,
     prefix: Option<String>,
+    /// `content_db`: the schema of a separate content database on the same server
+    content: Option<String>,
 }
 
 impl Db {
@@ -39,6 +41,7 @@ impl Db {
         Db {
             pool: Some(pool),
             prefix: None,
+            content: None,
         }
     }
 
@@ -47,6 +50,7 @@ impl Db {
         Db {
             pool: None,
             prefix: None,
+            content: None,
         }
     }
 
@@ -59,14 +63,56 @@ impl Db {
         Db {
             pool: Some(pool),
             prefix: Some(prefix.to_string()),
+            content: None,
         }
     }
 
+    /// The real name of a table (the scratch copy in tests), in the content schema for a content
+    /// table when one is set.
     pub fn t(&self, table: &str) -> String {
-        match &self.prefix {
+        let name = match &self.prefix {
             Some(p) => format!("{p}{table}"),
             None => table.to_string(),
+        };
+        eq_db_repos::content_table(self.content.as_deref(), table, name)
+    }
+
+    /// WorldBoot::LoadDatabaseConnections (the content database): the content tables are read
+    /// from `schema` on the same server. A content database on another host, port or user, or
+    /// an unusable name, is refused: content stays in this database, and the reason is returned.
+    pub fn with_content(mut self, cfg: &crate::config::Config) -> Result<Db, (Db, String)> {
+        let port = |p: u16| if p == 0 { 3306 } else { p };
+        // shortcut: a content database on another host, port or user is not opened: the content
+        // tables are read from the main database; upgrade: a second pool and the content reads
+        // routed to it
+        if (
+            cfg.content_db_host.as_str(),
+            port(cfg.content_db_port),
+            cfg.content_db_user.as_str(),
+        ) != (
+            cfg.db_host.as_str(),
+            port(cfg.db_port),
+            cfg.db_user.as_str(),
+        ) {
+            return Err((
+                self,
+                format!(
+                    "content_database [{}] is on another host, port or user than the main database, which this server cannot open: the content tables are read from the main database instead",
+                    cfg.content_db_name
+                ),
+            ));
         }
+        if !eq_db_repos::plain_schema_name(&cfg.content_db_name) {
+            return Err((
+                self,
+                format!(
+                    "content_database name [{}] is not a plain name",
+                    cfg.content_db_name
+                ),
+            ));
+        }
+        self.content = Some(cfg.content_db_name.clone());
+        Ok(self)
     }
 
     pub fn repo<T: Entity>(&self) -> Repo<T> {
@@ -731,4 +777,32 @@ impl Db {
 /// The query failed because its table does not exist (MySQL's ER_NO_SUCH_TABLE).
 pub fn is_missing_table(e: &mysql_async::Error) -> bool {
     matches!(e, mysql_async::Error::Server(s) if s.code == 1146)
+}
+
+#[cfg(test)]
+mod content_tests {
+    use super::*;
+
+    /// WorldBoot::LoadDatabaseConnections: a content database on the same server routes the
+    /// content tables; on another host it is refused and nothing changes; without one, nothing
+    /// changes.
+    #[test]
+    fn world_content_tables_follow_the_content_database() {
+        let parse = |content: &str| {
+            crate::config::Config::parse(&format!(
+                r#"{{"server": {{"database": {{"host": "db", "username": "eq", "db": "peq"}}, "content_database": {content}}}}}"#
+            ))
+            .unwrap()
+        };
+        assert_eq!(Db::offline().t("items"), "items");
+        let same = parse(r#"{"host": "db", "username": "eq", "db": "content"}"#);
+        let db = Db::offline().with_content(&same).ok().unwrap();
+        assert_eq!(db.t("items"), "`content`.`items`");
+        assert_eq!(db.t("account"), "account");
+        let other = parse(r#"{"host": "far", "username": "eq", "db": "content"}"#);
+        let Err((db, _)) = Db::offline().with_content(&other) else {
+            panic!("another host is refused")
+        };
+        assert_eq!(db.t("items"), "items");
+    }
 }

@@ -1159,8 +1159,10 @@ impl Server {
                 && !c.tasks.is_task_active(tid)
                 && c.tasks.has_slot_for_task(task)
                 && (task.repeatable
-                    || !self.rules.b("TaskSystem:RecordCompletedTasks")
-                    || !c.tasks.is_task_completed(tid))
+                    || !c.tasks.is_task_completed_client(
+                        tid,
+                        self.rules.b("TaskSystem:RecordCompletedTasks"),
+                    ))
             {
                 available.push(tid);
             }
@@ -1293,8 +1295,10 @@ impl Server {
                 return;
             }
             if !task.repeatable
-                && self.rules.b("TaskSystem:RecordCompletedTasks")
-                && c.tasks.is_task_completed(task_id)
+                && c.tasks.is_task_completed_client(
+                    task_id,
+                    self.rules.b("TaskSystem:RecordCompletedTasks"),
+                )
             {
                 return;
             }

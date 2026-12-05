@@ -237,7 +237,8 @@ impl Server {
     /// `Mob::TrySkillProc`: the spells of `SE_SkillProcAttempt` / `SE_SkillProcSuccess` buffs name a proc spell
     /// (base value), its chance in percent of the skill proc chance (limit value) and the skill
     /// (`SE_LimitToSkill`) it follows; one proc per call. Kept: the `LimitToSkill[skill]` gate of the bonuses
-    /// is the proc spell's own limit here, and the item and AA skill procs are not carried.
+    /// is the proc spell's own limit here, and the item and AA skill procs are not carried. An empty list is
+    /// `Mob::HasSkillProcs` / `Mob::HasSkillProcSuccess` false; the chance is `Mob::GetSkillProcChances`.
     pub(crate) async fn try_skill_proc(
         &mut self,
         id: u16,

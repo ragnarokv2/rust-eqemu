@@ -1386,6 +1386,7 @@ impl Server {
         }
     }
 
+    /// `Mob::TryRootFadeByDamage`: direct spell damage may break the first detrimental root of the target
     fn break_root_from_damage(&mut self, caster: u16, target: u16, spell: u16) {
         let Some((from, to)) = self.spell_mob(caster).zip(self.spell_mob(target)) else {
             return;

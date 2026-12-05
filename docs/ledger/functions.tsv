@@ -93,12 +93,12 @@ zone/api_service.cpp RegisterApiService	unknown		-
 zone/attack.cpp Client::CheckDoubleAttack	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Client::CheckDoubleRangedAttack	present	crates/zone/src/special_attacks.rs	-	
 zone/attack.cpp Client::CheckDualWield	present	crates/eq-formulas/src/formulas.rs	-	
-zone/attack.cpp Client::CheckIfAlreadyDead	unknown		-	
+zone/attack.cpp Client::CheckIfAlreadyDead	present	crates/zone/src/death.rs	-	
 zone/attack.cpp Client::CheckTripleAttack	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Client::Damage	present	crates/zone/src/death.rs	-	
 zone/attack.cpp Client::Death	present	crates/zone/src/death.rs	-	
 zone/attack.cpp Client::DoAttackRounds	present	crates/zone/src/combat.rs	-	
-zone/attack.cpp Client::SetAttackTimer	unknown		-	
+zone/attack.cpp Client::SetAttackTimer	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp Mob::ACSum	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::AddToHateList	present	crates/zone/src/aggro.rs	-	
 zone/attack.cpp Mob::AffectMagicalDamage	present	crates/zone/src/spell_mods.rs	-	
@@ -115,9 +115,9 @@ zone/attack.cpp Mob::CommonDamage	present	crates/zone/src/bash_stun.rs	-
 zone/attack.cpp Mob::CommonOutgoingHitSuccess	present	crates/eq-formulas/src/combat.rs	-	
 zone/attack.cpp Mob::DamageShield	present	crates/zone/src/spell_mods.rs	-	
 zone/attack.cpp Mob::DoAttack	present	crates/eq-formulas/src/combat.rs	-	
-zone/attack.cpp Mob::DoDamageCaps	unknown		-	
-zone/attack.cpp Mob::DoMainHandAttackRounds	unknown		-	
-zone/attack.cpp Mob::DoOffHandAttackRounds	unknown		-	
+zone/attack.cpp Mob::DoDamageCaps	present	crates/zone/src/combat.rs	-	
+zone/attack.cpp Mob::DoMainHandAttackRounds	present	crates/zone/src/special_attacks.rs	-	
+zone/attack.cpp Mob::DoOffHandAttackRounds	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp Mob::DoRiposte	present	crates/zone/src/special_attacks.rs	-	
 zone/attack.cpp Mob::DoShieldDamageOnShielder	present	crates/zone/src/player_skills.rs	-	
 zone/attack.cpp Mob::DoShieldDamageOnShielderSpellEffect	present	crates/zone/src/player_skills.rs	-	
@@ -128,44 +128,44 @@ zone/attack.cpp Mob::GetDamageTable	present	crates/eq-formulas/src/formulas.rs	-
 zone/attack.cpp Mob::GetDefensiveProcChances	present	crates/zone/src/procs.rs	-	
 zone/attack.cpp Mob::GetEnduranceRegen	present	crates/zone/src/stats_record.rs	-	
 zone/attack.cpp Mob::GetHPRegen	present	crates/zone/src/stats_record.rs	-	
-zone/attack.cpp Mob::GetHPRegenPerSecond	unknown		-	
+zone/attack.cpp Mob::GetHPRegenPerSecond	present	crates/zone/src/npc_scale.rs	-	
 zone/attack.cpp Mob::GetHandToHandDamage	present	crates/zone/src/combat.rs	-	
-zone/attack.cpp Mob::GetHandToHandDelay	unknown		-	
-zone/attack.cpp Mob::GetManaRegen	unknown		-	
+zone/attack.cpp Mob::GetHandToHandDelay	present	crates/zone/src/combat.rs	-	
+zone/attack.cpp Mob::GetManaRegen	present	crates/zone/src/vitals.rs	-	
 zone/attack.cpp Mob::GetMobFixedOffenseSkill	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::GetMobFixedWeaponSkill	present	crates/eq-formulas/src/formulas.rs	-	
-zone/attack.cpp Mob::GetPetACBonusFromOwner	unknown		-	
-zone/attack.cpp Mob::GetPetATKBonusFromOwner	unknown		-	
-zone/attack.cpp Mob::GetPetAvoidanceBonusFromOwner	unknown		-	
+zone/attack.cpp Mob::GetPetACBonusFromOwner	present	crates/zone/src/bonus_consumers.rs	-	
+zone/attack.cpp Mob::GetPetATKBonusFromOwner	present	crates/zone/src/bonus_consumers.rs	-	
+zone/attack.cpp Mob::GetPetAvoidanceBonusFromOwner	present	crates/zone/src/bonus_consumers.rs	-	
 zone/attack.cpp Mob::GetProcChances	present	crates/zone/src/procs.rs	-	
-zone/attack.cpp Mob::GetSkillProcChances	unknown		-	
+zone/attack.cpp Mob::GetSkillProcChances	present	crates/zone/src/spell_rest.rs	-	
 zone/attack.cpp Mob::GetSoftcapReturns	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::GetTotalDefense	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::GetTotalToHit	present	crates/eq-formulas/src/formulas.rs	-	
-zone/attack.cpp Mob::GetWasSpawnedInWater	unknown		-	
+zone/attack.cpp Mob::GetWasSpawnedInWater	present	crates/zone/src/zone_npcs.rs	-	
 zone/attack.cpp Mob::GetWeaponDamage	present	crates/zone/src/quest_mob_query_mut.rs	-	2 definitions
 zone/attack.cpp Mob::GetWeaponDamageBonus	present	crates/zone/src/combat.rs	-	
-zone/attack.cpp Mob::HasDefensiveProcs	unknown		-	
+zone/attack.cpp Mob::HasDefensiveProcs	present	crates/zone/src/procs.rs	-	
 zone/attack.cpp Mob::HasDied	present	crates/zone/src/procs.rs	-	
 zone/attack.cpp Mob::HasProcs	present	crates/zone/src/procs.rs	-	
-zone/attack.cpp Mob::HasRangedProcs	unknown		-	
-zone/attack.cpp Mob::HasSkillProcSuccess	unknown		-	
-zone/attack.cpp Mob::HasSkillProcs	unknown		-	
+zone/attack.cpp Mob::HasRangedProcs	present	crates/zone/src/procs.rs	-	
+zone/attack.cpp Mob::HasSkillProcSuccess	present	crates/zone/src/spell_rest.rs	-	
+zone/attack.cpp Mob::HasSkillProcs	present	crates/zone/src/spell_rest.rs	-	
 zone/attack.cpp Mob::HealDamage	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/attack.cpp Mob::MeleeMitigation	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::ReduceAllDamage	present	crates/zone/src/spell_mods.rs	-	
 zone/attack.cpp Mob::ReduceDamage	present	crates/zone/src/spell_mods.rs	-	
 zone/attack.cpp Mob::RollD20	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::RuneAbsorb	present	crates/zone/src/spell_mods.rs	-	
-zone/attack.cpp Mob::SetAttackTimer	unknown		-	
-zone/attack.cpp Mob::SetSpawnedInWater	unknown		-	
+zone/attack.cpp Mob::SetAttackTimer	excluded	the 4 s default under Client::SetAttackTimer and NPC::SetAttackTimer; no other mob attacks	-	evidence.tsv
+zone/attack.cpp Mob::SetSpawnedInWater	present	crates/zone/src/zone_npcs.rs	-	
 zone/attack.cpp Mob::TryCastOnSkillUse	present	crates/zone/src/procs.rs	-	
 zone/attack.cpp Mob::TryCombatProcs	present	crates/zone/src/procs.rs	-	
 zone/attack.cpp Mob::TryCriticalHit	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::TryDefensiveProc	present	crates/zone/src/procs.rs	-	
 zone/attack.cpp Mob::TryFinishingBlow	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::TryPetCriticalHit	present	crates/eq-formulas/src/combat.rs	-	
-zone/attack.cpp Mob::TryRootFadeByDamage	unknown		-	
+zone/attack.cpp Mob::TryRootFadeByDamage	present	crates/zone/src/spell_effects.rs	-	
 zone/attack.cpp Mob::TrySkillProc	present	crates/zone/src/spell_rest.rs	-	
 zone/attack.cpp Mob::TrySpellProc	present	crates/zone/src/procs.rs	-	
 zone/attack.cpp Mob::TryWeaponProc	present	crates/zone/src/hooks.rs	-	
@@ -175,7 +175,7 @@ zone/attack.cpp Mob::offense	present	crates/eq-formulas/src/formulas.rs	-
 zone/attack.cpp NPC::Attack	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp NPC::Damage	present	crates/zone/src/death.rs	-	
 zone/attack.cpp NPC::Death	present	crates/zone/src/adventure.rs	-	
-zone/attack.cpp NPC::SetAttackTimer	unknown		-	
+zone/attack.cpp NPC::SetAttackTimer	present	crates/zone/src/combat.rs	-	
 zone/aura.cpp Aura::Aura	unknown		-	
 zone/aura.cpp Aura::Depop	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Aura::GetOwner	unknown		-	

@@ -906,6 +906,7 @@ impl Server {
             spell.unwrap_or(0xFFFF),
             hit.skill
         );
+        // Client::CheckIfAlreadyDead: a client dies once
         if self
             .entity
             .clients

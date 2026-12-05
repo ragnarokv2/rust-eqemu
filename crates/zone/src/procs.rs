@@ -445,7 +445,7 @@ impl Server {
     }
 
     /// `Mob::TryDefensiveProc` through `TriggerDefensiveProcs(on, hand, false)`: the target `defender` of
-    /// `attacker`'s rounds tries its defensive procs against the attacker.
+    /// `attacker`'s rounds tries its defensive procs against the attacker (none: `Mob::HasDefensiveProcs`).
     pub(crate) async fn trigger_defensive_procs(
         &mut self,
         attacker: u16,
@@ -808,6 +808,7 @@ impl Server {
         let skill = weapon.map_or(SKILL_HAND_TO_HAND, |w| {
             crate::combat::weapon_skill(w.ItemType) as i32
         });
+        // the ranged slot tries the SE_RangedProc buffs (`Mob::HasRangedProcs`: there are some)
         let (effects, kind): (&[i32], ProcKind) = if ranged {
             (&[RANGED_PROC], ProcKind::Ranged)
         } else {

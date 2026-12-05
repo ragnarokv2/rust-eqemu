@@ -679,7 +679,7 @@ fn fist(c: &Client, rules: &Rules) -> (i64, i32) {
     )
 }
 
-/// `Mob::GetHandToHandDamage` and `GetHandToHandDelay` of a (class, level, race) with the hand to hand skill and
+/// `Mob::GetHandToHandDamage` and `Mob::GetHandToHandDelay` of a (class, level, race) with the hand to hand skill and
 /// whether it wears the monk epic (item 10652 in the hands slot): (damage, delay).
 pub(crate) fn fist_of(
     (class_, level_, race): (u8, u8, u16),
@@ -1008,6 +1008,8 @@ impl Server {
         }
     }
 
+    /// `Client::SetAttackTimer`: the primary and dual wield timers of the weapons (or the fist), hasted, with
+    /// Hundred Hands and the minimum hasted delay
     pub(crate) fn refresh_client_attack_timers(&mut self, id: u16) {
         let Some(c) = self
             .entity
@@ -1463,6 +1465,7 @@ impl Server {
         if m.special[DISABLE_MELEE] != 0 {
             return;
         }
+        // NPC::SetAttackTimer: the type's delay, hasted, with Hundred Hands
         let haste = self.rules.f().haste(&m, &self.rules.formula, None);
         let units = n.npc_type.combat.attack_delay as i32;
         let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
@@ -1495,6 +1498,7 @@ impl Server {
             // flurry, rampage or area rampage: one of them a round
             Box::pin(self.npc_special_round(id, target)).await;
         }
+        // Mob::DoOffHandAttackRounds
         if secondary
             && self.rules.f().check_dual_wield(
                 &m,
@@ -2549,6 +2553,7 @@ pub(crate) fn weapon_damage_bonus_offhand(
     i64::from(bonus as u8)
 }
 
+/// `Mob::DoDamageCaps`
 fn damage_cap(level: u8, class: u8, base: i64, rules: &Rules) -> i64 {
     let level = i32::from(level);
     let stop = rules.i("Combat:LevelToStopDamageCaps");

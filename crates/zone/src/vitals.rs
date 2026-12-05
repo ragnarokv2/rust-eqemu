@@ -417,6 +417,7 @@ impl Client {
         cap * i64::from(rules.i("Character:EnduranceRegenMultiplier")) / 100
     }
 
+    /// `Client::CalcManaRegen`: the value `Mob::GetManaRegen` answers
     pub fn calc_mana_regen(&self, rules: &Rules, in_combat: bool) -> i64 {
         let level = i64::from(self.level);
         let mut regen: i64 = 0;

@@ -1064,6 +1064,7 @@ impl Server {
             && z.spawns.map.is_some()
             && let Some(w) = z.spawns.water.as_ref()
         {
+            // Mob::SetSpawnedInWater (the roam box reads it back: Mob::GetWasSpawnedInWater)
             npc.spawned_in_water = w.in_liquid(&Vec3::new(
                 npc.position[0],
                 npc.position[1],

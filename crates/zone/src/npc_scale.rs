@@ -238,6 +238,7 @@ impl Server {
         );
         set(
             n,
+            // Mob::GetHPRegenPerSecond
             c.hp_regen_per_second == 0 && auto,
             "hp_regen_per_second",
             d.hp_regen_per_second.to_string(),

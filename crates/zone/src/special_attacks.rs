@@ -2895,7 +2895,7 @@ impl Server {
         dx * dx + dy * dy <= reach * size
     }
 
-    /// `DoMainHandAttackRounds` for an NPC.
+    /// `Mob::DoMainHandAttackRounds` for an NPC.
     pub(crate) async fn npc_main_hand_rounds(&mut self, id: u16, target: u16, rampage: bool) {
         let Some(n) = self.entity.npcs.get(&id) else {
             return;

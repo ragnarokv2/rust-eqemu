@@ -158,3 +158,4 @@ lua-api	Mob:GetHateListBots	excluded		S1 bots: a call about the bots of a hate l
 lua-api	Mob:GetHateRandomBot	excluded		S1 bots: a call about the bots of a hate list or an area
 lua-api	Mob:GetHateTopBot	excluded		S1 bots: a call about the bots of a hate list or an area
 db-tables	launcher	present	crates/world/src/db.rs	WorldDatabase::GetLauncherList
+functions	zone/attack.cpp Mob::SetAttackTimer	excluded		the 4 s default under Client::SetAttackTimer and NPC::SetAttackTimer; no other mob attacks

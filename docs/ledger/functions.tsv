@@ -7517,7 +7517,7 @@ zone/mob_movement_manager.cpp MobMovementManager::MobMovementManager	excluded	si
 zone/mob_movement_manager.cpp MobMovementManager::NavigateTo	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::Process	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::PushEvadeCombat	present	crates/zone/src/movement.rs	-	
-zone/mob_movement_manager.cpp MobMovementManager::PushFlyTo	unknown		-	
+zone/mob_movement_manager.cpp MobMovementManager::PushFlyTo	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::PushMoveTo	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::PushRotateTo	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::PushStopMoving	present	crates/zone/src/movement.rs	-	

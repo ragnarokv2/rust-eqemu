@@ -226,7 +226,118 @@ pub(crate) fn deity_name(deity: u32) -> &'static str {
     }
 }
 
+/// `GetSpellStatValue` (spdat.cpp): (identifier, the spell field it reads, the slot count of an array field
+/// (0 for a plain one)). An unknown identifier, an invalid spell or a slot out of range read as 0.
+const SPELL_STATS: &[(&str, &str, usize)] = &[
+    ("classes", "Classes", 16),
+    ("deities", "Deities", 16),
+    ("base", "Base", 12),
+    ("base2", "Base2", 12),
+    ("max", "Max", 12),
+    ("formula", "Formula", 12),
+    ("effectid", "EffectID", 12),
+    ("components", "Components", 4),
+    ("component_counts", "ComponentCounts", 4),
+    ("noexpendreagent", "NoexpendReagent", 4),
+    ("range", "Range", 0),
+    ("aoe_range", "AoeRange", 0),
+    ("push_back", "PushBack", 0),
+    ("push_up", "PushUp", 0),
+    ("cast_time", "CastTime", 0),
+    ("recovery_time", "RecoveryTime", 0),
+    ("recast_time", "RecastTime", 0),
+    ("buff_duration_formula", "BuffdurationFormula", 0),
+    ("buff_duration", "BuffDuration", 0),
+    ("aeduration", "AEDuration", 0),
+    ("mana", "Mana", 0),
+    ("goodeffect", "GoodEffect", 0),
+    ("activated", "Activated", 0),
+    ("resisttype", "ResistType", 0),
+    ("targettype", "TargetType", 0),
+    ("basediff", "BaseDiff", 0),
+    ("skill", "Skill", 0),
+    ("zonetype", "ZoneType", 0),
+    ("environmenttype", "EnvironmentType", 0),
+    ("timeofday", "TimeOfDay", 0),
+    ("castinganim", "CastingAnim", 0),
+    ("spellaffectindex", "SpellAffectIndex", 0),
+    ("disallow_sit", "DisallowSit", 0),
+    ("uninterruptable", "Uninterruptable", 0),
+    ("resistdiff", "ResistDiff", 0),
+    ("dot_stacking_exempt", "DotStackingExempt", 0),
+    ("recourselink", "RecourseLink", 0),
+    ("no_partial_resist", "NoPartialResist", 0),
+    ("short_buff_box", "ShortBuffBox", 0),
+    ("descnum", "DescNum", 0),
+    ("effectdescnum", "EffectDescNum", 0),
+    ("npc_no_los", "NPCNoLOS", 0),
+    ("feedbackable", "Feedbackable", 0),
+    ("reflectable", "Reflectable", 0),
+    ("bonushate", "BonusHate", 0),
+    ("endurcost", "EndurCost", 0),
+    ("endurtimerindex", "EndurTimerIndex", 0),
+    ("isdisciplinebuff", "IsDisciplineBuff", 0),
+    ("hateadded", "HateAdded", 0),
+    ("endurupkeep", "EndurUpkeep", 0),
+    ("numhitstype", "NumHitsType", 0),
+    ("numhits", "NumHits", 0),
+    ("pvpresistbase", "PVPResistBase", 0),
+    ("pvpresistcalc", "PVPResistCalc", 0),
+    ("pvpresistcap", "PVPResistCap", 0),
+    ("spell_category", "SpellCategory", 0),
+    ("can_mgb", "CanMGB", 0),
+    ("dispel_flag", "DispelFlag", 0),
+    ("minresist", "MinResist", 0),
+    ("maxresist", "MaxResist", 0),
+    ("viral_targets", "ViralTargets", 0),
+    ("viral_timer", "ViralTimer", 0),
+    ("nimbuseffect", "NimbusEffect", 0),
+    ("directional_start", "DirectionalStart", 0),
+    ("directional_end", "DirectionalEnd", 0),
+    ("not_focusable", "NotFocusable", 0),
+    ("suspendable", "Suspendable", 0),
+    ("viral_range", "ViralRange", 0),
+    ("spellgroup", "SpellGroup", 0),
+    ("rank", "Rank", 0),
+    ("no_resist", "NoResist", 0),
+    ("castrestriction", "CastRestriction", 0),
+    ("allowrest", "AllowRest", 0),
+    ("incombat", "InCombat", 0),
+    ("outofcombat", "OutOfCombat", 0),
+    ("aemaxtargets", "AEMaxTargets", 0),
+    ("no_heal_damage_item_mod", "NoHealDamageItemMod", 0),
+    ("persistdeath", "PersistDeath", 0),
+    ("min_dist", "MinDist", 0),
+    ("min_dist_mod", "MinDistMod", 0),
+    ("max_dist", "MaxDist", 0),
+    ("min_range", "MinRange", 0),
+    // shortcut: the spell table kept here has no damage shield type column, so it reads as 0
+    ("damageshieldtype", "", 0),
+];
+
 pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Result<()> {
+    let m = me.clone();
+    eq.set(
+        "get_spell_stat",
+        lua.create_function(move |_, (id, stat, slot): (u32, String, Option<i64>)| {
+            // slot is 1-based; 0 and none mean the first
+            let slot = (slot.unwrap_or(0).clamp(0, 255) as usize).saturating_sub(1);
+            let stat = stat.to_lowercase();
+            let Some(&(_, field, n)) = SPELL_STATS.iter().find(|r| r.0 == stat) else {
+                return Ok(0);
+            };
+            if field.is_empty() || (n > 0 && slot >= n) {
+                return Ok(0);
+            }
+            let host = m.upgrade().map(|i| std::rc::Rc::clone(&i.host));
+            Ok(match host.and_then(|h| h.spell_field(id, field, slot)) {
+                Some(ItemVal::Int(v)) => v as i32,
+                Some(ItemVal::Float(v)) => v as i32,
+                Some(ItemVal::Bool(b)) => i32::from(b),
+                _ => 0,
+            })
+        })?,
+    )?;
     for &(name, missing) in SPELL_FNS {
         let m = me.clone();
         eq.set(

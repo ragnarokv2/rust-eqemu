@@ -14440,7 +14440,7 @@ common/spdat.cpp GetSpellPartialMeleeRuneReduction	unknown		-
 common/spdat.cpp GetSpellProcLimitTimer	present	crates/zone/src/procs.rs	-	
 common/spdat.cpp GetSpellResistType	unknown		-	
 common/spdat.cpp GetSpellResurrectionSicknessCheck	present	crates/eq-quest-lua/src/api.rs	-	
-common/spdat.cpp GetSpellStatValue	unknown		-	
+common/spdat.cpp GetSpellStatValue	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/spdat.cpp GetSpellTargetType	unknown		-	
 common/spdat.cpp GetSpellTriggerSpellID	unknown		-	
 common/spdat.cpp GetSpellViralMaximumSpreadTime	unknown		-	
@@ -14482,7 +14482,7 @@ common/spdat.cpp IsDeathSaveSpell	unknown		-
 common/spdat.cpp IsDebuffSpell	unknown		-	
 common/spdat.cpp IsDetrimentalSpell	present	crates/eq-formulas/src/spells.rs	-	
 common/spdat.cpp IsDiscipline	present	crates/eq-db-repos/src/tables/spells_new.rs	-	
-common/spdat.cpp IsDisciplineBuff	present	crates/zone/src/spells.rs	-	
+common/spdat.cpp IsDisciplineBuff	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/spdat.cpp IsDisciplineTome	present	crates/zone/src/quest_lookup.rs	-	
 common/spdat.cpp IsDiseaseCounterSpell	unknown		-	
 common/spdat.cpp IsDispelSpell	present	crates/eq-formulas/src/formulas.rs	-	

@@ -96,6 +96,19 @@ pub(crate) fn spell_field(s: &SpellData, name: &str, index: usize) -> Option<Ite
         "ViralTimer" => Int(i64::from(s.extra.ints.viral_timer)),
         "ZoneType" => Int(i64::from(s.extra.ints.zone_type)),
         "SpellCategory" => Int(i64::from(s.spell_class)),
+        // the rest of eq.get_spell_stat's columns (GetSpellStatValue); no Lua_Spell method of their own
+        "DotStackingExempt" => Int(i64::from(s.dot_exempt)),
+        "NoPartialResist" => Int(i64::from(f.no_partial_resist)),
+        "NPCNoLOS" => Int(i64::from(s.npc_no_los)),
+        "Feedbackable" => Int(i64::from(s.feedbackable)),
+        "Reflectable" => Int(i64::from(s.reflectable)),
+        "IsDisciplineBuff" => Int(i64::from(s.extra.ints.is_discipline)),
+        "NumHitsType" => Int(i64::from(s.numhits_type)),
+        "NotFocusable" => Int(i64::from(s.not_focusable)),
+        "Suspendable" => Int(i64::from(s.suspendable)),
+        "ViralRange" => Int(i64::from(s.extra.ints.viral_range)),
+        "NoResist" => Int(i64::from(f.no_resist)),
+        "NoHealDamageItemMod" => Int(i64::from(s.no_heal_damage_item_mod)),
         _ => return None,
     })
 }

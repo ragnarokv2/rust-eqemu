@@ -10194,3 +10194,18 @@ end"#,
     let said = calls.first().expect("a say");
     assert!(said.contains("65 0.5 true abc 0 false [] 77"), "{said}");
 }
+
+#[test]
+fn get_spell_stat_maps_the_cpp_identifiers_and_slots() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(table.concat({eq.get_spell_stat(100, "Cast_Time"), eq.get_spell_stat(100, "base", 3),
+    eq.get_spell_stat(100, "base"), eq.get_spell_stat(100, "base", 13), eq.get_spell_stat(100, "bogus"),
+    eq.get_spell_stat(100, "damageshieldtype")}, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls().join("|");
+    assert!(calls.contains("3000,-120,-100,0,0,0"), "{calls}");
+}

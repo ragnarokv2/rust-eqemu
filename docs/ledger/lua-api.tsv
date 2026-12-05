@@ -4289,7 +4289,7 @@ eq.get_spell_partial_melee_rune_reduction	present	crates/eq-quest-lua		function
 eq.get_spell_proc_limit_timer	present	crates/eq-quest-lua		function
 eq.get_spell_resist_type	present	crates/eq-quest-lua		function
 eq.get_spell_resurrection_sickness_check	present	crates/eq-quest-lua		function
-eq.get_spell_stat	missing			function, 2 overloads
+eq.get_spell_stat	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_spell_target_type	present	crates/eq-quest-lua		function
 eq.get_spell_trigger_spell_id	present	crates/eq-quest-lua		function
 eq.get_spell_viral_maximum_spread_time	present	crates/eq-quest-lua		function

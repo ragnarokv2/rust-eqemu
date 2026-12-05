@@ -896,13 +896,21 @@ impl ZoneTask {
             ops::OP_RaidUpdate if self.stage == Stage::WaitReady => self.client_ready(),
             ops::OP_RequestClientZoneChange => {
                 if let Some((z, i, x, y, zz)) = wire::request_zone_change(&d) {
-                    self.zoning_zeros = Some(self.zeros);
-                    let n = self.name();
-                    send(
-                        &self.zone,
-                        ops::OP_ZoneChange,
-                        &wire::zone_change(&n, z, i, y, x, zz),
-                    );
+                    // the zone the client is in: the real client sends no OP_ZoneChange for it (upstream's
+                    // ZonePC: "Client wont generate a zone change packet to the server in this case")
+                    let (cz, ci) = {
+                        let m = self.model.lock().unwrap();
+                        (m.me.zone_id, m.me.instance)
+                    };
+                    if !(z == cz && i == ci) {
+                        self.zoning_zeros = Some(self.zeros);
+                        let n = self.name();
+                        send(
+                            &self.zone,
+                            ops::OP_ZoneChange,
+                            &wire::zone_change(&n, z, i, y, x, zz),
+                        );
+                    }
                 }
             }
             ops::OP_ZoneChange => {

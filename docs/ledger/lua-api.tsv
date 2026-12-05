@@ -4605,7 +4605,7 @@ eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overload
 eq.set_global	present	crates/eq-quest-lua		function
 eq.set_guild	present	crates/eq-quest-lua		function
 eq.set_hotzone	present	crates/eq-quest-lua		function
-eq.set_next_hp_event	present	crates/eq-quest-lua		function
+eq.set_next_hp_event	present	crates/eq-quest-lua	tests/quest_events_g7b.rs	function
 eq.set_next_inc_hp_event	present	crates/eq-quest-lua		function
 eq.set_proximity	present	crates/eq-quest-lua		function, 3 overloads
 eq.set_proximity_range	present	crates/eq-quest-lua		function, 3 overloads

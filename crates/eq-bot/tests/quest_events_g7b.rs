@@ -11,6 +11,7 @@ mod common;
 use std::time::Duration;
 
 use common::*;
+use eq_rof2::ops;
 use mysql_async::prelude::Queryable;
 
 /// Events of the player.
@@ -30,13 +31,19 @@ function event_unequip_item_client(e)
   eq.unload_encounter("g7benc")
 end
 function event_destroy_item_client(e) eq.set_data("g7b:p:destroy_item_client", "1") end
+function event_consider(e) eq.set_data("g7b:p:consider", "1") end
+function event_consider_corpse(e) eq.set_data("g7b:p:consider_corpse", "1") end
 "#;
 
 /// Events of every NPC.
 const NPC: &str = r#"
 function event_aggro(e) eq.set_data("g7b:n:aggro", "1") end
 function event_cast_on(e) eq.set_data("g7b:n:cast_on", "1") end
-function event_combat(e) eq.set_data("g7b:n:combat", "1") end
+function event_combat(e)
+  eq.set_data("g7b:n:combat", "1")
+  eq.set_next_hp_event(99)
+end
+function event_hp(e) eq.set_data("g7b:n:hp", "1") end
 function event_damage_taken(e) eq.set_data("g7b:n:damage_taken", "1") end
 function event_death(e) eq.set_data("g7b:n:death", "1") end
 function event_hate_list(e) eq.set_data("g7b:n:hate_list", "1") end
@@ -61,6 +68,9 @@ const EXPECTED: &[&str] = &[
     "g7b:p:equip_item_client",
     "g7b:p:unequip_item_client",
     "g7b:p:destroy_item_client",
+    "g7b:p:consider",
+    "g7b:p:consider_corpse",
+    "g7b:n:hp",
     "g7b:e:load",
     "g7b:e:unload",
     "g7b:n:aggro",
@@ -107,6 +117,8 @@ fn group7b_quest_events_of_a_gm_session() {
     let tweaks = vec![
         "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (202, 239)"
             .to_string(),
+        // a black ooze with 2000 hit points
+        "INSERT IGNORE INTO {p}npc_types SELECT * FROM npc_types WHERE id = 48215".to_string(),
     ];
     run_with(tweaks, |st| async move {
         let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
@@ -154,8 +166,40 @@ fn group7b_quest_events_of_a_gm_session() {
         gm.end_loot(u32::from(corpse));
         pause(500).await;
 
+        // /consider of the corpse, then of a live NPC (RoF2 Consider_Struct: 20 bytes)
+        let me = u32::from(gm.with_model(|m| m.me.id));
+        let consider = |op, target: u32| {
+            let mut b = Vec::new();
+            for v in [me, target, 0, 0, 0] {
+                b.extend(v.to_le_bytes());
+            }
+            gm.send_raw(op, b);
+        };
+        consider(ops::OP_ConsiderCorpse, u32::from(corpse));
+        pause(500).await;
+
+        // an NPC with hit points to spare: the hit points event comes when a hit takes it under the mark
+        let tough: u32 = 48215;
+        let hp_npc = spawn_and_target(&gm, tough).await;
+        gm.say("#damage 1");
+        pause(1500).await;
+        gm.say("#damage 300");
+        pause(1500).await;
+        gm.say("#damage 300");
+        pause(1500).await;
+        gm.say("#kill");
+        pause(1500).await;
+        let _ = hp_npc;
+
         // NPC B stays alive for the signal the unknown command sends
-        let _b = spawn_and_target(&gm, ty).await;
+        let b = spawn_and_target(&gm, ty).await;
+        let since = gm.op_count(ops::OP_Consider);
+        consider(ops::OP_Consider, u32::from(b));
+        assert!(
+            gm.wait_op(ops::OP_Consider, since, Duration::from_secs(5))
+                .await,
+            "the zone answers a consider"
+        );
         gm.say("#summonitem 1001");
         pause(1500).await;
         gm.say("#g7bnosuchcommand");

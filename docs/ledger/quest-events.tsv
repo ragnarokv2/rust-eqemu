@@ -13,7 +13,7 @@ EVENT_WAYPOINT_ARRIVE	present	crates/zone/src/zone_npcs.rs	tests/quest_events_g7
 EVENT_WAYPOINT_DEPART	present	crates/zone/src/zone_npcs.rs	tests/quest_events_g7b.rs	event_waypoint_depart
 EVENT_TIMER	present	crates/eq-quest-lua/src/lib.rs	tests/soak.rs	event_timer
 EVENT_SIGNAL	present	crates/zone/src/czww.rs	tests/quest_events_g7b.rs	event_signal
-EVENT_HP	present	crates/zone/src/quest_api.rs		event_hp
+EVENT_HP	present	crates/zone/src/quest_api.rs	tests/quest_events_g7b.rs	event_hp
 EVENT_ENTER	present	crates/zone/src/quest_prox.rs		event_enter
 EVENT_EXIT	present	crates/zone/src/quest_prox.rs		event_exit
 EVENT_ENTER_ZONE	present	crates/zone/src/client_packet.rs	tests/soak.rs	event_enter_zone
@@ -89,8 +89,8 @@ EVENT_BOT_COMMAND	excluded	S1 bots		event_bot_command
 EVENT_WARP	present	crates/zone/src/cheat_manager.rs		event_warp
 EVENT_TEST_BUFF	present	crates/zone/src/spell_client_ops.rs		event_test_buff
 EVENT_COMBINE	present	crates/zone/src/tradeskills.rs		event_combine
-EVENT_CONSIDER	present	crates/zone/src/faction.rs		event_consider
-EVENT_CONSIDER_CORPSE	present	crates/zone/src/misc_ops.rs		event_consider_corpse
+EVENT_CONSIDER	present	crates/zone/src/faction.rs	tests/quest_events_g7b.rs	event_consider
+EVENT_CONSIDER_CORPSE	present	crates/zone/src/misc_ops.rs	tests/quest_events_g7b.rs	event_consider_corpse
 EVENT_LOOT_ZONE	present	crates/zone/src/corpse.rs		event_loot_zone
 EVENT_EQUIP_ITEM_CLIENT	present	crates/zone/src/item_scripts.rs	tests/quest_events_g7b.rs	event_equip_item_client
 EVENT_UNEQUIP_ITEM_CLIENT	present	crates/zone/src/item_scripts.rs	tests/quest_events_g7b.rs	event_unequip_item_client

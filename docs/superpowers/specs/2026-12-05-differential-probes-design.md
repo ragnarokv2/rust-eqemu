@@ -1,6 +1,6 @@
 # Design: prove the client opcodes and GM commands against the C++ server, automatically
 
-Date: 2026-12-05. Status: draft for approval.
+Date: 2026-12-05. Status: draft for approval. A reviewer read it as a builder would; its questions are answered below ("After the review").
 
 ## Intent
 
@@ -153,8 +153,46 @@ depends on chance is listed as unstable until then.
   sides run the same way.
 - The workflow is separate from `ci.yml` and does not block the other checks.
 - A difference fails the run only when it is new: the ratchet, as the ledger does.
+- The calls listed under "After the review".
 - Zero-filled bodies first; per-opcode overrides only where the first results need them.
 - Seeding the random numbers is a follow-up.
+
+## After the review
+
+A reviewer read this design as the builder would and asked seven questions. One was the owner's to answer;
+the owner had gone to sleep, so the recommendation stands as a call until the owner changes it.
+
+**Proof per probe (the owner's question, answered as a call): packets first, rows where a probe writes.**
+Section 4 of the replacement plan defines `differential` as packets *and* database rows. Each probe compares the
+packets. The probes whose upstream handler writes to the database (GM commands and opcodes that change the
+character, its inventory or its skills; listed in the overrides table as `writes`) also dump the character's rows
+before and after on both stacks and compare the change, with the per-table masks of `diff_cpp`
+(`VOLATILE_COLS`). Only a probe whose packets and, where it writes, rows are equal counts as `equal`. The other
+choice was rows for every probe from the start: about twice the work and a slower run.
+
+**The other six, settled as calls:**
+
+1. **`differential.tsv` is an input, like `evidence.tsv`.** `eq-ledger write` does not build it; `check` checks
+   its form (every unit is a row of its inventory, every `known` row has a reason). The probe run writes its
+   results to a report, and a person copies the changes into the file, keeping the reasons of `known` rows.
+   CLAUDE.md's rule on `docs/ledger/` gets `differential.tsv` added next to `evidence.tsv`.
+2. **The `eq-bot` column stays what it is.** The generator lives in `eq-ledger`, outside `crates/eq-bot`, so it
+   does not name every row at once. The probes are counted on their own (the `differential.tsv` table in the
+   README); a probe that is `equal` does not change the `eq-bot` column.
+3. **The differential workflow turns red on a probe that was `equal` in the committed file and is not now**, or
+   on a new `differs`. It compares its run with the committed file. It does not block merging. A person commits
+   new results; no bot pushes.
+4. See the owner's question above.
+5. **Quest scripts are off on both stacks:** each runs from a folder with empty quest folders (the C++ build has no
+   Lua). The marker is a `/say`, which both echo without a script. The build recipe comes from the session
+   that built the C++ servers; until it arrives, the workflow's build step is the open item.
+6. **Each probe starts from a known state:** the bot logs out and back in between probes (a few seconds each).
+   Probes that change level, class, zone or death get a fresh character. One difference then cannot spread into
+   later probes.
+7. **Commands that end a process or lock out the bot** (`#shutdown`, `#worldshutdown`, `#zoneshutdown`,
+   `#crashtest`, `#reloadworld`, `#suspend`, `#ban`, `#kick` of the bot, and the like) are on a deny list and
+   counted as `not generated` with the reason. Their arguments, and the example arguments of every probed
+   command, are written by hand in the overrides table, since upstream's help text shows placeholders.
 
 ## Left to the builder
 

@@ -3462,7 +3462,7 @@ zone/groups.cpp Group::NotifyPuller	present	crates/zone/src/group_roles.rs	-	evi
 zone/groups.cpp Group::NotifyPullerTarget	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::NotifyTankTarget	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::Process	excluded	trivial: only reads and resets the disbandcheck flag, and EntityList::GroupProcess ignores its result; Rust keeps no disbandcheck flag	-	evidence.tsv
-zone/groups.cpp Group::QueueClients	unknown		-	
+zone/groups.cpp Group::QueueClients	present	crates/zone/src/client_process.rs	-	
 zone/groups.cpp Group::QueueHPPacketsForNPCHealthAA	present	crates/zone/src/leadership.rs	-	
 zone/groups.cpp Group::QueuePacket	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::RemoveClientsBots	excluded	S1 bots	-	evidence.tsv
@@ -10570,7 +10570,7 @@ zone/raids.cpp Raid::LockRaid	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::MemberZoned	present	crates/zone/src/client_process.rs	-	evidence.tsv
 zone/raids.cpp Raid::MoveMember	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::Process	excluded	trivial: only reads the forceDisband/disbandCheck flags and the member names, and EntityList::RaidProcess ignores its result	-	evidence.tsv
-zone/raids.cpp Raid::QueueClients	unknown		-	
+zone/raids.cpp Raid::QueueClients	present	crates/zone/src/client_process.rs	-	
 zone/raids.cpp Raid::QueuePacket	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::Raid	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::RaidClearNPCMarks	present	crates/zone/src/raid_roles.rs	-	

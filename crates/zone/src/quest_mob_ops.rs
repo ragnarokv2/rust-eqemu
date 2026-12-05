@@ -2323,14 +2323,23 @@ mod tests {
         s.quest_door_op(9, DoorOp::SetLockPick(1));
     }
 
+    /// Mob::QuestJournalledSay: every client within 200 of the NPC hears it, with the initiator as the target
+    /// spawn (a farther one does not). Before, only the initiator got it, with target 0.
     #[tokio::test]
-    async fn quest_say_goes_to_one_client_with_the_npc_as_sender_and_stop_leaves_the_grid() {
+    async fn quest_say_goes_to_the_clients_near_with_the_npc_as_sender_and_stop_leaves_the_grid() {
         use eq_quest_lua::HostAction;
         let (mut s, nid) = server_with_npc();
-        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
-        c.client_state = crate::client::ClientState::Connected;
-        c.conn_state = crate::client::ConnState::ClientConnectFinished;
-        let cid = s.entity.add_client(c);
+        let npc_at = s.entity.npcs[&nid].position;
+        let add = |s: &mut crate::Server, dx: f32| {
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = crate::client::ClientState::Connected;
+            c.conn_state = crate::client::ConnState::ClientConnectFinished;
+            c.position = [npc_at[0] + dx, npc_at[1], npc_at[2], 0.0];
+            s.entity.add_client(c)
+        };
+        let cid = add(&mut s, 1.0);
+        let near = add(&mut s, 50.0);
+        let far = add(&mut s, 500.0);
         s.quest_do(HostAction::QuestSay {
             npc: u32::from(nid),
             client: u32::from(cid),
@@ -2351,6 +2360,18 @@ mod tests {
         assert_eq!(u32::from_le_bytes([d[3], d[4], d[5], d[6]]), 10);
         assert!(String::from_utf8_lossy(&d[11..]).starts_with("Guard Test"));
         assert!(d.windows(11).any(|w| w == b"hello there"));
+        assert_eq!(
+            u32::from_le_bytes([d[7], d[8], d[9], d[10]]),
+            u32::from(cid)
+        );
+        let heard = |s: &crate::Server, id: u16| {
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_SpecialMesg)
+        };
+        assert!(heard(&s, near));
+        assert!(!heard(&s, far));
         // eq.stop(): off the grid
         {
             let n = s.entity.npcs.get_mut(&nid).unwrap();

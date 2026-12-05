@@ -91,6 +91,8 @@ pub struct MobInfo {
     pub hate_list: Vec<u32>,
     /// an NPC's loot: (item id, corpse slot) in list order, and its loot table id
     pub loot: Vec<(u32, u16)>,
+    /// the charges of each loot item, in the order of `loot`
+    pub loot_charges: Vec<u16>,
     pub loottable_id: u32,
     /// the same with (entity id, damage, hate)
     pub hate_entries: Vec<(u32, i64, i64)>,

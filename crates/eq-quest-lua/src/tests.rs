@@ -5198,7 +5198,8 @@ fn npc_loot_methods_reach_the_host() {
   e.self:RemoveLootCash()
   e.self:Say(e.self:CountLoot() .. "," .. e.self:GetLoottableID() .. "," ..
     e.self:GetLootItemIDBySlot(4) .. "," .. e.self:GetFirstLootSlotByItemID(5) .. "," ..
-    e.self:GetFirstLootSlotByItemID(404))
+    e.self:GetFirstLootSlotByItemID(404) .. "," .. tostring(e.self:HasItem(5)) .. "," ..
+    tostring(e.self:HasItem(404)) .. "," .. e.self:CountItem(60200) .. "," .. e.self:CountItem(5))
 end"#,
     );
     host.mobs.borrow_mut().insert(
@@ -5206,7 +5207,8 @@ end"#,
         MobInfo {
             kind: Some(EntKind::Npc),
             name: "an_npc".into(),
-            loot: vec![(60200, 3), (5, 4)],
+            loot: vec![(60200, 3), (5, 4), (60200, 5)],
+            loot_charges: vec![0, 1, 20],
             loottable_id: 321,
             ..Default::default()
         },
@@ -5222,7 +5224,7 @@ end"#,
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(
-        host.calls()[0].contains("2,321,5,4,0"),
+        host.calls()[0].contains("3,321,5,4,0,true,false,21,1"),
         "{:?}",
         host.calls()
     );
@@ -8726,6 +8728,8 @@ end"#,
     );
 }
 
+/// The buff objects of a mob; `FindBuffBySlot` answers the slot's spell id (0 for none), as upstream's
+/// uint16. Before, it answered a Buff object.
 #[test]
 fn buff_objects_read_the_slots_of_a_mob() {
     let (q, host, _d) = setup(
@@ -8734,8 +8738,8 @@ fn buff_objects_read_the_slots_of_a_mob() {
   local buffs = e.self:GetBuffs()
   out[#out + 1] = tostring(#buffs)
   out[#out + 1] = tostring(buffs[2]:GetSpellID())
-  out[#out + 1] = tostring(e.self:FindBuffBySlot(1):GetSpellID())
-  out[#out + 1] = tostring(e.self:FindBuffBySlot(9).null) .. tostring(e.self:FindBuffBySlot(9):GetSpellID())
+  out[#out + 1] = tostring(e.self:FindBuffBySlot(1))
+  out[#out + 1] = tostring(e.self:FindBuffBySlot(9)) .. tostring(e.self:FindBuffBySlot(-1))
   out[#out + 1] = buffs[1]:GetCasterName() .. "|" .. tostring(buffs[1]:IsPersistentBuff())
   out[#out + 1] = tostring(e.self:GetBuffSlotFromType(5))
   e.self:Say(table.concat(out, ","))
@@ -8746,7 +8750,7 @@ end"#,
     assert!(
         host.calls()
             .iter()
-            .any(|c| c.contains("3,101,101,true0,|false,-1")),
+            .any(|c| c.contains("3,101,101,00,|false,-1")),
         "{:?}",
         host.calls()
     );

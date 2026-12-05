@@ -50,6 +50,8 @@ impl Server {
         };
         let mut mana_regen = 0i64;
         let mut rooted = false;
+        // Mob::IsAffectedByBuffByGlobalGroup(GlobalGroup::Lich)
+        let mut lich = false;
         let mut flags = [false; 6];
         // spellbonuses.movementspeed: SE 3 of every buff adds up (a slow of -35 and a +48 run buff leave +13);
         // with Spells:SnareOverridesSpeedBonuses a negative SE 272 (CastingLevel2) replaces what the buffs
@@ -82,6 +84,7 @@ impl Server {
                 let Some(entry) = self.spells.get(buff.row.spell_id) else {
                     continue;
                 };
+                lich |= entry.spell_category == 46;
                 // Mesmerize(), Silence(true), Amnesia(true), SetInvul(true) of Divine Aura
                 for &effect in &entry.formula.effect_id {
                     match effect {
@@ -225,6 +228,7 @@ impl Server {
         buffs.stats = bonus;
         buffs.mana_regen = mana_regen;
         buffs.rooted = rooted;
+        buffs.lich = lich;
         [
             buffs.mezzed,
             buffs.silenced,
@@ -241,6 +245,9 @@ impl Server {
         }
         if rooted && let Some(n) = self.entity.npcs.get_mut(&id) {
             crate::movement::stop_navigation(n);
+        }
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            npc_calc_max_hp(n);
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.mob.buffs.fill_profile(&mut c.pp);
@@ -725,6 +732,13 @@ impl Server {
         let mut trigger_done = false;
         let mut summoned: Option<crate::item_instance::ItemInstance> = None;
         for (i, &effect) in s.effect_id.iter().enumerate() {
+            // spellbonuses.NegateEffects: a buff of the target that negates this effect keeps it from applying
+            if !matches!(effect, 254 | 382) && self.negate_spell_effect(target, entry.id, effect) {
+                if let Some(c) = self.entity.clients.get_mut(&caster) {
+                    c.message(13, "Part or all of this spell has lost its effectiveness.");
+                }
+                continue;
+            }
             // SE_Illusion and SE_IllusionCopy (spell_illusion.rs); a client who blocks illusions refuses
             // the ones a client casts
             if matches!(effect, 58 | 156) {
@@ -1043,6 +1057,10 @@ impl Server {
                     | 509
                     | 522
                     | 523
+                    | 11
+                    | 98
+                    | 119
+                    | 171
             ) && !(effect == 192 && !timed)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
@@ -1258,10 +1276,60 @@ impl Server {
                 crate::spell_rest::SE_PERCENTAL_HEAL | crate::spell_rest::SE_COMPLETE_HEAL => {
                     Box::pin(self.percental_heal_effect(caster, target, entry, i, amount)).await;
                 }
+                // SE_AttackSpeed / AttackSpeed2 under 100, AttackSpeed3 under 0, AttackSpeed4: a slow
+                11 | 98 if entry.formula.base_value[i] < 100 => {
+                    self.slow_mitigation(caster, target)
+                }
+                119 if entry.formula.base_value[i] < 0 => self.slow_mitigation(caster, target),
+                171 => self.slow_mitigation(caster, target),
                 _ => {}
             }
         }
         summoned
+    }
+
+    /// `Mob::NegateSpellEffect`: another spell's SE_NegateSpellEffect (382) buff on `id` names `effect` (limit)
+    /// with a spell bonus kind (base 0, 1, 3 or 5)
+    fn negate_spell_effect(&self, id: u16, spell_id: u16, effect: i32) -> bool {
+        let Some(m) = self.entity.mob_ref(id) else {
+            return false;
+        };
+        if !m.buffs.stats.negate_effects {
+            return false;
+        }
+        m.buffs.slots.iter().flatten().any(|b| {
+            b.row.spell_id != spell_id
+                && self.spells.get(b.row.spell_id).is_some_and(|sp| {
+                    (0..sp.formula.effect_id.len()).any(|j| {
+                        sp.formula.effect_id[j] == 382
+                            && sp.limit_value[j] == effect
+                            && matches!(sp.formula.base_value[j], 0 | 1 | 3 | 5)
+                    })
+                })
+        })
+    }
+
+    /// `Mob::SlowMitigation`: the client caster hears how much of the slow the NPC's `slow_mitigation` let through
+    fn slow_mitigation(&mut self, caster: u16, target: u16) {
+        let Some(m) = self
+            .entity
+            .npcs
+            .get(&target)
+            .map(|n| n.npc_type.combat.slow_mitigation)
+        else {
+            return;
+        };
+        let string = match m {
+            1..=25 => 9029,   // SLOW_MOSTLY_SUCCESSFUL
+            26..=73 => 9030,  // SLOW_PARTIALLY_SUCCESSFUL
+            74..=100 => 9031, // SLOW_SLIGHTLY_SUCCESSFUL
+            101.. => 9032,    // SPELL_OPPOSITE_EFFECT
+            _ => return,
+        };
+        if let Some(c) = self.entity.clients.get_mut(&caster) {
+            // Chat::SpellFailure
+            c.message_string(289, string);
+        }
     }
 
     /// `Mob::CastSpellOnLand`: the target casts the spells its 481 buffs name (a helpful one on itself, a harmful one at
@@ -1869,6 +1937,19 @@ impl Server {
     }
 }
 
+/// `Mob::CalcMaxHP` for an NPC: its base hit points and item HP, the percent change of SE 214, then the
+/// flat change of SE 69 (`NPC::CalcBonuses`). The hit points are held to the new maximum (`Mob::SetHP`).
+pub(crate) fn npc_calc_max_hp(n: &mut crate::npc::Npc) {
+    let item = n.item_bonuses.as_deref();
+    let spell = &n.mob.buffs.stats;
+    let mut max = n.npc_type.max_hp + item.map_or(0, |b| b.hp);
+    let pct = spell.percent_max_hp_change + item.map_or(0, |b| b.percent_max_hp_change);
+    max += (max as f32 * (pct as f32 / 10000.0)) as i64;
+    max += spell.flat_max_hp_change + item.map_or(0, |b| b.flat_max_hp_change);
+    n.mob.max_hp = max;
+    n.mob.current_hp = n.mob.current_hp.min(max);
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -1930,6 +2011,24 @@ pub(crate) mod tests {
             None,
         ));
         (s, caster, npc)
+    }
+
+    /// `Mob::CalcMaxHP` on an NPC: SE 214 (percent, in hundredths) then SE 69 (flat) raise its maximum
+    /// while the buff holds; the fade puts the base back and holds the hit points to it.
+    #[tokio::test]
+    async fn an_npc_max_hp_buff_raises_its_maximum_until_it_fades() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut sp = spell(320, 69, 500, 10, false);
+        sp.formula.effect_id[1] = 214;
+        sp.formula.formula[1] = 100;
+        sp.formula.base_value[1] = 1000;
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        assert_eq!(s.entity.npcs[&npc].max_hp, 610);
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 600;
+        s.buff_fade_by_spell_id(npc, 320);
+        let n = &s.entity.npcs[&npc];
+        assert_eq!((n.max_hp, n.current_hp), (100, 100));
     }
 
     fn charm_spell(id: u16, max_level: i32) -> SpellData {

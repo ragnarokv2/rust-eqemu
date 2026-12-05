@@ -81,6 +81,7 @@ impl Server {
                 .iter()
                 .map(|i| (i.item_id, i.lootslot))
                 .collect(),
+            loot_charges: n.loot_items.iter().map(|i| i.charges).collect(),
             loottable_id: n.npc_type.loottable_id,
             hate_entries: n
                 .combat
@@ -714,19 +715,28 @@ impl Server {
                 language,
                 msg_type,
             } => {
-                // Client::QuestJournalledMessage: the NPC's name is the sender
+                // Mob::QuestJournalledSay: EntityList::QuestJournalledSayClose to the clients within 200 (or the
+                // dialogue windows of those that target the NPC); the initiator is the target spawn
+                if self.rules.b("Chat:QuestDialogueUsesDialogueWindow") {
+                    self.say_in_dialogue_windows(npc as u16, &text);
+                    return;
+                }
                 let name = self.mob_clean_name(npc as u16);
                 let mut b = vec![speak_mode as u8, journal_mode as u8, language as u8];
                 b.extend(msg_type.to_le_bytes());
-                b.extend(0u32.to_le_bytes());
+                b.extend(client.to_le_bytes());
                 b.extend(name.as_bytes());
                 b.push(0);
                 b.extend([0u8; 12]);
                 b.extend(eq_db_repos::latin1_encode(&text));
                 b.push(0);
-                if let Some(c) = self.entity.clients.get_mut(&(client as u16)) {
-                    c.queue(eq_rof2::ops::OP_SpecialMesg, b);
-                }
+                self.entity.queue_close_clients(
+                    npc as u16,
+                    false,
+                    200.0,
+                    eq_rof2::ops::OP_SpecialMesg,
+                    &b,
+                );
             }
             HostAction::Illusion { id, args } => {
                 let id = id as u16;

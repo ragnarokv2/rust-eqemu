@@ -948,7 +948,12 @@ pub(crate) fn melee_damage_mod_se<F: Formulas + ?Sized>(m: &F::M, s: usize) -> i
         + sum3(mob, |b| b.damage_modifier2[ALL_SKILLS])
         + sum3(mob, |b| b.damage_modifier2[s])
         + sum3(mob, |b| b.damage_modifier3[ALL_SKILLS])
-        + sum3(mob, |b| b.damage_modifier3[s]);
+        + sum3(mob, |b| b.damage_modifier3[s])
+        + if mob.use_double_melee_round_dmg_bonus {
+            sum3(mob, |b| b.more.double_melee_round[1])
+        } else {
+            0
+        };
     d.max(-100)
 }
 

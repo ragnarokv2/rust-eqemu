@@ -2958,7 +2958,7 @@ zone/entity.cpp EntityList::OpenDoorsNear	present	crates/zone/src/doors.rs	-
 zone/entity.cpp EntityList::Process	unknown		-	
 zone/entity.cpp EntityList::ProcessMove	present	crates/zone/src/quest_prox.rs	-	2 definitions
 zone/entity.cpp EntityList::ProcessProximitySay	present	crates/zone/src/quest_prox.rs	-	
-zone/entity.cpp EntityList::QuestJournalledSayClose	unknown		-	
+zone/entity.cpp EntityList::QuestJournalledSayClose	present	crates/eq-quest-lua/src/api.rs	-	
 zone/entity.cpp EntityList::QueueClients	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::QueueClientsByTarget	present	crates/zone/src/target_buffs.rs	-	
 zone/entity.cpp EntityList::QueueClientsByXTarget	present	crates/zone/src/xtargets.rs	-	
@@ -3724,11 +3724,11 @@ zone/loot.cpp NPC::AddLootTable	present	crates/eq-quest-lua/src/api.rs	-	2 defin
 zone/loot.cpp NPC::CheckGlobalLootTables	present	crates/zone/src/loot.rs	-	
 zone/loot.cpp NPC::CheckTrivialMinMaxLevelDrop	present	crates/zone/src/loot.rs	-	
 zone/loot.cpp NPC::ClearLootItems	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/loot.cpp NPC::CountItem	present	crates/zone/src/gmcmd_more.rs	-	
+zone/loot.cpp NPC::CountItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/loot.cpp NPC::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/loot.cpp NPC::GetItem	unknown		-	
 zone/loot.cpp NPC::GetLootItemIDBySlot	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/loot.cpp NPC::HasItem	unknown		-	
+zone/loot.cpp NPC::HasItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/loot.cpp NPC::MeetsLootDropLevelRequirements	present	crates/zone/src/loot.rs	-	
 zone/loot.cpp NPC::QueryLoot	present	crates/zone/src/gmcmd_gap_a.rs	-	
 zone/loot.cpp NPC::RemoveItem	present	crates/zone/src/gmcmd_rest6.rs	-	
@@ -7204,7 +7204,7 @@ zone/mob.cpp Mob::AddNimbusEffect	present	crates/zone/src/quest_mob_ops.rs	-
 zone/mob.cpp Mob::ApplyHealthTransferDamage	present	crates/zone/src/spell_rest.rs	-	
 zone/mob.cpp Mob::BreakCharmPetIfConditionsMet	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CalcInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
-zone/mob.cpp Mob::CalcMaxHP	unknown		-	
+zone/mob.cpp Mob::CalcMaxHP	present	crates/zone/src/spell_effects.rs	-	
 zone/mob.cpp Mob::CalcMaxMana	excluded	Client, NPC (npc_init_mana), Bot and Merc override it; the base version serves no live mob	-	evidence.tsv
 zone/mob.cpp Mob::CalcSeeInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CameraEffect	present	crates/zone/src/quest_api.rs	-	
@@ -7236,7 +7236,7 @@ zone/mob.cpp Mob::CloneAppearance	present	crates/zone/src/quest_mob_ops.rs	-
 zone/mob.cpp Mob::CommonBreakInvisible	present	crates/zone/src/aa.rs	-	
 zone/mob.cpp Mob::ConvertItemTypeToSkillID	unknown		-	
 zone/mob.cpp Mob::CopyHateList	present	crates/zone/src/quest_mob_ops.rs	-	
-zone/mob.cpp Mob::CountDispellableBuffs	unknown		-	
+zone/mob.cpp Mob::CountDispellableBuffs	present	crates/zone/src/npc_spells.rs	-	
 zone/mob.cpp Mob::CreateDespawnPacket	present	crates/zone/src/entity.rs	-	
 zone/mob.cpp Mob::CreateHPPacket	present	crates/zone/src/party_health.rs	-	
 zone/mob.cpp Mob::CreateSpawnPacket	present	crates/zone/src/npc.rs	-	2 definitions
@@ -7357,7 +7357,7 @@ zone/mob.cpp Mob::ModVulnerability	present	crates/zone/src/quest_mob_get.rs	-
 zone/mob.cpp Mob::PlotPositionAroundTarget	excluded	only mercenaries call it	-	evidence.tsv
 zone/mob.cpp Mob::ProcessSpecialAbilities	present	crates/eq-quest-lua/src/api.rs	-	
 zone/mob.cpp Mob::QGVarDuration	present	crates/zone/src/data_bucket.rs	-	
-zone/mob.cpp Mob::QuestJournalledSay	unknown		-	
+zone/mob.cpp Mob::QuestJournalledSay	present	crates/zone/src/quest_api.rs	-	
 zone/mob.cpp Mob::RandomTimer	present	crates/zone/src/movement.rs	-	
 zone/mob.cpp Mob::RandomizeFeatures	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/mob.cpp Mob::RemoveAllNimbusEffects	present	crates/zone/src/quest_mob_ops.rs	-	
@@ -7366,19 +7366,19 @@ zone/mob.cpp Mob::RemoveNimbusEffect	present	crates/zone/src/quest_mob_ops.rs	-
 zone/mob.cpp Mob::ResistElementalWeaponDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/mob.cpp Mob::Say	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/mob.cpp Mob::SayString	present	crates/zone/src/pets.rs	-	4 definitions
-zone/mob.cpp Mob::SendAddPlayerState	unknown		-	
+zone/mob.cpp Mob::SendAddPlayerState	present	crates/zone/src/ai.rs	-	
 zone/mob.cpp Mob::SendAppearanceEffect	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/mob.cpp Mob::SendAppearancePacket	present	crates/zone/src/gmcmd_more.rs	-	
 zone/mob.cpp Mob::SendHPUpdate	present	crates/zone/src/client_process.rs	-	
 zone/mob.cpp Mob::SendIllusionPacket	present	crates/zone/src/illusion.rs	-	
 zone/mob.cpp Mob::SendLevelAppearance	present	crates/zone/src/gmcmd_cmds.rs	-	
-zone/mob.cpp Mob::SendRemovePlayerState	unknown		-	
+zone/mob.cpp Mob::SendRemovePlayerState	present	crates/zone/src/ai.rs	-	
 zone/mob.cpp Mob::SendRename	present	crates/zone/src/death.rs	-	
 zone/mob.cpp Mob::SendSavedAppearanceEffects	present	crates/zone/src/client_packet.rs	-	
 zone/mob.cpp Mob::SendSpellEffect	present	crates/zone/src/quest_api.rs	-	
 zone/mob.cpp Mob::SendStatsWindow	present	crates/zone/src/stats_window.rs	-	
 zone/mob.cpp Mob::SendTargetable	present	crates/zone/src/zone_npcs.rs	-	
-zone/mob.cpp Mob::SendWearChangeAndLighting	unknown		-	
+zone/mob.cpp Mob::SendWearChangeAndLighting	present	crates/zone/src/client_packet.rs	-	
 zone/mob.cpp Mob::SentPositionPacket	present	crates/zone/src/spell_corpse.rs	-	
 zone/mob.cpp Mob::SetAppearance	present	crates/zone/src/pets.rs	-	
 zone/mob.cpp Mob::SetAppearanceEffects	present	crates/zone/src/gmcmd_rest26.rs	-	
@@ -7415,7 +7415,7 @@ zone/mob.cpp Mob::ShieldAbilityFinish	present	crates/zone/src/player_skills.rs	-
 zone/mob.cpp Mob::Shout	present	crates/zone/src/quest.rs	-	
 zone/mob.cpp Mob::ShowBuffs	present	crates/zone/src/gmcmd_more.rs	-	
 zone/mob.cpp Mob::ShowStats	present	crates/zone/src/gmcmd_cmds.rs	-	
-zone/mob.cpp Mob::SlowMitigation	unknown		-	
+zone/mob.cpp Mob::SlowMitigation	present	crates/zone/src/quest_mob_query_mut.rs	-	
 zone/mob.cpp Mob::StartSpecialAbilityTimer	present	crates/zone/src/special_attacks.rs	-	
 zone/mob.cpp Mob::StopMoving	excluded	only bots call it; NPC stops go through MobMovementManager::StopNavigation	-	evidence.tsv
 zone/mob.cpp Mob::StopSpecialAbilityTimer	present	crates/zone/src/quest_act_npc.rs	-	
@@ -7423,7 +7423,7 @@ zone/mob.cpp Mob::TarGlobal	present	crates/eq-quest-lua/src/data_api.rs	-
 zone/mob.cpp Mob::Teleport	present	crates/zone/src/movement.rs	-	2 definitions
 zone/mob.cpp Mob::TempName	present	crates/zone/src/gmcmd_rest25.rs	-	
 zone/mob.cpp Mob::TriggerDefensiveProcs	present	crates/zone/src/procs.rs	-	
-zone/mob.cpp Mob::TryDoubleMeleeRoundEffect	unknown		-	
+zone/mob.cpp Mob::TryDoubleMeleeRoundEffect	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::TryFadeEffect	present	crates/zone/src/spell_cures.rs	-	
 zone/mob.cpp Mob::TrySpellOnDeath	present	crates/zone/src/death.rs	-	
 zone/mob.cpp Mob::TrySpellOnKill	present	crates/zone/src/spell_kill.rs	-	
@@ -7431,7 +7431,7 @@ zone/mob.cpp Mob::TrySpellTrigger	present	crates/zone/src/spell_triggers.rs	-
 zone/mob.cpp Mob::TrySympatheticProc	unknown		-	
 zone/mob.cpp Mob::TryTriggerOnCastRequirement	present	crates/zone/src/spell_restriction.rs	-	
 zone/mob.cpp Mob::TryTwincast	present	crates/zone/src/spells.rs	-	
-zone/mob.cpp Mob::UpdateActiveLight	unknown		-	
+zone/mob.cpp Mob::UpdateActiveLight	present	crates/zone/src/client_packet.rs	-	
 zone/mob.cpp Mob::WipeHateList	present	crates/zone/src/quest_api.rs	-	
 zone/mob.cpp Mob::ZeroInvisibleVars	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::_GetFearSpeed	present	crates/zone/src/ai.rs	-	
@@ -10765,11 +10765,11 @@ zone/spell_effects.cpp Mob::GetSympatheticProcChances	unknown		-
 zone/spell_effects.cpp Mob::GetSympatheticSpellProcID	unknown		-	
 zone/spell_effects.cpp Mob::GetSympatheticSpellProcRate	unknown		-	
 zone/spell_effects.cpp Mob::HarmonySpellLevelCheck	present	crates/zone/src/spell_rest.rs	-	
-zone/spell_effects.cpp Mob::HasPersistDeathIllusion	unknown		-	
+zone/spell_effects.cpp Mob::HasPersistDeathIllusion	present	crates/zone/src/player_corpse.rs	-	
 zone/spell_effects.cpp Mob::ImprovedTaunt	present	crates/zone/src/combat.rs	-	
 zone/spell_effects.cpp Mob::IsFocusProcLimitTimerActive	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::IsProcLimitTimerActive	present	crates/zone/src/procs.rs	-	
-zone/spell_effects.cpp Mob::NegateSpellEffect	unknown		-	
+zone/spell_effects.cpp Mob::NegateSpellEffect	present	crates/zone/src/quest_mob_query_mut.rs	-	
 zone/spell_effects.cpp Mob::PassCastRestriction	present	crates/zone/src/spell_restriction.rs	-	
 zone/spell_effects.cpp Mob::PassCharmTargetRestriction	present	crates/zone/src/pet_kinds.rs	-	
 zone/spell_effects.cpp Mob::PassLimitClass	present	crates/zone/src/spell_mods.rs	-	
@@ -10821,7 +10821,7 @@ zone/spells.cpp Client::ResetCastbarCooldownBySlot	present	crates/zone/src/quest
 zone/spells.cpp Client::ResetCastbarCooldownBySpellID	present	crates/zone/src/quest_cooldowns.rs	-	
 zone/spells.cpp Client::ScribeSpell	present	crates/zone/src/spell_book.rs	-	
 zone/spells.cpp Client::SendBuffDurationPacket	present	crates/zone/src/buffs.rs	-	
-zone/spells.cpp Client::SendBuffNumHitPacket	unknown		-	
+zone/spells.cpp Client::SendBuffNumHitPacket	present	crates/zone/src/client_packet.rs	-	
 zone/spells.cpp Client::SendItemRecastTimer	present	crates/zone/src/item_use.rs	-	
 zone/spells.cpp Client::SendSpellAnim	excluded	only Perl and bots call it	-	evidence.tsv
 zone/spells.cpp Client::SetItemRecastTimer	present	crates/zone/src/item_use.rs	-	
@@ -10867,7 +10867,7 @@ zone/spells.cpp Mob::CanBuffStack	present	crates/zone/src/npc_spells.rs	-
 zone/spells.cpp Mob::CastSpell	present	crates/zone/src/gmcmd_gap_b.rs	-	
 zone/spells.cpp Mob::CastedSpellFinished	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::CheckFizzle	present	crates/zone/src/spells.rs	-	
-zone/spells.cpp Mob::CheckItemRaceClassDietyRestrictionsOnCast	unknown		-	
+zone/spells.cpp Mob::CheckItemRaceClassDietyRestrictionsOnCast	present	crates/zone/src/item_use.rs	-	
 zone/spells.cpp Mob::CheckSpellLevelRestriction	present	crates/zone/src/spell_restriction.rs	-	
 zone/spells.cpp Mob::CheckStackConflict	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Mob::CheckWaterLoS	present	crates/zone/src/los_cheat.rs	-	
@@ -10881,7 +10881,7 @@ zone/spells.cpp Mob::DoCastingChecksZoneRestrictions	present	crates/zone/src/blo
 zone/spells.cpp Mob::DoSpellInterrupt	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::DrawDebugCoordinateNode	excluded	pathing debug markers behind Map:MobPathingVisualDebug	-	evidence.tsv
 zone/spells.cpp Mob::FindBuff	present	crates/eq-quest-lua/src/api.rs	-	
-zone/spells.cpp Mob::FindBuffBySlot	unknown		-	
+zone/spells.cpp Mob::FindBuffBySlot	present	crates/eq-quest-lua/src/buff_api.rs	-	
 zone/spells.cpp Mob::FindType	present	crates/eq-quest-lua/src/host.rs	-	
 zone/spells.cpp Mob::GetAOERange	present	crates/zone/src/quest_act.rs	-	
 zone/spells.cpp Mob::GetBuffSlotFromType	present	crates/zone/src/quest_mob_get.rs	-	
@@ -10898,7 +10898,7 @@ zone/spells.cpp Mob::HasBuffWithSpellGroup	present	crates/zone/src/spell_restric
 zone/spells.cpp Mob::HasDiscBuff	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::InterruptSpell	present	crates/zone/src/aa.rs	-	2 definitions
 zone/spells.cpp Mob::IsActiveBardSong	present	crates/zone/src/spell_effects.rs	-	
-zone/spells.cpp Mob::IsAffectedByBuffByGlobalGroup	unknown		-	
+zone/spells.cpp Mob::IsAffectedByBuffByGlobalGroup	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Mob::IsCombatProc	present	crates/zone/src/procs.rs	-	
 zone/spells.cpp Mob::IsFromTriggeredSpell	excluded	triggered spells run without a cast or item slot here; nothing to tell apart	-	evidence.tsv
 zone/spells.cpp Mob::IsImmuneToSpell	present	crates/zone/src/spell_effects.rs	-	

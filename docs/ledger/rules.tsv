@@ -835,9 +835,9 @@ Chat:IntervalDurationMS	present	crates/ucs/src/rules.rs	-	int
 Chat:KarmaUpdateIntervalMS	present	crates/zone/src/client.rs	-	int
 Chat:KarmaGlobalChatLimit	present	crates/ucs/src/rules.rs	-	int
 Chat:GlobalChatLevelLimit	present	crates/ucs/src/rules.rs	-	int
-Chat:AutoInjectSaylinksToSay	present	crates/eq-quest-lua/src/bindings.rs	-	bool
+Chat:AutoInjectSaylinksToSay	present	crates/eq-quest-lua/src/api.rs	-	bool
 Chat:AutoInjectSaylinksToClientMessage	present	crates/eq-quest-lua/src/api.rs	-	bool
-Chat:QuestDialogueUsesDialogueWindow	present	crates/eq-quest-lua/src/bindings.rs	-	bool
+Chat:QuestDialogueUsesDialogueWindow	present	crates/eq-quest-lua/src/api.rs	-	bool
 Chat:DialogueWindowAnimatesNPCsIfNoneSet	present	crates/zone/src/dialogue_window.rs	-	bool
 Chat:AlwaysCaptureCommandText	present	crates/zone/src/chat.rs	-	bool
 Merchant:UsePriceMod	present	crates/zone/src/merchant.rs	-	bool

@@ -273,6 +273,8 @@ pub struct Npc {
     pub p_depop: bool,
     pub spawned: bool,
     pub spawned_in_water: bool,
+    /// Mob::m_PlayerState (PlayerState bits; the AI sets Aggressive while engaged)
+    pub player_state: u32,
     pub moved: bool,
     /// `ForcedMovement` (passes left to find a spot) and the pending push `m_Delta` of a spell or a melee hit
     pub forced_movement: u8,
@@ -564,6 +566,7 @@ impl Npc {
             p_depop: false,
             spawned: false,
             spawned_in_water: false,
+            player_state: 0,
             moved: false,
             forced_movement: 0,
             forced_delta: [0.0; 3],
@@ -722,7 +725,7 @@ impl Npc {
         s.class_ = self.class_;
         s.gender = self.gender;
         s.level = self.level;
-        s.PlayerState = 0;
+        s.PlayerState = self.player_state;
         s.deity = self.deity as u16;
         s.set_animation(0);
         s.findable = self.findable as u8;

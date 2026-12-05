@@ -48,10 +48,16 @@ impl Server {
             ActOp::InterruptSpell(spell) => {
                 self.interrupt_spell_as(id, u16::try_from(spell).unwrap_or(0))
             }
+            // Mob::SendTo: the map's best z (Map:FixPathingZOnSendTo), a flier where it is put
             ActOp::SendTo { pos, .. } => {
-                // shortcut: no FindBestZ (Map:FixPathingZOnSendTo); the +0.1 of the no-map branch
-                if let Some(m) = self.entity.mob_mut(id) {
-                    m.position = [pos[0], pos[1], pos[2] + 0.1, m.position[3]];
+                let p = eq_map::Vec3::new(pos[0], pos[1], pos[2]);
+                let Some(z) = self.zone.as_ref() else { return };
+                let (map, water) = (z.spawns.map.as_ref(), z.spawns.water.as_ref());
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    crate::movement::send_to(map, water, &self.rules, n, p);
+                } else if let Some(c) = self.entity.clients.get_mut(&id) {
+                    let z = crate::movement::send_to_z(map, water, &self.rules, p);
+                    c.position = [pos[0], pos[1], z, c.position[3]];
                 }
             }
             ActOp::ApplySpellBuff { spell, duration } => {

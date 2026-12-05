@@ -361,21 +361,27 @@ pub fn send_to(map: Option<&Map>, water: Option<&WaterMap>, rules: &Rules, n: &m
     if n.flymode == GRAVITY_FLYING {
         return;
     }
+    n.position[2] = send_to_z(map, water, rules, p);
+}
+
+/// The z `Mob::SendTo` settles on for a mob that does not fly: the map's best z plus 1 within
+/// `Map:FixPathingZMaxDeltaSendTo` (not in water with `Watermap:CheckForWaterOnSendTo`), else `p.z`; without
+/// a map (or the rule) 0.1 above it.
+pub fn send_to_z(map: Option<&Map>, water: Option<&WaterMap>, rules: &Rules, p: Vec3) -> f32 {
     match map {
         Some(map) if rules.b("Map:FixPathingZOnSendTo") => {
-            let pos = v3(&n.position);
-            if !rules.b("Watermap:CheckForWaterOnSendTo") || water.is_none_or(|w| !w.in_water(&pos))
-            {
-                let mut dest = pos;
+            if !rules.b("Watermap:CheckForWaterOnSendTo") || water.is_none_or(|w| !w.in_water(&p)) {
+                let mut dest = p;
                 let newz = map.find_best_z(&mut dest, None);
                 if newz > -2000.0
                     && (newz - dest.z).abs() < rules.r("Map:FixPathingZMaxDeltaSendTo")
                 {
-                    n.position[2] = newz + 1.0;
+                    return newz + 1.0;
                 }
             }
+            p.z
         }
-        _ => n.position[2] += 0.1,
+        _ => p.z + 0.1,
     }
 }
 
@@ -1699,6 +1705,38 @@ mod tests {
             now,
             out,
         }
+    }
+
+    /// `Mob::SendTo`'s z: with Map:FixPathingZOnSendTo the floor under the spot plus 1 (within the max delta),
+    /// without it 0.1 above the given z.
+    #[test]
+    fn send_to_settles_on_the_floor() {
+        let mut m = vec![];
+        m.extend_from_slice(&0x0100_0000u32.to_le_bytes());
+        m.extend_from_slice(&2u32.to_le_bytes());
+        m.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
+        for f in [
+            [0f32, 0., 0., 100., 0., 0., 100., 100., 0.],
+            [0., 0., 0., 100., 100., 0., 0., 100., 0.],
+        ] {
+            for v in f.iter().chain(&[0.0, 0.0, 1.0, 0.0]) {
+                m.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        let map = Map::from_bytes(&m).unwrap();
+        let mut rules = Rules::default();
+        let p = Vec3::new(10.0, 10.0, 3.0);
+        assert_eq!(
+            send_to_z(Some(&map), None, &rules, p),
+            3.1,
+            "the rule is off by default"
+        );
+        rules.set("Map:FixPathingZOnSendTo", "true");
+        assert_eq!(send_to_z(Some(&map), None, &rules, p), 1.0);
+        // too far above the floor for the max delta (20): left as given
+        let high = Vec3::new(10.0, 10.0, 50.0);
+        assert_eq!(send_to_z(Some(&map), None, &rules, high), 50.0);
+        assert_eq!(send_to_z(None, None, &rules, p), 3.1, "no map");
     }
 
     /// A flying NPC with a target flies straight to a point it can see (PushFlyTo then stop), looking at the

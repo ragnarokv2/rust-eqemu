@@ -11705,43 +11705,43 @@ world/adventure_manager.cpp pred_sort_by_win_percentage_mir	present	crates/world
 world/adventure_manager.cpp pred_sort_by_win_percentage_mmc	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure_manager.cpp pred_sort_by_win_percentage_ruj	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure_manager.cpp pred_sort_by_win_percentage_tak	present	crates/world/src/adventure.rs	-	evidence.tsv
-world/cli/cli_bots_disable.cpp WorldserverCLI::BotsDisable	unknown		-	
-world/cli/cli_bots_enable.cpp WorldserverCLI::BotsEnable	unknown		-	
-world/cli/cli_copy_character.cpp WorldserverCLI::CopyCharacter	unknown		-	
+world/cli/cli_bots_disable.cpp WorldserverCLI::BotsDisable	excluded	S1 bots	-	evidence.tsv
+world/cli/cli_bots_enable.cpp WorldserverCLI::BotsEnable	excluded	S1 bots	-	evidence.tsv
+world/cli/cli_copy_character.cpp WorldserverCLI::CopyCharacter	present	crates/world/src/cli.rs	-	evidence.tsv
 world/cli/cli_database_concurrency.cpp DatabaseTest	unknown		-	
 world/cli/cli_database_concurrency.cpp DatabaseTestSecondConnection	unknown		-	
 world/cli/cli_database_concurrency.cpp WorldserverCLI::TestDatabaseConcurrency	unknown		-	
 world/cli/cli_database_concurrency.cpp inthand	unknown		-	
-world/cli/cli_database_dump.cpp WorldserverCLI::DatabaseDump	unknown		-	
-world/cli/cli_database_get_schema.cpp WorldserverCLI::DatabaseGetSchema	unknown		-	
-world/cli/cli_database_set_account_status.cpp WorldserverCLI::DatabaseSetAccountStatus	unknown		-	
+world/cli/cli_database_dump.cpp WorldserverCLI::DatabaseDump	present	crates/world/src/cli_dump.rs	-	evidence.tsv
+world/cli/cli_database_get_schema.cpp WorldserverCLI::DatabaseGetSchema	present	crates/world/src/cli.rs	-	evidence.tsv
+world/cli/cli_database_set_account_status.cpp WorldserverCLI::DatabaseSetAccountStatus	present	crates/world/src/cli.rs	-	evidence.tsv
 world/cli/cli_database_updates.cpp WorldserverCLI::DatabaseUpdates	present	crates/world/src/lib.rs	-	
-world/cli/cli_database_version.cpp WorldserverCLI::DatabaseVersion	unknown		-	
-world/cli/cli_etl_get_settings.cpp WorldserverCLI::EtlGetSettings	unknown		-	
-world/cli/cli_mercs_disable.cpp WorldserverCLI::MercsDisable	unknown		-	
-world/cli/cli_mercs_enable.cpp WorldserverCLI::MercsEnable	unknown		-	
+world/cli/cli_database_version.cpp WorldserverCLI::DatabaseVersion	present	crates/world/src/cli.rs	-	evidence.tsv
+world/cli/cli_etl_get_settings.cpp WorldserverCLI::EtlGetSettings	present	crates/world/src/cli.rs	-	evidence.tsv
+world/cli/cli_mercs_disable.cpp WorldserverCLI::MercsDisable	excluded	S2 mercenaries	-	evidence.tsv
+world/cli/cli_mercs_enable.cpp WorldserverCLI::MercsEnable	excluded	S2 mercenaries	-	evidence.tsv
 world/cli/cli_test.cpp WorldserverCLI::TestCommand	unknown		-	
 world/cli/cli_test_colors.cpp WorldserverCLI::TestColors	unknown		-	
 world/cli/cli_test_expansion.cpp WorldserverCLI::ExpansionTestCommand	unknown		-	
 world/cli/cli_test_repository.cpp WorldserverCLI::TestRepository	unknown		-	
 world/cli/cli_test_repository_2.cpp WorldserverCLI::TestRepository2	unknown		-	
 world/cli/cli_test_string_benchmark.cpp WorldserverCLI::TestStringBenchmarkCommand	unknown		-	
-world/cli/cli_version.cpp WorldserverCLI::Version	unknown		-	
+world/cli/cli_version.cpp WorldserverCLI::Version	present	crates/world/src/cli.rs	-	evidence.tsv
 world/client.cpp CheckCharCreateInfoSoF	present	crates/world/src/charcreate.rs	-	
-world/client.cpp CheckCharCreateInfoTitanium	unknown		-	
+world/client.cpp CheckCharCreateInfoTitanium	excluded	S4 client versions other than RoF2	-	evidence.tsv
 world/client.cpp Client::CanTradeFVNoDropItem	present	crates/zone/src/inventory.rs	-	
-world/client.cpp Client::ChecksumVerificationCRCBaseData	unknown		-	
-world/client.cpp Client::ChecksumVerificationCRCEQGame	unknown		-	
-world/client.cpp Client::ChecksumVerificationCRCSkillCaps	unknown		-	
+world/client.cpp Client::ChecksumVerificationCRCBaseData	present	crates/world/src/client.rs	-	evidence.tsv
+world/client.cpp Client::ChecksumVerificationCRCEQGame	present	crates/world/src/client.rs	-	evidence.tsv
+world/client.cpp Client::ChecksumVerificationCRCSkillCaps	present	crates/world/src/client.rs	-	evidence.tsv
 world/client.cpp Client::ClearDataBucketsCache	unknown		-	
 world/client.cpp Client::Clearance	present	crates/world/src/client.rs	-	
 world/client.cpp Client::Client	present	crates/zone/src/client.rs	-	
 world/client.cpp Client::EnterWorld	present	crates/world/src/client.rs	-	
-world/client.cpp Client::HandleCharacterCreatePacket	unknown		-	
-world/client.cpp Client::HandleCharacterCreateRequestPacket	unknown		-	
-world/client.cpp Client::HandleChecksumPacket	unknown		-	
-world/client.cpp Client::HandleDeleteCharacterPacket	unknown		-	
-world/client.cpp Client::HandleEnterWorldPacket	unknown		-	
+world/client.cpp Client::HandleCharacterCreatePacket	present	crates/world/src/client.rs	-	evidence.tsv
+world/client.cpp Client::HandleCharacterCreateRequestPacket	present	crates/world/src/charcreate.rs	-	evidence.tsv
+world/client.cpp Client::HandleChecksumPacket	present	crates/world/src/client.rs	-	evidence.tsv
+world/client.cpp Client::HandleDeleteCharacterPacket	present	crates/world/src/client.rs	-	evidence.tsv
+world/client.cpp Client::HandleEnterWorldPacket	present	crates/world/src/client.rs	-	evidence.tsv
 world/client.cpp Client::HandleGenerateRandomNamePacket	unknown		-	
 world/client.cpp Client::HandleNameApprovalPacket	unknown		-	
 world/client.cpp Client::HandlePacket	present	crates/world/src/client.rs	-	

@@ -878,3 +878,23 @@ functions	zone/trading.cpp Trade::Reset	present	crates/zone/src/trade.rs	c.trade
 functions	zone/trading.cpp Trade::Trade	present	crates/zone/src/trade.rs	pub struct TradeState {
 functions	zone/trading.cpp Trade::With	present	crates/zone/src/trade.rs	let open_with = self.cl(id).and_then(|c| c.trade.with);
 functions	zone/trading.cpp Trade::~Trade	excluded		trivial: destructor that only resets the state fields; the Rust TradeState is a plain value dropped with its client
+functions	world/cli/cli_bots_disable.cpp WorldserverCLI::BotsDisable	excluded		S1 bots
+functions	world/cli/cli_bots_enable.cpp WorldserverCLI::BotsEnable	excluded		S1 bots
+functions	world/cli/cli_copy_character.cpp WorldserverCLI::CopyCharacter	present	crates/world/src/cli.rs	"character:copy-character" => {
+functions	world/cli/cli_database_dump.cpp WorldserverCLI::DatabaseDump	present	crates/world/src/cli_dump.rs	pub async fn dump(cfg: &Config, dir: &Path, args: &[String]) -> i32 {
+functions	world/cli/cli_database_get_schema.cpp WorldserverCLI::DatabaseGetSchema	present	crates/world/src/cli.rs	"database:schema" => println!("{}", styled(&schema_json())),
+functions	world/cli/cli_database_set_account_status.cpp WorldserverCLI::DatabaseSetAccountStatus	present	crates/world/src/cli.rs	"database:set-account-status" => {
+functions	world/cli/cli_database_version.cpp WorldserverCLI::DatabaseVersion	present	crates/world/src/cli.rs	"database:version" => println!(
+functions	world/cli/cli_etl_get_settings.cpp WorldserverCLI::EtlGetSettings	present	crates/world/src/cli.rs	"etl:settings" => {
+functions	world/cli/cli_mercs_disable.cpp WorldserverCLI::MercsDisable	excluded		S2 mercenaries
+functions	world/cli/cli_mercs_enable.cpp WorldserverCLI::MercsEnable	excluded		S2 mercenaries
+functions	world/cli/cli_version.cpp WorldserverCLI::Version	present	crates/world/src/cli.rs	"world:version" => println!("{}", styled(&version_json())),
+functions	world/client.cpp CheckCharCreateInfoTitanium	excluded		S4 client versions other than RoF2
+functions	world/client.cpp Client::ChecksumVerificationCRCBaseData	present	crates/world/src/client.rs	self.db.set_account_crc(acct, field, sum).await;
+functions	world/client.cpp Client::ChecksumVerificationCRCEQGame	present	crates/world/src/client.rs	op::OP_World_Client_CRC1 => "crc_eqgame",
+functions	world/client.cpp Client::ChecksumVerificationCRCSkillCaps	present	crates/world/src/client.rs	op::OP_World_Client_CRC2 => "crc_skillcaps",
+functions	world/client.cpp Client::HandleCharacterCreatePacket	present	crates/world/src/client.rs	async fn handle_char_create(
+functions	world/client.cpp Client::HandleCharacterCreateRequestPacket	present	crates/world/src/charcreate.rs	pub fn char_create_request_payload(
+functions	world/client.cpp Client::HandleChecksumPacket	present	crates/world/src/client.rs	async fn handle_checksum(
+functions	world/client.cpp Client::HandleDeleteCharacterPacket	present	crates/world/src/client.rs	op::OP_DeleteCharacter => {
+functions	world/client.cpp Client::HandleEnterWorldPacket	present	crates/world/src/client.rs	async fn handle_enter_world(

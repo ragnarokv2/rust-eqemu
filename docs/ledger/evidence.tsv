@@ -3939,3 +3939,26 @@ functions	common/events/player_event_logs.cpp PlayerEventLogs::ValidateDatabaseC
 functions	common/events/player_event_logs.cpp PlayerEventLogs::LoadDatabaseConnection	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db
 functions	common/profanity_manager.cpp EQ::ProfanityManager::IsCensorshipActive	excluded		the redaction runs whenever the list is not empty; no separate flag
 functions	common/profanity_manager.cpp EQ::ProfanityManager::check_for_existing_entry	excluded		the list is deduplicated when it is loaded (load_profanity)
+functions	common/classes.cpp IsHeroicWISCasterClass	present	crates/zone/src/bonuses.rs	let caster = matches!(class, 2 | 3 | 4 | 6 | 10 | 15);
+functions	common/classes.cpp IsHeroicINTCasterClass	present	crates/zone/src/bonuses.rs	if matches!(class, 5 | 11 | 12 | 13 | 14) {
+functions	common/skills.cpp EQ::skills::GetSkillMeleePushForce	present	crates/zone/src/combat.rs	pub(crate) fn melee_push(
+functions	common/skills.cpp EQ::skills::IsCastingSkill	present	crates/zone/src/spells.rs	pub(crate) fn casting_specialize_skill(skill: i32) -> Option<usize> {
+functions	common/skills.cpp EQ::skills::IsSpecializedSkill	present	crates/world/src/charcreate.rs	fn is_specialized(s: usize) -> bool {
+functions	common/skills.cpp EQ::skills::GetSkillName	present	crates/zone/src/gm_names.rs	pub const SKILL_NAMES: &[(u8, &str)] = &[
+functions	common/races.cpp GetGenderName	present	crates/zone/src/gmcmd_npcedit.rs	Arg::GenderName => ["Male", "Female", "Neuter"]
+functions	common/races.cpp RaceAppearance::IsValidBeard	excluded		S1 bots: only the bot commands (zone/bot_commands/) call it
+functions	common/races.cpp RaceAppearance::IsValidBeardColor	excluded		S1 bots: only the bot commands (zone/bot_commands/) call it
+functions	common/races.cpp RaceAppearance::IsValidDetail	excluded		S1 bots: only the bot commands (zone/bot_commands/) call it
+functions	common/races.cpp RaceAppearance::IsValidEyeColor	excluded		S1 bots: only the bot commands (zone/bot_commands/) call it
+functions	common/races.cpp RaceAppearance::IsValidFace	excluded		S1 bots: only the bot commands (zone/bot_commands/) call it
+functions	common/races.cpp RaceAppearance::IsValidHair	excluded		S1 bots: only the bot commands (zone/bot_commands/) call it
+functions	common/races.cpp RaceAppearance::IsValidHairColor	excluded		S1 bots: only the bot commands (zone/bot_commands/) call it
+functions	common/races.cpp RaceAppearance::IsValidHeritage	excluded		S1 bots: only the bot commands (zone/bot_commands/) call it
+functions	common/races.cpp RaceAppearance::IsValidTattoo	excluded		S1 bots: only the bot commands (zone/bot_commands/) call it
+functions	common/races.cpp RaceAppearance::IsValidWoad	excluded		S1 bots: only the bot commands (zone/bot_commands/) call it
+functions	common/classes.cpp ClassArmorType	excluded		S1 bots: only the bot heal rotations call it
+functions	common/classes.cpp IsChainClass	excluded		S1 bots: only the bot commands (zone/bot_commands/) call it
+functions	common/classes.cpp IsClothClass	excluded		S1 bots: only the bot commands (zone/bot_commands/) call it
+functions	common/classes.cpp IsLeatherClass	excluded		S1 bots: only the bot commands (zone/bot_commands/) call it
+functions	common/classes.cpp IsSpellFighterClass	excluded		S1 bots: only the bot commands (zone/bot_commands/) call it
+functions	common/skills.cpp EQ::skills::GetBaseDamage	present	crates/zone/src/special_attacks.rs	pub(crate) fn base_skill_damage(rules: &Rules, s: usize, d: &DamageSource) -> i64 {

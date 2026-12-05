@@ -12445,24 +12445,24 @@ common/base_packet.cpp DumpPacketHex	excluded	C++ infrastructure: Rust uses byte
 common/bazaar.cpp Bazaar::GetSearchResults	present	crates/zone/src/bazaar.rs	-	
 common/bodytypes.cpp BodyType::GetName	unknown		-	
 common/bodytypes.cpp BodyType::IsValid	unknown		-	
-common/classes.cpp ClassArmorType	unknown		-	
+common/classes.cpp ClassArmorType	excluded	S1 bots: only the bot heal rotations call it	-	evidence.tsv
 common/classes.cpp GetClassIDName	present	crates/eq-quest-lua/src/api.rs	-	
 common/classes.cpp GetPlayerClassAbbreviation	present	crates/zone/src/quest_mob_get.rs	-	
 common/classes.cpp GetPlayerClassBit	present	crates/eq-formulas/src/formulas.rs	-	
 common/classes.cpp GetPlayerClassValue	present	crates/zone/src/item_data.rs	-	
 common/classes.cpp IsCasterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
-common/classes.cpp IsChainClass	unknown		-	
-common/classes.cpp IsClothClass	unknown		-	
+common/classes.cpp IsChainClass	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/classes.cpp IsClothClass	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
 common/classes.cpp IsFighterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
-common/classes.cpp IsHeroicINTCasterClass	unknown		-	
-common/classes.cpp IsHeroicWISCasterClass	unknown		-	
+common/classes.cpp IsHeroicINTCasterClass	present	crates/zone/src/bonuses.rs	-	evidence.tsv
+common/classes.cpp IsHeroicWISCasterClass	present	crates/zone/src/bonuses.rs	-	evidence.tsv
 common/classes.cpp IsHybridClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/classes.cpp IsINTCasterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
-common/classes.cpp IsLeatherClass	unknown		-	
+common/classes.cpp IsLeatherClass	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
 common/classes.cpp IsNonSpellFighterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/classes.cpp IsPlateClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/classes.cpp IsPlayerClass	present	crates/eq-formulas/src/formulas.rs	-	
-common/classes.cpp IsSpellFighterClass	unknown		-	
+common/classes.cpp IsSpellFighterClass	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
 common/classes.cpp IsWISCasterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/cli/eqemu_command_handler.cpp DisplayDebug	unknown		-	
 common/cli/eqemu_command_handler.cpp HandleMenu	present	crates/loginserver/src/cli.rs	-	
@@ -14258,7 +14258,7 @@ common/ptimer.cpp PersistentTimer::SetTimer	present	crates/zone/src/ptimer.rs	-	
 common/ptimer.cpp PersistentTimer::Start	present	crates/zone/src/ptimer.rs	-	evidence.tsv
 common/ptimer.cpp PersistentTimer::Store	present	crates/zone/src/ptimer.rs	-	evidence.tsv
 common/ptimer.cpp PersistentTimer::get_current_time	excluded	C++ infrastructure: Rust uses std time	-	evidence.tsv
-common/races.cpp GetGenderName	unknown		-	
+common/races.cpp GetGenderName	present	crates/zone/src/gmcmd_npcedit.rs	-	evidence.tsv
 common/races.cpp GetPlayerRaceAbbreviation	present	crates/zone/src/quest_mob_get.rs	-	
 common/races.cpp GetPlayerRaceBit	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/races.cpp GetPlayerRaceValue	present	crates/zone/src/aa.rs	-	
@@ -14266,16 +14266,16 @@ common/races.cpp GetRaceGenderDefaultHeight	present	crates/eq-quest-lua/src/host
 common/races.cpp GetRaceIDFromPlayerRaceValue	present	crates/zone/src/bazaar.rs	-	
 common/races.cpp GetRaceIDName	present	crates/eq-quest-lua/src/api.rs	-	
 common/races.cpp IsPlayerRace	present	crates/eq-quest-lua/src/get_api.rs	-	
-common/races.cpp RaceAppearance::IsValidBeard	unknown		-	
-common/races.cpp RaceAppearance::IsValidBeardColor	unknown		-	
-common/races.cpp RaceAppearance::IsValidDetail	unknown		-	
-common/races.cpp RaceAppearance::IsValidEyeColor	unknown		-	
-common/races.cpp RaceAppearance::IsValidFace	unknown		-	
-common/races.cpp RaceAppearance::IsValidHair	unknown		-	
-common/races.cpp RaceAppearance::IsValidHairColor	unknown		-	
-common/races.cpp RaceAppearance::IsValidHeritage	unknown		-	
-common/races.cpp RaceAppearance::IsValidTattoo	unknown		-	
-common/races.cpp RaceAppearance::IsValidWoad	unknown		-	
+common/races.cpp RaceAppearance::IsValidBeard	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidBeardColor	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidDetail	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidEyeColor	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidFace	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidHair	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidHairColor	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidHeritage	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidTattoo	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidWoad	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
 common/rdtsc.cpp RDTSC_Collector::RDTSC_Collector	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/rdtsc.cpp RDTSC_Collector::getAverage	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/rdtsc.cpp RDTSC_Collector::getTotalDuration	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
@@ -14409,14 +14409,14 @@ common/skill_caps.cpp SkillCaps::ReloadSkillCaps	unknown		-
 common/skill_caps.cpp SkillCaps::SetContentDatabase	unknown		-	
 common/skills.cpp EQ::SkillProfile::GetSkill	unknown		-	
 common/skills.cpp EQ::SkillProfile::SkillProfile	unknown		-	
-common/skills.cpp EQ::skills::GetBaseDamage	unknown		-	
+common/skills.cpp EQ::skills::GetBaseDamage	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/skills.cpp EQ::skills::GetExtraDamageSkills	unknown		-	
-common/skills.cpp EQ::skills::GetSkillMeleePushForce	unknown		-	
-common/skills.cpp EQ::skills::GetSkillName	unknown		-	
+common/skills.cpp EQ::skills::GetSkillMeleePushForce	present	crates/zone/src/combat.rs	-	evidence.tsv
+common/skills.cpp EQ::skills::GetSkillName	present	crates/zone/src/gm_names.rs	-	evidence.tsv
 common/skills.cpp EQ::skills::GetSkillTypeMap	present	crates/zone/src/gm_names.rs	-	
 common/skills.cpp EQ::skills::IsBardInstrumentSkill	present	crates/eq-formulas/src/formulas.rs	-	
-common/skills.cpp EQ::skills::IsCastingSkill	unknown		-	
-common/skills.cpp EQ::skills::IsSpecializedSkill	unknown		-	
+common/skills.cpp EQ::skills::IsCastingSkill	present	crates/zone/src/spells.rs	-	evidence.tsv
+common/skills.cpp EQ::skills::IsSpecializedSkill	present	crates/world/src/charcreate.rs	-	evidence.tsv
 common/skills.cpp EQ::skills::IsTradeskill	present	crates/world/src/charcreate.rs	-	evidence.tsv
 common/spdat.cpp AegolismStackingIsArmorClassSpell	present	crates/zone/src/spell_data.rs	-	
 common/spdat.cpp AegolismStackingIsSymbolSpell	present	crates/zone/src/spell_data.rs	-	

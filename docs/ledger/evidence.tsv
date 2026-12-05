@@ -2652,3 +2652,25 @@ functions	zone/entity.cpp EntityList::GetFilteredEntityList	excluded		nothing up
 functions	zone/entity.cpp EntityList::CheckToClearTraderAndBuyerTables	excluded		nothing upstream calls it
 functions	zone/entity.cpp EntityList::GetGroupByMobName	excluded		only bots call it (bots are not ported)
 functions	zone/entity.cpp EntityList::GetCorpseByOwnerWithinRange	excluded		only mercenaries call it (mercenaries are not ported)
+functions	zone/entity.cpp EntityList::AggroZone	present	crates/zone/src/gmcmd_rest.rs	fn cmd_aggrozone(&mut self, id: u16, sep: &Sep) {
+functions	zone/entity.cpp EntityList::DepopAll	present	crates/eq-quest-lua/src/api.rs	def!("depop_all", |_l, inn, a: Variadic<Value>| {
+functions	zone/entity.cpp EntityList::GetClosestCorpse	present	crates/zone/src/spell_corpse.rs	pub(crate) fn locate_corpse(&mut self, id: u16) {
+functions	zone/entity.cpp EntityList::GetClosestMobByBodyType	present	crates/zone/src/spell_corpse.rs	pub(crate) fn sense_effect(&mut self, target: u16, effect: i32) {
+functions	zone/entity.cpp EntityList::GetCorpseByDBID	present	crates/zone/src/player_corpse.rs	.find(|(_, c)| c.player.as_ref().is_some_and(|p| p.db_id == corpse_id))
+functions	zone/entity.cpp EntityList::ForceGroupUpdate	present	crates/zone/src/groups.rs	let Some(fgu) = pod::read::<ServerForceGroupUpdate_Struct>(d) else {
+functions	zone/entity.cpp EntityList::SendGroupJoin	present	crates/zone/src/groups.rs	let Some(gj) = pod::read::<ServerGroupJoin_Struct>(d) else {
+functions	zone/entity.cpp EntityList::RemoveAllObjects	present	crates/zone/src/gmcmd_rest32.rs	self.entity.objects.clear();
+functions	zone/entity.cpp EntityList::RemoveAllDoors	present	crates/zone/src/gmcmd_rest32.rs	self.entity.doors.clear();
+functions	zone/entity.cpp EntityList::GetExcludedNPCsByIDs	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, in_list) in [("GetNPCsByIDs", false), ("GetNPCsByExcludedIDs", true)] {
+functions	zone/entity.cpp EntityList::Message	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("Message", |_, l, (guild, typ, msg): (u32, u32, String)| {
+functions	zone/entity.cpp EntityList::AddEncounter	present	crates/eq-quest-lua/src/bindings.rs	"load_encounter",
+functions	zone/entity.cpp Entity::CastToBeacon	excluded		a C++ downcast; the Rust entity kinds live in separate typed maps
+functions	zone/entity.cpp Entity::CastToTrap	excluded		a C++ downcast; the Rust entity kinds live in separate typed maps
+functions	zone/entity.cpp Entity::CastToEncounter	excluded		encounters are not entities here: the Lua host keeps them
+functions	zone/entity.cpp EntityList::GetEntityEncounter	excluded		encounters are not entities here: the Lua host keeps them
+functions	zone/entity.cpp EntityList::GetEntityBeacon	excluded		only GetID calls it; the beacons are a typed map here
+functions	zone/entity.cpp EntityList::RemoveAllEncounters	excluded		zone shutdown: the Lua host is dropped with its encounters
+functions	zone/entity.cpp EntityList::RemoveAllLocalities	excluded		teardown of the C++ lists; the zone drops its maps
+functions	zone/entity.cpp EntityList::RemoveAllRaids	excluded		teardown of the C++ lists; the zone drops its maps
+functions	zone/entity.cpp EntityList::GroupProcess	excluded		a no-op upstream: the result of Group::Process is ignored
+functions	zone/entity.cpp EntityList::RaidProcess	excluded		a no-op upstream: the result of Raid::Process is ignored

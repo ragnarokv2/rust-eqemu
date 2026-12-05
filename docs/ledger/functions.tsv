@@ -2785,17 +2785,17 @@ zone/entity.cpp BulkZoneSpawnPacket::AddSpawn	present	crates/zone/src/client_pac
 zone/entity.cpp BulkZoneSpawnPacket::BulkZoneSpawnPacket	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/entity.cpp BulkZoneSpawnPacket::SendBuffer	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/entity.cpp BulkZoneSpawnPacket::~BulkZoneSpawnPacket	excluded	a destructor	-	evidence.tsv
-zone/entity.cpp Entity::CastToBeacon	unknown		-	2 definitions
+zone/entity.cpp Entity::CastToBeacon	excluded	a C++ downcast; the Rust entity kinds live in separate typed maps	-	evidence.tsv
 zone/entity.cpp Entity::CastToBot	excluded	S1 bots	-	evidence.tsv
 zone/entity.cpp Entity::CastToClient	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp Entity::CastToCorpse	present	crates/eq-quest-lua/src/mob_api.rs	-	2 definitions
 zone/entity.cpp Entity::CastToDoors	present	crates/zone/src/entity.rs	-	evidence.tsv
-zone/entity.cpp Entity::CastToEncounter	unknown		-	2 definitions
+zone/entity.cpp Entity::CastToEncounter	excluded	encounters are not entities here: the Lua host keeps them	-	evidence.tsv
 zone/entity.cpp Entity::CastToMerc	excluded	S2 mercenaries	-	evidence.tsv
 zone/entity.cpp Entity::CastToMob	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp Entity::CastToNPC	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp Entity::CastToObject	present	crates/zone/src/entity.rs	-	evidence.tsv
-zone/entity.cpp Entity::CastToTrap	unknown		-	2 definitions
+zone/entity.cpp Entity::CastToTrap	excluded	a C++ downcast; the Rust entity kinds live in separate typed maps	-	evidence.tsv
 zone/entity.cpp Entity::CheckCoordLosNoZLeaps	present	crates/zone/src/ai.rs	-	evidence.tsv
 zone/entity.cpp Entity::Entity	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp Entity::~Entity	excluded	a destructor	-	evidence.tsv
@@ -2804,7 +2804,7 @@ zone/entity.cpp EntityList::AddBeacon	present	crates/zone/src/beacons.rs	-	evide
 zone/entity.cpp EntityList::AddClient	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::AddCorpse	present	crates/zone/src/player_corpse.rs	-	
 zone/entity.cpp EntityList::AddDoor	present	crates/zone/src/doors.rs	-	
-zone/entity.cpp EntityList::AddEncounter	unknown		-	
+zone/entity.cpp EntityList::AddEncounter	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/entity.cpp EntityList::AddGroup	unknown		-	2 definitions
 zone/entity.cpp EntityList::AddHealAggro	present	crates/zone/src/spell_hate.rs	-	
 zone/entity.cpp EntityList::AddLootToNPCS	present	crates/zone/src/adventure.rs	-	evidence.tsv
@@ -2817,7 +2817,7 @@ zone/entity.cpp EntityList::AddTempPetsToHateList	unknown		-
 zone/entity.cpp EntityList::AddTempPetsToHateListOnOwnerDamage	present	crates/zone/src/pet_kinds.rs	-	
 zone/entity.cpp EntityList::AddToSpawnQueue	present	crates/zone/src/zone_npcs.rs	-	evidence.tsv
 zone/entity.cpp EntityList::AddTrap	present	crates/zone/src/traps.rs	-	evidence.tsv
-zone/entity.cpp EntityList::AggroZone	unknown		-	
+zone/entity.cpp EntityList::AggroZone	present	crates/zone/src/gmcmd_rest.rs	-	evidence.tsv
 zone/entity.cpp EntityList::BeaconProcess	present	crates/zone/src/beacons.rs	-	evidence.tsv
 zone/entity.cpp EntityList::CameraEffect	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::CanAddHateForMob	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
@@ -2845,7 +2845,7 @@ zone/entity.cpp EntityList::DeleteNPCCorpses	present	crates/eq-quest-lua/src/ent
 zone/entity.cpp EntityList::DeletePlayerCorpses	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::DeleteQGlobal	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
 zone/entity.cpp EntityList::Depop	present	crates/zone/src/zone_npcs.rs	-	
-zone/entity.cpp EntityList::DepopAll	unknown		-	
+zone/entity.cpp EntityList::DepopAll	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::DespawnAllDoors	present	crates/zone/src/gmcmd_rest29.rs	-	
 zone/entity.cpp EntityList::DespawnGridNodes	present	crates/zone/src/gmcmd_rest33.rs	-	
 zone/entity.cpp EntityList::DestroyTempPets	present	crates/zone/src/pet_kinds.rs	-	
@@ -2863,7 +2863,7 @@ zone/entity.cpp EntityList::FindCorpseDragger	present	crates/zone/src/player_cor
 zone/entity.cpp EntityList::FindDoor	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::FindNearbyObject	excluded	nothing upstream calls it	-	evidence.tsv
 zone/entity.cpp EntityList::FindObject	excluded	nothing upstream calls it	-	evidence.tsv
-zone/entity.cpp EntityList::ForceGroupUpdate	unknown		-	
+zone/entity.cpp EntityList::ForceGroupUpdate	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GateAllClientsToSafeReturn	present	crates/zone/src/instance_zone.rs	-	
 zone/entity.cpp EntityList::GetBotList	excluded	S1 bots	-	evidence.tsv
 zone/entity.cpp EntityList::GetBotListByCharacterID	excluded	S1 bots	-	evidence.tsv
@@ -2876,9 +2876,9 @@ zone/entity.cpp EntityList::GetClientByWID	present	crates/eq-quest-lua/src/entit
 zone/entity.cpp EntityList::GetClientList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetCloseMobList	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
 zone/entity.cpp EntityList::GetClosestBanker	present	crates/zone/src/inventory.rs	-	
-zone/entity.cpp EntityList::GetClosestCorpse	unknown		-	
-zone/entity.cpp EntityList::GetClosestMobByBodyType	unknown		-	
-zone/entity.cpp EntityList::GetCorpseByDBID	unknown		-	
+zone/entity.cpp EntityList::GetClosestCorpse	present	crates/zone/src/spell_corpse.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetClosestMobByBodyType	present	crates/zone/src/spell_corpse.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetCorpseByDBID	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetCorpseByName	present	crates/zone/src/player_corpse.rs	-	
 zone/entity.cpp EntityList::GetCorpseByOwner	present	crates/zone/src/spell_corpse.rs	-	
 zone/entity.cpp EntityList::GetCorpseByOwnerWithinRange	excluded	only mercenaries call it (mercenaries are not ported)	-	evidence.tsv
@@ -2886,15 +2886,15 @@ zone/entity.cpp EntityList::GetCorpseList	present	crates/eq-quest-lua/src/api.rs
 zone/entity.cpp EntityList::GetDoorsByDBID	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetDoorsByDoorID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetDoorsList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetEntityBeacon	unknown		-	
+zone/entity.cpp EntityList::GetEntityBeacon	excluded	only GetID calls it; the beacons are a typed map here	-	evidence.tsv
 zone/entity.cpp EntityList::GetEntityCorpse	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetEntityDoor	present	crates/zone/src/entity.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetEntityEncounter	unknown		-	
+zone/entity.cpp EntityList::GetEntityEncounter	excluded	encounters are not entities here: the Lua host keeps them	-	evidence.tsv
 zone/entity.cpp EntityList::GetEntityMerc	excluded	S2 mercenaries	-	evidence.tsv
 zone/entity.cpp EntityList::GetEntityMob	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetEntityObject	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetEntityTrap	present	crates/zone/src/traps.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetExcludedNPCsByIDs	unknown		-	
+zone/entity.cpp EntityList::GetExcludedNPCsByIDs	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetFilteredEntityList	excluded	nothing upstream calls it	-	evidence.tsv
 zone/entity.cpp EntityList::GetFreeID	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetGroupByClient	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
@@ -2927,7 +2927,7 @@ zone/entity.cpp EntityList::GetTargetForMez	unknown		-
 zone/entity.cpp EntityList::GetTargetsForConeArea	present	crates/zone/src/spell_targets.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetTargetsForVirusEffect	unknown		-	
 zone/entity.cpp EntityList::GroupMessage	present	crates/zone/src/groups.rs	-	
-zone/entity.cpp EntityList::GroupProcess	unknown		-	
+zone/entity.cpp EntityList::GroupProcess	excluded	a no-op upstream: the result of Group::Process is ignored	-	evidence.tsv
 zone/entity.cpp EntityList::HalveAggro	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::HideCorpses	present	crates/zone/src/ops_w3.rs	-	
 zone/entity.cpp EntityList::IsInSameGroupOrRaidGroup	present	crates/zone/src/spell_last.rs	-	
@@ -2945,7 +2945,7 @@ zone/entity.cpp EntityList::MakeDoorSpawnPacket	present	crates/zone/src/doors.rs
 zone/entity.cpp EntityList::MakeNameUnique	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
 zone/entity.cpp EntityList::MakeTrackPacket	present	crates/zone/src/player_skills.rs	-	
 zone/entity.cpp EntityList::Marquee	present	crates/eq-quest-lua/src/entity_list_api.rs	-	2 definitions
-zone/entity.cpp EntityList::Message	unknown		-	
+zone/entity.cpp EntityList::Message	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::MessageClose	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/entity.cpp EntityList::MessageCloseString	present	crates/zone/src/item_use.rs	-	
 zone/entity.cpp EntityList::MessageGroup	present	crates/zone/src/titles.rs	-	
@@ -2967,7 +2967,7 @@ zone/entity.cpp EntityList::QueueClientsGuildBankItemUpdate	present	crates/zone/
 zone/entity.cpp EntityList::QueueClientsStatus	present	crates/zone/src/client_process.rs	-	evidence.tsv
 zone/entity.cpp EntityList::QueueCloseClients	present	crates/zone/src/filtered_msgs.rs	-	
 zone/entity.cpp EntityList::QueueToGroupsForNPCHealthAA	present	crates/zone/src/leadership.rs	-	evidence.tsv
-zone/entity.cpp EntityList::RaidProcess	unknown		-	
+zone/entity.cpp EntityList::RaidProcess	excluded	a no-op upstream: the result of Raid::Process is ignored	-	evidence.tsv
 zone/entity.cpp EntityList::RefreshAutoXTargets	unknown		-	
 zone/entity.cpp EntityList::RefreshClientXTargets	present	crates/zone/src/client_packet.rs	-	
 zone/entity.cpp EntityList::ReloadAllClientsTaskState	present	crates/zone/src/gmcmd_rest32.rs	-	evidence.tsv
@@ -2976,15 +2976,15 @@ zone/entity.cpp EntityList::RemoveAllBots	excluded	S1 bots	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveAllClients	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveAllCorpses	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveAllCorpsesByCharID	present	crates/zone/src/spell_corpse.rs	-	
-zone/entity.cpp EntityList::RemoveAllDoors	unknown		-	
-zone/entity.cpp EntityList::RemoveAllEncounters	unknown		-	
+zone/entity.cpp EntityList::RemoveAllDoors	present	crates/zone/src/gmcmd_rest32.rs	-	evidence.tsv
+zone/entity.cpp EntityList::RemoveAllEncounters	excluded	zone shutdown: the Lua host is dropped with its encounters	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveAllGroups	excluded	only Perl calls it	-	evidence.tsv
-zone/entity.cpp EntityList::RemoveAllLocalities	unknown		-	
+zone/entity.cpp EntityList::RemoveAllLocalities	excluded	teardown of the C++ lists; the zone drops its maps	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveAllMercs	excluded	S2 mercenaries	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveAllMobs	excluded	only Perl calls it	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveAllNPCs	excluded	only Perl calls it	-	evidence.tsv
-zone/entity.cpp EntityList::RemoveAllObjects	unknown		-	
-zone/entity.cpp EntityList::RemoveAllRaids	unknown		-	
+zone/entity.cpp EntityList::RemoveAllObjects	present	crates/zone/src/gmcmd_rest32.rs	-	evidence.tsv
+zone/entity.cpp EntityList::RemoveAllRaids	excluded	teardown of the C++ lists; the zone drops its maps	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveAllTraps	present	crates/zone/src/traps.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveArea	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveAuraFromMobs	present	crates/zone/src/aura.rs	-	
@@ -3019,7 +3019,7 @@ zone/entity.cpp EntityList::SendAlarm	present	crates/zone/src/traps.rs	-
 zone/entity.cpp EntityList::SendAlternateAdvancementStats	unknown		-	
 zone/entity.cpp EntityList::SendAppearanceEffects	present	crates/zone/src/client_packet.rs	-	
 zone/entity.cpp EntityList::SendFindableNPCList	present	crates/zone/src/client_packet.rs	-	
-zone/entity.cpp EntityList::SendGroupJoin	unknown		-	
+zone/entity.cpp EntityList::SendGroupJoin	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/entity.cpp EntityList::SendGroupLeave	present	crates/zone/src/groups.rs	-	
 zone/entity.cpp EntityList::SendIllusionWearChange	present	crates/zone/src/appearance_ops.rs	-	
 zone/entity.cpp EntityList::SendMerchantEnd	present	crates/zone/src/merchant.rs	-	evidence.tsv

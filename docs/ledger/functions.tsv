@@ -12109,40 +12109,40 @@ world/zonelist.cpp ZSList::QueueServerReload	present	crates/world/src/console_cm
 world/zonelist.cpp ZSList::RebootZone	excluded	no caller: grep of world/ zone/ common/ for RebootZone( finds only the definition	-	evidence.tsv
 world/zonelist.cpp ZSList::Remove	present	crates/world/src/zones.rs	-	
 world/zonelist.cpp ZSList::SOPZoneBootup	present	crates/world/src/zones.rs	-	evidence.tsv
-world/zonelist.cpp ZSList::SendChannelMessage	unknown		-	
-world/zonelist.cpp ZSList::SendChannelMessageRaw	unknown		-	
+world/zonelist.cpp ZSList::SendChannelMessage	present	crates/world/src/console_cmds.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::SendChannelMessageRaw	present	crates/world/src/console_cmds.rs	-	evidence.tsv
 world/zonelist.cpp ZSList::SendEmoteMessage	present	crates/world/src/zones.rs	-	
 world/zonelist.cpp ZSList::SendEmoteMessageRaw	present	crates/world/src/zones.rs	-	
 world/zonelist.cpp ZSList::SendLSZones	present	crates/world/src/zones.rs	-	
-world/zonelist.cpp ZSList::SendPacket	unknown		-	3 definitions
-world/zonelist.cpp ZSList::SendPacketToBootedZones	unknown		-	
-world/zonelist.cpp ZSList::SendPacketToZonesWithGMs	unknown		-	
-world/zonelist.cpp ZSList::SendPacketToZonesWithGuild	unknown		-	
+world/zonelist.cpp ZSList::SendPacket	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::SendPacketToBootedZones	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::SendPacketToZonesWithGMs	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::SendPacketToZonesWithGuild	present	crates/world/src/zones.rs	-	evidence.tsv
 world/zonelist.cpp ZSList::SendServerReload	present	crates/world/src/zones.rs	-	
-world/zonelist.cpp ZSList::SendTimeSync	unknown		-	
+world/zonelist.cpp ZSList::SendTimeSync	present	crates/world/src/zones.rs	-	evidence.tsv
 world/zonelist.cpp ZSList::SendZoneStatus	present	crates/world/src/zones.rs	-	
-world/zonelist.cpp ZSList::SetLockedZone	unknown		-	
-world/zonelist.cpp ZSList::ShowUpTime	unknown		-	
+world/zonelist.cpp ZSList::SetLockedZone	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::ShowUpTime	present	crates/world/src/zones.rs	-	evidence.tsv
 world/zonelist.cpp ZSList::TriggerBootup	present	crates/world/src/zones.rs	-	
 world/zonelist.cpp ZSList::UpdateUCSServerAvailable	present	crates/world/src/world.rs	-	
 world/zonelist.cpp ZSList::WorldShutDown	present	crates/world/src/zones.rs	-	
-world/zonelist.cpp ZSList::ZSList	unknown		-	
-world/zonelist.cpp ZSList::getZoneServerList	unknown		-	
-world/zonelist.cpp ZSList::~ZSList	unknown		-	
+world/zonelist.cpp ZSList::ZSList	present	crates/world/src/world.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::getZoneServerList	present	crates/world/src/world.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::~ZSList	excluded	trivial: empty destructor	-	evidence.tsv
 world/zoneserver.cpp ZoneServer::ChangeWID	present	crates/world/src/zones.rs	-	
 world/zoneserver.cpp ZoneServer::CheckToClearTraderAndBuyerTables	present	crates/world/src/db.rs	-	
 world/zoneserver.cpp ZoneServer::HandleMessage	present	crates/world/src/adventure.rs	-	
 world/zoneserver.cpp ZoneServer::IncomingClient	present	crates/world/src/client.rs	-	
 world/zoneserver.cpp ZoneServer::LSBootUpdate	present	crates/world/src/zones.rs	-	
-world/zoneserver.cpp ZoneServer::LSSleepUpdate	unknown		-	
+world/zoneserver.cpp ZoneServer::LSSleepUpdate	present	crates/world/src/zones.rs	-	evidence.tsv
 world/zoneserver.cpp ZoneServer::SendEmoteMessage	present	crates/world/src/zones.rs	-	
-world/zoneserver.cpp ZoneServer::SendEmoteMessageRaw	unknown		-	
-world/zoneserver.cpp ZoneServer::SendGroupIDs	unknown		-	
-world/zoneserver.cpp ZoneServer::SendKeepAlive	unknown		-	
+world/zoneserver.cpp ZoneServer::SendEmoteMessageRaw	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zoneserver.cpp ZoneServer::SendGroupIDs	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zoneserver.cpp ZoneServer::SendKeepAlive	excluded	no caller: grep of world/ zone/ common/ for SendKeepAlive finds only the declaration and definition	-	evidence.tsv
 world/zoneserver.cpp ZoneServer::SetZone	present	crates/world/src/zones.rs	-	
 world/zoneserver.cpp ZoneServer::TriggerBootup	present	crates/world/src/zones.rs	-	
-world/zoneserver.cpp ZoneServer::ZoneServer	unknown		-	
-world/zoneserver.cpp ZoneServer::~ZoneServer	unknown		-	
+world/zoneserver.cpp ZoneServer::ZoneServer	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zoneserver.cpp ZoneServer::~ZoneServer	present	crates/world/src/zones.rs	-	evidence.tsv
 loginserver/account_management.cpp AccountManagement::CheckExternalLoginserverUserCredentials	present	crates/loginserver/src/lspx.rs	-	
 loginserver/account_management.cpp AccountManagement::CheckLoginserverUserCredentials	present	crates/loginserver/src/auth.rs	-	
 loginserver/account_management.cpp AccountManagement::CreateLoginServerAccount	present	crates/loginserver/src/auth.rs	-	

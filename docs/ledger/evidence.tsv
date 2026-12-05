@@ -1058,3 +1058,21 @@ functions	world/zonelist.cpp ZSList::NextGroupIDs	present	crates/world/src/zones
 functions	world/zonelist.cpp ZSList::QueueServerReload	present	crates/world/src/console_cmds2.rs	self.send_server_reload(i as i32, None).await;
 functions	world/zonelist.cpp ZSList::RebootZone	excluded		no caller: grep of world/ zone/ common/ for RebootZone( finds only the definition
 functions	world/zonelist.cpp ZSList::SOPZoneBootup	present	crates/world/src/zones.rs	pub(crate) fn sop_zone_bootup(
+functions	world/zonelist.cpp ZSList::SendChannelMessage	present	crates/world/src/console_cmds.rs	fn console_scm(
+functions	world/zonelist.cpp ZSList::SendChannelMessageRaw	present	crates/world/src/console_cmds.rs	self.zones_send_all(crate::ops::ChannelMessage, &b);
+functions	world/zonelist.cpp ZSList::SendPacket	present	crates/world/src/zones.rs	pub fn zones_send_all(
+functions	world/zonelist.cpp ZSList::SendPacketToBootedZones	present	crates/world/src/zones.rs	pub fn zones_send_booted(
+functions	world/zonelist.cpp ZSList::SendPacketToZonesWithGMs	present	crates/world/src/zones.rs	pub fn zones_send_with_gms(
+functions	world/zonelist.cpp ZSList::SendPacketToZonesWithGuild	present	crates/world/src/zones.rs	pub fn zones_send_with_guild(
+functions	world/zonelist.cpp ZSList::SendTimeSync	present	crates/world/src/zones.rs	pub fn zones_send_time_sync(
+functions	world/zonelist.cpp ZSList::SetLockedZone	present	crates/world/src/zones.rs	pub fn set_locked_zone(
+functions	world/zonelist.cpp ZSList::ShowUpTime	present	crates/world/src/zones.rs	&format!("Worldserver Uptime | {t}"),
+functions	world/zonelist.cpp ZSList::ZSList	present	crates/world/src/world.rs	locked_zones: [0; MAX_LOCKED_ZONES],
+functions	world/zonelist.cpp ZSList::getZoneServerList	present	crates/world/src/world.rs	pub zs: Vec<ZoneServer>,
+functions	world/zonelist.cpp ZSList::~ZSList	excluded		trivial: empty destructor
+functions	world/zoneserver.cpp ZoneServer::LSSleepUpdate	present	crates/world/src/zones.rs	pub fn zone_ls_sleep_update(
+functions	world/zoneserver.cpp ZoneServer::SendEmoteMessageRaw	present	crates/world/src/zones.rs	pub fn zone_send_emote(
+functions	world/zoneserver.cpp ZoneServer::SendGroupIDs	present	crates/world/src/zones.rs	pub fn zone_send_group_ids(
+functions	world/zoneserver.cpp ZoneServer::SendKeepAlive	excluded		no caller: grep of world/ zone/ common/ for SendKeepAlive finds only the declaration and definition
+functions	world/zoneserver.cpp ZoneServer::ZoneServer	present	crates/world/src/zones.rs	pub fn zones_add(
+functions	world/zoneserver.cpp ZoneServer::~ZoneServer	present	crates/world/src/zones.rs	self.cle_remove_zs_ref(id);

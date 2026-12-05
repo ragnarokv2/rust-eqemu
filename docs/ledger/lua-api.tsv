@@ -1193,7 +1193,7 @@ Item:Focus_Effect	present	crates/eq-quest-lua		method
 Item:Focus_Level	present	crates/eq-quest-lua		method
 Item:Focus_Level2	present	crates/eq-quest-lua		method
 Item:Focus_Type	present	crates/eq-quest-lua		method
-Item:Fulfilment	missing			method
+Item:Fulfilment	present	crates/eq-quest-lua		method
 Item:GuildFavor	present	crates/eq-quest-lua		method
 Item:HP	present	crates/eq-quest-lua		method
 Item:Haste	present	crates/eq-quest-lua		method

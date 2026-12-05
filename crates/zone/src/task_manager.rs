@@ -1486,6 +1486,53 @@ impl Server {
         }
     }
 
+    /// The faction and reward point part of ClientTaskState::RewardTask: `faction_reward` alone is an NPC
+    /// faction id (SetFactionLevel), with `faction_amount` a faction id and its amount (RewardFaction); the
+    /// reward points go to the radiant or ebon crystals when their type is those crystals' currency
+    /// (EBON_CRYSTAL 40902, RADIANT_CRYSTAL 40903), else to the alternate currency of that id, with a message.
+    async fn reward_task_faction_and_points(&mut self, client_id: u16, task: &TaskInformation) {
+        if task.faction_reward != 0 && task.faction_amount == 0 {
+            Box::pin(self.set_faction_level(client_id, task.faction_reward, false)).await;
+        } else if task.faction_reward != 0 && task.faction_amount != 0 {
+            Box::pin(self.reward_faction(client_id, task.faction_reward, task.faction_amount))
+                .await;
+        }
+        if task.reward_points <= 0 {
+            return;
+        }
+        let points = task.reward_points as u32;
+        let currencies = self.alt_currencies().await;
+        let currency_of = |item: u32| {
+            currencies
+                .iter()
+                .find(|(_, i)| *i == item)
+                .map_or(0, |(id, _)| *id as i32)
+        };
+        let ty = task.reward_point_type;
+        if ty == currency_of(40903) {
+            let item = self.rules.i("Zone:RadiantCrystalItemID") as u32;
+            self.add_crystal_kind(client_id, points, item, false, false)
+                .await;
+        } else if ty == currency_of(40902) {
+            let item = self.rules.i("Zone:EbonCrystalItemID") as u32;
+            self.add_crystal_kind(client_id, points, item, true, false)
+                .await;
+        } else if let Some(&(id, item)) = currencies.iter().find(|(id, _)| *id as i32 == ty)
+            && let Some(name) = self
+                .get_item(item)
+                .map(|i| String::from_utf8_lossy(&crate::pod::cstr(&i.Name)).into_owned())
+        {
+            self.add_alt_currency(client_id, id, i64::from(points))
+                .await;
+            if let Some(c) = self.cl(client_id) {
+                c.message(
+                    crate::worldserver::chat::YELLOW,
+                    &format!("You have received ({points}) {name}!"),
+                );
+            }
+        }
+    }
+
     pub async fn complete_task(&mut self, client_id: u16, task_id: u32) {
         let Some(task) = self.tasks.get_task(task_id).cloned() else {
             return;
@@ -1563,9 +1610,22 @@ impl Server {
                             (0, 0, 0),
                         )
                         .await;
+                        // YOU_HAVE_BEEN_GIVEN: "You have been given: %1."
+                        if let Some(name) = self
+                            .get_item(item_id)
+                            .map(|i| crate::pod::cstr(&i.Name).to_vec())
+                            && let Some(c) = self.cl(client_id)
+                        {
+                            c.message_string_args(
+                                crate::worldserver::chat::YELLOW,
+                                u32::from(YOU_HAVE_BEEN_GIVEN),
+                                &[&name],
+                            );
+                        }
                     }
                 }
             }
+            Box::pin(self.reward_task_faction_and_points(client_id, &task)).await;
         }
 
         // a shared task lingers at the completion step; world records it and adds the timers

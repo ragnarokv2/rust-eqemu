@@ -3503,7 +3503,7 @@ zone/guild.cpp Client::SendGuildDeletePacket	present	crates/zone/src/guilds.rs	-
 zone/guild.cpp Client::SendGuildJoin	excluded	no caller: the only call is inside the commented-out EntityList::SendGuildJoin block of zone/guild.cpp (grep zone/ world/ common/)	-	evidence.tsv
 zone/guild.cpp Client::SendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild.cpp Client::SendGuildMemberAdd	unknown		-	
+zone/guild.cpp Client::SendGuildMemberAdd	excluded	join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMemberDelete	excluded	no caller: grep of SendGuildMemberDelete( over zone/ world/ common/ finds only the definition	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMemberDetails	excluded	no caller: grep of SendGuildMemberDetails( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMemberLevel	excluded	no caller: only entity_list.SendGuildMemberLevel is called (guild_mgr.cpp); grep finds no call of the Client method	-	evidence.tsv
@@ -3525,12 +3525,12 @@ zone/guild.cpp EntityList::RefreshAllGuildInfo	excluded	no caller: grep of Refre
 zone/guild.cpp EntityList::SendGuildChannel	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild.cpp EntityList::SendGuildMemberAdd	unknown		-	
+zone/guild.cpp EntityList::SendGuildMemberAdd	excluded	join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMemberDetails	excluded	no caller: grep of SendGuildMemberDetails( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMemberLevel	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildMemberPublicNote	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildMemberRankAltBanker	present	crates/zone/src/guilds.rs	-	
-zone/guild.cpp EntityList::SendGuildMemberRemove	unknown		-	
+zone/guild.cpp EntityList::SendGuildMemberRemove	excluded	join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMemberRename	excluded	no caller: grep of SendGuildMemberRename( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMembers	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMembersList	present	crates/zone/src/guilds.rs	-	
@@ -3559,7 +3559,7 @@ zone/guild_mgr.cpp ZoneGuildManager::GetGuildByGuildID	present	crates/zone/src/g
 zone/guild_mgr.cpp ZoneGuildManager::IsActionABankAction	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::ListGuilds	present	crates/zone/src/gmcmd_rest11.rs	-	2 definitions
 zone/guild_mgr.cpp ZoneGuildManager::MakeGuildMembers	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild_mgr.cpp ZoneGuildManager::MemberAdd	present	crates/zone/src/guilds.rs	-	evidence.tsv
+zone/guild_mgr.cpp ZoneGuildManager::MemberAdd	present	crates/zone/src/guilds.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/guild_mgr.cpp ZoneGuildManager::MemberRankUpdate	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::ProcessWorldPacket	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::RecordInvite	present	crates/zone/src/guilds.rs	-	evidence.tsv
@@ -3575,11 +3575,11 @@ zone/guild_mgr.cpp ZoneGuildManager::SendRankName	present	crates/zone/src/client
 zone/guild_mgr.cpp ZoneGuildManager::SendRankUpdate	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldGuildChannel	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldGuildURL	present	crates/zone/src/guilds.rs	-	
-zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberAdd	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberAdd	excluded	join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberLevelUpdate	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberPublicNote	present	crates/zone/src/client_packet.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRankUpdate	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	excluded	join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildMembersList	excluded	no caller: grep of SendToWorldSendGuildMembersList( over zone/ world/ common/ finds only the definition	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SetGuild	present	crates/zone/src/quest_guild.rs	-	

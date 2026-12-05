@@ -4189,3 +4189,8 @@ functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::NodeInfo	excluded		pa
 functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowNode	excluded		pathfinder_waypoint.cpp is not compiled upstream
 functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowNodes	excluded		pathfinder_waypoint.cpp is not compiled upstream
 functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowPath	excluded		pathfinder_waypoint.cpp is not compiled upstream
+functions	zone/guild.cpp Client::SendGuildMemberAdd	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
+functions	zone/guild.cpp EntityList::SendGuildMemberAdd	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
+functions	zone/guild.cpp EntityList::SendGuildMemberRemove	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberAdd	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)

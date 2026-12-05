@@ -17,7 +17,10 @@ use mysql_async::prelude::Queryable;
 use tokio::net::{TcpListener, UdpSocket};
 
 use crate::db::Db;
-use crate::itest::{BOOT_TABLES, FakeWorld, Scratch, db_pool, server, with_scratch_at};
+use crate::itest::{
+    BOOT_TABLES, FakeWorld, Scratch, db_pool, seed_test_characters, server, test_character,
+    with_scratch_at,
+};
 use crate::itest_client::FakeClient;
 use crate::pod;
 use crate::serve;
@@ -56,33 +59,15 @@ async fn trader_raising_a_price_under_a_customer_ends_trader_mode() {
 
 async fn trader_case(mode: Mode) {
     let Some(pool) = db_pool().await else { return };
-    let characters: Vec<(u32, String, u32)> = pool
-        .get_conn()
-        .await
-        .unwrap()
-        .query(
-            "SELECT c.id, c.name, c.account_id FROM character_data c JOIN account a ON a.id = c.account_id WHERE c.deleted_at IS NULL AND c.name <> '' ORDER BY c.id LIMIT 2",
-        )
-        .await
-        .unwrap();
     pool.disconnect().await.ok();
-    if characters.len() < 2 {
-        eprintln!(
-            "test database has fewer than two usable characters, skipping trader integration"
-        );
-        return;
-    }
-    let ids = format!("{},{}", characters[0].0, characters[1].0);
-    let accounts = format!("{},{}", characters[0].2, characters[1].2);
-    let id_filter = format!("id IN ({ids})");
-    let char_filter = format!("char_id IN ({ids})");
-    let acct_filter = format!("id IN ({accounts})");
+    // two characters made for this test, not the first two of the real database
+    let characters = [test_character(0), test_character(1)];
     let mut tables = BOOT_TABLES.to_vec();
     tables.extend([
-        ("character_data", id_filter.as_str()),
-        ("account", acct_filter.as_str()),
-        ("guild_members", char_filter.as_str()),
-        ("character_bind", id_filter.as_str()),
+        ("character_data", ""),
+        ("account", ""),
+        ("guild_members", ""),
+        ("character_bind", ""),
         ("base_data", "level = 1 AND class = 1"),
         ("npc_faction", ""),
         ("faction_list", ""),
@@ -115,6 +100,7 @@ async fn trader_case(mode: Mode) {
     let names = [characters[0].1.clone(), characters[1].1.clone()];
     let aids = [characters[0].2, characters[1].2];
     with_scratch_at(Scratch("zz_"), &tables, move |db| async move {
+        seed_test_characters(&db, 2).await;
         seed(&db, cids).await;
         run(db, names, cids, aids, mode).await;
     })
@@ -245,6 +231,8 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2], mode: M
     assert!(zone.startup().await);
     zone.rules.set("Logging:PlayerEventsQSProcess", "false");
     zone.rules.set("Bazaar:ParcelDeliveryCostMod", "0.20");
+    // the window shows every trader whatever the database says (the alternate search shows one shard)
+    zone.rules.set("Bazaar:UseAlternateBazaarSearch", "false");
     let _task = tokio::spawn(serve(zone, rx, ".".into(), 0));
 
     let mut world = FakeWorld::accept(&listener).await;

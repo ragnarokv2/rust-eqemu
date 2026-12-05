@@ -7,13 +7,13 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 
 | Inventory | File | Upstream units | Excluded | In scope | Present | Missing | Unknown | In scope and not named by eq-bot |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 169 |
+| Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 40 |
 | World client opcodes | `world-client-opcodes.tsv` | 20 | 0 | 20 | 20 | 0 | 0 | 5 |
 | Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 385 | 0 | 0 | not counted |
-| GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 163 | 0 | 0 | 110 |
+| GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 163 | 0 | 0 | 109 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 1 |
-| Quest events | `quest-events.tsv` | 150 | 8 | 142 | 142 | 0 | 0 | 113 |
-| Lua API | `lua-api.tsv` | 4680 | 112 | 4568 | 4538 | 30 | 0 | 4505 |
+| Quest events | `quest-events.tsv` | 150 | 8 | 142 | 142 | 0 | 0 | 71 |
+| Lua API | `lua-api.tsv` | 4680 | 112 | 4568 | 4538 | 30 | 0 | 4490 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 61 | 466 | 466 | 0 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 195 | 808 | 808 | 0 | 0 | not counted |
 | Upstream functions | `functions.tsv` | 14760 | 9189 | 5571 | 5571 | 0 | 0 | not counted |
@@ -53,7 +53,7 @@ the text is the reason. An entry applies only to a row the scan left `missing` o
 
 Unit: an opcode of `ConnectedOpcodes` / `ConnectingOpcodes` in `zone/client_packet.cpp`. Present: `OP_x` is in the pattern of a `match` arm in `crates/zone/src`. Bot: an eq-bot file names `OP_x`. The note says which table has the opcode and what upstream gives for sending it: its number in `utils/patches/patch_RoF2.conf` (without one a RoF2 client cannot send it), whether the RoF2 patch decodes it (`common/patches/rof2_ops.h`: the client's layout differs from the server's), and the first test of the packet's size in upstream's handler, or that the handler reads nothing from the packet.
 
-Of the 169 rows in scope that no eq-bot file names, 141 have a RoF2 number and 28 have none. Of the 141 with a number: 27 are decoded by the RoF2 patch, the upstream handler of 104 tests the packet's size and that of 20 reads nothing from the packet.
+Of the 40 rows in scope that no eq-bot file names, 13 have a RoF2 number and 27 have none. Of the 13 with a number: 0 are decoded by the RoF2 patch, the upstream handler of 11 tests the packet's size and that of 1 reads nothing from the packet.
 
 Excluded: S2 mercenaries: 8.
 

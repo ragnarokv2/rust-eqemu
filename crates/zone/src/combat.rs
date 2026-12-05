@@ -1906,8 +1906,17 @@ impl Server {
                                 .filter_map(|i| w.augment(i))
                                 .map(|a| i64::from(a.item.Damage))
                                 .sum::<i64>();
-                        if w.item.ReqLevel > c.level
-                            || !w.is_equipable_by(c.pp.race as u16, u16::from(c.class_))
+                        // GetItemRequiredLevel(true): the highest requirement of the item and its augments
+                        let req = (0..6)
+                            .filter_map(|i| w.augment(i))
+                            .map(|a| a.item.ReqLevel)
+                            .fold(w.item.ReqLevel, u8::max);
+                        if req > c.level
+                            || !w.is_equipable_by(
+                                c.pp.race as u16,
+                                u16::from(c.class_),
+                                c.class_mask,
+                            )
                         {
                             return -1;
                         }
@@ -1923,14 +1932,23 @@ impl Server {
                     },
                 );
                 client_weapon = w.map(|w| {
-                    let view = crate::special_attacks::view_of(w, c.pp.race as u16, c.class_);
+                    let view = crate::special_attacks::view_of(
+                        w,
+                        c.pp.race as u16,
+                        c.class_,
+                        c.class_mask,
+                    );
                     (raw, c.level, c.class_, view)
                 });
                 let s = w.map_or(skill::HAND_TO_HAND, |w| weapon_skill(w.item.ItemType));
                 let m = client_mob(c, &self.combat_data, &self.rules);
                 // SE_MagicWeapon (117): a spell or worn effect makes the weapon count as magical
                 let magical = w.is_some_and(|w| {
+                    // GetItemMagical(true): the item or one of its augments
                     w.item.Magic != 0
+                        || (0..6)
+                            .filter_map(|i| w.augment(i))
+                            .any(|a| a.item.Magic != 0)
                         || m.spellbonuses.more.magic_weapon
                         || m.itembonuses.more.magic_weapon
                 }) || (w.is_none()

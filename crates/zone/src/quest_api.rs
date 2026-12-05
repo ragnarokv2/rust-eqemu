@@ -1671,7 +1671,7 @@ impl Server {
                 dest,
             } => {
                 if let Some(c) = self.cl(client as u16) {
-                    c.items.inv.swap_item(source, dest, 0, 0, 0, 0);
+                    c.items.inv.swap_item(source, dest, 0, 0, 0, 0, 0);
                 }
             }
             HostAction::RemoveItem {

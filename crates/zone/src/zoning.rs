@@ -98,6 +98,19 @@ impl Zone {
 impl Server {
     /// Client::CanEnterZone(zone_short_name, instance_version)
     pub fn can_enter_zone(&self, id: u16, short_name: &str, instance_version: i32) -> bool {
+        let Some(zn) = self.zone.as_ref() else {
+            return self.can_enter_zone_id(id, 0, instance_version);
+        };
+        let zid = if short_name.is_empty() {
+            self.store.zone_id(&zn.short_name)
+        } else {
+            self.store.zone_id(short_name)
+        };
+        self.can_enter_zone_id(id, zid, instance_version)
+    }
+
+    /// `can_enter_zone` with the zone id looked up already (the quest call looks the name up beside the zone)
+    pub fn can_enter_zone_id(&self, id: u16, zid: u32, instance_version: i32) -> bool {
         let Some(c) = self.entity.clients.get(&id) else {
             return false;
         };
@@ -106,11 +119,6 @@ impl Server {
         }
         let Some(zn) = self.zone.as_ref() else {
             return false;
-        };
-        let zid = if short_name.is_empty() {
-            self.store.zone_id(&zn.short_name)
-        } else {
-            self.store.zone_id(short_name)
         };
         let v = if instance_version == -1 {
             zn.instance_version as i32

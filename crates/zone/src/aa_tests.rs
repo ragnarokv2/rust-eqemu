@@ -780,3 +780,28 @@ async fn reset_aa_rank_removes_the_ability() {
     assert!(!ranks.contains_key(&10));
     assert!(ranks.contains_key(&20));
 }
+
+#[test]
+fn a_fork_timer_slot_replaces_the_rank_spell_type_in_the_packet_and_the_lookup() {
+    let (s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.class_ = 1;
+    c.level = 60;
+    c.pp.race = 1;
+    let d = data();
+    let e = env(&d, 1, 60);
+    // stock: no map, the rank's spell_type
+    assert_eq!(c.aa_slot(Some(10), 5), 5);
+    c.aa_timer_slots.insert(10, 77);
+    assert_eq!(c.aa_slot(Some(10), 5), 77);
+    assert_eq!(c.aa_slot(Some(20), 5), 5);
+    assert_eq!(c.aa_slot(None, 5), 5);
+    c.send_aa_table(&e);
+    let p = &c
+        .outbox
+        .iter()
+        .find(|(op, b)| *op == OP_SendAATable && b[28..32] == 10i32.to_le_bytes())
+        .unwrap()
+        .1;
+    assert_eq!(&p[44..48], &77i32.to_le_bytes());
+}

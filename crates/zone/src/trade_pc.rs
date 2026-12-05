@@ -576,7 +576,7 @@ impl Server {
     /// `FinishTrade(tradingWith)` for a player: `giver` receives `coin_in` (what `with` put in the
     /// window) and its trade slots go to `with`. `with == giver` is the cancel: everything goes back.
     /// The caller resets the trade.
-    async fn finish_trade(&mut self, giver: u16, with: u16, coin_in: [u32; 4]) {
+    pub(crate) async fn finish_trade(&mut self, giver: u16, with: u16, coin_in: [u32; 4]) {
         log!(
             Trading,
             "Finishing trade with client [{}]",

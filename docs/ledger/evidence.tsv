@@ -3672,3 +3672,58 @@ functions	common/util/uuid.cpp EQ::Util::UUID::operator=	excluded		C++ infrastru
 functions	common/util/uuid.cpp EQ::Util::UUID::~UUID	excluded		C++ infrastructure: Rust uses std, tokio and its crates
 functions	common/util/uuid.cpp hexDigitToChar	excluded		C++ infrastructure: Rust uses std, tokio and its crates
 functions	common/util/uuid.cpp hexPairToChar	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/shareddb.cpp SharedDatabase::GetBook	present	crates/zone/src/item_use.rs	db.repo::<Books>().get_where(&mut c, &w).await
+functions	common/shareddb.cpp SharedDatabase::GetCommandSettings	present	crates/zone/src/gmcmd.rs	/// command_init: the code's list, then the status levels and aliases of command_settings.
+functions	common/shareddb.cpp SharedDatabase::GetCommandSubSettings	present	crates/zone/src/gmcmd.rs	use eq_db_repos::tables::command_subsettings::CommandSubsettings;
+functions	common/shareddb.cpp SharedDatabase::UpdateOrphanedCommandSettings	present	crates/zone/src/gmcmd.rs	"Deleting orphaned entries from `command_settings`: {list}"
+functions	common/shareddb.cpp SharedDatabase::UpdateInjectedCommandSettings	present	crates/zone/src/gmcmd.rs	injected.push((name.clone(), cmds.recs[idx].admin));
+functions	common/shareddb.cpp SharedDatabase::GetGMSpeed	present	crates/zone/src/zonedb.rs	gmspeed: a.gmspeed != 0,
+functions	common/shareddb.cpp SharedDatabase::GetItemRecastTimestamp	present	crates/zone/src/inventory.rs	db.item_recast_timestamps(&mut c, cid).await,
+functions	common/shareddb.cpp SharedDatabase::GetSharedBank	present	crates/zone/src/inventory_db.rs	pub bank_rows: Vec<Sharedbank>,
+functions	common/shareddb.cpp SharedDatabase::LoadCharacterInspectMessage	present	crates/zone/src/ops_b.rs	async fn inspect_message_of(&mut self, id: u16) -> Vec<u8> {
+functions	common/shareddb.cpp SharedDatabase::SaveCharacterInspectMessage	present	crates/zone/src/ops_b.rs	async fn set_inspect_message(&mut self, id: u16, text: &[u8]) {
+functions	common/shareddb.cpp SharedDatabase::SetGMFlymode	present	crates/zone/src/gmcmd_more.rs	"UPDATE `{}` SET `flymode` = {mode} WHERE `id` = {account}",
+functions	common/shareddb.cpp SharedDatabase::SetGMInvul	present	crates/zone/src/gmcmd_cmds.rs	"UPDATE `{}` SET `invulnerable` = {} WHERE `id` = {account}",
+functions	common/shareddb.cpp SharedDatabase::GetMaxSpellID	present	crates/zone/src/spell_data.rs	.raw_ok(&format!("SELECT MAX(id) FROM {}", db.t("spells_new")))
+functions	common/shareddb.cpp SharedDatabase::GetEvolveInfo	excluded		a stub upstream: it returns nullptr
+functions	common/shareddb.cpp SharedDatabase::GetSpellsCount	excluded		shared memory bookkeeping; the Rust programs load the spells into their own memory
+functions	common/shareddb.cpp SharedDatabase::GetItemsCount	excluded		shared memory bookkeeping; the Rust programs load the items into their own memory
+functions	common/shareddb.cpp SharedDatabase::SetSharedItemsCount	excluded		shared memory bookkeeping; the Rust programs load the items into their own memory
+functions	common/shareddb.cpp SharedDatabase::SetSharedSpellsCount	excluded		shared memory bookkeeping; the Rust programs load the spells into their own memory
+functions	common/shareddb.cpp SharedDatabase::IterateItems	excluded		shared memory bookkeeping; the Rust programs load the items into their own memory
+functions	common/shareddb.cpp SharedDatabase::SharedDatabase	excluded		construction
+functions	common/shareddb.cpp join_pair	excluded		C++ infrastructure: Rust uses std
+functions	common/ptimer.cpp PersistentTimer::GetRemainingTime	present	crates/zone/src/ptimer.rs	pub fn remaining(&self, ty: u32, now: u32) -> u32 {
+functions	common/ptimer.cpp PersistentTimer::Clear	present	crates/zone/src/ptimer.rs	pub fn clear(&mut self, ty: u32) {
+functions	common/ptimer.cpp PersistentTimer::Start	present	crates/zone/src/ptimer.rs	pub fn start(&mut self, ty: u32, duration: u32, now: u32) {
+functions	common/ptimer.cpp PersistentTimer::SetTimer	present	crates/zone/src/ptimer.rs	pub fn start(&mut self, ty: u32, duration: u32, now: u32) {
+functions	common/ptimer.cpp PersistentTimer::Load	present	crates/zone/src/ptimer.rs	pub async fn load(db: &Db, char_id: u32, now: u32) -> Self {
+functions	common/ptimer.cpp PersistentTimer::LoadTimer	present	crates/zone/src/ptimer.rs	pub fn from_rows(rows: &[Timers], now: u32) -> Self {
+functions	common/ptimer.cpp PTimerList::Get	present	crates/zone/src/ptimer.rs	pub fn expired(&mut self, ty: u32, reset: bool, now: u32) -> bool {
+functions	common/ptimer.cpp PTimerList::ToVector	present	crates/zone/src/ptimer.rs	pub fn range(&self, from: u32, to: u32) -> Vec<(u32, u32)> {
+functions	common/ptimer.cpp PTimerList::ClearOffline	excluded		no caller (grep zone/ world/ common/)
+functions	common/ptimer.cpp PTimerList::Enable	excluded		no caller (grep zone/ world/ common/)
+functions	common/ptimer.cpp PTimerList::Disable	excluded		no caller (grep zone/ world/ common/)
+functions	common/ptimer.cpp PTimerList::Enabled	excluded		no caller (grep zone/ world/ common/)
+functions	common/ptimer.cpp PTimerList::PTimerList	excluded		construction
+functions	common/ptimer.cpp PTimerList::~PTimerList	excluded		a destructor
+functions	common/ptimer.cpp PersistentTimer::PersistentTimer	excluded		construction
+functions	common/ptimer.cpp PersistentTimer::get_current_time	excluded		C++ infrastructure: Rust uses std time
+functions	common/rulesys.cpp RuleManager::GetIntRule	present	crates/zone/src/rules.rs	pub fn i(&self, name: &str) -> i32 {
+functions	common/rulesys.cpp RuleManager::GetRealRule	present	crates/zone/src/rules.rs	pub fn r(&self, name: &str) -> f32 {
+functions	common/rulesys.cpp RuleManager::GetBoolRule	present	crates/zone/src/rules.rs	pub fn b(&self, name: &str) -> bool {
+functions	common/rulesys.cpp RuleManager::GetStringRule	present	crates/zone/src/rules.rs	pub fn s(&self, name: &str) -> &str {
+functions	common/rulesys.cpp RuleManager::_FindRule	present	crates/zone/src/rules.rs	fn get(&self, name: &str) -> &Val {
+functions	common/rulesys.cpp RuleManager::ResetRules	present	crates/zone/src/rules.rs	pub fn reset(&mut self) {
+functions	common/rulesys.cpp RuleManager::RuleManager	present	crates/zone/src/rules.rs	pub fn with_defaults(defaults: RuleTable) -> Self {
+functions	common/rulesys.cpp RuleManager::ListRulesets	present	crates/zone/src/gmcmd_rest13.rs	"listsets" => {
+functions	common/rulesys.cpp RuleManager::ListRules	present	crates/zone/src/gmcmd_rest13.rs	fn rules_in(category: &str) -> Vec<&'static str> {
+functions	common/rulesys.cpp RuleManager::ListCategories	present	crates/zone/src/gmcmd_rest13.rs	"list" if arguments == 1 => {
+functions	common/rulesys.cpp RuleManager::FindCategory	present	crates/zone/src/gmcmd_rest13.rs	fn rules_in(category: &str) -> Vec<&'static str> {
+functions	common/rulesys.cpp RuleManager::_GetRuleName	present	crates/zone/src/gmcmd_rest13.rs	fn rules_in(category: &str) -> Vec<&'static str> {
+functions	common/rulesys.cpp RuleManager::_SaveRule	present	crates/zone/src/gmcmd_rest13.rs	async fn store_rules(&mut self, name: &str) {
+functions	common/rulesys.cpp RuleManager::_FindOrCreateRuleset	present	crates/zone/src/gmcmd_rest13.rs	/// RuleManager::SaveRules: a named set is created when it does not exist and becomes the active one;
+functions	common/rulesys.cpp RuleManager::UpdateOrphanedRules	excluded		deliberately not run at world boot (crates/world/src/lib.rs): it would delete or rewrite the rule rows this build does not know, e.g. a fork's own rules
+functions	common/rulesys.cpp RuleManager::UpdateInjectedRules	excluded		deliberately not run at world boot (crates/world/src/lib.rs): it would delete or rewrite the rule rows this build does not know, e.g. a fork's own rules
+functions	common/rulesys.cpp RuleManager::RestoreRuleNotes	excluded		deliberately not run at world boot (crates/world/src/lib.rs): it would delete or rewrite the rule rows this build does not know, e.g. a fork's own rules
+functions	common/rulesys.cpp RuleManager::_GetRuleNotes	excluded		only UpdateInjectedRules and RestoreRuleNotes read the notes, and world does not run them (crates/world/src/lib.rs)

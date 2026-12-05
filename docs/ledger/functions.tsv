@@ -14235,29 +14235,29 @@ common/profanity_manager.cpp EQ::ProfanityManager::check_for_existing_entry	unkn
 common/profanity_manager.cpp EQ::ProfanityManager::clear_database_entries	unknown		-	
 common/profanity_manager.cpp EQ::ProfanityManager::load_database_entries	unknown		-	
 common/ptimer.cpp PTimerList::Clear	present	crates/zone/src/ptimer.rs	-	2 definitions
-common/ptimer.cpp PTimerList::ClearOffline	unknown		-	
-common/ptimer.cpp PTimerList::Disable	unknown		-	
-common/ptimer.cpp PTimerList::Enable	unknown		-	
-common/ptimer.cpp PTimerList::Enabled	unknown		-	
+common/ptimer.cpp PTimerList::ClearOffline	excluded	no caller (grep zone/ world/ common/)	-	evidence.tsv
+common/ptimer.cpp PTimerList::Disable	excluded	no caller (grep zone/ world/ common/)	-	evidence.tsv
+common/ptimer.cpp PTimerList::Enable	excluded	no caller (grep zone/ world/ common/)	-	evidence.tsv
+common/ptimer.cpp PTimerList::Enabled	excluded	no caller (grep zone/ world/ common/)	-	evidence.tsv
 common/ptimer.cpp PTimerList::Expired	present	crates/zone/src/ptimer.rs	-	
-common/ptimer.cpp PTimerList::Get	unknown		-	
+common/ptimer.cpp PTimerList::Get	present	crates/zone/src/ptimer.rs	-	evidence.tsv
 common/ptimer.cpp PTimerList::GetRemainingTime	present	crates/zone/src/ptimer.rs	-	
 common/ptimer.cpp PTimerList::Load	present	crates/zone/src/ptimer.rs	-	
-common/ptimer.cpp PTimerList::PTimerList	unknown		-	
+common/ptimer.cpp PTimerList::PTimerList	excluded	construction	-	evidence.tsv
 common/ptimer.cpp PTimerList::Start	present	crates/zone/src/ptimer.rs	-	
 common/ptimer.cpp PTimerList::Store	present	crates/zone/src/client_process.rs	-	
-common/ptimer.cpp PTimerList::ToVector	unknown		-	
-common/ptimer.cpp PTimerList::~PTimerList	unknown		-	
-common/ptimer.cpp PersistentTimer::Clear	unknown		-	
+common/ptimer.cpp PTimerList::ToVector	present	crates/zone/src/ptimer.rs	-	evidence.tsv
+common/ptimer.cpp PTimerList::~PTimerList	excluded	a destructor	-	evidence.tsv
+common/ptimer.cpp PersistentTimer::Clear	present	crates/zone/src/ptimer.rs	-	evidence.tsv
 common/ptimer.cpp PersistentTimer::Expired	present	crates/zone/src/ptimer.rs	-	
-common/ptimer.cpp PersistentTimer::GetRemainingTime	unknown		-	
-common/ptimer.cpp PersistentTimer::Load	unknown		-	
-common/ptimer.cpp PersistentTimer::LoadTimer	unknown		-	
-common/ptimer.cpp PersistentTimer::PersistentTimer	unknown		-	2 definitions
-common/ptimer.cpp PersistentTimer::SetTimer	unknown		-	
-common/ptimer.cpp PersistentTimer::Start	unknown		-	
+common/ptimer.cpp PersistentTimer::GetRemainingTime	present	crates/zone/src/ptimer.rs	-	evidence.tsv
+common/ptimer.cpp PersistentTimer::Load	present	crates/zone/src/ptimer.rs	-	evidence.tsv
+common/ptimer.cpp PersistentTimer::LoadTimer	present	crates/zone/src/ptimer.rs	-	evidence.tsv
+common/ptimer.cpp PersistentTimer::PersistentTimer	excluded	construction	-	evidence.tsv
+common/ptimer.cpp PersistentTimer::SetTimer	present	crates/zone/src/ptimer.rs	-	evidence.tsv
+common/ptimer.cpp PersistentTimer::Start	present	crates/zone/src/ptimer.rs	-	evidence.tsv
 common/ptimer.cpp PersistentTimer::Store	present	crates/zone/src/ptimer.rs	-	evidence.tsv
-common/ptimer.cpp PersistentTimer::get_current_time	unknown		-	
+common/ptimer.cpp PersistentTimer::get_current_time	excluded	C++ infrastructure: Rust uses std time	-	evidence.tsv
 common/races.cpp GetGenderName	unknown		-	
 common/races.cpp GetPlayerRaceAbbreviation	present	crates/zone/src/quest_mob_get.rs	-	
 common/races.cpp GetPlayerRaceBit	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
@@ -14287,28 +14287,28 @@ common/rdtsc.cpp RDTSC_Timer::init	excluded	C++ infrastructure: Rust uses std, t
 common/rdtsc.cpp RDTSC_Timer::rdtsc	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/rdtsc.cpp RDTSC_Timer::start	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/rdtsc.cpp RDTSC_Timer::stop	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
-common/rulesys.cpp RuleManager::FindCategory	unknown		-	
-common/rulesys.cpp RuleManager::GetBoolRule	unknown		-	
-common/rulesys.cpp RuleManager::GetIntRule	unknown		-	
-common/rulesys.cpp RuleManager::GetRealRule	unknown		-	
+common/rulesys.cpp RuleManager::FindCategory	present	crates/zone/src/gmcmd_rest13.rs	-	evidence.tsv
+common/rulesys.cpp RuleManager::GetBoolRule	present	crates/zone/src/rules.rs	-	evidence.tsv
+common/rulesys.cpp RuleManager::GetIntRule	present	crates/zone/src/rules.rs	-	evidence.tsv
+common/rulesys.cpp RuleManager::GetRealRule	present	crates/zone/src/rules.rs	-	evidence.tsv
 common/rulesys.cpp RuleManager::GetRule	present	crates/zone/src/rules.rs	-	
-common/rulesys.cpp RuleManager::GetStringRule	unknown		-	
-common/rulesys.cpp RuleManager::ListCategories	unknown		-	
-common/rulesys.cpp RuleManager::ListRules	unknown		-	
-common/rulesys.cpp RuleManager::ListRulesets	unknown		-	
+common/rulesys.cpp RuleManager::GetStringRule	present	crates/zone/src/rules.rs	-	evidence.tsv
+common/rulesys.cpp RuleManager::ListCategories	present	crates/zone/src/gmcmd_rest13.rs	-	evidence.tsv
+common/rulesys.cpp RuleManager::ListRules	present	crates/zone/src/gmcmd_rest13.rs	-	evidence.tsv
+common/rulesys.cpp RuleManager::ListRulesets	present	crates/zone/src/gmcmd_rest13.rs	-	evidence.tsv
 common/rulesys.cpp RuleManager::LoadRules	present	crates/queryserv/src/db.rs	-	
-common/rulesys.cpp RuleManager::ResetRules	unknown		-	
-common/rulesys.cpp RuleManager::RestoreRuleNotes	unknown		-	
-common/rulesys.cpp RuleManager::RuleManager	unknown		-	
+common/rulesys.cpp RuleManager::ResetRules	present	crates/zone/src/rules.rs	-	evidence.tsv
+common/rulesys.cpp RuleManager::RestoreRuleNotes	excluded	deliberately not run at world boot (crates/world/src/lib.rs): it would delete or rewrite the rule rows this build does not know, e.g. a fork's own rules	-	evidence.tsv
+common/rulesys.cpp RuleManager::RuleManager	present	crates/zone/src/rules.rs	-	evidence.tsv
 common/rulesys.cpp RuleManager::SaveRules	present	crates/zone/src/gmcmd_rest13.rs	-	
 common/rulesys.cpp RuleManager::SetRule	present	crates/eq-quest-lua/src/api.rs	-	
-common/rulesys.cpp RuleManager::UpdateInjectedRules	unknown		-	
-common/rulesys.cpp RuleManager::UpdateOrphanedRules	unknown		-	
-common/rulesys.cpp RuleManager::_FindOrCreateRuleset	unknown		-	
-common/rulesys.cpp RuleManager::_FindRule	unknown		-	
-common/rulesys.cpp RuleManager::_GetRuleName	unknown		-	
-common/rulesys.cpp RuleManager::_GetRuleNotes	unknown		-	
-common/rulesys.cpp RuleManager::_SaveRule	unknown		-	
+common/rulesys.cpp RuleManager::UpdateInjectedRules	excluded	deliberately not run at world boot (crates/world/src/lib.rs): it would delete or rewrite the rule rows this build does not know, e.g. a fork's own rules	-	evidence.tsv
+common/rulesys.cpp RuleManager::UpdateOrphanedRules	excluded	deliberately not run at world boot (crates/world/src/lib.rs): it would delete or rewrite the rule rows this build does not know, e.g. a fork's own rules	-	evidence.tsv
+common/rulesys.cpp RuleManager::_FindOrCreateRuleset	present	crates/zone/src/gmcmd_rest13.rs	-	evidence.tsv
+common/rulesys.cpp RuleManager::_FindRule	present	crates/zone/src/rules.rs	-	evidence.tsv
+common/rulesys.cpp RuleManager::_GetRuleName	present	crates/zone/src/gmcmd_rest13.rs	-	evidence.tsv
+common/rulesys.cpp RuleManager::_GetRuleNotes	excluded	only UpdateInjectedRules and RestoreRuleNotes read the notes, and world does not run them (crates/world/src/lib.rs)	-	evidence.tsv
+common/rulesys.cpp RuleManager::_SaveRule	present	crates/zone/src/gmcmd_rest13.rs	-	evidence.tsv
 common/say_link.cpp EQ::SayLinkEngine::GenerateLink	unknown		-	
 common/say_link.cpp EQ::SayLinkEngine::GenerateQuestSaylink	present	crates/eq-quest-lua/src/api.rs	-	
 common/say_link.cpp EQ::SayLinkEngine::GetOrSaveSaylink	unknown		-	
@@ -14363,44 +14363,44 @@ common/shareddb.cpp SharedDatabase::CreateItem	present	crates/zone/src/corpse.rs
 common/shareddb.cpp SharedDatabase::DeleteInventorySlot	present	crates/zone/src/inventory_db.rs	-	
 common/shareddb.cpp SharedDatabase::DeleteSharedBankSlot	present	crates/zone/src/inventory_db.rs	-	
 common/shareddb.cpp SharedDatabase::DeleteStalePlayerCorpses	present	crates/world/src/db.rs	-	
-common/shareddb.cpp SharedDatabase::GetBook	unknown		-	
-common/shareddb.cpp SharedDatabase::GetCommandSettings	unknown		-	
-common/shareddb.cpp SharedDatabase::GetCommandSubSettings	unknown		-	
-common/shareddb.cpp SharedDatabase::GetEvolveInfo	unknown		-	
-common/shareddb.cpp SharedDatabase::GetGMSpeed	unknown		-	
+common/shareddb.cpp SharedDatabase::GetBook	present	crates/zone/src/item_use.rs	-	evidence.tsv
+common/shareddb.cpp SharedDatabase::GetCommandSettings	present	crates/zone/src/gmcmd.rs	-	evidence.tsv
+common/shareddb.cpp SharedDatabase::GetCommandSubSettings	present	crates/zone/src/gmcmd.rs	-	evidence.tsv
+common/shareddb.cpp SharedDatabase::GetEvolveInfo	excluded	a stub upstream: it returns nullptr	-	evidence.tsv
+common/shareddb.cpp SharedDatabase::GetGMSpeed	present	crates/zone/src/zonedb.rs	-	evidence.tsv
 common/shareddb.cpp SharedDatabase::GetInventory	present	crates/zone/src/inventory_db.rs	-	
 common/shareddb.cpp SharedDatabase::GetItem	present	crates/zone/src/inventory.rs	-	
-common/shareddb.cpp SharedDatabase::GetItemRecastTimestamp	unknown		-	
+common/shareddb.cpp SharedDatabase::GetItemRecastTimestamp	present	crates/zone/src/inventory.rs	-	evidence.tsv
 common/shareddb.cpp SharedDatabase::GetItemRecastTimestamps	present	crates/zone/src/inventory_db.rs	-	
-common/shareddb.cpp SharedDatabase::GetItemsCount	unknown		-	2 definitions
+common/shareddb.cpp SharedDatabase::GetItemsCount	excluded	shared memory bookkeeping; the Rust programs load the items into their own memory	-	evidence.tsv
 common/shareddb.cpp SharedDatabase::GetMailKey	present	crates/zone/src/zonedb.rs	-	
-common/shareddb.cpp SharedDatabase::GetMaxSpellID	unknown		-	
-common/shareddb.cpp SharedDatabase::GetSharedBank	unknown		-	
+common/shareddb.cpp SharedDatabase::GetMaxSpellID	present	crates/zone/src/spell_data.rs	-	evidence.tsv
+common/shareddb.cpp SharedDatabase::GetSharedBank	present	crates/zone/src/inventory_db.rs	-	evidence.tsv
 common/shareddb.cpp SharedDatabase::GetSharedPlatinum	present	crates/zone/src/zonedb.rs	-	
-common/shareddb.cpp SharedDatabase::GetSpellsCount	unknown		-	
-common/shareddb.cpp SharedDatabase::IterateItems	unknown		-	
-common/shareddb.cpp SharedDatabase::LoadCharacterInspectMessage	unknown		-	
+common/shareddb.cpp SharedDatabase::GetSpellsCount	excluded	shared memory bookkeeping; the Rust programs load the spells into their own memory	-	evidence.tsv
+common/shareddb.cpp SharedDatabase::IterateItems	excluded	shared memory bookkeeping; the Rust programs load the items into their own memory	-	evidence.tsv
+common/shareddb.cpp SharedDatabase::LoadCharacterInspectMessage	present	crates/zone/src/ops_b.rs	-	evidence.tsv
 common/shareddb.cpp SharedDatabase::LoadDamageShieldTypes	present	crates/zone/src/spell_data.rs	-	
 common/shareddb.cpp SharedDatabase::LoadItems	present	crates/tools/src/shared_memory.rs	-	2 definitions
 common/shareddb.cpp SharedDatabase::LoadSpells	present	crates/tools/src/shared_memory.rs	-	2 definitions
-common/shareddb.cpp SharedDatabase::SaveCharacterInspectMessage	unknown		-	
+common/shareddb.cpp SharedDatabase::SaveCharacterInspectMessage	present	crates/zone/src/ops_b.rs	-	evidence.tsv
 common/shareddb.cpp SharedDatabase::SaveCursor	present	crates/zone/src/inventory_db.rs	-	
 common/shareddb.cpp SharedDatabase::SaveInventory	present	crates/zone/src/inventory_db.rs	-	
-common/shareddb.cpp SharedDatabase::SetGMFlymode	unknown		-	
-common/shareddb.cpp SharedDatabase::SetGMInvul	unknown		-	
+common/shareddb.cpp SharedDatabase::SetGMFlymode	present	crates/zone/src/gmcmd_more.rs	-	evidence.tsv
+common/shareddb.cpp SharedDatabase::SetGMInvul	present	crates/zone/src/gmcmd_cmds.rs	-	evidence.tsv
 common/shareddb.cpp SharedDatabase::SetGMSpeed	present	crates/zone/src/gmcmd_more.rs	-	evidence.tsv
 common/shareddb.cpp SharedDatabase::SetHideMe	present	crates/zone/src/gm_opcodes.rs	-	evidence.tsv
 common/shareddb.cpp SharedDatabase::SetMailKey	present	crates/world/src/dbchar.rs	-	
-common/shareddb.cpp SharedDatabase::SetSharedItemsCount	unknown		-	
-common/shareddb.cpp SharedDatabase::SetSharedSpellsCount	unknown		-	
+common/shareddb.cpp SharedDatabase::SetSharedItemsCount	excluded	shared memory bookkeeping; the Rust programs load the items into their own memory	-	evidence.tsv
+common/shareddb.cpp SharedDatabase::SetSharedSpellsCount	excluded	shared memory bookkeeping; the Rust programs load the spells into their own memory	-	evidence.tsv
 common/shareddb.cpp SharedDatabase::SetStartingItems	present	crates/world/src/charcreate.rs	-	
-common/shareddb.cpp SharedDatabase::SharedDatabase	unknown		-	2 definitions
-common/shareddb.cpp SharedDatabase::UpdateInjectedCommandSettings	unknown		-	
+common/shareddb.cpp SharedDatabase::SharedDatabase	excluded	construction	-	evidence.tsv
+common/shareddb.cpp SharedDatabase::UpdateInjectedCommandSettings	present	crates/zone/src/gmcmd.rs	-	evidence.tsv
 common/shareddb.cpp SharedDatabase::UpdateInventorySlot	present	crates/zone/src/inventory_db.rs	-	
-common/shareddb.cpp SharedDatabase::UpdateOrphanedCommandSettings	unknown		-	
+common/shareddb.cpp SharedDatabase::UpdateOrphanedCommandSettings	present	crates/zone/src/gmcmd.rs	-	evidence.tsv
 common/shareddb.cpp SharedDatabase::UpdateSharedBankSlot	present	crates/zone/src/inventory_db.rs	-	
 common/shareddb.cpp SharedDatabase::VerifyInventory	present	crates/zone/src/inventory_db.rs	-	
-common/shareddb.cpp join_pair	unknown		-	
+common/shareddb.cpp join_pair	excluded	C++ infrastructure: Rust uses std	-	evidence.tsv
 common/skill_caps.cpp SkillCaps::GetSkillCap	present	crates/eq-formulas/src/formulas.rs	-	
 common/skill_caps.cpp SkillCaps::GetSkillCapMaxLevel	present	crates/zone/src/tradeskills.rs	-	
 common/skill_caps.cpp SkillCaps::GetSkillTrainLevel	present	crates/zone/src/gm_training.rs	-	

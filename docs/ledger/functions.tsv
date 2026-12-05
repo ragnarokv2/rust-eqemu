@@ -1434,30 +1434,30 @@ zone/client_packet.cpp Client::Handle_OP_AugmentInfo	present	crates/zone/src/cli
 zone/client_packet.cpp Client::Handle_OP_AugmentItem	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_AutoAttack	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_AutoAttack2	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/client_packet.cpp Client::Handle_OP_AutoFire	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Bandolier	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_BankerChange	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Barter	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_AutoFire	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Bandolier	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_BankerChange	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Barter	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_BazaarInspect	present	crates/zone/src/bazaar.rs	-	
 zone/client_packet.cpp Client::Handle_OP_BazaarSearch	present	crates/zone/src/bazaar.rs	-	
 zone/client_packet.cpp Client::Handle_OP_Begging	present	crates/zone/src/player_skills.rs	-	
-zone/client_packet.cpp Client::Handle_OP_Bind_Wound	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_BlockedBuffs	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_BoardBoat	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_BookButton	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Buff	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_BuffRemoveRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Bug	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Camp	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_CancelTask	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_CancelTrade	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_CastSpell	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_Bind_Wound	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_BlockedBuffs	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_BoardBoat	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_BookButton	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Buff	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_BuffRemoveRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Bug	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Camp	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_CancelTask	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_CancelTrade	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_CastSpell	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_ChangePetName	present	crates/zone/src/pet_rename.rs	-	
-zone/client_packet.cpp Client::Handle_OP_ChannelMessage	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_ClearBlockedBuffs	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_ClearNPCMarks	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_ClearSurname	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_ClickDoor	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_ChannelMessage	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_ClearBlockedBuffs	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_ClearNPCMarks	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_ClearSurname	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_ClickDoor	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_ClickObject	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_ClickObjectAction	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_ClientError	unknown		-	

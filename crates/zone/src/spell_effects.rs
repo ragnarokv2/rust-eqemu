@@ -473,10 +473,7 @@ impl Server {
                 // SpellOnTarget: IsRoot false on the first landing (the root's break checks pass true); the caster's
                 // charisma counts for a charm, mez or fear
                 ResistOptions {
-                    charisma_check: s
-                        .effect_id
-                        .iter()
-                        .any(|e| matches!(*e, 22 | 23 | 31)),
+                    charisma_check: s.effect_id.iter().any(|e| matches!(*e, 22 | 23 | 31)),
                     use_resist_override: resist_adjust.is_some(),
                     resist_override: resist_adjust.unwrap_or(0),
                     ..Default::default()

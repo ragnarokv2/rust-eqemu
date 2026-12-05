@@ -547,7 +547,7 @@ impl Server {
                 if create {
                     self.quest_create_guild(client as u16, &name, &leader).await;
                 } else {
-                    self.quest_set_guild(client as u16, guild_id, rank).await;
+                    Box::pin(self.quest_set_guild(client as u16, guild_id, rank)).await;
                 }
             }
             HostAction::DzLockoutOp {

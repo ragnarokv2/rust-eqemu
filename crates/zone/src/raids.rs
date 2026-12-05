@@ -510,6 +510,29 @@ impl Server {
 
     // ---- database ----
 
+    /// Database::SetRaidGroupLeaderInfo: the `raid_leaders` row of a raid group (or of the raid,
+    /// `RAID_GROUPLESS`) with its leadership AAs cleared, made when there is none.
+    async fn raid_db_set_group_leader_info(&self, gid: u32, rid: u32) {
+        use mysql_async::prelude::Queryable;
+        let t = self.db.t("raid_leaders");
+        let Ok(mut c) = self.db.conn().await else {
+            return;
+        };
+        let _ = c
+            .query_drop(format!(
+                "UPDATE {t} SET leadershipaa = '' WHERE gid = {gid} AND rid = {rid}"
+            ))
+            .await;
+        if c.affected_rows() != 0 {
+            return;
+        }
+        let _ = c
+            .query_drop(format!(
+                "REPLACE INTO {t} (gid, rid, marknpc, leadershipaa, maintank, assist, puller, mentoree, mentor_percent) VALUES ({gid}, {rid}, '', '', '', '', '', '', 0)"
+            ))
+            .await;
+    }
+
     async fn raid_db_save_member(&self, rid: u32, m: &RaidMember) {
         self.connect_seq
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -692,6 +715,18 @@ impl Server {
             r.leader = m.name.clone();
         }
         self.raid_db_save_member(rid, &m).await;
+        // the raid_leaders rows the leadership AAs and mentors are saved in
+        if rleader {
+            let g = if group != RAID_GROUPLESS {
+                group
+            } else {
+                RAID_GROUPLESS
+            };
+            self.raid_db_set_group_leader_info(g, rid).await;
+        }
+        if group != RAID_GROUPLESS && gleader {
+            self.raid_db_set_group_leader_info(group, rid).await;
+        }
         self.send_raid_create(rid, id);
         self.send_raid_add_all(rid, &m.name);
         self.send_raid_motd_to(rid, id);
@@ -1855,6 +1890,51 @@ mod tests {
             .collect();
         let rm = own.iter().position(|&a| a == RAID_REMOVE2).expect("remove");
         assert!(own[rm..].contains(&RAID_ADD), "{own:?}");
+    }
+
+    /// Raid::AddMember -> Database::SetRaidGroupLeaderInfo: forming a raid makes the raid's and
+    /// the group leaders' `raid_leaders` rows (where the leadership AAs and mentors are saved).
+    /// Before, no row was made and those saves updated nothing.
+    #[tokio::test]
+    async fn forming_a_raid_makes_its_raid_leaders_rows() {
+        let tables = [
+            ("raid_members", ""),
+            ("raid_details", ""),
+            ("raid_leaders", ""),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            use mysql_async::prelude::Queryable;
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            let mut ids = vec![];
+            for i in 0..4 {
+                let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+                c.client_state = ClientState::Connected;
+                c.conn_state = ConnState::ClientConnectFinished;
+                c.name = format!("Raider{i}").into_bytes();
+                c.character_id = 100 + i as u32;
+                c.level = 20;
+                ids.push(s.entity.add_client(c));
+            }
+            // a lone leader invites a group of two (Raider2 leads it)
+            let mut g = crate::groups::Group::new(2, "Raider2".to_string());
+            g.add_member("Raider2".to_string(), 0, false);
+            g.add_member("Raider3".to_string(), 0, false);
+            s.groups.groups.insert(2, g);
+            s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
+                .await;
+            let rid = s.raids.by_member("Raider0").unwrap().id;
+            let mut c = db.conn().await.unwrap();
+            let rows: Vec<u32> = c
+                .query(format!(
+                    "SELECT gid FROM {} WHERE rid = {rid} ORDER BY gid",
+                    db.t("raid_leaders")
+                ))
+                .await
+                .unwrap();
+            let g = s.raids.raids[&rid].group_of("Raider2");
+            assert_eq!(rows, [g, RAID_GROUPLESS]);
+        })
+        .await;
     }
 
     #[tokio::test]

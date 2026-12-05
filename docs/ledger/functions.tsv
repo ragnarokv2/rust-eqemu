@@ -1956,7 +1956,7 @@ zone/effects.cpp Client::ResetDisciplineTimer	unknown		-
 zone/effects.cpp Client::SendDisciplineTimer	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/effects.cpp Client::SendDisciplineUpdate	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/effects.cpp Client::TrainDiscBySpellID	present	crates/zone/src/quest_mob_get.rs	-	
-zone/effects.cpp Client::TrainDiscipline	present	crates/zone/src/item_scroll.rs	-	
+zone/effects.cpp Client::TrainDiscipline	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/effects.cpp Client::UseDiscipline	present	crates/zone/src/spells.rs	-	
 zone/effects.cpp EntityList::AEAttack	present	crates/zone/src/spell_melee.rs	-	
 zone/effects.cpp EntityList::AESpell	present	crates/zone/src/quest_act.rs	-	
@@ -2925,7 +2925,7 @@ zone/entity.cpp EntityList::GetSpawnByID	present	crates/eq-quest-lua/src/api.rs	
 zone/entity.cpp EntityList::GetSpawnList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetTargetForMez	unknown		-	
 zone/entity.cpp EntityList::GetTargetsForConeArea	present	crates/zone/src/spell_targets.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetTargetsForVirusEffect	unknown		-	
+zone/entity.cpp EntityList::GetTargetsForVirusEffect	present	crates/zone/src/virus.rs	-	
 zone/entity.cpp EntityList::GroupMessage	present	crates/zone/src/groups.rs	-	
 zone/entity.cpp EntityList::GroupProcess	excluded	a no-op upstream: the result of Group::Process is ignored	-	evidence.tsv
 zone/entity.cpp EntityList::HalveAggro	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
@@ -6023,16 +6023,16 @@ zone/lua_mod.cpp LuaMod::ApplyDamageTable	unknown		-
 zone/lua_mod.cpp LuaMod::AvoidDamage	unknown		-	
 zone/lua_mod.cpp LuaMod::CalcSpellEffectValue_formula	unknown		-	
 zone/lua_mod.cpp LuaMod::CheckHitChance	unknown		-	
-zone/lua_mod.cpp LuaMod::CommonDamage	unknown		-	
+zone/lua_mod.cpp LuaMod::CommonDamage	present	crates/zone/src/death.rs	-	
 zone/lua_mod.cpp LuaMod::CommonOutgoingHitSuccess	unknown		-	
 zone/lua_mod.cpp LuaMod::GetEXPForLevel	unknown		-	
 zone/lua_mod.cpp LuaMod::GetExperienceForKill	unknown		-	
 zone/lua_mod.cpp LuaMod::GetRequiredAAExperience	unknown		-	
-zone/lua_mod.cpp LuaMod::HealDamage	unknown		-	
-zone/lua_mod.cpp LuaMod::Init	unknown		-	
-zone/lua_mod.cpp LuaMod::IsImmuneToSpell	unknown		-	
+zone/lua_mod.cpp LuaMod::HealDamage	present	crates/zone/src/spell_effects.rs	-	
+zone/lua_mod.cpp LuaMod::Init	present	crates/eq-quest-lua/src/mods.rs	-	
+zone/lua_mod.cpp LuaMod::IsImmuneToSpell	present	crates/zone/src/spell_immunity.rs	-	
 zone/lua_mod.cpp LuaMod::MeleeMitigation	unknown		-	
-zone/lua_mod.cpp LuaMod::RegisterBug	unknown		-	
+zone/lua_mod.cpp LuaMod::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
 zone/lua_mod.cpp LuaMod::SetAAEXP	unknown		-	
 zone/lua_mod.cpp LuaMod::SetEXP	unknown		-	
 zone/lua_mod.cpp LuaMod::TryCriticalHit	unknown		-	
@@ -6318,7 +6318,7 @@ zone/lua_parser.cpp LuaParser::MapFunctions	unknown		-
 zone/lua_parser.cpp LuaParser::MeleeMitigation	unknown		-	
 zone/lua_parser.cpp LuaParser::MercHasQuestSub	excluded	S2 mercenaries	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::PlayerHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::RegisterBug	unknown		-	
+zone/lua_parser.cpp LuaParser::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
 zone/lua_parser.cpp LuaParser::ReloadQuests	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser.cpp LuaParser::RemoveEncounter	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::SetAAEXP	unknown		-	
@@ -7234,7 +7234,7 @@ zone/mob.cpp Mob::ClearItemFactionBonuses	excluded	the item faction bonuses are 
 zone/mob.cpp Mob::ClearSpecialAbilities	present	crates/zone/src/quest_act_npc.rs	-	
 zone/mob.cpp Mob::CloneAppearance	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::CommonBreakInvisible	present	crates/zone/src/aa.rs	-	
-zone/mob.cpp Mob::ConvertItemTypeToSkillID	unknown		-	
+zone/mob.cpp Mob::ConvertItemTypeToSkillID	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::CopyHateList	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::CountDispellableBuffs	present	crates/zone/src/npc_spells.rs	-	
 zone/mob.cpp Mob::CreateDespawnPacket	present	crates/zone/src/entity.rs	-	
@@ -7283,7 +7283,7 @@ zone/mob.cpp Mob::GetInstanceVersion	excluded	forwards to the zone's version, wh
 zone/mob.cpp Mob::GetItemFactionBonus	present	crates/zone/src/bonuses.rs	-	
 zone/mob.cpp Mob::GetItemHPBonuses	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::GetItemStat	present	crates/eq-quest-lua/src/mob_api.rs	-	
-zone/mob.cpp Mob::GetItemTypeBySkill	unknown		-	
+zone/mob.cpp Mob::GetItemTypeBySkill	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::GetLevelHP	excluded	only Perl calls it	-	evidence.tsv
 zone/mob.cpp Mob::GetMeleeDamageMod_SE	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetMeleeDmgPositionMod	present	crates/eq-formulas/src/combat.rs	-	
@@ -7334,7 +7334,7 @@ zone/mob.cpp Mob::IsCloseToBanker	present	crates/zone/src/inventory.rs	-
 zone/mob.cpp Mob::IsControllableBoat	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::IsEliteMaterialItem	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::IsFacingMob	present	crates/zone/src/combat.rs	-	
-zone/mob.cpp Mob::IsGuildmaster	unknown		-	
+zone/mob.cpp Mob::IsGuildmaster	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/mob.cpp Mob::IsInGroupOrRaid	excluded	bot code and a pet exp path where it is always false; clients use EntityList::IsInSameGroupOrRaidGroup	-	evidence.tsv
 zone/mob.cpp Mob::IsIntelligenceCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsInvisible	present	crates/eq-quest-lua/src/api.rs	-	
@@ -7428,7 +7428,7 @@ zone/mob.cpp Mob::TryFadeEffect	present	crates/zone/src/spell_cures.rs	-
 zone/mob.cpp Mob::TrySpellOnDeath	present	crates/zone/src/death.rs	-	
 zone/mob.cpp Mob::TrySpellOnKill	present	crates/zone/src/spell_kill.rs	-	
 zone/mob.cpp Mob::TrySpellTrigger	present	crates/zone/src/spell_triggers.rs	-	
-zone/mob.cpp Mob::TrySympatheticProc	unknown		-	
+zone/mob.cpp Mob::TrySympatheticProc	present	crates/zone/src/spells.rs	-	
 zone/mob.cpp Mob::TryTriggerOnCastRequirement	present	crates/zone/src/spell_restriction.rs	-	
 zone/mob.cpp Mob::TryTwincast	present	crates/zone/src/spells.rs	-	
 zone/mob.cpp Mob::UpdateActiveLight	present	crates/zone/src/client_packet.rs	-	
@@ -7489,7 +7489,7 @@ zone/mob_ai.cpp ZoneDatabase::GetNPCSpells	present	crates/zone/src/npc_spells.rs
 zone/mob_ai.cpp ZoneDatabase::GetNPCSpellsEffects	present	crates/zone/src/npc_spells.rs	-	
 zone/mob_appearance.cpp Mob::GetEquipmentColor	present	crates/zone/src/client.rs	-	
 zone/mob_appearance.cpp Mob::GetEquipmentMaterial	present	crates/eq-quest-lua/src/get_api.rs	-	
-zone/mob_appearance.cpp Mob::GetEquipmentType	unknown		-	
+zone/mob_appearance.cpp Mob::GetEquipmentType	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob_appearance.cpp Mob::GetHerosForgeModel	present	crates/zone/src/live_opcodes.rs	-	
 zone/mob_appearance.cpp Mob::GetTextureProfileColor	unknown		-	
 zone/mob_appearance.cpp Mob::GetTextureProfileHeroForgeModel	unknown		-	
@@ -7517,7 +7517,7 @@ zone/mob_movement_manager.cpp MobMovementManager::MobMovementManager	excluded	si
 zone/mob_movement_manager.cpp MobMovementManager::NavigateTo	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::Process	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::PushEvadeCombat	present	crates/zone/src/movement.rs	-	
-zone/mob_movement_manager.cpp MobMovementManager::PushFlyTo	unknown		-	
+zone/mob_movement_manager.cpp MobMovementManager::PushFlyTo	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::PushMoveTo	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::PushRotateTo	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::PushStopMoving	present	crates/zone/src/movement.rs	-	
@@ -7590,7 +7590,7 @@ zone/npc.cpp NPC::GetSwarmTarget	present	crates/zone/src/quest_mob_get.rs	-
 zone/npc.cpp NPC::HandleRoambox	present	crates/zone/src/movement.rs	-	
 zone/npc.cpp NPC::IsFactionListAlly	excluded	only Perl calls it; the faction check is CheckNPCFactionAlly (faction.rs)	-	evidence.tsv
 zone/npc.cpp NPC::IsGuard	present	crates/zone/src/pvp.rs	-	
-zone/npc.cpp NPC::IsGuildmasterForClient	unknown		-	
+zone/npc.cpp NPC::IsGuildmasterForClient	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/npc.cpp NPC::IsProximitySet	present	crates/zone/src/quest_prox.rs	-	
 zone/npc.cpp NPC::IsRecordLootStats	excluded	#lootsim counts the loot of a throwaway NPC; no record flag is needed	-	evidence.tsv
 zone/npc.cpp NPC::LevelScale	present	crates/zone/src/npc_types.rs	-	
@@ -10745,7 +10745,7 @@ zone/spell_effects.cpp Mob::CalcAAFocus	present	crates/zone/src/spell_mods.rs	-
 zone/spell_effects.cpp Mob::CalcFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::CalcSpellEffectValue	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spell_effects.cpp Mob::CalcSpellEffectValue_formula	present	crates/eq-formulas/src/formulas.rs	-	
-zone/spell_effects.cpp Mob::CalcSpellPowerDistanceMod	unknown		-	
+zone/spell_effects.cpp Mob::CalcSpellPowerDistanceMod	present	crates/zone/src/spell_effects.rs	-	
 zone/spell_effects.cpp Mob::CanFocusUseRandomEffectivenessByType	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::CastSpellOnLand	present	crates/zone/src/spell_effects.rs	-	
 zone/spell_effects.cpp Mob::CheckNumHitsRemaining	present	crates/zone/src/quest_mob_get.rs	-	
@@ -10760,10 +10760,10 @@ zone/spell_effects.cpp Mob::GetFocusIncoming	excluded	nothing upstream calls it 
 zone/spell_effects.cpp Mob::GetFocusRandomEffectivenessValue	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::GetMemoryBlurChance	present	crates/zone/src/bonus_consumers.rs	-	
 zone/spell_effects.cpp Mob::GetProcID	present	crates/zone/src/procs.rs	-	
-zone/spell_effects.cpp Mob::GetSympatheticFocusEffect	unknown		-	
-zone/spell_effects.cpp Mob::GetSympatheticProcChances	unknown		-	
-zone/spell_effects.cpp Mob::GetSympatheticSpellProcID	unknown		-	
-zone/spell_effects.cpp Mob::GetSympatheticSpellProcRate	unknown		-	
+zone/spell_effects.cpp Mob::GetSympatheticFocusEffect	present	crates/zone/src/spell_mods.rs	-	
+zone/spell_effects.cpp Mob::GetSympatheticProcChances	present	crates/zone/src/spell_mods.rs	-	
+zone/spell_effects.cpp Mob::GetSympatheticSpellProcID	present	crates/zone/src/spell_mods.rs	-	
+zone/spell_effects.cpp Mob::GetSympatheticSpellProcRate	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::HarmonySpellLevelCheck	present	crates/zone/src/spell_rest.rs	-	
 zone/spell_effects.cpp Mob::HasPersistDeathIllusion	present	crates/zone/src/player_corpse.rs	-	
 zone/spell_effects.cpp Mob::ImprovedTaunt	present	crates/zone/src/combat.rs	-	
@@ -10781,7 +10781,7 @@ zone/spell_effects.cpp Mob::SetBuffDuration	present	crates/zone/src/quest_act.rs
 zone/spell_effects.cpp Mob::SetFocusProcLimitTimer	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::SetProcLimitTimer	present	crates/zone/src/procs.rs	-	
 zone/spell_effects.cpp Mob::SpellEffect	present	crates/zone/src/bind_effects.rs	-	
-zone/spell_effects.cpp Mob::SpreadVirusEffect	unknown		-	
+zone/spell_effects.cpp Mob::SpreadVirusEffect	present	crates/zone/src/virus.rs	-	
 zone/spell_effects.cpp Mob::TryDeathSave	present	crates/zone/src/death.rs	-	
 zone/spell_effects.cpp Mob::TryDispel	present	crates/zone/src/spell_dispel.rs	-	
 zone/spell_effects.cpp Mob::TryDivineSave	present	crates/zone/src/death.rs	-	
@@ -10790,7 +10790,7 @@ zone/spell_effects.cpp Mob::TrySpellProjectile	present	crates/zone/src/spell_pro
 zone/spell_effects.cpp Mob::TryTriggerOnCastFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::TryTriggerOnCastProc	present	crates/zone/src/spells.rs	-	
 zone/spell_effects.cpp Mob::TryTriggerThreshHold	present	crates/zone/src/spell_triggers.rs	-	
-zone/spell_effects.cpp Mob::VirusEffectProcess	unknown		-	
+zone/spell_effects.cpp Mob::VirusEffectProcess	present	crates/zone/src/virus.rs	-	
 zone/spell_effects.cpp NPC::GetFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/spells.cpp CalcBuffDuration_formula	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spells.cpp Client::CheckFizzle	present	crates/zone/src/spells.rs	-	
@@ -14194,7 +14194,7 @@ common/patches/uf_limits.cpp UF::invtype::GetInvTypeName	excluded	S4 client vers
 common/patches/uf_limits.cpp UF::invtype::GetInvTypeSize	excluded	S4 client versions other than RoF2	-	
 common/patches/uf_limits.cpp UF::invtype::IsInvTypePersistent	excluded	S4 client versions other than RoF2	-	
 common/path_manager.cpp PathManager::GetLogPath	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
-common/path_manager.cpp PathManager::GetLuaModsPath	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
+common/path_manager.cpp PathManager::GetLuaModsPath	present	crates/eq-quest-lua/src/mods.rs	-	evidence.tsv entry not needed (the scan says present)
 common/path_manager.cpp PathManager::GetLuaModulePaths	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
 common/path_manager.cpp PathManager::GetMapsPath	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
 common/path_manager.cpp PathManager::GetOpcodePath	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
@@ -14483,10 +14483,10 @@ common/spdat.cpp IsDebuffSpell	present	crates/zone/src/quest_spell_preds.rs	-	ev
 common/spdat.cpp IsDetrimentalSpell	present	crates/eq-formulas/src/spells.rs	-	
 common/spdat.cpp IsDiscipline	present	crates/eq-db-repos/src/tables/spells_new.rs	-	
 common/spdat.cpp IsDisciplineBuff	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
-common/spdat.cpp IsDisciplineTome	present	crates/zone/src/quest_lookup.rs	-	
+common/spdat.cpp IsDisciplineTome	present	crates/eq-quest-lua/src/handin.rs	-	
 common/spdat.cpp IsDiseaseCounterSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsDispelSpell	present	crates/eq-formulas/src/formulas.rs	-	
-common/spdat.cpp IsDistanceModifierSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsDistanceModifierSpell	present	crates/zone/src/spell_effects.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsEffectIgnoredInStacking	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/spdat.cpp IsEffectInSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsEscapeSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
@@ -14567,7 +14567,7 @@ common/spdat.cpp IsTeleportSpell	present	crates/zone/src/quest_spell_preds.rs	-	
 common/spdat.cpp IsTranslocateSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsValidSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsVeryFastHealSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
-common/spdat.cpp IsVirusSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsVirusSpell	present	crates/zone/src/virus.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp SpellBreaksMez	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/spdat.cpp SpellEffectsCount	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/spdat_bot.cpp BotRequiresLoSToCast	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv

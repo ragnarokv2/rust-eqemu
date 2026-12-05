@@ -2498,15 +2498,39 @@ impl Server {
             if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
                 return;
             }
+            let skill = self.npc_ranged_skill(id);
             // Combat:ProjectileDmgOnImpact (NPC::DoRangedAttackDmg with Launch): the shot flies, the damage is
             // done when it arrives; the picture is the NPC's ammo model ("IT10")
             if self.rules.b("Combat:ProjectileDmgOnImpact") {
-                self.try_projectile_attack(id, target, sk::ARCHERY, 0, 0, 4.0)
+                self.try_projectile_attack(id, target, skill, 0, 0, 4.0)
                     .await;
                 continue;
             }
+            // the launch: the ammo model ("IT10") showing the item type of the NPC's ranged skill
+            Box::pin(self.projectile_animation_skill(
+                id,
+                target,
+                0,
+                false,
+                4.0,
+                0.0,
+                0.0,
+                0.0,
+                Some("IT10"),
+                skill,
+            ))
+            .await;
             Box::pin(self.npc_ranged_damage(id, target)).await;
         }
+    }
+
+    /// `NPC::GetRangedSkill`: npc_types.ranged_type (Archery by default)
+    fn npc_ranged_skill(&self, id: u16) -> usize {
+        self.entity
+            .npcs
+            .get(&id)
+            .and_then(|n| n.npc_type.ranged_type)
+            .map_or(sk::ARCHERY, usize::from)
     }
 
     /// `NPC::DoRangedAttackDmg` (the damage part): one shot of the ranged attack ability at `target`.
@@ -2533,7 +2557,7 @@ impl Server {
         let hit = DamageHitInfo {
             base_damage: base,
             min_damage: min,
-            skill: sk::ARCHERY,
+            skill: self.npc_ranged_skill(id),
             hand: SLOT_RANGE,
             ..Default::default()
         };
@@ -4642,6 +4666,42 @@ mod tests {
         clear(&mut s, c);
         s.npc_ranged_attack(n, c).await;
         assert!(damage_packets(&mut s, c).is_empty());
+    }
+
+    /// NPC::DoRangedAttackDmg launches each shot (`ProjectileAnimation` with the ammo "IT10") showing the item type
+    /// of its ranged skill (`GetItemTypeBySkill`), and the hit is of that skill (npc_types.ranged_type).
+    #[tokio::test]
+    async fn an_npc_ranged_shot_flies_with_its_ranged_skill() {
+        assert_eq!(crate::combat::item_type_by_skill(sk::ARCHERY), 27);
+        assert_eq!(crate::combat::item_type_by_skill(sk::THROWING), 19);
+        assert_eq!(crate::combat::item_type_by_skill(28), 45);
+        let mut s = server_with_zone(&[]);
+        let mut src = crate::item_data::DbItems::default();
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 8005;
+        src.insert(d);
+        s.items.source = Box::new(src);
+        let c = add_client(&mut s, class::WARRIOR, 50, [0.0, 100.0, 3.0, 0.0]);
+        let n = add_npc(&mut s, 50, 100_000, "11,1,1,300", NEAR);
+        let npc = s.entity.npcs.get_mut(&n).unwrap();
+        std::sync::Arc::make_mut(&mut npc.npc_type).ranged_type = Some(sk::THROWING as u8);
+        npc.combat.target = Some(c);
+        hate(&mut s, n, c, 100);
+        s.npc_ranged_attack(n, c).await;
+        let arrows: Vec<eq_rof2::structs::emu::Arrow_Struct> = s.entity.clients[&c]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == OP_SomeItemPacketMaybe)
+            .map(|(_, b)| eq_rof2::pod::read(b).unwrap())
+            .collect();
+        assert_eq!(arrows.len(), 1);
+        assert_eq!({ arrows[0].item_type }, 19);
+        assert_eq!(crate::pod::cstr(&arrows[0].model_name), b"IT10");
+        let shots = damage_packets(&mut s, c)
+            .into_iter()
+            .filter(|h| h.source == n && h.r#type == sk::THROWING as u8)
+            .count();
+        assert_eq!(shots, 1);
     }
 
     // ---- NPC special abilities ------------------------------------------------------------

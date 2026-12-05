@@ -505,6 +505,10 @@ Two	X	5	"
         use crate::ItemVal::*;
         match name {
             "CastTime" => Some(Int(3000)),
+            // 9002: a discipline that only warriors (class index 0) learn
+            "Mana" if id == 9002 => Some(Int(0)),
+            "EndurCost" if id == 9002 => Some(Int(10)),
+            "Classes" if id == 9002 => Some(Int(if index == 0 { 10 } else { 255 })),
             "Base" => Some(Int(-(index as i64) * 10 - i64::from(id))),
             "Name" => Some(Str("Smite".into())),
             "is_stun_spell" if id == 100 => Some(Bool(true)),
@@ -614,6 +618,10 @@ Two	X	5	"
         use crate::ItemVal::*;
         match name {
             "ID" => Some(Int(i64::from(item_id))),
+            // 9001: a discipline tome (IsDisciplineTome) of spell 9002
+            "Name" if item_id == 9001 => Some(Str("Tome of Fists".into())),
+            "ItemType" if item_id == 9001 => Some(Int(20)),
+            "Scroll_Effect" if item_id == 9001 => Some(Int(9002)),
             "Name" => Some(Str(format!("Item{item_id}"))),
             "AC" => Some(Int(40)),
             "Magic" => Some(Bool(true)),
@@ -1913,6 +1921,54 @@ fn an_npc_without_event_trade_gives_everything_back() {
             platinum: 2
         }]
     );
+}
+
+/// NPC::CheckHandin of a guildmaster: the warrior guildmaster (class 20) trains the warrior the tome it takes
+/// and keeps it; to a cleric it says it will not train, the requirement fails and the tome goes back.
+#[test]
+fn a_guildmaster_trains_a_tome_of_its_own_class() {
+    let script = r#"function event_trade(e)
+  e.self:Say(tostring(e.self:CheckHandin(e.other, {}, {[9001] = 1}, {e.trade.item1})))
+end"#;
+    for (client_class, met) in [(1u8, true), (2, false)] {
+        let (q, host, _d) = setup(script);
+        for (id, kind, class) in [
+            (NPC, EntKind::Npc, 20),
+            (CLIENT, EntKind::Client, client_class),
+        ] {
+            host.mobs.borrow_mut().insert(
+                id,
+                MobInfo {
+                    kind: Some(kind),
+                    name: "x".into(),
+                    class,
+                    ..Default::default()
+                },
+            );
+        }
+        let trade = trade_of([Some(item(9001, 0)), None, None, None], 0);
+        q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
+        assert!(q.errors().is_empty(), "{:?}", q.errors());
+        let calls = host.calls();
+        let trained = host.actions().iter().any(|a| {
+            matches!(a, HostAction::MobOp { id: CLIENT, op: crate::MobOp::Set { key: "TrainDisc", args } } if args[0] == 9001.0)
+        });
+        assert_eq!(trained, met, "{:?}", host.actions());
+        let returned = host
+            .actions()
+            .iter()
+            .any(|a| matches!(a, HostAction::ReturnHandin { items, .. } if !items.is_empty()));
+        assert_eq!(returned, !met, "{:?}", host.actions());
+        assert_eq!(
+            calls.iter().any(|c| c.contains("I will not train you")),
+            !met,
+            "{calls:?}"
+        );
+        assert!(
+            calls.iter().any(|c| c.contains(&format!(" {met} "))),
+            "{calls:?}"
+        );
+    }
 }
 
 #[test]
@@ -3539,6 +3595,65 @@ end"#,
             .join("|")
             .contains("1 2 3 4 4321 9999 500 300 true")
     );
+}
+
+/// Lua mods (`LuaMod`): the mods of `mods/load_order.txt` load in order; each one that defines a hook runs,
+/// seeing the hit table the one before it left; the ignore flags add up and the last return value wins. The
+/// newer hooks read `ignore_default` / `return_value`. Reloading the quests loads them again.
+#[test]
+fn lua_mods_run_their_hooks_in_load_order() {
+    let (q, host, d) = setup("");
+    d.put("mods/load_order.txt", "first.lua\r\nsecond.lua extra\n");
+    d.put(
+        "mods/first.lua",
+        r#"function MeleeMitigation(e)
+  e.hit.damage_done = e.hit.damage_done * 2
+  e.self:Say("mitigating " .. e.other:GetName())
+  return { IgnoreDefault = true, hit = e.hit }
+end
+function SetEXP(e) return { return_value = e.set_exp + 1, ignore_default = false } end"#,
+    );
+    d.put(
+        "mods/second.lua",
+        r#"function MeleeMitigation(e)
+  e.hit.damage_done = e.hit.damage_done + 1
+  return { IgnoreDefault = false, hit = e.hit }
+end
+function IsImmuneToSpell(e) return { ignore_default = true, return_value = e.spell_id == 13 } end"#,
+    );
+    q.set_mods_dir(Some(d.0.join("mods")));
+    assert_eq!(
+        q.mod_hooks(),
+        vec!["MeleeMitigation", "IsImmuneToSpell", "SetEXP"]
+    );
+    let out = q.mod_hook(
+        "MeleeMitigation",
+        &[
+            ("self", ModVal::Mob(EntRef::npc(7))),
+            ("other", ModVal::Mob(EntRef::client(3))),
+            (
+                "hit",
+                ModVal::Table(vec![("damage_done".into(), 10.0), ("skill".into(), 1.0)]),
+            ),
+        ],
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(out.ignore_default);
+    assert_eq!(out.field("hit", "damage_done"), Some(21.0));
+    assert_eq!(out.field("hit", "skill"), Some(1.0));
+    assert!(
+        host.calls().iter().any(|c| c.contains("say 7 mitigating ")),
+        "{:?}",
+        host.calls()
+    );
+    let out = q.mod_hook("SetEXP", &[("set_exp", ModVal::Num(41.0))]);
+    assert_eq!((out.ignore_default, out.num()), (false, Some(42.0)));
+    let out = q.mod_hook("IsImmuneToSpell", &[("spell_id", ModVal::Num(13.0))]);
+    assert_eq!((out.ignore_default, out.flag()), (true, Some(true)));
+    // a hook no mod defines changes nothing
+    assert_eq!(q.mod_hook("HealDamage", &[]), ModOut::default());
+    q.reload_quests(false);
+    assert_eq!(q.mod_hooks().len(), 3);
 }
 
 #[test]

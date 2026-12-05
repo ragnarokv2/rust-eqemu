@@ -44,6 +44,9 @@ pub struct Buffs {
     pub(crate) endur_upkeep: bool,
     /// `gravity_timer` (1 s): the step of an SE_GravityEffect buff (`gravity.rs`)
     pub(crate) gravity: Timer,
+    /// `virus_spread_time` per (slot, spell) of a virus buff (seconds to its next spread), and `viral_timer` (1 s)
+    pub(crate) virus: Vec<(usize, u16, i32)>,
+    pub(crate) viral: Timer,
     loaded: bool,
     dirty: bool,
 }
@@ -68,6 +71,8 @@ impl Default for Buffs {
             endupkeep: Timer::new(1000),
             endur_upkeep: false,
             gravity: Timer::new(1000),
+            virus: Vec::new(),
+            viral: Timer::new(1000),
             loaded: false,
             dirty: false,
         }

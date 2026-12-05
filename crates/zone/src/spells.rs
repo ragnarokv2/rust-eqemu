@@ -328,6 +328,19 @@ impl Server {
         targets: &[u16],
         target: Option<u16>,
     ) {
+        // Mob::TrySympatheticProc: a beneficial proc of a beneficial spell lands on the target, a
+        // detrimental one on the caster (a cursed item); the other way round for a detrimental spell
+        if let Some(t) = target
+            && let Some(proc) = self.sympathetic_proc(id, entry)
+            && let Some(ps) = self.spells.get(proc).cloned()
+        {
+            let on = if ps.is_beneficial() == entry.is_beneficial() {
+                t
+            } else {
+                id
+            };
+            self.spell_finished(id, on, &ps).await;
+        }
         // Mob::TryTwincast
         // TryTwincast: the focus is the chance of casting it once more for free
         let twin = self.focus_effect(id, crate::spell_mods::FocusKind::Twincast, entry);

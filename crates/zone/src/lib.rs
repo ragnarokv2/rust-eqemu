@@ -237,6 +237,7 @@ pub mod spell_targets;
 pub mod spell_triggers;
 pub mod spells;
 mod upstream_opcodes;
+mod virus;
 pub mod weapon_stance;
 pub mod zone_shard;
 #[rustfmt::skip]
@@ -991,6 +992,7 @@ impl Server {
             Box::pin(self.process_spell_projectiles()).await;
             Box::pin(self.process_bard_songs()).await;
             self.process_gravity();
+            Box::pin(self.process_viruses()).await;
             self.process_xtargets();
             self.process_aggro_meters();
             Box::pin(self.process_npc_spells()).await;

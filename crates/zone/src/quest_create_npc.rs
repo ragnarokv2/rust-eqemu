@@ -118,7 +118,8 @@ impl NpcType {
                 "healscale" => c.heal_scale = f,
                 "no_target_hotkey" => t.no_target_hotkey = b,
                 "raid_target" => t.raid_target = b,
-                // ranged_type, qglobal, mount_color, private_corpse: no member here
+                "ranged_type" => t.ranged_type = Some(u as u8),
+                // qglobal, mount_color, private_corpse: no member here
                 _ => {}
             }
         }

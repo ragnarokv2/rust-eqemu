@@ -1013,8 +1013,9 @@ impl Server {
     }
 
     /// `Mob::CloneAppearance(other, clone_name)`: the other's look as an illusion, then each of its nine slots
-    /// worn here (its material and color), and with clone_name its clean name as a temporary one.
-    /// shortcut: an NPC clone keeps its own primary and secondary skills (the C++ copies them).
+    /// worn here (its material and color), and with clone_name its clean name as a temporary one. An NPC clone
+    /// takes the other NPC's primary and secondary skills, or a client's secondary weapon's skill for both
+    /// (`ConvertItemTypeToSkillID(GetEquipmentType(weaponSecondary))`, as upstream does for the primary too).
     fn clone_appearance(&mut self, id: u16, other: u16, clone_name: bool) {
         let (Some(cur), Some(b)) = (self.illusion_cur(other), self.entity.mob_ref(other)) else {
             return;
@@ -1047,6 +1048,21 @@ impl Server {
                 .quest_mob_get(other, "GetEquipmentColor", at)
                 .unwrap_or(0.0);
             self.quest_mob_set(id, "WearChange", [f64::from(slot), material, color, 0.0]);
+        }
+        let skills = if let Some(o) = self.entity.npcs.get(&other) {
+            Some((o.npc_type.combat.skill, o.npc_type.combat.secondary_skill))
+        } else {
+            // Mob::GetEquipmentType: the client's weapon's type, a two hand blunt without one
+            self.entity.clients.get(&other).map(|c| {
+                let t = crate::combat::weapon(c, crate::procs::SLOT_SECONDARY)
+                    .map_or(4, |i| i.item.ItemType);
+                let s = convert_item_type_to_skill_id(t);
+                (s, s)
+            })
+        };
+        if let (Some((p, sec)), Some(n)) = (skills, self.entity.npcs.get_mut(&id)) {
+            let c = &mut std::sync::Arc::make_mut(&mut n.npc_type).combat;
+            (c.skill, c.secondary_skill) = (p, sec);
         }
         if clone_name {
             let name = self.clean_name_s(other);
@@ -1441,6 +1457,22 @@ impl Server {
             .f()
             .calc_exp(&m, &self.rules.formula, &z, con, ignore_mods);
         Some(exp as f64)
+    }
+}
+
+/// `Mob::ConvertItemTypeToSkillID`: the skill of a weapon type (a shield bashes; anything else is hand to hand)
+fn convert_item_type_to_skill_id(item_type: u8) -> usize {
+    match item_type {
+        0 => 1,
+        1 => 3,
+        2 => 36,
+        35 => 77,
+        3 => 0,
+        4 => 2,
+        5 => 7,
+        7 | 19 => 51,
+        8 => 10,
+        _ => 28,
     }
 }
 
@@ -2283,6 +2315,37 @@ mod tests {
         );
         let name = s.entity.npcs[&id].name.clone();
         assert!(name.starts_with(b"Orc"), "{name:?}");
+    }
+
+    /// CloneAppearance on an NPC: the other NPC's primary and secondary skills, or a client's secondary weapon type
+    /// as a skill for both (no weapon: two hand blunt).
+    #[test]
+    fn clone_appearance_copies_the_npc_skills() {
+        let (mut s, id) = server_with_npc();
+        let mut t = NpcType::default();
+        (t.combat.skill, t.combat.secondary_skill) = (36, 1);
+        let other = s.add_npc(Npc::new(Arc::new(t), 0, [0.0; 4], None));
+        let clone = |s: &mut Server, other: u16| {
+            s.quest_mob_op(
+                id,
+                MobOp::CloneAppearance {
+                    other: u32::from(other),
+                    clone_name: false,
+                },
+            );
+            let c = &s.entity.npcs[&id].npc_type.combat;
+            (c.skill, c.secondary_skill)
+        };
+        assert_eq!(clone(&mut s, other), (36, 1));
+        let c = s.entity.add_client(crate::client::Client::new(
+            "127.0.0.1:0".parse().unwrap(),
+            0,
+            &s.rules,
+        ));
+        assert_eq!(clone(&mut s, c), (2, 2));
+        assert_eq!(convert_item_type_to_skill_id(5), 7);
+        assert_eq!(convert_item_type_to_skill_id(8), 10);
+        assert_eq!(convert_item_type_to_skill_id(200), 28);
     }
 
     #[test]

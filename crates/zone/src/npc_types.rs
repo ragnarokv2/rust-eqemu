@@ -94,6 +94,8 @@ pub struct NpcType {
     pub keeps_sold_items: bool,
     /// npc_types.skip_global_loot / raid_target / rare_spawn
     pub skip_global_loot: bool,
+    /// npc_types.ranged_type (`NPC::GetRangedSkill`): the skill of its ranged attack; None: Archery (the default)
+    pub ranged_type: Option<u8>,
     pub raid_target: bool,
     pub rare_spawn: bool,
     pub is_parcel_merchant: bool,
@@ -201,6 +203,7 @@ impl NpcType {
             loottable_id: n.loottable_id,
             keeps_sold_items: n.keeps_sold_items != 0,
             skip_global_loot: n.skip_global_loot != 0,
+            ranged_type: Some(n.ranged_type),
             raid_target: n.raid_target != 0,
             rare_spawn: n.rare_spawn != 0,
             is_parcel_merchant: n.is_parcel_merchant != 0,

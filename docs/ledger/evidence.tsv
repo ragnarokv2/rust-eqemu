@@ -811,7 +811,6 @@ functions	zone/task_client_state.cpp ClientTaskState::RemoveTask	present	crates/
 functions	zone/task_client_state.cpp ClientTaskState::RemoveTaskByTaskID	present	crates/zone/src/czww.rs	TASK_REMOVE => {
 functions	zone/task_client_state.cpp ClientTaskState::SharedTaskIncrementDoneCount	present	crates/zone/src/shared_tasks.rs	// SharedTaskIncrementDoneCount: the count is absolute
 functions	zone/task_client_state.cpp ClientTaskState::ShowClientTaskInfoMessage	present	crates/zone/src/gmcmd_rest20.rs	"Task {} | Title: {} ID: {} Type: {kind} | Complete",
-functions	zone/task_client_state.cpp ClientTaskState::TaskOutOfTime	present	crates/zone/src/task_manager.rs	&& now >= c.tasks.active_task.accepted_time + task.duration
 functions	zone/task_client_state.cpp ClientTaskState::UncompleteTask	present	crates/zone/src/gmcmd_rest30.rs	pub(crate) async fn client_uncomplete_task(
 functions	zone/task_client_state.cpp ClientTaskState::UnlockActivities	present	crates/zone/src/task_manager.rs	pub fn unlock_activities_internal(
 functions	zone/task_client_state.cpp ClientTaskState::UpdateTasksForItem	present	crates/zone/src/task_manager.rs	pub async fn update_tasks_for_item(

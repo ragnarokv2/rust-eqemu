@@ -10983,8 +10983,8 @@ zone/task_client_state.cpp ClientTaskState::SharedTaskIncrementDoneCount	present
 zone/task_client_state.cpp ClientTaskState::ShowClientTaskInfoMessage	present	crates/zone/src/gmcmd_rest20.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::ShowClientTasks	present	crates/zone/src/gmcmd_rest20.rs	-	
 zone/task_client_state.cpp ClientTaskState::SyncSharedTaskZoneClientDoneCountState	unknown		-	
-zone/task_client_state.cpp ClientTaskState::TaskOutOfTime	present	crates/zone/src/task_manager.rs	-	evidence.tsv
-zone/task_client_state.cpp ClientTaskState::TaskPeriodicChecks	unknown		-	
+zone/task_client_state.cpp ClientTaskState::TaskOutOfTime	present	crates/zone/src/task_manager.rs	-	
+zone/task_client_state.cpp ClientTaskState::TaskPeriodicChecks	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::TaskTimeLeft	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::UncompleteTask	present	crates/zone/src/gmcmd_rest30.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::UnlockActivities	present	crates/zone/src/task_manager.rs	-	evidence.tsv
@@ -11040,7 +11040,7 @@ zone/tasks.cpp Client::PurgeTaskTimers	present	crates/zone/src/gmcmd_rest30.rs	-
 zone/tasks.cpp Client::RemoveClientTaskState	unknown		-	
 zone/tasks.cpp Client::SendTaskActivityComplete	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/tasks.cpp Client::SendTaskComplete	excluded	no caller: the whole function is compiled out under #if 0 in tasks.cpp	-	evidence.tsv
-zone/tasks.cpp Client::SendTaskFailed	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/tasks.cpp Client::SendTaskFailed	present	crates/zone/src/alt_currency.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/tasks.cpp Client::SendTaskRequestCooldownTimerMessage	present	crates/zone/src/task_manager.rs	-	
 zone/tasks.cpp Client::StartTaskRequestCooldownTimer	present	crates/zone/src/task_manager.rs	-	
 zone/titles.cpp Client::CheckTitle	unknown		-	

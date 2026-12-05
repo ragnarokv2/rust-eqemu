@@ -7491,10 +7491,10 @@ zone/mob_appearance.cpp Mob::GetEquipmentColor	present	crates/zone/src/client.rs
 zone/mob_appearance.cpp Mob::GetEquipmentMaterial	present	crates/eq-quest-lua/src/get_api.rs	-	
 zone/mob_appearance.cpp Mob::GetEquipmentType	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob_appearance.cpp Mob::GetHerosForgeModel	present	crates/zone/src/live_opcodes.rs	-	
-zone/mob_appearance.cpp Mob::GetTextureProfileColor	unknown		-	
-zone/mob_appearance.cpp Mob::GetTextureProfileHeroForgeModel	unknown		-	
-zone/mob_appearance.cpp Mob::GetTextureProfileMaterial	unknown		-	
-zone/mob_appearance.cpp Mob::SendArmorAppearance	unknown		-	
+zone/mob_appearance.cpp Mob::GetTextureProfileColor	excluded	mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it	-	evidence.tsv
+zone/mob_appearance.cpp Mob::GetTextureProfileHeroForgeModel	excluded	mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it	-	evidence.tsv
+zone/mob_appearance.cpp Mob::GetTextureProfileMaterial	present	crates/zone/src/quest_mob_more.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/mob_appearance.cpp Mob::SendArmorAppearance	present	crates/zone/src/quest_mob_more.rs	-	
 zone/mob_appearance.cpp Mob::SendTextureWC	present	crates/zone/src/gmcmd_rest25.rs	-	
 zone/mob_appearance.cpp Mob::SendWearChange	present	crates/zone/src/appearance_ops.rs	-	
 zone/mob_appearance.cpp Mob::SetMobTextureProfile	present	crates/zone/src/gmcmd_rest25.rs	-	

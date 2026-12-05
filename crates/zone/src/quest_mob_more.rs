@@ -276,21 +276,57 @@ impl Server {
         if slot > 8 {
             return;
         }
-        if let Some(n) = self.entity.npcs.get(&id) {
-            let mut w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::zeroed();
-            w.spawn_id = id;
-            w.material = n.equipment_material(slot);
-            w.hero_forge_model = n.heros_forge_model(slot);
-            w.color.Color = color.unwrap_or(n.armor_tint[usize::from(slot)]);
-            w.wear_slot_id = slot;
-            self.entity.queue_clients(
-                Some(id),
-                false,
-                eq_rof2::ops::OP_WearChange,
-                eq_rof2::pod::bytes(&w),
-            );
+        if let Some(w) = self.npc_wear_change_packet(id, slot, color) {
+            self.entity
+                .queue_clients(Some(id), false, eq_rof2::ops::OP_WearChange, &w);
         } else {
             self.send_wear_change(id, usize::from(slot));
+        }
+    }
+
+    /// The OP_WearChange of one material slot of an NPC
+    fn npc_wear_change_packet(&self, id: u16, slot: u8, color: Option<u32>) -> Option<Vec<u8>> {
+        let n = self.entity.npcs.get(&id)?;
+        let mut w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::zeroed();
+        w.spawn_id = id;
+        w.material = n.equipment_material(slot);
+        w.hero_forge_model = n.heros_forge_model(slot);
+        w.color.Color = color.unwrap_or(n.armor_tint[usize::from(slot)]);
+        w.wear_slot_id = slot;
+        Some(eq_rof2::pod::bytes(&w).to_vec())
+    }
+
+    /// `Mob::SendArmorAppearance(one_client)`: the clients do not show the armor of a spawn packet reliably, so
+    /// an NPC of a player race sends a wear change for each slot that holds an item (to `to`, else everybody).
+    /// The texture profile part sends nothing: `Mob::GetTextureProfileMaterial` is always 0 upstream.
+    pub(crate) fn send_armor_appearance(&mut self, id: u16, to: Option<u16>) {
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        if !crate::npc::is_player_race(n.race) {
+            return;
+        }
+        let packets: Vec<Vec<u8>> = (0..=8u8)
+            .filter(|&slot| {
+                let inv = crate::inventory_profile::InventoryProfile::calc_slot_from_material(slot);
+                usize::try_from(inv)
+                    .ok()
+                    .and_then(|i| n.equipment.get(i))
+                    .is_some_and(Option::is_some)
+            })
+            .filter_map(|slot| self.npc_wear_change_packet(id, slot, None))
+            .collect();
+        for w in packets {
+            match to {
+                Some(c) => {
+                    if let Some(c) = self.entity.clients.get_mut(&c) {
+                        c.queue(eq_rof2::ops::OP_WearChange, w);
+                    }
+                }
+                None => self
+                    .entity
+                    .queue_clients(Some(id), false, eq_rof2::ops::OP_WearChange, &w),
+            }
         }
     }
 }
@@ -323,6 +359,40 @@ mod tests {
         c.character_id = 8;
         let cid = s.entity.add_client(c);
         (s, id, cid)
+    }
+
+    /// `Mob::SendArmorAppearance`: an NPC of a player race sends a wear change for each slot holding an item;
+    /// another race sends none.
+    #[test]
+    fn a_player_race_npc_resends_the_look_of_its_items() {
+        use crate::inventory_profile::invslot::{slotChest, slotPrimary};
+        let (mut s, id, cid) = server_with_npc();
+        let mut item: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        item.Material = 3;
+        item.IDFile[..4].copy_from_slice(&[b'I' as i8, b'T' as i8, b'1' as i8, b'0' as i8]);
+        let item = Arc::new(item);
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.equipment[slotChest as usize] = Some(item.clone());
+        n.equipment[slotPrimary as usize] = Some(item);
+        let wear = |s: &mut Server, race: u16| -> Vec<(u8, u32)> {
+            s.entity.npcs.get_mut(&id).unwrap().race = race;
+            s.send_armor_appearance(id, Some(cid));
+            let c = s.entity.clients.get_mut(&cid).unwrap();
+            let v = c
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == eq_rof2::ops::OP_WearChange)
+                .map(|(_, b)| {
+                    let w: eq_rof2::structs::emu::WearChange_Struct =
+                        eq_rof2::pod::read(b).unwrap();
+                    (w.wear_slot_id, { w.material })
+                })
+                .collect();
+            c.outbox.clear();
+            v
+        };
+        assert_eq!(wear(&mut s, 1), [(1, 3), (7, 10)]);
+        assert_eq!(wear(&mut s, 50), []);
     }
 
     #[tokio::test]

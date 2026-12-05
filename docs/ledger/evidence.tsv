@@ -3776,3 +3776,47 @@ functions	common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInst	p
 functions	common/item_data.cpp EQ::ItemData::IsClassEquipable	present	crates/zone/src/item_data.rs	fn is_equipable(&self, race: u16, class: u16) -> bool {
 functions	common/item_data.cpp EQ::ItemData::IsRaceEquipable	present	crates/zone/src/item_data.rs	fn is_equipable(&self, race: u16, class: u16) -> bool {
 functions	common/item_data.cpp EQ::ItemData::IsPetUsable	present	crates/zone/src/trade.rs	// IsPetUsable (its misc test compares ItemClass with ItemTypeMisc, 11, as the C++ does)
+functions	common/database/database_dump_service.cpp DatabaseDumpService::IsDumpAllTables	present	crates/eq-db-update/src/dump.rs	pub dump_all_tables: bool,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpAllTables	present	crates/eq-db-update/src/dump.rs	pub dump_all_tables: bool,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::IsDumpWithCompression	present	crates/eq-db-update/src/dump.rs	pub dump_with_compression: bool,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpWithCompression	present	crates/eq-db-update/src/dump.rs	pub dump_with_compression: bool,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::IsDumpWithNoData	present	crates/eq-db-update/src/dump.rs	pub dump_with_no_data: bool,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpWithNoData	present	crates/eq-db-update/src/dump.rs	pub dump_with_no_data: bool,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::IsDumpTableLock	present	crates/eq-db-update/src/dump.rs	pub dump_table_lock: bool,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpTableLock	present	crates/eq-db-update/src/dump.rs	pub dump_table_lock: bool,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::IsDumpOutputToConsole	present	crates/eq-db-update/src/dump.rs	pub dump_output_to_console: bool,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpOutputToConsole	present	crates/eq-db-update/src/dump.rs	pub dump_output_to_console: bool,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::IsDumpDropTableSyntaxOnly	present	crates/eq-db-update/src/dump.rs	pub dump_drop_table_syntax_only: bool,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpDropTableSyntaxOnly	present	crates/eq-db-update/src/dump.rs	pub dump_drop_table_syntax_only: bool,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::IsDumpStaticInstanceData	present	crates/eq-db-update/src/dump.rs	pub dump_static_instance_data: bool,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpStaticInstanceData	present	crates/eq-db-update/src/dump.rs	pub dump_static_instance_data: bool,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::IsDumpContentTables	present	crates/eq-db-update/src/dump.rs	pub dump_content_tables: bool,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpContentTables	present	crates/eq-db-update/src/dump.rs	pub dump_content_tables: bool,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::IsDumpPlayerTables	present	crates/world/src/cli_dump.rs	add(o.player, t::PLAYER_TABLES, "-player");
+functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpPlayerTables	present	crates/world/src/cli_dump.rs	add(o.player, t::PLAYER_TABLES, "-player");
+functions	common/database/database_dump_service.cpp DatabaseDumpService::IsDumpStateTables	present	crates/world/src/cli_dump.rs	add(o.state, t::STATE_TABLES, "-state");
+functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpStateTables	present	crates/world/src/cli_dump.rs	add(o.state, t::STATE_TABLES, "-state");
+functions	common/database/database_dump_service.cpp DatabaseDumpService::IsDumpSystemTables	present	crates/world/src/cli_dump.rs	add(o.system, &system, "-system");
+functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpSystemTables	present	crates/world/src/cli_dump.rs	add(o.system, &system, "-system");
+functions	common/database/database_dump_service.cpp DatabaseDumpService::IsDumpLoginServerTables	present	crates/world/src/cli_dump.rs	add(o.login, t::LOGIN_TABLES, "-login");
+functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpLoginServerTables	present	crates/world/src/cli_dump.rs	add(o.login, t::LOGIN_TABLES, "-login");
+functions	common/database/database_dump_service.cpp DatabaseDumpService::GetPlayerTablesList	present	crates/world/src/cli_dump.rs	add(o.player, t::PLAYER_TABLES, "-player");
+functions	common/database/database_dump_service.cpp DatabaseDumpService::GetStateTablesList	present	crates/world/src/cli_dump.rs	add(o.state, t::STATE_TABLES, "-state");
+functions	common/database/database_dump_service.cpp DatabaseDumpService::GetSystemTablesList	present	crates/world/src/cli_dump.rs	add(o.system, &system, "-system");
+functions	common/database/database_dump_service.cpp DatabaseDumpService::GetLoginTableList	present	crates/world/src/cli_dump.rs	add(o.login, t::LOGIN_TABLES, "-login");
+functions	common/database/database_dump_service.cpp DatabaseDumpService::GetContentTablesList	present	crates/world/src/cli_dump.rs	add(o.content, t::CONTENT_TABLES, "-content");
+functions	common/database/database_dump_service.cpp DatabaseDumpService::GetMySQLVersion	present	crates/eq-db-update/src/dump.rs	pub fn get_mysql_version(&self) -> String {
+functions	common/database/database_dump_service.cpp DatabaseDumpService::IsMySQLInstalled	present	crates/eq-db-update/src/dump.rs	pub fn is_mysql_installed(&self) -> bool {
+functions	common/database/database_dump_service.cpp DatabaseDumpService::Is7ZipAvailable	present	crates/eq-db-update/src/dump.rs	pub fn is_7zip_available(&self) -> bool {
+functions	common/database/database_dump_service.cpp DatabaseDumpService::GetBaseMySQLDumpCommand	present	crates/eq-db-update/src/dump.rs	fn base_mysqldump_command(&self, cnf: &str) -> String {
+functions	common/database/database_dump_service.cpp DatabaseDumpService::GetSetDumpPath	present	crates/eq-db-update/src/dump.rs	fn set_dump_path(&self) -> &str {
+functions	common/database/database_dump_service.cpp DatabaseDumpService::GetDumpPath	present	crates/eq-db-update/src/dump.rs	pub dump_path: String,
+functions	common/database/database_dump_service.cpp DatabaseDumpService::GetDumpFileName	present	crates/eq-db-update/src/dump.rs	let mut file_name = format!("{}-{}", self.database.db, dump_date());
+functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpFileName	present	crates/eq-db-update/src/dump.rs	let mut file_name = format!("{}-{}", self.database.db, dump_date());
+functions	common/database/database_dump_service.cpp DatabaseDumpService::GetDumpFileNameWithPath	present	crates/eq-db-update/src/dump.rs	let file_with_path = format!("{path}{file_name}");
+functions	common/database/database_dump_service.cpp DatabaseDumpService::IsDumpBotTables	excluded		S1 bots: the bot table group of the dump
+functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpBotTables	excluded		S1 bots: the bot table group of the dump
+functions	common/database/database_dump_service.cpp DatabaseDumpService::GetBotTablesList	excluded		S1 bots: the bot table group of the dump
+functions	common/database/database_dump_service.cpp DatabaseDumpService::IsDumpMercTables	excluded		S2 mercenaries: the merc table group of the dump
+functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpMercTables	excluded		S2 mercenaries: the merc table group of the dump
+functions	common/database/database_dump_service.cpp DatabaseDumpService::GetMercTablesList	excluded		S2 mercenaries: the merc table group of the dump

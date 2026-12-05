@@ -12610,55 +12610,55 @@ common/database.cpp Database::UpdateNameByID	unknown		-
 common/database.cpp Database::~Database	excluded	a destructor	-	evidence.tsv
 common/database/database_dump_service.cpp DatabaseDumpService::BuildCredentialsFile	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
 common/database/database_dump_service.cpp DatabaseDumpService::DatabaseDump	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
-common/database/database_dump_service.cpp DatabaseDumpService::GetBaseMySQLDumpCommand	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::GetBotTablesList	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::GetContentTablesList	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::GetDumpFileName	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::GetDumpFileNameWithPath	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::GetDumpPath	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::GetLoginTableList	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::GetMercTablesList	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::GetMySQLVersion	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::GetPlayerTablesList	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::GetSetDumpPath	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::GetStateTablesList	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::GetSystemTablesList	unknown		-	
+common/database/database_dump_service.cpp DatabaseDumpService::GetBaseMySQLDumpCommand	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::GetBotTablesList	excluded	S1 bots: the bot table group of the dump	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::GetContentTablesList	present	crates/world/src/cli_dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::GetDumpFileName	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::GetDumpFileNameWithPath	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::GetDumpPath	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::GetLoginTableList	present	crates/world/src/cli_dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::GetMercTablesList	excluded	S2 mercenaries: the merc table group of the dump	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::GetMySQLVersion	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::GetPlayerTablesList	present	crates/world/src/cli_dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::GetSetDumpPath	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::GetStateTablesList	present	crates/world/src/cli_dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::GetSystemTablesList	present	crates/world/src/cli_dump.rs	-	evidence.tsv
 common/database/database_dump_service.cpp DatabaseDumpService::HasCompressionBinary	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
-common/database/database_dump_service.cpp DatabaseDumpService::Is7ZipAvailable	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::IsDumpAllTables	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::IsDumpBotTables	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::IsDumpContentTables	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::IsDumpDropTableSyntaxOnly	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::IsDumpLoginServerTables	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::IsDumpMercTables	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::IsDumpOutputToConsole	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::IsDumpPlayerTables	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::IsDumpStateTables	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::IsDumpStaticInstanceData	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::IsDumpSystemTables	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::IsDumpTableLock	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::IsDumpWithCompression	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::IsDumpWithNoData	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::IsMySQLInstalled	unknown		-	
+common/database/database_dump_service.cpp DatabaseDumpService::Is7ZipAvailable	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::IsDumpAllTables	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::IsDumpBotTables	excluded	S1 bots: the bot table group of the dump	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::IsDumpContentTables	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::IsDumpDropTableSyntaxOnly	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::IsDumpLoginServerTables	present	crates/world/src/cli_dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::IsDumpMercTables	excluded	S2 mercenaries: the merc table group of the dump	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::IsDumpOutputToConsole	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::IsDumpPlayerTables	present	crates/world/src/cli_dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::IsDumpStateTables	present	crates/world/src/cli_dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::IsDumpStaticInstanceData	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::IsDumpSystemTables	present	crates/world/src/cli_dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::IsDumpTableLock	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::IsDumpWithCompression	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::IsDumpWithNoData	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::IsMySQLInstalled	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
 common/database/database_dump_service.cpp DatabaseDumpService::IsTarAvailable	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
 common/database/database_dump_service.cpp DatabaseDumpService::RemoveCredentialsFile	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
 common/database/database_dump_service.cpp DatabaseDumpService::RemoveSqlBackup	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
-common/database/database_dump_service.cpp DatabaseDumpService::SetDumpAllTables	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::SetDumpBotTables	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::SetDumpContentTables	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::SetDumpDropTableSyntaxOnly	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::SetDumpFileName	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::SetDumpLoginServerTables	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::SetDumpMercTables	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::SetDumpOutputToConsole	unknown		-	
+common/database/database_dump_service.cpp DatabaseDumpService::SetDumpAllTables	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::SetDumpBotTables	excluded	S1 bots: the bot table group of the dump	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::SetDumpContentTables	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::SetDumpDropTableSyntaxOnly	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::SetDumpFileName	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::SetDumpLoginServerTables	present	crates/world/src/cli_dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::SetDumpMercTables	excluded	S2 mercenaries: the merc table group of the dump	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::SetDumpOutputToConsole	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpPath	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
-common/database/database_dump_service.cpp DatabaseDumpService::SetDumpPlayerTables	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::SetDumpStateTables	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::SetDumpStaticInstanceData	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::SetDumpSystemTables	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::SetDumpTableLock	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::SetDumpWithCompression	unknown		-	
-common/database/database_dump_service.cpp DatabaseDumpService::SetDumpWithNoData	unknown		-	
+common/database/database_dump_service.cpp DatabaseDumpService::SetDumpPlayerTables	present	crates/world/src/cli_dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::SetDumpStateTables	present	crates/world/src/cli_dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::SetDumpStaticInstanceData	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::SetDumpSystemTables	present	crates/world/src/cli_dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::SetDumpTableLock	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::SetDumpWithCompression	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
+common/database/database_dump_service.cpp DatabaseDumpService::SetDumpWithNoData	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
 common/database/database_dump_service.cpp GetDumpDate	present	crates/eq-db-update/src/dump.rs	-	
 common/database/database_update.cpp DatabaseUpdate::CheckDbUpdates	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
 common/database/database_update.cpp DatabaseUpdate::CheckVersionsUpToDate	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv

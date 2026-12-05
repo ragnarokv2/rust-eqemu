@@ -420,6 +420,9 @@ impl Server {
             | MobOp::ReadBookByName { .. }
             | MobOp::ResetTrade
             | MobOp::ResetAaRank(_) => {}
+            MobOp::TranslocateConfirm { caster, spell_id } => {
+                self.send_translocate_confirm(id, caster as u16, spell_id);
+            }
             MobOp::FaceTarget(to) => {
                 // Mob::FaceTarget: an NPC turns by the movement manager (a client's heading is its
                 // own, so a client turning is not ported)

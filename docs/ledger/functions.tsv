@@ -1199,7 +1199,7 @@ zone/client.cpp Client::SendMarqueeMessage	present	crates/eq-quest-lua/src/host.
 zone/client.cpp Client::SendMercPersonalInfo	unknown		-	
 zone/client.cpp Client::SendMerchantEnd	present	crates/zone/src/merchant.rs	-	
 zone/client.cpp Client::SendMoneyUpdate	present	crates/zone/src/merchant.rs	-	
-zone/client.cpp Client::SendOPTranslocateConfirm	present	crates/zone/src/player_skills.rs	-	
+zone/client.cpp Client::SendOPTranslocateConfirm	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::SendPVPStats	present	crates/zone/src/gmcmd_rest20.rs	-	
 zone/client.cpp Client::SendPath	present	crates/zone/src/find_person.rs	-	
 zone/client.cpp Client::SendPayload	unknown		-	

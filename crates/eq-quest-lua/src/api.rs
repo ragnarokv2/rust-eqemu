@@ -1897,6 +1897,21 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
+    m.add_method(
+        "SendOPTranslocateConfirm",
+        |_, e, (caster, spell_id): (AnyUserData, i32)| {
+            client_only(e, "SendOPTranslocateConfirm")?;
+            let caster = caster.borrow::<Ent>()?.r.id;
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::TranslocateConfirm {
+                    caster,
+                    spell_id: spell_id as u16,
+                },
+            });
+            Ok(())
+        },
+    );
     m.add_method("ResetTrade", |_, e, ()| {
         client_only(e, "ResetTrade")?;
         e.host.act(HostAction::MobOp {

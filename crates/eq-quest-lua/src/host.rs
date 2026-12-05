@@ -1701,6 +1701,11 @@ pub enum MobOp {
     ResetTrade,
     /// `Client:ResetAlternateAdvancementRank(aa_id)` (`Client::ResetAlternateAdvancementRank`)
     ResetAaRank(i32),
+    /// `Client:SendOPTranslocateConfirm(caster, spell_id)` (`Client::SendOPTranslocateConfirm`)
+    TranslocateConfirm {
+        caster: u32,
+        spell_id: u16,
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

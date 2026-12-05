@@ -7428,7 +7428,7 @@ zone/mob.cpp Mob::TryFadeEffect	present	crates/zone/src/spell_cures.rs	-
 zone/mob.cpp Mob::TrySpellOnDeath	present	crates/zone/src/death.rs	-	
 zone/mob.cpp Mob::TrySpellOnKill	present	crates/zone/src/spell_kill.rs	-	
 zone/mob.cpp Mob::TrySpellTrigger	present	crates/zone/src/spell_triggers.rs	-	
-zone/mob.cpp Mob::TrySympatheticProc	unknown		-	
+zone/mob.cpp Mob::TrySympatheticProc	present	crates/zone/src/spells.rs	-	
 zone/mob.cpp Mob::TryTriggerOnCastRequirement	present	crates/zone/src/spell_restriction.rs	-	
 zone/mob.cpp Mob::TryTwincast	present	crates/zone/src/spells.rs	-	
 zone/mob.cpp Mob::UpdateActiveLight	present	crates/zone/src/client_packet.rs	-	
@@ -10760,10 +10760,10 @@ zone/spell_effects.cpp Mob::GetFocusIncoming	excluded	nothing upstream calls it 
 zone/spell_effects.cpp Mob::GetFocusRandomEffectivenessValue	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::GetMemoryBlurChance	present	crates/zone/src/bonus_consumers.rs	-	
 zone/spell_effects.cpp Mob::GetProcID	present	crates/zone/src/procs.rs	-	
-zone/spell_effects.cpp Mob::GetSympatheticFocusEffect	unknown		-	
-zone/spell_effects.cpp Mob::GetSympatheticProcChances	unknown		-	
-zone/spell_effects.cpp Mob::GetSympatheticSpellProcID	unknown		-	
-zone/spell_effects.cpp Mob::GetSympatheticSpellProcRate	unknown		-	
+zone/spell_effects.cpp Mob::GetSympatheticFocusEffect	present	crates/zone/src/spell_mods.rs	-	
+zone/spell_effects.cpp Mob::GetSympatheticProcChances	present	crates/zone/src/spell_mods.rs	-	
+zone/spell_effects.cpp Mob::GetSympatheticSpellProcID	present	crates/zone/src/spell_mods.rs	-	
+zone/spell_effects.cpp Mob::GetSympatheticSpellProcRate	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::HarmonySpellLevelCheck	present	crates/zone/src/spell_rest.rs	-	
 zone/spell_effects.cpp Mob::HasPersistDeathIllusion	present	crates/zone/src/player_corpse.rs	-	
 zone/spell_effects.cpp Mob::ImprovedTaunt	present	crates/zone/src/combat.rs	-	

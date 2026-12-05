@@ -383,7 +383,7 @@ unit	state	rust	eq-bot	note
 380 Knockdown	excluded	handled by the client (the SpellEffect switch only breaks)	-	evidence.tsv
 381 KnockTowardCaster	excluded	no upstream code names it	-	
 382 NegateSpellEffect	present	crates/zone/src/spell_bonuses.rs	-	match arm
-383 SympatheticProc	excluded	SympatheticProc: the C++ cannot fire it (kept as upstream, see PORTING_STATUS)	-	evidence.tsv
+383 SympatheticProc	present	crates/zone/src/spell_mods.rs	-	evidence.tsv entry not needed (the scan says present)
 384 Leap	present	crates/zone/src/spell_effects.rs	-	match arm
 385 LimitSpellGroup	present	crates/zone/src/spell_mods.rs	-	match arm
 386 CastOnCurer	present	crates/zone/src/spell_cures.rs	-	named constant

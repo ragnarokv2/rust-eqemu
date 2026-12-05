@@ -1588,28 +1588,28 @@ zone/client_packet.cpp Client::Handle_OP_LDoNInspect	present	crates/zone/src/cli
 zone/client_packet.cpp Client::Handle_OP_LDoNOpen	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_LDoNPickLock	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_LDoNSenseTraps	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/client_packet.cpp Client::Handle_OP_LFGCommand	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_LFGGetMatchesRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_LFGuild	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_LFPCommand	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_LFPGetMatchesRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_LeadershipExpToggle	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_LeaveAdventure	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_LeaveBoat	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_LoadSpellSet	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Logout	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_LFGCommand	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_LFGGetMatchesRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_LFGuild	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_LFPCommand	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_LFPGetMatchesRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_LeadershipExpToggle	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_LeaveAdventure	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_LeaveBoat	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_LoadSpellSet	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Logout	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_LootItem	present	crates/zone/src/corpse.rs	-	
 zone/client_packet.cpp Client::Handle_OP_LootRequest	present	crates/zone/src/corpse.rs	-	
-zone/client_packet.cpp Client::Handle_OP_ManaChange	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_MemorizeSpell	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Mend	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_MercenaryCommand	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_MercenaryDataRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_MercenaryDataUpdateRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_MercenaryDismiss	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_MercenaryHire	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_MercenarySuspendRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_MercenarySwitch	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_ManaChange	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_MemorizeSpell	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Mend	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_MercenaryCommand	excluded	S2 mercenaries	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_MercenaryDataRequest	excluded	S2 mercenaries	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_MercenaryDataUpdateRequest	excluded	S2 mercenaries	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_MercenaryDismiss	excluded	S2 mercenaries	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_MercenaryHire	excluded	S2 mercenaries	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_MercenarySuspendRequest	excluded	S2 mercenaries	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_MercenarySwitch	excluded	S2 mercenaries	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_MercenaryTimerRequest	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_MoveCoin	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_MoveItem	unknown		-	

@@ -11358,7 +11358,7 @@ zone/zone.cpp Zone::GetTimerRemainingTime	unknown		-
 zone/zone.cpp Zone::GetTimers	unknown		-	
 zone/zone.cpp Zone::GetVariable	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::GetVariables	present	crates/eq-quest-lua/src/host.rs	-	
-zone/zone.cpp Zone::GetZoneDescription	unknown		-	
+zone/zone.cpp Zone::GetZoneDescription	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/zone.cpp Zone::HasGraveyard	unknown		-	
 zone/zone.cpp Zone::HasTimer	unknown		-	
 zone/zone.cpp Zone::HasWeather	present	crates/zone/src/quest_zone_fields.rs	-	

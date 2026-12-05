@@ -10378,3 +10378,21 @@ end"#,
         "{calls}"
     );
 }
+
+/// Zone:GetZoneDescription names the process, the zone and its instance.
+/// Before, the method was missing.
+#[test]
+fn zone_description() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(eq.get_zone():GetZoneDescription())
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let want = format!(
+        "PID ({}) Test Zone (77) (Instance ID 3)",
+        std::process::id()
+    );
+    assert!(host.calls().join("|").contains(&want), "{:?}", host.calls());
+}

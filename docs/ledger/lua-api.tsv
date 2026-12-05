@@ -3939,7 +3939,7 @@ Zones:GetUnderworldTeleportIndex	present	crates/eq-quest-lua		method
 Zones:GetVariable	present	crates/eq-quest-lua		method
 Zones:GetVariables	present	crates/eq-quest-lua		method
 Zones:GetWalkSpeed	present	crates/eq-quest-lua		method
-Zones:GetZoneDescription	missing			method
+Zones:GetZoneDescription	present	crates/eq-quest-lua		method
 Zones:GetZoneID	present	crates/eq-quest-lua		method
 Zones:GetZoneTotalBlockedSpells	present	crates/eq-quest-lua		method
 Zones:GetZoneType	present	crates/eq-quest-lua		method

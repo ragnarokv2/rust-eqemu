@@ -189,30 +189,26 @@ pub(crate) fn compare(
     always_stack: &[u16],
     rng: &mut impl EqRandom,
 ) -> Stack {
-    compare_res(f, old, new, npc, mob, always_stack, 0, rng)
+    compare_res(f, old, new, npc, mob, always_stack, None, rng)
 }
 
 impl Server {
-    /// `IsResurrectionEffects(old)` -> `RuleI(Spells, ResurrectionEffectBlock)`, else 0: what
-    /// `GetSpellResurrectionSicknessCheck` decides for a buff on the target that is the resurrection sickness.
-    pub(crate) fn res_block_rule(&self, old: u16) -> i32 {
+    /// `IsResurrectionEffects(old)`: Some(`RuleI(Spells, ResurrectionEffectBlock)`) for the resurrection sickness, else
+    /// None. (CheckStackConflict returns "stacks" for it before `GetSpellResurrectionSicknessCheck` could use the rule.)
+    pub(crate) fn res_block_rule(&self, old: u16) -> Option<i32> {
         let is_res = [
             "Character:ResurrectionSicknessSpellID",
             "Character:OldResurrectionSicknessSpellID",
         ]
         .iter()
         .any(|r| self.rules.i(r) == i32::from(old));
-        if is_res {
-            self.rules.i("Spells:ResurrectionEffectBlock")
-        } else {
-            0
-        }
+        is_res.then(|| self.rules.i("Spells:ResurrectionEffectBlock"))
     }
 }
 
-/// `Mob::CheckStackConflict` with `res_rule` = `Spells:ResurrectionEffectBlock` when the old buff is the
-/// resurrection sickness (0 otherwise): rule 1 refuses the new buff when a stacking value or an overwrite
-/// would decide, rule 2 lets it take a slot of its own (`GetSpellResurrectionSicknessCheck`).
+/// `Mob::CheckStackConflict`; `res_rule` is Some when the old buff is the resurrection sickness, which every buff
+/// stacks with (IsResurrectionEffects returns 0 first). The CompleteHealBuffBlocker and Eye of Zomm messages are the
+/// caller's (`add_spell_buff`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn compare_res(
     f: &eq_formulas::DynFormulas,
@@ -221,41 +217,67 @@ pub(crate) fn compare_res(
     npc: bool,
     mob: &Mob,
     always_stack: &[u16],
-    res_rule: i32,
+    res_rule: Option<i32>,
     rng: &mut impl EqRandom,
 ) -> Stack {
-    let res_verdict = || match res_rule {
-        1 => Some(Stack::Reject),
-        2 => Some(Stack::Coexist),
-        _ => None,
-    };
+    if res_rule.is_some() {
+        return Stack::Coexist;
+    }
     let (old, existing) = old;
     let (new, incoming) = new;
     let (a, b) = (&old.formula, &new.formula);
+    // CompleteHealBuffBlocker: a complete heal buff blocks another
+    if a.effect_id.contains(&se::COMPLETE_HEAL) && b.effect_id.contains(&se::COMPLETE_HEAL) {
+        return Stack::Reject;
+    }
     let distinct_dot_casters = npc
         && existing.caster != 0
         && incoming.caster != 0
         && existing.caster != incoming.caster
         && a.detrimental
         && b.detrimental;
-    if old.id == new.id
-        && !(distinct_dot_casters && !old.dot_exempt && a.effect_id.contains(&se::CURRENT_HP))
-    {
-        return if incoming.row.caster_level >= existing.row.caster_level {
-            Stack::Replace
-        } else {
-            Stack::Reject
-        };
+    if old.id == new.id {
+        // only the original Eye of Zomm does not take hold again (SPELL_NO_HOLD)
+        if old.id == SPELL_EYE_OF_ZOMM {
+            return Stack::Reject;
+        }
+        let mana_burn = a.effect_id.contains(&se::MANA_BURN);
+        if !is_stackable_dot(old) && !mana_burn {
+            // the same spell: the higher or equal caster level overwrites, an Improved Taunt one always
+            return if existing.row.caster_level > incoming.row.caster_level
+                && !a.effect_id.contains(&se::IMPROVED_TAUNT)
+            {
+                Stack::Reject
+            } else {
+                Stack::Replace
+            };
+        }
+        // a mana burn does not stack with itself
+        if mana_burn {
+            return Stack::Reject;
+        }
     }
 
     // Spells:AlwaysStackSpells: a listed spell stacks with every other one
     if old.id != new.id && (always_stack.contains(&old.id) || always_stack.contains(&new.id)) {
         return Stack::Coexist;
     }
+    // a bard song and a spell that is not, both beneficial, stack
+    if crate::bard::is_bard_song(old) != crate::bard::is_bard_song(new)
+        && !a.detrimental
+        && !b.detrimental
+    {
+        return Stack::Coexist;
+    }
+    // identical effects in every slot: the same line (no stacking commands), and a single target version does
+    // not overwrite the group one it equals
+    let effect_match =
+        old.id != new.id && a.effect_id == b.effect_id && !a.effect_id.contains(&se::MANA_BURN);
+    let mut values_equal = true;
 
     let mut result = Stack::Coexist;
     for i in 0..a.effect_id.len() {
-        if a.effect_id != b.effect_id {
+        if !effect_match {
             // SE_Screech (123): with a Screech 1 buff, a Screech -1 spell is refused (the message is not sent)
             if mob.spellbonuses.more.screech == 1 && b.effect_id[i] == 123 && b.base_value[i] == -1
             {
@@ -283,11 +305,6 @@ pub(crate) fn compare_res(
                 if o.effect_id.get(j) == Some(&s.base_value[i])
                     && value(f, mob, o, j, buff, rng) < i64::from(s.max_value[i])
                 {
-                    if command == se::STACKING_COMMAND_OVERWRITE
-                        && let Some(v) = res_verdict()
-                    {
-                        return v;
-                    }
                     return verdict;
                 }
             }
@@ -299,8 +316,21 @@ pub(crate) fn compare_res(
         {
             continue;
         }
-        if effect == 1 && b.base_value[i] < 0 {
+        // a bard only effect between two bard spells, and the effects the client ignores
+        if (effect == se::BARD_AE_DOT
+            && old.formula.classes[7] != 255
+            && new.formula.classes[7] != 255)
+            || is_effect_ignored_in_stacking(effect)
+        {
             continue;
+        }
+        // negative AC (ArmorClass, ACv2) stacks
+        if (effect == 1 || effect == se::AC_V2) && b.base_value[i] < 0 {
+            continue;
+        }
+        // SE_CompleteHeal never stacks or overwrites
+        if effect == se::COMPLETE_HEAL {
+            return Stack::Reject;
         }
         if effect == se::CURRENT_HP {
             if a.detrimental && !b.detrimental {
@@ -320,16 +350,55 @@ pub(crate) fn compare_res(
                 continue;
             }
         }
-        if let Some(v) = res_verdict() {
-            return v;
-        }
         let offset = i64::from(effect == 11 || effect == 98) * 100;
-        if y.saturating_sub(offset).unsigned_abs() < x.saturating_sub(offset).unsigned_abs() {
+        let (x, y) = (
+            x.saturating_sub(offset).unsigned_abs(),
+            y.saturating_sub(offset).unsigned_abs(),
+        );
+        if y < x {
             return Stack::Reject;
         }
+        values_equal &= y == x;
         result = Stack::Replace;
     }
+    if result == Stack::Replace
+        && values_equal
+        && effect_match
+        && !is_group_spell(new)
+        && is_group_spell(old)
+    {
+        return Stack::Reject;
+    }
     result
+}
+
+/// SPELL_EYE_OF_ZOMM (spdat.h)
+const SPELL_EYE_OF_ZOMM: u16 = 323;
+
+/// IsStackableDOT: a detrimental (not good effect) duration spell with CurrentHP or GravityEffect, not marked
+/// unstackable (dot_stacking_exempt)
+fn is_stackable_dot(s: &SpellData) -> bool {
+    let f = &s.formula;
+    !s.dot_exempt
+        && f.good_effect == 0
+        && f.buff_duration_formula != 0
+        && (f.effect_id.contains(&se::CURRENT_HP) || f.effect_id.contains(&se::GRAVITY_EFFECT))
+}
+
+/// IsGroupSpell: AE bard, group or group teleport target
+fn is_group_spell(s: &SpellData) -> bool {
+    matches!(s.formula.target_type, 40 | 41 | 3)
+}
+
+/// IsEffectIgnoredInStacking (the RoF2 list)
+fn is_effect_ignored_in_stacking(effect: i32) -> bool {
+    matches!(
+        effect,
+        13 | 35 | 36 | 39 | 57 | 65 | 66 | 79 | 116 | 124..=144 | 148 | 149 | 167 | 220 | 235 | 254 | 286
+            | 287 | 296 | 297 | 302 | 303 | 310 | 311 | 335 | 340 | 348 | 369 | 374 | 382 | 385 | 391..=396
+            | 411..=413 | 415 | 418 | 420..=425 | 476 | 479 | 480 | 483..=486 | 490..=493 | 495 | 500 | 501
+            | 511 | 512
+    )
 }
 
 /// The buff stacking prevention effects (446 - 449): if B prevents A, C prevents B and D prevents C; the
@@ -435,16 +504,13 @@ impl Server {
             (0, current_buff_slots(&mob))
         };
         let always_stack = always_stack_spells(&self.rules);
-        let res_rules: Vec<i32> = self
+        let res_rules: Vec<Option<i32>> = self
             .entity
             .mob_ref(id)?
             .buffs
             .slots
             .iter()
-            .map(|b| {
-                b.as_ref()
-                    .map_or(0, |b| self.res_block_rule(b.row.spell_id))
-            })
+            .map(|b| b.as_ref().and_then(|b| self.res_block_rule(b.row.spell_id)))
             .collect();
         let buffs = self.entity.mob_mut(id).map(|m| &mut m.buffs)?;
         if buffs.slots.len() < end {
@@ -467,7 +533,7 @@ impl Server {
                 npc,
                 &mob,
                 &always_stack,
-                res_rules.get(i).copied().unwrap_or(0),
+                res_rules.get(i).copied().flatten(),
                 &mut rng,
             ) {
                 Stack::Coexist => {}
@@ -479,6 +545,18 @@ impl Server {
             }
         }
         if let Some(blocking) = blocked {
+            // CheckStackConflict's own messages to the mob: CompleteHealBuffBlocker, and Eye of Zomm (SPELL_NO_HOLD)
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                let ch = |s: &SpellData| s.formula.effect_id.contains(&se::COMPLETE_HEAL);
+                if ch(spell) && self.spells.get(blocking).is_some_and(|s| ch(s)) {
+                    c.message(
+                        0,
+                        "You must wait before you can be affected by this spell again.",
+                    );
+                } else if blocking == spell.id && spell.id == SPELL_EYE_OF_ZOMM {
+                    c.message_string(13, 263);
+                }
+            }
             // SCREECH_BUFF_BLOCK: the Screech 1 buff of the target says it protected it
             if mob.spellbonuses.more.screech == 1
                 && spell
@@ -811,6 +889,82 @@ mod tests {
         assert_eq!(decide(&old, &buff(2, 9)), Stack::Reject);
     }
 
+    /// Mob::CheckStackConflict's rules: a beneficial bard song and a beneficial spell that is not stack; an effect
+    /// the client ignores in stacking does not conflict; a single target spell does not overwrite the equal group
+    /// version; complete heals never stack; Eye of Zomm does not take hold again; the same Improved Taunt spell
+    /// overwrites from a lower level; the same mana burn never stacks; the same stackable DoT is compared by value.
+    /// Before, each of these was decided by the effect values or the caster level alone.
+    #[test]
+    fn check_stack_conflict_rules() {
+        let mob = Mob::default();
+        let decide = |old: &SpellData, ol: u8, new: &SpellData, nl: u8| {
+            compare(
+                &eq_formulas::Vanilla,
+                (old, &buff(1, ol)),
+                (new, &buff(1, nl)),
+                false,
+                &mob,
+                &[],
+                &mut NoRoll,
+            )
+        };
+        // a bard song and a spell no bard has
+        let mut song = spell(100, 4, 15);
+        song.formula.classes = [255; 16];
+        song.formula.classes[7] = 1;
+        let mut plain = spell(101, 4, 14);
+        plain.formula.classes = [255; 16];
+        for s in [&mut song, &mut plain] {
+            s.formula.detrimental = false;
+            s.formula.good_effect = 1;
+        }
+        assert_eq!(decide(&song, 10, &plain, 10), Stack::Coexist);
+        // levitate is ignored in stacking
+        assert_eq!(
+            decide(&spell(102, 57, 5), 10, &spell(103, 57, 1), 10),
+            Stack::Coexist
+        );
+        // the single target version of an equal group spell
+        let mut group = spell(104, 4, 15);
+        group.formula.target_type = 41;
+        let mut single = spell(105, 4, 15);
+        single.formula.target_type = 5;
+        assert_eq!(decide(&group, 10, &single, 10), Stack::Reject);
+        assert_eq!(decide(&single, 10, &group, 10), Stack::Replace);
+        // complete heal
+        assert_eq!(
+            decide(&spell(106, 101, 1), 10, &spell(107, 101, 1), 10),
+            Stack::Reject
+        );
+        // the same spell
+        assert_eq!(
+            decide(&spell(323, 4, 1), 1, &spell(323, 4, 1), 60),
+            Stack::Reject,
+            "Eye of Zomm"
+        );
+        assert_eq!(
+            decide(&spell(108, 444, 1), 10, &spell(108, 444, 1), 9),
+            Stack::Replace
+        );
+        assert_eq!(
+            decide(&spell(108, 4, 1), 10, &spell(108, 4, 1), 9),
+            Stack::Reject
+        );
+        assert_eq!(
+            decide(&spell(109, 350, 1), 1, &spell(109, 350, 1), 60),
+            Stack::Reject,
+            "mana burn"
+        );
+        let mut dot = spell(110, 0, -10);
+        dot.formula.detrimental = true;
+        dot.formula.buff_duration_formula = 3;
+        assert_eq!(
+            decide(&dot, 10, &dot, 9),
+            Stack::Replace,
+            "a DoT of the same value refreshes"
+        );
+    }
+
     /// `Spells:AlwaysStackSpells`: a listed spell stacks with a different one that would reject it.
     #[test]
     fn always_stack_spells_rule_skips_the_conflict() {
@@ -973,5 +1127,28 @@ mod slot_tests {
         assert_eq!(s.add_spell_buff(c, &dot, row(701)), Some(0));
         let b = s.buffs_mut(c).unwrap();
         assert_eq!(b.slots[0].as_ref().map(|b| b.row.spell_id), Some(701));
+    }
+
+    /// CheckStackConflict's Eye of Zomm: cast again while it is on, it does not take hold, and the mob is told
+    /// SPELL_NO_HOLD (263). Before, it overwrote itself silently.
+    #[tokio::test]
+    async fn eye_of_zomm_does_not_take_hold_twice() {
+        use crate::spell_effects::tests::{spell, zone_fixture};
+        let (mut s, c, _) = zone_fixture();
+        let zomm = spell(323, 4, 5, 100, false);
+        s.spells.insert_for_test(zomm.clone());
+        let row = || Buff {
+            row: CharacterBuffs {
+                spell_id: 323,
+                caster_level: 10,
+                ticsremaining: 10,
+                ..Default::default()
+            },
+            caster: c,
+        };
+        assert!(s.add_spell_buff(c, &zomm, row()).is_some());
+        s.cl(c).unwrap().outbox.clear();
+        assert_eq!(s.add_spell_buff(c, &zomm, row()), None);
+        assert!(!s.cl(c).unwrap().outbox.is_empty(), "SPELL_NO_HOLD is sent");
     }
 }

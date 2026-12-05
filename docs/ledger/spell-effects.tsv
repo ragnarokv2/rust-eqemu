@@ -35,11 +35,11 @@ unit	state	rust	eq-bot	note
 32 SummonItem	present	crates/zone/src/quest_spell_preds.rs	-	match arm
 33 SummonPet	present	crates/zone/src/quest_spell_preds.rs	-	match arm
 34 Confuse	excluded	no upstream code names it	-	
-35 DiseaseCounter	present	crates/zone/src/quest_spell_preds.rs	-	argument
-36 PoisonCounter	present	crates/zone/src/quest_spell_preds.rs	-	argument
+35 DiseaseCounter	present	crates/zone/src/buffs.rs	-	match arm
+36 PoisonCounter	present	crates/zone/src/buffs.rs	-	match arm
 37 DetectHostile	excluded	no upstream code names it	-	
 38 DetectMagic	excluded	no upstream code names it	-	
-39 TwinCastBlocker	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
+39 TwinCastBlocker	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 40 DivineAura	present	crates/zone/src/procs.rs	-	argument
 41 Destroy	present	crates/zone/src/spell_effects.rs	-	match arm
 42 ShadowStep	present	crates/zone/src/quest_spell_preds.rs	-	named constant
@@ -65,8 +65,8 @@ unit	state	rust	eq-bot	note
 62 ItemID	excluded	no upstream code names it	-	
 63 WipeHateList	present	crates/zone/src/spell_effects.rs	-	match arm
 64 SpinTarget	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-65 InfraVision	excluded	the SpellEffect switch only breaks (the client does it)	-	evidence.tsv
-66 UltraVision	excluded	the SpellEffect switch only breaks (the client does it)	-	evidence.tsv
+65 InfraVision	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+66 UltraVision	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 67 EyeOfZomm	present	crates/zone/src/spell_effects.rs	-	match arm
 68 ReclaimPet	present	crates/zone/src/spell_effects.rs	-	match arm
 69 TotalHP	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -79,7 +79,7 @@ unit	state	rust	eq-bot	note
 76 Sentinel	present	crates/zone/src/spell_effects.rs	-	match arm
 77 LocateCorpse	present	crates/zone/src/spell_effects.rs	-	match arm
 78 AbsorbMagicAtt	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-79 CurrentHPOnce	present	crates/zone/src/quest_spell_preds.rs	-	match arm
+79 CurrentHPOnce	present	crates/zone/src/buffs.rs	-	match arm
 80 EnchantLight	excluded	no upstream code names it	-	
 81 Revive	present	crates/zone/src/spell_corpse.rs	-	comparison
 82 SummonPC	present	crates/zone/src/quest_spell_preds.rs	-	match arm
@@ -101,7 +101,7 @@ unit	state	rust	eq-bot	note
 98 AttackSpeed2	present	crates/zone/src/buffs.rs	-	comparison
 99 Root	present	crates/zone/src/npc_spells.rs	-	named constant
 100 HealOverTime	present	crates/zone/src/quest_spell_preds.rs	-	argument
-101 CompleteHeal	present	crates/zone/src/quest_spell_preds.rs	-	argument
+101 CompleteHeal	present	crates/zone/src/buffs.rs	-	named constant
 102 Fearless	present	crates/zone/src/aa_bonuses.rs	-	match arm
 103 CallPet	present	crates/zone/src/spell_effects.rs	-	match arm
 104 Translocate	present	crates/zone/src/quest_spell_preds.rs	-	named constant
@@ -116,7 +116,7 @@ unit	state	rust	eq-bot	note
 113 SummonHorse	present	crates/zone/src/buffs.rs	-	SE_ constant
 114 ChangeAggro	present	crates/zone/src/aa_bonuses.rs	-	match arm
 115 Hunger	present	crates/zone/src/spell_bonuses.rs	-	match arm
-116 CurseCounter	present	crates/zone/src/quest_spell_preds.rs	-	argument
+116 CurseCounter	present	crates/zone/src/buffs.rs	-	match arm
 117 MagicWeapon	present	crates/zone/src/spell_bonuses.rs	-	match arm
 118 Amplification	present	crates/zone/src/aa_bonuses.rs	-	match arm
 119 AttackSpeed3	present	crates/zone/src/spell_bonuses.rs	-	match arm
@@ -124,32 +124,32 @@ unit	state	rust	eq-bot	note
 121 ReverseDS	present	crates/zone/src/spell_mods.rs	-	argument
 122 ReduceSkill	excluded	a dead bonus: ReduceSkill is stored and nothing reads it	-	evidence.tsv
 123 Screech	present	crates/zone/src/buffs.rs	-	comparison
-124 ImprovedDamage	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-125 ImprovedHeal	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-126 SpellResistReduction	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-127 IncreaseSpellHaste	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-128 IncreaseSpellDuration	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-129 IncreaseRange	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-130 SpellHateMod	present	crates/zone/src/quest_spell_preds.rs	-	comparison
-131 ReduceReagentCost	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-132 ReduceManaCost	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-133 FcStunTimeMod	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-134 LimitMaxLevel	present	crates/zone/src/spell_mods.rs	-	match arm
-135 LimitResist	present	crates/zone/src/spell_mods.rs	-	match arm
-136 LimitTarget	present	crates/zone/src/spell_mods.rs	-	match arm
-137 LimitEffect	present	crates/zone/src/quest_spell_preds.rs	-	comparison
-138 LimitSpellType	present	crates/zone/src/spell_mods.rs	-	match arm
-139 LimitSpell	present	crates/zone/src/spell_mods.rs	-	match arm
-140 LimitMinDur	present	crates/zone/src/spell_mods.rs	-	match arm
-141 LimitInstant	present	crates/zone/src/spell_mods.rs	-	match arm
-142 LimitMinLevel	present	crates/zone/src/spell_mods.rs	-	match arm
-143 LimitCastTimeMin	present	crates/zone/src/spell_mods.rs	-	match arm
-144 LimitCastTimeMax	present	crates/zone/src/spell_mods.rs	-	match arm
+124 ImprovedDamage	present	crates/zone/src/buffs.rs	-	match arm
+125 ImprovedHeal	present	crates/zone/src/buffs.rs	-	match arm
+126 SpellResistReduction	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+127 IncreaseSpellHaste	present	crates/zone/src/buffs.rs	-	match arm
+128 IncreaseSpellDuration	present	crates/zone/src/buffs.rs	-	match arm
+129 IncreaseRange	present	crates/zone/src/buffs.rs	-	match arm
+130 SpellHateMod	present	crates/zone/src/buffs.rs	-	match arm
+131 ReduceReagentCost	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+132 ReduceManaCost	present	crates/zone/src/buffs.rs	-	match arm
+133 FcStunTimeMod	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+134 LimitMaxLevel	present	crates/zone/src/buffs.rs	-	match arm
+135 LimitResist	present	crates/zone/src/buffs.rs	-	match arm
+136 LimitTarget	present	crates/zone/src/buffs.rs	-	match arm
+137 LimitEffect	present	crates/zone/src/buffs.rs	-	match arm
+138 LimitSpellType	present	crates/zone/src/buffs.rs	-	match arm
+139 LimitSpell	present	crates/zone/src/buffs.rs	-	match arm
+140 LimitMinDur	present	crates/zone/src/buffs.rs	-	match arm
+141 LimitInstant	present	crates/zone/src/buffs.rs	-	match arm
+142 LimitMinLevel	present	crates/zone/src/buffs.rs	-	match arm
+143 LimitCastTimeMin	present	crates/zone/src/buffs.rs	-	match arm
+144 LimitCastTimeMax	present	crates/zone/src/buffs.rs	-	match arm
 145 Teleport2	present	crates/zone/src/spell_effects.rs	-	match arm
 146 ElectricityResist	excluded	no upstream code names it	-	
 147 PercentalHeal	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-148 StackingCommand_Block	present	crates/zone/src/buffs.rs	-	evidence.tsv
-149 StackingCommand_Overwrite	present	crates/zone/src/buffs.rs	-	evidence.tsv
+148 StackingCommand_Block	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+149 StackingCommand_Overwrite	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 150 DeathSave	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 151 SuspendPet	present	crates/zone/src/spell_effects.rs	-	comparison
 152 TemporaryPets	present	crates/zone/src/pet_kinds.rs	-	SE_ constant
@@ -167,7 +167,7 @@ unit	state	rust	eq-bot	note
 164 AppraiseLDonChest	present	crates/zone/src/ldon.rs	-	match arm
 165 DisarmLDoNTrap	present	crates/zone/src/ldon.rs	-	match arm
 166 UnlockLDoNChest	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-167 PetPowerIncrease	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
+167 PetPowerIncrease	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 168 MeleeMitigation	present	crates/zone/src/aa_bonuses.rs	-	match arm
 169 CriticalHitChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
 170 SpellCritChance	present	crates/zone/src/spell_crit.rs	-	argument
@@ -235,7 +235,7 @@ unit	state	rust	eq-bot	note
 232 DivineSave	present	crates/zone/src/aa_bonuses.rs	-	match arm
 233 Metabolism	present	crates/zone/src/aa_bonuses.rs	-	match arm
 234 ReduceApplyPoisonTime	excluded	ReduceApplyPoisonTime is stored and nothing reads it	-	evidence.tsv
-235 ChannelChanceSpells	present	crates/zone/src/spells.rs	-	argument
+235 ChannelChanceSpells	present	crates/zone/src/buffs.rs	-	match arm
 236 FreePet	excluded	no upstream code names it	-	
 237 GivePetGroupTarget	present	crates/zone/src/aa_bonuses.rs	-	match arm
 238 IllusionPersistence	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -254,7 +254,7 @@ unit	state	rust	eq-bot	note
 251 ConsumeProjectile	present	crates/zone/src/special_attacks.rs	-	argument
 252 FrontalBackstabChance	present	crates/zone/src/special_attacks.rs	-	argument
 253 FrontalBackstabMinDmg	present	crates/zone/src/aa_bonuses.rs	-	match arm
-254 Blank	present	crates/zone/src/spell_effects.rs	-	match arm
+254 Blank	present	crates/zone/src/buffs.rs	-	match arm
 255 ShieldDuration	present	crates/zone/src/player_skills.rs	-	argument
 256 ShroudofStealth	present	crates/zone/src/special_attacks.rs	-	argument
 257 PetDiscipline	excluded	PetDiscipline is stored and nothing reads it	-	evidence.tsv
@@ -286,8 +286,8 @@ unit	state	rust	eq-bot	note
 283 DoubleSpecialAttack	present	crates/zone/src/special_attacks.rs	-	argument
 284 LoHSetHeal	excluded	no upstream code names it	-	
 285 NimbleEvasion	excluded	NimbleEvasion is stored and nothing reads it	-	evidence.tsv
-286 FcDamageAmt	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-287 SpellDurationIncByTic	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
+286 FcDamageAmt	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+287 SpellDurationIncByTic	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 288 SkillAttackProc	present	crates/zone/src/procs.rs	-	argument
 289 CastOnFadeEffect	present	crates/zone/src/spell_cures.rs	-	match arm
 290 IncreaseRunSpeedCap	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -296,22 +296,22 @@ unit	state	rust	eq-bot	note
 293 FrontalStunResist	present	crates/zone/src/aa_bonuses.rs	-	match arm
 294 CriticalSpellChance	present	crates/zone/src/spell_crit.rs	-	argument
 295 ReduceTimerSpecial	excluded	no upstream code names it	-	
-296 FcSpellVulnerability	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-297 FcDamageAmtIncoming	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
+296 FcSpellVulnerability	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+297 FcDamageAmtIncoming	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 298 ChangeHeight	present	crates/zone/src/spell_effects.rs	-	match arm
 299 WakeTheDead	present	crates/zone/src/spell_effects.rs	-	match arm
 300 Doppelganger	present	crates/zone/src/spell_effects.rs	-	match arm
 301 ArcheryDamageModifier	present	crates/zone/src/aa_bonuses.rs	-	match arm
-302 FcDamagePctCrit	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-303 FcDamageAmtCrit	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
+302 FcDamagePctCrit	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+303 FcDamageAmtCrit	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 304 OffhandRiposteFail	present	crates/zone/src/aa_bonuses.rs	-	match arm
 305 MitigateDamageShield	present	crates/zone/src/bonus_consumers.rs	-	argument
 306 ArmyOfTheDead	present	crates/zone/src/spell_effects.rs	-	match arm
 307 Appraisal	excluded	no upstream code names it	-	
 308 ZoneSuspendMinion	present	crates/zone/src/pets.rs	-	argument
 309 GateCastersBindpoint	present	crates/zone/src/bind_effects.rs	-	comparison
-310 ReduceReuseTimer	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-311 LimitCombatSkills	present	crates/zone/src/spell_mods.rs	-	evidence.tsv entry not needed (the scan says present)
+310 ReduceReuseTimer	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+311 LimitCombatSkills	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 312 Sanctuary	present	crates/zone/src/spell_bonuses.rs	-	match arm
 313 ForageAdditionalItems	present	crates/zone/src/fishing.rs	-	argument
 314 Invisibility2	present	crates/zone/src/quest_spell_preds.rs	-	named constant
@@ -334,13 +334,13 @@ unit	state	rust	eq-bot	note
 331 Salvage	present	crates/zone/src/tradeskills.rs	-	argument
 332 SummonToCorpse	present	crates/zone/src/player_corpse.rs	-	SE_ constant
 333 CastOnRuneFadeEffect	present	crates/zone/src/spell_cures.rs	-	match arm
-334 BardAEDot	present	crates/zone/src/spell_effects.rs	-	match arm
-335 BlockNextSpellFocus	present	crates/zone/src/spell_effects.rs	-	argument
+334 BardAEDot	present	crates/zone/src/buffs.rs	-	comparison
+335 BlockNextSpellFocus	present	crates/zone/src/buffs.rs	-	match arm
 336 IllusionaryTarget	excluded	no upstream code names it	-	
 337 PercentXPIncrease	present	crates/zone/src/spell_bonuses.rs	-	match arm
 338 SummonAndResAllCorpses	present	crates/zone/src/spell_effects.rs	-	match arm
 339 TriggerOnCast	present	crates/zone/src/quest_spell_preds.rs	-	match arm
-340 SpellTrigger	present	crates/zone/src/quest_spell_preds.rs	-	match arm
+340 SpellTrigger	present	crates/zone/src/buffs.rs	-	match arm
 341 ItemAttackCapIncrease	present	crates/zone/src/aa_bonuses.rs	-	match arm
 342 ImmuneFleeing	present	crates/zone/src/spell_bonuses.rs	-	match arm
 343 InterruptCasting	present	crates/zone/src/spell_effects.rs	-	comparison
@@ -348,7 +348,7 @@ unit	state	rust	eq-bot	note
 345 AssassinateLevel	present	crates/zone/src/aa_bonuses.rs	-	match arm
 346 HeadShotLevel	present	crates/zone/src/aa_bonuses.rs	-	match arm
 347 DoubleRangedAttack	present	crates/zone/src/special_attacks.rs	-	argument
-348 LimitManaMin	present	crates/zone/src/spell_mods.rs	-	match arm
+348 LimitManaMin	present	crates/zone/src/buffs.rs	-	match arm
 349 ShieldEquipDmgMod	present	crates/zone/src/aa_bonuses.rs	-	match arm
 350 ManaBurn	present	crates/zone/src/spell_effects.rs	-	match arm
 351 PersistentEffect	present	crates/zone/src/spell_effects.rs	-	comparison
@@ -369,12 +369,12 @@ unit	state	rust	eq-bot	note
 366 GroupShielding	excluded	no upstream code names it	-	
 367 SetBodyType	present	crates/zone/src/spell_effects.rs	-	match arm
 368 FactionMod	excluded	no upstream code names it	-	
-369 CorruptionCounter	present	crates/zone/src/quest_spell_preds.rs	-	argument
+369 CorruptionCounter	present	crates/zone/src/buffs.rs	-	match arm
 370 ResistCorruption	present	crates/zone/src/aa_bonuses.rs	-	match arm
 371 AttackSpeed4	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 372 ForageSkill	present	crates/zone/src/aa.rs	-	evidence.tsv entry not needed (the scan says present)
 373 CastOnFadeEffectAlways	present	crates/zone/src/spell_cures.rs	-	match arm
-374 ApplyEffect	present	crates/zone/src/quest_spell_preds.rs	-	match arm
+374 ApplyEffect	present	crates/zone/src/buffs.rs	-	match arm
 375 DotCritDmgIncrease	present	crates/zone/src/spell_crit.rs	-	argument
 376 Fling	excluded	no upstream code names it	-	
 377 CastOnFadeEffectNPC	present	crates/zone/src/spell_cures.rs	-	match arm
@@ -382,21 +382,21 @@ unit	state	rust	eq-bot	note
 379 ShadowStepDirectional	excluded	handled by the client (the SpellEffect switch only breaks)	-	evidence.tsv
 380 Knockdown	excluded	handled by the client (the SpellEffect switch only breaks)	-	evidence.tsv
 381 KnockTowardCaster	excluded	no upstream code names it	-	
-382 NegateSpellEffect	present	crates/zone/src/spell_bonuses.rs	-	match arm
+382 NegateSpellEffect	present	crates/zone/src/buffs.rs	-	match arm
 383 SympatheticProc	present	crates/zone/src/spell_mods.rs	-	evidence.tsv entry not needed (the scan says present)
 384 Leap	present	crates/zone/src/spell_effects.rs	-	match arm
-385 LimitSpellGroup	present	crates/zone/src/spell_mods.rs	-	match arm
+385 LimitSpellGroup	present	crates/zone/src/buffs.rs	-	match arm
 386 CastOnCurer	present	crates/zone/src/spell_cures.rs	-	named constant
 387 CastOnCure	present	crates/zone/src/spell_cures.rs	-	named constant
 388 SummonCorpseZone	present	crates/zone/src/spell_effects.rs	-	match arm
 389 FcTimerRefresh	present	crates/zone/src/spell_effects.rs	-	match arm
 390 FcTimerLockout	present	crates/zone/src/spell_effects.rs	-	match arm
-391 LimitManaMax	present	crates/zone/src/spell_mods.rs	-	match arm
-392 FcHealAmt	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-393 FcHealPctIncoming	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-394 FcHealAmtIncoming	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-395 FcHealPctCritIncoming	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-396 FcHealAmtCrit	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
+391 LimitManaMax	present	crates/zone/src/buffs.rs	-	match arm
+392 FcHealAmt	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+393 FcHealPctIncoming	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+394 FcHealAmtIncoming	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+395 FcHealPctCritIncoming	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+396 FcHealAmtCrit	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 397 PetMeleeMitigation	present	crates/zone/src/bonus_consumers.rs	-	argument
 398 SwarmPetDuration	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
 399 FcTwincast	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
@@ -411,21 +411,21 @@ unit	state	rust	eq-bot	note
 408 LimitHPPercent	present	crates/zone/src/spell_bonuses.rs	-	match arm
 409 LimitManaPercent	present	crates/zone/src/spell_bonuses.rs	-	match arm
 410 LimitEndPercent	present	crates/zone/src/spell_bonuses.rs	-	match arm
-411 LimitClass	present	crates/zone/src/spell_mods.rs	-	match arm
-412 LimitRace	present	crates/zone/src/spell_mods.rs	-	match arm
-413 FcBaseEffects	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
+411 LimitClass	present	crates/zone/src/buffs.rs	-	match arm
+412 LimitRace	present	crates/zone/src/buffs.rs	-	match arm
+413 FcBaseEffects	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 414 LimitCastingSkill	present	crates/zone/src/spell_mods.rs	-	match arm
-415 FFItemClass	present	crates/zone/src/spell_mods.rs	-	match arm
+415 FFItemClass	present	crates/zone/src/buffs.rs	-	match arm
 416 ACv2	present	crates/zone/src/aa_bonuses.rs	-	match arm
 417 ManaRegen_v2	present	crates/zone/src/spell_effects.rs	-	match arm
-418 SkillDamageAmount2	present	crates/zone/src/spell_bonuses.rs	-	match arm
+418 SkillDamageAmount2	present	crates/zone/src/buffs.rs	-	match arm
 419 AddMeleeProc	present	crates/zone/src/procs.rs	-	named constant
-420 FcLimitUse	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-421 FcIncreaseNumHits	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-422 LimitUseMin	present	crates/zone/src/spell_mods.rs	-	match arm
-423 LimitUseType	present	crates/zone/src/spell_mods.rs	-	match arm
-424 GravityEffect	present	crates/zone/src/gravity.rs	-	comparison
-425 Display	excluded	Display: only the spdat tables name it	-	evidence.tsv
+420 FcLimitUse	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+421 FcIncreaseNumHits	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+422 LimitUseMin	present	crates/zone/src/buffs.rs	-	match arm
+423 LimitUseType	present	crates/zone/src/buffs.rs	-	match arm
+424 GravityEffect	present	crates/zone/src/buffs.rs	-	match arm
+425 Display	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 426 IncreaseExtTargetWindow	present	crates/zone/src/bonus_consumers.rs	-	argument
 427 SkillProcAttempt	present	crates/zone/src/spell_bonuses.rs	-	match arm
 428 LimitToSkill	present	crates/zone/src/procs.rs	-	named constant
@@ -479,29 +479,29 @@ unit	state	rust	eq-bot	note
 476 Weapon_Stance	present	crates/zone/src/aa.rs	-	comparison
 477 Hatelist_To_Top_Index	present	crates/zone/src/spell_effects.rs	-	match arm
 478 Hatelist_To_Tail_Index	present	crates/zone/src/spell_effects.rs	-	match arm
-479 Ff_Value_Min	present	crates/zone/src/spell_mods.rs	-	match arm
-480 Ff_Value_Max	present	crates/zone/src/spell_mods.rs	-	match arm
+479 Ff_Value_Min	present	crates/zone/src/buffs.rs	-	match arm
+480 Ff_Value_Max	present	crates/zone/src/buffs.rs	-	match arm
 481 Fc_Cast_Spell_On_Land	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
 482 Skill_Base_Damage_Mod	present	crates/zone/src/aa_bonuses.rs	-	match arm
-483 Fc_Spell_Damage_Pct_IncomingPC	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-484 Fc_Spell_Damage_Amt_IncomingPC	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-485 Ff_CasterClass	present	crates/zone/src/spell_mods.rs	-	match arm
-486 Ff_Same_Caster	present	crates/zone/src/spell_mods.rs	-	match arm
+483 Fc_Spell_Damage_Pct_IncomingPC	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+484 Fc_Spell_Damage_Amt_IncomingPC	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+485 Ff_CasterClass	present	crates/zone/src/buffs.rs	-	match arm
+486 Ff_Same_Caster	present	crates/zone/src/buffs.rs	-	match arm
 487 Extend_Tradeskill_Cap	excluded	no upstream code names it	-	
 488 Defender_Melee_Force_Pct_PC	excluded	no upstream code names it	-	
 489 Worn_Endurance_Regen_Cap	present	crates/zone/src/aa_bonuses.rs	-	match arm
-490 Ff_ReuseTimeMin	present	crates/zone/src/spell_mods.rs	-	match arm
-491 Ff_ReuseTimeMax	present	crates/zone/src/spell_mods.rs	-	match arm
-492 Ff_Endurance_Min	present	crates/zone/src/spell_mods.rs	-	match arm
-493 Ff_Endurance_Max	present	crates/zone/src/spell_mods.rs	-	match arm
+490 Ff_ReuseTimeMin	present	crates/zone/src/buffs.rs	-	match arm
+491 Ff_ReuseTimeMax	present	crates/zone/src/buffs.rs	-	match arm
+492 Ff_Endurance_Min	present	crates/zone/src/buffs.rs	-	match arm
+493 Ff_Endurance_Max	present	crates/zone/src/buffs.rs	-	match arm
 494 Pet_Add_Atk	present	crates/zone/src/bonus_consumers.rs	-	argument
-495 Ff_DurationMax	present	crates/zone/src/spell_mods.rs	-	match arm
+495 Ff_DurationMax	present	crates/zone/src/buffs.rs	-	match arm
 496 Critical_Melee_Damage_Mod_Max	present	crates/zone/src/aa_bonuses.rs	-	match arm
 497 Ff_FocusCastProcNoBypass	excluded	no upstream code names it	-	
 498 AddExtraAttackPct_1h_Primary	present	crates/zone/src/aa_bonuses.rs	-	match arm
 499 AddExtraAttackPct_1h_Secondary	present	crates/zone/src/aa_bonuses.rs	-	match arm
-500 Fc_CastTimeMod2	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-501 Fc_CastTimeAmt	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
+500 Fc_CastTimeMod2	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
+501 Fc_CastTimeAmt	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 502 Fearstun	present	crates/zone/src/spell_hate.rs	-	match arm
 503 Melee_Damage_Position_Mod	present	crates/zone/src/aa_bonuses.rs	-	match arm
 504 Melee_Damage_Position_Amt	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -511,8 +511,8 @@ unit	state	rust	eq-bot	note
 508 Fc_Amplify_Amt	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
 509 Health_Transfer	present	crates/zone/src/spell_effects.rs	-	match arm
 510 Fc_ResistIncoming	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
-511 Ff_FocusTimerMin	present	crates/zone/src/spell_mods.rs	-	comparison
-512 Proc_Timer_Modifier	present	crates/zone/src/procs.rs	-	named constant
+511 Ff_FocusTimerMin	present	crates/zone/src/buffs.rs	-	match arm
+512 Proc_Timer_Modifier	present	crates/zone/src/buffs.rs	-	match arm
 513 Mana_Max_Percent	excluded	no upstream code names it	-	
 514 Endurance_Max_Percent	excluded	no upstream code names it	-	
 515 AC_Avoidance_Max_Percent	present	crates/zone/src/aa_bonuses.rs	-	match arm

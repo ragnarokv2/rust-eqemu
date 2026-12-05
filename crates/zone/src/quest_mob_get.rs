@@ -123,6 +123,10 @@ impl Server {
         if matches!(key, "LearnListCount" | "LearnListAt") {
             return self.quest_learn_get(id, key, args);
         }
+        // Client::GetWID (EntityList::GetClientByWID): the client's id in world
+        if key == "GetWID" {
+            return Some(f64::from(self.entity.clients.get(&id)?.wid));
+        }
         if matches!(
             key,
             "GetEnvironmentDamageModifier" | "GetInvulnerableEnvironmentDamage"

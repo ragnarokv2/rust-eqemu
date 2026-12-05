@@ -562,6 +562,9 @@ Two	X	5	"
         if id == NPC && key == "GetSpecialAbility" {
             return Some(f64::from(u8::from(matches!(args[0] as u32, 1 | 2))));
         }
+        if id == CLIENT && key == "GetWID" {
+            return Some(42.0);
+        }
         if id == CLIENT && key == "GetIP" {
             // 10.1.2.3 as in_addr.s_addr
             return Some(f64::from(u32::from_le_bytes([10, 1, 2, 3])));
@@ -10369,6 +10372,25 @@ end"#,
         host.calls()
             .iter()
             .any(|c| c.contains("3;7;8;,8;,7;8;,3;7;8;")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+/// `EntityList:GetClientByWID`: the client whose world id matches, the null client for none. Before, the
+/// call was nil (a Lua error).
+#[test]
+fn get_client_by_wid_finds_the_client_with_that_world_id() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local el = eq.get_entity_list()
+  e.self:Say(el:GetClientByWID(42):GetID() .. "," .. tostring(el:GetClientByWID(7).null))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("3,true")),
         "{:?}",
         host.calls()
     );

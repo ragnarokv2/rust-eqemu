@@ -768,7 +768,7 @@ EntityList:GetClientByAccID	present	crates/eq-quest-lua		method
 EntityList:GetClientByCharID	present	crates/eq-quest-lua		method
 EntityList:GetClientByID	present	crates/eq-quest-lua		method
 EntityList:GetClientByName	present	crates/eq-quest-lua		method
-EntityList:GetClientByWID	missing			method
+EntityList:GetClientByWID	present	crates/eq-quest-lua		method
 EntityList:GetClientList	present	crates/eq-quest-lua		method
 EntityList:GetCloseMobList	present	crates/eq-quest-lua		method, 2 overloads
 EntityList:GetCorpseByID	present	crates/eq-quest-lua		method

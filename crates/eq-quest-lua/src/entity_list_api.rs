@@ -232,6 +232,15 @@ pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
             l.list(lua, close_mobs(&*l.host, me, d, ignore.unwrap_or(false)))
         },
     );
+    // GetClientByWID(wid): EntityList::GetClientByWID
+    m.add_method("GetClientByWID", |lua, l, wid: u32| {
+        let r = l
+            .host
+            .entities(EntKind::Client)
+            .into_iter()
+            .find(|r| l.host.mob_get(r.id, "GetWID", [0.0; 2]) == Some(f64::from(wid)));
+        mk(lua, &l.host, r.unwrap_or_else(null))
+    });
     m.add_method("GetClientByAccID", |lua, l, acct: u32| {
         let r = l
             .host

@@ -2872,7 +2872,7 @@ zone/entity.cpp EntityList::GetClientByAccID	unknown		-
 zone/entity.cpp EntityList::GetClientByCharID	unknown		-	
 zone/entity.cpp EntityList::GetClientByLSID	unknown		-	
 zone/entity.cpp EntityList::GetClientByName	unknown		-	
-zone/entity.cpp EntityList::GetClientByWID	unknown		-	
+zone/entity.cpp EntityList::GetClientByWID	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
 zone/entity.cpp EntityList::GetClientList	unknown		-	
 zone/entity.cpp EntityList::GetCloseMobList	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
 zone/entity.cpp EntityList::GetClosestBanker	present	crates/zone/src/inventory.rs	-	

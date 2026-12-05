@@ -1027,46 +1027,46 @@ zone/client.cpp Client::GetDisplayMobInfoWindow	present	crates/zone/src/gmcmd_re
 zone/client.cpp Client::GetDoorToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	-	
 zone/client.cpp Client::GetDynamicZones	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/client.cpp Client::GetDzLockout	present	crates/eq-quest-lua/src/lockout_api.rs	-	evidence.tsv
-zone/client.cpp Client::GetDzLockouts	unknown		-	
-zone/client.cpp Client::GetEXPModifier	unknown		-	
-zone/client.cpp Client::GetEXPPercentage	unknown		-	
-zone/client.cpp Client::GetExpedition	unknown		-	
+zone/client.cpp Client::GetDzLockouts	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+zone/client.cpp Client::GetEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
+zone/client.cpp Client::GetEXPPercentage	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
+zone/client.cpp Client::GetExpedition	present	crates/zone/src/quest_instances.rs	-	evidence.tsv
 zone/client.cpp Client::GetExpeditionID	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::GetFactionLevel	present	crates/eq-formulas/src/faction.rs	-	
-zone/client.cpp Client::GetGroupAAs	unknown		-	
+zone/client.cpp Client::GetGroupAAs	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/client.cpp Client::GetGuildPublicNote	present	crates/eq-quest-lua/src/host.rs	-	
-zone/client.cpp Client::GetIPExemption	unknown		-	
+zone/client.cpp Client::GetIPExemption	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/client.cpp Client::GetIPString	present	crates/eq-quest-lua/src/api.rs	-	
-zone/client.cpp Client::GetInventorySlots	unknown		-	
-zone/client.cpp Client::GetItemCooldown	unknown		-	
-zone/client.cpp Client::GetLDoNLossesTheme	unknown		-	
-zone/client.cpp Client::GetLDoNPointsTheme	unknown		-	
-zone/client.cpp Client::GetLDoNWinsTheme	unknown		-	
+zone/client.cpp Client::GetInventorySlots	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/client.cpp Client::GetItemCooldown	present	crates/zone/src/quest_cooldowns.rs	-	evidence.tsv
+zone/client.cpp Client::GetLDoNLossesTheme	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/client.cpp Client::GetLDoNPointsTheme	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/client.cpp Client::GetLDoNWinsTheme	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/client.cpp Client::GetLearnableDisciplines	present	crates/zone/src/gmcmd_rest.rs	-	
-zone/client.cpp Client::GetLearnedDisciplines	unknown		-	
+zone/client.cpp Client::GetLearnedDisciplines	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::GetMaxSkillAfterSpecializationRules	present	crates/zone/src/gm_training.rs	-	
-zone/client.cpp Client::GetMemmedSpells	unknown		-	
+zone/client.cpp Client::GetMemmedSpells	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/client.cpp Client::GetModCharacterFactionLevel	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client.cpp Client::GetMoney	unknown		-	
-zone/client.cpp Client::GetObjectToolEntityId	unknown		-	
+zone/client.cpp Client::GetMoney	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
+zone/client.cpp Client::GetObjectToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
 zone/client.cpp Client::GetPartyMembers	unknown		-	
 zone/client.cpp Client::GetPlayerEvent	present	crates/queryserv/src/events.rs	-	
 zone/client.cpp Client::GetPrimarySkillValue	present	crates/zone/src/stats_record.rs	-	
 zone/client.cpp Client::GetQuiverHaste	present	crates/zone/src/special_attacks.rs	-	
-zone/client.cpp Client::GetRaidAAs	unknown		-	
+zone/client.cpp Client::GetRaidAAs	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/client.cpp Client::GetRaidOrGroupOrSelf	present	crates/zone/src/quest.rs	-	
 zone/client.cpp Client::GetRecipeMadeCount	present	crates/eq-quest-lua/src/recipe_api.rs	-	
 zone/client.cpp Client::GetReverseFactionCon	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::GetScribeableSpells	present	crates/zone/src/gmcmd_cmds.rs	-	
-zone/client.cpp Client::GetScribedSpells	unknown		-	
+zone/client.cpp Client::GetScribedSpells	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::GetSkill	present	crates/zone/src/bonuses.rs	-	
-zone/client.cpp Client::GetSkillTrainLevel	unknown		-	
-zone/client.cpp Client::GetStartZone	unknown		-	
+zone/client.cpp Client::GetSkillTrainLevel	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
+zone/client.cpp Client::GetStartZone	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::GetTotalATK	present	crates/zone/src/stats_record.rs	-	
 zone/client.cpp Client::GoToDzSafeReturnOrBind	present	crates/zone/src/instance_zone.rs	-	
 zone/client.cpp Client::GotoPlayer	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/client.cpp Client::GotoPlayerGroup	present	crates/zone/src/quest_group.rs	-	
-zone/client.cpp Client::GotoPlayerRaid	unknown		-	
+zone/client.cpp Client::GotoPlayerRaid	present	crates/zone/src/quest_group.rs	-	evidence.tsv
 zone/client.cpp Client::GrantNameChange	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::GrantPetNameChange	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::GroupFollow	unknown		-	

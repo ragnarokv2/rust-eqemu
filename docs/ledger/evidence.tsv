@@ -1118,3 +1118,23 @@ functions	zone/client.cpp Client::GetClassTrackingDistanceMultiplier	present	cra
 functions	zone/client.cpp Client::GetDisplayMobInfoWindow	present	crates/zone/src/gmcmd_rest26.rs	let window = c.display_mob_info_window;
 functions	zone/client.cpp Client::GetDynamicZones	present	crates/zone/src/dz.rs	for d in self.dzs.values().filter(
 functions	zone/client.cpp Client::GetDzLockout	present	crates/eq-quest-lua/src/lockout_api.rs	.find(
+functions	zone/client.cpp Client::GetDzLockouts	present	crates/zone/src/data_bucket.rs	DataCall::DzLockouts { char_id } => {
+functions	zone/client.cpp Client::GetEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	("GetEXPModifier", false)
+functions	zone/client.cpp Client::GetEXPPercentage	present	crates/zone/src/quest_mob_get.rs	"GetEXPPercentage" => {
+functions	zone/client.cpp Client::GetExpedition	present	crates/zone/src/quest_instances.rs	ExpCall::ByCharacter(cid) => {
+functions	zone/client.cpp Client::GetGroupAAs	present	crates/zone/src/leadership.rs	let all = self.entity.clients[&l].pp.leader_abilities.ranks;
+functions	zone/client.cpp Client::GetIPExemption	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetIPExemption"
+functions	zone/client.cpp Client::GetInventorySlots	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetInventorySlots"
+functions	zone/client.cpp Client::GetItemCooldown	present	crates/zone/src/quest_cooldowns.rs	"GetItemCooldown" => {
+functions	zone/client.cpp Client::GetLDoNLossesTheme	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetLDoNLossesTheme"
+functions	zone/client.cpp Client::GetLDoNPointsTheme	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetLDoNPointsTheme"
+functions	zone/client.cpp Client::GetLDoNWinsTheme	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetLDoNWinsTheme"
+functions	zone/client.cpp Client::GetLearnedDisciplines	present	crates/zone/src/quest_mob_get.rs	"GetLearnedDisciplines" => {
+functions	zone/client.cpp Client::GetMemmedSpells	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetMemmedSpells"
+functions	zone/client.cpp Client::GetMoney	present	crates/zone/src/quest_mob_get.rs	"GetMoney" => {
+functions	zone/client.cpp Client::GetObjectToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	let eid = self.gm_tools.object.get(&id).copied().unwrap_or(0);
+functions	zone/client.cpp Client::GetRaidAAs	present	crates/zone/src/leadership.rs	g.copy_from_slice(&all[16..]);
+functions	zone/client.cpp Client::GetScribedSpells	present	crates/zone/src/quest_mob_get.rs	"GetScribedSpells" => {
+functions	zone/client.cpp Client::GetSkillTrainLevel	present	crates/zone/src/quest_mob_get.rs	"GetSkillTrainLevel" => {
+functions	zone/client.cpp Client::GetStartZone	present	crates/zone/src/quest_mob_get.rs	"GetStartZone" => b(c?.pp.binds[4].zone_id),
+functions	zone/client.cpp Client::GotoPlayerRaid	present	crates/zone/src/quest_group.rs	// Client::GotoPlayerGroup / GotoPlayerRaid: every member in this zone goes

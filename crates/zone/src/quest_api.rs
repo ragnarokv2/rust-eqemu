@@ -1151,6 +1151,14 @@ impl Server {
                         self.reset_aa_rank(id as u16, &data, aa_id).await;
                     }
                 }
+                eq_quest_lua::MobOp::SpellEffect {
+                    caster,
+                    spell,
+                    partial,
+                } => {
+                    self.quest_spell_effect(id as u16, caster as u16, spell, partial)
+                        .await
+                }
                 op => self.quest_mob_op(id as u16, op),
             },
             HostAction::Act { id, op } => self.quest_act(id as u16, op).await,

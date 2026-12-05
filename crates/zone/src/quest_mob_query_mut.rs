@@ -165,12 +165,67 @@ impl Server {
             _ => return None,
         })
     }
+
+    /// `Lua_Mob::SpellEffect(caster, spell_id, partial)`: `Mob::SpellEffect` on the mob (boxed: see
+    /// `Server::swap_world_container`)
+    #[inline(never)]
+    pub(crate) fn quest_spell_effect(
+        &mut self,
+        target: u16,
+        caster: u16,
+        spell: u32,
+        partial: f32,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        Box::pin(async move {
+            let Some(entry) = u16::try_from(spell)
+                .ok()
+                .and_then(|sp| self.spells.get(sp).cloned())
+            else {
+                return;
+            };
+            // a script without a caster: the mob casts on itself
+            let caster = if self.entity.mob_ref(caster).is_some() {
+                caster
+            } else {
+                target
+            };
+            let (Some(m), Some(defender)) =
+                (self.spell_mob_for(caster, &entry), self.spell_mob(target))
+            else {
+                return;
+            };
+            let imod = self.instrument_mod(caster, &entry);
+            self.spell_effect(
+                caster, target, &m, &entry, &defender, partial, imod, 0, false,
+            )
+            .await;
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::spell_effects::tests::{spell, zone_fixture};
+
+    /// Lua `Mob:SpellEffect(caster, spell, 100)`: the spell's effect lands on the mob without a resist roll
+    /// and without the action packet of a cast. Before, the call was nil.
+    #[tokio::test]
+    async fn a_script_lands_a_spell_effect() {
+        let (mut s, c, npc) = zone_fixture();
+        s.spells.insert_for_test(spell(990, 0, -30, 0, true));
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        s.quest_spell_effect(npc, c, 990, 100.0).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 70);
+        let action = s.entity.clients[&c]
+            .outbox
+            .iter()
+            .any(|(op, _)| *op == eq_rof2::ops::OP_Action);
+        assert!(!action);
+        // an unknown spell does nothing
+        s.quest_spell_effect(npc, c, 9999, 100.0).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 70);
+    }
 
     /// The live state reads of a script: a spell without foci keeps its damage and cost, a resist answers an
     /// effectiveness, a fist hurts an NPC, an unknown spell answers nothing. Before, the calls were nil.

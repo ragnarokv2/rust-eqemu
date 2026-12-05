@@ -1946,7 +1946,7 @@ Mob:SetTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:SetTimerMS	present	crates/eq-quest-lua		method
 Mob:Shout	present	crates/eq-quest-lua		method, 2 overloads
 Mob:Signal	present	crates/eq-quest-lua		method
-Mob:SpellEffect	missing			method
+Mob:SpellEffect	present	crates/eq-quest-lua		method
 Mob:SpellFinished	present	crates/eq-quest-lua		method, 6 overloads
 Mob:Spin	present	crates/eq-quest-lua		method
 Mob:StopAllTimers	present	crates/eq-quest-lua		method

@@ -505,6 +505,23 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(ask(e, MobQuery::WeaponDamage { against, item_id }))
         },
     );
+    // SpellEffect(caster, spell_id, partial)
+    m.add_method(
+        "SpellEffect",
+        |_, e, (caster, spell, partial): (Option<AnyUserData>, u32, f64)| {
+            if e.r.kind != EntKind::Null {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::SpellEffect {
+                        caster: target(caster).id,
+                        spell,
+                        partial: partial as f32,
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
     // NPC::SetNPCFactionID(id)
     m.add_method("SetNPCFactionID", |_, e, id: i32| {
         if e.r.kind == EntKind::Npc {

@@ -415,7 +415,8 @@ impl Server {
             // applied by the async dispatch in quest_api.rs
             MobOp::MeleeSkillAttack { .. }
             | MobOp::ProjectileAnimation { .. }
-            | MobOp::RangedAttackDmg { .. } => {}
+            | MobOp::RangedAttackDmg { .. }
+            | MobOp::SpellEffect { .. } => {}
             MobOp::SetGmStatus(_)
             | MobOp::UpdateAdmin(_)
             | MobOp::QuestReadBook { .. }

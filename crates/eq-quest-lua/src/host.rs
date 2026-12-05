@@ -1880,6 +1880,13 @@ pub enum MobOp {
         clip_through_walls: bool,
         calculate_speed: bool,
     },
+    /// `Mob:SpellEffect(caster, spell_id, partial)`: the spell's buff and effects on the mob at `partial`
+    /// percent (no resist, no action packet); caster 0 is the mob itself
+    SpellEffect {
+        caster: u32,
+        spell: u32,
+        partial: f32,
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

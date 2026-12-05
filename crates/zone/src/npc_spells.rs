@@ -558,8 +558,22 @@ impl Server {
         fail_if_overwrite: bool,
         rng: &mut impl eq_formulas::rng::EqRandom,
     ) -> bool {
+        // callers test CanBuffStack(..) >= 0
+        self.can_buff_stack_slot(target, spell, caster_level, fail_if_overwrite, rng) >= 0
+    }
+
+    /// `Mob::CanBuffStack`: the slot the buff would take (the first free one, or the first it overwrites),
+    /// -1 when it does not stack (or the mob has it already), -2 when it stacks but there is no room.
+    pub(crate) fn can_buff_stack_slot(
+        &self,
+        target: u16,
+        spell: &SpellData,
+        caster_level: u8,
+        fail_if_overwrite: bool,
+        rng: &mut impl eq_formulas::rng::EqRandom,
+    ) -> i32 {
         let Some(mob) = self.spell_mob(target) else {
-            return false;
+            return -1;
         };
         let always_stack = crate::buffs::always_stack_spells(&self.rules);
         let Some(buffs) = self
@@ -569,7 +583,15 @@ impl Server {
             .map(|c| &c.buffs)
             .or_else(|| self.entity.npcs.get(&target).map(|n| &n.buffs))
         else {
-            return false;
+            return -1;
+        };
+        // GetMaxTotalSlots (an NPC's slots are made lazily: the ones past the list are free)
+        let total = if mob.is_npc {
+            crate::buffs::NpcSlots::of(&self.rules)
+                .total
+                .max(buffs.slots.len())
+        } else {
+            buffs.slots.len()
         };
         let new = crate::buffs::Buff {
             row: eq_db_repos::tables::character_buffs::CharacterBuffs {
@@ -580,10 +602,24 @@ impl Server {
             },
             caster: 0,
         };
-        for old in buffs.slots.iter().flatten() {
-            let Some(entry) = self.spells.get(old.row.spell_id) else {
+        let mut first_free = -2;
+        for i in 0..total {
+            let Some(old) = buffs.slots.get(i).and_then(Option::as_ref) else {
+                if first_free == -2 {
+                    first_free = i as i32;
+                }
                 continue;
             };
+            let Some(entry) = self.spells.get(old.row.spell_id) else {
+                if first_free == -2 {
+                    first_free = i as i32;
+                }
+                continue;
+            };
+            // do not recast a buff the mob has on
+            if old.row.spell_id == spell.id {
+                return -1;
+            }
             match crate::buffs::compare(
                 self.rules.f(),
                 (entry, old),
@@ -593,12 +629,17 @@ impl Server {
                 &always_stack,
                 rng,
             ) {
-                crate::buffs::Stack::Reject => return false,
-                crate::buffs::Stack::Replace if fail_if_overwrite => return false,
+                crate::buffs::Stack::Reject => return -1,
+                crate::buffs::Stack::Replace if fail_if_overwrite => return -1,
+                crate::buffs::Stack::Replace => {
+                    if first_free == -2 {
+                        first_free = i as i32;
+                    }
+                }
                 _ => {}
             }
         }
-        true
+        first_free
     }
 
     /// NPC::AICastSpell: try the NPC's spells of `types` on `tar` (or a hate list pick). True when one was

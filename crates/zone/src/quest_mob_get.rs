@@ -331,19 +331,14 @@ impl Server {
             .map(|m| m.class_)
             .map(|k| if k >= 20 { k - 19 } else { k });
         Some(match key {
-            // Mob::CanBuffStack(spell, caster_level, fail_if_overwrite): -1 when the spell does not
-            // stack. shortcut: 0 when it does (not the slot it would take); random effect values are
-            // compared at the low end of their range
+            // Mob::CanBuffStack(spell, caster_level, fail_if_overwrite): the slot the buff would take, -1 when
+            // it does not stack, -2 with no room; random effect values are compared at the low end of their range
             "CanBuffStack" | "CanBuffStack:NoOverwrite" => {
                 let spell = self.spells.get(args[0] as u16)?;
                 let level = args[1].clamp(0.0, 255.0) as u8;
                 let fail = key == "CanBuffStack:NoOverwrite";
                 let mut rng = crate::combat::FormulaRandom(&mut crate::npc_spells::Lowest);
-                if self.can_buff_stack_with(id, spell, level, fail, &mut rng) {
-                    0.0
-                } else {
-                    -1.0
-                }
+                f64::from(self.can_buff_stack_slot(id, spell, level, fail, &mut rng))
             }
             // the look of a material slot: an NPC's own, a client's from its worn items and its profile tints
             "GetEquipmentMaterial" | "GetEquipmentColor" | "GetArmorTint" => {
@@ -1781,7 +1776,7 @@ impl Server {
                 }
             }
             // Mob::SetPet(pet): the old pet loses its owner, the new one (an NPC, not this mob) takes this one; 0
-            // only frees the old. shortcut: an NPC that was no pet becomes a Normal one (the C++ keeps PetType::None)
+            // only frees the old. An NPC that was no pet keeps PetType::None (it stays when its owner goes)
             "SetPet" => {
                 let new = a[0] as i64 as u16;
                 if new == id {
@@ -1799,7 +1794,7 @@ impl Server {
                         crate::pets::PetState::new(
                             id,
                             name.clone(),
-                            crate::pets::pet_type::NORMAL,
+                            crate::pets::pet_type::NONE,
                             0,
                             0,
                         )
@@ -2850,10 +2845,14 @@ mod tests {
             },
             caster: 0,
         })];
-        // another effect stacks; the same spell overwrites, which fail_if_overwrite refuses
-        assert_eq!(g(&s, "CanBuffStack", 901.0), Some(0.0));
-        assert_eq!(g(&s, "CanBuffStack", 900.0), Some(0.0));
+        // another effect stacks, into the first free slot; the same spell is never recast (-1)
+        assert_eq!(g(&s, "CanBuffStack", 901.0), Some(1.0));
+        assert_eq!(g(&s, "CanBuffStack", 900.0), Some(-1.0));
         assert_eq!(g(&s, "CanBuffStack:NoOverwrite", 900.0), Some(-1.0));
+        // a stronger spell of the same effect overwrites slot 0, which fail_if_overwrite refuses
+        s.spells.insert_for_test(spell(902, 1, 50));
+        assert_eq!(g(&s, "CanBuffStack", 902.0), Some(0.0));
+        assert_eq!(g(&s, "CanBuffStack:NoOverwrite", 902.0), Some(-1.0));
     }
 
     #[test]

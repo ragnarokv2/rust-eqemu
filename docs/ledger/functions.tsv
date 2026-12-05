@@ -10100,7 +10100,7 @@ zone/pets.cpp Mob::GetPet	present	crates/zone/src/pets.rs	-
 zone/pets.cpp Mob::HasPet	present	crates/eq-quest-lua/src/get_api.rs	-	evidence.tsv
 zone/pets.cpp Mob::MakePet	present	crates/zone/src/pets.rs	-	evidence.tsv
 zone/pets.cpp Mob::MakePoweredPet	present	crates/zone/src/pets.rs	-	
-zone/pets.cpp Mob::SetPet	present	crates/zone/src/quest_mob_get.rs	-	
+zone/pets.cpp Mob::SetPet	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp Mob::SetPetID	present	crates/zone/src/pets.rs	-	evidence.tsv
 zone/pets.cpp NPC::GetPetState	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp NPC::SetPetState	present	crates/zone/src/pets.rs	-	

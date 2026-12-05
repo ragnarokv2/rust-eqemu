@@ -105,6 +105,8 @@ pub mod pet_type {
     pub const CHARMED: u8 = 3;
     pub const FOLLOW: u8 = 4;
     pub const TARGET_LOCK: u8 = 5;
+    /// `PetType::None`: made a pet by a script (`Mob::SetPet`) without being one; it stays when the owner goes
+    pub const NONE: u8 = 255;
     /// not a C++ `PetType`: the pet link of a client's swarm pet (the C++ has only the swarm owner)
     pub const SWARM: u8 = 6;
 }
@@ -1738,6 +1740,11 @@ impl Server {
                 Some(c) => c.combat.dead && p.pet_type != pet_type::SWARM,
                 None => !npc_owners.contains(&p.owner),
             };
+            // Mob::SetOwnerID(0) of a PetType::None pet: it is no pet any more, and stays
+            if gone && p.pet_type == pet_type::NONE {
+                n.pet = None;
+                continue;
+            }
             let hold = p.stop || p.regroup || p.feigned;
             let target = if hold { None } else { target };
             if p.hott_target != target {
@@ -3001,6 +3008,25 @@ mod tests {
         s.entity.npcs.get_mut(&owner).unwrap().current_hp = 0;
         s.pets_tick();
         assert!(s.entity.npcs[&pet].p_depop);
+    }
+
+    /// `Mob::SetPet` of an NPC that was no pet: it is a PetType::None pet, and when its owner goes it is no pet
+    /// any more but stays (Mob::SetOwnerID(0) depops only a real pet).
+    #[test]
+    fn a_scripted_pet_stays_when_its_owner_goes() {
+        let (mut s, _client, owner) = crate::spell_effects::tests::zone_fixture();
+        let n = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+        let pet = s.add_npc(n);
+        s.quest_mob_set(owner, "SetPet", [f64::from(pet), 0.0, 0.0, 0.0]);
+        assert_eq!(
+            s.entity.npcs[&pet].pet.as_ref().map(|p| p.pet_type),
+            Some(pet_type::NONE)
+        );
+        s.entity.npcs.get_mut(&owner).unwrap().current_hp = 0;
+        s.pets_tick();
+        let n = &s.entity.npcs[&pet];
+        assert!(!n.p_depop, "it stays");
+        assert!(n.pet.is_none(), "and is nobody's pet");
     }
 
     /// `EntityList::AddTempPetsToHateList`: a swarm pet hates whoever its NPC owner hates, unless immune to

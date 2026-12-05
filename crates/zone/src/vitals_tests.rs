@@ -169,6 +169,26 @@ fn rest_state_packets_and_timer() {
     assert_eq!(c.vitals.rest_timer.duration(), 30000);
 }
 
+/// Client::UpdateRestTimer: healing someone whose rest timer is longer takes it on (in combat
+/// only the saved value, out of combat the running timer and an OP_RestState). Before, a
+/// healer kept resting while the one it healed could not.
+#[test]
+fn a_longer_rest_timer_is_taken_on() {
+    let (mut c, s) = client(1, 1);
+    c.vitals.rest_timer.start(1000);
+    c.update_rest_timer(&s.rules, 20);
+    assert_eq!(c.vitals.rest_timer.duration(), 20_000);
+    assert_eq!(c.outbox.last().unwrap().1[..], [0, 20, 0, 0, 0]);
+    c.outbox.clear();
+    c.update_rest_timer(&s.rules, 5); // shorter: nothing
+    assert!(c.outbox.is_empty());
+    c.increment_aggro(&s.rules);
+    c.outbox.clear();
+    c.update_rest_timer(&s.rules, 90);
+    assert_eq!({ c.pp.RestTimer }, 90);
+    assert!(c.outbox.is_empty(), "in combat the client is not told");
+}
+
 #[test]
 fn set_level_applies_points_packet_and_hp() {
     let (mut c, s) = client(1, 1);

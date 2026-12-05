@@ -636,6 +636,34 @@ impl Server {
         }
     }
 
+    /// Group::MemberZoned (first half): the group of a client leaving this zone and the roles
+    /// (tank, assist, puller) it holds there, whose targets then go.
+    pub(crate) fn group_member_zoned_roles(&self, id: u16) -> Option<(u32, Vec<Role>)> {
+        let gid = self.group_id_of_client(id)?;
+        let name = String::from_utf8_lossy(&self.entity.clients.get(&id)?.name).to_string();
+        let r = self.group_roles(gid)?;
+        let roles: Vec<Role> = [Role::Assist, Role::Tank, Role::Puller]
+            .into_iter()
+            .filter(|&role| r.has_role(&name, role))
+            .collect();
+        (!roles.is_empty()).then_some((gid, roles))
+    }
+
+    /// Group::ClearGroupMentor when the member leaving is the mentoree (Group::DelMember,
+    /// Group::DelMemberOOZ).
+    pub(crate) async fn group_clear_mentor_of(&mut self, gid: u32, name: &str) {
+        let Some(g) = self.groups.get_group_mut(gid) else {
+            return;
+        };
+        if g.mentor_name.is_empty() || g.mentor_name != name {
+            return;
+        }
+        g.mentor_name.clear();
+        g.mentor_percent = 0;
+        self.group_leaders_set(gid, "mentoree", "").await;
+        self.group_leaders_set(gid, "mentor_percent", "0").await;
+    }
+
     // ---- client packets ----
 
     /// Handle_OP_GroupRoles
@@ -933,6 +961,31 @@ mod tests {
         assert_eq!(s.group_roles(1).unwrap().main_assist, "Healer");
     }
 
+    /// Group::MemberZoned: the main assist leaving the zone takes the group's assist target
+    /// with it (the role stays). Before, the others kept the target of a member gone.
+    #[tokio::test]
+    async fn a_zoning_assist_clears_the_assist_target() {
+        let (mut s, [_tank, healer, dps], npc) = fixture();
+        s.entity.clients.get_mut(&dps).unwrap().combat.target = Some(npc);
+        s.group_delegate_role(1, Role::Assist, "Dps", 1).await;
+        assert_eq!(s.group_roles(1).unwrap().assist_target, npc);
+        s.remove_entity(dps, None);
+        let r = s.group_roles(1).unwrap();
+        assert_eq!((r.assist_target, r.main_assist.as_str()), (0, "Dps"));
+        assert_eq!(slot(&s, healer, kind::GROUP_ASSIST_TARGET), 0);
+    }
+
+    /// Client::RemoveGroupXTargets: a member that leaves the group no longer shows the group's
+    /// tank. Before, its Group Tank slot kept pointing at the old group's tank.
+    #[tokio::test]
+    async fn a_leaver_loses_the_group_xtarget_slots() {
+        let (mut s, [tank, healer, _dps], _npc) = fixture();
+        s.group_delegate_role(1, Role::Tank, "Tanky", 1).await;
+        assert_eq!(slot(&s, healer, kind::GROUP_TANK), tank);
+        s.remove_group_member(1, "Healer").await;
+        assert_eq!(slot(&s, healer, kind::GROUP_TANK), 0);
+    }
+
     #[tokio::test]
     async fn marks_move_clear_and_leave_with_the_mob() {
         let (mut s, [tank, healer, _], npc) = fixture();
@@ -993,6 +1046,33 @@ mod tests {
         // two members left: the marks go too
         s.groups.get_group_mut(1).unwrap().remove_member("Healer");
         s.group_check_small(1).await;
+        assert_eq!(s.group_roles(1).unwrap().marked, [0; 3]);
+    }
+
+    /// Group::DelMemberOOZ (a member in another zone leaves, from world): with two left the
+    /// marks go, and a mentoree that leaves ends the mentoring. Before, the marks and the
+    /// mentor stayed.
+    #[tokio::test]
+    async fn a_member_leaving_in_another_zone_clears_marks_and_mentor() {
+        let (mut s, _, npc) = fixture();
+        s.group_mark_npc(1, npc, 1);
+        {
+            let g = s.groups.get_group_mut(1).unwrap();
+            g.mentor_name = "Dps".into();
+            g.mentor_percent = 20;
+        }
+        // Dps is not in this zone (the message is from zone 99)
+        let dps = s.entity.by_name(b"Dps").unwrap();
+        s.entity.clients.remove(&dps);
+        let mut gl: crate::groups::ServerGroupLeave_Struct = crate::pod::zeroed();
+        gl.zoneid = 99;
+        gl.gid = 1;
+        crate::pod::strcpy(&mut gl.member_name, b"Dps");
+        s.world_handle_group_message(crate::servertalk::OP_GROUP_LEAVE, crate::pod::bytes(&gl))
+            .await;
+        let g = s.groups.get_group(1).unwrap();
+        assert_eq!(g.count(), 2);
+        assert_eq!((g.mentor_name.as_str(), g.mentor_percent), ("", 0));
         assert_eq!(s.group_roles(1).unwrap().marked, [0; 3]);
     }
 }

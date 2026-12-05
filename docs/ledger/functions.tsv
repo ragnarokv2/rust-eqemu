@@ -12527,17 +12527,17 @@ common/database.cpp Database::CheckBannedIPs	unknown		-
 common/database.cpp Database::CheckGMIPs	unknown		-	
 common/database.cpp Database::CheckLogin	present	crates/world/src/console_cmds.rs	-	
 common/database.cpp Database::CheckNameFilter	present	crates/eq-quest-lua/src/host.rs	-	
-common/database.cpp Database::ClearAllGroupLeaders	unknown		-	
-common/database.cpp Database::ClearAllGroups	unknown		-	
-common/database.cpp Database::ClearAllRaidDetails	unknown		-	
+common/database.cpp Database::ClearAllGroupLeaders	present	crates/eq-db-repos/src/ext/groups_raids.rs	-	evidence.tsv
+common/database.cpp Database::ClearAllGroups	present	crates/eq-db-repos/src/ext/groups_raids.rs	-	evidence.tsv
+common/database.cpp Database::ClearAllRaidDetails	present	crates/eq-db-repos/src/ext/groups_raids.rs	-	evidence.tsv
 common/database.cpp Database::ClearAllRaidLeaders	unknown		-	
-common/database.cpp Database::ClearAllRaids	unknown		-	
+common/database.cpp Database::ClearAllRaids	present	crates/eq-db-repos/src/ext/groups_raids.rs	-	evidence.tsv
 common/database.cpp Database::ClearBuyerDetails	unknown		-	
 common/database.cpp Database::ClearGroup	unknown		-	
 common/database.cpp Database::ClearGroupLeader	unknown		-	
 common/database.cpp Database::ClearGuildOnlineStatus	unknown		-	
 common/database.cpp Database::ClearInvSnapshots	unknown		-	
-common/database.cpp Database::ClearMerchantTemp	unknown		-	
+common/database.cpp Database::ClearMerchantTemp	present	crates/world/src/db.rs	-	evidence.tsv
 common/database.cpp Database::ClearRaid	unknown		-	
 common/database.cpp Database::ClearRaidDetails	unknown		-	
 common/database.cpp Database::ClearRaidLeader	unknown		-	
@@ -12548,7 +12548,7 @@ common/database.cpp Database::CountInvSnapshots	unknown		-
 common/database.cpp Database::CreateAccount	present	crates/world/src/db.rs	-	
 common/database.cpp Database::Database	unknown		-	2 definitions
 common/database.cpp Database::Decode	present	crates/zone/src/leadership.rs	-	
-common/database.cpp Database::DeleteCharacter	unknown		-	
+common/database.cpp Database::DeleteCharacter	present	crates/world/src/dbchar.rs	-	evidence.tsv
 common/database.cpp Database::Encode	present	crates/eq-db-repos/src/ext/groups_raids.rs	-	
 common/database.cpp Database::GetAccountIDByChar	present	crates/zone/src/gmcmd_rest2.rs	-	2 definitions
 common/database.cpp Database::GetAccountIDByName	present	crates/world/src/db.rs	-	
@@ -12582,11 +12582,11 @@ common/database.cpp Database::GetVariable	present	crates/world/src/world.rs	-
 common/database.cpp Database::IsNameUsed	present	crates/zone/src/gm_opcodes.rs	-	
 common/database.cpp Database::IsPetNameUsed	unknown		-	
 common/database.cpp Database::LoadVariables	present	crates/zone/src/db.rs	-	
-common/database.cpp Database::LoginIP	unknown		-	
-common/database.cpp Database::MoveCharacterToZone	unknown		-	2 definitions
+common/database.cpp Database::LoginIP	present	crates/world/src/dbchar.rs	-	evidence.tsv
+common/database.cpp Database::MoveCharacterToZone	present	crates/world/src/dbchar.rs	-	evidence.tsv
 common/database.cpp Database::PurgeAllDeletedDataBuckets	unknown		-	
 common/database.cpp Database::PurgeCharacterParcels	present	crates/world/src/db.rs	-	
-common/database.cpp Database::ReserveName	unknown		-	
+common/database.cpp Database::ReserveName	present	crates/world/src/dbchar.rs	-	evidence.tsv
 common/database.cpp Database::SaveCharacterCreate	present	crates/world/src/charcreate.rs	-	
 common/database.cpp Database::SaveTime	present	crates/world/src/db.rs	-	
 common/database.cpp Database::SetAccountCRCField	unknown		-	
@@ -12598,16 +12598,16 @@ common/database.cpp Database::SetIngame	present	crates/zone/src/zonedb.rs	-
 common/database.cpp Database::SetLFG	unknown		-	
 common/database.cpp Database::SetLFP	unknown		-	
 common/database.cpp Database::SetLocalPassword	unknown		-	
-common/database.cpp Database::SetLoginFlags	unknown		-	
+common/database.cpp Database::SetLoginFlags	present	crates/world/src/dbchar.rs	-	evidence.tsv
 common/database.cpp Database::SetRaidGroupLeaderInfo	unknown		-	
 common/database.cpp Database::SetVariable	unknown		-	
 common/database.cpp Database::SourceDatabaseTableFromUrl	unknown		-	
 common/database.cpp Database::SourceSqlFromUrl	unknown		-	
-common/database.cpp Database::UpdateAdventureStatsEntry	unknown		-	
-common/database.cpp Database::UpdateLiveChar	unknown		-	
+common/database.cpp Database::UpdateAdventureStatsEntry	present	crates/eq-db-repos/src/ext/account_features.rs	-	evidence.tsv
+common/database.cpp Database::UpdateLiveChar	present	crates/world/src/dbchar.rs	-	evidence.tsv
 common/database.cpp Database::UpdateName	unknown		-	
 common/database.cpp Database::UpdateNameByID	unknown		-	
-common/database.cpp Database::~Database	unknown		-	
+common/database.cpp Database::~Database	excluded	a destructor	-	evidence.tsv
 common/database/database_dump_service.cpp DatabaseDumpService::BuildCredentialsFile	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::DatabaseDump	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::GetBaseMySQLDumpCommand	unknown		-	
@@ -13076,78 +13076,78 @@ common/file.cpp File::FindEqemuConfigPath	present	crates/tools/src/config.rs	-
 common/file.cpp File::GetContents	unknown		-	
 common/file.cpp File::GetCwd	unknown		-	
 common/file.cpp File::Makedir	unknown		-	
-common/guild_base.cpp BaseGuildManager::BaseGuildManager	unknown		-	
+common/guild_base.cpp BaseGuildManager::BaseGuildManager	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::CheckGMStatus	unknown		-	
-common/guild_base.cpp BaseGuildManager::CheckPermission	unknown		-	
-common/guild_base.cpp BaseGuildManager::ClearGuilds	unknown		-	
-common/guild_base.cpp BaseGuildManager::CreateGuild	unknown		-	
+common/guild_base.cpp BaseGuildManager::CheckPermission	present	crates/zone/src/guilds.rs	-	evidence.tsv
+common/guild_base.cpp BaseGuildManager::ClearGuilds	present	crates/zone/src/guilds.rs	-	evidence.tsv
+common/guild_base.cpp BaseGuildManager::CreateGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::CreateGuildRepoFromGuildInfo	unknown		-	
-common/guild_base.cpp BaseGuildManager::DeleteGuild	unknown		-	
+common/guild_base.cpp BaseGuildManager::DeleteGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::DoesAccountContainAGuildLeader	unknown		-	
-common/guild_base.cpp BaseGuildManager::FindGuildByLeader	unknown		-	
+common/guild_base.cpp BaseGuildManager::FindGuildByLeader	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::ForceRankUpdate	unknown		-	
 common/guild_base.cpp BaseGuildManager::GetAltFlag	unknown		-	
 common/guild_base.cpp BaseGuildManager::GetBankerFlag	unknown		-	
-common/guild_base.cpp BaseGuildManager::GetCharInfo	unknown		-	2 definitions
+common/guild_base.cpp BaseGuildManager::GetCharInfo	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetDisplayedRank	unknown		-	
-common/guild_base.cpp BaseGuildManager::GetEntireGuild	unknown		-	
+common/guild_base.cpp BaseGuildManager::GetEntireGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetGuildBankerStatus	unknown		-	
-common/guild_base.cpp BaseGuildManager::GetGuildByGuildID	unknown		-	
+common/guild_base.cpp BaseGuildManager::GetGuildByGuildID	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetGuildChannel	unknown		-	
 common/guild_base.cpp BaseGuildManager::GetGuildIDByCharacterID	unknown		-	
-common/guild_base.cpp BaseGuildManager::GetGuildIDByName	unknown		-	
-common/guild_base.cpp BaseGuildManager::GetGuildMOTD	unknown		-	
-common/guild_base.cpp BaseGuildManager::GetGuildMembers	unknown		-	
-common/guild_base.cpp BaseGuildManager::GetGuildName	unknown		-	
-common/guild_base.cpp BaseGuildManager::GetGuildNameByID	unknown		-	2 definitions
+common/guild_base.cpp BaseGuildManager::GetGuildIDByName	present	crates/zone/src/guilds.rs	-	evidence.tsv
+common/guild_base.cpp BaseGuildManager::GetGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
+common/guild_base.cpp BaseGuildManager::GetGuildMembers	present	crates/zone/src/guilds.rs	-	evidence.tsv
+common/guild_base.cpp BaseGuildManager::GetGuildName	present	crates/zone/src/guilds.rs	-	evidence.tsv
+common/guild_base.cpp BaseGuildManager::GetGuildNameByID	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetGuildRankName	unknown		-	
 common/guild_base.cpp BaseGuildManager::GetGuildTributeTimeRemaining	unknown		-	
 common/guild_base.cpp BaseGuildManager::GetGuildURL	unknown		-	
-common/guild_base.cpp BaseGuildManager::GetRankName	unknown		-	
-common/guild_base.cpp BaseGuildManager::GuildExists	unknown		-	
+common/guild_base.cpp BaseGuildManager::GetRankName	present	crates/zone/src/guilds.rs	-	evidence.tsv
+common/guild_base.cpp BaseGuildManager::GuildExists	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GuildInfo::GuildInfo	unknown		-	
 common/guild_base.cpp BaseGuildManager::IsCharacterInGuild	unknown		-	
 common/guild_base.cpp BaseGuildManager::IsGuildLeader	unknown		-	
 common/guild_base.cpp BaseGuildManager::LoadGuilds	present	crates/world/src/guilds.rs	-	
-common/guild_base.cpp BaseGuildManager::LocalDeleteGuild	unknown		-	
-common/guild_base.cpp BaseGuildManager::MakeGuildList	unknown		-	
+common/guild_base.cpp BaseGuildManager::LocalDeleteGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
+common/guild_base.cpp BaseGuildManager::MakeGuildList	present	crates/world/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::QueryWithLogging	unknown		-	
 common/guild_base.cpp BaseGuildManager::RankInfo::RankInfo	unknown		-	
 common/guild_base.cpp BaseGuildManager::RefreshGuild	present	crates/world/src/guilds.rs	-	
 common/guild_base.cpp BaseGuildManager::RenameGuild	unknown		-	
 common/guild_base.cpp BaseGuildManager::SetAltFlag	unknown		-	
 common/guild_base.cpp BaseGuildManager::SetBankerFlag	unknown		-	
-common/guild_base.cpp BaseGuildManager::SetGuild	unknown		-	
+common/guild_base.cpp BaseGuildManager::SetGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::SetGuildChannel	unknown		-	
 common/guild_base.cpp BaseGuildManager::SetGuildLeader	present	crates/zone/src/guild_ops.rs	-	
-common/guild_base.cpp BaseGuildManager::SetGuildMOTD	unknown		-	
+common/guild_base.cpp BaseGuildManager::SetGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::SetGuildRank	unknown		-	
 common/guild_base.cpp BaseGuildManager::SetGuildURL	unknown		-	
-common/guild_base.cpp BaseGuildManager::SetPublicNote	unknown		-	
+common/guild_base.cpp BaseGuildManager::SetPublicNote	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::SetTributeFlag	unknown		-	
 common/guild_base.cpp BaseGuildManager::StoreGuildDB	unknown		-	
 common/guild_base.cpp BaseGuildManager::UpdateDbAltFlag	unknown		-	
 common/guild_base.cpp BaseGuildManager::UpdateDbBankerFlag	unknown		-	
-common/guild_base.cpp BaseGuildManager::UpdateDbCreateGuild	unknown		-	
-common/guild_base.cpp BaseGuildManager::UpdateDbDeleteGuild	unknown		-	
+common/guild_base.cpp BaseGuildManager::UpdateDbCreateGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
+common/guild_base.cpp BaseGuildManager::UpdateDbDeleteGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbGuild	unknown		-	
 common/guild_base.cpp BaseGuildManager::UpdateDbGuildChannel	unknown		-	
 common/guild_base.cpp BaseGuildManager::UpdateDbGuildFavor	unknown		-	
 common/guild_base.cpp BaseGuildManager::UpdateDbGuildLeader	unknown		-	
-common/guild_base.cpp BaseGuildManager::UpdateDbGuildMOTD	unknown		-	
-common/guild_base.cpp BaseGuildManager::UpdateDbGuildRank	unknown		-	
+common/guild_base.cpp BaseGuildManager::UpdateDbGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
+common/guild_base.cpp BaseGuildManager::UpdateDbGuildRank	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbGuildTributeEnabled	unknown		-	
 common/guild_base.cpp BaseGuildManager::UpdateDbGuildURL	unknown		-	
 common/guild_base.cpp BaseGuildManager::UpdateDbMemberFavor	unknown		-	
-common/guild_base.cpp BaseGuildManager::UpdateDbMemberOnline	unknown		-	
+common/guild_base.cpp BaseGuildManager::UpdateDbMemberOnline	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbMemberTributeEnabled	unknown		-	
-common/guild_base.cpp BaseGuildManager::UpdateDbPublicNote	unknown		-	
+common/guild_base.cpp BaseGuildManager::UpdateDbPublicNote	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbRenameGuild	unknown		-	
 common/guild_base.cpp BaseGuildManager::UpdateDbTributeFlag	unknown		-	
 common/guild_base.cpp BaseGuildManager::UpdateDbTributeTimeRemaining	unknown		-	
 common/guild_base.cpp BaseGuildManager::_CreateGuild	present	crates/zone/src/guild_tribute.rs	-	
 common/guild_base.cpp BaseGuildManager::_StoreGuildDB	unknown		-	
-common/guild_base.cpp BaseGuildManager::~BaseGuildManager	unknown		-	
+common/guild_base.cpp BaseGuildManager::~BaseGuildManager	excluded	a destructor	-	evidence.tsv
 common/guild_base.cpp ProcessGuildMember	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::CalcBagIdx	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::CalcMaterialFromSlot	present	crates/eq-rof2/src/item.rs	-	

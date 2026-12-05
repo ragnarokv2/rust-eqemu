@@ -858,3 +858,44 @@ functions	common/zone_store.cpp ZoneStore::GetZoneWalkSpeed	present	crates/zone/
 functions	common/zone_store.cpp ZoneStore::GetZoneWithFallback	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
 functions	common/zone_store.cpp ZoneStore::GetZoneZType	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
 functions	common/zone_store.cpp ZoneStore::GetZones	present	crates/zone/src/zone_store.rs	pub fn zone_with_fallback(
+functions	common/database.cpp Database::ClearAllGroupLeaders	present	crates/eq-db-repos/src/ext/groups_raids.rs	pub async fn clear_all_group_leaders(&self, db: &mut impl Queryable) -> R<()> {
+functions	common/database.cpp Database::ClearAllGroups	present	crates/eq-db-repos/src/ext/groups_raids.rs	pub async fn clear_all_groups(&self, db: &mut impl Queryable) -> R<()> {
+functions	common/database.cpp Database::ClearAllRaidDetails	present	crates/eq-db-repos/src/ext/groups_raids.rs	pub async fn clear_all_raid_details(&self, db: &mut impl Queryable) -> R<()> {
+functions	common/database.cpp Database::ClearAllRaids	present	crates/eq-db-repos/src/ext/groups_raids.rs	pub async fn clear_all_raids(&self, db: &mut impl Queryable) -> R<()> {
+functions	common/database.cpp Database::ClearMerchantTemp	present	crates/world/src/db.rs	pub async fn clear_merchant_temp(&self) {
+functions	common/database.cpp Database::DeleteCharacter	present	crates/world/src/dbchar.rs	pub async fn delete_character(
+functions	common/database.cpp Database::LoginIP	present	crates/world/src/dbchar.rs	pub async fn login_ip(&self, account_id: u32, ip: &str) {
+functions	common/database.cpp Database::MoveCharacterToZone	present	crates/world/src/dbchar.rs	pub async fn move_character_to_zone(&self, char_id: u32, zone_id: u32) {
+functions	common/database.cpp Database::ReserveName	present	crates/world/src/dbchar.rs	pub async fn reserve_name(
+functions	common/database.cpp Database::SetLoginFlags	present	crates/world/src/dbchar.rs	pub async fn set_login_flags(&self, char_id: u32, ingame: u8) {
+functions	common/database.cpp Database::UpdateAdventureStatsEntry	present	crates/eq-db-repos/src/ext/account_features.rs	pub async fn update_adventure_stats_entry(
+functions	common/database.cpp Database::UpdateLiveChar	present	crates/world/src/dbchar.rs	pub async fn update_live_char(&self, name: &str, account_id: u32) {
+functions	common/database.cpp Database::~Database	excluded		a destructor
+functions	common/guild_base.cpp BaseGuildManager::CheckPermission	present	crates/zone/src/guilds.rs	pub fn check_permission(&self, guild_id: u32, rank: u8, action: u32) -> bool {
+functions	common/guild_base.cpp BaseGuildManager::CreateGuild	present	crates/zone/src/guilds.rs	pub async fn create_guild(&mut self, db: &Db, name: &str, leader: u32) -> Result<u32, String> {
+functions	common/guild_base.cpp BaseGuildManager::DeleteGuild	present	crates/zone/src/guilds.rs	pub async fn delete_guild(&mut self, db: &Db, guild_id: u32) -> bool {
+functions	common/guild_base.cpp BaseGuildManager::FindGuildByLeader	present	crates/zone/src/guilds.rs	pub fn find_guild_by_leader(&self, leader: u32) -> Option<u32> {
+functions	common/guild_base.cpp BaseGuildManager::GetCharInfo	present	crates/zone/src/guilds.rs	pub async fn get_char_info(db: &Db, char_id: u32) -> Option<CharGuildInfo> {
+functions	common/guild_base.cpp BaseGuildManager::GetEntireGuild	present	crates/zone/src/guilds.rs	pub async fn get_entire_guild(db: &Db, guild_id: u32) -> Vec<CharGuildInfo> {
+functions	common/guild_base.cpp BaseGuildManager::GetGuildIDByName	present	crates/zone/src/guilds.rs	pub fn get_guild_id_by_name(&self, name: &str) -> Option<u32> {
+functions	common/guild_base.cpp BaseGuildManager::GetGuildName	present	crates/zone/src/guilds.rs	pub fn get_guild_name(&self, guild_id: u32) -> Option<&str> {
+functions	common/guild_base.cpp BaseGuildManager::GetRankName	present	crates/zone/src/guilds.rs	pub fn get_rank_name(&self, guild_id: u32, rank: u8) -> &str {
+functions	common/guild_base.cpp BaseGuildManager::GuildExists	present	crates/zone/src/guilds.rs	pub fn guild_exists(&self, guild_id: u32) -> bool {
+functions	common/guild_base.cpp BaseGuildManager::MakeGuildList	present	crates/world/src/guilds.rs	pub fn make_guild_list(&self) -> Vec<u8> {
+functions	common/guild_base.cpp BaseGuildManager::SetGuild	present	crates/zone/src/guilds.rs	pub async fn set_guild(&mut self, db: &Db, char_id: u32, guild_id: u32, rank: u8) -> bool {
+functions	common/guild_base.cpp BaseGuildManager::SetPublicNote	present	crates/zone/src/guilds.rs	pub async fn set_public_note(&mut self, db: &Db, char_id: u32, note: &str) -> bool {
+functions	common/guild_base.cpp BaseGuildManager::~BaseGuildManager	excluded		a destructor
+functions	common/guild_base.cpp BaseGuildManager::BaseGuildManager	present	crates/zone/src/guilds.rs	pub fn new() -> Self {
+functions	common/guild_base.cpp BaseGuildManager::ClearGuilds	present	crates/zone/src/guilds.rs	pub async fn load_guilds(&mut self, db: &Db) {
+functions	common/guild_base.cpp BaseGuildManager::GetGuildByGuildID	present	crates/zone/src/guilds.rs	pub fn get_guild(&self, guild_id: u32) -> Option<&Guild> {
+functions	common/guild_base.cpp BaseGuildManager::GetGuildNameByID	present	crates/zone/src/guilds.rs	pub fn get_guild_name(&self, guild_id: u32) -> Option<&str> {
+functions	common/guild_base.cpp BaseGuildManager::GetGuildMOTD	present	crates/zone/src/guilds.rs	pub fn get_motd(&self, guild_id: u32) -> Option<(&str, &str)> {
+functions	common/guild_base.cpp BaseGuildManager::SetGuildMOTD	present	crates/zone/src/guilds.rs	pub async fn set_motd(&mut self, db: &Db, guild_id: u32, motd: &str, setter: &str) -> bool {
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbGuildMOTD	present	crates/zone/src/guilds.rs	pub async fn set_motd(&mut self, db: &Db, guild_id: u32, motd: &str, setter: &str) -> bool {
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbPublicNote	present	crates/zone/src/guilds.rs	pub async fn set_public_note(&mut self, db: &Db, char_id: u32, note: &str) -> bool {
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbMemberOnline	present	crates/zone/src/guilds.rs	pub async fn update_member_online(&self, db: &Db, char_id: u32, online: bool) {
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbGuildRank	present	crates/zone/src/guilds.rs	pub async fn set_guild_rank(&mut self, db: &Db, char_id: u32, rank: u8) -> bool {
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbCreateGuild	present	crates/zone/src/guilds.rs	pub async fn create_guild(&mut self, db: &Db, name: &str, leader: u32) -> Result<u32, String> {
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbDeleteGuild	present	crates/zone/src/guilds.rs	pub async fn delete_guild(&mut self, db: &Db, guild_id: u32) -> bool {
+functions	common/guild_base.cpp BaseGuildManager::LocalDeleteGuild	present	crates/zone/src/guilds.rs	pub async fn delete_guild(&mut self, db: &Db, guild_id: u32) -> bool {
+functions	common/guild_base.cpp BaseGuildManager::GetGuildMembers	present	crates/zone/src/guilds.rs	pub async fn get_entire_guild(db: &Db, guild_id: u32) -> Vec<CharGuildInfo> {

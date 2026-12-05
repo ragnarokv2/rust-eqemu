@@ -12969,11 +12969,11 @@ common/eqemu_logsys.cpp EQEmuLogSys::SilenceConsoleLogging	excluded	C++ infrastr
 common/eqemu_logsys.cpp EQEmuLogSys::StartFileLogs	present	crates/eq-log/src/sys.rs	-	evidence.tsv
 common/eqemu_logsys.cpp str_end	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
 common/eqtime.cpp EQTime::AddMinutes	present	crates/zone/src/eqtime.rs	-	
-common/eqtime.cpp EQTime::EQTime	unknown		-	2 definitions
+common/eqtime.cpp EQTime::EQTime	present	crates/zone/src/eqtime.rs	-	evidence.tsv
 common/eqtime.cpp EQTime::GetCurrentEQTimeOfDay	present	crates/zone/src/eqtime.rs	-	evidence.tsv
 common/eqtime.cpp EQTime::IsDayTime	present	crates/zone/src/blocked_spells.rs	-	
 common/eqtime.cpp EQTime::IsInbetweenTime	present	crates/zone/src/eqtime.rs	-	
-common/eqtime.cpp EQTime::IsNightTime	unknown		-	
+common/eqtime.cpp EQTime::IsNightTime	present	crates/zone/src/blocked_spells.rs	-	evidence.tsv
 common/eqtime.cpp EQTime::IsTimeBefore	present	crates/zone/src/eqtime.rs	-	
 common/eqtime.cpp EQTime::SetCurrentEQTimeOfDay	present	crates/zone/src/eqtime.rs	-	evidence.tsv
 common/eqtime.cpp EQTime::ToString	present	crates/zone/src/eqtime.rs	-	
@@ -13068,7 +13068,7 @@ common/evolving_items.cpp EvolvingItemsManager::SetDatabase	excluded	trivial: se
 common/extprofile.cpp InitExtendedProfile	unknown		-	
 common/extprofile.cpp SetExtendedProfile	unknown		-	
 common/faction.cpp CalculateFaction	present	crates/eq-formulas/src/formulas.rs	-	
-common/faction.cpp FactionValueToString	unknown		-	
+common/faction.cpp FactionValueToString	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 common/faction.cpp IsOfEqualRace	present	crates/eq-formulas/src/formulas.rs	-	
 common/faction.cpp IsOfIndiffRace	present	crates/eq-formulas/src/formulas.rs	-	
 common/file.cpp File::Exists	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
@@ -14309,17 +14309,17 @@ common/rulesys.cpp RuleManager::_FindRule	present	crates/zone/src/rules.rs	-	evi
 common/rulesys.cpp RuleManager::_GetRuleName	present	crates/zone/src/gmcmd_rest13.rs	-	evidence.tsv
 common/rulesys.cpp RuleManager::_GetRuleNotes	excluded	only UpdateInjectedRules and RestoreRuleNotes read the notes, and world does not run them (crates/world/src/lib.rs)	-	evidence.tsv
 common/rulesys.cpp RuleManager::_SaveRule	present	crates/zone/src/gmcmd_rest13.rs	-	evidence.tsv
-common/say_link.cpp EQ::SayLinkEngine::GenerateLink	unknown		-	
+common/say_link.cpp EQ::SayLinkEngine::GenerateLink	present	crates/zone/src/inventory.rs	-	evidence.tsv
 common/say_link.cpp EQ::SayLinkEngine::GenerateQuestSaylink	present	crates/eq-quest-lua/src/api.rs	-	
-common/say_link.cpp EQ::SayLinkEngine::GetOrSaveSaylink	unknown		-	
+common/say_link.cpp EQ::SayLinkEngine::GetOrSaveSaylink	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 common/say_link.cpp EQ::SayLinkEngine::InjectSaylinksIfNotExist	present	crates/eq-quest-lua/src/saylink_inject.rs	-	
-common/say_link.cpp EQ::SayLinkEngine::LoadCachedSaylinks	unknown		-	
-common/say_link.cpp EQ::SayLinkEngine::Reset	unknown		-	
-common/say_link.cpp EQ::SayLinkEngine::SayLinkEngine	unknown		-	
-common/say_link.cpp EQ::SayLinkEngine::generate_body	unknown		-	
-common/say_link.cpp EQ::SayLinkEngine::generate_text	unknown		-	
+common/say_link.cpp EQ::SayLinkEngine::LoadCachedSaylinks	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+common/say_link.cpp EQ::SayLinkEngine::Reset	excluded	the Rust link functions keep no engine state to reset	-	evidence.tsv
+common/say_link.cpp EQ::SayLinkEngine::SayLinkEngine	excluded	construction	-	evidence.tsv
+common/say_link.cpp EQ::SayLinkEngine::generate_body	present	crates/zone/src/inventory.rs	-	evidence.tsv
+common/say_link.cpp EQ::SayLinkEngine::generate_text	present	crates/zone/src/inventory.rs	-	evidence.tsv
 common/say_link.cpp EQ::saylink::DegenerateLinkBody	unknown		-	
-common/say_link.cpp EQ::saylink::GenerateLinkBody	unknown		-	
+common/say_link.cpp EQ::saylink::GenerateLinkBody	present	crates/zone/src/inventory.rs	-	evidence.tsv
 common/say_link.cpp Saylink::Create	present	crates/eq-quest-lua/src/api.rs	-	
 common/say_link.cpp Saylink::Silent	present	crates/eq-quest-lua/src/api.rs	-	
 common/serialize_buffer.cpp SerializeBuffer::Grow	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
@@ -14405,8 +14405,8 @@ common/skill_caps.cpp SkillCaps::GetSkillCap	present	crates/eq-formulas/src/form
 common/skill_caps.cpp SkillCaps::GetSkillCapMaxLevel	present	crates/zone/src/tradeskills.rs	-	
 common/skill_caps.cpp SkillCaps::GetSkillTrainLevel	present	crates/zone/src/gm_training.rs	-	
 common/skill_caps.cpp SkillCaps::LoadSkillCaps	present	crates/zone/src/combat_data.rs	-	
-common/skill_caps.cpp SkillCaps::ReloadSkillCaps	unknown		-	
-common/skill_caps.cpp SkillCaps::SetContentDatabase	unknown		-	
+common/skill_caps.cpp SkillCaps::ReloadSkillCaps	present	crates/zone/src/gmcmd_rest32.rs	-	evidence.tsv
+common/skill_caps.cpp SkillCaps::SetContentDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
 common/skills.cpp EQ::SkillProfile::GetSkill	unknown		-	
 common/skills.cpp EQ::SkillProfile::SkillProfile	unknown		-	
 common/skills.cpp EQ::skills::GetBaseDamage	present	crates/zone/src/special_attacks.rs	-	evidence.tsv

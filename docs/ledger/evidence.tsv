@@ -3974,3 +3974,16 @@ functions	common/database.cpp Database::ClearRaidLeader	present	crates/world/src
 functions	common/database.cpp Database::ClearGroup	present	crates/world/src/db.rs	self.exec(&format!("DELETE FROM `{}`", t("group_id"))).await;
 functions	common/database.cpp Database::ClearGroupLeader	present	crates/world/src/db.rs	t("group_leaders")
 functions	common/database.cpp Database::SetLocalPassword	present	crates/zone/src/gmcmd_sub_gap.rs	async fn sg_set_password(&mut self, id: u16, sep: &Sep) {
+functions	common/eqtime.cpp EQTime::IsNightTime	present	crates/zone/src/blocked_spells.rs	if entry.extra.ints.time_of_day == NIGHT && (5..19).contains(&tod()) {
+functions	common/eqtime.cpp EQTime::EQTime	present	crates/zone/src/eqtime.rs	pub fn new(now: i64) -> EqTime {
+functions	common/say_link.cpp EQ::SayLinkEngine::GetOrSaveSaylink	present	crates/zone/src/data_bucket.rs	fn saylink_cache() -> &'static std::sync::Mutex<std::collections::HashMap<(String, String), u32>> {
+functions	common/say_link.cpp EQ::SayLinkEngine::LoadCachedSaylinks	present	crates/zone/src/data_bucket.rs	fn saylink_cache() -> &'static std::sync::Mutex<std::collections::HashMap<(String, String), u32>> {
+functions	common/say_link.cpp EQ::saylink::GenerateLinkBody	present	crates/zone/src/inventory.rs	fn link_body(
+functions	common/say_link.cpp EQ::SayLinkEngine::generate_body	present	crates/zone/src/inventory.rs	fn link_body(
+functions	common/say_link.cpp EQ::SayLinkEngine::generate_text	present	crates/zone/src/inventory.rs	fn link_wrap(body: String, text: String) -> String {
+functions	common/say_link.cpp EQ::SayLinkEngine::GenerateLink	present	crates/zone/src/inventory.rs	pub fn item_link_inst(inst: &crate::item_instance::ItemInstance) -> String {
+functions	common/faction.cpp FactionValueToString	present	crates/zone/src/gmcmd_rest26.rs	pub(crate) fn faction_value_name(v: i32) -> &'static str {
+functions	common/skill_caps.cpp SkillCaps::ReloadSkillCaps	present	crates/zone/src/gmcmd_rest32.rs	// base data, skill caps and the faction tables are one `CombatData`
+functions	common/say_link.cpp EQ::SayLinkEngine::SayLinkEngine	excluded		construction
+functions	common/say_link.cpp EQ::SayLinkEngine::Reset	excluded		the Rust link functions keep no engine state to reset
+functions	common/skill_caps.cpp SkillCaps::SetContentDatabase	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db

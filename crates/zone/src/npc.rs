@@ -489,6 +489,7 @@ impl Npc {
         lastname.truncate(63);
         let mut n = Npc {
             mob: MobState {
+                texture_profile: [0; 9],
                 appearance_effects: [(0, 0); 20],
                 id: 0,
                 name: remove_numbers(&name),
@@ -691,9 +692,14 @@ impl Npc {
         h
     }
 
-    /// NPC::GetEquipmentMaterial (no texture profile). A worn loot item goes to
+    /// NPC::GetEquipmentMaterial: the texture profile's material first, then a worn loot item goes to
     /// Mob::GetEquipmentMaterial: the weapon IDFile number or the armor Material.
     pub fn equipment_material(&self, slot: u8) -> u32 {
+        if let Some(&t) = self.mob.texture_profile.get(usize::from(slot))
+            && t != 0
+        {
+            return t;
+        }
         // NPC::GetEquippedItemFromTextureSlot
         let inv = crate::inventory_profile::InventoryProfile::calc_slot_from_material(slot);
         if let Some(item) = usize::try_from(inv)

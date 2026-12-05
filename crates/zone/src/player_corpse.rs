@@ -301,6 +301,12 @@ fn set_spawn_position(c: &mut Corpse) {
     s.set_z(float_to_eq19(c.position[2]));
 }
 
+/// `Corpse::GetEquipmentColor`: the saved tint where its UseTint byte is set, else the item's colour; 0
+/// without an item.
+fn corpse_equipment_color(tint: u32, item: Option<&crate::item_data::ItemData>) -> u32 {
+    item.map_or(0, |it| if tint >> 24 != 0 { tint } else { it.Color })
+}
+
 impl Server {
     /// Corpse::Corpse(Client*, rez_exp, killed_by): the corpse of client `id`, taking what the
     /// C++ moves off the player (coin unless RespawnFromHover, every possession and bag content)
@@ -431,6 +437,7 @@ impl Server {
     pub(crate) fn fill_corpse_equipment(&mut self, corpse: &mut Corpse) {
         let tint = corpse.player.as_ref().map_or([0; 9], |p| p.tint);
         for m in 0..9u8 {
+            // Corpse::GetEquippedItemFromTextureSlot
             let slot = InventoryProfile::calc_slot_from_material(m);
             let item = corpse
                 .loot
@@ -439,17 +446,42 @@ impl Server {
                 .find(|i| i.equip_slot == slot)
                 .and_then(|i| self.get_item(i.item_id));
             let s = &mut corpse.spawn.spawn;
-            if let Some(item) = item {
+            if let Some(item) = &item {
                 s.equipment.Slot[m as usize].Material = item.Material as _;
             }
-            s.equipment_tint.Slot[m as usize].Color = tint[m as usize];
+            s.equipment_tint.Slot[m as usize].Color =
+                corpse_equipment_color(tint[m as usize], item.as_deref());
         }
+        // Corpse::UpdateEquipmentLight: the brightest worn item (not the ammo), or a lit common item carried
+        let (mut light, mut general) = (0u8, 0u8);
+        for i in &corpse.loot.items {
+            let Some(item) = self.get_item(i.item_id) else {
+                continue;
+            };
+            let l = item.Light as u8;
+            if (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&i.equip_slot)
+                && i.equip_slot != invslot::slotAmmo
+            {
+                if crate::inventory_profile::light_level_greater(l, light) {
+                    light = l;
+                }
+            } else if (invslot::GENERAL_BEGIN..=invslot::GENERAL_END).contains(&i.equip_slot)
+                && item.ItemClass == 0
+                && (9..=13).contains(&l)
+                && crate::inventory_profile::light_type_to_level(l) != 0
+            {
+                general = l;
+            }
+        }
+        if crate::inventory_profile::light_level_greater(general, light) {
+            light = general;
+        }
+        corpse.spawn.spawn.light = light;
     }
 
     /// Corpse::RemoveItem's SendWearChange: the item that was in `equip_slot` is gone, so everybody sees
     /// the corpse's slot as what is left there (nothing: material 0, no colour).
-    /// shortcut: a player corpse sends its saved tint (C++: the tint only where UseTint is set, else the
-    /// item's colour); texture profiles and hero's forge models are not looked at.
+    /// shortcut: texture profiles and hero's forge models are not looked at.
     pub(crate) fn corpse_slot_wear_change(&mut self, corpse: u16, equip_slot: i16) {
         let m = InventoryProfile::calc_material_from_slot(equip_slot);
         if m > 8 {
@@ -470,7 +502,7 @@ impl Server {
         w.wear_slot_id = m;
         if let Some(item) = &item {
             w.material = crate::npc::item_slot_material(item, m);
-            w.color.Color = tint.unwrap_or(item.Color);
+            w.color.Color = corpse_equipment_color(tint.unwrap_or(0), Some(item.as_ref()));
         }
         if let Some(cp) = self.entity.corpses.get_mut(&corpse) {
             cp.spawn.spawn.equipment.Slot[usize::from(m)].Material = w.material as _;
@@ -1894,6 +1926,61 @@ mod tests {
 
     fn rules() -> Rules {
         Rules::default()
+    }
+
+    /// Corpse::GetEquipmentColor and UpdateEquipmentLight: a slot shows the saved tint only where its UseTint
+    /// byte is set (else the item's colour); the corpse glows with its brightest worn item, a lit common item
+    /// carried counts too, the ammo slot does not.
+    #[tokio::test]
+    async fn a_player_corpse_shows_tints_and_its_brightest_light() {
+        use crate::item_data::{DbItems, ItemData};
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut src = DbItems::default();
+        for (id, color, light) in [
+            (1001, 0x00AA_BBCC, 0),
+            (1002, 0x0011_2233, 0),
+            (1003, 0, 2),
+            (1004, 0, 8),
+        ] {
+            let mut d: ItemData = eq_rof2::pod::zeroed();
+            d.ID = id;
+            d.Color = color;
+            d.Light = light;
+            src.insert(d);
+        }
+        s.items.source = Box::new(src);
+        let mut loot = crate::corpse::CorpseLoot::empty(10, 0);
+        for (id, slot) in [(1001, 17), (1002, 7), (1003, 2), (1004, invslot::slotAmmo)] {
+            let mut li = LootItem::new(id);
+            li.equip_slot = slot;
+            loot.items.push(li);
+        }
+        let mut p = PlayerCorpseData::new(7, 1, b"Bob".to_vec(), 1000);
+        // chest (material 1) tinted with UseTint; arms (material 2) saved without it
+        p.tint[1] = 0x0102_0304;
+        p.tint[2] = 0x0005_0607;
+        let mut corpse = Corpse {
+            position: [0.0; 4],
+            spawn: crate::pod::zeroed(),
+            decay: Timer::new(600_000),
+            loot,
+            player: Some(p),
+        };
+        s.fill_corpse_equipment(&mut corpse);
+        let t = corpse.spawn.spawn.equipment_tint;
+        let c = |m: usize| {
+            let slot = t.Slot[m];
+            slot.Color
+        };
+        assert_eq!(c(1), 0x0102_0304);
+        assert_eq!(c(2), 0x0011_2233, "no UseTint: the item's colour");
+        assert_eq!(c(0), 0, "no item: no colour");
+        let light = corpse.spawn.spawn.light;
+        assert_eq!(light, 2, "the ammo's brighter light does not count");
     }
 
     /// Looting a corpse's worn chest piece tells everybody the corpse's chest now shows what is left

@@ -995,6 +995,7 @@ async fn run<L: SharedLayout>(layout: &L) -> Res<()> {
         )
     };
 
+    // MakeDirectory
     if std::fs::metadata(&shared_dir).is_err() {
         std::fs::create_dir(&shared_dir).map_err(|e| format!("create {shared_dir}: {e}"))?;
         log!("Shared Memory folder doesn't exist, so we created it [{shared_dir}]");
@@ -1045,7 +1046,7 @@ async fn run<L: SharedLayout>(layout: &L) -> Res<()> {
     Ok(())
 }
 
-/// The shared_memory program's `main` for one layout.
+/// The shared_memory program's `main` (shared_memory/main.cpp) for one layout.
 pub fn main<L: SharedLayout>(layout: L) -> ExitCode {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()

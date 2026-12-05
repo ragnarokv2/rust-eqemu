@@ -31,13 +31,8 @@ impl Server {
             return;
         }
         let now = crate::unix_now();
-        let fresh = DzLockout {
-            expedition: expedition.to_string(),
-            event: event.to_string(),
-            expire_time: now + i64::from(seconds.max(0)),
-            duration: seconds.max(0) as u32,
-            uuid: uuid.to_string(),
-        };
+        let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
+        let fresh = DzLockout::create(expedition, event, seconds.max(0) as u32, uuid, mult, now);
         match kind {
             0 => self.db.dz_add_character_lockout(&targets, &fresh).await,
             1 => {

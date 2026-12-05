@@ -1372,6 +1372,7 @@ impl Server {
                     }
                     return;
                 };
+                // BaseGuildManager::IsCharacterInGuild
                 if target.guild_id == crate::guilds::GUILD_NONE || target.guild_id == 0 {
                     if let Some(c) = self.cl(id) {
                         c.message(

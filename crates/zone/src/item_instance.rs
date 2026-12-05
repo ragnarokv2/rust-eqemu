@@ -113,6 +113,24 @@ impl std::fmt::Debug for ItemInstance {
     }
 }
 
+/// `EQ::ItemInstance::IsOrnamentationAugment`: an ornamentation augment type (20, 21), an IDFile other than
+/// the plain augment models IT63 / IT64, or a hero's forge model
+fn is_ornamentation_augment(a: &ItemInstance) -> bool {
+    let file = crate::pod::cstr(&a.item.IDFile);
+    (20..=21).contains(&{ a.item.AugType })
+        || (file != b"IT63" && file != b"IT64")
+        || a.item.HerosForgeModel != 0
+}
+
+/// `Strings::ToUnsignedInt`: the leading digits, 0 without any
+fn leading_uint(b: &[u8]) -> u32 {
+    let n = b.iter().take_while(|c| c.is_ascii_digit()).count();
+    std::str::from_utf8(&b[..n])
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0)
+}
+
 impl ItemInstance {
     /// ItemInstance(const ItemData* item, int16 charges)
     pub fn new(item: Arc<ItemData>, charges: i16, serials: &mut Serials) -> ItemInstance {
@@ -519,6 +537,38 @@ impl ItemInstance {
                 .all(|c| c.is_droppable(recurse, fv_rule))
     }
 
+    /// `EQ::ItemInstance::GetOrnamentationAugment`: the first augment that is an ornamentation
+    pub fn ornamentation_augment(&self) -> Option<&ItemInstance> {
+        if !self.is_class_common() {
+            return None;
+        }
+        (invaug::SOCKET_BEGIN as u8..=invaug::SOCKET_END as u8)
+            .filter_map(|i| self.augment(i))
+            .find(|a| is_ornamentation_augment(a))
+    }
+
+    /// `EQ::ItemInstance::UpdateOrnamentationInfo`: the icon, hero's forge model and weapon model of the
+    /// ornamentation augment, else none
+    pub fn update_ornamentation_info(&mut self) -> bool {
+        if !self.is_class_common() {
+            return false;
+        }
+        let found = self.ornamentation_augment().map(|a| {
+            let file = crate::pod::cstr(&a.item.IDFile);
+            let idfile = if file.len() > 2 {
+                leading_uint(&file[2..])
+            } else {
+                0
+            };
+            (a.item.Icon, a.item.HerosForgeModel, idfile)
+        });
+        let (icon, hero, idfile) = found.unwrap_or((0, 0, 0));
+        self.ornament_icon = icon;
+        self.ornament_hero_model = hero;
+        self.ornament_idfile = idfile;
+        found.is_some()
+    }
+
     /// GetOrnamentHeroModel(material_slot)
     pub fn ornament_hero_model(&self, material_slot: i32) -> u32 {
         match self.ornament_hero_model {
@@ -607,6 +657,56 @@ mod tests {
         assert_eq!(s.next_serial(), 5);
         s.next = i32::MAX;
         assert_eq!(s.next_serial(), 1);
+    }
+
+    /// `GetOrnamentationAugment` / `UpdateOrnamentationInfo`: a plain augment (IT63) is not an ornament; an
+    /// ornamentation type, another model or a hero's forge model is, and gives the item its look.
+    #[test]
+    fn an_ornamentation_augment_gives_the_item_its_look() {
+        let mut s = Serials::default();
+        let file = |d: &mut ItemData, f: &[u8]| {
+            for (i, b) in f.iter().enumerate() {
+                d.IDFile[i] = *b as i8;
+            }
+        };
+        let mut sword = ItemInstance::create_base(test_item(1, |_| {}), 1, &mut s);
+        let plain = ItemInstance::create_base(test_item(2, |d| file(d, b"IT63")), 1, &mut s);
+        sword.put_augment(0, plain);
+        assert!(sword.ornamentation_augment().is_none());
+        assert!(!sword.update_ornamentation_info());
+        let orn = ItemInstance::create_base(
+            test_item(3, |d| {
+                file(d, b"IT10651");
+                d.Icon = 777;
+                d.HerosForgeModel = 12;
+            }),
+            1,
+            &mut s,
+        );
+        sword.put_augment(1, orn);
+        assert_eq!(sword.ornamentation_augment().map(|a| a.item.ID), Some(3));
+        assert!(sword.update_ornamentation_info());
+        assert_eq!(
+            (
+                sword.ornament_icon,
+                sword.ornament_hero_model,
+                sword.ornament_idfile
+            ),
+            (777, 12, 10651)
+        );
+        sword.remove_augment(1);
+        assert!(!sword.update_ornamentation_info());
+        assert_eq!((sword.ornament_icon, sword.ornament_idfile), (0, 0));
+        let typed = ItemInstance::create_base(
+            test_item(4, |d| {
+                file(d, b"IT63");
+                d.AugType = 20;
+            }),
+            1,
+            &mut s,
+        );
+        sword.put_augment(2, typed);
+        assert_eq!(sword.ornamentation_augment().map(|a| a.item.ID), Some(4));
     }
 
     #[test]

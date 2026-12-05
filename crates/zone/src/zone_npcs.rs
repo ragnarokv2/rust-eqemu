@@ -1696,6 +1696,9 @@ impl Server {
             }
             self.npc_depop(id, start_spawn_timer).await;
         }
+        // Zone::Depop: the traps stop until the repop sets them again
+        self.clear_trap_pointers();
+        self.update_all_traps(false, false).await;
         if let Some(z) = self.zone.as_mut() {
             z.spawns.npctable.clear();
             z.spawns.spawn_group_list.clear();
@@ -1735,7 +1738,7 @@ impl Server {
         if let Some(z) = self.zone.as_mut() {
             z.spawns.spawn2_list.clear();
         }
-        // npc scale data, traps, quest timers, zone timers: not ported
+        // npc scale data, quest timers, zone timers: not ported
         log!(Info, "Loading spawn groups");
         if !self.load_zone_spawn_groups().await {
             log!(Error, "Loading spawn groups failed");
@@ -1753,6 +1756,7 @@ impl Server {
         if let Some(z) = self.zone.as_mut() {
             z.spawns.initgrids_timer.start(0);
         }
+        self.update_all_traps(true, true).await;
     }
 
     /// Client::SendMobPositions: every mob in the zone (clients, the client itself too, and NPCs) gets an

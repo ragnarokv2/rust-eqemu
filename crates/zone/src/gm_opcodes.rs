@@ -768,6 +768,7 @@ impl Server {
             let _ = self
                 .db
                 .raw_ok(&format!(
+                    // Database::AddToNameFilter
                     "INSERT INTO `{}` (`name`) VALUES ('{}')",
                     self.db.t("name_filter"),
                     esc(&old_s)

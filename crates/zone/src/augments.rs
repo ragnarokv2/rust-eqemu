@@ -5,8 +5,9 @@
 //!
 //! The item is changed on a copy and the copy takes the place of the original only when every check has
 //! passed, so a refused action leaves the inventory as it was. A stackable augment goes in as one piece (the
-//! C++ copies its whole stack into the socket). The augment quest events are raised below. Not ported: the wear change after an
-//! augment on a worn item (ornamentation), the older tradeskill object augmentation of the pre-RoF clients.
+//! C++ copies its whole stack into the socket). The augment quest events are raised below; an ornamentation augment
+//! sets the item's ornament icon, hero's forge model and weapon model, and a worn item sends its wear change. Not
+//! ported: the older tradeskill object augmentation of the pre-RoF clients.
 
 use eq_rof2::ops::*;
 
@@ -54,6 +55,15 @@ impl Server {
         reply[8..8 + n].copy_from_slice(&name[..n]);
         if let Some(c) = self.cl(id) {
             c.queue(OP_AugmentInfo, reply);
+        }
+    }
+
+    /// A visible item augmented while equipped: the wear change, in case its ornamentation changed
+    fn aug_wear_change(&mut self, id: u16, item_slot: i16) {
+        let material =
+            crate::inventory_profile::InventoryProfile::calc_material_from_slot(item_slot);
+        if material != 255 {
+            self.send_wear_change(id, usize::from(material));
         }
     }
 
@@ -205,6 +215,7 @@ impl Server {
                     );
                 }
                 result.put_augment(aug_index, aug);
+                result.update_ornamentation_info();
                 let Some(socketed) = result.augment(aug_index).cloned() else {
                     self.aug_error(
                         id,
@@ -252,6 +263,7 @@ impl Server {
                     .await
                 {
                     self.recalc_client_bonuses(id);
+                    self.aug_wear_change(id, item_slot);
                 } else {
                     self.aug_error(
                         id,
@@ -269,6 +281,7 @@ impl Server {
                     );
                     return;
                 };
+                result.update_ornamentation_info();
                 // the events run before the C++ takes the augment out: the item still holds it
                 self.quest_augment_remove(
                     id,
@@ -296,6 +309,7 @@ impl Server {
                     );
                 }
                 self.recalc_client_bonuses(id);
+                self.aug_wear_change(id, item_slot);
                 // the augment goes on the cursor
                 if !self
                     .put_item_in_inventory(id, invslot::slotCursor, old, true)
@@ -320,6 +334,7 @@ impl Server {
                     return;
                 }
                 if let Some(old) = result.remove_augment(aug_index) {
+                    result.update_ornamentation_info();
                     self.quest_augment_remove(
                         id,
                         &orig,
@@ -343,6 +358,7 @@ impl Server {
                     );
                 }
                 self.recalc_client_bonuses(id);
+                self.aug_wear_change(id, item_slot);
             }
             other => crate::log!(
                 Inventory,

@@ -500,6 +500,7 @@ async fn db_set_leader(db: &crate::db::Db, gid: u32, leader_name: &str) {
     }
 }
 
+/// `Database::GetGroupID`
 pub async fn db_get_client_group_id(db: &crate::db::Db, name: &str) -> u32 {
     if let Some(pool) = &db.pool {
         if let Ok(mut conn) = pool.get_conn().await {

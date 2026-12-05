@@ -705,6 +705,7 @@ impl Server {
         } else {
             quantity = 1;
         }
+        // EQ::ItemInstance::GetItemGuildFavor
         let favor = inst.item.GuildFavor.saturating_mul(quantity);
         let donated = inst.clone();
         if self.guilds.get_guild(gid).is_none() {

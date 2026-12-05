@@ -550,6 +550,7 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     m.atk = m.itembonuses.atk + c.lead_bonus.offense;
     m.group_lead_hp = c.lead_bonus.hp;
     m.group_lead_mana = c.lead_bonus.mana;
+    // EQ::ItemData::IsType2HWeapon
     m.two_hander = weapon(c, SLOT_PRIMARY).is_some_and(|i| matches!(i.item.ItemType, 1 | 4 | 35));
     m.two_hand_blunt = weapon(c, SLOT_PRIMARY).is_some_and(|i| i.item.ItemType == 4);
     if let Some(i) = weapon(c, SLOT_SECONDARY).filter(|i| i.item.ItemType == 8) {
@@ -2570,6 +2571,7 @@ pub(crate) fn weapon_damage_bonus(level: u8, weapon: Option<&ItemInstance>) -> i
         43..=44 => (delay - 40) / 3 + 2,
         _ => (delay - 40) / 3 + 3,
     };
+    // EQ::ItemData::IsType1HWeapon
     if matches!(w.item.ItemType, 0 | 2 | 3 | 45) {
         return i64::from((bonus + delay_bonus) as u8);
     }

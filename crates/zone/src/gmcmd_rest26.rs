@@ -1066,6 +1066,7 @@ impl Server {
         if self
             .db
             .raw_ok(&format!(
+                // Database::UpdateNameByID
                 "UPDATE `{}` SET `name` = '{esc}' WHERE `id` = {cid}",
                 self.db.t("character_data")
             ))
@@ -2719,6 +2720,7 @@ fn interrogate_error(
                 if p.is_class_bag() {
                     return false;
                 }
+                // EQ::ItemInstance::IsClassBook
                 if p.item.is_class_book() {
                     return true;
                 }

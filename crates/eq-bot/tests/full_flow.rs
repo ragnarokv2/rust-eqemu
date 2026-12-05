@@ -136,6 +136,8 @@ const EMPTY: &[&str] = &[
     "timers",
     "faction_values",
     "adventure_members",
+    // Database::GetAdventureStats at zone-in
+    "adventure_stats",
     "raid_details",
     "guild_ranks",
     "guild_permissions",

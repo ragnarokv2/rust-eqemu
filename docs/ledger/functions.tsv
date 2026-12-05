@@ -165,7 +165,7 @@ zone/attack.cpp Mob::TryCriticalHit	present	crates/eq-formulas/src/formulas.rs	-
 zone/attack.cpp Mob::TryDefensiveProc	present	crates/zone/src/procs.rs	-	
 zone/attack.cpp Mob::TryFinishingBlow	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::TryPetCriticalHit	present	crates/eq-formulas/src/combat.rs	-	
-zone/attack.cpp Mob::TryRootFadeByDamage	unknown		-	
+zone/attack.cpp Mob::TryRootFadeByDamage	present	crates/zone/src/spell_effects.rs	-	
 zone/attack.cpp Mob::TrySkillProc	present	crates/zone/src/spell_rest.rs	-	
 zone/attack.cpp Mob::TrySpellProc	present	crates/zone/src/procs.rs	-	
 zone/attack.cpp Mob::TryWeaponProc	present	crates/zone/src/hooks.rs	-	

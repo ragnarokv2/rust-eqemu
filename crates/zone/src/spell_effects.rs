@@ -1379,6 +1379,9 @@ impl Server {
         }
     }
 
+    /// `Mob::TryRootFadeByDamage`: a direct damage spell may break the first detrimental root on the target
+    /// (`RootBreakFromSpells`, lowered by the root's SE_RootBreakChance and the level gap). The root fades through
+    /// `TryFadeEffect`, so a root with a cast-on-fade effect casts it.
     fn break_root_from_damage(&mut self, caster: u16, target: u16, spell: u16) {
         let Some((from, to)) = self.spell_mob(caster).zip(self.spell_mob(target)) else {
             return;
@@ -1422,7 +1425,9 @@ impl Server {
             .map_or(0, |r| r.2);
         let base = self.rules.i("Spells:RootBreakFromSpells");
         let chance = ((base - base * rb / 100) * scale / 100).max(1);
-        if FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()).roll(chance) {
+        if FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()).roll(chance)
+            && !self.try_fade_effect(target, slot)
+        {
             self.fade_spell_buff(target, slot);
         }
     }
@@ -2468,6 +2473,32 @@ pub(crate) mod tests {
         s.land_spell(caster, npc, &mob, &sp).await;
         // the override comes last: it replaces +13
         assert_eq!(s.entity.npcs[&npc].buffs.speed, -20);
+    }
+
+    /// `Mob::TryRootFadeByDamage`: a root that a spell breaks fades through `TryFadeEffect` and queues its
+    /// SE_CastOnFadeEffectAlways spell. Before, the root faded without its fade cast.
+    #[tokio::test]
+    async fn a_root_broken_by_a_spell_casts_its_fade_spell() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.rules.set("Spells:RootBreakFromSpells", "100");
+        let mob = s.spell_mob(caster).unwrap();
+        let mut root = spell(101, ROOT, 0, 1, true);
+        root.formula.effect_id[1] = 373;
+        root.formula.base_value[1] = 104;
+        let fade = spell(104, 0, 25, 0, false);
+        let nuke = spell(105, 0, -10, 0, true);
+        for entry in [&root, &fade, &nuke] {
+            s.spells.insert_for_test(entry.clone());
+        }
+        s.land_spell(caster, npc, &mob, &root).await;
+        assert!(s.entity.npcs[&npc].buffs.rooted);
+        s.land_spell(caster, npc, &mob, &nuke).await;
+        assert!(!s.entity.npcs[&npc].buffs.rooted);
+        assert_eq!(
+            s.fade_casts,
+            vec![(npc, 104)],
+            "the root's SE_CastOnFadeEffectAlways"
+        );
     }
 
     #[tokio::test]

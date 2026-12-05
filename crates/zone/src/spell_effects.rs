@@ -2261,6 +2261,10 @@ pub(crate) mod tests {
         nuke.formula.no_resist = 1;
         nuke.range = 200.0;
         nuke.formula.target_type = crate::spell_targets::st::TARGET;
+        // a druid (class 6) spell of level 1, cast from gem 0
+        nuke.formula.classes[5] = 1;
+        nuke.formula.mana = 10;
+        nuke.formula.recast_time = 5000;
         s.spells.insert_for_test(nuke);
         let mut charm = charm_spell(371, 0);
         charm.formula.buff_duration = 100;
@@ -2293,6 +2297,10 @@ pub(crate) mod tests {
         assert!(c.combat.auto_attack, "in combat range it swings");
         // AI_SpellCast: the memorized nuke landed on the enemy
         assert_eq!(s.entity.npcs[&enemy].current_hp, 975);
+        // from its gem: the mana is spent and the gem waits for its recast
+        let c = &s.entity.clients[&client];
+        assert_eq!(c.mana, 40);
+        assert!(c.casting.recast.contains_key(&370));
         s.buff_fade_by_spell_id(client, 371);
         assert_eq!(s.entity.clients[&client].charmed_by, None);
         assert!(!s.client_ai_controlled(client));

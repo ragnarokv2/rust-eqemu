@@ -572,6 +572,12 @@ impl Server {
             }
             return;
         }
+        Box::pin(self.cast_spell_request(id, packet)).await;
+    }
+
+    /// `Client::CastSpell` of a gem, the Ability or the Discipline slot (`CastSpell_Struct`), for the client
+    /// itself or for the AI that controls it (`Client::AI_SpellCast`).
+    pub(crate) async fn cast_spell_request(&mut self, id: u16, packet: &[u8]) {
         let Ok(request) = pod::read::<CastSpell_Struct>(packet) else {
             return;
         };

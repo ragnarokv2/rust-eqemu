@@ -115,6 +115,8 @@ pub struct Client {
     pub charmed_by: Option<u16>,
     /// `charm_cast_timer` (3.5 s): how often a charmed client casts (`Client::AI_SpellCast`)
     pub charm_cast: crate::timer::Timer,
+    /// `charm_class_attacks_timer` (3 s): how often a charmed client uses its class attack
+    pub charm_class_attacks: crate::timer::Timer,
     /// `m_shared_task_id`
     pub shared_task_id: i64,
     /// the entity id of the horse the client rides (0 = none)
@@ -420,6 +422,7 @@ impl Client {
             fear_run: None,
             charmed_by: None,
             charm_cast: crate::timer::Timer::new(3500),
+            charm_class_attacks: crate::timer::Timer::new(3000),
             shared_task_id: 0,
             horse_id: 0,
             filters: [1; crate::live_opcodes::FILTER_COUNT],

@@ -85,6 +85,26 @@ impl Server {
     }
 }
 
+/// The skill of `Client::DoClassAttacks` for a class: kick, frenzy, bash, the monk's best special, backstab.
+fn class_attack_skill(class: u8, level: u8) -> Option<usize> {
+    use crate::special_attacks::sk::*;
+    Some(match class {
+        1 | 4 | 15 => KICK,
+        16 => FRENZY,
+        3 | 5 => BASH,
+        7 => match level {
+            30.. => FLYING_KICK,
+            25.. => DRAGON_PUNCH,
+            20.. => EAGLE_STRIKE,
+            10.. => TIGER_CLAW,
+            5.. => ROUND_KICK,
+            _ => KICK,
+        },
+        9 => BACKSTAB,
+        _ => return None,
+    })
+}
+
 /// What the AI pass decided for a charmed client's stand-in mob.
 enum Move {
     Stay,
@@ -209,6 +229,12 @@ impl Server {
             c.position[3] = eq_map::position::calculate_heading_angle_between_positions(
                 a.pos[0], a.pos[1], to[0], to[1],
             );
+            // Client::DoClassAttacks every 3 s (charm_class_attacks_timer), once its ability timer is up
+            if c.charm_class_attacks.check() && !c.combat.ability.active() {
+                if let Some(skill) = class_attack_skill(c.class_, c.level) {
+                    Box::pin(self.op_combat_ability(id, u32::from(target), 0, skill)).await;
+                }
+            }
             Move::Stop
         } else if !rooted {
             Move::To(to, crate::movement::Mode::Running)
@@ -260,8 +286,8 @@ impl Server {
 
     /// `Client::AI_SpellCast` (every 3.5 s, `charm_cast_timer`): one of the memorized detrimental spells the
     /// target is in range of, the mana suffices for, that is ready and not a charm or a bard song and that stacks
-    /// on the target, at random. A fear lands on the target; a mesmerize is never cast (upstream looks for a mez
-    /// target and then casts nothing). shortcut: the cast goes the scripted way (no mana spent, no gem recast).
+    /// on the target, at random, cast from its gem. A fear lands on the target; a mesmerize is never cast
+    /// (upstream looks for a mez target and then casts nothing).
     pub(crate) async fn client_charm_spell_cast(&mut self, id: u16, target: u16) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
@@ -274,9 +300,10 @@ impl Server {
             return;
         };
         let gems: Vec<u32> = mem.iter().take(9).copied().collect();
+        let mut slots = vec![];
         let dist2 = (p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2);
         let mut valid = vec![];
-        for g in gems {
+        for (slot, g) in gems.into_iter().enumerate() {
             let Some(s) = u16::try_from(g)
                 .ok()
                 .and_then(|g| self.spells.get(g).cloned())
@@ -300,6 +327,7 @@ impl Server {
                 continue;
             }
             valid.push(s);
+            slots.push(slot as u32);
         }
         if valid.is_empty() {
             return;
@@ -311,7 +339,7 @@ impl Server {
                 z.spawns.random.int(0, valid.len() as i32 - 1) as usize
             })
         };
-        let s = valid.swap_remove(pick);
+        let (s, slot) = (valid.swap_remove(pick), slots.swap_remove(pick));
         let has = |e: i32| s.formula.effect_id.contains(&e);
         // SE_Mez 31; SE_Fear 23
         if has(31) {
@@ -325,6 +353,37 @@ impl Server {
         {
             crate::movement::stop_navigation(n);
         }
-        self.quest_cast_spell(id, target, u32::from(s.id), -1).await;
+        // CastSpell(spell, target, the gem): mana, the gem's recast and the cast bar as the client's own
+        let p = eq_rof2::structs::emu::CastSpell_Struct {
+            slot,
+            spell_id: u32::from(s.id),
+            inventoryslot: 0xFFFF_FFFF,
+            target_id: u32::from(target),
+            cs_unknown1: 0,
+            cs_unknown2: 0,
+            y_pos: 0.0,
+            x_pos: 0.0,
+            z_pos: 0.0,
+        };
+        Box::pin(self.cast_spell_request(id, eq_rof2::pod::bytes(&p))).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::special_attacks::sk;
+
+    /// Client::DoClassAttacks: the class's skill (the monk's by level); casters have none.
+    #[test]
+    fn the_class_attack_follows_the_class() {
+        let s = super::class_attack_skill;
+        assert_eq!(s(1, 50), Some(sk::KICK));
+        assert_eq!(s(16, 50), Some(sk::FRENZY));
+        assert_eq!(s(5, 50), Some(sk::BASH));
+        assert_eq!(s(7, 30), Some(sk::FLYING_KICK));
+        assert_eq!(s(7, 12), Some(sk::TIGER_CLAW));
+        assert_eq!(s(7, 1), Some(sk::KICK));
+        assert_eq!(s(9, 50), Some(sk::BACKSTAB));
+        assert_eq!(s(12, 50), None);
     }
 }

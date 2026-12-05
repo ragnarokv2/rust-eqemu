@@ -1429,7 +1429,7 @@ impl Server {
         let light = if let Some(c) = self.entity.clients.get(&id) {
             c.items.inv.find_brightest_light_type()
         } else if let Some(n) = self.entity.npcs.get(&id) {
-            n.light
+            n.active_light()
         } else {
             return;
         };
@@ -1784,6 +1784,18 @@ impl Server {
         }
         // RoF2 is newer than SoD: EntityList::SendFindableNPCList
         self.send_findable_npc_list(id);
+        // the buffs are reapplied: each one's nimbus is shown again
+        let buffs: Vec<u16> = self.entity.mob_ref(id).map_or_else(Vec::new, |m| {
+            m.buffs
+                .slots
+                .iter()
+                .flatten()
+                .map(|b| b.row.spell_id)
+                .collect()
+        });
+        for spell in buffs {
+            self.send_spell_nimbus(id, spell);
+        }
         // the buffs are reapplied: a mount buff summons its horse again
         self.restore_mount_buffs(id).await;
         // Handle_Connect_OP_ClientReady: RoF2 sees what is in the mailbox
@@ -3115,6 +3127,54 @@ mod exp_bar_tests {
         assert!(
             (164..=166).contains(&steps),
             "half way is about 165 of 330: {steps}"
+        );
+    }
+
+    /// Mob::IsNimbusEffectActive: a client that zones in with a buff whose spell has a nimbus shows it and
+    /// keeps it once (a second showing does not take another slot); the buff's fade takes it off again.
+    /// Before, a spell's nimbus was never shown or kept.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_buffs_nimbus_is_shown_at_zone_in_and_goes_with_the_buff() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ReceivedZoneEntry;
+        c.level = 10;
+        c.class_ = 1;
+        let id = s.entity.add_client(c);
+        let mut sp = crate::spell_effects::tests::spell(581, 0, 1, 100, false);
+        sp.extra.ints.nimbus_effect = 77;
+        s.spells.insert_for_test(sp);
+        let row = eq_db_repos::tables::character_buffs::CharacterBuffs {
+            spell_id: 581,
+            caster_level: 10,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        let b = s.buffs_mut(id).unwrap();
+        b.slots.resize_with(4, || None);
+        b.slots[0] = Some(crate::buffs::Buff { row, caster: 0 });
+        s.complete_connect(id).await;
+        assert_eq!(s.entity.clients[&id].combat.nimbus, [77, 0, 0]);
+        let shown = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(op, b)| *op == eq_rof2::ops::OP_SpellEffect && b[..4] == 77u32.to_le_bytes())
+            .count();
+        assert_eq!(shown, 1);
+        s.send_spell_nimbus(id, 581);
+        assert_eq!(s.entity.clients[&id].combat.nimbus, [77, 0, 0]);
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.fade_spell_buff(id, 0);
+        assert_eq!(s.entity.clients[&id].combat.nimbus, [0; 3]);
+        assert!(
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_RemoveNimbusEffect)
         );
     }
 

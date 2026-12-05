@@ -792,16 +792,18 @@ impl Server {
             return;
         }
         self.check_increase_skill(id, SKILL_INTIMIDATION, Some(who), 10);
-        let (skill, cha, level) = {
+        let (skill, level, wis) = {
             let c = &self.entity.clients[&id];
+            let n = &self.entity.npcs[&who];
             (
                 c.pp.skills[SKILL_INTIMIDATION] as i32,
-                c.pp.CHA as i32,
-                i32::from(self.entity.npcs[&who].level),
+                i32::from(n.level),
+                // NPC::GetWIS: the type's wisdom and its spell bonuses
+                n.npc_type.combat.wisdom + n.mob.buffs.stats.wis,
             )
         };
-        // shortcut: an NPC type's WIS is not kept in this port: 0
-        let wis = 0;
+        // GetCHA: the client's charisma with its bonuses
+        let cha = self.spell_mob(id).map_or(0, |m| m.cha);
         // user's bonus, less the target's counters
         let value = skill + cha / 4 - (level * 4 + wis / 4);
         if value > 0 && self.roll_int(0, 99) < value {
@@ -1951,6 +1953,16 @@ mod tests {
         s.cl(a).unwrap().ptimers.clear(PTIMER_INSTILL_DOUBT);
         s.entity.npcs.get_mut(&orc).unwrap().position = [1.0, 0.0, 0.0, 0.0];
         s.entity.npcs.get_mut(&orc).unwrap().level = 200;
+        s.handle_instill_doubt(a).await;
+        assert_eq!(sent(&mut s, a, OP_SimpleMessage).len(), 1);
+        // a low level target with a great wisdom (NPC::GetWIS) is not scared either
+        s.cl(a).unwrap().ptimers.clear(PTIMER_INSTILL_DOUBT);
+        s.cl(a).unwrap().outbox.clear();
+        let n = s.entity.npcs.get_mut(&orc).unwrap();
+        n.level = 1;
+        let mut t = (*n.npc_type).clone();
+        t.combat.wisdom = 4000;
+        n.npc_type = std::sync::Arc::new(t);
         s.handle_instill_doubt(a).await;
         assert_eq!(sent(&mut s, a, OP_SimpleMessage).len(), 1);
     }

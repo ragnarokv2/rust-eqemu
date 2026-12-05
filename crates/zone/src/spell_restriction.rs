@@ -500,7 +500,7 @@ impl Server {
         self.caster_requirement_stops(caster, entry) || self.zone_restrictions_fail(caster, entry)
     }
 
-    fn caster_requirement_stops(
+    pub(crate) fn caster_requirement_stops(
         &mut self,
         caster: u16,
         entry: &crate::spell_data::SpellData,

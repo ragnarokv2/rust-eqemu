@@ -96,7 +96,7 @@ zone/attack.cpp Client::CheckDualWield	present	crates/eq-formulas/src/formulas.r
 zone/attack.cpp Client::CheckIfAlreadyDead	present	crates/zone/src/death.rs	-	
 zone/attack.cpp Client::CheckTripleAttack	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Client::Damage	present	crates/zone/src/death.rs	-	
-zone/attack.cpp Client::Death	present	crates/zone/src/death.rs	-	
+zone/attack.cpp Client::Death	present	crates/zone/src/bonus_consumers.rs	-	
 zone/attack.cpp Client::DoAttackRounds	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp Client::SetAttackTimer	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp Mob::ACSum	present	crates/eq-formulas/src/formulas.rs	-	
@@ -208,7 +208,7 @@ zone/bonuses.cpp Mob::AdditiveWornBonuses	present	crates/zone/src/bonuses.rs	-
 zone/bonuses.cpp Mob::ApplyAABonuses	present	crates/zone/src/aa.rs	-	
 zone/bonuses.cpp Mob::ApplySpellsBonuses	present	crates/zone/src/spell_bonuses.rs	-	
 zone/bonuses.cpp Mob::CalcAABonuses	present	crates/zone/src/aa.rs	-	
-zone/bonuses.cpp Mob::CalcBonuses	present	crates/zone/src/vitals.rs	-	
+zone/bonuses.cpp Mob::CalcBonuses	present	crates/zone/src/spell_effects.rs	-	
 zone/bonuses.cpp Mob::CalcHeroicBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bonuses.cpp Mob::CalcItemBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bonuses.cpp Mob::CalcRecommendedLevelBonus	present	crates/eq-formulas/src/formulas.rs	-	
@@ -7338,7 +7338,7 @@ zone/mob.cpp Mob::IsGuildmaster	present	crates/eq-quest-lua/src/handin.rs	-
 zone/mob.cpp Mob::IsInGroupOrRaid	excluded	bot code and a pet exp path where it is always false; clients use EntityList::IsInSameGroupOrRaidGroup	-	evidence.tsv
 zone/mob.cpp Mob::IsIntelligenceCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsInvisible	present	crates/eq-quest-lua/src/api.rs	-	
-zone/mob.cpp Mob::IsNimbusEffectActive	unknown		-	
+zone/mob.cpp Mob::IsNimbusEffectActive	present	crates/zone/src/client_packet.rs	-	
 zone/mob.cpp Mob::IsPureMeleeClass	present	crates/zone/src/spells.rs	-	
 zone/mob.cpp Mob::IsTargetedFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/mob.cpp Mob::IsWarriorClass	present	crates/eq-formulas/src/formulas.rs	-	
@@ -7362,7 +7362,7 @@ zone/mob.cpp Mob::RandomTimer	present	crates/zone/src/movement.rs	-
 zone/mob.cpp Mob::RandomizeFeatures	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/mob.cpp Mob::RemoveAllNimbusEffects	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::RemoveFromHateList	present	crates/zone/src/quest_api.rs	-	
-zone/mob.cpp Mob::RemoveNimbusEffect	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/mob.cpp Mob::RemoveNimbusEffect	present	crates/zone/src/buffs.rs	-	
 zone/mob.cpp Mob::ResistElementalWeaponDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/mob.cpp Mob::Say	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/mob.cpp Mob::SayString	present	crates/zone/src/pets.rs	-	4 definitions
@@ -7398,7 +7398,7 @@ zone/mob.cpp Mob::SetInvisible	present	crates/zone/src/quest_mob_ops.rs	-
 zone/mob.cpp Mob::SetMana	present	crates/zone/src/client_packet.rs	-	
 zone/mob.cpp Mob::SetNextHPEvent	present	crates/zone/src/quest_api.rs	-	
 zone/mob.cpp Mob::SetNextIncHPEvent	present	crates/zone/src/quest_api.rs	-	
-zone/mob.cpp Mob::SetNimbusEffect	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/mob.cpp Mob::SetNimbusEffect	present	crates/eq-quest-lua/src/host.rs	-	
 zone/mob.cpp Mob::SetOwnerID	present	crates/zone/src/pets.rs	-	
 zone/mob.cpp Mob::SetPetOrder	present	crates/zone/src/pets.rs	-	
 zone/mob.cpp Mob::SetRaidGrouped	present	crates/zone/src/quest_prox.rs	-	
@@ -7493,11 +7493,11 @@ zone/mob_appearance.cpp Mob::GetEquipmentType	present	crates/zone/src/quest_mob_
 zone/mob_appearance.cpp Mob::GetHerosForgeModel	present	crates/zone/src/live_opcodes.rs	-	
 zone/mob_appearance.cpp Mob::GetTextureProfileColor	excluded	mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it	-	evidence.tsv
 zone/mob_appearance.cpp Mob::GetTextureProfileHeroForgeModel	excluded	mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it	-	evidence.tsv
-zone/mob_appearance.cpp Mob::GetTextureProfileMaterial	present	crates/zone/src/quest_mob_more.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/mob_appearance.cpp Mob::GetTextureProfileMaterial	present	crates/zone/src/client.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob_appearance.cpp Mob::SendArmorAppearance	present	crates/zone/src/quest_mob_more.rs	-	
 zone/mob_appearance.cpp Mob::SendTextureWC	present	crates/zone/src/gmcmd_rest25.rs	-	
 zone/mob_appearance.cpp Mob::SendWearChange	present	crates/zone/src/appearance_ops.rs	-	
-zone/mob_appearance.cpp Mob::SetMobTextureProfile	present	crates/zone/src/gmcmd_rest25.rs	-	
+zone/mob_appearance.cpp Mob::SetMobTextureProfile	present	crates/zone/src/mob.rs	-	
 zone/mob_appearance.cpp Mob::SetSlotTint	present	crates/zone/src/quest_mob_more.rs	-	
 zone/mob_appearance.cpp Mob::WearChange	present	crates/eq-quest-lua/src/api.rs	-	
 zone/mob_appearance.cpp NPC::GetEquippedItemFromTextureSlot	present	crates/zone/src/npc.rs	-	
@@ -7622,7 +7622,7 @@ zone/npc.cpp NPC::SpawnNPC	present	crates/zone/src/gmcmd_cmds.rs	-
 zone/npc.cpp NPC::SpawnNodeNPC	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/npc.cpp NPC::SpawnZoneController	present	crates/zone/src/zone_controller.rs	-	
 zone/npc.cpp NPC::SpawnZonePointNodeNPC	present	crates/zone/src/gmcmd_rest26.rs	-	
-zone/npc.cpp NPC::UpdateEquipmentLight	unknown		-	
+zone/npc.cpp NPC::UpdateEquipmentLight	present	crates/zone/src/loot.rs	-	
 zone/npc.cpp NPC::~NPC	present	crates/zone/src/quest_prox.rs	-	
 zone/npc.cpp ZoneDatabase::AddNPCTypes	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/npc.cpp ZoneDatabase::AddNewNPCSpawnGroupCommand	present	crates/zone/src/gmcmd_npcspawn.rs	-	
@@ -10735,7 +10735,7 @@ zone/special_attacks.cpp NPC::RangedAttack	present	crates/zone/src/quest_act.rs	
 zone/spell_effects.cpp Client::BreakFeignDeathWhenCastOn	present	crates/zone/src/feign.rs	-	
 zone/spell_effects.cpp Client::BreakSneakWhenCastOn	present	crates/zone/src/bonus_consumers.rs	-	
 zone/spell_effects.cpp Mob::AffectedBySpellExcludingSlot	present	crates/zone/src/spell_misc.rs	-	
-zone/spell_effects.cpp Mob::ApplyIllusionToCorpse	unknown		-	
+zone/spell_effects.cpp Mob::ApplyIllusionToCorpse	present	crates/zone/src/spell_illusion.rs	-	
 zone/spell_effects.cpp Mob::ApplySpellBuff	present	crates/zone/src/czww.rs	-	
 zone/spell_effects.cpp Mob::ApplySpellEffectIllusion	present	crates/zone/src/spell_illusion.rs	-	
 zone/spell_effects.cpp Mob::BreakInvisibleSpells	present	crates/zone/src/spell_invis.rs	-	
@@ -10856,7 +10856,7 @@ zone/spells.cpp Mob::BuffFadeBySpellID	present	crates/zone/src/spell_client_ops.
 zone/spells.cpp Mob::BuffFadeBySpellIDAndCaster	present	crates/zone/src/aura.rs	-	
 zone/spells.cpp Mob::BuffFadeDetrimental	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/spells.cpp Mob::BuffFadeDetrimentalByCaster	present	crates/zone/src/pet_kinds.rs	-	
-zone/spells.cpp Mob::BuffFadeNonPersistDeath	present	crates/zone/src/quest_mob_get.rs	-	
+zone/spells.cpp Mob::BuffFadeNonPersistDeath	present	crates/zone/src/bonus_consumers.rs	-	
 zone/spells.cpp Mob::BuffFadeSongs	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/spells.cpp Mob::BuffModifyDurationBySpellID	present	crates/zone/src/spell_invis.rs	-	
 zone/spells.cpp Mob::CalcBuffDuration	present	crates/eq-formulas/src/formulas.rs	-	

@@ -169,6 +169,65 @@ impl Server {
         };
         self.entity.queue_clients(Some(id), false, op, &b);
     }
+
+    /// Mob::SendSpellEffect(effect, duration, finish_delay, zone_wide, unk020, perm_effect, c): the particle
+    /// effect to one client, the zone, or the close clients; a permanent one is kept as a nimbus
+    /// (SetNimbusEffect unless IsNimbusEffectActive) for who zones in later.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn send_spell_effect(
+        &mut self,
+        id: u16,
+        effect: u32,
+        duration: u32,
+        finish_delay: u32,
+        zone_wide: bool,
+        unk020: u32,
+        perm_effect: bool,
+        client: u16,
+    ) {
+        // SpellEffect_Struct: effect, caster, target, duration, finish delay, unk020, 1, 1, 0
+        let mut b = Vec::with_capacity(28);
+        for v in [effect, id.into(), id.into(), duration, finish_delay, unk020] {
+            b.extend(v.to_le_bytes());
+        }
+        b.extend([1, 1, 0, 0]);
+        let op = eq_rof2::ops::OP_SpellEffect;
+        if client != 0 {
+            if let Some(c) = self.cl(client) {
+                c.queue_connected(op, b);
+            }
+        } else if zone_wide {
+            self.entity.queue_clients(Some(id), false, op, &b);
+        } else {
+            self.entity.queue_close_clients(id, false, 200.0, op, &b);
+        }
+        if perm_effect
+            && let Some(m) = self.entity.mob_mut(id)
+            && !m.combat.is_nimbus_effect_active(effect)
+        {
+            m.combat.set_nimbus_effect(effect);
+        }
+    }
+
+    /// SpellFinished / Client::CompleteConnect (each buff): a spell's nimbus is shown and kept unless the
+    /// mob already wears it.
+    pub(crate) fn send_spell_nimbus(&mut self, id: u16, spell: u16) {
+        let Some(e) = self
+            .spells
+            .get(spell)
+            .map(|s| s.extra.ints.nimbus_effect)
+            .filter(|&e| e > 0)
+        else {
+            return;
+        };
+        if self
+            .entity
+            .mob_ref(id)
+            .is_some_and(|m| !m.combat.is_nimbus_effect_active(e as u32))
+        {
+            self.send_spell_effect(id, e as u32, 500, 0, true, 3000, true, 0);
+        }
+    }
 }
 
 impl Server {

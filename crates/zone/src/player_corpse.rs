@@ -1841,11 +1841,19 @@ impl Server {
 
     /// BuffFadeNonPersistDeath
     pub(crate) fn fade_non_persist_buffs(&mut self, id: u16) {
-        let Some(c) = self.entity.clients.get(&id) else {
+        // a client or an NPC (Mob::BuffFadeNonPersistDeath); a client is already dead when Client::Death
+        // fades its buffs, which spell_mob would refuse
+        let m = if let Some(c) = self.entity.clients.get(&id) {
+            crate::combat::client_mob(c, &self.combat_data, &self.rules)
+        } else if let Some(m) = self.spell_mob(id) {
+            m
+        } else {
+            return;
+        };
+        let Some(buffs) = self.entity.mob_ref(id).map(|b| &b.buffs) else {
             return;
         };
         // Mob::HasPersistDeathIllusion: with IllusionPersistence above 1 (or the rule) a beneficial illusion stays
-        let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
         let persist = [&m.spellbonuses, &m.aabonuses, &m.itembonuses]
             .iter()
             .any(|b| b.illusion_persistence > 1)
@@ -1858,8 +1866,7 @@ impl Server {
                     .get(spell_id)
                     .is_some_and(|sp| sp.formula.effect_id.contains(&58) && sp.is_beneficial())
         };
-        let slots: Vec<usize> = c
-            .buffs
+        let slots: Vec<usize> = buffs
             .slots
             .iter()
             .enumerate()

@@ -589,6 +589,9 @@ pub struct Server {
     pub(crate) afk: afk::Afk,
     /// QuestManager::STimerList: `eq.signal`s waiting for their time (when, npc type, signal)
     pub signal_timers: Vec<(std::time::Instant, u32, i32)>,
+    /// script task selectors (client, mob, tasks, ignore cooldown) waiting for their shared task levels
+    /// (quest.rs `quest_process`)
+    pub pending_task_selectors: Vec<(u16, u16, Vec<u32>, bool)>,
     /// write-behind queue of the database saves
     pub writer: writer::DbWriter,
     /// characters whose last session was saved without waiting for the writer (a drop that was
@@ -751,6 +754,7 @@ impl Server {
             handin_coin_back: HashMap::new(),
             discovered_items: Default::default(),
             signal_timers: Vec::new(),
+            pending_task_selectors: Vec::new(),
             quest_prox: Default::default(),
             afk: Default::default(),
             tradeskills: tradeskills::State::default(),

@@ -6,8 +6,8 @@
 //! sender instance 0): they reload that dynamic zone from the database. The database is the source of truth, so
 //! world keeps no cache of these dynamic zones (see `dz.rs`).
 //!
-//! shortcut: no expiry timer, no member statuses and no leader choice of world's `DynamicZone::Process`: the
-//! instance timer ends the dynamic zone (a shared task's mission has no leader to choose, the task owns it).
+//! World's `DynamicZone::Process` work (the expiry pass, the expire warnings, the member statuses and the leader
+//! choice) runs against the database in `dz_process.rs` for these dynamic zones as for the zones' own.
 
 use eq_db_repos::tables::dynamic_zone_members::DynamicZoneMembers;
 use eq_db_repos::tables::dynamic_zones::DynamicZones;

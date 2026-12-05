@@ -784,6 +784,7 @@ impl Server {
                 self.send_appearance(id, 18, 1, false); // AppearanceType::Linkdead
                 let cid = self.cl(id).map_or(0, |c| c.character_id);
                 self.dz_set_member_status(cid, crate::dz_db::status::LINKDEAD);
+                self.client_linkdead_ai_start(id);
             }
         }
         self.phase("cp: timers and state", t_cp);
@@ -852,8 +853,6 @@ impl Server {
                 return false;
             }
             // Client::LinkDead: the group hears it (Chat::Yellow) before the member leaves it.
-            // shortcut: AI_Start(CLIENT_LD_TIMEOUT) (a linkdead client fighting back) is not ported; port it
-            // with the client melee AI
             let name = self.name_of(id);
             self.message_group_type(id, 15, &format!("{name} has gone linkdead."));
             let ld_ms = self.rules.i("Zone:ClientLinkdeadMS") as u32;
@@ -865,6 +864,7 @@ impl Server {
             Box::pin(self.on_disconnect(id, true)).await;
             let cid = self.cl(id).map_or(0, |c| c.character_id);
             self.dz_set_member_status(cid, crate::dz_db::status::LINKDEAD);
+            self.client_linkdead_ai_start(id);
         }
         true
     }

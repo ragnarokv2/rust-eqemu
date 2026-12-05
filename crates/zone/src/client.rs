@@ -113,6 +113,8 @@ pub struct Client {
     pub fear_run: Option<Box<crate::npc::Npc>>,
     /// `GetOwner()` of a client an NPC charmed (SE_Charm): the AI fights for it (`client_charm.rs`)
     pub charmed_by: Option<u16>,
+    /// link dead and run by the zone (`AI_Start(CLIENT_LD_TIMEOUT)`): it fights back what hits it
+    pub ld_ai: bool,
     /// `charm_cast_timer` (3.5 s): how often a charmed client casts (`Client::AI_SpellCast`)
     pub charm_cast: crate::timer::Timer,
     /// `charm_class_attacks_timer` (3 s): how often a charmed client uses its class attack
@@ -350,6 +352,7 @@ impl Client {
     pub fn new(addr: SocketAddr, ip: u32, rules: &Rules) -> Client {
         let mut c = Client {
             mob: MobState {
+                texture_profile: [0; 9],
                 appearance_effects: [(0, 0); 20],
                 id: 0,
                 name: b"No name".to_vec(),
@@ -422,6 +425,7 @@ impl Client {
             requested_shared_task_removal: false,
             fear_run: None,
             charmed_by: None,
+            ld_ai: false,
             charm_cast: crate::timer::Timer::new(3500),
             charm_class_attacks: crate::timer::Timer::new(3000),
             shared_task_id: 0,
@@ -798,7 +802,7 @@ impl Client {
     /// Mob::FillSpawnStruct's equipment loop for a client: what the worn items look like
     /// (GetEquipmentMaterial, IsEliteMaterialItem, GetHerosForgeModel, GetEquipmentColor).
     /// An ornamentation augment's weapon model and hero's forge model come first (GetOrnamentationAugment).
-    /// shortcut: the mob texture profile (illusions) is not read.
+    /// A texture the mob was given (Mob::GetTextureProfileMaterial) wins over the item's.
     pub(crate) fn fill_equipment(&self, s: &mut Spawn_Struct) {
         use crate::inventory_profile::InventoryProfile;
         for m in 0..9usize {
@@ -807,8 +811,11 @@ impl Client {
                 .inv
                 .get(InventoryProfile::calc_slot_from_material(m as u8));
             let tint = self.pp.item_tint.Slot[m].Color;
+            // Mob::GetEquipmentMaterial: a texture the mob was given (its texture profile) comes first
+            let profile = self.mob.texture_profile[m];
             let Some(inst) = inst else {
                 s.equipment_tint.Slot[m].Color = tint;
+                s.equipment.Slot[m].Material = profile;
                 continue;
             };
             let item = &inst.item;
@@ -847,7 +854,7 @@ impl Client {
                 hero = hero * 100 + m as u32;
             }
             let slot = &mut s.equipment.Slot[m];
-            slot.Material = material;
+            slot.Material = if profile != 0 { profile } else { material };
             slot.EliteModel = item.EliteMaterial;
             slot.HerosForgeModel = hero;
             // Mob::GetEquipmentColor: the profile tint, else the item's color

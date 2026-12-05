@@ -1743,7 +1743,7 @@ impl Server {
                     self.check_numhits_type(id, kind);
                 }
             }
-            // Mob::BuffFadeNonPersistDeath. shortcut: a client's buffs only, an NPC keeps its own
+            // Mob::BuffFadeNonPersistDeath (a client's or an NPC's buffs)
             "BuffFadeNonPersistDeath" => self.fade_non_persist_buffs(id),
             // Mob::ModVulnerability(resist, value): 0..=9, 255 for every type; the value is an int16
             "ModVulnerability" => {
@@ -1887,9 +1887,11 @@ impl Server {
                         _ => {}
                     }
                 }
-                if self.mob_mut(id).is_none() {
+                // Mob::WearChange / SendTextureWC: SetMobTextureProfile
+                let Some(m) = self.entity.mob_mut(id) else {
                     return;
-                }
+                };
+                m.set_texture_profile(slot, texture);
                 let mut w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::zeroed();
                 w.spawn_id = id;
                 w.material = texture;

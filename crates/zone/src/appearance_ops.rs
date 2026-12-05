@@ -63,7 +63,7 @@ impl Server {
     }
 
     /// The OP_WearChange of one material slot of a client.
-    fn wear_change_packet(&self, id: u16, slot: usize) -> Option<Vec<u8>> {
+    pub(crate) fn wear_change_packet(&self, id: u16, slot: usize) -> Option<Vec<u8>> {
         let c = self.entity.clients.get(&id)?;
         let mut s: Spawn_Struct = crate::pod::zeroed();
         c.fill_equipment(&mut s);

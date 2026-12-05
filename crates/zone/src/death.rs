@@ -236,6 +236,16 @@ impl Server {
         let Some(to) = self.combat_body(target) else {
             return;
         };
+        // Mob::CommonDamage's AddToHateList(attacker): a client's list counts while the zone runs it (charmed,
+        // link dead)
+        if source != target
+            && self.entity.mob_ref(source).is_some()
+            && let Some(c) = self.entity.clients.get_mut(&target)
+            && c.fear_run.is_some()
+            && (c.ld_ai || c.charmed_by.is_some())
+        {
+            c.combat.hate.add(source, 0, hit.damage_done);
+        }
         // Client::Damage: a player's hit on another player is cut to 67% (80% for archery and
         // throwing); NPC::Attack: a player's pet does half to a player
         let pvp_hit;
@@ -1041,6 +1051,7 @@ impl Server {
         // experience loss, buffs and the corpse: not for a GM
         let mut exp_loss = 0;
         let mut leave_corpse = false;
+        let mut illusion_spell = None;
         if !is_gm {
             let c = &self.entity.clients[&target];
             let exp_for_level =
@@ -1086,6 +1097,20 @@ impl Server {
                 }
                 self.client_exp_changed(target, old_level, old_exp);
             }
+            // spellbonuses.Illusion, before the buffs fade: the last buff with SE_Illusion
+            illusion_spell = self.entity.mob_ref(target).and_then(|m| {
+                m.buffs
+                    .slots
+                    .iter()
+                    .rev()
+                    .flatten()
+                    .map(|b| b.row.spell_id)
+                    .find(|&sp| {
+                        self.spells
+                            .get(sp)
+                            .is_some_and(|d| d.formula.effect_id.contains(&58))
+                    })
+            });
             if self.rules.b("Spells:BuffsFadeOnDeath") {
                 self.fade_non_persist_buffs(target);
             }
@@ -1126,6 +1151,9 @@ impl Server {
                     // the become corpse packet to everybody else in the zone
                     self.entity
                         .queue_clients(Some(id), true, OP_BecomeCorpse, &become_packet);
+                    if let Some(sp) = illusion_spell {
+                        self.apply_illusion_to_corpse(sp, target);
+                    }
                 } else {
                     self.entity.release_id(target);
                 }

@@ -110,7 +110,6 @@ rules	Skills:SelfLanguageLearning	excluded		upstream reads Client:SelfLanguageLe
 rules	Spells:AvgSpellProcsPerMinute	excluded		upstream reads Casting:AvgSpellProcsPerMinute (spell_effects.cpp) instead; this name is never read at 1d9cb5c
 rules	Combat:UseIntervalAC	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
 rules	Combat:MaximumLevelStunsCripplingBlow	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
-rules	TaskSystem:KeepOneRecordPerCompletedTask	excluded		upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c
 rules	EventLog:RecordSellToMerchant	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
 rules	EventLog:RecordBuyFromMerchant	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
 rules	Console:SessionTimeOut	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)

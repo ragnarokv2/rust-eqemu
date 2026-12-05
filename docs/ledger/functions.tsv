@@ -10973,7 +10973,7 @@ zone/task_client_state.cpp ClientTaskState::KickPlayersSharedTask	present	crates
 zone/task_client_state.cpp ClientTaskState::ListTaskTimers	present	crates/zone/src/task_timers.rs	-	
 zone/task_client_state.cpp ClientTaskState::LockSharedTask	unknown		-	
 zone/task_client_state.cpp ClientTaskState::ProcessTaskProximities	present	crates/zone/src/task_manager.rs	-	evidence.tsv
-zone/task_client_state.cpp ClientTaskState::RecordCompletedTask	unknown		-	
+zone/task_client_state.cpp ClientTaskState::RecordCompletedTask	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::RemoveTask	present	crates/zone/src/tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::RemoveTaskByTaskID	present	crates/zone/src/czww.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::ResetTaskActivity	present	crates/zone/src/task_manager.rs	-	
@@ -10999,7 +10999,7 @@ zone/task_client_state.cpp ClientTaskState::UpdateTasksOnLoot	unknown		-
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnSpeakWith	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnTouch	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::~ClientTaskState	excluded	trivial: empty destructor; the Rust ClientTaskState is a plain value dropped with its client	-	evidence.tsv
-zone/task_client_state.cpp DeleteCompletedTaskFromDatabase	unknown		-	
+zone/task_client_state.cpp DeleteCompletedTaskFromDatabase	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::CanOfferSharedTask	unknown		-	
 zone/task_manager.cpp TaskManager::EndCurrentDzTask	present	crates/zone/src/dz.rs	-	
 zone/task_manager.cpp TaskManager::EndSharedTask	unknown		-	2 definitions

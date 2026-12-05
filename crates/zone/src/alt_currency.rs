@@ -966,6 +966,37 @@ mod tests {
         assert!(said);
     }
 
+    /// ClientTaskState::RecordCompletedTask: with TaskSystem:KeepOneRecordPerCompletedTask (on by default) a
+    /// task done again keeps one completed record; off, each completion is kept. Before, the rule was never
+    /// read and every completion stayed.
+    #[tokio::test]
+    async fn keep_one_record_per_completed_task() {
+        use crate::tasks::TaskInformation;
+        let (mut s, id, _npc) = world();
+        s.tasks.tasks.insert(
+            32,
+            TaskInformation {
+                id: 32,
+                ..Default::default()
+            },
+        );
+        let count = |s: &Server| {
+            s.entity.clients[&id]
+                .tasks
+                .completed_tasks
+                .iter()
+                .filter(|t| t.task_id == 32)
+                .count()
+        };
+        s.complete_task(id, 32).await;
+        s.complete_task(id, 32).await;
+        assert_eq!(count(&s), 1);
+        s.rules
+            .set("TaskSystem:KeepOneRecordPerCompletedTask", "false");
+        s.complete_task(id, 32).await;
+        assert_eq!(count(&s), 2);
+    }
+
     /// eq.collect_items: QuestManager::collectitems counts a stack's charges and a single item as 1 in the
     /// general slots (not the cursor), and deletes them with remove. Before, eq.collect_items did not exist.
     #[tokio::test]

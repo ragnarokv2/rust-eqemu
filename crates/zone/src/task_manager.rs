@@ -1648,10 +1648,22 @@ impl Server {
 
         // Add to completed_tasks
         let record = self.rules.b("TaskSystem:RecordCompletedTasks");
+        // ClientTaskState::RecordCompletedTask: with KeepOneRecordPerCompletedTask (upstream writes
+        // RuleB(TasksSystem, ...), and RuleB ignores the category) the earlier completions of the task go, here
+        // and in the table (DeleteCompletedTaskFromDatabase)
+        let keep_one = self.rules.b("TaskSystem:KeepOneRecordPerCompletedTask");
+        let mut erased = 0;
         let (slot, type_) = {
             let Some(c) = self.entity.clients.get_mut(&client_id) else {
                 return;
             };
+            if keep_one {
+                let before = c.tasks.completed_tasks.len();
+                c.tasks.completed_tasks.retain(|t| t.task_id != task_id);
+                erased = before - c.tasks.completed_tasks.len();
+                c.tasks.last_completed_task_loaded =
+                    c.tasks.last_completed_task_loaded.saturating_sub(erased);
+            }
             let (slot, type_) = c.tasks.complete_task(task_id, now, &task);
             if !record {
                 // RecordCompletedTasks off: the task is not kept as completed
@@ -1672,6 +1684,13 @@ impl Server {
         let ca_table = db.t("character_activities");
         let _ = async {
             let mut conn = db.conn().await?;
+            if erased > 0 {
+                let _ = query_affected(
+                    &mut conn,
+                    &format!("DELETE FROM {comp_table} WHERE charid = {cid} AND taskid = {task_id}"),
+                )
+                .await;
+            }
             if record {
                 let _ = query_affected(
                     &mut conn,

@@ -12229,136 +12229,136 @@ loginserver/world_server_manager.cpp WorldServerManager::SendUserLoginToWorldReq
 loginserver/world_server_manager.cpp WorldServerManager::WorldServerManager	unknown		-	
 ucs/chatchannel.cpp CapitaliseName	present	crates/ucs/src/text.rs	-	
 ucs/chatchannel.cpp ChatChannel::AddClient	present	crates/ucs/src/ucs.rs	-	
-ucs/chatchannel.cpp ChatChannel::AddInvitee	unknown		-	
-ucs/chatchannel.cpp ChatChannel::AddModerator	unknown		-	
-ucs/chatchannel.cpp ChatChannel::AddVoice	unknown		-	
-ucs/chatchannel.cpp ChatChannel::ChatChannel	unknown		-	
-ucs/chatchannel.cpp ChatChannel::GetOwnerName	unknown		-	
-ucs/chatchannel.cpp ChatChannel::HasVoice	unknown		-	
-ucs/chatchannel.cpp ChatChannel::IsClientInChannel	unknown		-	
-ucs/chatchannel.cpp ChatChannel::IsInvitee	unknown		-	
-ucs/chatchannel.cpp ChatChannel::IsModerator	unknown		-	
-ucs/chatchannel.cpp ChatChannel::MemberCount	unknown		-	
+ucs/chatchannel.cpp ChatChannel::AddInvitee	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::AddModerator	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::AddVoice	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::ChatChannel	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::GetOwnerName	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::HasVoice	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::IsClientInChannel	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::IsInvitee	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::IsModerator	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::MemberCount	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/chatchannel.cpp ChatChannel::RemoveClient	present	crates/ucs/src/ucs.rs	-	
-ucs/chatchannel.cpp ChatChannel::RemoveInvitee	unknown		-	
-ucs/chatchannel.cpp ChatChannel::RemoveModerator	unknown		-	
-ucs/chatchannel.cpp ChatChannel::RemoveVoice	unknown		-	
+ucs/chatchannel.cpp ChatChannel::RemoveInvitee	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::RemoveModerator	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::RemoveVoice	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/chatchannel.cpp ChatChannel::SendChannelMembers	present	crates/ucs/src/ucs.rs	-	
 ucs/chatchannel.cpp ChatChannel::SendMessageToChannel	present	crates/ucs/src/ucs.rs	-	
-ucs/chatchannel.cpp ChatChannel::SendOPList	unknown		-	
-ucs/chatchannel.cpp ChatChannel::SetModerated	unknown		-	
+ucs/chatchannel.cpp ChatChannel::SendOPList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::SetModerated	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/chatchannel.cpp ChatChannel::SetOwner	present	crates/ucs/src/ucs.rs	-	
 ucs/chatchannel.cpp ChatChannel::SetPassword	present	crates/ucs/src/ucs.rs	-	
-ucs/chatchannel.cpp ChatChannel::SetPermanent	unknown		-	
-ucs/chatchannel.cpp ChatChannel::SetTemporary	unknown		-	
-ucs/chatchannel.cpp ChatChannel::~ChatChannel	unknown		-	
+ucs/chatchannel.cpp ChatChannel::SetPermanent	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::SetTemporary	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannel::~ChatChannel	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/chatchannel.cpp ChatChannelList::AddClientToChannel	present	crates/ucs/src/ucs.rs	-	
-ucs/chatchannel.cpp ChatChannelList::AddToChannelBlockList	unknown		-	
-ucs/chatchannel.cpp ChatChannelList::AddToFilteredNames	unknown		-	
-ucs/chatchannel.cpp ChatChannelList::CreateChannel	unknown		-	
-ucs/chatchannel.cpp ChatChannelList::FindChannel	unknown		-	
-ucs/chatchannel.cpp ChatChannelList::IsOnChannelBlockList	unknown		-	
-ucs/chatchannel.cpp ChatChannelList::IsOnFilteredNameList	unknown		-	
+ucs/chatchannel.cpp ChatChannelList::AddToChannelBlockList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannelList::AddToFilteredNames	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannelList::CreateChannel	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannelList::FindChannel	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannelList::IsOnChannelBlockList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannelList::IsOnFilteredNameList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/chatchannel.cpp ChatChannelList::Process	present	crates/ucs/src/ucs.rs	-	
-ucs/chatchannel.cpp ChatChannelList::RemoveAllChannels	unknown		-	
-ucs/chatchannel.cpp ChatChannelList::RemoveChannel	unknown		-	
+ucs/chatchannel.cpp ChatChannelList::RemoveAllChannels	excluded	shutdown teardown: the channel list is dropped with Ucs	-	evidence.tsv
+ucs/chatchannel.cpp ChatChannelList::RemoveChannel	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/chatchannel.cpp ChatChannelList::RemoveClientFromChannel	present	crates/ucs/src/ucs.rs	-	
 ucs/chatchannel.cpp ChatChannelList::SendAllChannels	present	crates/ucs/src/ucs.rs	-	
-ucs/chatchannel.cpp ServerToClient45SayLink	unknown		-	
-ucs/chatchannel.cpp ServerToClient50SayLink	unknown		-	
-ucs/chatchannel.cpp ServerToClient55SayLink	unknown		-	
+ucs/chatchannel.cpp ServerToClient45SayLink	present	crates/ucs/src/text.rs	-	evidence.tsv
+ucs/chatchannel.cpp ServerToClient50SayLink	present	crates/ucs/src/text.rs	-	evidence.tsv
+ucs/chatchannel.cpp ServerToClient55SayLink	present	crates/ucs/src/text.rs	-	evidence.tsv
 ucs/clientlist.cpp Client::AccountUpdate	present	crates/ucs/src/ucs.rs	-	
-ucs/clientlist.cpp Client::AddCharacter	unknown		-	
-ucs/clientlist.cpp Client::AddToChannelList	unknown		-	
-ucs/clientlist.cpp Client::AnnounceJoin	unknown		-	
-ucs/clientlist.cpp Client::AnnounceLeave	unknown		-	
-ucs/clientlist.cpp Client::ChangeMailBox	unknown		-	
-ucs/clientlist.cpp Client::ChannelCount	unknown		-	
-ucs/clientlist.cpp Client::ChannelGrantModerator	unknown		-	
-ucs/clientlist.cpp Client::ChannelGrantVoice	unknown		-	
-ucs/clientlist.cpp Client::ChannelInvite	unknown		-	
-ucs/clientlist.cpp Client::ChannelKick	unknown		-	
-ucs/clientlist.cpp Client::ChannelModerate	unknown		-	
-ucs/clientlist.cpp Client::ChannelSlotName	unknown		-	
+ucs/clientlist.cpp Client::AddCharacter	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::AddToChannelList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::AnnounceJoin	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::AnnounceLeave	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ChangeMailBox	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ChannelCount	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ChannelGrantModerator	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ChannelGrantVoice	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ChannelInvite	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ChannelKick	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ChannelModerate	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ChannelSlotName	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/clientlist.cpp Client::Client	present	crates/zone/src/client.rs	-	
-ucs/clientlist.cpp Client::CloseConnection	unknown		-	
-ucs/clientlist.cpp Client::GeneralChannelMessage	unknown		-	2 definitions
-ucs/clientlist.cpp Client::GetCharID	unknown		-	
-ucs/clientlist.cpp Client::GetMailBoxNumber	unknown		-	
+ucs/clientlist.cpp Client::CloseConnection	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::GeneralChannelMessage	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::GetCharID	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::GetMailBoxNumber	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/clientlist.cpp Client::JoinChannels	present	crates/ucs/src/ucs.rs	-	
-ucs/clientlist.cpp Client::LeaveAllChannels	unknown		-	
+ucs/clientlist.cpp Client::LeaveAllChannels	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/clientlist.cpp Client::LeaveChannels	present	crates/ucs/src/ucs.rs	-	
-ucs/clientlist.cpp Client::MailBoxName	unknown		-	
-ucs/clientlist.cpp Client::OPList	unknown		-	
-ucs/clientlist.cpp Client::ProcessChannelList	unknown		-	
-ucs/clientlist.cpp Client::RemoveFromChannelList	unknown		-	
-ucs/clientlist.cpp Client::SendChannelList	unknown		-	
+ucs/clientlist.cpp Client::MailBoxName	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::OPList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ProcessChannelList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::RemoveFromChannelList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::SendChannelList	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/clientlist.cpp Client::SendChannelMessage	present	crates/ucs/src/ucs.rs	-	2 definitions
 ucs/clientlist.cpp Client::SendChannelMessageByNumber	present	crates/ucs/src/ucs.rs	-	
-ucs/clientlist.cpp Client::SendFriends	unknown		-	
-ucs/clientlist.cpp Client::SendHelp	unknown		-	
-ucs/clientlist.cpp Client::SendKeepAlive	unknown		-	
-ucs/clientlist.cpp Client::SendMailBoxes	unknown		-	
-ucs/clientlist.cpp Client::SendNotification	unknown		-	
-ucs/clientlist.cpp Client::SendUptime	unknown		-	
-ucs/clientlist.cpp Client::SetChannelOwner	unknown		-	
+ucs/clientlist.cpp Client::SendFriends	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::SendHelp	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::SendKeepAlive	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::SendMailBoxes	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::SendNotification	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::SendUptime	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::SetChannelOwner	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/clientlist.cpp Client::SetChannelPassword	present	crates/ucs/src/ucs.rs	-	
-ucs/clientlist.cpp Client::SetConnectionType	unknown		-	
-ucs/clientlist.cpp Client::ToggleAnnounce	unknown		-	
-ucs/clientlist.cpp Client::ToggleInvites	unknown		-	
+ucs/clientlist.cpp Client::SetConnectionType	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ToggleAnnounce	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp Client::ToggleInvites	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/clientlist.cpp Client::~Client	present	crates/eq-bot/src/soak.rs	-	
 ucs/clientlist.cpp Clientlist::CheckForStaleConnections	present	crates/ucs/src/ucs.rs	-	
-ucs/clientlist.cpp Clientlist::CheckForStaleConnectionsAll	unknown		-	
+ucs/clientlist.cpp Clientlist::CheckForStaleConnectionsAll	present	crates/ucs/src/lib.rs	-	evidence.tsv
 ucs/clientlist.cpp Clientlist::Clientlist	present	crates/eq-stream/src/lib.rs	-	
-ucs/clientlist.cpp Clientlist::CloseAllConnections	unknown		-	
-ucs/clientlist.cpp Clientlist::FindCharacter	unknown		-	
+ucs/clientlist.cpp Clientlist::CloseAllConnections	excluded	shutdown teardown: the sessions are dropped with the process	-	evidence.tsv
+ucs/clientlist.cpp Clientlist::FindCharacter	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/clientlist.cpp Clientlist::IsCharacterOnline	present	crates/ucs/src/ucs.rs	-	
 ucs/clientlist.cpp Clientlist::Process	present	crates/ucs/src/lib.rs	-	
 ucs/clientlist.cpp Clientlist::ProcessOPMailCommand	present	crates/ucs/src/ucs.rs	-	
-ucs/clientlist.cpp LookupCommand	unknown		-	
+ucs/clientlist.cpp LookupCommand	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/clientlist.cpp ParseRecipients	present	crates/eq-stream/src/lib.rs	-	
-ucs/clientlist.cpp ProcessCommandBuddy	unknown		-	
-ucs/clientlist.cpp ProcessCommandIgnore	unknown		-	
+ucs/clientlist.cpp ProcessCommandBuddy	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/clientlist.cpp ProcessCommandIgnore	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/clientlist.cpp ProcessMailTo	present	crates/ucs/src/ucs.rs	-	2 definitions
 ucs/clientlist.cpp ProcessSetMessageStatus	present	crates/ucs/src/ucs.rs	-	
 ucs/clientlist.cpp RemoveDuplicateChannels	present	crates/ucs/src/ucs.rs	-	
-ucs/database.cpp UCSDatabase::AddFriendOrIgnore	unknown		-	
+ucs/database.cpp UCSDatabase::AddFriendOrIgnore	present	crates/ucs/src/db.rs	-	evidence.tsv
 ucs/database.cpp UCSDatabase::CheckChannelNameFilter	present	crates/ucs/src/ucs.rs	-	
-ucs/database.cpp UCSDatabase::CurrentPlayerChannelCount	unknown		-	
-ucs/database.cpp UCSDatabase::CurrentPlayerChannels	unknown		-	
-ucs/database.cpp UCSDatabase::DeleteChatChannel	unknown		-	
-ucs/database.cpp UCSDatabase::ExpireMail	unknown		-	
-ucs/database.cpp UCSDatabase::FindAccount	unknown		-	
-ucs/database.cpp UCSDatabase::FindCharacter	unknown		-	
-ucs/database.cpp UCSDatabase::GetAccountStatus	unknown		-	
-ucs/database.cpp UCSDatabase::GetFriendsAndIgnore	unknown		-	
-ucs/database.cpp UCSDatabase::GetVariable	unknown		-	
+ucs/database.cpp UCSDatabase::CurrentPlayerChannelCount	present	crates/ucs/src/db.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::CurrentPlayerChannels	present	crates/ucs/src/db.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::DeleteChatChannel	present	crates/ucs/src/db.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::ExpireMail	present	crates/ucs/src/db.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::FindAccount	present	crates/ucs/src/db.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::FindCharacter	present	crates/ucs/src/db.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::GetAccountStatus	present	crates/ucs/src/db.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::GetFriendsAndIgnore	present	crates/ucs/src/db.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::GetVariable	present	crates/ucs/src/db.rs	-	evidence.tsv
 ucs/database.cpp UCSDatabase::LoadChatChannels	present	crates/ucs/src/lib.rs	-	
-ucs/database.cpp UCSDatabase::LoadFilteredNamesFromDB	unknown		-	
-ucs/database.cpp UCSDatabase::LoadReservedNamesFromDB	unknown		-	
-ucs/database.cpp UCSDatabase::RemoveFriendOrIgnore	unknown		-	
-ucs/database.cpp UCSDatabase::SaveChatChannel	unknown		-	
-ucs/database.cpp UCSDatabase::SendBody	unknown		-	
-ucs/database.cpp UCSDatabase::SendHeaders	unknown		-	
+ucs/database.cpp UCSDatabase::LoadFilteredNamesFromDB	present	crates/ucs/src/db.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::LoadReservedNamesFromDB	present	crates/ucs/src/db.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::RemoveFriendOrIgnore	present	crates/ucs/src/db.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::SaveChatChannel	present	crates/ucs/src/db.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::SendBody	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::SendHeaders	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/database.cpp UCSDatabase::SendMail	present	crates/ucs/src/ucs.rs	-	
-ucs/database.cpp UCSDatabase::SetChannelOwner	unknown		-	
-ucs/database.cpp UCSDatabase::SetChannelPassword	unknown		-	
-ucs/database.cpp UCSDatabase::SetMessageStatus	unknown		-	
-ucs/database.cpp UCSDatabase::VerifyMailKey	unknown		-	
+ucs/database.cpp UCSDatabase::SetChannelOwner	present	crates/ucs/src/db.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::SetChannelPassword	present	crates/ucs/src/db.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::SetMessageStatus	present	crates/ucs/src/db.rs	-	evidence.tsv
+ucs/database.cpp UCSDatabase::VerifyMailKey	present	crates/ucs/src/db.rs	-	evidence.tsv
 ucs/ucs.cpp CatchSignal	present	crates/eq-servertalk/src/lib.rs	-	
-ucs/ucs.cpp GetMailPrefix	unknown		-	
-ucs/ucs.cpp PlayerEventQueueListener	unknown		-	
+ucs/ucs.cpp GetMailPrefix	present	crates/ucs/src/ucs.rs	-	evidence.tsv
+ucs/ucs.cpp PlayerEventQueueListener	present	crates/ucs/src/discord.rs	-	evidence.tsv
 ucs/ucs.cpp Shutdown	present	crates/eq-bot/src/bot.rs	-	
-ucs/ucs.cpp UpdateWindowTitle	unknown		-	
-ucs/ucs.cpp crash_func	unknown		-	
-ucs/ucs.cpp main	unknown		-	
-ucs/ucsconfig.cpp ucsconfig::GetByName	unknown		-	
-ucs/worldserver.cpp Client45ToServerSayLink	unknown		-	
-ucs/worldserver.cpp Client50ToServerSayLink	unknown		-	
-ucs/worldserver.cpp Client55ToServerSayLink	unknown		-	
-ucs/worldserver.cpp WorldServer::ProcessMessage	unknown		-	
-ucs/worldserver.cpp WorldServer::WorldServer	unknown		-	
-ucs/worldserver.cpp WorldServer::~WorldServer	unknown		-	
+ucs/ucs.cpp UpdateWindowTitle	excluded	the console window title (Windows only)	-	evidence.tsv
+ucs/ucs.cpp crash_func	excluded	a debug crash hook	-	evidence.tsv
+ucs/ucs.cpp main	present	crates/ucs/src/main.rs	-	evidence.tsv
+ucs/ucsconfig.cpp ucsconfig::GetByName	present	crates/ucs/src/lib.rs	-	evidence.tsv
+ucs/worldserver.cpp Client45ToServerSayLink	present	crates/ucs/src/text.rs	-	evidence.tsv
+ucs/worldserver.cpp Client50ToServerSayLink	present	crates/ucs/src/text.rs	-	evidence.tsv
+ucs/worldserver.cpp Client55ToServerSayLink	present	crates/ucs/src/text.rs	-	evidence.tsv
+ucs/worldserver.cpp WorldServer::ProcessMessage	present	crates/ucs/src/lib.rs	-	evidence.tsv
+ucs/worldserver.cpp WorldServer::WorldServer	present	crates/ucs/src/servertalk.rs	-	evidence.tsv
+ucs/worldserver.cpp WorldServer::~WorldServer	excluded	teardown: the connection task ends with the process	-	evidence.tsv
 queryserv/database.cpp QSDatabase::GeneralQueryReceive	unknown		-	
 queryserv/lfguild.cpp GuildLookingForPlayers::GuildLookingForPlayers	unknown		-	
 queryserv/lfguild.cpp LFGuildManager::ExpireEntries	unknown		-	

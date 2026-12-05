@@ -2674,3 +2674,102 @@ functions	zone/entity.cpp EntityList::RemoveAllLocalities	excluded		teardown of 
 functions	zone/entity.cpp EntityList::RemoveAllRaids	excluded		teardown of the C++ lists; the zone drops its maps
 functions	zone/entity.cpp EntityList::GroupProcess	excluded		a no-op upstream: the result of Group::Process is ignored
 functions	zone/entity.cpp EntityList::RaidProcess	excluded		a no-op upstream: the result of Raid::Process is ignored
+functions	ucs/chatchannel.cpp ChatChannel::HasVoice	present	crates/ucs/src/ucs.rs	fn has_voice(&self, n: &[u8]) -> bool {
+functions	ucs/chatchannel.cpp ChatChannel::IsModerator	present	crates/ucs/src/ucs.rs	fn is_moderator(&self, n: &[u8]) -> bool {
+functions	ucs/chatchannel.cpp ChatChannel::MemberCount	present	crates/ucs/src/ucs.rs	pub fn member_count(&self, ch: u64, status: i32) -> i32 {
+functions	ucs/chatchannel.cpp ChatChannel::SendOPList	present	crates/ucs/src/ucs.rs	fn send_op_list(&mut self, ch: u64, id: u64) {
+functions	ucs/chatchannel.cpp ChatChannel::SetModerated	present	crates/ucs/src/ucs.rs	fn set_moderated(&mut self, ch: u64, on: bool) {
+functions	ucs/chatchannel.cpp ChatChannelList::CreateChannel	present	crates/ucs/src/ucs.rs	pub async fn create_channel(
+functions	ucs/chatchannel.cpp ChatChannelList::FindChannel	present	crates/ucs/src/ucs.rs	pub fn find_channel(&self, name: &[u8]) -> Option<u64> {
+functions	ucs/chatchannel.cpp ChatChannelList::RemoveChannel	present	crates/ucs/src/ucs.rs	fn remove_channel(&mut self, ch: u64) {
+functions	ucs/clientlist.cpp Client::AddToChannelList	present	crates/ucs/src/ucs.rs	fn add_to_channel_list(&mut self, id: u64, ch: u64) {
+functions	ucs/clientlist.cpp Client::ChannelCount	present	crates/ucs/src/ucs.rs	fn channel_count(&self, id: u64) -> usize {
+functions	ucs/clientlist.cpp Client::ChannelGrantModerator	present	crates/ucs/src/ucs.rs	async fn channel_grant_moderator(&mut self, id: u64, s: &[u8]) {
+functions	ucs/clientlist.cpp Client::ChannelGrantVoice	present	crates/ucs/src/ucs.rs	async fn channel_grant_voice(&mut self, id: u64, s: &[u8]) {
+functions	ucs/clientlist.cpp Client::ChannelInvite	present	crates/ucs/src/ucs.rs	fn channel_invite(&mut self, id: u64, s: &[u8]) {
+functions	ucs/clientlist.cpp Client::ChannelKick	present	crates/ucs/src/ucs.rs	async fn channel_kick(&mut self, id: u64, s: &[u8]) {
+functions	ucs/clientlist.cpp Client::ChannelModerate	present	crates/ucs/src/ucs.rs	fn channel_moderate(&mut self, id: u64, s: &[u8]) {
+functions	ucs/clientlist.cpp Client::LeaveAllChannels	present	crates/ucs/src/ucs.rs	pub async fn leave_all_channels(&mut self, id: u64, send_list: bool, directed: bool) {
+functions	ucs/clientlist.cpp Client::OPList	present	crates/ucs/src/ucs.rs	fn op_list(&mut self, id: u64, s: &[u8]) {
+functions	ucs/clientlist.cpp Client::ProcessChannelList	present	crates/ucs/src/ucs.rs	fn process_channel_list(&mut self, id: u64, input: &[u8]) {
+functions	ucs/clientlist.cpp Client::RemoveFromChannelList	present	crates/ucs/src/ucs.rs	fn remove_from_channel_list(&mut self, id: u64, ch: u64) {
+functions	ucs/clientlist.cpp Client::SendChannelList	present	crates/ucs/src/ucs.rs	pub fn send_channel_list(&mut self, id: u64) {
+functions	ucs/clientlist.cpp Client::SendFriends	present	crates/ucs/src/ucs.rs	async fn send_friends(&mut self, id: u64) {
+functions	ucs/clientlist.cpp Client::SendHelp	present	crates/ucs/src/ucs.rs	fn send_help(&mut self, id: u64) {
+functions	ucs/clientlist.cpp Client::SendUptime	present	crates/ucs/src/ucs.rs	fn send_uptime(&mut self, id: u64) {
+functions	ucs/clientlist.cpp Client::SetConnectionType	present	crates/ucs/src/ucs.rs	fn set_connection_type(&mut self, c: u8) {
+functions	ucs/clientlist.cpp Client::ToggleAnnounce	present	crates/ucs/src/ucs.rs	fn toggle_announce(&mut self, id: u64, state: &[u8]) {
+functions	ucs/clientlist.cpp Client::ToggleInvites	present	crates/ucs/src/ucs.rs	fn toggle_invites(&mut self, id: u64) {
+functions	ucs/database.cpp UCSDatabase::AddFriendOrIgnore	present	crates/ucs/src/db.rs	pub async fn add_friend_or_ignore(&self, char_id: i32, kind: i32, name: &[u8]) {
+functions	ucs/database.cpp UCSDatabase::CurrentPlayerChannelCount	present	crates/ucs/src/db.rs	pub async fn current_player_channel_count(&self, owner: &[u8]) -> i32 {
+functions	ucs/database.cpp UCSDatabase::CurrentPlayerChannels	present	crates/ucs/src/db.rs	pub async fn current_player_channels(&self, owner: &[u8]) -> Vec<B> {
+functions	ucs/database.cpp UCSDatabase::DeleteChatChannel	present	crates/ucs/src/db.rs	pub async fn delete_chat_channel(&self, name: &[u8]) {
+functions	ucs/database.cpp UCSDatabase::ExpireMail	present	crates/ucs/src/db.rs	pub async fn expire_mail(&self, rules: &Rules) {
+functions	ucs/database.cpp UCSDatabase::FindAccount	present	crates/ucs/src/db.rs	pub async fn find_account(&self, name: &[u8]) -> (i32, Vec<CharEntry>) {
+functions	ucs/database.cpp UCSDatabase::FindCharacter	present	crates/ucs/src/db.rs	pub async fn find_character(&self, name: &[u8]) -> i32 {
+functions	ucs/database.cpp UCSDatabase::GetVariable	present	crates/ucs/src/db.rs	pub async fn get_variable(&self, name: &str) -> Option<String> {
+functions	ucs/database.cpp UCSDatabase::RemoveFriendOrIgnore	present	crates/ucs/src/db.rs	pub async fn remove_friend_or_ignore(&self, char_id: i32, kind: i32, name: &[u8]) {
+functions	ucs/database.cpp UCSDatabase::SaveChatChannel	present	crates/ucs/src/db.rs	pub async fn save_chat_channel(
+functions	ucs/database.cpp UCSDatabase::SendBody	present	crates/ucs/src/ucs.rs	async fn send_body(&mut self, id: u64, msg: i32) {
+functions	ucs/database.cpp UCSDatabase::SendHeaders	present	crates/ucs/src/ucs.rs	async fn send_headers(&mut self, id: u64) {
+functions	ucs/database.cpp UCSDatabase::SetChannelOwner	present	crates/ucs/src/db.rs	pub async fn set_channel_owner(&self, name: &[u8], owner: &[u8]) {
+functions	ucs/database.cpp UCSDatabase::SetChannelPassword	present	crates/ucs/src/db.rs	pub async fn set_channel_password(&self, name: &[u8], password: &[u8]) {
+functions	ucs/database.cpp UCSDatabase::SetMessageStatus	present	crates/ucs/src/db.rs	pub async fn set_message_status(&self, msg_id: i32, status: i32) {
+functions	ucs/database.cpp UCSDatabase::VerifyMailKey	present	crates/ucs/src/db.rs	pub async fn verify_mail_key(&self, name: &[u8], ip: u32, key: &[u8], ip_check: bool) -> bool {
+functions	ucs/clientlist.cpp Client::SetChannelOwner	present	crates/ucs/src/ucs.rs	async fn set_channel_owner(&mut self, id: u64, s: &[u8]) {
+functions	ucs/clientlist.cpp Clientlist::FindCharacter	present	crates/ucs/src/ucs.rs	fn online(&self, name: &[u8]) -> Option<u64> {
+functions	ucs/chatchannel.cpp ChatChannel::ChatChannel	present	crates/ucs/src/ucs.rs	delete_timer: Timer::new(0, self.now),
+functions	ucs/chatchannel.cpp ChatChannel::~ChatChannel	present	crates/ucs/src/ucs.rs	fn remove_channel(&mut self, ch: u64) {
+functions	ucs/chatchannel.cpp ChatChannel::GetOwnerName	present	crates/ucs/src/ucs.rs	fn is_owner(&self, n: &[u8]) -> bool {
+functions	ucs/chatchannel.cpp ChatChannel::IsClientInChannel	present	crates/ucs/src/ucs.rs	fn in_channel(&self, ch: u64, id: u64) -> bool {
+functions	ucs/chatchannel.cpp ChatChannel::IsInvitee	present	crates/ucs/src/ucs.rs	if c.invitees.contains(&owner) {
+functions	ucs/chatchannel.cpp ChatChannel::AddInvitee	present	crates/ucs/src/ucs.rs	add_unique(&mut c.invitees, &invitee);
+functions	ucs/chatchannel.cpp ChatChannel::RemoveInvitee	present	crates/ucs/src/ucs.rs	remove_one(&mut c.invitees, &owner);
+functions	ucs/chatchannel.cpp ChatChannel::AddModerator	present	crates/ucs/src/ucs.rs	add_unique(&mut c.moderators, &who);
+functions	ucs/chatchannel.cpp ChatChannel::RemoveModerator	present	crates/ucs/src/ucs.rs	remove_one(&mut c.moderators, &who);
+functions	ucs/chatchannel.cpp ChatChannel::AddVoice	present	crates/ucs/src/ucs.rs	add_unique(&mut c.voiced, &who);
+functions	ucs/chatchannel.cpp ChatChannel::RemoveVoice	present	crates/ucs/src/ucs.rs	remove_one(&mut c.voiced, &who);
+functions	ucs/chatchannel.cpp ChatChannel::SetPermanent	present	crates/ucs/src/ucs.rs	self.chm(ch)?.permanent = false;
+functions	ucs/chatchannel.cpp ChatChannel::SetTemporary	present	crates/ucs/src/ucs.rs	let (now, delete_minutes) = (self.now, self.rules.delete_timer);
+functions	ucs/chatchannel.cpp ChatChannelList::AddToChannelBlockList	present	crates/ucs/src/ucs.rs	pub blocked: Vec<B>,
+functions	ucs/chatchannel.cpp ChatChannelList::IsOnChannelBlockList	present	crates/ucs/src/ucs.rs	pub fn is_blocked(&self, name: &[u8]) -> bool {
+functions	ucs/chatchannel.cpp ChatChannelList::AddToFilteredNames	present	crates/ucs/src/ucs.rs	pub filtered: Vec<B>,
+functions	ucs/chatchannel.cpp ChatChannelList::IsOnFilteredNameList	present	crates/ucs/src/ucs.rs	fn passes_name_filter(&self, name: &[u8]) -> bool {
+functions	ucs/chatchannel.cpp ChatChannelList::RemoveAllChannels	excluded		shutdown teardown: the channel list is dropped with Ucs
+functions	ucs/chatchannel.cpp ServerToClient45SayLink	present	crates/ucs/src/text.rs	pub fn server_to_client_links(f: LinkFormat, m: &[u8]) -> B {
+functions	ucs/chatchannel.cpp ServerToClient50SayLink	present	crates/ucs/src/text.rs	pub fn server_to_client_links(f: LinkFormat, m: &[u8]) -> B {
+functions	ucs/chatchannel.cpp ServerToClient55SayLink	present	crates/ucs/src/text.rs	pub fn server_to_client_links(f: LinkFormat, m: &[u8]) -> B {
+functions	ucs/worldserver.cpp Client45ToServerSayLink	present	crates/ucs/src/text.rs	pub fn client_to_server_links(f: LinkFormat, m: &[u8]) -> B {
+functions	ucs/worldserver.cpp Client50ToServerSayLink	present	crates/ucs/src/text.rs	pub fn client_to_server_links(f: LinkFormat, m: &[u8]) -> B {
+functions	ucs/worldserver.cpp Client55ToServerSayLink	present	crates/ucs/src/text.rs	pub fn client_to_server_links(f: LinkFormat, m: &[u8]) -> B {
+functions	ucs/worldserver.cpp WorldServer::ProcessMessage	present	crates/ucs/src/lib.rs	async fn on_world(ucs: &mut Ucs, op: u16, d: &[u8]) {
+functions	ucs/worldserver.cpp WorldServer::WorldServer	present	crates/ucs/src/servertalk.rs	pub async fn run(host: String, port: u16, key: String, tx: UnboundedSender<(u16, Vec<u8>)>) {
+functions	ucs/worldserver.cpp WorldServer::~WorldServer	excluded		teardown: the connection task ends with the process
+functions	ucs/clientlist.cpp Client::AddCharacter	present	crates/ucs/src/ucs.rs	c.chars = chars;
+functions	ucs/clientlist.cpp Client::AnnounceJoin	present	crates/ucs/src/ucs.rs	mc.send(OP_CHANNEL_ANNOUNCE_JOIN, pkt_announce(&cname, &name));
+functions	ucs/clientlist.cpp Client::AnnounceLeave	present	crates/ucs/src/ucs.rs	mc.send(OP_CHANNEL_ANNOUNCE_LEAVE, pkt_announce(&cname, &name));
+functions	ucs/clientlist.cpp Client::ChangeMailBox	present	crates/ucs/src/ucs.rs	fn change_mailbox(&mut self, id: u64, n: i32) {
+functions	ucs/clientlist.cpp Client::ChannelSlotName	present	crates/ucs/src/ucs.rs	pub fn slot_name(&self, id: u64, slot: i32) -> B {
+functions	ucs/clientlist.cpp Client::CloseConnection	present	crates/ucs/src/ucs.rs	pub async fn delete_client(&mut self, id: u64) {
+functions	ucs/clientlist.cpp Client::GeneralChannelMessage	present	crates/ucs/src/ucs.rs	pub fn general(&mut self, id: u64, m: &[u8]) {
+functions	ucs/clientlist.cpp Client::GetCharID	present	crates/ucs/src/ucs.rs	fn char_id(&self) -> i32 {
+functions	ucs/clientlist.cpp Client::GetMailBoxNumber	present	crates/ucs/src/ucs.rs	fn mailbox_number_of(&self, name: &[u8]) -> i32 {
+functions	ucs/clientlist.cpp Client::MailBoxName	present	crates/ucs/src/ucs.rs	pub fn mailbox_name(&self) -> B {
+functions	ucs/clientlist.cpp Client::SendKeepAlive	present	crates/ucs/src/ucs.rs	pub fn send_keepalive(&mut self, id: u64) {
+functions	ucs/clientlist.cpp Client::SendMailBoxes	present	crates/ucs/src/ucs.rs	fn send_mailboxes(&mut self, id: u64) {
+functions	ucs/clientlist.cpp Client::SendNotification	present	crates/ucs/src/ucs.rs	pkt_mail_new(mbn, subject, &fq, msg_id as i32, ts),
+functions	ucs/clientlist.cpp Clientlist::CheckForStaleConnectionsAll	present	crates/ucs/src/lib.rs	ucs.send_keepalive(id);
+functions	ucs/clientlist.cpp Clientlist::CloseAllConnections	excluded		shutdown teardown: the sessions are dropped with the process
+functions	ucs/clientlist.cpp LookupCommand	present	crates/ucs/src/ucs.rs	.position(|c| c.as_bytes().eq_ignore_ascii_case(&command));
+functions	ucs/clientlist.cpp ProcessCommandBuddy	present	crates/ucs/src/ucs.rs	async fn command_buddy(&mut self, id: u64, buddy: &[u8]) {
+functions	ucs/clientlist.cpp ProcessCommandIgnore	present	crates/ucs/src/ucs.rs	async fn command_ignore(&mut self, id: u64, ignoree: &[u8]) {
+functions	ucs/database.cpp UCSDatabase::GetAccountStatus	present	crates/ucs/src/db.rs	pub async fn get_account_status(&self, account_id: i32) -> Option<AccountStatus> {
+functions	ucs/database.cpp UCSDatabase::GetFriendsAndIgnore	present	crates/ucs/src/db.rs	pub async fn friends_and_ignore(&self, char_id: i32) -> (Vec<B>, Vec<B>) {
+functions	ucs/database.cpp UCSDatabase::LoadFilteredNamesFromDB	present	crates/ucs/src/db.rs	pub async fn names(&self, table: &str) -> Vec<B> {
+functions	ucs/database.cpp UCSDatabase::LoadReservedNamesFromDB	present	crates/ucs/src/db.rs	pub async fn names(&self, table: &str) -> Vec<B> {
+functions	ucs/ucs.cpp GetMailPrefix	present	crates/ucs/src/ucs.rs	pub fn mail_prefix(&self) -> B {
+functions	ucs/ucs.cpp PlayerEventQueueListener	present	crates/ucs/src/discord.rs	/// DiscordManager::ProcessMessageQueue
+functions	ucs/ucs.cpp main	present	crates/ucs/src/main.rs	async fn main() {
+functions	ucs/ucs.cpp crash_func	excluded		a debug crash hook
+functions	ucs/ucs.cpp UpdateWindowTitle	excluded		the console window title (Windows only)
+functions	ucs/ucsconfig.cpp ucsconfig::GetByName	present	crates/ucs/src/lib.rs	fn jstr(v: &serde_json::Value, path: &[&str], default: &str) -> String {

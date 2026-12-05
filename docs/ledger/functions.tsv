@@ -10821,7 +10821,7 @@ zone/spells.cpp Client::ResetCastbarCooldownBySlot	present	crates/zone/src/quest
 zone/spells.cpp Client::ResetCastbarCooldownBySpellID	present	crates/zone/src/quest_cooldowns.rs	-	
 zone/spells.cpp Client::ScribeSpell	present	crates/zone/src/spell_book.rs	-	
 zone/spells.cpp Client::SendBuffDurationPacket	present	crates/zone/src/buffs.rs	-	
-zone/spells.cpp Client::SendBuffNumHitPacket	unknown		-	
+zone/spells.cpp Client::SendBuffNumHitPacket	present	crates/zone/src/client_packet.rs	-	
 zone/spells.cpp Client::SendItemRecastTimer	present	crates/zone/src/item_use.rs	-	
 zone/spells.cpp Client::SendSpellAnim	excluded	only Perl and bots call it	-	evidence.tsv
 zone/spells.cpp Client::SetItemRecastTimer	present	crates/zone/src/item_use.rs	-	

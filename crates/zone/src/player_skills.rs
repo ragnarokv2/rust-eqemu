@@ -604,7 +604,7 @@ impl Server {
     }
 
     /// NPC::PickPocket
-    async fn npc_pick_pocket(&mut self, npc: u16, thief: u16) {
+    pub(crate) async fn npc_pick_pocket(&mut self, npc: u16, thief: u16) {
         self.check_increase_skill(thief, SKILL_PICK_POCKETS, None, 5);
         let Some(n) = self.entity.npcs.get(&npc) else {
             return;

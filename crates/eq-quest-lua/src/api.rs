@@ -4997,6 +4997,22 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         }
         Ok(())
     });
+    // cast_spell(spell, target): QuestManager::castspell, the owner finishes the spell on an existing mob
+    def!("cast_spell", |_l, inn, a: (u32, u32)| {
+        let (spell, target) = a;
+        let o = inn.st.borrow().running.last().and_then(|r| r.owner);
+        if let Some(o) = o.filter(|o| o.kind != EntKind::Null)
+            && inn.host.is_valid_spell(spell)
+            && inn.host.mob(target).is_some()
+        {
+            inn.host.act(HostAction::SpellFinished {
+                caster: o.id,
+                target,
+                spell,
+            });
+        }
+        Ok(())
+    });
     // get_initiator(): the client that started the running script (QuestManager::GetInitiator)
     // handin(required): QuestManager::handin on the running NPC and its initiator
     def!("handin", |lua, inn, required: Value| {
@@ -5127,6 +5143,32 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     def!("check_name_filter", |_l, inn, name: String| {
         Ok(inn.host.data_call(DataCall::NameFilter { name }).as_deref() == Some("1"))
     });
+    // safe_move(): QuestManager::safemove, the initiator goes to the zone's safe point;
+    // track_npc(entity_id): QuestManager::TrackNPC, the initiator's tracking target
+    let initiator_set = |inn: &Inner, key: &'static str, v: u32| -> mlua::Result<()> {
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.initiator)
+            && o.kind == EntKind::Client
+        {
+            inn.host.act(HostAction::MobOp {
+                id: o.id,
+                op: MobOp::Set {
+                    key,
+                    args: [f64::from(v), 0.0, 0.0, 0.0],
+                },
+            });
+        }
+        Ok(())
+    };
+    def!("safe_move", |_l, inn, _a: ()| initiator_set(
+        &inn,
+        "GoToSafeCoords",
+        0
+    ));
+    def!("track_npc", |_l, inn, id: u32| initiator_set(
+        &inn,
+        "SetTrackingID",
+        id
+    ));
     // remove_title(set): QuestManager::removetitle, Client::RemoveTitle of the initiator
     def!("remove_title", |_l, inn, set: i32| {
         if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.initiator)
@@ -5623,6 +5665,204 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     def!("get_zone_instance_version", |_l, inn, _a: ()| Ok(inn
         .host
         .instance_version()));
+    // train_discs(max_level[, min_level = 1]): QuestManager::traindiscs, Client::LearnDisciplines of the
+    // initiator; the count of disciplines learned
+    def!("train_discs", |_l, inn, a: (u32, Option<u32>)| {
+        let (max, min) = (f64::from(a.0), f64::from(a.1.unwrap_or(1)));
+        let Some(o) = inn
+            .st
+            .borrow()
+            .running
+            .last()
+            .and_then(|r| r.initiator)
+            .filter(|o| o.kind == EntKind::Client)
+        else {
+            return Ok(0);
+        };
+        let n = inn
+            .host
+            .mob_get(o.id, "LearnDisciplinesCount", [min, max])
+            .unwrap_or(0.0) as u32;
+        inn.host.act(HostAction::MobOp {
+            id: o.id,
+            op: MobOp::Set {
+                key: "LearnDisciplines",
+                args: [min, max, 0.0, 0.0],
+            },
+        });
+        Ok(n)
+    });
+    // active_speak_task() / active_speak_activity(task_id): QuestManager::activespeaktask / activespeakactivity,
+    // the initiator's task (0: none) or activity (-1: none) to speak with the running NPC
+    let speak = |inn: &Inner, key: &'static str, task: i32| -> mlua::Result<i32> {
+        let none = if key == "ActiveSpeakTask" { 0 } else { -1 };
+        let (owner, init) = inn
+            .st
+            .borrow()
+            .running
+            .last()
+            .map_or((None, None), |r| (r.owner, r.initiator));
+        let (Some(o), Some(c)) = (
+            owner.filter(|o| o.kind == EntKind::Npc),
+            init.filter(|c| c.kind == EntKind::Client),
+        ) else {
+            return Ok(0);
+        };
+        if inn.host.rule("TaskSystem:EnableTaskSystem").as_deref() != Some("true") {
+            return Ok(0);
+        }
+        Ok(inn
+            .host
+            .mob_get(c.id, key, [f64::from(o.id), f64::from(task)])
+            .map_or(none, |v| v as i32))
+    };
+    def!("active_speak_task", |_l, inn, _a: ()| speak(
+        &inn,
+        "ActiveSpeakTask",
+        0
+    ));
+    def!("active_speak_activity", |_l, inn, task: i32| speak(
+        &inn,
+        "ActiveSpeakActivity",
+        task
+    ));
+    // rename(name): QuestManager::rename, Client::ChangeFirstName of the initiator
+    def!("rename", |_l, inn, name: String| {
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.initiator)
+            && o.kind == EntKind::Client
+        {
+            inn.host.act(HostAction::Rename { client: o.id, name });
+        }
+        Ok(())
+    });
+    // send_channel_message([from[, to]], channel, guild_id, language, language_skill, message):
+    // QuestManager::SendChannelMessage; send_player_handin_event(): QuestManager::SendPlayerHandinEvent, which
+    // does nothing
+    def!("send_channel_message", |_l, inn, a: Variadic<Value>| {
+        let mut a: Vec<Value> = a.into_iter().collect();
+        let mut from = 0;
+        let mut to = None;
+        if let Some(Value::UserData(u)) = a.first() {
+            from = crate::entity_ref(u)
+                .filter(|r| r.kind == EntKind::Client)
+                .map_or(0, |r| r.id);
+            a.remove(0);
+            if let Some(Value::String(t)) = a.first()
+                && a.len() > 5
+            {
+                to = Some(t.to_str()?.to_string());
+                a.remove(0);
+            }
+        }
+        let num = |v: Option<&Value>| match v {
+            Some(Value::Integer(i)) => *i,
+            Some(Value::Number(n)) => *n as i64,
+            _ => 0,
+        };
+        let Some(Value::String(m)) = a.get(4) else {
+            return Ok(());
+        };
+        inn.host.act(HostAction::SendChannelMessage {
+            from,
+            to,
+            channel: num(a.first()) as u8,
+            guild_id: num(a.get(1)) as u32,
+            language: num(a.get(2)) as u8,
+            language_skill: num(a.get(3)) as u8,
+            message: m.to_str()?.to_string(),
+        });
+        Ok(())
+    });
+    def!("send_player_handin_event", |_l, _inn, _a: ()| Ok(()));
+    // collect_items(item_id, remove): QuestManager::collectitems, the count of the item in the initiator's
+    // general and bag slots (a stack counts its charges); with remove, those items are deleted
+    def!("collect_items", |_l, inn, a: (u32, bool)| {
+        let Some(o) = inn
+            .st
+            .borrow()
+            .running
+            .last()
+            .and_then(|r| r.initiator)
+            .filter(|o| o.kind == EntKind::Client)
+        else {
+            return Ok(0);
+        };
+        let n = inn
+            .host
+            .mob_get(o.id, "CollectItemsCount", [f64::from(a.0), 0.0])
+            .unwrap_or(0.0) as i32;
+        if a.1 && n > 0 {
+            inn.host.act(HostAction::MobOp {
+                id: o.id,
+                op: MobOp::Set {
+                    key: "CollectItemsRemove",
+                    args: [f64::from(a.0), 0.0, 0.0, 0.0],
+                },
+            });
+        }
+        Ok(n)
+    });
+    // summon_all_player_corpses(char_id, x, y, z, h): QuestManager::summonallplayercorpses
+    def!("summon_all_player_corpses", |_l,
+                                       inn,
+                                       a: (
+        u32,
+        f32,
+        f32,
+        f32,
+        f32
+    )| {
+        if a.0 != 0 {
+            inn.host.act(HostAction::SummonAllCorpses {
+                char_id: a.0,
+                pos: [a.1, a.2, a.3, a.4],
+            });
+        }
+        Ok(())
+    });
+    // update_zone_header(type, value): QuestManager::UpdateZoneHeader
+    def!("update_zone_header", |_l, inn, a: (String, String)| {
+        inn.host.act(HostAction::UpdateZoneHeader {
+            key: a.0,
+            value: a.1,
+        });
+        Ok(())
+    });
+    // voice_tell(to, macro, race, gender): QuestManager::voicetell, the owner's voice macro to a client
+    def!("voice_tell", |_l, inn, a: (String, u32, u32, u32)| {
+        if let Some(o) = inn
+            .st
+            .borrow()
+            .running
+            .last()
+            .and_then(|r| r.owner)
+            .filter(|o| o.kind != EntKind::Null)
+        {
+            inn.host.act(HostAction::VoiceTell {
+                owner: o.id,
+                to: a.0,
+                macro_num: a.1,
+                voice: a.2.wrapping_mul(2).wrapping_add(a.3),
+            });
+        }
+        Ok(())
+    });
+    // set_content_flag(name, enabled): WorldContentService::SetContentFlag
+    def!("set_content_flag", |_l, inn, a: (String, bool)| {
+        inn.host.act(HostAction::SetContentFlag {
+            name: a.0,
+            enabled: a.1,
+        });
+        Ok(())
+    });
+    // set_rule(name, value): RuleManager::SetRule (this zone only, not saved)
+    def!("set_rule", |_l, inn, a: (String, String)| {
+        inn.host.act(HostAction::SetRule {
+            name: a.0,
+            value: a.1,
+        });
+        Ok(())
+    });
     def!("get_rule", |_l, inn, a: String| Ok(inn
         .host
         .rule(&a)

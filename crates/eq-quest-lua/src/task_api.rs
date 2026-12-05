@@ -2,7 +2,7 @@
 //! failtask, enabletask, disabletask, resettaskactivity, istaskenabled, istaskappropriate, istaskcompleted,
 //! gettaskactivitydonecount, gettaskname). The zone answers them through `mob_get` / `MobOp::Set` of the
 //! initiator. The task sets (`first_task_in_set` ... `task_set_selector`), `task_time_left`, `uncomplete_task` and
-//! `are_tasks_completed` are here; `active_speak_*` and the dynamic zone task calls are not ported.
+//! `are_tasks_completed` are here.
 //!
 //! Without the task system (`TaskSystem:EnableTaskSystem` off) the zone answers nothing and every call
 //! gives the C++ default (false, 0, an empty name).

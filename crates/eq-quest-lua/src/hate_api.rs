@@ -54,6 +54,14 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             .find(|(id, _, _)| *id == t.id && t.kind != EntKind::Null)
             .map_or(0, |(_, _, hate)| hate))
     });
+    // GetDamageAmount(other): HateList::GetEntHateAmount(other, true)
+    m.add_method("GetDamageAmount", |_, e, o: Option<AnyUserData>| {
+        let t = target(o);
+        Ok(entries(e, None)
+            .into_iter()
+            .find(|(id, _, _)| *id == t.id && t.kind != EntKind::Null)
+            .map_or(0, |(_, damage, _)| damage))
+    });
     for (name, kind) in [
         ("GetHateListClientCount", EntKind::Client),
         ("GetHateListNPCCount", EntKind::Npc),
@@ -71,6 +79,18 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     ] {
         m.add_method(name, move |lua, e, ()| list_table(lua, e, entries(e, kind)));
     }
+    // GetCloseMobList([distance[, ignore_self]]): a mob list like EntityList's
+    m.add_method(
+        "GetCloseMobList",
+        |lua, e, (d, ignore): (Option<f32>, Option<bool>)| {
+            let v =
+                crate::entity_list_api::close_mobs(&*e.host, e.r.id, d, ignore.unwrap_or(false));
+            crate::api::EntityList {
+                host: e.host.clone(),
+            }
+            .list(lua, v)
+        },
+    );
     m.add_method("GetShuffledHateList", |lua, e, ()| {
         let mut v = entries(e, None);
         // Fisher-Yates over a xorshift seeded by the clock

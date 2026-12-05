@@ -159,6 +159,45 @@ pub(crate) fn row_field(row: Option<&ZoneRow>, name: &str, slot: u8) -> Option<I
     })
 }
 
+/// QuestManager::UpdateZoneHeader: one field of the zone's NewZone_Struct by name (any case); an unknown
+/// name changes nothing (the caller resends the header either way)
+pub(crate) fn update_zone_header(
+    n: &mut crate::structs::emu::NewZone_Struct,
+    key: &str,
+    value: &str,
+) {
+    use eq_db_repos::cparse::{atoi, strtof};
+    let (i, f) = (atoi(value.as_bytes()), strtof(value.as_bytes()));
+    match key.to_ascii_lowercase().as_str() {
+        "ztype" => n.ztype = i as u8,
+        "fog_red" => n.fog_red = [i as u8; 4],
+        "fog_green" => n.fog_green = [i as u8; 4],
+        "fog_blue" => n.fog_blue = [i as u8; 4],
+        "fog_minclip" => n.fog_minclip = [f; 4],
+        "fog_maxclip" => n.fog_maxclip = [f; 4],
+        "gravity" => n.gravity = f,
+        "time_type" => n.time_type = i as u8,
+        "rain_chance" => n.rain_chance = [i as u8; 4],
+        "rain_duration" => n.rain_duration = [i as u8; 4],
+        "snow_chance" => n.snow_chance = [i as u8; 4],
+        "snow_duration" => n.snow_duration = [i as u8; 4],
+        "sky" => n.sky = i as u8,
+        "safe_x" => n.safe_x = f,
+        "safe_y" => n.safe_y = f,
+        "safe_z" => n.safe_z = f,
+        "safe_heading" => n.safe_heading = f,
+        "max_z" => n.max_z = f,
+        "underworld" => n.underworld = f,
+        "minclip" => n.minclip = f,
+        "maxclip" => n.maxclip = f,
+        "fog_density" => n.fog_density = f,
+        "suspendbuffs" => n.suspend_buffs = i as u32,
+        "lavadamage" => n.lava_damage = i as u32,
+        "minlavadamage" => n.min_lava_damage = i as u32,
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

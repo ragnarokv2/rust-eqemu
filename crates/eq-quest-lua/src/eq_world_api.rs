@@ -3,7 +3,7 @@
 
 use crate::Inner;
 use crate::act_api::ActOp;
-use crate::host::{EntKind, HostAction};
+use crate::host::{DataCall, EntKind, HostAction};
 use mlua::{Lua, Table, Value, Variadic};
 use std::rc::Weak;
 
@@ -147,6 +147,147 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
             if let Some(i) = m.upgrade() {
                 i.host.act(HostAction::ZoneSet {
                     key: "clear_spawn_timers",
+                    value: 0,
+                });
+            }
+            Ok(())
+        })?,
+    )?;
+    // process_mobs_while_zone_empty(on): QuestManager::processmobswhilezoneempty
+    let m = me.clone();
+    eq.set(
+        "process_mobs_while_zone_empty",
+        lua.create_function(move |_, on: bool| {
+            if let Some(i) = m.upgrade() {
+                i.host.act(HostAction::ZoneSet {
+                    key: "process_mobs_while_zone_empty",
+                    value: i64::from(on),
+                });
+            }
+            Ok(())
+        })?,
+    )?;
+    // get_dz_task_id(): QuestManager::GetCurrentDzTaskID; end_dz_task([send_fail]): EndCurrentDzTask
+    let m = me.clone();
+    eq.set(
+        "get_dz_task_id",
+        lua.create_function(move |_, ()| {
+            let Some(i) = m.upgrade() else { return Ok(0) };
+            if i.host.rule("TaskSystem:EnableTaskSystem").as_deref() != Some("true") {
+                return Ok(0);
+            }
+            let dz_id = i.host.mob_get(0, "DzHereId", [0.0; 2]).unwrap_or(0.0) as u32;
+            if dz_id == 0 {
+                return Ok(0);
+            }
+            Ok(i.host
+                .data_call(DataCall::DzTaskId { dz_id })
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(0))
+        })?,
+    )?;
+    let m = me.clone();
+    eq.set(
+        "end_dz_task",
+        lua.create_function(move |_, send_fail: Option<bool>| {
+            if let Some(i) = m.upgrade() {
+                i.host.act(HostAction::ZoneSet {
+                    key: "end_dz_task",
+                    value: i64::from(send_fail.unwrap_or(false)),
+                });
+            }
+            Ok(())
+        })?,
+    )?;
+    // remove_spawn_point(spawn2_id) / add_spawn_point({spawn2_id = .., spawngroup_id = .., x, y, z, heading,
+    // respawn, variance[, timeleft, grid, path_when_zone_idle, condition_id, condition_min_value, enabled,
+    // animation]}): lua_remove_spawn_point / lua_add_spawn_point. A missing or mistyped required field does
+    // nothing; a mistyped optional one keeps its default.
+    let m = me.clone();
+    eq.set(
+        "remove_spawn_point",
+        lua.create_function(move |_, id: u32| {
+            if let Some(i) = m.upgrade() {
+                i.host.act(HostAction::ZoneSet {
+                    key: "remove_spawn_point",
+                    value: i64::from(id),
+                });
+            }
+            Ok(())
+        })?,
+    )?;
+    let m = me.clone();
+    eq.set(
+        "add_spawn_point",
+        lua.create_function(move |_, t: Value| {
+            let (Some(i), Value::Table(t)) = (m.upgrade(), t) else {
+                return Ok(());
+            };
+            let req_u = |k: &str| t.get::<Option<u32>>(k).ok().flatten();
+            let req_f = |k: &str| t.get::<Option<f32>>(k).ok().flatten();
+            let (
+                Some(spawn2_id),
+                Some(spawngroup_id),
+                Some(x),
+                Some(y),
+                Some(z),
+                Some(h),
+                Some(respawn),
+                Some(variance),
+            ) = (
+                req_u("spawn2_id"),
+                req_u("spawngroup_id"),
+                req_f("x"),
+                req_f("y"),
+                req_f("z"),
+                req_f("heading"),
+                req_u("respawn"),
+                req_u("variance"),
+            )
+            else {
+                return Ok(());
+            };
+            let opt_i = |k: &str, d: i32| t.get::<Option<i32>>(k).ok().flatten().unwrap_or(d);
+            let opt_b = |k: &str, d: bool| t.get::<Option<bool>>(k).ok().flatten().unwrap_or(d);
+            i.host.act(HostAction::AddSpawnPoint {
+                spawn2_id,
+                spawngroup_id,
+                pos: [x, y, z, h],
+                respawn,
+                variance,
+                timeleft: req_u("timeleft").unwrap_or(0),
+                grid: req_u("grid").unwrap_or(0),
+                path_when_zone_idle: opt_b("path_when_zone_idle", false),
+                condition_id: opt_i("condition_id", 0),
+                condition_min_value: opt_i("condition_min_value", 0),
+                enabled: opt_b("enabled", true),
+                animation: opt_i("animation", 0),
+            });
+            Ok(())
+        })?,
+    )?;
+    // clear_npctype_cache(npc_type_id): QuestManager::ClearNPCTypeCache
+    let m = me.clone();
+    eq.set(
+        "clear_npctype_cache",
+        lua.create_function(move |_, id: i32| {
+            if let Some(i) = m.upgrade() {
+                i.host.act(HostAction::ZoneSet {
+                    key: "clear_npctype_cache",
+                    value: i64::from(id),
+                });
+            }
+            Ok(())
+        })?,
+    )?;
+    // reloadzonestaticdata(): QuestManager::ReloadZoneStaticData
+    let m = me.clone();
+    eq.set(
+        "reloadzonestaticdata",
+        lua.create_function(move |_, ()| {
+            if let Some(i) = m.upgrade() {
+                i.host.act(HostAction::ZoneSet {
+                    key: "reload_static_data",
                     value: 0,
                 });
             }

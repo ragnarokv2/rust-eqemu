@@ -87,6 +87,37 @@ impl Server {
                     }
                 }
             }
+            // NPC::ReloadSpells: AI_AddNPCSpells and AI_AddNPCSpellsEffects of the NPC's lists
+            NpcOp::ReloadSpells => {
+                let Some(mut n) = self.entity.npcs.remove(&id) else {
+                    return;
+                };
+                self.npc_add_spell_effects(&mut n).await;
+                self.npc_load_spell_list(&mut n).await;
+                self.entity.npcs.insert(id, n);
+            }
+            NpcOp::PickPocket(thief) => {
+                if self.entity.clients.contains_key(&(thief as u16)) {
+                    Box::pin(self.npc_pick_pocket(id, thief as u16)).await;
+                }
+            }
+            // NPC::DoClassAttacks(target): each part waits for its own timer
+            NpcOp::DoClassAttacks(target) => {
+                let target = target as u16;
+                if self.entity.mob_ref(target).is_some() {
+                    Box::pin(self.npc_knight_attack(id, target)).await;
+                    Box::pin(self.npc_class_attacks(id, target)).await;
+                }
+            }
+            NpcOp::SpecialAttacks {
+                letters,
+                perm,
+                reset,
+                remove,
+            } => {
+                self.npc_special_attacks(id, &letters, perm, reset, remove)
+                    .await
+            }
         }
     }
 
@@ -128,6 +159,99 @@ impl Server {
         }
         self.deliver_updates(updates);
     }
+
+    /// `Mob::NPCSpecialAttacks(parse, permtag, reset, remove)`: each letter sets (or clears) one special
+    /// ability; permtag 1 writes the letters to the NPC type's `npcspecialattks`.
+    async fn npc_special_attacks(
+        &mut self,
+        id: u16,
+        letters: &str,
+        perm: i32,
+        reset: bool,
+        remove: bool,
+    ) {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if reset {
+            // Mob::ClearSpecialAbilities
+            let (special, param) = crate::combat_data::abilities("");
+            n.ai.special = special;
+            n.ai.special_param = param;
+        }
+        let level = i32::from(!remove);
+        for ch in letters.chars() {
+            // the SpecialAbility ids (common/emu_constants.h) of each letter
+            let ids: &[usize] = match ch {
+                'E' => &[2],
+                'F' => &[5],
+                'R' => &[3],
+                'r' => &[4],
+                'S' => &[1],
+                'T' => &[6],
+                // quad requires triple to work properly (a removal leaves the triple)
+                'Q' if remove => &[7],
+                'Q' => &[6, 7],
+                'b' => &[9],
+                'm' => &[10],
+                'U' => &[12],
+                'M' => &[13],
+                'C' => &[14],
+                'N' => &[15],
+                'I' => &[16],
+                'D' => &[17],
+                'K' => &[18],
+                'A' => &[19],
+                'B' => &[20],
+                'f' => &[21],
+                'O' => &[22],
+                'W' => &[23],
+                'H' => &[24],
+                'G' => &[25],
+                'g' => &[26],
+                'd' => &[27],
+                'Y' => &[11],
+                'L' => &[8],
+                't' => &[29],
+                'n' => &[30],
+                'p' => &[31],
+                'J' => &[32],
+                'j' => &[33],
+                'o' => &[34],
+                'Z' => &[35],
+                'i' => &[28],
+                'e' => &[36],
+                'h' => &[37],
+                _ => &[],
+            };
+            for &a in ids {
+                if let Some(v) = n.ai.special.get_mut(a) {
+                    *v = level;
+                }
+            }
+            if ch == 'S' && remove {
+                // StopSpecialAbilityTimer(Summon)
+                n.combat.summon = None;
+            }
+            if ch == 'o' {
+                // upstream quirk kept: a removal makes the NPC destructible
+                n.destructible = remove;
+            }
+        }
+        n.sync_special_abilities();
+        let type_id = n.npc_type.npc_id;
+        if perm == 1 && type_id > 0 {
+            let t = self.db.t("npc_types");
+            let sql = format!(
+                "UPDATE `{t}` SET npcspecialattks='{}' WHERE id = {}",
+                eq_db_repos::escape(letters),
+                // SetSpecialAttkFlag takes the id as a uint8, which writes another type's row past
+                // id 255: the whole id here
+                type_id
+            );
+            self.db.raw_ok(&sql).await;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -137,6 +261,71 @@ mod tests {
     use crate::client::{Client, ClientState, ConnState};
     use crate::npc::Npc;
     use crate::npc_types::NpcType;
+
+    /// Lua `NPC:ReloadSpells()` reads the NPC's spell effects list again (id 0: none), `NPC:PickPocket(client)` lets
+    /// a thief far under the NPC's level fail with the pick pocket answer. Before, both calls were nil.
+    #[tokio::test]
+    async fn reload_spells_and_pick_pocket_of_a_script() {
+        use eq_quest_lua::NpcOp;
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.level = 1;
+        let cid = s.entity.add_client(c);
+        let t = NpcType {
+            level: 50,
+            ..NpcType::default()
+        };
+        let nid = s.add_npc(Npc::new(Arc::new(t), 0, [0.0; 4], None));
+        s.entity.npcs.get_mut(&nid).unwrap().spell_effects = vec![(1, 2, 3, 4)];
+        s.quest_act_npc(nid, NpcOp::ReloadSpells).await;
+        assert!(s.entity.npcs[&nid].spell_effects.is_empty());
+        s.quest_act_npc(nid, NpcOp::PickPocket(u32::from(cid)))
+            .await;
+        assert!(
+            s.entity.clients[&cid]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_PickPocket)
+        );
+    }
+
+    /// Lua `Mob:NPCSpecialAttacks("ERQ", 0)`: enrage, rampage, triple and quad attack replace the abilities;
+    /// with remove, Q clears the quad only. Before, the call was nil.
+    #[tokio::test]
+    async fn a_script_sets_special_attacks_by_letter() {
+        use eq_quest_lua::NpcOp;
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let nid = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        s.entity.npcs.get_mut(&nid).unwrap().ai.special[1] = 1;
+        let op = |letters: &str, reset, remove| NpcOp::SpecialAttacks {
+            letters: letters.into(),
+            perm: 0,
+            reset,
+            remove,
+        };
+        s.quest_act_npc(nid, op("ERQ", true, false)).await;
+        let sp = s.entity.npcs[&nid].ai.special;
+        assert_eq!((sp[1], sp[2], sp[3], sp[6], sp[7]), (0, 1, 1, 1, 1));
+        s.quest_act_npc(nid, op("Q", false, true)).await;
+        let sp = s.entity.npcs[&nid].ai.special;
+        assert_eq!((sp[6], sp[7]), (1, 0));
+        assert!(
+            s.entity.npcs[&nid]
+                .npc_type
+                .special_abilities
+                .contains("2,1")
+        );
+    }
 
     /// the NPC calls of a script: waypoint update, roam box, taunting, swarm target, guard walk, scale
     #[tokio::test]

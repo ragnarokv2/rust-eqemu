@@ -261,6 +261,8 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetIntoxication", Client, Int),
     ("GetItemCooldown", Client, Int),
     ("GetDisciplineTimer", Client, Int),
+    ("GetMeleeMitigation", Mob, Int),
+    ("GetWeaponDamageBonus", Mob, Int),
     ("CalcEXP", Client, Int),
 ];
 
@@ -413,6 +415,7 @@ const SETTERS: &[(&str, Who)] = &[
     ("UntrainDiscBySpellID", Client),
     ("UntrainDiscAll", Client),
     ("LearnDisciplines", Client),
+    ("SetDestructibleObject", Mob),
 ];
 
 fn allowed(e: &Ent, who: Who, name: &str) -> mlua::Result<bool> {
@@ -439,7 +442,14 @@ fn nums(args: &Variadic<Value>) -> [f64; 4] {
             Value::Integer(i) => *i as f64,
             Value::Number(n) => *n,
             Value::Boolean(b) => f64::from(u8::from(*b)),
-            Value::UserData(u) => u.borrow::<Ent>().map_or(0.0, |e| f64::from(e.r.id)),
+            // a mob by its entity id, a Lua_Item by its item id
+            Value::UserData(u) => u.borrow::<Ent>().map_or_else(
+                |_| {
+                    u.borrow::<crate::item_api::Item>()
+                        .map_or(0.0, |i| f64::from(i.id))
+                },
+                |e| f64::from(e.r.id),
+            ),
             _ => 0.0,
         };
     }
@@ -637,6 +647,60 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 });
             }
             Ok(())
+        },
+    );
+    // RandomizeFeatures([send_illusion[, set_variables]]): false for a race that is not a player race
+    // (IsPlayerRace)
+    m.add_method(
+        "RandomizeFeatures",
+        |_, e, (send, save): (Option<bool>, Option<bool>)| {
+            if !allowed(e, Mob, "RandomizeFeatures")? {
+                return Ok(false);
+            }
+            let Some(race) = e.host.mob(e.r.id).map(|i| i.race) else {
+                return Ok(false);
+            };
+            if !((1..=12).contains(&race) || matches!(race, 128 | 130 | 330 | 522)) {
+                return Ok(false);
+            }
+            let flag = |b: Option<bool>| f64::from(u8::from(b.unwrap_or(true)));
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::Set {
+                    key: "RandomizeFeatures",
+                    args: [flag(send), flag(save), 0.0, 0.0],
+                },
+            });
+            Ok(true)
+        },
+    );
+    // SetAA(rank_id, value[, charges]): false for a rank of no ability or a value above its max level
+    m.add_method(
+        "SetAA",
+        |_, e, (rank, value, charges): (i32, i32, Option<i32>)| {
+            if !allowed(e, Mob, "SetAA")? {
+                return Ok(false);
+            }
+            let ok = e.host.mob_get(
+                e.r.id,
+                "SetAA:Check",
+                [f64::from(rank), f64::from(value as u32)],
+            ) == Some(1.0);
+            if ok {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::Set {
+                        key: "SetAA",
+                        args: [
+                            f64::from(rank),
+                            f64::from(value as u32),
+                            f64::from(charges.unwrap_or(0) as u32),
+                            0.0,
+                        ],
+                    },
+                });
+            }
+            Ok(ok)
         },
     );
     m.add_method("SetBindPoint", |_, e, a: Variadic<Value>| {

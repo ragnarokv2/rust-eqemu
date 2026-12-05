@@ -3320,6 +3320,143 @@ fn clean_name(n: &[u8]) -> Vec<u8> {
         .collect()
 }
 
+/// `Mob:DoArcheryAttackDmg` / `Mob:DoThrowingAttackDmg` of a script: the shot of the given items (by item id, 0
+/// for none) or of `weapon_damage`, with the script's to hit and damage modifiers.
+pub(crate) struct ScriptShot {
+    pub throwing: bool,
+    pub range_id: u32,
+    pub ammo_id: u32,
+    pub weapon_damage: i64,
+    pub chance_mod: i32,
+    pub focus: i64,
+}
+
+impl Server {
+    /// `Mob::DoArcheryAttackDmg` / `Mob::DoThrowingAttackDmg` called by a script (no projectile of a bow shot: the
+    /// script hands no ammo item; a thrown item with `Combat:ProjectileDmgOnImpact` flies first).
+    /// (boxed: see `Server::swap_world_container`)
+    #[inline(never)]
+    pub(crate) fn quest_ranged_attack_dmg(
+        &mut self,
+        source: u16,
+        target: u16,
+        shot: ScriptShot,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        Box::pin(self.quest_ranged_attack_dmg_body(source, target, shot))
+    }
+
+    async fn quest_ranged_attack_dmg_body(&mut self, source: u16, target: u16, shot: ScriptShot) {
+        if !self.fighter_alive(source)
+            || !self.fighter_alive(target)
+            || !self.attack_allowed(source, target)
+        {
+            return;
+        }
+        let (Some(mut a), Some(d)) = (self.fighter(source), self.fighter(target)) else {
+            return;
+        };
+        let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
+            return;
+        }
+        let ids: Vec<u32> = [shot.range_id, shot.ammo_id]
+            .into_iter()
+            .filter(|&i| i != 0)
+            .collect();
+        Box::pin(self.load_items(ids)).await;
+        let (race, class) = self
+            .entity
+            .mob_ref(source)
+            .map_or((0, 0), |m| (m.race, m.class_));
+        let view = |s: &Self, id: u32| {
+            s.get_item(id).map(|data| {
+                let inst =
+                    ItemInstance::new(data, 0, &mut crate::item_instance::Serials::default());
+                view_of(&inst, race, class)
+            })
+        };
+        let (range, ammo) = (view(self, shot.range_id), view(self, shot.ammo_id));
+        let skill = if shot.throwing {
+            sk::THROWING
+        } else {
+            sk::ARCHERY
+        };
+        let (w, am) = if shot.weapon_damage != 0 {
+            (shot.weapon_damage, 0)
+        } else if shot.throwing {
+            let client = self.entity.clients.contains_key(&source);
+            let item = if client && range.is_some() {
+                &range
+            } else {
+                &ammo
+            };
+            let w = match item {
+                Some(v) => self.weapon_damage_rolled(source, &d, Some(v), gm),
+                None => 0,
+            };
+            if ammo.is_some() && self.rules.b("Combat:ProjectileDmgOnImpact") {
+                if Box::pin(self.try_projectile_attack(source, target, skill, w, shot.ammo_id, 4.0))
+                    .await
+                {
+                    let items = ShotItems {
+                        range_id: shot.range_id,
+                        ammo_id: 0,
+                        ammo_slot: invslot::slotRange,
+                    };
+                    self.set_shot_items(source, items);
+                }
+                return;
+            }
+            (w, 0)
+        } else {
+            let mut roll = |v: &Option<ItemView>| match v {
+                Some(v) => self.weapon_damage_rolled(source, &d, Some(v), gm),
+                None => 0,
+            };
+            (roll(&range), roll(&ammo))
+        };
+        let w = w + w * shot.focus / 100;
+        let (Some(from), Some(to)) = (self.combat_body(source), self.combat_body(target)) else {
+            return;
+        };
+        a.behind = behind(from, to);
+        let some = w > 0 || am > 0;
+        let total = w.max(0) + am.max(0);
+        let hit = DamageHitInfo {
+            base_damage: if !some { -1 } else { total.max(1) },
+            min_damage: 0,
+            skill,
+            hand: SLOT_RANGE,
+            ..Default::default()
+        };
+        // the hate: bow and arrow damage, a thrown item's damage
+        let hate = if some { total } else { 0 };
+        Box::pin(self.finish_special_hit(
+            source,
+            target,
+            a,
+            d,
+            hit,
+            hate,
+            from,
+            to,
+            shot.chance_mod,
+        ))
+        .await;
+        Box::pin(self.try_cast_on_skill_use(source, target, skill as i32)).await;
+        let items = ShotItems {
+            range_id: shot.range_id,
+            ammo_id: shot.ammo_id,
+            ammo_slot: if shot.throwing {
+                invslot::slotRange
+            } else {
+                invslot::slotAmmo
+            },
+        };
+        Box::pin(self.ranged_procs(source, target, skill, items)).await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4666,6 +4803,46 @@ mod tests {
         s.entity.npcs.get_mut(&h).unwrap().combat.target = Some(c);
         assert!(!s.hate_summon(h));
         assert_eq!(&s.entity.npcs[&h].position[..2], &[0.0, 0.0]);
+    }
+
+    /// Lua `Mob:DoArcheryAttackDmg(other, nil, nil, 50)` / `DoThrowingAttackDmg(other, nil, nil, 50)`: a
+    /// ranged hit of that weapon damage lands (archery or throwing skill). Before, both calls were nil.
+    #[tokio::test]
+    async fn a_script_shoots_and_throws_with_a_weapon_damage() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        for throwing in [false, true] {
+            let shot = ScriptShot {
+                throwing,
+                range_id: 0,
+                ammo_id: 0,
+                weapon_damage: 50,
+                chance_mod: 10_000,
+                focus: 0,
+            };
+            s.quest_ranged_attack_dmg(n, c, shot).await;
+            let want = if throwing { sk::THROWING } else { sk::ARCHERY } as u8;
+            assert!(
+                damage_packets(&mut s, c)
+                    .iter()
+                    .any(|h| h.source == n && h.r#type == want),
+                "throwing {throwing}"
+            );
+        }
+    }
+
+    /// Lua `NPC:DoClassAttacks(target)`: the NPC kicks or bashes once the class attack timer is up. Before, the
+    /// call was nil.
+    #[tokio::test]
+    async fn a_script_makes_an_npc_do_its_class_attacks() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        crate::timer::set_for_test(10_000 + 1_100);
+        s.quest_act_npc(n, eq_quest_lua::NpcOp::DoClassAttacks(u32::from(c)))
+            .await;
+        assert!(damage_packets(&mut s, c).iter().any(|h| h.source == n));
     }
 
     #[tokio::test]

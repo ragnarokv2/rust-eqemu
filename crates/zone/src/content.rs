@@ -73,6 +73,32 @@ impl WorldContent {
         self.static_instances = inst;
     }
 
+    /// WorldContentService::SetContentFlag: the flag's row is updated (or inserted), then the flags reload
+    pub async fn set_content_flag(&mut self, db: &Db, name: &str, enabled: bool) {
+        let r = async {
+            let mut c = db.conn().await?;
+            let repo = db.repo::<ContentFlags>();
+            let rows = repo
+                .get_where(
+                    &mut c,
+                    &format!("flag_name = '{}'", eq_db_repos::escape(name)),
+                )
+                .await?;
+            let mut f = rows.first().cloned().unwrap_or_default();
+            f.enabled = i8::from(enabled);
+            f.flag_name = name.to_string();
+            if rows.is_empty() {
+                repo.insert_one(&mut c, f).await?;
+            } else {
+                repo.update_one(&mut c, &f).await?;
+            }
+            Ok(())
+        }
+        .await;
+        ok(r, "SetContentFlag");
+        self.reload_content_flags(db).await;
+    }
+
     /// WorldContentService::IsContentFlagEnabled: the flag is present and `enabled == 1`
     pub fn is_content_flag_enabled(&self, name: &str) -> bool {
         self.content_flags
@@ -262,5 +288,25 @@ mod tests {
         assert!(w.is_content_flag_enabled("a") && !w.is_content_flag_enabled("b"));
         assert!(w.flags_enabled().contains(&"b"));
         assert!(w.is_content_flag_disabled("c") && !w.is_content_flag_disabled("a"));
+    }
+}
+
+#[cfg(test)]
+mod set_flag_tests {
+    /// WorldContentService::SetContentFlag: a new flag is inserted, an existing one updated, and the
+    /// zone's flags follow. Before, eq.set_content_flag did not exist.
+    #[tokio::test]
+    async fn set_content_flag_inserts_updates_and_reloads() {
+        use crate::itest::*;
+        let tables = [("content_flags", ""), ("instance_list", "")];
+        with_scratch(&tables, |db| async move {
+            let mut c = super::WorldContent::default();
+            c.set_content_flag(&db, "zz_flag", true).await;
+            assert!(c.is_content_flag_enabled("zz_flag"));
+            c.set_content_flag(&db, "zz_flag", false).await;
+            assert!(!c.is_content_flag_enabled("zz_flag"));
+            assert_eq!(c.content_flags.len(), 1);
+        })
+        .await;
     }
 }

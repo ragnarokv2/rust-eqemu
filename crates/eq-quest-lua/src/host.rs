@@ -1069,6 +1069,66 @@ pub enum HostAction {
         duration: u32,
         text: String,
     },
+    /// `eq.set_rule(name, value)`: RuleManager::SetRule, this zone's rule (not saved)
+    SetRule {
+        name: String,
+        value: String,
+    },
+    /// `eq.set_content_flag(name, enabled)`: WorldContentService::SetContentFlag, Zone::ReloadContentFlags
+    SetContentFlag {
+        name: String,
+        enabled: bool,
+    },
+    /// `eq.voice_tell(to, macro, race, gender)`: QuestManager::voicetell from the owner
+    VoiceTell {
+        owner: u32,
+        to: String,
+        macro_num: u32,
+        voice: u32,
+    },
+    /// `eq.summon_all_player_corpses(char_id, x, y, z, h)`: QuestManager::summonallplayercorpses
+    SummonAllCorpses {
+        char_id: u32,
+        pos: [f32; 4],
+    },
+    /// `eq.update_zone_header(type, value)`: QuestManager::UpdateZoneHeader
+    UpdateZoneHeader {
+        key: String,
+        value: String,
+    },
+    /// `eq.add_spawn_point(table)`: the point with that id is removed (as `eq.remove_spawn_point`), then
+    /// `Spawn2(spawn2_id, spawngroup_id, x, y, z, heading, respawn, variance, timeleft, grid,
+    /// path_when_zone_idle, condition_id, condition_min_value, enabled, animation)` is added
+    AddSpawnPoint {
+        spawn2_id: u32,
+        spawngroup_id: u32,
+        pos: [f32; 4],
+        respawn: u32,
+        variance: u32,
+        timeleft: u32,
+        grid: u32,
+        path_when_zone_idle: bool,
+        condition_id: i32,
+        condition_min_value: i32,
+        enabled: bool,
+        animation: i32,
+    },
+    /// `eq.rename(name)`: QuestManager::rename of the initiator (Client::ChangeFirstName and its message)
+    Rename {
+        client: u32,
+        name: String,
+    },
+    /// `eq.send_channel_message([from[, to]], channel, guild_id, language, language_skill, message)`:
+    /// WorldServer::SendChannelMessage (from: a client, else "ZServer")
+    SendChannelMessage {
+        from: u32,
+        to: Option<String>,
+        channel: u8,
+        guild_id: u32,
+        language: u8,
+        language_skill: u8,
+        message: String,
+    },
 }
 
 /// What a script reads about a door (`Lua_Door`): a snapshot of `Doors`.
@@ -1265,6 +1325,10 @@ pub enum ObjectOp {
     Depop,
     /// `Repop`: the clients get it again
     Repop,
+    /// `Save` / `VarSave`: the object row is written (a new one is added), a container's contents too
+    Save,
+    /// `SetID(id)`: the object's id and drop id (the id the clients click it by)
+    SetId(u16),
 }
 
 /// What a `Group` call changes (`HostAction::GroupOp`).
@@ -1342,6 +1406,15 @@ pub enum ListOp {
     /// `DeleteNPCCorpses()` / `DeletePlayerCorpses()`
     DeleteNpcCorpses,
     DeletePlayerCorpses,
+    /// `ChannelMessage(from, channel, language, message)`: every client hears it (a say within 200 only)
+    ChannelMessage {
+        from: u32,
+        channel: u8,
+        language: u8,
+        message: String,
+    },
+    /// `ClearClientPetitionQueue()`
+    ClearClientPetitionQueue,
 }
 
 /// A question about the live zone that one mob's script call asks (answered as a number, a flag is 0 / 1).
@@ -1701,6 +1774,27 @@ pub enum MobOp {
     },
     /// `Client:ResetTrade()`: the coin and items of the trade window go back (`Client::ResetTrade`)
     ResetTrade,
+    /// `Mob:ProjectileAnimation(to, item_id[, is_arrow[, speed[, angle[, tilt[, arc]]]]])`: 0 is the default
+    ProjectileAnimation {
+        to: u32,
+        item_id: u32,
+        is_arrow: bool,
+        speed: f32,
+        angle: f32,
+        tilt: f32,
+        arc: f32,
+    },
+    /// `Mob:DoArcheryAttackDmg(other[, range_weapon[, ammo[, weapon_damage[, chance_mod[, focus]]]]])` and
+    /// `Mob:DoThrowingAttackDmg(other[, range_weapon[, item[, ...]]])`: the items by item id (0 = none)
+    RangedAttackDmg {
+        target: u32,
+        throwing: bool,
+        range_id: u32,
+        ammo_id: u32,
+        weapon_damage: i32,
+        chance_mod: i32,
+        focus: i32,
+    },
     /// `Client:ResetAlternateAdvancementRank(aa_id)` (`Client::ResetAlternateAdvancementRank`)
     ResetAaRank(i32),
     /// `Client:SendOPTranslocateConfirm(caster, spell_id)` (`Client::SendOPTranslocateConfirm`)
@@ -2060,6 +2154,8 @@ pub enum DataCall {
     },
     /// `Client:GetGuildPublicNote`: the character's note of `guild_members` (`Client::GetGuildPublicNote`)
     GuildPublicNote { char_id: u32 },
+    /// `eq.get_dz_task_id()`: the task of the shared task that has this dynamic zone (TaskManager::GetCurrentDzTaskID)
+    DzTaskId { dz_id: u32 },
 }
 
 /// What `QuestHost::spawn_slot` answers.

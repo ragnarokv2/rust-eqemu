@@ -541,7 +541,7 @@ Combat:UseNPCDamageClassLevelMods	present	crates/zone/src/npc_scale.rs	-	bool
 Combat:UseExtendedPoisonProcs	present	crates/zone/src/procs.rs	-	bool
 Combat:EnableSneakPull	present	crates/zone/src/aggro.rs	-	bool
 Combat:SneakPullAssistRange	present	crates/zone/src/aggro.rs	-	int
-Combat:Classic2HBAnimation	present	crates/zone/src/combat.rs	-	bool
+Combat:Classic2HBAnimation	present	crates/eq-quest-lua/src/mob_api.rs	-	bool
 Combat:ArcheryConsumesAmmo	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:ThrowingConsumesAmmo	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:UseLiveRiposteMechanics	present	crates/eq-formulas/src/rules.rs	-	bool
@@ -652,12 +652,12 @@ Aggro:InitialAggroBonus	present	crates/zone/src/aggro.rs	-	int
 Aggro:InitialPetAggroBonus	present	crates/zone/src/aggro.rs	-	int
 Aggro:ExcludedFleeAllyFactionIDs	present	crates/zone/src/aggro.rs	-	string
 Aggro:AggroBotPets	excluded	S1 bots: read only for bot pets	-	evidence.tsv
-TaskSystem:EnableTaskSystem	present	crates/zone/src/client_packet.rs	-	bool
+TaskSystem:EnableTaskSystem	present	crates/eq-quest-lua/src/api.rs	-	bool
 TaskSystem:PeriodicCheckTimer	present	crates/zone/src/client.rs	-	int
 TaskSystem:RecordCompletedTasks	present	crates/eq-quest-lua/src/task_api.rs	-	bool
 TaskSystem:RecordCompletedOptionalActivities	present	crates/zone/src/client_process.rs	-	bool
 TaskSystem:KeepOneRecordPerCompletedTask	excluded	upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c	-	evidence.tsv
-TaskSystem:EnableTaskProximity	present	crates/zone/src/task_manager.rs	-	bool
+TaskSystem:EnableTaskProximity	present	crates/zone/src/quest_mob_get.rs	-	bool
 TaskSystem:RequestCooldownTimerSeconds	present	crates/zone/src/task_manager.rs	-	int
 TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods	present	crates/zone/src/task_manager.rs	-	bool
 TaskSystem:SharedTasksWorldProcessRate	present	crates/world/src/shared_tasks.rs	-	int
@@ -675,7 +675,7 @@ Range:SongMessages	present	crates/zone/src/ops_skills.rs	-	int
 Range:StunMessages	present	crates/zone/src/bash_stun.rs	-	int
 Range:ClientPositionUpdates	present	crates/zone/src/afk.rs	-	int
 Range:CriticalDamage	present	crates/eq-formulas/src/rules.rs	-	int
-Range:MobCloseScanDistance	present	crates/zone/src/inventory.rs	-	int
+Range:MobCloseScanDistance	present	crates/eq-quest-lua/src/entity_list_api.rs	-	int
 Range:MaxDistanceToClickDoors	present	crates/zone/src/doors.rs	-	int
 Bots:Enabled	excluded	S1 bots	-	bool
 Bots:BotExpansionSettings	excluded	S1 bots	-	int

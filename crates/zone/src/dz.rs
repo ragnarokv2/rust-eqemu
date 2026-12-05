@@ -1793,6 +1793,57 @@ mod tests {
         assert_eq!(b.len(), end + 8 + 16 + 16);
     }
 
+    /// eq.end_dz_task: TaskManager::EndCurrentDzTask sends ServerOP_SharedTaskEndByDz for the zone's dynamic
+    /// zone, with the task system on; eq.get_dz_task_id reads the same dz id. Before, neither existed.
+    #[tokio::test]
+    async fn end_dz_task_tells_world_the_zone_dz() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        let end = eq_quest_lua::HostAction::ZoneSet {
+            key: "end_dz_task",
+            value: 1,
+        };
+        s.rules.set("TaskSystem:EnableTaskSystem", "true");
+        // not an instance: no dz
+        assert_eq!(s.quest_mob_get(0, "DzHereId", [0.0; 2]), Some(0.0));
+        let (zone_id, inst) = {
+            let z = s.zone.as_mut().unwrap();
+            z.instance_id = 21;
+            (z.zone_id, z.instance_id)
+        };
+        let mut d = dz();
+        d.zone_id = zone_id;
+        d.instance_id = inst;
+        s.dzs.insert(d.id, d);
+        assert_eq!(s.quest_mob_get(0, "DzHereId", [0.0; 2]), Some(5.0));
+        while rx.try_recv().is_ok() {}
+        s.quest_do(end.clone()).await;
+        let sent: Vec<(u16, Vec<u8>)> = std::iter::from_fn(|| rx.try_recv().ok())
+            .map(|f| (u16::from_le_bytes([f[9], f[10]]), f[11..].to_vec()))
+            .filter(|(op, _)| *op == 0x0318)
+            .collect();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(
+            (&sent[0].1[8..12], sent[0].1[12]),
+            (&5u32.to_le_bytes()[..], 1)
+        );
+        // the task system off: nothing
+        s.rules.set("TaskSystem:EnableTaskSystem", "false");
+        s.quest_do(end).await;
+        assert!(
+            std::iter::from_fn(|| rx.try_recv().ok())
+                .all(|f| u16::from_le_bytes([f[9], f[10]]) != 0x0318)
+        );
+    }
+
     fn switch_fixture() -> (Server, u16) {
         let (mut s, _) = crate::itest::server(
             0,

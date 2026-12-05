@@ -118,6 +118,8 @@ const EMPTY: &[&str] = &[
     "tradeskill_recipe",
     "tradeskill_recipe_entries",
     "char_recipe_list",
+    // a tradeskill skill-up looks for a title that starts at the new value (TitleManager)
+    "titles",
     "discovered_items",
     "spawn2_disabled",
     "spawn_conditions",

@@ -87,6 +87,24 @@ impl Server {
         arc: f32,
         id_file: Option<&str>,
     ) {
+        self.projectile_animation_aimed(from, to, item_id, is_arrow, speed, 0.0, 0.0, arc, id_file)
+            .await;
+    }
+
+    /// `Mob::ProjectileAnimation` with the angle and tilt of the call (0: the heading to the target, 125)
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn projectile_animation_aimed(
+        &mut self,
+        from: u16,
+        to: u16,
+        item_id: u32,
+        is_arrow: bool,
+        speed: f32,
+        angle: f32,
+        tilt: f32,
+        arc: f32,
+        id_file: Option<&str>,
+    ) {
         let (Some(src), Some(dst)) = (self.combat_body(from), self.combat_body(to)) else {
             return;
         };
@@ -98,9 +116,13 @@ impl Server {
         let item_type = if is_arrow { 27 } else { item.ItemType };
         let speed = if speed == 0.0 { 4.0 } else { speed };
         // CalculateHeadingToTarget
-        let angle = eq_map::position::calculate_heading_angle_between_positions(
-            src.pos[0], src.pos[1], dst.pos[0], dst.pos[1],
-        );
+        let angle = if angle == 0.0 {
+            eq_map::position::calculate_heading_angle_between_positions(
+                src.pos[0], src.pos[1], dst.pos[0], dst.pos[1],
+            )
+        } else {
+            angle
+        };
         let mut p: Arrow_Struct = eq_rof2::pod::zeroed();
         p.r#type = 1;
         // the packet carries y before x
@@ -111,7 +133,7 @@ impl Server {
         p.item_type = item_type;
         p.velocity = speed;
         p.launch_angle = angle;
-        p.tilt = 125.0;
+        p.tilt = if tilt == 0.0 { 125.0 } else { tilt };
         p.arc = if arc == 0.0 { 50.0 } else { arc };
         p.unknown088 = 125;
         p.unknown092 = 16;
@@ -321,6 +343,33 @@ mod tests {
         let (hit, arc) = flight(300.0, 4.0);
         assert!((20.0..50.0).contains(&arc));
         assert_eq!(hit, 1200.0 + 10.0 * (ARC_PI * (300.0 * 1.30 / 2.0)) / 4.0);
+    }
+
+    /// Lua `Mob:ProjectileAnimation(to, item, arrow, speed, angle, tilt)`: the angle and tilt of the call go out
+    /// (0 still means the heading and 125). Before, the call was nil and the two were always computed.
+    #[tokio::test]
+    async fn a_script_projectile_keeps_its_angle_and_tilt() {
+        let (mut s, client, npc) = zone_fixture();
+        let mut src = crate::item_data::DbItems::default();
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = ARROW_ITEM;
+        src.insert(d);
+        s.items.source = Box::new(src);
+        s.entity.clients.get_mut(&client).unwrap().position = [0.0; 4];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [10.0, 0.0, 0.0, 0.0];
+        let sent = |s: &mut crate::Server| {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            let (op, b) = std::mem::take(&mut c.outbox).pop().unwrap();
+            assert_eq!(op, OP_SomeItemPacketMaybe);
+            let p: Arrow_Struct = eq_rof2::pod::read(&b).unwrap();
+            ({ p.launch_angle }, { p.tilt })
+        };
+        s.projectile_animation_aimed(npc, client, 0, true, 0.0, 90.0, 200.0, 0.0, None)
+            .await;
+        assert_eq!(sent(&mut s), (90.0, 200.0));
+        s.projectile_animation_aimed(npc, client, 0, true, 0.0, 0.0, 0.0, 0.0, None)
+            .await;
+        assert_eq!(sent(&mut s).1, 125.0);
     }
 
     /// A target optional spell is not landed at once: the bolt takes its time, and the spell lands when it arrives.

@@ -1265,7 +1265,7 @@ zone/client.cpp Client::SetSecondaryWeaponOrnamentation	unknown		-
 zone/client.cpp Client::SetSkill	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::SetSpellDuration	unknown		-	
 zone/client.cpp Client::SetStartZone	present	crates/zone/src/gmcmd_rest10.rs	-	
-zone/client.cpp Client::SetStats	unknown		-	
+zone/client.cpp Client::SetStats	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SetThirst	unknown		-	
 zone/client.cpp Client::SetTint	present	crates/zone/src/appearance_ops.rs	-	2 definitions
 zone/client.cpp Client::SetTrackingID	unknown		-	

@@ -1315,6 +1315,43 @@ impl Server {
             }
             "Escape" => self.client_escape(id),
             "ClearXTargets" => self.client_clear_xtargets(id),
+            // Client::SetStats / IncStats(type, value): a base stat (0 STR .. 6 CHA) set to 0..=255, or raised by
+            // twice the value (capped at 255; as in the C++ unsigned sum, going under 0 also reads as 255),
+            // then OP_IncreaseStats with the positive value in the stat's byte; 7..=11 send it empty
+            "SetStats" | "IncStats" => {
+                let (kind, v) = (a[0] as i64, a[1] as i64 as i16);
+                let Some(c) = self.entity.clients.get_mut(&id) else {
+                    return;
+                };
+                if !(0..=11).contains(&kind) {
+                    return;
+                }
+                let mut p = vec![0u8; 141];
+                if kind <= 6 {
+                    if v > 0 {
+                        p[1 + kind as usize] = v as u8;
+                    }
+                    let pp = &mut c.pp;
+                    let cur =
+                        [pp.STR, pp.STA, pp.AGI, pp.DEX, pp.INT, pp.WIS, pp.CHA][kind as usize];
+                    let n = if key == "SetStats" {
+                        i64::from(v).clamp(0, 255)
+                    } else {
+                        let n = i64::from(cur) + i64::from(v) * 2;
+                        if (0..=255).contains(&n) { n } else { 255 }
+                    } as u32;
+                    match kind {
+                        0 => pp.STR = n,
+                        1 => pp.STA = n,
+                        2 => pp.AGI = n,
+                        3 => pp.DEX = n,
+                        4 => pp.INT = n,
+                        5 => pp.WIS = n,
+                        _ => pp.CHA = n,
+                    };
+                }
+                c.queue(eq_rof2::ops::OP_IncreaseStats, p);
+            }
             // Client:CheckIncreaseSkill(skill, target[, chance_mod])
             "CheckIncreaseSkill" => {
                 if (0.0..=f64::from(u16::MAX)).contains(&a[0]) {
@@ -1868,6 +1905,38 @@ mod tests {
         src.insert(it);
         s.items.source = Box::new(src);
         assert_eq!(count(&s), Some(4.0));
+
+        // Client:SetStats / IncStats: CHA 75 -> 80 -> 90; down past 0 reads 255 (the C++ unsigned sum); the
+        // packet carries the positive value in the stat's byte
+        s.quest_mob_set(me, "SetStats", [6.0, 80.0, 0.0, 0.0]);
+        s.quest_mob_set(me, "IncStats", [6.0, 5.0, 0.0, 0.0]);
+        assert_eq!({ s.entity.clients[&me].pp.CHA }, 90);
+        s.quest_mob_set(me, "IncStats", [0.0, -100.0, 0.0, 0.0]);
+        assert_eq!({ s.entity.clients[&me].pp.STR }, 255);
+        s.quest_mob_set(me, "SetStats", [1.0, 300.0, 0.0, 0.0]);
+        assert_eq!({ s.entity.clients[&me].pp.STA }, 255);
+        let inc: Vec<Vec<u8>> = s.entity.clients[&me]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_IncreaseStats)
+            .map(|(_, d)| d.clone())
+            .collect();
+        assert_eq!(inc.len(), 4);
+        assert_eq!(
+            (inc[0].len(), inc[0][7], inc[1][7], inc[2][1]),
+            (141, 80, 5, 0)
+        );
+        s.quest_mob_set(me, "SetStats", [12.0, 1.0, 0.0, 0.0]);
+        assert_eq!(
+            s.entity.clients[&me]
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == eq_rof2::ops::OP_IncreaseStats)
+                .count(),
+            4,
+            "mana (12) is not a stat here"
+        );
+        s.entity.clients.get_mut(&me).unwrap().pp.CHA = 75;
 
         // Client:SendWebLink: the site and two NULs
         s.quest_mob_op(me, eq_quest_lua::MobOp::WebLink("eq.example".into()));

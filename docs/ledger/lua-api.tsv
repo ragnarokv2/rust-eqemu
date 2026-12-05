@@ -417,7 +417,7 @@ Client:HasSpellScribed	present	crates/eq-quest-lua		method
 Client:HasZoneFlag	present	crates/eq-quest-lua		method
 Client:Hungry	present	crates/eq-quest-lua		method
 Client:InZone	present	crates/eq-quest-lua		method
-Client:IncStats	missing			method
+Client:IncStats	present	crates/eq-quest-lua		method
 Client:IncreaseLanguageSkill	present	crates/eq-quest-lua		method, 2 overloads
 Client:IncreaseSkill	present	crates/eq-quest-lua		method, 2 overloads
 Client:IncrementAA	present	crates/eq-quest-lua		method
@@ -568,7 +568,7 @@ Client:SetSpellDuration	missing			method, 5 overloads
 Client:SetSpellDurationGroup	missing			method, 5 overloads
 Client:SetSpellDurationRaid	missing			method, 6 overloads
 Client:SetStartZone	present	crates/eq-quest-lua		method, 4 overloads
-Client:SetStats	missing			method
+Client:SetStats	present	crates/eq-quest-lua		method
 Client:SetThirst	present	crates/eq-quest-lua		method
 Client:SetTint	present	crates/eq-quest-lua		method
 Client:SetTitleSuffix	present	crates/eq-quest-lua		method

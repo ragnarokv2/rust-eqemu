@@ -270,6 +270,8 @@ const SETTERS: &[(&str, Who)] = &[
     ("RecalculateSkills", Npc),
     ("CheckIncreaseSkill", Client),
     ("ClearXTargets", Client),
+    ("SetStats", Client),
+    ("IncStats", Client),
     ("MultiQuestEnable", Npc),
     ("SetPetSpellID", Npc),
     ("SetSpellFocusDMG", Npc),

@@ -655,6 +655,23 @@ Two	X	5	"
             .remove(&(id, name.to_string()))
             .is_some()
     }
+    fn entity_var_names(&self, id: u32) -> Vec<String> {
+        let mut v: Vec<String> = self
+            .evars
+            .borrow()
+            .keys()
+            .filter(|k| k.0 == id)
+            .map(|k| k.1.clone())
+            .collect();
+        v.sort();
+        v
+    }
+    fn clear_entity_vars(&self, id: u32) -> bool {
+        let mut e = self.evars.borrow_mut();
+        let n = e.len();
+        e.retain(|k, _| k.0 != id);
+        e.len() != n
+    }
     fn instance_call(&self, c: crate::InstanceCall) -> u32 {
         use crate::InstanceCall::*;
         self.instance_log.borrow_mut().push(format!("{c:?}"));
@@ -7790,6 +7807,10 @@ fn objects_spawns_doors_expeditions_and_lockout_checks() {
   o:Close()
   o:Depop()
   o:SetEntityVariable("k", "v")
+  local o2 = eq.get_entity_list():GetObjectByID(21)
+  o2:SetEntityVariable("k", "w")
+  table.insert(out, table.concat(o2:GetEntityVariables(), ",") .. tostring(o2:ClearEntityVariables())
+    .. tostring(o2:ClearEntityVariables()) .. #o2:GetEntityVariables())
   local null = eq.get_entity_list():GetObjectByID(99)
   table.insert(out, tostring(null.valid) .. null:GetItemID() .. tostring(eq.get_entity_list():GetObjectByDBID(121).valid))
   local sp = eq.get_entity_list():GetSpawnList().entries
@@ -7844,7 +7865,7 @@ end"#,
     assert_eq!(
         said,
         concat!(
-            "say 7 20:120:1234:IT63_ACTORDEF:1:false 21:121:0:IT63_ACTORDEF:1:true false0true ",
+            "say 7 20:120:1234:IT63_ACTORDEF:1:false 21:121:0:IT63_ACTORDEF:1:true ktruefalse0 false0true ",
             "9/640/30/77/5/2/4/true 10/0/0/0/0/0/0/false 0falsefalse00 u-190[] false None"
         )
     );

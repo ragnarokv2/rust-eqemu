@@ -2121,7 +2121,7 @@ NPC:StopWandering	present	crates/eq-quest-lua		method
 NPC:UpdateWaypoint	present	crates/eq-quest-lua		method
 NPCList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 NPCLootList.entries (property)	missing			property
-Object:ClearEntityVariables	missing			method
+Object:ClearEntityVariables	present	crates/eq-quest-lua		method
 Object:ClearUser	present	crates/eq-quest-lua		method
 Object:Close	present	crates/eq-quest-lua		method
 Object:Delete	present	crates/eq-quest-lua		method, 2 overloads
@@ -2131,7 +2131,7 @@ Object:Depop	present	crates/eq-quest-lua		method
 Object:EntityVariableExists	present	crates/eq-quest-lua		method
 Object:GetDBID	present	crates/eq-quest-lua		method
 Object:GetEntityVariable	present	crates/eq-quest-lua		method
-Object:GetEntityVariables	missing			method
+Object:GetEntityVariables	present	crates/eq-quest-lua		method
 Object:GetHeading	present	crates/eq-quest-lua		method
 Object:GetID	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Object:GetIcon	present	crates/eq-quest-lua		method

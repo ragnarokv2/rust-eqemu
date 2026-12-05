@@ -137,5 +137,11 @@ impl UserData for Object {
         m.add_method("DeleteEntityVariable", |_, o, name: String| {
             Ok(o.host.delete_entity_var(o.id, &name))
         });
+        m.add_method("GetEntityVariables", |lua, o, ()| {
+            lua.create_sequence_from(o.host.entity_var_names(o.id))
+        });
+        m.add_method("ClearEntityVariables", |_, o, ()| {
+            Ok(o.host.clear_entity_vars(o.id))
+        });
     }
 }

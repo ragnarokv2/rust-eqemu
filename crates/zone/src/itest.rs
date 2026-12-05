@@ -462,6 +462,42 @@ where
     }
 }
 
+/// The characters (and their accounts) the integration tests run with, made in the scratch tables by
+/// [`seed_test_characters`] instead of copied from the first rows of the real ones: a test does not depend on what
+/// the database holds (a GM account, a character that is somewhere else, none at all).
+const TEST_CHARACTERS: [(u32, &str, u32); 3] = [
+    (9_100_001, "Zztestalpha", 9_100_001),
+    (9_100_002, "Zztestbeta", 9_100_002),
+    (9_100_003, "Zztestgamma", 9_100_003),
+];
+
+/// Test character `n` (0 ..= 2): (character id, name, account id).
+pub fn test_character(n: usize) -> (u32, String, u32) {
+    let (id, name, account) = TEST_CHARACTERS[n];
+    (id, name.to_string(), account)
+}
+
+/// The `character_data` and `account` rows of the first `n` test characters, in the scratch copies of those tables (the
+/// test lists them as empty copies: `("character_data", "")`, `("account", "")`); every other column has its default.
+pub async fn seed_test_characters(db: &Db, n: usize) {
+    use mysql_async::prelude::Queryable;
+    let mut conn = db.conn().await.unwrap();
+    let account = db.t("account");
+    let character = db.t("character_data");
+    for (id, name, acct) in TEST_CHARACTERS.iter().take(n) {
+        conn.query_drop(format!(
+            "INSERT INTO {account} (id, name, status, time_creation) VALUES ({acct}, 'zzacct{acct}', 0, 1000)"
+        ))
+        .await
+        .unwrap();
+        conn.query_drop(format!(
+            "INSERT INTO {character} (id, account_id, name, level, class, race) VALUES ({id}, {acct}, '{name}', 1, 1, 1)"
+        ))
+        .await
+        .unwrap();
+    }
+}
+
 /// The tables startup and Zone::Init read, copied whole (rules, variables, zones, content flags).
 pub const BOOT_TABLES: &[(&str, &str)] = &[
     ("rule_sets", "*"),

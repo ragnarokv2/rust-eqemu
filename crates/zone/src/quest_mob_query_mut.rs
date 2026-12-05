@@ -163,13 +163,14 @@ impl Server {
             MobQuery::WeaponDamage { against, item_id } => {
                 let d = self.fighter(against as u16)?;
                 let (race, class) = self.entity.mob_ref(id).map(|m| (m.race, m.class_))?;
+                let mask = self.entity.clients.get(&id).map_or(0, |c| c.class_mask);
                 let view = self.get_item(item_id).map(|data| {
                     let inst = crate::item_instance::ItemInstance::new(
                         data,
                         0,
                         &mut crate::item_instance::Serials::default(),
                     );
-                    crate::special_attacks::view_of(&inst, race, class)
+                    crate::special_attacks::view_of(&inst, race, class, mask)
                 });
                 let gm = self
                     .entity

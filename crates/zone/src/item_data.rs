@@ -76,6 +76,9 @@ pub trait ItemDataExt {
     fn is_class_bag(&self) -> bool;
     fn is_class_book(&self) -> bool;
     fn is_equipable(&self, race: u16, class: u16) -> bool;
+    /// IsEquipable with a class mask (`1 << class` bits, `ZoneHooks::class_mask`): any class of the mask may use
+    /// the item; mask 0 = the one `class`.
+    fn is_equipable_mask(&self, race: u16, class: u16, class_mask: u32) -> bool;
     fn name(&self) -> String;
 }
 
@@ -94,6 +97,12 @@ impl ItemDataExt for ItemData {
         let (races, classes) = (self.Races, self.Classes);
         races & player_race_bit(race) as u32 != 0 && classes & player_class_bit(class) as u32 != 0
     }
+    fn is_equipable_mask(&self, race: u16, class: u16, class_mask: u32) -> bool {
+        if class_mask == 0 {
+            return self.is_equipable(race, class);
+        }
+        self.Races & player_race_bit(race) as u32 != 0 && self.Classes & (class_mask >> 1) != 0
+    }
     fn name(&self) -> String {
         eq_db_repos::latin1_decode(&crate::pod::cstr(&self.Name))
     }
@@ -106,8 +115,8 @@ pub trait ItemHooks: Send + Sync {
     /// sizes, slots or ids here).
     fn on_item_loaded(&self, _row: &Items, _item: &mut ItemData) {}
     /// The race/class test of InventoryProfile::SwapItem for an equipment slot (a fork may test other classes).
-    fn is_equipable(&self, item: &ItemData, race: u16, class: u16) -> bool {
-        item.is_equipable(race, class)
+    fn is_equipable(&self, item: &ItemData, race: u16, class: u16, class_mask: u32) -> bool {
+        item.is_equipable_mask(race, class, class_mask)
     }
     /// ItemInstance::IsEquipable(slot_id)'s slot mask (a fork may widen it).
     fn equip_slots(&self, inst: &crate::item_instance::ItemInstance) -> u32 {
@@ -750,6 +759,26 @@ mod tests {
         r.no_drop = true;
         let it = fill_item(&e, &r);
         assert_eq!((it.LoreGroup, it.LoreFlag, it.NoDrop), (0, 0, 255));
+    }
+
+    #[test]
+    fn class_mask_equips_any_class_of_the_mask() {
+        let mut it: ItemData = eq_rof2::pod::zeroed();
+        it.Races = 0xFFFF;
+        it.Classes = 1 << 2; // paladin only (class 3)
+        // paladin/monk/warrior mask, bits `1 << class`
+        let multi = (1u32 << 3) | (1 << 7) | (1 << 1);
+        assert!(!it.is_equipable(1, 1), "the base warrior cannot");
+        assert!(
+            it.is_equipable_mask(1, 1, multi),
+            "a mask with a paladin can"
+        );
+        assert!(
+            !it.is_equipable_mask(1, 1, (1 << 7) | (1 << 1)),
+            "a mask without one cannot"
+        );
+        assert!(it.is_equipable_mask(1, 3, 0), "mask 0 = the one class");
+        assert!(!it.is_equipable_mask(1, 1, 0));
     }
 
     #[test]

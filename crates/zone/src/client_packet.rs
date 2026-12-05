@@ -19,6 +19,14 @@ pub(crate) fn exact<T: pod::Pod>(d: &[u8]) -> Option<T> {
     (d.len() == size_of::<T>()).then(|| pod::read(d)).flatten()
 }
 
+/// `Box::pin(make())` with the future built in this function's own frame: in a debug build a `Box::pin(f())`
+/// in a big `match` of an async fn builds every arm's future in the caller's poll frame before moving it to the
+/// heap, and that frame is on the stack of every packet.
+#[inline(never)]
+pub(crate) fn heap<F: std::future::Future>(make: impl FnOnce() -> F) -> std::pin::Pin<Box<F>> {
+    Box::pin(make())
+}
+
 impl Server {
     pub fn cl(&mut self, id: u16) -> Option<&mut Client> {
         self.entity.clients.get_mut(&id)
@@ -165,7 +173,7 @@ impl Server {
     /// ConnectingOpcodes. False when the C++ has no handler (or this port has not ported it).
     pub(crate) async fn handle_connecting(&mut self, id: u16, op: EmuOp, d: &[u8]) -> bool {
         match op {
-            OP_ZoneEntry => Box::pin(self.connect_zone_entry(id, d)).await,
+            OP_ZoneEntry => heap(|| self.connect_zone_entry(id, d)).await,
             OP_ApproveZone => {
                 let Some(mut a) = exact::<ApproveZone_Struct>(d) else {
                     log!(
@@ -199,7 +207,7 @@ impl Server {
                     c.message(chat::RED, &msg);
                 }
             }
-            OP_ClientReady | OP_ClientUpdate => Box::pin(self.connect_client_ready(id)).await,
+            OP_ClientReady | OP_ClientUpdate => heap(|| self.connect_client_ready(id)).await,
             OP_ReqClientSpawn => self.connect_req_client_spawn(id),
             OP_ReqNewZone => self.connect_req_new_zone(id),
             OP_SendAATable => self.send_aa_table(id),
@@ -229,8 +237,8 @@ impl Server {
                     self.handle_tgb(id, d);
                 }
             }
-            OP_SendTributes => Box::pin(self.send_tributes(id)).await,
-            OP_RequestGuildTributes => Box::pin(self.send_guild_tributes(id)).await,
+            OP_SendTributes => heap(|| self.send_tributes(id)).await,
+            OP_RequestGuildTributes => heap(|| self.send_guild_tributes(id)).await,
             OP_BlockedBuffs => self.handle_blocked_buffs(id, d),
             // Handle_Connect_OP_WearChange: "not sure what these are supposed to mean to us"
             OP_SpawnAppearance | OP_WearChange => {}
@@ -264,89 +272,89 @@ impl Server {
             // The pending bind transfer owns the position until the client zones.
             return true;
         }
-        if let Some(r) = Box::pin(self.connected_group_a(id, op, d)).await {
+        if let Some(r) = heap(|| self.connected_group_a(id, op, d)).await {
             return r;
         }
-        if let Some(r) = Box::pin(self.connected_group_b(id, op, d)).await {
+        if let Some(r) = heap(|| self.connected_group_b(id, op, d)).await {
             return r;
         }
-        if let Some(r) = Box::pin(self.connected_group_c(id, op, d)).await {
+        if let Some(r) = heap(|| self.connected_group_c(id, op, d)).await {
             return r;
         }
-        if let Some(r) = Box::pin(self.connected_group_d(id, op, d)).await {
+        if let Some(r) = heap(|| self.connected_group_d(id, op, d)).await {
             return r;
         }
-        if Box::pin(self.handle_ops_w3(id, op, d)).await {
+        if heap(|| self.handle_ops_w3(id, op, d)).await {
             return true;
         }
         // the small opcodes and the guild bank (ops_ad.rs); false = no handler
-        Box::pin(self.handle_ops_ad(id, op, d)).await
+        heap(|| self.handle_ops_ad(id, op, d)).await
     }
 
     /// One quarter of the connected opcodes: its own function keeps the frame of the dispatch small.
     async fn connected_group_a(&mut self, id: u16, op: EmuOp, d: &[u8]) -> Option<bool> {
         match op {
-            OP_AAAction => Box::pin(self.handle_aa_action(id, d)).await,
-            OP_ResetAA => Box::pin(self.handle_reset_aa(id)).await,
+            OP_AAAction => heap(|| self.handle_aa_action(id, d)).await,
+            OP_ResetAA => heap(|| self.handle_reset_aa(id)).await,
             OP_BlockedBuffs => self.handle_blocked_buffs(id, d),
             OP_ClearBlockedBuffs => self.handle_clear_blocked_buffs(id, d),
             OP_RemoveBlockedBuffs => self.handle_remove_blocked_buffs(id, d),
-            OP_CastSpell => Box::pin(self.handle_cast_spell(id, d)).await,
-            OP_Dye => Box::pin(self.handle_dye(id, d)).await,
-            OP_FaceChange => Box::pin(self.handle_face_change(id, d)).await,
+            OP_CastSpell => heap(|| self.handle_cast_spell(id, d)).await,
+            OP_Dye => heap(|| self.handle_dye(id, d)).await,
+            OP_FaceChange => heap(|| self.handle_face_change(id, d)).await,
             OP_Illusion => self.handle_illusion(id, d),
-            OP_Bandolier => Box::pin(self.handle_bandolier(id, d)).await,
-            OP_PotionBelt => Box::pin(self.handle_potion_belt(id, d)).await,
-            OP_ApplyPoison => Box::pin(self.handle_apply_poison(id, d)).await,
+            OP_Bandolier => heap(|| self.handle_bandolier(id, d)).await,
+            OP_PotionBelt => heap(|| self.handle_potion_belt(id, d)).await,
+            OP_ApplyPoison => heap(|| self.handle_apply_poison(id, d)).await,
             OP_Buff => self.handle_buff(id, d),
             OP_BuffRemoveRequest => self.handle_buff_remove_request(id, d),
-            OP_SwapSpell => Box::pin(self.handle_swap_spell(id, d)).await,
-            OP_DeleteSpell => Box::pin(self.handle_delete_spell(id, d)).await,
-            OP_LoadSpellSet => Box::pin(self.handle_load_spell_set(id, d)).await,
+            OP_SwapSpell => heap(|| self.handle_swap_spell(id, d)).await,
+            OP_DeleteSpell => heap(|| self.handle_delete_spell(id, d)).await,
+            OP_LoadSpellSet => heap(|| self.handle_load_spell_set(id, d)).await,
             OP_TestBuff => self.handle_test_buff(id),
-            OP_RequestTitles => Box::pin(self.handle_request_titles(id)).await,
-            OP_SetTitle => Box::pin(self.handle_set_title(id, d)).await,
-            OP_Surname => Box::pin(self.handle_surname(id, d)).await,
-            OP_Split => Box::pin(self.handle_split(id, d)).await,
+            OP_RequestTitles => heap(|| self.handle_request_titles(id)).await,
+            OP_SetTitle => heap(|| self.handle_set_title(id, d)).await,
+            OP_Surname => heap(|| self.handle_surname(id, d)).await,
+            OP_Split => heap(|| self.handle_split(id, d)).await,
             OP_TradeBusy => self.handle_trade_busy(d),
             OP_TradeRequestAck => self.handle_trade_request_ack(id, d),
             OP_OpenContainer => {}
             OP_ItemPreviewRequest => self.handle_item_preview_request(id, d),
-            OP_KeyRing => Box::pin(self.handle_key_ring(id)).await,
+            OP_KeyRing => heap(|| self.handle_key_ring(id)).await,
             OP_RequestDuel => self.handle_request_duel(id, d),
             OP_DuelAccept => self.handle_duel_accept(id, d),
             OP_DuelDecline => self.handle_duel_decline(id, d),
-            OP_MoveMultipleItems => Box::pin(self.handle_move_multiple_items(id, d)).await,
+            OP_MoveMultipleItems => heap(|| self.handle_move_multiple_items(id, d)).await,
             OP_AltCurrencyMerchantRequest => {
-                Box::pin(self.handle_alt_currency_merchant_request(id, d)).await
+                heap(|| self.handle_alt_currency_merchant_request(id, d)).await
             }
-            OP_AltCurrencyPurchase => Box::pin(self.handle_alt_currency_purchase(id, d)).await,
-            OP_AltCurrencyReclaim => Box::pin(self.handle_alt_currency_reclaim(id, d)).await,
-            OP_AltCurrencySell => Box::pin(self.handle_alt_currency_sell(id, d)).await,
+            OP_AltCurrencyPurchase => heap(|| self.handle_alt_currency_purchase(id, d)).await,
+            OP_AltCurrencyReclaim => heap(|| self.handle_alt_currency_reclaim(id, d)).await,
+            OP_AltCurrencySell => heap(|| self.handle_alt_currency_sell(id, d)).await,
             OP_AltCurrencySellSelection => self.handle_alt_currency_sell_selection(id, d),
             OP_AugmentInfo => self.handle_augment_info(id, d),
-            OP_AugmentItem => Box::pin(self.handle_augment_item(id, d)).await,
-            OP_CrystalCreate => Box::pin(self.handle_crystal_create(id, d)).await,
-            OP_CrystalReclaim => Box::pin(self.handle_crystal_reclaim(id)).await,
-            OP_LDoNOpen => Box::pin(self.handle_ldon_open(id)).await,
-            OP_LDoNPickLock => Box::pin(self.handle_ldon_pick_lock(id)).await,
+            OP_AugmentItem => heap(|| self.handle_augment_item(id, d)).await,
+            OP_CrystalCreate => heap(|| self.handle_crystal_create(id, d)).await,
+            OP_CrystalReclaim => heap(|| self.handle_crystal_reclaim(id)).await,
+            OP_LDoNOpen => heap(|| self.handle_ldon_open(id)).await,
+            OP_LDoNPickLock => heap(|| self.handle_ldon_pick_lock(id)).await,
             OP_AdventureInfoRequest => self.handle_adventure_info_request(id, d),
             OP_AdventureRequest => self.handle_adventure_request(id, d),
             OP_LDoNButton => self.handle_ldon_button(id, d),
             OP_LeaveAdventure => self.handle_leave_adventure(id),
             OP_AdventureLeaderboardRequest => self.handle_adventure_leaderboard_request(id, d),
-            OP_AdventureStatsRequest => Box::pin(self.handle_adventure_stats_request(id)).await,
+            OP_AdventureStatsRequest => heap(|| self.handle_adventure_stats_request(id)).await,
             OP_AdventureMerchantRequest => self.handle_adventure_merchant_request(id, d),
             OP_AdventureMerchantPurchase => {
-                Box::pin(self.handle_adventure_merchant_purchase(id, d)).await
+                heap(|| self.handle_adventure_merchant_purchase(id, d)).await
             }
-            OP_AdventureMerchantSell => Box::pin(self.handle_adventure_merchant_sell(id, d)).await,
+            OP_AdventureMerchantSell => heap(|| self.handle_adventure_merchant_sell(id, d)).await,
             OP_LDoNSenseTraps => self.handle_ldon_sense_traps(id),
-            OP_LDoNDisarmTraps => Box::pin(self.handle_ldon_disarm_traps(id)).await,
-            OP_EnvDamage => Box::pin(self.handle_env_damage(id, d)).await,
+            OP_LDoNDisarmTraps => heap(|| self.handle_ldon_disarm_traps(id)).await,
+            OP_EnvDamage => heap(|| self.handle_env_damage(id, d)).await,
             OP_Emote => self.handle_emote(id, d),
             OP_LFGCommand => self.handle_lfg_command(id, d).await,
-            OP_GroupMakeLeader => Box::pin(self.handle_group_make_leader(id, d)).await,
+            OP_GroupMakeLeader => heap(|| self.handle_group_make_leader(id, d)).await,
             OP_ItemName => self.handle_item_name(id, d),
             OP_ConsiderCorpse => self.handle_consider_corpse(id, d),
             OP_LeadershipExpToggle => self.handle_leadership_exp_toggle(id, d).await,
@@ -362,17 +370,17 @@ impl Server {
             OP_ItemLinkClick => self.handle_item_link_click(id, d).await,
             OP_PopupResponse => self.handle_popup_response(id, d).await,
             OP_LDoNInspect => self.handle_ldon_inspect(id),
-            OP_MemorizeSpell => Box::pin(self.handle_memorize_spell(id, d)).await,
-            OP_PetCommands => Box::pin(self.handle_pet_commands(id, d)).await,
+            OP_MemorizeSpell => heap(|| self.handle_memorize_spell(id, d)).await,
+            OP_PetCommands => heap(|| self.handle_pet_commands(id, d)).await,
             OP_DzAddPlayer => {
                 let name =
                     String::from_utf8_lossy(&crate::pod::cstr_u8(d.get(8..72).unwrap_or_default()))
                         .to_string();
-                Box::pin(self.handle_dz_add_player(id, &name, "")).await
+                heap(|| self.handle_dz_add_player(id, &name, "")).await
             }
-            OP_DzRemovePlayer => Box::pin(self.handle_dz_remove_player(id, d)).await,
-            OP_DzMakeLeader => Box::pin(self.handle_dz_make_leader(id, d)).await,
-            OP_DzSwapPlayer => Box::pin(self.handle_dz_swap_player(id, d)).await,
+            OP_DzRemovePlayer => heap(|| self.handle_dz_remove_player(id, d)).await,
+            OP_DzMakeLeader => heap(|| self.handle_dz_make_leader(id, d)).await,
+            OP_DzSwapPlayer => heap(|| self.handle_dz_swap_player(id, d)).await,
             _ => return None,
         }
         Some(true)
@@ -381,33 +389,33 @@ impl Server {
     /// One quarter of the connected opcodes: its own function keeps the frame of the dispatch small.
     async fn connected_group_b(&mut self, id: u16, op: EmuOp, d: &[u8]) -> Option<bool> {
         match op {
-            OP_DzQuit => Box::pin(self.handle_dz_quit(id)).await,
+            OP_DzQuit => heap(|| self.handle_dz_quit(id)).await,
             OP_DzPlayerList => self.handle_dz_player_list(id),
-            OP_DzListTimers => Box::pin(self.handle_dz_list_timers(id)).await,
-            OP_DzExpeditionInviteResponse => Box::pin(self.handle_dz_invite_response(id, d)).await,
+            OP_DzListTimers => heap(|| self.handle_dz_list_timers(id)).await,
+            OP_DzExpeditionInviteResponse => heap(|| self.handle_dz_invite_response(id, d)).await,
             OP_AutoAttack => self.handle_auto_attack(id, d),
-            OP_ItemPreview => Box::pin(self.handle_item_preview(id, d)).await,
-            OP_VetClaimRequest => Box::pin(self.handle_vet_claim_request(id, d)).await,
-            OP_KickPlayers => Box::pin(self.handle_kick_players(id, d)).await,
-            OP_EvolveItem => Box::pin(self.handle_evolve_item(id, d)).await,
+            OP_ItemPreview => heap(|| self.handle_item_preview(id, d)).await,
+            OP_VetClaimRequest => heap(|| self.handle_vet_claim_request(id, d)).await,
+            OP_KickPlayers => heap(|| self.handle_kick_players(id, d)).await,
+            OP_EvolveItem => heap(|| self.handle_evolve_item(id, d)).await,
             OP_PVPLeaderBoardRequest => self.handle_pvp_leaderboard_request(id, d),
             OP_PVPLeaderBoardDetailsRequest => self.handle_pvp_leaderboard_details_request(id, d),
-            OP_DzChooseZoneReply => Box::pin(self.handle_dz_choose_zone_reply(id, d)).await,
-            OP_Report => Box::pin(self.handle_report(id, d)).await,
-            OP_Bug => Box::pin(self.handle_bug(id, d)).await,
-            OP_PDeletePetition => Box::pin(self.handle_pdelete_petition(id, d)).await,
+            OP_DzChooseZoneReply => heap(|| self.handle_dz_choose_zone_reply(id, d)).await,
+            OP_Report => heap(|| self.handle_report(id, d)).await,
+            OP_Bug => heap(|| self.handle_bug(id, d)).await,
+            OP_PDeletePetition => heap(|| self.handle_pdelete_petition(id, d)).await,
             OP_AutoFire => self.handle_auto_fire(id, d),
-            OP_DisarmTraps => Box::pin(self.handle_disarm_traps(id)).await,
+            OP_DisarmTraps => heap(|| self.handle_disarm_traps(id)).await,
             OP_ManaChange => self.handle_mana_change(id, d),
             OP_ControlBoat => self.handle_control_boat(id, d),
-            OP_SetStartCity => Box::pin(self.handle_set_start_city(id, d)).await,
-            OP_CombatAbility => Box::pin(self.handle_combat_ability(id, d)).await,
+            OP_SetStartCity => heap(|| self.handle_set_start_city(id, d)).await,
+            OP_CombatAbility => heap(|| self.handle_combat_ability(id, d)).await,
             OP_Taunt => self.handle_taunt(id, d),
             OP_FeignDeath => self.handle_feign_death(id),
             OP_Disarm => self.handle_disarm(id, d),
             OP_Mend => self.handle_mend(id),
-            OP_Bind_Wound => Box::pin(self.handle_bind_wound(id, d)).await,
-            OP_Hide => Box::pin(self.handle_hide_sneak(id, false, d)).await,
+            OP_Bind_Wound => heap(|| self.handle_bind_wound(id, d)).await,
+            OP_Hide => heap(|| self.handle_hide_sneak(id, false, d)).await,
             OP_Assist => self.handle_assist(id, d),
             OP_AssistGroup => self.handle_assist_group(id, d),
             OP_SenseHeading => self.handle_sense_heading(id),
@@ -416,28 +424,28 @@ impl Server {
             // nothing to do: the zone does not act on these (upstream returns / cheat manager only)
             OP_SafePoint | OP_UnderWorld | OP_TrackUnknown => {}
             OP_RandomReq => self.handle_random_req(id, d),
-            OP_Track => Box::pin(self.handle_track(id)).await,
+            OP_Track => heap(|| self.handle_track(id)).await,
             OP_TrackTarget => self.handle_track_target(id, d),
-            OP_Begging => Box::pin(self.handle_begging(id)).await,
-            OP_PickPocket => Box::pin(self.handle_pick_pocket(id, d)).await,
-            OP_InstillDoubt => Box::pin(self.handle_instill_doubt(id)).await,
+            OP_Begging => heap(|| self.handle_begging(id)).await,
+            OP_PickPocket => heap(|| self.handle_pick_pocket(id, d)).await,
+            OP_InstillDoubt => heap(|| self.handle_instill_doubt(id)).await,
             OP_Rewind => self.handle_rewind(id),
             OP_Shielding => self.handle_shielding(id, d),
             OP_Translocate => self.handle_translocate(id, d),
-            OP_Sacrifice => Box::pin(self.handle_sacrifice(id, d)).await,
-            OP_Sneak => Box::pin(self.handle_hide_sneak(id, true, d)).await,
+            OP_Sacrifice => heap(|| self.handle_sacrifice(id, d)).await,
+            OP_Sneak => heap(|| self.handle_hide_sneak(id, true, d)).await,
             OP_Consider => self.handle_consider(id, d),
             OP_TargetMouse | OP_TargetCommand => self.handle_melee_target(id, op, d),
             OP_SpawnAppearance => self.handle_spawn_appearance(id, d),
             OP_ClientUpdate => self.handle_client_update(id, d),
-            OP_Camp => Box::pin(self.handle_camp(id)).await,
+            OP_Camp => heap(|| self.handle_camp(id)).await,
             OP_DeleteSpawn => self.handle_delete_spawn(id),
             OP_Logout => {
                 log!(Debug, "[{}] sent a logout packet", self.name_of(id));
                 // the client goes to character select on the reply and world reads the rows there:
                 // the C++ has saved by then (synchronously), so the reply waits for the queued
                 // saves, without holding the loop (the writer reports back through an event)
-                Box::pin(self.client_save(id, 0)).await;
+                heap(|| self.client_save(id, 0)).await;
                 if let Some(c) = self.cl(id) {
                     c.logout_saved = true;
                 }
@@ -464,15 +472,15 @@ impl Server {
                 }
             }
             OP_Save | OP_SaveOnZoneReq => {
-                Box::pin(self.client_save(id, 0)).await;
+                heap(|| self.client_save(id, 0)).await;
             }
-            OP_ZoneChange => Box::pin(self.handle_zone_change(id, d)).await,
-            OP_ChannelMessage => Box::pin(self.handle_channel_message(id, d)).await,
+            OP_ZoneChange => heap(|| self.handle_zone_change(id, d)).await,
+            OP_ChannelMessage => heap(|| self.handle_channel_message(id, d)).await,
             OP_WhoAllRequest => self.handle_who_all_request(id, d),
-            OP_ClickDoor => Box::pin(self.handle_click_door(id, d)).await,
-            OP_GroundSpawn => Box::pin(self.handle_create_object(id)).await,
-            OP_ClickObject => Box::pin(self.handle_click_object(id, d)).await,
-            OP_ClickObjectAction => Box::pin(self.handle_click_object_action(id, d)).await,
+            OP_ClickDoor => heap(|| self.handle_click_door(id, d)).await,
+            OP_GroundSpawn => heap(|| self.handle_create_object(id)).await,
+            OP_ClickObject => heap(|| self.handle_click_object(id, d)).await,
+            OP_ClickObjectAction => heap(|| self.handle_click_object_action(id, d)).await,
             OP_SetServerFilter => self.handle_set_server_filter(id, d),
             OP_TGB => self.handle_tgb(id, d),
             OP_Fishing => self.handle_fishing(id),
@@ -484,7 +492,7 @@ impl Server {
     /// One quarter of the connected opcodes: its own function keeps the frame of the dispatch small.
     async fn connected_group_c(&mut self, id: u16, op: EmuOp, d: &[u8]) -> Option<bool> {
         match op {
-            OP_Forage => Box::pin(self.handle_forage(id)).await,
+            OP_Forage => heap(|| self.handle_forage(id)).await,
             OP_WearChange => self.handle_wear_change(id, d),
             OP_PlayerStateAdd => self.handle_player_state(id, d, true),
             OP_PlayerStateRemove => self.handle_player_state(id, d, false),
@@ -494,82 +502,82 @@ impl Server {
             OP_AutoAttack2 | OP_FloatListThing => {}
             OP_MercenaryTimerRequest => self.handle_mercenary_timer_request(id, d),
             OP_QueryUCSServerStatus => self.handle_query_ucs_server_status(id),
-            OP_ItemVerifyRequest => Box::pin(self.handle_item_verify_request(id, d)).await,
+            OP_ItemVerifyRequest => heap(|| self.handle_item_verify_request(id, d)).await,
             OP_ConfirmDelete => self.handle_confirm_delete(id, d),
-            OP_OpenTributeMaster => Box::pin(self.handle_open_tribute_master(id, d)).await,
-            OP_TributeItem => Box::pin(self.handle_tribute_item(id, d)).await,
-            OP_TributeMoney => Box::pin(self.handle_tribute_money(id, d)).await,
-            OP_SelectTribute => Box::pin(self.handle_select_tribute(id, d)).await,
-            OP_TributeToggle => Box::pin(self.handle_tribute_toggle(id, d)).await,
-            OP_TributeUpdate => Box::pin(self.handle_tribute_update(id, d)).await,
+            OP_OpenTributeMaster => heap(|| self.handle_open_tribute_master(id, d)).await,
+            OP_TributeItem => heap(|| self.handle_tribute_item(id, d)).await,
+            OP_TributeMoney => heap(|| self.handle_tribute_money(id, d)).await,
+            OP_SelectTribute => heap(|| self.handle_select_tribute(id, d)).await,
+            OP_TributeToggle => heap(|| self.handle_tribute_toggle(id, d)).await,
+            OP_TributeUpdate => heap(|| self.handle_tribute_update(id, d)).await,
             OP_TributeNPC => {}
             OP_OpenGuildTributeMaster => self.handle_open_guild_tribute_master(id, d),
-            OP_GuildSelectTribute => Box::pin(self.handle_guild_tribute_select(id, d)).await,
+            OP_GuildSelectTribute => heap(|| self.handle_guild_tribute_select(id, d)).await,
             OP_GuildModifyBenefits => self.handle_guild_tribute_modify_benefits(id, d),
-            OP_GuildOptInOut => Box::pin(self.handle_guild_tribute_opt_in_out(id, d)).await,
+            OP_GuildOptInOut => heap(|| self.handle_guild_tribute_opt_in_out(id, d)).await,
             OP_GuildSaveActiveTributes => {
-                Box::pin(self.handle_guild_tribute_save_active(id, d)).await
+                heap(|| self.handle_guild_tribute_save_active(id, d)).await
             }
             OP_GuildTributeToggleReq => self.handle_guild_tribute_toggle(id, d),
             OP_GuildTributeDonateItem => {
-                Box::pin(self.handle_guild_tribute_donate_item(id, d)).await
+                heap(|| self.handle_guild_tribute_donate_item(id, d)).await
             }
             OP_GuildTributeDonatePlat => {
-                Box::pin(self.handle_guild_tribute_donate_plat(id, d)).await
+                heap(|| self.handle_guild_tribute_donate_plat(id, d)).await
             }
-            OP_GMTraining => Box::pin(self.handle_gm_training(id, d)).await,
-            OP_GMTrainSkill => Box::pin(self.handle_gm_train_skill(id, d)).await,
-            OP_GMEndTraining => Box::pin(self.handle_gm_end_training(id, d)).await,
+            OP_GMTraining => heap(|| self.handle_gm_training(id, d)).await,
+            OP_GMTrainSkill => heap(|| self.handle_gm_train_skill(id, d)).await,
+            OP_GMEndTraining => heap(|| self.handle_gm_end_training(id, d)).await,
             OP_GMToggle => self.handle_gm_toggle(id, d),
-            OP_Petition => Box::pin(self.handle_petition(id, d)).await,
+            OP_Petition => heap(|| self.handle_petition(id, d)).await,
             OP_PetitionBug => self.handle_petition_bug(id),
-            OP_PetitionCheckIn => Box::pin(self.handle_petition_check_in(id, d)).await,
-            OP_PetitionCheckout => Box::pin(self.handle_petition_checkout(id, d)).await,
-            OP_PetitionUnCheckout => Box::pin(self.handle_petition_uncheckout(id, d)).await,
-            OP_PetitionDelete => Box::pin(self.handle_petition_delete(id, d, false)).await,
-            OP_PetitionResolve => Box::pin(self.handle_petition_delete(id, d, true)).await,
+            OP_PetitionCheckIn => heap(|| self.handle_petition_check_in(id, d)).await,
+            OP_PetitionCheckout => heap(|| self.handle_petition_checkout(id, d)).await,
+            OP_PetitionUnCheckout => heap(|| self.handle_petition_uncheckout(id, d)).await,
+            OP_PetitionDelete => heap(|| self.handle_petition_delete(id, d, false)).await,
+            OP_PetitionResolve => heap(|| self.handle_petition_delete(id, d, true)).await,
             OP_PetitionQue | OP_PetitionRefresh => {}
-            OP_GMHideMe => Box::pin(self.handle_gm_hide_me(id, d)).await,
+            OP_GMHideMe => heap(|| self.handle_gm_hide_me(id, d)).await,
             OP_GMLastName => self.handle_gm_last_name(id, d),
             OP_GMEmoteZone => self.handle_gm_emote_zone(id, d),
             OP_GMKick => self.handle_gm_kick(id, d),
-            OP_GMKill => Box::pin(self.handle_gm_kill(id, d)).await,
+            OP_GMKill => heap(|| self.handle_gm_kill(id, d)).await,
             OP_GMGoto => self.handle_gm_goto(id, d),
-            OP_GMSummon => Box::pin(self.handle_gm_summon(id, d)).await,
+            OP_GMSummon => heap(|| self.handle_gm_summon(id, d)).await,
             OP_GMFind => self.handle_gm_find(id, d),
             OP_GMServers => self.handle_gm_servers(id),
             OP_GMBecomeNPC => self.handle_gm_become_npc(id, d),
-            OP_GMDelCorpse => Box::pin(self.handle_gm_del_corpse(id, d)).await,
-            OP_GMSearchCorpse => Box::pin(self.handle_gm_search_corpse(id, d)).await,
-            OP_GMNameChange => Box::pin(self.handle_gm_name_change(id, d)).await,
+            OP_GMDelCorpse => heap(|| self.handle_gm_del_corpse(id, d)).await,
+            OP_GMSearchCorpse => heap(|| self.handle_gm_search_corpse(id, d)).await,
+            OP_GMNameChange => heap(|| self.handle_gm_name_change(id, d)).await,
             OP_GMZoneRequest => self.handle_gm_zone_request(id, d),
             OP_GMZoneRequest2 => self.handle_gm_zone_request2(id, d),
-            OP_Consume => Box::pin(self.handle_consume(id, d)).await,
-            OP_ReadBook => Box::pin(self.handle_read_book(id, d)).await,
-            OP_MoveItem => Box::pin(self.handle_move_item(id, d)).await,
-            OP_DeleteItem => Box::pin(self.handle_delete_item(id, d)).await,
-            OP_ItemLinkResponse => Box::pin(self.handle_item_link_response(id, d)).await,
-            OP_LootRequest => Box::pin(self.handle_loot_request(id, d)).await,
-            OP_LootItem => Box::pin(self.handle_loot_item(id, d)).await,
-            OP_CorpseDrag => Box::pin(self.handle_corpse_drag(id, d)).await,
+            OP_Consume => heap(|| self.handle_consume(id, d)).await,
+            OP_ReadBook => heap(|| self.handle_read_book(id, d)).await,
+            OP_MoveItem => heap(|| self.handle_move_item(id, d)).await,
+            OP_DeleteItem => heap(|| self.handle_delete_item(id, d)).await,
+            OP_ItemLinkResponse => heap(|| self.handle_item_link_response(id, d)).await,
+            OP_LootRequest => heap(|| self.handle_loot_request(id, d)).await,
+            OP_LootItem => heap(|| self.handle_loot_item(id, d)).await,
+            OP_CorpseDrag => heap(|| self.handle_corpse_drag(id, d)).await,
             OP_CorpseDrop => self.handle_corpse_drop(id, d),
             OP_Consent => self.handle_consent(id, d, false),
             OP_ConsentDeny => self.handle_consent(id, d, true),
-            OP_RezzAnswer => Box::pin(self.handle_rezz_answer(id, d)).await,
-            OP_RespawnWindow => Box::pin(self.handle_respawn_window(id, d)).await,
-            OP_EndLootRequest => Box::pin(self.handle_end_loot_request(id, d)).await,
-            OP_ShopRequest => Box::pin(self.handle_shop_request(id, d)).await,
+            OP_RezzAnswer => heap(|| self.handle_rezz_answer(id, d)).await,
+            OP_RespawnWindow => heap(|| self.handle_respawn_window(id, d)).await,
+            OP_EndLootRequest => heap(|| self.handle_end_loot_request(id, d)).await,
+            OP_ShopRequest => heap(|| self.handle_shop_request(id, d)).await,
             OP_ShopEnd => self.handle_shop_end(id, d).await,
-            OP_Trader => Box::pin(self.handle_trader(id, d)).await,
+            OP_Trader => heap(|| self.handle_trader(id, d)).await,
             OP_Barter => self.handle_barter(id, d).await,
-            OP_TraderShop => Box::pin(self.handle_trader_shop(id, d)).await,
-            OP_TraderBuy => Box::pin(self.handle_trader_buy(id, d)).await,
-            OP_BazaarSearch => Box::pin(self.handle_bazaar_search(id, d)).await,
-            OP_ShopSendParcel => Box::pin(self.handle_shop_send_parcel(id, d)).await,
-            OP_ShopRetrieveParcel => Box::pin(self.handle_shop_retrieve_parcel(id, d)).await,
-            OP_BazaarInspect => Box::pin(self.handle_bazaar_inspect(id, d)).await,
-            OP_ShopPlayerBuy => Box::pin(self.handle_shop_player_buy(id, d)).await,
-            OP_ShopPlayerSell => Box::pin(self.handle_shop_player_sell(id, d)).await,
+            OP_TraderShop => heap(|| self.handle_trader_shop(id, d)).await,
+            OP_TraderBuy => heap(|| self.handle_trader_buy(id, d)).await,
+            OP_BazaarSearch => heap(|| self.handle_bazaar_search(id, d)).await,
+            OP_ShopSendParcel => heap(|| self.handle_shop_send_parcel(id, d)).await,
+            OP_ShopRetrieveParcel => heap(|| self.handle_shop_retrieve_parcel(id, d)).await,
+            OP_BazaarInspect => heap(|| self.handle_bazaar_inspect(id, d)).await,
+            OP_ShopPlayerBuy => heap(|| self.handle_shop_player_buy(id, d)).await,
+            OP_ShopPlayerSell => heap(|| self.handle_shop_player_sell(id, d)).await,
             _ => return None,
         }
         Some(true)
@@ -578,33 +586,33 @@ impl Server {
     /// One quarter of the connected opcodes: its own function keeps the frame of the dispatch small.
     async fn connected_group_d(&mut self, id: u16, op: EmuOp, d: &[u8]) -> Option<bool> {
         match op {
-            OP_RaidInvite => Box::pin(self.handle_raid_command(id, d)).await,
-            OP_GroupInvite | OP_GroupInvite2 => Box::pin(self.handle_group_invite(id, op, d)).await,
-            OP_GroupFollow | OP_GroupFollow2 => Box::pin(self.handle_group_follow(id, d)).await,
-            OP_GroupCancelInvite => Box::pin(self.handle_group_cancel_invite(id, d)).await,
-            OP_GroupDisband => Box::pin(self.handle_group_disband(id, d)).await,
-            OP_GroupUpdate => Box::pin(self.handle_group_update(id, d)).await,
+            OP_RaidInvite => heap(|| self.handle_raid_command(id, d)).await,
+            OP_GroupInvite | OP_GroupInvite2 => heap(|| self.handle_group_invite(id, op, d)).await,
+            OP_GroupFollow | OP_GroupFollow2 => heap(|| self.handle_group_follow(id, d)).await,
+            OP_GroupCancelInvite => heap(|| self.handle_group_cancel_invite(id, d)).await,
+            OP_GroupDisband => heap(|| self.handle_group_disband(id, d)).await,
+            OP_GroupUpdate => heap(|| self.handle_group_update(id, d)).await,
             OP_GroupAcknowledge | OP_GroupDelete => {}
-            OP_GroupRoles => Box::pin(self.handle_group_roles(id, d)).await,
-            OP_DelegateAbility => Box::pin(self.handle_delegate_ability(id, d)).await,
+            OP_GroupRoles => heap(|| self.handle_group_roles(id, d)).await,
+            OP_DelegateAbility => heap(|| self.handle_delegate_ability(id, d)).await,
             OP_ClearNPCMarks => self.handle_clear_npc_marks(id, d),
             OP_DoGroupLeadershipAbility => {
-                Box::pin(self.handle_do_group_leadership_ability(id, d)).await
+                heap(|| self.handle_do_group_leadership_ability(id, d)).await
             }
-            OP_RaidDelegateAbility => Box::pin(self.handle_raid_delegate_ability(id, d)).await,
-            OP_RaidClearNPCMarks => Box::pin(self.handle_raid_clear_npc_marks(id, d)).await,
+            OP_RaidDelegateAbility => heap(|| self.handle_raid_delegate_ability(id, d)).await,
+            OP_RaidClearNPCMarks => heap(|| self.handle_raid_clear_npc_marks(id, d)).await,
             OP_XTargetRequest => self.handle_xtarget_request(id, d),
             OP_XTargetAutoAddHaters => self.handle_xtarget_auto_add(id, d),
             OP_XTargetOpen => self.handle_xtarget_open(id, d),
-            OP_TradeRequest => Box::pin(self.handle_trade_request(id, d)).await,
-            OP_TradeAcceptClick => Box::pin(self.handle_trade_accept_click(id, d)).await,
-            OP_CancelTrade => Box::pin(self.handle_cancel_trade(id, d)).await,
+            OP_TradeRequest => heap(|| self.handle_trade_request(id, d)).await,
+            OP_TradeAcceptClick => heap(|| self.handle_trade_accept_click(id, d)).await,
+            OP_CancelTrade => heap(|| self.handle_cancel_trade(id, d)).await,
             OP_MoveCoin => self.handle_move_coin(id, d).await,
-            OP_TradeSkillCombine => Box::pin(self.handle_trade_skill_combine(id, d)).await,
-            OP_RecipeAutoCombine => Box::pin(self.handle_recipe_auto_combine(id, d)).await,
-            OP_RecipesFavorite => Box::pin(self.handle_recipes_favorite(id, d)).await,
-            OP_RecipesSearch => Box::pin(self.handle_recipes_search(id, d)).await,
-            OP_RecipeDetails => Box::pin(self.handle_recipe_details(id, d)).await,
+            OP_TradeSkillCombine => heap(|| self.handle_trade_skill_combine(id, d)).await,
+            OP_RecipeAutoCombine => heap(|| self.handle_recipe_auto_combine(id, d)).await,
+            OP_RecipesFavorite => heap(|| self.handle_recipes_favorite(id, d)).await,
+            OP_RecipesSearch => heap(|| self.handle_recipes_search(id, d)).await,
+            OP_RecipeDetails => heap(|| self.handle_recipe_details(id, d)).await,
             OP_SharedTaskRemovePlayer => self.handle_shared_task_member_command(
                 id,
                 crate::shared_tasks::OP_SHARED_TASK_REMOVE_PLAYER,
@@ -621,24 +629,24 @@ impl Server {
                 d,
             ),
             OP_SharedTaskInviteResponse => self.handle_shared_task_invite_response(id, d),
-            OP_SharedTaskAcceptNew => Box::pin(self.handle_shared_task_accept(id, d)).await,
+            OP_SharedTaskAcceptNew => heap(|| self.handle_shared_task_accept(id, d)).await,
             OP_SharedTaskQuit => self.handle_shared_task_quit(id),
             OP_SharedTaskPlayerList => self.handle_shared_task_player_list(id),
-            OP_AcceptNewTask => Box::pin(self.handle_accept_new_task(id, d)).await,
-            OP_CancelTask => Box::pin(self.handle_cancel_task(id, d)).await,
+            OP_AcceptNewTask => heap(|| self.handle_accept_new_task(id, d)).await,
+            OP_CancelTask => heap(|| self.handle_cancel_task(id, d)).await,
             OP_Jump => {}
             OP_GetGuildsList => self.handle_get_guilds_list(id),
             OP_GetGuildMOTD => self.handle_get_guild_motd(id),
-            OP_SetGuildMOTD => Box::pin(self.handle_set_guild_motd(id, d)).await,
-            OP_GuildCreate => Box::pin(self.handle_guild_create(id, d)).await,
-            OP_GuildInvite => Box::pin(self.handle_guild_invite(id, d)).await,
-            OP_GuildInviteAccept => Box::pin(self.handle_guild_invite_accept(id, d)).await,
-            OP_GuildPromote => Box::pin(self.handle_guild_promote(id, d)).await,
-            OP_GuildDemote => Box::pin(self.handle_guild_demote(id, d)).await,
-            OP_GuildRemove => Box::pin(self.handle_guild_remove(id, d)).await,
-            OP_GuildPublicNote => Box::pin(self.handle_guild_public_note(id, d)).await,
-            OP_GuildDelete => Box::pin(self.handle_guild_delete(id, d)).await,
-            OP_GuildUpdate => Box::pin(self.handle_guild_update(id, d)).await,
+            OP_SetGuildMOTD => heap(|| self.handle_set_guild_motd(id, d)).await,
+            OP_GuildCreate => heap(|| self.handle_guild_create(id, d)).await,
+            OP_GuildInvite => heap(|| self.handle_guild_invite(id, d)).await,
+            OP_GuildInviteAccept => heap(|| self.handle_guild_invite_accept(id, d)).await,
+            OP_GuildPromote => heap(|| self.handle_guild_promote(id, d)).await,
+            OP_GuildDemote => heap(|| self.handle_guild_demote(id, d)).await,
+            OP_GuildRemove => heap(|| self.handle_guild_remove(id, d)).await,
+            OP_GuildPublicNote => heap(|| self.handle_guild_public_note(id, d)).await,
+            OP_GuildDelete => heap(|| self.handle_guild_delete(id, d)).await,
+            OP_GuildUpdate => heap(|| self.handle_guild_update(id, d)).await,
             _ => return None,
         }
         Some(true)
@@ -655,7 +663,7 @@ impl Server {
     /// Handle_Connect_OP_ZoneEntry
     pub(crate) async fn connect_zone_entry(&mut self, id: u16, d: &[u8]) {
         let mut tm = crate::zone_entry::StepTimer::new("OP_ZoneEntry (loop part)");
-        Box::pin(self.connect_zone_entry_timed(id, d, &mut tm)).await;
+        heap(|| self.connect_zone_entry_timed(id, d, &mut tm)).await;
         tm.finish();
     }
 
@@ -732,7 +740,7 @@ impl Server {
             name: eq_db_repos::latin1_decode(&char_name),
         };
         tm.step("job clones");
-        Box::pin(self.start_zone_entry_reads(id, job, unflushed)).await;
+        heap(|| self.start_zone_entry_reads(id, job, unflushed)).await;
         tm.step("start reads");
     }
 
@@ -743,7 +751,7 @@ impl Server {
         r: crate::zone_entry::ZoneEntryReads,
     ) {
         let mut tm = crate::zone_entry::StepTimer::new("finish_zone_entry");
-        Box::pin(self.finish_zone_entry_timed(id, r, &mut tm)).await;
+        heap(|| self.finish_zone_entry_timed(id, r, &mut tm)).await;
         tm.finish();
     }
 
@@ -1149,9 +1157,9 @@ impl Server {
         let weather = self.zone.as_ref().map_or(0, |z| z.zone_weather);
         let Some(c) = self.cl(id) else { return };
         c.queue(OP_TimeOfDay, pod::to_vec(&tod));
-        Box::pin(self.tribute_zone_in(id)).await;
-        Box::pin(self.alt_currency_zone_in(id)).await;
-        Box::pin(self.adventure_zone_in(id)).await;
+        heap(|| self.tribute_zone_in(id)).await;
+        heap(|| self.alt_currency_zone_in(id)).await;
+        heap(|| self.adventure_zone_in(id)).await;
         let Some(c) = self.cl(id) else { return };
         // SetGMInventory(pp.gm) (CalcBonuses ran above), then the inventory
         // packets; none when GetInventory found no rows ("Don't load if a length error occurs")
@@ -1160,7 +1168,7 @@ impl Server {
         if loaditems {
             self.send_zone_in_inventory(id).await;
             self.refresh_worn_fx(id);
-            Box::pin(self.apply_weapons_stance(id)).await;
+            heap(|| self.apply_weapons_stance(id)).await;
             tm.step("inventory packets");
         }
         // the safe return of this zone's dynamic zone is kept for the character; any other zone clears it

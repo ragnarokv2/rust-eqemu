@@ -408,7 +408,7 @@ impl Server {
         target: u16,
         entry: &Arc<SpellData>,
     ) {
-        Box::pin(self.spell_finished_ex(caster, target, entry, false)).await;
+        crate::client_packet::heap(|| self.spell_finished_ex(caster, target, entry, false)).await;
     }
 
     /// `Mob::SpellFinished` with its `isproc` argument: a proc (`ExecWeaponProc`, the defensive procs) lands the spell
@@ -421,7 +421,8 @@ impl Server {
         is_proc: bool,
     ) {
         let before = std::mem::replace(&mut self.cast_is_proc, is_proc);
-        Box::pin(self.spell_finished_body(caster, target, entry, is_proc)).await;
+        crate::client_packet::heap(|| self.spell_finished_body(caster, target, entry, is_proc))
+            .await;
         self.cast_is_proc = before;
     }
 
@@ -462,7 +463,8 @@ impl Server {
         }
         // SpellFinished: a target optional spell (the mage bolts) flies at its target and lands when it arrives
         if !is_proc && entry.formula.target_type == crate::spell_targets::st::TARGET_OPTIONAL {
-            Box::pin(self.try_spell_projectile(caster, center, entry, 1.5)).await;
+            crate::client_packet::heap(|| self.try_spell_projectile(caster, center, entry, 1.5))
+                .await;
             return;
         }
         let targets = self.spell_target_list(caster, center, entry);
@@ -477,9 +479,10 @@ impl Server {
             _ => Some(i32::from(entry.formula.resist_difficulty)),
         };
         for t in targets {
-            Box::pin(self.land_spell_with(caster, t, &mob, entry, resist)).await;
+            crate::client_packet::heap(|| self.land_spell_with(caster, t, &mob, entry, resist))
+                .await;
         }
-        Box::pin(self.apply_health_transfer_damage(caster, entry)).await;
+        crate::client_packet::heap(|| self.apply_health_transfer_damage(caster, entry)).await;
         // a single target Project Illusion cast uses the flag up (the C++ does not for the group form)
         if self.is_illusion_spell(entry.id)
             && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
@@ -609,7 +612,7 @@ impl Server {
             }
             return;
         }
-        Box::pin(self.cast_spell_request(id, packet)).await;
+        crate::client_packet::heap(|| self.cast_spell_request(id, packet)).await;
     }
 
     /// `Client::CastSpell` of a gem, the Ability or the Discipline slot (`CastSpell_Struct`), for the client
@@ -705,7 +708,8 @@ impl Server {
                 recast: disc_reuse.map(|(_, timer, seconds)| (timer, seconds)),
             };
             if may
-                && self.finish_client_spell_inner(id, &cast, false).await
+                && crate::client_packet::heap(|| self.finish_client_spell_inner(id, &cast, false))
+                    .await
                 && let Some((timer, seconds)) = cast.recast
                 && let Some(c) = self.entity.clients.get_mut(&id)
             {
@@ -942,7 +946,7 @@ impl Server {
             recast: disc_reuse.map(|(_, timer, seconds)| (timer, seconds)),
         };
         if duration == 0 {
-            self.finish_client_spell(id, cast).await;
+            crate::client_packet::heap(|| self.finish_client_spell(id, cast)).await;
         } else {
             self.entity.clients.get_mut(&id).unwrap().casting.active = Some(cast);
         }
@@ -1230,7 +1234,7 @@ impl Server {
                 && let Some(cast) = c.casting.active.take()
             {
                 // boxed here, where a cast ends: the pass itself stays a small future
-                Box::pin(self.finish_client_spell(id, cast)).await;
+                crate::client_packet::heap(|| self.finish_client_spell(id, cast)).await;
             }
         }
     }
@@ -1565,7 +1569,7 @@ impl Server {
             self.set_linked_spell_reuse_timer(id, linked, secs);
         }
         if (cost > 0 && !paid_in_hp) || end_cost > 0 {
-            Box::pin(self.try_trigger_on_cast_requirement(id)).await;
+            crate::client_packet::heap(|| self.try_trigger_on_cast_requirement(id)).await;
         }
         self.note_distance_mods(id, center, entry, &targets);
         // SpellOnTarget(.., use_resist_adjust = true, resist_adjust): a single target, an area, a beam or a cone
@@ -1583,7 +1587,8 @@ impl Server {
             }),
         };
         for &target in &targets {
-            Box::pin(self.land_spell_with(id, target, &mob, entry, resist)).await;
+            crate::client_packet::heap(|| self.land_spell_with(id, target, &mob, entry, resist))
+                .await;
         }
         if ae_duration {
             // the beacon sits at the target (a point blank spell: at the caster); the heading
@@ -1606,7 +1611,8 @@ impl Server {
         }
         // SpellFinished: the caster shows the spell's nimbus unless it already wears it
         self.send_spell_nimbus(id, entry.id);
-        Box::pin(self.after_cast_foci(id, entry, &mob, &targets, cast.target)).await;
+        crate::client_packet::heap(|| self.after_cast_foci(id, entry, &mob, &targets, cast.target))
+            .await;
         // CastedSpellFinished, a cast from a gem: after the linked reuse timer above (OP_LinkedReuse "comes
         // before the OP_Memorize") the gem's own refresh with what a focus took off the reuse time
         // (MemorizeSpell, memSpellSpellbar = 3). A bard's song gets the gem refresh only with

@@ -1399,12 +1399,12 @@ mod stack_tests {
         }));
     }
 
-    /// The same path without a database (the DB flow below skips here), held 64 KiB under the 1 MiB budget: the
-    /// DB flow needs more than this path, and it overflowed 1 MiB when this one needed 968 KiB (an `Npc` grown by
-    /// an inline `StatBonuses`); it needs 945 KiB.
+    /// The same path without a database (the DB flow below skips here), held well under the 1 MiB budget: the
+    /// DB flow needs more than this path. It needs 496 KiB (it was 976 before the dispatch and cast futures were
+    /// built off the poll frames and the caster's `Mob` boxed).
     #[test]
-    fn spell_path_fits_960k_of_stack() {
-        small(960 << 10, spell_path_flow);
+    fn spell_path_fits_800k_of_stack() {
+        small(800_000, spell_path_flow);
     }
 
     /// `STACK_PROBE=<bytes> cargo test -p rust-zone --lib stack_probe`: the spell path on a stack of that size

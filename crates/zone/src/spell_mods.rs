@@ -1292,21 +1292,30 @@ impl Server {
     }
 
     /// The caster's `Mob` for casting `spell`: the focus inputs the formulas read (cast time, duration, range, mana cost).
-    pub(crate) fn spell_mob_for(&mut self, id: u16, spell: &SpellData) -> Option<Mob> {
-        let mut m = self.spell_mob(id)?;
+    /// (boxed: a `Mob` is 17.8 KB, and the callers hold it across the awaits of the spell path)
+    pub(crate) fn spell_mob_for(&mut self, id: u16, spell: &SpellData) -> Option<Box<Mob>> {
+        self.mob_ref(id)?;
         let f = |s: &mut Self, kind| i64::from(s.focus_effect(id, kind, spell));
-        m.focus[focus::SPELL_HASTE] = f(self, FocusKind::Haste);
-        m.focus[focus::SPELL_DURATION] = f(self, FocusKind::Duration);
-        m.focus[focus::SPELL_DUR_BY_TIC] = f(self, FocusKind::DurByTic);
-        m.focus[focus::RANGE] = f(self, FocusKind::Range);
-        m.focus[focus::MANA_COST] = f(self, FocusKind::ManaCost);
-        m.focus[focus::FC_CAST_TIME_MOD2] = f(self, FocusKind::CastTimeMod2);
-        m.focus[focus::FC_CAST_TIME_AMT] = f(self, FocusKind::CastTimeAmt);
-        m.focus[focus::RESIST_RATE] = f(self, FocusKind::ResistRate);
+        let foci = [
+            (focus::SPELL_HASTE, f(self, FocusKind::Haste)),
+            (focus::SPELL_DURATION, f(self, FocusKind::Duration)),
+            (focus::SPELL_DUR_BY_TIC, f(self, FocusKind::DurByTic)),
+            (focus::RANGE, f(self, FocusKind::Range)),
+            (focus::MANA_COST, f(self, FocusKind::ManaCost)),
+            (focus::FC_CAST_TIME_MOD2, f(self, FocusKind::CastTimeMod2)),
+            (focus::FC_CAST_TIME_AMT, f(self, FocusKind::CastTimeAmt)),
+            (focus::RESIST_RATE, f(self, FocusKind::ResistRate)),
+        ];
         // `HasBaseEffectFocus`: the caster owns an SE_FcBaseEffects at all
-        m.base_effect_focus = self.has_focus_kind(id, FocusKind::BaseEffects);
-        if m.base_effect_focus {
-            m.focus[focus::FC_BASE_EFFECTS] = f(self, FocusKind::BaseEffects);
+        let base_effect_focus = self.has_focus_kind(id, FocusKind::BaseEffects);
+        let base = base_effect_focus.then(|| f(self, FocusKind::BaseEffects));
+        let mut m = Box::new(self.spell_mob(id)?);
+        for (k, v) in foci {
+            m.focus[k] = v;
+        }
+        m.base_effect_focus = base_effect_focus;
+        if let Some(v) = base {
+            m.focus[focus::FC_BASE_EFFECTS] = v;
         }
         Some(m)
     }

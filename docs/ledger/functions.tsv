@@ -879,33 +879,33 @@ zone/cheat_manager.cpp CheatManager::SetExemptStatus	unknown		-
 zone/cli/cli_benchmark_databuckets.cpp RunBenchmarkCycle	unknown		-	
 zone/cli/cli_benchmark_databuckets.cpp ZoneCLI::BenchmarkDatabuckets	unknown		-	
 zone/cli/cli_sidecar_serve_http.cpp ZoneCLI::SidecarServeHttp	unknown		-	
-zone/cli/tests/cli_databuckets.cpp ZoneCLI::TestDataBuckets	unknown		-	
-zone/cli/tests/cli_npc_handins.cpp RunSerializedTest	unknown		-	
-zone/cli/tests/cli_npc_handins.cpp SerializeHandin	unknown		-	
-zone/cli/tests/cli_npc_handins.cpp ZoneCLI::TestNpcHandins	unknown		-	
-zone/cli/tests/cli_npc_handins_multiquest.cpp ZoneCLI::TestNpcHandinsMultiQuest	unknown		-	
-zone/cli/tests/cli_test_util.cpp RunTest	unknown		-	3 definitions
-zone/cli/tests/cli_test_util.cpp SetupZone	unknown		-	
-zone/cli/tests/cli_zone_state.cpp ClearState	unknown		-	
-zone/cli/tests/cli_zone_state.cpp GetStateSpawnSpawn2Count	unknown		-	
-zone/cli/tests/cli_zone_state.cpp GetStateSpawns	unknown		-	
+zone/cli/tests/cli_databuckets.cpp ZoneCLI::TestDataBuckets	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_npc_handins.cpp RunSerializedTest	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_npc_handins.cpp SerializeHandin	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_npc_handins.cpp ZoneCLI::TestNpcHandins	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_npc_handins_multiquest.cpp ZoneCLI::TestNpcHandinsMultiQuest	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_test_util.cpp RunTest	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_test_util.cpp SetupZone	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_zone_state.cpp ClearState	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_zone_state.cpp GetStateSpawnSpawn2Count	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_zone_state.cpp GetStateSpawns	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
 zone/cli/tests/cli_zone_state.cpp GetVariablesDeserialized	present	crates/zone/src/zone_state.rs	-	
-zone/cli/tests/cli_zone_state.cpp MatchCorpseState	unknown		-	
-zone/cli/tests/cli_zone_state.cpp MatchFreshlySpawnedState	unknown		-	
-zone/cli/tests/cli_zone_state.cpp MatchState	unknown		-	
-zone/cli/tests/cli_zone_state.cpp PrintEntityCounts	unknown		-	
-zone/cli/tests/cli_zone_state.cpp PrintZoneNpcs	unknown		-	
-zone/cli/tests/cli_zone_state.cpp SeedLootTable	unknown		-	
+zone/cli/tests/cli_zone_state.cpp MatchCorpseState	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_zone_state.cpp MatchFreshlySpawnedState	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_zone_state.cpp MatchState	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_zone_state.cpp PrintEntityCounts	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_zone_state.cpp PrintZoneNpcs	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_zone_state.cpp SeedLootTable	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
 zone/cli/tests/cli_zone_state.cpp SetupStateZone	present	crates/zone/src/zone_state_cli.rs	-	
-zone/cli/tests/cli_zone_state.cpp TestBuffs	unknown		-	
-zone/cli/tests/cli_zone_state.cpp TestEntityVariables	unknown		-	
-zone/cli/tests/cli_zone_state.cpp TestHpManaEnd	unknown		-	
-zone/cli/tests/cli_zone_state.cpp TestLocationChange	unknown		-	
-zone/cli/tests/cli_zone_state.cpp TestLoot	unknown		-	
-zone/cli/tests/cli_zone_state.cpp TestSpawns	unknown		-	
-zone/cli/tests/cli_zone_state.cpp TestZLocationDrift	unknown		-	
-zone/cli/tests/cli_zone_state.cpp TestZoneVariables	unknown		-	
-zone/cli/tests/cli_zone_state.cpp ZoneCLI::TestZoneState	unknown		-	
+zone/cli/tests/cli_zone_state.cpp TestBuffs	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_zone_state.cpp TestEntityVariables	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_zone_state.cpp TestHpManaEnd	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_zone_state.cpp TestLocationChange	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_zone_state.cpp TestLoot	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_zone_state.cpp TestSpawns	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_zone_state.cpp TestZLocationDrift	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_zone_state.cpp TestZoneVariables	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
+zone/cli/tests/cli_zone_state.cpp ZoneCLI::TestZoneState	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
 zone/client.cpp CLIENTPACKET::CLIENTPACKET	excluded	trivial: constructor that only sets the app pointer and ack flag of the held-packet record; Rust holds (opcode, bytes) pairs in Client::pending	-	evidence.tsv
 zone/client.cpp CLIENTPACKET::~CLIENTPACKET	excluded	trivial: destructor that only frees the held packet; the Rust (opcode, bytes) pairs in Client::pending drop themselves	-	evidence.tsv
 zone/client.cpp Client::AddAAPoints	present	crates/zone/src/quest_api.rs	-	
@@ -3612,48 +3612,48 @@ zone/hate_list.cpp HateList::SetHateAmountOnEnt	present	crates/zone/src/hate_lis
 zone/hate_list.cpp HateList::SpellCast	present	crates/zone/src/spell_targets.rs	-	evidence.tsv
 zone/hate_list.cpp HateList::WipeHateList	present	crates/zone/src/hate_list.rs	-	evidence.tsv
 zone/hate_list.cpp HateList::~HateList	excluded	a destructor: the list is dropped with its mob	-	evidence.tsv
-zone/heal_rotation.cpp HealRotation::AddMemberToPool	unknown		-	
-zone/heal_rotation.cpp HealRotation::AddTargetToPool	unknown		-	
-zone/heal_rotation.cpp HealRotation::AdvanceRotation	unknown		-	
-zone/heal_rotation.cpp HealRotation::ArmorTypeCriticalHPRatio	unknown		-	
-zone/heal_rotation.cpp HealRotation::ArmorTypeSafeHPRatio	unknown		-	
-zone/heal_rotation.cpp HealRotation::CastingMember	unknown		-	
-zone/heal_rotation.cpp HealRotation::CastingTarget	unknown		-	
-zone/heal_rotation.cpp HealRotation::ClearHOTTarget	unknown		-	
-zone/heal_rotation.cpp HealRotation::ClearMemberPool	unknown		-	
-zone/heal_rotation.cpp HealRotation::ClearTargetPool	unknown		-	
-zone/heal_rotation.cpp HealRotation::ExtendedHealCount	unknown		-	
-zone/heal_rotation.cpp HealRotation::ExtendedHealFrequency	unknown		-	
-zone/heal_rotation.cpp HealRotation::HealCount	unknown		-	
-zone/heal_rotation.cpp HealRotation::HealFrequency	unknown		-	
-zone/heal_rotation.cpp HealRotation::HealRotation	unknown		-	
-zone/heal_rotation.cpp HealRotation::IsHOTTarget	unknown		-	
-zone/heal_rotation.cpp HealRotation::IsMemberInPool	unknown		-	
-zone/heal_rotation.cpp HealRotation::IsTargetInPool	unknown		-	
-zone/heal_rotation.cpp HealRotation::MemberIsCasting	unknown		-	
-zone/heal_rotation.cpp HealRotation::PokeCastingTarget	unknown		-	
-zone/heal_rotation.cpp HealRotation::RemoveMemberFromPool	unknown		-	
-zone/heal_rotation.cpp HealRotation::RemoveTargetFromPool	unknown		-	
-zone/heal_rotation.cpp HealRotation::ResetArmorTypeHPLimits	unknown		-	
-zone/heal_rotation.cpp HealRotation::SetArmorTypeCriticalHPRatio	unknown		-	
-zone/heal_rotation.cpp HealRotation::SetArmorTypeSafeHPRatio	unknown		-	
-zone/heal_rotation.cpp HealRotation::SetHOTTarget	unknown		-	
-zone/heal_rotation.cpp HealRotation::SetIntervalMS	unknown		-	
-zone/heal_rotation.cpp HealRotation::SetIntervalS	unknown		-	
-zone/heal_rotation.cpp HealRotation::SetMemberIsCasting	unknown		-	
-zone/heal_rotation.cpp HealRotation::Start	unknown		-	
-zone/heal_rotation.cpp HealRotation::StartNewTargetHealingStatsCycle	unknown		-	
-zone/heal_rotation.cpp HealRotation::Stop	unknown		-	
-zone/heal_rotation.cpp HealRotation::TargetHealingStats1	unknown		-	
-zone/heal_rotation.cpp HealRotation::TargetHealingStats2	unknown		-	
-zone/heal_rotation.cpp HealRotation::UpdateTargetHealingStats	unknown		-	
-zone/heal_rotation.cpp HealRotation::bias_targets	unknown		-	
-zone/heal_rotation.cpp HealRotation::cycle_refresh	unknown		-	
-zone/heal_rotation.cpp HealRotation::healable_target	unknown		-	
-zone/heal_rotation.cpp HealRotation::valid_state	unknown		-	
-zone/heal_rotation.cpp HealRotation::validate_hot	unknown		-	
-zone/heal_rotation.cpp IsHealRotationMemberClass	unknown		-	
-zone/heal_rotation.cpp IsHealRotationTargetMobType	unknown		-	
+zone/heal_rotation.cpp HealRotation::AddMemberToPool	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::AddTargetToPool	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::AdvanceRotation	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::ArmorTypeCriticalHPRatio	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::ArmorTypeSafeHPRatio	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::CastingMember	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::CastingTarget	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::ClearHOTTarget	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::ClearMemberPool	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::ClearTargetPool	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::ExtendedHealCount	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::ExtendedHealFrequency	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::HealCount	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::HealFrequency	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::HealRotation	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::IsHOTTarget	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::IsMemberInPool	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::IsTargetInPool	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::MemberIsCasting	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::PokeCastingTarget	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::RemoveMemberFromPool	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::RemoveTargetFromPool	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::ResetArmorTypeHPLimits	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::SetArmorTypeCriticalHPRatio	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::SetArmorTypeSafeHPRatio	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::SetHOTTarget	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::SetIntervalMS	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::SetIntervalS	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::SetMemberIsCasting	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::Start	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::StartNewTargetHealingStatsCycle	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::Stop	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::TargetHealingStats1	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::TargetHealingStats2	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::UpdateTargetHealingStats	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::bias_targets	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::cycle_refresh	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::healable_target	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::valid_state	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::validate_hot	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp IsHealRotationMemberClass	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp IsHealRotationTargetMobType	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/horse.cpp Client::SetHorseId	present	crates/zone/src/horse.rs	-	
 zone/horse.cpp Client::SummonHorse	present	crates/zone/src/horse.rs	-	
 zone/horse.cpp Horse::BuildHorseType	present	crates/zone/src/horse.rs	-	
@@ -14570,26 +14570,26 @@ common/spdat.cpp IsVeryFastHealSpell	present	crates/zone/src/quest_spell_preds.r
 common/spdat.cpp IsVirusSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp SpellBreaksMez	unknown		-	
 common/spdat.cpp SpellEffectsCount	unknown		-	
-common/spdat_bot.cpp BotRequiresLoSToCast	unknown		-	
-common/spdat_bot.cpp BotSpellTypeRequiresAEChecks	unknown		-	
-common/spdat_bot.cpp BotSpellTypeRequiresLoS	unknown		-	
-common/spdat_bot.cpp BotSpellTypeRequiresTarget	unknown		-	
-common/spdat_bot.cpp BotSpellTypeUsesTargetSettings	unknown		-	
-common/spdat_bot.cpp GetCorrectBotSpellType	unknown		-	
-common/spdat_bot.cpp GetPetBotSpellType	unknown		-	
-common/spdat_bot.cpp IsAEBotSpellType	unknown		-	
-common/spdat_bot.cpp IsBotBuffSpellType	unknown		-	
-common/spdat_bot.cpp IsBotSpellTypeBeneficial	unknown		-	
-common/spdat_bot.cpp IsBotSpellTypeDetrimental	unknown		-	
-common/spdat_bot.cpp IsBotSpellTypeInnate	unknown		-	
-common/spdat_bot.cpp IsClientBotSpellType	unknown		-	
-common/spdat_bot.cpp IsCommandedBotSpellType	unknown		-	
-common/spdat_bot.cpp IsGroupBotSpellType	unknown		-	
-common/spdat_bot.cpp IsGroupTargetOnlyBotSpellType	unknown		-	
-common/spdat_bot.cpp IsHealBotSpellType	unknown		-	
-common/spdat_bot.cpp IsPetBotSpellType	unknown		-	
-common/spdat_bot.cpp IsPullingBotSpellType	unknown		-	
-common/spdat_bot.cpp RequiresStackCheck	unknown		-	
+common/spdat_bot.cpp BotRequiresLoSToCast	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp BotSpellTypeRequiresAEChecks	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp BotSpellTypeRequiresLoS	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp BotSpellTypeRequiresTarget	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp BotSpellTypeUsesTargetSettings	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp GetCorrectBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp GetPetBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp IsAEBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp IsBotBuffSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp IsBotSpellTypeBeneficial	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp IsBotSpellTypeDetrimental	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp IsBotSpellTypeInnate	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp IsClientBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp IsCommandedBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp IsGroupBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp IsGroupTargetOnlyBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp IsHealBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp IsPetBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp IsPullingBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp RequiresStackCheck	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/strings.cpp Strings::BeginsWith	unknown		-	
 common/strings.cpp Strings::Commify	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 common/strings.cpp Strings::Contains	unknown		-	2 definitions

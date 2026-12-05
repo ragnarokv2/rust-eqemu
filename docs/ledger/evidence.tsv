@@ -2128,3 +2128,90 @@ functions	zone/questmgr.cpp QuestManager::tasktimeleft	present	crates/eq-quest-l
 functions	zone/questmgr.cpp QuestManager::toggle_spawn_event	present	crates/eq-quest-lua/src/api.rs	def!("toggle_spawn_event", |_l,
 functions	zone/questmgr.cpp QuestManager::uncompletetask	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("uncomplete_task", |_, i, a| {
 functions	zone/questmgr.cpp QuestManager::unique_spawn	present	crates/eq-quest-lua/src/api.rs	for (name, unique) in [("spawn2", false), ("unique_spawn", true)] {
+functions	zone/cli/tests/cli_databuckets.cpp ZoneCLI::TestDataBuckets	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_npc_handins.cpp RunSerializedTest	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_npc_handins.cpp SerializeHandin	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_npc_handins.cpp ZoneCLI::TestNpcHandins	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_npc_handins_multiquest.cpp ZoneCLI::TestNpcHandinsMultiQuest	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_test_util.cpp RunTest	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_test_util.cpp SetupZone	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp ClearState	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp GetStateSpawnSpawn2Count	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp GetStateSpawns	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp MatchCorpseState	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp MatchFreshlySpawnedState	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp MatchState	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp PrintEntityCounts	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp PrintZoneNpcs	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp SeedLootTable	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp TestBuffs	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp TestEntityVariables	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp TestHpManaEnd	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp TestLocationChange	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp TestLoot	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp TestSpawns	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp TestZLocationDrift	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp TestZoneVariables	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/cli/tests/cli_zone_state.cpp ZoneCLI::TestZoneState	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/heal_rotation.cpp HealRotation::AddMemberToPool	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::AddTargetToPool	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::AdvanceRotation	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::ArmorTypeCriticalHPRatio	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::ArmorTypeSafeHPRatio	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::CastingMember	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::CastingTarget	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::ClearHOTTarget	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::ClearMemberPool	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::ClearTargetPool	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::ExtendedHealCount	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::ExtendedHealFrequency	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::HealCount	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::HealFrequency	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::HealRotation	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::IsHOTTarget	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::IsMemberInPool	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::IsTargetInPool	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::MemberIsCasting	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::PokeCastingTarget	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::RemoveMemberFromPool	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::RemoveTargetFromPool	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::ResetArmorTypeHPLimits	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::SetArmorTypeCriticalHPRatio	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::SetArmorTypeSafeHPRatio	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::SetHOTTarget	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::SetIntervalMS	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::SetIntervalS	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::SetMemberIsCasting	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::Start	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::StartNewTargetHealingStatsCycle	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::Stop	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::TargetHealingStats1	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::TargetHealingStats2	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::UpdateTargetHealingStats	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::bias_targets	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::cycle_refresh	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::healable_target	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::valid_state	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp HealRotation::validate_hot	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp IsHealRotationMemberClass	excluded		S1 bots: the heal rotations of bots
+functions	zone/heal_rotation.cpp IsHealRotationTargetMobType	excluded		S1 bots: the heal rotations of bots
+functions	common/spdat_bot.cpp BotRequiresLoSToCast	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp BotSpellTypeRequiresAEChecks	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp BotSpellTypeRequiresLoS	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp BotSpellTypeRequiresTarget	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp BotSpellTypeUsesTargetSettings	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp GetCorrectBotSpellType	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp GetPetBotSpellType	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp IsAEBotSpellType	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp IsBotBuffSpellType	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp IsBotSpellTypeBeneficial	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp IsBotSpellTypeDetrimental	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp IsBotSpellTypeInnate	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp IsClientBotSpellType	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp IsCommandedBotSpellType	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp IsGroupBotSpellType	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp IsGroupTargetOnlyBotSpellType	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp IsHealBotSpellType	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp IsPetBotSpellType	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp IsPullingBotSpellType	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat_bot.cpp RequiresStackCheck	excluded		S1 bots: the spell type helpers of bots

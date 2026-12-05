@@ -3380,3 +3380,153 @@ functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConne
 functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::UpdateDataBudget	excluded		C++ infrastructure: Rust uses crates/eq-stream
 functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnection::~ReliableStreamConnection	excluded		C++ infrastructure: Rust uses crates/eq-stream
 functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::Attach	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::Connect	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::Detach	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::FindConnectionByEndpoint	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::Process	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::ProcessPacket	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::ProcessResend	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::ReliableStreamConnectionManager	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::SendDisconnect	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/net/reliable_stream_connection.cpp EQ::Net::ReliableStreamConnectionManager::~ReliableStreamConnectionManager	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/net/servertalk_client_connection.cpp EQ::Net::ServertalkClient::Connect	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_client_connection.cpp EQ::Net::ServertalkClient::InternalSend	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_client_connection.cpp EQ::Net::ServertalkClient::OnMessage	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_client_connection.cpp EQ::Net::ServertalkClient::ProcessData	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_client_connection.cpp EQ::Net::ServertalkClient::ProcessHello	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_client_connection.cpp EQ::Net::ServertalkClient::ProcessMessage	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_client_connection.cpp EQ::Net::ServertalkClient::ProcessReadBuffer	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_client_connection.cpp EQ::Net::ServertalkClient::Send	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_client_connection.cpp EQ::Net::ServertalkClient::SendHello	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_client_connection.cpp EQ::Net::ServertalkClient::ServertalkClient	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_client_connection.cpp EQ::Net::ServertalkClient::~ServertalkClient	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_legacy_client_connection.cpp EQ::Net::ServertalkLegacyClient::Connect	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_legacy_client_connection.cpp EQ::Net::ServertalkLegacyClient::OnMessage	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_legacy_client_connection.cpp EQ::Net::ServertalkLegacyClient::ProcessData	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_legacy_client_connection.cpp EQ::Net::ServertalkLegacyClient::ProcessReadBuffer	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_legacy_client_connection.cpp EQ::Net::ServertalkLegacyClient::Send	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_legacy_client_connection.cpp EQ::Net::ServertalkLegacyClient::SendPacket	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_legacy_client_connection.cpp EQ::Net::ServertalkLegacyClient::ServertalkLegacyClient	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_legacy_client_connection.cpp EQ::Net::ServertalkLegacyClient::~ServertalkLegacyClient	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server.cpp EQ::Net::ServertalkServer::CheckCredentials	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server.cpp EQ::Net::ServertalkServer::ConnectionDisconnected	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server.cpp EQ::Net::ServertalkServer::ConnectionIdentified	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server.cpp EQ::Net::ServertalkServer::Listen	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server.cpp EQ::Net::ServertalkServer::OnConnectionIdentified	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server.cpp EQ::Net::ServertalkServer::OnConnectionRemoved	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server.cpp EQ::Net::ServertalkServer::~ServertalkServer	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server_connection.cpp EQ::Net::ServertalkServerConnection::InternalSend	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server_connection.cpp EQ::Net::ServertalkServerConnection::OnDisconnect	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server_connection.cpp EQ::Net::ServertalkServerConnection::OnMessage	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server_connection.cpp EQ::Net::ServertalkServerConnection::OnRead	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server_connection.cpp EQ::Net::ServertalkServerConnection::ProcessMessage	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server_connection.cpp EQ::Net::ServertalkServerConnection::ProcessMessageOld	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server_connection.cpp EQ::Net::ServertalkServerConnection::ProcessOldReadBuffer	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server_connection.cpp EQ::Net::ServertalkServerConnection::ProcessReadBuffer	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server_connection.cpp EQ::Net::ServertalkServerConnection::Send	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server_connection.cpp EQ::Net::ServertalkServerConnection::SendHello	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server_connection.cpp EQ::Net::ServertalkServerConnection::SendPacket	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server_connection.cpp EQ::Net::ServertalkServerConnection::ServertalkServerConnection	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/servertalk_server_connection.cpp EQ::Net::ServertalkServerConnection::~ServertalkServerConnection	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_connection.cpp EQ::Net::TCPConnection::Connect	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_connection.cpp EQ::Net::TCPConnection::IsConnected	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_connection.cpp EQ::Net::TCPConnection::LocalIP	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_connection.cpp EQ::Net::TCPConnection::LocalPort	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_connection.cpp EQ::Net::TCPConnection::OnDisconnect	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_connection.cpp EQ::Net::TCPConnection::OnRead	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_connection.cpp EQ::Net::TCPConnection::Read	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_connection.cpp EQ::Net::TCPConnection::RemoteIP	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_connection.cpp EQ::Net::TCPConnection::RemotePort	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_connection.cpp EQ::Net::TCPConnection::Start	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_connection.cpp EQ::Net::TCPConnection::TCPConnection	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_connection.cpp EQ::Net::TCPConnection::Write	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_connection.cpp EQ::Net::TCPConnection::~TCPConnection	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_connection.cpp on_close_handle	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_server.cpp EQ::Net::TCPServer::AddClient	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_server.cpp EQ::Net::TCPServer::Close	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_server.cpp EQ::Net::TCPServer::Listen	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_server.cpp EQ::Net::TCPServer::TCPServer	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_server.cpp EQ::Net::TCPServer::~TCPServer	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/tcp_server.cpp on_close_tcp_server_handle	excluded		C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk
+functions	common/net/websocket_server.cpp EQ::Net::WebsocketServer::DispatchEvent	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server.cpp EQ::Net::WebsocketServer::DoSubscribe	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server.cpp EQ::Net::WebsocketServer::DoUnsubscribe	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server.cpp EQ::Net::WebsocketServer::HandleRequest	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server.cpp EQ::Net::WebsocketServer::IsSubscribed	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server.cpp EQ::Net::WebsocketServer::Login	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server.cpp EQ::Net::WebsocketServer::ReleaseConnection	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server.cpp EQ::Net::WebsocketServer::SetLoginHandler	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server.cpp EQ::Net::WebsocketServer::SetMethodHandler	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server.cpp EQ::Net::WebsocketServer::Subscribe	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server.cpp EQ::Net::WebsocketServer::Unsubscribe	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server.cpp EQ::Net::WebsocketServer::UnsubscribeAll	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server.cpp EQ::Net::WebsocketServer::WebsocketServer	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server.cpp EQ::Net::WebsocketServer::~WebsocketServer	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::GetAccountID	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::GetAccountName	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::GetID	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::GetStatus	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::GetTCPConnection	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::GetWebsocketConnection	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::IsAuthorized	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::OnMessage	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::RemoteIP	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::RemotePort	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::SendResponse	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::SetAuthorized	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::WebsocketServerConnection	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::~WebsocketServerConnection	excluded		only the zone's web API (api_service.cpp) uses it
+functions	common/opcode_map.cpp get_opcode_name	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcode_map.cpp load_opcode_names	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp EmptyOpcodeManager::EQToEmu	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp EmptyOpcodeManager::EmptyOpcodeManager	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp EmptyOpcodeManager::EmuToEQ	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp EmptyOpcodeManager::LoadOpcodes	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp EmptyOpcodeManager::ReloadOpcodes	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp EmptyOpcodeManager::SetOpcode	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp NullOpcodeManager::EQToEmu	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp NullOpcodeManager::EmuToEQ	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp NullOpcodeManager::LoadOpcodes	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp NullOpcodeManager::NullOpcodeManager	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp NullOpcodeManager::ReloadOpcodes	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp OpcodeManager::EQToName	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp OpcodeManager::EmuToName	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp OpcodeManager::LoadOpcodesFile	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp OpcodeManager::NameSearch	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp OpcodeManager::OpcodeManager	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp RegularOpcodeManager::NormalMemStrategy::Set	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp RegularOpcodeManager::RegularOpcodeManager	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp RegularOpcodeManager::ReloadOpcodes	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp RegularOpcodeManager::SetOpcode	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/opcodemgr.cpp RegularOpcodeManager::~RegularOpcodeManager	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/packet_dump.cpp DumpPacket	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packet_dump.cpp DumpPacketAscii	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packet_dump.cpp DumpPacketBin	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packet_dump.cpp DumpPacketHex	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packet_dump.cpp DumpPacketHexToString	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packet_dump_file.cpp FileDumpPacket	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packet_dump_file.cpp FileDumpPacketAscii	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packet_dump_file.cpp FileDumpPacketHex	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packet_dump_file.cpp FilePrint	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packet_dump_file.cpp FilePrintLine	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packet_dump_file.cpp oldFileDumpPacketHex	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packet_functions.cpp CRCLookup	excluded		C++ infrastructure: Rust uses the deflate and CRC of crates/eq-stream
+functions	common/packet_functions.cpp DeflatePacket	excluded		C++ infrastructure: Rust uses the deflate and CRC of crates/eq-stream
+functions	common/packet_functions.cpp EncryptProfilePacket	excluded		C++ infrastructure: Rust uses the deflate and CRC of crates/eq-stream
+functions	common/packet_functions.cpp EncryptZoneSpawnPacket	excluded		C++ infrastructure: Rust uses the deflate and CRC of crates/eq-stream
+functions	common/packet_functions.cpp GenerateCRC	excluded		C++ infrastructure: Rust uses the deflate and CRC of crates/eq-stream
+functions	common/packet_functions.cpp InflatePacket	excluded		C++ infrastructure: Rust uses the deflate and CRC of crates/eq-stream
+functions	common/packet_functions.cpp eqemu_alloc_func	excluded		C++ infrastructure: Rust uses the deflate and CRC of crates/eq-stream
+functions	common/packet_functions.cpp eqemu_free_func	excluded		C++ infrastructure: Rust uses the deflate and CRC of crates/eq-stream
+functions	common/packet_functions.cpp roll	excluded		C++ infrastructure: Rust uses the deflate and CRC of crates/eq-stream
+functions	common/packet_functions.cpp rorl	excluded		C++ infrastructure: Rust uses the deflate and CRC of crates/eq-stream
+functions	common/packetfile.cpp NewPacketFileReader::CloseFile	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp NewPacketFileReader::NewPacketFileReader	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp NewPacketFileReader::OpenFile	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp NewPacketFileReader::ReadPacket	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp NewPacketFileReader::ResetFile	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp NewPacketFileReader::~NewPacketFileReader	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp OldPacketFileReader::CloseFile	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp OldPacketFileReader::OldPacketFileReader	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp OldPacketFileReader::OpenFile	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp OldPacketFileReader::ReadPacket	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log

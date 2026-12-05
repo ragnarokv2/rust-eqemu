@@ -89,6 +89,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("IsMedding", Client, Bool),
     ("InZone", Client, Bool),
     ("GetAggroCount", Client, Int),
+    ("GetSkillTrainLevel", Client, Int),
     ("TGB", Client, Bool),
     ("GetTargetRingX", Client, Float),
     ("GetTargetRingY", Client, Float),
@@ -275,6 +276,10 @@ const SETTERS: &[(&str, Who)] = &[
     ("SetGMStatus", Client),
     ("SetEXP", Client),
     ("Escape", Client),
+    ("OpenLFGuildWindow", Client),
+    ("SendOPTranslocateConfirm", Client),
+    ("UpdateGroupAAs", Client),
+    ("CheckSpecializeIncrease", Client),
     ("LockSharedTask", Client),
     ("EndSharedTask", Client),
     ("ClearXTargets", Client),
@@ -570,6 +575,54 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                             f64::from(r),
                             f64::from(g),
                             f64::from(u32::from(b) | (u32::from(tint.unwrap_or(0)) << 8)),
+                        ],
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
+    // CalcPriceMod(other, reverse = false)
+    m.add_method(
+        "CalcPriceMod",
+        |_, e, (other, reverse): (Value, Option<bool>)| {
+            if !allowed(e, Client, "CalcPriceMod")? {
+                return Ok(0.0);
+            }
+            let other = match &other {
+                Value::UserData(u) => u.borrow::<Ent>().map_or(0, |o| o.r.id),
+                _ => 0,
+            };
+            Ok(e.host
+                .mob_get(
+                    e.r.id,
+                    "CalcPriceMod",
+                    [
+                        f64::from(other),
+                        f64::from(u8::from(reverse.unwrap_or(false))),
+                    ],
+                )
+                .unwrap_or(0.0))
+        },
+    );
+    // CheckIncreaseSkill(skill, target[, chance_mod = 0])
+    m.add_method(
+        "CheckIncreaseSkill",
+        |_, e, (skill, target, chance): (i32, Value, Option<i32>)| {
+            if allowed(e, Client, "CheckIncreaseSkill")? {
+                let target = match &target {
+                    Value::UserData(u) => u.borrow::<Ent>().map_or(0, |o| o.r.id),
+                    _ => 0,
+                };
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::Set {
+                        key: "CheckIncreaseSkill",
+                        args: [
+                            f64::from(skill),
+                            f64::from(target),
+                            f64::from(chance.unwrap_or(0)),
+                            0.0,
                         ],
                     },
                 });

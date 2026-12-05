@@ -159,6 +159,44 @@ impl Server {
                 args[1] as i64 as i32,
             ))));
         }
+        // Client::CalcPriceMod(other, reverse): the price multiplier of a merchant. Fixed vs C++ (memory safety):
+        // `CalcNewPriceMod` casts `other` to an NPC unchecked; a null or a non NPC other gets the neutral numbers
+        // (1.0, the classic formula's 0.8 base without a faction).
+        if key == "CalcPriceMod" {
+            if !self.entity.clients.contains_key(&id) {
+                return None;
+            }
+            let reverse = args[1] != 0.0;
+            let npc = self.entity.npcs.get(&(args[0] as u16));
+            return Some(f64::from(match npc {
+                Some(n) => self.get_client_price_mod(id, n.npc_type.combat.faction, reverse),
+                None if self.rules.b("Merchant:UseClassicPriceMod") => {
+                    if reverse {
+                        0.8
+                    } else {
+                        1.25
+                    }
+                }
+                None => 1.0,
+            }));
+        }
+        // Client::GetSkillTrainLevel(skill): SkillCaps::GetSkillTrainLevel(class, skill, Character:MaxLevel). Kept C++
+        // quirk: its loop over the levels looks up the same key (the level given) every time, so the answer is 1
+        // when the class has a cap row for the skill at the maximum level and 0 otherwise, not the first level
+        // that trains the skill.
+        if key == "GetSkillTrainLevel" {
+            let c = self.entity.clients.get(&id)?;
+            let skill = args[0] as i64;
+            let level = self.rules.i("Character:MaxLevel") as u8;
+            let valid = (1..=16).contains(&c.class_) && (0..=78).contains(&skill);
+            return Some(f64::from(u8::from(
+                valid
+                    && self
+                        .combat_data
+                        .caps
+                        .contains_key(&(c.class_, level, skill as u8)),
+            )));
+        }
         if key == "ZoneUptime" {
             // Timer::GetCurrentTime() / 1000
             return Some(f64::from(crate::timer::current_time() / 1000));
@@ -860,6 +898,11 @@ impl Server {
             | "UpdateAdmin"
             | "SetEXP"
             | "Escape"
+            | "OpenLFGuildWindow"
+            | "SendOPTranslocateConfirm"
+            | "UpdateGroupAAs"
+            | "CheckIncreaseSkill"
+            | "CheckSpecializeIncrease"
             | "LockSharedTask"
             | "EndSharedTask"
             | "ClearXTargets"
@@ -1652,6 +1695,40 @@ mod tests {
             .add(77, 40, 0);
         assert_eq!(get(&s, "GetNPCHate", 77.0), Some(40.0));
         assert_eq!(get(&s, "GetNPCHate", 78.0), Some(0.0));
+    }
+
+    /// CalcPriceMod of a merchant that is not there and GetSkillTrainLevel's one-or-zero answer.
+    #[test]
+    fn price_mod_without_a_merchant_and_the_skill_train_level_quirk() {
+        let (mut s, _npc) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.class_ = 1;
+        let cid = s.entity.add_client(c);
+        assert_eq!(s.quest_mob_get(cid, "CalcPriceMod", [0.0, 0.0]), Some(1.0));
+        s.rules.set("Merchant:UseClassicPriceMod", "true");
+        assert_eq!(s.quest_mob_get(cid, "CalcPriceMod", [0.0, 0.0]), Some(1.25));
+        assert_eq!(
+            s.quest_mob_get(cid, "CalcPriceMod", [0.0, 1.0]),
+            Some(0.800000011920929)
+        );
+        assert_eq!(s.quest_mob_get(9999, "CalcPriceMod", [0.0, 0.0]), None);
+        let level = s.rules.i("Character:MaxLevel") as u8;
+        assert_eq!(
+            s.quest_mob_get(cid, "GetSkillTrainLevel", [7.0, 0.0]),
+            Some(0.0)
+        );
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((1, level, 7), 100);
+        assert_eq!(
+            s.quest_mob_get(cid, "GetSkillTrainLevel", [7.0, 0.0]),
+            Some(1.0)
+        );
+        assert_eq!(
+            s.quest_mob_get(cid, "GetSkillTrainLevel", [200.0, 0.0]),
+            Some(0.0)
+        );
     }
 
     /// eq.wear_change sets an NPC's weapon model and shows it; Mob:WearChange only shows it

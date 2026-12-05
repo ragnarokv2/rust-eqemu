@@ -6531,6 +6531,10 @@ fn stats_trade_xtarget_material_dye_and_ornamentation_calls() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
   local c = e.other
+  c:CheckIncreaseSkill(5, e.self) c:CheckIncreaseSkill(6, e.self, -15) c:CheckIncreaseSkill(7, nil) c:CheckSpecializeIncrease(200)
+  e.self:Say(c:CalcPriceMod(e.self) .. "," .. c:CalcPriceMod(e.self, true) .. "," .. c:GetSkillTrainLevel(5))
+  c:OpenLFGuildWindow() c:SendOPTranslocateConfirm(e.self, 1422) c:UpdateGroupAAs(5, 1)
+  e.self:Say(tostring(c:SendGMCommand("help", true)) .. tostring(c:ReloadDataBuckets()))
   c:Escape() c:LockSharedTask(true) c:EndSharedTask() c:EndSharedTask(true) e.self:Say(tostring(c:CanEnterZone("qeynos2")) .. tostring(c:CanEnterZone("", 1)))
   c:SetStats(0, 70) c:IncStats(1, 3) c:ClearXTargets() c:ResetTrade() c:SetMaterial(7, 1001)
   c:SetPrimaryWeaponOrnamentation(55) c:SetSecondaryWeaponOrnamentation(56)
@@ -6560,6 +6564,13 @@ end"#,
     assert_eq!(
         keys,
         vec![
+            ("CheckIncreaseSkill", 5, 7, 0),
+            ("CheckIncreaseSkill", 6, 7, 0),
+            ("CheckIncreaseSkill", 7, 0, 0),
+            ("CheckSpecializeIncrease", 200, 0, 0),
+            ("OpenLFGuildWindow", 0, 0, 0),
+            ("SendOPTranslocateConfirm", 7, 1422, 0),
+            ("UpdateGroupAAs", 5, 1, 0),
             ("Escape", 0, 0, 0),
             ("LockSharedTask", 1, 0, 0),
             ("EndSharedTask", 0, 0, 0),

@@ -532,6 +532,13 @@ impl Server {
             }
             HostAction::DepopZone { start_timer } => self.zone_depop(start_timer).await,
             HostAction::RepopZone { forced } => self.zone_repop(forced).await,
+            HostAction::GmCommand {
+                client,
+                text,
+                ignore_status,
+            } => self
+                .quest_gm_commands
+                .push((client as u16, text, ignore_status)),
             HostAction::ReadBook {
                 client,
                 by_name,

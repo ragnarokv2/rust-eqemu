@@ -926,6 +926,12 @@ pub enum HostAction {
         key: &'static str,
         value: i64,
     },
+    /// `Client:SendGMCommand(text[, ignore_status])`: the command runs as the client typed it
+    GmCommand {
+        client: u32,
+        text: String,
+        ignore_status: bool,
+    },
     /// `Client:QuestReadBook(text, type)` / `ReadBookByName(book_name, type)` (`by_name`): the book window
     ReadBook {
         client: u32,

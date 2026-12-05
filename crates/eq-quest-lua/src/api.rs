@@ -2156,6 +2156,21 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         });
     }
+    // SendGMCommand(text[, ignore_status]): the command runs after the script, so the C++'s answer (the command
+    // was found and allowed) is not known here: true for a text
+    m.add_method(
+        "SendGMCommand",
+        |_, e, (text, ignore): (String, Option<bool>)| {
+            client_only(e, "SendGMCommand")?;
+            let any = !text.is_empty();
+            e.host.act(HostAction::GmCommand {
+                client: e.r.id,
+                text,
+                ignore_status: ignore.unwrap_or(false),
+            });
+            Ok(any)
+        },
+    );
     m.add_method(
         "QuestReadBook",
         |_, e, (text, typ): (String, Option<u8>)| {

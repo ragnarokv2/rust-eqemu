@@ -944,6 +944,11 @@ function Client:SendToInstance(instance_type, zone_short_name, instance_version,
     self:AssignToInstance(instance_id)
     self:MovePCInstance(zone_id, instance_id, x, y, z, heading)
 end
+-- Client:ReloadDataBuckets(): Client::LoadDataBucketsCache. Every bucket call reads the table, there is no
+-- cache to load (see data_bucket.rs)
+function Client:ReloadDataBuckets()
+    return true
+end
 -- Client:IsNameChangeAllowed(): Client::IsNameChangeAllowed, the rule Character:AlwaysAllowNameChange or the
 -- character's NameChangesAllowed bucket (GrantNameChange sets it, a rename or ClearNameChange takes it)
 function Client:IsNameChangeAllowed()

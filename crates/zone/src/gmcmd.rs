@@ -401,6 +401,14 @@ impl Server {
         0
     }
 
+    /// The commands the scripts queued with `Client:SendGMCommand`. They run from the main loop, not from the
+    /// quest action: a command can raise quest events, which would make the two a cycle of futures.
+    pub async fn process_quest_gm_commands(&mut self) {
+        for (id, text, ignore_status) in std::mem::take(&mut self.quest_gm_commands) {
+            self.send_gm_command(id, &text, ignore_status).await;
+        }
+    }
+
     /// Client::SendGMCommand
     pub async fn send_gm_command(&mut self, id: u16, message: &str, ignore_status: bool) -> bool {
         Box::pin(self.command_dispatch(id, &eq_db_repos::latin1_encode(message), ignore_status))
@@ -558,6 +566,22 @@ mod tests {
         assert_eq!(said(&mut s2, id2)[0], "#kill - Kills your target");
         // ignore_status (SendGMCommand from a script) skips the check
         assert_eq!(s.command_dispatch(id, b"#kill", true).await, 0);
+    }
+
+    /// SendGMCommand of a script is queued and runs from the main loop; its ignore_status skips the status check.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_script_command_is_queued_and_runs_from_the_main_loop() {
+        let (mut s, id) = gm(0);
+        s.quest_gm_commands.push((id, "#kill".into(), false));
+        s.quest_gm_commands.push((id, "#kill".into(), true));
+        s.process_quest_gm_commands().await;
+        assert!(s.quest_gm_commands.is_empty());
+        let said = said(&mut s, id);
+        assert_eq!(
+            said[0],
+            "Your status is not high enough to use this command."
+        );
+        assert_eq!(said[1], "#kill - Kills your target");
     }
 
     #[tokio::test(flavor = "current_thread")]

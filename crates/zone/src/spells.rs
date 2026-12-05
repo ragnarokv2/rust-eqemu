@@ -294,6 +294,15 @@ fn casting_specialize_skill(skill: i32) -> Option<usize> {
     }
 }
 
+impl Server {
+    /// `Client::CheckSpecializeIncrease`: the specialization skill of the spell's casting skill may go up
+    pub(crate) fn check_specialize_increase(&mut self, id: u16, casting_skill: i32) {
+        if let Some(spec) = casting_specialize_skill(casting_skill) {
+            self.check_increase_skill(id, spec, None, 0);
+        }
+    }
+}
+
 fn interrupt_chance(
     from: [f32; 4],
     to: [f32; 4],
@@ -1535,10 +1544,7 @@ impl Server {
                 None,
                 if regain_conc { 5 } else { 0 },
             );
-            // CheckSpecializeIncrease
-            if let Some(spec) = casting_specialize_skill(entry.formula.skill) {
-                self.check_increase_skill(id, spec, None, 0);
-            }
+            self.check_specialize_increase(id, entry.formula.skill);
         }
         true
     }

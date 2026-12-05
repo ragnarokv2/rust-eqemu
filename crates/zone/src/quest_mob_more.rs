@@ -504,6 +504,48 @@ impl Server {
             // Client::LockSharedTask(lock) / EndSharedTask([send_fail])
             "LockSharedTask" => self.lock_shared_task(id, a[0] != 0.0),
             "EndSharedTask" => self.end_shared_task(id, a[0] != 0.0),
+            // Client::CheckIncreaseSkill(skill, target[, chance_mod]): a skill up on its chance (the target is a mob or 0)
+            "CheckIncreaseSkill" => {
+                let target = (a[1] > 0.0).then_some(a[1] as u16);
+                self.check_increase_skill(id, a[0] as i64 as usize, target, a[2] as i64 as i32);
+            }
+            // Client::CheckSpecializeIncrease(spell_id)
+            "CheckSpecializeIncrease" => {
+                let skill = self.spells.get(a[0] as i64 as u16).map(|s| s.formula.skill);
+                if let Some(skill) = skill {
+                    self.check_specialize_increase(id, skill);
+                }
+            }
+            // Client::OpenLFGuildWindow: OP_LFGuild with the window command 6
+            "OpenLFGuildWindow" => {
+                if let Some(c) = self.cl(id) {
+                    let mut b = 6u32.to_le_bytes().to_vec();
+                    b.extend(0u32.to_le_bytes());
+                    c.queue(eq_rof2::ops::OP_LFGuild, b);
+                }
+            }
+            // Client::SendOPTranslocateConfirm(caster, spell_id)
+            "SendOPTranslocateConfirm" => {
+                self.send_translocate_confirm(id, a[0] as u16, a[1] as i64 as u16);
+            }
+            // Client::UpdateGroupAAs(points, type): group (0) or raid (1) leadership points, then the update
+            "UpdateGroupAAs" => {
+                if let Some(c) = self.cl(id) {
+                    let points = a[0] as i64 as i32 as u32;
+                    match a[1] as i64 as u32 {
+                        0 => {
+                            c.pp.group_leadership_points =
+                                { c.pp.group_leadership_points }.wrapping_add(points)
+                        }
+                        1 => {
+                            c.pp.raid_leadership_points =
+                                { c.pp.raid_leadership_points }.wrapping_add(points)
+                        }
+                        _ => {}
+                    }
+                    crate::leadership::send_leadership_exp_update(c);
+                }
+            }
             // Client::Escape
             "Escape" => self.client_escape(id),
             // Client::ResetLeadershipAA

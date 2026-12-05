@@ -560,6 +560,8 @@ pub struct Server {
     pub quests: Option<std::sync::Arc<quest::Quests>>,
     /// script item summons waiting for the next async pass
     pub quest_pending: Vec<quest::Action>,
+    /// `Client:SendGMCommand` of the scripts: (client, text, ignore_status), run by the main loop after the quests
+    pub quest_gm_commands: Vec<(u16, String, bool)>,
     /// FinishTrade's popped trade slot items, by client, kept until the hand-in's
     /// `HostAction::ReturnHandin` gives back what the NPC did not use (the rest is gone)
     pub handin_items: HashMap<u16, Vec<(u8, item_instance::ItemInstance)>>,
@@ -727,6 +729,7 @@ impl Server {
             ai_gates: HashMap::new(),
             quests: None,
             quest_pending: vec![],
+            quest_gm_commands: vec![],
             handin_items: HashMap::new(),
             handin_coin_back: HashMap::new(),
             discovered_items: Default::default(),
@@ -999,6 +1002,7 @@ impl Server {
             self.phase("phase: spell ticks, doors, corpses", t);
             let t = self.timed().then(Instant::now);
             Box::pin(self.quest_process()).await;
+            Box::pin(self.process_quest_gm_commands()).await;
             self.phase("phase: quests", t);
             let t = self.timed().then(Instant::now);
             if !Box::pin(self.zone_process()).await {

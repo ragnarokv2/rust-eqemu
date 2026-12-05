@@ -1257,7 +1257,8 @@ impl Server {
                     s.time_cancast = now.wrapping_add(cast.spell.formula.recast_time);
                 }
             }
-            recovery = recovery.max(ai.vars.fail_recast.min(1)).max(1);
+            // at least the timer's set_at_trigger: AI_Start makes it 1000 ms (the list is still empty then)
+            recovery = recovery.max(1000);
             ai.autocast.start(recovery);
         } else {
             ai.autocast.start(ai.vars.fail_recast.max(1));

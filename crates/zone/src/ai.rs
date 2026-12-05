@@ -612,6 +612,10 @@ impl Server {
         };
         n.ai.engaged = true;
         n.ai.last_hp = n.current_hp;
+        // AIautocastspell_timer->Start(300, false): a pulled caster casts soon
+        if let Some(sp) = n.spell_ai.as_mut() {
+            sp.autocast.start_change(300, false);
+        }
         // SetAppearance(eaStanding)
         let stand = n.appearance != EA_STANDING;
         if stand {
@@ -785,7 +789,12 @@ impl Server {
         let Some(n) = self.entity.npcs.get(&id) else {
             return;
         };
-        if n.pet.is_some() || n.current_hp == 0 || n.bodytype == 3 || n.npc_type.underwater {
+        if n.pet.is_some()
+            || n.mob.casting.is_casting()
+            || n.current_hp == 0
+            || n.bodytype == 3
+            || n.npc_type.underwater
+        {
             return;
         }
         // already fleeing: only the speed matters (movement reads it)
@@ -951,6 +960,44 @@ mod tests {
             gray_hp_ratio: 50,
             if_not_alone: false,
         }
+    }
+
+    /// `AI_Event_Engaged`: a caster that is pulled casts within 300 ms (the autocast timer restarts at 300 ms);
+    /// `CheckFlee`: a casting NPC does not start to flee.
+    #[tokio::test]
+    async fn an_engaged_caster_casts_soon_and_a_casting_npc_does_not_flee() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.spell_ai = Some(Box::new(crate::npc_spells::NpcAi {
+                spells: vec![],
+                vars: Default::default(),
+                autocast: crate::timer::Timer::new(30_000),
+                mana_tic: crate::timer::Timer::new(6000),
+            }));
+            n.combat.hate.add(client, 10, 0);
+        }
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            (c.max_hp, c.current_hp) = (100, 100);
+        }
+        s.ai_event_engaged(npc);
+        let n = &s.entity.npcs[&npc];
+        assert_eq!(n.spell_ai.as_ref().unwrap().autocast.remaining(), 300);
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.current_hp = 1;
+        n.ai.special[spec::ALWAYS_FLEE] = 1;
+        n.mob.casting.active = Some(crate::spells::Cast::for_test(std::sync::Arc::new(
+            crate::spell_effects::tests::spell(1, 0, 0, 0, false),
+        )));
+        s.check_flee(npc);
+        assert!(!s.entity.npcs[&npc].ai.flee_mode, "casting");
+        s.entity.npcs.get_mut(&npc).unwrap().mob.casting.active = None;
+        s.check_flee(npc);
+        assert!(
+            s.entity.npcs[&npc].ai.flee_mode,
+            "flees once the cast is over"
+        );
     }
 
     /// An NPC that engages is sent as PlayerState::Aggressive to the clients and loses it when it disengages

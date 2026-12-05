@@ -165,6 +165,27 @@ impl crate::client::Client {
     }
 }
 
+#[cfg(test)]
+impl Cast {
+    /// A cast of `spell` with nothing else set
+    pub(crate) fn for_test(spell: Arc<SpellData>) -> Cast {
+        Cast {
+            spell,
+            target: None,
+            slot: 0,
+            origin: [0.0; 4],
+            attacks: 0,
+            mana: 0,
+            timer: Timer::new(3000),
+            ai_index: 0,
+            resist_adjust: 0,
+            item_slot: -1,
+            aa_rank: 0,
+            recast: None,
+        }
+    }
+}
+
 impl CastingState {
     /// the zone's part of `GetPTimers().Clear(pTimerSpellStart + spell)` (see `clear_spell_recast`)
     pub(crate) fn clear_recast(&mut self, spell: u16) {

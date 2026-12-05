@@ -69,7 +69,7 @@ OP_CrashDump	present	crates/zone/src/ops_ad.rs		connected; no RoF2 number; upstr
 OP_CrystalCreate	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x7aee; upstream's handler tests VERIFY_PACKET_LENGTH(OP_CrystalCreate,app,CrystalReclaim_Struct)
 OP_CrystalReclaim	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x2439; upstream's handler reads nothing
 OP_Damage	present	crates/zone/src/ops_w3.rs	src/model.rs src/soak.rs tests/coverage.rs tests/full_flow.rs	connected; RoF2 0x6f15; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(CombatDamage_Struct)
-OP_Death	present	crates/zone/src/ops_w3.rs	src/model.rs tests/coverage.rs	connected; RoF2 0x6517; upstream's handler tests app->size!=sizeof(Death_Struct)
+OP_Death	present	crates/zone/src/ops_w3.rs	src/model.rs tests/coverage.rs tests/quest_events_more_g7b.rs	connected; RoF2 0x6517; upstream's handler tests app->size!=sizeof(Death_Struct)
 OP_DelegateAbility	present	crates/zone/src/client_packet.rs	src/model.rs	connected; RoF2 0x76b8; upstream's handler tests app->size!=sizeof(DelegateAbility_Struct)
 OP_DeleteItem	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x18ad; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(DeleteItem_Struct)
 OP_DeleteSpawn	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected; RoF2 0x7280; upstream's handler reads nothing
@@ -191,7 +191,7 @@ OP_LeaveAdventure	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7
 OP_LeaveBoat	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x7617; upstream's handler reads nothing
 OP_LoadSpellSet	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x261d; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(LoadSpellSet_Struct)
 OP_Logout	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x4ac6; upstream's handler reads nothing
-OP_LootItem	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs	connected; RoF2 0x4dc9; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(LootingItem_Struct)
+OP_LootItem	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs tests/quest_events_more_g7b.rs	connected; RoF2 0x4dc9; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(LootingItem_Struct)
 OP_LootRequest	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected; RoF2 0x0adf; upstream's handler tests app->size!=sizeof(uint32)
 OP_ManaChange	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x5467; upstream's handler tests app->size==0
 OP_MemorizeSpell	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x217c
@@ -228,7 +228,7 @@ OP_PickPocket	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs
 OP_PickZone	present	crates/zone/src/ops_ad.rs		connected; RoF2 0xaaba; upstream's handler tests app->size!=sizeof(PickZone_Struct)
 OP_PlayerStateAdd	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x559a; upstream's handler tests app->size!=sizeof(PlayerState_Struct)
 OP_PlayerStateRemove	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x2d25; upstream's handler tests app->size!=sizeof(PlayerState_Struct)
-OP_PopupResponse	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x08a6; upstream's handler tests app->size!=sizeof(PopupResponse_Struct)
+OP_PopupResponse	present	crates/zone/src/client_packet.rs	tests/quest_events_more_g7b.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x08a6; upstream's handler tests app->size!=sizeof(PopupResponse_Struct)
 OP_PotionBelt	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x1a3e; upstream's handler tests app->size!=sizeof(MovePotionToBelt_Struct)
 OP_PurchaseLeadershipAA	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x6c55; upstream's handler tests app->size!=sizeof(uint32)
 OP_QueryUCSServerStatus	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x398f; upstream's handler reads nothing
@@ -280,9 +280,9 @@ OP_SharedTaskQuit	present	crates/zone/src/client_packet.rs	tests/full_flow.rs	co
 OP_SharedTaskRemovePlayer	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x4865; upstream's handler tests app->size!=sizeof(SharedTaskRemovePlayer_Struct)
 OP_Shielding	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x52e5; upstream's handler tests app->size!=sizeof(Shielding_Struct)
 OP_ShopEnd	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x30a8; upstream's handler reads nothing
-OP_ShopPlayerBuy	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs	connected; RoF2 0x0ddd; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Merchant_Sell_Struct)
-OP_ShopPlayerSell	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs	connected; RoF2 0x791b; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Merchant_Purchase_Struct)
-OP_ShopRequest	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs	connected; RoF2 0x4fed; upstream's handler tests app->size!=sizeof(MerchantClick_Struct)
+OP_ShopPlayerBuy	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs tests/quest_events_more_g7b.rs	connected; RoF2 0x0ddd; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Merchant_Sell_Struct)
+OP_ShopPlayerSell	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs tests/quest_events_more_g7b.rs	connected; RoF2 0x791b; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Merchant_Purchase_Struct)
+OP_ShopRequest	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs tests/quest_events_more_g7b.rs	connected; RoF2 0x4fed; upstream's handler tests app->size!=sizeof(MerchantClick_Struct)
 OP_ShopRetrieveParcel	present	crates/zone/src/client_packet.rs	src/soak.rs tests/coverage.rs	connected; RoF2 0x7013; upstream's handler tests app->size!=sizeof(ParcelRetrieve_Struct)
 OP_ShopSendParcel	present	crates/zone/src/client_packet.rs	src/soak.rs tests/coverage.rs	connected; RoF2 0x3a5d; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Parcel_Struct)
 OP_Sneak	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x5d55; upstream's handler reads nothing

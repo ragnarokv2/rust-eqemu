@@ -212,7 +212,7 @@ Client:CalcCurrentWeight	present	crates/eq-quest-lua		method
 Client:CalcEXP	present	crates/eq-quest-lua		method, 2 overloads
 Client:CalcPriceMod	present	crates/eq-quest-lua		method
 Client:CampAllBots	missing			method, 2 overloads
-Client:CanEnterZone	missing			method, 2 overloads
+Client:CanEnterZone	present	crates/eq-quest-lua		method, 2 overloads
 Client:CanHaveSkill	present	crates/eq-quest-lua		method
 Client:CashReward	present	crates/eq-quest-lua		method
 Client:ChangeLastName	present	crates/eq-quest-lua		method

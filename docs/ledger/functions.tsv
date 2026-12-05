@@ -11612,7 +11612,7 @@ zone/zonedb.cpp ZoneDatabase::ZeroPlayerProfileCurrency	unknown		-
 zone/zonedb.cpp ZoneDatabase::ZoneDatabase	unknown		-	2 definitions
 zone/zonedb.cpp ZoneDatabase::getZoneShutDownDelay	unknown		-	
 zone/zonedb.cpp ZoneDatabase::~ZoneDatabase	unknown		-	
-zone/zoning.cpp Client::CanEnterZone	present	crates/zone/src/zoning.rs	-	
+zone/zoning.cpp Client::CanEnterZone	present	crates/zone/src/quest_mob_get.rs	-	
 zone/zoning.cpp Client::ClearPEQZoneFlag	unknown		-	
 zone/zoning.cpp Client::ClearZoneFlag	unknown		-	
 zone/zoning.cpp Client::DoZoneSuccess	present	crates/zone/src/zoning.rs	-	

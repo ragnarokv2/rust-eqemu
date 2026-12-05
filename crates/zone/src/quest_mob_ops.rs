@@ -1491,6 +1491,24 @@ mod tests {
         assert_eq!(s.quest_calc_exp(cid, 0xFF, true), Some(26250.0));
     }
 
+    /// Client:CanEnterZone: a zone the store does not have is refused, unless the status may zone
+    /// anywhere. Before, the method was missing.
+    #[test]
+    fn can_enter_zone_from_a_script() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        assert_eq!(s.quest_mob_get(cid, "CanEnterZone", [0.0, -1.0]), Some(0.0));
+        s.entity.clients.get_mut(&cid).unwrap().admin = 255;
+        assert_eq!(s.quest_mob_get(cid, "CanEnterZone", [0.0, -1.0]), Some(1.0));
+    }
+
     /// Client:MarkSingleCompassLoc / ClearCompassMark remember the spot and send the compass; the area regens
     /// send their appearance types with the value per mille (1000 when disabled).
     #[test]

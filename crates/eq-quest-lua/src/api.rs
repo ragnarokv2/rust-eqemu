@@ -1912,6 +1912,22 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // CanEnterZone(zone_short_name[, instance_version]): "" is this zone, -1 this zone's version
+    m.add_method(
+        "CanEnterZone",
+        |_, e, (name, version): (String, Option<i32>)| {
+            client_only(e, "CanEnterZone")?;
+            let zone_id = if name.is_empty() {
+                -1.0
+            } else {
+                f64::from(e.host.zone_id_by_name(&name))
+            };
+            let a = [zone_id, f64::from(version.unwrap_or(-1))];
+            Ok(e.host
+                .mob_get(e.r.id, "CanEnterZone", a)
+                .is_some_and(|v| v != 0.0))
+        },
+    );
     m.add_method("ResetTrade", |_, e, ()| {
         client_only(e, "ResetTrade")?;
         e.host.act(HostAction::MobOp {

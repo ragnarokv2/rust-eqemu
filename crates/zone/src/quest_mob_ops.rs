@@ -420,7 +420,44 @@ impl Server {
             | MobOp::UpdateAdmin(_)
             | MobOp::QuestReadBook { .. }
             | MobOp::ReadBookByName { .. }
-            | MobOp::ResetTrade => {}
+            | MobOp::ResetTrade
+            | MobOp::ResetAaRank(_)
+            | MobOp::GmCommand { .. } => {}
+            MobOp::TranslocateConfirm { caster, spell_id } => {
+                self.send_translocate_confirm(id, caster as u16, spell_id);
+            }
+            MobOp::DialogueWindow(markdown) => self.dialogue_window(id, &markdown),
+            MobOp::Fling {
+                value,
+                pos,
+                ignore_los,
+                clip_through_walls,
+                calculate_speed,
+            } => self.quest_fling(
+                id,
+                value,
+                pos,
+                ignore_los,
+                clip_through_walls,
+                calculate_speed,
+            ),
+            MobOp::UpdateGroupAas { points, kind } => {
+                // Client::UpdateGroupAAs
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    match kind {
+                        0 => {
+                            c.pp.group_leadership_points =
+                                c.pp.group_leadership_points.wrapping_add_signed(points)
+                        }
+                        1 => {
+                            c.pp.raid_leadership_points =
+                                c.pp.raid_leadership_points.wrapping_add_signed(points)
+                        }
+                        _ => {}
+                    }
+                    crate::leadership::send_leadership_exp_update(c);
+                }
+            }
             MobOp::FaceTarget(to) => {
                 // Mob::FaceTarget: an NPC turns by the movement manager (a client's heading is its
                 // own, so a client turning is not ported)
@@ -1173,6 +1210,63 @@ impl Server {
         self.trade_return_items(id).await;
     }
 
+    /// Client::SendGMCommand: command_dispatch as if the client typed it. The boxed future breaks
+    /// the type cycle of a command that raises a quest event that sends a command.
+    pub(crate) fn quest_gm_command(
+        &mut self,
+        id: u16,
+        message: Vec<u8>,
+        ignore_status: bool,
+    ) -> crate::hooks::Fut<'_, ()> {
+        Box::pin(async move {
+            self.command_dispatch(id, &message, ignore_status).await;
+        })
+    }
+
+    /// Client::Fling: levitation ends, then with the spot in sight (or ignore_los) the client is thrown
+    /// there (OP_Fling, fling_struct).
+    pub(crate) fn quest_fling(
+        &mut self,
+        id: u16,
+        value: f32,
+        pos: [f32; 3],
+        ignore_los: bool,
+        clip_through_walls: bool,
+        calculate_speed: bool,
+    ) {
+        // SpellEffect::Levitate
+        self.buff_fade_by_effect(id, 57, None);
+        let to = eq_quest_lua::LosTarget::Loc { pos, size: 6.0 };
+        if !ignore_los && !self.quest_check_los(id, to) {
+            return;
+        }
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let speed = if calculate_speed {
+            let p = c.position;
+            let d = (pos[0] - p[0]).hypot(pos[1] - p[1]).hypot(pos[2] - p[2]);
+            let mut speed = 1.0f32;
+            let z_diff = pos[2] - p[2];
+            if z_diff != 0.0 {
+                speed += z_diff.abs() / 12.0;
+            }
+            (speed + d / 200.0 + 1.0).abs()
+        } else {
+            value
+        };
+        // {collision, travel_time -1, unk3 1, disable_fall_damage 1, pad[2], speed_z, new_y, new_x, new_z}
+        let mut b = (if clip_through_walls { 0u32 } else { u32::MAX })
+            .to_le_bytes()
+            .to_vec();
+        b.extend((-1i32).to_le_bytes());
+        b.extend([1, 1, 0, 0]);
+        for v in [speed, pos[1], pos[0], pos[2]] {
+            b.extend(v.to_le_bytes());
+        }
+        c.queue(eq_rof2::ops::OP_Fling, b);
+    }
+
     /// Client::CalcEXP(consider_level, ignore_modifiers): the experience of a kill of the client's
     /// level (0xFF: no con scaling).
     pub(crate) fn quest_calc_exp(&self, id: u16, con: u8, ignore_mods: bool) -> Option<f64> {
@@ -1487,6 +1581,110 @@ mod tests {
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
         ));
         assert_eq!(s.quest_calc_exp(cid, 0xFF, true), Some(26250.0));
+    }
+
+    /// Client:CanEnterZone: a zone the store does not have is refused, unless the status may zone
+    /// anywhere. Before, the method was missing.
+    #[test]
+    fn can_enter_zone_from_a_script() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        assert_eq!(s.quest_mob_get(cid, "CanEnterZone", [0.0, -1.0]), Some(0.0));
+        s.entity.clients.get_mut(&cid).unwrap().admin = 255;
+        assert_eq!(s.quest_mob_get(cid, "CanEnterZone", [0.0, -1.0]), Some(1.0));
+    }
+
+    /// Client:UpdateGroupAAs adds group (0) or raid (1) leadership points and sends the update.
+    /// Before, the method was missing.
+    #[test]
+    fn update_group_aas_adds_leadership_points() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        s.quest_mob_op(cid, MobOp::UpdateGroupAas { points: 3, kind: 0 });
+        s.quest_mob_op(cid, MobOp::UpdateGroupAas { points: 2, kind: 1 });
+        s.quest_mob_op(
+            cid,
+            MobOp::UpdateGroupAas {
+                points: -1,
+                kind: 0,
+            },
+        );
+        let c = &s.entity.clients[&cid];
+        assert_eq!(
+            (c.pp.group_leadership_points, c.pp.raid_leadership_points),
+            (2, 2)
+        );
+        let updates = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_LeadershipExpUpdate)
+            .count();
+        assert_eq!(updates, 3);
+    }
+
+    /// Client:DialogueWindow opens the window for the client. Before, the method was missing.
+    #[test]
+    fn a_script_opens_a_dialogue_window() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.data_loaded = true;
+        let cid = s.entity.add_client(c);
+        s.quest_mob_op(cid, MobOp::DialogueWindow("{y}hi~".into()));
+        assert!(
+            s.entity.clients[&cid]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_OnLevelMessage)
+        );
+    }
+
+    /// Client:Fling sends the throw; without a map the spot is out of sight unless ignore_los.
+    /// Before, the method was missing.
+    #[test]
+    fn a_script_flings_a_client() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        let fling = |ignore_los| MobOp::Fling {
+            value: 0.0,
+            pos: [0.0, 0.0, 24.0],
+            ignore_los,
+            clip_through_walls: false,
+            calculate_speed: true,
+        };
+        s.quest_mob_op(cid, fling(false));
+        s.quest_mob_op(cid, fling(true));
+        let sent: Vec<Vec<u8>> = s.entity.clients[&cid]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_Fling)
+            .map(|(_, d)| d.clone())
+            .collect();
+        assert_eq!(sent.len(), 1);
+        let p = &sent[0];
+        assert_eq!(p.len(), 28);
+        assert_eq!(&p[0..4], &u32::MAX.to_le_bytes());
+        // 1 + 24/12 + 24/200 + 1
+        let speed = f32::from_le_bytes(p[12..16].try_into().unwrap());
+        assert!((speed - 4.12).abs() < 1e-4, "{speed}");
+        assert_eq!(f32::from_le_bytes(p[24..28].try_into().unwrap()), 24.0);
     }
 
     /// Client:MarkSingleCompassLoc / ClearCompassMark remember the spot and send the compass; the area regens

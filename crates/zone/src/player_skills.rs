@@ -2126,6 +2126,23 @@ mod tests {
         d
     }
 
+    /// Client:SendOPTranslocateConfirm asks the client like the spell does. Before, the method was missing.
+    #[tokio::test]
+    async fn a_script_sends_the_translocate_confirm() {
+        let (mut s, a) = setup();
+        let caster = npc(&mut s, "a_wizard", 50, true, [0.0; 4]);
+        s.spells
+            .insert_for_test(translocate_spell(2000, "qeytoqrg", 11, 22, 33));
+        s.quest_mob_op(
+            a,
+            eq_quest_lua::MobOp::TranslocateConfirm {
+                caster: u32::from(caster),
+                spell_id: 2000,
+            },
+        );
+        assert_eq!(sent(&mut s, a, OP_Translocate).len(), 1);
+    }
+
     #[tokio::test]
     async fn translocate_asks_waits_for_the_answer_and_moves_the_client() {
         let (mut s, a) = setup();

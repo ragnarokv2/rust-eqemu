@@ -554,6 +554,16 @@ impl QuestHost for ThreadHost {
         self.ask(move |s| s.quest_mob_get_str(id as u16, key, args))
             .flatten()
     }
+    fn gm_command_check(&self, client: u32, message: &str, ignore_status: bool) -> Option<i32> {
+        let message = message.as_bytes().to_vec();
+        self.ask(move |s| {
+            s.gm_commands.loaded.then(|| {
+                s.command_access(client as u16, &message, ignore_status)
+                    .map_or_else(|e| e.0, |_| 0)
+            })
+        })
+        .flatten()
+    }
     fn mob_query(&self, id: u32, q: eq_quest_lua::MobQuery) -> i64 {
         self.ask(move |s| {
             s.quest_mob_query_mut(id as u16, q)

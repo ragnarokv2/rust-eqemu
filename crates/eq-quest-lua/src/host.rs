@@ -1079,6 +1079,56 @@ pub enum HostAction {
         name: String,
         enabled: bool,
     },
+    /// `eq.voice_tell(to, macro, race, gender)`: QuestManager::voicetell from the owner
+    VoiceTell {
+        owner: u32,
+        to: String,
+        macro_num: u32,
+        voice: u32,
+    },
+    /// `eq.summon_all_player_corpses(char_id, x, y, z, h)`: QuestManager::summonallplayercorpses
+    SummonAllCorpses {
+        char_id: u32,
+        pos: [f32; 4],
+    },
+    /// `eq.update_zone_header(type, value)`: QuestManager::UpdateZoneHeader
+    UpdateZoneHeader {
+        key: String,
+        value: String,
+    },
+    /// `eq.add_spawn_point(table)`: the point with that id is removed (as `eq.remove_spawn_point`), then
+    /// `Spawn2(spawn2_id, spawngroup_id, x, y, z, heading, respawn, variance, timeleft, grid,
+    /// path_when_zone_idle, condition_id, condition_min_value, enabled, animation)` is added
+    AddSpawnPoint {
+        spawn2_id: u32,
+        spawngroup_id: u32,
+        pos: [f32; 4],
+        respawn: u32,
+        variance: u32,
+        timeleft: u32,
+        grid: u32,
+        path_when_zone_idle: bool,
+        condition_id: i32,
+        condition_min_value: i32,
+        enabled: bool,
+        animation: i32,
+    },
+    /// `eq.rename(name)`: QuestManager::rename of the initiator (Client::ChangeFirstName and its message)
+    Rename {
+        client: u32,
+        name: String,
+    },
+    /// `eq.send_channel_message([from[, to]], channel, guild_id, language, language_skill, message)`:
+    /// WorldServer::SendChannelMessage (from: a client, else "ZServer")
+    SendChannelMessage {
+        from: u32,
+        to: Option<String>,
+        channel: u8,
+        guild_id: u32,
+        language: u8,
+        language_skill: u8,
+        message: String,
+    },
 }
 
 /// What a script reads about a door (`Lua_Door`): a snapshot of `Doors`.
@@ -1803,6 +1853,33 @@ pub enum MobOp {
         chance_mod: i32,
         focus: i32,
     },
+    /// `Client:ResetAlternateAdvancementRank(aa_id)` (`Client::ResetAlternateAdvancementRank`)
+    ResetAaRank(i32),
+    /// `Client:SendOPTranslocateConfirm(caster, spell_id)` (`Client::SendOPTranslocateConfirm`)
+    TranslocateConfirm {
+        caster: u32,
+        spell_id: u16,
+    },
+    /// `Client:UpdateGroupAAs(points, type)`: group (0) or raid (1) leadership points (`Client::UpdateGroupAAs`)
+    UpdateGroupAas {
+        points: i32,
+        kind: u32,
+    },
+    /// `Client:DialogueWindow(markdown)` / `DiaWind` (`DialogueWindow::Render`)
+    DialogueWindow(String),
+    /// `Client:SendGMCommand(message[, ignore_status])`: the command runs as if the client typed it
+    GmCommand {
+        message: String,
+        ignore_status: bool,
+    },
+    /// `Client:Fling([value,] x, y, z[, ignore_los[, clip_through_walls]])` (`Client::Fling`)
+    Fling {
+        value: f32,
+        pos: [f32; 3],
+        ignore_los: bool,
+        clip_through_walls: bool,
+        calculate_speed: bool,
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).
@@ -1913,6 +1990,12 @@ pub enum DzOpKind {
     },
     RemoveAllMembers,
     SetDuration(u32),
+    /// `Expedition:SetLootEventByNPCTypeID` (kind 0) / `SetLootEventBySpawnID` (kind 1)
+    SetLootEvent {
+        id: u32,
+        kind: u8,
+        event: String,
+    },
 }
 
 /// A database call of the instance functions (create_instance and the like), answered at once.
@@ -2104,6 +2187,8 @@ pub enum DataCall {
     },
     /// `Client:GetGuildPublicNote`: the character's note of `guild_members` (`Client::GetGuildPublicNote`)
     GuildPublicNote { char_id: u32 },
+    /// `eq.get_dz_task_id()`: the task of the shared task that has this dynamic zone (TaskManager::GetCurrentDzTaskID)
+    DzTaskId { dz_id: u32 },
 }
 
 /// What `QuestHost::spawn_slot` answers.
@@ -2329,6 +2414,11 @@ pub trait QuestHost {
     /// The answer to a `MobQuery` about the mob `id` (0 when it cannot be answered).
     fn mob_query(&self, _id: u32, _q: MobQuery) -> i64 {
         0
+    }
+    /// command_dispatch's answer for a client's GM command before it runs: 0 runs, -1 refused, -2 not a
+    /// command; None when the zone cannot tell yet (the commands are not loaded).
+    fn gm_command_check(&self, _client: u32, _message: &str, _ignore_status: bool) -> Option<i32> {
+        None
     }
     /// The spawn points of the zone (`EntityList:GetSpawnList`) and one by its spawn2 id.
     fn spawn_ids(&self) -> Vec<u32> {

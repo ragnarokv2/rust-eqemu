@@ -810,6 +810,51 @@ function eq.fail_task(task_id)
     local c = initiator()
     if c then c:FailTask(task_id) end
 end
+-- eq.spawn_circle(npc_id, x, y, z, h, radius, points) / eq.spawn_grid(npc_id, x, y, z, h, spacing, count):
+-- QuestManager::SpawnCircle / SpawnGrid, each NPC as eq.spawn2 makes it (loot, global loot).
+-- shortcut: the C++'s FixZ of each NPC is left to the zone's movement, add it when a spawn shows floating
+function eq.spawn_circle(npc_id, x, y, z, h, radius, points)
+    for i = 0, points - 1 do
+        local angle = 2 * math.pi * i / points
+        eq.spawn2(npc_id, 0, 0, x + radius * math.cos(angle), y + radius * math.sin(angle), z, h)
+    end
+end
+function eq.spawn_grid(npc_id, x, y, z, h, spacing, count)
+    if count <= 0 then return end
+    local columns = math.ceil(math.sqrt(count))
+    -- std::ceil(spawn_count / columns) of two uint32: an integer division
+    local rows = math.floor(count / columns)
+    local start_x, start_y = x - (columns - 1) * spacing / 2, y - (rows - 1) * spacing / 2
+    local spawned = 0
+    for row = 0, rows - 1 do
+        for column = 0, columns - 1 do
+            if spawned >= count then break end
+            eq.spawn2(npc_id, 0, 0, start_x + column * spacing, start_y + row * spacing, z, h)
+            spawned = spawned + 1
+        end
+    end
+end
+-- eq.flag_instance_by_group_leader(zone_id, version) / eq.flag_instance_by_raid_leader(zone_id, version):
+-- QuestManager::FlagInstanceBy*Leader, Database::FlagInstanceBy*Leader: an initiator with no instance of the
+-- zone joins its group's (raid's) leader's instance of it
+local function flag_by_leader(c, zone_id, version, leader)
+    local zone = eq.get_zone_short_name_by_id(zone_id)
+    if eq.get_instance_id_by_char_id(zone, version, c:CharacterID()) ~= 0 then return end
+    local id = eq.get_instance_id_by_char_id(zone, version, eq.get_char_id_by_name(leader))
+    if id ~= 0 then eq.assign_to_instance_by_char_id(id, c:CharacterID()) end
+end
+function eq.flag_instance_by_group_leader(zone_id, version)
+    local c = initiator()
+    if not c then return end
+    local g = c:GetGroup()
+    if g.valid then flag_by_leader(c, zone_id, version, g:GetLeaderName()) end
+end
+function eq.flag_instance_by_raid_leader(zone_id, version)
+    local c = initiator()
+    if not c then return end
+    local r = c:GetRaid()
+    if r.valid then flag_by_leader(c, zone_id, version, r:GetLeaderName()) end
+end
 function eq.scribe_spells(max_level, min_level)
     local c = initiator()
     if c then c:ScribeSpells(min_level or 1, max_level) end
@@ -902,6 +947,41 @@ function Client:SetSpellDurationRaid(spell_id, duration, level, pets, group_only
     for _, m in ipairs(apply_spell_list(self, kind, pets, group_only ~= false)) do
         m:SetBuffDuration(spell_id, duration or 0)
     end
+end
+-- Client:SendToInstance(type, zone, version, x, y, z, heading, identifier, duration): Client::SendToInstance,
+-- the instance kept in the data bucket "<type>_<who>_<identifier>_<zone>" (who: the name for solo, else
+-- the group / raid / guild id, else public), made when there is none, then the client is moved in.
+-- shortcut: both failures of the instance creation give the second message
+function Client:SendToInstance(instance_type, zone_short_name, version, x, y, z, heading, identifier, duration)
+    local zone_id = eq.get_zone_id_by_name(zone_short_name)
+    local t = string.lower(instance_type)
+    local who = "public"
+    if t:find("solo", 1, true) then
+        who = self:GetCleanName()
+    elseif t:find("group", 1, true) then
+        local g = self:GetGroup()
+        who = tostring(g.valid and g:GetID() or 0)
+    elseif t:find("raid", 1, true) then
+        local r = self:GetRaid()
+        who = tostring(r.valid and r:GetID() or 0)
+    elseif t:find("guild", 1, true) then
+        who = tostring(self:GuildID())
+    end
+    local bucket = string.format("%s_%s_%s_%s", t, who, identifier, zone_short_name)
+    local value = eq.get_data(bucket)
+    local instance_id
+    if value ~= "" then
+        instance_id = math.floor(tonumber(value:match("^%s*-?%d+")) or 0)
+    else
+        instance_id = eq.create_instance(zone_short_name, version, duration)
+        if instance_id == 0 then
+            self:Message(0, "Server was unable to create a new instance.")
+            return
+        end
+        eq.set_data(bucket, tostring(instance_id), tostring(duration))
+    end
+    self:AssignToInstance(instance_id)
+    self:MovePCInstance(zone_id, instance_id, x, y, z, heading)
 end
 -- Client:IsNameChangeAllowed(): Client::IsNameChangeAllowed, the rule Character:AlwaysAllowNameChange or the
 -- character's NameChangesAllowed bucket (GrantNameChange sets it, a rename or ClearNameChange takes it)

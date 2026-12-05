@@ -260,6 +260,8 @@ pub struct Client {
     pub mana_timer: Timer,
     pub camp_timer: Timer,
     pub autosave_timer: Timer,
+    /// ItemQuestTimer: how often the item script timers are checked (ItemTimerCheck)
+    pub item_quest_timer: Timer,
     pub linkdead_timer: Timer,
     pub dz_removal_timer: Timer,
     pub zoneinpacket_timer: Timer,
@@ -508,6 +510,7 @@ impl Client {
             lazy_load_bank: false,
             lazy_sent_bank_slots: 0,
             camp_timer: Timer::new(29000),
+            item_quest_timer: Timer::new(500),
             autosave_timer: Timer::new(
                 (rules.i("Character:AutosaveIntervalS") as u32).wrapping_mul(1000),
             ),

@@ -90,6 +90,57 @@ impl Server {
         Some(f64::from(m.atk + m.spellbonuses.atk + m.aabonuses.atk))
     }
 
+    /// ClientTaskState::ActiveSpeakTask / ActiveSpeakActivity: FindTask with a SpeakWith filter of the NPC
+    /// and METHODQUEST (CanUpdate's checks), the first (task, activity) of the client's active tasks
+    pub(crate) fn active_speak(&self, client: u16, npc: u16, task_id: u32) -> Option<(u32, usize)> {
+        use crate::tasks::{
+            ActivityState, TaskActivityType, is_in_match_list_partial, is_in_match_list_u32,
+        };
+        let n = self.entity.npcs.get(&npc)?;
+        let c = self.entity.clients.get(&client)?;
+        let name = String::from_utf8_lossy(&n.name)
+            .trim_end_matches(' ')
+            .to_string();
+        let clean = self.mob_clean_name(npc);
+        let (zone_id, version) = self.zone.as_ref().map_or((0, 0), |z| {
+            (z.zone_id as i32, i32::from(z.instance_version))
+        });
+        let proximity = self.rules.b("TaskSystem:EnableTaskProximity");
+        let p = c.position;
+        for ti in c.tasks.all_active_tasks() {
+            let Some(task) = self.tasks.get_task(ti.task_id) else {
+                continue;
+            };
+            if task_id != 0 && ti.task_id != task_id {
+                continue;
+            }
+            for (act_id, act) in task.activities.iter().enumerate() {
+                // a quest goal_method matches the filter's METHODQUEST
+                if ti.activity[act_id].activity_state != ActivityState::Active
+                    || act.activity_type != TaskActivityType::SpeakWith
+                    || act.dz_switch_id != 0
+                    || !act.check_zone(zone_id, version)
+                    || (act.has_area
+                        && proximity
+                        && (p[0] < act.min_x
+                            || p[0] > act.max_x
+                            || p[1] < act.min_y
+                            || p[1] > act.max_y
+                            || p[2] < act.min_z
+                            || p[2] > act.max_z))
+                    || (!act.npc_match_list.is_empty()
+                        && !is_in_match_list_partial(&act.npc_match_list, &name)
+                        && !is_in_match_list_partial(&act.npc_match_list, &clean)
+                        && !is_in_match_list_u32(&act.npc_match_list, n.npc_type.npc_id))
+                {
+                    continue;
+                }
+                return Some((ti.task_id, act_id));
+            }
+        }
+        None
+    }
+
     /// QuestManager::collectitems: the general and general bag slots holding the item
     pub(crate) fn collect_item_slots(&self, id: u16, item_id: u32) -> Vec<i16> {
         use crate::inventory_profile::{invbag, invslot};
@@ -131,6 +182,25 @@ impl Server {
         }
         if crate::quest_mob_reads::KEYS.contains(&key) {
             return self.quest_mob_reads(id, key, args);
+        }
+        // eq.active_speak_task / active_speak_activity(task): the client's task (0) or activity (-1) to speak
+        // with the NPC (args[0])
+        if key == "ActiveSpeakTask" || key == "ActiveSpeakActivity" {
+            let npc = args[0] as u16;
+            if key == "ActiveSpeakTask" {
+                return Some(f64::from(self.active_speak(id, npc, 0).map_or(0, |t| t.0)));
+            }
+            let task = args[1] as i64;
+            return Some(if task <= 0 {
+                -1.0
+            } else {
+                self.active_speak(id, npc, task as u32)
+                    .map_or(-1.0, |t| t.1 as f64)
+            });
+        }
+        // eq.get_dz_task_id / end_dz_task: the id of the dynamic zone this zone is (0: none)
+        if key == "DzHereId" {
+            return Some(f64::from(self.dz_here().map_or(0, |d| d.id)));
         }
         // eq.collect_items: QuestManager::collectitems' count, read before any removal
         if key == "CollectItemsCount" {
@@ -196,6 +266,16 @@ impl Server {
             return Some(f64::from(u8::from(
                 self.is_disc_tome(args[0] as i64 as u32),
             )));
+        }
+        if key == "CanEnterZone" {
+            // Client::CanEnterZone: args are the zone id (-1 this zone, 0 an unknown name) and the version
+            // (a name no zone has stands for the unknown one: still true for a GM status)
+            let name = match args[0] as i64 {
+                -1 => "",
+                zid => self.store.zone_name(zid as u32).unwrap_or("\0"),
+            };
+            let ok = self.can_enter_zone(id, name, args[1] as i32);
+            return Some(f64::from(u8::from(ok)));
         }
         if key == "CalcEXP" {
             return self.quest_calc_exp(id, args[0] as i64 as u8, args[1] != 0.0);
@@ -886,6 +966,11 @@ impl Server {
                 "TaskName" => Some(self.quest_task_name(args[0] as i64 as u32)),
                 // eq.get_aa_name: Zone::GetAAName ("" without a zone)
                 "AAName" => Some(self.aa_name(args[0] as i32)),
+                // Expedition:GetLootEventBy*: args[1] is dz id * 2 + type
+                "Dz:GetLootEvent" => {
+                    let a = args[1] as i64;
+                    Some(self.dz_loot_event((a / 2) as u32, gid, (a % 2) as u8))
+                }
                 // EQ::invslot::GetInvPossessionsSlotName
                 "InvSlotName" => {
                     Some(crate::inventory::possessions_slot_name(args[0] as i64 as i16).to_string())

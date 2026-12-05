@@ -1025,6 +1025,7 @@ impl Server {
         }
     }
 
+    /// Client::ChangeFirstName(name, gm name); `gm` 0 is the one argument overload (no OP_GMNameChange)
     pub(crate) async fn change_first_name(&mut self, gm: u16, t: u16, new: &str) -> bool {
         // Database::CheckNameFilter(name, false): 4 to 15 letters, no letter three times in a row, none of the
         // `name_filter` words inside
@@ -1092,6 +1093,9 @@ impl Server {
             .get(&gm)
             .map(|c| c.name.clone())
             .unwrap_or_default();
+        if gm == 0 {
+            return true;
+        }
         let mut out = vec![0u8; 196];
         for (at, v) in [(0, &old[..]), (64, &gm_name[..]), (128, new.as_bytes())] {
             let n = v.len().min(63);

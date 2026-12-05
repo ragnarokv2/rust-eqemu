@@ -321,8 +321,8 @@ zone ServerOP_OnlineGuildMembersResponse	present	crates/zone/src/guilds.rs	-	0x0
 zone ServerOP_ParcelDelivery	present	crates/zone/src/worldserver.rs	-	0x0090 zone/worldserver.cpp
 zone ServerOP_ParcelPrune	present	crates/zone/src/worldserver.rs	-	0x0091 zone/worldserver.cpp
 zone ServerOP_Petition	present	crates/zone/src/chat.rs	-	0x001e zone/worldserver.cpp
-zone ServerOP_QGlobalDelete	missing		-	0x0062 zone/worldserver.cpp
-zone ServerOP_QGlobalUpdate	missing		-	0x0061 zone/worldserver.cpp
+zone ServerOP_QGlobalDelete	excluded	the Rust zone keeps no quest-global cache to refresh: delete_global deletes from quest_globals and every read queries the table (crates/zone/src/data_bucket.rs, DataCall::GlobalDelete), so a delete in one zone is seen by the next read in any other	-	evidence.tsv
+zone ServerOP_QGlobalUpdate	excluded	the Rust zone keeps no quest-global cache to refresh: set_global writes quest_globals and every read queries the table (crates/zone/src/data_bucket.rs, DataCall::GlobalGet), so a change in one zone is seen by the next read in any other	-	evidence.tsv
 zone ServerOP_QueryServGeneric	present	crates/zone/src/worldserver.rs	-	0x4002 zone/worldserver.cpp
 zone ServerOP_RaidAdd	present	crates/zone/src/raids.rs	-	0x0100 zone/worldserver.cpp
 zone ServerOP_RaidChangeGroup	present	crates/zone/src/raids.rs	-	0x010c zone/worldserver.cpp

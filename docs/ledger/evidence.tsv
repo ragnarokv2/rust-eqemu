@@ -155,3 +155,5 @@ lua-api	Mob:GetHateListBotCount	excluded		S1 bots: a call about the bots of a ha
 lua-api	Mob:GetHateListBots	excluded		S1 bots: a call about the bots of a hate list or an area
 lua-api	Mob:GetHateRandomBot	excluded		S1 bots: a call about the bots of a hate list or an area
 lua-api	Mob:GetHateTopBot	excluded		S1 bots: a call about the bots of a hate list or an area
+server-opcodes	zone ServerOP_QGlobalUpdate	excluded		the Rust zone keeps no quest-global cache to refresh: set_global writes quest_globals and every read queries the table (crates/zone/src/data_bucket.rs, DataCall::GlobalGet), so a change in one zone is seen by the next read in any other
+server-opcodes	zone ServerOP_QGlobalDelete	excluded		the Rust zone keeps no quest-global cache to refresh: delete_global deletes from quest_globals and every read queries the table (crates/zone/src/data_bucket.rs, DataCall::GlobalDelete), so a delete in one zone is seen by the next read in any other

@@ -224,6 +224,15 @@ impl Server {
                 )
                 .await;
             }
+            // Mob::SetPseudoRoot(on) of an NPC: it stands its ground
+            "SetPseudoRoot" => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.pseudo_rooted = a[0] != 0.0;
+                    if n.pseudo_rooted {
+                        crate::movement::stop_navigation(n);
+                    }
+                }
+            }
             // Client::UseDiscipline(spell, target): the cast (its checks passed when the script asked)
             "UseDiscipline" => {
                 if self.entity.clients.contains_key(&id) {

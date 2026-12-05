@@ -195,7 +195,7 @@ const MOB_FALSE: &[&str] = &[
     "has_projectile_attack", "has_shield_equipped", "has_special_abilities", "has_tar_reflection",
     "has_temp_pets_active", "has_two_hand_blunt_equipped", "has_two_hander_equipped", "hate_summon",
     "improved_taunt", "is_animation", "is_enraged", "is_familiar", "is_grouped", "is_looting",
-    "is_off_hand_atk", "is_pseudo_rooted", "is_raid_grouped", "is_stunned", "is_tar_lock_pet", "is_tared",
+    "is_off_hand_atk", "is_raid_grouped", "is_stunned", "is_tar_lock_pet", "is_tared",
     "qglobal", "sanctuary", "try_death_save", "try_divine_save", "try_spell_on_death",
     "update_active_light",
 ];
@@ -841,6 +841,7 @@ impl Server {
             "tar_ring_z": ring[2],
             "texture": n.map_or(0, |n| n.texture),
             "wander_type": n.map_or(0, |n| n.wp.wandertype),
+            "is_pseudo_rooted": n.is_some_and(|n| n.pseudo_rooted),
         });
         defaults(&mut row, MOB_ZERO, MOB_FALSE);
         row

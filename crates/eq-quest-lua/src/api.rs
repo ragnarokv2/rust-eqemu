@@ -2236,8 +2236,17 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     });
     // NPC:SetOOCRegen(amount): out-of-combat regen of a script-set amount is not ported
     m.add_method("SetOOCRegen", |_, _, _amount: Value| Ok(()));
-    // SetPseudoRoot(on): upstream only stores the flag (IsPseudoRooted); nothing reads it for movement
-    m.add_method("SetPseudoRoot", |_, _, _on: bool| Ok(()));
+    // Mob::SetPseudoRoot(on): the mob stands its ground (no walk or run speed) until it is turned off
+    m.add_method("SetPseudoRoot", |_, e, on: bool| {
+        e.host.act(crate::host::HostAction::MobOp {
+            id: e.r.id,
+            op: crate::MobOp::Set {
+                key: "SetPseudoRoot",
+                args: [f64::from(u8::from(on)), 0.0, 0.0, 0.0],
+            },
+        });
+        Ok(())
+    });
     // GetMinDMG() / GetMaxDMG(): an NPC's damage range
     m.add_method("GetMinDMG", |_, e, ()| {
         Ok(info(e).map_or(0u32, |i| npc_stat(&i, "min_hit") as u32))

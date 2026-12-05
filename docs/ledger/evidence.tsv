@@ -434,3 +434,48 @@ functions	zone/entity.cpp EntityList::IsMobSpawnedByNpcTypeID	present	crates/eq-
 functions	zone/entity.cpp EntityList::RemoveFromTargets	present	crates/eq-quest-lua/src/entity_list_api.rs	("RemoveFromTargets", ListOp::RemoveFromTargets),
 functions	zone/entity.cpp EntityList::ReplaceWithTarget	present	crates/eq-quest-lua/src/entity_list_api.rs	"ReplaceWithTarget",
 functions	zone/entity.cpp EntityList::SignalAllClients	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("SignalAllClients", |_, l, signal: i32| {
+functions	zone/entity.cpp EntityList::AddBeacon	present	crates/zone/src/beacons.rs	pub(crate) fn add_beacon(
+functions	zone/entity.cpp EntityList::FilteredMessageString	present	crates/zone/src/filtered_msgs.rs	pub(crate) fn filtered_message_string(
+functions	zone/entity.cpp EntityList::GetFreeID	present	crates/zone/src/entity.rs	pub fn get_free_id(&mut self) -> u16 {
+functions	zone/entity.cpp EntityList::QueueClients	present	crates/zone/src/entity.rs	pub fn queue_clients(
+functions	zone/entity.cpp EntityList::RemoveEntity	present	crates/zone/src/entity.rs	pub fn remove_entity(&mut self, id: u16, decay: Option<u8>) -> Removed {
+functions	zone/entity.cpp EntityList::RemoveGroup	present	crates/zone/src/groups.rs	pub fn remove_group(&mut self, id: u32) -> Option<Group> {
+functions	zone/entity.cpp EntityList::RespawnAllDoors	present	crates/zone/src/gmcmd_rest29.rs	pub(crate) fn respawn_all_doors(&mut self) {
+functions	zone/entity.cpp EntityList::SendMerchantEnd	present	crates/zone/src/merchant.rs	pub async fn send_merchant_end(&mut self, id: u16) {
+functions	zone/entity.cpp EntityList::TrapProcess	present	crates/zone/src/traps.rs	pub(crate) async fn trap_process(&mut self) {
+functions	zone/entity.cpp Entity::CheckCoordLosNoZLeaps	present	crates/zone/src/ai.rs	// CheckCoordLosNoZLeaps(x, y, z, rx, ry, rz, 1.0): both ends 5 up
+functions	zone/entity.cpp EntityList::AddLootToNPCS	present	crates/zone/src/adventure.rs	// AddLootToNPCS: not pets, chests or the untargetable, spread one at a time
+functions	zone/entity.cpp EntityList::AddToSpawnQueue	present	crates/zone/src/zone_npcs.rs	// AddToSpawnQueue
+functions	zone/entity.cpp EntityList::CameraEffect	present	crates/eq-quest-lua/src/api.rs	// CameraEffect(duration, intensity[, client[, global]])
+functions	zone/entity.cpp EntityList::ClearAreas	present	crates/eq-quest-lua/src/act_api.rs	ClearAreas,
+functions	zone/entity.cpp EntityList::GetTargetsForConeArea	present	crates/zone/src/spell_targets.rs	//! ConeDirectional; entity.cpp: GetTargetsForConeArea): from the spell's target type to the entities
+functions	zone/entity.cpp EntityList::LimitAddNPC	present	crates/zone/src/zone_npcs.rs	// LimitAddNPC (after AddNPC: it needs the entity id)
+functions	zone/entity.cpp EntityList::ObjectProcess	present	crates/zone/src/doors.rs	//! MakeDoorSpawnPacket, SendZoneObjects, DoorProcess, ObjectProcess) and client_packet.cpp
+functions	zone/entity.cpp EntityList::QueueClientsGuild	present	crates/zone/src/guild_tribute.rs	/// `QueueClientsGuild`
+functions	zone/entity.cpp EntityList::QueueClientsStatus	present	crates/zone/src/client_process.rs	// QueueClientsStatus(this, .., Admin(), Max): clients at or above our status
+functions	zone/entity.cpp EntityList::RemoveArea	present	crates/eq-quest-lua/src/act_api.rs	RemoveArea(i32),
+functions	zone/entity.cpp EntityList::RemoveObject	present	crates/zone/src/doors.rs	// RemoveObject: the entity is dropped at once and its id goes back to the pool
+functions	zone/entity.cpp EntityList::SendZoneCorpses	present	crates/zone/src/ops_w3.rs	/// Handle_OP_HideCorpse + EntityList::HideCorpses / SendZoneCorpses.
+functions	zone/entity.cpp EntityList::SendZonePVPUpdates	present	crates/zone/src/client_packet.rs	// corpses, PVP and seasonal updates: no corpses here; SendZonePVPUpdates is per client below
+functions	zone/entity.cpp EntityList::~EntityList	excluded		a destructor: the entity list is dropped with the server
+functions	zone/entity.cpp Entity::~Entity	excluded		a destructor
+functions	zone/entity.cpp BulkZoneSpawnPacket::~BulkZoneSpawnPacket	excluded		a destructor
+functions	zone/entity.cpp EntityList::DeleteQGlobal	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
+functions	zone/entity.cpp EntityList::UpdateQGlobal	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
+functions	zone/entity.cpp EntityList::AddMerc	excluded		S2 mercenaries
+functions	zone/entity.cpp EntityList::GetEntityMerc	excluded		S2 mercenaries
+functions	zone/entity.cpp EntityList::RemoveAllMercs	excluded		S2 mercenaries
+functions	zone/entity.cpp EntityList::RemoveMerc	excluded		S2 mercenaries
+functions	zone/entity.cpp Entity::CastToMerc	excluded		S2 mercenaries
+functions	zone/entity.cpp EntityList::GetBotList	excluded		S1 bots
+functions	zone/entity.cpp EntityList::GetBotListByCharacterID	excluded		S1 bots
+functions	zone/entity.cpp EntityList::GetBotListByClientName	excluded		S1 bots
+functions	zone/entity.cpp EntityList::GetRaidByBot	excluded		S1 bots
+functions	zone/entity.cpp EntityList::GetRaidByBotName	excluded		S1 bots
+functions	zone/entity.cpp EntityList::GetRandomBot	excluded		S1 bots
+functions	zone/entity.cpp EntityList::RemoveAllBots	excluded		S1 bots
+functions	zone/entity.cpp EntityList::SignalAllBotsByOwnerCharacterID	excluded		S1 bots
+functions	zone/entity.cpp EntityList::SignalAllBotsByOwnerName	excluded		S1 bots
+functions	zone/entity.cpp EntityList::SignalBotByBotID	excluded		S1 bots
+functions	zone/entity.cpp EntityList::SignalBotByBotName	excluded		S1 bots
+functions	zone/entity.cpp Entity::CastToBot	excluded		S1 bots

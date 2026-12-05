@@ -374,7 +374,7 @@ Spells:ReflectMessagesClose	present	crates/zone/src/spell_rest.rs	-	bool
 Spells:LiveLikeFocusEffects	present	crates/zone/src/spell_mods.rs	-	bool
 Spells:BaseImmunityLevel	present	crates/zone/src/spell_effects.rs	-	int
 Spells:NPCIgnoreBaseImmunity	present	crates/zone/src/spell_immunity.rs	-	bool
-Spells:AvgSpellProcsPerMinute	present	crates/zone/src/spell_mods.rs	-	evidence.tsv entry not needed (the scan says present)
+Spells:AvgSpellProcsPerMinute	present	crates/zone/src/spell_mods.rs	-	real
 Spells:ResistFalloff	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:CharismaEffectiveness	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:CharismaEffectivenessCap	present	crates/eq-formulas/src/rules.rs	-	int

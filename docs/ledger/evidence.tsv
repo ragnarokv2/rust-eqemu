@@ -464,3 +464,23 @@ functions	zone/guild_mgr.cpp GuildBankManager::GetGuildBank	present	crates/zone/
 functions	zone/guild_mgr.cpp GuildBankManager::GetItem	present	crates/zone/src/guild_bank.rs	fn bank_instance(
 functions	zone/guild_mgr.cpp GuildBankManager::HasItem	present	crates/zone/src/guild_bank.rs	pub fn has_item(
 functions	zone/guild_mgr.cpp GuildBankManager::IsAreaFull	present	crates/zone/src/guild_bank.rs	fn bank_full(
+functions	zone/guild_mgr.cpp GuildBankManager::IsLoaded	present	crates/zone/src/guild_bank.rs	if self.guilds.banks.contains_key(&gid) {
+functions	zone/guild_mgr.cpp GuildBankManager::Load	present	crates/zone/src/guild_bank.rs	async fn bank_load(
+functions	zone/guild_mgr.cpp GuildBankManager::NextFreeBankSlot	present	crates/zone/src/guild_bank.rs	pub fn next_free(
+functions	zone/guild_mgr.cpp GuildBankManager::SetPermissions	present	crates/zone/src/guild_bank.rs	async fn bank_set_permissions(
+functions	zone/guild_mgr.cpp ZoneGuildManager::GetGuildByGuildID	present	crates/zone/src/guilds.rs	pub fn get_guild(
+functions	zone/guild_mgr.cpp ZoneGuildManager::MakeGuildMembers	present	crates/zone/src/guilds.rs	pub async fn make_guild_members(
+functions	zone/guild_mgr.cpp ZoneGuildManager::MemberAdd	present	crates/zone/src/guilds.rs	pub async fn set_guild(
+functions	zone/guild_mgr.cpp ZoneGuildManager::RecordInvite	present	crates/zone/src/guilds.rs	pub fn record_invite(
+functions	zone/guild_mgr.cpp ZoneGuildManager::RemoveMember	present	crates/zone/src/guilds.rs	pub async fn remove_member(
+functions	zone/guild_mgr.cpp ZoneGuildManager::RequestOnlineGuildMembers	present	crates/zone/src/guilds.rs	pub fn request_online_guild_members(
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendCharRefresh	present	crates/zone/src/guilds.rs	pub fn send_char_refresh(
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendGuildDelete	present	crates/zone/src/guilds.rs	pub fn send_guild_delete(
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendGuildMemberUpdateToWorld	present	crates/zone/src/guilds.rs	pub fn send_member_update_to_world(
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendGuildRefresh	present	crates/zone/src/guilds.rs	pub fn send_guild_refresh(
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendPermissionUpdate	present	crates/zone/src/client_packet.rs	crate::servertalk::OP_GUILD_PERMISSION_UPDATE,
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendRankName	present	crates/zone/src/client_packet.rs	crate::servertalk::OP_GUILD_RANK_NAME_CHANGE,
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendRankUpdate	present	crates/zone/src/guilds.rs	pub fn send_rank_update(
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRankUpdate	present	crates/zone/src/guilds.rs	pub fn send_rank_update_flag(
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildList	present	crates/zone/src/guilds.rs	pub fn send_to_world_send_guild_list(
+functions	zone/guild_mgr.cpp ZoneGuildManager::UpdateRankName	present	crates/zone/src/client_packet.rs	"REPLACE INTO {} (`guild_id`, `rank`, `title`) VALUES ({gid}, {rank}, '{esc}')",

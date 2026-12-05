@@ -3544,46 +3544,46 @@ zone/guild_mgr.cpp GuildBankManager::GetGuildBank	present	crates/zone/src/guild_
 zone/guild_mgr.cpp GuildBankManager::GetItem	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
 zone/guild_mgr.cpp GuildBankManager::HasItem	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
 zone/guild_mgr.cpp GuildBankManager::IsAreaFull	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
-zone/guild_mgr.cpp GuildBankManager::IsLoaded	unknown		-	
-zone/guild_mgr.cpp GuildBankManager::Load	unknown		-	
+zone/guild_mgr.cpp GuildBankManager::IsLoaded	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
+zone/guild_mgr.cpp GuildBankManager::Load	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
 zone/guild_mgr.cpp GuildBankManager::MergeStacks	present	crates/zone/src/guild_bank.rs	-	
-zone/guild_mgr.cpp GuildBankManager::NextFreeBankSlot	unknown		-	
+zone/guild_mgr.cpp GuildBankManager::NextFreeBankSlot	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
 zone/guild_mgr.cpp GuildBankManager::Promote	present	crates/zone/src/guild_bank.rs	-	
 zone/guild_mgr.cpp GuildBankManager::SendGuildBank	present	crates/zone/src/guild_bank.rs	-	
 zone/guild_mgr.cpp GuildBankManager::SendGuildBankItemUpdate	present	crates/zone/src/guild_bank.rs	-	
-zone/guild_mgr.cpp GuildBankManager::SetPermissions	unknown		-	
+zone/guild_mgr.cpp GuildBankManager::SetPermissions	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
 zone/guild_mgr.cpp GuildBankManager::SplitStack	present	crates/zone/src/guild_bank.rs	-	
 zone/guild_mgr.cpp GuildBankManager::~GuildBankManager	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::DescribeGuild	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::GetGuildByGuildID	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::GetGuildByGuildID	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::IsActionABankAction	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::ListGuilds	present	crates/zone/src/gmcmd_rest11.rs	-	2 definitions
-zone/guild_mgr.cpp ZoneGuildManager::MakeGuildMembers	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::MemberAdd	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::MakeGuildMembers	present	crates/zone/src/guilds.rs	-	evidence.tsv
+zone/guild_mgr.cpp ZoneGuildManager::MemberAdd	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::MemberRankUpdate	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::ProcessWorldPacket	present	crates/zone/src/guilds.rs	-	
-zone/guild_mgr.cpp ZoneGuildManager::RecordInvite	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::RemoveMember	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::RequestOnlineGuildMembers	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::RecordInvite	present	crates/zone/src/guilds.rs	-	evidence.tsv
+zone/guild_mgr.cpp ZoneGuildManager::RemoveMember	present	crates/zone/src/guilds.rs	-	evidence.tsv
+zone/guild_mgr.cpp ZoneGuildManager::RequestOnlineGuildMembers	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendAllRankNames	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::SendCharRefresh	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::SendGuildDelete	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::SendGuildMemberUpdateToWorld	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::SendGuildRefresh	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::SendPermissionUpdate	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::SendRankName	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::SendRankUpdate	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::SendCharRefresh	present	crates/zone/src/guilds.rs	-	evidence.tsv
+zone/guild_mgr.cpp ZoneGuildManager::SendGuildDelete	present	crates/zone/src/guilds.rs	-	evidence.tsv
+zone/guild_mgr.cpp ZoneGuildManager::SendGuildMemberUpdateToWorld	present	crates/zone/src/guilds.rs	-	evidence.tsv
+zone/guild_mgr.cpp ZoneGuildManager::SendGuildRefresh	present	crates/zone/src/guilds.rs	-	evidence.tsv
+zone/guild_mgr.cpp ZoneGuildManager::SendPermissionUpdate	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/guild_mgr.cpp ZoneGuildManager::SendRankName	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/guild_mgr.cpp ZoneGuildManager::SendRankUpdate	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldGuildChannel	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldGuildURL	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberAdd	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberLevelUpdate	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberPublicNote	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRankUpdate	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRankUpdate	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildList	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildMembersList	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::SetGuild	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::UpdateRankName	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::UpdateRankName	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::UpdateRankPermission	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::VerifyAndClearInvite	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::~ZoneGuildManager	unknown		-	

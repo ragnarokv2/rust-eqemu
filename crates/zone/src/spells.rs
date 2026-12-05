@@ -283,7 +283,7 @@ fn passes_fizzle(
 /// `Client::CheckSpecializeIncrease`: the specialization skill of a casting skill (Abjuration 4,
 /// Alteration 5, Conjuration 14, Divination 18, Evocation 24); `None` for any other skill, which
 /// is also what `IsCastingSkill` says.
-fn casting_specialize_skill(skill: i32) -> Option<usize> {
+pub(crate) fn casting_specialize_skill(skill: i32) -> Option<usize> {
     match skill {
         4 => Some(43),
         5 => Some(44),

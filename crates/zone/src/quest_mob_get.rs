@@ -1428,6 +1428,13 @@ impl Server {
                     self.check_increase_skill(id, a[0] as usize, against, a[2] as i32);
                 }
             }
+            // Client::CheckSpecializeIncrease(spell): a skill-up chance in the specialization of the spell's school
+            "CheckSpecializeIncrease" => {
+                let skill = self.spells.get(a[0] as i64 as u16).map(|s| s.formula.skill);
+                if let Some(spec) = skill.and_then(crate::spells::casting_specialize_skill) {
+                    self.check_increase_skill(id, spec, None, 0);
+                }
+            }
             // NPC::RecalculateSkills: nothing to do, `combat::npc_mob` sets the skills from the class, level and
             // the same double attack / dual wield overrides each time it builds the NPC
             "RecalculateSkills" => {}
@@ -2765,6 +2772,7 @@ mod tests {
         let (mut s, _) = server_with_npc([0.0; 4]);
         let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 10);
         sp.formula.effect_id = [254; 12];
+        sp.formula.skill = 24;
         s.spells.insert_for_test(sp);
         s.spells.records = 11;
         let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
@@ -2791,6 +2799,13 @@ mod tests {
         s.quest_mob_set_async(id, "UntrainDiscBySpellID", [10.0; 4])
             .await;
         assert_eq!({ s.entity.clients[&id].pp.disciplines.values }[0], 0);
+        // CheckSpecializeIncrease: an evocation spell raises Specialize Evocation (47) under its cap
+        let (class, level) = (s.entity.clients[&id].class_, s.entity.clients[&id].level);
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((class, level, 47), 10);
+        s.quest_mob_set(id, "CheckSpecializeIncrease", [10.0, 0.0, 0.0, 0.0]);
+        assert_eq!({ s.entity.clients[&id].pp.skills }[47], 1);
         s.quest_mob_set_async(id, "TrainDiscBySpellID", [11.0; 4])
             .await;
         s.quest_mob_set_async(id, "UntrainDiscAll", [0.0; 4]).await;

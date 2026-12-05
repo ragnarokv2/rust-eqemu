@@ -218,7 +218,7 @@ Client:CashReward	present	crates/eq-quest-lua		method
 Client:ChangeLastName	present	crates/eq-quest-lua		method
 Client:CharacterID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	method
 Client:CheckIncreaseSkill	present	crates/eq-quest-lua		method, 2 overloads
-Client:CheckSpecializeIncrease	missing			method
+Client:CheckSpecializeIncrease	present	crates/eq-quest-lua		method
 Client:ClearAccountFlag	present	crates/eq-quest-lua		method
 Client:ClearCompassMark	present	crates/eq-quest-lua		method
 Client:ClearNameChange	present	crates/eq-quest-lua		method

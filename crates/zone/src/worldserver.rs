@@ -429,9 +429,12 @@ impl Server {
             crate::lfg::OP_QUERY_SERV_GENERIC => self.world_query_serv_generic(d),
             OP_BUYER_MESSAGING => self.defer(Deferred::Barter(d.to_vec())),
             // ServerOP_ServerReloadRequest: type (i32) first; world fans it out to the zones
+            // ServerReload::Request {type, requires_zone_booted, reload_at_unix @8, ...}: WorldServer::QueueReload,
+            // one per type (a later request of the type replaces it)
             OP_SERVER_RELOAD_REQUEST if d.len() >= 24 => {
                 let kind = i32::from_le_bytes([d[0], d[1], d[2], d[3]]);
-                self.defer(Deferred::Reload(kind))
+                let at = i64::from_le_bytes(d[8..16].try_into().unwrap_or_default());
+                self.reload_queue.insert(kind, at);
             }
             // ServerOP_UpdateSchedulerEvents
             0x4007 => self.defer(Deferred::SchedulerReload),
@@ -594,6 +597,18 @@ impl Server {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         self.deferred.push(d);
+    }
+
+    /// WorldServer::Process: the first queued reload whose time has passed runs (one per pass).
+    pub(crate) async fn process_reload_queue(&mut self) {
+        let now = crate::unix_now();
+        let Some((&kind, _)) = self.reload_queue.iter().find(|e| *e.1 < now) else {
+            return;
+        };
+        self.reload_queue.remove(&kind);
+        for l in self.server_reload(kind, None).await {
+            eq_log::info!("[zone] {l}");
+        }
     }
 
     pub async fn run_deferred(&mut self) {

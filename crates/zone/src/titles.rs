@@ -873,6 +873,14 @@ mod tests {
         s.message_group(v[0], "Player0 has successfully fashioned a Rod!");
         assert!(said(&s, v[1]));
         assert!(!said(&s, v[0]) && !said(&s, v[2]));
+        // Client::LinkDead's "has gone linkdead." goes the same way, in yellow (15). Before, the group was not told
+        s.message_group_type(v[0], 15, "Player0 has gone linkdead.");
+        let ld = |s: &Server, id: u16| {
+            s.entity.clients[&id].outbox.iter().any(|(o, b)| {
+                *o == OP_SpecialMesg && String::from_utf8_lossy(b).contains("gone linkdead")
+            })
+        };
+        assert!(ld(&s, v[1]) && !ld(&s, v[0]) && !ld(&s, v[2]));
     }
 
     fn split(p: u32, g: u32, sv: u32, cp: u32) -> Vec<u8> {

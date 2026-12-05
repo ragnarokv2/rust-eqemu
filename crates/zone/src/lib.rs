@@ -465,10 +465,15 @@ pub struct Server {
     pub numclients: u32,
     /// client opcodes with no handler: name -> times received (logged once, summed at shutdown)
     pub unhandled_opcodes: std::collections::BTreeMap<String, u32>,
+    /// ClearMappedOpcode (eq.clear_opcode): the opcodes whose handler is taken away until MapOpcodes
+    /// (eq.map_opcodes); they go the unhandled opcode way
+    pub cleared_opcodes: std::collections::HashSet<eq_rof2::EmuOp>,
     pub events: Events,
     pub running: bool,
     pub world_was_connected: bool,
     pub deferred: Vec<worldserver::Deferred>,
+    /// WorldServer::m_reload_queue: a reload type and the unix time it is due (world staggers them)
+    pub reload_queue: std::collections::BTreeMap<i32, i64>,
     /// parcel purchases waiting for the trader's zone (trader.rs)
     pub bazaar_pending: HashMap<u64, trader::PendingParcelBuy>,
     pub entity: EntityList,
@@ -676,10 +681,12 @@ impl Server {
             zone: None,
             numclients: 0,
             unhandled_opcodes: Default::default(),
+            cleared_opcodes: Default::default(),
             events,
             running: true,
             world_was_connected: false,
             deferred: vec![],
+            reload_queue: Default::default(),
             bazaar_pending: HashMap::new(),
             entity: EntityList::default(),
             net: None,
@@ -977,6 +984,7 @@ impl Server {
             self.phase("phase: frame time and spawn queue", t);
             let t = self.timed().then(Instant::now);
             self.poll_reload_jobs();
+            Box::pin(self.process_reload_queue()).await;
             Box::pin(self.process_quest_hot_reload()).await;
             Box::pin(self.process_client_spells()).await;
             Box::pin(self.process_beacons()).await;

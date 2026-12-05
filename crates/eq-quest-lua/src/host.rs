@@ -1129,6 +1129,18 @@ pub enum HostAction {
         language_skill: u8,
         message: String,
     },
+    /// The tail of `Client:QuestReward` after the coin and the items (Client::QuestReward): RewardFaction of
+    /// `reward_faction` (faction id, amount), the NPC's faction hit when `faction`, the experience, then the
+    /// QuestReward_Struct in OP_Sound (the reward window)
+    QuestReward {
+        client: u32,
+        target: u32,
+        coin: [u32; 4],
+        items: [i32; 8],
+        exp: u32,
+        faction: bool,
+        reward_faction: (u32, i32),
+    },
 }
 
 /// What a script reads about a door (`Lua_Door`): a snapshot of `Doors`.
@@ -1246,6 +1258,8 @@ pub struct CorpseInfo {
     pub locked: bool,
     /// the loot: (item id, equip slot, loot slot)
     pub items: Vec<(u32, i16, u16)>,
+    /// the charges of each item of `items`, in the same order
+    pub charges: Vec<u16>,
     pub empty: bool,
     /// the characters allowed to loot (0 slots left out)
     pub looters: Vec<u32>,
@@ -1283,6 +1297,13 @@ pub enum CorpseOp {
     AllowLooter {
         slot: u8,
         char_id: u32,
+    },
+    /// `Corpse:AddItem(item_id, charges[, slot[, aug1 .. aug5]])` (`Corpse::AddItem`)
+    AddItem {
+        item_id: u32,
+        charges: u16,
+        slot: i16,
+        augs: [u32; 5],
     },
 }
 
@@ -1529,6 +1550,8 @@ pub enum DoorOp {
         sender: u32,
         alt: bool,
     },
+    /// `Door:CreateDatabaseEntry()`: the door is saved to `doors` (`Doors::CreateDatabaseEntry`)
+    CreateDatabaseEntry,
 }
 
 /// What a script changes about one mob (`HostAction::MobOp`), applied by the zone after the event.
@@ -1887,6 +1910,34 @@ pub enum MobOp {
         spell: u32,
         partial: f32,
     },
+    /// `Zone:ShowZoneGlobalLoot(client)`: the global loot window to the client (`Zone::ShowZoneGlobalLoot`)
+    ShowZoneGlobalLoot,
+    /// `Client:ShowZoneShardMenu()` (`Client::ShowZoneShardMenu`)
+    ShowZoneShardMenu,
+    /// `Client:UseAugmentContainer(container_slot)`: the sealer bag in that slot combines (`Client::UseAugmentContainer`)
+    UseAugmentContainer(i32),
+    /// `Client:LockSharedTask(lock)` / `EndSharedTask([send_fail])`: world is asked about the client's shared task
+    SharedTaskLockEnd {
+        end: bool,
+        flag: bool,
+    },
+    /// `Client:SetEXP(exp, aa_exp[, resexp])` (`Client::SetEXP` with ExpSource::Quest)
+    SetExp {
+        exp: u64,
+        aa_exp: u64,
+        resexp: bool,
+    },
+    /// `Client:SetBindPoint(to_zone, to_instance, x, y, z, heading)` (`Client::SetBindPoint2`)
+    SetBindPoint2 {
+        to_zone: i32,
+        to_instance: u32,
+        loc: [f32; 4],
+    },
+    /// `NPC:MoveTo(x, y, z, h, save_guard)` / `eq.move_to`: the NPC walks there (`NPC::MoveTo`)
+    MoveTo {
+        pos: [f32; 4],
+        save_guard: bool,
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).
@@ -1930,6 +1981,14 @@ pub enum ExpCall {
     ByZoneInstance {
         zone: u32,
         instance: u32,
+    },
+    /// `Client:CreateExpeditionFromTemplate(template_id)`: an expedition from a `dynamic_zone_templates` row
+    CreateFromTemplate {
+        requester: u32,
+        character_id: u32,
+        character_name: String,
+        gm: bool,
+        template_id: u32,
     },
 }
 

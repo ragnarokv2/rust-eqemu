@@ -280,6 +280,28 @@ pub(crate) fn add_client_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         create(lua, &e.host, e.r.id, &a)
     });
+    // CreateExpeditionFromTemplate(template_id): Client::CreateExpeditionFromTemplate, a null expedition
+    // for an unknown template or a refused request
+    m.add_method(
+        "CreateExpeditionFromTemplate",
+        |lua, e, template_id: u32| {
+            if e.r.kind != EntKind::Client {
+                return Ok(Value::Nil);
+            }
+            let info = e.host.mob(e.r.id);
+            let id = e
+                .host
+                .expedition_call(ExpCall::CreateFromTemplate {
+                    requester: e.r.id,
+                    character_id: info.as_ref().map_or(0, |m| m.character_id),
+                    character_name: info.as_ref().map_or_else(String::new, |m| m.name.clone()),
+                    gm: info.as_ref().is_some_and(|m| m.gm),
+                    template_id,
+                })
+                .id;
+            object(lua, &e.host, id)
+        },
+    );
     m.add_method("GetExpedition", |lua, e, _: ()| {
         let cid = e.host.mob(e.r.id).map_or(0, |m| m.character_id);
         let id = e.host.expedition_call(ExpCall::ByCharacter(cid)).id;

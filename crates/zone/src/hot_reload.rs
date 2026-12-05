@@ -374,16 +374,28 @@ mod tests {
         assert_eq!((dead.records, dead.failed_reads), (0, 1));
     }
 
+    /// WorldServer::QueueReload: a request waits until its `reload_at_unix` (world staggers the zones),
+    /// one per type, and WorldServer::Process runs one due reload a pass. Before, every request ran at once.
     #[tokio::test(flavor = "current_thread")]
     async fn a_reload_request_from_world_is_queued_by_type() {
         let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
         // too short: ignored
         s.world_handle_message(crate::servertalk::OP_SERVER_RELOAD_REQUEST, &[0; 4]);
-        assert!(s.deferred.is_empty());
+        assert!(s.reload_queue.is_empty());
+        let later = crate::unix_now() + 3600;
+        let mut r = request(kind::RULES, 0);
+        r[8..16].copy_from_slice(&later.to_le_bytes());
+        s.world_handle_message(crate::servertalk::OP_SERVER_RELOAD_REQUEST, &r);
+        assert_eq!(s.reload_queue.get(&kind::RULES), Some(&later));
+        s.process_reload_queue().await;
+        assert_eq!(s.reload_queue.len(), 1, "not due yet");
+        // the same type again replaces it; due now
         s.world_handle_message(
             crate::servertalk::OP_SERVER_RELOAD_REQUEST,
             &request(kind::RULES, 0),
         );
-        assert_eq!(s.deferred.len(), 1);
+        assert_eq!(s.reload_queue.get(&kind::RULES), Some(&0));
+        s.process_reload_queue().await;
+        assert!(s.reload_queue.is_empty());
     }
 }

@@ -1426,6 +1426,40 @@ end"#,
     assert!(host.calls()[0].ends_with(" 3 0 None"), "{:?}", host.calls());
 }
 
+/// Raid:TeleportRaid / Raid:TeleportGroup move the sender too (Raid::TeleportRaid has no sender check).
+/// Before, the sender stayed behind.
+#[test]
+fn raid_teleports_move_the_sender_too() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local r = e.other:GetRaid()
+  r:TeleportRaid(e.other, 202, 3, 1, 2, 3, 4)
+  r:TeleportGroup(e.other, 202, 0, 5, 6, 7, 8, 0)
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.raid_id = 9;
+        c.raid_members = vec![("Tester".into(), 3, 0), ("Guard_Bob00".into(), 7, 1)];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let moved: Vec<(u32, u32)> = host
+        .actions()
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::MovePcInstance {
+                client,
+                instance_id,
+                ..
+            } => Some((*client, *instance_id)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(moved, vec![(CLIENT, 3), (CLIENT, 0)]);
+}
+
 #[test]
 fn client_state_reads_and_guild_rank() {
     let (q, host, _d) = setup(
@@ -1583,20 +1617,81 @@ end"#,
         vec![
             "say 7 1001 3 false true 0 false 4/3/2/1 mob3 None",
             "summon 3 1001 -1 [0, 0, 0, 0, 0]",
-            "exp 3 99",
+        ]
+    );
+    // the experience comes with the reward window (Client::QuestReward)
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::GiveCash {
+                client: 3,
+                copper: 1,
+                silver: 2,
+                gold: 3,
+                platinum: 4
+            },
+            HostAction::QuestReward {
+                client: 3,
+                target: NPC,
+                coin: [1, 2, 3, 4],
+                items: [0; 8],
+                exp: 99,
+                faction: false,
+                reward_faction: (0, 0),
+            }
+        ]
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+}
+
+/// Client:QuestReward(target, table): the items list (up to the first nil) and a {faction, amount} pair go to
+/// the reward; the legacy faction flag of the positional form too. Before, the faction and the reward window
+/// were left out.
+#[test]
+fn quest_reward_table_items_and_faction() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:QuestReward(e.self, {exp = 5, items = {11, 12}, faction = {77, 10}})
+  e.other:QuestReward(e.self, 0, 0, 0, 0, 13, 0, true)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let rewards: Vec<HostAction> = host
+        .actions()
+        .into_iter()
+        .filter(|a| matches!(a, HostAction::QuestReward { .. }))
+        .collect();
+    assert_eq!(
+        rewards,
+        vec![
+            HostAction::QuestReward {
+                client: CLIENT,
+                target: NPC,
+                coin: [0; 4],
+                items: [11, 12, -1, -1, -1, -1, -1, -1],
+                exp: 5,
+                faction: false,
+                reward_faction: (77, 10),
+            },
+            HostAction::QuestReward {
+                client: CLIENT,
+                target: NPC,
+                coin: [0; 4],
+                items: [13, 0, 0, 0, 0, 0, 0, 0],
+                exp: 0,
+                faction: true,
+                reward_faction: (0, 0),
+            }
         ]
     );
     assert_eq!(
-        host.actions(),
-        vec![HostAction::GiveCash {
-            client: 3,
-            copper: 1,
-            silver: 2,
-            gold: 3,
-            platinum: 4
-        }]
+        host.calls()
+            .iter()
+            .filter(|c| c.starts_with("summon 3"))
+            .count(),
+        3
     );
-    assert!(q.errors().is_empty(), "{:?}", q.errors());
 }
 
 fn item(id: u32, charges: i32) -> ItemInfo {
@@ -8062,6 +8157,42 @@ function event_npc_slay(e) e.self:Say("slew " .. e.other:GetID()) end"#,
     );
 }
 
+/// Corpse:HasItem / CountItem read the loot (no charges known: each item counts 1) and AddItem changes
+/// it. Before, the calls reached the Client methods and failed on a corpse.
+#[test]
+fn corpse_has_count_and_add_item() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  e.self:Say(tostring(c:HasItem(5)) .. tostring(c:HasItem(7)) .. " " .. c:CountItem(5) .. " " .. c:CountItem(7))
+  c:AddItem(1001, 2, 22)
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Corpse),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::corpse(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()[0].contains("truefalse 2 0"),
+        "{:?}",
+        host.calls()
+    );
+    assert!(host.actions().contains(&HostAction::CorpseOp {
+        id: CLIENT,
+        op: crate::CorpseOp::AddItem {
+            item_id: 1001,
+            charges: 2,
+            slot: 22,
+            augs: [0; 5],
+        },
+    }));
+}
+
 #[test]
 fn corpse_getters_and_changes() {
     let (q, host, _d) = setup(
@@ -10507,6 +10638,8 @@ fn process_mobs_while_zone_empty_sets_the_zone_override() {
   eq.process_mobs_while_zone_empty(false)
   eq.reloadzonestaticdata()
   eq.clear_npctype_cache(-1)
+  eq.clear_opcode(12)
+  eq.map_opcodes()
 end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
@@ -10529,6 +10662,14 @@ end"#,
             HostAction::ZoneSet {
                 key: "clear_npctype_cache",
                 value: -1
+            },
+            HostAction::ZoneSet {
+                key: "clear_opcode",
+                value: 12
+            },
+            HostAction::ZoneSet {
+                key: "map_opcodes",
+                value: 0
             }
         ]
     );
@@ -11058,6 +11199,77 @@ end"#,
     );
 }
 
+/// eq.get_quest_item() / eq.get_quest_spell(): the item of the running item event and the spell of the running
+/// spell event; null in other events. Before, neither function existed.
+#[test]
+fn quest_item_and_spell_of_the_running_event() {
+    let d = Dir::new();
+    d.put(
+        "global/items/4001.lua",
+        "function event_item_click(e) e.owner:Message(9, 'item ' .. eq.get_quest_item():GetID() .. ' ' .. tostring(eq.get_quest_spell().valid)) end",
+    );
+    d.put(
+        "global/spells/2000.lua",
+        "function event_spell_effect(e) e.target:Message(9, 'spell ' .. eq.get_quest_spell():ID() .. ' ' .. tostring(eq.get_quest_item().valid)) return 0 end",
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    let c = Some(EntRef::client(CLIENT));
+    let item = ItemInfo {
+        id: 4001,
+        ..Default::default()
+    };
+    q.event_item(Event::ItemClick, c, &item, "4001", "", 23, 0, None);
+    q.event_spell(Event::SpellEffectClient, c, 2000, "9 12 45 3");
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls().join("|");
+    assert!(calls.contains("item 4001 false"), "{calls}");
+    assert!(calls.contains("spell 2000 false"), "{calls}");
+}
+
+/// eq.register_item_event / eq.unregister_item_event: an encounter's handler for an item id runs on that
+/// item's event until it is unregistered. Before, neither function existed.
+#[test]
+fn register_and_unregister_item_event() {
+    let d = Dir::new();
+    d.put(
+        "global/encounters/watch.lua",
+        r#"function event_encounter_load(e)
+  eq.register_item_event(Event.item_click, 4001, function(ev) ev.owner:Message(4, "enc " .. ev.self:GetID()) return 3 end)
+end
+function event_encounter_unload(e)
+  eq.unregister_item_event(Event.item_click, 4001)
+end"#,
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    let c = Some(EntRef::client(CLIENT));
+    let item = ItemInfo {
+        id: 4001,
+        ..Default::default()
+    };
+    q.load_encounter("watch", None);
+    assert_eq!(
+        q.event_item(Event::ItemClick, c, &item, "4001", "", 23, 0, None)
+            .0,
+        3
+    );
+    q.unload_encounter("watch", None);
+    assert_eq!(
+        q.event_item(Event::ItemClick, c, &item, "4001", "", 23, 0, None)
+            .0,
+        0
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls()
+            .iter()
+            .filter(|c| c.contains("enc 4001"))
+            .count(),
+        1
+    );
+}
+
 /// Client:GetCorpseItemAt asks for the corpse's slot; corpse 0 is 0 without a lookup.
 /// Before, the method was missing.
 #[test]
@@ -11089,5 +11301,98 @@ end"#,
     assert!(
         log.contains("solo_") && log.contains("_abc_qeynos"),
         "{log}"
+    );
+}
+
+/// Client:ShowZoneShardMenu asks the zone for the shard menu. Before, the method was missing.
+#[test]
+fn show_zone_shard_menu_asks_the_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:ShowZoneShardMenu()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::MobOp {
+        id: CLIENT,
+        op: MobOp::ShowZoneShardMenu,
+    }));
+}
+
+/// Door:CreateDatabaseEntry asks the zone to save the door. Before, the method was missing.
+#[test]
+fn door_create_database_entry() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.get_entity_list():FindDoor(15):CreateDatabaseEntry()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::DoorOp {
+        door_id: 15,
+        op: crate::DoorOp::CreateDatabaseEntry,
+    }));
+}
+
+/// Client:UseAugmentContainer asks the zone to run the sealer bag of that slot. Before, the method was missing.
+#[test]
+fn use_augment_container_asks_the_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:UseAugmentContainer(25)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::MobOp {
+        id: CLIENT,
+        op: MobOp::UseAugmentContainer(25),
+    }));
+}
+
+/// Client:CreateExpeditionFromTemplate asks the zone for an expedition from the template; a refusal is a
+/// null expedition. Before, the method was missing.
+#[test]
+fn create_expedition_from_template() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.other:CreateExpeditionFromTemplate(12).null))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("true")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+/// Client:ReloadDataBuckets is true for a client with a character (no cache to reload in the port).
+/// Before, the method was missing.
+#[test]
+fn reload_data_buckets() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.other:ReloadDataBuckets()))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            character_id: 21,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("true")),
+        "{:?}",
+        host.calls()
     );
 }

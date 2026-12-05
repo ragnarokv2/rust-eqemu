@@ -346,7 +346,7 @@ impl Server {
     }
 
     /// Client::SendPVPStats: OP_PVPStats (4612 bytes, only the first seven counters are filled)
-    fn send_pvp_stats(&mut self, id: u16) {
+    pub(crate) fn send_pvp_stats(&mut self, id: u16) {
         let Some(c) = self.cl(id) else { return };
         let mut p = vec![0u8; 4612];
         for (i, v) in [

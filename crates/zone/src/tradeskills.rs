@@ -852,6 +852,11 @@ impl Server {
     /// EntityList::MessageGroup(sender, true, Chat::Skills, ..): the other clients of the sender's group
     /// shortcut: the C++ also tells a client standing at exactly the sender's spot (distance 0); not ported
     pub(crate) fn message_group(&mut self, id: u16, msg: &str) {
+        self.message_group_type(id, SKILLS, msg);
+    }
+
+    /// EntityList::MessageGroup(sender, true, type, ..) with the chat type
+    pub(crate) fn message_group_type(&mut self, id: u16, ty: u32, msg: &str) {
         let Some(name) = self
             .entity
             .clients
@@ -872,7 +877,7 @@ impl Server {
         };
         for m in members.into_iter().filter(|&m| m != id) {
             if let Some(c) = self.entity.clients.get_mut(&m) {
-                c.message(SKILLS, msg);
+                c.message(ty, msg);
             }
         }
     }

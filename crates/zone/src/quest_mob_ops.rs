@@ -427,11 +427,20 @@ impl Server {
             | MobOp::ReadBookByName { .. }
             | MobOp::ResetTrade
             | MobOp::ResetAaRank(_)
-            | MobOp::GmCommand { .. } => {}
+            | MobOp::GmCommand { .. }
+            | MobOp::ShowZoneShardMenu
+            | MobOp::UseAugmentContainer(_)
+            | MobOp::SetExp { .. }
+            | MobOp::SetBindPoint2 { .. } => {}
             MobOp::TranslocateConfirm { caster, spell_id } => {
                 self.send_translocate_confirm(id, caster as u16, spell_id);
             }
             MobOp::DialogueWindow(markdown) => self.dialogue_window(id, &markdown),
+            MobOp::MoveTo { pos, save_guard } => self.npc_move_to(id, pos, save_guard),
+            MobOp::SharedTaskLockEnd { end, flag } => {
+                self.quest_shared_task_lock_end(id, end, flag)
+            }
+            MobOp::ShowZoneGlobalLoot => self.show_zone_global_loot(id),
             MobOp::Fling {
                 value,
                 pos,
@@ -678,11 +687,18 @@ impl Server {
                 }
             }
             MobOp::AreaRegen { which, value } => {
-                // Client::Enable/DisableArea*Regen: the appearance types 35 (HP), 36 (mana), 37 (endurance)
-                // carry the value per mille (the client does the regenerating)
+                // Client::EnableAreaHPRegen, Client::EnableAreaManaRegen, Client::EnableAreaEndRegen,
+                // Client::EnableAreaRegens, Client::DisableAreaHPRegen, Client::DisableAreaManaRegen,
+                // Client::DisableAreaEndRegen, Client::DisableAreaRegens: the appearance types 35 (HP), 36 (mana),
+                // 37 (endurance) carry the value per mille, and the client keeps the multiplier for its server
+                // side regen
                 let v = value.map_or(1000, |v| v as u32);
                 for (i, typ) in [35u16, 36, 37].into_iter().enumerate() {
                     if which == 3 || usize::from(which) == i {
+                        // the multiplier the server's own regen uses (Calc*Regen)
+                        if let Some(c) = self.entity.clients.get_mut(&id) {
+                            c.vitals.area_regen[i] = value.map_or(1.0, |v| v as f32 * 0.001);
+                        }
                         let mut sa: crate::structs::emu::SpawnAppearance_Struct =
                             crate::pod::zeroed();
                         (sa.spawn_id, sa.r#type, sa.parameter) = (id, typ, v);
@@ -908,6 +924,8 @@ impl Server {
         };
         let mut respawn = false;
         let packet = match op {
+            // saved by the async dispatch in quest_api.rs
+            DoorOp::CreateDatabaseEntry => None,
             DoorOp::SetLockPick(v) => {
                 d.row.lockpick = v as i16;
                 None
@@ -1281,6 +1299,115 @@ impl Server {
             b.extend(v.to_le_bytes());
         }
         c.queue(eq_rof2::ops::OP_Fling, b);
+    }
+
+    /// ClientTaskState::LockSharedTask (ServerOP_SharedTaskLock {source character, task, lock}) and
+    /// EndSharedTask (TaskManager::EndSharedTask: ServerOP_SharedTaskEnd {character, task, dz 0,
+    /// send_fail}): only with an active shared task.
+    pub(crate) fn quest_shared_task_lock_end(&mut self, id: u16, end: bool, flag: bool) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let task_id = c.tasks.active_shared_task.task_id;
+        if task_id == crate::tasks::TASKSLOTEMPTY {
+            return;
+        }
+        let mut b = c.character_id.to_le_bytes().to_vec();
+        b.extend(task_id.to_le_bytes());
+        let op = if end {
+            b.extend(0u32.to_le_bytes());
+            0x0317
+        } else {
+            0x0316
+        };
+        b.extend([u8::from(flag), 0, 0, 0]);
+        self.world.send(op, &b);
+    }
+
+    /// Client::SetEXP(ExpSource::Quest, set_exp, set_aaxp, isrezzexp): the gain or loss message, the
+    /// ability points the AA experience is worth, then the level, the cap and the bar
+    /// (`death::finish_set_exp`). Not ported: the Lua SetEXP / SetAAEXP mod hooks, QueryServ's AA rate.
+    pub(crate) async fn quest_set_exp(&mut self, id: u16, set_exp: u64, set_aaxp: u64, rez: bool) {
+        const CHAT_EXPERIENCE: u32 = 334;
+        const YELLOW: u32 = 15;
+        const RED: u32 = 13;
+        const REZ_REGAIN: u32 = 289;
+        let show = self.rules.i("Character:ShowExpValues");
+        let (data, rules) = (&self.combat_data, &self.rules);
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let m = crate::combat::client_mob(c, data, rules);
+        let (f, r) = (rules.f(), &rules.formula);
+        let required = u64::from(f.required_aa_experience(&m, r));
+        if required == 0 || f.exp_for_level(&m, r, u16::from(c.level)) == u32::MAX {
+            c.message(RED, "Error in Client::SetEXP. EXP not set.");
+            return;
+        }
+        let (old_level, old_exp) = (c.level, c.pp.exp);
+        let (cur, cur_aa) = (u64::from(c.pp.exp), u64::from(c.pp.expAA));
+        let span = f
+            .exp_for_level(&m, r, u16::from(c.level) + 1)
+            .wrapping_sub(f.exp_for_level(&m, r, u16::from(c.level)));
+        let mut gain_message = false;
+        if set_exp + set_aaxp > cur + cur_aa {
+            let (gained, aa_gained) = (set_exp.wrapping_sub(cur), set_aaxp.wrapping_sub(cur_aa));
+            if rez {
+                let (amount, percent) = crate::quest::exp_amount_texts(
+                    show,
+                    gained,
+                    aa_gained,
+                    gained as f32 / span as f32 * 100.0,
+                    aa_gained as f32 / rules.i("AA:ExpPerPoint") as f32 * 100.0,
+                );
+                if show > 0 {
+                    let t = format!("You regain {amount} experience from resurrection. {percent}");
+                    c.message(CHAT_EXPERIENCE, &t);
+                } else {
+                    c.message_string(CHAT_EXPERIENCE, REZ_REGAIN);
+                }
+            } else {
+                // the group / raid / solo message goes out below (send_exp_message)
+                c.combat.exp_gain = Some((gained, aa_gained));
+                gain_message = true;
+            }
+            // ProcessEvolvingItem(exp_gained, npc)
+            c.evolve_exp_gain = Some(gained);
+        } else if set_exp + set_aaxp < cur + cur_aa {
+            let lost = cur.wrapping_sub(set_exp);
+            let pct = lost as f32 / span as f32 * 100.0;
+            let t = match show {
+                1 if lost > 0 => format!("You have lost {} experience.", lost as i32),
+                2 if lost > 0 => format!("You have lost {} experience. ({pct:.3}%)", lost as i32),
+                _ => "You have lost experience.".into(),
+            };
+            c.message(YELLOW, &t);
+        }
+        let mut aaxp = set_aaxp;
+        if aaxp >= required {
+            let last = c.pp.aapoints;
+            let points = aaxp / required;
+            aaxp -= required * points;
+            c.pp.aapoints = (points as u32).wrapping_add(last);
+            crate::death::aa_points_gained(c, rules, c.pp.aapoints.wrapping_sub(last));
+        }
+        if u64::from(c.pp.expAA) != aaxp {
+            let change = (aaxp as u32).wrapping_sub(c.pp.expAA);
+            c.pending_events
+                .push((crate::quest::Event::AaExpGain, change.to_string()));
+        }
+        c.pp.expAA = aaxp as u32;
+        if c.level < 51 {
+            c.epp.perAA = 0;
+        }
+        crate::death::finish_set_exp(c, data, rules, &m, set_exp);
+        self.client_exp_changed(id, old_level, old_exp);
+        if gain_message {
+            self.send_exp_message(id);
+        }
+        self.process_evolve_exp(id, None).await;
+        self.flush_client_events(id);
+        self.client_save_character_data(id).await;
     }
 
     /// Client::CalcEXP(consider_level, ignore_modifiers): the experience of a kill of the client's
@@ -1703,6 +1830,118 @@ mod tests {
         assert_eq!(f32::from_le_bytes(p[24..28].try_into().unwrap()), 24.0);
     }
 
+    /// Zone:ShowZoneGlobalLoot shows the client the zone's global loot window. Before, the method was missing.
+    #[test]
+    fn a_script_shows_the_zone_global_loot() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.data_loaded = true;
+        let cid = s.entity.add_client(c);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
+        s.quest_mob_op(cid, MobOp::ShowZoneGlobalLoot);
+        assert!(!s.entity.clients[&cid].outbox.is_empty());
+    }
+
+    /// Client:LockSharedTask / EndSharedTask tell world about the active shared task, nothing
+    /// without one. Before, the methods were missing.
+    #[test]
+    fn a_script_locks_and_ends_the_shared_task() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.character_id = 7;
+        let cid = s.entity.add_client(c);
+        s.quest_mob_op(
+            cid,
+            MobOp::SharedTaskLockEnd {
+                end: true,
+                flag: true,
+            },
+        );
+        assert!(rx.try_recv().is_err(), "no shared task");
+        s.entity
+            .clients
+            .get_mut(&cid)
+            .unwrap()
+            .tasks
+            .active_shared_task
+            .task_id = 300;
+        s.quest_mob_op(
+            cid,
+            MobOp::SharedTaskLockEnd {
+                end: false,
+                flag: true,
+            },
+        );
+        s.quest_mob_op(
+            cid,
+            MobOp::SharedTaskLockEnd {
+                end: true,
+                flag: true,
+            },
+        );
+        // frames: the opcode at 9..11, the body after
+        let a = rx.try_recv().unwrap();
+        let b = rx.try_recv().unwrap();
+        assert_eq!(
+            (&a[9..11], a.len() - 11),
+            (&0x0316u16.to_le_bytes()[..], 12)
+        );
+        assert_eq!(
+            (&b[9..11], b.len() - 11),
+            (&0x0317u16.to_le_bytes()[..], 16)
+        );
+        assert_eq!(&b[11..19], &[7, 0, 0, 0, 44, 1, 0, 0]);
+    }
+
+    /// Client:SetEXP sets the experience (the level follows) and turns AA experience into ability
+    /// points; less experience is a loss message. Before, the method was missing.
+    #[tokio::test]
+    async fn a_script_sets_the_experience() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        (c.level, c.class_, c.pp.race) = (1, 1, 1);
+        let cid = s.entity.add_client(c);
+        let (exp5, required) = {
+            let c = &s.entity.clients[&cid];
+            let m = crate::combat::client_mob(c, &s.combat_data, &s.rules);
+            let (f, r) = (s.rules.f(), &s.rules.formula);
+            (
+                u64::from(f.exp_for_level(&m, r, 5)),
+                u64::from(f.required_aa_experience(&m, r)),
+            )
+        };
+        s.quest_set_exp(cid, exp5 + 1, required * 2 + 7, false)
+            .await;
+        let c = &s.entity.clients[&cid];
+        assert_eq!(c.level, 5);
+        assert_eq!({ c.pp.exp } as u64, exp5 + 1);
+        assert_eq!(({ c.pp.aapoints }, { c.pp.expAA }), (2, 7));
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
+        s.quest_set_exp(cid, exp5 + 1, 0, false).await;
+        let said = s.entity.clients[&cid]
+            .outbox
+            .iter()
+            .any(|(_, d)| d.windows(25).any(|w| w == b"You have lost experience."));
+        assert!(said);
+    }
+
     /// Client:MarkSingleCompassLoc / ClearCompassMark remember the spot and send the compass; the area regens
     /// send their appearance types with the value per mille (1000 when disabled).
     #[test]
@@ -1773,6 +2012,23 @@ mod tests {
             })
             .collect();
         assert_eq!(sent, [(35, 2500), (36, 2500), (37, 2500), (36, 1000)]);
+        // the server's own HP regen follows the multiplier (Client::CalcHPRegen's AreaHPRegen). Before, only the
+        // packets were sent and the server regen stayed at 1.0
+        assert_eq!(s.entity.clients[&cid].vitals.area_regen, [2.5, 1.0, 2.5]);
+        let hp = |s: &crate::Server| {
+            s.entity.clients[&cid].calc_hp_regen(&s.combat_data, &s.rules, false)
+        };
+        s.entity.clients.get_mut(&cid).unwrap().level = 50;
+        let boosted = hp(&s);
+        s.quest_mob_op(
+            cid,
+            MobOp::AreaRegen {
+                which: 3,
+                value: None,
+            },
+        );
+        assert_eq!(s.entity.clients[&cid].vitals.area_regen, [1.0; 3]);
+        assert!(boosted > hp(&s), "{boosted} {}", hp(&s));
     }
 
     /// Mob:BuffFade*: by slot, the beneficial or the detrimental ones, the detrimental ones of one caster, the songs.

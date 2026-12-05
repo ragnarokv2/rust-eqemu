@@ -1848,33 +1848,33 @@ zone/dialogue_window.cpp DialogueWindow::Table	present	crates/zone/src/gmcmd_mor
 zone/dialogue_window.cpp DialogueWindow::TableCell	present	crates/zone/src/gmcmd_sub_gap.rs	-	
 zone/dialogue_window.cpp DialogueWindow::TableRow	present	crates/zone/src/gmcmd_sub_gap.rs	-	
 zone/doors.cpp Doors::CreateDatabaseEntry	present	crates/eq-quest-lua/src/host.rs	-	
-zone/doors.cpp Doors::Doors	unknown		-	2 definitions
+zone/doors.cpp Doors::Doors	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/doors.cpp Doors::ForceClose	present	crates/zone/src/doors.rs	-	
 zone/doors.cpp Doors::ForceOpen	present	crates/zone/src/doors.rs	-	
-zone/doors.cpp Doors::GetHeading	unknown		-	
+zone/doors.cpp Doors::GetHeading	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/doors.cpp Doors::GetIsDoorBlacklisted	present	crates/zone/src/los_cheat.rs	-	
-zone/doors.cpp Doors::GetX	unknown		-	
-zone/doors.cpp Doors::GetY	unknown		-	
-zone/doors.cpp Doors::GetZ	unknown		-	
+zone/doors.cpp Doors::GetX	present	crates/zone/src/doors.rs	-	evidence.tsv
+zone/doors.cpp Doors::GetY	present	crates/zone/src/doors.rs	-	evidence.tsv
+zone/doors.cpp Doors::GetZ	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/doors.cpp Doors::HandleClick	present	crates/zone/src/client.rs	-	
-zone/doors.cpp Doors::HasDestinationZone	unknown		-	
-zone/doors.cpp Doors::IsDestinationZoneSame	unknown		-	
+zone/doors.cpp Doors::HasDestinationZone	present	crates/zone/src/doors.rs	-	evidence.tsv
+zone/doors.cpp Doors::IsDestinationZoneSame	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/doors.cpp Doors::IsDoorBetween	present	crates/zone/src/gmcmd_rest29.rs	-	
-zone/doors.cpp Doors::IsDoorBlacklisted	unknown		-	
+zone/doors.cpp Doors::IsDoorBlacklisted	present	crates/zone/src/los_cheat.rs	-	evidence.tsv
 zone/doors.cpp Doors::Open	present	crates/zone/src/doors.rs	-	
 zone/doors.cpp Doors::Process	present	crates/zone/src/doors.rs	-	
-zone/doors.cpp Doors::SetDisableTimer	unknown		-	
-zone/doors.cpp Doors::SetDoorName	unknown		-	
-zone/doors.cpp Doors::SetIncline	unknown		-	
-zone/doors.cpp Doors::SetInvertState	unknown		-	
-zone/doors.cpp Doors::SetLocation	unknown		-	
-zone/doors.cpp Doors::SetOpenType	unknown		-	
-zone/doors.cpp Doors::SetPosition	unknown		-	
-zone/doors.cpp Doors::SetSize	unknown		-	
-zone/doors.cpp Doors::ToggleState	unknown		-	
-zone/doors.cpp Doors::~Doors	unknown		-	
-zone/doors.cpp ZoneDatabase::GetDoorsCountPlusOne	unknown		-	
-zone/doors.cpp ZoneDatabase::GetDoorsDBCountPlusOne	unknown		-	
+zone/doors.cpp Doors::SetDisableTimer	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/doors.cpp Doors::SetDoorName	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/doors.cpp Doors::SetIncline	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/doors.cpp Doors::SetInvertState	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/doors.cpp Doors::SetLocation	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/doors.cpp Doors::SetOpenType	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/doors.cpp Doors::SetPosition	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/doors.cpp Doors::SetSize	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/doors.cpp Doors::ToggleState	excluded	S3 Perl: only QuestManager::toggledoorstate calls it, which only embparser_api.cpp (Perl) binds	-	evidence.tsv
+zone/doors.cpp Doors::~Doors	excluded	a destructor: the Door is dropped with the entity list	-	evidence.tsv
+zone/doors.cpp ZoneDatabase::GetDoorsCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
+zone/doors.cpp ZoneDatabase::GetDoorsDBCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
 zone/doors.cpp ZoneDatabase::LoadDoors	present	crates/zone/src/doors.rs	-	
 zone/dynamic_zone.cpp DynamicZone::AddCharacterLockout	present	crates/zone/src/dz_db.rs	-	2 definitions
 zone/dynamic_zone.cpp DynamicZone::AddClientsLockout	unknown		-	

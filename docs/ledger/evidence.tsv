@@ -157,3 +157,23 @@ lua-api	Mob:GetHateListBotCount	excluded		S1 bots: a call about the bots of a ha
 lua-api	Mob:GetHateListBots	excluded		S1 bots: a call about the bots of a hate list or an area
 lua-api	Mob:GetHateRandomBot	excluded		S1 bots: a call about the bots of a hate list or an area
 lua-api	Mob:GetHateTopBot	excluded		S1 bots: a call about the bots of a hate list or an area
+functions	zone/doors.cpp Doors::Doors	present	crates/zone/src/doors.rs	pub fn new(row: DoorRow) -> Door {
+functions	zone/doors.cpp Doors::~Doors	excluded		a destructor: the Door is dropped with the entity list
+functions	zone/doors.cpp Doors::GetX	present	crates/zone/src/doors.rs	d.xPos = self.row.pos_x;
+functions	zone/doors.cpp Doors::GetY	present	crates/zone/src/doors.rs	self.row.pos_y
+functions	zone/doors.cpp Doors::GetZ	present	crates/zone/src/doors.rs	self.row.pos_z
+functions	zone/doors.cpp Doors::GetHeading	present	crates/zone/src/doors.rs	d.heading = self.row.heading;
+functions	zone/doors.cpp Doors::HasDestinationZone	present	crates/zone/src/doors.rs	pub has_dest: bool,
+functions	zone/doors.cpp Doors::IsDestinationZoneSame	present	crates/zone/src/doors.rs	pub same_dest: bool,
+functions	zone/doors.cpp Doors::IsDoorBlacklisted	present	crates/zone/src/los_cheat.rs	const BLACKLISTED_DOORS: [&str; 2] = ["TOGGLE", "PNDRESSER101"];
+functions	zone/doors.cpp Doors::SetDisableTimer	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetDisableTimer(v) => {
+functions	zone/doors.cpp Doors::SetDoorName	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetName(v) => {
+functions	zone/doors.cpp Doors::SetIncline	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetIncline(v) => {
+functions	zone/doors.cpp Doors::SetInvertState	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetInvertState(v) => {
+functions	zone/doors.cpp Doors::SetLocation	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetPos { x, y, z } => {
+functions	zone/doors.cpp Doors::SetPosition	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetPos { x, y, z } => {
+functions	zone/doors.cpp Doors::SetOpenType	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetOpenType(v) => {
+functions	zone/doors.cpp Doors::SetSize	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetSize(v) => {
+functions	zone/doors.cpp Doors::ToggleState	excluded		S3 Perl: only QuestManager::toggledoorstate calls it, which only embparser_api.cpp (Perl) binds
+functions	zone/doors.cpp ZoneDatabase::GetDoorsCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	SELECT COALESCE(MAX(id), 0) + 1 FROM `{doors}`
+functions	zone/doors.cpp ZoneDatabase::GetDoorsDBCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	SELECT COALESCE(MAX(doorid), 0) FROM `{doors}` WHERE zone

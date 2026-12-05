@@ -11887,13 +11887,13 @@ world/dynamic_zone_manager.cpp DynamicZoneManager::Process	present	crates/world/
 world/dynamic_zone_manager.cpp DynamicZoneManager::PurgeExpiredDynamicZones	present	crates/world/src/dz_process.rs	-	
 world/dynamic_zone_manager.cpp DynamicZoneManager::SendBulkMemberStatuses	unknown		-	
 world/dynamic_zone_manager.cpp DynamicZoneManager::TryCreate	present	crates/world/src/dz_mgr.rs	-	
-world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::callGetGuildDetails	unknown		-	
+world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::callGetGuildDetails	present	crates/world/src/console_cmds2.rs	-	
 world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::get	present	crates/world/src/console_cmds2.rs	-	
 world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::message	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
-world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::reload	unknown		-	
+world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::reload	present	crates/world/src/console_cmds2.rs	-	
 world/eqemu_api_world_data_service.cpp callGetClientList	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
 world/eqemu_api_world_data_service.cpp callGetDatabaseSchema	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
-world/eqemu_api_world_data_service.cpp callGetZoneList	unknown		-	
+world/eqemu_api_world_data_service.cpp callGetZoneList	present	crates/world/src/console_cmds2.rs	-	
 world/eqemu_api_world_data_service.cpp getReloadTypes	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
 world/eqemu_api_world_data_service.cpp getServerCounts	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
 world/eql_config.cpp EQLConfig::EQLConfig	present	crates/world/src/db.rs	-	evidence.tsv

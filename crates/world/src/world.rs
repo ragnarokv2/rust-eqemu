@@ -357,11 +357,8 @@ impl World {
                 self.update_ucs_available(true);
             }
             b"WebInterface" => {
-                // shortcut: the EQW/web interface is not ported; the connection stays idle
-                eq_log::info!(
-                    "[world] WebInterface connection from [{}] (not ported)",
-                    peer.ip()
-                );
+                // its ServerOP_WebInterfaceCall requests are answered in web_interface.rs
+                eq_log::info!("[world] WebInterface connection from [{}]", peer.ip());
             }
             other => eq_log::info!(
                 "[world] servertalk connection identified as [{}]; nothing handles it",
@@ -424,6 +421,11 @@ impl World {
                 ops::LFGuildUpdate => self.zones_send_all(op, &data),
                 _ => {}
             },
+            b"WebInterface" => {
+                if op == ops::WebInterfaceCall {
+                    self.web_interface_call(id, &data);
+                }
+            }
             b"UCS" => match op {
                 0 | ops::KeepAlive => {}
                 ops::ZAAuth => {

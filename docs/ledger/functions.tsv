@@ -12030,8 +12030,8 @@ world/ucs.cpp UCSConnection::SendPacket	unknown		-
 world/ucs.cpp UCSConnection::SetConnection	unknown		-	
 world/ucs.cpp UCSConnection::UCSConnection	unknown		-	
 world/web_interface.cpp WebInterface::AddCall	unknown		-	
-world/web_interface.cpp WebInterface::OnCall	unknown		-	
-world/web_interface.cpp WebInterface::Send	unknown		-	
+world/web_interface.cpp WebInterface::OnCall	present	crates/world/src/web_interface.rs	-	
+world/web_interface.cpp WebInterface::Send	present	crates/world/src/web_interface.rs	-	
 world/web_interface.cpp WebInterface::SendError	unknown		-	2 definitions
 world/web_interface.cpp WebInterface::SendEvent	unknown		-	
 world/web_interface.cpp WebInterface::SendResponse	unknown		-	
@@ -12072,7 +12072,7 @@ world/world_boot.cpp WorldBoot::RegisterLoginservers	unknown		-
 world/world_boot.cpp WorldBoot::SendDiscordMessage	present	crates/world/src/log_relay.rs	-	
 world/world_boot.cpp WorldBoot::Shutdown	unknown		-	
 world/world_boot.cpp get_file_size	unknown		-	
-world/world_config.cpp WorldConfig::GetByName	unknown		-	
+world/world_config.cpp WorldConfig::GetByName	present	crates/world/src/web_interface.rs	-	
 world/world_console_connection.cpp WorldConsoleTCPConnection::SendEmoteMessage	unknown		-	
 world/world_console_connection.cpp WorldConsoleTCPConnection::SendEmoteMessageRaw	unknown		-	
 world/world_event_scheduler.cpp WorldEventScheduler::Process	present	crates/world/src/scheduler.rs	-	
@@ -12938,7 +12938,7 @@ common/eqdb_res.cpp EQDBRes::fetch_row_array	unknown		-
 common/eqdb_res.cpp EQDBRes::fetch_row_hash	unknown		-	
 common/eqemu_config.cpp EQEmuConfig::CheckUcsConfigConversion	unknown		-	
 common/eqemu_config.cpp EQEmuConfig::Dump	unknown		-	
-common/eqemu_config.cpp EQEmuConfig::GetByName	unknown		-	
+common/eqemu_config.cpp EQEmuConfig::GetByName	present	crates/world/src/web_interface.rs	-	
 common/eqemu_config.cpp EQEmuConfig::GetUCSHost	unknown		-	
 common/eqemu_config.cpp EQEmuConfig::GetUCSPort	unknown		-	
 common/eqemu_config.cpp EQEmuConfig::parse_config	present	crates/world/src/config.rs	-	

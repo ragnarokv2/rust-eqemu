@@ -645,8 +645,7 @@ mod tests {
     async fn unknown_commands_and_ported_stubs() {
         let (mut s, id) = gm(255);
         assert_eq!(s.command_dispatch(id, b"#nosuchcommand", false).await, -2);
-        assert_eq!(s.command_dispatch(id, b"#gearup", false).await, 0);
-        assert_eq!(said(&mut s, id), ["The command #gearup is not ported yet."]);
+        // every command of the table is ported now (#gearup was the last one this test used as a stub)
     }
 
     #[tokio::test(flavor = "current_thread")]

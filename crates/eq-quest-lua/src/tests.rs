@@ -8057,6 +8057,42 @@ function event_npc_slay(e) e.self:Say("slew " .. e.other:GetID()) end"#,
     );
 }
 
+/// Corpse:HasItem / CountItem read the loot (no charges known: each item counts 1) and AddItem changes
+/// it. Before, the calls reached the Client methods and failed on a corpse.
+#[test]
+fn corpse_has_count_and_add_item() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  e.self:Say(tostring(c:HasItem(5)) .. tostring(c:HasItem(7)) .. " " .. c:CountItem(5) .. " " .. c:CountItem(7))
+  c:AddItem(1001, 2, 22)
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Corpse),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::corpse(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()[0].contains("truefalse 2 0"),
+        "{:?}",
+        host.calls()
+    );
+    assert!(host.actions().contains(&HostAction::CorpseOp {
+        id: CLIENT,
+        op: crate::CorpseOp::AddItem {
+            item_id: 1001,
+            charges: 2,
+            slot: 22,
+            augs: [0; 5],
+        },
+    }));
+}
+
 #[test]
 fn corpse_getters_and_changes() {
     let (q, host, _d) = setup(

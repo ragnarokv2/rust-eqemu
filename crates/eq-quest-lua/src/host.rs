@@ -1246,6 +1246,8 @@ pub struct CorpseInfo {
     pub locked: bool,
     /// the loot: (item id, equip slot, loot slot)
     pub items: Vec<(u32, i16, u16)>,
+    /// the charges of each item of `items`, in the same order
+    pub charges: Vec<u16>,
     pub empty: bool,
     /// the characters allowed to loot (0 slots left out)
     pub looters: Vec<u32>,
@@ -1283,6 +1285,13 @@ pub enum CorpseOp {
     AllowLooter {
         slot: u8,
         char_id: u32,
+    },
+    /// `Corpse:AddItem(item_id, charges[, slot[, aug1 .. aug5]])` (`Corpse::AddItem`)
+    AddItem {
+        item_id: u32,
+        charges: u16,
+        slot: i16,
+        augs: [u32; 5],
     },
 }
 

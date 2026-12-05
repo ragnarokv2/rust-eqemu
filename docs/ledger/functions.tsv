@@ -1786,7 +1786,7 @@ zone/command.cpp command_load_shared_memory	present	crates/zone/src/gmcmd_rest16
 zone/command.cpp command_notavail	unknown		-	
 zone/command.cpp command_realdispatch	present	crates/zone/src/gmcmd.rs	-	
 zone/corpse.cpp Corpse::AddConsentName	present	crates/zone/src/player_corpse.rs	-	
-zone/corpse.cpp Corpse::AddItem	unknown		-	
+zone/corpse.cpp Corpse::AddItem	present	crates/eq-quest-lua/src/host.rs	-	
 zone/corpse.cpp Corpse::AddLooter	unknown		-	
 zone/corpse.cpp Corpse::AllowPlayerLoot	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::Bury	present	crates/zone/src/gmcmd_rest4.rs	-	
@@ -1796,7 +1796,7 @@ zone/corpse.cpp Corpse::CastRezz	present	crates/zone/src/player_corpse.rs	-
 zone/corpse.cpp Corpse::CheckIsOwnerOnline	unknown		-	
 zone/corpse.cpp Corpse::CompleteResurrection	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::Corpse	present	crates/zone/src/corpse.rs	-	3 definitions
-zone/corpse.cpp Corpse::CountItem	unknown		-	
+zone/corpse.cpp Corpse::CountItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/corpse.cpp Corpse::CountItems	unknown		-	
 zone/corpse.cpp Corpse::Delete	present	crates/eq-quest-lua/src/api.rs	-	
 zone/corpse.cpp Corpse::DepopNPCCorpse	unknown		-	
@@ -1810,7 +1810,7 @@ zone/corpse.cpp Corpse::GetItem	present	crates/zone/src/corpse.rs	-
 zone/corpse.cpp Corpse::GetItemIDBySlot	unknown		-	
 zone/corpse.cpp Corpse::GetLootList	unknown		-	
 zone/corpse.cpp Corpse::GetWornItem	present	crates/zone/src/data_bucket.rs	-	
-zone/corpse.cpp Corpse::HasItem	unknown		-	
+zone/corpse.cpp Corpse::HasItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/corpse.cpp Corpse::IsEmpty	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::LoadCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::LoadPlayerCorpseDecayTime	unknown		-	

@@ -1343,10 +1343,29 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         Ok(info(e).map_or(0.0, |i| dist(i.pos, x, y, Some(z))))
     });
     m.add_method("HasItem", |_, e, id: u32| {
+        // Corpse::HasItem: an item of the loot
+        if e.r.kind == EntKind::Corpse {
+            let items = e.host.corpse_info(e.r.id).map(|c| c.items);
+            return Ok(id != 0 && items.is_some_and(|v| v.iter().any(|i| i.0 == id)));
+        }
         client_only(e, "HasItem")?;
         Ok(e.host.client_has_item(e.r.id, id))
     });
     m.add_method("CountItem", |_, e, id: u32| {
+        // Corpse::CountItem: a stack of the loot counts its charges, anything else 1
+        if e.r.kind == EntKind::Corpse {
+            let Some(c) = e.host.corpse_info(e.r.id) else {
+                return Ok(0);
+            };
+            let charges = c.charges.iter().chain(std::iter::repeat(&0));
+            return Ok(c
+                .items
+                .iter()
+                .zip(charges)
+                .filter(|(i, _)| id != 0 && i.0 == id)
+                .map(|(_, &n)| u32::from(n.max(1)))
+                .sum());
+        }
         client_only(e, "CountItem")?;
         Ok(e.host.client_count_item(e.r.id, id))
     });
@@ -3289,6 +3308,30 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                     augments,
                 });
             }
+            return Ok(());
+        }
+        if e.r.kind == EntKind::Corpse {
+            // Corpse:AddItem(item_id, charges[, slot[, aug1 .. aug5]])
+            let n = |i: usize| match args.iter().nth(i) {
+                Some(Value::Integer(v)) => *v,
+                Some(Value::Number(v)) => *v as i64,
+                _ => 0,
+            };
+            e.host.act(HostAction::CorpseOp {
+                id: e.r.id,
+                op: crate::host::CorpseOp::AddItem {
+                    item_id: n(0) as u32,
+                    charges: n(1) as u16,
+                    slot: n(2) as i16,
+                    augs: [
+                        n(3) as u32,
+                        n(4) as u32,
+                        n(5) as u32,
+                        n(6) as u32,
+                        n(7) as u32,
+                    ],
+                },
+            });
             return Ok(());
         }
         client_only(e, "AddItem")?;

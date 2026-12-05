@@ -7,3 +7,5 @@ Rust gives the project memory safety in safe code. Unit tests, C++ oracles and a
 Server-side bots, mercenaries, Perl quests and other client versions are outside the scope of this book and its parity target. The headless clients in [Testing](testing.md) are test tools.
 
 Start with [Quick start](quick-start.md) to run the server or [Status](status/index.md) to browse the replacement ledger.
+
+For the full parity criteria and evidence standards, read the [replacement plan](https://github.com/ragnarokv2/rust-eqemu/blob/main/docs/replacement-plan.md). The [repository documentation index](https://github.com/ragnarokv2/rust-eqemu/blob/main/docs/README.md) lists the source guides and crate READMEs.

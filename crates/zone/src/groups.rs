@@ -410,6 +410,25 @@ pub fn send_group_leader_change(client: &mut crate::client::Client, leader_name:
     client.queue(OP_GroupLeaderChange, to_vec(&gl));
 }
 
+/// Client::SendGroupCreatePacket: OP_GroupUpdateB to the leader of a new group, with itself as
+/// its only member (no leader name, its level, no roles).
+pub fn send_group_create_packet(client: &mut crate::client::Client) {
+    let mut b = Vec::with_capacity(32 + client.name.len());
+    b.extend(0u32.to_le_bytes());
+    b.extend(1u32.to_le_bytes());
+    b.push(0);
+    b.extend(0u32.to_le_bytes());
+    b.extend(&client.name);
+    b.push(0);
+    b.extend(0u16.to_le_bytes());
+    b.push(0);
+    b.extend(u32::from(client.level).to_le_bytes());
+    b.extend([0u8; 3]);
+    b.extend(0u32.to_le_bytes());
+    b.extend(0u32.to_le_bytes());
+    client.queue(OP_GroupUpdateB, b);
+}
+
 pub fn send_group_acknowledge(client: &mut crate::client::Client) {
     client.queue(OP_GroupAcknowledge, vec![0u8; 4]);
 }
@@ -699,6 +718,7 @@ impl Server {
                     .await;
                 self.q_set_leader(new_id, &inviter_name).await;
                 if let Some(inviter) = self.cl(inviter_id) {
+                    send_group_create_packet(inviter);
                     send_group_leader_change(inviter, &inviter_name);
                     send_group_acknowledge(inviter);
                 }
@@ -1427,6 +1447,7 @@ impl Server {
                             .await;
                         self.q_set_leader(new_id, &inviter_name).await;
                         if let Some(inviter) = self.cl(inviter_id) {
+                            send_group_create_packet(inviter);
                             send_group_leader_change(inviter, &inviter_name);
                             send_group_acknowledge(inviter);
                         }
@@ -1716,6 +1737,16 @@ mod invite_tests {
             Some(2)
         );
         assert!(s.entity.clients[&guest].pending_group_invite.is_none());
+        // Client::SendGroupCreatePacket: the host, leader of the new group, got its create
+        // packet. Before, none
+        let create = s.entity.clients[&host]
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_GroupUpdateB)
+            .map(|(_, d)| d.clone())
+            .expect("the create packet");
+        assert_eq!(create.len(), 32 + 4);
+        assert_eq!(&create[13..18], b"Host\0");
     }
 
     /// F-GRP-2: a member who is not the leader cannot invite.

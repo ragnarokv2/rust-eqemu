@@ -1188,7 +1188,7 @@ zone/client.cpp Client::SendEnduranceUpdate	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::SendFactionMessage	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::SendFullPopup	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::SendGMCommand	present	crates/eq-quest-lua/src/api.rs	-	
-zone/client.cpp Client::SendGroupCreatePacket	unknown		-	
+zone/client.cpp Client::SendGroupCreatePacket	present	crates/zone/src/groups.rs	-	
 zone/client.cpp Client::SendGroupJoinAcknowledge	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/client.cpp Client::SendGroupLeaderChangePacket	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/client.cpp Client::SendHPUpdateMarquee	present	crates/zone/src/vitals.rs	-	

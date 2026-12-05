@@ -12028,7 +12028,7 @@ world/ucs.cpp UCSConnection::ProcessPacket	present	crates/world/src/world.rs	-	e
 world/ucs.cpp UCSConnection::SendMessage	present	crates/world/src/world.rs	-	
 world/ucs.cpp UCSConnection::SendPacket	present	crates/world/src/world.rs	-	evidence.tsv
 world/ucs.cpp UCSConnection::SetConnection	present	crates/world/src/world.rs	-	evidence.tsv
-world/ucs.cpp UCSConnection::UCSConnection	unknown		-	
+world/ucs.cpp UCSConnection::UCSConnection	present	crates/world/src/world.rs	-	evidence.tsv
 world/web_interface.cpp WebInterface::AddCall	unknown		-	
 world/web_interface.cpp WebInterface::OnCall	unknown		-	
 world/web_interface.cpp WebInterface::Send	unknown		-	
@@ -12036,14 +12036,14 @@ world/web_interface.cpp WebInterface::SendError	unknown		-	2 definitions
 world/web_interface.cpp WebInterface::SendEvent	unknown		-	
 world/web_interface.cpp WebInterface::SendResponse	unknown		-	
 world/web_interface.cpp WebInterface::WebInterface	unknown		-	
-world/web_interface.cpp WebInterface::~WebInterface	unknown		-	
+world/web_interface.cpp WebInterface::~WebInterface	excluded	trivial: empty destructor	-	evidence.tsv
 world/web_interface.cpp WebInterfaceList::AddConnection	unknown		-	
 world/web_interface.cpp WebInterfaceList::RemoveConnection	unknown		-	
 world/web_interface.cpp WebInterfaceList::SendError	unknown		-	2 definitions
 world/web_interface.cpp WebInterfaceList::SendEvent	unknown		-	
 world/web_interface.cpp WebInterfaceList::SendResponse	unknown		-	
-world/web_interface.cpp WebInterfaceList::WebInterfaceList	unknown		-	
-world/web_interface.cpp WebInterfaceList::~WebInterfaceList	unknown		-	
+world/web_interface.cpp WebInterfaceList::WebInterfaceList	excluded	trivial: empty constructor	-	evidence.tsv
+world/web_interface.cpp WebInterfaceList::~WebInterfaceList	excluded	trivial: empty destructor	-	evidence.tsv
 world/web_interface_eqw.cpp EQW__GetConfig	unknown		-	
 world/web_interface_eqw.cpp EQW__GetLauncherCount	unknown		-	
 world/web_interface_eqw.cpp EQW__GetLoginServerCount	unknown		-	
@@ -12053,37 +12053,37 @@ world/web_interface_eqw.cpp EQW__IsLocked	unknown		-
 world/web_interface_eqw.cpp EQW__Lock	unknown		-	
 world/web_interface_eqw.cpp EQW__Unlock	unknown		-	
 world/web_interface_eqw.cpp RegisterEQW	unknown		-	
-world/wguild_mgr.cpp WorldGuildManager::GetGuildTributeCost	unknown		-	
+world/wguild_mgr.cpp WorldGuildManager::GetGuildTributeCost	present	crates/world/src/guilds.rs	-	evidence.tsv
 world/wguild_mgr.cpp WorldGuildManager::LoadTributes	present	crates/world/src/guilds.rs	-	
 world/wguild_mgr.cpp WorldGuildManager::Process	present	crates/world/src/guilds.rs	-	
 world/wguild_mgr.cpp WorldGuildManager::ProcessZonePacket	present	crates/world/src/guilds.rs	-	
 world/wguild_mgr.cpp WorldGuildManager::RefreshGuild	present	crates/world/src/guilds.rs	-	
-world/wguild_mgr.cpp WorldGuildManager::SendCharRefresh	unknown		-	
-world/wguild_mgr.cpp WorldGuildManager::SendGuildDelete	unknown		-	
-world/wguild_mgr.cpp WorldGuildManager::SendGuildRefresh	unknown		-	
-world/wguild_mgr.cpp WorldGuildManager::SendGuildTributeFavorAndTimer	unknown		-	
+world/wguild_mgr.cpp WorldGuildManager::SendCharRefresh	excluded	no caller: only BaseGuildManager::SetGuildLeader (common/guild_base.cpp) calls it, and world never calls that (grep of world/*.cpp for guild_mgr calls)	-	evidence.tsv
+world/wguild_mgr.cpp WorldGuildManager::SendGuildDelete	excluded	no caller: only BaseGuildManager::DeleteGuild (common/guild_base.cpp) calls it, and world never calls that (grep of world/*.cpp for guild_mgr calls)	-	evidence.tsv
+world/wguild_mgr.cpp WorldGuildManager::SendGuildRefresh	excluded	no caller: only BaseGuildManager's DeleteGuild/RenameGuild/SetGuildLeader/SetGuildMOTD/SetGuildURL/SetGuildChannel (common/guild_base.cpp) call it, and world never calls those (grep of world/*.cpp for guild_mgr calls)	-	evidence.tsv
+world/wguild_mgr.cpp WorldGuildManager::SendGuildTributeFavorAndTimer	present	crates/world/src/guilds.rs	-	evidence.tsv
 world/world_boot.cpp WorldBoot::CheckForPossibleConfigurationIssues	unknown		-	
 world/world_boot.cpp WorldBoot::DatabaseLoadRoutines	present	crates/world/src/db.rs	-	
-world/world_boot.cpp WorldBoot::GMSayHookCallBackProcessWorld	unknown		-	
+world/world_boot.cpp WorldBoot::GMSayHookCallBackProcessWorld	present	crates/world/src/log_relay.rs	-	evidence.tsv
 world/world_boot.cpp WorldBoot::HandleCommandInput	present	crates/world/src/cli.rs	-	
 world/world_boot.cpp WorldBoot::LoadDatabaseConnections	unknown		-	
-world/world_boot.cpp WorldBoot::LoadServerConfig	unknown		-	
-world/world_boot.cpp WorldBoot::RegisterLoginservers	unknown		-	
+world/world_boot.cpp WorldBoot::LoadServerConfig	present	crates/world/src/lib.rs	-	evidence.tsv
+world/world_boot.cpp WorldBoot::RegisterLoginservers	present	crates/world/src/lib.rs	-	evidence.tsv
 world/world_boot.cpp WorldBoot::SendDiscordMessage	present	crates/world/src/log_relay.rs	-	
-world/world_boot.cpp WorldBoot::Shutdown	unknown		-	
-world/world_boot.cpp get_file_size	unknown		-	
+world/world_boot.cpp WorldBoot::Shutdown	excluded	trivial: empty function body	-	evidence.tsv
+world/world_boot.cpp get_file_size	excluded	no caller: grep of world/ zone/ common/ for get_file_size finds only the definition	-	evidence.tsv
 world/world_config.cpp WorldConfig::GetByName	unknown		-	
-world/world_console_connection.cpp WorldConsoleTCPConnection::SendEmoteMessage	unknown		-	
-world/world_console_connection.cpp WorldConsoleTCPConnection::SendEmoteMessageRaw	unknown		-	
+world/world_console_connection.cpp WorldConsoleTCPConnection::SendEmoteMessage	excluded	S6b telnet console	-	evidence.tsv
+world/world_console_connection.cpp WorldConsoleTCPConnection::SendEmoteMessageRaw	excluded	S6b telnet console	-	evidence.tsv
 world/world_event_scheduler.cpp WorldEventScheduler::Process	present	crates/world/src/scheduler.rs	-	
 world/world_server_cli.cpp WorldserverCLI::CommandHandler	present	crates/world/src/cli.rs	-	
-world/worlddb.cpp WorldDatabase::GetCharSelInventory	unknown		-	
+world/worlddb.cpp WorldDatabase::GetCharSelInventory	present	crates/world/src/charsel.rs	-	evidence.tsv
 world/worlddb.cpp WorldDatabase::GetCharSelectInfo	present	crates/world/src/charsel.rs	-	
-world/worlddb.cpp WorldDatabase::GetCharacterLevel	unknown		-	
+world/worlddb.cpp WorldDatabase::GetCharacterLevel	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/worlddb.cpp WorldDatabase::GetLauncherList	present	crates/world/src/db.rs	-	
 world/worlddb.cpp WorldDatabase::GetStartZone	present	crates/world/src/charcreate.rs	-	
-world/worlddb.cpp WorldDatabase::LoadCharacterCreateAllocations	unknown		-	
-world/worlddb.cpp WorldDatabase::LoadCharacterCreateCombos	unknown		-	
+world/worlddb.cpp WorldDatabase::LoadCharacterCreateAllocations	present	crates/world/src/charcreate.rs	-	evidence.tsv
+world/worlddb.cpp WorldDatabase::LoadCharacterCreateCombos	present	crates/world/src/charcreate.rs	-	evidence.tsv
 world/worlddb.cpp WorldDatabase::MoveCharacterToBind	present	crates/world/src/dbchar.rs	-	
 world/worlddb.cpp WorldDatabase::MoveCharacterToInstanceSafeReturn	unknown		-	
 world/worlddb.cpp WorldDatabase::SetSoFDefaultStartZone	unknown		-	

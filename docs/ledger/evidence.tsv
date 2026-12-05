@@ -1018,3 +1018,23 @@ functions	world/ucs.cpp UCSConnection::GetConnection	present	crates/world/src/wo
 functions	world/ucs.cpp UCSConnection::ProcessPacket	present	crates/world/src/world.rs	"[world] Got authentication from UCS when they are already authenticated"
 functions	world/ucs.cpp UCSConnection::SendPacket	present	crates/world/src/world.rs	pub fn ucs_send(
 functions	world/ucs.cpp UCSConnection::SetConnection	present	crates/world/src/world.rs	self.ucs = Some(id);
+functions	world/ucs.cpp UCSConnection::UCSConnection	present	crates/world/src/world.rs	ucs: None,
+functions	world/web_interface.cpp WebInterface::~WebInterface	excluded		trivial: empty destructor
+functions	world/web_interface.cpp WebInterfaceList::WebInterfaceList	excluded		trivial: empty constructor
+functions	world/web_interface.cpp WebInterfaceList::~WebInterfaceList	excluded		trivial: empty destructor
+functions	world/wguild_mgr.cpp WorldGuildManager::GetGuildTributeCost	present	crates/world/src/guilds.rs	pub fn guild_tribute_cost(
+functions	world/wguild_mgr.cpp WorldGuildManager::SendCharRefresh	excluded		no caller: only BaseGuildManager::SetGuildLeader (common/guild_base.cpp) calls it, and world never calls that (grep of world/*.cpp for guild_mgr calls)
+functions	world/wguild_mgr.cpp WorldGuildManager::SendGuildDelete	excluded		no caller: only BaseGuildManager::DeleteGuild (common/guild_base.cpp) calls it, and world never calls that (grep of world/*.cpp for guild_mgr calls)
+functions	world/wguild_mgr.cpp WorldGuildManager::SendGuildRefresh	excluded		no caller: only BaseGuildManager's DeleteGuild/RenameGuild/SetGuildLeader/SetGuildMOTD/SetGuildURL/SetGuildChannel (common/guild_base.cpp) call it, and world never calls those (grep of world/*.cpp for guild_mgr calls)
+functions	world/wguild_mgr.cpp WorldGuildManager::SendGuildTributeFavorAndTimer	present	crates/world/src/guilds.rs	fn send_guild_tribute_favor_timer(
+functions	world/world_boot.cpp WorldBoot::GMSayHookCallBackProcessWorld	present	crates/world/src/log_relay.rs	pub fn gmsay_lines(
+functions	world/world_boot.cpp WorldBoot::LoadServerConfig	present	crates/world/src/lib.rs	let cfg = Config::parse(&text)
+functions	world/world_boot.cpp WorldBoot::RegisterLoginservers	present	crates/world/src/lib.rs	eq_log::info!("[main] Added loginserver [{host}]:[{port}]");
+functions	world/world_boot.cpp WorldBoot::Shutdown	excluded		trivial: empty function body
+functions	world/world_boot.cpp get_file_size	excluded		no caller: grep of world/ zone/ common/ for get_file_size finds only the definition
+functions	world/world_console_connection.cpp WorldConsoleTCPConnection::SendEmoteMessage	excluded		S6b telnet console
+functions	world/world_console_connection.cpp WorldConsoleTCPConnection::SendEmoteMessageRaw	excluded		S6b telnet console
+functions	world/worlddb.cpp WorldDatabase::GetCharSelInventory	present	crates/world/src/charsel.rs	.filter(|i| i.character_id == e.id && ![3, 4, 5, 6, 8, 15, 16].contains(&i.slot_id))
+functions	world/worlddb.cpp WorldDatabase::GetCharacterLevel	present	crates/world/src/adventure.rs	async fn adv_char_level(
+functions	world/worlddb.cpp WorldDatabase::LoadCharacterCreateAllocations	present	crates/world/src/charcreate.rs	self.db.t("char_create_point_allocations")
+functions	world/worlddb.cpp WorldDatabase::LoadCharacterCreateCombos	present	crates/world/src/charcreate.rs	self.db.t("char_create_combinations")

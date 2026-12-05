@@ -1029,6 +1029,48 @@ mod tests {
         assert_ne!(c.tasks.active_quests[0].task_id, 33);
     }
 
+    /// ClientTaskState::CompleteTask: a task the client does not hold is not completed (nor rewarded); a held
+    /// one completes through its activities. Before, any task id was recorded as completed and rewarded.
+    #[tokio::test]
+    async fn complete_task_needs_the_task() {
+        use crate::tasks::{
+            ActivityInformation, ActivityState, ClientTaskInformation, TaskInformation,
+        };
+        let (mut s, id, _npc) = world();
+        s.tasks.tasks.insert(
+            34,
+            TaskInformation {
+                id: 34,
+                activity_count: 1,
+                activities: vec![ActivityInformation {
+                    goal_count: 2,
+                    req_activity_id: -1,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+        let done = |s: &Server| {
+            s.entity.clients[&id]
+                .tasks
+                .completed_tasks
+                .iter()
+                .any(|t| t.task_id == 34)
+        };
+        s.quest_mob_set_async(id, "CompleteTask", [34.0, 0.0, 0.0, 0.0])
+            .await;
+        assert!(!done(&s), "not held");
+        let mut t = ClientTaskInformation {
+            task_id: 34,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        s.entity.clients.get_mut(&id).unwrap().tasks.active_task = t;
+        s.quest_mob_set_async(id, "CompleteTask", [34.0, 0.0, 0.0, 0.0])
+            .await;
+        assert!(done(&s));
+    }
+
     /// eq.collect_items: QuestManager::collectitems counts a stack's charges and a single item as 1 in the
     /// general slots (not the cursor), and deletes them with remove. Before, eq.collect_items did not exist.
     #[tokio::test]

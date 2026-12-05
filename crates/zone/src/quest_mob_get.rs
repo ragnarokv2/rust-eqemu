@@ -1492,9 +1492,25 @@ impl Server {
                     self.set_start_zone(id, n, a[1] as f32, a[2] as f32, a[3] as f32, 0.0);
                 }
             }
+            // ClientTaskState::CompleteTask: each activity of the task gets its goal count through
+            // Client::UpdateTaskActivity (the client must hold the task, the activity must not be hidden), which
+            // completes the task the usual way
             "CompleteTask" => {
+                let goals: Vec<i32> = self
+                    .tasks
+                    .get_task(n)
+                    .map(|t| t.activities.iter().map(|a| a.goal_count).collect())
+                    .unwrap_or_default();
                 if self.entity.clients.contains_key(&id) {
-                    self.complete_task(id, n).await;
+                    for (activity_id, count) in goals.into_iter().enumerate() {
+                        Box::pin(self.quest_do(eq_quest_lua::HostAction::TaskActivity {
+                            client: u32::from(id),
+                            task_id: n,
+                            activity_id: activity_id as u32,
+                            count,
+                        }))
+                        .await;
+                    }
                 }
             }
             "FailTask" => {

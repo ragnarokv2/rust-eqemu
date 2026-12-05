@@ -10942,7 +10942,7 @@ zone/task_client_state.cpp ClientTaskState::CanUpdate	present	crates/zone/src/ta
 zone/task_client_state.cpp ClientTaskState::CancelAllTasks	unknown		-	
 zone/task_client_state.cpp ClientTaskState::CancelTask	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::ClientTaskState	present	crates/zone/src/tasks.rs	-	evidence.tsv
-zone/task_client_state.cpp ClientTaskState::CompleteTask	unknown		-	
+zone/task_client_state.cpp ClientTaskState::CompleteTask	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::CompletedTasksInSet	present	crates/zone/src/quest_tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::CreateTaskDynamicZone	present	crates/zone/src/dz.rs	-	
 zone/task_client_state.cpp ClientTaskState::DisableTask	present	crates/zone/src/tasks.rs	-	

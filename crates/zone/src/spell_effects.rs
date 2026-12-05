@@ -1546,8 +1546,17 @@ impl Server {
     }
 
     /// `Mob::TryRootFadeByDamage`: direct spell damage may break the first detrimental root of the target
+    /// `spell_mob(id)`'s level, in a frame of its own so a caller does not hold two `Mob`s on the stack
+    #[inline(never)]
+    fn spell_mob_level(&self, id: u16) -> Option<u8> {
+        self.spell_mob(id).map(|m| m.level)
+    }
+
     fn break_root_from_damage(&mut self, caster: u16, target: u16, spell: u16) {
-        let Some((from, to)) = self.spell_mob(caster).zip(self.spell_mob(target)) else {
+        let Some((from, to)) = self
+            .spell_mob_level(caster)
+            .zip(self.spell_mob_level(target))
+        else {
             return;
         };
         let Some(buffs) = self.buffs_mut(target).filter(|b| b.rooted) else {
@@ -1571,7 +1580,7 @@ impl Server {
         if !root.formula.detrimental || root.id == spell {
             return;
         }
-        let scale = match i32::from(from.level) - i32::from(to.level) {
+        let scale = match i32::from(from) - i32::from(to) {
             2 => 80,
             3..=20 => 60,
             22.. => 20,

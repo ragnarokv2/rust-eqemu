@@ -2814,7 +2814,7 @@ zone/entity.cpp EntityList::AddObject	present	crates/zone/src/doors.rs	-
 zone/entity.cpp EntityList::AddProximity	unknown		-	
 zone/entity.cpp EntityList::AddRaid	unknown		-	2 definitions
 zone/entity.cpp EntityList::AddTempPetsToHateList	unknown		-	
-zone/entity.cpp EntityList::AddTempPetsToHateListOnOwnerDamage	unknown		-	
+zone/entity.cpp EntityList::AddTempPetsToHateListOnOwnerDamage	present	crates/zone/src/pet_kinds.rs	-	
 zone/entity.cpp EntityList::AddToSpawnQueue	present	crates/zone/src/zone_npcs.rs	-	evidence.tsv
 zone/entity.cpp EntityList::AddTrap	present	crates/zone/src/traps.rs	-	evidence.tsv
 zone/entity.cpp EntityList::AggroZone	unknown		-	

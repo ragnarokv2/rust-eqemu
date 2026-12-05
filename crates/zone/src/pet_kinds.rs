@@ -479,6 +479,30 @@ impl Server {
     pub(crate) fn swarm_owner(&self, id: u16) -> Option<u16> {
         self.entity.npcs.get(&id)?.swarm.as_ref().map(|s| s.owner)
     }
+
+    /// `EntityList::AddTempPetsToHateListOnOwnerDamage`: `attacker` hurt `owner`, whose idle swarm pets turn
+    /// on it (unless aggro immune to its kind). Traps and corpses are neither clients nor NPCs here.
+    pub(crate) fn swarm_defend_owner(&mut self, owner: u16, attacker: u16) {
+        let client = self.entity.clients.contains_key(&attacker);
+        if !client && !self.entity.npcs.contains_key(&attacker) {
+            return;
+        }
+        // special ability ids: AggroImmunity, ClientAggroImmunity, NPCAggroImmunity
+        let immune = if client { 49 } else { 50 };
+        for (&id, n) in self.entity.npcs.iter_mut() {
+            if id == attacker
+                || n.swarm.as_ref().is_none_or(|s| s.owner != owner)
+                || n.is_engaged()
+                || n.ai.special[24] != 0
+                || n.ai.special[immune] != 0
+            {
+                continue;
+            }
+            let initial = crate::aggro::initial_aggro_bonus(&self.rules, n);
+            n.combat.hate.add(attacker, 1 + initial, 0);
+            n.combat.target = Some(attacker);
+        }
+    }
 }
 
 /// `swarmPetLocations`: the offsets of the pets around their owner
@@ -869,5 +893,34 @@ mod tests {
         s.remove_entity(owner, None);
         s.swarm_pets_tick();
         assert!(s.entity.npcs[&long].p_depop);
+    }
+
+    /// An attacker that hurts the owner draws its idle swarm pets, but not an engaged or aggro immune one.
+    #[test]
+    fn swarm_pets_turn_on_who_hurts_their_owner() {
+        use crate::client::Client;
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let owner = s
+            .entity
+            .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+        let idle = swarm_pet(&mut s, owner, 60);
+        let busy = swarm_pet(&mut s, owner, 60);
+        let immune = swarm_pet(&mut s, owner, 60);
+        let mob = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        let other = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        s.entity
+            .npcs
+            .get_mut(&busy)
+            .unwrap()
+            .combat
+            .hate
+            .add(other, 5, 0);
+        s.entity.npcs.get_mut(&immune).unwrap().ai.special[50] = 1;
+        s.swarm_defend_owner(owner, mob);
+        assert_eq!(s.entity.npcs[&idle].combat.target, Some(mob));
+        assert!(s.entity.npcs[&idle].combat.hate.contains(mob));
+        assert!(!s.entity.npcs[&busy].combat.hate.contains(mob));
+        assert!(!s.entity.npcs[&immune].combat.hate.contains(mob));
     }
 }

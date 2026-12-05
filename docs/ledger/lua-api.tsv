@@ -338,7 +338,7 @@ Client:GetGM	present	crates/eq-quest-lua		method
 Client:GetGMStatus	present	crates/eq-quest-lua		method
 Client:GetGroup	present	crates/eq-quest-lua		method
 Client:GetGroupPoints	present	crates/eq-quest-lua		method
-Client:GetGuildPublicNote	missing			method
+Client:GetGuildPublicNote	present	crates/eq-quest-lua		method
 Client:GetHealAmount	present	crates/eq-quest-lua		method
 Client:GetHorseId	present	crates/eq-quest-lua		method
 Client:GetHunger	present	crates/eq-quest-lua		method
@@ -472,10 +472,10 @@ Client:PlayMP3	present	crates/eq-quest-lua		method
 Client:Popup	present	crates/eq-quest-lua		method, 7 overloads
 Client:PushItemOnCursor	present	crates/eq-quest-lua		method
 Client:PutItemInInventory	present	crates/eq-quest-lua		method
-Client:QuestReadBook	missing			method
+Client:QuestReadBook	present	crates/eq-quest-lua		method
 Client:QuestReward	present	crates/eq-quest-lua		method, 9 overloads
 Client:QueuePacket	present	crates/eq-quest-lua	tests/common/mod.rs	method, 4 overloads
-Client:ReadBookByName	missing			method
+Client:ReadBookByName	present	crates/eq-quest-lua		method
 Client:RefundAA	present	crates/eq-quest-lua		method
 Client:ReloadDataBuckets	missing			method
 Client:RemoveAAPoints	present	crates/eq-quest-lua		method
@@ -496,7 +496,7 @@ Client:ResetCastbarCooldownBySpellID	present	crates/eq-quest-lua		method
 Client:ResetDisciplineTimer	present	crates/eq-quest-lua		method
 Client:ResetItemCooldown	present	crates/eq-quest-lua		method
 Client:ResetLeadershipAA	present	crates/eq-quest-lua		method
-Client:ResetTrade	missing			method
+Client:ResetTrade	present	crates/eq-quest-lua		method
 Client:RewardFaction	present	crates/eq-quest-lua		method
 Client:Save	present	crates/eq-quest-lua		method, 2 overloads
 Client:ScribeSpell	present	crates/eq-quest-lua		method, 2 overloads
@@ -547,7 +547,7 @@ Client:SetFactionLevel	present	crates/eq-quest-lua		method
 Client:SetFactionLevel2	present	crates/eq-quest-lua		method
 Client:SetFeigned	present	crates/eq-quest-lua		method
 Client:SetGM	present	crates/eq-quest-lua		method
-Client:SetGMStatus	missing			method
+Client:SetGMStatus	present	crates/eq-quest-lua		method
 Client:SetHideMe	present	crates/eq-quest-lua		method
 Client:SetHorseId	present	crates/eq-quest-lua		method
 Client:SetHunger	present	crates/eq-quest-lua		method
@@ -605,7 +605,7 @@ Client:UnscribeSpellBySpellID	present	crates/eq-quest-lua		method, 2 overloads
 Client:UntrainDisc	present	crates/eq-quest-lua		method, 2 overloads
 Client:UntrainDiscAll	present	crates/eq-quest-lua		method, 2 overloads
 Client:UntrainDiscBySpellID	present	crates/eq-quest-lua		method, 2 overloads
-Client:UpdateAdmin	missing			method, 2 overloads
+Client:UpdateAdmin	present	crates/eq-quest-lua		method, 2 overloads
 Client:UpdateGroupAAs	missing			method
 Client:UpdateLDoNPoints	present	crates/eq-quest-lua		method
 Client:UpdateTaskActivity	present	crates/eq-quest-lua		method

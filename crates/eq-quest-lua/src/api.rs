@@ -1839,6 +1839,60 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    m.add_method("SetGMStatus", |_, e, status: i32| {
+        client_only(e, "SetGMStatus")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::SetGmStatus(status),
+        });
+        Ok(())
+    });
+    m.add_method("UpdateAdmin", |_, e, from_db: Option<bool>| {
+        client_only(e, "UpdateAdmin")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::UpdateAdmin(from_db.unwrap_or(true)),
+        });
+        Ok(())
+    });
+    m.add_method("QuestReadBook", |_, e, (text, ty): (mlua::String, i32)| {
+        client_only(e, "QuestReadBook")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::QuestReadBook {
+                text: text.as_bytes().to_vec(),
+                ty: ty as u8,
+            },
+        });
+        Ok(())
+    });
+    m.add_method("ReadBookByName", |_, e, (name, ty): (String, u8)| {
+        client_only(e, "ReadBookByName")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::ReadBookByName { name, ty },
+        });
+        Ok(())
+    });
+    m.add_method("GetGuildPublicNote", |_, e, ()| {
+        client_only(e, "GetGuildPublicNote")?;
+        Ok(info(e)
+            .filter(|i| i.guild_id != 0)
+            .and_then(|i| {
+                e.host.data_call(DataCall::GuildPublicNote {
+                    char_id: i.character_id,
+                })
+            })
+            .unwrap_or_default())
+    });
+    m.add_method("ResetTrade", |_, e, ()| {
+        client_only(e, "ResetTrade")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::ResetTrade,
+        });
+        Ok(())
+    });
     m.add_method("SetGM", |_, e, on: bool| {
         if e.r.kind == EntKind::Client {
             e.host.act(HostAction::MobOp {

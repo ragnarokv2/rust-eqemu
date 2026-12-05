@@ -489,11 +489,11 @@ impl Server {
             .map(|z| (z.short_name.clone(), z.instance_version))
             .unwrap_or_default();
         let db_id = self
-            .scalar(format!("SELECT COALESCE(MAX(id), 0) + 1 FROM `{doors}`"))
+            .scalar(format!("SELECT COALESCE(MAX(id), 0) + 1 FROM {doors}"))
             .await as i32;
         let door_id = self
             .scalar(format!(
-                "SELECT COALESCE(MAX(doorid), 0) + 1 FROM `{doors}` WHERE zone = '{}' AND (version = {version} OR version = -1)",
+                "SELECT COALESCE(MAX(doorid), 0) + 1 FROM {doors} WHERE zone = '{}' AND (version = {version} OR version = -1)",
                 eq_db_repos::escape(&zone)
             ))
             .await as i16;
@@ -535,7 +535,7 @@ impl Server {
         let zone = eq_db_repos::escape(&r.zone);
         let count = self
             .scalar(format!(
-                "SELECT COALESCE(MAX(doorid), 0) FROM `{doors}` WHERE zone = '{zone}' AND (version = {} OR version = -1)",
+                "SELECT COALESCE(MAX(doorid), 0) FROM {doors} WHERE zone = '{zone}' AND (version = {} OR version = -1)",
                 r.version
             ))
             .await;
@@ -545,7 +545,7 @@ impl Server {
         let exists = !self
             .db
             .raw(&format!(
-                "SELECT id FROM `{doors}` WHERE zone = '{zone}' AND (version = {} OR version = -1) AND doorid = {}",
+                "SELECT id FROM {doors} WHERE zone = '{zone}' AND (version = {} OR version = -1) AND doorid = {}",
                 r.version, r.doorid
             ))
             .await
@@ -553,7 +553,7 @@ impl Server {
         let name = eq_db_repos::escape(&r.name);
         let sql = if exists {
             format!(
-                "UPDATE `{doors}` SET name = '{name}', pos_x = {}, pos_y = {}, pos_z = {}, heading = {}, opentype = {}, \
+                "UPDATE {doors} SET name = '{name}', pos_x = {}, pos_y = {}, pos_z = {}, heading = {}, opentype = {}, \
                  guild = {}, lockpick = {}, keyitem = {}, door_param = {}, invert_state = {}, incline = {}, size = {} \
                  WHERE zone = '{zone}' AND (version = {} OR version = -1) AND doorid = {}",
                 r.pos_x,
@@ -573,7 +573,7 @@ impl Server {
             )
         } else {
             format!(
-                "INSERT INTO `{doors}` (id, doorid, zone, version, name, pos_x, pos_y, pos_z, heading, opentype, guild, \
+                "INSERT INTO {doors} (id, doorid, zone, version, name, pos_x, pos_y, pos_z, heading, opentype, guild, \
                  lockpick, keyitem, door_param, invert_state, incline, size) VALUES ({}, {}, '{zone}', {}, '{name}', \
                  {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})",
                 r.id,
@@ -662,7 +662,7 @@ impl Server {
                     .map_or((0, 0), |z| (z.zone_id, z.instance_version));
                 let n = self
                     .scalar(format!(
-                        "SELECT COUNT(*) FROM `{}` WHERE id = {db_id} AND zoneid = {} AND version = {}",
+                        "SELECT COUNT(*) FROM {} WHERE id = {db_id} AND zoneid = {} AND version = {}",
                         self.db.t("object"),
                         zone.0,
                         zone.1
@@ -671,7 +671,7 @@ impl Server {
                 let _ = self
                     .db
                     .raw_ok(&format!(
-                        "DELETE FROM `{}` WHERE id = {db_id} AND zoneid = {} AND version = {}",
+                        "DELETE FROM {} WHERE id = {db_id} AND zoneid = {} AND version = {}",
                         self.db.t("object"),
                         zone.0,
                         zone.1
@@ -812,7 +812,7 @@ impl Server {
         let near = self
             .db
             .raw(&format!(
-                "SELECT id, objectname, xpos, ypos, zpos, heading FROM `{}` WHERE zoneid = {zone_id} AND (version = {version} OR version = -1) \
+                "SELECT id, objectname, xpos, ypos, zpos, heading FROM {} WHERE zoneid = {zone_id} AND (version = {version} OR version = -1) \
                  AND xpos BETWEEN {:.2} AND {:.2} AND ypos BETWEEN {:.2} AND {:.2} AND zpos BETWEEN {:.2} AND {:.2}",
                 self.db.t("object"),
                 me[0] - 0.2,
@@ -845,7 +845,7 @@ impl Server {
         }
         let object_id = self
             .scalar(format!(
-                "SELECT COALESCE(MAX(id), 0) + 1 FROM `{}`",
+                "SELECT COALESCE(MAX(id), 0) + 1 FROM {}",
                 self.db.t("object")
             ))
             .await as u32;
@@ -1077,7 +1077,7 @@ impl Server {
         let existing = self
             .db
             .raw(&format!(
-                "SELECT zoneid, version FROM `{table}` WHERE id = {object_id}"
+                "SELECT zoneid, version FROM {table} WHERE id = {object_id}"
             ))
             .await;
         let mut is_new = true;
@@ -1118,9 +1118,7 @@ impl Server {
         let updated = if !is_new {
             i32::from(
                 self.db
-                    .raw_ok(&format!(
-                        "UPDATE `{table}` SET {cols} WHERE id = {object_id}"
-                    ))
+                    .raw_ok(&format!("UPDATE {table} SET {cols} WHERE id = {object_id}"))
                     .await
                     .is_some(),
             )
@@ -1128,13 +1126,13 @@ impl Server {
             let ok = self
                 .db
                 .raw_ok(&format!(
-                    "INSERT INTO `{table}` SET {cols}, zoneid = {zone_id}, version = {version}"
+                    "INSERT INTO {table} SET {cols}, zoneid = {zone_id}, version = {version}"
                 ))
                 .await
                 .is_some();
             if ok {
                 object_id = self
-                    .scalar(format!("SELECT COALESCE(MAX(id), 0) FROM `{table}`"))
+                    .scalar(format!("SELECT COALESCE(MAX(id), 0) FROM {table}"))
                     .await as u32;
             }
             if ok { 2 } else { 0 }
@@ -1142,7 +1140,7 @@ impl Server {
             i32::from(
                 self.db
                     .raw_ok(&format!(
-                        "INSERT INTO `{table}` SET id = {object_id}, {cols}, zoneid = {zone_id}, version = {version}"
+                        "INSERT INTO {table} SET id = {object_id}, {cols}, zoneid = {zone_id}, version = {version}"
                     ))
                     .await
                     .is_some(),
@@ -1213,7 +1211,7 @@ impl Server {
         let rows = self
             .db
             .raw(&format!(
-                "SELECT xpos, ypos, zpos, heading, objectname, type, icon, size_percentage, solid_type, incline FROM `{}` WHERE id = {db_id}",
+                "SELECT xpos, ypos, zpos, heading, objectname, type, icon, size_percentage, solid_type, incline FROM {} WHERE id = {db_id}",
                 self.db.t("object")
             ))
             .await;

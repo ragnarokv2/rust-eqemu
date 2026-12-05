@@ -12066,7 +12066,7 @@ world/world_boot.cpp WorldBoot::CheckForPossibleConfigurationIssues	excluded	boo
 world/world_boot.cpp WorldBoot::DatabaseLoadRoutines	present	crates/world/src/db.rs	-	
 world/world_boot.cpp WorldBoot::GMSayHookCallBackProcessWorld	present	crates/world/src/log_relay.rs	-	evidence.tsv
 world/world_boot.cpp WorldBoot::HandleCommandInput	present	crates/world/src/cli.rs	-	
-world/world_boot.cpp WorldBoot::LoadDatabaseConnections	unknown		-	
+world/world_boot.cpp WorldBoot::LoadDatabaseConnections	present	crates/world/src/db.rs	-	
 world/world_boot.cpp WorldBoot::LoadServerConfig	present	crates/world/src/lib.rs	-	evidence.tsv
 world/world_boot.cpp WorldBoot::RegisterLoginservers	present	crates/world/src/lib.rs	-	evidence.tsv
 world/world_boot.cpp WorldBoot::SendDiscordMessage	present	crates/world/src/log_relay.rs	-	

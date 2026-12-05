@@ -22,6 +22,9 @@ pub struct Db {
     prefix: String,
     /// how the pool connects (None for test pools, which then share theirs when detached)
     opts: Option<mysql_async::Opts>,
+    /// `content_db`: the schema of a separate content database on the same server (None: the
+    /// content tables are in this database, `content_db.SetMySQL(database)`)
+    content: Option<std::sync::Arc<str>>,
 }
 
 tokio::task_local! {
@@ -138,6 +141,7 @@ impl Db {
             pool: Some(Pool::new(opts.clone())),
             prefix: String::new(),
             opts: Some(opts.into()),
+            content: None,
         }
     }
 
@@ -155,6 +159,7 @@ impl Db {
             pool: Some(pool),
             prefix: prefix.into(),
             opts: None,
+            content: None,
         }
     }
 
@@ -172,6 +177,7 @@ impl Db {
             pool: None,
             prefix: "zz_rustzone_".into(),
             opts: None,
+            content: None,
         }
     }
 
@@ -185,12 +191,57 @@ impl Db {
             },
             prefix: self.prefix.clone(),
             opts: self.opts.clone(),
+            content: self.content.clone(),
         }
     }
 
-    /// The real name of a table (the scratch copy in tests).
+    /// The real name of a table (the scratch copy in tests), in the content schema for a content
+    /// table when one is set (`content_db`).
     pub fn t(&self, table: &str) -> String {
-        format!("{}{table}", self.prefix)
+        eq_db_repos::content_table(
+            self.content.as_deref(),
+            table,
+            format!("{}{table}", self.prefix),
+        )
+    }
+
+    /// WorldBoot::LoadDatabaseConnections / the zone's `content_db.Connect`: the content tables
+    /// are read from `schema` on the same server. A content database the main connection cannot
+    /// reach (another host, port or user) or an unusable name is refused: content stays in this
+    /// database, and the reason is returned.
+    pub fn with_content(mut self, main: &DbCfg, content: &DbCfg) -> Result<Db, (Db, String)> {
+        // port 0: the MySQL default
+        let port = |p: u16| if p == 0 { 3306 } else { p };
+        if (
+            content.host.as_str(),
+            port(content.port),
+            content.user.as_str(),
+        ) != (main.host.as_str(), port(main.port), main.user.as_str())
+        {
+            return Err((
+                self,
+                format!(
+                    "content_database [{}] is on another server or user than the main database; only a content schema on the same server is supported",
+                    content.name
+                ),
+            ));
+        }
+        if !eq_db_repos::plain_schema_name(&content.name) {
+            return Err((
+                self,
+                format!(
+                    "content_database name [{}] is not a plain name",
+                    content.name
+                ),
+            ));
+        }
+        self.content = Some(content.name.as_str().into());
+        Ok(self)
+    }
+
+    /// The content schema, when one is set.
+    pub fn content_schema(&self) -> Option<&str> {
+        self.content.as_deref()
     }
 
     /// no pool at all (a unit test's database)
@@ -350,5 +401,77 @@ mod pool_tests {
             ..Default::default()
         });
         assert_eq!((p.constraints().min(), p.constraints().max()), (30, 30));
+    }
+}
+
+#[cfg(test)]
+mod content_tests {
+    use super::*;
+
+    fn cfg(host: &str, user: &str, name: &str) -> DbCfg {
+        DbCfg {
+            host: host.into(),
+            port: 3306,
+            user: user.into(),
+            name: name.into(),
+            ..Default::default()
+        }
+    }
+
+    /// The zone's content_db: without a content database every table keeps its name; with one on
+    /// the same server the content tables are read from its schema; one on another server is
+    /// refused and nothing changes. Before, a content database was only warned about.
+    #[test]
+    fn content_tables_are_named_in_the_content_schema() {
+        let main = cfg("db", "eq", "peq");
+        let db = Db::none();
+        assert_eq!(db.t("items"), "zz_rustzone_items");
+        let db = db
+            .with_content(&main, &cfg("db", "eq", "content"))
+            .ok()
+            .unwrap();
+        assert_eq!(db.t("items"), "content.zz_rustzone_items");
+        assert_eq!(db.t("character_data"), "zz_rustzone_character_data");
+        assert_eq!(db.detached().t("spawn2"), "content.zz_rustzone_spawn2");
+        let other = Db::none().with_content(&main, &cfg("elsewhere", "eq", "content"));
+        let Err((db, why)) = other else {
+            panic!("another server is refused")
+        };
+        assert!(why.contains("another server"));
+        assert_eq!(db.t("items"), "zz_rustzone_items");
+        assert!(
+            Db::none()
+                .with_content(&main, &cfg("db", "eq", "bad-name"))
+                .is_err()
+        );
+    }
+
+    /// A content read through the qualified name: the scratch copy of `zone`, named in this very
+    /// schema as the content schema, is found.
+    #[tokio::test]
+    async fn content_reads_go_through_the_schema() {
+        crate::itest::with_scratch(&[("zone", "zoneidnumber = 2")], |db| async move {
+            use mysql_async::prelude::Queryable;
+            let schema: Option<String> = db
+                .conn()
+                .await
+                .unwrap()
+                .query_first("SELECT DATABASE()")
+                .await
+                .unwrap();
+            let main = cfg("h", "u", "main");
+            let db = db
+                .with_content(&main, &cfg("h", "u", &schema.unwrap()))
+                .ok()
+                .unwrap();
+            let rows = db
+                .raw(&format!(
+                    "SELECT short_name FROM {} WHERE zoneidnumber = 2",
+                    db.t("zone")
+                ))
+                .await;
+            assert_eq!(rows.len(), 1);
+        })
+        .await;
     }
 }

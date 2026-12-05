@@ -165,6 +165,8 @@ fn dynamic_zone_queries() {
     );
 }
 
+/// The content tables (spawn2, grid, grid_entries, zone, npc_types) are named without backticks:
+/// with a content database their name is `schema.table` (DatabaseSchema::GetContentTables).
 #[test]
 fn zone_spawn_queries() {
     let rt = Repo::<eq_db_repos::tables::respawn_times::RespawnTimes>::new();
@@ -180,35 +182,35 @@ fn zone_spawn_queries() {
     let sp2 = Repo::<eq_db_repos::tables::spawn2::Spawn2>::new();
     assert_eq!(
         sp2.get_pathgrid_by_spawn2_id_sql(99),
-        "SELECT `pathgrid` FROM `spawn2` WHERE `id` = 99"
+        "SELECT `pathgrid` FROM spawn2 WHERE `id` = 99"
     );
     assert_eq!(
         sp2.set_pathgrid_by_spawn2_id_sql(99, 12),
-        "UPDATE `spawn2` SET `pathgrid` = 12 WHERE `id` = 99"
+        "UPDATE spawn2 SET `pathgrid` = 12 WHERE `id` = 99"
     );
 
     let grid = Repo::<eq_db_repos::tables::grid::Grid>::new();
     assert_eq!(
         grid.get_highest_grid_sql(151),
-        "SELECT COALESCE(MAX(`id`), 0) FROM `grid` WHERE `zoneid` = 151"
+        "SELECT COALESCE(MAX(`id`), 0) FROM grid WHERE `zoneid` = 151"
     );
 
     let ge = Repo::<eq_db_repos::tables::grid_entries::GridEntries>::new();
     assert_eq!(
         ge.get_highest_waypoint_sql(151, 10),
-        "SELECT COALESCE(MAX(`number`), 0) FROM `grid_entries` WHERE `zoneid` = 151 AND `gridid` = 10"
+        "SELECT COALESCE(MAX(`number`), 0) FROM grid_entries WHERE `zoneid` = 151 AND `gridid` = 10"
     );
 
     let z = Repo::<eq_db_repos::tables::zone::Zone>::new();
     assert_eq!(
         z.set_time_zone_sql(151, 0, 5),
-        "UPDATE `zone` SET `timezone` = 5 WHERE `zoneidnumber` = 151 AND `version` = 0"
+        "UPDATE zone SET `timezone` = 5 WHERE `zoneidnumber` = 151 AND `version` = 0"
     );
 
     let npc = Repo::<eq_db_repos::tables::npc_types::NpcTypes>::new();
     assert_eq!(
         npc.get_open_id_in_zone_range_sql(151000, 151999),
-        "SELECT MAX(`id`) FROM `npc_types` WHERE `id` BETWEEN 151000 AND 151999"
+        "SELECT MAX(`id`) FROM npc_types WHERE `id` BETWEEN 151000 AND 151999"
     );
 
     let exp = Repo::<eq_db_repos::tables::character_exp_modifiers::CharacterExpModifiers>::new();

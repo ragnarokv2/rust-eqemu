@@ -22,6 +22,100 @@ pub mod tables;
 
 pub use repo::{Cells, Col, Entity, Repo, Stmt, Ty};
 
+/// DatabaseSchema::GetContentTables: the tables of a separate content database
+/// (`server.content_database` of the config), when one is set.
+pub const CONTENT_TABLES: &[&str] = &[
+    "aa_ability",
+    "aa_rank_effects",
+    "aa_rank_prereqs",
+    "aa_ranks",
+    "adventure_template",
+    "adventure_template_entry",
+    "adventure_template_entry_flavor",
+    "alternate_currency",
+    "auras",
+    "base_data",
+    "blocked_spells",
+    "books",
+    "char_create_combinations",
+    "char_create_point_allocations",
+    "damageshieldtypes",
+    "doors",
+    "dynamic_zone_templates",
+    "faction_association",
+    "faction_base_data",
+    "faction_list",
+    "faction_list_mod",
+    "fishing",
+    "forage",
+    "global_loot",
+    "graveyard",
+    "grid",
+    "grid_entries",
+    "ground_spawns",
+    "horses",
+    "items",
+    "items_evolving_details",
+    "ldon_trap_entries",
+    "ldon_trap_templates",
+    "lootdrop",
+    "lootdrop_entries",
+    "loottable",
+    "loottable_entries",
+    "merchantlist",
+    "npc_emotes",
+    "npc_faction",
+    "npc_faction_entries",
+    "npc_scale_global_base",
+    "npc_spells",
+    "npc_spells_effects",
+    "npc_spells_effects_entries",
+    "npc_spells_entries",
+    "npc_types",
+    "npc_types_tint",
+    "object",
+    "pets",
+    "pets_beastlord_data",
+    "pets_equipmentset",
+    "pets_equipmentset_entries",
+    "skill_caps",
+    "spawn2",
+    "spawn_conditions",
+    "spawnentry",
+    "spawngroup",
+    "spells_new",
+    "start_zones",
+    "starting_items",
+    "task_activities",
+    "tasks",
+    "tasksets",
+    "tradeskill_recipe",
+    "tradeskill_recipe_entries",
+    "traps",
+    "tribute_levels",
+    "tributes",
+    "veteran_reward_templates",
+    "zone",
+    "zone_points",
+];
+
+/// `table` named in `schema` when it is a content table (DatabaseSchema::GetContentTables) and a
+/// content schema is set; else `table` as it is. The schema must be a plain identifier.
+pub fn content_table(schema: Option<&str>, table: &str, name: String) -> String {
+    match schema {
+        Some(sc) if CONTENT_TABLES.contains(&table) => format!("{sc}.{name}"),
+        _ => name,
+    }
+}
+
+/// A database name that can be used unquoted (letters, digits, `_`, `$`, not only digits).
+pub fn plain_schema_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
+        && !s.chars().all(|c| c.is_ascii_digit())
+}
+
 /// Each byte becomes the char with that code point (ISO-8859-1), so decoding never loses data.
 pub fn latin1_decode(b: &[u8]) -> String {
     b.iter().map(|&c| c as char).collect()
@@ -61,6 +155,30 @@ pub fn now() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// DatabaseSchema::GetContentTables routing: a content table is named in the content schema,
+    /// another table and every table without a content schema stay as they are.
+    #[test]
+    fn content_tables_go_to_the_content_schema() {
+        assert_eq!(
+            content_table(Some("peq_content"), "items", "items".into()),
+            "peq_content.items"
+        );
+        assert_eq!(
+            content_table(Some("c"), "npc_types", "zz_x_npc_types".into()),
+            "c.zz_x_npc_types"
+        );
+        assert_eq!(
+            content_table(Some("c"), "character_data", "character_data".into()),
+            "character_data"
+        );
+        assert_eq!(content_table(None, "items", "items".into()), "items");
+        assert!(
+            plain_schema_name("peq_content2")
+                && !plain_schema_name("a-b")
+                && !plain_schema_name("123")
+        );
+    }
 
     #[test]
     fn latin1_round_trips_every_byte() {

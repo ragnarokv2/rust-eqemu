@@ -307,7 +307,7 @@ impl Server {
         if perm == 1 && type_id > 0 {
             let t = self.db.t("npc_types");
             let sql = format!(
-                "UPDATE `{t}` SET npcspecialattks='{}' WHERE id = {}",
+                "UPDATE {t} SET npcspecialattks='{}' WHERE id = {}",
                 eq_db_repos::escape(letters),
                 // SetSpecialAttkFlag takes the id as a uint8, which writes another type's row past
                 // id 255: the whole id here

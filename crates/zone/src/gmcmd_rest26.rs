@@ -1620,8 +1620,8 @@ impl Server {
             eq_db_repos::escape(&search)
         );
         let from = format!(
-            "FROM `{s2}` spawn2 INNER JOIN `{se}` spawnentry ON spawn2.spawngroupID = spawnentry.spawngroupID \
-             INNER JOIN `{nt}` npc_types ON spawnentry.npcID = npc_types.id \
+            "FROM {s2} spawn2 INNER JOIN {se} spawnentry ON spawn2.spawngroupID = spawnentry.spawngroupID \
+             INNER JOIN {nt} npc_types ON spawnentry.npcID = npc_types.id \
              WHERE spawn2.zone LIKE '{}' AND spawn2.version = '{version}' AND {like}",
             eq_db_repos::escape(&short),
             s2 = self.db.t("spawn2"),
@@ -1664,7 +1664,7 @@ impl Server {
             let ok = self
                 .db
                 .raw_ok(&format!(
-                    "UPDATE `{s2}` SET respawntime = '{seconds}' WHERE id IN (SELECT id FROM (SELECT spawn2.id {from}) t)",
+                    "UPDATE {s2} SET respawntime = '{seconds}' WHERE id IN (SELECT id FROM (SELECT spawn2.id {from}) t)",
                     s2 = self.db.t("spawn2"),
                 ))
                 .await
@@ -1715,9 +1715,9 @@ impl Server {
         let rows = self
             .db
             .raw(&format!(
-                "SELECT npc_types.id, npc_types.name, spawn2.respawntime, spawn2.id FROM `{nt}` npc_types \
-                 JOIN `{se}` spawnentry ON spawnentry.npcID = npc_types.id \
-                 JOIN `{s2}` spawn2 ON spawn2.spawngroupID = spawnentry.spawngroupID \
+                "SELECT npc_types.id, npc_types.name, spawn2.respawntime, spawn2.id FROM {nt} npc_types \
+                 JOIN {se} spawnentry ON spawnentry.npcID = npc_types.id \
+                 JOIN {s2} spawn2 ON spawn2.spawngroupID = spawnentry.spawngroupID \
                  WHERE spawn2.zone = '{}' AND spawn2.version = {version} GROUP BY npc_types.id",
                 eq_db_repos::escape(&short),
                 nt = self.db.t("npc_types"),
@@ -1779,7 +1779,7 @@ impl Server {
         let _ = self
             .db
             .raw_ok(&format!(
-                "UPDATE `{}` SET respawntime = {} WHERE id IN ({})",
+                "UPDATE {} SET respawntime = {} WHERE id IN ({})",
                 self.db.t("spawn2"),
                 to_int(&value),
                 ids.iter()
@@ -1842,8 +1842,8 @@ impl Server {
         let rows = self
             .db
             .raw(&format!(
-                "SELECT id, name, `{search_col}`, `{change_col}` FROM `{nt}` WHERE id IN (\
-                 SELECT spawnentry.npcID FROM `{se}` spawnentry JOIN `{s2}` spawn2 \
+                "SELECT id, name, `{search_col}`, `{change_col}` FROM {nt} WHERE id IN (\
+                 SELECT spawnentry.npcID FROM {se} spawnentry JOIN {s2} spawn2 \
                  ON spawn2.spawngroupID = spawnentry.spawngroupID \
                  WHERE spawn2.zone = '{}' AND spawn2.version = {version})",
                 eq_db_repos::escape(&short),
@@ -1887,7 +1887,7 @@ impl Server {
             let _ = self
                 .db
                 .raw_ok(&format!(
-                    "UPDATE `{}` SET `{change_col}` = '{}' WHERE id IN ({})",
+                    "UPDATE {} SET `{change_col}` = '{}' WHERE id IN ({})",
                     self.db.t("npc_types"),
                     eq_db_repos::escape(&change_val),
                     ids.iter()

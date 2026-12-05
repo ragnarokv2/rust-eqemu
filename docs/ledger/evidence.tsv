@@ -1281,8 +1281,8 @@ functions	zone/doors.cpp Doors::SetPosition	present	crates/zone/src/quest_mob_op
 functions	zone/doors.cpp Doors::SetOpenType	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetOpenType(v) => {
 functions	zone/doors.cpp Doors::SetSize	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetSize(v) => {
 functions	zone/doors.cpp Doors::ToggleState	excluded		S3 Perl: only QuestManager::toggledoorstate calls it, which only embparser_api.cpp (Perl) binds
-functions	zone/doors.cpp ZoneDatabase::GetDoorsCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	SELECT COALESCE(MAX(id), 0) + 1 FROM `{doors}`
-functions	zone/doors.cpp ZoneDatabase::GetDoorsDBCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	SELECT COALESCE(MAX(doorid), 0) FROM `{doors}` WHERE zone
+functions	zone/doors.cpp ZoneDatabase::GetDoorsCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	SELECT COALESCE(MAX(id), 0) + 1 FROM {doors}
+functions	zone/doors.cpp ZoneDatabase::GetDoorsDBCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	SELECT COALESCE(MAX(doorid), 0) FROM {doors} WHERE zone
 functions	zone/corpse.cpp Corpse::~Corpse	excluded		a destructor: the corpse is dropped with the entity list
 functions	zone/corpse.cpp Corpse::AddLooter	present	crates/zone/src/quest_corpses.rs	CorpseOp::AddLooter(char_id) =>
 functions	zone/corpse.cpp Corpse::CheckIsOwnerOnline	present	crates/zone/src/player_corpse.rs	CheckIsOwnerOnline
@@ -1443,7 +1443,7 @@ functions	zone/object.cpp Object::ResetState	excluded		never called upstream
 functions	zone/object.cpp ObjectType::GetName	present	crates/zone/src/gm_tables.rs	pub const OBJECT_TYPES: &[(u32, &str)] = &[
 functions	zone/object.cpp ObjectType::IsValid	present	crates/zone/src/gm_tables.rs	pub const OBJECT_TYPES: &[(u32, &str)] = &[
 functions	zone/object.cpp ZoneDatabase::AddObject	present	crates/zone/src/quest_objects.rs	else `AddObject`
-functions	zone/object.cpp ZoneDatabase::DeleteObject	present	crates/zone/src/gmcmd_rest29.rs	"DELETE FROM `{}` WHERE id = {db_id} AND zoneid = {} AND version = {}",
+functions	zone/object.cpp ZoneDatabase::DeleteObject	present	crates/zone/src/gmcmd_rest29.rs	"DELETE FROM {} WHERE id = {db_id} AND zoneid = {} AND version = {}",
 functions	zone/object.cpp ZoneDatabase::LoadGroundSpawns	present	crates/zone/src/doors.rs	pub async fn load_ground_spawns(&mut self) {
 functions	zone/zone.cpp Zone::DeleteBucket	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("DeleteBucket", |_, z, key: String| {
 functions	zone/zone.cpp Zone::GetAAEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("GetAAEXPModifierByCharacterID", "MemAAEXPModifierByChar"),

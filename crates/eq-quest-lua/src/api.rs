@@ -4493,6 +4493,25 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
             Ok(())
         }
     );
+    // fly_mode(mode): QuestManager::FlyMode on the initiator, else the owner
+    def!("fly_mode", |_l, inn, mode: i32| {
+        let r = inn
+            .st
+            .borrow()
+            .running
+            .last()
+            .map(|r| (r.initiator, r.owner));
+        let who = r
+            .and_then(|(i, o)| i.or(o))
+            .filter(|m| m.kind != EntKind::Null);
+        if let Some(m) = who {
+            inn.host.act(HostAction::MobOp {
+                id: m.id,
+                op: MobOp::FlyMode(mode as i8),
+            });
+        }
+        Ok(())
+    });
     def!("is_task_active", |_l, inn, task: i64| {
         let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
         Ok(o.filter(|o| o.kind == EntKind::Client)

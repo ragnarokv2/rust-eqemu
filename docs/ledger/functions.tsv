@@ -10249,7 +10249,7 @@ zone/questmgr.cpp QuestManager::EndQuest	unknown		-
 zone/questmgr.cpp QuestManager::FactionValue	unknown		-	
 zone/questmgr.cpp QuestManager::FlagInstanceByGroupLeader	unknown		-	
 zone/questmgr.cpp QuestManager::FlagInstanceByRaidLeader	unknown		-	
-zone/questmgr.cpp QuestManager::FlyMode	unknown		-	
+zone/questmgr.cpp QuestManager::FlyMode	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::GetAAEXPModifierByCharID	unknown		-	
 zone/questmgr.cpp QuestManager::GetAutoLoginCharacterNameByAccountID	unknown		-	
 zone/questmgr.cpp QuestManager::GetBot	unknown		-	

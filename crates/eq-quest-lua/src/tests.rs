@@ -10240,3 +10240,34 @@ end"#,
     let calls = host.calls().join("|");
     assert!(calls.contains("true,false,0,0,-1,-1"), "{calls}");
 }
+
+#[test]
+fn fly_mode_goes_to_the_initiator_else_the_owner() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.fly_mode(1)
+end
+function event_spawn(e)
+  eq.fly_mode(2)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    let acts = host.actions();
+    assert!(
+        matches!(
+            acts[..],
+            [
+                HostAction::MobOp {
+                    id: CLIENT,
+                    op: MobOp::FlyMode(1)
+                },
+                HostAction::MobOp {
+                    id: NPC,
+                    op: MobOp::FlyMode(2)
+                },
+            ]
+        ),
+        "{acts:?}"
+    );
+}

@@ -4185,7 +4185,7 @@ eq.fail_task	present	crates/eq-quest-lua		function
 eq.first_task_in_set	present	crates/eq-quest-lua		function
 eq.flag_instance_by_group_leader	missing			function
 eq.flag_instance_by_raid_leader	missing			function
-eq.fly_mode	missing			function
+eq.fly_mode	present	crates/eq-quest-lua		function
 eq.follow	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_aa_name	missing			function

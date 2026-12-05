@@ -529,6 +529,15 @@ impl Server {
                     n.npc_aggro = on;
                 }
             }
+            MobOp::FlyMode(mode) => {
+                // AppearanceType::FlyMode (an int: a negative mode goes out as its two's complement)
+                self.send_appearance(id, 19, mode as i32 as u32, true);
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.flymode = mode;
+                } else if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.flymode = mode as u8;
+                }
+            }
             MobOp::SetFlyMode(mode) => {
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.flymode = mode;

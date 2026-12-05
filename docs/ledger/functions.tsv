@@ -2958,7 +2958,7 @@ zone/entity.cpp EntityList::OpenDoorsNear	present	crates/zone/src/doors.rs	-
 zone/entity.cpp EntityList::Process	unknown		-	
 zone/entity.cpp EntityList::ProcessMove	present	crates/zone/src/quest_prox.rs	-	2 definitions
 zone/entity.cpp EntityList::ProcessProximitySay	present	crates/zone/src/quest_prox.rs	-	
-zone/entity.cpp EntityList::QuestJournalledSayClose	unknown		-	
+zone/entity.cpp EntityList::QuestJournalledSayClose	present	crates/eq-quest-lua/src/api.rs	-	
 zone/entity.cpp EntityList::QueueClients	unknown		-	
 zone/entity.cpp EntityList::QueueClientsByTarget	present	crates/zone/src/target_buffs.rs	-	
 zone/entity.cpp EntityList::QueueClientsByXTarget	present	crates/zone/src/xtargets.rs	-	
@@ -7357,7 +7357,7 @@ zone/mob.cpp Mob::ModVulnerability	present	crates/zone/src/quest_mob_get.rs	-
 zone/mob.cpp Mob::PlotPositionAroundTarget	excluded	only mercenaries call it	-	evidence.tsv
 zone/mob.cpp Mob::ProcessSpecialAbilities	present	crates/eq-quest-lua/src/api.rs	-	
 zone/mob.cpp Mob::QGVarDuration	present	crates/zone/src/data_bucket.rs	-	
-zone/mob.cpp Mob::QuestJournalledSay	unknown		-	
+zone/mob.cpp Mob::QuestJournalledSay	present	crates/zone/src/quest_api.rs	-	
 zone/mob.cpp Mob::RandomTimer	present	crates/zone/src/movement.rs	-	
 zone/mob.cpp Mob::RandomizeFeatures	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/mob.cpp Mob::RemoveAllNimbusEffects	present	crates/zone/src/quest_mob_ops.rs	-	

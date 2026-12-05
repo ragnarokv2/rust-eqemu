@@ -3549,6 +3549,16 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             } else {
                 0
             };
+            // EntityList::QuestJournalledSayClose: the saylinks go in unless the dialogue window shows it
+            let window = e
+                .host
+                .rule("Chat:QuestDialogueUsesDialogueWindow")
+                .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+            let text = if window {
+                text
+            } else {
+                crate::saylink_inject::inject_if(&*e.host, "Chat:AutoInjectSaylinksToSay", text)
+            };
             e.host.act(HostAction::QuestSay {
                 npc: e.r.id,
                 client: c.id,

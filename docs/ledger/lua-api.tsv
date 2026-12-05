@@ -4012,7 +4012,7 @@ eq.check_name_filter	present	crates/eq-quest-lua		function
 eq.check_title	present	crates/eq-quest-lua		function
 eq.clear_areas	present	crates/eq-quest-lua		function
 eq.clear_npctype_cache	present	crates/eq-quest-lua		function
-eq.clear_opcode	missing			function
+eq.clear_opcode	present	crates/eq-quest-lua		function
 eq.clear_proximity	present	crates/eq-quest-lua		function
 eq.clear_spawn_timers	present	crates/eq-quest-lua		function
 eq.clock	present	crates/eq-quest-lua		function
@@ -4544,7 +4544,7 @@ eq.load_encounter_with_data	present	crates/eq-quest-lua		function
 eq.log	present	crates/eq-quest-lua		function
 eq.log_combat	present	crates/eq-quest-lua		function
 eq.log_spells	present	crates/eq-quest-lua		function
-eq.map_opcodes	missing			function
+eq.map_opcodes	present	crates/eq-quest-lua		function
 eq.marquee	present	crates/eq-quest-lua		function, 3 overloads
 eq.merchant_count_item	present	crates/eq-quest-lua		function
 eq.merchant_set_item	present	crates/eq-quest-lua		function, 2 overloads

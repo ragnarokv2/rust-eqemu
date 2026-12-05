@@ -593,6 +593,13 @@ impl Server {
                         z.zone_signals.push_back(value as i32);
                     }
                 }
+                // eq.clear_opcode(op) / eq.map_opcodes(): ClearMappedOpcode / MapOpcodes (every handler back)
+                "clear_opcode" => {
+                    if let Ok(op) = u16::try_from(value) {
+                        self.cleared_opcodes.insert(eq_rof2::EmuOp(op));
+                    }
+                }
+                "map_opcodes" => self.cleared_opcodes.clear(),
                 // eq.remove_spawn_point(spawn2_id)
                 "remove_spawn_point" => self.remove_spawn_point(value as u32).await,
                 // eq.end_dz_task([send_fail]): TaskManager::EndCurrentDzTask, ServerOP_SharedTaskEndByDz
@@ -2569,6 +2576,44 @@ mod weather_tests {
         assert!(d.windows(8).any(|w| w == b"ZServer\0"));
         assert!(d.windows(6).any(|w| w == b"hello\0"));
         assert!(d.windows(4).any(|w| w == b"Bob\0"));
+    }
+
+    /// ClearMappedOpcode / MapOpcodes: a cleared opcode has no handler (its packet goes the unhandled way) until
+    /// the opcodes are mapped again. Before, eq.clear_opcode and eq.map_opcodes did not exist.
+    #[tokio::test]
+    async fn clear_opcode_until_map_opcodes() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        let a = s.entity.add_client(c);
+        let op = eq_rof2::ops::OP_Camp;
+        s.unhandled_opcodes.clear();
+        s.handle_packet(a, op, &[]).await;
+        assert!(s.unhandled_opcodes.is_empty());
+        s.quest_do(HostAction::ZoneSet {
+            key: "clear_opcode",
+            value: i64::from(op.0),
+        })
+        .await;
+        s.unhandled_opcodes.clear();
+        s.handle_packet(a, op, &[]).await;
+        assert_eq!(s.unhandled_opcodes.get("OP_Camp"), Some(&1));
+        s.quest_do(HostAction::ZoneSet {
+            key: "map_opcodes",
+            value: 0,
+        })
+        .await;
+        s.unhandled_opcodes.clear();
+        s.handle_packet(a, op, &[]).await;
+        assert!(s.unhandled_opcodes.is_empty());
     }
 
     /// QuestManager::voicetell: OP_VoiceMacroOut from the owner's clean name to the named client, voice and

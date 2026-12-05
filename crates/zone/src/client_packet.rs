@@ -138,9 +138,11 @@ impl Server {
         let Some(state) = self.cl(id).map(|c| c.client_state) else {
             return false;
         };
+        // ClearMappedOpcode: no handler in either table
+        let cleared = self.cleared_opcodes.contains(&op);
         match state {
             ClientState::Connecting => {
-                if !self.handle_connecting(id, op, d).await {
+                if cleared || !self.handle_connecting(id, op, d).await {
                     self.note_unhandled_opcode(op, d.len(), true);
                     self.unhandled_opcode_event(id, op, wire, d, true);
                 }
@@ -151,7 +153,7 @@ impl Server {
                     return false;
                 }
             }
-            ClientState::Connected if !self.handle_connected(id, op, d).await => {
+            ClientState::Connected if cleared || !self.handle_connected(id, op, d).await => {
                 self.note_unhandled_opcode(op, d.len(), false);
                 self.unhandled_opcode_event(id, op, wire, d, false);
             }

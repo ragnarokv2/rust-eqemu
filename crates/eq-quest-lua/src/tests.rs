@@ -10472,6 +10472,8 @@ fn process_mobs_while_zone_empty_sets_the_zone_override() {
   eq.process_mobs_while_zone_empty(false)
   eq.reloadzonestaticdata()
   eq.clear_npctype_cache(-1)
+  eq.clear_opcode(12)
+  eq.map_opcodes()
 end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
@@ -10494,6 +10496,14 @@ end"#,
             HostAction::ZoneSet {
                 key: "clear_npctype_cache",
                 value: -1
+            },
+            HostAction::ZoneSet {
+                key: "clear_opcode",
+                value: 12
+            },
+            HostAction::ZoneSet {
+                key: "map_opcodes",
+                value: 0
             }
         ]
     );

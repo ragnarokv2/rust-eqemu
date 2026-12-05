@@ -1385,7 +1385,7 @@ zone/client_mods.cpp Client::GetRawItemAC	present	crates/zone/src/quest_mob_get.
 zone/client_mods.cpp Client::LevelRegen	present	crates/zone/src/stats_window.rs	-	
 zone/client_mods.cpp Mob::GetClassLevelFactor	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Mob::GetInstrumentMod	present	crates/zone/src/bard.rs	-	
-zone/client_packet.cpp ClearMappedOpcode	unknown		-	
+zone/client_packet.cpp ClearMappedOpcode	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/client_packet.cpp Client::CanTradeFVNoDropItem	present	crates/zone/src/inventory.rs	-	
 zone/client_packet.cpp Client::CheckAutoIdleAFK	present	crates/zone/src/afk.rs	-	
 zone/client_packet.cpp Client::CompleteConnect	present	crates/zone/src/client_packet.rs	-	
@@ -1733,7 +1733,7 @@ zone/client_packet.cpp Client::ReloadExpansionProfileSetting	unknown		-
 zone/client_packet.cpp Client::SendMobPositions	present	crates/eq-bot/src/bot.rs	-	
 zone/client_packet.cpp Client::SetSharedTaskId	unknown		-	
 zone/client_packet.cpp Client::SyncWorldPositionsToClient	present	crates/zone/src/afk.rs	-	
-zone/client_packet.cpp MapOpcodes	unknown		-	
+zone/client_packet.cpp MapOpcodes	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/client_process.cpp Client::BreakInvis	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client_process.cpp Client::BulkSendInventoryItems	present	crates/zone/src/inventory.rs	-	
 zone/client_process.cpp Client::BulkSendMerchantInventory	present	crates/zone/src/merchant.rs	-	

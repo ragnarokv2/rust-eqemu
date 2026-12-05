@@ -1410,7 +1410,13 @@ impl Server {
         {
             let c = self.entity.clients.get_mut(&id).unwrap();
             let (old_level, old_exp) = (c.level, c.pp.exp);
-            crate::death::set_exp(c, &self.combat_data, &self.rules, left);
+            crate::death::set_exp(
+                c,
+                &self.combat_data,
+                &self.rules,
+                left,
+                crate::death::EXP_SOURCE_SACRIFICE,
+            );
             self.client_exp_changed(id, old_level, old_exp);
         }
         let c = self.entity.clients.get_mut(&id).unwrap();

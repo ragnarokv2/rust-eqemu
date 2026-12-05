@@ -4169,3 +4169,5 @@ functions	zone/zonedb.cpp ZoneDatabase::SaveCharacterDiscipline	present	crates/z
 functions	zone/zonedb.cpp ZoneDatabase::RemoveBuyLine	present	crates/zone/src/barter.rs	async fn remove_buy_line(&mut self, id: u16, slot: u32) {
 functions	zone/zonedb.cpp ZoneDatabase::ZoneDatabase	excluded		construction
 functions	zone/zonedb.cpp ZoneDatabase::ZDBInitVars	excluded		constructor reset of the C++ caches; the Rust Db has none
+functions	zone/lua_mod.cpp PutExtraAttackOptions	excluded		the port's melee hooks get no ExtraAttackOptions (the hits that reach them carry none), so no opts table is sent
+functions	zone/lua_mod.cpp GetExtraAttackOptions	excluded		the port's melee hooks get no ExtraAttackOptions (the hits that reach them carry none), so no opts table is read back

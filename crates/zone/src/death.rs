@@ -249,6 +249,34 @@ impl Server {
             }
             None => hit,
         };
+        // LuaMod::CommonDamage: a Lua mod may set the damage (ignore_default + return_value)
+        let mod_hit;
+        let hit = {
+            use eq_quest_lua::ModVal::{Bool, Num};
+            let e = |s: &Server| {
+                vec![
+                    ("self", s.mod_mob(target)),
+                    ("attacker", s.mod_mob(source)),
+                    ("value", Num(hit.damage_done as f64)),
+                    ("spell_id", Num(f64::from(spell.map_or(0, |s| s.0)))),
+                    ("skill_used", Num(hit.skill as f64)),
+                    ("avoidable", Bool(spell.is_none())),
+                    ("buff_slot", Num(-1.0)),
+                    ("buff_tic", Bool(dot)),
+                    ("special", Num(0.0)),
+                ]
+            };
+            match self.mod_hook("CommonDamage", &[target, source], e) {
+                Some(o) if o.ignore_default => {
+                    mod_hit = DamageHitInfo {
+                        damage_done: o.num().unwrap_or(0.0) as i64,
+                        ..hit.clone()
+                    };
+                    &mod_hit
+                }
+                _ => hit,
+            }
+        };
         // NPC::Damage: EVENT_ATTACK when 12 seconds passed without a hit (the timer restarts with every one)
         if let Some(n) = self.entity.npcs.get_mut(&target) {
             let first = n.attacked_timer.check();

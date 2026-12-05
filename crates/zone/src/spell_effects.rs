@@ -1425,6 +1425,18 @@ impl Server {
                 self.break_root_from_damage(caster, target, spell);
             }
         } else if amount > 0 {
+            // LuaMod::HealDamage: a Lua mod may set the amount (ignore_default + return_value)
+            let amount = match self.mod_hook("HealDamage", &[target, caster], |s| {
+                vec![
+                    ("self", s.mod_mob(target)),
+                    ("caster", s.mod_mob(caster)),
+                    ("value", eq_quest_lua::ModVal::Num(amount as f64)),
+                    ("spell_id", eq_quest_lua::ModVal::Num(f64::from(spell))),
+                ]
+            }) {
+                Some(o) if o.ignore_default => o.num().unwrap_or(0.0) as i64,
+                _ => amount,
+            };
             let Some(m) = self.spell_mob(target) else {
                 return;
             };
@@ -2038,6 +2050,49 @@ pub(crate) mod tests {
             None,
         ));
         (s, caster, npc)
+    }
+
+    /// Lua mods' damage and spell hooks: `IsImmuneToSpell` keeps a spell from landing, `CommonDamage` sets a
+    /// hit's damage and `HealDamage` a heal's amount (each with `ignore_default`); without it the zone's own
+    /// numbers stand.
+    #[tokio::test]
+    async fn lua_mods_set_damage_heals_and_spell_immunity() {
+        let (mut s, caster, npc) = zone_fixture();
+        let dir = crate::quest::tests::mods_dir(
+            "dmg",
+            "function IsImmuneToSpell(e)
+               if e.spell_id == 360 then return { ignore_default = true, return_value = true } end
+             end
+             function CommonDamage(e)
+               if e.spell_id == 361 then
+                 return { ignore_default = true, return_value = e.value + 2 + e.attacker:GetLevel() }
+               end
+             end
+             function HealDamage(e) return { ignore_default = true, return_value = e.value * 2 } end",
+        );
+        crate::quest::tests::start_with_mods(&mut s, &dir);
+        let mut nuke = spell(361, 0, -30, 0, true);
+        nuke.formula.no_resist = 1;
+        let mut immune = spell(360, 0, -30, 0, true);
+        immune.formula.no_resist = 1;
+        let mut other = spell(363, 0, -10, 0, true);
+        other.formula.no_resist = 1;
+        let heal = spell(362, 0, 5, 0, false);
+        for sp in [&nuke, &immune, &other, &heal] {
+            s.spells.insert_for_test(sp.clone());
+        }
+        let hp = |s: &Server, id: u16| s.entity.mob_ref(id).unwrap().current_hp;
+        // 30 + 2 + the caster's level 10
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &nuke).await;
+        assert_eq!(hp(&s, npc), 100 - 42);
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &immune)
+            .await;
+        assert_eq!(hp(&s, npc), 58);
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &other).await;
+        assert_eq!(hp(&s, npc), 48);
+        s.land_spell(caster, caster, &sp_mob(&s, caster), &heal)
+            .await;
+        assert_eq!(hp(&s, caster), 30);
     }
 
     /// `Mob::CalcSpellPowerDistanceMod`: a distance modifier spell's values scale from its min distance mod to

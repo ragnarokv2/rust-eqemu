@@ -6023,14 +6023,14 @@ zone/lua_mod.cpp LuaMod::ApplyDamageTable	unknown		-
 zone/lua_mod.cpp LuaMod::AvoidDamage	unknown		-	
 zone/lua_mod.cpp LuaMod::CalcSpellEffectValue_formula	unknown		-	
 zone/lua_mod.cpp LuaMod::CheckHitChance	unknown		-	
-zone/lua_mod.cpp LuaMod::CommonDamage	unknown		-	
+zone/lua_mod.cpp LuaMod::CommonDamage	present	crates/zone/src/death.rs	-	
 zone/lua_mod.cpp LuaMod::CommonOutgoingHitSuccess	unknown		-	
 zone/lua_mod.cpp LuaMod::GetEXPForLevel	unknown		-	
 zone/lua_mod.cpp LuaMod::GetExperienceForKill	unknown		-	
 zone/lua_mod.cpp LuaMod::GetRequiredAAExperience	unknown		-	
-zone/lua_mod.cpp LuaMod::HealDamage	unknown		-	
+zone/lua_mod.cpp LuaMod::HealDamage	present	crates/zone/src/spell_effects.rs	-	
 zone/lua_mod.cpp LuaMod::Init	present	crates/eq-quest-lua/src/mods.rs	-	
-zone/lua_mod.cpp LuaMod::IsImmuneToSpell	unknown		-	
+zone/lua_mod.cpp LuaMod::IsImmuneToSpell	present	crates/zone/src/spell_immunity.rs	-	
 zone/lua_mod.cpp LuaMod::MeleeMitigation	unknown		-	
 zone/lua_mod.cpp LuaMod::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
 zone/lua_mod.cpp LuaMod::SetAAEXP	unknown		-	

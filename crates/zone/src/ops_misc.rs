@@ -235,7 +235,7 @@ impl Server {
         let who = eq_db_repos::latin1_decode(&clean_mob_name(&c.name));
         // LuaParser::RegisterBug: a Lua mod may take the report over (ignore_default)
         if self
-            .mod_hook("RegisterBug", &[id], bug_event(id, &b))
+            .mod_hook("RegisterBug", &[id], |_| bug_event(id, &b))
             .is_some_and(|o| o.ignore_default)
         {
             return;

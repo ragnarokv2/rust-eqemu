@@ -1973,17 +1973,26 @@ impl Server {
         r
     }
 
+    /// A mob of a mod hook's event table (nil when it is gone).
+    pub(crate) fn mod_mob(&self, id: u16) -> eq_quest_lua::ModVal {
+        eq_quest_lua::ModVal::Mob(self.mob_entref(id).unwrap_or(EntRef {
+            id: 0,
+            kind: EntKind::Null,
+        }))
+    }
+
     /// `LuaParser::<hook>` (lua_mod.cpp): the Lua mods that define `hook` run with the event table `e`;
     /// `mobs` are the entities it names. None when no mod defines the hook (the zone's own code runs).
     pub(crate) fn mod_hook(
         &mut self,
         hook: &'static str,
         mobs: &[u16],
-        e: Vec<(&'static str, eq_quest_lua::ModVal)>,
+        e: impl FnOnce(&Server) -> Vec<(&'static str, eq_quest_lua::ModVal)>,
     ) -> Option<eq_quest_lua::ModOut> {
         if !self.quests.as_ref()?.has_mod_hook(hook) {
             return None;
         }
+        let e = e(self);
         let mut snap = self.snap_begin();
         for &m in mobs {
             self.snap_add(&mut snap, u32::from(m));

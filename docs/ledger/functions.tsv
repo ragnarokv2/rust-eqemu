@@ -3554,7 +3554,7 @@ zone/guild_mgr.cpp GuildBankManager::SendGuildBankItemUpdate	present	crates/zone
 zone/guild_mgr.cpp GuildBankManager::SetPermissions	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
 zone/guild_mgr.cpp GuildBankManager::SplitStack	present	crates/zone/src/guild_bank.rs	-	
 zone/guild_mgr.cpp GuildBankManager::~GuildBankManager	excluded	trivial: empty destructor	-	evidence.tsv
-zone/guild_mgr.cpp ZoneGuildManager::DescribeGuild	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::DescribeGuild	present	crates/zone/src/chat.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::GetGuildByGuildID	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::IsActionABankAction	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::ListGuilds	present	crates/zone/src/gmcmd_rest11.rs	-	2 definitions

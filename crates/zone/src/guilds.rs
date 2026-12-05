@@ -1420,6 +1420,66 @@ impl crate::Server {
         }
     }
 
+    /// ZoneGuildManager::DescribeGuild: the "Guild Information" popup: name, leader, the count of
+    /// each rank (GuildMembersRepository::GetGuildMembershipStats), tribute on and the favor.
+    pub(crate) async fn describe_guild(&mut self, id: u16, gid: u32) {
+        let Some(g) = self.guilds.get_guild(gid).cloned() else {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message(0, &format!("Guild ID {gid} could not be found."));
+            }
+            return;
+        };
+        let sql = format!(
+            "SELECT {}, SUM(CASE WHEN gm.tribute_enable = 1 THEN 1 ELSE 0 END) FROM {} gm WHERE gm.guild_id = '{gid}'",
+            (1..=8)
+                .map(|r| format!("SUM(CASE WHEN gm.`rank` = {r} THEN 1 ELSE 0 END)"))
+                .collect::<Vec<_>>()
+                .join(", "),
+            self.db.t("guild_members")
+        );
+        let row = self
+            .db
+            .raw(&sql)
+            .await
+            .into_iter()
+            .next()
+            .unwrap_or_default();
+        let stat = |i: usize| num(cell(&row, i));
+        let leader = self.char_name_by_id(g.leader).await;
+        let mut t = String::from("<table>");
+        t += &format!(
+            "<tr><td>Name</td><td><c \"#00FF00\">{}</c></td><td>Guild ID</td><td><c \"#00FF00\">{gid}</c></td></tr>",
+            g.name
+        );
+        t += &format!(
+            "<tr><td>Leader</td><td><c \"#F62217\">{leader}</c></td><td>Character ID</td><td><c \"#00FF00\">{}</c></td></tr>",
+            g.leader
+        );
+        t += "<tr><td>.</td></tr><tr><td>Ranks</td><td>Quantity</td></tr>";
+        for (i, name) in g.rank_names.iter().enumerate().skip(1) {
+            t += &format!(
+                "<tr><td>{name}</td><td><c \"#00FF00\">{}</c></td></tr>",
+                stat(i - 1)
+            );
+        }
+        t += "<tr><td>.</td></tr>";
+        t += &format!(
+            "<tr><td>Tribute On</td><td><c \"#F62217\">{}</c></td></tr>",
+            stat(8)
+        );
+        t += &format!(
+            "<tr><td>Total Tribute</td><td><c \"#F62217\">{}</c></td></tr></table>",
+            g.tribute.favor
+        );
+        // strn0cpy into 4096 bytes
+        let mut end = t.len().min(4095);
+        while !t.is_char_boundary(end) {
+            end -= 1;
+        }
+        t.truncate(end);
+        self.send_popup_to_client(id, "Guild Information", &t, 0, 0, 0);
+    }
+
     /// `ZoneGuildManager::ProcessWorldPacket` (zone/guild_mgr.cpp): the guild messages of world.
     pub async fn world_handle_guild_message(&mut self, op: u16, d: &[u8]) {
         use crate::servertalk::*;
@@ -2168,6 +2228,37 @@ mod tests {
         s.world_handle_guild_message(OP_GUILD_PERMISSION_UPDATE, &update(0))
             .await;
         assert_eq!(banker(&mut rx), [0]);
+    }
+
+    /// #guild info [id] -> ZoneGuildManager::DescribeGuild: a popup with the guild, its leader,
+    /// the ranks and the tribute; an unknown id is named. Before, one line with the MOTD.
+    #[tokio::test(flavor = "current_thread")]
+    async fn guild_info_shows_the_guild_information_popup() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.guilds.guilds.insert(
+            5,
+            Guild {
+                id: 5,
+                name: "Fivers".into(),
+                ..Default::default()
+            },
+        );
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.pp.gm = 1;
+        let id = s.entity.add_client(c);
+        s.handle_gm_guild_command(id, "info 5").await;
+        let popup = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_OnLevelMessage)
+            .map(|(_, d)| String::from_utf8_lossy(d).to_string())
+            .expect("a popup");
+        assert!(popup.contains("Guild Information") && popup.contains("Fivers"));
+        assert!(popup.contains("Recruit"), "the rank names");
+        s.handle_gm_guild_command(id, "info 6").await;
+        assert!(s.entity.clients[&id].outbox.iter().any(|(_, d)| {
+            String::from_utf8_lossy(d).contains("Guild ID 6 could not be found.")
+        }));
     }
 
     #[test]

@@ -3724,11 +3724,11 @@ zone/loot.cpp NPC::AddLootTable	present	crates/eq-quest-lua/src/api.rs	-	2 defin
 zone/loot.cpp NPC::CheckGlobalLootTables	present	crates/zone/src/loot.rs	-	
 zone/loot.cpp NPC::CheckTrivialMinMaxLevelDrop	present	crates/zone/src/loot.rs	-	
 zone/loot.cpp NPC::ClearLootItems	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/loot.cpp NPC::CountItem	present	crates/zone/src/gmcmd_more.rs	-	
+zone/loot.cpp NPC::CountItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/loot.cpp NPC::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/loot.cpp NPC::GetItem	unknown		-	
 zone/loot.cpp NPC::GetLootItemIDBySlot	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/loot.cpp NPC::HasItem	unknown		-	
+zone/loot.cpp NPC::HasItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/loot.cpp NPC::MeetsLootDropLevelRequirements	present	crates/zone/src/loot.rs	-	
 zone/loot.cpp NPC::QueryLoot	present	crates/zone/src/gmcmd_gap_a.rs	-	
 zone/loot.cpp NPC::RemoveItem	present	crates/zone/src/gmcmd_rest6.rs	-	

@@ -1351,6 +1351,10 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             let items = e.host.corpse_info(e.r.id).map(|c| c.items);
             return Ok(id != 0 && items.is_some_and(|v| v.iter().any(|i| i.0 == id)));
         }
+        // NPC::HasItem: an item of the loot
+        if e.r.kind == EntKind::Npc {
+            return Ok(id != 0 && info(e).is_some_and(|i| i.loot.iter().any(|l| l.0 == id)));
+        }
         client_only(e, "HasItem")?;
         Ok(e.host.client_has_item(e.r.id, id))
     });
@@ -1366,6 +1370,18 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 .iter()
                 .zip(charges)
                 .filter(|(i, _)| id != 0 && i.0 == id)
+                .map(|(_, &n)| u32::from(n.max(1)))
+                .sum());
+        }
+        // NPC::CountItem: as the corpse, a stack counts its charges
+        if e.r.kind == EntKind::Npc {
+            let Some(i) = info(e) else { return Ok(0) };
+            let charges = i.loot_charges.iter().chain(std::iter::repeat(&0));
+            return Ok(i
+                .loot
+                .iter()
+                .zip(charges)
+                .filter(|(l, _)| id != 0 && l.0 == id)
                 .map(|(_, &n)| u32::from(n.max(1)))
                 .sum());
         }

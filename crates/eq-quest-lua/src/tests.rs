@@ -5194,7 +5194,8 @@ fn npc_loot_methods_reach_the_host() {
   e.self:RemoveLootCash()
   e.self:Say(e.self:CountLoot() .. "," .. e.self:GetLoottableID() .. "," ..
     e.self:GetLootItemIDBySlot(4) .. "," .. e.self:GetFirstLootSlotByItemID(5) .. "," ..
-    e.self:GetFirstLootSlotByItemID(404))
+    e.self:GetFirstLootSlotByItemID(404) .. "," .. tostring(e.self:HasItem(5)) .. "," ..
+    tostring(e.self:HasItem(404)) .. "," .. e.self:CountItem(60200) .. "," .. e.self:CountItem(5))
 end"#,
     );
     host.mobs.borrow_mut().insert(
@@ -5202,7 +5203,8 @@ end"#,
         MobInfo {
             kind: Some(EntKind::Npc),
             name: "an_npc".into(),
-            loot: vec![(60200, 3), (5, 4)],
+            loot: vec![(60200, 3), (5, 4), (60200, 5)],
+            loot_charges: vec![0, 1, 20],
             loottable_id: 321,
             ..Default::default()
         },
@@ -5218,7 +5220,7 @@ end"#,
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(
-        host.calls()[0].contains("2,321,5,4,0"),
+        host.calls()[0].contains("3,321,5,4,0,true,false,21,1"),
         "{:?}",
         host.calls()
     );

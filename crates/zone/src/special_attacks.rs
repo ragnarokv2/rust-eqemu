@@ -5051,6 +5051,20 @@ mod tests {
         assert_eq!(&s.entity.npcs[&h].position[..2], &[0.0, 0.0]);
     }
 
+    /// AI_Process: an NPC with DisableMelee still summons a target out of its reach (`HateSummon` is tried before
+    /// the ranged attack, melee or not).
+    #[tokio::test]
+    async fn a_summoner_that_does_not_melee_still_summons() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, [0.0, 300.0, 3.0, 0.0]);
+        let n = add_npc(&mut s, 50, 100, "1,1^39,1", NEAR);
+        s.entity.npcs.get_mut(&n).unwrap().current_hp = 50;
+        hate(&mut s, n, c, 10);
+        s.entity.npcs.get_mut(&n).unwrap().combat.target = Some(c);
+        s.npc_melee_tick(n).await;
+        assert!(has_op(&s, c, OP_RequestClientZoneChange));
+    }
+
     /// Lua `Mob:DoArcheryAttackDmg(other, nil, nil, 50)` / `DoThrowingAttackDmg(other, nil, nil, 50)`: a
     /// ranged hit of that weapon damage lands (archery or throwing skill). Before, both calls were nil.
     #[tokio::test]

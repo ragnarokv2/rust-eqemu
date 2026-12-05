@@ -1556,8 +1556,9 @@ impl Server {
         }
         let m = npc_mob(n, &self.combat_data, &self.rules);
         if !reach {
-            // out of melee reach: a summoner pulls its target in, else a ranged attacker shoots
-            if m.special[DISABLE_MELEE] == 0 && self.hate_summon(id) {
+            // out of melee reach: a summoner pulls its target in (DisableMelee or not), else a ranged attacker
+            // shoots
+            if self.hate_summon(id) {
                 return;
             }
             if m.special[crate::special_attacks::spec::RANGED_ATTACK] != 0 {
@@ -2363,6 +2364,10 @@ impl Server {
                 if n.combat.hate.contains(c.id) || dist_squared(a, b) > radius * radius {
                     continue;
                 }
+                // CheckWillAggro: an underwater-only NPC leaves a client out of the water alone
+                if n.npc_type.underwater && c.last_region != eq_map::water::RegionType::WATER.0 {
+                    continue;
+                }
                 // CheckWillAggro(client) then AddToHateList(client, 25); an NPC that cannot be
                 // drawn into a fight by a client (AggroImmunity, ClientAggroImmunity) stops the scan
                 let special = &n.ai.special;
@@ -3067,6 +3072,55 @@ mod tests {
         s.rules.set("Combat:EnableFearPathing", "false");
         s.npc_melee_tick(npc).await;
         assert!(s.entity.npcs[&npc].combat.timers.primary.enabled());
+    }
+
+    /// `Mob::CheckWillAggro`: an underwater-only NPC does not aggro a client out of the water; in the water it does.
+    #[tokio::test]
+    async fn an_underwater_only_npc_leaves_a_client_on_land_alone() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        crate::timer::set_for_test(1000);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.level = 10;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [1.0, 6.0, 3.0, 0.0];
+        c.current_hp = 50;
+        let id = s.entity.add_client(c);
+        let mut t = NpcType {
+            class_: 1,
+            level: 10,
+            max_hp: 1000,
+            current_hp: 1000,
+            underwater: true,
+            aggroradius: 70,
+            ..Default::default()
+        };
+        t.combat.faction = -4; // KOS
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [3.0, 6.0, 3.0, 0.0], None));
+        s.entity.npcs.get_mut(&npc).unwrap().spawned = true;
+        let mut t = 1000;
+        let mut scan = |s: &mut Server| {
+            t += 60_000;
+            crate::timer::set_for_test(t);
+            s.scan_npc_aggro();
+        };
+        scan(&mut s);
+        assert!(!s.entity.npcs[&npc].combat.hate.contains(id), "on land");
+        s.entity.clients.get_mut(&id).unwrap().last_region = eq_map::water::RegionType::WATER.0;
+        scan(&mut s);
+        assert!(s.entity.npcs[&npc].combat.hate.contains(id), "in the water");
     }
 
     /// Client::Attack / NPC::Attack under Divine Aura: a player (not a GM) is told DIVINE_AURA_NO_ATK and does not

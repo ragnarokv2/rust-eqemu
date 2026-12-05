@@ -858,10 +858,13 @@ mod tests {
     }
 
     /// EntityList::MessageGroup (a combine's "has successfully fashioned"): the sender's group, not the
-    /// sender, and nobody outside the group
+    /// sender, and outside the group only a client on exactly the sender's spot
     #[test]
     fn a_group_message_reaches_the_other_members() {
         let (mut s, v) = world(3);
+        for (i, id) in v.iter().enumerate() {
+            s.cl(*id).unwrap().position = [i as f32 * 10.0, 0.0, 0.0, 0.0];
+        }
         let said = |s: &Server, id: u16| {
             s.entity.clients[&id].outbox.iter().any(|(o, b)| {
                 *o == OP_SpecialMesg && String::from_utf8_lossy(b).contains("fashioned")
@@ -869,6 +872,12 @@ mod tests {
         };
         s.message_group(v[0], "Player0 has successfully fashioned a Rod!");
         assert!(!said(&s, v[1]), "no group: nobody");
+        // a client on exactly the sender's spot hears it (distance 0); before, only the group did
+        s.cl(v[2]).unwrap().position = [0.0; 4];
+        s.message_group(v[0], "Player0 has successfully fashioned a Rod!");
+        assert!(said(&s, v[2]) && !said(&s, v[1]));
+        s.cl(v[2]).unwrap().position = [20.0, 0.0, 0.0, 0.0];
+        s.cl(v[2]).unwrap().outbox.clear();
         group_of(&mut s, &v[..2]);
         s.message_group(v[0], "Player0 has successfully fashioned a Rod!");
         assert!(said(&s, v[1]));

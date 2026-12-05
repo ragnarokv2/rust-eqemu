@@ -849,8 +849,8 @@ impl Server {
         }
     }
 
-    /// EntityList::MessageGroup(sender, true, Chat::Skills, ..): the other clients of the sender's group
-    /// shortcut: the C++ also tells a client standing at exactly the sender's spot (distance 0); not ported
+    /// EntityList::MessageGroup(sender, true, Chat::Skills, ..): the other clients of the sender's group, and
+    /// a client standing at exactly the sender's spot (distance 0)
     pub(crate) fn message_group(&mut self, id: u16, msg: &str) {
         self.message_group_type(id, SKILLS, msg);
     }
@@ -865,16 +865,28 @@ impl Server {
         else {
             return;
         };
-        let Some(members): Option<Vec<u16>> =
-            self.groups.get_group_by_client_name(&name).map(|g| {
+        // Fixed vs C++: an ungrouped sender's message does not go to every other ungrouped client (both
+        // GetGroup() are null, so upstream's comparison matches)
+        let mut members: Vec<u16> = self
+            .groups
+            .get_group_by_client_name(&name)
+            .map(|g| {
                 g.members
                     .iter()
                     .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
                     .collect()
             })
-        else {
-            return;
-        };
+            .unwrap_or_default();
+        if let Some(at) = self.entity.clients.get(&id).map(|c| c.position) {
+            members.extend(
+                self.entity
+                    .clients
+                    .values()
+                    .filter(|c| c.position[..3] == at[..3] && !members.contains(&c.id))
+                    .map(|c| c.id)
+                    .collect::<Vec<_>>(),
+            );
+        }
         for m in members.into_iter().filter(|&m| m != id) {
             if let Some(c) = self.entity.clients.get_mut(&m) {
                 c.message(ty, msg);

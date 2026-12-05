@@ -286,7 +286,7 @@ zone ServerOP_GroupIDReply	present	crates/zone/src/groups.rs	-	0x0031 zone/world
 zone ServerOP_GroupInvite	present	crates/zone/src/groups.rs	-	0x010f zone/worldserver.cpp
 zone ServerOP_GroupJoin	present	crates/zone/src/groups.rs	-	0x003e zone/worldserver.cpp
 zone ServerOP_GroupLeave	present	crates/zone/src/groups.rs	-	0x0032 zone/worldserver.cpp
-zone ServerOP_GuildChannel	present	crates/zone/src/worldserver.rs	-	0x007c zone/guild_mgr.cpp zone/worldserver.cpp
+zone ServerOP_GuildChannel	present	crates/zone/src/guilds.rs	-	0x007c zone/guild_mgr.cpp zone/worldserver.cpp
 zone ServerOP_GuildCharRefresh	present	crates/zone/src/guilds.rs	-	0x0013 zone/guild_mgr.cpp zone/worldserver.cpp
 zone ServerOP_GuildMemberAdd	present	crates/zone/src/guilds.rs	-	0x007b zone/guild_mgr.cpp zone/worldserver.cpp
 zone ServerOP_GuildMemberLevelUpdate	present	crates/zone/src/guilds.rs	-	0x0078 zone/guild_mgr.cpp zone/worldserver.cpp
@@ -303,7 +303,7 @@ zone ServerOP_GuildTributeFavAndTimer	present	crates/zone/src/guild_tribute.rs	-
 zone ServerOP_GuildTributeOptInToggle	present	crates/zone/src/guild_tribute.rs	-	0x0073 zone/worldserver.cpp
 zone ServerOP_GuildTributeUpdate	present	crates/zone/src/guild_tribute.rs	-	0x0070 zone/worldserver.cpp
 zone ServerOP_GuildTributeUpdateDonations	present	crates/zone/src/guild_tribute.rs	-	0x0077 zone/worldserver.cpp
-zone ServerOP_GuildURL	present	crates/zone/src/worldserver.rs	-	0x007d zone/guild_mgr.cpp zone/worldserver.cpp
+zone ServerOP_GuildURL	present	crates/zone/src/guilds.rs	-	0x007d zone/guild_mgr.cpp zone/worldserver.cpp
 zone ServerOP_HotReloadQuests	present	crates/zone/src/worldserver.rs	-	0x4001 zone/worldserver.cpp
 zone ServerOP_InstanceUpdateTime	present	crates/zone/src/worldserver.rs	-	0x014f zone/worldserver.cpp
 zone ServerOP_IsOwnerOnline	present	crates/zone/src/worldserver.rs	-	0x0042 zone/worldserver.cpp

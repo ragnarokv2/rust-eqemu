@@ -2675,14 +2675,30 @@ impl Server {
         }
     }
 
+    /// Handle_OP_GuildPublicNote: `GuildUpdate_PublicNote` {unknown0, name[64], target[64],
+    /// note[256]}; the note is saved and world told (ZoneGuildManager::SendToWorldMemberPublicNote).
     pub async fn handle_guild_public_note(&mut self, id: u16, d: &[u8]) {
-        let Some((gid, guildrank, in_guild)) = self
-            .cl(id)
-            .map(|c| (c.guild_id, c.guildrank, c.is_in_a_guild()))
-        else {
+        let Some((gid, guildrank)) = self.cl(id).map(|c| (c.guild_id, c.guildrank)) else {
             return;
         };
-        if !in_guild {
+        if d.len() != 388 {
+            return;
+        }
+        let target = String::from_utf8_lossy(&crate::pod::cstr_u8(&d[68..132])).to_string();
+        let note = String::from_utf8_lossy(&crate::pod::cstr_u8(&d[132..388])).to_string();
+        let Some(gci) = self.char_info_by_name(&target).await else {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, &format!("Unable to find '{target}'"));
+            }
+            return;
+        };
+        if gci.guild_id != gid {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    "You aren't in the same guild, what do you think you are doing?",
+                );
+            }
             return;
         }
         if !self.guilds.check_permission(
@@ -2691,25 +2707,30 @@ impl Server {
             crate::guilds::GUILD_ACTION_EDIT_PUBLIC_NOTES,
         ) {
             if let Some(c) = self.cl(id) {
-                c.message(chat::RED, "You don't have permission to edit public notes.");
+                c.message(
+                    chat::RED,
+                    "You do not have access to update public guild notes.",
+                );
             }
             return;
         }
-        if d.len() < 320 {
-            return;
+        self.guilds
+            .set_public_note(&self.db, gci.char_id, &note)
+            .await;
+        if let Some(c) = self.cl(id) {
+            c.message(
+                chat::WHITE,
+                &format!("Successfully changed public note on {target}"),
+            );
         }
-        let note = crate::pod::cstr(&d[..256].iter().map(|&b| b as i8).collect::<Vec<_>>());
-        let target = crate::pod::cstr(&d[256..320].iter().map(|&b| b as i8).collect::<Vec<_>>());
-        let target_str = String::from_utf8_lossy(&target).to_string();
-        let note_str = String::from_utf8_lossy(&note).to_string();
-        if let Some(gci) = self.char_info_by_name(&target_str).await
-            && gci.guild_id == gid
-        {
-            self.guilds
-                .set_public_note(&self.db, gci.char_id, &note_str)
-                .await;
-            self.send_guild_members_list_to_guild(gid).await;
-        }
+        let mut m: crate::guilds::ServerOP_GuildMessage_Struct = crate::pod::zeroed();
+        m.guild_id = gid;
+        crate::pod::strcpy(&mut m.player_name, target.as_bytes());
+        crate::pod::strcpy(&mut m.note, note.as_bytes());
+        self.world.send(
+            crate::servertalk::OP_GUILD_MEMBER_PUBLIC_NOTE,
+            crate::pod::bytes(&m),
+        );
     }
 
     pub async fn handle_guild_update(&mut self, id: u16, d: &[u8]) {
@@ -2726,6 +2747,21 @@ impl Server {
             return;
         }
         let action = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+        if action == crate::guilds::GUILD_UPDATE_URL
+            || action == crate::guilds::GUILD_UPDATE_CHANNEL
+        {
+            let Some(p) = crate::pod::read::<crate::guilds::GuildUpdateURLAndChannel_Struct>(d)
+            else {
+                return;
+            };
+            if d.len() != std::mem::size_of_val(&p) {
+                return;
+            }
+            let text = String::from_utf8_lossy(&crate::pod::cstr(&p.text)).to_string();
+            self.set_guild_url_or_channel(gid, action == crate::guilds::GUILD_UPDATE_URL, &text)
+                .await;
+            return;
+        }
         if action == crate::guilds::GUILD_UPDATE_PERMISSIONS {
             if !self.guilds.check_permission(
                 gid,

@@ -439,7 +439,9 @@ impl Server {
             Box::pin(self.try_spell_projectile(caster, center, entry, 1.5)).await;
             return;
         }
-        for t in self.spell_target_list(caster, center, entry) {
+        let targets = self.spell_target_list(caster, center, entry);
+        self.note_distance_mods(caster, center, entry, &targets);
+        for t in targets {
             Box::pin(self.land_spell(caster, t, &mob, entry)).await;
         }
         Box::pin(self.apply_health_transfer_damage(caster, entry)).await;
@@ -1456,6 +1458,7 @@ impl Server {
         if (cost > 0 && !paid_in_hp) || end_cost > 0 {
             Box::pin(self.try_trigger_on_cast_requirement(id)).await;
         }
+        self.note_distance_mods(id, center, entry, &targets);
         for &target in &targets {
             self.land_spell(id, target, &mob, entry).await;
         }

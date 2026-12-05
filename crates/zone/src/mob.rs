@@ -62,6 +62,9 @@ pub struct MobState {
     pub casting: crate::spells::CastingState,
     /// target, attack timers, hate list, dead flag (combat.rs)
     pub combat: crate::combat::Combat,
+    /// `SpellPowerDistanceMod`: the percent a distance modifier spell's values get on this mob, set when the
+    /// cast picked it (`CalcSpellPowerDistanceMod`); 0 is none
+    pub spell_power_distance_mod: i32,
 }
 
 impl MobState {

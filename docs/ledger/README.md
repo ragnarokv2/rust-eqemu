@@ -15,8 +15,8 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Quest events | `quest-events.tsv` | 150 | 8 | 142 | 142 | 0 | 0 | 113 |
 | Lua API | `lua-api.tsv` | 4680 | 112 | 4568 | 4538 | 30 | 0 | 4508 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 64 | 463 | 463 | 0 | 0 | not counted |
-| Rules | `rules.tsv` | 1003 | 196 | 807 | 807 | 0 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 9132 | 5628 | 5377 | 0 | 251 | not counted |
+| Rules | `rules.tsv` | 1003 | 195 | 808 | 808 | 0 | 0 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 9132 | 5628 | 5380 | 0 | 248 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 210 | 0 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -103,7 +103,7 @@ Excluded: BandolierSlots (the effect) is stored and nothing reads it: 1; Display
 
 Unit: a rule of `common/ruletypes.h`. Present: its name (`"Category:Name"`) is a string literal in a Rust file that is not a test and not the generated list `rule_defaults.rs`. A rule that is not present is loaded and can be set, and nothing reads it.
 
-Excluded: S1 bots: 142; S1 bots: read only by Client::SendBotCommandHelpWindow: 1; S1 bots: read only for bot pets: 1; S1 bots: the cross zone spell packets that name a bot: 1; S2 mercenaries: 15; S2 mercenaries: the cross zone spell packets that name a merc: 1; S4 client versions other than RoF2: the Titanium projectile item id: 1; S4 client versions other than RoF2: where a Titanium client starts: 1; developer visual debug: an appearance effect on every z correction: 1; developer visual debug: appearance effects on every position update: 1; developer visual debug: marker NPCs along a path: 1; no upstream reader at 1d9cb5c (declared in ruletypes.h, never read): 24; read by Client::SendSpellAnim, which no client code calls (only Bot::SendSpellAnim does: S1 bots): 1; read only by the Titanium and UF decoders of upstream (S4 client versions other than RoF2): 1; the MQGhost detector is deliberately not armed (see cheat_manager.rs: Fixed vs C++): 1; the MQGhost detector is deliberately not armed (see cheat_manager.rs: Fixed vs C++, the RoF2 client has no OP_MovementHistoryList): 1; uploads the crash dumps of the C++ programs to the EQEmu analytics server; the Rust programs have no such reporter: 1; upstream reads it only inside commented-out code of Client::SummonItem (inventory.cpp): 1.
+Excluded: S1 bots: 142; S1 bots: read only for bot pets: 1; S1 bots: the cross zone spell packets that name a bot: 1; S2 mercenaries: 15; S2 mercenaries: the cross zone spell packets that name a merc: 1; S4 client versions other than RoF2: the Titanium projectile item id: 1; S4 client versions other than RoF2: where a Titanium client starts: 1; developer visual debug: an appearance effect on every z correction: 1; developer visual debug: appearance effects on every position update: 1; developer visual debug: marker NPCs along a path: 1; no upstream reader at 1d9cb5c (declared in ruletypes.h, never read): 24; read by Client::SendSpellAnim, which no client code calls (only Bot::SendSpellAnim does: S1 bots): 1; read only by the Titanium and UF decoders of upstream (S4 client versions other than RoF2): 1; the MQGhost detector is deliberately not armed (see cheat_manager.rs: Fixed vs C++): 1; the MQGhost detector is deliberately not armed (see cheat_manager.rs: Fixed vs C++, the RoF2 client has no OP_MovementHistoryList): 1; uploads the crash dumps of the C++ programs to the EQEmu analytics server; the Rust programs have no such reporter: 1; upstream reads it only inside commented-out code of Client::SummonItem (inventory.cpp): 1.
 
 ### Upstream functions (`functions.tsv`)
 

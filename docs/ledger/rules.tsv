@@ -976,7 +976,7 @@ Cheat:EnableMQFastMemDetector	present	crates/zone/src/cheat_manager.rs	-	bool
 Cheat:MarkMQWarpLT	present	crates/zone/src/cheat_manager.rs	-	bool
 Command:DyeCommandRequiresDyes	present	crates/zone/src/gmcmd_rest.rs	-	bool
 Command:HideMeCommandDisablesTells	present	crates/zone/src/gm_opcodes.rs	-	bool
-Command:MaxHelpLineLength	excluded	S1 bots: read only by Client::SendBotCommandHelpWindow	-	evidence.tsv
+Command:MaxHelpLineLength	present	crates/zone/src/gmcmd_rest.rs	-	evidence.tsv entry not needed (the scan says present)
 Doors:RequireKeyOnCursor	present	crates/zone/src/doors.rs	-	bool
 Items:DisableAttuneable	present	crates/tools/src/shared_memory.rs	-	bool
 Items:DisableBardFocusEffects	present	crates/tools/src/shared_memory.rs	-	bool

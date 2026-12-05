@@ -1022,7 +1022,7 @@ zone/client.cpp Client::GetCarriedMoney	present	crates/zone/src/merchant.rs	-
 zone/client.cpp Client::GetCarriedPlatinum	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::GetCharacterFactionLevel	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::GetClassTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
-zone/client.cpp Client::GetCommandHelpHeader	unknown		-	
+zone/client.cpp Client::GetCommandHelpHeader	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::GetDisplayMobInfoWindow	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/client.cpp Client::GetDoorToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	-	
 zone/client.cpp Client::GetDynamicZones	present	crates/zone/src/dz.rs	-	evidence.tsv
@@ -1173,7 +1173,7 @@ zone/client.cpp Client::SendAllPackets	present	crates/zone/src/client.rs	-	evide
 zone/client.cpp Client::SendAltCurrencies	present	crates/zone/src/alt_currency.rs	-	
 zone/client.cpp Client::SendAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
 zone/client.cpp Client::SendAlternateCurrencyValues	present	crates/zone/src/alt_currency.rs	-	evidence.tsv
-zone/client.cpp Client::SendBotCommandHelpWindow	unknown		-	
+zone/client.cpp Client::SendBotCommandHelpWindow	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::SendChatLineBreak	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/client.cpp Client::SendClearMercInfo	excluded	S2 mercenaries	-	evidence.tsv
 zone/client.cpp Client::SendColoredText	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
@@ -1278,7 +1278,7 @@ zone/client.cpp Client::Signal	present	crates/zone/src/quest_api.rs	-	evidence.t
 zone/client.cpp Client::Sit	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::SlotConvert	present	crates/zone/src/appearance_ops.rs	-	evidence.tsv
 zone/client.cpp Client::SlotConvert2	present	crates/zone/src/inventory.rs	-	evidence.tsv
-zone/client.cpp Client::SplitCommandHelpText	unknown		-	
+zone/client.cpp Client::SplitCommandHelpText	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::Stand	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SummonAllCorpses	present	crates/zone/src/quest_api.rs	-	
 zone/client.cpp Client::SummonAndRezzAllCorpses	present	crates/zone/src/spell_corpse.rs	-	
@@ -1840,7 +1840,7 @@ zone/corpse.cpp Corpse::UpdateEquipmentLight	unknown		-
 zone/corpse.cpp Corpse::~Corpse	excluded	a destructor: the corpse is dropped with the entity list	-	evidence.tsv
 zone/dialogue_window.cpp DialogueWindow::Break	unknown		-	
 zone/dialogue_window.cpp DialogueWindow::CenterMessage	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
-zone/dialogue_window.cpp DialogueWindow::ColorMessage	present	crates/zone/src/gmcmd_sub_gap.rs	-	
+zone/dialogue_window.cpp DialogueWindow::ColorMessage	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/dialogue_window.cpp DialogueWindow::Indent	unknown		-	
 zone/dialogue_window.cpp DialogueWindow::Link	unknown		-	
 zone/dialogue_window.cpp DialogueWindow::Render	present	crates/eq-quest-lua/src/host.rs	-	

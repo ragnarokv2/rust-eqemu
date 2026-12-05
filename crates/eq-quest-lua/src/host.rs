@@ -1848,6 +1848,12 @@ pub enum MobOp {
         aa_exp: u64,
         resexp: bool,
     },
+    /// `Client:SetBindPoint(to_zone, to_instance, x, y, z, heading)` (`Client::SetBindPoint2`)
+    SetBindPoint2 {
+        to_zone: i32,
+        to_instance: u32,
+        loc: [f32; 4],
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

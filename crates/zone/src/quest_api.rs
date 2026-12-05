@@ -1105,6 +1105,15 @@ impl Server {
                     self.quest_read_book_by_name(id as u16, &name, ty).await;
                 }
                 eq_quest_lua::MobOp::ResetTrade => self.quest_reset_trade(id as u16).await,
+                eq_quest_lua::MobOp::SetBindPoint2 {
+                    to_zone,
+                    to_instance,
+                    loc,
+                } => {
+                    let xyz = [loc[0], loc[1], loc[2]];
+                    self.set_bind_point_to(id as u16, to_zone, to_instance, xyz, Some(loc[3]))
+                        .await;
+                }
                 eq_quest_lua::MobOp::SetExp {
                     exp,
                     aa_exp,

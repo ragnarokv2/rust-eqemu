@@ -425,7 +425,8 @@ impl Server {
             | MobOp::GmCommand { .. }
             | MobOp::ShowZoneShardMenu
             | MobOp::UseAugmentContainer(_)
-            | MobOp::SetExp { .. } => {}
+            | MobOp::SetExp { .. }
+            | MobOp::SetBindPoint2 { .. } => {}
             MobOp::TranslocateConfirm { caster, spell_id } => {
                 self.send_translocate_confirm(id, caster as u16, spell_id);
             }

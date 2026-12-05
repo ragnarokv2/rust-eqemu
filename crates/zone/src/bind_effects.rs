@@ -52,13 +52,15 @@ pub(crate) fn special_bind_location(zone_id: u32, x: f32, y: f32) -> bool {
 
 impl Server {
     /// Client::SetBindPoint(0, to_zone, to_instance, location) of a script: `to_zone` -1 is the current zone and
-    /// position; else the given zone, instance and x, y, z (the heading stays the one of the client, as the C++)
+    /// position; else the given zone, instance and x, y, z (the heading stays the one of the client, as the C++).
+    /// With `heading` it is Client::SetBindPoint2: the bind takes that heading.
     pub(crate) async fn set_bind_point_to(
         &mut self,
         id: u16,
         to_zone: i32,
         to_instance: u32,
         loc: [f32; 3],
+        heading: Option<f32>,
     ) {
         if to_zone == -1 {
             return self.set_bind_point(id, 0).await;
@@ -66,7 +68,7 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        let heading = c.position[3];
+        let heading = heading.unwrap_or(c.position[3]);
         let b = &mut c.pp.binds[0];
         b.zone_id = to_zone as u32;
         b.instance_id = to_instance;

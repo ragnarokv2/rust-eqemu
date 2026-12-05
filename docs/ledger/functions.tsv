@@ -11638,7 +11638,7 @@ zone/zoning.cpp Client::SendZoneCancel	present	crates/zone/src/zoning.rs	-
 zone/zoning.cpp Client::SendZoneError	present	crates/zone/src/zoning.rs	-	
 zone/zoning.cpp Client::SendZoneFlagInfo	present	crates/zone/src/gmcmd_rest3.rs	-	
 zone/zoning.cpp Client::SetBindPoint	present	crates/zone/src/bind_effects.rs	-	
-zone/zoning.cpp Client::SetBindPoint2	unknown		-	
+zone/zoning.cpp Client::SetBindPoint2	present	crates/eq-quest-lua/src/get_api.rs	-	
 zone/zoning.cpp Client::SetPEQZoneFlag	unknown		-	
 zone/zoning.cpp Client::SetZoneFlag	present	crates/zone/src/gmcmd_gap_a.rs	-	
 zone/zoning.cpp Client::ZonePC	unknown		-	

@@ -437,3 +437,10 @@ functions	zone/client_packet.cpp Client::Handle_OP_TributeToggle	present	crates/
 functions	zone/client_packet.cpp Client::Handle_OP_TributeUpdate	present	crates/zone/src/client_packet.rs	OP_TributeUpdate
 functions	zone/client_packet.cpp Client::Handle_OP_UnderWorld	present	crates/zone/src/client_packet.rs	OP_UnderWorld
 functions	zone/client_packet.cpp Client::Handle_OP_VetClaimRequest	present	crates/zone/src/client_packet.rs	OP_VetClaimRequest
+functions	zone/client_packet.cpp Client::Handle_OP_VoiceMacroIn	present	crates/zone/src/ops_w3.rs	OP_VoiceMacroIn
+functions	zone/client_packet.cpp Client::Handle_OP_WearChange	present	crates/zone/src/client_packet.rs	OP_WearChange
+functions	zone/client_packet.cpp Client::Handle_OP_WhoAllRequest	present	crates/zone/src/client_packet.rs	OP_WhoAllRequest
+functions	zone/client_packet.cpp Client::Handle_OP_XTargetAutoAddHaters	present	crates/zone/src/client_packet.rs	OP_XTargetAutoAddHaters
+functions	zone/client_packet.cpp Client::Handle_OP_XTargetOpen	present	crates/zone/src/client_packet.rs	OP_XTargetOpen
+functions	zone/client_packet.cpp Client::Handle_OP_XTargetRequest	present	crates/zone/src/client_packet.rs	OP_XTargetRequest
+functions	zone/client_packet.cpp Client::Handle_OP_YellForHelp	present	crates/zone/src/ops_ad.rs	OP_YellForHelp

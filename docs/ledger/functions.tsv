@@ -1719,13 +1719,13 @@ zone/client_packet.cpp Client::Handle_OP_TributeUpdate	present	crates/zone/src/c
 zone/client_packet.cpp Client::Handle_OP_UnderWorld	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_UpdateAura	present	crates/zone/src/aura.rs	-	
 zone/client_packet.cpp Client::Handle_OP_VetClaimRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/client_packet.cpp Client::Handle_OP_VoiceMacroIn	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_WearChange	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_WhoAllRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_XTargetAutoAddHaters	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_XTargetOpen	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_XTargetRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_YellForHelp	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_VoiceMacroIn	present	crates/zone/src/ops_w3.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_WearChange	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_WhoAllRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_XTargetAutoAddHaters	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_XTargetOpen	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_XTargetRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_YellForHelp	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
 zone/client_packet.cpp Client::IsFilteredAFKPacket	unknown		-	
 zone/client_packet.cpp Client::RecordKilledNPCEvent	present	crates/zone/src/player_events_more.rs	-	
 zone/client_packet.cpp Client::RecordStats	present	crates/zone/src/stats_record.rs	-	

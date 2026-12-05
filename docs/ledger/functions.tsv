@@ -13077,15 +13077,15 @@ common/file.cpp File::GetContents	excluded	C++ infrastructure: Rust uses std, to
 common/file.cpp File::GetCwd	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/file.cpp File::Makedir	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::BaseGuildManager	present	crates/zone/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::CheckGMStatus	unknown		-	
+common/guild_base.cpp BaseGuildManager::CheckGMStatus	excluded	no caller (grep zone/ world/ common/)	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::CheckPermission	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::ClearGuilds	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::CreateGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::CreateGuildRepoFromGuildInfo	unknown		-	
+common/guild_base.cpp BaseGuildManager::CreateGuildRepoFromGuildInfo	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::DeleteGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::DoesAccountContainAGuildLeader	unknown		-	
 common/guild_base.cpp BaseGuildManager::FindGuildByLeader	present	crates/zone/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::ForceRankUpdate	unknown		-	
+common/guild_base.cpp BaseGuildManager::ForceRankUpdate	excluded	no caller (grep zone/ world/ common/)	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetAltFlag	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetBankerFlag	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetCharInfo	present	crates/zone/src/guilds.rs	-	evidence.tsv
@@ -13093,7 +13093,7 @@ common/guild_base.cpp BaseGuildManager::GetDisplayedRank	unknown		-
 common/guild_base.cpp BaseGuildManager::GetEntireGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetGuildBankerStatus	unknown		-	
 common/guild_base.cpp BaseGuildManager::GetGuildByGuildID	present	crates/zone/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::GetGuildChannel	unknown		-	
+common/guild_base.cpp BaseGuildManager::GetGuildChannel	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetGuildIDByCharacterID	unknown		-	
 common/guild_base.cpp BaseGuildManager::GetGuildIDByName	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
@@ -13102,16 +13102,16 @@ common/guild_base.cpp BaseGuildManager::GetGuildName	present	crates/zone/src/gui
 common/guild_base.cpp BaseGuildManager::GetGuildNameByID	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetGuildRankName	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetGuildTributeTimeRemaining	present	crates/world/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::GetGuildURL	unknown		-	
+common/guild_base.cpp BaseGuildManager::GetGuildURL	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetRankName	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GuildExists	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GuildInfo::GuildInfo	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::IsCharacterInGuild	unknown		-	
-common/guild_base.cpp BaseGuildManager::IsGuildLeader	unknown		-	
+common/guild_base.cpp BaseGuildManager::IsGuildLeader	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::LoadGuilds	present	crates/world/src/guilds.rs	-	
 common/guild_base.cpp BaseGuildManager::LocalDeleteGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::MakeGuildList	present	crates/world/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::QueryWithLogging	unknown		-	
+common/guild_base.cpp BaseGuildManager::QueryWithLogging	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::RankInfo::RankInfo	unknown		-	
 common/guild_base.cpp BaseGuildManager::RefreshGuild	present	crates/world/src/guilds.rs	-	
 common/guild_base.cpp BaseGuildManager::RenameGuild	present	crates/zone/src/gmcmd_rest11.rs	-	evidence.tsv
@@ -13124,13 +13124,13 @@ common/guild_base.cpp BaseGuildManager::SetGuildMOTD	present	crates/zone/src/gui
 common/guild_base.cpp BaseGuildManager::SetGuildRank	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::SetGuildURL	unknown		-	
 common/guild_base.cpp BaseGuildManager::SetPublicNote	present	crates/zone/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::SetTributeFlag	unknown		-	
+common/guild_base.cpp BaseGuildManager::SetTributeFlag	excluded	no caller (grep zone/ world/ common/)	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::StoreGuildDB	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbAltFlag	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbBankerFlag	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbCreateGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbDeleteGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::UpdateDbGuild	unknown		-	
+common/guild_base.cpp BaseGuildManager::UpdateDbGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbGuildChannel	unknown		-	
 common/guild_base.cpp BaseGuildManager::UpdateDbGuildFavor	present	crates/world/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbGuildLeader	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
@@ -13143,7 +13143,7 @@ common/guild_base.cpp BaseGuildManager::UpdateDbMemberOnline	present	crates/zone
 common/guild_base.cpp BaseGuildManager::UpdateDbMemberTributeEnabled	present	crates/zone/src/guild_tribute.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbPublicNote	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbRenameGuild	present	crates/zone/src/gmcmd_rest11.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::UpdateDbTributeFlag	unknown		-	
+common/guild_base.cpp BaseGuildManager::UpdateDbTributeFlag	excluded	only SetTributeFlag calls it, which nothing calls (grep zone/ world/ common/)	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbTributeTimeRemaining	present	crates/world/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::_CreateGuild	present	crates/zone/src/guild_tribute.rs	-	
 common/guild_base.cpp BaseGuildManager::_StoreGuildDB	present	crates/zone/src/guilds.rs	-	evidence.tsv

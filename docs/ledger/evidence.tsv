@@ -4016,3 +4016,13 @@ functions	common/item_instance.cpp EQ::ItemInstance::GetItemRecommendedLevel	pre
 functions	common/item_instance.cpp EQ::ItemInstance::GetItemMagical	present	crates/zone/src/special_attacks.rs	magic: i.item.Magic != 0
 functions	common/item_instance.cpp EQ::ItemInstance::GetItemBackstabDamage	present	crates/zone/src/special_attacks.rs	backstab: i64::from(i.item.BackstabDmg) + aug(|a| i64::from(a.item.BackstabDmg)),
 functions	common/item_instance.cpp EQ::ItemInstance::GetItemElementalFlag	present	crates/zone/src/special_attacks.rs	pub elem: [i32; 9],
+functions	common/guild_base.cpp BaseGuildManager::GetGuildURL	present	crates/zone/src/client_packet.rs	pkt.action = crate::guilds::GUILD_UPDATE_URL;
+functions	common/guild_base.cpp BaseGuildManager::GetGuildChannel	present	crates/zone/src/client_packet.rs	pkt.action = crate::guilds::GUILD_UPDATE_CHANNEL;
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbGuild	present	crates/zone/src/guilds.rs	pub async fn set_guild(&mut self, db: &Db, char_id: u32, guild_id: u32, rank: u8) -> bool {
+functions	common/guild_base.cpp BaseGuildManager::CreateGuildRepoFromGuildInfo	present	crates/zone/src/guilds.rs	pub async fn create_guild(&mut self, db: &Db, name: &str, leader: u32) -> Result<u32, String> {
+functions	common/guild_base.cpp BaseGuildManager::QueryWithLogging	present	crates/zone/src/guild_ops.rs	"UPDATE {m} SET `alt` = {} WHERE `char_id` = {} AND `guild_id` = {gid}",
+functions	common/guild_base.cpp BaseGuildManager::IsGuildLeader	present	crates/zone/src/guild_ops.rs	let is_leader = self.guilds.get_guild(gid).is_some_and(|g| g.leader == cid);
+functions	common/guild_base.cpp BaseGuildManager::CheckGMStatus	excluded		no caller (grep zone/ world/ common/)
+functions	common/guild_base.cpp BaseGuildManager::ForceRankUpdate	excluded		no caller (grep zone/ world/ common/)
+functions	common/guild_base.cpp BaseGuildManager::SetTributeFlag	excluded		no caller (grep zone/ world/ common/)
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbTributeFlag	excluded		only SetTributeFlag calls it, which nothing calls (grep zone/ world/ common/)

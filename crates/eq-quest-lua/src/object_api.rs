@@ -120,6 +120,10 @@ impl UserData for Object {
                 Ok(())
             });
         }
+        m.add_method("SetID", |_, o, v: i64| {
+            o.op(ObjectOp::SetId(v as u16));
+            Ok(())
+        });
         // Save(): always true for an object (Object::Save)
         m.add_method("Save", |_, o, ()| {
             let ok = o.info().is_some();

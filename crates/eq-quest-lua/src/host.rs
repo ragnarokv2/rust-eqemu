@@ -1265,6 +1265,8 @@ pub enum ObjectOp {
     Repop,
     /// `Save` / `VarSave`: the object row is written (a new one is added), a container's contents too
     Save,
+    /// `SetID(id)`: the object's id and drop id (the id the clients click it by)
+    SetId(u16),
 }
 
 /// What a `Group` call changes (`HostAction::GroupOp`).

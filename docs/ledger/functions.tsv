@@ -7683,7 +7683,7 @@ zone/object.cpp Object::Save	present	crates/eq-quest-lua/src/object_api.rs	-
 zone/object.cpp Object::SetDisplayName	unknown		-	
 zone/object.cpp Object::SetEntityVariable	unknown		-	
 zone/object.cpp Object::SetHeading	unknown		-	
-zone/object.cpp Object::SetID	unknown		-	
+zone/object.cpp Object::SetID	present	crates/zone/src/quest_objects.rs	-	
 zone/object.cpp Object::SetIcon	unknown		-	
 zone/object.cpp Object::SetItemID	unknown		-	
 zone/object.cpp Object::SetLocation	unknown		-	

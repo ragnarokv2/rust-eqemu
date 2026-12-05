@@ -2146,7 +2146,7 @@ Object:Repop	present	crates/eq-quest-lua		method
 Object:Save	present	crates/eq-quest-lua		method
 Object:SetEntityVariable	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Object:SetHeading	present	crates/eq-quest-lua		method
-Object:SetID	missing			method
+Object:SetID	present	crates/eq-quest-lua		method
 Object:SetIcon	present	crates/eq-quest-lua		method
 Object:SetItemID	present	crates/eq-quest-lua		method
 Object:SetLocation	present	crates/eq-quest-lua		method

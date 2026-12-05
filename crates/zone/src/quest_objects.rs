@@ -151,6 +151,14 @@ impl Server {
             }
             ObjectOp::Repop => self.repop_object(id),
             ObjectOp::Save => self.save_object(id).await,
+            // Object::SetID: Entity::SetID and the drop id. The entity list keeps the object under its
+            // first id, as upstream's does.
+            ObjectOp::SetId(new_id) => {
+                if let Some(o) = self.entity.objects.get_mut(&id) {
+                    o.entity_id = new_id;
+                    o.data.drop_id = u32::from(new_id);
+                }
+            }
         }
     }
 
@@ -320,6 +328,18 @@ mod tests {
             assert_eq!(row, Some((9.0, 77)));
         })
         .await;
+    }
+
+    /// Lua `Object:SetID(id)`: the object's id and the drop id the clients click it by. Before, the call was nil.
+    #[tokio::test]
+    async fn a_script_sets_an_objects_id() {
+        use eq_quest_lua::ObjectOp;
+        let (mut s, _) = server_with_client();
+        let data: Object_Struct = eq_rof2::pod::zeroed();
+        let id = s.add_object(Object::from_struct(0, 1, 2, data), false);
+        s.quest_object_op(id, ObjectOp::SetId(1234)).await;
+        let o = &s.entity.objects[&id];
+        assert_eq!((o.entity_id, { o.data.drop_id }), (1234, 1234));
     }
 
     /// Door:SetName / SetSize / SetLocation send the doors again; SetNoKeyring does not.

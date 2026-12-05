@@ -10349,3 +10349,27 @@ end"#,
     let calls = host.calls().join("|");
     assert!(calls.contains("true,false,false,true"), "{calls}");
 }
+
+/// `Mob:GetCloseMobList` / `EntityList:GetCloseMobList`: the mobs within the scan distance (the mob itself
+/// too), narrowed by a distance and without the mob when asked. Before, both were nil (a Lua error).
+#[test]
+fn close_mob_lists_are_the_mobs_within_the_scan_distance() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local el = eq.get_entity_list()
+  local ids = function(l) local s = "" for m in l.entries do s = s .. m:GetID() .. ";" end return s end
+  e.self:Say(ids(e.self:GetCloseMobList()) .. "," .. ids(e.self:GetCloseMobList(2.0, true)) .. "," ..
+    ids(el:GetCloseMobList(e.self, 2.0)) .. "," .. ids(el:GetCloseMobList(e.other)))
+end"#,
+    );
+    host.add_mob(9, EntKind::Npc, "Faraway", [5000.0, 0.0, 0.0, 0.0]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.contains("3;7;8;,8;,7;8;,3;7;8;")),
+        "{:?}",
+        host.calls()
+    );
+}

@@ -770,7 +770,7 @@ EntityList:GetClientByID	present	crates/eq-quest-lua		method
 EntityList:GetClientByName	present	crates/eq-quest-lua		method
 EntityList:GetClientByWID	missing			method
 EntityList:GetClientList	present	crates/eq-quest-lua		method
-EntityList:GetCloseMobList	missing			method, 2 overloads
+EntityList:GetCloseMobList	present	crates/eq-quest-lua		method, 2 overloads
 EntityList:GetCorpseByID	present	crates/eq-quest-lua		method
 EntityList:GetCorpseByName	present	crates/eq-quest-lua		method
 EntityList:GetCorpseByOwner	present	crates/eq-quest-lua		method
@@ -1670,7 +1670,7 @@ Mob:GetClass	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetClassName	present	crates/eq-quest-lua		method
 Mob:GetClassPlural	present	crates/eq-quest-lua		method
 Mob:GetCleanName	present	crates/eq-quest-lua		method
-Mob:GetCloseMobList	missing			method, 3 overloads
+Mob:GetCloseMobList	present	crates/eq-quest-lua		method, 3 overloads
 Mob:GetConsiderColor	present	crates/eq-quest-lua		method, 2 overloads
 Mob:GetCorruption	present	crates/eq-quest-lua		method
 Mob:GetDEX	present	crates/eq-quest-lua		method

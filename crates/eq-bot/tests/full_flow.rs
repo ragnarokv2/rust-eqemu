@@ -138,6 +138,8 @@ const EMPTY: &[&str] = &[
     "adventure_members",
     // Database::GetAdventureStats at zone-in
     "adventure_stats",
+    // Horse::GetHorseType, read when a mount spell is cast
+    "horses",
     "raid_details",
     "guild_ranks",
     "guild_permissions",

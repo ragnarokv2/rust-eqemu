@@ -513,3 +513,140 @@ async fn cast_damage(gm: &eq_bot::Bot, npc: u16) -> u32 {
             .map_or(0, |d| d.3.max(0) as u32)
     })
 }
+
+/// A bow (1900040) and its arrows (1900041), made from the ration's row; a hardy NPC type for the targets.
+fn archery_tweaks() -> Vec<String> {
+    let copy = "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = 1425".to_string();
+    vec![
+        copy.clone(),
+        "UPDATE {p}items SET id = 1900040, name = 'Bot Bow', itemtype = 5, `range` = 200, delay = 30, damage = 5, \
+         idfile = 'IT10', classes = 65535, races = 65535, slots = 2048, reqlevel = 0, reclevel = 0, stacksize = 1, \
+         stackable = 0 WHERE id = 1425"
+            .into(),
+        copy.clone(),
+        "UPDATE {p}items SET id = 1900041, name = 'Bot Arrow', itemtype = 27, `range` = 50, damage = 3, \
+         idfile = 'IT1', classes = 65535, races = 65535, slots = 4194304, reqlevel = 0, reclevel = 0, stacksize = 100, \
+         stackable = 1 WHERE id = 1425"
+            .into(),
+        copy,
+        "UPDATE {p}npc_types SET hp = 100000, level = 20, special_abilities = ''".into(),
+    ]
+}
+
+/// Archery that does its damage at once (`Combat:ProjectileDmgOnImpact` off): the shooter and the clients near it
+/// see the arrow fly (`Mob::SendItemAnimation`, OP_SomeItemPacketMaybe) when a ranger fires its bow at an NPC
+/// through OP_CombatAbility (range slot, skill Archery).
+#[test]
+fn group7_an_arrow_is_seen_flying_at_the_target() {
+    let mut tweaks = archery_tweaks();
+    tweaks.push(
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES \
+         (1, 'Combat:ProjectileDmgOnImpact', 'false'), (1, 'Combat:MinRangedAttackDist', '0')"
+            .into(),
+    );
+    run_with(tweaks, |st| async move {
+        let name = "Archgm";
+        let mut gm = st.new_gm("archgm", name).await;
+        let p = st.prefix.clone();
+        st.conn()
+            .await
+            .query_drop(format!(
+                "UPDATE {p}character_data SET level = 20, class = 4 WHERE name = '{name}'"
+            ))
+            .await
+            .unwrap();
+        give(&st, name, 11, 1900040, 1).await;
+        give(&st, name, 22, 1900041, 20).await;
+        st.enter(&mut gm, name).await;
+        let target = spawn_crowd(&gm, &st, 1).await[0];
+        gm.target_id(target);
+        gm.wait_until(|m| m.target == Some(target), Duration::from_secs(5))
+            .await
+            .expect("target the NPC");
+        let since = gm.op_count(ops::OP_SomeItemPacketMaybe);
+        let mut shot = Vec::with_capacity(12);
+        shot.extend(u32::from(target).to_le_bytes());
+        shot.extend(11u32.to_le_bytes()); // the range slot
+        shot.extend(7u32.to_le_bytes()); // Archery
+        gm.send_raw(ops::OP_CombatAbility, shot);
+        let seen = gm
+            .wait_op(ops::OP_SomeItemPacketMaybe, since, Duration::from_secs(5))
+            .await;
+        let texts = gm.with_model(|m| m.texts.clone());
+        assert!(
+            seen,
+            "the arrow's flight is sent; last texts: {:?}",
+            &texts[texts.len().saturating_sub(8)..]
+        );
+    });
+}
+
+/// A mount spell (spell effect 113 with a `horses` row) cast by a GM on itself: the mount spawns next to it
+/// (`Client::SummonHorse`, `Mob::CreateHorseSpawnPacket`) under the rider's name.
+#[test]
+fn group7_a_mount_spell_spawns_the_riders_horse() {
+    let tweaks = vec![
+        "INSERT INTO {p}horses SELECT * FROM horses".to_string(),
+        "INSERT IGNORE INTO {p}spells_new SELECT s.* FROM spells_new s JOIN horses h ON h.filename = s.teleport_zone \
+         WHERE s.effectid1 = 113 ORDER BY s.id LIMIT 1"
+            .to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        let name = "Horsegm";
+        let mut gm = st.new_gm("horsegm", name).await;
+        st.enter(&mut gm, name).await;
+        let spell: u32 = st
+            .conn()
+            .await
+            .query_first(format!(
+                "SELECT id FROM {}spells_new WHERE effectid1 = 113 LIMIT 1",
+                st.prefix
+            ))
+            .await
+            .unwrap()
+            .expect("a mount spell in the scratch spells");
+        gm.say(&format!("#castspell {spell}"));
+        let spawned = gm
+            .wait_until(
+                |m| {
+                    m.spawns
+                        .values()
+                        .any(|s| s.info.name.contains("Horsegm`s_Mount"))
+                },
+                Duration::from_secs(10),
+            )
+            .await;
+        let texts = gm.with_model(|m| m.texts.clone());
+        assert!(
+            spawned.is_ok(),
+            "the mount spawns; last texts: {:?}",
+            &texts[texts.len().saturating_sub(8)..]
+        );
+    });
+}
+
+/// Small requests a player's window makes: choosing no title (OP_SetTitle, title 0) is answered to the zone
+/// (OP_SetTitleReply) and the adventure window's stats (OP_AdventureStatsRequest) are sent back
+/// (OP_AdventureStatsReply), zero for a character without adventures.
+#[test]
+fn group7_title_and_adventure_stats_requests_are_answered() {
+    run_with(vec![], |st| async move {
+        let name = "Titlebot";
+        let mut bot = st.new_character("titlebot", name).await;
+        st.enter(&mut bot, name).await;
+        let since = bot.op_count(ops::OP_SetTitleReply);
+        bot.send_raw(ops::OP_SetTitle, vec![0u8; 8]);
+        assert!(
+            bot.wait_op(ops::OP_SetTitleReply, since, Duration::from_secs(5))
+                .await,
+            "the title change is answered"
+        );
+        let since = bot.op_count(ops::OP_AdventureStatsReply);
+        bot.send_raw(ops::OP_AdventureStatsRequest, vec![]);
+        assert!(
+            bot.wait_op(ops::OP_AdventureStatsReply, since, Duration::from_secs(5))
+                .await,
+            "the adventure stats are sent"
+        );
+    });
+}

@@ -115,6 +115,8 @@ fn group7_gm_commands_with_state_answer_what_they_did() {
             "Item ID 99999999 could not be found.",
         )
         .await;
+        // the zone's loot tables are read again (Zone::ReloadLootTables)
+        answers(&gm, "#reload loot", "Loot reloaded").await;
         gm.camp(std::time::Duration::from_millis(500))
             .await
             .expect("camp");

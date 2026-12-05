@@ -1074,6 +1074,11 @@ pub enum HostAction {
         name: String,
         value: String,
     },
+    /// `eq.set_content_flag(name, enabled)`: WorldContentService::SetContentFlag, Zone::ReloadContentFlags
+    SetContentFlag {
+        name: String,
+        enabled: bool,
+    },
 }
 
 /// What a script reads about a door (`Lua_Door`): a snapshot of `Doors`.

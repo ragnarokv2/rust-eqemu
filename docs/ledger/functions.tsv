@@ -1107,7 +1107,7 @@ zone/client.cpp Client::KeyRingLoad	present	crates/eq-quest-lua/src/api.rs	-
 zone/client.cpp Client::KeyRingRemove	unknown		-	
 zone/client.cpp Client::Kick	present	crates/zone/src/client.rs	-	
 zone/client.cpp Client::LDoNChest_SkillCheck	present	crates/zone/src/ldon.rs	-	
-zone/client.cpp Client::LearnDisciplines	present	crates/zone/src/gmcmd_rest.rs	-	
+zone/client.cpp Client::LearnDisciplines	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::LeaveAdventure	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::LeaveGroupXTargets	unknown		-	
 zone/client.cpp Client::LeaveRaidXTargets	unknown		-	
@@ -10339,8 +10339,8 @@ zone/questmgr.cpp QuestManager::checktitle	present	crates/eq-quest-lua/src/api.r
 zone/questmgr.cpp QuestManager::clear_proximity	unknown		-	
 zone/questmgr.cpp QuestManager::clear_zone_flag	unknown		-	
 zone/questmgr.cpp QuestManager::clearspawntimers	unknown		-	
-zone/questmgr.cpp QuestManager::collectitems	unknown		-	
-zone/questmgr.cpp QuestManager::collectitems_processSlot	unknown		-	
+zone/questmgr.cpp QuestManager::collectitems	present	crates/eq-quest-lua/src/api.rs	-	
+zone/questmgr.cpp QuestManager::collectitems_processSlot	present	crates/zone/src/quest_mob_get.rs	-	
 zone/questmgr.cpp QuestManager::completedtasksinset	unknown		-	
 zone/questmgr.cpp QuestManager::completetask	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/questmgr.cpp QuestManager::countitem	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
@@ -10513,7 +10513,7 @@ zone/questmgr.cpp QuestManager::tasktimeleft	unknown		-
 zone/questmgr.cpp QuestManager::toggle_spawn_event	unknown		-	
 zone/questmgr.cpp QuestManager::toggledoorstate	unknown		-	
 zone/questmgr.cpp QuestManager::traindisc	unknown		-	
-zone/questmgr.cpp QuestManager::traindiscs	unknown		-	
+zone/questmgr.cpp QuestManager::traindiscs	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::uncompletetask	unknown		-	
 zone/questmgr.cpp QuestManager::unique_spawn	unknown		-	
 zone/questmgr.cpp QuestManager::unscribespells	unknown		-	
@@ -11392,7 +11392,7 @@ zone/zone.cpp Zone::LoadZoneDoors	present	crates/zone/src/doors.rs	-
 zone/zone.cpp Zone::LoadZoneObjects	present	crates/zone/src/doors.rs	-	
 zone/zone.cpp Zone::PauseTimer	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/zone.cpp Zone::Process	present	crates/zone/src/instance_zone.rs	-	
-zone/zone.cpp Zone::ReloadContentFlags	unknown		-	
+zone/zone.cpp Zone::ReloadContentFlags	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::ReloadMaps	present	crates/zone/src/gmcmd_rest32.rs	-	
 zone/zone.cpp Zone::ReloadStaticData	present	crates/zone/src/gmcmd_rest32.rs	-	
 zone/zone.cpp Zone::RemoveAuth	unknown		-	2 definitions
@@ -12487,7 +12487,7 @@ common/content/world_content_service.cpp WorldContentService::IsInPublicStaticIn
 common/content/world_content_service.cpp WorldContentService::LoadStaticGlobalZoneInstances	unknown		-	
 common/content/world_content_service.cpp WorldContentService::ReloadContentFlags	unknown		-	
 common/content/world_content_service.cpp WorldContentService::SetContentDatabase	unknown		-	
-common/content/world_content_service.cpp WorldContentService::SetContentFlag	unknown		-	
+common/content/world_content_service.cpp WorldContentService::SetContentFlag	present	crates/eq-quest-lua/src/api.rs	-	
 common/content/world_content_service.cpp WorldContentService::SetContentFlags	unknown		-	
 common/content/world_content_service.cpp WorldContentService::SetCurrentExpansion	unknown		-	
 common/content/world_content_service.cpp WorldContentService::SetDatabase	unknown		-	

@@ -5403,6 +5403,69 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     def!("get_zone_instance_version", |_l, inn, _a: ()| Ok(inn
         .host
         .instance_version()));
+    // train_discs(max_level[, min_level = 1]): QuestManager::traindiscs, Client::LearnDisciplines of the
+    // initiator; the count of disciplines learned
+    def!("train_discs", |_l, inn, a: (u32, Option<u32>)| {
+        let (max, min) = (f64::from(a.0), f64::from(a.1.unwrap_or(1)));
+        let Some(o) = inn
+            .st
+            .borrow()
+            .running
+            .last()
+            .and_then(|r| r.initiator)
+            .filter(|o| o.kind == EntKind::Client)
+        else {
+            return Ok(0);
+        };
+        let n = inn
+            .host
+            .mob_get(o.id, "LearnDisciplinesCount", [min, max])
+            .unwrap_or(0.0) as u32;
+        inn.host.act(HostAction::MobOp {
+            id: o.id,
+            op: MobOp::Set {
+                key: "LearnDisciplines",
+                args: [min, max, 0.0, 0.0],
+            },
+        });
+        Ok(n)
+    });
+    // collect_items(item_id, remove): QuestManager::collectitems, the count of the item in the initiator's
+    // general and bag slots (a stack counts its charges); with remove, those items are deleted
+    def!("collect_items", |_l, inn, a: (u32, bool)| {
+        let Some(o) = inn
+            .st
+            .borrow()
+            .running
+            .last()
+            .and_then(|r| r.initiator)
+            .filter(|o| o.kind == EntKind::Client)
+        else {
+            return Ok(0);
+        };
+        let n = inn
+            .host
+            .mob_get(o.id, "CollectItemsCount", [f64::from(a.0), 0.0])
+            .unwrap_or(0.0) as i32;
+        if a.1 && n > 0 {
+            inn.host.act(HostAction::MobOp {
+                id: o.id,
+                op: MobOp::Set {
+                    key: "CollectItemsRemove",
+                    args: [f64::from(a.0), 0.0, 0.0, 0.0],
+                },
+            });
+        }
+        Ok(n)
+    });
+    // set_content_flag(name, enabled): WorldContentService::SetContentFlag
+    def!("set_content_flag", |_l, inn, a: (String, bool)| {
+        inn.host.act(HostAction::SetContentFlag {
+            name: a.0,
+            enabled: a.1,
+        });
+        Ok(())
+    });
     // set_rule(name, value): RuleManager::SetRule (this zone only, not saved)
     def!("set_rule", |_l, inn, a: (String, String)| {
         inn.host.act(HostAction::SetRule {

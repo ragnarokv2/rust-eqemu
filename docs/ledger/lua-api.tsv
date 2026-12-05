@@ -4016,7 +4016,7 @@ eq.clear_opcode	missing			function
 eq.clear_proximity	present	crates/eq-quest-lua		function
 eq.clear_spawn_timers	present	crates/eq-quest-lua		function
 eq.clock	present	crates/eq-quest-lua		function
-eq.collect_items	missing			function
+eq.collect_items	present	crates/eq-quest-lua		function
 eq.commify	present	crates/eq-quest-lua		function
 eq.complete_task	present	crates/eq-quest-lua		function
 eq.completed_tasks_in_set	present	crates/eq-quest-lua		function
@@ -4599,7 +4599,7 @@ eq.send_player_handin_event	missing			function
 eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_anim	present	crates/eq-quest-lua		function
 eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
-eq.set_content_flag	missing			function
+eq.set_content_flag	present	crates/eq-quest-lua		function
 eq.set_data	present	crates/eq-quest-lua	tests/gm_events.rs tests/gm_events_npc.rs	function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua		function
@@ -4635,7 +4635,7 @@ eq.task_time_left	present	crates/eq-quest-lua		function
 eq.time_to_seconds	present	crates/eq-quest-lua		function
 eq.toggle_spawn_event	present	crates/eq-quest-lua		function
 eq.track_npc	present	crates/eq-quest-lua		function
-eq.train_discs	missing			function, 2 overloads
+eq.train_discs	present	crates/eq-quest-lua		function, 2 overloads
 eq.uncomplete_task	present	crates/eq-quest-lua		function
 eq.unique_spawn	present	crates/eq-quest-lua		function, 2 overloads
 eq.unload_encounter	present	crates/eq-quest-lua		function

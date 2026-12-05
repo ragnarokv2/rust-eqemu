@@ -12085,30 +12085,30 @@ world/worlddb.cpp WorldDatabase::GetStartZone	present	crates/world/src/charcreat
 world/worlddb.cpp WorldDatabase::LoadCharacterCreateAllocations	present	crates/world/src/charcreate.rs	-	evidence.tsv
 world/worlddb.cpp WorldDatabase::LoadCharacterCreateCombos	present	crates/world/src/charcreate.rs	-	evidence.tsv
 world/worlddb.cpp WorldDatabase::MoveCharacterToBind	present	crates/world/src/dbchar.rs	-	
-world/worlddb.cpp WorldDatabase::MoveCharacterToInstanceSafeReturn	unknown		-	
-world/worlddb.cpp WorldDatabase::SetSoFDefaultStartZone	unknown		-	
-world/worlddb.cpp WorldDatabase::SetTitaniumDefaultStartZone	unknown		-	
-world/zonelist.cpp ZSList::Add	unknown		-	
+world/worlddb.cpp WorldDatabase::MoveCharacterToInstanceSafeReturn	present	crates/world/src/dbchar.rs	-	evidence.tsv
+world/worlddb.cpp WorldDatabase::SetSoFDefaultStartZone	present	crates/world/src/charcreate.rs	-	evidence.tsv
+world/worlddb.cpp WorldDatabase::SetTitaniumDefaultStartZone	excluded	S4 client versions other than RoF2	-	evidence.tsv
+world/zonelist.cpp ZSList::Add	present	crates/world/src/zones.rs	-	evidence.tsv
 world/zonelist.cpp ZSList::DropClient	present	crates/world/src/zones.rs	-	
-world/zonelist.cpp ZSList::FindByID	unknown		-	
-world/zonelist.cpp ZSList::FindByInstanceID	unknown		-	
-world/zonelist.cpp ZSList::FindByName	unknown		-	
-world/zonelist.cpp ZSList::FindByPort	unknown		-	
-world/zonelist.cpp ZSList::FindByZoneID	unknown		-	
-world/zonelist.cpp ZSList::GetAvailableZonePort	unknown		-	
-world/zonelist.cpp ZSList::GetZoneCount	unknown		-	
-world/zonelist.cpp ZSList::GetZoneIDList	unknown		-	
-world/zonelist.cpp ZSList::Init	unknown		-	
-world/zonelist.cpp ZSList::IsZoneLocked	unknown		-	
-world/zonelist.cpp ZSList::KillAll	unknown		-	
-world/zonelist.cpp ZSList::ListLockedZones	unknown		-	
-world/zonelist.cpp ZSList::NextGroupIDs	unknown		-	
+world/zonelist.cpp ZSList::FindByID	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::FindByInstanceID	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::FindByName	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::FindByPort	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::FindByZoneID	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::GetAvailableZonePort	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::GetZoneCount	present	crates/world/src/world.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::GetZoneIDList	excluded	no caller: grep of world/ zone/ common/ for GetZoneIDList finds only the definition	-	evidence.tsv
+world/zonelist.cpp ZSList::Init	present	crates/world/src/world.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::IsZoneLocked	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::KillAll	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::ListLockedZones	present	crates/world/src/zones.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::NextGroupIDs	present	crates/world/src/zones.rs	-	evidence.tsv
 world/zonelist.cpp ZSList::OnTick	unknown		-	
 world/zonelist.cpp ZSList::Process	present	crates/world/src/zones.rs	-	
-world/zonelist.cpp ZSList::QueueServerReload	unknown		-	
-world/zonelist.cpp ZSList::RebootZone	unknown		-	
+world/zonelist.cpp ZSList::QueueServerReload	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
+world/zonelist.cpp ZSList::RebootZone	excluded	no caller: grep of world/ zone/ common/ for RebootZone( finds only the definition	-	evidence.tsv
 world/zonelist.cpp ZSList::Remove	present	crates/world/src/zones.rs	-	
-world/zonelist.cpp ZSList::SOPZoneBootup	unknown		-	
+world/zonelist.cpp ZSList::SOPZoneBootup	present	crates/world/src/zones.rs	-	evidence.tsv
 world/zonelist.cpp ZSList::SendChannelMessage	unknown		-	
 world/zonelist.cpp ZSList::SendChannelMessageRaw	unknown		-	
 world/zonelist.cpp ZSList::SendEmoteMessage	present	crates/world/src/zones.rs	-	

@@ -1038,3 +1038,23 @@ functions	world/worlddb.cpp WorldDatabase::GetCharSelInventory	present	crates/wo
 functions	world/worlddb.cpp WorldDatabase::GetCharacterLevel	present	crates/world/src/adventure.rs	async fn adv_char_level(
 functions	world/worlddb.cpp WorldDatabase::LoadCharacterCreateAllocations	present	crates/world/src/charcreate.rs	self.db.t("char_create_point_allocations")
 functions	world/worlddb.cpp WorldDatabase::LoadCharacterCreateCombos	present	crates/world/src/charcreate.rs	self.db.t("char_create_combinations")
+functions	world/worlddb.cpp WorldDatabase::MoveCharacterToInstanceSafeReturn	present	crates/world/src/dbchar.rs	pub async fn move_character_to_instance_safe_return(
+functions	world/worlddb.cpp WorldDatabase::SetSoFDefaultStartZone	present	crates/world/src/charcreate.rs	let sof = self.rules.i("World:SoFStartZoneID");
+functions	world/worlddb.cpp WorldDatabase::SetTitaniumDefaultStartZone	excluded		S4 client versions other than RoF2
+functions	world/zonelist.cpp ZSList::Add	present	crates/world/src/zones.rs	self.zs.push(ZoneServer {
+functions	world/zonelist.cpp ZSList::FindByID	present	crates/world/src/zones.rs	pub fn zone(&self, id: u32) -> Option<&ZoneServer> {
+functions	world/zonelist.cpp ZSList::FindByInstanceID	present	crates/world/src/zones.rs	pub fn find_zone_by_instance_id(
+functions	world/zonelist.cpp ZSList::FindByName	present	crates/world/src/zones.rs	pub fn find_zone_by_name(
+functions	world/zonelist.cpp ZSList::FindByPort	present	crates/world/src/zones.rs	pub fn find_zone_by_port(
+functions	world/zonelist.cpp ZSList::FindByZoneID	present	crates/world/src/zones.rs	pub fn find_zone_by_zone_id(
+functions	world/zonelist.cpp ZSList::GetAvailableZonePort	present	crates/world/src/zones.rs	pub fn available_zone_port(
+functions	world/zonelist.cpp ZSList::GetZoneCount	present	crates/world/src/world.rs	pub zs: Vec<ZoneServer>,
+functions	world/zonelist.cpp ZSList::GetZoneIDList	excluded		no caller: grep of world/ zone/ common/ for GetZoneIDList finds only the definition
+functions	world/zonelist.cpp ZSList::Init	present	crates/world/src/world.rs	let ports_free = (cfg.zone_port_low..=cfg.zone_port_high).collect();
+functions	world/zonelist.cpp ZSList::IsZoneLocked	present	crates/world/src/zones.rs	pub fn is_zone_locked(
+functions	world/zonelist.cpp ZSList::KillAll	present	crates/world/src/zones.rs	pub fn zones_kill_all(
+functions	world/zonelist.cpp ZSList::ListLockedZones	present	crates/world/src/zones.rs	fn list_locked_zones(
+functions	world/zonelist.cpp ZSList::NextGroupIDs	present	crates/world/src/zones.rs	pub fn next_group_ids(
+functions	world/zonelist.cpp ZSList::QueueServerReload	present	crates/world/src/console_cmds2.rs	self.send_server_reload(i as i32, None).await;
+functions	world/zonelist.cpp ZSList::RebootZone	excluded		no caller: grep of world/ zone/ common/ for RebootZone( finds only the definition
+functions	world/zonelist.cpp ZSList::SOPZoneBootup	present	crates/world/src/zones.rs	pub(crate) fn sop_zone_bootup(

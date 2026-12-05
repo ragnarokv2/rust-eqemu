@@ -1875,13 +1875,13 @@ Mob:MessageString	present	crates/eq-quest-lua		method
 Mob:Message_StringID	present	crates/eq-quest-lua		method
 Mob:ModSkillDmgTaken	present	crates/eq-quest-lua		method
 Mob:ModVulnerability	present	crates/eq-quest-lua		method
-Mob:NPCSpecialAttacks	missing			method, 3 overloads
+Mob:NPCSpecialAttacks	present	crates/eq-quest-lua		method, 3 overloads
 Mob:NavigateTo	present	crates/eq-quest-lua		method
 Mob:PauseTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:ProcessSpecialAbilities	present	crates/eq-quest-lua		method
-Mob:ProjectileAnimation	missing			method, 6 overloads
+Mob:ProjectileAnimation	present	crates/eq-quest-lua		method, 6 overloads
 Mob:QuestSay	present	crates/eq-quest-lua		method, 2 overloads
-Mob:RandomizeFeatures	missing			method, 3 overloads
+Mob:RandomizeFeatures	present	crates/eq-quest-lua		method, 3 overloads
 Mob:RangedAttack	present	crates/eq-quest-lua		method
 Mob:RemoveAllNimbusEffects	present	crates/eq-quest-lua		method
 Mob:RemoveNimbusEffect	present	crates/eq-quest-lua		method
@@ -1905,14 +1905,14 @@ Mob:SendSpellEffect	present	crates/eq-quest-lua		method, 3 overloads
 Mob:SendTo	present	crates/eq-quest-lua		method
 Mob:SendToFixZ	present	crates/eq-quest-lua		method
 Mob:SendWearChange	present	crates/eq-quest-lua		method
-Mob:SetAA	missing			method, 2 overloads
+Mob:SetAA	present	crates/eq-quest-lua		method, 2 overloads
 Mob:SetAllowBeneficial	present	crates/eq-quest-lua		method
 Mob:SetAppearance	present	crates/eq-quest-lua		method, 2 overloads
 Mob:SetBodyType	present	crates/eq-quest-lua		method
 Mob:SetBucket	present	crates/eq-quest-lua		method, 2 overloads
 Mob:SetBuffDuration	present	crates/eq-quest-lua		method, 3 overloads
 Mob:SetCurrentWP	present	crates/eq-quest-lua		method
-Mob:SetDestructibleObject	missing			method
+Mob:SetDestructibleObject	present	crates/eq-quest-lua		method
 Mob:SetDisableMelee	present	crates/eq-quest-lua		method
 Mob:SetEntityVariable	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:SetExtraHaste	present	crates/eq-quest-lua		method, 2 overloads
@@ -1991,7 +1991,7 @@ NPC:CountLoot	present	crates/eq-quest-lua		method
 NPC:DeleteBucket	present	crates/eq-quest-lua		method
 NPC:DescribeSpecialAbilities	present	crates/eq-quest-lua		method
 NPC:DisplayWaypointInfo	present	crates/eq-quest-lua		method
-NPC:DoClassAttacks	missing			method
+NPC:DoClassAttacks	present	crates/eq-quest-lua		method
 NPC:GetAccuracyRating	present	crates/eq-quest-lua		method
 NPC:GetAttackDelay	present	crates/eq-quest-lua		method
 NPC:GetAttackSpeed	present	crates/eq-quest-lua		method
@@ -2073,9 +2073,9 @@ NPC:MoveTo	present	crates/eq-quest-lua		method
 NPC:MultiQuestEnable	present	crates/eq-quest-lua		method
 NPC:NextGuardPosition	present	crates/eq-quest-lua		method
 NPC:PauseWandering	present	crates/eq-quest-lua		method
-NPC:PickPocket	missing			method
+NPC:PickPocket	present	crates/eq-quest-lua		method
 NPC:RecalculateSkills	present	crates/eq-quest-lua		method
-NPC:ReloadSpells	missing			method
+NPC:ReloadSpells	present	crates/eq-quest-lua		method
 NPC:RemoveAISpell	present	crates/eq-quest-lua		method
 NPC:RemoveAISpellEffect	present	crates/eq-quest-lua		method
 NPC:RemoveCash	present	crates/eq-quest-lua		method

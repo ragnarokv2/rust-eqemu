@@ -413,7 +413,7 @@ impl Server {
             }
             MobOp::Set { key, args } => self.quest_mob_set(id, key, args),
             // applied by the async dispatch in quest_api.rs
-            MobOp::MeleeSkillAttack { .. } => {}
+            MobOp::MeleeSkillAttack { .. } | MobOp::ProjectileAnimation { .. } => {}
             MobOp::SetGmStatus(_)
             | MobOp::UpdateAdmin(_)
             | MobOp::QuestReadBook { .. }

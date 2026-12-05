@@ -132,6 +132,19 @@ pub enum NpcOp {
     SetSwarmTarget(i32),
     StartSwarmTimer(u32),
     SetTaunting(bool),
+    /// `NPC:ReloadSpells()`: the spell list and the spell effects list are read again
+    ReloadSpells,
+    /// `NPC:PickPocket(thief)`: the client tries to steal from the NPC
+    PickPocket(u32),
+    /// `NPC:DoClassAttacks(target)`: the knight spell, the pet taunt and the class attack when their timers are up
+    DoClassAttacks(u32),
+    /// `Mob:NPCSpecialAttacks(letters, permtag[, reset = true[, remove = false]])`
+    SpecialAttacks {
+        letters: String,
+        perm: i32,
+        reset: bool,
+        remove: bool,
+    },
 }
 
 fn client_only(e: &Ent, name: &str) -> mlua::Result<()> {
@@ -527,6 +540,42 @@ fn npc_calls<M: UserDataMethods<Ent>>(m: &mut M) {
         op(e, NpcOp::SetTaunting(on));
         Ok(())
     });
+    m.add_method("ReloadSpells", move |_, e, ()| {
+        op(e, NpcOp::ReloadSpells);
+        Ok(())
+    });
+    m.add_method("PickPocket", move |_, e, thief: Option<AnyUserData>| {
+        let t = other(thief);
+        if t.kind == EntKind::Client {
+            op(e, NpcOp::PickPocket(t.id));
+        }
+        Ok(())
+    });
+    m.add_method(
+        "DoClassAttacks",
+        move |_, e, target: Option<AnyUserData>| {
+            let t = other(target);
+            if t.kind != EntKind::Null {
+                op(e, NpcOp::DoClassAttacks(t.id));
+            }
+            Ok(())
+        },
+    );
+    m.add_method(
+        "NPCSpecialAttacks",
+        move |_, e, (letters, perm, reset, remove): (String, i32, Option<bool>, Option<bool>)| {
+            op(
+                e,
+                NpcOp::SpecialAttacks {
+                    letters,
+                    perm,
+                    reset: reset.unwrap_or(true),
+                    remove: remove.unwrap_or(false),
+                },
+            );
+            Ok(())
+        },
+    );
     m.add_method("IsTaunting", |_, e, ()| {
         Ok(crate::api::info(e).is_some_and(|i| i.taunting))
     });

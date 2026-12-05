@@ -423,6 +423,7 @@ impl Server {
             MobOp::TranslocateConfirm { caster, spell_id } => {
                 self.send_translocate_confirm(id, caster as u16, spell_id);
             }
+            MobOp::DialogueWindow(markdown) => self.dialogue_window(id, &markdown),
             MobOp::UpdateGroupAas { points, kind } => {
                 // Client::UpdateGroupAAs
                 if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -1556,6 +1557,25 @@ mod tests {
             .filter(|(op, _)| *op == eq_rof2::ops::OP_LeadershipExpUpdate)
             .count();
         assert_eq!(updates, 3);
+    }
+
+    /// Client:DialogueWindow opens the window for the client. Before, the method was missing.
+    #[test]
+    fn a_script_opens_a_dialogue_window() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.data_loaded = true;
+        let cid = s.entity.add_client(c);
+        s.quest_mob_op(cid, MobOp::DialogueWindow("{y}hi~".into()));
+        assert!(
+            s.entity.clients[&cid]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_OnLevelMessage)
+        );
     }
 
     /// Client:MarkSingleCompassLoc / ClearCompassMark remember the spot and send the compass; the area regens

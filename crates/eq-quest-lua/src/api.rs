@@ -1936,6 +1936,16 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
+    for name in ["DialogueWindow", "DiaWind"] {
+        m.add_method(name, move |_, e, markdown: String| {
+            client_only(e, name)?;
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::DialogueWindow(markdown),
+            });
+            Ok(())
+        });
+    }
     m.add_method("ResetTrade", |_, e, ()| {
         client_only(e, "ResetTrade")?;
         e.host.act(HostAction::MobOp {

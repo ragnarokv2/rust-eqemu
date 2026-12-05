@@ -1711,6 +1711,8 @@ pub enum MobOp {
         points: i32,
         kind: u32,
     },
+    /// `Client:DialogueWindow(markdown)` / `DiaWind` (`DialogueWindow::Render`)
+    DialogueWindow(String),
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

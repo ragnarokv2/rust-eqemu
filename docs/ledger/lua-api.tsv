@@ -238,8 +238,8 @@ Client:DeleteAccountBucket	present	crates/eq-quest-lua		method
 Client:DeleteBucket	present	crates/eq-quest-lua		method
 Client:DeleteItemInInventory	present	crates/eq-quest-lua		method, 2 overloads
 Client:DescribeSpecialAbilities	present	crates/eq-quest-lua		method
-Client:DiaWind	missing			method
-Client:DialogueWindow	missing			method
+Client:DiaWind	present	crates/eq-quest-lua		method
+Client:DialogueWindow	present	crates/eq-quest-lua		method
 Client:DisableAreaEndRegen	present	crates/eq-quest-lua		method
 Client:DisableAreaHPRegen	present	crates/eq-quest-lua		method
 Client:DisableAreaManaRegen	present	crates/eq-quest-lua		method

@@ -1,6 +1,6 @@
 //! `eq-devtools <tool> [arguments]`: see `TOOLS`.
 
-use eq_devtools::{combat, crashes, floor, oplist, showeq, spells, xmltojson};
+use eq_devtools::{client_files, combat, crashes, floor, oplist, showeq, spells, xmltojson};
 use std::io::{Read as _, Write as _};
 
 /// (sub command, the upstream file it replaces, what it does)
@@ -24,6 +24,16 @@ const TOOLS: &[(&str, &str, &str)] = &[
         "struct-fields",
         "utils/scripts/struct_fields.sh",
         "stdin to stdout: a line with a struct member becomes <tab>OUT(member);",
+    ),
+    (
+        "export-client-files",
+        "client_files/export (export_client_files)",
+        "[spells|skills|basedata|dbstr]: spells_us.txt, SkillCaps.txt, BaseData.txt, dbstr_us.txt to export/ (all without a type), from the eqemu_config.json of the current folder",
+    ),
+    (
+        "import-client-files",
+        "client_files/import (import_client_files)",
+        "spells_us.txt, SkillCaps.txt, BaseData.txt, dbstr_us.txt of import/ into their tables (each emptied first), with the eqemu_config.json of the current folder",
     ),
     (
         "export-spells",
@@ -194,6 +204,21 @@ async fn main() {
             o.open("eqemu_config.json")
                 .and_then(|mut f| f.write_all(c.json.as_bytes()))
                 .unwrap_or_else(|e| fail(&format!("Failed to write eqemu_config.json: {e}")));
+        }
+        "export-client-files" => {
+            let (_, mut conn) = database("eqemu_config.json").await;
+            let kind = rest.first().map_or("", String::as_str);
+            for l in client_files::export(&mut conn, std::path::Path::new("."), kind).await {
+                println!("{l}");
+            }
+            let _ = conn.disconnect().await;
+        }
+        "import-client-files" => {
+            let (_, mut conn) = database("eqemu_config.json").await;
+            for l in client_files::import(&mut conn, std::path::Path::new(".")).await {
+                println!("{l}");
+            }
+            let _ = conn.disconnect().await;
         }
         "export-spells" => export_spells(rest).await,
         "import-spells" => import_spells(rest).await,

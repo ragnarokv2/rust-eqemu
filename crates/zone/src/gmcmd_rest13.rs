@@ -115,6 +115,7 @@ impl Server {
                 }
                 if sub == "switch" {
                     let sql = format!(
+                        // Database::SetVariable
                         "REPLACE INTO {} (`varname`, `value`, `information`) VALUES ('RuleSet', '{}', '')",
                         self.db.t("variables"),
                         eq_db_repos::escape(&name)

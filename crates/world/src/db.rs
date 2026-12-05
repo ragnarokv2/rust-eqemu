@@ -198,6 +198,7 @@ impl Db {
     // ---- accounts ----
 
     /// GetAccountIDFromLSID: (id, name, status). The C++ pastes the loginserver name unescaped.
+    /// `Database::GetAccountIDFromLSID`
     pub async fn account_from_lsid(
         &self,
         ls: &[u8],
@@ -216,6 +217,7 @@ impl Db {
 
     /// Database::CheckLogin for the console: (account id, name, status); id 0 when the name or password is wrong.
     /// The password column holds plain text or its MD5 (kept).
+    /// (`Database::GetAccountName` for the console login)
     pub async fn check_login(&self, name: &str, password: &str, ls: &str) -> (u32, String, i16) {
         if name.len() >= 50 || password.len() >= 50 {
             return (0, String::new(), 0);

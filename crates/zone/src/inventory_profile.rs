@@ -194,6 +194,7 @@ pub struct InventoryProfile {
 
 impl InventoryProfile {
     /// SetInventoryVersion(RoF2) + SetGMInventory(gm) with the server's expansion rules.
+    /// (`EQ::InventoryProfile::SetInventoryVersion`)
     pub fn new(expansion_settings: i32, client_based: bool, gm: bool) -> Self {
         InventoryProfile {
             worn: BTreeMap::new(),

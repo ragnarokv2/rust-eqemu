@@ -1078,17 +1078,12 @@ impl Server {
         let Some(dz) = self.dzs.get(&dz_id).cloned() else {
             return;
         };
-        let now = unix_now() as i64;
-        let l = DzLockout {
-            expedition: dz.name.clone(),
-            event: event.to_string(),
-            expire_time: now + i64::from(seconds),
-            duration: seconds,
-            uuid: dz.uuid.clone(),
-        };
+        let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
+        let l = DzLockout::create(&dz.name, event, seconds, &dz.uuid, mult, unix_now() as i64);
         self.db
             .dz_save_lockouts(dz_id, std::slice::from_ref(&l))
             .await;
+        // DynamicZoneBase::GetMemberIds
         let ids: Vec<u32> = dz.members.iter().map(|m| m.id).collect();
         self.db.dz_add_character_lockout(&ids, &l).await;
         self.dz_announce(OP_DZ_LOCKOUT, dz_id);
@@ -1449,10 +1444,12 @@ impl Server {
         } else if self.dz_of_character(char_id).is_some() {
             conflicts = true;
             tell(self, RED, 3590, &[&name]);
+        // DynamicZoneBase::GetDatabaseMemberCount (the cached member list)
         } else if swap.is_empty() && dz.members.len() as u32 >= dz.max_players {
             conflicts = true;
             tell(self, RED, 3587, &[&dz.max_players.to_string()]);
         }
+        // DynamicZoneBase::HasDatabaseMember
         if !swap.is_empty() && dz.member_by_name(&swap).is_none() {
             conflicts = true;
         }

@@ -185,6 +185,7 @@ pub async fn read_connect(
     } else {
         None
     };
+    // Database::GetRaidID
     let raid_id = {
         use eq_db_repos::tables::raid_members::RaidMembers;
         match db.conn().await {

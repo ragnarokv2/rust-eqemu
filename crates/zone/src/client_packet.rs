@@ -1023,6 +1023,7 @@ impl Server {
         );
         // ReloadExpansionProfileSetting: the client's own mask (RoF2: 0x7FFFF) unless the rule is off
         pp.expansions = if rules.b("World:UseClientBasedExpansionSettings") {
+            // EQ::expansions::ConvertClientVersionToExpansionsMask(RoF2)
             0x7_FFFF
         } else {
             rules.i("World:ExpansionSettings") as u32
@@ -2179,6 +2180,7 @@ impl Server {
         let led = self
             .db
             .raw(&format!(
+                // BaseGuildManager::DoesAccountContainAGuildLeader
                 "SELECT COUNT(*) FROM {} g JOIN {} c ON c.`id` = g.`leader` WHERE c.`account_id` = {account}",
                 self.db.t("guilds"),
                 self.db.t("character_data")

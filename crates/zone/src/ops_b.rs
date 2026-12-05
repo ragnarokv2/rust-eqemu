@@ -9,8 +9,7 @@
 //!
 //! Not ported: `MemorizeSpellFromItem` of the engine's own replace-spell popup id (it only ends; the stats window
 //! popup and the zone's `event_popup_response` are in `handle_popup_response`),
-//! the ornamentation augment's icon of an inspected item (the instance's
-//! own ornament icon is used), the chest-name message of an inspect event with no script (the host cannot
+//! the chest-name message of an inspect event with no script (the host cannot
 //! say that a script has no handler).
 
 use eq_db_repos::tables::character_inspect_messages::CharacterInspectMessages;
@@ -98,7 +97,9 @@ impl Server {
                 .inv
                 .get(slot)
                 .map_or((vec![], 0xFFFF_FFFF), |inst| {
-                    let icon = if inst.ornament_icon != 0 {
+                    let icon = if let Some(a) = inst.ornamentation_augment() {
+                        a.item.Icon
+                    } else if inst.ornament_icon != 0 {
                         inst.ornament_icon
                     } else {
                         inst.item.Icon

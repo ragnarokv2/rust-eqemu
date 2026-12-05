@@ -1034,6 +1034,7 @@ impl GuildManager {
     }
 
     /// Gets guild member info for a character by ID.
+    /// (`BaseGuildManager::GetGuildIDByCharacterID`)
     pub async fn get_char_info(db: &Db, char_id: u32) -> Option<CharGuildInfo> {
         let rows = db
             .raw(&format!(
@@ -1362,6 +1363,7 @@ impl crate::Server {
         let col = if url { "url" } else { "channel" };
         self.db
             .raw(&format!(
+                // BaseGuildManager::UpdateDbGuildChannel, BaseGuildManager::UpdateDbGuildURL
                 "UPDATE {} SET `{col}` = '{}' WHERE `id` = {gid}",
                 self.db.t("guilds"),
                 eq_db_repos::escape(text)

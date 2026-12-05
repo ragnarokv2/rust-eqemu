@@ -771,6 +771,7 @@ impl Client {
             s.guildrank = 0xFF;
             s.guild_show = 0;
         } else {
+            // BaseGuildManager::GetDisplayedRank: the rank as it is
             s.guildrank = self.guildrank;
             s.guild_show = if self.guild_show { 1 } else { 0 };
         }
@@ -796,7 +797,8 @@ impl Client {
 
     /// Mob::FillSpawnStruct's equipment loop for a client: what the worn items look like
     /// (GetEquipmentMaterial, IsEliteMaterialItem, GetHerosForgeModel, GetEquipmentColor).
-    /// shortcut: ornamentation augments and the mob texture profile (illusions) are not read.
+    /// An ornamentation augment's weapon model and hero's forge model come first (GetOrnamentationAugment).
+    /// shortcut: the mob texture profile (illusions) is not read.
     pub(crate) fn fill_equipment(&self, s: &mut Spawn_Struct) {
         use crate::inventory_profile::InventoryProfile;
         for m in 0..9usize {
@@ -810,22 +812,34 @@ impl Client {
                 continue;
             };
             let item = &inst.item;
+            let aug = inst.ornamentation_augment();
             let material = if m >= 7 {
-                // the weapon models: the ornamentation IDFile, else the IDFile number
-                let file = pod::cstr(&item.IDFile);
-                let numeric = file.len() > 2 && file[2..].iter().all(u8::is_ascii_digit);
-                match inst.ornament_idfile {
-                    0 if numeric => std::str::from_utf8(&file[2..])
-                        .ok()
-                        .and_then(|n| n.parse().ok())
-                        .unwrap_or(0),
-                    0 => 0,
+                // the weapon models: the ornamentation augment's IDFile number, else the instance's
+                // ornamentation IDFile, else the item's IDFile number
+                let file_number = |f: &[i8]| {
+                    let file = pod::cstr(f);
+                    let numeric = file.len() > 2 && file[2..].iter().all(u8::is_ascii_digit);
+                    if numeric {
+                        std::str::from_utf8(&file[2..])
+                            .ok()
+                            .and_then(|n| n.parse().ok())
+                            .unwrap_or(0)
+                    } else {
+                        0
+                    }
+                };
+                match aug.map_or(inst.ornament_idfile, |a| file_number(&a.item.IDFile)) {
+                    0 => file_number(&item.IDFile),
                     o => o,
                 }
             } else {
                 u32::from(item.Material)
             };
-            let mut hero = match inst.ornament_hero_model(m as i32) {
+            let ornament = match aug {
+                Some(a) if m <= 7 => a.item.HerosForgeModel,
+                _ => inst.ornament_hero_model(m as i32),
+            };
+            let mut hero = match ornament {
                 0 if m <= 7 => item.HerosForgeModel,
                 h => h,
             };

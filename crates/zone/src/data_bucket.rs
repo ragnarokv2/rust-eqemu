@@ -1131,8 +1131,10 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             // (table, column answered, where) of each lookup; the character, guild and group tables are the
             // main database's, the npc types the content database's (`db.t`)
             let (table, col, filter) = match what {
+                // Database::GetCharName
                 "char_name" => ("character_data", "name", format!("id = {id}")),
                 "char_id" => ("character_data", "id", format!("name = '{}'", esc(&name))),
+                // Database::GetGuildIDByCharID
                 "guild_id" => ("guild_members", "guild_id", format!("char_id = {id}")),
                 "guild_name" => ("guilds", "name", format!("id = {id}")),
                 "group_id" => ("group_id", "group_id", format!("character_id = {id}")),

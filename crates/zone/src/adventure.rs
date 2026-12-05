@@ -279,6 +279,7 @@ impl Server {
     }
 
     /// `Handle_OP_AdventureStatsRequest`: the character's wins and losses, from the database
+    /// (`Database::GetAdventureStats`)
     pub(crate) async fn handle_adventure_stats_request(&mut self, id: u16) {
         use eq_db_repos::tables::adventure_stats::AdventureStats;
         let Some(c) = self.entity.clients.get_mut(&id) else {

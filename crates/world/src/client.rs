@@ -757,8 +757,8 @@ impl World {
         e.Expansions = if cs != -1 {
             cs as u32
         } else if self.rules.b("World:UseClientBasedExpansionSettings") {
-            // ConvertClientVersionToExpansionsMask(RoF2) = maskRoF2
-            0x000F_FFFF
+            // EQ::expansions::ConvertClientVersionToExpansionsMask(RoF2): RoF2::constants::EXPANSIONS_MASK = maskRoF
+            0x0007_FFFF
         } else {
             self.rules.i("World:ExpansionSettings") as u32
         };

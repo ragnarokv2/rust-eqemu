@@ -4192,3 +4192,20 @@ functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowPath	excluded		pa
 functions	zone/mob_appearance.cpp Mob::GetTextureProfileMaterial	excluded		mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it
 functions	zone/mob_appearance.cpp Mob::GetTextureProfileColor	excluded		mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it
 functions	zone/mob_appearance.cpp Mob::GetTextureProfileHeroForgeModel	excluded		mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it
+functions	common/cli/eqemu_command_handler.cpp DisplayDebug	excluded		prints the parsed command line arguments under -d/--debug; the port's CLI parses its own arguments
+functions	common/database.cpp Database::Connect	excluded		the MySQL connection setup; the Rust Db pools its connections (eq-db-repos)
+functions	common/database.cpp Database::Database	excluded		a C++ constructor
+functions	common/database.cpp Database::GetRaidLeaderName	excluded		only FlagInstanceByRaidLeader calls it; the port takes the leader from the zone's raid in memory
+functions	common/database.cpp Database::SourceDatabaseTableFromUrl	excluded		downloads and runs SQL from a URL at runtime (#door when tool_game_objects is missing); the port runs no downloaded SQL and #door says the table is missing
+functions	common/database.cpp Database::SourceSqlFromUrl	excluded		only the world CLI commands bots:enable and mercs:enable call it; bots and mercs are not ported
+functions	common/dynamic_zone_lockout.cpp DzLockout::serialize	excluded		the cereal archive of the C++ server packets; the Rust zones reload lockouts from the database
+functions	common/emu_versions.cpp EQ::expansions::ConvertClientVersionToExpansion	excluded		no caller upstream
+functions	common/eqemu_config.cpp EQEmuConfig::Dump	excluded		no caller upstream (a debug print of the config)
+functions	common/evolving_items.cpp EvolvingItemsManager::GetFirstItemInLoreGroupByItemID	excluded		its only caller is a log line argument (client_evolving_items.cpp)
+functions	common/guild_base.cpp BaseGuildManager::RankInfo::RankInfo	excluded		a C++ constructor
+functions	common/inventory_profile.cpp EQ::InventoryProfile::CleanDirty	excluded		the deferred delete of ItemInstance pointers each tick; Rust ownership frees the items
+functions	common/inventory_profile.cpp EQ::InventoryProfile::MarkDirty	excluded		the deferred delete list of the C++ (only bot.cpp marks); Rust ownership frees the items
+functions	common/item_data.cpp EQ::ItemData::CheckLoreConflict	excluded		the two-item form is only called by the bot ^itemuse command; the client's lore check is Client::CheckLoreConflict (inventory.rs)
+functions	common/shared_tasks.cpp SharedTask::GetTaskActivityData	excluded		no caller upstream
+functions	common/shared_tasks.cpp SharedTask::SetTaskActivityData	excluded		stores a copy per task that nothing reads (the getter has no caller); world keeps one activity_data (shared_tasks.rs)
+functions	common/database/database_update.cpp is_atty	present	crates/eq-db-update/src/lib.rs	/// `is_atty()`

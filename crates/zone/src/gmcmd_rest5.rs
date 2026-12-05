@@ -100,6 +100,7 @@ impl Server {
         };
         let flag = self
             .store
+            // Database::GetPEQZone
             .zone_with_fallback(&self.rules, zone_id, 0)
             .map_or(0, |z| z.peqzone);
         if flag == 0 {

@@ -2059,6 +2059,18 @@ pub(crate) mod tests {
     use eq_db_repos::tables::spells_new::SpellsNew;
     use std::sync::Arc;
 
+    /// `Client::GetSTR` for a script: the stat with the spell bonuses (CalcSTR), not only base and items.
+    #[tokio::test]
+    async fn a_scripts_strength_counts_a_strength_buff() {
+        let (mut s, client, _npc) = zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().pp.STR = 75;
+        let before = s.lua_client_stat(client, 0);
+        assert_eq!(before, 75);
+        s.spells.insert_for_test(spell(4100, 4, 20, 10, false));
+        assert!(s.spell_on_target(client, client, 4100).await);
+        assert_eq!(s.lua_client_stat(client, 0), before + 20);
+    }
+
     pub(crate) fn spell(
         id: u16,
         effect: i32,

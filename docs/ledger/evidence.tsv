@@ -4026,3 +4026,28 @@ functions	common/guild_base.cpp BaseGuildManager::CheckGMStatus	excluded		no cal
 functions	common/guild_base.cpp BaseGuildManager::ForceRankUpdate	excluded		no caller (grep zone/ world/ common/)
 functions	common/guild_base.cpp BaseGuildManager::SetTributeFlag	excluded		no caller (grep zone/ world/ common/)
 functions	common/guild_base.cpp BaseGuildManager::UpdateDbTributeFlag	excluded		only SetTributeFlag calls it, which nothing calls (grep zone/ world/ common/)
+functions	common/inventory_profile.cpp EQ::InventoryProfile::CountItemEquippedByID	present	crates/eq-quest-lua/src/api.rs	"CountItemEquippedByID",
+functions	common/inventory_profile.cpp EQ::InventoryProfile::CountAugmentEquippedByID	present	crates/eq-quest-lua/src/api.rs	worn!("CountAugmentEquippedByID", |items, id| {
+functions	common/inventory_profile.cpp EQ::InventoryProfile::HasAugmentEquippedByID	present	crates/eq-quest-lua/src/api.rs	worn!("HasAugmentEquippedByID", |items, id| {
+functions	common/bodytypes.cpp BodyType::GetName	present	crates/zone/src/gm_names.rs	pub const BODY_TYPE_NAMES: &[(u32, &str)] = &[
+functions	common/eqemu_config.cpp EQEmuConfig::GetUCSHost	present	crates/zone/src/config.rs	ucs_host: g(&s["ucs"], "host", "eqchat.eqemulator.net"),
+functions	common/eqemu_config.cpp EQEmuConfig::GetUCSPort	present	crates/zone/src/config.rs	ucs_port: port(&s["ucs"], "port", "7778"),
+functions	common/discord/discord.cpp Discord::ValidateWebhookUrl	present	crates/ucs/src/discord.rs	pub fn valid_url(u: &str) -> bool {
+functions	common/discord/discord_manager.cpp DiscordManager::QueueWebhookMessage	present	crates/ucs/src/discord.rs	pub fn queue_message(&mut self, id: u32, msg: String) {
+functions	common/discord/discord.cpp Discord::SendPlayerEventMessage	present	crates/ucs/src/discord.rs	pub fn player_event(&mut self, d: &[u8]) {
+functions	common/emu_constants.cpp AccountStatus::GetName	present	crates/zone/src/gmcmd_cmds.rs	async fn show_who(&mut self, id: u16, sep: &Sep) {
+functions	common/bodytypes.cpp BodyType::IsValid	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/deity.cpp Deity::IsValid	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/light_source.cpp EQ::LightSourceProfile::Clear	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/light_source.cpp EQ::LightSource_Struct::Clear	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/light_source.cpp EQ::LightSource_Struct::LightSource_Struct	excluded		construction
+functions	common/skills.cpp EQ::SkillProfile::GetSkill	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/skills.cpp EQ::SkillProfile::SkillProfile	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInstCollection	excluded		only GetSlotByItemInst calls it (the Lua GetSlotByItemInst answers the slots of the instances it handed out)
+functions	common/item_instance.cpp EQ::ItemInstance::IsOrnamentationAugment	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/emu_versions.cpp EQ::expansions::ConvertClientVersionToExpansionBit	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/emu_versions.cpp EQ::expansions::ConvertExpansionBitToExpansion	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/emu_versions.cpp EQ::expansions::ConvertExpansionToExpansionBit	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/emu_versions.cpp EQ::expansions::ConvertExpansionToExpansionsMask	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/eqemu_config.cpp EQEmuConfig::CheckUcsConfigConversion	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/database/database_update.cpp DatabaseUpdate::SetDatabase	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db

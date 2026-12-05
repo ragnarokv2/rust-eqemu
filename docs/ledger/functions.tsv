@@ -12443,8 +12443,8 @@ common/base_packet.cpp DumpPacketAscii	excluded	C++ infrastructure: Rust uses by
 common/base_packet.cpp DumpPacketBin	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
 common/base_packet.cpp DumpPacketHex	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
 common/bazaar.cpp Bazaar::GetSearchResults	present	crates/zone/src/bazaar.rs	-	
-common/bodytypes.cpp BodyType::GetName	unknown		-	
-common/bodytypes.cpp BodyType::IsValid	unknown		-	
+common/bodytypes.cpp BodyType::GetName	present	crates/zone/src/gm_names.rs	-	evidence.tsv
+common/bodytypes.cpp BodyType::IsValid	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/classes.cpp ClassArmorType	excluded	S1 bots: only the bot heal rotations call it	-	evidence.tsv
 common/classes.cpp GetClassIDName	present	crates/eq-quest-lua/src/api.rs	-	
 common/classes.cpp GetPlayerClassAbbreviation	present	crates/zone/src/quest_mob_get.rs	-	
@@ -12669,7 +12669,7 @@ common/database/database_update.cpp DatabaseUpdate::HasPendingUpdates	present	cr
 common/database/database_update.cpp DatabaseUpdate::InjectBotsVersionColumn	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
 common/database/database_update.cpp DatabaseUpdate::InjectCustomVersionColumn	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
 common/database/database_update.cpp DatabaseUpdate::SetContentDatabase	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
-common/database/database_update.cpp DatabaseUpdate::SetDatabase	unknown		-	
+common/database/database_update.cpp DatabaseUpdate::SetDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
 common/database/database_update.cpp DatabaseUpdate::SetSkipBackup	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
 common/database/database_update.cpp DatabaseUpdate::ShouldRunMigration	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
 common/database/database_update.cpp DatabaseUpdate::UpdateManifest	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
@@ -12718,14 +12718,14 @@ common/dbcore.cpp DBcore::ping	excluded	C++ infrastructure: Rust uses mysql_asyn
 common/dbcore.cpp DBcore::~DBcore	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/deity.cpp Deity::GetBitmask	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/deity.cpp Deity::GetName	present	crates/eq-quest-lua/src/api.rs	-	
-common/deity.cpp Deity::IsValid	unknown		-	
+common/deity.cpp Deity::IsValid	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/discord/discord.cpp Discord::FormatDiscordMessage	present	crates/zone/src/log_relay.rs	-	
-common/discord/discord.cpp Discord::SendPlayerEventMessage	unknown		-	
+common/discord/discord.cpp Discord::SendPlayerEventMessage	present	crates/ucs/src/discord.rs	-	evidence.tsv
 common/discord/discord.cpp Discord::SendWebhookMessage	present	crates/ucs/src/discord.rs	-	
-common/discord/discord.cpp Discord::ValidateWebhookUrl	unknown		-	
+common/discord/discord.cpp Discord::ValidateWebhookUrl	present	crates/ucs/src/discord.rs	-	evidence.tsv
 common/discord/discord_manager.cpp DiscordManager::ProcessMessageQueue	present	crates/ucs/src/discord.rs	-	
 common/discord/discord_manager.cpp DiscordManager::QueuePlayerEventMessage	present	crates/ucs/src/discord.rs	-	
-common/discord/discord_manager.cpp DiscordManager::QueueWebhookMessage	unknown		-	
+common/discord/discord_manager.cpp DiscordManager::QueueWebhookMessage	present	crates/ucs/src/discord.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::AddInternalMember	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::AddLockout	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::AddLockoutDuration	present	crates/zone/src/dz.rs	-	evidence.tsv
@@ -12785,7 +12785,7 @@ common/dynamic_zone_lockout.cpp DzLockout::GetSecondsRemaining	present	crates/zo
 common/dynamic_zone_lockout.cpp DzLockout::GetTimeRemainingStrs	present	crates/zone/src/dz_db.rs	-	
 common/dynamic_zone_lockout.cpp DzLockout::IsSame	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_lockout.cpp DzLockout::serialize	unknown		-	
-common/emu_constants.cpp AccountStatus::GetName	unknown		-	
+common/emu_constants.cpp AccountStatus::GetName	present	crates/zone/src/gmcmd_cmds.rs	-	evidence.tsv
 common/emu_constants.cpp Bug::GetID	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_constants.cpp Bug::GetName	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_constants.cpp Bug::IsValid	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
@@ -12827,11 +12827,11 @@ common/emu_constants.cpp Stance::GetIndex	excluded	no caller (grep zone/ world/ 
 common/emu_constants.cpp Stance::GetName	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_constants.cpp Stance::IsValid	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_versions.cpp EQ::expansions::ConvertClientVersionToExpansion	unknown		-	
-common/emu_versions.cpp EQ::expansions::ConvertClientVersionToExpansionBit	unknown		-	
+common/emu_versions.cpp EQ::expansions::ConvertClientVersionToExpansionBit	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_versions.cpp EQ::expansions::ConvertClientVersionToExpansionsMask	unknown		-	
-common/emu_versions.cpp EQ::expansions::ConvertExpansionBitToExpansion	unknown		-	
-common/emu_versions.cpp EQ::expansions::ConvertExpansionToExpansionBit	unknown		-	
-common/emu_versions.cpp EQ::expansions::ConvertExpansionToExpansionsMask	unknown		-	
+common/emu_versions.cpp EQ::expansions::ConvertExpansionBitToExpansion	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
+common/emu_versions.cpp EQ::expansions::ConvertExpansionToExpansionBit	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
+common/emu_versions.cpp EQ::expansions::ConvertExpansionToExpansionsMask	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_versions.cpp EQ::expansions::ExpansionName	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 common/emu_versions.cpp EQ::versions::ClientVersionName	excluded	S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only	-	evidence.tsv
 common/emu_versions.cpp EQ::versions::ConvertClientVersionBitToClientVersion	excluded	S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only	-	evidence.tsv
@@ -12936,11 +12936,11 @@ common/eqdb.cpp EQDB::insert_id	excluded	C++ infrastructure: Rust uses mysql_asy
 common/eqdb.cpp EQDB::query	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/eqdb_res.cpp EQDBRes::fetch_row_array	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/eqdb_res.cpp EQDBRes::fetch_row_hash	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
-common/eqemu_config.cpp EQEmuConfig::CheckUcsConfigConversion	unknown		-	
+common/eqemu_config.cpp EQEmuConfig::CheckUcsConfigConversion	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/eqemu_config.cpp EQEmuConfig::Dump	unknown		-	
 common/eqemu_config.cpp EQEmuConfig::GetByName	present	crates/world/src/web_interface.rs	-	
-common/eqemu_config.cpp EQEmuConfig::GetUCSHost	unknown		-	
-common/eqemu_config.cpp EQEmuConfig::GetUCSPort	unknown		-	
+common/eqemu_config.cpp EQEmuConfig::GetUCSHost	present	crates/zone/src/config.rs	-	evidence.tsv
+common/eqemu_config.cpp EQEmuConfig::GetUCSPort	present	crates/zone/src/config.rs	-	evidence.tsv
 common/eqemu_config.cpp EQEmuConfig::parse_config	present	crates/world/src/config.rs	-	
 common/eqemu_exception.cpp Exception::Exception	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/eqemu_exception.cpp Exception::full_description	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
@@ -13156,8 +13156,8 @@ common/inventory_profile.cpp EQ::InventoryProfile::CalcSlotId	present	crates/eq-
 common/inventory_profile.cpp EQ::InventoryProfile::CanItemFitInContainer	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::CheckNoDrop	present	crates/zone/src/doors.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::CleanDirty	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::CountAugmentEquippedByID	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::CountItemEquippedByID	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::CountAugmentEquippedByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::CountItemEquippedByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::DeleteItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::FindBrightestLightType	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::FindFirstFreeSlotThatFitsItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
@@ -13168,8 +13168,8 @@ common/inventory_profile.cpp EQ::InventoryProfile::GetAugmentIDsBySlotID	present
 common/inventory_profile.cpp EQ::InventoryProfile::GetCursorItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::GetItem	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
 common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInst	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInstCollection	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::HasAugmentEquippedByID	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInstCollection	excluded	only GetSlotByItemInst calls it (the Lua GetSlotByItemInst answers the slots of the instances it handed out)	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::HasAugmentEquippedByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::HasEvolvingItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::HasItem	present	crates/eq-quest-lua/src/host.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::HasItemByLoreGroup	present	crates/eq-quest-lua/src/host.rs	-	
@@ -13344,7 +13344,7 @@ common/item_instance.cpp EQ::ItemInstance::IsClassEquipable	present	crates/zone/
 common/item_instance.cpp EQ::ItemInstance::IsDroppable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsEquipable	present	crates/zone/src/item_data.rs	-	2 definitions
 common/item_instance.cpp EQ::ItemInstance::IsNoneEmptyContainer	present	crates/zone/src/item_instance.rs	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::IsOrnamentationAugment	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::IsOrnamentationAugment	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsRaceEquipable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsSlotAllowed	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsStackable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
@@ -13636,9 +13636,9 @@ common/json_config.cpp EQ::JsonConfigFile::GetVariableString	excluded	C++ infras
 common/json_config.cpp EQ::JsonConfigFile::JsonConfigFile	excluded	C++ infrastructure: Rust reads its JSON config with serde_json	-	evidence.tsv
 common/json_config.cpp EQ::JsonConfigFile::Load	excluded	C++ infrastructure: Rust reads its JSON config with serde_json	-	evidence.tsv
 common/json_config.cpp EQ::JsonConfigFile::Save	excluded	C++ infrastructure: Rust reads its JSON config with serde_json	-	evidence.tsv
-common/light_source.cpp EQ::LightSourceProfile::Clear	unknown		-	
-common/light_source.cpp EQ::LightSource_Struct::Clear	unknown		-	
-common/light_source.cpp EQ::LightSource_Struct::LightSource_Struct	unknown		-	
+common/light_source.cpp EQ::LightSourceProfile::Clear	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
+common/light_source.cpp EQ::LightSource_Struct::Clear	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
+common/light_source.cpp EQ::LightSource_Struct::LightSource_Struct	excluded	construction	-	evidence.tsv
 common/light_source.cpp EQ::lightsource::IsLevelGreater	present	crates/zone/src/inventory_profile.rs	-	
 common/light_source.cpp EQ::lightsource::TypeToLevel	present	crates/zone/src/inventory_profile.rs	-	
 common/md5.cpp MD5::Final	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
@@ -14407,8 +14407,8 @@ common/skill_caps.cpp SkillCaps::GetSkillTrainLevel	present	crates/zone/src/gm_t
 common/skill_caps.cpp SkillCaps::LoadSkillCaps	present	crates/zone/src/combat_data.rs	-	
 common/skill_caps.cpp SkillCaps::ReloadSkillCaps	present	crates/zone/src/gmcmd_rest32.rs	-	evidence.tsv
 common/skill_caps.cpp SkillCaps::SetContentDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
-common/skills.cpp EQ::SkillProfile::GetSkill	unknown		-	
-common/skills.cpp EQ::SkillProfile::SkillProfile	unknown		-	
+common/skills.cpp EQ::SkillProfile::GetSkill	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
+common/skills.cpp EQ::SkillProfile::SkillProfile	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/skills.cpp EQ::skills::GetBaseDamage	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/skills.cpp EQ::skills::GetExtraDamageSkills	unknown		-	
 common/skills.cpp EQ::skills::GetSkillMeleePushForce	present	crates/zone/src/combat.rs	-	evidence.tsv

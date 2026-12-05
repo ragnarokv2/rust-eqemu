@@ -1077,6 +1077,19 @@ impl Server {
                 eq_quest_lua::MobOp::AltCurrencySet { currency, value } => {
                     self.set_alt_currency(id as u16, currency, value).await;
                 }
+                eq_quest_lua::MobOp::SetGmStatus(status) => {
+                    self.quest_set_gm_status(id as u16, status).await;
+                }
+                eq_quest_lua::MobOp::UpdateAdmin(from_db) => {
+                    self.quest_update_admin(id as u16, from_db).await;
+                }
+                eq_quest_lua::MobOp::QuestReadBook { text, ty } => {
+                    self.quest_send_book(id as u16, ty, text);
+                }
+                eq_quest_lua::MobOp::ReadBookByName { name, ty } => {
+                    self.quest_read_book_by_name(id as u16, &name, ty).await;
+                }
+                eq_quest_lua::MobOp::ResetTrade => self.quest_reset_trade(id as u16).await,
                 op => self.quest_mob_op(id as u16, op),
             },
             HostAction::Act { id, op } => self.quest_act(id as u16, op).await,

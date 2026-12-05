@@ -224,6 +224,23 @@ pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
             Ok(())
         },
     );
+    // GetCloseMobList(mob[, distance[, ignore_self]])
+    m.add_method(
+        "GetCloseMobList",
+        |lua, l, (o, d, ignore): (AnyUserData, Option<f32>, Option<bool>)| {
+            let me = o.borrow::<Ent>().map_or(0, |e| e.r.id);
+            l.list(lua, close_mobs(&*l.host, me, d, ignore.unwrap_or(false)))
+        },
+    );
+    // GetClientByWID(wid): EntityList::GetClientByWID
+    m.add_method("GetClientByWID", |lua, l, wid: u32| {
+        let r = l
+            .host
+            .entities(EntKind::Client)
+            .into_iter()
+            .find(|r| l.host.mob_get(r.id, "GetWID", [0.0; 2]) == Some(f64::from(wid)));
+        mk(lua, &l.host, r.unwrap_or_else(null))
+    });
     m.add_method("GetClientByAccID", |lua, l, acct: u32| {
         let r = l
             .host
@@ -482,6 +499,63 @@ pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
             Ok(n)
         });
     }
+    // ChannelMessage(from, channel, language, message)
+    m.add_method(
+        "ChannelMessage",
+        |_, l, (from, channel, language, message): (AnyUserData, u8, u8, String)| {
+            if let Ok(f) = from.borrow::<Ent>()
+                && f.r.kind != EntKind::Null
+            {
+                l.host.act(HostAction::ListOp(ListOp::ChannelMessage {
+                    from: f.r.id,
+                    channel,
+                    language,
+                    message,
+                }));
+            }
+            Ok(())
+        },
+    );
+    m.add_method("ClearClientPetitionQueue", |_, l, ()| {
+        l.host
+            .act(HostAction::ListOp(ListOp::ClearClientPetitionQueue));
+        Ok(())
+    });
+}
+
+/// `EntityList::GetCloseMobList(mob)` (the `m_close_mobs` of `EntityList::ScanCloseMobs`, taken fresh: each
+/// mob within `Range:MobCloseScanDistance` or with an aggro range that reaches it, the mob itself too),
+/// then the `Lua_Mob` / `Lua_EntityList` filters: within `distance` (`CalculateDistance`), not the mob itself.
+pub(crate) fn close_mobs(
+    host: &dyn crate::host::QuestHost,
+    me: u32,
+    distance: Option<f32>,
+    ignore_self: bool,
+) -> Vec<EntRef> {
+    let Some(at) = host.mob(me).map(|i| i.pos) else {
+        return vec![];
+    };
+    let scan = host
+        .rule("Range:MobCloseScanDistance")
+        .and_then(|v| v.parse::<f32>().ok())
+        .unwrap_or(600.0);
+    let mut all = host.entities(EntKind::Npc);
+    all.extend(host.entities(EntKind::Client));
+    all.sort_by_key(|r| r.id);
+    all.into_iter()
+        .filter(|r| !(ignore_self && r.id == me))
+        .filter(|r| {
+            let Some(i) = host.mob(r.id) else {
+                return false;
+            };
+            let d = (0..3)
+                .map(|k| (i.pos[k] - at[k]).powi(2))
+                .sum::<f32>()
+                .sqrt();
+            let aggro = || host.mob_get(r.id, "GetAggroRange", [0.0; 2]).unwrap_or(0.0) as f32;
+            (d <= scan || aggro() >= scan) && distance.is_none_or(|max| d <= max)
+        })
+        .collect()
 }
 
 #[cfg(test)]

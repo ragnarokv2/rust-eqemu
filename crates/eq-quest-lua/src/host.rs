@@ -1361,6 +1361,15 @@ pub enum ListOp {
     /// `DeleteNPCCorpses()` / `DeletePlayerCorpses()`
     DeleteNpcCorpses,
     DeletePlayerCorpses,
+    /// `ChannelMessage(from, channel, language, message)`: every client hears it (a say within 200 only)
+    ChannelMessage {
+        from: u32,
+        channel: u8,
+        language: u8,
+        message: String,
+    },
+    /// `ClearClientPetitionQueue()`
+    ClearClientPetitionQueue,
 }
 
 /// A question about the live zone that one mob's script call asks (answered as a number, a flag is 0 / 1).
@@ -1702,6 +1711,22 @@ pub enum MobOp {
         focus: i32,
         can_riposte: bool,
     },
+    /// `Client:SetGMStatus(status)`: the account's status is saved, then read back (`Client::SetGMStatus`)
+    SetGmStatus(i32),
+    /// `Client:UpdateAdmin([from_database])` (`Client::UpdateAdmin`)
+    UpdateAdmin(bool),
+    /// `Client:QuestReadBook(text, type)`: the text in a book window (`Client::QuestReadBook`)
+    QuestReadBook {
+        text: Vec<u8>,
+        ty: u8,
+    },
+    /// `Client:ReadBookByName(name, type)`: a row of `books` in a book window (`Client::ReadBookByName`)
+    ReadBookByName {
+        name: String,
+        ty: u8,
+    },
+    /// `Client:ResetTrade()`: the coin and items of the trade window go back (`Client::ResetTrade`)
+    ResetTrade,
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).
@@ -2001,6 +2026,8 @@ pub enum DataCall {
         char_id: i32,
         zone_id: u32,
     },
+    /// `Client:GetGuildPublicNote`: the character's note of `guild_members` (`Client::GetGuildPublicNote`)
+    GuildPublicNote { char_id: u32 },
 }
 
 /// What `QuestHost::spawn_slot` answers.

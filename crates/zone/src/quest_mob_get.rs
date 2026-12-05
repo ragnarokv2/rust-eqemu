@@ -163,6 +163,10 @@ impl Server {
         if matches!(key, "LearnListCount" | "LearnListAt") {
             return self.quest_learn_get(id, key, args);
         }
+        // Client::GetWID (EntityList::GetClientByWID): the client's id in world
+        if key == "GetWID" {
+            return Some(f64::from(self.entity.clients.get(&id)?.wid));
+        }
         if matches!(
             key,
             "GetEnvironmentDamageModifier" | "GetInvulnerableEnvironmentDamage"
@@ -734,6 +738,17 @@ impl Server {
                     self.delete_player_corpse(id).await;
                 }
             }
+            // EntityList::ChannelMessage(from, chan, language, message): Language::MaxValue skill
+            ListOp::ChannelMessage {
+                from,
+                channel,
+                language,
+                message,
+            } => {
+                let msg = eq_db_repos::latin1_encode(&message);
+                self.entity_channel_message(from as u16, channel, language, 100, &msg);
+            }
+            ListOp::ClearClientPetitionQueue => self.clear_client_petition_queue().await,
         }
     }
 
@@ -2974,7 +2989,13 @@ mod tests {
         std::sync::Arc::make_mut(&mut s.combat_data)
             .caps
             .insert((class, level, 47), 10);
-        s.quest_mob_set(id, "CheckSpecializeIncrease", [10.0, 0.0, 0.0, 0.0]);
+        // the raise is a chance roll (about 25% at skill 0): try until it lands
+        for _ in 0..500 {
+            if { s.entity.clients[&id].pp.skills }[47] != 0 {
+                break;
+            }
+            s.quest_mob_set(id, "CheckSpecializeIncrease", [10.0, 0.0, 0.0, 0.0]);
+        }
         assert_eq!({ s.entity.clients[&id].pp.skills }[47], 1);
         s.quest_mob_set_async(id, "TrainDiscBySpellID", [11.0; 4])
             .await;

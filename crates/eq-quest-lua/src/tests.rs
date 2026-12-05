@@ -399,6 +399,7 @@ impl QuestHost for Fake {
             crate::DataCall::BucketDelete { .. } => Some("1".into()),
             crate::DataCall::ItemName { item_id } => Some(format!("item{item_id}")),
             crate::DataCall::KeyRingList { .. } => Some("7,11".into()),
+            crate::DataCall::GuildPublicNote { char_id } => Some(format!("note{char_id}")),
             crate::DataCall::DzLockouts { char_id } => Some(format!(
                 "Exp	Boss	300	u{char_id}
 Exp	Add	60	
@@ -561,6 +562,9 @@ Two	X	5	"
         // the NPC has Summon (1) and Enrage (2) only
         if id == NPC && key == "GetSpecialAbility" {
             return Some(f64::from(u8::from(matches!(args[0] as u32, 1 | 2))));
+        }
+        if id == CLIENT && key == "GetWID" {
+            return Some(42.0);
         }
         if id == CLIENT && key == "GetIP" {
             // 10.1.2.3 as in_addr.s_addr
@@ -8828,13 +8832,14 @@ end"#,
     );
 }
 
+/// The hate list reads; `GetDamageAmount` (the damage the entry did, 0 before: the call was nil).
 #[test]
 fn hate_list_reads_by_kind_amount_and_distance() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
   local out = {}
   out[#out + 1] = tostring(e.self:CheckAggro(e.other)) .. tostring(e.self:CheckAggro(e.self))
-  out[#out + 1] = tostring(e.self:GetHateAmount(e.other)) .. "/" .. tostring(e.self:GetHateAmount(e.self))
+  out[#out + 1] = tostring(e.self:GetHateAmount(e.other)) .. "/" .. tostring(e.self:GetHateAmount(e.self)) .. "/" .. tostring(e.self:GetDamageAmount(e.other))
   out[#out + 1] = tostring(e.self:GetHateListClientCount()) .. tostring(e.self:GetHateListNPCCount())
   out[#out + 1] = tostring(#e.self:GetHateListClients().entries) .. tostring(#e.self:GetHateListNPCs().entries) .. tostring(#e.self:GetShuffledHateList().entries) .. tostring(#e.self:GetHateListByDistance().entries)
   out[#out + 1] = e.self:GetHateTopClient():GetID() .. "," .. e.self:GetHateTopNPC():GetID()
@@ -8854,7 +8859,7 @@ end"#,
     assert!(
         host.calls()
             .iter()
-            .any(|c| c.contains("truefalse;50/0;11;1122;3,8;3,8;8,8")),
+            .any(|c| c.contains("truefalse;50/0/10;11;1122;3,8;3,8;8,8")),
         "{:?}",
         host.calls()
     );
@@ -10353,6 +10358,77 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let calls = host.calls().join("|");
     assert!(calls.contains("true,false,false,true"), "{calls}");
+}
+
+/// `Mob:GetCloseMobList` / `EntityList:GetCloseMobList`: the mobs within the scan distance (the mob itself
+/// too), narrowed by a distance and without the mob when asked. Before, both were nil (a Lua error).
+#[test]
+fn close_mob_lists_are_the_mobs_within_the_scan_distance() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local el = eq.get_entity_list()
+  local ids = function(l) local s = "" for m in l.entries do s = s .. m:GetID() .. ";" end return s end
+  e.self:Say(ids(e.self:GetCloseMobList()) .. "," .. ids(e.self:GetCloseMobList(2.0, true)) .. "," ..
+    ids(el:GetCloseMobList(e.self, 2.0)) .. "," .. ids(el:GetCloseMobList(e.other)))
+end"#,
+    );
+    host.add_mob(9, EntKind::Npc, "Faraway", [5000.0, 0.0, 0.0, 0.0]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.contains("3;7;8;,8;,7;8;,3;7;8;")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+/// `EntityList:GetClientByWID`: the client whose world id matches, the null client for none. Before, the
+/// call was nil (a Lua error).
+#[test]
+fn get_client_by_wid_finds_the_client_with_that_world_id() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local el = eq.get_entity_list()
+  e.self:Say(el:GetClientByWID(42):GetID() .. "," .. tostring(el:GetClientByWID(7).null))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("3,true")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+/// Client:GetGuildPublicNote reads the note of a character in a guild, "" outside one.
+/// Before, the method was missing.
+#[test]
+fn guild_public_note_needs_a_guild() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say("[" .. e.other:GetGuildPublicNote() .. "]")
+end"#,
+    );
+    let pc = |guild_id| MobInfo {
+        kind: Some(EntKind::Client),
+        name: "Pc".into(),
+        character_id: 21,
+        guild_id,
+        ..Default::default()
+    };
+    host.mobs.borrow_mut().insert(CLIENT, pc(0));
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    host.mobs.borrow_mut().insert(CLIENT, pc(9));
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls().join("|");
+    assert!(
+        calls.contains("[]") && calls.contains("[note21]"),
+        "{calls}"
+    );
 }
 
 /// eq.cast_spell(spell, target): the running NPC finishes the spell on the target mob; nothing for a mob that

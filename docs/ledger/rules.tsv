@@ -675,7 +675,7 @@ Range:SongMessages	present	crates/zone/src/ops_skills.rs	-	int
 Range:StunMessages	present	crates/zone/src/bash_stun.rs	-	int
 Range:ClientPositionUpdates	present	crates/zone/src/afk.rs	-	int
 Range:CriticalDamage	present	crates/eq-formulas/src/rules.rs	-	int
-Range:MobCloseScanDistance	present	crates/zone/src/inventory.rs	-	int
+Range:MobCloseScanDistance	present	crates/eq-quest-lua/src/entity_list_api.rs	-	int
 Range:MaxDistanceToClickDoors	present	crates/zone/src/doors.rs	-	int
 Bots:Enabled	excluded	S1 bots	-	bool
 Bots:BotExpansionSettings	excluded	S1 bots	-	int

@@ -414,6 +414,11 @@ impl Server {
             MobOp::Set { key, args } => self.quest_mob_set(id, key, args),
             // applied by the async dispatch in quest_api.rs
             MobOp::MeleeSkillAttack { .. } => {}
+            MobOp::SetGmStatus(_)
+            | MobOp::UpdateAdmin(_)
+            | MobOp::QuestReadBook { .. }
+            | MobOp::ReadBookByName { .. }
+            | MobOp::ResetTrade => {}
             MobOp::FaceTarget(to) => {
                 // Mob::FaceTarget: an NPC turns by the movement manager (a client's heading is its
                 // own, so a client turning is not ported)
@@ -1054,6 +1059,117 @@ impl Server {
             }
         }
     }
+
+    /// Client::SetGMStatus: a changed status is saved to the account (ZoneDatabase::UpdateGMStatus),
+    /// then read back.
+    pub(crate) async fn quest_set_gm_status(&mut self, id: u16, status: i32) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        if i32::from(c.admin) == status {
+            return;
+        }
+        let mut a = self.gap_b_account(c.account_id).await;
+        if a.id != 0 {
+            a.status = status;
+            self.gap_b_update_account(&a).await;
+        }
+        self.quest_update_admin(id, true).await;
+    }
+
+    /// Client::UpdateAdmin: the status is read again from the account (Database::GetAccountStatus,
+    /// which ends a suspension that ran out) and the who entry sent to world. Not ported: the
+    /// PetitionList::UpdateGMQueue resend, as the port keeps no petition list in memory.
+    pub(crate) async fn quest_update_admin(&mut self, id: u16, from_db: bool) {
+        let Some(account_id) = self.entity.clients.get(&id).map(|c| c.account_id) else {
+            return;
+        };
+        if from_db {
+            let mut a = self.gap_b_account(account_id).await;
+            if a.suspendeduntil > 0 && a.suspendeduntil < crate::instances::unix_now() as i64 {
+                a.status = 0;
+                a.suspendeduntil = 0;
+                a.suspend_reason.clear();
+                self.gap_b_update_account(&a).await;
+            }
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                return;
+            };
+            let before = c.admin;
+            c.admin = a.status as i16;
+            if before == c.admin {
+                return;
+            }
+        }
+        self.client_update_who(id, 0);
+    }
+
+    /// Client::QuestReadBook: the text goes to a new book window (none for an empty text).
+    pub(crate) fn quest_send_book(&mut self, id: u16, ty: u8, text: Vec<u8>) {
+        if text.first().is_none_or(|&b| b == 0) {
+            return;
+        }
+        // BookText_Struct {window 0xFF, type, invslot 0, target_id 0, can_cast 0, can_scribe 0, booktext}
+        let mut p = vec![0xFF, ty, 0, 0, 0, 0, 0, 0, 0, 0];
+        p.extend(text);
+        p.push(0);
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.queue(eq_rof2::ops::OP_ReadBook, p);
+        }
+    }
+
+    /// Client::ReadBookByName: the book of that name (ContentDb::GetBook), garbled when the
+    /// character does not know its language well.
+    pub(crate) async fn quest_read_book_by_name(&mut self, id: u16, name: &str, ty: u8) {
+        use eq_db_repos::tables::books::Books;
+        let db = self.db.clone();
+        let w = format!("`name` = '{}' LIMIT 1", eq_db_repos::escape(name));
+        let books: Vec<Books> = crate::db::ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<Books>().get_where(&mut c, &w).await
+            }
+            .await,
+            "GetBook",
+        );
+        let Some(book) = books.into_iter().next() else {
+            return;
+        };
+        let mut text = eq_db_repos::latin1_encode(&book.txtfile);
+        if text.is_empty() {
+            return;
+        }
+        // Language::CommonTongue (0) to Unknown27, Language::MaxValue 100
+        if (0..=27).contains(&book.language) {
+            let known = self
+                .entity
+                .clients
+                .get(&id)
+                .map_or(100, |c| c.pp.languages[book.language as usize]);
+            if known < 100 {
+                self.garble_message(&mut text, 100 - known);
+            }
+        }
+        self.quest_send_book(id, ty, text);
+    }
+
+    /// Client::ResetTrade: the trade coin goes back to the purse (AddMoneyToPP) and the trade
+    /// slot items to the inventory. Unlike the C++ the trade coin is cleared too, so a trade that
+    /// still completes cannot hand the same coin over again.
+    pub(crate) async fn quest_reset_trade(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let [copper, silver, gold, platinum] = std::mem::take(&mut c.trade.coin);
+        let coin = crate::loot::Coin {
+            copper,
+            silver,
+            gold,
+            platinum,
+        };
+        self.add_money_to_pp(id, coin).await;
+        self.trade_return_items(id).await;
+    }
 }
 
 #[cfg(test)]
@@ -1268,6 +1384,69 @@ mod tests {
         assert_eq!(s.entity.clients[&cid].pp.gm, 1);
         s.quest_mob_op(cid, MobOp::SetGm(false));
         assert_eq!(s.entity.clients[&cid].pp.gm, 0);
+    }
+
+    /// Client:SetGMStatus does nothing for the status the client has, else saves it and reads the
+    /// account back (here no account row, so status 0 like AccountRepository::FindOne's new entity).
+    /// Before, the methods were missing.
+    #[tokio::test]
+    async fn set_gm_status_reads_the_account_back() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.admin = 100;
+        let cid = s.entity.add_client(c);
+        s.quest_set_gm_status(cid, 100).await;
+        assert_eq!(s.entity.clients[&cid].admin, 100);
+        s.quest_update_admin(cid, false).await;
+        assert_eq!(s.entity.clients[&cid].admin, 100);
+        s.quest_set_gm_status(cid, 150).await;
+        assert_eq!(s.entity.clients[&cid].admin, 0);
+    }
+
+    /// Client:QuestReadBook opens a book window with the text; an empty text sends nothing.
+    /// Before, the method was missing.
+    #[test]
+    fn quest_read_book_sends_the_text() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        s.quest_send_book(cid, 1, Vec::new());
+        s.quest_send_book(cid, 1, b"Hi".to_vec());
+        let c = s.entity.clients.get_mut(&cid).unwrap();
+        let books: Vec<_> = c
+            .outbox
+            .drain(..)
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_ReadBook)
+            .collect();
+        assert_eq!(books.len(), 1);
+        assert_eq!(books[0].1, b"\xff\x01\0\0\0\0\0\0\0\0Hi\0");
+    }
+
+    /// Client:ResetTrade puts the trade coin back in the purse and empties the trade coin.
+    /// Before, the method was missing.
+    #[tokio::test]
+    async fn reset_trade_returns_the_coin() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.pp.platinum = 5;
+        c.trade.coin = [1, 2, 3, 4];
+        let cid = s.entity.add_client(c);
+        s.quest_reset_trade(cid).await;
+        let c = &s.entity.clients[&cid];
+        assert_eq!(
+            (c.pp.copper, c.pp.silver, c.pp.gold, c.pp.platinum),
+            (1, 2, 3, 9)
+        );
+        assert_eq!(c.trade.coin, [0; 4]);
     }
 
     /// Client:MarkSingleCompassLoc / ClearCompassMark remember the spot and send the compass; the area regens

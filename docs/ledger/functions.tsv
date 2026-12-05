@@ -1034,7 +1034,7 @@ zone/client.cpp Client::GetExpedition	unknown		-
 zone/client.cpp Client::GetExpeditionID	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::GetFactionLevel	present	crates/eq-formulas/src/faction.rs	-	
 zone/client.cpp Client::GetGroupAAs	unknown		-	
-zone/client.cpp Client::GetGuildPublicNote	unknown		-	
+zone/client.cpp Client::GetGuildPublicNote	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::GetIPExemption	unknown		-	
 zone/client.cpp Client::GetIPString	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::GetInventorySlots	unknown		-	
@@ -1132,11 +1132,11 @@ zone/client.cpp Client::ProcessAggroMeter	present	crates/zone/src/aggro_meter.rs
 zone/client.cpp Client::ProcessAlternateCurrencyQueue	unknown		-	
 zone/client.cpp Client::ProcessInspectRequest	unknown		-	
 zone/client.cpp Client::ProcessXTargetAutoHaters	present	crates/zone/src/xtargets.rs	-	
-zone/client.cpp Client::QuestReadBook	unknown		-	
+zone/client.cpp Client::QuestReadBook	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::QuestReward	unknown		-	2 definitions
 zone/client.cpp Client::QueuePacket	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::ReadBook	present	crates/zone/src/item_use.rs	-	
-zone/client.cpp Client::ReadBookByName	unknown		-	
+zone/client.cpp Client::ReadBookByName	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::ReconnectUCS	unknown		-	
 zone/client.cpp Client::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
 zone/client.cpp Client::ReloadCharacterFaction	unknown		-	
@@ -1242,7 +1242,7 @@ zone/client.cpp Client::SetEndurance	present	crates/zone/src/vitals.rs	-
 zone/client.cpp Client::SetFactionLevel	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::SetFactionLevel2	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::SetGM	present	crates/zone/src/quest_mob_ops.rs	-	
-zone/client.cpp Client::SetGMStatus	unknown		-	
+zone/client.cpp Client::SetGMStatus	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::SetHideMe	present	crates/zone/src/gm_opcodes.rs	-	
 zone/client.cpp Client::SetHoTT	present	crates/zone/src/client.rs	-	
 zone/client.cpp Client::SetHunger	unknown		-	
@@ -1292,7 +1292,7 @@ zone/client.cpp Client::TryMovePCDynamicZoneSwitch	present	crates/zone/src/dz.rs
 zone/client.cpp Client::TryReward	present	crates/zone/src/ops_items.rs	-	
 zone/client.cpp Client::UncompleteTask	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/client.cpp Client::Undye	present	crates/zone/src/appearance_ops.rs	-	
-zone/client.cpp Client::UpdateAdmin	present	crates/zone/src/worldops.rs	-	
+zone/client.cpp Client::UpdateAdmin	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::UpdateClientXTarget	unknown		-	
 zone/client.cpp Client::UpdateGroupAAs	unknown		-	
 zone/client.cpp Client::UpdateLDoNPoints	present	crates/zone/src/ldon.rs	-	
@@ -2830,7 +2830,7 @@ zone/entity.cpp EntityList::CheckToClearTraderAndBuyerTables	unknown		-
 zone/entity.cpp EntityList::Clear	unknown		-	
 zone/entity.cpp EntityList::ClearAggro	present	crates/zone/src/spell_last.rs	-	
 zone/entity.cpp EntityList::ClearAreas	unknown		-	
-zone/entity.cpp EntityList::ClearClientPetitionQueue	unknown		-	
+zone/entity.cpp EntityList::ClearClientPetitionQueue	present	crates/zone/src/petitions.rs	-	
 zone/entity.cpp EntityList::ClearFeignAggro	present	crates/zone/src/feign.rs	-	
 zone/entity.cpp EntityList::ClearWaterAggro	unknown		-	
 zone/entity.cpp EntityList::ClearZoneFeignAggro	present	crates/zone/src/feign.rs	-	
@@ -2872,9 +2872,9 @@ zone/entity.cpp EntityList::GetClientByAccID	unknown		-
 zone/entity.cpp EntityList::GetClientByCharID	unknown		-	
 zone/entity.cpp EntityList::GetClientByLSID	unknown		-	
 zone/entity.cpp EntityList::GetClientByName	unknown		-	
-zone/entity.cpp EntityList::GetClientByWID	unknown		-	
+zone/entity.cpp EntityList::GetClientByWID	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
 zone/entity.cpp EntityList::GetClientList	unknown		-	
-zone/entity.cpp EntityList::GetCloseMobList	unknown		-	
+zone/entity.cpp EntityList::GetCloseMobList	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
 zone/entity.cpp EntityList::GetClosestBanker	present	crates/zone/src/inventory.rs	-	
 zone/entity.cpp EntityList::GetClosestCorpse	unknown		-	
 zone/entity.cpp EntityList::GetClosestMobByBodyType	unknown		-	
@@ -3014,7 +3014,7 @@ zone/entity.cpp EntityList::RestoreCorpse	unknown		-
 zone/entity.cpp EntityList::RezzAllCorpsesByCharID	unknown		-	
 zone/entity.cpp EntityList::Save	unknown		-	
 zone/entity.cpp EntityList::SaveAllClientsTaskState	unknown		-	
-zone/entity.cpp EntityList::ScanCloseMobs	unknown		-	
+zone/entity.cpp EntityList::ScanCloseMobs	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
 zone/entity.cpp EntityList::SendAlarm	present	crates/zone/src/traps.rs	-	
 zone/entity.cpp EntityList::SendAlternateAdvancementStats	unknown		-	
 zone/entity.cpp EntityList::SendAppearanceEffects	present	crates/zone/src/client_packet.rs	-	
@@ -3594,7 +3594,7 @@ zone/hate_list.cpp HateList::DoFactionHits	present	crates/zone/src/death.rs	-
 zone/hate_list.cpp HateList::Find	unknown		-	
 zone/hate_list.cpp HateList::GetClosestEntOnHateList	present	crates/zone/src/combat.rs	-	
 zone/hate_list.cpp HateList::GetDamageTopOnHateList	present	crates/zone/src/death.rs	-	
-zone/hate_list.cpp HateList::GetEntHateAmount	unknown		-	
+zone/hate_list.cpp HateList::GetEntHateAmount	present	crates/eq-quest-lua/src/hate_api.rs	-	
 zone/hate_list.cpp HateList::GetEscapingMobOnHateList	unknown		-	
 zone/hate_list.cpp HateList::GetFilteredHateList	unknown		-	
 zone/hate_list.cpp HateList::GetHateListCount	unknown		-	
@@ -7288,7 +7288,7 @@ zone/mob.cpp Mob::GetLevelHP	unknown		-
 zone/mob.cpp Mob::GetMeleeDamageMod_SE	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetMeleeDmgPositionMod	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetMeleeMinDamageMod_SE	present	crates/eq-formulas/src/combat.rs	-	
-zone/mob.cpp Mob::GetMeleeMitigation	unknown		-	
+zone/mob.cpp Mob::GetMeleeMitigation	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::GetMobDescription	unknown		-	
 zone/mob.cpp Mob::GetMobTypeIdentifier	unknown		-	
 zone/mob.cpp Mob::GetModSkillDmgTaken	unknown		-	
@@ -10088,7 +10088,7 @@ zone/petitions.cpp PetitionList::FindPetitionByAccountName	unknown		-
 zone/petitions.cpp PetitionList::GetPetitionByID	unknown		-	
 zone/petitions.cpp PetitionList::GetTotalPetitions	unknown		-	
 zone/petitions.cpp PetitionList::ReadDatabase	unknown		-	
-zone/petitions.cpp PetitionList::UpdateGMQueue	unknown		-	
+zone/petitions.cpp PetitionList::UpdateGMQueue	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/petitions.cpp PetitionList::UpdatePetition	unknown		-	
 zone/petitions.cpp PetitionList::UpdateZoneListQueue	unknown		-	
 zone/petitions.cpp ZoneDatabase::DeletePetitionFromDB	unknown		-	
@@ -11106,7 +11106,7 @@ zone/trading.cpp Client::IsInBuyerSpace	unknown		-
 zone/trading.cpp Client::ModifyBuyLine	unknown		-	
 zone/trading.cpp Client::NukeTraderItem	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::RemoveItemFromBuyLineMap	unknown		-	
-zone/trading.cpp Client::ResetTrade	present	crates/zone/src/trade_pc.rs	-	
+zone/trading.cpp Client::ResetTrade	present	crates/eq-quest-lua/src/host.rs	-	
 zone/trading.cpp Client::ReturnTraderReq	unknown		-	
 zone/trading.cpp Client::SellToBuyer	unknown		-	
 zone/trading.cpp Client::SendBarterBuyerClientMessage	unknown		-	
@@ -11600,7 +11600,7 @@ zone/zonedb.cpp ZoneDatabase::UpdateAltCurrencyValue	present	crates/zone/src/alt
 zone/zonedb.cpp ZoneDatabase::UpdateBuyLine	unknown		-	
 zone/zonedb.cpp ZoneDatabase::UpdateCharacterCorpse	unknown		-	
 zone/zonedb.cpp ZoneDatabase::UpdateCharacterCorpseConsent	unknown		-	
-zone/zonedb.cpp ZoneDatabase::UpdateGMStatus	unknown		-	
+zone/zonedb.cpp ZoneDatabase::UpdateGMStatus	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/zonedb.cpp ZoneDatabase::UpdateItemRecast	unknown		-	
 zone/zonedb.cpp ZoneDatabase::UpdateKarma	unknown		-	
 zone/zonedb.cpp ZoneDatabase::UpdateRespawnTime	present	crates/zone/src/zone_npcs.rs	-	

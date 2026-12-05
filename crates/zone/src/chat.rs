@@ -517,7 +517,7 @@ impl Server {
     }
 
     /// EntityList::ChannelMessage: every client (say only within 200 units).
-    fn entity_channel_message(
+    pub(crate) fn entity_channel_message(
         &mut self,
         from: u16,
         chan: u8,
@@ -525,7 +525,10 @@ impl Server {
         lang_skill: u8,
         msg: &[u8],
     ) {
-        let Some(f) = self.entity.clients.get(&from) else {
+        // a script's sender (Lua_EntityList::ChannelMessage) can be an NPC
+        let Some(f) = (self.entity.clients.get(&from).map(|c| &c.mob))
+            .or_else(|| self.entity.npcs.get(&from).map(|n| &n.mob))
+        else {
             return;
         };
         let (pos, name) = (f.position, f.name.clone());
@@ -1494,6 +1497,38 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lua `EntityList:ChannelMessage(npc, 8, 0, text)`: an NPC's say reaches the clients within 200 only.
+    /// Before, the call was nil and only a client could send (EntityList::ChannelMessage).
+    #[tokio::test]
+    async fn a_script_channel_message_from_an_npc_reaches_the_clients_in_range() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let near = who_client(&mut s, "Near", 1, 1, 1, 0);
+        let far = who_client(&mut s, "Far", 1, 1, 1, 0);
+        s.entity.clients.get_mut(&far).unwrap().position = [500.0, 0.0, 0.0, 0.0];
+        let t = crate::npc_types::NpcType::default();
+        let npc = s.add_npc(crate::npc::Npc::new(
+            std::sync::Arc::new(t),
+            0,
+            [10.0, 0.0, 0.0, 0.0],
+            None,
+        ));
+        s.quest_list_op(eq_quest_lua::ListOp::ChannelMessage {
+            from: u32::from(npc),
+            channel: CHAN_SAY,
+            language: 0,
+            message: "hail".into(),
+        })
+        .await;
+        let heard = |id: u16| {
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_ChannelMessage)
+        };
+        assert!(heard(near));
+        assert!(!heard(far));
+    }
 
     #[test]
     fn clean_mob_name_like_strings_legacy() {

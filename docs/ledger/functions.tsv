@@ -7347,7 +7347,7 @@ zone/mob.cpp Mob::JoinHealRotationTargetPool	unknown		-
 zone/mob.cpp Mob::Kill	present	crates/zone/src/gm_opcodes.rs	-	
 zone/mob.cpp Mob::LeaveHealRotationTargetPool	unknown		-	
 zone/mob.cpp Mob::ListAppearanceEffects	unknown		-	
-zone/mob.cpp Mob::LoadDataBucketsCache	unknown		-	
+zone/mob.cpp Mob::LoadDataBucketsCache	present	crates/eq-quest-lua/src/api.rs	-	
 zone/mob.cpp Mob::MakeSpawnUpdate	present	crates/zone/src/client.rs	-	
 zone/mob.cpp Mob::MeleeLifeTap	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::Mob	present	crates/zone/src/client.rs	-	

@@ -10584,3 +10584,30 @@ end"#,
         host.calls()
     );
 }
+
+/// Client:ReloadDataBuckets is true for a client with a character (no cache to reload in the port).
+/// Before, the method was missing.
+#[test]
+fn reload_data_buckets() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.other:ReloadDataBuckets()))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            character_id: 21,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("true")),
+        "{:?}",
+        host.calls()
+    );
+}

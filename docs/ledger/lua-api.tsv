@@ -477,7 +477,7 @@ Client:QuestReward	present	crates/eq-quest-lua		method, 9 overloads
 Client:QueuePacket	present	crates/eq-quest-lua	tests/common/mod.rs	method, 4 overloads
 Client:ReadBookByName	present	crates/eq-quest-lua		method
 Client:RefundAA	present	crates/eq-quest-lua		method
-Client:ReloadDataBuckets	missing			method
+Client:ReloadDataBuckets	present	crates/eq-quest-lua		method
 Client:RemoveAAPoints	present	crates/eq-quest-lua		method
 Client:RemoveAllExpeditionLockouts	present	crates/eq-quest-lua		method, 2 overloads
 Client:RemoveAlternateCurrencyValue	present	crates/eq-quest-lua		method

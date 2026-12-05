@@ -2056,6 +2056,12 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
+    // ReloadDataBuckets(): Mob::LoadDataBucketsCache. The port keeps no bucket cache (data_bucket.rs reads
+    // the table each time), so there is nothing to reload: true for a client with a character
+    m.add_method("ReloadDataBuckets", |_, e, ()| {
+        client_only(e, "ReloadDataBuckets")?;
+        Ok(info(e).is_some_and(|i| i.character_id != 0))
+    });
     m.add_method("ResetTrade", |_, e, ()| {
         client_only(e, "ResetTrade")?;
         e.host.act(HostAction::MobOp {

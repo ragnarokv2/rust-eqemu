@@ -567,10 +567,9 @@ fn update_path(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
         update_path_underwater(ctx, n, x, y, z, mode);
     } else if n.combat.target.is_some()
         && n.flymode == GRAVITY_FLYING
-        && check_los_fn(ctx.map, n, x, y, z, 0.0)
+        && check_los_fn(ctx.map, n, x, y, z, n.ai.target_size)
     {
-        // a flier that sees where it goes flies straight there (MobMovementManager::PushFlyTo).
-        // shortcut: the target's size is the default 6 (CheckLosFN takes the target's)
+        // a flier that sees its target flies straight there (MobMovementManager::PushFlyTo)
         push_move(n, MoveKind::Fly, x, y, z, mode);
         n.mv.commands.push_back(Cmd::Stop);
     } else if n.flymode == crate::npc::GRAVITY_WATER
@@ -1643,8 +1642,8 @@ mod tests {
         }
     }
 
-    /// A flying NPC with a target flies straight to a point it can see (PushFlyTo then stop); behind a wall,
-    /// or without a target, it takes the ground path.
+    /// A flying NPC with a target flies straight to a point it can see (PushFlyTo then stop), looking at the
+    /// target's size; behind a wall, or without a target, it takes the ground path.
     #[test]
     fn a_flier_with_a_target_flies_straight_when_it_sees_the_point() {
         let mut m = vec![];
@@ -1669,7 +1668,7 @@ mod tests {
         w.extend_from_slice(&[0; 32]);
         let water = WaterMap::from_bytes(&w).unwrap();
         let rules = Rules::default();
-        let fly = |target: bool, to: [f32; 3]| {
+        let fly = |target: bool, to: [f32; 3], size: f32| {
             let (mut pf, mut out) = (PathfinderNull, vec![]);
             let mut c = ctx(&rules, &mut pf, &mut out, 1000, 0.032);
             c.map = Some(&map);
@@ -1678,6 +1677,7 @@ mod tests {
             n.position = [10.0, 10.0, 5.0, 0.0];
             n.flymode = GRAVITY_FLYING;
             n.combat.target = target.then_some(9);
+            n.ai.target_size = size;
             update_path(&mut c, &mut n, to[0], to[1], to[2], Mode::Running);
             matches!(
                 n.mv.commands.front(),
@@ -1687,9 +1687,11 @@ mod tests {
                 })
             )
         };
-        assert!(fly(true, [40.0, 30.0, 8.0]));
-        assert!(!fly(false, [40.0, 30.0, 8.0]));
-        assert!(!fly(true, [80.0, 30.0, 8.0]));
+        assert!(fly(true, [40.0, 30.0, 8.0], 0.0));
+        assert!(!fly(false, [40.0, 30.0, 8.0], 0.0));
+        assert!(!fly(true, [80.0, 30.0, 8.0], 0.0));
+        // a big target's head shows over the wall (CheckLosFN with the target's size)
+        assert!(fly(true, [80.0, 30.0, 8.0], 120.0));
     }
 
     #[test]

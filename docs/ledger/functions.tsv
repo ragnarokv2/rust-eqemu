@@ -11140,15 +11140,15 @@ zone/trading.cpp Client::TraderShowItems	present	crates/zone/src/trader.rs	-
 zone/trading.cpp Client::TraderStartTrader	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::Trader_CustomerBrowsing	present	crates/zone/src/trader.rs	-	evidence.tsv
 zone/trading.cpp Client::ValidateBuyLineCost	present	crates/zone/src/barter.rs	-	evidence.tsv
-zone/trading.cpp Client::ValidateBuyLineItems	unknown		-	
+zone/trading.cpp Client::ValidateBuyLineItems	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/trading.cpp Trade::AddEntity	present	crates/zone/src/trade_pc.rs	-	
-zone/trading.cpp Trade::GetOwner	unknown		-	
-zone/trading.cpp Trade::Reset	unknown		-	
+zone/trading.cpp Trade::GetOwner	excluded	trivial: accessor of the owner pointer; the Rust TradeState is a field of its owning client	-	evidence.tsv
+zone/trading.cpp Trade::Reset	present	crates/zone/src/trade.rs	-	evidence.tsv
 zone/trading.cpp Trade::SendItemData	present	crates/zone/src/trade_pc.rs	-	
 zone/trading.cpp Trade::Start	present	crates/zone/src/trade.rs	-	
-zone/trading.cpp Trade::Trade	unknown		-	
-zone/trading.cpp Trade::With	unknown		-	
-zone/trading.cpp Trade::~Trade	unknown		-	
+zone/trading.cpp Trade::Trade	present	crates/zone/src/trade.rs	-	evidence.tsv
+zone/trading.cpp Trade::With	present	crates/zone/src/trade.rs	-	evidence.tsv
+zone/trading.cpp Trade::~Trade	excluded	trivial: destructor that only resets the state fields; the Rust TradeState is a plain value dropped with its client	-	evidence.tsv
 zone/trading.cpp UpdateTraderCustomerItemsAdded	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp UpdateTraderCustomerPriceChanged	present	crates/zone/src/trader.rs	-	
 zone/trap.cpp EntityList::ClearTrapPointers	unknown		-	

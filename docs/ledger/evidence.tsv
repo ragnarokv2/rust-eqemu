@@ -872,3 +872,9 @@ functions	zone/trading.cpp Client::ShowBuyLines	present	crates/zone/src/barter.r
 functions	zone/trading.cpp Client::ToggleBuyerMode	present	crates/zone/src/barter.rs	pub(crate) async fn toggle_buyer_mode(
 functions	zone/trading.cpp Client::Trader_CustomerBrowsing	present	crates/zone/src/trader.rs	// Trader_CustomerBrowsing
 functions	zone/trading.cpp Client::ValidateBuyLineCost	present	crates/zone/src/barter.rs	if total > c.get_carried_money() {
+functions	zone/trading.cpp Client::ValidateBuyLineItems	present	crates/zone/src/barter.rs	fn validate_buy_lines(
+functions	zone/trading.cpp Trade::GetOwner	excluded		trivial: accessor of the owner pointer; the Rust TradeState is a field of its owning client
+functions	zone/trading.cpp Trade::Reset	present	crates/zone/src/trade.rs	c.trade = TradeState::default();
+functions	zone/trading.cpp Trade::Trade	present	crates/zone/src/trade.rs	pub struct TradeState {
+functions	zone/trading.cpp Trade::With	present	crates/zone/src/trade.rs	let open_with = self.cl(id).and_then(|c| c.trade.with);
+functions	zone/trading.cpp Trade::~Trade	excluded		trivial: destructor that only resets the state fields; the Rust TradeState is a plain value dropped with its client

@@ -301,6 +301,20 @@ fn set_spawn_position(c: &mut Corpse) {
     s.set_z(float_to_eq19(c.position[2]));
 }
 
+/// Mob::GetHerosForgeModel of a corpse: the worn item's model in the armor slots and the primary, a short model
+/// id (1..=999) made the slot's own (model * 100 + slot)
+fn corpse_heros_forge_model(item: &crate::item_data::ItemData, material_slot: u8) -> u32 {
+    if material_slot > 7 {
+        return 0;
+    }
+    let h = item.HerosForgeModel;
+    if (1..=999).contains(&h) {
+        h * 100 + u32::from(material_slot)
+    } else {
+        h
+    }
+}
+
 /// `Corpse::GetEquipmentColor`: the saved tint where its UseTint byte is set, else the item's colour; 0
 /// without an item.
 fn corpse_equipment_color(tint: u32, item: Option<&crate::item_data::ItemData>) -> u32 {
@@ -447,7 +461,10 @@ impl Server {
                 .and_then(|i| self.get_item(i.item_id));
             let s = &mut corpse.spawn.spawn;
             if let Some(item) = &item {
-                s.equipment.Slot[m as usize].Material = item.Material as _;
+                // Mob::GetEquipmentMaterial (the weapon IDFile number) and Mob::GetHerosForgeModel
+                s.equipment.Slot[m as usize].Material =
+                    crate::npc::item_slot_material(item, m) as _;
+                s.equipment.Slot[m as usize].HerosForgeModel = corpse_heros_forge_model(item, m);
             }
             s.equipment_tint.Slot[m as usize].Color =
                 corpse_equipment_color(tint[m as usize], item.as_deref());
@@ -480,8 +497,8 @@ impl Server {
     }
 
     /// Corpse::RemoveItem's SendWearChange: the item that was in `equip_slot` is gone, so everybody sees
-    /// the corpse's slot as what is left there (nothing: material 0, no colour).
-    /// shortcut: texture profiles and hero's forge models are not looked at.
+    /// the corpse's slot as what is left there (nothing: material 0, no colour). A corpse has no texture
+    /// profile; the hero's forge model is the item's (Mob::GetHerosForgeModel).
     pub(crate) fn corpse_slot_wear_change(&mut self, corpse: u16, equip_slot: i16) {
         let m = InventoryProfile::calc_material_from_slot(equip_slot);
         if m > 8 {
@@ -502,10 +519,12 @@ impl Server {
         w.wear_slot_id = m;
         if let Some(item) = &item {
             w.material = crate::npc::item_slot_material(item, m);
+            w.hero_forge_model = corpse_heros_forge_model(item, m);
             w.color.Color = corpse_equipment_color(tint.unwrap_or(0), Some(item.as_ref()));
         }
         if let Some(cp) = self.entity.corpses.get_mut(&corpse) {
             cp.spawn.spawn.equipment.Slot[usize::from(m)].Material = w.material as _;
+            cp.spawn.spawn.equipment.Slot[usize::from(m)].HerosForgeModel = w.hero_forge_model;
         }
         self.entity.queue_clients(
             None,
@@ -2004,9 +2023,6 @@ mod tests {
         assert_eq!(light, 2, "the ammo's brighter light does not count");
     }
 
-    /// Looting a corpse's worn chest piece tells everybody the corpse's chest now shows what is left
-    /// there: a second chest piece, then nothing (Corpse::RemoveItem's SendWearChange). Before, the corpse
-    /// kept showing the looted armor.
     /// `/consent raid` names the consenter's raid (the C++ sends `GetRaid()->GetID()`), `deny` names none.
     #[tokio::test]
     async fn raid_consent_carries_the_raid_id() {
@@ -2036,6 +2052,11 @@ mod tests {
         assert_eq!(sent(&mut s, true), (consent::RAID, 0));
     }
 
+    /// Looting a corpse's worn chest piece tells everybody the corpse's chest now shows what is left
+    /// there: a second chest piece, then nothing (Corpse::RemoveItem's SendWearChange). Before, the corpse
+    /// kept showing the looted armor.
+    /// The hero's forge model of what is left goes with it (Mob::GetHerosForgeModel: model 12 in the chest is
+    /// 1201), in the wear change and the corpse's spawn. Before, a corpse never showed a hero's forge model.
     #[tokio::test]
     async fn a_looted_worn_item_changes_the_corpse_look() {
         use crate::item_data::{DbItems, ItemData};
@@ -2052,6 +2073,7 @@ mod tests {
             let mut d: ItemData = eq_rof2::pod::zeroed();
             d.ID = id;
             d.Material = material;
+            d.HerosForgeModel = if id == 1002 { 12 } else { 0 };
             src.insert(d);
         }
         s.items.source = Box::new(src);
@@ -2082,9 +2104,16 @@ mod tests {
                 .rfind(|(op, _)| *op == eq_rof2::ops::OP_WearChange)
                 .unwrap();
             let w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::read(&b).unwrap();
-            seen.push((w.spawn_id, w.wear_slot_id, w.material));
+            let spawn_model = s.entity.corpses[&50].spawn.spawn.equipment.Slot[1].HerosForgeModel;
+            seen.push((
+                w.spawn_id,
+                w.wear_slot_id,
+                w.material,
+                w.hero_forge_model,
+                spawn_model,
+            ));
         }
-        assert_eq!(seen, vec![(50, 1, 9), (50, 1, 0)]);
+        assert_eq!(seen, vec![(50, 1, 9, 1201, 1201), (50, 1, 0, 0, 0)]);
     }
 
     #[test]

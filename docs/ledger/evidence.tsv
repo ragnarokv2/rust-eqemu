@@ -3820,3 +3820,35 @@ functions	common/database/database_dump_service.cpp DatabaseDumpService::GetBotT
 functions	common/database/database_dump_service.cpp DatabaseDumpService::IsDumpMercTables	excluded		S2 mercenaries: the merc table group of the dump
 functions	common/database/database_dump_service.cpp DatabaseDumpService::SetDumpMercTables	excluded		S2 mercenaries: the merc table group of the dump
 functions	common/database/database_dump_service.cpp DatabaseDumpService::GetMercTablesList	excluded		S2 mercenaries: the merc table group of the dump
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatGMCommand	present	crates/ucs/src/discord.rs	        1 => {
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatZoningEvent	present	crates/ucs/src/discord.rs	        2 => {
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatAAGainedEvent	present	crates/ucs/src/discord.rs	        3 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatAAPurchasedEvent	present	crates/ucs/src/discord.rs	        4 => {
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatForageSuccessEvent	present	crates/ucs/src/discord.rs	        5 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatFishSuccessEvent	present	crates/ucs/src/discord.rs	        7 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatDestroyItemEvent	present	crates/ucs/src/discord.rs	        9 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatLevelGainedEvent	present	crates/ucs/src/discord.rs	        12 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatLevelLostEvent	present	crates/ucs/src/discord.rs	        13 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatLootItemEvent	present	crates/ucs/src/discord.rs	        14 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatMerchantPurchaseEvent	present	crates/ucs/src/discord.rs	        15 | 16 => {
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatMerchantSellEvent	present	crates/ucs/src/discord.rs	        15 | 16 => {
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatGroundSpawnPickupEvent	present	crates/ucs/src/discord.rs	        21 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatNPCHandinEvent	present	crates/ucs/src/discord.rs	        22 => {
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatSkillUpEvent	present	crates/ucs/src/discord.rs	        23 => {
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTaskAcceptEvent	present	crates/ucs/src/discord.rs	        24 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTaskUpdateEvent	present	crates/ucs/src/discord.rs	        25 | 26 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTaskCompleteEvent	present	crates/ucs/src/discord.rs	        25 | 26 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTradeEvent	present	crates/ucs/src/discord.rs	        27 => {
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatEventSay	present	crates/ucs/src/discord.rs	        29 => {
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatResurrectAcceptEvent	present	crates/ucs/src/discord.rs	        30 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatDeathEvent	present	crates/ucs/src/discord.rs	        31 => {
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatCombineEvent	present	crates/ucs/src/discord.rs	        32 | 33 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatDroppedItemEvent	present	crates/ucs/src/discord.rs	        34 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatSplitMoneyEvent	present	crates/ucs/src/discord.rs	        35 => {
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTraderPurchaseEvent	present	crates/ucs/src/discord.rs	        38 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTraderSellEvent	present	crates/ucs/src/discord.rs	        39 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatDiscoverItemEvent	present	crates/ucs/src/discord.rs	        42 => field(
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::BuildBaseEmbed	present	crates/ucs/src/discord.rs	fn webhook(x: &Ctx, e: &EventLog, f: &Fields) -> String {
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::BuildDiscordWebhook	present	crates/ucs/src/discord.rs	fn webhook(x: &Ctx, e: &EventLog, f: &Fields) -> String {
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::BuildDiscordField	present	crates/ucs/src/discord.rs	fn field(f: &mut Fields, name: &str, value: String) {
+functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::GetCurrentTimestamp	excluded		only a commented-out line of BuildBaseEmbed calls it; the embed timestamp stays empty

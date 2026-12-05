@@ -12997,39 +12997,39 @@ common/event/timer.cpp Timer::~Timer	excluded	C++ infrastructure: Rust uses std,
 common/event_sub.cpp EventSubscriptionWatcher::IsSubscribed	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/event_sub.cpp EventSubscriptionWatcher::Subscribe	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/event_sub.cpp EventSubscriptionWatcher::Unsubscribe	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::BuildBaseEmbed	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::BuildDiscordField	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::BuildDiscordWebhook	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatAAGainedEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatAAPurchasedEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatCombineEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatDeathEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatDestroyItemEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatDiscoverItemEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatDroppedItemEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatEventSay	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatFishSuccessEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatForageSuccessEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatGMCommand	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatGroundSpawnPickupEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatLevelGainedEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatLevelLostEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatLootItemEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatMerchantPurchaseEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatMerchantSellEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatNPCHandinEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatResurrectAcceptEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatSkillUpEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatSplitMoneyEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTaskAcceptEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTaskCompleteEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTaskUpdateEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTradeEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTraderPurchaseEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTraderSellEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatWithNodata	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatZoningEvent	unknown		-	
-common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::GetCurrentTimestamp	unknown		-	
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::BuildBaseEmbed	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::BuildDiscordField	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::BuildDiscordWebhook	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatAAGainedEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatAAPurchasedEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatCombineEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatDeathEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatDestroyItemEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatDiscoverItemEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatDroppedItemEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatEventSay	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatFishSuccessEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatForageSuccessEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatGMCommand	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatGroundSpawnPickupEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatLevelGainedEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatLevelLostEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatLootItemEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatMerchantPurchaseEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatMerchantSellEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatNPCHandinEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatResurrectAcceptEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatSkillUpEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatSplitMoneyEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTaskAcceptEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTaskCompleteEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTaskUpdateEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTradeEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTraderPurchaseEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatTraderSellEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatWithNodata	present	crates/ucs/src/discord.rs	-	
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatZoningEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::GetCurrentTimestamp	excluded	only a commented-out line of BuildBaseEmbed calls it; the embed timestamp stays empty	-	evidence.tsv
 common/events/player_event_logs.cpp PlayerEventLogs::AddToQueue	unknown		-	
 common/events/player_event_logs.cpp PlayerEventLogs::BuildPlayerEventPacket	present	crates/queryserv/src/events.rs	-	
 common/events/player_event_logs.cpp PlayerEventLogs::FillPlayerEvent	unknown		-	

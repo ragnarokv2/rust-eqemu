@@ -11708,10 +11708,10 @@ world/adventure_manager.cpp pred_sort_by_win_percentage_tak	present	crates/world
 world/cli/cli_bots_disable.cpp WorldserverCLI::BotsDisable	excluded	S1 bots	-	evidence.tsv
 world/cli/cli_bots_enable.cpp WorldserverCLI::BotsEnable	excluded	S1 bots	-	evidence.tsv
 world/cli/cli_copy_character.cpp WorldserverCLI::CopyCharacter	present	crates/world/src/cli.rs	-	evidence.tsv
-world/cli/cli_database_concurrency.cpp DatabaseTest	unknown		-	
-world/cli/cli_database_concurrency.cpp DatabaseTestSecondConnection	unknown		-	
-world/cli/cli_database_concurrency.cpp WorldserverCLI::TestDatabaseConcurrency	unknown		-	
-world/cli/cli_database_concurrency.cpp inthand	unknown		-	
+world/cli/cli_database_concurrency.cpp DatabaseTest	excluded	upstream CLI test commands of the world binary; the port has its own tests	-	evidence.tsv
+world/cli/cli_database_concurrency.cpp DatabaseTestSecondConnection	excluded	upstream CLI test commands of the world binary; the port has its own tests	-	evidence.tsv
+world/cli/cli_database_concurrency.cpp WorldserverCLI::TestDatabaseConcurrency	excluded	upstream CLI test commands of the world binary; the port has its own tests	-	evidence.tsv
+world/cli/cli_database_concurrency.cpp inthand	excluded	upstream CLI test commands of the world binary; the port has its own tests	-	evidence.tsv
 world/cli/cli_database_dump.cpp WorldserverCLI::DatabaseDump	present	crates/world/src/cli_dump.rs	-	evidence.tsv
 world/cli/cli_database_get_schema.cpp WorldserverCLI::DatabaseGetSchema	present	crates/world/src/cli.rs	-	evidence.tsv
 world/cli/cli_database_set_account_status.cpp WorldserverCLI::DatabaseSetAccountStatus	present	crates/world/src/cli.rs	-	evidence.tsv
@@ -11720,12 +11720,12 @@ world/cli/cli_database_version.cpp WorldserverCLI::DatabaseVersion	present	crate
 world/cli/cli_etl_get_settings.cpp WorldserverCLI::EtlGetSettings	present	crates/world/src/cli.rs	-	evidence.tsv
 world/cli/cli_mercs_disable.cpp WorldserverCLI::MercsDisable	excluded	S2 mercenaries	-	evidence.tsv
 world/cli/cli_mercs_enable.cpp WorldserverCLI::MercsEnable	excluded	S2 mercenaries	-	evidence.tsv
-world/cli/cli_test.cpp WorldserverCLI::TestCommand	unknown		-	
-world/cli/cli_test_colors.cpp WorldserverCLI::TestColors	unknown		-	
-world/cli/cli_test_expansion.cpp WorldserverCLI::ExpansionTestCommand	unknown		-	
-world/cli/cli_test_repository.cpp WorldserverCLI::TestRepository	unknown		-	
-world/cli/cli_test_repository_2.cpp WorldserverCLI::TestRepository2	unknown		-	
-world/cli/cli_test_string_benchmark.cpp WorldserverCLI::TestStringBenchmarkCommand	unknown		-	
+world/cli/cli_test.cpp WorldserverCLI::TestCommand	excluded	upstream CLI test commands of the world binary; the port has its own tests	-	evidence.tsv
+world/cli/cli_test_colors.cpp WorldserverCLI::TestColors	excluded	upstream CLI test commands of the world binary; the port has its own tests	-	evidence.tsv
+world/cli/cli_test_expansion.cpp WorldserverCLI::ExpansionTestCommand	excluded	upstream CLI test commands of the world binary; the port has its own tests	-	evidence.tsv
+world/cli/cli_test_repository.cpp WorldserverCLI::TestRepository	excluded	upstream CLI test commands of the world binary; the port has its own tests	-	evidence.tsv
+world/cli/cli_test_repository_2.cpp WorldserverCLI::TestRepository2	excluded	upstream CLI test commands of the world binary; the port has its own tests	-	evidence.tsv
+world/cli/cli_test_string_benchmark.cpp WorldserverCLI::TestStringBenchmarkCommand	excluded	upstream CLI test commands of the world binary; the port has its own tests	-	evidence.tsv
 world/cli/cli_version.cpp WorldserverCLI::Version	present	crates/world/src/cli.rs	-	evidence.tsv
 world/client.cpp CheckCharCreateInfoSoF	present	crates/world/src/charcreate.rs	-	
 world/client.cpp CheckCharCreateInfoTitanium	excluded	S4 client versions other than RoF2	-	evidence.tsv
@@ -11733,7 +11733,7 @@ world/client.cpp Client::CanTradeFVNoDropItem	present	crates/zone/src/inventory.
 world/client.cpp Client::ChecksumVerificationCRCBaseData	present	crates/world/src/client.rs	-	evidence.tsv
 world/client.cpp Client::ChecksumVerificationCRCEQGame	present	crates/world/src/client.rs	-	evidence.tsv
 world/client.cpp Client::ChecksumVerificationCRCSkillCaps	present	crates/world/src/client.rs	-	evidence.tsv
-world/client.cpp Client::ClearDataBucketsCache	unknown		-	
+world/client.cpp Client::ClearDataBucketsCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
 world/client.cpp Client::Clearance	present	crates/world/src/client.rs	-	
 world/client.cpp Client::Client	present	crates/zone/src/client.rs	-	
 world/client.cpp Client::EnterWorld	present	crates/world/src/client.rs	-	
@@ -11747,7 +11747,7 @@ world/client.cpp Client::HandleNameApprovalPacket	present	crates/world/src/clien
 world/client.cpp Client::HandlePacket	present	crates/world/src/client.rs	-	
 world/client.cpp Client::HandleSendLoginInfoPacket	present	crates/world/src/client.rs	-	evidence.tsv
 world/client.cpp Client::HandleZoneChangePacket	present	crates/world/src/client.rs	-	evidence.tsv
-world/client.cpp Client::LoadDataBucketsCache	unknown		-	
+world/client.cpp Client::LoadDataBucketsCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
 world/client.cpp Client::OPCharCreate	present	crates/world/src/charcreate.rs	-	evidence.tsv
 world/client.cpp Client::Process	present	crates/loginserver/src/lib.rs	-	
 world/client.cpp Client::QueuePacket	present	crates/eq-quest-lua/src/host.rs	-	
@@ -11809,7 +11809,7 @@ world/clientlist.cpp ClientList::GetGuildClientList	present	crates/world/src/con
 world/clientlist.cpp ClientList::GetGuildClientsWithTributeOptIn	present	crates/world/src/guilds.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::GetGuildZoneServers	present	crates/world/src/cle.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::IsAccountInGame	present	crates/world/src/cle.rs	-	evidence.tsv
-world/clientlist.cpp ClientList::OnTick	unknown		-	
+world/clientlist.cpp ClientList::OnTick	excluded	no effect upstream: nothing calls EventSubscriptionWatcher::Subscribe, so the EQW::ClientUpdate / EQW::ZoneUpdate events are never sent	-	evidence.tsv
 world/clientlist.cpp ClientList::Process	present	crates/world/src/client.rs	-	
 world/clientlist.cpp ClientList::RebuildZoneServerCaches	present	crates/world/src/cle.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::RemoveCLEReferances	present	crates/world/src/cle.rs	-	evidence.tsv
@@ -11954,7 +11954,7 @@ world/login_server_list.cpp LoginServerList::SendPacket	present	crates/world/src
 world/login_server_list.cpp LoginServerList::SendStatus	present	crates/world/src/login.rs	-	evidence.tsv
 world/login_server_list.cpp LoginServerList::~LoginServerList	excluded	trivial: empty destructor	-	evidence.tsv
 world/main.cpp CatchSignal	present	crates/eq-servertalk/src/lib.rs	-	
-world/main.cpp UpdateWindowTitle	unknown		-	
+world/main.cpp UpdateWindowTitle	excluded	the console window title (Windows only)	-	evidence.tsv
 world/main.cpp main	present	crates/world/src/lib.rs	-	evidence.tsv
 world/queryserv.cpp QueryServConnection::AddConnection	present	crates/world/src/world.rs	-	evidence.tsv
 world/queryserv.cpp QueryServConnection::HandleGenericMessage	present	crates/world/src/world.rs	-	evidence.tsv
@@ -12029,30 +12029,30 @@ world/ucs.cpp UCSConnection::SendMessage	present	crates/world/src/world.rs	-
 world/ucs.cpp UCSConnection::SendPacket	present	crates/world/src/world.rs	-	evidence.tsv
 world/ucs.cpp UCSConnection::SetConnection	present	crates/world/src/world.rs	-	evidence.tsv
 world/ucs.cpp UCSConnection::UCSConnection	present	crates/world/src/world.rs	-	evidence.tsv
-world/web_interface.cpp WebInterface::AddCall	unknown		-	
+world/web_interface.cpp WebInterface::AddCall	present	crates/world/src/web_interface.rs	-	
 world/web_interface.cpp WebInterface::OnCall	present	crates/world/src/web_interface.rs	-	
 world/web_interface.cpp WebInterface::Send	present	crates/world/src/web_interface.rs	-	
-world/web_interface.cpp WebInterface::SendError	unknown		-	2 definitions
-world/web_interface.cpp WebInterface::SendEvent	unknown		-	
-world/web_interface.cpp WebInterface::SendResponse	unknown		-	
-world/web_interface.cpp WebInterface::WebInterface	unknown		-	
+world/web_interface.cpp WebInterface::SendError	present	crates/world/src/web_interface.rs	-	2 definitions
+world/web_interface.cpp WebInterface::SendEvent	excluded	no effect upstream: nothing calls EventSubscriptionWatcher::Subscribe, so the EQW::ClientUpdate / EQW::ZoneUpdate events are never sent	-	evidence.tsv
+world/web_interface.cpp WebInterface::SendResponse	present	crates/world/src/web_interface.rs	-	
+world/web_interface.cpp WebInterface::WebInterface	present	crates/world/src/web_interface.rs	-	
 world/web_interface.cpp WebInterface::~WebInterface	excluded	trivial: empty destructor	-	evidence.tsv
-world/web_interface.cpp WebInterfaceList::AddConnection	unknown		-	
-world/web_interface.cpp WebInterfaceList::RemoveConnection	unknown		-	
-world/web_interface.cpp WebInterfaceList::SendError	unknown		-	2 definitions
-world/web_interface.cpp WebInterfaceList::SendEvent	unknown		-	
-world/web_interface.cpp WebInterfaceList::SendResponse	unknown		-	
+world/web_interface.cpp WebInterfaceList::AddConnection	present	crates/world/src/web_interface.rs	-	
+world/web_interface.cpp WebInterfaceList::RemoveConnection	present	crates/world/src/web_interface.rs	-	
+world/web_interface.cpp WebInterfaceList::SendError	present	crates/world/src/web_interface.rs	-	2 definitions
+world/web_interface.cpp WebInterfaceList::SendEvent	excluded	no effect upstream: nothing calls EventSubscriptionWatcher::Subscribe, so the EQW::ClientUpdate / EQW::ZoneUpdate events are never sent	-	evidence.tsv
+world/web_interface.cpp WebInterfaceList::SendResponse	present	crates/world/src/web_interface.rs	-	
 world/web_interface.cpp WebInterfaceList::WebInterfaceList	excluded	trivial: empty constructor	-	evidence.tsv
 world/web_interface.cpp WebInterfaceList::~WebInterfaceList	excluded	trivial: empty destructor	-	evidence.tsv
-world/web_interface_eqw.cpp EQW__GetConfig	unknown		-	
-world/web_interface_eqw.cpp EQW__GetLauncherCount	unknown		-	
-world/web_interface_eqw.cpp EQW__GetLoginServerCount	unknown		-	
-world/web_interface_eqw.cpp EQW__GetPlayerCount	unknown		-	
-world/web_interface_eqw.cpp EQW__GetZoneCount	unknown		-	
-world/web_interface_eqw.cpp EQW__IsLocked	unknown		-	
-world/web_interface_eqw.cpp EQW__Lock	unknown		-	
-world/web_interface_eqw.cpp EQW__Unlock	unknown		-	
-world/web_interface_eqw.cpp RegisterEQW	unknown		-	
+world/web_interface_eqw.cpp EQW__GetConfig	present	crates/world/src/web_interface.rs	-	
+world/web_interface_eqw.cpp EQW__GetLauncherCount	present	crates/world/src/web_interface.rs	-	
+world/web_interface_eqw.cpp EQW__GetLoginServerCount	present	crates/world/src/web_interface.rs	-	
+world/web_interface_eqw.cpp EQW__GetPlayerCount	present	crates/world/src/web_interface.rs	-	
+world/web_interface_eqw.cpp EQW__GetZoneCount	present	crates/world/src/web_interface.rs	-	
+world/web_interface_eqw.cpp EQW__IsLocked	present	crates/world/src/web_interface.rs	-	
+world/web_interface_eqw.cpp EQW__Lock	present	crates/world/src/web_interface.rs	-	
+world/web_interface_eqw.cpp EQW__Unlock	present	crates/world/src/web_interface.rs	-	
+world/web_interface_eqw.cpp RegisterEQW	present	crates/world/src/web_interface.rs	-	
 world/wguild_mgr.cpp WorldGuildManager::GetGuildTributeCost	present	crates/world/src/guilds.rs	-	evidence.tsv
 world/wguild_mgr.cpp WorldGuildManager::LoadTributes	present	crates/world/src/guilds.rs	-	
 world/wguild_mgr.cpp WorldGuildManager::Process	present	crates/world/src/guilds.rs	-	
@@ -12103,7 +12103,7 @@ world/zonelist.cpp ZSList::IsZoneLocked	present	crates/world/src/zones.rs	-	evid
 world/zonelist.cpp ZSList::KillAll	present	crates/world/src/zones.rs	-	evidence.tsv
 world/zonelist.cpp ZSList::ListLockedZones	present	crates/world/src/zones.rs	-	evidence.tsv
 world/zonelist.cpp ZSList::NextGroupIDs	present	crates/world/src/zones.rs	-	evidence.tsv
-world/zonelist.cpp ZSList::OnTick	unknown		-	
+world/zonelist.cpp ZSList::OnTick	excluded	no effect upstream: nothing calls EventSubscriptionWatcher::Subscribe, so the EQW::ClientUpdate / EQW::ZoneUpdate events are never sent	-	evidence.tsv
 world/zonelist.cpp ZSList::Process	present	crates/world/src/zones.rs	-	
 world/zonelist.cpp ZSList::QueueServerReload	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
 world/zonelist.cpp ZSList::RebootZone	excluded	no caller: grep of world/ zone/ common/ for RebootZone( finds only the definition	-	evidence.tsv
@@ -12199,7 +12199,7 @@ loginserver/loginserver_webserver.cpp LoginserverWebserver::TokenManager::AuthCa
 loginserver/loginserver_webserver.cpp LoginserverWebserver::TokenManager::CheckApiAuthorizationHeaders	present	crates/loginserver/src/web.rs	-	
 loginserver/loginserver_webserver.cpp ParseRequestBody	present	crates/loginserver/src/web.rs	-	
 loginserver/loginserver_webserver.cpp RegisterRoutes	present	crates/loginserver/src/web.rs	-	evidence.tsv
-loginserver/loginserver_webserver.cpp SendResponse	present	crates/loginserver/src/web.rs	-	evidence.tsv
+loginserver/loginserver_webserver.cpp SendResponse	present	crates/world/src/web_interface.rs	-	evidence.tsv entry not needed (the scan says present)
 loginserver/loginserver_webserver.cpp TokenManager::GetToken	present	crates/loginserver/src/web.rs	-	evidence.tsv
 loginserver/loginserver_webserver.cpp TokenManager::LoadApiTokens	present	crates/loginserver/src/db.rs	-	
 loginserver/loginserver_webserver.cpp TokenManager::TokenExists	present	crates/loginserver/src/web.rs	-	evidence.tsv

@@ -4198,3 +4198,20 @@ functions	zone/client.cpp Client::AddRespawnOption	excluded		no caller: declared
 functions	zone/client.cpp Client::RemoveRespawnOption	excluded		no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)
 functions	zone/client.cpp Client::GetATKRating	excluded		only the zone's web API (api_service.cpp) calls it; bots have their own
 functions	zone/client_packet.cpp Client::GetSharedTaskId	present	crates/zone/src/client.rs	pub shared_task_id: i64,
+functions	world/cli/cli_database_concurrency.cpp DatabaseTest	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_database_concurrency.cpp DatabaseTestSecondConnection	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_database_concurrency.cpp WorldserverCLI::TestDatabaseConcurrency	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_database_concurrency.cpp inthand	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_test.cpp WorldserverCLI::TestCommand	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_test_colors.cpp WorldserverCLI::TestColors	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_test_expansion.cpp WorldserverCLI::ExpansionTestCommand	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_test_repository.cpp WorldserverCLI::TestRepository	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_test_repository_2.cpp WorldserverCLI::TestRepository2	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/cli/cli_test_string_benchmark.cpp WorldserverCLI::TestStringBenchmarkCommand	excluded		upstream CLI test commands of the world binary; the port has its own tests
+functions	world/main.cpp UpdateWindowTitle	excluded		the console window title (Windows only)
+functions	world/clientlist.cpp ClientList::OnTick	excluded		no effect upstream: nothing calls EventSubscriptionWatcher::Subscribe, so the EQW::ClientUpdate / EQW::ZoneUpdate events are never sent
+functions	world/zonelist.cpp ZSList::OnTick	excluded		no effect upstream: nothing calls EventSubscriptionWatcher::Subscribe, so the EQW::ClientUpdate / EQW::ZoneUpdate events are never sent
+functions	world/web_interface.cpp WebInterface::SendEvent	excluded		no effect upstream: nothing calls EventSubscriptionWatcher::Subscribe, so the EQW::ClientUpdate / EQW::ZoneUpdate events are never sent
+functions	world/web_interface.cpp WebInterfaceList::SendEvent	excluded		no effect upstream: nothing calls EventSubscriptionWatcher::Subscribe, so the EQW::ClientUpdate / EQW::ZoneUpdate events are never sent
+functions	world/client.cpp Client::LoadDataBucketsCache	excluded		no data bucket cache: the buckets are read from the table on each call
+functions	world/client.cpp Client::ClearDataBucketsCache	excluded		no data bucket cache: the buckets are read from the table on each call

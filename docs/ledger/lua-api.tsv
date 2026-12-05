@@ -1339,7 +1339,7 @@ ItemInst:IsStackable	present	crates/eq-quest-lua		method
 ItemInst:IsType	present	crates/eq-quest-lua		method
 ItemInst:IsWeapon	present	crates/eq-quest-lua		method
 ItemInst:ItemSay	present	crates/eq-quest-lua		method, 2 overloads
-ItemInst:RemoveTaskDeliveredItems	missing			method
+ItemInst:RemoveTaskDeliveredItems	present	crates/eq-quest-lua		method
 ItemInst:SetAttuned	present	crates/eq-quest-lua		method
 ItemInst:SetCharges	present	crates/eq-quest-lua		method
 ItemInst:SetColor	present	crates/eq-quest-lua		method

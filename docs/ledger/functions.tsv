@@ -13355,7 +13355,7 @@ common/item_instance.cpp EQ::ItemInstance::PopItem	unknown		-
 common/item_instance.cpp EQ::ItemInstance::PutAugment	present	crates/zone/src/inventory_db.rs	-	2 definitions
 common/item_instance.cpp EQ::ItemInstance::PutItem	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::RemoveAugment	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::RemoveTaskDeliveredItems	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::RemoveTaskDeliveredItems	present	crates/eq-quest-lua/src/item_inst_api.rs	-	
 common/item_instance.cpp EQ::ItemInstance::ScaleItem	present	crates/zone/src/item_instance.rs	-	
 common/item_instance.cpp EQ::ItemInstance::SetCustomData	unknown		-	4 definitions
 common/item_instance.cpp EQ::ItemInstance::SetCustomDataString	unknown		-	

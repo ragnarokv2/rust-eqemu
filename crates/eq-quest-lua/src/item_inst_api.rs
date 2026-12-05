@@ -242,6 +242,22 @@ pub(crate) fn add_setters<M: UserDataMethods<ItemInst>>(m: &mut M) {
             Ok(())
         },
     );
+    // RemoveTaskDeliveredItems(): ItemInstance::RemoveTaskDeliveredItems, the count left after the task
+    // deliveries (a stack keeps that many charges) and the delivered count goes to 0
+    m.add_method_mut("RemoveTaskDeliveredItems", |lua, i, ()| {
+        let Some(info) = i.info.as_ref() else {
+            return Ok(0);
+        };
+        let stackable = info.stackable;
+        let count = if stackable { info.charges } else { 1 } - ext(i).task_delivered_count;
+        set(lua, i, "RemoveTaskDeliveredItems", 0, String::new(), |x| {
+            if stackable {
+                x.charges = i32::from(count as i16);
+            }
+            ext_mut(x).task_delivered_count = 0;
+        });
+        Ok(count)
+    });
     m.add_method_mut("SetScaling", |lua, i, v: bool| {
         set(lua, i, "SetScaling", i64::from(v), String::new(), |_| {});
         Ok(())

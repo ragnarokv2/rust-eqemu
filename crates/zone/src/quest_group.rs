@@ -156,6 +156,13 @@ impl Server {
             "SetEvolveProgression" => inst.evolving.progression = f64::from_bits(num as u64),
             // ItemInstance::SetScaling
             "SetScaling" => inst.scaling = num != 0,
+            // ItemInstance::RemoveTaskDeliveredItems
+            "RemoveTaskDeliveredItems" => {
+                if inst.is_stackable() {
+                    inst.charges = (i32::from(inst.charges) - inst.task_delivered_count) as i16;
+                }
+                inst.task_delivered_count = 0;
+            }
             _ => return,
         }
         let inst = inst.clone();
@@ -286,6 +293,32 @@ mod tests {
         s.quest_item_set(id, 24, -1, "SetCharges", 3, "").await;
         s.quest_inv_delete(id, 23, 0).await;
         assert!(s.cl(id).unwrap().items.inv.get(23).is_none());
+    }
+
+    /// ItemInst:RemoveTaskDeliveredItems takes the delivered count off a stack. Before, the method was missing.
+    #[tokio::test]
+    async fn item_remove_task_delivered_items() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let id = s.entity.add_client(c);
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.Stackable = 1;
+        d.StackSize = 20;
+        let mut inst = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            10,
+            &mut crate::item_instance::Serials::default(),
+        );
+        inst.task_delivered_count = 4;
+        s.cl(id).unwrap().items.inv.put_item(23, inst);
+        s.quest_item_set(id, 23, -1, "RemoveTaskDeliveredItems", 0, "")
+            .await;
+        let i = s.cl(id).unwrap().items.inv.get(23).unwrap();
+        assert_eq!((i.charges, i.task_delivered_count), (6, 0));
     }
 
     /// ItemInst:SetScaling sets the flag of the item in the slot. Before, the method was missing.

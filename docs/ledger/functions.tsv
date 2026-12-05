@@ -3413,36 +3413,36 @@ zone/groups.cpp Client::LeaveGroup	present	crates/zone/src/quest_mob_get.rs	-
 zone/groups.cpp Group::AddMember	present	crates/zone/src/group_roles.rs	-	2 definitions
 zone/groups.cpp Group::AddToGroup	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::AmIMainAssist	excluded	S1 bots	-	evidence.tsv
-zone/groups.cpp Group::AmIMainTank	unknown		-	
-zone/groups.cpp Group::AmIPuller	unknown		-	
+zone/groups.cpp Group::AmIMainTank	excluded	S1 bots	-	evidence.tsv
+zone/groups.cpp Group::AmIPuller	excluded	no caller: grep of AmIPuller over zone/ world/ common/ finds only the declaration in zone/groups.h	-	evidence.tsv
 zone/groups.cpp Group::AnyMemberHasDzLockout	unknown		-	
-zone/groups.cpp Group::BalanceHP	unknown		-	
-zone/groups.cpp Group::BalanceMana	unknown		-	
+zone/groups.cpp Group::BalanceHP	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
+zone/groups.cpp Group::BalanceMana	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
 zone/groups.cpp Group::CastGroupSpell	present	crates/zone/src/quest_group.rs	-	
-zone/groups.cpp Group::ChangeLeader	unknown		-	
+zone/groups.cpp Group::ChangeLeader	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::ClearAllNPCMarks	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::ClearGroupMentor	unknown		-	
+zone/groups.cpp Group::ClearGroupMentor	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/groups.cpp Group::DelMember	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::DelMemberOOZ	unknown		-	
-zone/groups.cpp Group::DelegateMainAssist	unknown		-	
+zone/groups.cpp Group::DelegateMainAssist	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::DelegateMainTank	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::DelegateMarkNPC	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::DelegatePuller	unknown		-	
+zone/groups.cpp Group::DelegatePuller	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::DisbandGroup	present	crates/zone/src/groups.rs	-	
-zone/groups.cpp Group::GetAvgLevel	unknown		-	
-zone/groups.cpp Group::GetBotList	unknown		-	
-zone/groups.cpp Group::GetClientList	unknown		-	
-zone/groups.cpp Group::GetClientNameByIndex	unknown		-	
-zone/groups.cpp Group::GetHighestLevel	unknown		-	
-zone/groups.cpp Group::GetLeaderName	unknown		-	
-zone/groups.cpp Group::GetLowestLevel	unknown		-	
-zone/groups.cpp Group::GetMemberList	unknown		-	
+zone/groups.cpp Group::GetAvgLevel	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/groups.cpp Group::GetBotList	excluded	S1 bots	-	evidence.tsv
+zone/groups.cpp Group::GetClientList	excluded	S1 bots	-	evidence.tsv
+zone/groups.cpp Group::GetClientNameByIndex	present	crates/zone/src/adventure.rs	-	evidence.tsv
+zone/groups.cpp Group::GetHighestLevel	present	crates/zone/src/groups.rs	-	evidence.tsv
+zone/groups.cpp Group::GetLeaderName	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
+zone/groups.cpp Group::GetLowestLevel	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/groups.cpp Group::GetMemberList	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::GetMemberRole	unknown		-	2 definitions
-zone/groups.cpp Group::GetNumberNeedingHealedInGroup	unknown		-	
-zone/groups.cpp Group::GetRawBotList	unknown		-	
+zone/groups.cpp Group::GetNumberNeedingHealedInGroup	excluded	S2 mercenaries	-	evidence.tsv
+zone/groups.cpp Group::GetRawBotList	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::GetTotalGroupDamage	present	crates/zone/src/death.rs	-	
-zone/groups.cpp Group::Group	unknown		-	2 definitions
-zone/groups.cpp Group::GroupCount	unknown		-	
+zone/groups.cpp Group::Group	present	crates/zone/src/groups.rs	-	evidence.tsv
+zone/groups.cpp Group::GroupCount	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::GroupMessage	present	crates/zone/src/groups.rs	-	
 zone/groups.cpp Group::GroupMessageString	present	crates/zone/src/corpse.rs	-	
 zone/groups.cpp Group::HasRole	present	crates/zone/src/group_roles.rs	-	

@@ -659,3 +659,23 @@ functions	zone/client_process.cpp Client::SendLFGuildStatus	present	crates/zone/
 functions	zone/client_process.cpp CoinTypeCoppers	present	crates/zone/src/trade.rs	let value = [1u64, 10, 100, 1000];
 functions	zone/groups.cpp Group::AddToGroup	present	crates/zone/src/groups.rs	async fn db_add_member(db: &crate::db::Db, gid: u32, name: &str, char_id: u32) {
 functions	zone/groups.cpp Group::AmIMainAssist	excluded		S1 bots
+functions	zone/groups.cpp Group::AmIMainTank	excluded		S1 bots
+functions	zone/groups.cpp Group::AmIPuller	excluded		no caller: grep of AmIPuller over zone/ world/ common/ finds only the declaration in zone/groups.h
+functions	zone/groups.cpp Group::BalanceHP	present	crates/zone/src/spell_tail.rs	SE_BALANCE_HP | SE_BALANCE_MANA => {
+functions	zone/groups.cpp Group::BalanceMana	present	crates/zone/src/spell_tail.rs	SE_BALANCE_HP | SE_BALANCE_MANA => {
+functions	zone/groups.cpp Group::ChangeLeader	present	crates/zone/src/groups.rs	if action == GROUP_ACT_MAKE_LEADER && d.len() >= 68 {
+functions	zone/groups.cpp Group::ClearGroupMentor	present	crates/zone/src/leadership.rs	(String::new(), 0)
+functions	zone/groups.cpp Group::DelegateMainAssist	present	crates/zone/src/group_roles.rs	/// Group::DelegateMainTank / DelegateMainAssist / DelegatePuller
+functions	zone/groups.cpp Group::DelegatePuller	present	crates/zone/src/group_roles.rs	/// Group::DelegateMainTank / DelegateMainAssist / DelegatePuller
+functions	zone/groups.cpp Group::GetAvgLevel	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetAverageLevel", |_, g, ()| {
+functions	zone/groups.cpp Group::GetBotList	excluded		S1 bots
+functions	zone/groups.cpp Group::GetClientList	excluded		S1 bots
+functions	zone/groups.cpp Group::GetClientNameByIndex	present	crates/zone/src/adventure.rs	g.members.iter().map(|m| m.name.clone()).collect()
+functions	zone/groups.cpp Group::GetHighestLevel	present	crates/zone/src/groups.rs	let mut highest_level: u8 = 1;
+functions	zone/groups.cpp Group::GetLeaderName	present	crates/zone/src/quest_mob_get.rs	"Group:GetLeaderName" => Some(self.groups.get_group(gid)?.leader_name.clone()),
+functions	zone/groups.cpp Group::GetLowestLevel	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetLowestLevel", |_, g, ()| {
+functions	zone/groups.cpp Group::GetMemberList	excluded		S1 bots
+functions	zone/groups.cpp Group::GetNumberNeedingHealedInGroup	excluded		S2 mercenaries
+functions	zone/groups.cpp Group::GetRawBotList	excluded		S1 bots
+functions	zone/groups.cpp Group::Group	present	crates/zone/src/groups.rs	pub fn new(id: u32, leader_name: String) -> Self {
+functions	zone/groups.cpp Group::GroupCount	present	crates/zone/src/groups.rs	pub fn count(&self) -> usize {

@@ -298,7 +298,8 @@ mod set_flag_tests {
     #[tokio::test]
     async fn set_content_flag_inserts_updates_and_reloads() {
         use crate::itest::*;
-        with_scratch(&[("content_flags", "")], |db| async move {
+        let tables = [("content_flags", ""), ("instance_list", "")];
+        with_scratch(&tables, |db| async move {
             let mut c = super::WorldContent::default();
             c.set_content_flag(&db, "zz_flag", true).await;
             assert!(c.is_content_flag_enabled("zz_flag"));

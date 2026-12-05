@@ -10729,7 +10729,7 @@ zone/special_attacks.cpp Mob::TryAssassinate	present	crates/eq-formulas/src/comb
 zone/special_attacks.cpp Mob::TryBackstab	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::TryHeadShot	present	crates/eq-formulas/src/combat.rs	-	
 zone/special_attacks.cpp Mob::TryProjectileAttack	present	crates/zone/src/spell_projectile.rs	-	
-zone/special_attacks.cpp NPC::DoClassAttacks	present	crates/zone/src/special_attacks.rs	-	
+zone/special_attacks.cpp NPC::DoClassAttacks	present	crates/zone/src/quest_act_npc.rs	-	
 zone/special_attacks.cpp NPC::DoRangedAttackDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp NPC::RangedAttack	present	crates/zone/src/quest_act.rs	-	
 zone/spell_effects.cpp Client::BreakFeignDeathWhenCastOn	present	crates/zone/src/feign.rs	-	

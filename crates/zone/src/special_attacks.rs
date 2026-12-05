@@ -4668,6 +4668,19 @@ mod tests {
         assert_eq!(&s.entity.npcs[&h].position[..2], &[0.0, 0.0]);
     }
 
+    /// Lua `NPC:DoClassAttacks(target)`: the NPC kicks or bashes once the class attack timer is up. Before, the
+    /// call was nil.
+    #[tokio::test]
+    async fn a_script_makes_an_npc_do_its_class_attacks() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        crate::timer::set_for_test(10_000 + 1_100);
+        s.quest_act_npc(n, eq_quest_lua::NpcOp::DoClassAttacks(u32::from(c)))
+            .await;
+        assert!(damage_packets(&mut s, c).iter().any(|h| h.source == n));
+    }
+
     #[tokio::test]
     async fn npc_class_attacks_kick_or_bash_on_their_own_timer() {
         let mut s = server_with_zone(&[]);

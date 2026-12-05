@@ -136,6 +136,8 @@ pub enum NpcOp {
     ReloadSpells,
     /// `NPC:PickPocket(thief)`: the client tries to steal from the NPC
     PickPocket(u32),
+    /// `NPC:DoClassAttacks(target)`: the knight spell, the pet taunt and the class attack when their timers are up
+    DoClassAttacks(u32),
 }
 
 fn client_only(e: &Ent, name: &str) -> mlua::Result<()> {
@@ -542,6 +544,16 @@ fn npc_calls<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
+    m.add_method(
+        "DoClassAttacks",
+        move |_, e, target: Option<AnyUserData>| {
+            let t = other(target);
+            if t.kind != EntKind::Null {
+                op(e, NpcOp::DoClassAttacks(t.id));
+            }
+            Ok(())
+        },
+    );
     m.add_method("IsTaunting", |_, e, ()| {
         Ok(crate::api::info(e).is_some_and(|i| i.taunting))
     });

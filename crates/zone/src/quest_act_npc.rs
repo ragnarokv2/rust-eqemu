@@ -101,6 +101,14 @@ impl Server {
                     Box::pin(self.npc_pick_pocket(id, thief as u16)).await;
                 }
             }
+            // NPC::DoClassAttacks(target): each part waits for its own timer
+            NpcOp::DoClassAttacks(target) => {
+                let target = target as u16;
+                if self.entity.mob_ref(target).is_some() {
+                    Box::pin(self.npc_knight_attack(id, target)).await;
+                    Box::pin(self.npc_class_attacks(id, target)).await;
+                }
+            }
         }
     }
 

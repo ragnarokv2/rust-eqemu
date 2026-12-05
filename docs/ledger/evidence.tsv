@@ -4009,3 +4009,10 @@ functions	common/item_data.cpp EQ::item::ConvertAugTypeBitToAugType	excluded		no
 functions	common/item_data.cpp EQ::item::ConvertAugTypeToAugTypeBit	excluded		no caller (grep zone/ world/ common/, Lua included)
 functions	common/extprofile.cpp InitExtendedProfile	excluded		no caller (grep zone/ world/ common/, Lua included)
 functions	common/extprofile.cpp SetExtendedProfile	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemBaneDamageBody	present	crates/zone/src/special_attacks.rs	banes: {
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemBaneDamageRace	present	crates/zone/src/special_attacks.rs	banes: {
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemRequiredLevel	present	crates/zone/src/special_attacks.rs	req_level: std::iter::once(i)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemRecommendedLevel	present	crates/zone/src/special_attacks.rs	rec_level: std::iter::once(i)
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemMagical	present	crates/zone/src/special_attacks.rs	magic: i.item.Magic != 0
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemBackstabDamage	present	crates/zone/src/special_attacks.rs	backstab: i64::from(i.item.BackstabDmg) + aug(|a| i64::from(a.item.BackstabDmg)),
+functions	common/item_instance.cpp EQ::ItemInstance::GetItemElementalFlag	present	crates/zone/src/special_attacks.rs	pub elem: [i32; 9],

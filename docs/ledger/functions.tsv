@@ -13279,9 +13279,9 @@ common/item_instance.cpp EQ::ItemInstance::GetItem	present	crates/eq-quest-lua/s
 common/item_instance.cpp EQ::ItemInstance::GetItemAgi	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemArmorClass	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemAttack	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetItemBackstabDamage	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemBaneDamageBody	unknown		-	2 definitions
-common/item_instance.cpp EQ::ItemInstance::GetItemBaneDamageRace	unknown		-	2 definitions
+common/item_instance.cpp EQ::ItemInstance::GetItemBackstabDamage	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemBaneDamageBody	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemBaneDamageRace	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemCR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemCha	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemClairvoyance	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
@@ -13291,7 +13291,7 @@ common/item_instance.cpp EQ::ItemInstance::GetItemDSMitigation	excluded	never ca
 common/item_instance.cpp EQ::ItemInstance::GetItemDamageShield	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemDex	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemElementalDamage	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetItemElementalFlag	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetItemElementalFlag	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemEndur	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemFR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemGuildFavor	unknown		-	
@@ -13314,13 +13314,13 @@ common/item_instance.cpp EQ::ItemInstance::GetItemHeroicWis	excluded	never calle
 common/item_instance.cpp EQ::ItemInstance::GetItemID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemInt	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemMR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetItemMagical	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetItemMagical	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemMana	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemManaRegen	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemPR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetItemRecommendedLevel	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetItemRecommendedLevel	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemRegen	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetItemRequiredLevel	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetItemRequiredLevel	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemSkillsStat	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemSpellDamage	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemSta	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv

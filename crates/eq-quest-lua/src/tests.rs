@@ -10550,3 +10550,19 @@ end"#,
         op: crate::DoorOp::CreateDatabaseEntry,
     }));
 }
+
+/// Client:UseAugmentContainer asks the zone to run the sealer bag of that slot. Before, the method was missing.
+#[test]
+fn use_augment_container_asks_the_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:UseAugmentContainer(25)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::MobOp {
+        id: CLIENT,
+        op: MobOp::UseAugmentContainer(25),
+    }));
+}

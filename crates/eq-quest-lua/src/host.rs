@@ -1732,6 +1732,8 @@ pub enum MobOp {
     ShowZoneGlobalLoot,
     /// `Client:ShowZoneShardMenu()` (`Client::ShowZoneShardMenu`)
     ShowZoneShardMenu,
+    /// `Client:UseAugmentContainer(container_slot)`: the sealer bag in that slot combines (`Client::UseAugmentContainer`)
+    UseAugmentContainer(i32),
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

@@ -1302,7 +1302,7 @@ zone/client.cpp Client::UpdatePersonalFaction	present	crates/eq-formulas/src/for
 zone/client.cpp Client::UpdateRestTimer	unknown		-	
 zone/client.cpp Client::UpdateWho	present	crates/zone/src/entity.rs	-	
 zone/client.cpp Client::UpdateXTargetType	present	crates/zone/src/group_roles.rs	-	
-zone/client.cpp Client::UseAugmentContainer	unknown		-	
+zone/client.cpp Client::UseAugmentContainer	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::VoiceMacroReceived	present	crates/zone/src/ops_w3.rs	-	
 zone/client.cpp Client::WhoAll	present	crates/zone/src/chat.rs	-	
 zone/client.cpp Client::WorldKick	present	crates/zone/src/client.rs	-	

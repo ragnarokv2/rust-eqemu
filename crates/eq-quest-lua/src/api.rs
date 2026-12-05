@@ -2007,6 +2007,14 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
+    m.add_method("UseAugmentContainer", |_, e, slot: i32| {
+        client_only(e, "UseAugmentContainer")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::UseAugmentContainer(slot),
+        });
+        Ok(())
+    });
     m.add_method("ResetTrade", |_, e, ()| {
         client_only(e, "ResetTrade")?;
         e.host.act(HostAction::MobOp {

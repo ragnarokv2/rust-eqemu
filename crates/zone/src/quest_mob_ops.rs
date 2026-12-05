@@ -421,7 +421,8 @@ impl Server {
             | MobOp::ResetTrade
             | MobOp::ResetAaRank(_)
             | MobOp::GmCommand { .. }
-            | MobOp::ShowZoneShardMenu => {}
+            | MobOp::ShowZoneShardMenu
+            | MobOp::UseAugmentContainer(_) => {}
             MobOp::TranslocateConfirm { caster, spell_id } => {
                 self.send_translocate_confirm(id, caster as u16, spell_id);
             }

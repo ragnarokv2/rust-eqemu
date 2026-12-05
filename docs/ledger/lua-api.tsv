@@ -1912,7 +1912,7 @@ Mob:SetBodyType	present	crates/eq-quest-lua		method
 Mob:SetBucket	present	crates/eq-quest-lua		method, 2 overloads
 Mob:SetBuffDuration	present	crates/eq-quest-lua		method, 3 overloads
 Mob:SetCurrentWP	present	crates/eq-quest-lua		method
-Mob:SetDestructibleObject	missing			method
+Mob:SetDestructibleObject	present	crates/eq-quest-lua		method
 Mob:SetDisableMelee	present	crates/eq-quest-lua		method
 Mob:SetEntityVariable	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:SetExtraHaste	present	crates/eq-quest-lua		method, 2 overloads

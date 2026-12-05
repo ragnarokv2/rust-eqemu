@@ -1821,6 +1821,8 @@ impl Server {
                 // AppearanceType::NPCTintIndex
                 self.send_appearance(id, 39, a[0] as i64 as u32, true);
             }
+            // Mob::SetDestructibleObject: the flag of the spawn packet (an NPC's here)
+            "SetDestructibleObject" => n.destructible = a[0] != 0.0,
             _ => {}
         }
     }
@@ -1883,6 +1885,22 @@ fn npc_score(n: &crate::npc::Npc) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    /// Lua `Mob:SetDestructibleObject(true)`: the NPC is a destructible object (`IsDestructibleObject`).
+    /// Before, the call was nil.
+    #[test]
+    fn a_script_makes_an_npc_destructible() {
+        let (mut s, _, npc) = crate::spell_effects::tests::zone_fixture();
+        assert_eq!(
+            s.quest_mob_get(npc, "IsDestructibleObject", [0.0; 2]),
+            Some(0.0)
+        );
+        s.quest_mob_set(npc, "SetDestructibleObject", [1.0, 0.0, 0.0, 0.0]);
+        assert_eq!(
+            s.quest_mob_get(npc, "IsDestructibleObject", [0.0; 2]),
+            Some(1.0)
+        );
+    }
+
     use super::*;
     use crate::npc::Npc;
     use crate::npc_types::NpcType;

@@ -414,6 +414,7 @@ const SETTERS: &[(&str, Who)] = &[
     ("UntrainDiscBySpellID", Client),
     ("UntrainDiscAll", Client),
     ("LearnDisciplines", Client),
+    ("SetDestructibleObject", Mob),
 ];
 
 fn allowed(e: &Ent, who: Who, name: &str) -> mlua::Result<bool> {

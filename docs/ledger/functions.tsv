@@ -7602,7 +7602,7 @@ zone/npc.cpp NPC::PetOnSpawn	present	crates/zone/src/quest_mob_reads.rs	-
 zone/npc.cpp NPC::PickPocket	present	crates/zone/src/player_skills.rs	-	
 zone/npc.cpp NPC::Process	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/npc.cpp NPC::RecalculateSkills	present	crates/zone/src/quest_mob_get.rs	-	
-zone/npc.cpp NPC::ReloadSpells	unknown		-	
+zone/npc.cpp NPC::ReloadSpells	present	crates/zone/src/quest_act_npc.rs	-	
 zone/npc.cpp NPC::ResetHandin	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/npc.cpp NPC::ResetMultiQuest	unknown		-	
 zone/npc.cpp NPC::ReturnHandinItems	present	crates/eq-quest-lua/src/handin.rs	-	

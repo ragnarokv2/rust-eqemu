@@ -132,6 +132,10 @@ pub enum NpcOp {
     SetSwarmTarget(i32),
     StartSwarmTimer(u32),
     SetTaunting(bool),
+    /// `NPC:ReloadSpells()`: the spell list and the spell effects list are read again
+    ReloadSpells,
+    /// `NPC:PickPocket(thief)`: the client tries to steal from the NPC
+    PickPocket(u32),
 }
 
 fn client_only(e: &Ent, name: &str) -> mlua::Result<()> {
@@ -525,6 +529,17 @@ fn npc_calls<M: UserDataMethods<Ent>>(m: &mut M) {
     });
     m.add_method("SetTaunting", move |_, e, on: bool| {
         op(e, NpcOp::SetTaunting(on));
+        Ok(())
+    });
+    m.add_method("ReloadSpells", move |_, e, ()| {
+        op(e, NpcOp::ReloadSpells);
+        Ok(())
+    });
+    m.add_method("PickPocket", move |_, e, thief: Option<AnyUserData>| {
+        let t = other(thief);
+        if t.kind == EntKind::Client {
+            op(e, NpcOp::PickPocket(t.id));
+        }
         Ok(())
     });
     m.add_method("IsTaunting", |_, e, ()| {

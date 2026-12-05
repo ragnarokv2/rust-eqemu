@@ -2073,9 +2073,9 @@ NPC:MoveTo	present	crates/eq-quest-lua		method
 NPC:MultiQuestEnable	present	crates/eq-quest-lua		method
 NPC:NextGuardPosition	present	crates/eq-quest-lua		method
 NPC:PauseWandering	present	crates/eq-quest-lua		method
-NPC:PickPocket	missing			method
+NPC:PickPocket	present	crates/eq-quest-lua		method
 NPC:RecalculateSkills	present	crates/eq-quest-lua		method
-NPC:ReloadSpells	missing			method
+NPC:ReloadSpells	present	crates/eq-quest-lua		method
 NPC:RemoveAISpell	present	crates/eq-quest-lua		method
 NPC:RemoveAISpellEffect	present	crates/eq-quest-lua		method
 NPC:RemoveCash	present	crates/eq-quest-lua		method

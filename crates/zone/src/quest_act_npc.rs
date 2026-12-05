@@ -87,6 +87,20 @@ impl Server {
                     }
                 }
             }
+            // NPC::ReloadSpells: AI_AddNPCSpells and AI_AddNPCSpellsEffects of the NPC's lists
+            NpcOp::ReloadSpells => {
+                let Some(mut n) = self.entity.npcs.remove(&id) else {
+                    return;
+                };
+                self.npc_add_spell_effects(&mut n).await;
+                self.npc_load_spell_list(&mut n).await;
+                self.entity.npcs.insert(id, n);
+            }
+            NpcOp::PickPocket(thief) => {
+                if self.entity.clients.contains_key(&(thief as u16)) {
+                    Box::pin(self.npc_pick_pocket(id, thief as u16)).await;
+                }
+            }
         }
     }
 
@@ -137,6 +151,39 @@ mod tests {
     use crate::client::{Client, ClientState, ConnState};
     use crate::npc::Npc;
     use crate::npc_types::NpcType;
+
+    /// Lua `NPC:ReloadSpells()` reads the NPC's spell effects list again (id 0: none), `NPC:PickPocket(client)` lets
+    /// a thief far under the NPC's level fail with the pick pocket answer. Before, both calls were nil.
+    #[tokio::test]
+    async fn reload_spells_and_pick_pocket_of_a_script() {
+        use eq_quest_lua::NpcOp;
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.level = 1;
+        let cid = s.entity.add_client(c);
+        let t = NpcType {
+            level: 50,
+            ..NpcType::default()
+        };
+        let nid = s.add_npc(Npc::new(Arc::new(t), 0, [0.0; 4], None));
+        s.entity.npcs.get_mut(&nid).unwrap().spell_effects = vec![(1, 2, 3, 4)];
+        s.quest_act_npc(nid, NpcOp::ReloadSpells).await;
+        assert!(s.entity.npcs[&nid].spell_effects.is_empty());
+        s.quest_act_npc(nid, NpcOp::PickPocket(u32::from(cid)))
+            .await;
+        assert!(
+            s.entity.clients[&cid]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_PickPocket)
+        );
+    }
 
     /// the NPC calls of a script: waypoint update, roam box, taunting, swarm target, guard walk, scale
     #[tokio::test]

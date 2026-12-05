@@ -275,6 +275,35 @@ mod tests {
         assert_eq!(s.count_dispellable_buffs(c), 1);
     }
 
+    /// `Mob::NegateSpellEffect`: an NPC with a buff that negates SE_CurrentHP (382, base 1, limit 0) takes no
+    /// damage from a nuke, and the caster hears that the spell lost its effectiveness. Before, the effect landed.
+    #[tokio::test]
+    async fn a_negated_effect_does_not_land() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let (mut s, c, npc) = zone_fixture();
+        s.spells.insert_for_test(spell(990, 0, -30, 0, true));
+        let negate = spell(995, 382, 1, 100, false);
+        s.spells.insert_for_test(negate.clone());
+        let row = CharacterBuffs {
+            spell_id: 995,
+            caster_level: 30,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        s.add_spell_buff(npc, &negate, Buff { row, caster: npc })
+            .unwrap();
+        s.recalculate_buffs(npc);
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        s.quest_spell_effect(npc, c, 990, 100.0).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 100);
+        let told = s.entity.clients[&c]
+            .outbox
+            .iter()
+            .any(|(_, d)| d.windows(14).any(|w| w == b"lost its effec"));
+        assert!(told);
+    }
+
     /// The live state reads of a script: a spell without foci keeps its damage and cost, a resist answers an
     /// effectiveness, a fist hurts an NPC, an unknown spell answers nothing. Before, the calls were nil.
     #[test]

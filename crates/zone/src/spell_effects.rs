@@ -729,6 +729,13 @@ impl Server {
         let mut trigger_done = false;
         let mut summoned: Option<crate::item_instance::ItemInstance> = None;
         for (i, &effect) in s.effect_id.iter().enumerate() {
+            // spellbonuses.NegateEffects: a buff of the target that negates this effect keeps it from applying
+            if !matches!(effect, 254 | 382) && self.negate_spell_effect(target, entry.id, effect) {
+                if let Some(c) = self.entity.clients.get_mut(&caster) {
+                    c.message(13, "Part or all of this spell has lost its effectiveness.");
+                }
+                continue;
+            }
             // SE_Illusion and SE_IllusionCopy (spell_illusion.rs); a client who blocks illusions refuses
             // the ones a client casts
             if matches!(effect, 58 | 156) {
@@ -1276,6 +1283,27 @@ impl Server {
             }
         }
         summoned
+    }
+
+    /// `Mob::NegateSpellEffect`: another spell's SE_NegateSpellEffect (382) buff on `id` names `effect` (limit)
+    /// with a spell bonus kind (base 0, 1, 3 or 5)
+    fn negate_spell_effect(&self, id: u16, spell_id: u16, effect: i32) -> bool {
+        let Some(m) = self.entity.mob_ref(id) else {
+            return false;
+        };
+        if !m.buffs.stats.negate_effects {
+            return false;
+        }
+        m.buffs.slots.iter().flatten().any(|b| {
+            b.row.spell_id != spell_id
+                && self.spells.get(b.row.spell_id).is_some_and(|sp| {
+                    (0..sp.formula.effect_id.len()).any(|j| {
+                        sp.formula.effect_id[j] == 382
+                            && sp.limit_value[j] == effect
+                            && matches!(sp.formula.base_value[j], 0 | 1 | 3 | 5)
+                    })
+                })
+        })
     }
 
     /// `Mob::SlowMitigation`: the client caster hears how much of the slow the NPC's `slow_mitigation` let through

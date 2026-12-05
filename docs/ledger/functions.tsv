@@ -10769,7 +10769,7 @@ zone/spell_effects.cpp Mob::HasPersistDeathIllusion	unknown		-
 zone/spell_effects.cpp Mob::ImprovedTaunt	present	crates/zone/src/combat.rs	-	
 zone/spell_effects.cpp Mob::IsFocusProcLimitTimerActive	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::IsProcLimitTimerActive	present	crates/zone/src/procs.rs	-	
-zone/spell_effects.cpp Mob::NegateSpellEffect	unknown		-	
+zone/spell_effects.cpp Mob::NegateSpellEffect	present	crates/zone/src/quest_mob_query_mut.rs	-	
 zone/spell_effects.cpp Mob::PassCastRestriction	present	crates/zone/src/spell_restriction.rs	-	
 zone/spell_effects.cpp Mob::PassCharmTargetRestriction	present	crates/zone/src/pet_kinds.rs	-	
 zone/spell_effects.cpp Mob::PassLimitClass	present	crates/zone/src/spell_mods.rs	-	

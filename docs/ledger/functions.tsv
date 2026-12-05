@@ -10638,7 +10638,7 @@ zone/raids.cpp Raid::SplitMoney	present	crates/zone/src/titles.rs	-
 zone/raids.cpp Raid::TeleportGroup	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/raids.cpp Raid::TeleportRaid	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/raids.cpp Raid::UpdateGroupAAs	present	crates/zone/src/leadership.rs	-	
-zone/raids.cpp Raid::UpdateLevel	unknown		-	
+zone/raids.cpp Raid::UpdateLevel	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::UpdateRaidAAs	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/raids.cpp Raid::UpdateRaidXTargets	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::UpdateXTargetType	present	crates/zone/src/raid_roles.rs	-	

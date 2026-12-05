@@ -1248,12 +1248,26 @@ impl Server {
         self.raid_send_mark_targets(rid, id);
     }
 
-    /// Client::SetLevel's `raid->UpdateLevel`
+    /// Raid::UpdateLevel (Client::SetLevel of a raid member): the member's level here and in its
+    /// `raid_members` row (written on a task: the callers run inside the level change, which is not async)
     pub fn raid_update_level(&mut self, name: &str, level: u8) {
+        let mut found = false;
         for r in self.raids.raids.values_mut() {
             if let Some(m) = r.member_mut(name) {
                 m.level = level;
+                found = true;
             }
+        }
+        if found && tokio::runtime::Handle::try_current().is_ok() {
+            let db = self.db.clone();
+            let sql = format!(
+                "UPDATE {} SET level = {level} WHERE name = '{}'",
+                db.t("raid_members"),
+                eq_db_repos::escape(name)
+            );
+            tokio::spawn(async move {
+                let _ = db.raw(&sql).await;
+            });
         }
     }
 
@@ -1696,6 +1710,20 @@ mod tests {
         let ops: Vec<_> = drain(&mut s, ids[1]).iter().map(|p| p.0).collect();
         assert!(ops.contains(&OP_RaidJoin));
         assert!(ops.iter().filter(|&&o| o == OP_RaidUpdate).count() >= 3);
+    }
+
+    /// Raid::UpdateLevel: a raid member's new level (from Client::SetLevel) is the raid's. Before, nothing
+    /// called it and the raid kept the level it was formed with.
+    #[tokio::test]
+    async fn a_member_level_change_reaches_the_raid() {
+        let (mut s, ids) = fixture(2);
+        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        s.entity.clients.get_mut(&ids[1]).unwrap().level = 21;
+        s.client_level_changed(ids[1]);
+        let r = s.raids.by_member("Raider1").unwrap();
+        assert_eq!(r.member("Raider1").unwrap().level, 21);
+        assert_eq!(r.member("Raider0").unwrap().level, 20);
     }
 
     #[tokio::test]

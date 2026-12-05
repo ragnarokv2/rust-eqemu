@@ -1303,16 +1303,29 @@ impl Server {
             c.in_zone()
                 && !c.combat.feigned
                 && c.combat.auto_attack
-                && !c.casting.is_casting()
+                // a bard sings and swings; anything else being cast stops the attack
+                && c
+                    .casting
+                    .active
+                    .as_ref()
+                    .is_none_or(|a| crate::bard::is_bard_song(&a.spell))
                 && !c.combat.dead
                 && c.combat_hp() >= 0
-                && !(c.combat.stun.active() || c.buffs.mezzed)
+                && !(c.combat.stun.active() || c.buffs.mezzed || c.buffs.feared)
         }) else {
             return;
         };
         let main = c.combat.timers.primary.check();
         let off = can_dual_wield(c, &self.combat_data) && c.combat.timers.secondary.check();
         if !main && !off {
+            return;
+        }
+        // Client::Attack: no attack while invulnerable unless a GM (DIVINE_AURA_NO_ATK)
+        if let Some(c) = self.entity.clients.get_mut(&id)
+            && c.buffs.divine_aura
+            && !c.get_gm()
+        {
+            c.message_string(crate::worldserver::chat::DEFAULT_TEXT, 12695);
             return;
         }
         // an NPC, or another player (PvP: the flag or a duel, `attack_allowed`)
@@ -1529,7 +1542,8 @@ impl Server {
                 b.size,
             );
         let reach = in_range(a, b, self.rules.r("Combat:HitBoxMod"), los);
-        if n.combat.stun.active() || n.buffs.mezzed {
+        // AI_Process: a stunned, mezzed or divinely protected NPC does not fight (NPC::Attack: DivineAura)
+        if n.combat.stun.active() || n.buffs.mezzed || n.buffs.divine_aura {
             return;
         }
         // Mob::AI_Process: a mob that runs from its fear point returns before the attack code; only a
@@ -3051,6 +3065,61 @@ mod tests {
         n.buffs.rooted = false;
         n.combat.timers.primary.disable();
         s.rules.set("Combat:EnableFearPathing", "false");
+        s.npc_melee_tick(npc).await;
+        assert!(s.entity.npcs[&npc].combat.timers.primary.enabled());
+    }
+
+    /// Client::Attack / NPC::Attack under Divine Aura: a player (not a GM) is told DIVINE_AURA_NO_ATK and does not
+    /// swing, an NPC does not start to fight.
+    #[tokio::test]
+    async fn divine_aura_stops_melee() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        crate::timer::set_for_test(1000);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.level = 1;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [1.0, 6.0, 3.0, 0.0];
+        c.current_hp = 50;
+        let id = s.entity.add_client(c);
+        let t = NpcType {
+            class_: 1,
+            level: 1,
+            max_hp: 1000,
+            current_hp: 1000,
+            ..Default::default()
+        };
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [3.0, 6.0, 3.0, 0.0], None));
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.combat.target = Some(npc);
+        c.combat.auto_attack = true;
+        c.buffs.divine_aura = true;
+        s.refresh_client_attack_timers(id);
+        let delay = s.entity.clients[&id].combat.timers.primary.duration();
+        crate::timer::set_for_test(1000 + delay + 1);
+        s.client_melee_tick(id).await;
+        let out = &s.entity.clients[&id].outbox;
+        assert!(!out.iter().any(|(op, _)| *op == OP_Damage));
+        assert!(out.iter().any(|(op, p)| *op == OP_SimpleMessage
+            && u32::from_le_bytes(p[0..4].try_into().unwrap()) == 12695));
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.combat.target = Some(id);
+        n.buffs.divine_aura = true;
+        s.npc_melee_tick(npc).await;
+        assert!(!s.entity.npcs[&npc].combat.timers.primary.enabled());
+        s.entity.npcs.get_mut(&npc).unwrap().buffs.divine_aura = false;
         s.npc_melee_tick(npc).await;
         assert!(s.entity.npcs[&npc].combat.timers.primary.enabled());
     }

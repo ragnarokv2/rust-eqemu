@@ -5566,6 +5566,29 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         Ok(())
     });
     def!("send_player_handin_event", |_l, _inn, _a: ()| Ok(()));
+    // get_quest_item() / get_quest_spell(): QuestManager::GetQuestItem / GetQuestSpell, the item (spell) of the
+    // running item (spell) event; a null one otherwise
+    def!("get_quest_item", |_l, inn, _a: ()| {
+        let item = inn.st.borrow().running.last().and_then(|r| r.item.clone());
+        Ok(item.map_or_else(ItemInst::default, |(info, exp)| {
+            let mut i = ItemInst::new(info);
+            i.exp = exp;
+            i
+        }))
+    });
+    def!("get_quest_spell", |_l, inn, _a: ()| {
+        let spell = inn.st.borrow().running.last().and_then(|r| r.spell);
+        Ok(match spell {
+            Some(id) => crate::bindings::Spell {
+                id,
+                valid: inn.host.is_valid_spell(id),
+            },
+            None => crate::bindings::Spell {
+                id: 0,
+                valid: false,
+            },
+        })
+    });
     // collect_items(item_id, remove): QuestManager::collectitems, the count of the item in the initiator's
     // general and bag slots (a stack counts its charges); with remove, those items are deleted
     def!("collect_items", |_l, inn, a: (u32, bool)| {

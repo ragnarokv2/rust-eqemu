@@ -620,11 +620,15 @@ pub(crate) struct QTimer {
 }
 
 /// `RunningQuest` (quest_manager.StartQuest / EndQuest): who the running script belongs to.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Running {
     pub owner: Option<EntRef>,
     pub initiator: Option<EntRef>,
     pub encounter: String,
+    /// `RunningQuest::questitem` (an item event: the item and its shared exp cell), `eq.get_quest_item`
+    pub item: Option<(ItemInfo, Rc<std::cell::Cell<u32>>)>,
+    /// `RunningQuest::questspell` (a spell event), `eq.get_quest_spell`
+    pub spell: Option<u32>,
 }
 
 #[derive(Clone)]
@@ -1837,6 +1841,7 @@ impl Inner {
             owner: Some(EntRef::npc(a.npc)),
             initiator: a.init,
             encounter: String::new(),
+            ..Default::default()
         }
     }
 
@@ -2420,6 +2425,7 @@ impl Inner {
             owner: Some(EntRef::client(client)),
             initiator: Some(EntRef::client(client)),
             encounter: String::new(),
+            ..Default::default()
         }
     }
 
@@ -2507,6 +2513,8 @@ impl Inner {
             owner: client,
             initiator: client,
             encounter: String::new(),
+            spell: Some(spell_id),
+            ..Default::default()
         };
         let spell = || bindings::Spell {
             id: spell_id,
@@ -2622,6 +2630,8 @@ impl Inner {
             owner: client,
             initiator: client,
             encounter: String::new(),
+            item: Some((item.clone(), exp.clone())),
+            ..Default::default()
         };
         self.run((script, event), func, running, |lua, t| {
             let mut inst = api::ItemInst::new(item.clone());
@@ -2684,6 +2694,7 @@ impl Inner {
             owner: None,
             initiator: None,
             encounter: name.to_string(),
+            ..Default::default()
         };
         self.run((&format!("encounter_{name}"), event), f, running, |_, t| {
             t.set("name", name)?;

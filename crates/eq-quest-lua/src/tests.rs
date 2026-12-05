@@ -10860,3 +10860,31 @@ end"#,
         ]
     );
 }
+
+/// eq.get_quest_item() / eq.get_quest_spell(): the item of the running item event and the spell of the running
+/// spell event; null in other events. Before, neither function existed.
+#[test]
+fn quest_item_and_spell_of_the_running_event() {
+    let d = Dir::new();
+    d.put(
+        "global/items/4001.lua",
+        "function event_item_click(e) e.owner:Message(9, 'item ' .. eq.get_quest_item():GetID() .. ' ' .. tostring(eq.get_quest_spell().valid)) end",
+    );
+    d.put(
+        "global/spells/2000.lua",
+        "function event_spell_effect(e) e.target:Message(9, 'spell ' .. eq.get_quest_spell():ID() .. ' ' .. tostring(eq.get_quest_item().valid)) return 0 end",
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    let c = Some(EntRef::client(CLIENT));
+    let item = ItemInfo {
+        id: 4001,
+        ..Default::default()
+    };
+    q.event_item(Event::ItemClick, c, &item, "4001", "", 23, 0, None);
+    q.event_spell(Event::SpellEffectClient, c, 2000, "9 12 45 3");
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls().join("|");
+    assert!(calls.contains("item 4001 false"), "{calls}");
+    assert!(calls.contains("spell 2000 false"), "{calls}");
+}

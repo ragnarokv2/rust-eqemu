@@ -4254,8 +4254,8 @@ eq.get_player_buried_corpse_count	present	crates/eq-quest-lua		function
 eq.get_player_corpse_count	present	crates/eq-quest-lua		function
 eq.get_player_corpse_count_by_zone_id	present	crates/eq-quest-lua		function
 eq.get_qglobals	present	crates/eq-quest-lua		function, 4 overloads
-eq.get_quest_item	missing			function
-eq.get_quest_spell	missing			function
+eq.get_quest_item	present	crates/eq-quest-lua		function
+eq.get_quest_spell	present	crates/eq-quest-lua		function
 eq.get_race_bitmask	present	crates/eq-quest-lua		function
 eq.get_race_name	present	crates/eq-quest-lua		function
 eq.get_raid_id_by_char_id	present	crates/eq-quest-lua		function

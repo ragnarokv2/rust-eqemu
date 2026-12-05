@@ -10267,7 +10267,7 @@ zone/questmgr.cpp QuestManager::GetMerc	unknown		-
 zone/questmgr.cpp QuestManager::GetNPC	unknown		-	
 zone/questmgr.cpp QuestManager::GetOwner	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::GetPausedTimers	unknown		-	
-zone/questmgr.cpp QuestManager::GetQuestItem	unknown		-	
+zone/questmgr.cpp QuestManager::GetQuestItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::GetQuestSpell	unknown		-	
 zone/questmgr.cpp QuestManager::GetRecipeMadeCount	unknown		-	
 zone/questmgr.cpp QuestManager::GetRecipeName	present	crates/zone/src/data_bucket.rs	-	

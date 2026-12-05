@@ -619,3 +619,23 @@ functions	world/shared_task_manager.cpp SharedTaskManager::IsSharedTaskLeader	ex
 functions	world/shared_task_manager.cpp SharedTaskManager::SendMembersMessage	excluded		no caller: grep of SendMembersMessage( over zone/ world/ common/ finds only the definition (SendMembersMessageID is the one used)
 functions	world/shared_task_manager.cpp SharedTaskManager::SetContentDatabase	excluded		trivial: setter of the m_content_database pointer; Rust uses World::db
 functions	world/shared_task_manager.cpp SharedTaskManager::SetDatabase	excluded		trivial: setter of the m_database pointer; Rust uses World::db
+functions	zone/client_bot.cpp Client::CampAllBots	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetBotCreationLimit	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetBotOption	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetBotRequiredLevel	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetBotSetting	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetBotSpawnLimit	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetDefaultBotSettings	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetDefaultSpellTypeDelay	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetDefaultSpellTypeMaxThreshold	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetDefaultSpellTypeMinThreshold	excluded		S1 bots
+functions	zone/client_bot.cpp Client::LoadDefaultBotSettings	excluded		S1 bots
+functions	zone/client_bot.cpp Client::SendSpellTypePrompts	excluded		S1 bots
+functions	zone/client_bot.cpp Client::SetBotCreationLimit	excluded		S1 bots
+functions	zone/client_bot.cpp Client::SetBotOption	excluded		S1 bots
+functions	zone/client_bot.cpp Client::SetBotRequiredLevel	excluded		S1 bots
+functions	zone/client_bot.cpp Client::SetBotSetting	excluded		S1 bots
+functions	zone/client_bot.cpp Client::SetBotSpawnLimit	excluded		S1 bots
+functions	zone/client_mods.cpp Client::CalcCR	present	crates/eq-formulas/src/stats.rs	ResistKind::Cold => {
+functions	zone/client_mods.cpp Client::CalcCorrup	present	crates/eq-formulas/src/stats.rs	ResistKind::Corruption => {
+functions	zone/client_mods.cpp Client::CalcDR	present	crates/eq-formulas/src/stats.rs	ResistKind::Disease => {

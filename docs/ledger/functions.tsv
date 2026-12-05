@@ -1308,23 +1308,23 @@ zone/client.cpp Client::WhoAll	present	crates/zone/src/chat.rs	-
 zone/client.cpp Client::WorldKick	present	crates/zone/src/client.rs	-	
 zone/client.cpp Client::~Client	present	crates/eq-bot/src/soak.rs	-	
 zone/client.cpp GetZoneModeString	unknown		-	
-zone/client_bot.cpp Client::CampAllBots	unknown		-	
-zone/client_bot.cpp Client::GetBotCreationLimit	unknown		-	
-zone/client_bot.cpp Client::GetBotOption	unknown		-	
-zone/client_bot.cpp Client::GetBotRequiredLevel	unknown		-	
-zone/client_bot.cpp Client::GetBotSetting	unknown		-	
-zone/client_bot.cpp Client::GetBotSpawnLimit	unknown		-	
-zone/client_bot.cpp Client::GetDefaultBotSettings	unknown		-	
-zone/client_bot.cpp Client::GetDefaultSpellTypeDelay	unknown		-	
-zone/client_bot.cpp Client::GetDefaultSpellTypeMaxThreshold	unknown		-	
-zone/client_bot.cpp Client::GetDefaultSpellTypeMinThreshold	unknown		-	
-zone/client_bot.cpp Client::LoadDefaultBotSettings	unknown		-	
-zone/client_bot.cpp Client::SendSpellTypePrompts	unknown		-	
-zone/client_bot.cpp Client::SetBotCreationLimit	unknown		-	
-zone/client_bot.cpp Client::SetBotOption	unknown		-	
-zone/client_bot.cpp Client::SetBotRequiredLevel	unknown		-	
-zone/client_bot.cpp Client::SetBotSetting	unknown		-	
-zone/client_bot.cpp Client::SetBotSpawnLimit	unknown		-	
+zone/client_bot.cpp Client::CampAllBots	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::GetBotCreationLimit	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::GetBotOption	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::GetBotRequiredLevel	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::GetBotSetting	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::GetBotSpawnLimit	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::GetDefaultBotSettings	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::GetDefaultSpellTypeDelay	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::GetDefaultSpellTypeMaxThreshold	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::GetDefaultSpellTypeMinThreshold	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::LoadDefaultBotSettings	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::SendSpellTypePrompts	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::SetBotCreationLimit	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::SetBotOption	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::SetBotRequiredLevel	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::SetBotSetting	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::SetBotSpawnLimit	excluded	S1 bots	-	evidence.tsv
 zone/client_evolving_items.cpp Client::DoEvolveCheckProgression	present	crates/zone/src/evolving_items.rs	-	
 zone/client_evolving_items.cpp Client::DoEvolveItemDisplayFinalResult	present	crates/zone/src/ops_items.rs	-	
 zone/client_evolving_items.cpp Client::DoEvolveItemToggle	present	crates/zone/src/ops_items.rs	-	
@@ -1342,11 +1342,11 @@ zone/client_mods.cpp Client::CalcBaseHP	present	crates/eq-formulas/src/formulas.
 zone/client_mods.cpp Client::CalcBaseMana	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcBaseManaRegen	present	crates/zone/src/vitals.rs	-	
 zone/client_mods.cpp Client::CalcCHA	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::CalcCR	unknown		-	
-zone/client_mods.cpp Client::CalcCorrup	unknown		-	
+zone/client_mods.cpp Client::CalcCR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
+zone/client_mods.cpp Client::CalcCorrup	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
 zone/client_mods.cpp Client::CalcCurrentWeight	present	crates/eq-formulas/src/mob.rs	-	
 zone/client_mods.cpp Client::CalcDEX	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::CalcDR	unknown		-	
+zone/client_mods.cpp Client::CalcDR	present	crates/eq-formulas/src/stats.rs	-	evidence.tsv
 zone/client_mods.cpp Client::CalcEnduranceRegen	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcEnduranceRegenCap	present	crates/zone/src/vitals.rs	-	
 zone/client_mods.cpp Client::CalcFR	unknown		-	

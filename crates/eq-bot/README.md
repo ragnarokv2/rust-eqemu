@@ -144,3 +144,9 @@ cargo test -p eq-bot --test soak -- --ignored test_soak_5_bots_2_min --nocapture
 against the Rust servers, and diffs the packets and database rows. It needs `EQEMU_SERVER_DIR` (database
 credentials, read only) and `EQBOT_CPP_BIN`, and skips without them. How to build the C++ side, the masks
 and the results are in [DIFF.md](DIFF.md).
+
+## C++ and Rust under the same load
+
+`tests/compare_cpp.rs` runs the soak's bot loop against the C++ servers and then the Rust servers, each as
+programs on its own scratch database, and writes one report: step latencies, failures, memory, CPU time and
+crashed processes side by side. How to run it and read the report is in [COMPARE.md](COMPARE.md).

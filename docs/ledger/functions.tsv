@@ -1956,7 +1956,7 @@ zone/effects.cpp Client::ResetDisciplineTimer	unknown		-
 zone/effects.cpp Client::SendDisciplineTimer	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/effects.cpp Client::SendDisciplineUpdate	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/effects.cpp Client::TrainDiscBySpellID	present	crates/zone/src/quest_mob_get.rs	-	
-zone/effects.cpp Client::TrainDiscipline	present	crates/zone/src/item_scroll.rs	-	
+zone/effects.cpp Client::TrainDiscipline	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/effects.cpp Client::UseDiscipline	present	crates/zone/src/spells.rs	-	
 zone/effects.cpp EntityList::AEAttack	present	crates/zone/src/spell_melee.rs	-	
 zone/effects.cpp EntityList::AESpell	present	crates/zone/src/quest_act.rs	-	
@@ -7334,7 +7334,7 @@ zone/mob.cpp Mob::IsCloseToBanker	present	crates/zone/src/inventory.rs	-
 zone/mob.cpp Mob::IsControllableBoat	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::IsEliteMaterialItem	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::IsFacingMob	present	crates/zone/src/combat.rs	-	
-zone/mob.cpp Mob::IsGuildmaster	unknown		-	
+zone/mob.cpp Mob::IsGuildmaster	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/mob.cpp Mob::IsInGroupOrRaid	excluded	bot code and a pet exp path where it is always false; clients use EntityList::IsInSameGroupOrRaidGroup	-	evidence.tsv
 zone/mob.cpp Mob::IsIntelligenceCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsInvisible	present	crates/eq-quest-lua/src/api.rs	-	
@@ -7590,7 +7590,7 @@ zone/npc.cpp NPC::GetSwarmTarget	present	crates/zone/src/quest_mob_get.rs	-
 zone/npc.cpp NPC::HandleRoambox	present	crates/zone/src/movement.rs	-	
 zone/npc.cpp NPC::IsFactionListAlly	excluded	only Perl calls it; the faction check is CheckNPCFactionAlly (faction.rs)	-	evidence.tsv
 zone/npc.cpp NPC::IsGuard	present	crates/zone/src/pvp.rs	-	
-zone/npc.cpp NPC::IsGuildmasterForClient	unknown		-	
+zone/npc.cpp NPC::IsGuildmasterForClient	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/npc.cpp NPC::IsProximitySet	present	crates/zone/src/quest_prox.rs	-	
 zone/npc.cpp NPC::IsRecordLootStats	excluded	#lootsim counts the loot of a throwaway NPC; no record flag is needed	-	evidence.tsv
 zone/npc.cpp NPC::LevelScale	present	crates/zone/src/npc_types.rs	-	
@@ -14483,7 +14483,7 @@ common/spdat.cpp IsDebuffSpell	unknown		-
 common/spdat.cpp IsDetrimentalSpell	present	crates/eq-formulas/src/spells.rs	-	
 common/spdat.cpp IsDiscipline	present	crates/eq-db-repos/src/tables/spells_new.rs	-	
 common/spdat.cpp IsDisciplineBuff	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
-common/spdat.cpp IsDisciplineTome	present	crates/zone/src/quest_lookup.rs	-	
+common/spdat.cpp IsDisciplineTome	present	crates/eq-quest-lua/src/handin.rs	-	
 common/spdat.cpp IsDiseaseCounterSpell	unknown		-	
 common/spdat.cpp IsDispelSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsDistanceModifierSpell	present	crates/zone/src/spell_effects.rs	-	

@@ -15,7 +15,7 @@
 //! requirement matched are not kept (the zone destroys what a trade kept: only with
 //! `Items:AlwaysReturnHandins` off do they differ from C++, which returns them with the next trade).
 //!
-//! Not ported: guildmasters training discipline tomes, the NPC_HANDIN player event log, and
+//! Not ported: the NPC_HANDIN player event log, and
 //! the `database.GetItem` check on required item ids (see `apply`).
 
 use std::collections::{BTreeMap, HashMap};
@@ -140,8 +140,45 @@ fn apply(data: &BTreeMap<String, u32>, cur: &mut Handin, required: bool) {
     }
 }
 
+/// What `check_gm` found: the requirement, the tomes to train, a refusal to say.
+#[derive(Default)]
+struct Checked {
+    met: bool,
+    trained: Vec<u32>,
+    refused: bool,
+}
+
+/// `IsDisciplineTome`: a common spell item named "Tome of " or "Skill: " that no int caster may use, of a
+/// discipline (no mana, an endurance cost or upkeep) that not every int caster class can learn.
+fn is_discipline_tome(host: &Rc<dyn QuestHost>, item: u32) -> bool {
+    use crate::host::ItemVal;
+    let int = |n: &str| match host.item_field(item, n) {
+        Some(ItemVal::Int(v)) => v,
+        _ => 0,
+    };
+    let Some(ItemVal::Str(name)) = host.item_field(item, "Name") else {
+        return false;
+    };
+    // ItemClassCommon, ItemTypeSpell; necromancer, wizard, magician and enchanter are classes 11-14
+    if int("ItemClass") != 0
+        || int("ItemType") != 20
+        || !(name.starts_with("Tome of ") || name.starts_with("Skill: "))
+        || int("Classes") & (0b1111 << 10) != 0
+    {
+        return false;
+    }
+    let spell = int("Scroll_Effect") as u32;
+    let sp = |n: &str, i: usize| match host.spell_field(spell, n, i) {
+        Some(ItemVal::Int(v)) => Some(v),
+        _ => None,
+    };
+    sp("Mana", 0) == Some(0)
+        && (sp("EndurCost", 0).unwrap_or(0) != 0 || sp("EndurUpkeep", 0).unwrap_or(0) != 0)
+        && (10..14).any(|i| sp("Classes", i) == Some(255))
+}
+
 impl Handins {
-    /// `NPC::CheckHandin(c, handin, required, items)` (no multi-quest, no guildmaster tomes)
+    /// `NPC::CheckHandin(c, handin, required, items)` of an NPC that is not a guildmaster
     fn check(
         &mut self,
         npc: u32,
@@ -150,6 +187,21 @@ impl Handins {
         items: &[(ItemInfo, Option<u8>)],
         multi: bool,
     ) -> bool {
+        self.check_gm(npc, handin, required, items, multi, None).met
+    }
+
+    /// `NPC::CheckHandin`; `guild` for a guildmaster (`Mob::IsGuildmaster`): whether it is the client's
+    /// (`NPC::IsGuildmasterForClient`) and `IsDisciplineTome` by item id. A tome the requirement takes is
+    /// trained (and leaves the bucket); a guildmaster of another class refuses and the requirement fails.
+    fn check_gm(
+        &mut self,
+        npc: u32,
+        handin: &BTreeMap<String, u32>,
+        required: &BTreeMap<String, u32>,
+        items: &[(ItemInfo, Option<u8>)],
+        multi: bool,
+        guild: Option<(bool, &dyn Fn(u32) -> bool)>,
+    ) -> Checked {
         let mut next_uid = self.next_uid;
         let st = self.npcs.entry(npc).or_default();
         let mut h = Handin::default();
@@ -254,7 +306,7 @@ impl Handins {
             items_met = false;
         }
 
-        let requirement_met = money_met && items_met;
+        let mut requirement_met = money_met && items_met;
 
         // the first call sets the bucket
         if !st.started {
@@ -262,6 +314,33 @@ impl Handins {
             st.hand_in = h.clone();
             st.hand_in.original_items = st.hand_in.items.clone();
             st.hand_in.original_money = st.hand_in.money;
+        }
+
+        let mut out = Checked::default();
+        if let Some((for_client, is_tome)) = guild {
+            for uid in &items_to_remove {
+                let has = |e: &Entry| e.item.as_ref().is_some_and(|i| i.uid == *uid);
+                let Some(item_id) = st
+                    .hand_in
+                    .items
+                    .iter()
+                    .find(|e| has(e))
+                    .and_then(|e| e.item_id.parse::<u32>().ok())
+                else {
+                    continue;
+                };
+                if !is_tome(item_id) {
+                    continue;
+                }
+                if for_client {
+                    out.trained.push(item_id);
+                    st.hand_in.items.retain(|e| !has(e));
+                } else {
+                    out.refused = true;
+                    requirement_met = false;
+                    break;
+                }
+            }
         }
 
         if requirement_met {
@@ -283,7 +362,8 @@ impl Handins {
         if requirement_met && multi {
             st.hand_in = Handin::default();
         }
-        requirement_met
+        out.met = requirement_met;
+        out
     }
 
     /// `NPC::ReturnHandinItems(c)`: what is left in the bucket goes back, except items or coin a
@@ -536,7 +616,7 @@ pub(crate) fn eq_handin(
     initiator: Option<EntRef>,
     required: Value,
 ) -> mlua::Result<bool> {
-    let (Some(owner), Some(_)) = (owner, initiator) else {
+    let (Some(owner), Some(initiator)) = (owner, initiator) else {
         return Ok(false);
     };
     if owner.kind != EntKind::Npc {
@@ -547,9 +627,58 @@ pub(crate) fn eq_handin(
     };
     let required = handin_map(host, &t, "Handin")?;
     let multi = is_multi(host, owner.id);
-    Ok(with(lua, |h| {
-        h.check(owner.id, &BTreeMap::new(), &required, &[], multi)
-    }))
+    Ok(check_handin(
+        lua,
+        host,
+        owner.id,
+        initiator.id,
+        &BTreeMap::new(),
+        &required,
+        &[],
+        multi,
+    ))
+}
+
+/// `NPC::CheckHandin` with the guildmaster part: the tomes it takes are trained by the client
+/// (`Client::TrainDiscipline`), or the guildmaster of another class says it will not train.
+#[allow(clippy::too_many_arguments)]
+fn check_handin(
+    lua: &Lua,
+    host: &Rc<dyn QuestHost>,
+    npc: u32,
+    client: u32,
+    handin: &BTreeMap<String, u32>,
+    required: &BTreeMap<String, u32>,
+    list: &[(ItemInfo, Option<u8>)],
+    multi: bool,
+) -> bool {
+    // Mob::IsGuildmaster: the guildmaster classes 20-35; NPC::IsGuildmasterForClient: class + 19
+    let class = |id| host.mob(id).map_or(0, |m| m.class);
+    let gm = class(npc);
+    let is_tome = |item| is_discipline_tome(host, item);
+    let guild = (20..=35)
+        .contains(&gm)
+        .then(|| (class(client) + 19 == gm, &is_tome as &dyn Fn(u32) -> bool));
+    let r = with(lua, |h| {
+        h.check_gm(npc, handin, required, list, multi, guild)
+    });
+    for item in r.trained {
+        host.act(HostAction::MobOp {
+            id: client,
+            op: crate::MobOp::Set {
+                key: "TrainDisc",
+                args: [f64::from(item), 0.0, 0.0, 0.0],
+            },
+        });
+    }
+    if r.refused {
+        host.mob_say(
+            npc,
+            "You are not a member of my guild. I will not train you!",
+            None,
+        );
+    }
+    r.met
 }
 
 /// `NPC:CheckHandin` and `NPC:ReturnHandinItems` (Lua_NPC).
@@ -589,9 +718,10 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 }
             }
             let multi = is_multi(&e.host, e.r.id);
-            Ok(with(lua, |h| {
-                h.check(e.r.id, &handin, &required, &list, multi)
-            }))
+            let client = client_id(&c)?;
+            Ok(check_handin(
+                lua, &e.host, e.r.id, client, &handin, &required, &list, multi,
+            ))
         },
     );
     m.add_method("ReturnHandinItems", |lua, e, c: AnyUserData| {

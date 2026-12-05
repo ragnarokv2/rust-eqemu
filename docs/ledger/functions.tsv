@@ -7236,7 +7236,7 @@ zone/mob.cpp Mob::CloneAppearance	present	crates/zone/src/quest_mob_ops.rs	-
 zone/mob.cpp Mob::CommonBreakInvisible	present	crates/zone/src/aa.rs	-	
 zone/mob.cpp Mob::ConvertItemTypeToSkillID	unknown		-	
 zone/mob.cpp Mob::CopyHateList	present	crates/zone/src/quest_mob_ops.rs	-	
-zone/mob.cpp Mob::CountDispellableBuffs	unknown		-	
+zone/mob.cpp Mob::CountDispellableBuffs	present	crates/zone/src/npc_spells.rs	-	
 zone/mob.cpp Mob::CreateDespawnPacket	present	crates/zone/src/entity.rs	-	
 zone/mob.cpp Mob::CreateHPPacket	present	crates/zone/src/party_health.rs	-	
 zone/mob.cpp Mob::CreateSpawnPacket	present	crates/zone/src/npc.rs	-	2 definitions

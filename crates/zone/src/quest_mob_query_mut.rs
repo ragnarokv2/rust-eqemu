@@ -246,6 +246,35 @@ mod tests {
         assert!(heard);
     }
 
+    /// `Mob::CountDispellableBuffs` (an NPC only casts a dispel at a target with one): a beneficial buff
+    /// counts, a detrimental one or one with counters does not. Before, the NPC dispelled whatever it fought.
+    #[test]
+    fn only_beneficial_buffs_without_counters_are_dispellable() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let (mut s, c, _) = zone_fixture();
+        for (id, detrimental) in [(992u16, false), (993, true), (994, false)] {
+            s.spells.insert_for_test(spell(id, 1, 10, 100, detrimental));
+        }
+        let add = |s: &mut Server, spell_id: u16, counters: u32| {
+            let sp = s.spells.get(spell_id).cloned().unwrap();
+            let row = CharacterBuffs {
+                spell_id,
+                caster_level: 30,
+                ticsremaining: 50,
+                counters,
+                ..Default::default()
+            };
+            s.add_spell_buff(c, &sp, Buff { row, caster: c }).unwrap();
+        };
+        assert_eq!(s.count_dispellable_buffs(c), 0);
+        add(&mut s, 993, 0);
+        add(&mut s, 994, 3);
+        assert_eq!(s.count_dispellable_buffs(c), 0);
+        add(&mut s, 992, 0);
+        assert_eq!(s.count_dispellable_buffs(c), 1);
+    }
+
     /// The live state reads of a script: a spell without foci keeps its damage and cost, a resist answers an
     /// effectiveness, a fist hurts an NPC, an unknown spell answers nothing. Before, the calls were nil.
     #[test]

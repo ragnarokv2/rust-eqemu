@@ -749,7 +749,8 @@ impl Server {
                     && (innates
                         || (self.roll(70) && self.can_buff_stack(tar, &entry, level, false))))
                 .then_some(tar),
-                DISPEL => (innates || self.roll(15)).then_some(tar),
+                DISPEL => ((innates || self.roll(15)) && self.count_dispellable_buffs(tar) > 0)
+                    .then_some(tar),
                 MEZ | CHARM => {
                     if s.kind == MEZ || self.entity.npcs[&id].pet.is_none() {
                         let t = self.hate_random(id);
@@ -1249,6 +1250,23 @@ impl crate::random::ZoneRandom for Lowest {
     }
     fn real(&mut self, low: f64, high: f64) -> f64 {
         low.min(high)
+    }
+}
+
+impl Server {
+    /// `Mob::CountDispellableBuffs`: the beneficial, not permanent buffs without counters
+    pub(crate) fn count_dispellable_buffs(&self, id: u16) -> usize {
+        let Some(m) = self.entity.mob_ref(id) else {
+            return 0;
+        };
+        m.buffs
+            .slots
+            .iter()
+            .flatten()
+            .filter(|b| b.row.counters == 0)
+            .filter_map(|b| self.spells.get(b.row.spell_id))
+            .filter(|sp| !sp.formula.detrimental && sp.formula.buff_duration_formula != 50)
+            .count()
     }
 }
 

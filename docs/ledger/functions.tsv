@@ -6017,11 +6017,11 @@ zone/lua_mob.cpp Lua_Mob::WearChange	excluded	counted in lua-api	-	3 definitions
 zone/lua_mob.cpp Lua_Mob::WipeHateList	excluded	counted in lua-api	-	
 zone/lua_mob.cpp lua_register_mob	excluded	counted in lua-api	-	
 zone/lua_mob.cpp lua_register_special_abilities	excluded	counted in lua-api	-	
-zone/lua_mod.cpp GetDamageHitInfo	unknown		-	
-zone/lua_mod.cpp GetExtraAttackOptions	unknown		-	
+zone/lua_mod.cpp GetDamageHitInfo	present	crates/zone/src/quest.rs	-	
+zone/lua_mod.cpp GetExtraAttackOptions	excluded	the port's melee hooks get no ExtraAttackOptions (the hits that reach them carry none), so no opts table is read back	-	evidence.tsv
 zone/lua_mod.cpp LuaMod::ApplyDamageTable	present	crates/eq-formulas/src/formulas.rs	-	
 zone/lua_mod.cpp LuaMod::AvoidDamage	present	crates/eq-formulas/src/formulas.rs	-	
-zone/lua_mod.cpp LuaMod::CalcSpellEffectValue_formula	unknown		-	
+zone/lua_mod.cpp LuaMod::CalcSpellEffectValue_formula	present	crates/eq-formulas/src/spells.rs	-	
 zone/lua_mod.cpp LuaMod::CheckHitChance	present	crates/eq-formulas/src/formulas.rs	-	
 zone/lua_mod.cpp LuaMod::CommonDamage	present	crates/zone/src/death.rs	-	
 zone/lua_mod.cpp LuaMod::CommonOutgoingHitSuccess	present	crates/zone/src/combat.rs	-	
@@ -6037,8 +6037,8 @@ zone/lua_mod.cpp LuaMod::SetAAEXP	present	crates/zone/src/death.rs	-
 zone/lua_mod.cpp LuaMod::SetEXP	present	crates/zone/src/death.rs	-	
 zone/lua_mod.cpp LuaMod::TryCriticalHit	present	crates/eq-formulas/src/formulas.rs	-	
 zone/lua_mod.cpp LuaMod::UpdatePersonalFaction	present	crates/zone/src/faction.rs	-	
-zone/lua_mod.cpp PutDamageHitInfo	unknown		-	
-zone/lua_mod.cpp PutExtraAttackOptions	unknown		-	
+zone/lua_mod.cpp PutDamageHitInfo	present	crates/zone/src/quest.rs	-	
+zone/lua_mod.cpp PutExtraAttackOptions	excluded	the port's melee hooks get no ExtraAttackOptions (the hits that reach them carry none), so no opts table is sent	-	evidence.tsv
 zone/lua_npc.cpp Lua_NPC::AI_SetRoambox	excluded	counted in lua-api	-	2 definitions
 zone/lua_npc.cpp Lua_NPC::AddAISpell	excluded	counted in lua-api	-	2 definitions
 zone/lua_npc.cpp Lua_NPC::AddAISpellEffect	excluded	counted in lua-api	-	

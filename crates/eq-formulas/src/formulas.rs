@@ -632,7 +632,7 @@ pub trait Formulas {
         a: EffectArgs<'_, Self::M>,
         rng: &mut dyn EqRandom,
     ) -> i64 {
-        spells::calc_spell_effect_value(self, m, spell_id, s, effect_id, a, rng)
+        spells::calc_spell_effect_value(self, m, _r, spell_id, s, effect_id, a, rng)
     }
 
     /// `Mob::GetResist`

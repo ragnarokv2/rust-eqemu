@@ -455,9 +455,11 @@ pub(crate) fn calc_spell_effect_value_formula<F: Formulas + ?Sized>(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn calc_spell_effect_value<F: Formulas + ?Sized>(
     f: &F,
     m: &F::M,
+    r: &F::R,
     spell_id: u16,
     s: &Spell,
     effect_id: i32,
@@ -472,18 +474,36 @@ pub(crate) fn calc_spell_effect_value<F: Formulas + ?Sized>(
         return 0;
     }
     let formula = s.formula[e] as i32 as u32;
-    let mut effect_value = f
-        .calc_spell_effect_value_formula(
-            m,
-            formula,
-            s.base_value[e] as i64,
-            s.max_value[e] as i64,
-            a.caster_level,
-            s,
-            a.ticsremaining,
-            rng,
-        )
-        .value as i32;
+    // LuaMod::CalcSpellEffectValue_formula: a Lua mod may give the formula's value
+    let nums = [
+        ("formula", f64::from(formula)),
+        ("base_value", f64::from(s.base_value[e])),
+        ("max_value", f64::from(s.max_value[e])),
+        ("caster_level", f64::from(a.caster_level)),
+        ("spell_id", f64::from(spell_id)),
+        ("ticsremaining", f64::from(a.ticsremaining)),
+    ];
+    let me = [("self", m.as_ref())];
+    let hook = r
+        .as_ref()
+        .mods
+        .ignore("CalcSpellEffectValue_formula", &me, &nums, None);
+    let mut effect_value = match hook {
+        Some(c) => c.ret.unwrap_or(0.0) as i64 as i32,
+        None => {
+            f.calc_spell_effect_value_formula(
+                m,
+                formula,
+                s.base_value[e] as i64,
+                s.max_value[e] as i64,
+                a.caster_level,
+                s,
+                a.ticsremaining,
+                rng,
+            )
+            .value as i32
+        }
+    };
     if f.is_bard_instrument_skill(s.skill)
         && f.is_instrument_modifier_applied(spell_id, s, s.effect_id[e])
     {

@@ -3935,3 +3935,5 @@ functions	common/events/player_event_logs.cpp PlayerEventLogs::ValidateDatabaseC
 functions	common/events/player_event_logs.cpp PlayerEventLogs::LoadDatabaseConnection	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db
 functions	common/profanity_manager.cpp EQ::ProfanityManager::IsCensorshipActive	excluded		the redaction runs whenever the list is not empty; no separate flag
 functions	common/profanity_manager.cpp EQ::ProfanityManager::check_for_existing_entry	excluded		the list is deduplicated when it is loaded (load_profanity)
+functions	zone/lua_mod.cpp PutExtraAttackOptions	excluded		the port's melee hooks get no ExtraAttackOptions (the hits that reach them carry none), so no opts table is sent
+functions	zone/lua_mod.cpp GetExtraAttackOptions	excluded		the port's melee hooks get no ExtraAttackOptions (the hits that reach them carry none), so no opts table is read back

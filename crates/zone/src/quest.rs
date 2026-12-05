@@ -314,6 +314,7 @@ impl eq_formulas::mods::ModHooks for ModBridge {
         }
         e.extend(nums.iter().map(|&(k, n)| (k, ModVal::Num(n))));
         e.extend(flags.iter().map(|&(k, b)| (k, ModVal::Bool(b))));
+        // PutDamageHitInfo (and GetDamageHitInfo below)
         if let Some(h) = &hit {
             e.push((
                 "hit",

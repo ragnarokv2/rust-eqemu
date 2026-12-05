@@ -264,6 +264,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
 const SETTERS: &[(&str, Who)] = &[
     ("SetAllowBeneficial", Mob),
     ("BreakInvis", Client),
+    ("Escape", Client),
     ("RemovePet", Mob),
     ("MultiQuestEnable", Npc),
     ("SetPetSpellID", Npc),
@@ -466,6 +467,28 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             })
         });
     }
+    // GetConsiderColor(mob | level): the color name of the other's level against this mob's
+    m.add_method("GetConsiderColor", |lua, e, other: Value| {
+        let level = match &other {
+            Value::UserData(u) => u.borrow::<Ent>().map_or(0, |o| {
+                if o.live() {
+                    o.host.mob_level(o.r.id)
+                } else {
+                    0
+                }
+            }),
+            Value::Integer(i) => *i as i32,
+            Value::Number(n) => *n as i32,
+            _ => 0,
+        };
+        let v = if allowed(e, Mob, "GetConsiderColor")? {
+            e.host
+                .mob_get_str(e.r.id, "GetConsiderColor", [f64::from(level), 0.0])
+        } else {
+            None
+        };
+        lua.create_string(v.unwrap_or_default())
+    });
     // CanBuffStack(spell_id, caster_level[, fail_if_overwrite]): -1 when it does not stack
     m.add_method(
         "CanBuffStack",

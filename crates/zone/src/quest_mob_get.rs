@@ -742,6 +742,28 @@ impl Server {
             return self.quest_client_str(id, key, args);
         }
         let m = self.entity.mob_ref(id)?;
+        // Mob::GetConsiderColor(level): EQ::constants::GetConsiderColorName(GetLevelCon(level))
+        if key == "GetConsiderColor" {
+            use eq_formulas::exp::con;
+            let other = args[0].clamp(0.0, 255.0) as u8;
+            let c = self
+                .rules
+                .f()
+                .level_con(&self.rules.formula, m.level, other);
+            return Some(
+                match c {
+                    con::GREEN => "Green",
+                    con::DARK_BLUE => "Dark Blue",
+                    con::GRAY => "Gray",
+                    con::WHITE | 20 => "White",
+                    con::RED => "Red",
+                    con::YELLOW => "Yellow",
+                    con::LIGHT_BLUE => "Light Blue",
+                    _ => "",
+                }
+                .into(),
+            );
+        }
         if key == "Buff:GetCasterName" {
             let slot = usize::try_from(args[0] as i64).ok()?;
             return Some(m.buffs.slots.get(slot)?.as_ref()?.row.caster_name.clone());
@@ -1210,6 +1232,7 @@ impl Server {
                     }
                 }
             }
+            "Escape" => self.client_escape(id),
             // Mob::RemovePet = SetPet(nullptr): the pet loses its owner and stays in the zone
             "RemovePet" => {
                 if let Some(p) = self.pet_of(id)
@@ -1683,7 +1706,7 @@ mod tests {
     /// Client:BreakInvis drops plain invisibility and hiding and tells the others; Mob:RemovePet frees
     /// the pet; Client:CalcPriceMod is the merchant's factor.
     #[test]
-    fn break_invis_remove_pet_and_price_mod() {
+    fn break_invis_remove_pet_price_mod_consider_color_and_escape() {
         let (mut s, npc) = server_with_npc([0.0; 4]);
         let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
         c.client_state = crate::client::ClientState::Connected;
@@ -1714,6 +1737,27 @@ mod tests {
         s.quest_mob_set(me, "RemovePet", [0.0; 4]);
         assert_eq!(s.pet_of(me), None);
         assert!(s.entity.npcs.contains_key(&npc), "the pet stays");
+
+        s.entity.mob_mut(me).unwrap().level = 10;
+        let color = |s: &Server, l: f64| s.quest_mob_get_str(me, "GetConsiderColor", [l, 0.0]);
+        assert_eq!(color(&s, 10.0).as_deref(), Some("White"));
+        assert_eq!(color(&s, 12.0).as_deref(), Some("Yellow"));
+        assert_eq!(color(&s, 20.0).as_deref(), Some("Red"));
+        assert_eq!(color(&s, 1.0).as_deref(), Some("Gray"));
+
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .combat
+            .hate
+            .add(me, 10, 10);
+        s.quest_mob_set(me, "Escape", [0.0; 4]);
+        assert!(
+            !s.entity.npcs[&npc].combat.hate.contains(me),
+            "off the hate list"
+        );
+        assert_ne!(s.entity.mob_ref(me).unwrap().invisible, 0, "and invisible");
 
         let buy = s
             .quest_mob_get(me, "CalcPriceMod", [f64::from(npc), 0.0])

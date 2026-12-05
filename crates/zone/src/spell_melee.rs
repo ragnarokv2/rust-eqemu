@@ -389,6 +389,15 @@ impl Server {
         }
     }
 
+    /// `Client::Escape` (Lua `Client:Escape`): out of every hate list, invisible, "You escape from combat".
+    pub(crate) fn client_escape(&mut self, id: u16) {
+        self.remove_from_targets(id, 0, false);
+        self.set_invisible_plain(id);
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.message_string(CHAT_SKILLS, ESCAPE);
+        }
+    }
+
     /// `SetInvisible(Invisibility::Invisible)`: the permanent (non-buff) invisibility, sent to the clients.
     fn set_invisible_plain(&mut self, id: u16) {
         if let Some(m) = self.entity.mob_mut(id) {

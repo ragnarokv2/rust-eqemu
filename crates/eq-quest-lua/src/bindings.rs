@@ -101,7 +101,7 @@ impl UserData for Spell {
 }
 
 impl Ent {
-    fn live(&self) -> bool {
+    pub(crate) fn live(&self) -> bool {
         self.r.kind != EntKind::Null
     }
 

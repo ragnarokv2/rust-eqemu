@@ -989,7 +989,7 @@ zone/client.cpp Client::EnableAreaHPRegen	unknown		-
 zone/client.cpp Client::EnableAreaManaRegen	unknown		-	
 zone/client.cpp Client::EnableAreaRegens	unknown		-	
 zone/client.cpp Client::EnteringMessages	present	crates/zone/src/client_packet.rs	-	
-zone/client.cpp Client::Escape	unknown		-	
+zone/client.cpp Client::Escape	present	crates/zone/src/spell_melee.rs	-	
 zone/client.cpp Client::ExpeditionSay	unknown		-	
 zone/client.cpp Client::FastQueuePacket	unknown		-	
 zone/client.cpp Client::FillSpawnStruct	present	crates/zone/src/client.rs	-	
@@ -12794,7 +12794,7 @@ common/emu_constants.cpp ComparisonType::IsValid	unknown		-
 common/emu_constants.cpp EQ::constants::GetAppearanceTypeMap	present	crates/zone/src/gmcmd_more.rs	-	
 common/emu_constants.cpp EQ::constants::GetAppearanceTypeName	unknown		-	
 common/emu_constants.cpp EQ::constants::GetConsiderColorMap	unknown		-	
-common/emu_constants.cpp EQ::constants::GetConsiderColorName	unknown		-	
+common/emu_constants.cpp EQ::constants::GetConsiderColorName	present	crates/zone/src/quest_mob_get.rs	-	
 common/emu_constants.cpp EQ::constants::GetConsiderLevelMap	unknown		-	
 common/emu_constants.cpp EQ::constants::GetConsiderLevelName	unknown		-	
 common/emu_constants.cpp EQ::constants::GetEmoteEventTypeMap	unknown		-	

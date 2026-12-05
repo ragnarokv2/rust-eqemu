@@ -533,6 +533,24 @@ impl Server {
                 let to = to.map(|c| c as u16);
                 self.send_appearance_effects(id, parms, [0; 5], [0; 5], to);
             }
+            // Client::FilteredMessage; a filter past the client's list is not shown (the C++ reads past it)
+            MobOp::FilteredMessage {
+                sender,
+                typ,
+                filter,
+                text,
+            } => {
+                let filter = usize::try_from(filter).ok().filter(|&f| {
+                    self.entity
+                        .clients
+                        .get(&id)
+                        .is_some_and(|c| f < c.filters.len())
+                });
+                if let Some(f) = filter {
+                    let sender = (sender != 0).then_some(sender as u16);
+                    self.filtered_message(id, sender, typ, f, &text);
+                }
+            }
             // Client::SendWebLink: the site, its NUL and one more (sizeof(Weblink_Struct) + len)
             MobOp::WebLink(site) => {
                 if let Some(c) = self.entity.clients.get_mut(&id) {

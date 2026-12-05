@@ -1125,7 +1125,7 @@ zone/client.cpp Client::MovePCDynamicZone	unknown		-	2 definitions
 zone/client.cpp Client::NPCSpawn	unknown		-	
 zone/client.cpp Client::NewAdventure	unknown		-	
 zone/client.cpp Client::NotifyNewTitlesAvailable	unknown		-	
-zone/client.cpp Client::OpenLFGuildWindow	unknown		-	
+zone/client.cpp Client::OpenLFGuildWindow	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::PlayMP3	unknown		-	
 zone/client.cpp Client::PlayerTradeEventLog	present	crates/zone/src/hooks.rs	-	
 zone/client.cpp Client::ProcessAggroMeter	present	crates/zone/src/aggro_meter.rs	-	

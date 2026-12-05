@@ -1012,6 +1012,7 @@ impl Server {
                     );
                 }
             }
+            "ResetLeadershipAA" => self.reset_leadership_aa(id).await,
             "SendZoneFlagInfo" => self.send_zone_flag_info(id, a[0] as i64 as u16),
             "SendPEQZoneFlagInfo" => self.send_peq_zone_flag_info(id, a[0] as i64 as u16).await,
             // Client::LoadZoneFlags
@@ -1426,6 +1427,12 @@ impl Server {
                 if (0.0..=f64::from(u16::MAX)).contains(&a[0]) {
                     let against = (a[1] != 0.0).then_some(a[1] as u16);
                     self.check_increase_skill(id, a[0] as usize, against, a[2] as i32);
+                }
+            }
+            // Client::OpenLFGuildWindow: OP_LFGuild of 8 bytes, the command 6 first
+            "OpenLFGuildWindow" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.queue(eq_rof2::ops::OP_LFGuild, vec![6, 0, 0, 0, 0, 0, 0, 0]);
                 }
             }
             // Client::CheckSpecializeIncrease(spell): a skill-up chance in the specialization of the spell's school
@@ -2016,6 +2023,28 @@ mod tests {
         );
         s.entity.clients.get_mut(&me).unwrap().pp.CHA = 75;
 
+        // Client:OpenLFGuildWindow, Client:FilteredMessage (filter 0 is always shown, one past the list never)
+        s.quest_mob_set(me, "OpenLFGuildWindow", [0.0; 4]);
+        assert_eq!(
+            s.entity.clients[&me]
+                .outbox
+                .last()
+                .map(|(o, d)| (*o, d.clone())),
+            Some((eq_rof2::ops::OP_LFGuild, vec![6, 0, 0, 0, 0, 0, 0, 0]))
+        );
+        let n = s.entity.clients[&me].outbox.len();
+        for filter in [0, 9999] {
+            s.quest_mob_op(
+                me,
+                eq_quest_lua::MobOp::FilteredMessage {
+                    sender: 0,
+                    typ: 15,
+                    filter,
+                    text: "hi".into(),
+                },
+            );
+        }
+        assert_eq!(s.entity.clients[&me].outbox.len(), n + 1);
         // Client:SendWebLink: the site and two NULs
         s.quest_mob_op(me, eq_quest_lua::MobOp::WebLink("eq.example".into()));
         let link = s.entity.clients[&me]

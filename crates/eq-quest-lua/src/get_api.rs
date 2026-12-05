@@ -271,6 +271,8 @@ const SETTERS: &[(&str, Who)] = &[
     ("RecalculateSkills", Npc),
     ("CheckIncreaseSkill", Client),
     ("CheckSpecializeIncrease", Client),
+    ("OpenLFGuildWindow", Client),
+    ("ResetLeadershipAA", Client),
     ("ClearXTargets", Client),
     ("SetStats", Client),
     ("IncStats", Client),

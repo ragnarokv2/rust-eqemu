@@ -1502,6 +1502,13 @@ pub enum MobOp {
     SetFlyMode(i8),
     /// `Client:SendWebLink(site)`: OP_Weblink, nothing for an empty site
     WebLink(String),
+    /// `Client:FilteredMessage(sender, type, filter, text)`: shown unless the client's filter hides it
+    FilteredMessage {
+        sender: u32,
+        typ: u32,
+        filter: i32,
+        text: String,
+    },
     /// `Mob:SendAppearanceEffect(parm1..5[, client])`: in slot 0, not on the ground
     AppearanceEffect {
         parms: [u32; 5],

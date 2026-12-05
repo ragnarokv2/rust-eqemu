@@ -1852,6 +1852,25 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    m.add_method(
+        "FilteredMessage",
+        |_, e, (sender, typ, filter, text): (Option<AnyUserData>, u32, i32, String)| {
+            client_only(e, "FilteredMessage")?;
+            let sender = sender
+                .and_then(|o| o.borrow::<Ent>().ok().map(|s| s.r.id))
+                .unwrap_or(0);
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::FilteredMessage {
+                    sender,
+                    typ,
+                    filter,
+                    text,
+                },
+            });
+            Ok(())
+        },
+    );
     m.add_method("SendWebLink", |_, e, site: String| {
         if e.r.kind == EntKind::Client && !site.is_empty() {
             e.host.act(HostAction::MobOp {

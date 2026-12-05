@@ -1847,7 +1847,7 @@ zone/dialogue_window.cpp DialogueWindow::Render	present	crates/eq-quest-lua/src/
 zone/dialogue_window.cpp DialogueWindow::Table	present	crates/zone/src/gmcmd_more.rs	-	
 zone/dialogue_window.cpp DialogueWindow::TableCell	present	crates/zone/src/gmcmd_sub_gap.rs	-	
 zone/dialogue_window.cpp DialogueWindow::TableRow	present	crates/zone/src/gmcmd_sub_gap.rs	-	
-zone/doors.cpp Doors::CreateDatabaseEntry	present	crates/zone/src/gmcmd_rest29.rs	-	
+zone/doors.cpp Doors::CreateDatabaseEntry	present	crates/eq-quest-lua/src/host.rs	-	
 zone/doors.cpp Doors::Doors	unknown		-	2 definitions
 zone/doors.cpp Doors::ForceClose	present	crates/zone/src/doors.rs	-	
 zone/doors.cpp Doors::ForceOpen	present	crates/zone/src/doors.rs	-	

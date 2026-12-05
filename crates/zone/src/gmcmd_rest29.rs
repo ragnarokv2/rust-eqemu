@@ -526,7 +526,7 @@ impl Server {
     }
 
     /// Doors::CreateDatabaseEntry: an update of the row that exists for this door id, else an insert
-    async fn door_save(&mut self, eid: u16) {
+    pub(crate) async fn door_save(&mut self, eid: u16) {
         let Some(d) = self.entity.doors.get(&eid) else {
             return;
         };

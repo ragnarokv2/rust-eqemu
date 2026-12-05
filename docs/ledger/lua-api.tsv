@@ -665,7 +665,7 @@ Database.Content	present	crates/eq-quest-lua		constant
 Database.Default	present	crates/eq-quest-lua		constant
 Database:close	present	crates/eq-quest-lua		method
 Database:prepare	present	crates/eq-quest-lua		method
-Door:CreateDatabaseEntry	missing			method
+Door:CreateDatabaseEntry	present	crates/eq-quest-lua		method
 Door:ForceClose	present	crates/eq-quest-lua		method, 2 overloads
 Door:ForceOpen	present	crates/eq-quest-lua		method, 2 overloads
 Door:GetClientVersionMask	present	crates/eq-quest-lua		method

@@ -1087,6 +1087,20 @@ impl Server {
                 op => self.quest_mob_op(id as u16, op),
             },
             HostAction::Act { id, op } => self.quest_act(id as u16, op).await,
+            HostAction::DoorOp {
+                door_id,
+                op: eq_quest_lua::DoorOp::CreateDatabaseEntry,
+            } => {
+                let eid = self
+                    .entity
+                    .doors
+                    .iter()
+                    .find(|(_, d)| u32::from(d.door_id) == door_id)
+                    .map(|(&eid, _)| eid);
+                if let Some(eid) = eid {
+                    self.door_save(eid).await;
+                }
+            }
             HostAction::DoorOp { door_id, op } => self.quest_door_op(door_id, op),
             HostAction::CorpseOp {
                 id,

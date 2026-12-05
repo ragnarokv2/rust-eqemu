@@ -401,6 +401,10 @@ impl UserData for Door {
             d.act(DoorOp::SetDisableTimer(v));
             Ok(())
         });
+        m.add_method("CreateDatabaseEntry", |_, d, ()| {
+            d.act(DoorOp::CreateDatabaseEntry);
+            Ok(())
+        });
         m.add_method("SetLockPick", |_, d, v: i64| {
             d.act(DoorOp::SetLockPick(v as u32));
             Ok(())

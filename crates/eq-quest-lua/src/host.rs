@@ -1396,6 +1396,8 @@ pub enum DoorOp {
         sender: u32,
         alt: bool,
     },
+    /// `Door:CreateDatabaseEntry()`: the door is saved to `doors` (`Doors::CreateDatabaseEntry`)
+    CreateDatabaseEntry,
 }
 
 /// What a script changes about one mob (`HostAction::MobOp`), applied by the zone after the event.

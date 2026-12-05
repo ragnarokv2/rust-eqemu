@@ -892,6 +892,8 @@ impl Server {
         };
         let mut respawn = false;
         let packet = match op {
+            // saved by the async dispatch in quest_api.rs
+            DoorOp::CreateDatabaseEntry => None,
             DoorOp::SetLockPick(v) => {
                 d.row.lockpick = v as i16;
                 None

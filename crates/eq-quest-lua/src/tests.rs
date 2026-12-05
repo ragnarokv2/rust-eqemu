@@ -10534,3 +10534,19 @@ end"#,
         op: MobOp::ShowZoneShardMenu,
     }));
 }
+
+/// Door:CreateDatabaseEntry asks the zone to save the door. Before, the method was missing.
+#[test]
+fn door_create_database_entry() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.get_entity_list():FindDoor(15):CreateDatabaseEntry()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::DoorOp {
+        door_id: 15,
+        op: crate::DoorOp::CreateDatabaseEntry,
+    }));
+}

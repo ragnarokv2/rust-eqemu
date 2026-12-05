@@ -89,8 +89,22 @@ impl Server {
             expires: String::new(),
         };
         crate::data_bucket::run(&self.db, call).await;
+        self.invoke_change_name_window(id, true).await;
+    }
+
+    /// `Client::InvokeChangeNameWindow`: a character allowed a name change has its /changename
+    /// window opened now (`immediate`) or reminded (lazy, at zone-in)
+    pub(crate) async fn invoke_change_name_window(&mut self, id: u16, immediate: bool) {
+        if !self.is_name_change_allowed(id).await {
+            return;
+        }
+        let op = if immediate {
+            OP_InvokeNameChangeImmediate
+        } else {
+            OP_InvokeNameChangeLazy
+        };
         if let Some(c) = self.cl(id) {
-            c.queue(OP_InvokeNameChangeImmediate, vec![]);
+            c.queue(op, vec![]);
         }
     }
 
@@ -204,6 +218,24 @@ mod tests {
             .iter()
             .find(|(o, _)| *o == OP_ChangePetName)?;
         Some(i32::from_le_bytes([b[128], b[129], b[130], b[131]]))
+    }
+
+    /// Client::InvokeChangeNameWindow: nothing without the right to a name change; with it the
+    /// lazy reminder or the immediate window. Before, the zone-in reminder was never sent.
+    #[tokio::test]
+    async fn the_name_change_window_needs_the_right() {
+        let (mut s, id) = fixture();
+        s.invoke_change_name_window(id, false).await;
+        assert!(s.entity.clients[&id].outbox.is_empty());
+        s.rules.set("Character:AlwaysAllowNameChange", "true");
+        s.invoke_change_name_window(id, false).await;
+        s.invoke_change_name_window(id, true).await;
+        let ops: Vec<_> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .map(|(o, _)| *o)
+            .collect();
+        assert_eq!(ops, [OP_InvokeNameChangeLazy, OP_InvokeNameChangeImmediate]);
     }
 
     /// No grant: "not eligible" (-4). The rule opens it, and then the answer is "denied" (0) while

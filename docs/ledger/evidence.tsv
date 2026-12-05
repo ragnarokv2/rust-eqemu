@@ -2310,3 +2310,116 @@ functions	zone/lua_parser_events.cpp handle_zone_signal	present	crates/eq-quest-
 functions	zone/lua_parser_events.cpp handle_zone_spawn	present	crates/eq-quest-lua/src/zone_events.rs	fn fill_zone_args(
 functions	zone/lua_parser_events.cpp handle_zone_timer	present	crates/eq-quest-lua/src/zone_events.rs	fn fill_zone_args(
 functions	zone/lua_parser_events.cpp handle_zone_timer_stop	present	crates/eq-quest-lua/src/zone_events.rs	fn fill_zone_args(
+functions	zone/lua_parser.cpp LuaParser::BotHasQuestSub	excluded		S1 bots
+functions	zone/lua_parser.cpp LuaParser::DispatchEventBot	excluded		S1 bots
+functions	zone/lua_parser.cpp LuaParser::DispatchEventItem	present	crates/eq-quest-lua/src/lib.rs	    fn event_item(
+functions	zone/lua_parser.cpp LuaParser::DispatchEventMerc	excluded		S2 mercenaries
+functions	zone/lua_parser.cpp LuaParser::DispatchEventNPC	present	crates/eq-quest-lua/src/lib.rs	fn dispatch_event_npc(&self, a: &NpcArgs) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::DispatchEventPlayer	present	crates/eq-quest-lua/src/lib.rs	fn dispatch_event_player(&self, event: Event, client: u32, data: &str) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::DispatchEventSpell	present	crates/eq-quest-lua/src/lib.rs	fn event_spell(&self, event: Event, target: Option<EntRef>, spell_id: u32, data: &str) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::DispatchEventZone	present	crates/eq-quest-lua/src/zone_events.rs	pub(crate) fn event_zone(
+functions	zone/lua_parser.cpp LuaParser::EncounterHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
+functions	zone/lua_parser.cpp LuaParser::EventBot	excluded		S1 bots
+functions	zone/lua_parser.cpp LuaParser::EventEncounter	present	crates/eq-quest-lua/src/lib.rs	fn event_encounter(&self, event: Event, name: &str, data: &str, info: Option<&str>) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::EventGlobalBot	excluded		S1 bots
+functions	zone/lua_parser.cpp LuaParser::EventGlobalMerc	excluded		S2 mercenaries
+functions	zone/lua_parser.cpp LuaParser::EventGlobalNPC	present	crates/eq-quest-lua/src/lib.rs	fn event_npc_global(&self, a: &NpcArgs) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::EventGlobalPlayer	present	crates/eq-quest-lua/src/lib.rs	fn event_player_pkg(&self, pkg: PlayerPkg, event: Event, client: u32, data: &str) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::EventGlobalZone	present	crates/eq-quest-lua/src/zone_events.rs	pub(crate) fn event_zone(
+functions	zone/lua_parser.cpp LuaParser::EventMerc	excluded		S2 mercenaries
+functions	zone/lua_parser.cpp LuaParser::EventNPC	present	crates/eq-quest-lua/src/lib.rs	fn dispatch_event_npc(&self, a: &NpcArgs) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::EventPlayer	present	crates/eq-quest-lua/src/lib.rs	fn dispatch_event_player(&self, event: Event, client: u32, data: &str) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::GlobalBotHasQuestSub	excluded		S1 bots
+functions	zone/lua_parser.cpp LuaParser::GlobalMercHasQuestSub	excluded		S2 mercenaries
+functions	zone/lua_parser.cpp LuaParser::GlobalPlayerHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	pub fn player_has_sub(&self, event: Event) -> bool {
+functions	zone/lua_parser.cpp LuaParser::GlobalZoneHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	pub fn zone_has_sub(&self, event: Event) -> bool {
+functions	zone/lua_parser.cpp LuaParser::HasFunction	present	crates/eq-quest-lua/src/lib.rs	fn has_function(&self, sub: &str, package: &str) -> bool {
+functions	zone/lua_parser.cpp LuaParser::HasGlobalQuestSub	present	crates/eq-quest-lua/src/lib.rs	pub fn has_quest_sub(&self, npc_type_id: u32, event: Event) -> bool {
+functions	zone/lua_parser.cpp LuaParser::ItemHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	pub fn item_has_sub(&self, item_id: u32, script: &str, event: Event) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LoadBotScript	excluded		S1 bots
+functions	zone/lua_parser.cpp LuaParser::LoadEncounterScript	present	crates/eq-quest-lua/src/lib.rs	fn ensure_encounter(&self, name: &str) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LoadGlobalBotScript	excluded		S1 bots
+functions	zone/lua_parser.cpp LuaParser::LoadGlobalMercScript	excluded		S2 mercenaries
+functions	zone/lua_parser.cpp LuaParser::LoadGlobalNPCScript	present	crates/eq-quest-lua/src/lib.rs	fn ensure_global_npc(&self) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LoadGlobalPlayerScript	present	crates/eq-quest-lua/src/lib.rs	fn ensure_player(&self, pkg: PlayerPkg) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LoadGlobalZoneScript	present	crates/eq-quest-lua/src/zone_events.rs	fn ensure_zone_script(&self, global: bool) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LoadItemScript	present	crates/eq-quest-lua/src/lib.rs	fn ensure_item(&self, item_id: u32, script: &str) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LoadMercScript	excluded		S2 mercenaries
+functions	zone/lua_parser.cpp LuaParser::LoadNPCScript	present	crates/eq-quest-lua/src/lib.rs	fn ensure_npc(&self, npc_type_id: u32) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LoadPlayerScript	present	crates/eq-quest-lua/src/lib.rs	fn ensure_player(&self, pkg: PlayerPkg) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LoadSpellScript	present	crates/eq-quest-lua/src/lib.rs	fn ensure_spell(&self, spell_id: u32) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LoadZoneScript	present	crates/eq-quest-lua/src/zone_events.rs	fn ensure_zone_script(&self, global: bool) -> bool {
+functions	zone/lua_parser.cpp LuaParser::LuaParser	present	crates/eq-quest-lua/src/lib.rs	pub fn new(host: Rc<dyn QuestHost>, paths: QuestPaths) -> QuestEngine {
+functions	zone/lua_parser.cpp LuaParser::MercHasQuestSub	excluded		S2 mercenaries
+functions	zone/lua_parser.cpp LuaParser::PlayerHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	pub fn player_has_sub(&self, event: Event) -> bool {
+functions	zone/lua_parser.cpp LuaParser::RemoveEncounter	present	crates/eq-quest-lua/src/lib.rs	pub fn unload_encounter(&self, name: &str, info: Option<&str>) {
+functions	zone/lua_parser.cpp LuaParser::SpellHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	pub fn spell_has_sub(&self, spell_id: u32, event: Event) -> bool {
+functions	zone/lua_parser.cpp LuaParser::ZoneHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	pub fn zone_has_sub(&self, event: Event) -> bool {
+functions	zone/lua_parser.cpp LuaParser::_EventBot	excluded		S1 bots
+functions	zone/lua_parser.cpp LuaParser::_EventEncounter	present	crates/eq-quest-lua/src/lib.rs	fn event_encounter(&self, event: Event, name: &str, data: &str, info: Option<&str>) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::_EventItem	present	crates/eq-quest-lua/src/lib.rs	    fn event_item(
+functions	zone/lua_parser.cpp LuaParser::_EventMerc	excluded		S2 mercenaries
+functions	zone/lua_parser.cpp LuaParser::_EventPlayer	present	crates/eq-quest-lua/src/lib.rs	fn event_player_pkg(&self, pkg: PlayerPkg, event: Event, client: u32, data: &str) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::_EventSpell	present	crates/eq-quest-lua/src/lib.rs	fn event_spell(&self, event: Event, target: Option<EntRef>, spell_id: u32, data: &str) -> i32 {
+functions	zone/lua_parser.cpp LuaParser::_EventZone	present	crates/eq-quest-lua/src/zone_events.rs	pub(crate) fn event_zone(
+functions	zone/lua_parser.cpp LuaParser::~LuaParser	excluded		a destructor
+functions	zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSub	excluded		S1 bots
+functions	zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSubGlobal	excluded		S1 bots
+functions	zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSubLocal	excluded		S1 bots
+functions	zone/quest_parser_collection.cpp QuestParserCollection::ClearInterfaces	excluded		S3 Perl: the registry of quest interfaces (Perl and Lua); the port has Lua only
+functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventBot	excluded		S1 bots
+functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventItem	present	crates/eq-quest-lua/src/lib.rs	    fn event_item(
+functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventMerc	excluded		S2 mercenaries
+functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventNPC	present	crates/eq-quest-lua/src/lib.rs	fn dispatch_event_npc(&self, a: &NpcArgs) -> i32 {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventPlayer	present	crates/eq-quest-lua/src/lib.rs	fn dispatch_event_player(&self, event: Event, client: u32, data: &str) -> i32 {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventSpell	present	crates/eq-quest-lua/src/lib.rs	fn event_spell(&self, event: Event, target: Option<EntRef>, spell_id: u32, data: &str) -> i32 {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventZone	present	crates/eq-quest-lua/src/zone_events.rs	pub(crate) fn event_zone(
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventBot	excluded		S1 bots
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventBotGlobal	excluded		S1 bots
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventBotLocal	excluded		S1 bots
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventBotMerc	excluded		S1 bots
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventBotMercNPC	excluded		S1 bots
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventMerc	excluded		S2 mercenaries
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventMercGlobal	excluded		S2 mercenaries
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventMercLocal	excluded		S2 mercenaries
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventMercNPC	excluded		S2 mercenaries
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventMob	present	crates/eq-quest-lua/src/lib.rs	fn dispatch_event_npc(&self, a: &NpcArgs) -> i32 {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventNPCGlobal	present	crates/eq-quest-lua/src/lib.rs	fn event_npc_global(&self, a: &NpcArgs) -> i32 {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventNPCLocal	present	crates/eq-quest-lua/src/lib.rs	fn event_npc_local(&self, a: &NpcArgs) -> i32 {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventPlayerGlobal	present	crates/eq-quest-lua/src/lib.rs	fn event_player_pkg(&self, pkg: PlayerPkg, event: Event, client: u32, data: &str) -> i32 {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventPlayerLocal	present	crates/eq-quest-lua/src/lib.rs	fn event_player_pkg(&self, pkg: PlayerPkg, event: Event, client: u32, data: &str) -> i32 {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventZoneGlobal	present	crates/eq-quest-lua/src/zone_events.rs	pub(crate) fn event_zone(
+functions	zone/quest_parser_collection.cpp QuestParserCollection::EventZoneLocal	present	crates/eq-quest-lua/src/zone_events.rs	pub(crate) fn event_zone(
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetErrors	present	crates/eq-quest-lua/src/lib.rs	pub fn errors(&self) -> Vec<String> {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByBotQuest	excluded		S1 bots
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByEncounterQuest	present	crates/eq-quest-lua/src/lib.rs	fn find_encounter_script(&self, name: &str) -> Option<PathBuf> {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalBotQuest	excluded		S1 bots
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalMercQuest	excluded		S2 mercenaries
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalNPCQuest	present	crates/eq-quest-lua/src/lib.rs	fn find_global(&self, file: &str) -> Option<PathBuf> {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalPlayerQuest	present	crates/eq-quest-lua/src/lib.rs	fn find_global(&self, file: &str) -> Option<PathBuf> {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByGlobalZoneQuest	present	crates/eq-quest-lua/src/zone_events.rs	fn ensure_zone_script(&self, global: bool) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByItemQuest	present	crates/eq-quest-lua/src/lib.rs	fn find_item_script(&self, script: &str) -> Option<PathBuf> {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByMercQuest	excluded		S2 mercenaries
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByNPCQuest	present	crates/eq-quest-lua/src/lib.rs	fn find_npc_script(&self, npc_id: u32) -> Option<PathBuf> {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByPlayerQuest	present	crates/eq-quest-lua/src/lib.rs	fn find_player_script(&self) -> Option<PathBuf> {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIBySpellQuest	present	crates/eq-quest-lua/src/lib.rs	fn find_spell_script(&self, spell_id: u32) -> Option<PathBuf> {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::GetQIByZoneQuest	present	crates/eq-quest-lua/src/zone_events.rs	fn ensure_zone_script(&self, global: bool) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::HasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::HasQuestSubGlobal	present	crates/eq-quest-lua/src/lib.rs	pub fn has_quest_sub(&self, npc_type_id: u32, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::HasQuestSubLocal	present	crates/eq-quest-lua/src/lib.rs	pub fn has_quest_sub(&self, npc_type_id: u32, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::ItemHasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::LoadPerlEventExportSettings	excluded		S3 Perl
+functions	zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSub	excluded		S2 mercenaries
+functions	zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSubGlobal	excluded		S2 mercenaries
+functions	zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSubLocal	excluded		S2 mercenaries
+functions	zone/quest_parser_collection.cpp QuestParserCollection::NPCHasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasQuestSubGlobal	present	crates/eq-quest-lua/src/lib.rs	pub fn player_has_sub(&self, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasQuestSubLocal	present	crates/eq-quest-lua/src/lib.rs	pub fn player_has_sub(&self, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::QuestParserCollection	present	crates/eq-quest-lua/src/lib.rs	pub fn new(host: Rc<dyn QuestHost>, paths: QuestPaths) -> QuestEngine {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::RegisterQuestInterface	excluded		S3 Perl: the registry of quest interfaces (Perl and Lua); the port has Lua only
+functions	zone/quest_parser_collection.cpp QuestParserCollection::RemoveEncounter	present	crates/eq-quest-lua/src/lib.rs	pub fn unload_encounter(&self, name: &str, info: Option<&str>) {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::SpellHasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::ZoneHasQuestSubGlobal	present	crates/eq-quest-lua/src/lib.rs	pub fn zone_has_sub(&self, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::ZoneHasQuestSubLocal	present	crates/eq-quest-lua/src/lib.rs	pub fn zone_has_sub(&self, event: Event) -> bool {
+functions	zone/quest_parser_collection.cpp QuestParserCollection::~QuestParserCollection	excluded		a destructor

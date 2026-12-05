@@ -145,6 +145,18 @@ pub trait ZoneHooks: Send + Sync {
         0
     }
 
+    /// The AA timer slot of each of `abilities` (the abilities of every class that have a recast) for this
+    /// client, as the AA table tells the client; stock uses each rank's `spell_type` (an empty map). Called
+    /// when the AA table is sent; the zone keeps the map for activation, resets and the table.
+    fn aa_timer_slots(
+        &self,
+        z: &Server,
+        client: u16,
+        abilities: &[i32],
+    ) -> std::collections::HashMap<i32, i32> {
+        std::collections::HashMap::new()
+    }
+
     /// Client::ActivateAlternateAdvancementAbility, after the client is known to own the AA and
     /// before its cooldown: true means the fork handled the activation itself (the stock cast does
     /// not run). `timer_type` is the rank's `spell_type` (the AA timer is `AA_START + timer_type`),

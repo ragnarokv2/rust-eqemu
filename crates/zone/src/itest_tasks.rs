@@ -9,7 +9,10 @@ use mysql_async::prelude::Queryable;
 use tokio::net::{TcpListener, UdpSocket};
 
 use crate::db::Db;
-use crate::itest::{BOOT_TABLES, FakeWorld, Scratch, db_pool, server, with_scratch_at};
+use crate::itest::{
+    BOOT_TABLES, FakeWorld, Scratch, db_pool, seed_test_characters, server, test_character,
+    with_scratch_at,
+};
 use crate::itest_client::FakeClient;
 use crate::pod;
 use crate::serve;
@@ -23,41 +26,25 @@ const NPC_TYPE_ID: u32 = 2001;
 #[tokio::test]
 async fn task_assigned_via_lua_kill_activity_and_completion_reward() {
     let Some(pool) = db_pool().await else { return };
-    let character: Option<(u32, String, u32)> = pool
-        .get_conn()
-        .await
-        .unwrap()
-        .query_first(
-            "SELECT c.id, c.name, c.account_id FROM character_data c \
-             JOIN account a ON a.id = c.account_id \
-             WHERE c.deleted_at IS NULL AND c.name <> '' AND a.status < 80 ORDER BY c.id LIMIT 1",
-        )
-        .await
-        .unwrap();
     pool.disconnect().await.ok();
-    let Some((id, name, account)) = character else {
-        eprintln!("test database has no usable character, skipping task integration");
-        return;
-    };
+    // a character made for this test, not the first one of the real database
+    let (id, name, account) = test_character(0);
 
-    let id_filter = format!("id = {id}");
-    let char_filter = format!("char_id = {id}");
-    let acct_filter = format!("id = {account}");
     let mut tables = BOOT_TABLES.to_vec();
     tables.extend([
-        ("character_data", id_filter.as_str()),
-        ("account", acct_filter.as_str()),
-        ("guild_members", char_filter.as_str()),
-        ("character_bind", id_filter.as_str()),
-        ("character_currency", id_filter.as_str()),
+        ("character_data", ""),
+        ("account", ""),
+        ("guild_members", ""),
+        ("character_bind", ""),
+        ("character_currency", ""),
         ("character_skills", ""),
         ("character_spells", ""),
         ("character_memmed_spells", ""),
-        ("character_languages", id_filter.as_str()),
-        ("character_material", id_filter.as_str()),
+        ("character_languages", ""),
+        ("character_material", ""),
         ("character_bandolier", ""),
         ("character_potionbelt", ""),
-        ("character_leadership_abilities", id_filter.as_str()),
+        ("character_leadership_abilities", ""),
         ("zone_flags", ""),
         ("data_buckets", ""),
         ("trader", ""),
@@ -95,6 +82,7 @@ async fn task_assigned_via_lua_kill_activity_and_completion_reward() {
     ]);
 
     with_scratch_at(Scratch("zz_"), &tables, move |db| async move {
+        seed_test_characters(&db, 1).await;
         seed(&db, id).await;
         run(db, id, name, account).await;
     })
@@ -122,10 +110,10 @@ async fn seed(db: &Db, id: u32) {
             "UPDATE {character} SET level = 1, class = 1, race = 1, gm = 0, exp = 100, e_percent_to_aa = 0, exp_enabled = 1, cur_hp = 200, zone_id = {ZONE_ID}, x = 1, y = 2, z = 3, heading = 0 WHERE id = {id}"
         ),
         format!(
-            "UPDATE {rules} SET rule_value = 'true' WHERE rule_name = 'TaskSystem:EnableTaskSystem'"
+            "REPLACE INTO {rules} (ruleset_id, rule_name, rule_value) VALUES (1, 'TaskSystem:EnableTaskSystem', 'true')"
         ),
         format!(
-            "UPDATE {rules} SET rule_value = '100' WHERE rule_name = 'Aggro:ClientAggroCheckIdleInterval'"
+            "REPLACE INTO {rules} (ruleset_id, rule_name, rule_value) VALUES (1, 'Aggro:ClientAggroCheckIdleInterval', '100')"
         ),
         format!(
             "INSERT INTO {skills} (id, skill_id, value) VALUES ({id}, {}, 100), ({id}, {}, 45)",
@@ -182,8 +170,6 @@ end
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (mut zone, rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
-    zone.cfg.dir = std::path::PathBuf::from(std::env::var("EQEMU_SERVER_DIR").unwrap());
-    zone.cfg.map_dir = "maps".into();
     zone.cfg.quest_dir = quest_dir.to_string_lossy().into_owned();
     zone.rules.set("TaskSystem:EnableTaskSystem", "true");
     zone.rules.set("Combat:UseRevampHandToHand", "false");

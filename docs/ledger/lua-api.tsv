@@ -469,7 +469,7 @@ Client:NotifyNewTitlesAvailable	present	crates/eq-quest-lua		method
 Client:NukeItem	present	crates/eq-quest-lua		method, 2 overloads
 Client:OpenLFGuildWindow	present	crates/eq-quest-lua		method
 Client:PlayMP3	present	crates/eq-quest-lua		method
-Client:Popup	present	crates/eq-quest-lua		method, 7 overloads
+Client:Popup	present	crates/eq-quest-lua	tests/quest_events_more_g7b.rs	method, 7 overloads
 Client:PushItemOnCursor	present	crates/eq-quest-lua		method
 Client:PutItemInInventory	present	crates/eq-quest-lua		method
 Client:QuestReadBook	present	crates/eq-quest-lua		method
@@ -693,8 +693,8 @@ Door:GetOpenType	present	crates/eq-quest-lua		method
 Door:GetSize	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Door:GetTriggerDoorID	present	crates/eq-quest-lua		method
 Door:GetTriggerType	present	crates/eq-quest-lua		method
-Door:GetX	present	crates/eq-quest-lua		method
-Door:GetY	present	crates/eq-quest-lua		method
+Door:GetX	present	crates/eq-quest-lua	tests/quest_events_more_g7b.rs	method
+Door:GetY	present	crates/eq-quest-lua	tests/quest_events_more_g7b.rs	method
 Door:GetZ	present	crates/eq-quest-lua		method
 Door:HasDestinationZone	present	crates/eq-quest-lua		method
 Door:IsDestinationZoneSame	present	crates/eq-quest-lua		method
@@ -1805,8 +1805,8 @@ Mob:GetWaypointY	present	crates/eq-quest-lua		method
 Mob:GetWaypointZ	present	crates/eq-quest-lua		method
 Mob:GetWeaponDamage	present	crates/eq-quest-lua		method
 Mob:GetWeaponDamageBonus	present	crates/eq-quest-lua		method
-Mob:GetX	present	crates/eq-quest-lua		method
-Mob:GetY	present	crates/eq-quest-lua		method
+Mob:GetX	present	crates/eq-quest-lua	tests/quest_events_more_g7b.rs	method
+Mob:GetY	present	crates/eq-quest-lua	tests/quest_events_more_g7b.rs	method
 Mob:GetZ	present	crates/eq-quest-lua		method
 Mob:GotoBind	present	crates/eq-quest-lua		method
 Mob:HalveAggro	present	crates/eq-quest-lua		method
@@ -2138,8 +2138,8 @@ Object:GetIcon	present	crates/eq-quest-lua		method
 Object:GetItemID	present	crates/eq-quest-lua		method
 Object:GetModelName	present	crates/eq-quest-lua		method
 Object:GetType	present	crates/eq-quest-lua		method
-Object:GetX	present	crates/eq-quest-lua		method
-Object:GetY	present	crates/eq-quest-lua		method
+Object:GetX	present	crates/eq-quest-lua	tests/quest_events_more_g7b.rs	method
+Object:GetY	present	crates/eq-quest-lua	tests/quest_events_more_g7b.rs	method
 Object:GetZ	present	crates/eq-quest-lua		method
 Object:IsGroundSpawn	present	crates/eq-quest-lua		method
 Object:Repop	present	crates/eq-quest-lua		method
@@ -2951,8 +2951,8 @@ Spawn:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/gm_events_loot
 Spawn:GetKillCount	present	crates/eq-quest-lua		method
 Spawn:GetSpawnCondition	present	crates/eq-quest-lua		method
 Spawn:GetVariance	present	crates/eq-quest-lua		method
-Spawn:GetX	present	crates/eq-quest-lua		method
-Spawn:GetY	present	crates/eq-quest-lua		method
+Spawn:GetX	present	crates/eq-quest-lua	tests/quest_events_more_g7b.rs	method
+Spawn:GetY	present	crates/eq-quest-lua	tests/quest_events_more_g7b.rs	method
 Spawn:GetZ	present	crates/eq-quest-lua		method
 Spawn:LoadGrid	present	crates/eq-quest-lua		method
 Spawn:NPCPointerValid	present	crates/eq-quest-lua		method
@@ -3984,7 +3984,7 @@ Zones:VariableExists	present	crates/eq-quest-lua		method
 eq.active_speak_activity	present	crates/eq-quest-lua		function
 eq.active_speak_task	present	crates/eq-quest-lua		function
 eq.active_tasks_in_set	present	crates/eq-quest-lua		function
-eq.add_area	present	crates/eq-quest-lua		function
+eq.add_area	present	crates/eq-quest-lua	tests/quest_events_more_g7b.rs	function
 eq.add_expedition_lockout_all_clients	present	crates/eq-quest-lua		function, 2 overloads
 eq.add_expedition_lockout_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.add_ldon_loss	present	crates/eq-quest-lua		function
@@ -4539,7 +4539,7 @@ eq.is_very_fast_heal_spell	present	crates/eq-quest-lua		function
 eq.is_virus_spell	present	crates/eq-quest-lua		function
 eq.item_link	present	crates/eq-quest-lua		function, 10 overloads
 eq.last_task_in_set	present	crates/eq-quest-lua		function
-eq.load_encounter	present	crates/eq-quest-lua		function
+eq.load_encounter	present	crates/eq-quest-lua	tests/quest_events_g7b.rs	function
 eq.load_encounter_with_data	present	crates/eq-quest-lua		function
 eq.log	present	crates/eq-quest-lua		function
 eq.log_combat	present	crates/eq-quest-lua		function
@@ -4600,20 +4600,20 @@ eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overl
 eq.set_anim	present	crates/eq-quest-lua		function
 eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
 eq.set_content_flag	present	crates/eq-quest-lua		function
-eq.set_data	present	crates/eq-quest-lua	tests/gm_events.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs	function, 2 overloads
+eq.set_data	present	crates/eq-quest-lua	tests/gm_events.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua		function
 eq.set_guild	present	crates/eq-quest-lua	tests/common/mod.rs tests/uncovered.rs	function
 eq.set_hotzone	present	crates/eq-quest-lua		function
-eq.set_next_hp_event	present	crates/eq-quest-lua		function
+eq.set_next_hp_event	present	crates/eq-quest-lua	tests/quest_events_g7b.rs	function
 eq.set_next_inc_hp_event	present	crates/eq-quest-lua		function
-eq.set_proximity	present	crates/eq-quest-lua		function, 3 overloads
+eq.set_proximity	present	crates/eq-quest-lua	tests/quest_events_more_g7b.rs	function, 3 overloads
 eq.set_proximity_range	present	crates/eq-quest-lua		function, 3 overloads
 eq.set_rule	present	crates/eq-quest-lua		function
 eq.set_sky	present	crates/eq-quest-lua		function
 eq.set_time	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_timer	present	crates/eq-quest-lua	tests/soak.rs	function, 4 overloads
-eq.signal	present	crates/eq-quest-lua		function, 2 overloads
+eq.signal	present	crates/eq-quest-lua	tests/quest_events_g7b.rs	function, 2 overloads
 eq.silent_say_link	present	crates/eq-quest-lua		function, 2 overloads
 eq.snow	present	crates/eq-quest-lua		function
 eq.spawn2	present	crates/eq-quest-lua		function
@@ -4638,7 +4638,7 @@ eq.track_npc	present	crates/eq-quest-lua		function
 eq.train_discs	present	crates/eq-quest-lua		function, 2 overloads
 eq.uncomplete_task	present	crates/eq-quest-lua		function
 eq.unique_spawn	present	crates/eq-quest-lua		function, 2 overloads
-eq.unload_encounter	present	crates/eq-quest-lua		function
+eq.unload_encounter	present	crates/eq-quest-lua	tests/quest_events_g7b.rs	function
 eq.unload_encounter_with_data	present	crates/eq-quest-lua		function
 eq.unregister_item_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.unregister_npc_event	present	crates/eq-quest-lua		function, 2 overloads

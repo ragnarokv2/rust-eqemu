@@ -59,6 +59,9 @@ const EMPTY: &[&str] = &[
     "quest_globals",
     // `#set title` creates a title row when the character has none
     "titles",
+    // `OP_AdventureStatsRequest`, `OP_Report`
+    "adventure_stats",
+    "reports",
     "player_titlesets",
     "character_skills",
     "character_languages",

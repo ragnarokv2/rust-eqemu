@@ -184,7 +184,8 @@ impl Server {
                 done("Tasks")
             }
             29 => {
-                self.load_traps().await;
+                // EntityList::UpdateAllTraps(true, true): every trap reads its row again (new rows wait for a boot)
+                self.update_all_traps(true, true).await;
                 done("Traps")
             }
             30 => {

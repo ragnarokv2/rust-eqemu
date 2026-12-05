@@ -7,9 +7,7 @@
 //! tripped by this trap, with the trap's chance), the five effects (debuff spell cast by the hidden trigger NPC,
 //! alarm, mystic and bandit spawns, damage), the 5 s reset, `triggered_number`, `despawn_when_triggered`, respawn
 //! (`respawn_time` + variance) and trap groups (the respawning trap rolls one of its group), Sense Traps (finds
-//! and flags the trap, turns the client toward it) and Disarm Traps.
-//! Not ported:
-//! `#repop` / `ServerOP_RepopZone` resetting traps (`UpdateAllTraps`), `Zone::Repop` clearing the pointers.
+//! and flags the trap, turns the client toward it) and Disarm Traps, and the reset of `Zone::Depop` / `Repop`.
 //! `CheckGlobalLootTables` of the spawned NPCs is in `npc_add_loot_table`, the `TrapCircumvention` bonus of a
 //! failed disarm is below, the `GetTrapInfo` list is `show_traps` (gmcmd_rest23.rs).
 
@@ -504,6 +502,20 @@ impl Server {
         }
     }
 
+    /// `EntityList::ClearTrapPointers`: the trigger NPCs went with the zone's depop
+    pub(crate) fn clear_trap_pointers(&mut self) {
+        for t in &mut self.traps.traps {
+            t.hidden_trigger = None;
+        }
+    }
+
+    /// `EntityList::UpdateAllTraps(respawn, repopnow)`
+    pub(crate) async fn update_all_traps(&mut self, respawn: bool, repopnow: bool) {
+        for i in 0..self.traps.traps.len() {
+            Box::pin(self.update_trap(i, respawn, repopnow)).await;
+        }
+    }
+
     /// `ZoneDatabase::SetTrapData`
     async fn set_trap_data(&mut self, i: usize, repop: bool) {
         let (zone, db_id, group) = {
@@ -852,6 +864,59 @@ mod tests {
     }
 
     /// LoadTraps: the zone's rows, and only one member of a group.
+    /// `Zone::Depop`: the trigger NPC goes with the other NPCs and the trap stops (`ClearTrapPointers`,
+    /// `UpdateAllTraps(false)`) until a repop sets it again.
+    #[tokio::test]
+    async fn a_depop_takes_the_trap_trigger_and_stops_the_trap() {
+        let (mut s, _) = fixture();
+        s.traps.traps.push(trap(TRAP_TYPE_DEBUFF, 1, 0));
+        s.create_hidden_trigger(0).await;
+        let old = s.traps.traps[0].hidden_trigger.unwrap();
+        s.traps.traps[0].times_triggered = 2;
+        s.zone_depop(false).await;
+        let t = &s.traps.traps[0];
+        assert_eq!((t.hidden_trigger, t.times_triggered), (None, 0));
+        assert!(!t.chkarea_timer.enabled() && !t.respawn_timer.enabled());
+        assert!(s.entity.npcs[&old].p_depop);
+    }
+
+    /// `Zone::Repop` (`#repop`): the trap reads its row again and gets a new trigger NPC, which casts the debuff.
+    #[tokio::test]
+    async fn a_debuff_trap_still_casts_after_a_repop() {
+        crate::itest::with_scratch(&[("traps", "")], |db| async move {
+            crate::timer::set_for_test(0);
+            let (mut s, _) =
+                crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            let mut nuke = crate::spell_effects::tests::spell(9000, 0, -10, 0, true);
+            nuke.formula.no_resist = 1;
+            s.spells.insert_for_test(nuke);
+            db.raw(&format!(
+                "INSERT INTO {} (id, zone, version, x, y, z, `group`, radius, maxzdiff, effect, effectvalue, chance, level) VALUES (1, 'qeynos2', 0, 100, 110, 0, 0, 20, 10, 0, 9000, 100, 10)",
+                db.t("traps")
+            ))
+            .await;
+            s.load_traps().await;
+            let old = s.traps.traps[0].hidden_trigger.unwrap();
+            s.zone_repop(false).await;
+            let new = s.traps.traps[0].hidden_trigger.expect("a new trigger NPC");
+            assert!(s.entity.npcs[&old].p_depop);
+            assert!(!s.entity.npcs[&new].p_depop);
+            assert!(s.traps.traps[0].chkarea_timer.enabled());
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.position = [100.0, 110.0, 0.0, 0.0];
+            c.current_hp = 50;
+            let id = s.entity.add_client(c);
+            s.trap_trigger(0, id).await;
+            assert!(s.entity.clients[&id].current_hp < 50, "the new trigger cast the debuff");
+        })
+        .await;
+    }
+
     #[tokio::test]
     async fn load_traps_reads_the_zone_and_skips_a_second_group_member() {
         crate::itest::with_scratch(&[("traps", "")], |db| async move {

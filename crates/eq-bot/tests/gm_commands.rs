@@ -161,3 +161,48 @@ fn group7_gm_commands_usage_second_batch() {
             .expect("camp");
     });
 }
+
+/// Commands that change the GM itself and answer what they did (zone/gm_commands/givemoney.cpp,
+/// takeplatinum.cpp, nukebuffs.cpp: `Strings::Money` text, `GetTargetDescription` says "yourself").
+/// Before, no scenario said them.
+#[test]
+fn group7_gm_commands_on_self_answer_what_they_did() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("selfgm", "Selfgm").await;
+        st.enter(&mut gm, "Selfgm").await;
+        answers(
+            &gm,
+            "#givemoney 5 2 1",
+            "Added 5 platinum, 2 gold, and 1 silver to yourself.",
+        )
+        .await;
+        answers(
+            &gm,
+            "#takeplatinum 3",
+            "Subtracted 3 platinum from yourself.",
+        )
+        .await;
+        answers(
+            &gm,
+            "#takeplatinum 999999",
+            "Unable to subtract 999,999 platinum from yourself.",
+        )
+        .await;
+        answers(&gm, "#nukebuffs", "Faded all buffs for yourself.").await;
+        answers(
+            &gm,
+            "#nukebuffs beneficial",
+            "Faded all beneficial buffs for yourself.",
+        )
+        .await;
+        answers(
+            &gm,
+            "#nukebuffs detrimental",
+            "Faded all detrimental buffs for yourself.",
+        )
+        .await;
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}

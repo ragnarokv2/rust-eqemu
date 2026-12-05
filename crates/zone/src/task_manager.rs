@@ -183,6 +183,7 @@ impl TaskManager {
                 description: dt.description,
                 reward: dt.reward_text,
                 item_link: String::new(),
+                reward_shown: String::new(),
                 completion_emote: dt.completion_emote,
                 reward_id_list: dt.reward_id_list,
                 cash_reward: dt.cash_reward,
@@ -661,7 +662,14 @@ impl TaskManager {
         buf.write_u32(task.id);
         buf.write_u8(if bring_up_task_journal { 1 } else { 0 });
         buf.write_u32(task.type_ as u32);
-        buf.write_u32(0); // reward_type
+        // the radiant (4) and ebon (5) crystals are DoN rewards: their type in the header, their points in the
+        // trailer (ALT_CURRENCY_ID_RADIANT / ALT_CURRENCY_ID_EBON)
+        let is_don = matches!(task.reward_point_type, 4 | 5);
+        buf.write_u32(if is_don {
+            task.reward_point_type as u32
+        } else {
+            0
+        });
 
         // title
         buf.write_string(&task.title);
@@ -681,13 +689,17 @@ impl TaskManager {
         buf.write_u32(if task.faction_reward != 0 { 1 } else { 0 });
 
         // reward string
-        buf.write_string(&task.reward);
+        buf.write_string(if task.reward_shown.is_empty() {
+            &task.reward
+        } else {
+            &task.reward_shown
+        });
 
         // item_link string
         buf.write_string(&task.item_link);
 
         // Trailer: 5 bytes
-        buf.write_u32(0); // points
+        buf.write_u32(if is_don { task.reward_points as u32 } else { 0 });
         buf.write_u8(0); // has_reward_selection
 
         buf.into_vec()
@@ -983,7 +995,74 @@ impl Server {
     }
 
     pub async fn load_tasks(&mut self) -> Result<(), String> {
-        self.tasks.load_tasks(&self.db).await
+        let r = self.tasks.load_tasks(&self.db).await;
+        self.task_reward_links().await;
+        r
+    }
+
+    /// The reward links of TaskManager::SendActiveTaskDescription, made once as the C++ caches `item_link`: the
+    /// first reward item's task-use link; for a reward in an alternate currency (not the DoN crystals) the
+    /// currency item's link and the text "Name (points)"
+    pub(crate) async fn task_reward_links(&mut self) {
+        let first_item = |t: &TaskInformation| -> u32 {
+            t.reward_id_list
+                .split('|')
+                .next()
+                .and_then(|s| s.trim().parse::<u32>().ok())
+                .unwrap_or(0)
+        };
+        let ids: Vec<u32> = self
+            .tasks
+            .tasks
+            .values()
+            .filter(|t| t.item_link.is_empty())
+            .map(first_item)
+            .filter(|&i| i != 0)
+            .collect();
+        let currency = self.tasks.tasks.values().any(|t| {
+            t.reward_point_type > 0 && t.reward_points > 0 && !matches!(t.reward_point_type, 4 | 5)
+        });
+        let currencies = if currency {
+            self.alt_currencies().await
+        } else {
+            vec![]
+        };
+        let mut all = ids;
+        all.extend(currencies.iter().map(|&(_, item)| item));
+        if all.is_empty() {
+            return;
+        }
+        self.load_items(all).await;
+        let task_ids: Vec<u32> = self.tasks.tasks.keys().copied().collect();
+        for id in task_ids {
+            let Some(t) = self.tasks.tasks.get(&id) else {
+                continue;
+            };
+            let (item, ty, points) = (first_item(t), t.reward_point_type, t.reward_points);
+            let link = (t.item_link.is_empty() && item != 0)
+                .then(|| self.get_item(item))
+                .flatten()
+                .map(|d| crate::inventory::item_link_task(&d, None));
+            let shown = (ty > 0 && points > 0 && !matches!(ty, 4 | 5))
+                .then(|| currencies.iter().find(|(c, _)| *c as i32 == ty))
+                .flatten()
+                .and_then(|&(_, ci)| self.get_item(ci))
+                .map(|d| {
+                    use crate::item_data::ItemDataExt;
+                    let text = format!("{} ({points})", d.name());
+                    (crate::inventory::item_link_task(&d, Some(&text)), text)
+                });
+            let Some(t) = self.tasks.tasks.get_mut(&id) else {
+                continue;
+            };
+            if let Some(l) = link {
+                t.item_link = l;
+            }
+            if let Some((l, text)) = shown {
+                t.item_link = l;
+                t.reward_shown = text;
+            }
+        }
     }
 
     /// `Client::HasTaskRequestCooldownTimer`: a GM never has one (and is told so).

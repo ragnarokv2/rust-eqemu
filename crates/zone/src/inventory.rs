@@ -211,6 +211,15 @@ pub fn item_link(item: Option<&ItemData>) -> String {
     link_wrap(body, item.map_or("null".to_string(), |i| i.name()))
 }
 
+/// `EQ::SayLinkEngine` with `SayLinkItemData` and `SetTaskUse` (a task reward): the body's hash is 0x14505DC2;
+/// `text` replaces the item's name when given (`SetProxyText`)
+pub fn item_link_task(item: &ItemData, text: Option<&str>) -> String {
+    let mut body = link_body(item.ID, [0; 6], 0, item.LoreGroup as u32, 0, link_width());
+    body.truncate(body.len() - 8);
+    body.push_str(&format!("{:08X}", 0x1450_5DC2u32));
+    link_wrap(body, text.map_or_else(|| item.name(), str::to_string))
+}
+
 /// `EQ::SayLinkEngine` with `SayLinkLootItem`: the link of an NPC loot item, with its augments (an
 /// unknown item gives the same empty "null" link as `item_link`).
 pub fn item_link_loot(item: Option<&ItemData>, augs: [u32; 6]) -> String {

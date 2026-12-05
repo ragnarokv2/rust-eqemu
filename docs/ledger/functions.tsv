@@ -11017,7 +11017,7 @@ zone/task_manager.cpp TaskManager::LoadTaskSets	present	crates/zone/src/task_man
 zone/task_manager.cpp TaskManager::LoadTasks	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::NextTaskInSet	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::SaveClientState	present	crates/zone/src/task_manager.rs	-	evidence.tsv
-zone/task_manager.cpp TaskManager::SendActiveTaskDescription	unknown		-	
+zone/task_manager.cpp TaskManager::SendActiveTaskDescription	present	crates/zone/src/alt_currency.rs	-	
 zone/task_manager.cpp TaskManager::SendActiveTaskToClient	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::SendActiveTasksToClient	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::SendCompletedTasksToClient	present	crates/zone/src/task_manager.rs	-	evidence.tsv

@@ -1161,6 +1161,46 @@ mod tests {
         assert!(c.tasks.active_quests.iter().all(|q| q.task_id == 0));
     }
 
+    /// TaskManager::SendActiveTaskDescription: the first reward item's task-use link (hash 14505DC2), an
+    /// alternate currency reward shown as "Name (points)" with its link, and the DoN crystals' type and points in
+    /// the header and the trailer. Before, the link was empty and the type and points 0.
+    #[tokio::test]
+    async fn task_description_carries_the_reward_links_and_don_points() {
+        use crate::tasks::TaskInformation;
+        let (mut s, _id, _npc) = world();
+        s.alt_currency_list = Some(vec![(7, CURRENCY_ITEM)]);
+        for (id, ty, list) in [(50u32, 0, "9100"), (51, 7, ""), (52, 5, "")] {
+            s.tasks.tasks.insert(
+                id,
+                TaskInformation {
+                    id,
+                    reward_id_list: list.into(),
+                    reward_point_type: ty,
+                    reward_points: if ty == 0 { 0 } else { 12 },
+                    ..Default::default()
+                },
+            );
+        }
+        s.task_reward_links().await;
+        let t = |id| s.tasks.tasks[&id].clone();
+        assert!(!t(50).item_link.is_empty());
+        let mut named = item(9100, false, 0);
+        crate::pod::strcpy(&mut named.Name, b"Wares");
+        let l = crate::inventory::item_link_task(&named, None);
+        assert!(l.contains("14505DC2") && l.contains("Wares"), "{l}");
+        assert!(
+            t(51).reward_shown.ends_with("(12)"),
+            "{}",
+            t(51).reward_shown
+        );
+        assert!(!t(51).item_link.is_empty());
+        let d = s.tasks.build_task_description(&t(52), 0, 0, false);
+        // header: slot, id, open_window (1 byte), type, reward_type
+        assert_eq!(u32_at(&d, 13), 5);
+        // trailer: points (4) then has_reward_selection (1)
+        assert_eq!(u32_at(&d, d.len() - 5), 12);
+    }
+
     /// eq.collect_items: QuestManager::collectitems counts a stack's charges and a single item as 1 in the
     /// general slots (not the cursor), and deletes them with remove. Before, eq.collect_items did not exist.
     #[tokio::test]

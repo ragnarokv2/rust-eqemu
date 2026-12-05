@@ -560,6 +560,10 @@ impl Server {
                 crate::unix_now() as u32,
             );
         }
+        // a client that zones stays a member online; one that logs out is offline
+        if self.cl(id).is_some_and(|c| !c.zoning) {
+            self.dz_set_member_status(cid, crate::dz_db::status::OFFLINE);
+        }
         self.pe_empty(id, crate::player_events::kind::WENT_OFFLINE);
         // EVENT_DISCONNECT
         self.quest_event_player(crate::quest::Event::Disconnect, id, "");
@@ -778,6 +782,8 @@ impl Server {
                 c.linkdead_timer.start(ld_ms);
                 c.client_state = ClientState::LinkDead;
                 self.send_appearance(id, 18, 1, false); // AppearanceType::Linkdead
+                let cid = self.cl(id).map_or(0, |c| c.character_id);
+                self.dz_set_member_status(cid, crate::dz_db::status::LINKDEAD);
             }
         }
         self.phase("cp: timers and state", t_cp);
@@ -846,8 +852,8 @@ impl Server {
                 return false;
             }
             // Client::LinkDead: the group hears it (Chat::Yellow) before the member leaves it.
-            // shortcut: AI_Start(CLIENT_LD_TIMEOUT) (a linkdead client fighting back) and the dz member status
-            // LinkDead are not ported; port them with the client melee AI and the dz status sync
+            // shortcut: AI_Start(CLIENT_LD_TIMEOUT) (a linkdead client fighting back) is not ported; port it
+            // with the client melee AI
             let name = self.name_of(id);
             self.message_group_type(id, 15, &format!("{name} has gone linkdead."));
             let ld_ms = self.rules.i("Zone:ClientLinkdeadMS") as u32;
@@ -857,6 +863,8 @@ impl Server {
             }
             self.send_appearance(id, 18, 1, false);
             Box::pin(self.on_disconnect(id, true)).await;
+            let cid = self.cl(id).map_or(0, |c| c.character_id);
+            self.dz_set_member_status(cid, crate::dz_db::status::LINKDEAD);
         }
         true
     }

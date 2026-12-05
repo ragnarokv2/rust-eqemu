@@ -260,7 +260,7 @@ zone ServerOP_DzDeleted	present	crates/zone/src/worldserver.rs	-	0x045d zone/dyn
 zone ServerOP_DzDurationUpdate	present	crates/zone/src/dz.rs	-	0x0453 zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzExpireWarning	present	crates/zone/src/dz.rs	-	0x045b zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzGetBulkMemberStatuses	present	crates/zone/src/worldserver.rs	-	0x0469 zone/dynamic_zone.cpp zone/worldserver.cpp
-zone ServerOP_DzGetMemberStatuses	present	crates/zone/src/worldserver.rs	-	0x0458 zone/dynamic_zone.cpp zone/worldserver.cpp
+zone ServerOP_DzGetMemberStatuses	present	crates/zone/src/dz.rs	-	0x0458 zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzLeaderChanged	present	crates/zone/src/worldserver.rs	-	0x045a zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzLock	present	crates/zone/src/worldserver.rs	-	0x0460 zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzLockout	present	crates/zone/src/worldserver.rs	-	0x0462 zone/dynamic_zone.cpp zone/worldserver.cpp
@@ -274,7 +274,7 @@ zone ServerOP_DzSetSafeReturn	present	crates/zone/src/worldserver.rs	-	0x0455 zo
 zone ServerOP_DzSetSwitchID	present	crates/zone/src/worldserver.rs	-	0x045e zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzSetZoneIn	present	crates/zone/src/worldserver.rs	-	0x0456 zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_DzSwapMembers	present	crates/zone/src/worldserver.rs	-	0x0457 zone/dynamic_zone.cpp zone/worldserver.cpp
-zone ServerOP_DzUpdateMemberStatus	present	crates/zone/src/worldserver.rs	-	0x0459 zone/dynamic_zone.cpp zone/worldserver.cpp
+zone ServerOP_DzUpdateMemberStatus	present	crates/zone/src/dz.rs	-	0x0459 zone/dynamic_zone.cpp zone/worldserver.cpp
 zone ServerOP_EmoteMessage	present	crates/zone/src/chat.rs	-	0x0009 zone/worldserver.cpp
 zone ServerOP_FlagUpdate	present	crates/zone/src/worldops.rs	-	0x0018 zone/worldserver.cpp
 zone ServerOP_ForceGroupUpdate	present	crates/zone/src/groups.rs	-	0x003b zone/worldserver.cpp

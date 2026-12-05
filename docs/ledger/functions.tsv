@@ -11237,22 +11237,22 @@ zone/water_map_v2.cpp WaterMapV2::Load	unknown		-
 zone/water_map_v2.cpp WaterMapV2::ReturnRegionType	unknown		-	
 zone/water_map_v2.cpp WaterMapV2::WaterMapV2	unknown		-	
 zone/water_map_v2.cpp WaterMapV2::~WaterMapV2	unknown		-	
-zone/waypoints.cpp Bot::RunTo	unknown		-	
-zone/waypoints.cpp Bot::WalkTo	unknown		-	
+zone/waypoints.cpp Bot::RunTo	excluded	S1 bots	-	evidence.tsv
+zone/waypoints.cpp Bot::WalkTo	excluded	S1 bots	-	evidence.tsv
 zone/waypoints.cpp Mob::CalculateDistance	present	crates/zone/src/movement.rs	-	2 definitions
 zone/waypoints.cpp Mob::FixZ	present	crates/zone/src/movement.rs	-	
 zone/waypoints.cpp Mob::GetFixedZ	present	crates/zone/src/gmcmd_edit.rs	-	
 zone/waypoints.cpp Mob::GetZOffset	present	crates/zone/src/gmcmd_gap_a.rs	-	
 zone/waypoints.cpp Mob::NavigateTo	present	crates/zone/src/movement.rs	-	
 zone/waypoints.cpp Mob::RotateTo	present	crates/zone/src/movement.rs	-	
-zone/waypoints.cpp Mob::RotateToRunning	unknown		-	
-zone/waypoints.cpp Mob::RotateToWalking	unknown		-	
-zone/waypoints.cpp Mob::RunTo	unknown		-	
+zone/waypoints.cpp Mob::RotateToRunning	present	crates/zone/src/movement.rs	-	evidence.tsv
+zone/waypoints.cpp Mob::RotateToWalking	present	crates/zone/src/movement.rs	-	evidence.tsv
+zone/waypoints.cpp Mob::RunTo	present	crates/zone/src/movement.rs	-	evidence.tsv
 zone/waypoints.cpp Mob::SendTo	present	crates/zone/src/movement.rs	-	
-zone/waypoints.cpp Mob::SendToFixZ	unknown		-	
-zone/waypoints.cpp Mob::StopNavigation	unknown		-	
+zone/waypoints.cpp Mob::SendToFixZ	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
+zone/waypoints.cpp Mob::StopNavigation	present	crates/zone/src/movement.rs	-	evidence.tsv
 zone/waypoints.cpp Mob::TryMoveAlong	present	crates/eq-quest-lua/src/mob_api.rs	-	2 definitions
-zone/waypoints.cpp Mob::WalkTo	unknown		-	
+zone/waypoints.cpp Mob::WalkTo	present	crates/zone/src/movement.rs	-	evidence.tsv
 zone/waypoints.cpp NPC::AI_SetRoambox	present	crates/zone/src/gmcmd_rest4.rs	-	2 definitions
 zone/waypoints.cpp NPC::AssignWaypoints	present	crates/eq-quest-lua/src/host.rs	-	
 zone/waypoints.cpp NPC::CalculateNewWaypoint	present	crates/zone/src/movement.rs	-	
@@ -11262,23 +11262,23 @@ zone/waypoints.cpp NPC::GetClosestWaypoints	present	crates/zone/src/movement.rs	
 zone/waypoints.cpp NPC::MoveTo	present	crates/eq-quest-lua/src/api.rs	-	
 zone/waypoints.cpp NPC::NextGuardPosition	present	crates/zone/src/pets.rs	-	
 zone/waypoints.cpp NPC::PauseWandering	present	crates/zone/src/quest_mob_ops.rs	-	
-zone/waypoints.cpp NPC::RestoreGuardSpotCharm	unknown		-	
+zone/waypoints.cpp NPC::RestoreGuardSpotCharm	present	crates/zone/src/pet_kinds.rs	-	evidence.tsv
 zone/waypoints.cpp NPC::ResumeWandering	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/waypoints.cpp NPC::SaveGuardSpot	present	crates/zone/src/npc.rs	-	2 definitions
-zone/waypoints.cpp NPC::SaveGuardSpotCharm	unknown		-	
+zone/waypoints.cpp NPC::SaveGuardSpotCharm	present	crates/zone/src/pet_kinds.rs	-	evidence.tsv
 zone/waypoints.cpp NPC::SetWaypointPause	present	crates/eq-quest-lua/src/host.rs	-	
 zone/waypoints.cpp NPC::StopWandering	present	crates/eq-quest-lua/src/host.rs	-	
 zone/waypoints.cpp NPC::UpdateWaypoint	present	crates/zone/src/movement.rs	-	
-zone/waypoints.cpp ZoneDatabase::AddWaypoint	unknown		-	
-zone/waypoints.cpp ZoneDatabase::AddWaypointForSpawn	unknown		-	
-zone/waypoints.cpp ZoneDatabase::DeleteWaypoint	unknown		-	
-zone/waypoints.cpp ZoneDatabase::GetFreeGrid	unknown		-	
-zone/waypoints.cpp ZoneDatabase::GetHighestGrid	unknown		-	
-zone/waypoints.cpp ZoneDatabase::GetHighestWaypoint	unknown		-	
+zone/waypoints.cpp ZoneDatabase::AddWaypoint	present	crates/zone/src/gmcmd_edit.rs	-	evidence.tsv
+zone/waypoints.cpp ZoneDatabase::AddWaypointForSpawn	present	crates/zone/src/gmcmd_edit.rs	-	evidence.tsv
+zone/waypoints.cpp ZoneDatabase::DeleteWaypoint	present	crates/zone/src/gmcmd_edit.rs	-	evidence.tsv
+zone/waypoints.cpp ZoneDatabase::GetFreeGrid	present	crates/zone/src/gmcmd_edit.rs	-	evidence.tsv
+zone/waypoints.cpp ZoneDatabase::GetHighestGrid	present	crates/zone/src/gmcmd_edit.rs	-	evidence.tsv
+zone/waypoints.cpp ZoneDatabase::GetHighestWaypoint	present	crates/zone/src/gmcmd_edit.rs	-	evidence.tsv
 zone/waypoints.cpp ZoneDatabase::GetRandomWaypointFromGrid	present	crates/zone/src/zone_npcs.rs	-	
-zone/waypoints.cpp ZoneDatabase::GridExistsInZone	unknown		-	
-zone/waypoints.cpp ZoneDatabase::ModifyGrid	unknown		-	
-zone/waypoints.cpp wp_distance_pred	unknown		-	
+zone/waypoints.cpp ZoneDatabase::GridExistsInZone	present	crates/zone/src/gmcmd_edit.rs	-	evidence.tsv
+zone/waypoints.cpp ZoneDatabase::ModifyGrid	present	crates/zone/src/gmcmd_edit.rs	-	evidence.tsv
+zone/waypoints.cpp wp_distance_pred	present	crates/zone/src/movement.rs	-	evidence.tsv
 zone/worldserver.cpp WorldServer::Connect	present	crates/queryserv/src/lib.rs	-	
 zone/worldserver.cpp WorldServer::Connected	unknown		-	
 zone/worldserver.cpp WorldServer::GetIP	unknown		-	

@@ -253,3 +253,22 @@ functions	zone/hate_list.cpp HateList::GetSummonedPetCountOnHateList	present	cra
 functions	zone/hate_list.cpp HateList::PrintHateListToClient	present	crates/zone/src/gmcmd_more.rs	fn show_hate_list(&mut self, id: u16) {
 functions	zone/hate_list.cpp HateList::SpellCast	present	crates/zone/src/spell_targets.rs	CastAction::HateList => {
 functions	zone/hate_list.cpp HateList::GetEscapingMobOnHateList	excluded		never called upstream (only declared in hate_list.h and defined)
+functions	zone/waypoints.cpp Mob::RunTo	present	crates/zone/src/movement.rs	pub fn navigate_to(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
+functions	zone/waypoints.cpp Mob::WalkTo	present	crates/zone/src/movement.rs	pub fn navigate_to(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
+functions	zone/waypoints.cpp Mob::RotateToRunning	present	crates/zone/src/movement.rs	pub fn rotate_to(n: &mut Npc, to: f32, mode: Mode) {
+functions	zone/waypoints.cpp Mob::RotateToWalking	present	crates/zone/src/movement.rs	pub fn rotate_to(n: &mut Npc, to: f32, mode: Mode) {
+functions	zone/waypoints.cpp Mob::StopNavigation	present	crates/zone/src/movement.rs	pub fn stop_navigation(n: &mut Npc) {
+functions	zone/waypoints.cpp Mob::SendToFixZ	present	crates/eq-quest-lua/src/act_api.rs	("SendToFixZ", true)
+functions	zone/waypoints.cpp NPC::SaveGuardSpotCharm	present	crates/zone/src/pet_kinds.rs	n.guard_point_charm = n.guard_point;
+functions	zone/waypoints.cpp NPC::RestoreGuardSpotCharm	present	crates/zone/src/pet_kinds.rs	n.guard_point = n.guard_point_charm;
+functions	zone/waypoints.cpp wp_distance_pred	present	crates/zone/src/movement.rs	d.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+functions	zone/waypoints.cpp ZoneDatabase::AddWaypoint	present	crates/zone/src/gmcmd_edit.rs	"INSERT INTO {t} (gridid, zoneid, `number`, x, y, z, heading, pause) VALUES ({grid}, {zone}, {waypoint}
+functions	zone/waypoints.cpp ZoneDatabase::GetHighestWaypoint	present	crates/zone/src/gmcmd_edit.rs	SELECT COALESCE(MAX(`number`), 0) FROM {t} WHERE `zoneid` = {zone} AND `gridid` = {grid}
+functions	zone/waypoints.cpp ZoneDatabase::DeleteWaypoint	present	crates/zone/src/gmcmd_edit.rs	DELETE FROM {t} WHERE `gridid` = {grid} AND `zoneid` = {zone} AND `number` = {waypoint}
+functions	zone/waypoints.cpp ZoneDatabase::AddWaypointForSpawn	present	crates/zone/src/gmcmd_edit.rs	// AddWaypointForSpawn: the spawn's grid
+functions	zone/waypoints.cpp ZoneDatabase::GetFreeGrid	present	crates/zone/src/gmcmd_edit.rs	SELECT COALESCE(MAX(`id`), 0) FROM {grid_t} WHERE `zoneid` = {zone}
+functions	zone/waypoints.cpp ZoneDatabase::GetHighestGrid	present	crates/zone/src/gmcmd_edit.rs	SELECT COALESCE(MAX(`id`), 0) FROM {grid_t} WHERE `zoneid` = {zone}
+functions	zone/waypoints.cpp ZoneDatabase::GridExistsInZone	present	crates/zone/src/gmcmd_edit.rs	SELECT COUNT(*) FROM {grid_t} WHERE `id` = {grid} AND `zoneid` = {zone}
+functions	zone/waypoints.cpp ZoneDatabase::ModifyGrid	present	crates/zone/src/gmcmd_edit.rs	DELETE FROM {grid_t} WHERE `id` = {grid} AND `zoneid` = {zone}
+functions	zone/waypoints.cpp Bot::RunTo	excluded		S1 bots
+functions	zone/waypoints.cpp Bot::WalkTo	excluded		S1 bots

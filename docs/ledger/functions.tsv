@@ -1137,7 +1137,7 @@ zone/client.cpp Client::QuestReward	present	crates/eq-quest-lua/src/api.rs	-	2 d
 zone/client.cpp Client::QueuePacket	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::ReadBook	present	crates/zone/src/item_use.rs	-	
 zone/client.cpp Client::ReadBookByName	present	crates/eq-quest-lua/src/host.rs	-	
-zone/client.cpp Client::ReconnectUCS	unknown		-	
+zone/client.cpp Client::ReconnectUCS	present	crates/zone/src/live_opcodes.rs	-	
 zone/client.cpp Client::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
 zone/client.cpp Client::ReloadCharacterFaction	present	crates/zone/src/gmcmd_rest2.rs	-	evidence.tsv
 zone/client.cpp Client::RemoveAAPoints	present	crates/zone/src/quest_mob_more.rs	-	

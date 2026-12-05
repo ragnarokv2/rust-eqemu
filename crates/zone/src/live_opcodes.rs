@@ -305,6 +305,11 @@ impl Server {
         if !self.zone.as_ref().is_some_and(|z| z.ucss_available) {
             return;
         }
+        self.reconnect_ucs(id);
+    }
+
+    /// Client::ReconnectUCS: OP_SetChatServer and OP_SetChatServer2 (ucsRoF2Combined).
+    pub fn reconnect_ucs(&mut self, id: u16) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
@@ -622,7 +627,17 @@ mod tests {
         s.handle_query_ucs_server_status(a);
         let want = b"chat.example,7778,world.Tester,GABCD\0".to_vec();
         assert_eq!(out(&mut s, a, OP_SetChatServer), vec![want.clone()]);
-        assert_eq!(out(&mut s, a, OP_SetChatServer2), vec![want]);
+        assert_eq!(out(&mut s, a, OP_SetChatServer2), vec![want.clone()]);
+        // Client::ReconnectUCS: world's UCS status reaches every client here. Before, only a
+        // client that asked was told
+        let mut u: crate::structs::emu::UCSServerStatus_Struct = crate::pod::zeroed();
+        u.available = 1;
+        u.timestamp = 5;
+        s.world_handle_message(
+            crate::servertalk::OP_UCS_SERVER_STATUS_REPLY,
+            crate::pod::bytes(&u),
+        );
+        assert_eq!(out(&mut s, a, OP_SetChatServer), vec![want]);
     }
 
     #[tokio::test]

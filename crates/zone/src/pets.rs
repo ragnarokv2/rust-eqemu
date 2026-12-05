@@ -674,30 +674,31 @@ pub fn rand_pet_name(rng: &mut dyn ZoneRandom) -> String {
 }
 
 /// The pet name MakePoweredPet builds (without MakeNameUnique, which AddNPC does) for a pet that
-/// was not given a name. `owner` is the owner's name; `db_name` the NPC type's own name.
-/// Naming 0 `s pet, 1 `s familiar, 2 `s Warder, 3 random (client owners), 4 the DB name,
+/// was not given a name. `owner` is the owner's name (`GetName`), `clean` its clean name (`GetCleanName`);
+/// `db_name` the NPC type's own name.
+/// Naming 0 `s pet (clean name), 1 `s familiar, 2 `s Warder, 3 random (client owners), 4 the DB name,
 /// 5 `s ward (client owners); anything else (and 3 / 5 for non-clients) `s pet.
 pub fn pet_name(
     naming: i8,
     owner: &[u8],
+    clean: &[u8],
     owner_is_client: bool,
     db_name: &[u8],
     rng: &mut dyn ZoneRandom,
 ) -> Vec<u8> {
-    let clean = remove_numbers(owner);
     let with = |base: &[u8], keep: usize, suffix: &[u8]| {
         let mut v: Vec<u8> = base.iter().take(keep).copied().collect();
         v.extend_from_slice(suffix);
         v
     };
     match naming {
-        0 => with(&clean, 25, b"`s_pet"),
+        0 => with(clean, 25, b"`s_pet"),
         1 => with(owner, 19, b"`s_familiar"),
         2 => with(owner, 21, b"`s_Warder"),
         4 => db_name.to_vec(),
         3 if owner_is_client => rand_pet_name(rng).into_bytes(),
         5 if owner_is_client => with(owner, 24, b"`s_ward"),
-        _ => with(&clean, 25, b"`s_pet"),
+        _ => with(clean, 25, b"`s_pet"),
     }
 }
 
@@ -1136,11 +1137,24 @@ impl Server {
             n.truncate(63);
             remove_numbers(&n)
         } else {
+            // GetName: the owner's whole name (an NPC's with its number)
+            let raw: Vec<u8> = match self.entity.clients.get(&owner) {
+                Some(c) => c.name.clone(),
+                None => self
+                    .entity
+                    .npcs
+                    .get(&owner)
+                    .map(|n| n.name.clone())
+                    .unwrap_or_default(),
+            };
+            let raw: Vec<u8> = raw.iter().take_while(|&&b| b != 0).copied().collect();
+            let owner_is_client = self.entity.clients.contains_key(&owner);
             let rng = self.zone.as_mut()?.spawns.random.as_mut();
             pet_name(
                 record.petnaming,
+                &raw,
                 &owner_name,
-                true,
+                owner_is_client,
                 &eq_db_repos::latin1_encode(&t.name),
                 rng,
             )
@@ -2871,28 +2885,53 @@ mod tests {
     fn pet_names_follow_the_naming_column() {
         let mut rng = Scripted::default();
         let owner = b"Soandso";
-        assert_eq!(pet_name(0, owner, true, b"db", &mut rng), b"Soandso`s_pet");
         assert_eq!(
-            pet_name(1, owner, true, b"db", &mut rng),
+            pet_name(0, owner, owner, true, b"db", &mut rng),
+            b"Soandso`s_pet"
+        );
+        assert_eq!(
+            pet_name(1, owner, owner, true, b"db", &mut rng),
             b"Soandso`s_familiar"
         );
         assert_eq!(
-            pet_name(2, owner, true, b"db", &mut rng),
+            pet_name(2, owner, owner, true, b"db", &mut rng),
             b"Soandso`s_Warder"
         );
-        assert_eq!(pet_name(4, owner, true, b"db", &mut rng), b"db");
-        assert_eq!(pet_name(5, owner, true, b"db", &mut rng), b"Soandso`s_ward");
+        assert_eq!(pet_name(4, owner, owner, true, b"db", &mut rng), b"db");
+        assert_eq!(
+            pet_name(5, owner, owner, true, b"db", &mut rng),
+            b"Soandso`s_ward"
+        );
         // 3 and 5 for a non-client fall back to `s pet
-        assert_eq!(pet_name(3, owner, false, b"db", &mut rng), b"Soandso`s_pet");
-        assert_eq!(pet_name(9, owner, true, b"db", &mut rng), b"Soandso`s_pet");
+        assert_eq!(
+            pet_name(3, owner, owner, false, b"db", &mut rng),
+            b"Soandso`s_pet"
+        );
+        assert_eq!(
+            pet_name(9, owner, owner, true, b"db", &mut rng),
+            b"Soandso`s_pet"
+        );
         // long names are cut like the C++ char arrays: 25 / 19 / 21 / 24 characters
         let long = b"Abcdefghijklmnopqrstuvwxyzabcdef";
-        assert_eq!(pet_name(0, long, true, b"", &mut rng).len(), 25 + 6);
-        assert_eq!(pet_name(1, long, true, b"", &mut rng).len(), 19 + 11);
-        assert_eq!(pet_name(2, long, true, b"", &mut rng).len(), 21 + 9);
-        assert_eq!(pet_name(5, long, true, b"", &mut rng).len(), 24 + 7);
-        // the clean name has no digits
-        assert_eq!(pet_name(0, b"Bob123", true, b"", &mut rng), b"Bob`s_pet");
+        assert_eq!(pet_name(0, long, long, true, b"", &mut rng).len(), 25 + 6);
+        assert_eq!(pet_name(1, long, long, true, b"", &mut rng).len(), 19 + 11);
+        assert_eq!(pet_name(2, long, long, true, b"", &mut rng).len(), 21 + 9);
+        assert_eq!(pet_name(5, long, long, true, b"", &mut rng).len(), 24 + 7);
+        // an NPC owner: `s pet takes its clean name (GetCleanName), the familiar its whole name (GetName); naming 5
+        // is for client owners only
+        let (raw, clean) = (b"a_wolf001".as_slice(), b"a wolf".as_slice());
+        assert_eq!(
+            pet_name(0, raw, clean, false, b"", &mut rng),
+            b"a wolf`s_pet"
+        );
+        assert_eq!(
+            pet_name(1, raw, clean, false, b"", &mut rng),
+            b"a_wolf001`s_familiar"
+        );
+        assert_eq!(
+            pet_name(5, raw, clean, false, b"", &mut rng),
+            b"a wolf`s_pet"
+        );
     }
 
     #[test]

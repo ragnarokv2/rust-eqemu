@@ -524,3 +524,23 @@ functions	world/adventure_manager.cpp AdventureManager::LoadLeaderboardInfo	pres
 functions	world/adventure_manager.cpp AdventureManager::PlayerClickedDoor	present	crates/world/src/adventure.rs	pub async fn adv_clicked_door(
 functions	world/adventure_manager.cpp AdventureManager::PopFinishedEvent	present	crates/world/src/adventure.rs	self.adventures.finished.remove(at);
 functions	world/adventure_manager.cpp AdventureManager::Save	present	crates/world/src/adventure.rs	here as the plain comparison of the two percentages. The manager's `Save` is disabled upstream and is
+functions	world/adventure_manager.cpp AdventureManager::SendAdventureFinish	present	crates/world/src/adventure.rs	fn finish_packet(
+functions	world/adventure_manager.cpp AdventureManager::TryAdventureCreate	present	crates/world/src/adventure.rs	pub async fn adv_try_create(
+functions	world/adventure_manager.cpp pred_sort_by_win_count	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(figures(l).0));
+functions	world/adventure_manager.cpp pred_sort_by_win_count_guk	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(figures(l).0));
+functions	world/adventure_manager.cpp pred_sort_by_win_count_mir	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(figures(l).0));
+functions	world/adventure_manager.cpp pred_sort_by_win_count_mmc	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(figures(l).0));
+functions	world/adventure_manager.cpp pred_sort_by_win_count_ruj	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(figures(l).0));
+functions	world/adventure_manager.cpp pred_sort_by_win_count_tak	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(figures(l).0));
+functions	world/adventure_manager.cpp pred_sort_by_win_percentage	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(percentage(l)));
+functions	world/adventure_manager.cpp pred_sort_by_win_percentage_guk	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(percentage(l)));
+functions	world/adventure_manager.cpp pred_sort_by_win_percentage_mir	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(percentage(l)));
+functions	world/adventure_manager.cpp pred_sort_by_win_percentage_mmc	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(percentage(l)));
+functions	world/adventure_manager.cpp pred_sort_by_win_percentage_ruj	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(percentage(l)));
+functions	world/adventure_manager.cpp pred_sort_by_win_percentage_tak	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(percentage(l)));
+functions	world/dynamic_zone.cpp DynamicZone::CacheMemberStatuses	present	crates/world/src/dz_process.rs	pub async fn dz_send_member_statuses(
+functions	world/dynamic_zone.cpp DynamicZone::FindDynamicZoneByID	present	crates/world/src/dz_mgr.rs	pub(crate) async fn dz_row(
+functions	world/dynamic_zone.cpp DynamicZone::SendServerPacket	present	crates/world/src/dz_mgr.rs	self.zones_send_all(op, &b);
+functions	world/dynamic_zone.cpp DynamicZone::SendZonesDurationUpdate	present	crates/world/src/dz_process.rs	self.zones_send_all(ops::DzDurationUpdate, &b);
+functions	world/dynamic_zone.cpp DynamicZone::SendZonesDynamicZoneDeleted	present	crates/world/src/dz_process.rs	self.zones_send_all(ops::DzDeleted, &b);
+functions	world/dynamic_zone.cpp DynamicZone::SendZonesExpireWarning	present	crates/world/src/dz_process.rs	self.zones_send_all(ops::DzExpireWarning, &b);

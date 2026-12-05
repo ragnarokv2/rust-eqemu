@@ -11690,21 +11690,21 @@ world/adventure_manager.cpp AdventureManager::PlayerClickedDoor	present	crates/w
 world/adventure_manager.cpp AdventureManager::PopFinishedEvent	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure_manager.cpp AdventureManager::Process	present	crates/world/src/adventure.rs	-	
 world/adventure_manager.cpp AdventureManager::Save	present	crates/world/src/adventure.rs	-	evidence.tsv
-world/adventure_manager.cpp AdventureManager::SendAdventureFinish	unknown		-	
-world/adventure_manager.cpp AdventureManager::TryAdventureCreate	unknown		-	
+world/adventure_manager.cpp AdventureManager::SendAdventureFinish	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp AdventureManager::TryAdventureCreate	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure_manager.cpp AdventureManager::~AdventureManager	unknown		-	
-world/adventure_manager.cpp pred_sort_by_win_count	unknown		-	
-world/adventure_manager.cpp pred_sort_by_win_count_guk	unknown		-	
-world/adventure_manager.cpp pred_sort_by_win_count_mir	unknown		-	
-world/adventure_manager.cpp pred_sort_by_win_count_mmc	unknown		-	
-world/adventure_manager.cpp pred_sort_by_win_count_ruj	unknown		-	
-world/adventure_manager.cpp pred_sort_by_win_count_tak	unknown		-	
-world/adventure_manager.cpp pred_sort_by_win_percentage	unknown		-	
-world/adventure_manager.cpp pred_sort_by_win_percentage_guk	unknown		-	
-world/adventure_manager.cpp pred_sort_by_win_percentage_mir	unknown		-	
-world/adventure_manager.cpp pred_sort_by_win_percentage_mmc	unknown		-	
-world/adventure_manager.cpp pred_sort_by_win_percentage_ruj	unknown		-	
-world/adventure_manager.cpp pred_sort_by_win_percentage_tak	unknown		-	
+world/adventure_manager.cpp pred_sort_by_win_count	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp pred_sort_by_win_count_guk	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp pred_sort_by_win_count_mir	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp pred_sort_by_win_count_mmc	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp pred_sort_by_win_count_ruj	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp pred_sort_by_win_count_tak	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp pred_sort_by_win_percentage	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp pred_sort_by_win_percentage_guk	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp pred_sort_by_win_percentage_mir	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp pred_sort_by_win_percentage_mmc	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp pred_sort_by_win_percentage_ruj	present	crates/world/src/adventure.rs	-	evidence.tsv
+world/adventure_manager.cpp pred_sort_by_win_percentage_tak	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/cli/cli_bots_disable.cpp WorldserverCLI::BotsDisable	unknown		-	
 world/cli/cli_bots_enable.cpp WorldserverCLI::BotsEnable	unknown		-	
 world/cli/cli_copy_character.cpp WorldserverCLI::CopyCharacter	unknown		-	
@@ -11861,20 +11861,20 @@ world/console.cpp ConsoleZoneLock	excluded	S6b telnet console	-
 world/console.cpp ConsoleZoneShutdown	excluded	S6b telnet console	-	
 world/console.cpp ConsoleZoneStatus	excluded	S6b telnet console	-	
 world/console.cpp RegisterConsoleFunctions	excluded	S6b telnet console	-	
-world/dynamic_zone.cpp DynamicZone::CacheMemberStatuses	unknown		-	
+world/dynamic_zone.cpp DynamicZone::CacheMemberStatuses	present	crates/world/src/dz_process.rs	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::CheckExpireWarning	present	crates/world/src/dz_process.rs	-	
 world/dynamic_zone.cpp DynamicZone::CheckLeader	present	crates/world/src/dz_process.rs	-	
 world/dynamic_zone.cpp DynamicZone::ChooseNewLeader	unknown		-	
-world/dynamic_zone.cpp DynamicZone::FindDynamicZoneByID	unknown		-	
+world/dynamic_zone.cpp DynamicZone::FindDynamicZoneByID	present	crates/world/src/dz_mgr.rs	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::GetDatabase	unknown		-	
 world/dynamic_zone.cpp DynamicZone::Process	present	crates/world/src/dz_mgr.rs	-	
 world/dynamic_zone.cpp DynamicZone::ProcessMemberAddRemove	unknown		-	
 world/dynamic_zone.cpp DynamicZone::ProcessMemberStatusChange	unknown		-	
-world/dynamic_zone.cpp DynamicZone::SendServerPacket	unknown		-	
+world/dynamic_zone.cpp DynamicZone::SendServerPacket	present	crates/world/src/dz_mgr.rs	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::SendZoneMemberStatuses	present	crates/world/src/dz_process.rs	-	
-world/dynamic_zone.cpp DynamicZone::SendZonesDurationUpdate	unknown		-	
-world/dynamic_zone.cpp DynamicZone::SendZonesDynamicZoneDeleted	unknown		-	
-world/dynamic_zone.cpp DynamicZone::SendZonesExpireWarning	unknown		-	
+world/dynamic_zone.cpp DynamicZone::SendZonesDurationUpdate	present	crates/world/src/dz_process.rs	-	evidence.tsv
+world/dynamic_zone.cpp DynamicZone::SendZonesDynamicZoneDeleted	present	crates/world/src/dz_process.rs	-	evidence.tsv
+world/dynamic_zone.cpp DynamicZone::SendZonesExpireWarning	present	crates/world/src/dz_process.rs	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::SendZonesLeaderChanged	unknown		-	
 world/dynamic_zone.cpp DynamicZone::SetNewLeader	present	crates/world/src/dz_mgr.rs	-	
 world/dynamic_zone.cpp DynamicZone::SetSecondsRemaining	present	crates/world/src/dz_process.rs	-	

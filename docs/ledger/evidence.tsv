@@ -832,3 +832,23 @@ functions	zone/task_manager.cpp TaskManager::SendSingleActiveTaskToClient	presen
 functions	zone/task_manager.cpp TaskManager::SendTaskActivityLong	present	crates/zone/src/task_manager.rs	pub fn build_task_activity_long(
 functions	zone/task_manager.cpp TaskManager::SendTaskActivityShort	present	crates/zone/src/task_manager.rs	pub fn build_task_activity_short(
 functions	zone/task_manager.cpp TaskManager::SendTaskSelector	present	crates/zone/src/task_manager.rs	pub fn build_task_select_window(
+functions	zone/task_manager.cpp TaskManager::SyncClientSharedTaskStateToLocal	present	crates/zone/src/shared_tasks.rs	pub async fn load_shared_task_state(
+functions	zone/task_manager.cpp TaskManager::TaskQuestSetSelector	present	crates/zone/src/task_manager.rs	pub fn handle_task_quest_set_selector(
+functions	zone/task_manager.cpp TaskManager::ValidateLevel	present	crates/zone/src/task_manager.rs	pub fn validate_level(
+functions	zone/tasks.cpp Client::LoadClientTaskState	present	crates/zone/src/client_packet.rs	let mut cts = crate::tasks::ClientTaskState::new();
+functions	zone/tasks.cpp Client::SendTaskActivityComplete	present	crates/zone/src/task_manager.rs	pub fn build_task_activity_complete(
+functions	zone/tasks.cpp Client::SendTaskComplete	excluded		no caller: the whole function is compiled out under #if 0 in tasks.cpp
+functions	zone/tasks.cpp Client::SendTaskFailed	present	crates/zone/src/task_manager.rs	.build_task_activity_complete(slot, ty, task_id, 0, false, false);
+functions	zone/trading.cpp Client::BuildBuyLineMap	present	crates/zone/src/barter.rs	fn validate_buy_lines(
+functions	zone/trading.cpp Client::BuildBuyLineMapFromVector	present	crates/zone/src/barter.rs	fn validate_buy_lines(
+functions	zone/trading.cpp Client::BuyerItemSearch	present	crates/zone/src/barter.rs	async fn buyer_item_search(
+functions	zone/trading.cpp Client::CancelBuyerTradeWindow	present	crates/zone/src/barter.rs	p[0..4].copy_from_slice(&act::INSPECT_BEGIN.to_le_bytes());
+functions	zone/trading.cpp Client::CancelTraderTradeWindow	present	crates/zone/src/trader.rs	// CancelTraderTradeWindow
+functions	zone/trading.cpp Client::CheckIfMovedItemIsPartOfBuyLines	present	crates/zone/src/inventory.rs	"You moved an item that is part of an active buy line.",
+functions	zone/trading.cpp Client::CreateStartingBuyLines	present	crates/zone/src/barter.rs	async fn create_starting_buy_lines(
+functions	zone/trading.cpp Client::DoBarterBuyerChecks	present	crates/zone/src/barter.rs	async fn barter_sale(
+functions	zone/trading.cpp Client::DoBarterSellerChecks	present	crates/zone/src/barter.rs	async fn barter_sale(
+functions	zone/trading.cpp Client::FindTraderItemSerialNumber	excluded		no caller: only its own log line names it (grep zone/ world/ common/)
+functions	zone/trading.cpp Client::GetMailKey	present	crates/zone/src/live_opcodes.rs	c.mail_key
+functions	zone/trading.cpp Client::GetMailKeyFull	present	crates/zone/src/client_process.rs	c.mail_key_full.clone()
+functions	zone/trading.cpp Client::IsInBuyerSpace	present	crates/zone/src/barter.rs	pub(crate) fn is_in_buyer_space(

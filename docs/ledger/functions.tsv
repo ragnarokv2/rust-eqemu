@@ -11029,18 +11029,18 @@ zone/task_manager.cpp TaskManager::SendTaskSelector	present	crates/zone/src/task
 zone/task_manager.cpp TaskManager::SharedTaskSelector	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_manager.cpp TaskManager::SyncClientSharedTaskRemoveLocalIfNotExists	unknown		-	
 zone/task_manager.cpp TaskManager::SyncClientSharedTaskState	unknown		-	
-zone/task_manager.cpp TaskManager::SyncClientSharedTaskStateToLocal	unknown		-	
+zone/task_manager.cpp TaskManager::SyncClientSharedTaskStateToLocal	present	crates/zone/src/shared_tasks.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::SyncClientSharedTaskWithPersistedState	unknown		-	
-zone/task_manager.cpp TaskManager::TaskQuestSetSelector	unknown		-	
+zone/task_manager.cpp TaskManager::TaskQuestSetSelector	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::TaskSetSelector	present	crates/zone/src/quest_tasks.rs	-	
-zone/task_manager.cpp TaskManager::ValidateLevel	unknown		-	
+zone/task_manager.cpp TaskManager::ValidateLevel	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/tasks.cpp Client::HasTaskRequestCooldownTimer	present	crates/zone/src/task_manager.rs	-	
-zone/tasks.cpp Client::LoadClientTaskState	unknown		-	
+zone/tasks.cpp Client::LoadClientTaskState	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/tasks.cpp Client::PurgeTaskTimers	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/tasks.cpp Client::RemoveClientTaskState	unknown		-	
-zone/tasks.cpp Client::SendTaskActivityComplete	unknown		-	
-zone/tasks.cpp Client::SendTaskComplete	unknown		-	
-zone/tasks.cpp Client::SendTaskFailed	unknown		-	
+zone/tasks.cpp Client::SendTaskActivityComplete	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/tasks.cpp Client::SendTaskComplete	excluded	no caller: the whole function is compiled out under #if 0 in tasks.cpp	-	evidence.tsv
+zone/tasks.cpp Client::SendTaskFailed	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/tasks.cpp Client::SendTaskRequestCooldownTimerMessage	present	crates/zone/src/task_manager.rs	-	
 zone/tasks.cpp Client::StartTaskRequestCooldownTimer	present	crates/zone/src/task_manager.rs	-	
 zone/titles.cpp Client::CheckTitle	unknown		-	
@@ -11077,32 +11077,32 @@ zone/tradeskills.cpp ZoneDatabase::GetRecipeComponentItemIDs	present	crates/zone
 zone/tradeskills.cpp ZoneDatabase::GetTradeRecipe	present	crates/zone/src/tradeskills.rs	-	2 definitions
 zone/tradeskills.cpp ZoneDatabase::UpdateRecipeMadecount	present	crates/zone/src/tradeskills.rs	-	
 zone/trading.cpp BazaarAuditTrail	present	crates/zone/src/trader.rs	-	
-zone/trading.cpp Client::BuildBuyLineMap	unknown		-	
-zone/trading.cpp Client::BuildBuyLineMapFromVector	unknown		-	
+zone/trading.cpp Client::BuildBuyLineMap	present	crates/zone/src/barter.rs	-	evidence.tsv
+zone/trading.cpp Client::BuildBuyLineMapFromVector	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/trading.cpp Client::BulkSendTraderInventory	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::BuyTraderItem	present	crates/zone/src/player_events_more.rs	-	
 zone/trading.cpp Client::BuyTraderItemOutsideBazaar	present	crates/zone/src/trader.rs	-	
-zone/trading.cpp Client::BuyerItemSearch	unknown		-	
-zone/trading.cpp Client::CancelBuyerTradeWindow	unknown		-	
-zone/trading.cpp Client::CancelTraderTradeWindow	unknown		-	
-zone/trading.cpp Client::CheckIfMovedItemIsPartOfBuyLines	unknown		-	
+zone/trading.cpp Client::BuyerItemSearch	present	crates/zone/src/barter.rs	-	evidence.tsv
+zone/trading.cpp Client::CancelBuyerTradeWindow	present	crates/zone/src/barter.rs	-	evidence.tsv
+zone/trading.cpp Client::CancelTraderTradeWindow	present	crates/zone/src/trader.rs	-	evidence.tsv
+zone/trading.cpp Client::CheckIfMovedItemIsPartOfBuyLines	present	crates/zone/src/inventory.rs	-	evidence.tsv
 zone/trading.cpp Client::CheckTradeLoreConflict	present	crates/zone/src/trade_pc.rs	-	
 zone/trading.cpp Client::CheckTradeNonDroppable	present	crates/zone/src/trade_pc.rs	-	
-zone/trading.cpp Client::CreateStartingBuyLines	unknown		-	
+zone/trading.cpp Client::CreateStartingBuyLines	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/trading.cpp Client::DetermineMoneyString	present	crates/zone/src/trader.rs	-	
-zone/trading.cpp Client::DoBarterBuyerChecks	unknown		-	
-zone/trading.cpp Client::DoBarterSellerChecks	unknown		-	
+zone/trading.cpp Client::DoBarterBuyerChecks	present	crates/zone/src/barter.rs	-	evidence.tsv
+zone/trading.cpp Client::DoBarterSellerChecks	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/trading.cpp Client::DoBazaarInspect	present	crates/zone/src/bazaar.rs	-	
 zone/trading.cpp Client::DoBazaarSearch	present	crates/zone/src/bazaar.rs	-	
 zone/trading.cpp Client::FindAndNukeTraderItem	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::FindTraderItem	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::FindTraderItemBySerialNumber	present	crates/zone/src/trader.rs	-	
-zone/trading.cpp Client::FindTraderItemSerialNumber	unknown		-	
+zone/trading.cpp Client::FindTraderItemSerialNumber	excluded	no caller: only its own log line names it (grep zone/ world/ common/)	-	evidence.tsv
 zone/trading.cpp Client::FinishTrade	present	crates/eq-quest-lua/src/handin.rs	-	
-zone/trading.cpp Client::GetMailKey	unknown		-	
-zone/trading.cpp Client::GetMailKeyFull	unknown		-	
+zone/trading.cpp Client::GetMailKey	present	crates/zone/src/live_opcodes.rs	-	evidence.tsv
+zone/trading.cpp Client::GetMailKeyFull	present	crates/zone/src/client_process.rs	-	evidence.tsv
 zone/trading.cpp Client::GetTraderItems	present	crates/zone/src/trader.rs	-	
-zone/trading.cpp Client::IsInBuyerSpace	unknown		-	
+zone/trading.cpp Client::IsInBuyerSpace	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/trading.cpp Client::ModifyBuyLine	unknown		-	
 zone/trading.cpp Client::NukeTraderItem	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::RemoveItemFromBuyLineMap	unknown		-	

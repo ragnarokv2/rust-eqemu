@@ -1504,27 +1504,27 @@ zone/client_packet.cpp Client::Handle_OP_EndLootRequest	present	crates/zone/src/
 zone/client_packet.cpp Client::Handle_OP_EnvDamage	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_EvolveItem	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_FaceChange	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/client_packet.cpp Client::Handle_OP_FeignDeath	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_FeignDeath	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_FindPersonRequest	present	crates/zone/src/find_person.rs	-	
-zone/client_packet.cpp Client::Handle_OP_Fishing	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Forage	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_FriendsWho	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMBecomeNPC	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMDelCorpse	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMEmoteZone	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMEndTraining	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMFind	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMGoto	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMHideMe	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMKick	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMKill	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMLastName	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMNameChange	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMSearchCorpse	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMServers	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMSummon	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMToggle	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMTrainSkill	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_Fishing	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Forage	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_FriendsWho	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMBecomeNPC	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMDelCorpse	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMEmoteZone	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMEndTraining	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMFind	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMGoto	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMHideMe	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMKick	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMKill	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMLastName	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMNameChange	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMSearchCorpse	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMServers	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMSummon	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMToggle	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMTrainSkill	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_GMTraining	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_GMZoneRequest	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_GMZoneRequest2	unknown		-	

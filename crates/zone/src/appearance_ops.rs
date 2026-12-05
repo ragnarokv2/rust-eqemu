@@ -92,6 +92,58 @@ impl Server {
         self.save_material_color(cid, slot as u8, color).await;
     }
 
+    /// `Client::DyeArmorBySlot(material slot, r, g, b, use_tint)`: the worn piece (SlotConvert: an unknown slot
+    /// reads as the charm slot, as in the C++) takes the color, its row and the item are saved and the tint's
+    /// use flag set; the profile's tint gets the color either way and the look is sent. Fixed vs C++: a
+    /// material slot past the nine tints does nothing (the C++ writes past `item_tint`).
+    pub(crate) async fn quest_dye_armor_by_slot(
+        &mut self,
+        id: u16,
+        slot: u8,
+        color: u32,
+        use_tint: bool,
+    ) {
+        use crate::inventory_profile::invslot;
+        if usize::from(slot) > LAST_TINTABLE_TEXTURE + 2 {
+            return;
+        }
+        let inv = match slot {
+            0 => invslot::slotHead,
+            1 => invslot::slotChest,
+            2 => invslot::slotArms,
+            3 => invslot::slotWrist1,
+            4 => invslot::slotHands,
+            5 => invslot::slotLegs,
+            6 => invslot::slotFeet,
+            _ => invslot::slotCharm,
+        };
+        let Some(c) = self.cl(id) else { return };
+        let cid = c.character_id;
+        let i = usize::from(slot);
+        let worn = c
+            .items
+            .inv
+            .get_mut(inv)
+            .map(|inst| inst.color = color)
+            .is_some();
+        if worn {
+            self.save_material_color(cid, slot, color).await;
+            self.inv_save(id, Save::Slot(inv)).await;
+        }
+        if let Some(c) = self.cl(id) {
+            let t = c.pp.item_tint.Slot[i].Color;
+            let flag = if !worn {
+                t & 0xFF00_0000
+            } else if use_tint {
+                0xFF00_0000
+            } else {
+                0
+            };
+            c.pp.item_tint.Slot[i].Color = flag | (color & 0x00FF_FFFF);
+        }
+        self.send_wear_change(id, i);
+    }
+
     /// `ZoneDatabase::SaveCharacterMaterialColor` (REPLACE: the same row is written over)
     async fn save_material_color(&mut self, cid: u32, slot: u8, color: u32) {
         let Ok(mut conn) = self.db.conn().await else {
@@ -387,6 +439,28 @@ mod tests {
 
     /// A new tint on a worn armor piece costs a vial and shows to everybody; with no vial nothing changes
     /// and the player is told; the same tint costs nothing.
+    /// Client:DyeArmorBySlot: the worn piece takes the color and the use flag; an empty slot only the
+    /// profile's color; a slot past the tints nothing
+    #[tokio::test]
+    async fn dye_armor_by_slot_colors_the_worn_piece() {
+        let (mut s, a, b) = world();
+        let chest = InventoryProfile::calc_slot_from_material(1);
+        give(&mut s, a, chest, 1001, 1);
+        s.quest_dye_armor_by_slot(a, 1, 0x0011_2233, true).await;
+        let c = s.cl(a).unwrap();
+        assert_eq!(c.items.inv.get(chest).map(|i| i.color), Some(0x0011_2233));
+        assert_eq!({ c.pp.item_tint.Slot[1].Color }, 0xFF11_2233);
+        assert_eq!(count(&mut s, b, OP_WearChange), 1);
+        s.quest_dye_armor_by_slot(a, 2, 0x0044_5566, true).await;
+        assert_eq!(
+            { s.cl(a).unwrap().pp.item_tint.Slot[2].Color },
+            0x0044_5566,
+            "no arms worn: no use flag"
+        );
+        s.quest_dye_armor_by_slot(a, 9, 0x0077_8899, true).await;
+        assert_eq!(count(&mut s, b, OP_WearChange), 2, "slot 9 is no tint");
+    }
+
     #[tokio::test]
     async fn dyeing_armor_uses_a_vial_and_shows_the_new_color() {
         let (mut s, a, b) = world();

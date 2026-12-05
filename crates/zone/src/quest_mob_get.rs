@@ -1088,6 +1088,10 @@ impl Server {
                     self.max_skills(id).await;
                 }
             }
+            "DyeArmorBySlot" => {
+                self.quest_dye_armor_by_slot(id, n as u8, a[1] as i64 as u32, a[2] != 0.0)
+                    .await;
+            }
             "SetTint" => {
                 if self.entity.clients.contains_key(&id) {
                     self.quest_set_tint(id, n as i16, a[1] as i64 as u32).await;

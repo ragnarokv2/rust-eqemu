@@ -247,7 +247,7 @@ Client:DisableAreaRegens	present	crates/eq-quest-lua		method
 Client:Disconnect	present	crates/eq-quest-lua		method
 Client:DropItem	present	crates/eq-quest-lua		method
 Client:Duck	present	crates/eq-quest-lua		method
-Client:DyeArmorBySlot	missing			method, 2 overloads
+Client:DyeArmorBySlot	present	crates/eq-quest-lua		method, 2 overloads
 Client:EnableAreaEndRegen	present	crates/eq-quest-lua		method
 Client:EnableAreaHPRegen	present	crates/eq-quest-lua		method
 Client:EnableAreaManaRegen	present	crates/eq-quest-lua		method

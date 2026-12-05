@@ -3674,7 +3674,7 @@ zone/inventory.cpp Client::DisenchantSummonedBags	unknown		-
 zone/inventory.cpp Client::DropInst	unknown		-	
 zone/inventory.cpp Client::DropItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/inventory.cpp Client::DyeArmor	present	crates/zone/src/appearance_ops.rs	-	
-zone/inventory.cpp Client::DyeArmorBySlot	present	crates/zone/src/gmcmd_rest.rs	-	
+zone/inventory.cpp Client::DyeArmorBySlot	present	crates/zone/src/appearance_ops.rs	-	
 zone/inventory.cpp Client::FindNumberOfFreeInventorySlotsWithSizeCheck	unknown		-	
 zone/inventory.cpp Client::GetAugmentIDAt	unknown		-	
 zone/inventory.cpp Client::GetEquipmentColor	unknown		-	

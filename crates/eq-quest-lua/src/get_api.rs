@@ -602,6 +602,28 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         },
     );
     // SetBindPoint([to_zone[, to_instance[, x[, y[, z]]]]]): the current zone and position without arguments
+    // DyeArmorBySlot(material slot, red, green, blue[, use_tint]): the color goes as one 0xRRGGBB number
+    m.add_method(
+        "DyeArmorBySlot",
+        |_, e, (slot, r, g, b, tint): (u8, u8, u8, u8, Option<u8>)| {
+            if allowed(e, Client, "DyeArmorBySlot")? {
+                let color = (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b);
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::Set {
+                        key: "DyeArmorBySlot",
+                        args: [
+                            f64::from(slot),
+                            f64::from(color),
+                            f64::from(tint.unwrap_or(0)),
+                            0.0,
+                        ],
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
     m.add_method("SetBindPoint", |_, e, a: Variadic<Value>| {
         if allowed(e, Client, "SetBindPoint")? {
             let n = |i: usize| match a.get(i) {

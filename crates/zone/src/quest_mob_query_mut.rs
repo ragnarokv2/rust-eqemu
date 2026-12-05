@@ -228,6 +228,24 @@ mod tests {
         assert_eq!(s.entity.npcs[&npc].current_hp, 70);
     }
 
+    /// A slow on an NPC with `slow_mitigation` 50 tells the client caster SLOW_PARTIALLY_SUCCESSFUL (9030),
+    /// `Mob::SlowMitigation`. Before, the caster heard nothing.
+    #[tokio::test]
+    async fn a_mitigated_slow_tells_the_caster() {
+        let (mut s, c, npc) = zone_fixture();
+        s.spells.insert_for_test(spell(991, 11, 70, 10, true));
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        std::sync::Arc::make_mut(&mut n.npc_type)
+            .combat
+            .slow_mitigation = 50;
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        s.quest_spell_effect(npc, c, 991, 100.0).await;
+        let heard = s.entity.clients[&c].outbox.iter().any(|(op, d)| {
+            *op == eq_rof2::ops::OP_SimpleMessage && d[..4] == 9030u32.to_le_bytes()
+        });
+        assert!(heard);
+    }
+
     /// The live state reads of a script: a spell without foci keeps its damage and cost, a resist answers an
     /// effectiveness, a fist hurts an NPC, an unknown spell answers nothing. Before, the calls were nil.
     #[test]

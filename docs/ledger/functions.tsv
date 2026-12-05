@@ -7415,7 +7415,7 @@ zone/mob.cpp Mob::ShieldAbilityFinish	present	crates/zone/src/player_skills.rs	-
 zone/mob.cpp Mob::Shout	present	crates/zone/src/quest.rs	-	
 zone/mob.cpp Mob::ShowBuffs	present	crates/zone/src/gmcmd_more.rs	-	
 zone/mob.cpp Mob::ShowStats	present	crates/zone/src/gmcmd_cmds.rs	-	
-zone/mob.cpp Mob::SlowMitigation	unknown		-	
+zone/mob.cpp Mob::SlowMitigation	present	crates/zone/src/quest_mob_query_mut.rs	-	
 zone/mob.cpp Mob::StartSpecialAbilityTimer	present	crates/zone/src/special_attacks.rs	-	
 zone/mob.cpp Mob::StopMoving	excluded	only bots call it; NPC stops go through MobMovementManager::StopNavigation	-	evidence.tsv
 zone/mob.cpp Mob::StopSpecialAbilityTimer	present	crates/zone/src/quest_act_npc.rs	-	

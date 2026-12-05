@@ -1043,6 +1043,10 @@ impl Server {
                     | 509
                     | 522
                     | 523
+                    | 11
+                    | 98
+                    | 119
+                    | 171
             ) && !(effect == 192 && !timed)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
@@ -1258,10 +1262,39 @@ impl Server {
                 crate::spell_rest::SE_PERCENTAL_HEAL | crate::spell_rest::SE_COMPLETE_HEAL => {
                     Box::pin(self.percental_heal_effect(caster, target, entry, i, amount)).await;
                 }
+                // SE_AttackSpeed / AttackSpeed2 under 100, AttackSpeed3 under 0, AttackSpeed4: a slow
+                11 | 98 if entry.formula.base_value[i] < 100 => {
+                    self.slow_mitigation(caster, target)
+                }
+                119 if entry.formula.base_value[i] < 0 => self.slow_mitigation(caster, target),
+                171 => self.slow_mitigation(caster, target),
                 _ => {}
             }
         }
         summoned
+    }
+
+    /// `Mob::SlowMitigation`: the client caster hears how much of the slow the NPC's `slow_mitigation` let through
+    fn slow_mitigation(&mut self, caster: u16, target: u16) {
+        let Some(m) = self
+            .entity
+            .npcs
+            .get(&target)
+            .map(|n| n.npc_type.combat.slow_mitigation)
+        else {
+            return;
+        };
+        let string = match m {
+            1..=25 => 9029,   // SLOW_MOSTLY_SUCCESSFUL
+            26..=73 => 9030,  // SLOW_PARTIALLY_SUCCESSFUL
+            74..=100 => 9031, // SLOW_SLIGHTLY_SUCCESSFUL
+            101.. => 9032,    // SPELL_OPPOSITE_EFFECT
+            _ => return,
+        };
+        if let Some(c) = self.entity.clients.get_mut(&caster) {
+            // Chat::SpellFailure
+            c.message_string(289, string);
+        }
     }
 
     /// `Mob::CastSpellOnLand`: the target casts the spells its 481 buffs name (a helpful one on itself, a harmful one at

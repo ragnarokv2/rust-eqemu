@@ -335,6 +335,20 @@ pub(crate) enum Save<'a> {
     Cursor,
 }
 
+/// `Client::SlotConvert2`: the material slot of an armor slot; every other slot gives 0 (the head).
+fn slot_convert2(slot: i16) -> usize {
+    match slot {
+        invslot::slotHead => 0,
+        invslot::slotChest => 1,
+        invslot::slotArms => 2,
+        invslot::slotWrist1 => 3,
+        invslot::slotHands => 4,
+        invslot::slotLegs => 5,
+        invslot::slotFeet => 6,
+        _ => 0,
+    }
+}
+
 impl Server {
     /// One inventory save of the C++. The write is queued (the caller never sees a database error
     /// there: it is logged by the writer); true unless the inventory was not loaded.
@@ -1749,7 +1763,11 @@ impl Server {
             // (bazaar) is not ported
             self.quest_swap_events(id, src, dst, &src_i, dst_inst.as_ref());
         }
-        // SendWearChange for equipment slots: appearance updates are not ported
+        // SendWearChange(SlotConvert2(dst)) for an equipment slot (SlotConvert2 maps any slot but the armor to
+        // the head; kept: the client shows /showhelm whatever the head slot sends)
+        if (0..=invslot::EQUIPMENT_END).contains(&dst) {
+            self.send_wear_change(id, slot_convert2(dst));
+        }
         // Step 7: save
         if src == invslot::slotCursor {
             if dstitemid == 0 || all_to_stack {
@@ -2189,6 +2207,52 @@ mod tests {
         });
         put(&mut s, id, 13, item, 0);
         assert_eq!(strength(&mut s), 9);
+    }
+
+    /// `Client::SwapItem`: a move into an equipment slot sends `SendWearChange(SlotConvert2(dst))`, the chest
+    /// as material slot 1; a move into the general inventory sends none. Before, equipping armor sent no wear
+    /// change, so the others saw the old look until they zoned.
+    #[tokio::test]
+    async fn equipping_armor_sends_the_wear_change() {
+        let (mut s, id) = server_with_client();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let chest = test_item(16, |d| {
+            d.Slots = 1 << 17;
+            d.Races = 65535;
+            d.Classes = 65535;
+            d.Material = 3;
+        });
+        put(&mut s, id, 23, chest, 0);
+        s.cl(id).unwrap().client_state = crate::client::ClientState::Connected;
+        let wear = |s: &mut Server| -> Vec<u8> {
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == OP_WearChange)
+                .map(|(_, b)| {
+                    let w: eq_rof2::structs::emu::WearChange_Struct =
+                        eq_rof2::pod::read(b).unwrap();
+                    w.wear_slot_id
+                })
+                .collect()
+        };
+        let mut mi = MoveItem {
+            from_slot: 23,
+            to_slot: 17,
+            number_in_stack: 0,
+        };
+        assert!(s.swap_item(id, &mut mi).await);
+        assert_eq!(wear(&mut s), [1]);
+        let mut mi = MoveItem {
+            from_slot: 17,
+            to_slot: 24,
+            number_in_stack: 0,
+        };
+        assert!(s.swap_item(id, &mut mi).await);
+        assert_eq!(wear(&mut s), [1], "a move into the inventory");
     }
 
     #[tokio::test]

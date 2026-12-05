@@ -1277,7 +1277,7 @@ zone/client.cpp Client::ShowZoneShardMenu	present	crates/zone/src/zone_shard.rs	
 zone/client.cpp Client::Signal	unknown		-	
 zone/client.cpp Client::Sit	unknown		-	
 zone/client.cpp Client::SlotConvert	unknown		-	
-zone/client.cpp Client::SlotConvert2	unknown		-	
+zone/client.cpp Client::SlotConvert2	present	crates/zone/src/inventory.rs	-	
 zone/client.cpp Client::SplitCommandHelpText	unknown		-	
 zone/client.cpp Client::Stand	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SummonAllCorpses	present	crates/zone/src/spell_corpse.rs	-	

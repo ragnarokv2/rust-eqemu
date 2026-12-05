@@ -2014,7 +2014,8 @@ impl Server {
         {
             base = -1;
         }
-        if self.entity.clients.contains_key(&source) {
+        // only a weapon that can hurt the target trains (`if (my_hit.base_damage > 0)`)
+        if base > 0 && self.entity.clients.contains_key(&source) {
             self.check_increase_skill(source, s, Some(target), -15);
             self.check_increase_skill(source, skill::OFFENSE, Some(target), -15);
         }

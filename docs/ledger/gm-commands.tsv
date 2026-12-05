@@ -9,9 +9,9 @@ unit	state	rust	eq-bot	note
 #apply_shared_memory	present	crates/zone/src/gmcmd_rest16.rs		command_apply_shared_memory
 #attack	present	crates/zone/src/gmcmd_more.rs		command_attack
 #augmentitem	present	crates/zone/src/gmcmd_rest26.rs		command_augmentitem
-#ban	present	crates/zone/src/gmcmd_rest2.rs		command_ban
+#ban	present	crates/zone/src/gmcmd_rest2.rs	tests/gm_commands.rs	command_ban
 #bot	excluded	S1 bots		command_bot
-#bugs	present	crates/zone/src/gmcmd_rest26.rs		command_bugs
+#bugs	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_bugs
 #camerashake	present	crates/zone/src/gmcmd_more.rs		command_camerashake
 #castspell	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/uncovered.rs	command_castspell
 #chat	present	crates/zone/src/gmcmd_rest15.rs	tests/gm_commands.rs	command_chat
@@ -32,11 +32,11 @@ unit	state	rust	eq-bot	note
 #disarmtrap	present	crates/zone/src/gmcmd_rest2.rs		command_disarmtrap
 #doanim	present	crates/zone/src/gmcmd_rest.rs	tests/gm_commands.rs	command_doanim
 #door	present	crates/zone/src/gmcmd_rest26.rs		command_door
-#dye	present	crates/zone/src/gmcmd_rest.rs		command_dye
+#dye	present	crates/zone/src/gmcmd_rest.rs	tests/gm_commands.rs	command_dye
 #dz	present	crates/zone/src/gmcmd_cmds.rs		command_dz
 #dzkickplayers	present	crates/zone/src/gmcmd_rest20.rs		command_dzkickplayers
 #editmassrespawn	present	crates/zone/src/gmcmd_rest26.rs		command_editmassrespawn
-#emote	present	crates/zone/src/gmcmd_rest.rs		command_emote
+#emote	present	crates/zone/src/gmcmd_rest.rs	tests/gm_commands.rs	command_emote
 #emptyinventory	present	crates/zone/src/gmcmd_more.rs		command_emptyinventory
 #enablerecipe	present	crates/zone/src/gmcmd_rest5.rs		command_enablerecipe
 #entityvariable	present	crates/zone/src/gmcmd_rest7.rs	tests/gm_commands.rs	command_entityvariable
@@ -48,12 +48,12 @@ unit	state	rust	eq-bot	note
 #find	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	command_find
 #fish	present	crates/zone/src/gmcmd_more.rs		command_fish
 #fixmob	present	crates/zone/src/gmcmd_rest9.rs		command_fixmob
-#flagedit	present	crates/zone/src/gmcmd_gap_a.rs		command_flagedit
+#flagedit	present	crates/zone/src/gmcmd_gap_a.rs	tests/gm_commands.rs	command_flagedit
 #fleeinfo	present	crates/zone/src/gmcmd_gap_b.rs		command_fleeinfo
 #forage	present	crates/zone/src/gmcmd_more.rs		command_forage
 #gearup	present	crates/zone/src/gmcmd_cmds.rs		command_gearup
 #giveitem	present	crates/zone/src/gmcmd_cmds.rs		command_giveitem
-#givemoney	present	crates/zone/src/gmcmd_more.rs		command_givemoney
+#givemoney	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_givemoney
 #gmzone	present	crates/zone/src/gmcmd_rest14.rs		command_gmzone
 #goto	present	crates/zone/src/gmcmd_cmds.rs		command_goto
 #grantaa	present	crates/zone/src/gmcmd_rest.rs		command_grantaa
@@ -95,7 +95,7 @@ unit	state	rust	eq-bot	note
 #npcspawn	present	crates/zone/src/gmcmd_more.rs		command_npcspawn
 #npctypespawn	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/gm_events_npc.rs tests/gm_sub_commands.rs tests/uncovered.rs	command_npctypespawn
 #nudge	present	crates/zone/src/gmcmd_rest5.rs	tests/gm_commands.rs	command_nudge
-#nukebuffs	present	crates/zone/src/gmcmd_more.rs		command_nukebuffs
+#nukebuffs	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_nukebuffs
 #nukeitem	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_nukeitem
 #object	present	crates/zone/src/gmcmd_rest26.rs		command_object
 #opcode	present	crates/zone/src/gmcmd_cmds.rs		command_reload
@@ -120,9 +120,9 @@ unit	state	rust	eq-bot	note
 #rl	present	crates/zone/src/gmcmd_cmds.rs		command_reload
 #roambox	present	crates/zone/src/gmcmd_rest4.rs		command_roambox
 #rq	present	crates/zone/src/gmcmd_cmds.rs		command_reload
-#rules	present	crates/zone/src/gmcmd_rest13.rs		command_rules
+#rules	present	crates/zone/src/gmcmd_rest13.rs	tests/gm_commands.rs	command_rules
 #save	present	crates/zone/src/gmcmd_more.rs		command_save
-#scale	present	crates/zone/src/gmcmd_rest26.rs		command_scale
+#scale	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_scale
 #scribespell	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs tests/gm_events.rs	command_scribespell
 #scribespells	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_commands.rs	command_scribespells
 #sendzonespawns	present	crates/zone/src/gmcmd_more.rs		command_sendzonespawns
@@ -141,7 +141,7 @@ unit	state	rust	eq-bot	note
 #summonitem	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs	command_summonitem
 #suspend	present	crates/zone/src/gmcmd_rest2.rs	tests/gm_commands.rs	command_suspend
 #suspendmulti	present	crates/zone/src/gmcmd_gap_b.rs	tests/gm_commands.rs	command_suspendmulti
-#takeplatinum	present	crates/zone/src/gmcmd_more.rs		command_takeplatinum
+#takeplatinum	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_takeplatinum
 #task	present	crates/zone/src/gmcmd_rest5.rs		command_task
 #traindisc	present	crates/zone/src/gmcmd_rest.rs	tests/gm_commands.rs	command_traindisc
 #tune	present	crates/zone/src/gmcmd_rest26.rs		command_tune

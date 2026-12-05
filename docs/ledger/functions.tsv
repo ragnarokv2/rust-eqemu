@@ -11615,7 +11615,7 @@ zone/zonedb.cpp ZoneDatabase::~ZoneDatabase	excluded	a destructor	-	evidence.tsv
 zone/zoning.cpp Client::CanEnterZone	present	crates/zone/src/quest_mob_get.rs	-	
 zone/zoning.cpp Client::ClearPEQZoneFlag	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/zoning.cpp Client::ClearZoneFlag	present	crates/zone/src/gmcmd_gap_a.rs	-	evidence.tsv
-zone/zoning.cpp Client::DoZoneSuccess	present	crates/zone/src/zoning.rs	-	
+zone/zoning.cpp Client::DoZoneSuccess	present	crates/zone/src/lib.rs	-	
 zone/zoning.cpp Client::Gate	present	crates/zone/src/bind_effects.rs	-	evidence.tsv
 zone/zoning.cpp Client::GoToBind	present	crates/zone/src/bind_effects.rs	-	
 zone/zoning.cpp Client::GoToDeath	present	crates/zone/src/player_skills.rs	-	evidence.tsv

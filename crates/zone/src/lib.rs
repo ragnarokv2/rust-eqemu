@@ -876,9 +876,18 @@ impl Server {
                     LinkEvent::Disconnected => {}
                 }
             }
+            // a zone request after the character row is written (Client::DoZoneSuccess): world is
+            // asked, then the client gets its logout packets and goes to world
             "zone_request" => {
-                if let LinkEvent::Message(_, d) = e {
+                if let LinkEvent::Message(id, d) = e {
                     self.world.send(servertalk::OP_ZONE_TO_ZONE_REQUEST, &d);
+                    let name = d.get(..64).map(pod::cstr_u8);
+                    // the entity id may have been reused while the row was written
+                    if let Some(c) = self.cl(id)
+                        && name.as_deref() == Some(&c.name[..])
+                    {
+                        c.send_logout_packets();
+                    }
                 }
             }
             "zone_entry" => {

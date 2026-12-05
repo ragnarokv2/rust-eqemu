@@ -542,8 +542,13 @@ impl Server {
             .zone
             .as_ref()
             .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+        let sync = self.writer.is_sync();
         let Some(c) = self.cl(id) else { return };
-        c.send_logout_packets();
+        // the client goes to world on these: with the async writer they wait for the character row
+        // (the new zone) to be written and world asked, or world would send it back here
+        if sync {
+            c.send_logout_packets();
+        }
         // hate lists, pets: not in this port; live re-invites if the client zoned with a pending invite
         self.dz_save_pending_invite(id);
         let Some(c) = self.cl(id) else { return };
@@ -574,6 +579,9 @@ impl Server {
         let Some(c) = self.cl(id) else { return };
         c.lock_save_position = true;
         if zone_id as u32 == cur_zone && instance_id == cur_inst {
+            if !sync {
+                c.send_logout_packets();
+            }
             // zoning to ourselves: no need to ask world
             let mut zc2: ZoneChange_Struct = pod::zeroed();
             strcpy(&mut zc2.char_name, &c.name);
@@ -602,7 +610,7 @@ impl Server {
                     w.flush_at(cid, "zone request (background)").await;
                     let _ = ev.send((
                         "zone_request",
-                        crate::servertalk::LinkEvent::Message(0, req),
+                        crate::servertalk::LinkEvent::Message(id, req),
                     ));
                 });
             }

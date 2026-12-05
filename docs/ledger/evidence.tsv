@@ -852,3 +852,23 @@ functions	zone/trading.cpp Client::FindTraderItemSerialNumber	excluded		no calle
 functions	zone/trading.cpp Client::GetMailKey	present	crates/zone/src/live_opcodes.rs	c.mail_key
 functions	zone/trading.cpp Client::GetMailKeyFull	present	crates/zone/src/client_process.rs	c.mail_key_full.clone()
 functions	zone/trading.cpp Client::IsInBuyerSpace	present	crates/zone/src/barter.rs	pub(crate) fn is_in_buyer_space(
+functions	zone/trading.cpp Client::ModifyBuyLine	present	crates/zone/src/barter.rs	async fn modify_buy_line(
+functions	zone/trading.cpp Client::RemoveItemFromBuyLineMap	present	crates/zone/src/barter.rs	.filter(|l| l.slot != r.slot)
+functions	zone/trading.cpp Client::ReturnTraderReq	present	crates/zone/src/trader.rs	// ReturnTraderReq: the customer's answer
+functions	zone/trading.cpp Client::SellToBuyer	present	crates/zone/src/barter.rs	async fn sell_to_buyer(
+functions	zone/trading.cpp Client::SendBarterBuyerClientMessage	present	crates/zone/src/barter.rs	fn send_barter_result(
+functions	zone/trading.cpp Client::SendBarterWelcome	present	crates/zone/src/barter.rs	async fn send_barter_welcome(
+functions	zone/trading.cpp Client::SendBulkBazaarBuyers	present	crates/zone/src/barter.rs	async fn send_bulk_bazaar_buyers(
+functions	zone/trading.cpp Client::SendBuyLineUpdate	present	crates/zone/src/barter.rs	fn send_buy_line_update(
+functions	zone/trading.cpp Client::SendBuyerMode	present	crates/zone/src/barter.rs	self.barter_send(id, OP_Barter, act::BUYER_MODE_ON, &[]);
+functions	zone/trading.cpp Client::SendBuyerPacket	excluded		no caller: only EntityList::SendTraders calls it, and nothing calls SendTraders (grep zone/ world/ common/)
+functions	zone/trading.cpp Client::SendBuyerResults	present	crates/zone/src/barter.rs	async fn send_buyer_results(
+functions	zone/trading.cpp Client::SendBuyerToBarterWindow	present	crates/zone/src/barter.rs	fn buyer_world_window(
+functions	zone/trading.cpp Client::SendSellerBrowsing	present	crates/zone/src/barter.rs	p[0..4].copy_from_slice(&act::SELLER_BROWSING.to_le_bytes());
+functions	zone/trading.cpp Client::SendTraderPacket	excluded		no caller: only EntityList::SendTraders calls it, and nothing calls SendTraders (grep zone/ world/ common/)
+functions	zone/trading.cpp Client::SendWindowUpdatesToSellerAndBuyer	present	crates/zone/src/barter.rs	async fn finish_local_sale(
+functions	zone/trading.cpp Client::SetBuyerWelcomeMessage	present	crates/zone/src/barter.rs	async fn set_buyer_welcome(
+functions	zone/trading.cpp Client::ShowBuyLines	present	crates/zone/src/barter.rs	async fn show_buy_lines(
+functions	zone/trading.cpp Client::ToggleBuyerMode	present	crates/zone/src/barter.rs	pub(crate) async fn toggle_buyer_mode(
+functions	zone/trading.cpp Client::Trader_CustomerBrowsing	present	crates/zone/src/trader.rs	// Trader_CustomerBrowsing
+functions	zone/trading.cpp Client::ValidateBuyLineCost	present	crates/zone/src/barter.rs	if total > c.get_carried_money() {

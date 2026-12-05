@@ -11103,43 +11103,43 @@ zone/trading.cpp Client::GetMailKey	present	crates/zone/src/live_opcodes.rs	-	ev
 zone/trading.cpp Client::GetMailKeyFull	present	crates/zone/src/client_process.rs	-	evidence.tsv
 zone/trading.cpp Client::GetTraderItems	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::IsInBuyerSpace	present	crates/zone/src/barter.rs	-	evidence.tsv
-zone/trading.cpp Client::ModifyBuyLine	unknown		-	
+zone/trading.cpp Client::ModifyBuyLine	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/trading.cpp Client::NukeTraderItem	present	crates/zone/src/trader.rs	-	
-zone/trading.cpp Client::RemoveItemFromBuyLineMap	unknown		-	
+zone/trading.cpp Client::RemoveItemFromBuyLineMap	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/trading.cpp Client::ResetTrade	present	crates/eq-quest-lua/src/host.rs	-	
-zone/trading.cpp Client::ReturnTraderReq	unknown		-	
-zone/trading.cpp Client::SellToBuyer	unknown		-	
-zone/trading.cpp Client::SendBarterBuyerClientMessage	unknown		-	
-zone/trading.cpp Client::SendBarterWelcome	unknown		-	
+zone/trading.cpp Client::ReturnTraderReq	present	crates/zone/src/trader.rs	-	evidence.tsv
+zone/trading.cpp Client::SellToBuyer	present	crates/zone/src/barter.rs	-	evidence.tsv
+zone/trading.cpp Client::SendBarterBuyerClientMessage	present	crates/zone/src/barter.rs	-	evidence.tsv
+zone/trading.cpp Client::SendBarterWelcome	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/trading.cpp Client::SendBazaarDeliveryCosts	present	crates/zone/src/bazaar.rs	-	
 zone/trading.cpp Client::SendBazaarDone	present	crates/zone/src/bazaar.rs	-	
 zone/trading.cpp Client::SendBazaarWelcome	present	crates/zone/src/bazaar.rs	-	
 zone/trading.cpp Client::SendBecomeTrader	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::SendBecomeTraderToWorld	present	crates/zone/src/trader.rs	-	
-zone/trading.cpp Client::SendBulkBazaarBuyers	unknown		-	
+zone/trading.cpp Client::SendBulkBazaarBuyers	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/trading.cpp Client::SendBulkBazaarTraders	present	crates/zone/src/bazaar.rs	-	
-zone/trading.cpp Client::SendBuyLineUpdate	unknown		-	
+zone/trading.cpp Client::SendBuyLineUpdate	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/trading.cpp Client::SendBuyerGreeting	unknown		-	
-zone/trading.cpp Client::SendBuyerMode	unknown		-	
-zone/trading.cpp Client::SendBuyerPacket	unknown		-	
-zone/trading.cpp Client::SendBuyerResults	unknown		-	
-zone/trading.cpp Client::SendBuyerToBarterWindow	unknown		-	
-zone/trading.cpp Client::SendSellerBrowsing	unknown		-	
+zone/trading.cpp Client::SendBuyerMode	present	crates/zone/src/barter.rs	-	evidence.tsv
+zone/trading.cpp Client::SendBuyerPacket	excluded	no caller: only EntityList::SendTraders calls it, and nothing calls SendTraders (grep zone/ world/ common/)	-	evidence.tsv
+zone/trading.cpp Client::SendBuyerResults	present	crates/zone/src/barter.rs	-	evidence.tsv
+zone/trading.cpp Client::SendBuyerToBarterWindow	present	crates/zone/src/barter.rs	-	evidence.tsv
+zone/trading.cpp Client::SendSellerBrowsing	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/trading.cpp Client::SendSingleTraderItem	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::SendTraderItem	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::SendTraderMode	present	crates/zone/src/trader.rs	-	
-zone/trading.cpp Client::SendTraderPacket	unknown		-	
-zone/trading.cpp Client::SendWindowUpdatesToSellerAndBuyer	unknown		-	
-zone/trading.cpp Client::SetBuyerWelcomeMessage	unknown		-	
-zone/trading.cpp Client::ShowBuyLines	unknown		-	
-zone/trading.cpp Client::ToggleBuyerMode	unknown		-	
+zone/trading.cpp Client::SendTraderPacket	excluded	no caller: only EntityList::SendTraders calls it, and nothing calls SendTraders (grep zone/ world/ common/)	-	evidence.tsv
+zone/trading.cpp Client::SendWindowUpdatesToSellerAndBuyer	present	crates/zone/src/barter.rs	-	evidence.tsv
+zone/trading.cpp Client::SetBuyerWelcomeMessage	present	crates/zone/src/barter.rs	-	evidence.tsv
+zone/trading.cpp Client::ShowBuyLines	present	crates/zone/src/barter.rs	-	evidence.tsv
+zone/trading.cpp Client::ToggleBuyerMode	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/trading.cpp Client::TradeRequestFailed	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::TraderEndTrader	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::TraderPriceUpdate	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::TraderShowItems	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::TraderStartTrader	present	crates/zone/src/trader.rs	-	
-zone/trading.cpp Client::Trader_CustomerBrowsing	unknown		-	
-zone/trading.cpp Client::ValidateBuyLineCost	unknown		-	
+zone/trading.cpp Client::Trader_CustomerBrowsing	present	crates/zone/src/trader.rs	-	evidence.tsv
+zone/trading.cpp Client::ValidateBuyLineCost	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/trading.cpp Client::ValidateBuyLineItems	unknown		-	
 zone/trading.cpp Trade::AddEntity	present	crates/zone/src/trade_pc.rs	-	
 zone/trading.cpp Trade::GetOwner	unknown		-	

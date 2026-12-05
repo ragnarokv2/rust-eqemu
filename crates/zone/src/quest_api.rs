@@ -38,13 +38,8 @@ fn mob_state_bits(b: &crate::buffs::Buffs, stunned: bool, feared: bool, enraged:
 }
 
 impl Server {
-    /// `Client::GetSTR` .. `GetCHA`: the stat of `Client::CalcSTR` .. (base, item, spell and AA bonuses, capped);
-    /// a dead client (no formula mob) reads its base plus item bonuses.
+    /// `Client::GetSTR` .. `GetCHA`: base plus item bonuses (shortcut: the spell bonuses are not added)
     pub(crate) fn lua_client_stat(&self, client: u16, stat: usize) -> i32 {
-        if let Some(m) = self.spell_mob(client) {
-            let all = [m.str, m.sta, m.dex, m.agi, m.int, m.wis, m.cha];
-            return all.get(stat).copied().unwrap_or(0);
-        }
         let Some(c) = self.entity.clients.get(&client) else {
             return 0;
         };

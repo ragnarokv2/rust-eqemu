@@ -1285,19 +1285,7 @@ impl Server {
                 35 | 36 | 116 | 369 => {
                     Box::pin(self.cure_counters(caster, target, effect, amount)).await;
                 }
-                STUN => {
-                    // SE_FcStunTimeMod: a client caster's focus lengthens the stun
-                    let mut amount = amount;
-                    if self.entity.clients.contains_key(&caster) {
-                        let focus = i64::from(self.focus_effect(
-                            caster,
-                            crate::spell_mods::FocusKind::StunTime,
-                            entry,
-                        ));
-                        amount += amount * focus / 100;
-                    }
-                    self.spell_stun(target, amount, s.max_value[i], s.detrimental);
-                }
+                STUN => self.stun_effect(caster, target, entry, i, amount),
                 389 | 390 => self.focus_timer_effect(target, entry, effect == 390),
                 crate::spell_rest::SE_SPIN_TARGET => {
                     self.spin_target_effect(caster, target, entry, i, amount);

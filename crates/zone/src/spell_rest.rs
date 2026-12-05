@@ -197,6 +197,71 @@ impl Server {
         }
     }
 
+    /// SpellEffect SE_Stun: a detrimental stun does not take on a stun-immune mob or one above the spell's max
+    /// level (`Spells:BaseImmunityLevel` for 0) unless an NPC cast it under `Spells:NPCIgnoreBaseImmunity`; the
+    /// caster is told IMMUNE_STUN. Otherwise the target's StunResist (item and spell, and AA for a player) may shake
+    /// it off (SHAKE_OFF_STUN to a player); a player caster's SE_FcStunTimeMod lengthens it.
+    #[inline(never)]
+    pub(crate) fn stun_effect(
+        &mut self,
+        caster: u16,
+        target: u16,
+        spell: &SpellData,
+        i: usize,
+        amount: i64,
+    ) {
+        const SPELL_FAILURE: u32 = 289;
+        const CHAT_STUN: u32 = 340;
+        const SHAKE_OFF_STUN: u32 = 9077;
+        let Some(t) = self.spell_mob(target) else {
+            return;
+        };
+        let max = match spell.formula.max_value[i] {
+            0 => self.rules.i("Spells:BaseImmunityLevel"),
+            m => m,
+        };
+        let npc_caster = self.entity.npcs.contains_key(&caster);
+        let caster_exists = self.entity.mob_ref(caster).is_some();
+        let immune = spell.formula.detrimental
+            && (t.special[STUN_IMMUNITY] != 0
+                || (i32::from(t.level) > max
+                    && caster_exists
+                    && (!npc_caster || !self.rules.b("Spells:NPCIgnoreBaseImmunity"))));
+        if immune {
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.message_string(SPELL_FAILURE, IMMUNE_STUN);
+            }
+            return;
+        }
+        let player = self.entity.clients.contains_key(&target);
+        let resist = t.itembonuses.more.stun_resist
+            + t.spellbonuses.more.stun_resist
+            + if player {
+                t.aabonuses.more.stun_resist
+            } else {
+                0
+            };
+        let shaken = resist > 0
+            && self
+                .zone
+                .as_mut()
+                .is_some_and(|z| z.spawns.random.int(0, 99) < resist);
+        if shaken {
+            if let Some(c) = self.entity.clients.get_mut(&target) {
+                c.message_string(CHAT_STUN, SHAKE_OFF_STUN);
+            }
+            return;
+        }
+        let mut amount = amount;
+        if self.entity.clients.contains_key(&caster) {
+            let focus =
+                i64::from(self.focus_effect(caster, crate::spell_mods::FocusKind::StunTime, spell));
+            amount += amount * focus / 100;
+        }
+        // the immunity is settled above
+        self.spell_stun(target, amount, i32::MAX, false);
+    }
+
     /// `Mob::SetBodyType(new_body, overwrite_orig)`: a change to or from the Special (11) or 65+ body types
     /// sends the NPC's spawn again.
     pub(crate) fn set_body_type(&mut self, id: u16, new_body: u8, overwrite_orig: bool) {
@@ -859,6 +924,51 @@ mod tests {
         spin.formula.max_value[0] = 10;
         s.land_spell(caster, npc, &mob, &spin).await;
         assert!(s.entity.npcs.get_mut(&npc).unwrap().combat.stun.active());
+    }
+
+    /// SE_Stun: a player's stun above its max level tells the caster IMMUNE_STUN; an NPC's ignores the max level
+    /// (Spells:NPCIgnoreBaseImmunity); a player whose StunResist wins the roll shakes it off (SHAKE_OFF_STUN).
+    #[tokio::test]
+    async fn stun_immunity_npc_casters_and_stun_resist() {
+        let (mut s, client, npc) = zone_fixture();
+        let mut stun = spell(303, 21, 3000, 0, true);
+        stun.formula.max_value[0] = 9;
+        let said = |s: &crate::Server| -> Vec<u32> {
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .filter(|(o, p)| *o == eq_rof2::ops::OP_SimpleMessage && p.len() >= 4)
+                .map(|(_, p)| u32::from_le_bytes(p[0..4].try_into().unwrap()))
+                .collect()
+        };
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        s.stun_effect(client, npc, &stun, 0, 3000);
+        assert!(!s.entity.npcs[&npc].combat.stun.is_active());
+        assert!(said(&s).contains(&241), "IMMUNE_STUN");
+        // an NPC caster on a player above the max level
+        s.entity.clients.get_mut(&client).unwrap().level = 20;
+        s.stun_effect(npc, client, &stun, 0, 3000);
+        assert!(s.entity.clients[&client].combat.stun.is_active());
+        // a player that resists every stun
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .combat
+            .stun
+            .stop();
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .buffs
+            .stats
+            .more
+            .stun_resist = 100;
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        s.stun_effect(npc, client, &stun, 0, 3000);
+        assert!(!s.entity.clients[&client].combat.stun.is_active());
+        assert!(said(&s).contains(&9077), "SHAKE_OFF_STUN");
     }
 
     /// SE_SetBodyType sets the body type, the fade puts the original back.

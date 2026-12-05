@@ -789,6 +789,8 @@ fn group7_small_window_requests_are_answered() {
         let (name, other) = ("Askbot", "Busybot");
         let mut bot = st.new_character("askbot", name).await;
         let mut busy = st.new_character("busybot", other).await;
+        // a ration in the primary hand: what the bandolier below records
+        give(&st, name, 13, 1425, 1).await;
         st.enter(&mut bot, name).await;
         st.enter(&mut busy, other).await;
         let t = Duration::from_secs(5);
@@ -858,6 +860,51 @@ fn group7_small_window_requests_are_answered() {
             busy.wait_op(ops::OP_TradeBusy, since, t).await,
             "the other player is told busy"
         );
+
+        // the merchant window's preview of an item (ItemPreview_Struct, 80 bytes), then the item itself
+        let mut preview = 1425u32.to_le_bytes().to_vec();
+        preview.resize(80, 0);
+        for op in [ops::OP_ItemPreview, ops::OP_ItemPreviewRequest] {
+            let since = bot.op_count(op);
+            bot.send_raw(op, preview.clone());
+            assert!(bot.wait_op(op, since, t).await, "{op:?} is answered");
+        }
+
+        let p = st.prefix.clone();
+        let cid = format!("(SELECT id FROM {p}character_data WHERE name = '{name}')");
+        // a potion belt slot (MovePotionToBelt_Struct {action 0 = add, slot, item})
+        let mut belt = Vec::with_capacity(12);
+        for v in [0u32, 0, 1425] {
+            belt.extend(v.to_le_bytes());
+        }
+        bot.send_raw(ops::OP_PotionBelt, belt);
+        let n = until_count(
+            &st,
+            &format!(
+                "SELECT COUNT(*) FROM {p}character_potionbelt WHERE id = {cid} AND item_id = 1425"
+            ),
+            1,
+            10,
+        )
+        .await;
+        assert_eq!(n, 1, "the potion belt slot is saved");
+
+        // a bandolier set of what is in the hands (BandolierCreate_Struct {action, number, name[32], ..}), then removed
+        let mut set = vec![0u8; 40];
+        set[5..11].copy_from_slice(b"Botset");
+        bot.send_raw(ops::OP_Bandolier, set);
+        let sql = format!(
+            "SELECT COUNT(*) FROM {p}character_bandolier WHERE id = {cid} AND bandolier_id = 0 AND item_id = 1425"
+        );
+        assert_eq!(
+            until_count(&st, &sql, 1, 10).await,
+            1,
+            "the bandolier set is saved"
+        );
+        let mut remove = vec![0u8; 40];
+        remove[0..4].copy_from_slice(&1u32.to_le_bytes());
+        bot.send_raw(ops::OP_Bandolier, remove);
+        assert_eq!(until_count(&st, &sql, 0, 10).await, 0, "and removed");
     });
 }
 

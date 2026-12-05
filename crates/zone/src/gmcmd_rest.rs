@@ -884,23 +884,89 @@ impl Server {
         }
     }
 
+    /// Client::SendBotCommandHelpWindow: the sections of a command's help as table rows
+    /// (Client::GetCommandHelpHeader for each heading, Client::SplitCommandHelpText for the
+    /// lines), wrapped in a table.
+    pub(crate) fn command_help_window(&self, p: &CommandHelp) -> String {
+        let max = self.rules.i("Command:MaxHelpLineLength").max(1) as usize;
+        let header = |m: &str| format!("<tr><td>{}</td></tr>", help_color("indian_red", m));
+        let filler = format!(
+            "<tr><td>{}</td></tr>",
+            help_color(
+                "dark_grey",
+                "--------------------------------------------------------------------"
+            )
+        );
+        let br = "<br><br>";
+        let mut t = String::new();
+        if !p.description.is_empty() {
+            t += &header("[Description]");
+            t += &split_help_text(&p.description, "light_grey", max, "");
+        }
+        if !p.notes.is_empty() {
+            t += br;
+            t += &header("[Notes]");
+            t += &split_help_text(&p.notes, "dark_orange", max, "");
+        }
+        if !p.example_format.is_empty() {
+            t += &filler;
+            t += &header("[Examples]");
+            t += &split_help_text(&p.example_format, "goldenrod", max, "");
+        }
+        if !p.examples_one.is_empty() {
+            t += br;
+            t += &split_help_text(&p.examples_one, "goldenrod", max, "slate_blue");
+        }
+        for e in [&p.examples_two, &p.examples_three] {
+            if !e.is_empty() {
+                t += &split_help_text(e, "goldenrod", max, "slate_blue");
+            }
+        }
+        if !p.options.is_empty() {
+            t += &filler;
+            t += &header("[Options]");
+            t += &split_help_text(&p.options, "light_grey", max, "");
+        }
+        if !p.options_one.is_empty() {
+            t += br;
+            t += &split_help_text(&p.options_one, "slate_blue", max, "");
+        }
+        for o in [&p.options_two, &p.options_three] {
+            if !o.is_empty() {
+                t += &split_help_text(o, "slate_blue", max, "");
+            }
+        }
+        if !p.actionables.is_empty() {
+            t += &filler;
+            t += &header("[Actionables]");
+            t += &split_help_text(&p.actionables, "light_grey", max, "");
+        }
+        if t.is_empty() {
+            t
+        } else {
+            format!("<table>{t}</table>")
+        }
+    }
+
     fn cmd_illusion_block(&mut self, id: u16, sep: &Sep) {
         use crate::inventory::chat_color::YELLOW;
         // Chat::Green
         const GREEN: u32 = 2;
         if sep.argnum == 0 || sep.a(1).eq_ignore_ascii_case("help") {
-            // upstream opens a popup window (SendBotCommandHelpWindow): sent as lines here
             let cmd = sep.a(0);
-            for m in [
-                "Toggles whether or not you will block the illusion effects of spells cast by players or bots.".to_string(),
-                "- This will still allow other portions of a spell to land on you.".to_string(),
-                "- Spells cast by NPCs will ignore this setting and land as normal.".to_string(),
-                format!("{cmd} [value]"),
-                format!("To enable illusion block: {cmd} 1"),
-                format!("To disable illusion block: {cmd} 0"),
-            ] {
-                self.gm_msg(id, &m);
-            }
+            let p = CommandHelp {
+                description: vec!["Toggles whether or not you will block the illusion effects of spells cast by players or bots.".into()],
+                notes: vec![
+                    "- This will still allow other portions of a spell to land on you.".into(),
+                    "- Spells cast by NPCs will ignore this setting and land as normal.".into(),
+                ],
+                example_format: vec![format!("{cmd} [value]")],
+                examples_one: vec!["To enable illusion block:".into(), format!("{cmd} 1")],
+                examples_two: vec!["To disable illusion block:".into(), format!("{cmd} 0")],
+                ..Default::default()
+            };
+            let text = format!("<table>{}</table>", self.command_help_window(&p));
+            self.send_popup(id, &cmd, &text);
             return;
         }
         let Some(c) = self.cl(id) else { return };
@@ -1000,8 +1066,95 @@ impl Server {
     }
 }
 
+/// BotCommandHelpParams: the sections of a command's help window.
+#[derive(Default)]
+pub(crate) struct CommandHelp {
+    pub description: Vec<String>,
+    pub notes: Vec<String>,
+    pub example_format: Vec<String>,
+    pub examples_one: Vec<String>,
+    pub examples_two: Vec<String>,
+    pub examples_three: Vec<String>,
+    pub options: Vec<String>,
+    pub options_one: Vec<String>,
+    pub options_two: Vec<String>,
+    pub options_three: Vec<String>,
+    pub actionables: Vec<String>,
+}
+
+/// DialogueWindow::ColorMessage
+fn help_color(name: &str, text: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
+    match crate::dialogue_tables::HTML_COLORS
+        .iter()
+        .find(|(n, _)| *n == name)
+    {
+        Some((_, hex)) => format!("<c \"{hex}\">{text}</c>"),
+        None => text.to_string(),
+    }
+}
+
+/// Client::SplitCommandHelpText: each line cut at the last space before `max` characters (or
+/// at `max` without one), a table row per piece; the first line takes `secondary` when given.
+fn split_help_text(msg: &[String], color: &str, max: usize, secondary: &str) -> String {
+    let mut out = String::new();
+    for (i, line) in msg.iter().enumerate() {
+        let b = line.as_bytes();
+        let mut pieces: Vec<&[u8]> = vec![];
+        let mut x = 0;
+        while x < b.len() {
+            if b.len() - x > max {
+                // the last space within [x, x + max]
+                match (x..=(x + max).min(b.len() - 1))
+                    .rev()
+                    .find(|&y| b[y] == b' ')
+                {
+                    Some(y) if y > x => {
+                        pieces.push(&b[x..y]);
+                        x = y + 1;
+                    }
+                    _ => {
+                        pieces.push(&b[x..x + max]);
+                        x += max;
+                    }
+                }
+            } else {
+                pieces.push(&b[x..]);
+                break;
+            }
+        }
+        let c = if !secondary.is_empty() && i == 0 {
+            secondary
+        } else {
+            color
+        };
+        for p in pieces {
+            out += &format!(
+                "<tr><td>{}</td></tr>",
+                help_color(c, &String::from_utf8_lossy(p))
+            );
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
+
+    /// Client::SplitCommandHelpText: a long line is cut at the last space within the line
+    /// length, the first line takes the secondary colour.
+    #[test]
+    fn help_text_splits_at_spaces() {
+        let t =
+            super::split_help_text(&["aaa bbb ccc".to_string(), "dd".to_string()], "", 7, "red");
+        assert_eq!(
+            t,
+            "<tr><td><c \"#FF0000\">aaa bbb</c></td></tr><tr><td><c \"#FF0000\">ccc</c></td></tr><tr><td>dd</td></tr>"
+        );
+    }
+
     use crate::Server;
     use crate::client::{Client, ClientState, ConnState};
     use eq_rof2::ops::OP_SpecialMesg;
@@ -1239,6 +1392,16 @@ pub(crate) mod tests {
             run(&mut s, a, "#grantaa").await,
             ["You must target a player to use this command."]
         );
+        // illusion block help: Client::SendBotCommandHelpWindow's popup. Before, six text lines
+        s.entity.clients.get_mut(&a).unwrap().outbox.clear();
+        s.command_dispatch(a, b"#illusionblock", false).await;
+        let popup = s.entity.clients[&a]
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_OnLevelMessage)
+            .map(|(_, d)| String::from_utf8_lossy(d).to_string())
+            .expect("a popup");
+        assert!(popup.contains("[Description]") && popup.contains("[Examples]"));
         // illusion block: 1 enables, 2 is refused, current reports
         run(&mut s, a, "#illusionblock 1").await;
         assert!(s.entity.clients[&a].illusion_block);

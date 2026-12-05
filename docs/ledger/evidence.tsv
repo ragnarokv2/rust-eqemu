@@ -4256,3 +4256,7 @@ functions	zone/queryserv.cpp QueryServ::Connect	present	crates/zone/src/lib.rs	p
 functions	zone/queryserv.cpp QueryServ::SendPacket	present	crates/zone/src/lib.rs	pub fn qs_send_query(&self, query: &str) {
 functions	zone/queryserv.cpp QueryServ::QueryServ	present	crates/zone/src/lib.rs	pub fn qs_check_for_connect_state(&mut self) {
 functions	zone/queryserv.cpp QueryServ::~QueryServ	excluded		a destructor
+functions	zone/client.cpp Client::AddRespawnOption	excluded		no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)
+functions	zone/client.cpp Client::RemoveRespawnOption	excluded		no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)
+functions	zone/client.cpp Client::GetATKRating	excluded		only the zone's web API (api_service.cpp) calls it; bots have their own
+functions	zone/client_packet.cpp Client::GetSharedTaskId	present	crates/zone/src/client.rs	pub shared_task_id: i64,

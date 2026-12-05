@@ -1380,6 +1380,66 @@ pub enum MobQuery {
     },
     /// `Mob::GetHateDamageTop(other)`: the entity id (0 = none)
     HateDamageTop,
+    /// `GetActSpellDamage(spell, value[, target])` (0 = no target), and the DoT and heal ones
+    ActSpellDamage {
+        spell: u32,
+        value: i64,
+        target: u32,
+    },
+    ActDotDamage {
+        spell: u32,
+        value: i64,
+        target: u32,
+    },
+    ActSpellHealing {
+        spell: u32,
+        value: i64,
+        target: u32,
+    },
+    ActReflectedSpellDamage {
+        spell: u32,
+        value: i64,
+        effectiveness: i32,
+    },
+    ActSpellCost {
+        spell: u32,
+        cost: i32,
+    },
+    CheckAggroAmount {
+        spell: u32,
+        is_proc: bool,
+    },
+    CheckHealAggroAmount {
+        spell: u32,
+        heal: i64,
+    },
+    /// the mob is the target
+    IsImmuneToSpell {
+        spell: u32,
+        caster: u32,
+    },
+    /// the answer is the f32 bits of the effectiveness
+    ResistSpell {
+        resist_type: u8,
+        spell: u32,
+        caster: u32,
+        use_resist_override: bool,
+        resist_override: i32,
+        charisma_check: bool,
+    },
+    TryFinishingBlow {
+        defender: u32,
+        damage: i64,
+    },
+    FcDamageAmtIncoming {
+        caster: u32,
+        spell: u32,
+    },
+    /// `GetWeaponDamage(against, weapon)` by the weapon's item id (0 = none)
+    WeaponDamage {
+        against: u32,
+        item_id: u32,
+    },
 }
 
 /// What `Mob:CheckLoS` / `Mob:CheckLoSToLoc` look at.

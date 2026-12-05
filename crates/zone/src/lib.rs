@@ -297,6 +297,7 @@ mod quest_mob_get;
 mod quest_mob_more;
 mod quest_mob_ops;
 mod quest_mob_query;
+mod quest_mob_query_mut;
 mod quest_objects;
 pub mod quest_prox;
 mod quest_spell_fields;

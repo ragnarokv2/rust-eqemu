@@ -76,6 +76,8 @@ impl Server {
                 .get(&id)
                 .and_then(|n| self.hate_damage_top(&n.combat.hate))
                 .map_or(0, i64::from),
+            // answered with the `&mut Server` (quest_mob_query_mut.rs)
+            _ => 0,
         }
     }
 }

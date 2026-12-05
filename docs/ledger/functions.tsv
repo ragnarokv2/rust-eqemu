@@ -143,7 +143,7 @@ zone/attack.cpp Mob::GetSoftcapReturns	present	crates/eq-formulas/src/formulas.r
 zone/attack.cpp Mob::GetTotalDefense	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::GetTotalToHit	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::GetWasSpawnedInWater	unknown		-	
-zone/attack.cpp Mob::GetWeaponDamage	present	crates/zone/src/special_attacks.rs	-	2 definitions
+zone/attack.cpp Mob::GetWeaponDamage	present	crates/zone/src/quest_mob_query_mut.rs	-	2 definitions
 zone/attack.cpp Mob::GetWeaponDamageBonus	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp Mob::HasDefensiveProcs	unknown		-	
 zone/attack.cpp Mob::HasDied	present	crates/zone/src/procs.rs	-	

@@ -1,0 +1,238 @@
+//! The `Lua_Mob` reads whose answer changes the zone as it is worked out (a roll on the zone random, the
+//! numhits of a focus): `GetActSpellDamage`, `GetActDoTDamage`, `GetActSpellHealing`,
+//! `GetActReflectedSpellDamage`, `GetActSpellCost`, `CheckAggroAmount`, `CheckHealAggroAmount`,
+//! `IsImmuneToSpell`, `ResistSpell`, `TryFinishingBlow`, `GetFcDamageAmtIncoming` and `GetWeaponDamage`,
+//! answered from the `&mut Server` a quest ask gets.
+
+use eq_formulas::spells::ResistOptions;
+use eq_quest_lua::MobQuery;
+
+use crate::Server;
+use crate::combat::FormulaRandom;
+use crate::spell_mods::FocusKind;
+
+impl Server {
+    /// `QuestHost::mob_query` for the keys above (None: another key)
+    pub(crate) fn quest_mob_query_mut(&mut self, id: u16, q: MobQuery) -> Option<i64> {
+        let spell = |s: &Self, sp: u32| {
+            u16::try_from(sp)
+                .ok()
+                .and_then(|sp| s.spells.get(sp).cloned())
+        };
+        Some(match q {
+            MobQuery::ActSpellDamage {
+                spell: sp,
+                value,
+                target,
+            } => {
+                let sp = spell(self, sp)?;
+                self.act_spell_damage(id, &sp, value, target as u16)
+            }
+            MobQuery::ActDotDamage {
+                spell: sp,
+                value,
+                target,
+            } => {
+                let sp = spell(self, sp)?;
+                self.act_dot_damage(id, &sp, value, target as u16)
+            }
+            MobQuery::ActSpellHealing {
+                spell: sp,
+                value,
+                target,
+            } => {
+                let sp = spell(self, sp)?;
+                self.act_spell_healing(id, &sp, value, target as u16)
+            }
+            MobQuery::ActReflectedSpellDamage {
+                spell: sp,
+                value,
+                effectiveness,
+            } => {
+                let sp = spell(self, sp)?;
+                self.act_reflected_spell_damage(id, &sp, value, effectiveness)
+            }
+            // Mob::GetActSpellCost (the full focus of a mana cost buff is not looked for)
+            MobQuery::ActSpellCost { spell: sp, cost } => {
+                let sp = spell(self, sp)?;
+                let m = self.spell_mob(id)?;
+                let z = self.zone.as_mut()?;
+                let mut rng = FormulaRandom(z.spawns.random.as_mut());
+                i64::from(self.rules.f().act_spell_cost(
+                    &m,
+                    sp.id,
+                    &sp.formula,
+                    cost,
+                    false,
+                    &mut rng,
+                ))
+            }
+            // CheckAggroAmount(spell_id, nullptr, is_proc) / CheckHealAggroAmount(spell_id, nullptr, heal)
+            MobQuery::CheckAggroAmount { spell: sp, is_proc } => {
+                let sp = spell(self, sp)?;
+                self.check_aggro_amount(id, &sp, 0, is_proc)
+            }
+            MobQuery::CheckHealAggroAmount { spell: sp, heal } => {
+                let sp = spell(self, sp)?;
+                self.check_heal_aggro_amount(id, &sp, 0, heal)
+            }
+            // the mob is the target, `caster` casts
+            MobQuery::IsImmuneToSpell { spell: sp, caster } => {
+                let sp = spell(self, sp)?;
+                i64::from(self.is_immune_to_spell(caster as u16, id, &sp))
+            }
+            // Mob::ResistSpell: the effectiveness (0 resisted .. 100) as f32 bits
+            MobQuery::ResistSpell {
+                resist_type,
+                spell: sp,
+                caster,
+                use_resist_override,
+                resist_override,
+                charisma_check,
+            } => {
+                let sp = spell(self, sp)?;
+                let defender = self.spell_mob(id)?;
+                let caster = self.spell_mob(caster as u16);
+                let z = self.zone.as_mut()?;
+                let mut rng = FormulaRandom(z.spawns.random.as_mut());
+                let v = self.rules.f().resist_spell(
+                    &defender,
+                    &self.rules.formula,
+                    resist_type,
+                    sp.id,
+                    &sp.formula,
+                    caster.as_ref(),
+                    None,
+                    ResistOptions {
+                        use_resist_override,
+                        resist_override,
+                        charisma_check,
+                        ..Default::default()
+                    },
+                    &mut rng,
+                );
+                i64::from(v.to_bits())
+            }
+            // Mob::TryFinishingBlow(defender, damage): whether it fires (the script's damage is a copy).
+            // shortcut: the FINISHING_BLOW messages are not sent
+            MobQuery::TryFinishingBlow { defender, damage } => {
+                let (Some(a), Some(d)) = (self.fighter(id), self.fighter(defender as u16)) else {
+                    return Some(0);
+                };
+                let z = self.zone.as_mut()?;
+                let mut rng = FormulaRandom(z.spawns.random.as_mut());
+                let mut damage = damage;
+                i64::from(self.rules.f().try_finishing_blow(
+                    &a,
+                    &self.rules.formula,
+                    &d,
+                    &mut damage,
+                    &mut rng,
+                ))
+            }
+            // the mob is the target: SPA 297 and 484 foci for the caster's spell
+            MobQuery::FcDamageAmtIncoming { caster, spell: sp } => {
+                let sp = spell(self, sp)?;
+                let c = Some(caster as u16);
+                i64::from(self.focus_effect_from(id, FocusKind::DamageAmtIncoming, &sp, false, c))
+                    + i64::from(self.focus_effect_from(
+                        id,
+                        FocusKind::DamageAmtIncomingPc,
+                        &sp,
+                        false,
+                        c,
+                    ))
+            }
+            // Mob::GetWeaponDamage(against, weapon): 0 when the weapon cannot hurt it (no weapon: a fist)
+            MobQuery::WeaponDamage { against, item_id } => {
+                let d = self.fighter(against as u16)?;
+                let (race, class) = self.entity.mob_ref(id).map(|m| (m.race, m.class_))?;
+                let view = self.get_item(item_id).map(|data| {
+                    let inst = crate::item_instance::ItemInstance::new(
+                        data,
+                        0,
+                        &mut crate::item_instance::Serials::default(),
+                    );
+                    crate::special_attacks::view_of(&inst, race, class)
+                });
+                let gm = self
+                    .entity
+                    .clients
+                    .get(&(against as u16))
+                    .is_some_and(|c| c.gminvul);
+                self.weapon_damage_rolled(id, &d, view.as_ref(), gm)
+            }
+            _ => return None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::spell_effects::tests::{spell, zone_fixture};
+
+    /// The live state reads of a script: a spell without foci keeps its damage and cost, a resist answers an
+    /// effectiveness, a fist hurts an NPC, an unknown spell answers nothing. Before, the calls were nil.
+    #[test]
+    fn the_live_state_reads_answer_from_the_zone() {
+        let (mut s, c, npc) = zone_fixture();
+        s.spells.insert_for_test(spell(990, 0, -30, 0, true));
+        let q = |s: &mut Server, id, q| s.quest_mob_query_mut(id, q);
+        let target = u32::from(npc);
+        let dmg = q(
+            &mut s,
+            c,
+            MobQuery::ActSpellDamage {
+                spell: 990,
+                value: -100,
+                target,
+            },
+        );
+        assert!(dmg.is_some_and(|d| d <= -100), "{dmg:?}");
+        let cost = q(
+            &mut s,
+            c,
+            MobQuery::ActSpellCost {
+                spell: 990,
+                cost: 10,
+            },
+        );
+        assert!(cost.is_some_and(|v| (0..=10).contains(&v)), "{cost:?}");
+        let r = q(
+            &mut s,
+            npc,
+            MobQuery::ResistSpell {
+                resist_type: 1,
+                spell: 990,
+                caster: u32::from(c),
+                use_resist_override: false,
+                resist_override: 0,
+                charisma_check: false,
+            },
+        )
+        .map(|b| f32::from_bits(b as u32));
+        assert!(r.is_some_and(|v| (0.0..=100.0).contains(&v)), "{r:?}");
+        let fist = q(
+            &mut s,
+            c,
+            MobQuery::WeaponDamage {
+                against: target,
+                item_id: 0,
+            },
+        );
+        assert!(fist.is_some_and(|v| v > 0), "{fist:?}");
+        assert_eq!(
+            q(
+                &mut s,
+                c,
+                MobQuery::ActSpellCost {
+                    spell: 9999,
+                    cost: 10
+                }
+            ),
+            None
+        );
+        assert_eq!(q(&mut s, c, MobQuery::HateDamageTop), None);
+    }
+}

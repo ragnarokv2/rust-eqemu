@@ -603,6 +603,11 @@ Two	X	5	"
                 threshold,
             } => i64::from(kind == 7 && (!offensive || threshold == 50)),
             Q::HateDamageTop => i64::from(CLIENT),
+            // the reads of the live zone state: a doubled spell value, half resisted, immune
+            Q::ActSpellDamage { value, target, .. } => value * 2 + i64::from(target),
+            Q::ResistSpell { .. } => i64::from(50.0f32.to_bits()),
+            Q::IsImmuneToSpell { caster, .. } => i64::from(caster == CLIENT),
+            _ => 7,
         }
     }
     fn item_field(&self, item_id: u32, name: &str) -> Option<crate::ItemVal> {
@@ -8824,6 +8829,34 @@ end"#,
             (1, CLIENT, 6, String::new()),
             (2, 0, 7, "zone".to_string()),
         ]
+    );
+}
+
+/// The Mob reads of the live zone state (`GetActSpellDamage`, `ResistSpell`, `IsImmuneToSpell`, the aggro,
+/// cost, focus, finishing blow and weapon damage ones) reach the host's query with their arguments. Before,
+/// all twelve were nil.
+#[test]
+fn live_state_mob_reads_reach_the_host() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local out = {}
+  out[#out + 1] = e.self:GetActSpellDamage(5, -100) .. "/" .. e.self:GetActSpellDamage(5, -100, e.other)
+  out[#out + 1] = tostring(e.self:ResistSpell(1, 5, e.other)) .. tostring(e.self:IsImmuneToSpell(5, e.other))
+  out[#out + 1] = e.self:GetActDoTDamage(5, 1, e.other) .. e.self:GetActSpellHealing(5, 1)
+    .. e.self:GetActReflectedSpellDamage(5, 1, 50) .. e.self:GetActSpellCost(5, 10)
+    .. e.self:CheckAggroAmount(5) .. e.self:CheckHealAggroAmount(5, 100)
+    .. e.self:GetFcDamageAmtIncoming(e.other, 5) .. e.self:GetWeaponDamage(e.other, nil)
+    .. tostring(e.self:TryFinishingBlow(e.other, 100))
+  e.self:Say(table.concat(out, ";"))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let want = format!("-200/{};50true;77777777true", CLIENT as i64 - 200);
+    assert!(
+        host.calls().iter().any(|c| c.contains(&want)),
+        "{want} {:?}",
+        host.calls()
     );
 }
 

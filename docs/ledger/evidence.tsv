@@ -2945,3 +2945,24 @@ functions	common/shareddb.cpp SharedDatabase::SetHideMe	present	crates/zone/src/
 functions	common/skills.cpp EQ::skills::IsTradeskill	present	crates/world/src/charcreate.rs	fn is_tradeskill(s: usize) -> bool {
 functions	common/strings_legacy.cpp RemoveApostrophes	present	crates/ucs/src/text.rs	pub fn remove_apostrophes(s: &[u8]) -> B {
 functions	common/timer.cpp Timer::SetAtTrigger	present	crates/world/src/timer.rs	pub fn set_at_trigger(&mut self, t: u32) {
+functions	common/guild_base.cpp BaseGuildManager::SetBankerFlag	present	crates/zone/src/guild_ops.rs	"UPDATE {m} SET `banker` = {} WHERE `char_id` = {} AND `guild_id` = {gid}",
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbBankerFlag	present	crates/zone/src/guild_ops.rs	"UPDATE {m} SET `banker` = {} WHERE `char_id` = {} AND `guild_id` = {gid}",
+functions	common/guild_base.cpp BaseGuildManager::SetAltFlag	present	crates/zone/src/guild_ops.rs	"UPDATE {m} SET `alt` = {} WHERE `char_id` = {} AND `guild_id` = {gid}",
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbAltFlag	present	crates/zone/src/guild_ops.rs	"UPDATE {m} SET `alt` = {} WHERE `char_id` = {} AND `guild_id` = {gid}",
+functions	common/guild_base.cpp BaseGuildManager::GetBankerFlag	present	crates/zone/src/guild_ops.rs	let (is_banker, is_alt) = (gci.banker, gci.alt);
+functions	common/guild_base.cpp BaseGuildManager::GetAltFlag	present	crates/zone/src/guild_ops.rs	let (is_banker, is_alt) = (gci.banker, gci.alt);
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbGuildLeader	present	crates/zone/src/guild_ops.rs	async fn set_guild_leader(&mut self, guild_id: u32, new_leader: u32) -> bool {
+functions	common/guild_base.cpp BaseGuildManager::RenameGuild	present	crates/zone/src/gmcmd_rest11.rs	"UPDATE {} SET `name` = '{}' WHERE `id` = {gid}",
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbRenameGuild	present	crates/zone/src/gmcmd_rest11.rs	"UPDATE {} SET `name` = '{}' WHERE `id` = {gid}",
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbGuildFavor	present	crates/world/src/guilds.rs	async fn guild_update_favor(&self, guild_id: u32, favor: u32) {
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbTributeTimeRemaining	present	crates/world/src/guilds.rs	async fn guild_update_time_remaining(&self, guild_id: u32, t: u32) {
+functions	common/guild_base.cpp BaseGuildManager::GetGuildTributeTimeRemaining	present	crates/world/src/guilds.rs	pub fn guild_tribute_time_remaining(&mut self, guild_id: u32) -> u32 {
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbMemberTributeEnabled	present	crates/zone/src/guild_tribute.rs	"UPDATE {} SET tribute_enable = {} WHERE char_id = {char_id} AND guild_id = {gid}",
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbGuildTributeEnabled	present	crates/world/src/guilds.rs	"UPDATE {} SET `enabled` = '{}' WHERE `guild_id` = {gid}",
+functions	common/guild_base.cpp BaseGuildManager::UpdateDbMemberFavor	present	crates/zone/src/guild_tribute.rs	async fn donate_favor(&mut self, id: u16, gid: u32, favor: u32) -> u32 {
+functions	common/guild_base.cpp BaseGuildManager::SetGuildRank	present	crates/zone/src/guilds.rs	pub async fn set_guild_rank(&mut self, db: &Db, char_id: u32, rank: u8) -> bool {
+functions	common/guild_base.cpp BaseGuildManager::GetGuildRankName	present	crates/zone/src/guilds.rs	pub fn get_rank_name(&self, guild_id: u32, rank: u8) -> &str {
+functions	common/guild_base.cpp BaseGuildManager::StoreGuildDB	present	crates/zone/src/guilds.rs	pub async fn create_guild(&mut self, db: &Db, name: &str, leader: u32) -> Result<u32, String> {
+functions	common/guild_base.cpp BaseGuildManager::_StoreGuildDB	present	crates/zone/src/guilds.rs	pub async fn create_guild(&mut self, db: &Db, name: &str, leader: u32) -> Result<u32, String> {
+functions	common/guild_base.cpp ProcessGuildMember	present	crates/zone/src/guilds.rs	fn process_guild_member_row(row: &[Option<Vec<u8>>]) -> CharGuildInfo {
+functions	common/guild_base.cpp BaseGuildManager::GuildInfo::GuildInfo	present	crates/zone/src/guilds.rs	pub struct Guild {

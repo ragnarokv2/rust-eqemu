@@ -12471,28 +12471,28 @@ common/compression.cpp DeflateData	excluded	C++ infrastructure: Rust uses flate2
 common/compression.cpp EstimateDeflateBuffer	excluded	C++ infrastructure: Rust uses flate2	-	evidence.tsv
 common/compression.cpp InflateData	present	crates/eq-map/src/lib.rs	-	
 common/content/world_content_service.cpp WorldContentService::DoesPassContentFiltering	present	crates/zone/src/loot.rs	-	
-common/content/world_content_service.cpp WorldContentService::DoesZonePassContentFiltering	unknown		-	
+common/content/world_content_service.cpp WorldContentService::DoesZonePassContentFiltering	present	crates/zone/src/content.rs	-	evidence.tsv
 common/content/world_content_service.cpp WorldContentService::FindZone	present	crates/world/src/client.rs	-	
-common/content/world_content_service.cpp WorldContentService::GetContentDatabase	unknown		-	
-common/content/world_content_service.cpp WorldContentService::GetContentFlags	unknown		-	
-common/content/world_content_service.cpp WorldContentService::GetContentFlagsDisabled	unknown		-	
-common/content/world_content_service.cpp WorldContentService::GetContentFlagsEnabled	unknown		-	
-common/content/world_content_service.cpp WorldContentService::GetCurrentExpansion	unknown		-	
-common/content/world_content_service.cpp WorldContentService::GetCurrentExpansionName	unknown		-	
-common/content/world_content_service.cpp WorldContentService::GetDatabase	unknown		-	
+common/content/world_content_service.cpp WorldContentService::GetContentDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
+common/content/world_content_service.cpp WorldContentService::GetContentFlags	present	crates/zone/src/content.rs	-	evidence.tsv
+common/content/world_content_service.cpp WorldContentService::GetContentFlagsDisabled	present	crates/zone/src/content.rs	-	evidence.tsv
+common/content/world_content_service.cpp WorldContentService::GetContentFlagsEnabled	present	crates/zone/src/content.rs	-	evidence.tsv
+common/content/world_content_service.cpp WorldContentService::GetCurrentExpansion	present	crates/zone/src/content.rs	-	evidence.tsv
+common/content/world_content_service.cpp WorldContentService::GetCurrentExpansionName	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+common/content/world_content_service.cpp WorldContentService::GetDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
 common/content/world_content_service.cpp WorldContentService::HandleZoneRoutingMiddleware	present	crates/zone/src/zoning.rs	-	
 common/content/world_content_service.cpp WorldContentService::IsContentFlagDisabled	present	crates/zone/src/content.rs	-	
 common/content/world_content_service.cpp WorldContentService::IsContentFlagEnabled	present	crates/zone/src/content.rs	-	
-common/content/world_content_service.cpp WorldContentService::IsInPublicStaticInstance	unknown		-	
-common/content/world_content_service.cpp WorldContentService::LoadStaticGlobalZoneInstances	unknown		-	
+common/content/world_content_service.cpp WorldContentService::IsInPublicStaticInstance	present	crates/zone/src/content.rs	-	evidence.tsv
+common/content/world_content_service.cpp WorldContentService::LoadStaticGlobalZoneInstances	present	crates/world/src/content_route.rs	-	evidence.tsv
 common/content/world_content_service.cpp WorldContentService::ReloadContentFlags	present	crates/zone/src/content.rs	-	evidence.tsv
-common/content/world_content_service.cpp WorldContentService::SetContentDatabase	unknown		-	
+common/content/world_content_service.cpp WorldContentService::SetContentDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
 common/content/world_content_service.cpp WorldContentService::SetContentFlag	present	crates/eq-quest-lua/src/api.rs	-	
-common/content/world_content_service.cpp WorldContentService::SetContentFlags	unknown		-	
-common/content/world_content_service.cpp WorldContentService::SetCurrentExpansion	unknown		-	
-common/content/world_content_service.cpp WorldContentService::SetDatabase	unknown		-	
+common/content/world_content_service.cpp WorldContentService::SetContentFlags	present	crates/zone/src/content.rs	-	evidence.tsv
+common/content/world_content_service.cpp WorldContentService::SetCurrentExpansion	present	crates/zone/src/content.rs	-	evidence.tsv
+common/content/world_content_service.cpp WorldContentService::SetDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
 common/content/world_content_service.cpp WorldContentService::SetExpansionContext	present	crates/zone/src/zone_boot.rs	-	
-common/content/world_content_service.cpp WorldContentService::WorldContentService	unknown		-	
+common/content/world_content_service.cpp WorldContentService::WorldContentService	excluded	construction	-	evidence.tsv
 common/crash.cpp SendCrashReport	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/crash.cpp print_trace	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/crash.cpp set_exception_handler	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
@@ -12502,23 +12502,23 @@ common/crc32.cpp CRC32::Generate	excluded	C++ infrastructure: Rust uses the CRC 
 common/crc32.cpp CRC32::GenerateNoFlip	excluded	C++ infrastructure: Rust uses the CRC of crates/eq-stream	-	evidence.tsv
 common/crc32.cpp CRC32::SetEQChecksum	present	crates/eq-rof2/src/enc_big.rs	-	
 common/crc32.cpp CRC32::Update	excluded	C++ infrastructure: Rust uses the CRC of crates/eq-stream	-	evidence.tsv
-common/data_bucket.cpp DataBucket::BulkLoadEntitiesToCache	unknown		-	
-common/data_bucket.cpp DataBucket::CanCache	unknown		-	
-common/data_bucket.cpp DataBucket::CheckBucketMatch	unknown		-	
-common/data_bucket.cpp DataBucket::ClearCache	unknown		-	
-common/data_bucket.cpp DataBucket::DeleteCachedBuckets	unknown		-	
-common/data_bucket.cpp DataBucket::DeleteData	unknown		-	2 definitions
-common/data_bucket.cpp DataBucket::DeleteFromCache	unknown		-	
-common/data_bucket.cpp DataBucket::DeleteFromMissesCache	unknown		-	
-common/data_bucket.cpp DataBucket::DeleteZoneFromCache	unknown		-	
-common/data_bucket.cpp DataBucket::ExistsInCache	unknown		-	
-common/data_bucket.cpp DataBucket::ExtractNestedValue	unknown		-	
+common/data_bucket.cpp DataBucket::BulkLoadEntitiesToCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
+common/data_bucket.cpp DataBucket::CanCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
+common/data_bucket.cpp DataBucket::CheckBucketMatch	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
+common/data_bucket.cpp DataBucket::ClearCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
+common/data_bucket.cpp DataBucket::DeleteCachedBuckets	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
+common/data_bucket.cpp DataBucket::DeleteData	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+common/data_bucket.cpp DataBucket::DeleteFromCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
+common/data_bucket.cpp DataBucket::DeleteFromMissesCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
+common/data_bucket.cpp DataBucket::DeleteZoneFromCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
+common/data_bucket.cpp DataBucket::ExistsInCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
+common/data_bucket.cpp DataBucket::ExtractNestedValue	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 common/data_bucket.cpp DataBucket::GetData	present	crates/zone/src/zonedb.rs	-	2 definitions
 common/data_bucket.cpp DataBucket::GetDataExpires	present	crates/eq-quest-lua/src/data_api.rs	-	2 definitions
-common/data_bucket.cpp DataBucket::GetDataRemaining	unknown		-	2 definitions
+common/data_bucket.cpp DataBucket::GetDataRemaining	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 common/data_bucket.cpp DataBucket::GetScopedDbFilters	present	crates/zone/src/data_bucket.rs	-	
-common/data_bucket.cpp DataBucket::LoadZoneCache	unknown		-	
-common/data_bucket.cpp DataBucket::SetData	unknown		-	2 definitions
+common/data_bucket.cpp DataBucket::LoadZoneCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
+common/data_bucket.cpp DataBucket::SetData	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 common/database.cpp CleanMobName	present	crates/zone/src/chat.rs	-	
 common/database.cpp Database::AddBannedIP	present	crates/zone/src/gmcmd_rest2.rs	-	evidence.tsv
 common/database.cpp Database::AddReport	present	crates/zone/src/ops_misc.rs	-	
@@ -13050,21 +13050,21 @@ common/events/player_event_logs.cpp PlayerEventLogs::SetDatabase	unknown		-
 common/events/player_event_logs.cpp PlayerEventLogs::SetSettingsDefaults	unknown		-	
 common/events/player_event_logs.cpp PlayerEventLogs::ValidateDatabaseConnection	unknown		-	
 common/evolving_items.cpp EvolvingItemsManager::CalculateProgression	present	crates/eq-rof2/src/item.rs	-	
-common/evolving_items.cpp EvolvingItemsManager::DetermineTransferResults	unknown		-	
-common/evolving_items.cpp EvolvingItemsManager::DoLootChecks	unknown		-	
-common/evolving_items.cpp EvolvingItemsManager::EvolvingItemsManager	unknown		-	
-common/evolving_items.cpp EvolvingItemsManager::GetEvolveIDItems	unknown		-	
-common/evolving_items.cpp EvolvingItemsManager::GetEvolveItemDetails	unknown		-	
-common/evolving_items.cpp EvolvingItemsManager::GetFinalItemID	unknown		-	
-common/evolving_items.cpp EvolvingItemsManager::GetFirstItemInLoreGroup	unknown		-	
+common/evolving_items.cpp EvolvingItemsManager::DetermineTransferResults	present	crates/zone/src/evolving_items.rs	-	evidence.tsv
+common/evolving_items.cpp EvolvingItemsManager::DoLootChecks	present	crates/zone/src/evolving_items.rs	-	evidence.tsv
+common/evolving_items.cpp EvolvingItemsManager::EvolvingItemsManager	excluded	construction	-	evidence.tsv
+common/evolving_items.cpp EvolvingItemsManager::GetEvolveIDItems	present	crates/zone/src/evolving_items.rs	-	evidence.tsv
+common/evolving_items.cpp EvolvingItemsManager::GetEvolveItemDetails	present	crates/zone/src/evolving_items.rs	-	evidence.tsv
+common/evolving_items.cpp EvolvingItemsManager::GetFinalItemID	present	crates/zone/src/evolving_items.rs	-	evidence.tsv
+common/evolving_items.cpp EvolvingItemsManager::GetFirstItemInLoreGroup	present	crates/zone/src/evolving_items.rs	-	evidence.tsv
 common/evolving_items.cpp EvolvingItemsManager::GetFirstItemInLoreGroupByItemID	unknown		-	
-common/evolving_items.cpp EvolvingItemsManager::GetNextEvolveItemID	unknown		-	
-common/evolving_items.cpp EvolvingItemsManager::GetNextItemByXP	unknown		-	
-common/evolving_items.cpp EvolvingItemsManager::GetTotalEarnedXP	unknown		-	
+common/evolving_items.cpp EvolvingItemsManager::GetNextEvolveItemID	present	crates/zone/src/evolving_items.rs	-	evidence.tsv
+common/evolving_items.cpp EvolvingItemsManager::GetNextItemByXP	present	crates/zone/src/evolving_items.rs	-	evidence.tsv
+common/evolving_items.cpp EvolvingItemsManager::GetTotalEarnedXP	present	crates/zone/src/evolving_items.rs	-	evidence.tsv
 common/evolving_items.cpp EvolvingItemsManager::LoadEvolvingItems	present	crates/zone/src/zone_boot.rs	-	
 common/evolving_items.cpp EvolvingItemsManager::LoadPlayerEvent	present	crates/zone/src/player_events_more.rs	-	
-common/evolving_items.cpp EvolvingItemsManager::SetContentDatabase	unknown		-	
-common/evolving_items.cpp EvolvingItemsManager::SetDatabase	unknown		-	
+common/evolving_items.cpp EvolvingItemsManager::SetContentDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
+common/evolving_items.cpp EvolvingItemsManager::SetDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
 common/extprofile.cpp InitExtendedProfile	unknown		-	
 common/extprofile.cpp SetExtendedProfile	unknown		-	
 common/faction.cpp CalculateFaction	present	crates/eq-formulas/src/formulas.rs	-	
@@ -14339,22 +14339,22 @@ common/serverinfo.cpp EQ::GetOS	excluded	C++ infrastructure: Rust uses std, toki
 common/serverinfo.cpp EQ::GetPID	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/serverinfo.cpp EQ::GetRSS	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/serverinfo.cpp EQ::GetUptime	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
-common/shared_tasks.cpp SharedTask::AddCharacterToMemberHistory	unknown		-	
-common/shared_tasks.cpp SharedTask::FindMemberFromCharacterID	unknown		-	
-common/shared_tasks.cpp SharedTask::FindMemberFromCharacterName	unknown		-	
-common/shared_tasks.cpp SharedTask::GetActivityState	unknown		-	
-common/shared_tasks.cpp SharedTask::GetDbSharedTask	unknown		-	
-common/shared_tasks.cpp SharedTask::GetLeader	unknown		-	
-common/shared_tasks.cpp SharedTask::GetMembers	unknown		-	
+common/shared_tasks.cpp SharedTask::AddCharacterToMemberHistory	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+common/shared_tasks.cpp SharedTask::FindMemberFromCharacterID	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+common/shared_tasks.cpp SharedTask::FindMemberFromCharacterName	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+common/shared_tasks.cpp SharedTask::GetActivityState	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+common/shared_tasks.cpp SharedTask::GetDbSharedTask	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+common/shared_tasks.cpp SharedTask::GetLeader	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+common/shared_tasks.cpp SharedTask::GetMembers	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 common/shared_tasks.cpp SharedTask::GetRequestCharacters	present	crates/world/src/shared_tasks.rs	-	
 common/shared_tasks.cpp SharedTask::GetTaskActivityData	unknown		-	
-common/shared_tasks.cpp SharedTask::GetTaskData	unknown		-	
+common/shared_tasks.cpp SharedTask::GetTaskData	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 common/shared_tasks.cpp SharedTask::IsExpired	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
-common/shared_tasks.cpp SharedTask::SetDbSharedTask	unknown		-	
-common/shared_tasks.cpp SharedTask::SetMembers	unknown		-	
-common/shared_tasks.cpp SharedTask::SetSharedTaskActivityState	unknown		-	
+common/shared_tasks.cpp SharedTask::SetDbSharedTask	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+common/shared_tasks.cpp SharedTask::SetMembers	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+common/shared_tasks.cpp SharedTask::SetSharedTaskActivityState	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 common/shared_tasks.cpp SharedTask::SetTaskActivityData	unknown		-	
-common/shared_tasks.cpp SharedTask::SetTaskData	unknown		-	
+common/shared_tasks.cpp SharedTask::SetTaskData	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 common/shareddb.cpp ImplodePair	present	crates/eq-db-repos/src/ext/rules.rs	-	
 common/shareddb.cpp SharedDatabase::AddSharedPlatinum	present	crates/zone/src/zonedb.rs	-	
 common/shareddb.cpp SharedDatabase::ClearOldRecastTimestamps	present	crates/zone/src/inventory_db.rs	-	

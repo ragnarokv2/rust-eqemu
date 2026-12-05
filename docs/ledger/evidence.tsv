@@ -3852,3 +3852,56 @@ functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFor
 functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::BuildDiscordWebhook	present	crates/ucs/src/discord.rs	fn webhook(x: &Ctx, e: &EventLog, f: &Fields) -> String {
 functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::BuildDiscordField	present	crates/ucs/src/discord.rs	fn field(f: &mut Fields, name: &str, value: String) {
 functions	common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::GetCurrentTimestamp	excluded		only a commented-out line of BuildBaseEmbed calls it; the embed timestamp stays empty
+functions	common/content/world_content_service.cpp WorldContentService::DoesZonePassContentFiltering	present	crates/zone/src/content.rs	pub fn does_zone_pass(&self, z: &ZoneRow) -> bool {
+functions	common/content/world_content_service.cpp WorldContentService::GetContentFlagsEnabled	present	crates/zone/src/content.rs	pub fn flags_enabled(&self) -> Vec<&str> {
+functions	common/content/world_content_service.cpp WorldContentService::GetContentFlagsDisabled	present	crates/zone/src/content.rs	pub fn flags_disabled(&self) -> Vec<&str> {
+functions	common/content/world_content_service.cpp WorldContentService::GetContentFlags	present	crates/zone/src/content.rs	pub async fn reload_content_flags(&mut self, db: &Db) {
+functions	common/content/world_content_service.cpp WorldContentService::SetContentFlags	present	crates/zone/src/content.rs	pub async fn reload_content_flags(&mut self, db: &Db) {
+functions	common/content/world_content_service.cpp WorldContentService::SetCurrentExpansion	present	crates/zone/src/content.rs	pub fn set_expansion_context(&mut self, rules: &Rules) {
+functions	common/content/world_content_service.cpp WorldContentService::GetCurrentExpansion	present	crates/zone/src/content.rs	pub fn set_expansion_context(&mut self, rules: &Rules) {
+functions	common/content/world_content_service.cpp WorldContentService::GetCurrentExpansionName	present	crates/zone/src/gmcmd_rest26.rs	pub(crate) const EXPANSION_NAMES: [&str; 27] = [
+functions	common/content/world_content_service.cpp WorldContentService::IsInPublicStaticInstance	present	crates/zone/src/content.rs	pub fn route_instance(&self, zones: &[ZoneRow], zone_id: u32, instance_id: u32) -> u32 {
+functions	common/content/world_content_service.cpp WorldContentService::LoadStaticGlobalZoneInstances	present	crates/world/src/content_route.rs	pub fn find_zone<'a>(
+functions	common/data_bucket.cpp DataBucket::SetData	present	crates/zone/src/data_bucket.rs	async fn bucket_set(db: &Db, scope: &BucketScope, key: &str, value: &str, expires: &str) {
+functions	common/data_bucket.cpp DataBucket::DeleteData	present	crates/zone/src/data_bucket.rs	async fn bucket_delete(db: &Db, scope: &BucketScope, key: &str) -> bool {
+functions	common/data_bucket.cpp DataBucket::GetDataRemaining	present	crates/zone/src/data_bucket.rs	async fn bucket_expiry(db: &Db, scope: &BucketScope, key: &str, remaining: bool) -> String {
+functions	common/data_bucket.cpp DataBucket::ExtractNestedValue	present	crates/zone/src/data_bucket.rs	pub(crate) fn nested_get(json: &str, path: &[&str]) -> Option<String> {
+functions	common/evolving_items.cpp EvolvingItemsManager::GetFinalItemID	present	crates/zone/src/evolving_items.rs	pub fn final_item_id(c: &Cache, lore_id: u32) -> u32 {
+functions	common/evolving_items.cpp EvolvingItemsManager::GetNextEvolveItemID	present	crates/zone/src/evolving_items.rs	pub fn next_evolve_item_id(c: &Cache, lore_id: u32, level: u32) -> u32 {
+functions	common/evolving_items.cpp EvolvingItemsManager::GetEvolveIDItems	present	crates/zone/src/evolving_items.rs	pub fn evolve_id_items(c: &Cache, lore_id: u32) -> Vec<&ItemsEvolvingDetails> {
+functions	common/evolving_items.cpp EvolvingItemsManager::GetFirstItemInLoreGroup	present	crates/zone/src/evolving_items.rs	pub fn first_item_in_lore_group(c: &Cache, lore_id: u32) -> u32 {
+functions	common/evolving_items.cpp EvolvingItemsManager::GetTotalEarnedXP	present	crates/zone/src/evolving_items.rs	pub fn total_earned_xp(c: &Cache, inst: &ItemInstance) -> u64 {
+functions	common/evolving_items.cpp EvolvingItemsManager::GetNextItemByXP	present	crates/zone/src/evolving_items.rs	pub fn next_item_by_xp(c: &Cache, inst: &ItemInstance, in_xp: i64) -> NextItem {
+functions	common/evolving_items.cpp EvolvingItemsManager::DetermineTransferResults	present	crates/zone/src/evolving_items.rs	pub fn determine_transfer(c: &Cache, from: &ItemInstance, to: &ItemInstance) -> Transfer {
+functions	common/evolving_items.cpp EvolvingItemsManager::DoLootChecks	present	crates/zone/src/evolving_items.rs	pub(crate) async fn evolve_loot_checks(&mut self, id: u16, slot: i16, inst: &mut ItemInstance) {
+functions	common/evolving_items.cpp EvolvingItemsManager::GetEvolveItemDetails	present	crates/zone/src/evolving_items.rs	pub fn with_cache<R>(f: impl FnOnce(&Cache) -> R) -> R {
+functions	common/shared_tasks.cpp SharedTask::AddCharacterToMemberHistory	present	crates/world/src/shared_tasks.rs	fn add_history(&mut self, id: u32) {
+functions	common/shared_tasks.cpp SharedTask::FindMemberFromCharacterID	present	crates/world/src/shared_tasks.rs	fn member_by_id(&self, id: u32) -> Option<&Member> {
+functions	common/shared_tasks.cpp SharedTask::FindMemberFromCharacterName	present	crates/world/src/shared_tasks.rs	fn member_by_name(&self, name: &str) -> Option<&Member> {
+functions	common/shared_tasks.cpp SharedTask::GetLeader	present	crates/world/src/shared_tasks.rs	fn leader(&self) -> Option<&Member> {
+functions	common/shared_tasks.cpp SharedTask::GetMembers	present	crates/world/src/shared_tasks.rs	pub members: Vec<Member>,
+functions	common/shared_tasks.cpp SharedTask::SetMembers	present	crates/world/src/shared_tasks.rs	pub members: Vec<Member>,
+functions	common/data_bucket.cpp DataBucket::BulkLoadEntitiesToCache	excluded		no data bucket cache: the buckets are read from the table on each call
+functions	common/data_bucket.cpp DataBucket::CanCache	excluded		no data bucket cache: the buckets are read from the table on each call
+functions	common/data_bucket.cpp DataBucket::CheckBucketMatch	excluded		no data bucket cache: the buckets are read from the table on each call
+functions	common/data_bucket.cpp DataBucket::ClearCache	excluded		no data bucket cache: the buckets are read from the table on each call
+functions	common/data_bucket.cpp DataBucket::DeleteCachedBuckets	excluded		no data bucket cache: the buckets are read from the table on each call
+functions	common/data_bucket.cpp DataBucket::DeleteFromCache	excluded		no data bucket cache: the buckets are read from the table on each call
+functions	common/data_bucket.cpp DataBucket::DeleteFromMissesCache	excluded		no data bucket cache: the buckets are read from the table on each call
+functions	common/data_bucket.cpp DataBucket::DeleteZoneFromCache	excluded		no data bucket cache: the buckets are read from the table on each call
+functions	common/data_bucket.cpp DataBucket::ExistsInCache	excluded		no data bucket cache: the buckets are read from the table on each call
+functions	common/data_bucket.cpp DataBucket::LoadZoneCache	excluded		no data bucket cache: the buckets are read from the table on each call
+functions	common/content/world_content_service.cpp WorldContentService::GetContentDatabase	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db
+functions	common/content/world_content_service.cpp WorldContentService::GetDatabase	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db
+functions	common/content/world_content_service.cpp WorldContentService::SetContentDatabase	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db
+functions	common/content/world_content_service.cpp WorldContentService::SetDatabase	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db
+functions	common/content/world_content_service.cpp WorldContentService::WorldContentService	excluded		construction
+functions	common/evolving_items.cpp EvolvingItemsManager::SetContentDatabase	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db
+functions	common/evolving_items.cpp EvolvingItemsManager::SetDatabase	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db
+functions	common/evolving_items.cpp EvolvingItemsManager::EvolvingItemsManager	excluded		construction
+functions	common/shared_tasks.cpp SharedTask::GetTaskData	present	crates/world/src/shared_tasks.rs	pub task: Tasks,
+functions	common/shared_tasks.cpp SharedTask::SetTaskData	present	crates/world/src/shared_tasks.rs	pub task: Tasks,
+functions	common/shared_tasks.cpp SharedTask::GetActivityState	present	crates/world/src/shared_tasks.rs	pub state: Vec<ActivityEntry>,
+functions	common/shared_tasks.cpp SharedTask::SetSharedTaskActivityState	present	crates/world/src/shared_tasks.rs	pub state: Vec<ActivityEntry>,
+functions	common/shared_tasks.cpp SharedTask::GetDbSharedTask	present	crates/world/src/shared_tasks.rs	pub accepted_time: i64,
+functions	common/shared_tasks.cpp SharedTask::SetDbSharedTask	present	crates/world/src/shared_tasks.rs	pub accepted_time: i64,

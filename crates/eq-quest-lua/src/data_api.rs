@@ -494,6 +494,7 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
     Ok(())
 }
 
+/// (Mob::GetScopedBucketKeys)
 /// What a mob's scope is for its own buckets and globals: a client's character, an NPC's type.
 fn mob_scope(e: &Ent) -> Option<BucketScope> {
     let i = e.host.mob(e.r.id)?;
@@ -542,6 +543,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // Mob::DeleteBucket: the key under the mob's scope
     m.add_method("DeleteBucket", |_, e, key: String| {
         Ok(mob_scope(e).is_some_and(|s| delete(&e.host, s, key)))
     });
@@ -588,6 +590,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             ))
         });
     }
+    // Mob::GetBucketExpires / Mob::GetBucketRemaining under the mob's scope
     for (name, remaining) in [("GetBucketExpires", false), ("GetBucketRemaining", true)] {
         m.add_method(name, move |_, e, key: String| {
             Ok(mob_scope(e).map_or_else(
@@ -607,6 +610,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     });
 
     // ---- quest globals ----
+    // Mob::GetGlobal
     m.add_method("GetGlobal", |_, e, name: String| {
         let (npc_id, char_id) = global_ids(e);
         let zone_id = e.host.zone_ids().0;
@@ -674,6 +678,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // Mob::DelGlobal
     m.add_method("DelGlobal", |_, e, name: String| {
         let (npc_id, mut char_id) = global_ids(e);
         if e.r.kind != EntKind::Client {
@@ -739,12 +744,15 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // Mob::GetEntityVariable
     m.add_method("GetEntityVariable", |_, e, name: String| {
         Ok(e.host.entity_var(e.r.id, &name).unwrap_or_default())
     });
+    // Mob::EntityVariableExists
     m.add_method("EntityVariableExists", |_, e, name: String| {
         Ok(e.host.entity_var(e.r.id, &name).is_some())
     });
+    // Mob::DeleteEntityVariable
     m.add_method("DeleteEntityVariable", |lua, e, name: String| {
         if let Some(old) = e.host.entity_var(e.r.id, &name)
             && let Some(q) = lua.app_data_ref::<Weak<Inner>>().and_then(|w| w.upgrade())

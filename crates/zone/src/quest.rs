@@ -2409,6 +2409,7 @@ impl Server {
                         self.mob_message_close(id as u16, 200.0, 10, 1032, &msg);
                     }
                 }
+                // Mob::Emote: GENERIC_EMOTE to the clients within 200
                 Action::Emote(id, msg) => self.mob_message_close(id as u16, 200.0, 10, 1036, &msg),
                 Action::Shout(id, msg) => {
                     let name = self.mob_clean_name(id as u16);

@@ -1334,6 +1334,7 @@ impl Server {
                 self.send_illusion(t, &a);
             }
             if let Some(m) = self.entity.mob_mut(t) {
+                // Mob::ClearAppearanceEffects
                 m.appearance_effects = [(0, 0); 20];
             }
             self.gm_msg(

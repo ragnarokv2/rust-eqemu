@@ -1007,6 +1007,7 @@ pub fn melee_dmg_position_mod(a: &crate::mob::Mob) -> i64 {
     ((f64::from(v) * 0.1).round() as i64).max(-100)
 }
 
+/// (Mob::GetPositionalDmgAmt)
 /// `GetPositionalDmgAmt` (SPA 504) of the attacker.
 pub fn positional_dmg_amt(a: &crate::mob::Mob) -> i64 {
     i64::from(position_slot(a, a.behind, |b| {
@@ -1014,12 +1015,14 @@ pub fn positional_dmg_amt(a: &crate::mob::Mob) -> i64 {
     }))
 }
 
+/// (Mob::GetPositionalDmgTaken)
 /// `GetPositionalDmgTaken` (SPA 505) of the defender; the attacker is behind it when `attacker_behind`.
 pub fn positional_dmg_taken(d: &crate::mob::Mob, attacker_behind: bool) -> i64 {
     let v = position_slot(d, attacker_behind, |b| b.more.damage_taken_position_mod);
     ((f64::from(v) * 0.1).round() as i64).max(-100)
 }
 
+/// (Mob::GetPositionalDmgTakenAmt)
 /// `GetPositionalDmgTakenAmt` (SPA 506) of the defender.
 pub fn positional_dmg_taken_amt(d: &crate::mob::Mob, attacker_behind: bool) -> i64 {
     i64::from(position_slot(d, attacker_behind, |b| {

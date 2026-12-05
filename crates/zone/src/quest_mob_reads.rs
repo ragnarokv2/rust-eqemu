@@ -87,6 +87,7 @@ impl Server {
                     f64::from(delay)
                 }
             }
+            // Mob::GetItemHPBonuses
             "GetItemHPBonuses" => {
                 let m = m()?;
                 let item_hp = m.itembonuses.hp;
@@ -95,6 +96,7 @@ impl Server {
                     + m.aabonuses.flat_max_hp_change;
                 (item_hp + (item_hp as f64 * f64::from(change as f32 / 10000.0)) as i64) as f64
             }
+            // Mob::GetSpellHPBonuses
             "GetSpellHPBonuses" => m()?.spellbonuses.flat_max_hp_change as f64,
             "IsAlwaysAggro" => b(npc?.npc_type.combat.always_aggro),
             // Mob::IsControllableBoat: the Boat and Rowboat races
@@ -111,16 +113,19 @@ impl Server {
                     .is_some_and(|s| s.formula.effect_id.contains(&(args[0] as i64 as i32)))
             })),
             "HasProcs" => b(self.has_procs(id)),
+            // Mob::CanThisClassDualWield: a client's skill and weapons, an NPC's dual wield skill
             "CanThisClassDualWield" => match client {
                 Some(c) => b(crate::combat::can_dual_wield(c, &self.combat_data)),
                 None => b(m()?.get_skill(eq_formulas::mob::skill::DUAL_WIELD) > 0),
             },
+            // Mob::CanClassEquipItem: all classes (65535), or the player class bit
             "CanClassEquipItem" => {
                 let item = self.get_item(args[0] as i64 as u32)?;
                 let classes = item.Classes;
                 b(classes == 65535
                     || ((1..=16).contains(&ms.class_) && classes & (1 << (ms.class_ - 1)) != 0))
             }
+            // Mob::CanRaceEquipItem: all races (65535), or the player race bit of the base race
             "CanRaceEquipItem" => {
                 let item = self.get_item(args[0] as i64 as u32)?;
                 let races = item.Races;

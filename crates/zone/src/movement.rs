@@ -320,6 +320,7 @@ pub fn get_fixed_z(ctx: &Ctx, n: &Npc, dest: Vec3, z_find_offset: i32) -> f32 {
     if ctx.in_liquid(v3(&n.position)) {
         return new_z;
     }
+    // Mob::FindDestGroundZ: the map's best z at the destination raised by the offset
     // FindDestGroundZ(destination, (-GetZOffset() / 2) + z_find_offset)
     let mut d = dest;
     d.z += (-n.z_offset() / 2.0) + z_find_offset as f32;

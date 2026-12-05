@@ -852,6 +852,7 @@ impl Server {
             HostAction::SignalClient { client, signal } => {
                 self.quest_event_player(Event::Signal, client as u16, &signal.to_string());
             }
+            // Mob::CameraEffect: OP_CameraEffect to one client or to everyone
             HostAction::CameraEffect {
                 client,
                 duration,

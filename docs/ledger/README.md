@@ -16,7 +16,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Lua API | `lua-api.tsv` | 4680 | 112 | 4568 | 4519 | 49 | 0 | 4508 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 65 | 462 | 462 | 0 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 198 | 805 | 805 | 0 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7731 | 7029 | 2291 | 0 | 4738 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7742 | 7018 | 2332 | 0 | 4686 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 210 | 0 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -109,7 +109,7 @@ Excluded: S1 bots: 142; S1 bots: read only by Client::SendBotCommandHelpWindow: 
 
 Unit: a function name with a body in a `.cpp` file of `zone/`, `world/`, `loginserver/`, `ucs/`, `queryserv/`, `eqlaunch/`, `shared_memory/`, `client_files/` or `common/` (overloads in one file are one unit). Excluded: the files of a scope decision, the Lua and GM command files that have their own inventory, and third-party code. Present means cited, not ported: the text of a non-test Rust file contains the qualified name (`Mob::CalcMaxHP`), or, for a function without a class, the name as a word of 8 or more characters. Unknown: no Rust file cites it; the function may be ported under another name, folded into another function, or absent. A row leaves `unknown` when a Rust file cites the name or `evidence.tsv` names the Rust code or the reason it is not needed.
 
-Excluded: #lootsim counts the loot of a throwaway NPC; no record flag is needed: 2; S1 bots: 785; S2 mercenaries: 232; S3 Perl: 3029; S4 client versions other than RoF2: 131; S6b telnet console: 56; counted in gm-commands and gm-sub-commands: 306; counted in lua-api: 2915; only Perl calls it; the faction check is CheckNPCFactionAlly (faction.rs): 1; the 4 s default under Client::SetAttackTimer and NPC::SetAttackTimer; no other mob attacks: 1; third-party library: 273.
+Excluded: #lootsim counts the loot of a throwaway NPC; no record flag is needed: 2; Client, NPC (npc_init_mana), Bot and Merc override it; the base version serves no live mob: 1; S1 bots: 785; S2 mercenaries: 232; S3 Perl: 3029; S4 client versions other than RoF2: 131; S6b telnet console: 56; an index accessor; the ability timers are named fields here (combat.summon, combat.enrage): 1; counted in gm-commands and gm-sub-commands: 306; counted in lua-api: 2915; forwards to the zone's id, which the Rust code reads directly: 1; forwards to the zone's version, which the Rust code reads directly: 1; no data bucket cache: the buckets are read from the table on each call: 1; only Perl calls it: 1; only Perl calls it (Lua's get_spell_stat is GetSpellStatValue): 1; only Perl calls it; the faction check is CheckNPCFactionAlly (faction.rs): 1; only log messages use it: 1; only the HTTP debug api uses it: 1; the 4 s default under Client::SetAttackTimer and NPC::SetAttackTimer; no other mob attacks: 1; the close mob list is built fresh on each call; there is no scan timer: 1; the item faction bonuses are worked out per request; no map to clear: 1; third-party library: 273.
 
 ### Database tables (`db-tables.tsv`)
 

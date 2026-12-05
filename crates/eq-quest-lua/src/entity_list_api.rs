@@ -523,6 +523,7 @@ pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
     });
 }
 
+/// (Mob::GetCloseMobList is this list for the mob)
 /// `EntityList::GetCloseMobList(mob)` (the `m_close_mobs` of `EntityList::ScanCloseMobs`, taken fresh: each
 /// mob within `Range:MobCloseScanDistance` or with an aggro range that reaches it, the mob itself too),
 /// then the `Lua_Mob` / `Lua_EntityList` filters: within `distance` (`CalculateDistance`), not the mob itself.

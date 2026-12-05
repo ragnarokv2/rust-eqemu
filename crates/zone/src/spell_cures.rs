@@ -98,6 +98,7 @@ impl Server {
         }
     }
 
+    /// (Mob::CastOnCurer and Mob::CastOnCure: both loops are here)
     /// `caster->CastOnCurer(spell); CastOnCure(spell)`: the cured buff's SE_CastOnCurer spell goes on the
     /// curer, its SE_CastOnCure spell on the cured.
     async fn cast_on_cure_effects(&mut self, caster: u16, target: u16, cured: u16) {

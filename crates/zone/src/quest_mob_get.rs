@@ -459,10 +459,12 @@ impl Server {
             "SeeInvisibleUndead" => b(ms?.see_invis_undead),
             "SeeHide" => b(t?.see_hide != 0),
             "SeeImprovedHide" => b(t?.see_improved_hide != 0),
+            // Mob::GetSpecialAbility
             "GetSpecialAbility" => {
                 let a = usize::try_from(args[0] as i64).ok()?;
                 b(*fm()?.special.get(a)?)
             }
+            // Mob::GetSpecialAbilityParam
             "GetSpecialAbilityParam" => {
                 let (a, p) = (
                     usize::try_from(args[0] as i64).ok()?,
@@ -507,6 +509,7 @@ impl Server {
             "GetPetType" => b(npc.and_then(|n| n.pet.as_ref()).map_or(255, |p| p.pet_type)),
             "GetPet" => b(self.pet_of(id).unwrap_or(0)),
             "GetUltimateOwner" => b(self.ultimate_owner(id)),
+            // Mob::GetMobTypeIdentifier: a client's character id, an NPC's type id
             "GetMobTypeIdentifier" => match (c, t) {
                 (Some(c), _) => b(c.character_id),
                 (_, Some(t)) => b(t.npc_id),
@@ -849,6 +852,7 @@ impl Server {
         }
     }
 
+    /// (Mob::GetOwner)
     /// the entity that owns a pet or a swarm pet (`GetOwnerID` when that mob is in the zone)
     pub(crate) fn owner_of(&self, id: u16) -> Option<u16> {
         let n = self.entity.npcs.get(&id)?;
@@ -1030,6 +1034,7 @@ impl Server {
         };
         let raw = m.class_;
         Some(match key {
+            // Mob::GetArchetype (the class switch) and Mob::GetArchetypeName
             "GetArchetypeName" => match class {
                 3..=5 | 8 | 15 => "Hybrid",
                 2 | 6 | 10..=14 => "Caster",

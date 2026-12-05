@@ -162,3 +162,14 @@ functions	zone/attack.cpp Mob::SetAttackTimer	excluded		the 4 s default under Cl
 functions	zone/npc.cpp NPC::IsFactionListAlly	excluded		only Perl calls it; the faction check is CheckNPCFactionAlly (faction.rs)
 functions	zone/npc.cpp NPC::IsRecordLootStats	excluded		#lootsim counts the loot of a throwaway NPC; no record flag is needed
 functions	zone/npc.cpp NPC::SetRecordLootStats	excluded		#lootsim counts the loot of a throwaway NPC; no record flag is needed
+functions	zone/mob.cpp Mob::CalcMaxMana	excluded		Client, NPC (npc_init_mana), Bot and Merc override it; the base version serves no live mob
+functions	zone/mob.cpp Mob::CheckScanCloseMobsMovingTimer	excluded		the close mob list is built fresh on each call; there is no scan timer
+functions	zone/mob.cpp Mob::ClearDataBucketCache	excluded		no data bucket cache: the buckets are read from the table on each call
+functions	zone/mob.cpp Mob::ClearItemFactionBonuses	excluded		the item faction bonuses are worked out per request; no map to clear
+functions	zone/mob.cpp Mob::GetInstanceVersion	excluded		forwards to the zone's version, which the Rust code reads directly
+functions	zone/mob.cpp Mob::GetLevelHP	excluded		only Perl calls it
+functions	zone/mob.cpp Mob::GetMobDescription	excluded		only log messages use it
+functions	zone/mob.cpp Mob::GetSnaredAmount	excluded		only the HTTP debug api uses it
+functions	zone/mob.cpp Mob::GetSpecialAbilityTimer	excluded		an index accessor; the ability timers are named fields here (combat.summon, combat.enrage)
+functions	zone/mob.cpp Mob::GetSpellStat	excluded		only Perl calls it (Lua's get_spell_stat is GetSpellStatValue)
+functions	zone/mob.cpp Mob::GetZoneID	excluded		forwards to the zone's id, which the Rust code reads directly

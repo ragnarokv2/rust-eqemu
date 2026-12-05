@@ -523,6 +523,7 @@ impl Server {
                     ai.spells.retain(|s| s.spell_id != spell_id);
                 }
             }
+            // Mob::CopyHateList: each entry, with its hate and damage, goes to the other NPC
             MobOp::CopyHateList(to) => {
                 let to = to as u16;
                 let entries: Vec<(u16, i64, i64)> = self
@@ -746,6 +747,7 @@ impl Server {
                     m.combat.melee_disabled = on;
                 }
             }
+            // Mob::AddNimbusEffect / Mob::RemoveNimbusEffect: the first free nimbus slot, then OP_AddNimbusEffect to the clients
             MobOp::Nimbus { effect, add } => {
                 if let Some(m) = self.entity.mob_mut(id) {
                     let n = &mut m.combat.nimbus;

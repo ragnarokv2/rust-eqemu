@@ -162,6 +162,7 @@ impl Server {
         Box::pin(self.ae_attack(caster, range, SLOT_PRIMARY, hits, true, rounds)).await;
     }
 
+    /// (Mob::AddFactionBonus: `combat.alliance` is current_alliance_faction / current_alliance_mod)
     /// SE_AddFaction: an alliance spell on an NPC (not a pet) with a primary faction gives the caster that
     /// faction's bonus (one alliance at a time).
     pub(crate) fn add_faction_effect(&mut self, caster: u16, target: u16, value: i64) {

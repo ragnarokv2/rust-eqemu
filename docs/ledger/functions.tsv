@@ -7198,125 +7198,125 @@ zone/merc.cpp NPC::GetNumberOfMercenaries	excluded	S2 mercenaries	-
 zone/merc.cpp NPC::LoadMercenaries	excluded	S2 mercenaries	-	
 zone/merc.cpp NPC::LoadMercenaryTypes	excluded	S2 mercenaries	-	
 zone/merc.cpp Zone::GetMercTemplate	excluded	S2 mercenaries	-	
-zone/mob.cpp Mob::AddFactionBonus	unknown		-	
+zone/mob.cpp Mob::AddFactionBonus	present	crates/zone/src/spell_melee.rs	-	
 zone/mob.cpp Mob::AddItemFactionBonus	present	crates/zone/src/bonuses.rs	-	
-zone/mob.cpp Mob::AddNimbusEffect	unknown		-	
+zone/mob.cpp Mob::AddNimbusEffect	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::ApplyHealthTransferDamage	present	crates/zone/src/spell_rest.rs	-	
 zone/mob.cpp Mob::BreakCharmPetIfConditionsMet	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CalcInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CalcMaxHP	unknown		-	
-zone/mob.cpp Mob::CalcMaxMana	unknown		-	
+zone/mob.cpp Mob::CalcMaxMana	excluded	Client, NPC (npc_init_mana), Bot and Merc override it; the base version serves no live mob	-	evidence.tsv
 zone/mob.cpp Mob::CalcSeeInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
-zone/mob.cpp Mob::CameraEffect	unknown		-	
-zone/mob.cpp Mob::CanClassEquipItem	unknown		-	
+zone/mob.cpp Mob::CameraEffect	present	crates/zone/src/quest_api.rs	-	
+zone/mob.cpp Mob::CanClassEquipItem	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::CanOpenDoors	present	crates/zone/src/doors.rs	-	
-zone/mob.cpp Mob::CanRaceEquipItem	unknown		-	
+zone/mob.cpp Mob::CanRaceEquipItem	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::CanThisClassBlock	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::CanThisClassDodge	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::CanThisClassDoubleAttack	present	crates/eq-formulas/src/formulas.rs	-	
-zone/mob.cpp Mob::CanThisClassDualWield	unknown		-	
+zone/mob.cpp Mob::CanThisClassDualWield	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::CanThisClassParry	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::CanThisClassRiposte	present	crates/eq-formulas/src/formulas.rs	-	
-zone/mob.cpp Mob::CanThisClassTripleAttack	unknown		-	
-zone/mob.cpp Mob::CancelSneakHide	unknown		-	
-zone/mob.cpp Mob::CastOnCure	unknown		-	
-zone/mob.cpp Mob::CastOnCurer	unknown		-	
+zone/mob.cpp Mob::CanThisClassTripleAttack	present	crates/zone/src/combat.rs	-	
+zone/mob.cpp Mob::CancelSneakHide	present	crates/zone/src/aa.rs	-	
+zone/mob.cpp Mob::CastOnCure	present	crates/zone/src/spell_cures.rs	-	
+zone/mob.cpp Mob::CastOnCurer	present	crates/zone/src/spell_cures.rs	-	
 zone/mob.cpp Mob::CastOnNumHitFade	present	crates/zone/src/spell_rest.rs	-	
 zone/mob.cpp Mob::ChangeSize	present	crates/zone/src/spell_misc.rs	-	
 zone/mob.cpp Mob::CheckBaneDamage	present	crates/zone/src/special_attacks.rs	-	
 zone/mob.cpp Mob::CheckDoorLoSCheat	present	crates/zone/src/los_cheat.rs	-	
 zone/mob.cpp Mob::CheckLosCheatExempt	present	crates/zone/src/los_cheat.rs	-	
-zone/mob.cpp Mob::CheckScanCloseMobsMovingTimer	unknown		-	
-zone/mob.cpp Mob::ClearAppearanceEffects	unknown		-	
-zone/mob.cpp Mob::ClearDataBucketCache	unknown		-	
+zone/mob.cpp Mob::CheckScanCloseMobsMovingTimer	excluded	the close mob list is built fresh on each call; there is no scan timer	-	evidence.tsv
+zone/mob.cpp Mob::ClearAppearanceEffects	present	crates/zone/src/gmcmd_rest26.rs	-	
+zone/mob.cpp Mob::ClearDataBucketCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
 zone/mob.cpp Mob::ClearEntityVariables	present	crates/eq-quest-lua/src/data_api.rs	-	
-zone/mob.cpp Mob::ClearItemFactionBonuses	unknown		-	
+zone/mob.cpp Mob::ClearItemFactionBonuses	excluded	the item faction bonuses are worked out per request; no map to clear	-	evidence.tsv
 zone/mob.cpp Mob::ClearSpecialAbilities	present	crates/zone/src/quest_act_npc.rs	-	
 zone/mob.cpp Mob::CloneAppearance	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::CommonBreakInvisible	present	crates/zone/src/aa.rs	-	
 zone/mob.cpp Mob::ConvertItemTypeToSkillID	unknown		-	
-zone/mob.cpp Mob::CopyHateList	unknown		-	
+zone/mob.cpp Mob::CopyHateList	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::CountDispellableBuffs	unknown		-	
-zone/mob.cpp Mob::CreateDespawnPacket	unknown		-	
+zone/mob.cpp Mob::CreateDespawnPacket	present	crates/zone/src/entity.rs	-	
 zone/mob.cpp Mob::CreateHPPacket	present	crates/zone/src/party_health.rs	-	
 zone/mob.cpp Mob::CreateSpawnPacket	present	crates/zone/src/npc.rs	-	2 definitions
-zone/mob.cpp Mob::DelGlobal	unknown		-	
-zone/mob.cpp Mob::DeleteBucket	unknown		-	
-zone/mob.cpp Mob::DeleteEntityVariable	unknown		-	
+zone/mob.cpp Mob::DelGlobal	present	crates/eq-quest-lua/src/data_api.rs	-	
+zone/mob.cpp Mob::DeleteBucket	present	crates/eq-quest-lua/src/data_api.rs	-	
+zone/mob.cpp Mob::DeleteEntityVariable	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::DispatchZoneControllerEvent	present	crates/zone/src/zone_controller.rs	-	
 zone/mob.cpp Mob::DoAnim	present	crates/zone/src/special_attacks.rs	-	
 zone/mob.cpp Mob::DoGravityEffect	present	crates/zone/src/gravity.rs	-	
 zone/mob.cpp Mob::DoKnockback	present	crates/zone/src/quest_act.rs	-	
 zone/mob.cpp Mob::DoLosChecks	present	crates/zone/src/los_cheat.rs	-	
-zone/mob.cpp Mob::Emote	unknown		-	
-zone/mob.cpp Mob::EntityVariableExists	unknown		-	
+zone/mob.cpp Mob::Emote	present	crates/zone/src/quest.rs	-	
+zone/mob.cpp Mob::EntityVariableExists	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::ExecWeaponProc	present	crates/zone/src/procs.rs	-	
 zone/mob.cpp Mob::FaceTarget	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::FillSpawnStruct	present	crates/zone/src/client.rs	-	
-zone/mob.cpp Mob::FindDestGroundZ	unknown		-	
+zone/mob.cpp Mob::FindDestGroundZ	present	crates/zone/src/movement.rs	-	
 zone/mob.cpp Mob::FindGroundZ	present	crates/eq-quest-lua/src/host.rs	-	
 zone/mob.cpp Mob::GMMove	present	crates/zone/src/ai.rs	-	2 definitions
 zone/mob.cpp Mob::GetActSpellCasttime	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::GetAppearanceValue	present	crates/zone/src/npc.rs	-	
-zone/mob.cpp Mob::GetArchetype	unknown		-	
-zone/mob.cpp Mob::GetArchetypeName	unknown		-	
+zone/mob.cpp Mob::GetArchetype	present	crates/zone/src/quest_mob_get.rs	-	
+zone/mob.cpp Mob::GetArchetypeName	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob.cpp Mob::GetBucket	present	crates/zone/src/zonedb.rs	-	
-zone/mob.cpp Mob::GetBucketExpires	unknown		-	
-zone/mob.cpp Mob::GetBucketRemaining	unknown		-	
+zone/mob.cpp Mob::GetBucketExpires	present	crates/eq-quest-lua/src/data_api.rs	-	
+zone/mob.cpp Mob::GetBucketRemaining	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::GetClassPlural	present	crates/zone/src/npc_emotes.rs	-	
 zone/mob.cpp Mob::GetCleanName	present	crates/zone/src/quest.rs	-	
-zone/mob.cpp Mob::GetCloseMobList	unknown		-	
+zone/mob.cpp Mob::GetCloseMobList	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
 zone/mob.cpp Mob::GetCrippBlowChance	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::GetCritDmgMod	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::GetCriticalChanceBonus	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::GetDecayEffectValue	present	crates/zone/src/spell_crit.rs	-	
 zone/mob.cpp Mob::GetDefaultGender	present	crates/zone/src/default_gender.rs	-	
 zone/mob.cpp Mob::GetDefaultRaceSize	present	crates/eq-quest-lua/src/host.rs	-	
-zone/mob.cpp Mob::GetEntityVariable	unknown		-	
+zone/mob.cpp Mob::GetEntityVariable	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::GetEntityVariables	present	crates/zone/src/gmcmd_rest7.rs	-	
-zone/mob.cpp Mob::GetFactionBonus	unknown		-	
+zone/mob.cpp Mob::GetFactionBonus	present	crates/zone/src/faction.rs	-	
 zone/mob.cpp Mob::GetFactionRace	present	crates/zone/src/faction.rs	-	
-zone/mob.cpp Mob::GetGlobal	unknown		-	
+zone/mob.cpp Mob::GetGlobal	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::GetGroundZ	present	crates/zone/src/movement.rs	-	
 zone/mob.cpp Mob::GetHaste	present	crates/eq-formulas/src/formulas.rs	-	
-zone/mob.cpp Mob::GetInstanceVersion	unknown		-	
+zone/mob.cpp Mob::GetInstanceVersion	excluded	forwards to the zone's version, which the Rust code reads directly	-	evidence.tsv
 zone/mob.cpp Mob::GetItemFactionBonus	present	crates/zone/src/bonuses.rs	-	
-zone/mob.cpp Mob::GetItemHPBonuses	unknown		-	
+zone/mob.cpp Mob::GetItemHPBonuses	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::GetItemStat	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/mob.cpp Mob::GetItemTypeBySkill	unknown		-	
-zone/mob.cpp Mob::GetLevelHP	unknown		-	
+zone/mob.cpp Mob::GetLevelHP	excluded	only Perl calls it	-	evidence.tsv
 zone/mob.cpp Mob::GetMeleeDamageMod_SE	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetMeleeDmgPositionMod	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetMeleeMinDamageMod_SE	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetMeleeMitigation	present	crates/zone/src/quest_mob_reads.rs	-	
-zone/mob.cpp Mob::GetMobDescription	unknown		-	
-zone/mob.cpp Mob::GetMobTypeIdentifier	unknown		-	
+zone/mob.cpp Mob::GetMobDescription	excluded	only log messages use it	-	evidence.tsv
+zone/mob.cpp Mob::GetMobTypeIdentifier	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob.cpp Mob::GetModSkillDmgTaken	unknown		-	
 zone/mob.cpp Mob::GetModVulnerability	present	crates/zone/src/quest_mob_get.rs	-	
-zone/mob.cpp Mob::GetOwner	unknown		-	
-zone/mob.cpp Mob::GetOwnerOrSelf	unknown		-	
-zone/mob.cpp Mob::GetPositionalDmgAmt	unknown		-	
-zone/mob.cpp Mob::GetPositionalDmgTaken	unknown		-	
-zone/mob.cpp Mob::GetPositionalDmgTakenAmt	unknown		-	
+zone/mob.cpp Mob::GetOwner	present	crates/zone/src/quest_mob_get.rs	-	
+zone/mob.cpp Mob::GetOwnerOrSelf	present	crates/zone/src/faction.rs	-	
+zone/mob.cpp Mob::GetPositionalDmgAmt	present	crates/eq-formulas/src/combat.rs	-	
+zone/mob.cpp Mob::GetPositionalDmgTaken	present	crates/eq-formulas/src/combat.rs	-	
+zone/mob.cpp Mob::GetPositionalDmgTakenAmt	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetRacePlural	present	crates/zone/src/npc_emotes.rs	-	
-zone/mob.cpp Mob::GetScopedBucketKeys	unknown		-	
+zone/mob.cpp Mob::GetScopedBucketKeys	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::GetSeeInvisibleLevelFromNPCStat	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::GetSkillByItemType	unknown		-	
 zone/mob.cpp Mob::GetSkillDmgAmt	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetSkillDmgTaken	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetSkillReuseTime	present	crates/zone/src/spell_melee.rs	-	
-zone/mob.cpp Mob::GetSnaredAmount	unknown		-	
-zone/mob.cpp Mob::GetSpecialAbility	unknown		-	
-zone/mob.cpp Mob::GetSpecialAbilityParam	unknown		-	
-zone/mob.cpp Mob::GetSpecialAbilityTimer	unknown		-	
+zone/mob.cpp Mob::GetSnaredAmount	excluded	only the HTTP debug api uses it	-	evidence.tsv
+zone/mob.cpp Mob::GetSpecialAbility	present	crates/zone/src/quest_mob_get.rs	-	
+zone/mob.cpp Mob::GetSpecialAbilityParam	present	crates/zone/src/quest_mob_get.rs	-	
+zone/mob.cpp Mob::GetSpecialAbilityTimer	excluded	an index accessor; the ability timers are named fields here (combat.summon, combat.enrage)	-	evidence.tsv
 zone/mob.cpp Mob::GetSpecialFactionCon	present	crates/eq-formulas/src/formulas.rs	-	
-zone/mob.cpp Mob::GetSpellHPBonuses	unknown		-	
-zone/mob.cpp Mob::GetSpellStat	unknown		-	
+zone/mob.cpp Mob::GetSpellHPBonuses	present	crates/zone/src/quest_mob_reads.rs	-	
+zone/mob.cpp Mob::GetSpellStat	excluded	only Perl calls it (Lua's get_spell_stat is GetSpellStatValue)	-	evidence.tsv
 zone/mob.cpp Mob::GetTargetDescription	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/mob.cpp Mob::GetUltimateOwner	present	crates/zone/src/pets.rs	-	
-zone/mob.cpp Mob::GetVulnerability	unknown		-	
-zone/mob.cpp Mob::GetWeaponSpeedbyHand	unknown		-	
-zone/mob.cpp Mob::GetZoneID	unknown		-	
+zone/mob.cpp Mob::GetVulnerability	present	crates/zone/src/spell_crit.rs	-	
+zone/mob.cpp Mob::GetWeaponSpeedbyHand	present	crates/zone/src/procs.rs	-	
+zone/mob.cpp Mob::GetZoneID	excluded	forwards to the zone's id, which the Rust code reads directly	-	evidence.tsv
 zone/mob.cpp Mob::HandleDoorOpen	present	crates/zone/src/doors.rs	-	
 zone/mob.cpp Mob::HasAnInvisibilityEffect	unknown		-	
 zone/mob.cpp Mob::HasBotAttackFlag	unknown		-	
@@ -7362,7 +7362,7 @@ zone/mob.cpp Mob::RandomTimer	present	crates/zone/src/movement.rs	-
 zone/mob.cpp Mob::RandomizeFeatures	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/mob.cpp Mob::RemoveAllNimbusEffects	unknown		-	
 zone/mob.cpp Mob::RemoveFromHateList	present	crates/zone/src/quest_api.rs	-	
-zone/mob.cpp Mob::RemoveNimbusEffect	unknown		-	
+zone/mob.cpp Mob::RemoveNimbusEffect	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::ResistElementalWeaponDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/mob.cpp Mob::Say	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/mob.cpp Mob::SayString	present	crates/zone/src/pets.rs	-	4 definitions

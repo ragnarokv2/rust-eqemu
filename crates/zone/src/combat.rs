@@ -1328,6 +1328,7 @@ impl Server {
                     Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
                 }
             }
+            // Mob::CanThisClassTripleAttack: classic level 60 war/rng/mnk/ber, else the triple attack skill
             let triple = if self.rules.b("Combat:ClassicTripleAttack") {
                 m.level >= 60
                     && matches!(

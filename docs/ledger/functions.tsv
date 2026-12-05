@@ -7283,7 +7283,7 @@ zone/mob.cpp Mob::GetInstanceVersion	excluded	forwards to the zone's version, wh
 zone/mob.cpp Mob::GetItemFactionBonus	present	crates/zone/src/bonuses.rs	-	
 zone/mob.cpp Mob::GetItemHPBonuses	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::GetItemStat	present	crates/eq-quest-lua/src/mob_api.rs	-	
-zone/mob.cpp Mob::GetItemTypeBySkill	unknown		-	
+zone/mob.cpp Mob::GetItemTypeBySkill	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::GetLevelHP	excluded	only Perl calls it	-	evidence.tsv
 zone/mob.cpp Mob::GetMeleeDamageMod_SE	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetMeleeDmgPositionMod	present	crates/eq-formulas/src/combat.rs	-	

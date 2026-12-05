@@ -404,6 +404,21 @@ pub(crate) fn can_dual_wield(c: &Client, data: &CombatData) -> bool {
             || matches!(c.class_, class::MONK | class::BEASTLORD | 26 | 34))
 }
 
+/// `Mob::GetItemTypeBySkill`: the item type a projectile of `skill` shows (Hand to Hand and the rest: martial)
+pub(crate) fn item_type_by_skill(s: usize) -> u8 {
+    match s {
+        skill::THROWING => 19,
+        skill::ARCHERY => 27,
+        skill::ONE_HAND_SLASHING => 0,
+        skill::TWO_HAND_SLASHING => 1,
+        skill::ONE_HAND_PIERCING => 2,
+        skill::TWO_HAND_PIERCING => 35,
+        skill::ONE_HAND_BLUNT => 3,
+        skill::TWO_HAND_BLUNT => 4,
+        _ => 45,
+    }
+}
+
 /// `Mob::GetSkillByItemType`: the melee skills of `weapon_skill`, a bow's Archery and a thrown item's Throwing
 pub(crate) fn skill_by_item_type(itemtype: u8) -> usize {
     match itemtype {

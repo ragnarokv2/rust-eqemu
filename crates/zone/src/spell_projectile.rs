@@ -105,6 +105,28 @@ impl Server {
         arc: f32,
         id_file: Option<&str>,
     ) {
+        self.projectile_animation_skill(
+            from, to, item_id, is_arrow, speed, angle, tilt, arc, id_file, 0,
+        )
+        .await;
+    }
+
+    /// `Mob::ProjectileAnimation` with its `skillInUse`: a skill (not 0) shows the item type of the skill
+    /// (`GetItemTypeBySkill`) in place of the item's own.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn projectile_animation_skill(
+        &mut self,
+        from: u16,
+        to: u16,
+        item_id: u32,
+        is_arrow: bool,
+        speed: f32,
+        angle: f32,
+        tilt: f32,
+        arc: f32,
+        id_file: Option<&str>,
+        skill: usize,
+    ) {
         let (Some(src), Some(dst)) = (self.combat_body(from), self.combat_body(to)) else {
             return;
         };
@@ -113,7 +135,13 @@ impl Server {
         let Some(item) = self.get_item(wanted) else {
             return;
         };
-        let item_type = if is_arrow { 27 } else { item.ItemType };
+        let item_type = if is_arrow {
+            27
+        } else if skill != 0 {
+            crate::combat::item_type_by_skill(skill)
+        } else {
+            item.ItemType
+        };
         let speed = if speed == 0.0 { 4.0 } else { speed };
         // CalculateHeadingToTarget
         let angle = if angle == 0.0 {

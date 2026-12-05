@@ -207,15 +207,20 @@ async fn main() {
         }
         "export-client-files" => {
             let (_, mut conn) = database("eqemu_config.json").await;
+            let mut content = content_database("eqemu_config.json").await;
             let kind = rest.first().map_or("", String::as_str);
-            for l in client_files::export(&mut conn, std::path::Path::new("."), kind).await {
+            for l in
+                client_files::export(&mut conn, &mut content, std::path::Path::new("."), kind).await
+            {
                 println!("{l}");
             }
             let _ = conn.disconnect().await;
         }
         "import-client-files" => {
             let (_, mut conn) = database("eqemu_config.json").await;
-            for l in client_files::import(&mut conn, std::path::Path::new(".")).await {
+            let mut content = content_database("eqemu_config.json").await;
+            for l in client_files::import(&mut conn, &mut content, std::path::Path::new(".")).await
+            {
                 println!("{l}");
             }
             let _ = conn.disconnect().await;
@@ -232,6 +237,18 @@ async fn database(conf: &str) -> (spells::Database, mysql_async::Conn) {
     let d = spells::database(&text).unwrap_or_else(|e| die(&e));
     let conn = spells::connect(&d).await.unwrap_or_else(|e| die(&e));
     (d, conn)
+}
+
+/// The content database's connection when the config has one (`content_db.Connect`); it must
+/// connect, as in the C++.
+async fn content_database(conf: &str) -> Option<mysql_async::Conn> {
+    let text = std::fs::read_to_string(conf).ok()?;
+    let d = client_files::content_database(&text)?;
+    Some(
+        spells::connect(&d)
+            .await
+            .unwrap_or_else(|_| die("Unable to connect to the content database")),
+    )
 }
 
 async fn export_spells(args: &[String]) {

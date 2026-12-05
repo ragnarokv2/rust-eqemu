@@ -585,6 +585,25 @@ pub fn check_trivial_min_max_level_drop(n: &mut Npc, killer_level: u16) {
 }
 
 impl Server {
+    /// `Zone::ReloadLootTables` (ClearLootTables, then the loot tables of the NPCs in the zone) for #reload loot.
+    pub(crate) async fn reload_loot_tables(&mut self) {
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.loot = LootCache::default();
+        }
+        let mut ids: Vec<u32> = self
+            .entity
+            .npcs
+            .values()
+            .map(|n| n.npc_type.loottable_id)
+            .filter(|&id| id != 0)
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        for id in ids {
+            self.load_loot_table(id).await;
+        }
+    }
+
     /// Zone::LoadLootTable(loottable_id) into the zone cache.
     async fn load_loot_table(&mut self, id: u32) {
         if id == 0 {
@@ -752,6 +771,25 @@ mod tests {
     use super::*;
     use crate::npc_types::NpcType;
     use crate::random::Scripted;
+
+    /// #reload loot (Zone::ReloadLootTables): the cache is emptied, then refilled from the NPCs' tables only.
+    #[tokio::test]
+    async fn reloading_the_loot_tables_drops_what_no_npc_uses() {
+        let (mut s, _): (Server, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.zone.as_mut().unwrap().spawns.loot.tables.push(Loottable {
+            id: 99,
+            ..Default::default()
+        });
+        s.reload_loot_tables().await;
+        assert!(s.zone.as_ref().unwrap().spawns.loot.table(99).is_none());
+    }
 
     fn item(id: u32, slots: u32, ac: i32) -> Arc<ItemData> {
         let mut it: ItemData = eq_rof2::pod::zeroed();

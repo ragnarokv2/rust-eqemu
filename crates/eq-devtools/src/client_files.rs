@@ -6,8 +6,8 @@
 //! `client_files/import` (import_client_files) reads the same four files back from `<server folder>/import/`,
 //! each table emptied first.
 //!
-//! shortcut: one database; the C++ reads spells, skill caps and base data from the content database when
-//! eqemu_config.json has one. Add it when a split content database is used with this tool.
+//! Spells, skill caps and base data go through the content database when eqemu_config.json has one
+//! (`content_db.Connect`, else `content_db.SetMySQL(database)`), the strings through the main database.
 
 use eq_db_repos::repo::Entity;
 use eq_db_repos::tables::{base_data::BaseData, db_str::DbStr, spells_new::SpellsNew};
@@ -62,6 +62,41 @@ pub fn exports() -> [(
     ]
 }
 
+/// Which exports (and imports) use the content database: spells, skill caps, base data (not db_str).
+pub const FROM_CONTENT: [bool; 4] = [true, true, true, false];
+
+/// `content_db`: the content connection when there is one, else the main one.
+fn pick<'a>(main: &'a mut Conn, content: &'a mut Option<Conn>, is_content: bool) -> &'a mut Conn {
+    match content {
+        Some(c) if is_content => c,
+        _ => main,
+    }
+}
+
+/// `server.content_database` of eqemu_config.json, when its host is set (`ContentDbHost`).
+pub fn content_database(config: &str) -> Option<crate::spells::Database> {
+    let j: serde_json::Value = serde_json::from_str(config).ok()?;
+    let c = &j["server"]["content_database"];
+    let get = |k: &str| match &c[k] {
+        serde_json::Value::String(v) => v.clone(),
+        serde_json::Value::Number(v) => v.to_string(),
+        _ => String::new(),
+    };
+    let host = get("host");
+    (!host.is_empty()).then(|| crate::spells::Database {
+        host,
+        port: get("port")
+            .trim()
+            .parse()
+            .ok()
+            .filter(|p| *p != 0)
+            .unwrap_or(3306),
+        user: get("username"),
+        pass: get("password"),
+        db: get("db"),
+    })
+}
+
 /// The export types of `kind` ("spells", "skills", "basedata"/"base_data", "dbstr"/"dbstring", any case);
 /// all of them for anything else, as the C++ does.
 pub fn selected(kind: &str) -> Vec<usize> {
@@ -76,7 +111,12 @@ pub fn selected(kind: &str) -> Vec<usize> {
 
 /// Writes the chosen files to `<server_dir>/export/`; a file that cannot be opened is skipped with an error
 /// line. Returns the log lines.
-pub async fn export(conn: &mut Conn, server_dir: &std::path::Path, kind: &str) -> Vec<String> {
+pub async fn export(
+    conn: &mut Conn,
+    content: &mut Option<Conn>,
+    server_dir: &std::path::Path,
+    kind: &str,
+) -> Vec<String> {
     let all = exports();
     let mut log = vec![];
     for i in selected(kind) {
@@ -86,7 +126,10 @@ pub async fn export(conn: &mut Conn, server_dir: &std::path::Path, kind: &str) -
             log.push(format!("Unable to open export/{file} to write, skipping."));
             continue;
         };
-        let lines: Vec<Option<Vec<u8>>> = match conn.query(sql.as_str()).await {
+        let lines: Vec<Option<Vec<u8>>> = match pick(conn, content, FROM_CONTENT[i])
+            .query(sql.as_str())
+            .await
+        {
             Ok(l) => l,
             Err(e) => {
                 log.push(format!("Query failed for export/{file}: {e}"));
@@ -225,7 +268,11 @@ fn file_lines(b: &[u8]) -> impl Iterator<Item = &[u8]> {
 }
 
 /// Imports the four files of `<server_dir>/import/` (the C++ always does all of them). Returns the log lines.
-pub async fn import(conn: &mut Conn, server_dir: &std::path::Path) -> Vec<String> {
+pub async fn import(
+    main: &mut Conn,
+    content: &mut Option<Conn>,
+    server_dir: &std::path::Path,
+) -> Vec<String> {
     let mut log = vec![];
     let dir = server_dir.join("import");
     let read = |f: &str, log: &mut Vec<String>| {
@@ -235,6 +282,7 @@ pub async fn import(conn: &mut Conn, server_dir: &std::path::Path) -> Vec<String
             .ok()
     };
     log.push("Importing Spells".into());
+    let conn = pick(main, content, true);
     if let Some(b) = read("spells_us.txt", &mut log) {
         let _ = conn.query_drop("DELETE FROM spells_new").await;
         let columns = conn
@@ -265,6 +313,7 @@ pub async fn import(conn: &mut Conn, server_dir: &std::path::Path) -> Vec<String
         }
     }
     log.push("Importing DB Strings".into());
+    let conn = main;
     if let Some(b) = read("dbstr_us.txt", &mut log) {
         let _ = conn.query_drop("DELETE FROM db_str").await;
         for sql in file_lines(&b).skip(1).filter_map(db_str_insert) {
@@ -277,6 +326,21 @@ pub async fn import(conn: &mut Conn, server_dir: &std::path::Path) -> Vec<String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spells_skills_and_base_data_come_from_the_content_database() {
+        // export_client_files / import_client_files: content_db for these three, database for db_str
+        let kinds: Vec<&str> = exports().iter().map(|e| e.0).collect();
+        assert_eq!(kinds, ["spells", "skills", "basedata", "dbstr"]);
+        assert_eq!(FROM_CONTENT, [true, true, true, false]);
+        let cfg = r#"{"server": {"database": {"host": "db"}, "content_database": {"host": "c", "port": "0", "username": "u", "password": "p", "db": "content"}}}"#;
+        let c = content_database(cfg).unwrap();
+        assert_eq!(
+            (c.host.as_str(), c.port, c.db.as_str()),
+            ("c", 3306, "content")
+        );
+        assert!(content_database(r#"{"server": {"database": {"host": "db"}}}"#).is_none());
+    }
 
     #[test]
     fn the_queries_and_the_types_follow_the_cpp() {

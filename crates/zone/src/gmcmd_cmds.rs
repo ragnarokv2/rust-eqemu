@@ -1585,7 +1585,7 @@ impl Server {
         let rows = self
             .db
             .raw(&format!(
-                "SELECT `id`, `name` FROM `{items}` WHERE LOWER(`name`) LIKE '%{}%' ORDER BY id ASC LIMIT 50",
+                "SELECT `id`, `name` FROM {items} WHERE LOWER(`name`) LIKE '%{}%' ORDER BY id ASC LIMIT 50",
                 escape(&crit)
             ))
             .await;
@@ -1629,7 +1629,7 @@ impl Server {
         let rows = self
             .db
             .raw(&format!(
-                "SELECT `id`, `name` FROM `{}` WHERE {filter} ORDER BY `id` ASC LIMIT 50",
+                "SELECT `id`, `name` FROM {} WHERE {filter} ORDER BY `id` ASC LIMIT 50",
                 self.db.t("npc_types")
             ))
             .await;

@@ -183,6 +183,10 @@ impl Server {
                 Box::pin(self.reload_static_data()).await;
                 done("Static zone data")
             }
+            14 => {
+                self.reload_loot_tables().await;
+                done("Loot")
+            }
             15 => {
                 self.reload_maps();
                 done("Maps")
@@ -209,7 +213,8 @@ impl Server {
                 done("Tasks")
             }
             29 => {
-                self.load_traps().await;
+                // EntityList::UpdateAllTraps(true, true): every trap reads its row again (new rows wait for a boot)
+                self.update_all_traps(true, true).await;
                 done("Traps")
             }
             30 => {
@@ -403,7 +408,7 @@ mod tests {
             "Attempting to reload [Variables] locally from command [#reload variables]"
         );
         assert_eq!(l[1], "Variables reloaded");
-        let l = run(&mut s, a, "#reload loot").await;
+        let l = run(&mut s, a, "#reload perl_event_export_settings").await;
         assert_eq!(l[1], "Nothing to reload for this type in this port");
         // the cached veteran rewards are dropped, to be read again (before, they were kept for good)
         s.vet_rewards = Some(vec![]);

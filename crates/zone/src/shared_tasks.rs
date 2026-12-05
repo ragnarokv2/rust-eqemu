@@ -59,6 +59,20 @@ fn put_name(p: &mut [u8], at: usize, name: &str) {
     p[at..at + n].copy_from_slice(&b[..n]);
 }
 
+/// TaskManager::IsActiveTaskComplete: every activity that is not optional is completed.
+fn is_active_task_complete(
+    task: &TaskInformation,
+    ct: &crate::tasks::ClientTaskInformation,
+) -> bool {
+    (0..task.activity_count).all(|i| {
+        task.activities.get(i).is_some_and(|a| a.optional)
+            || ct
+                .activity
+                .get(i)
+                .is_some_and(|a| a.activity_state == ActivityState::Completed)
+    })
+}
+
 impl Server {
     // ---------------------------------------------------------------- zone -> world
 
@@ -96,11 +110,24 @@ impl Server {
             return;
         };
         let count = count.min(act.goal_count - done);
+        let new_count = (done + count).max(0);
+        let shared_id = c.shared_task_id;
         let mut p = vec![0u8; 20];
         put(&mut p, 0, c.character_id);
         put(&mut p, 4, task.id);
         put(&mut p, 8, activity_id as u32);
-        put(&mut p, 12, (done + count).max(0) as u32);
+        put(&mut p, 12, new_count as u32);
+        // ClientTaskState::SyncSharedTaskZoneClientDoneCountState: the members here take the
+        // count at once (before world's update comes back)
+        if shared_id != 0 {
+            for m in self.entity.clients.values_mut() {
+                if m.shared_task_id == shared_id
+                    && let Some(a) = m.tasks.active_shared_task.activity.get_mut(activity_id)
+                {
+                    a.done_count = new_count;
+                }
+            }
+        }
         self.world.send(OP_SHARED_TASK_UPDATE, &p);
     }
 
@@ -126,6 +153,120 @@ impl Server {
         self.world.send(OP_SHARED_TASK_KICK_PLAYERS, &p);
     }
 
+    /// TaskManager::SyncClientSharedTaskWithPersistedState (TaskManager::SyncClientSharedTaskState
+    /// at zone-in): a local shared task that fell behind the shared state takes its done counts;
+    /// a member who was away when it was completed is given the completion (replay timer, event,
+    /// rewards: TaskManager::IsActiveTaskComplete and not yet rewarded), then the state is saved.
+    async fn sync_shared_task_with_persisted(
+        &mut self,
+        id: u16,
+        shared_id: i64,
+        acts: &[Vec<Option<Vec<u8>>>],
+    ) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let st = &mut c.tasks.active_shared_task;
+        let mut behind = false;
+        for a in acts {
+            let n = |i: usize| -> i64 {
+                a.get(i)
+                    .and_then(|c| c.as_ref())
+                    .and_then(|b| String::from_utf8_lossy(b).trim().parse().ok())
+                    .unwrap_or(0)
+            };
+            let Some(info) = st.activity.get_mut(n(0) as usize) else {
+                continue;
+            };
+            if i64::from(info.done_count) < n(1) {
+                info.done_count = n(1) as i32;
+                info.activity_state = if n(2) > 0 {
+                    ActivityState::Completed
+                } else {
+                    ActivityState::Hidden
+                };
+                info.updated = true;
+                behind = true;
+            }
+        }
+        let task_id = st.task_id;
+        let rewarded = st.was_rewarded;
+        c.shared_task_id = shared_id;
+        if !behind {
+            return;
+        }
+        let task = self.tasks.get_task(task_id).cloned();
+        if let Some(task) = task
+            && !rewarded
+            && let Some(c) = self.entity.clients.get(&id)
+            && is_active_task_complete(&task, &c.tasks.active_shared_task)
+        {
+            let last = task.activity_count.saturating_sub(1);
+            let done = c.tasks.active_shared_task.activity[last].done_count;
+            self.complete_task(id, task_id, (done, last)).await;
+        }
+        self.queue_task_state(id).await;
+    }
+
+    /// TaskManager::SyncClientSharedTaskRemoveLocalIfNotExists: a local shared task whose
+    /// membership is gone is deleted here, with NO_LONGER_MEMBER_TITLE.
+    async fn sync_shared_task_remove_local(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let task_id = c.tasks.active_shared_task.task_id;
+        if task_id == TASKSLOTEMPTY {
+            return;
+        }
+        let cid = c.character_id;
+        c.tasks.active_shared_task = Default::default();
+        c.tasks.active_shared_task.task_id = TASKSLOTEMPTY;
+        let title = self
+            .tasks
+            .get_task(task_id)
+            .map(|t| t.title.clone())
+            .unwrap_or_default();
+        if let Some(c) = self.cl(id) {
+            // TaskStr::NO_LONGER_MEMBER_TITLE
+            c.message_string_args(crate::worldserver::chat::YELLOW, 8960, &[title.as_bytes()]);
+        }
+        for t in ["character_tasks", "character_activities"] {
+            self.db
+                .raw(&format!(
+                    "DELETE FROM {} WHERE charid = {cid} AND taskid = {task_id}",
+                    self.db.t(t)
+                ))
+                .await;
+        }
+    }
+
+    /// Client::LoadClientSharedCompletedTasks: the task ids of the character's completed shared
+    /// tasks (a failed read keeps the list).
+    pub(crate) async fn load_client_shared_completed_tasks(&mut self, id: u16) {
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
+        let Some(rows) = self
+            .db
+            .raw_ok(&format!(
+                "SELECT cst.task_id FROM {} cstm JOIN {} cst ON cstm.shared_task_id = cst.id WHERE cstm.character_id = {cid} GROUP BY cst.task_id",
+                self.db.t("completed_shared_task_members"),
+                self.db.t("completed_shared_tasks")
+            ))
+            .await
+        else {
+            return;
+        };
+        let ids: Vec<u32> = rows
+            .iter()
+            .filter_map(|r| r.first()?.as_ref())
+            .filter_map(|b| String::from_utf8_lossy(b).trim().parse().ok())
+            .collect();
+        if let Some(c) = self.cl(id) {
+            c.tasks.completed_shared_tasks = ids;
+        }
+    }
+
     /// The zone-in part (`CompleteConnect`): the shared task from world's rows, then the member list
     pub async fn load_shared_task_state(&mut self, id: u16) {
         let Some(cid) = self.cl(id).map(|c| c.character_id) else {
@@ -141,18 +282,23 @@ impl Server {
             Some((task, acts)) => (task, Some(acts)),
             None => {
                 let t = |n: &str| self.db.t(n);
-                let rows = self
+                // a failed read is not "no membership": nothing is removed then
+                let Some(rows) = self
                     .db
-                    .raw(&format!(
+                    .raw_ok(&format!(
                         "SELECT st.id, st.task_id, UNIX_TIMESTAMP(st.accepted_time) FROM {} m JOIN {} st ON st.id = m.shared_task_id                          WHERE m.character_id = {cid} LIMIT 1",
                         t("shared_task_members"),
                         t("shared_tasks")
                     ))
-                    .await;
+                    .await
+                else {
+                    return;
+                };
                 (rows, None)
             }
         };
         let Some(r) = rows.first() else {
+            self.sync_shared_task_remove_local(id).await;
             return;
         };
         let num = |i: usize| -> i64 {
@@ -162,6 +308,25 @@ impl Server {
                 .unwrap_or(0)
         };
         let (shared_id, task_id, accepted) = (num(0), num(1) as u32, num(2) as u32);
+        if self
+            .cl(id)
+            .is_some_and(|c| c.tasks.active_shared_task.task_id != TASKSLOTEMPTY)
+        {
+            let acts = match pre_acts {
+                Some(a) => a,
+                None => {
+                    self.db
+                        .raw(&format!(
+                            "SELECT activity_id, done_count, UNIX_TIMESTAMP(completed_time) FROM {} WHERE shared_task_id = {shared_id}",
+                            self.db.t("shared_task_activity_state")
+                        ))
+                        .await
+                }
+            };
+            self.sync_shared_task_with_persisted(id, shared_id, &acts)
+                .await;
+            return;
+        }
         let Some(task) = self.tasks.get_task(task_id).cloned() else {
             return;
         };
@@ -914,6 +1079,44 @@ mod tests {
         assert_eq!((w[2].0, u32_at(&w[2].1, 4), w[2].1[12]), (0x0317, 7, 1));
     }
 
+    /// TaskManager::SyncClientSharedTaskWithPersistedState: a member away while the shared task
+    /// was completed takes the shared done counts and is given the completion once; and
+    /// SyncClientSharedTaskRemoveLocalIfNotExists: without a membership the local task goes.
+    /// Before, the local state stayed behind (and unrewarded) or stayed after the task ended.
+    #[tokio::test]
+    async fn a_shared_task_syncs_with_world_at_zone_in() {
+        let (mut s, a, _rx) = world();
+        let task = s.tasks.get_task(7).cloned().unwrap();
+        s.entity
+            .clients
+            .get_mut(&a)
+            .unwrap()
+            .tasks
+            .accept_task_slot(&task, 1)
+            .unwrap();
+        let row = |v: &[&str]| -> Vec<Option<Vec<u8>>> {
+            v.iter().map(|x| Some(x.as_bytes().to_vec())).collect()
+        };
+        s.sync_shared_task_with_persisted(a, 99, &[row(&["0", "2", "500"])])
+            .await;
+        let c = &s.entity.clients[&a];
+        let st = &c.tasks.active_shared_task;
+        assert_eq!(st.activity[0].done_count, 2);
+        assert_eq!(st.activity[0].activity_state, ActivityState::Completed);
+        assert!(st.was_rewarded, "the completion was given");
+        assert_eq!(c.shared_task_id, 99);
+        // no membership: the local task is removed and the member is told
+        s.cl(a).unwrap().outbox.clear();
+        s.sync_shared_task_remove_local(a).await;
+        let c = &s.entity.clients[&a];
+        assert_eq!(c.tasks.active_shared_task.task_id, TASKSLOTEMPTY);
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(_, d)| d.len() > 8 && d[4..8] == 8960u32.to_le_bytes())
+        );
+    }
+
     /// TaskManager::CanOfferSharedTask: the group's lowest level must meet the task's minimum. Before, only the
     /// requester's own level was checked.
     #[tokio::test]
@@ -997,6 +1200,32 @@ mod tests {
                 .iter()
                 .all(|(op, _)| *op == OP_SHARED_TASK_REQUEST)
         );
+    }
+
+    /// ClientTaskState::SyncSharedTaskZoneClientDoneCountState: a shared task update sets the
+    /// count of every member of the same shared task in this zone at once. Before, they waited
+    /// for world's update.
+    #[tokio::test]
+    async fn shared_members_here_take_the_count_at_once() {
+        let (mut s, id, mut rx) = world();
+        s.cl(id).unwrap().requesting_shared_task = true;
+        s.accept_task_at(id, 7, 0, false, Some(5)).await;
+        s.cl(id).unwrap().requesting_shared_task = false;
+        let _ = to_world(&mut rx);
+        let task = s.tasks.get_task(7).cloned().unwrap();
+        let mut c = Client::new("127.0.0.1:2".parse().unwrap(), 0, &s.rules);
+        c.character_id = 22;
+        c.tasks.accept_task_slot(&task, 5).unwrap();
+        c.shared_task_id = 4;
+        let b = s.entity.add_client(c);
+        s.cl(id).unwrap().shared_task_id = 4;
+        s.send_shared_task_update(id, &task, 0, 1);
+        for m in [id, b] {
+            assert_eq!(
+                s.entity.clients[&m].tasks.active_shared_task.activity[0].done_count,
+                1
+            );
+        }
     }
 
     /// A kill goes to world as an absolute count; the count only changes when world sends it back to everybody,

@@ -2228,6 +2228,7 @@ impl Server {
             }
             return;
         }
+        self.send_item_animation(source, target, ammo_slot, sk::ARCHERY);
         Box::pin(self.ranged_hit(source, target, a, d, sk::ARCHERY, (w, am))).await;
         Box::pin(self.ranged_procs(source, target, sk::ARCHERY, shot)).await;
     }
@@ -2443,6 +2444,7 @@ impl Server {
                     self.set_shot_items(id, shot);
                 }
             } else {
+                self.send_item_animation(id, target, slot, sk::THROWING);
                 // DoThrowingAttackDmg: no damage at all means an invulnerable hit and no hate
                 let (Some(from), Some(to)) = (self.combat_body(id), self.combat_body(target))
                 else {
@@ -4384,6 +4386,14 @@ mod tests {
         target(&mut s, c, n);
         s.op_combat_ability(c, u32::from(n), RANGED, sk::ARCHERY)
             .await;
+        // Mob::SendItemAnimation: the arrow's picture flies with the hit
+        assert!(
+            s.entity.clients[&c]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_SomeItemPacketMaybe),
+            "the arrow animation"
+        );
         let hits = damage_packets(&mut s, c);
         assert_eq!(
             hits.iter()

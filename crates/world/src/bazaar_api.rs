@@ -293,7 +293,7 @@ pub fn sale_of(kind: i64, time: i64, zone_id: u32, character: &str, data: &[u8])
 impl Api {
     fn listing_from(&self) -> String {
         format!(
-            "FROM `{}` t LEFT JOIN `{}` i ON i.id = t.item_id LEFT JOIN `{}` c ON c.id = t.char_id",
+            "FROM `{}` t LEFT JOIN {} i ON i.id = t.item_id LEFT JOIN `{}` c ON c.id = t.char_id",
             self.db.t("trader"),
             self.db.t("items"),
             self.db.t("character_data")
@@ -625,7 +625,7 @@ impl Api {
             Some(n) => n,
             None => {
                 let sql = format!(
-                    "SELECT Name, icon FROM `{}` WHERE id = {item_id}",
+                    "SELECT Name, icon FROM {} WHERE id = {item_id}",
                     self.db.t("items")
                 );
                 self.db

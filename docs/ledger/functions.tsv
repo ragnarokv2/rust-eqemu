@@ -7204,7 +7204,7 @@ zone/mob.cpp Mob::AddNimbusEffect	present	crates/zone/src/quest_mob_ops.rs	-
 zone/mob.cpp Mob::ApplyHealthTransferDamage	present	crates/zone/src/spell_rest.rs	-	
 zone/mob.cpp Mob::BreakCharmPetIfConditionsMet	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CalcInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
-zone/mob.cpp Mob::CalcMaxHP	unknown		-	
+zone/mob.cpp Mob::CalcMaxHP	present	crates/zone/src/spell_effects.rs	-	
 zone/mob.cpp Mob::CalcMaxMana	excluded	Client, NPC (npc_init_mana), Bot and Merc override it; the base version serves no live mob	-	evidence.tsv
 zone/mob.cpp Mob::CalcSeeInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CameraEffect	present	crates/zone/src/quest_api.rs	-	

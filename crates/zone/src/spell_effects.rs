@@ -246,6 +246,9 @@ impl Server {
         if rooted && let Some(n) = self.entity.npcs.get_mut(&id) {
             crate::movement::stop_navigation(n);
         }
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            npc_calc_max_hp(n);
+        }
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.mob.buffs.fill_profile(&mut c.pp);
         }
@@ -1934,6 +1937,19 @@ impl Server {
     }
 }
 
+/// `Mob::CalcMaxHP` for an NPC: its base hit points and item HP, the percent change of SE 214, then the
+/// flat change of SE 69 (`NPC::CalcBonuses`). The hit points are held to the new maximum (`Mob::SetHP`).
+pub(crate) fn npc_calc_max_hp(n: &mut crate::npc::Npc) {
+    let item = n.item_bonuses.as_deref();
+    let spell = &n.mob.buffs.stats;
+    let mut max = n.npc_type.max_hp + item.map_or(0, |b| b.hp);
+    let pct = spell.percent_max_hp_change + item.map_or(0, |b| b.percent_max_hp_change);
+    max += (max as f32 * (pct as f32 / 10000.0)) as i64;
+    max += spell.flat_max_hp_change + item.map_or(0, |b| b.flat_max_hp_change);
+    n.mob.max_hp = max;
+    n.mob.current_hp = n.mob.current_hp.min(max);
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -1995,6 +2011,24 @@ pub(crate) mod tests {
             None,
         ));
         (s, caster, npc)
+    }
+
+    /// `Mob::CalcMaxHP` on an NPC: SE 214 (percent, in hundredths) then SE 69 (flat) raise its maximum
+    /// while the buff holds; the fade puts the base back and holds the hit points to it.
+    #[tokio::test]
+    async fn an_npc_max_hp_buff_raises_its_maximum_until_it_fades() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut sp = spell(320, 69, 500, 10, false);
+        sp.formula.effect_id[1] = 214;
+        sp.formula.formula[1] = 100;
+        sp.formula.base_value[1] = 1000;
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        assert_eq!(s.entity.npcs[&npc].max_hp, 610);
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 600;
+        s.buff_fade_by_spell_id(npc, 320);
+        let n = &s.entity.npcs[&npc];
+        assert_eq!((n.max_hp, n.current_hp), (100, 100));
     }
 
     fn charm_spell(id: u16, max_level: i32) -> SpellData {

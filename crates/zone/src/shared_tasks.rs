@@ -461,11 +461,56 @@ impl Server {
         self.world.send(OP_SHARED_TASK_PLAYER_LIST, &p);
     }
 
+    /// `SharedTask::GetRequestCharacters`' levels from `character_data`: the group's, else the raid's (members in
+    /// other zones too), kept for the next selector of this client. Nothing is kept when the database has no
+    /// rows (the selector then counts the members in this zone).
+    pub(crate) async fn prefetch_shared_task_levels(&mut self, id: u16) {
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
+        let cd = self.db.t("character_data");
+        let mut levels = vec![];
+        for sql in [
+            format!(
+                "SELECT level FROM {cd} WHERE id IN (SELECT character_id FROM {g} WHERE group_id = \
+                 (SELECT group_id FROM {g} WHERE character_id = {cid} LIMIT 1))",
+                g = self.db.t("group_id")
+            ),
+            format!(
+                "SELECT level FROM {cd} WHERE id IN (SELECT charid FROM {r} WHERE raidid = \
+                 (SELECT raidid FROM {r} WHERE charid = {cid} LIMIT 1))",
+                r = self.db.t("raid_members")
+            ),
+        ] {
+            levels = self
+                .db
+                .raw(&sql)
+                .await
+                .iter()
+                .filter_map(|r| r.first().cloned().flatten())
+                .filter_map(|b| String::from_utf8_lossy(&b).parse::<u8>().ok())
+                .collect();
+            if !levels.is_empty() {
+                break;
+            }
+        }
+        if let (Some(lo), Some(hi)) = (levels.iter().min(), levels.iter().max())
+            && let Some(c) = self.cl(id)
+        {
+            c.tasks.shared_request_levels = Some((*lo, *hi));
+        }
+    }
+
     /// `TaskManager::SharedTaskSelector`: the shared tasks of the list the client may ask for
-    /// SharedTask::GetRequestCharacters' lowest and highest level: the group's, else the raid's, else the client's.
-    /// shortcut: a group member in another zone is not counted (the C++ reads character_data; the zone keeps no
-    /// level for it); raid members keep theirs
-    fn shared_task_request_levels(&self, id: u16) -> (u8, u8) {
+    /// SharedTask::GetRequestCharacters' lowest and highest level: what `prefetch_shared_task_levels` read, else
+    /// the group's members in this zone, else the raid's, else the client's
+    fn shared_task_request_levels(&mut self, id: u16) -> (u8, u8) {
+        if let Some(l) = self
+            .cl(id)
+            .and_then(|c| c.tasks.shared_request_levels.take())
+        {
+            return l;
+        }
         let own = self.entity.clients.get(&id).map_or(0, |c| c.level);
         let name = self.name_of(id);
         let mut levels: Vec<u8> = vec![];
@@ -1146,6 +1191,45 @@ mod tests {
         assert_eq!(offered(&mut s), 0, "Bob is 20");
         s.entity.clients.get_mut(&b).unwrap().level = 26;
         assert_eq!(offered(&mut s), 1);
+    }
+
+    /// `SharedTask::GetRequestCharacters` counts members in other zones: the levels read from the database
+    /// before the selector (`shared_request_levels`) decide, once; a script's shared selector waits for them
+    /// (quest_process).
+    #[tokio::test]
+    async fn the_offer_counts_members_in_other_zones() {
+        let (mut s, a, _rx) = world();
+        s.tasks.tasks.get_mut(&7).unwrap().min_level = 25;
+        let offered = |s: &mut Server, levels: Option<(u8, u8)>| {
+            let c = s.entity.clients.get_mut(&a).unwrap();
+            c.outbox.clear();
+            c.task_request_timer.disable();
+            c.level = 30;
+            c.tasks.shared_request_levels = levels;
+            s.shared_task_selector(a, 0, &[7]);
+            sent(s, a, OP_SharedTaskSelectWindow)
+        };
+        // a member elsewhere is level 20
+        assert_eq!(offered(&mut s, Some((20, 30))), 0);
+        assert!(
+            s.cl(a).unwrap().tasks.shared_request_levels.is_none(),
+            "used once"
+        );
+        assert_eq!(offered(&mut s, None), 1, "alone: the client's own level");
+        // the script's selector opens on the next quest pass
+        let c = s.entity.clients.get_mut(&a).unwrap();
+        c.outbox.clear();
+        c.task_request_timer.disable();
+        s.quest_apply(vec![crate::quest::Action::TaskSelector {
+            client_id: u32::from(a),
+            mob_id: 0,
+            tasks: vec![7],
+            ignore_cooldown: true,
+        }]);
+        assert_eq!(sent(&mut s, a, OP_SharedTaskSelectWindow), 0);
+        assert_eq!(s.pending_task_selectors.len(), 1);
+        s.quest_process().await;
+        assert_eq!(sent(&mut s, a, OP_SharedTaskSelectWindow), 1);
     }
 
     fn to_world(rx: &mut Rx) -> Vec<(u16, Vec<u8>)> {

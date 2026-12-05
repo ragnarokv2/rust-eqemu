@@ -604,3 +604,18 @@ functions	zone/guild.cpp Client::SendGuildMemberRename	excluded		no caller: grep
 functions	zone/guild.cpp Client::SendGuildRenameGuild	excluded		no caller: grep of SendGuildRenameGuild( over zone/ world/ common/ finds only the Client and EntityList definitions
 functions	zone/guild.cpp EntityList::RefreshAllGuildInfo	excluded		no caller: grep of RefreshAllGuildInfo( over zone/ world/ common/ finds only the definition
 functions	zone/guild.cpp EntityList::SendGuildMemberDetails	excluded		no caller: grep of SendGuildMemberDetails( over zone/ world/ common/ finds only the Client and EntityList definitions
+functions	zone/guild.cpp EntityList::SendGuildMemberRename	excluded		no caller: grep of SendGuildMemberRename( over zone/ world/ common/ finds only the Client and EntityList definitions
+functions	zone/guild.cpp EntityList::SendGuildRenameGuild	excluded		no caller: grep of SendGuildRenameGuild( over zone/ world/ common/ finds only the Client and EntityList definitions
+functions	zone/guild.cpp EntityList::UpdateGuildTributes	excluded		no caller: only the declaration in zone/entity.h; grep of UpdateGuildTributes( over zone/ world/ common/ finds no call
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendAllRankNames	excluded		no caller: grep of SendAllRankNames( over zone/ world/ common/ finds only the definition
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildMembersList	excluded		no caller: grep of SendToWorldSendGuildMembersList( over zone/ world/ common/ finds only the definition
+functions	zone/guild_mgr.cpp ZoneGuildManager::~ZoneGuildManager	excluded		trivial: destructor that only calls ClearGuilds (frees the guild map); Rust drops the HashMap
+functions	zone/guild_mgr.cpp GuildBankManager::~GuildBankManager	excluded		trivial: empty destructor
+functions	world/adventure.cpp Adventure::~Adventure	excluded		trivial: destructor that only frees current_timer; Rust keeps an Instant
+functions	world/adventure_manager.cpp AdventureManager::~AdventureManager	excluded		trivial: destructor that only frees the three timers and the template pointers
+functions	world/dynamic_zone.cpp DynamicZone::GetDatabase	excluded		trivial: accessor returning the world database global; Rust uses World::db
+functions	world/shared_task_manager.cpp SharedTaskManager::GetSharedTasks	excluded		no caller: grep of GetSharedTasks( over zone/ world/ common/ finds only the definition
+functions	world/shared_task_manager.cpp SharedTaskManager::IsSharedTaskLeader	excluded		no caller: grep of IsSharedTaskLeader( over zone/ world/ common/ finds only the definition
+functions	world/shared_task_manager.cpp SharedTaskManager::SendMembersMessage	excluded		no caller: grep of SendMembersMessage( over zone/ world/ common/ finds only the definition (SendMembersMessageID is the one used)
+functions	world/shared_task_manager.cpp SharedTaskManager::SetContentDatabase	excluded		trivial: setter of the m_content_database pointer; Rust uses World::db
+functions	world/shared_task_manager.cpp SharedTaskManager::SetDatabase	excluded		trivial: setter of the m_database pointer; Rust uses World::db

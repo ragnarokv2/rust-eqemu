@@ -3531,13 +3531,13 @@ zone/guild.cpp EntityList::SendGuildMemberLevel	present	crates/zone/src/guilds.r
 zone/guild.cpp EntityList::SendGuildMemberPublicNote	unknown		-	
 zone/guild.cpp EntityList::SendGuildMemberRankAltBanker	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildMemberRemove	unknown		-	
-zone/guild.cpp EntityList::SendGuildMemberRename	unknown		-	
+zone/guild.cpp EntityList::SendGuildMemberRename	excluded	no caller: grep of SendGuildMemberRename( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMembers	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMembersList	unknown		-	
-zone/guild.cpp EntityList::SendGuildRenameGuild	unknown		-	
+zone/guild.cpp EntityList::SendGuildRenameGuild	excluded	no caller: grep of SendGuildRenameGuild( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildSpawnAppearance	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildURL	unknown		-	
-zone/guild.cpp EntityList::UpdateGuildTributes	unknown		-	
+zone/guild.cpp EntityList::UpdateGuildTributes	excluded	no caller: only the declaration in zone/entity.h; grep of UpdateGuildTributes( over zone/ world/ common/ finds no call	-	evidence.tsv
 zone/guild_mgr.cpp GuildBankManager::AddItem	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
 zone/guild_mgr.cpp GuildBankManager::DeleteItem	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
 zone/guild_mgr.cpp GuildBankManager::GetGuildBank	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
@@ -3553,7 +3553,7 @@ zone/guild_mgr.cpp GuildBankManager::SendGuildBank	present	crates/zone/src/guild
 zone/guild_mgr.cpp GuildBankManager::SendGuildBankItemUpdate	present	crates/zone/src/guild_bank.rs	-	
 zone/guild_mgr.cpp GuildBankManager::SetPermissions	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
 zone/guild_mgr.cpp GuildBankManager::SplitStack	present	crates/zone/src/guild_bank.rs	-	
-zone/guild_mgr.cpp GuildBankManager::~GuildBankManager	unknown		-	
+zone/guild_mgr.cpp GuildBankManager::~GuildBankManager	excluded	trivial: empty destructor	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::DescribeGuild	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::GetGuildByGuildID	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::IsActionABankAction	unknown		-	
@@ -3565,7 +3565,7 @@ zone/guild_mgr.cpp ZoneGuildManager::ProcessWorldPacket	present	crates/zone/src/
 zone/guild_mgr.cpp ZoneGuildManager::RecordInvite	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::RemoveMember	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::RequestOnlineGuildMembers	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild_mgr.cpp ZoneGuildManager::SendAllRankNames	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::SendAllRankNames	excluded	no caller: grep of SendAllRankNames( over zone/ world/ common/ finds only the definition	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendCharRefresh	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendGuildDelete	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendGuildMemberUpdateToWorld	present	crates/zone/src/guilds.rs	-	evidence.tsv
@@ -3581,12 +3581,12 @@ zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberPublicNote	unknown		-
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRankUpdate	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildMembersList	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildMembersList	excluded	no caller: grep of SendToWorldSendGuildMembersList( over zone/ world/ common/ finds only the definition	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SetGuild	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::UpdateRankName	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::UpdateRankPermission	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::VerifyAndClearInvite	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild_mgr.cpp ZoneGuildManager::~ZoneGuildManager	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::~ZoneGuildManager	excluded	trivial: destructor that only calls ClearGuilds (frees the guild map); Rust drops the HashMap	-	evidence.tsv
 zone/hate_list.cpp HateList::AddEntToHateList	unknown		-	
 zone/hate_list.cpp HateList::AreaRampage	present	crates/zone/src/special_attacks.rs	-	
 zone/hate_list.cpp HateList::DamageHateList	present	crates/zone/src/quest_act.rs	-	
@@ -11657,7 +11657,7 @@ world/adventure.cpp Adventure::Process	present	crates/world/src/adventure.rs	-
 world/adventure.cpp Adventure::RemovePlayer	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure.cpp Adventure::SendAdventureMessage	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure.cpp Adventure::SetStatus	present	crates/world/src/adventure.rs	-	
-world/adventure.cpp Adventure::~Adventure	unknown		-	
+world/adventure.cpp Adventure::~Adventure	excluded	trivial: destructor that only frees current_timer; Rust keeps an Instant	-	evidence.tsv
 world/adventure_manager.cpp AdventureManager::AdventureManager	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure_manager.cpp AdventureManager::CalculateAdventureRequestReply	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure_manager.cpp AdventureManager::DoLeaderboardRequest	present	crates/world/src/adventure.rs	-	evidence.tsv
@@ -11692,7 +11692,7 @@ world/adventure_manager.cpp AdventureManager::Process	present	crates/world/src/a
 world/adventure_manager.cpp AdventureManager::Save	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure_manager.cpp AdventureManager::SendAdventureFinish	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure_manager.cpp AdventureManager::TryAdventureCreate	present	crates/world/src/adventure.rs	-	evidence.tsv
-world/adventure_manager.cpp AdventureManager::~AdventureManager	unknown		-	
+world/adventure_manager.cpp AdventureManager::~AdventureManager	excluded	trivial: destructor that only frees the three timers and the template pointers	-	evidence.tsv
 world/adventure_manager.cpp pred_sort_by_win_count	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure_manager.cpp pred_sort_by_win_count_guk	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure_manager.cpp pred_sort_by_win_count_mir	present	crates/world/src/adventure.rs	-	evidence.tsv
@@ -11866,7 +11866,7 @@ world/dynamic_zone.cpp DynamicZone::CheckExpireWarning	present	crates/world/src/
 world/dynamic_zone.cpp DynamicZone::CheckLeader	present	crates/world/src/dz_process.rs	-	
 world/dynamic_zone.cpp DynamicZone::ChooseNewLeader	unknown		-	
 world/dynamic_zone.cpp DynamicZone::FindDynamicZoneByID	present	crates/world/src/dz_mgr.rs	-	evidence.tsv
-world/dynamic_zone.cpp DynamicZone::GetDatabase	unknown		-	
+world/dynamic_zone.cpp DynamicZone::GetDatabase	excluded	trivial: accessor returning the world database global; Rust uses World::db	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::Process	present	crates/world/src/dz_mgr.rs	-	
 world/dynamic_zone.cpp DynamicZone::ProcessMemberAddRemove	unknown		-	
 world/dynamic_zone.cpp DynamicZone::ProcessMemberStatusChange	unknown		-	
@@ -11977,12 +11977,12 @@ world/shared_task_manager.cpp SharedTaskManager::FindSharedTaskByTaskIdAndCharac
 world/shared_task_manager.cpp SharedTaskManager::GetCharacterTimers	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::GetSharedTaskActivityDataByTaskId	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::GetSharedTaskDataByTaskId	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
-world/shared_task_manager.cpp SharedTaskManager::GetSharedTasks	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::GetSharedTasks	excluded	no caller: grep of GetSharedTasks( over zone/ world/ common/ finds only the definition	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::HandleCompletedActivities	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::HandleCompletedTask	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::InvitePlayerByPlayerName	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::IsInvitationActive	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
-world/shared_task_manager.cpp SharedTaskManager::IsSharedTaskLeader	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::IsSharedTaskLeader	excluded	no caller: grep of IsSharedTaskLeader( over zone/ world/ common/ finds only the definition	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::LoadDynamicZoneTemplate	present	crates/world/src/shared_tasks.rs	-	
 world/shared_task_manager.cpp SharedTaskManager::LoadSharedTaskState	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::LoadTaskData	present	crates/world/src/shared_tasks.rs	-	
@@ -12005,7 +12005,7 @@ world/shared_task_manager.cpp SharedTaskManager::SaveSharedTaskActivityState	pre
 world/shared_task_manager.cpp SharedTaskManager::SendAcceptNewSharedTaskPacket	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::SendLeaderMessage	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::SendLeaderMessageID	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
-world/shared_task_manager.cpp SharedTaskManager::SendMembersMessage	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::SendMembersMessage	excluded	no caller: grep of SendMembersMessage( over zone/ world/ common/ finds only the definition (SendMembersMessageID is the one used)	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::SendMembersMessageID	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::SendRemovePlayerFromSharedTaskPacket	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskFailed	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
@@ -12015,8 +12015,8 @@ world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberChange	pres
 world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberList	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberListToAllMembers	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberRemovedToAllMembers	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
-world/shared_task_manager.cpp SharedTaskManager::SetContentDatabase	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::SetDatabase	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::SetContentDatabase	excluded	trivial: setter of the m_content_database pointer; Rust uses World::db	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::SetDatabase	excluded	trivial: setter of the m_database pointer; Rust uses World::db	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::SetSharedTasks	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::SharedTaskActivityUpdate	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::SharedTaskManager	present	crates/world/src/shared_tasks.rs	-	evidence.tsv

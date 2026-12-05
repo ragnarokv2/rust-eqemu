@@ -544,3 +544,23 @@ functions	world/dynamic_zone.cpp DynamicZone::SendServerPacket	present	crates/wo
 functions	world/dynamic_zone.cpp DynamicZone::SendZonesDurationUpdate	present	crates/world/src/dz_process.rs	self.zones_send_all(ops::DzDurationUpdate, &b);
 functions	world/dynamic_zone.cpp DynamicZone::SendZonesDynamicZoneDeleted	present	crates/world/src/dz_process.rs	self.zones_send_all(ops::DzDeleted, &b);
 functions	world/dynamic_zone.cpp DynamicZone::SendZonesExpireWarning	present	crates/world/src/dz_process.rs	self.zones_send_all(ops::DzExpireWarning, &b);
+functions	world/dynamic_zone.cpp DynamicZone::SendZonesLeaderChanged	present	crates/world/src/dz_mgr.rs	self.dz_announce(ops::DzLeaderChanged, dz_id);
+functions	world/dynamic_zone_manager.cpp DynamicZoneManager::DynamicZoneManager	present	crates/world/src/world.rs	let dz_rate = rules.i("DynamicZone:WorldProcessRate") as u32;
+functions	world/dynamic_zone_manager.cpp DynamicZoneManager::LoadTemplates	present	crates/world/src/shared_tasks.rs	.get_where::<DynamicZoneTemplates>(&format!("id = {}", task.dz_template_id))
+functions	world/shared_task_manager.cpp SharedTaskManager::AddPlayerByCharacterIdAndName	present	crates/world/src/shared_tasks.rs	async fn st_add_player(
+functions	world/shared_task_manager.cpp SharedTaskManager::AddReplayTimers	present	crates/world/src/shared_tasks.rs	async fn st_add_replay_timers(
+functions	world/shared_task_manager.cpp SharedTaskManager::AttemptSharedTaskCreation	present	crates/world/src/shared_tasks.rs	pub async fn shared_task_request(
+functions	world/shared_task_manager.cpp SharedTaskManager::CanAddPlayer	present	crates/world/src/shared_tasks.rs	async fn st_can_add_player(
+functions	world/shared_task_manager.cpp SharedTaskManager::CanRequestSharedTask	present	crates/world/src/shared_tasks.rs	async fn st_can_request(
+functions	world/shared_task_manager.cpp SharedTaskManager::ChooseNewLeader	present	crates/world/src/shared_tasks.rs	async fn st_choose_new_leader(
+functions	world/shared_task_manager.cpp SharedTaskManager::FindCharactersInSharedTasks	present	crates/world/src/shared_tasks.rs	// anybody in a shared task already
+functions	world/shared_task_manager.cpp SharedTaskManager::FindSharedTaskByDzId	present	crates/world/src/shared_tasks.rs	.position(|s| s.dynamic_zone_ids.contains(&dz_id))
+functions	world/shared_task_manager.cpp SharedTaskManager::FindSharedTaskById	present	crates/world/src/shared_tasks.rs	fn st_find(
+functions	world/shared_task_manager.cpp SharedTaskManager::FindSharedTaskByTaskIdAndCharacterId	present	crates/world/src/shared_tasks.rs	fn st_find_by_character(
+functions	world/shared_task_manager.cpp SharedTaskManager::GetCharacterTimers	present	crates/world/src/shared_tasks.rs	async fn st_first_timer(
+functions	world/shared_task_manager.cpp SharedTaskManager::GetSharedTaskActivityDataByTaskId	present	crates/world/src/shared_tasks.rs	.find(|a| a.taskid == task_id && a.activityid == *aid)
+functions	world/shared_task_manager.cpp SharedTaskManager::GetSharedTaskDataByTaskId	present	crates/world/src/shared_tasks.rs	.find(|t| t.id == task_id && t.r#type == TASK_TYPE_SHARED)
+functions	world/shared_task_manager.cpp SharedTaskManager::HandleCompletedActivities	present	crates/world/src/shared_tasks.rs	async fn st_handle_completed_activities(
+functions	world/shared_task_manager.cpp SharedTaskManager::HandleCompletedTask	present	crates/world/src/shared_tasks.rs	async fn st_handle_completed_task(
+functions	world/shared_task_manager.cpp SharedTaskManager::InvitePlayerByPlayerName	present	crates/world/src/shared_tasks.rs	async fn st_invite(
+functions	world/shared_task_manager.cpp SharedTaskManager::IsInvitationActive	present	crates/world/src/shared_tasks.rs	.any(|i| i.shared_task_id == shared_id && i.character_id == source)

@@ -11875,14 +11875,14 @@ world/dynamic_zone.cpp DynamicZone::SendZoneMemberStatuses	present	crates/world/
 world/dynamic_zone.cpp DynamicZone::SendZonesDurationUpdate	present	crates/world/src/dz_process.rs	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::SendZonesDynamicZoneDeleted	present	crates/world/src/dz_process.rs	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::SendZonesExpireWarning	present	crates/world/src/dz_process.rs	-	evidence.tsv
-world/dynamic_zone.cpp DynamicZone::SendZonesLeaderChanged	unknown		-	
+world/dynamic_zone.cpp DynamicZone::SendZonesLeaderChanged	present	crates/world/src/dz_mgr.rs	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::SetNewLeader	present	crates/world/src/dz_mgr.rs	-	
 world/dynamic_zone.cpp DynamicZone::SetSecondsRemaining	present	crates/world/src/dz_process.rs	-	
 world/dynamic_zone_manager.cpp DynamicZoneManager::CacheAllFromDatabase	unknown		-	
 world/dynamic_zone_manager.cpp DynamicZoneManager::CacheNewDynamicZone	unknown		-	
-world/dynamic_zone_manager.cpp DynamicZoneManager::DynamicZoneManager	unknown		-	
+world/dynamic_zone_manager.cpp DynamicZoneManager::DynamicZoneManager	present	crates/world/src/world.rs	-	evidence.tsv
 world/dynamic_zone_manager.cpp DynamicZoneManager::HandleZoneMessage	present	crates/world/src/dz.rs	-	
-world/dynamic_zone_manager.cpp DynamicZoneManager::LoadTemplates	unknown		-	
+world/dynamic_zone_manager.cpp DynamicZoneManager::LoadTemplates	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/dynamic_zone_manager.cpp DynamicZoneManager::Process	present	crates/world/src/dz_process.rs	-	
 world/dynamic_zone_manager.cpp DynamicZoneManager::PurgeExpiredDynamicZones	present	crates/world/src/dz_process.rs	-	
 world/dynamic_zone_manager.cpp DynamicZoneManager::SendBulkMemberStatuses	unknown		-	
@@ -11962,26 +11962,26 @@ world/queryserv.cpp QueryServConnection::HandleLFGuildUpdateMessage	unknown		-
 world/queryserv.cpp QueryServConnection::QueryServConnection	unknown		-	
 world/queryserv.cpp QueryServConnection::RemoveConnection	unknown		-	
 world/queryserv.cpp QueryServConnection::SendPacket	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::AddPlayerByCharacterIdAndName	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::AddReplayTimers	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::AttemptSharedTaskCreation	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::CanAddPlayer	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::CanRequestSharedTask	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::ChooseNewLeader	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::AddPlayerByCharacterIdAndName	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::AddReplayTimers	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::AttemptSharedTaskCreation	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::CanAddPlayer	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::CanRequestSharedTask	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::ChooseNewLeader	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::CreateDynamicZone	present	crates/world/src/shared_tasks.rs	-	
 world/shared_task_manager.cpp SharedTaskManager::DeleteSharedTask	present	crates/world/src/shared_tasks.rs	-	
-world/shared_task_manager.cpp SharedTaskManager::FindCharactersInSharedTasks	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::FindSharedTaskByDzId	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::FindSharedTaskById	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::FindSharedTaskByTaskIdAndCharacterId	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::GetCharacterTimers	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::GetSharedTaskActivityDataByTaskId	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::GetSharedTaskDataByTaskId	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::FindCharactersInSharedTasks	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::FindSharedTaskByDzId	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::FindSharedTaskById	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::FindSharedTaskByTaskIdAndCharacterId	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::GetCharacterTimers	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::GetSharedTaskActivityDataByTaskId	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::GetSharedTaskDataByTaskId	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::GetSharedTasks	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::HandleCompletedActivities	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::HandleCompletedTask	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::InvitePlayerByPlayerName	unknown		-	
-world/shared_task_manager.cpp SharedTaskManager::IsInvitationActive	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::HandleCompletedActivities	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::HandleCompletedTask	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::InvitePlayerByPlayerName	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
+world/shared_task_manager.cpp SharedTaskManager::IsInvitationActive	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::IsSharedTaskLeader	unknown		-	
 world/shared_task_manager.cpp SharedTaskManager::LoadDynamicZoneTemplate	present	crates/world/src/shared_tasks.rs	-	
 world/shared_task_manager.cpp SharedTaskManager::LoadSharedTaskState	unknown		-	

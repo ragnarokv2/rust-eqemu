@@ -10223,7 +10223,7 @@ zone/questmgr.cpp QuestManager::AssignToInstance	unknown		-
 zone/questmgr.cpp QuestManager::AssignToInstanceByCharID	unknown		-	
 zone/questmgr.cpp QuestManager::CheckInstanceByCharID	unknown		-	
 zone/questmgr.cpp QuestManager::ClearAllTimers	unknown		-	
-zone/questmgr.cpp QuestManager::ClearNPCTypeCache	unknown		-	
+zone/questmgr.cpp QuestManager::ClearNPCTypeCache	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/questmgr.cpp QuestManager::CreateDoor	unknown		-	
 zone/questmgr.cpp QuestManager::CreateGroundObject	unknown		-	
 zone/questmgr.cpp QuestManager::CreateGroundObjectFromModel	unknown		-	
@@ -10299,7 +10299,7 @@ zone/questmgr.cpp QuestManager::SetAutoLoginCharacterNameByAccountID	unknown		-
 zone/questmgr.cpp QuestManager::SetEXPModifierByCharID	unknown		-	
 zone/questmgr.cpp QuestManager::SetGuild	unknown		-	
 zone/questmgr.cpp QuestManager::SetRunning	unknown		-	
-zone/questmgr.cpp QuestManager::SpawnCircle	unknown		-	
+zone/questmgr.cpp QuestManager::SpawnCircle	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/questmgr.cpp QuestManager::SpawnGrid	unknown		-	
 zone/questmgr.cpp QuestManager::StartQuest	unknown		-	
 zone/questmgr.cpp QuestManager::TrackNPC	present	crates/eq-quest-lua/src/api.rs	-	
@@ -11317,7 +11317,7 @@ zone/zone.cpp Zone::ChangeWeather	unknown		-
 zone/zone.cpp Zone::ClearBlockedSpells	unknown		-	
 zone/zone.cpp Zone::ClearEXPModifier	unknown		-	
 zone/zone.cpp Zone::ClearEXPModifierByCharacterID	unknown		-	
-zone/zone.cpp Zone::ClearNPCTypeCache	unknown		-	
+zone/zone.cpp Zone::ClearNPCTypeCache	present	crates/zone/src/quest_api.rs	-	
 zone/zone.cpp Zone::ClearSpawnTimers	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/zone.cpp Zone::ClearVariables	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::CompareDataBucket	present	crates/zone/src/spell_gates.rs	-	

@@ -810,6 +810,30 @@ function eq.fail_task(task_id)
     local c = initiator()
     if c then c:FailTask(task_id) end
 end
+-- eq.spawn_circle(npc_id, x, y, z, h, radius, points) / eq.spawn_grid(npc_id, x, y, z, h, spacing, count):
+-- QuestManager::SpawnCircle / SpawnGrid, each NPC as eq.spawn2 makes it (loot, global loot).
+-- shortcut: the C++'s FixZ of each NPC is left to the zone's movement, add it when a spawn shows floating
+function eq.spawn_circle(npc_id, x, y, z, h, radius, points)
+    for i = 0, points - 1 do
+        local angle = 2 * math.pi * i / points
+        eq.spawn2(npc_id, 0, 0, x + radius * math.cos(angle), y + radius * math.sin(angle), z, h)
+    end
+end
+function eq.spawn_grid(npc_id, x, y, z, h, spacing, count)
+    if count <= 0 then return end
+    local columns = math.ceil(math.sqrt(count))
+    -- std::ceil(spawn_count / columns) of two uint32: an integer division
+    local rows = math.floor(count / columns)
+    local start_x, start_y = x - (columns - 1) * spacing / 2, y - (rows - 1) * spacing / 2
+    local spawned = 0
+    for row = 0, rows - 1 do
+        for column = 0, columns - 1 do
+            if spawned >= count then break end
+            eq.spawn2(npc_id, 0, 0, start_x + column * spacing, start_y + row * spacing, z, h)
+            spawned = spawned + 1
+        end
+    end
+end
 function eq.scribe_spells(max_level, min_level)
     local c = initiator()
     if c then c:ScribeSpells(min_level or 1, max_level) end

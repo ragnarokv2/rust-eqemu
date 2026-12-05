@@ -10390,6 +10390,7 @@ fn process_mobs_while_zone_empty_sets_the_zone_override() {
   eq.process_mobs_while_zone_empty(true)
   eq.process_mobs_while_zone_empty(false)
   eq.reloadzonestaticdata()
+  eq.clear_npctype_cache(-1)
 end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
@@ -10408,6 +10409,10 @@ end"#,
             HostAction::ZoneSet {
                 key: "reload_static_data",
                 value: 0
+            },
+            HostAction::ZoneSet {
+                key: "clear_npctype_cache",
+                value: -1
             }
         ]
     );
@@ -10576,5 +10581,41 @@ end"#,
             key: "fog_red".into(),
             value: "200".into()
         }]
+    );
+}
+
+/// eq.spawn_circle / eq.spawn_grid: QuestManager::SpawnCircle's points on the circle, SpawnGrid's rows and
+/// columns (5 NPCs: 3 columns, 5 / 3 = 1 row, so 3 spawn as in the C++). Before, neither function existed.
+#[test]
+fn spawn_circle_and_grid_place_the_npcs() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.spawn_circle(8, 10, 20, 3, 4, 5, 4)
+  eq.spawn_grid(8, 0, 0, 3, 4, 2, 5)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let pos: Vec<[i32; 2]> = host
+        .actions()
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::Spawn {
+                npc_type: 8, pos, ..
+            } => Some([pos[0].round() as i32, pos[1].round() as i32]),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        pos,
+        vec![
+            [15, 20],
+            [10, 25],
+            [5, 20],
+            [10, 15],
+            [-2, 0],
+            [0, 0],
+            [2, 0]
+        ]
     );
 }

@@ -167,6 +167,20 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
             Ok(())
         })?,
     )?;
+    // clear_npctype_cache(npc_type_id): QuestManager::ClearNPCTypeCache
+    let m = me.clone();
+    eq.set(
+        "clear_npctype_cache",
+        lua.create_function(move |_, id: i32| {
+            if let Some(i) = m.upgrade() {
+                i.host.act(HostAction::ZoneSet {
+                    key: "clear_npctype_cache",
+                    value: i64::from(id),
+                });
+            }
+            Ok(())
+        })?,
+    )?;
     // reloadzonestaticdata(): QuestManager::ReloadZoneStaticData
     let m = me.clone();
     eq.set(

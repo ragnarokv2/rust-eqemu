@@ -593,6 +593,16 @@ impl Server {
                         z.zone_signals.push_back(value as i32);
                     }
                 }
+                // eq.clear_npctype_cache(id): Zone::ClearNPCTypeCache, every type for an id <= 0
+                "clear_npctype_cache" => {
+                    if let Some(z) = self.zone.as_mut() {
+                        if value <= 0 {
+                            z.spawns.npctable.clear();
+                        } else {
+                            z.spawns.npctable.remove(&(value as u32));
+                        }
+                    }
+                }
                 // eq.reloadzonestaticdata: QuestManager::ReloadZoneStaticData
                 "reload_static_data" => {
                     if self.zone.is_some() {
@@ -2403,6 +2413,45 @@ mod weather_tests {
             .filter(|(o, _)| *o == eq_rof2::ops::OP_NewZone)
             .count();
         assert_eq!(sent, 3);
+    }
+
+    /// Zone::ClearNPCTypeCache: one cached type by id, all of them for 0. Before, eq.clear_npctype_cache
+    /// did not exist.
+    #[tokio::test]
+    async fn clear_npctype_cache_drops_one_or_all() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let t = std::sync::Arc::new(crate::npc_types::NpcType::default());
+        let table = &mut s.zone.as_mut().unwrap().spawns.npctable;
+        table.insert(1, t.clone());
+        table.insert(2, t);
+        let clear = |value| HostAction::ZoneSet {
+            key: "clear_npctype_cache",
+            value,
+        };
+        s.quest_do(clear(1)).await;
+        let keys = |s: &crate::Server| {
+            let mut k: Vec<u32> = s
+                .zone
+                .as_ref()
+                .unwrap()
+                .spawns
+                .npctable
+                .keys()
+                .copied()
+                .collect();
+            k.sort();
+            k
+        };
+        assert_eq!(keys(&s), [2]);
+        s.quest_do(clear(0)).await;
+        assert!(keys(&s).is_empty());
     }
 
     /// RuleManager::SetRule: a known rule takes the value; an unknown one or an empty value changes nothing.

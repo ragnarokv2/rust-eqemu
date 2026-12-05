@@ -1828,6 +1828,12 @@ pub enum DzOpKind {
     },
     RemoveAllMembers,
     SetDuration(u32),
+    /// `Expedition:SetLootEventByNPCTypeID` (kind 0) / `SetLootEventBySpawnID` (kind 1)
+    SetLootEvent {
+        id: u32,
+        kind: u8,
+        event: String,
+    },
 }
 
 /// A database call of the instance functions (create_instance and the like), answered at once.

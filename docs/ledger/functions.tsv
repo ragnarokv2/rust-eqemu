@@ -1880,7 +1880,7 @@ zone/dynamic_zone.cpp DynamicZone::AddCharacterLockout	present	crates/zone/src/d
 zone/dynamic_zone.cpp DynamicZone::AddClientsLockout	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::CacheAllFromDatabase	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::CacheNewDynamicZone	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::CanClientLootCorpse	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::CanClientLootCorpse	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::ConfirmLeaderCommand	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::CreateExpireWarningPacket	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::CreateInfoPacket	unknown		-	
@@ -1906,12 +1906,12 @@ zone/dynamic_zone.cpp DynamicZone::GetCharacterLockouts	unknown		-
 zone/dynamic_zone.cpp DynamicZone::GetCurrentInstanceID	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::GetCurrentZoneID	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::GetDatabase	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::GetLootEvent	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::GetLootEvent	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::HandleLockoutDuration	present	crates/zone/src/dz_db.rs	-	
 zone/dynamic_zone.cpp DynamicZone::HandleLockoutUpdate	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::HandleWorldMessage	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::HasCharacterLockout	unknown		-	2 definitions
-zone/dynamic_zone.cpp DynamicZone::IsCurrentZoneDz	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::IsCurrentZoneDz	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::MovePCInto	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::ProcessAddConflicts	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::ProcessCompassChange	unknown		-	
@@ -1938,7 +1938,7 @@ zone/dynamic_zone.cpp DynamicZone::SendWorldMakeLeaderRequest	unknown		-
 zone/dynamic_zone.cpp DynamicZone::SendWorldPendingInvite	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::SendWorldPlayerInvite	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::SetLocked	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::SetLootEvent	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::SetLootEvent	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::SetSecondsRemaining	present	crates/world/src/dz_process.rs	-	
 zone/dynamic_zone.cpp DynamicZone::SetUpdatedDuration	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::StartAllClientRemovalTimers	unknown		-	

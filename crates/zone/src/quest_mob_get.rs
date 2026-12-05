@@ -826,6 +826,11 @@ impl Server {
                 "Group:GetLeaderName" => Some(self.groups.get_group(gid)?.leader_name.clone()),
                 "Raid:GetLeaderName" => Some(self.raids.raids.get(&gid)?.leader.clone()),
                 "TaskName" => Some(self.quest_task_name(args[0] as i64 as u32)),
+                // Expedition:GetLootEventBy*: args[1] is dz id * 2 + type
+                "Dz:GetLootEvent" => {
+                    let a = args[1] as i64;
+                    Some(self.dz_loot_event((a / 2) as u32, gid, (a % 2) as u8))
+                }
                 // EQ::invslot::GetInvPossessionsSlotName
                 "InvSlotName" => {
                     Some(crate::inventory::possessions_slot_name(args[0] as i64 as i16).to_string())

@@ -983,8 +983,8 @@ Expedition:GetID	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Expedition:GetInstanceID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	method
 Expedition:GetLeaderName	present	crates/eq-quest-lua		method
 Expedition:GetLockouts	present	crates/eq-quest-lua		method
-Expedition:GetLootEventByNPCTypeID	missing			method
-Expedition:GetLootEventBySpawnID	missing			method
+Expedition:GetLootEventByNPCTypeID	present	crates/eq-quest-lua		method
+Expedition:GetLootEventBySpawnID	present	crates/eq-quest-lua		method
 Expedition:GetMemberCount	present	crates/eq-quest-lua		method
 Expedition:GetMembers	present	crates/eq-quest-lua		method
 Expedition:GetName	present	crates/eq-quest-lua		method
@@ -1000,8 +1000,8 @@ Expedition:RemoveCompass	present	crates/eq-quest-lua		method
 Expedition:RemoveLockout	present	crates/eq-quest-lua		method
 Expedition:SetCompass	present	crates/eq-quest-lua		method, 2 overloads
 Expedition:SetLocked	present	crates/eq-quest-lua		method, 3 overloads
-Expedition:SetLootEventByNPCTypeID	missing			method
-Expedition:SetLootEventBySpawnID	missing			method
+Expedition:SetLootEventByNPCTypeID	present	crates/eq-quest-lua		method
+Expedition:SetLootEventBySpawnID	present	crates/eq-quest-lua		method
 Expedition:SetReplayLockoutOnMemberJoin	present	crates/eq-quest-lua		method
 Expedition:SetSafeReturn	present	crates/eq-quest-lua		method, 2 overloads
 Expedition:SetSecondsRemaining	present	crates/eq-quest-lua		method

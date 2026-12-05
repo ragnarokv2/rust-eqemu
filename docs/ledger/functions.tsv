@@ -10222,37 +10222,37 @@ zone/questmgr.cpp QuestManager::AssignRaidToInstance	present	crates/eq-quest-lua
 zone/questmgr.cpp QuestManager::AssignToInstance	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::AssignToInstanceByCharID	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::CheckInstanceByCharID	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::ClearAllTimers	unknown		-	
+zone/questmgr.cpp QuestManager::ClearAllTimers	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::ClearNPCTypeCache	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/questmgr.cpp QuestManager::CreateDoor	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::CreateGroundObject	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::CreateGroundObjectFromModel	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::CreateGuild	present	crates/zone/src/quest_guild.rs	-	
 zone/questmgr.cpp QuestManager::CreateInstance	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::CreateItem	unknown		-	
-zone/questmgr.cpp QuestManager::CrossZoneDialogueWindow	unknown		-	
-zone/questmgr.cpp QuestManager::CrossZoneLDoNUpdate	unknown		-	
-zone/questmgr.cpp QuestManager::CrossZoneMarquee	unknown		-	
-zone/questmgr.cpp QuestManager::CrossZoneMessage	unknown		-	
-zone/questmgr.cpp QuestManager::CrossZoneMove	unknown		-	
-zone/questmgr.cpp QuestManager::CrossZoneSetEntityVariable	unknown		-	
-zone/questmgr.cpp QuestManager::CrossZoneSignal	unknown		-	
-zone/questmgr.cpp QuestManager::CrossZoneSpell	unknown		-	
-zone/questmgr.cpp QuestManager::CrossZoneTaskUpdate	unknown		-	
+zone/questmgr.cpp QuestManager::CreateItem	excluded	nothing upstream calls it	-	evidence.tsv
+zone/questmgr.cpp QuestManager::CrossZoneDialogueWindow	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::CrossZoneLDoNUpdate	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::CrossZoneMarquee	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::CrossZoneMessage	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::CrossZoneMove	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::CrossZoneSetEntityVariable	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::CrossZoneSignal	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::CrossZoneSpell	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::CrossZoneTaskUpdate	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::DestroyInstance	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::DisableRecipe	present	crates/eq-quest-lua/src/recipe_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::DoAugmentSlotsMatch	present	crates/eq-quest-lua/src/eq_misc.rs	-	
 zone/questmgr.cpp QuestManager::DoesAugmentFit	present	crates/eq-quest-lua/src/eq_misc.rs	-	
 zone/questmgr.cpp QuestManager::EnableRecipe	present	crates/eq-quest-lua/src/recipe_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::EndCurrentDzTask	unknown		-	
-zone/questmgr.cpp QuestManager::EndQuest	unknown		-	
+zone/questmgr.cpp QuestManager::EndCurrentDzTask	present	crates/eq-quest-lua/src/eq_world_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::EndQuest	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::FactionValue	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::FlagInstanceByGroupLeader	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::FlagInstanceByRaidLeader	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::FlyMode	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::GetAAEXPModifierByCharID	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::GetAutoLoginCharacterNameByAccountID	unknown		-	
-zone/questmgr.cpp QuestManager::GetBot	unknown		-	
+zone/questmgr.cpp QuestManager::GetAutoLoginCharacterNameByAccountID	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::GetBot	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetCurrentDzTaskID	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/questmgr.cpp QuestManager::GetEXPModifierByCharID	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetEncounter	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
@@ -10262,13 +10262,13 @@ zone/questmgr.cpp QuestManager::GetInstanceIDByCharID	present	crates/eq-quest-lu
 zone/questmgr.cpp QuestManager::GetInstanceIDs	present	crates/zone/src/data_bucket.rs	-	
 zone/questmgr.cpp QuestManager::GetInstanceTimer	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetInstanceTimerByID	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::GetInventory	unknown		-	
-zone/questmgr.cpp QuestManager::GetMerc	unknown		-	
-zone/questmgr.cpp QuestManager::GetNPC	unknown		-	
+zone/questmgr.cpp QuestManager::GetInventory	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::GetMerc	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::GetNPC	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetOwner	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::GetPausedTimers	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetQuestItem	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::GetQuestSpell	unknown		-	
+zone/questmgr.cpp QuestManager::GetQuestSpell	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetRecipeMadeCount	present	crates/eq-quest-lua/src/recipe_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetRecipeName	present	crates/zone/src/data_bucket.rs	-	
 zone/questmgr.cpp QuestManager::GetTimers	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
@@ -10277,16 +10277,16 @@ zone/questmgr.cpp QuestManager::GetZoneLongName	present	crates/eq-quest-lua/src/
 zone/questmgr.cpp QuestManager::GetZoneLongNameByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::GetZoneShortName	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::HasRecipeLearned	present	crates/eq-quest-lua/src/recipe_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::InsertQuestGlobal	unknown		-	
-zone/questmgr.cpp QuestManager::IsRunning	unknown		-	
-zone/questmgr.cpp QuestManager::LearnRecipe	unknown		-	
+zone/questmgr.cpp QuestManager::InsertQuestGlobal	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::IsRunning	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::LearnRecipe	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::MerchantCountItem	present	crates/zone/src/quest_mob_get.rs	-	
 zone/questmgr.cpp QuestManager::MerchantSetItem	present	crates/zone/src/quest_api.rs	-	
 zone/questmgr.cpp QuestManager::ModifyNPCStat	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::MovePCInstance	unknown		-	
+zone/questmgr.cpp QuestManager::MovePCInstance	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::Process	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/questmgr.cpp QuestManager::QGVarDuration	unknown		-	
-zone/questmgr.cpp QuestManager::QuestManager	unknown		-	
+zone/questmgr.cpp QuestManager::QGVarDuration	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::QuestManager	excluded	the quest state is held by the Lua host and the zone Server, not a QuestManager singleton	-	evidence.tsv
 zone/questmgr.cpp QuestManager::ReloadZoneStaticData	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/questmgr.cpp QuestManager::RemoveAllFromInstance	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::RemoveFromInstance	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
@@ -10297,24 +10297,24 @@ zone/questmgr.cpp QuestManager::SendPlayerHandinEvent	present	crates/eq-quest-lu
 zone/questmgr.cpp QuestManager::SetAAEXPModifierByCharID	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::SetAutoLoginCharacterNameByAccountID	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::SetEXPModifierByCharID	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::SetGuild	unknown		-	
-zone/questmgr.cpp QuestManager::SetRunning	unknown		-	
+zone/questmgr.cpp QuestManager::SetGuild	present	crates/eq-quest-lua/src/eq_world_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::SetRunning	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::SpawnCircle	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/questmgr.cpp QuestManager::SpawnGrid	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::StartQuest	unknown		-	
+zone/questmgr.cpp QuestManager::StartQuest	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::TrackNPC	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::UpdateInstanceTimer	present	crates/eq-quest-lua/src/instance_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::UpdateSpawnTimer	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/questmgr.cpp QuestManager::UpdateZoneHeader	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::WorldWideDialogueWindow	unknown		-	
-zone/questmgr.cpp QuestManager::WorldWideLDoNUpdate	unknown		-	
-zone/questmgr.cpp QuestManager::WorldWideMarquee	unknown		-	
-zone/questmgr.cpp QuestManager::WorldWideMessage	unknown		-	
-zone/questmgr.cpp QuestManager::WorldWideMove	unknown		-	
-zone/questmgr.cpp QuestManager::WorldWideSetEntityVariable	unknown		-	
-zone/questmgr.cpp QuestManager::WorldWideSignal	unknown		-	
-zone/questmgr.cpp QuestManager::WorldWideSpell	unknown		-	
-zone/questmgr.cpp QuestManager::WorldWideTaskUpdate	unknown		-	
+zone/questmgr.cpp QuestManager::WorldWideDialogueWindow	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::WorldWideLDoNUpdate	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::WorldWideMarquee	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::WorldWideMessage	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::WorldWideMove	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::WorldWideSetEntityVariable	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::WorldWideSignal	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::WorldWideSpell	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::WorldWideTaskUpdate	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::Zone	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/questmgr.cpp QuestManager::ZoneGroup	present	crates/eq-quest-lua/src/eq_world_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::ZoneRaid	present	crates/eq-quest-lua/src/eq_world_api.rs	-	evidence.tsv
@@ -10324,72 +10324,72 @@ zone/questmgr.cpp QuestManager::activetasksinset	present	crates/eq-quest-lua/src
 zone/questmgr.cpp QuestManager::addldonloss	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::addldonpoints	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::addldonwin	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::addloot	unknown		-	
-zone/questmgr.cpp QuestManager::addskill	unknown		-	
+zone/questmgr.cpp QuestManager::addloot	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::addskill	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::aretaskscompleted	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::assigntask	unknown		-	
+zone/questmgr.cpp QuestManager::assigntask	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::attack	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::attacknpc	present	crates/eq-quest-lua/src/eq_misc.rs	-	
-zone/questmgr.cpp QuestManager::attacknpctype	unknown		-	
-zone/questmgr.cpp QuestManager::botquest	unknown		-	
+zone/questmgr.cpp QuestManager::attacknpctype	present	crates/eq-quest-lua/src/eq_misc.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::botquest	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::buryplayercorpse	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::castspell	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::changedeity	unknown		-	
+zone/questmgr.cpp QuestManager::changedeity	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::checktitle	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::clear_proximity	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::clear_zone_flag	unknown		-	
-zone/questmgr.cpp QuestManager::clearspawntimers	unknown		-	
+zone/questmgr.cpp QuestManager::clear_zone_flag	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::clearspawntimers	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::collectitems	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::collectitems_processSlot	present	crates/zone/src/quest_mob_get.rs	-	
 zone/questmgr.cpp QuestManager::completedtasksinset	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::completetask	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/questmgr.cpp QuestManager::countitem	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
-zone/questmgr.cpp QuestManager::createBot	unknown		-	
-zone/questmgr.cpp QuestManager::createbotcount	unknown		-	
-zone/questmgr.cpp QuestManager::delglobal	unknown		-	
+zone/questmgr.cpp QuestManager::createBot	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::createbotcount	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::delglobal	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::depop	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::depop_withtimer	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::depopall	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::depopzone	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::ding	unknown		-	
+zone/questmgr.cpp QuestManager::ding	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::disable_proximity_say	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::disable_spawn2	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::disabletask	unknown		-	
+zone/questmgr.cpp QuestManager::disabletask	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::doanim	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::echo	unknown		-	
-zone/questmgr.cpp QuestManager::emote	unknown		-	
+zone/questmgr.cpp QuestManager::echo	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::emote	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::enable_proximity_say	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::enable_spawn2	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::enabledtaskcount	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::enabletask	unknown		-	
+zone/questmgr.cpp QuestManager::enabletask	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::enabletitle	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::exp	unknown		-	
-zone/questmgr.cpp QuestManager::faction	unknown		-	
+zone/questmgr.cpp QuestManager::exp	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::faction	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::failtask	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/questmgr.cpp QuestManager::firsttaskinset	present	crates/zone/src/quest_tasks.rs	-	
 zone/questmgr.cpp QuestManager::follow	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::forcedoorclose	unknown		-	
-zone/questmgr.cpp QuestManager::forcedooropen	unknown		-	
+zone/questmgr.cpp QuestManager::forcedoorclose	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::forcedooropen	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::get_spawn_condition	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getbodytypename	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getcharidbyname	unknown		-	
+zone/questmgr.cpp QuestManager::getcharidbyname	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getcharnamebyid	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getclassname	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getcleannpcnamebyid	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getconsiderlevelname	unknown		-	
+zone/questmgr.cpp QuestManager::getconsiderlevelname	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getcurrencyid	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getcurrencyitemid	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getdeityname	unknown		-	
-zone/questmgr.cpp QuestManager::getenvironmentaldamagename	unknown		-	
+zone/questmgr.cpp QuestManager::getdeityname	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::getenvironmentaldamagename	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getfactionname	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getgendername	unknown		-	
+zone/questmgr.cpp QuestManager::getgendername	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getgroupidbycharid	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getguildidbycharid	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getguildnamebyid	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::gethexcolorcode	unknown		-	
+zone/questmgr.cpp QuestManager::gethexcolorcode	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getinventoryslotname	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getitemcomment	unknown		-	
-zone/questmgr.cpp QuestManager::getitemlore	unknown		-	
+zone/questmgr.cpp QuestManager::getitemcomment	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::getitemlore	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getitemname	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getitemstat	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getlanguagename	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
@@ -10401,24 +10401,24 @@ zone/questmgr.cpp QuestManager::getplayercorpsecount	present	crates/eq-quest-lua
 zone/questmgr.cpp QuestManager::getplayercorpsecountbyzoneid	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getracename	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getraididbycharid	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getremainingtimeMS	unknown		-	
+zone/questmgr.cpp QuestManager::getremainingtimeMS	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getskillname	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getspell	unknown		-	
+zone/questmgr.cpp QuestManager::getspell	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::getspellname	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::getspellstat	unknown		-	
+zone/questmgr.cpp QuestManager::getspellstat	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::gettaskactivitydonecount	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::gettaskname	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::gettimerdurationMS	unknown		-	
-zone/questmgr.cpp QuestManager::givecash	unknown		-	
-zone/questmgr.cpp QuestManager::gmmove	unknown		-	
-zone/questmgr.cpp QuestManager::gmsay	unknown		-	
+zone/questmgr.cpp QuestManager::gettimerdurationMS	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::givecash	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::gmmove	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::gmsay	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::handin	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::has_zone_flag	unknown		-	
+zone/questmgr.cpp QuestManager::has_zone_flag	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::hastimer	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::incstat	unknown		-	
+zone/questmgr.cpp QuestManager::incstat	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::isdisctome	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::isdooropen	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::ispausedtimer	unknown		-	
+zone/questmgr.cpp QuestManager::ispausedtimer	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::istaskactive	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::istaskactivityactive	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::istaskappropriate	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
@@ -10426,34 +10426,34 @@ zone/questmgr.cpp QuestManager::istaskcompleted	present	crates/eq-quest-lua/src/
 zone/questmgr.cpp QuestManager::istaskenabled	present	crates/zone/src/quest_tasks.rs	-	
 zone/questmgr.cpp QuestManager::itemlink	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::lasttaskinset	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::level	unknown		-	
-zone/questmgr.cpp QuestManager::marquee	unknown		-	2 definitions
-zone/questmgr.cpp QuestManager::me	unknown		-	
+zone/questmgr.cpp QuestManager::level	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::marquee	present	crates/eq-quest-lua/src/cz_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::me	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::message	present	crates/eq-quest-lua/src/bindings.rs	-	
-zone/questmgr.cpp QuestManager::movegrp	unknown		-	
-zone/questmgr.cpp QuestManager::movepc	unknown		-	
+zone/questmgr.cpp QuestManager::movegrp	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::movepc	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::moveto	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::nexttaskinset	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::npcfeature	unknown		-	
-zone/questmgr.cpp QuestManager::npcgender	unknown		-	
-zone/questmgr.cpp QuestManager::npcrace	unknown		-	
-zone/questmgr.cpp QuestManager::npcsize	unknown		-	
-zone/questmgr.cpp QuestManager::npctexture	unknown		-	
+zone/questmgr.cpp QuestManager::npcfeature	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::npcgender	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::npcrace	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::npcsize	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::npctexture	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::pause	present	crates/eq-quest-lua/src/eq_misc.rs	-	
 zone/questmgr.cpp QuestManager::pausetimer	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/questmgr.cpp QuestManager::permaclass	unknown		-	
-zone/questmgr.cpp QuestManager::permagender	unknown		-	
-zone/questmgr.cpp QuestManager::permarace	unknown		-	
-zone/questmgr.cpp QuestManager::playerfeature	unknown		-	
-zone/questmgr.cpp QuestManager::playergender	unknown		-	
-zone/questmgr.cpp QuestManager::playerrace	unknown		-	
-zone/questmgr.cpp QuestManager::playersize	unknown		-	
-zone/questmgr.cpp QuestManager::playertexture	unknown		-	
+zone/questmgr.cpp QuestManager::permaclass	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::permagender	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::permarace	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::playerfeature	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::playergender	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::playerrace	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::playersize	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::playertexture	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::popup	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::processmobswhilezoneempty	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
-zone/questmgr.cpp QuestManager::pvp	unknown		-	
+zone/questmgr.cpp QuestManager::pvp	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::rain	present	crates/zone/src/quest_api.rs	-	
-zone/questmgr.cpp QuestManager::rebind	unknown		-	2 definitions
+zone/questmgr.cpp QuestManager::rebind	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::removeitem	present	crates/eq-quest-lua/src/mail_api.rs	-	
 zone/questmgr.cpp QuestManager::removeldonloss	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::removeldonwin	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
@@ -10464,69 +10464,69 @@ zone/questmgr.cpp QuestManager::resettaskactivity	present	crates/eq-quest-lua/sr
 zone/questmgr.cpp QuestManager::respawn	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/questmgr.cpp QuestManager::resume	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/questmgr.cpp QuestManager::resumetimer	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/questmgr.cpp QuestManager::rewardfaction	unknown		-	
+zone/questmgr.cpp QuestManager::rewardfaction	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::safemove	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::save	unknown		-	
-zone/questmgr.cpp QuestManager::say	unknown		-	
+zone/questmgr.cpp QuestManager::save	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::say	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::scribespells	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::selfcast	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::set_proximity	present	crates/zone/src/quest_prox.rs	-	
 zone/questmgr.cpp QuestManager::set_proximity_range	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::set_zone_flag	unknown		-	
-zone/questmgr.cpp QuestManager::setallskill	unknown		-	
+zone/questmgr.cpp QuestManager::set_zone_flag	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::setallskill	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::setanim	present	crates/zone/src/quest_prox.rs	-	
 zone/questmgr.cpp QuestManager::setglobal	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::sethp	unknown		-	
-zone/questmgr.cpp QuestManager::setlanguage	unknown		-	
+zone/questmgr.cpp QuestManager::sethp	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::setlanguage	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::setnexthpevent	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::setnextinchpevent	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::setskill	unknown		-	
+zone/questmgr.cpp QuestManager::setskill	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::setsky	present	crates/eq-quest-lua/src/eq_world_api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::setstat	unknown		-	
-zone/questmgr.cpp QuestManager::settarget	unknown		-	
+zone/questmgr.cpp QuestManager::setstat	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::settarget	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::settime	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::settimer	unknown		-	
+zone/questmgr.cpp QuestManager::settimer	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::settimerMS	present	crates/eq-quest-lua/src/lib.rs	-	3 definitions
-zone/questmgr.cpp QuestManager::sfollow	unknown		-	
-zone/questmgr.cpp QuestManager::shout	unknown		-	
-zone/questmgr.cpp QuestManager::shout2	unknown		-	
-zone/questmgr.cpp QuestManager::showgrid	unknown		-	
+zone/questmgr.cpp QuestManager::sfollow	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::shout	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::shout2	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::showgrid	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::signal	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::signalwith	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::snow	present	crates/eq-quest-lua/src/eq_world_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::spawn2	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::spawn_condition	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::spawn_from_spawn2	present	crates/zone/src/quest_spawn2.rs	-	
-zone/questmgr.cpp QuestManager::spawnbotcount	unknown		-	
+zone/questmgr.cpp QuestManager::spawnbotcount	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::start	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::stop	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::stopalltimers	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::stoptimer	unknown		-	3 definitions
+zone/questmgr.cpp QuestManager::stoptimer	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::summonallplayercorpses	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::summonburiedplayercorpse	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::summonitem	unknown		-	
-zone/questmgr.cpp QuestManager::surname	unknown		-	
-zone/questmgr.cpp QuestManager::targlobal	unknown		-	
-zone/questmgr.cpp QuestManager::taskselector	unknown		-	
+zone/questmgr.cpp QuestManager::summonitem	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::surname	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::targlobal	present	crates/eq-quest-lua/src/eq_misc.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::taskselector	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::tasksetselector	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::tasktimeleft	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::toggle_spawn_event	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::toggledoorstate	unknown		-	
-zone/questmgr.cpp QuestManager::traindisc	unknown		-	
+zone/questmgr.cpp QuestManager::toggledoorstate	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::traindisc	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::traindiscs	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::uncompletetask	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::unique_spawn	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::unscribespells	unknown		-	
-zone/questmgr.cpp QuestManager::untraindiscs	unknown		-	
-zone/questmgr.cpp QuestManager::updatetaskactivity	unknown		-	
-zone/questmgr.cpp QuestManager::varlink	unknown		-	2 definitions
+zone/questmgr.cpp QuestManager::unscribespells	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::untraindiscs	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::updatetaskactivity	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::varlink	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::voicetell	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::we	unknown		-	
+zone/questmgr.cpp QuestManager::we	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::wearchange	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::whisper	unknown		-	
-zone/questmgr.cpp QuestManager::write	unknown		-	
-zone/questmgr.cpp QuestManager::ze	unknown		-	
-zone/questmgr.cpp QuestManager::~QuestManager	unknown		-	
+zone/questmgr.cpp QuestManager::whisper	present	crates/eq-quest-lua/src/eq_world_api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::write	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
+zone/questmgr.cpp QuestManager::ze	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::~QuestManager	excluded	the quest state is held by the Lua host and the zone Server, not a QuestManager singleton	-	evidence.tsv
 zone/raids.cpp Raid::AddBot	excluded	S1 bots	-	evidence.tsv
 zone/raids.cpp Raid::AddMember	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::AddRaidLooter	unknown		-	

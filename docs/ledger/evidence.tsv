@@ -2490,3 +2490,130 @@ functions	common/dynamic_zone_base.cpp DynamicZoneBase::SaveMembers	present	crat
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::GetSerialized	present	crates/zone/src/dz.rs	pub fn cereal(&self) -> Vec<u8> {
 functions	common/dynamic_zone_lockout.cpp DzLockout::GetSecondsRemaining	present	crates/zone/src/dz_db.rs	pub fn time_remaining(&self, now: i64) -> (i64, i64, i64) {
 functions	common/dynamic_zone_lockout.cpp DzLockout::IsSame	present	crates/zone/src/dz_db.rs	pub fn is_event(&self, event: &str) -> bool {
+functions	zone/questmgr.cpp QuestManager::CrossZoneSignal	present	crates/eq-quest-lua/src/cz_api.rs	"cross_zone_signal_npc_by_npctype_id"
+functions	zone/questmgr.cpp QuestManager::EndCurrentDzTask	present	crates/eq-quest-lua/src/eq_world_api.rs	"end_dz_task"
+functions	zone/questmgr.cpp QuestManager::GetAutoLoginCharacterNameByAccountID	present	crates/eq-quest-lua/src/eq_lookup_api.rs	"get_auto_login_character_name_by_account_id"
+functions	zone/questmgr.cpp QuestManager::GetQuestSpell	present	crates/eq-quest-lua/src/api.rs	"get_quest_spell"
+functions	zone/questmgr.cpp QuestManager::SetGuild	present	crates/eq-quest-lua/src/eq_world_api.rs	"set_guild"
+functions	zone/questmgr.cpp QuestManager::assigntask	present	crates/eq-quest-lua/src/bindings.rs	"assign_task"
+functions	zone/questmgr.cpp QuestManager::attacknpctype	present	crates/eq-quest-lua/src/eq_misc.rs	"attack_npc_type"
+functions	zone/questmgr.cpp QuestManager::clearspawntimers	present	crates/eq-quest-lua/src/data_api.rs	"clear_spawn_timers"
+functions	zone/questmgr.cpp QuestManager::delglobal	present	crates/eq-quest-lua/src/api.rs	"delete_global"
+functions	zone/questmgr.cpp QuestManager::disabletask	present	crates/eq-quest-lua/src/task_api.rs	"disable_task"
+functions	zone/questmgr.cpp QuestManager::enabletask	present	crates/eq-quest-lua/src/task_api.rs	"enable_task"
+functions	zone/questmgr.cpp QuestManager::getcharidbyname	present	crates/eq-quest-lua/src/name_lookup_api.rs	"get_char_id_by_name"
+functions	zone/questmgr.cpp QuestManager::getconsiderlevelname	present	crates/eq-quest-lua/src/eq_spell_api.rs	"get_consider_level_name"
+functions	zone/questmgr.cpp QuestManager::getdeityname	present	crates/eq-quest-lua/src/eq_spell_api.rs	"get_deity_name"
+functions	zone/questmgr.cpp QuestManager::getenvironmentaldamagename	present	crates/eq-quest-lua/src/eq_spell_api.rs	"get_environmental_damage_name"
+functions	zone/questmgr.cpp QuestManager::getgendername	present	crates/eq-quest-lua/src/eq_spell_api.rs	"get_gender_name"
+functions	zone/questmgr.cpp QuestManager::gethexcolorcode	present	crates/eq-quest-lua/src/name_lookup_api.rs	"get_hex_color_code"
+functions	zone/questmgr.cpp QuestManager::getitemcomment	present	crates/eq-quest-lua/src/eq_lookup_api.rs	"get_item_comment"
+functions	zone/questmgr.cpp QuestManager::getitemlore	present	crates/eq-quest-lua/src/eq_lookup_api.rs	"get_item_lore"
+functions	zone/questmgr.cpp QuestManager::getremainingtimeMS	present	crates/eq-quest-lua/src/api.rs	"get_remaining_time"
+functions	zone/questmgr.cpp QuestManager::getspellstat	present	crates/eq-quest-lua/src/eq_spell_api.rs	"get_spell_stat"
+functions	zone/questmgr.cpp QuestManager::gettimerdurationMS	present	crates/eq-quest-lua/src/api.rs	"get_timer_duration"
+functions	zone/questmgr.cpp QuestManager::ispausedtimer	present	crates/eq-quest-lua/src/bindings.rs	"is_paused_timer"
+functions	zone/questmgr.cpp QuestManager::marquee	present	crates/eq-quest-lua/src/cz_api.rs	"marquee"
+functions	zone/questmgr.cpp QuestManager::sfollow	present	crates/eq-quest-lua/src/api.rs	"stop_follow"
+functions	zone/questmgr.cpp QuestManager::stoptimer	present	crates/eq-quest-lua/src/bindings.rs	"stop_timer"
+functions	zone/questmgr.cpp QuestManager::targlobal	present	crates/eq-quest-lua/src/eq_misc.rs	"target_global"
+functions	zone/questmgr.cpp QuestManager::taskselector	present	crates/eq-quest-lua/src/bindings.rs	"task_selector"
+functions	zone/questmgr.cpp QuestManager::updatetaskactivity	present	crates/eq-quest-lua/src/api.rs	"update_task_activity"
+functions	zone/questmgr.cpp QuestManager::varlink	present	crates/eq-quest-lua/src/api.rs	"item_link"
+functions	zone/questmgr.cpp QuestManager::we	present	crates/eq-quest-lua/src/api.rs	"world_emote"
+functions	zone/questmgr.cpp QuestManager::whisper	present	crates/eq-quest-lua/src/eq_world_api.rs	"whisper"
+functions	zone/questmgr.cpp QuestManager::ze	present	crates/eq-quest-lua/src/api.rs	"zone_emote"
+functions	zone/questmgr.cpp QuestManager::CrossZoneDialogueWindow	present	crates/eq-quest-lua/src/cz_api.rs	cz.push((format!("cross_zone_{action}_by_{t}"), action, t.to_string()));
+functions	zone/questmgr.cpp QuestManager::CrossZoneLDoNUpdate	present	crates/eq-quest-lua/src/cz_api.rs	cz.push((format!("cross_zone_{action}_by_{t}"), action, t.to_string()));
+functions	zone/questmgr.cpp QuestManager::CrossZoneMarquee	present	crates/eq-quest-lua/src/cz_api.rs	cz.push((format!("cross_zone_{action}_by_{t}"), action, t.to_string()));
+functions	zone/questmgr.cpp QuestManager::CrossZoneMessage	present	crates/eq-quest-lua/src/cz_api.rs	cz.push((format!("cross_zone_{action}_by_{t}"), action, t.to_string()));
+functions	zone/questmgr.cpp QuestManager::CrossZoneMove	present	crates/eq-quest-lua/src/cz_api.rs	cz.push((format!("cross_zone_{action}_by_{t}"), action, t.to_string()));
+functions	zone/questmgr.cpp QuestManager::CrossZoneSetEntityVariable	present	crates/eq-quest-lua/src/cz_api.rs	cz.push((format!("cross_zone_{action}_by_{t}"), action, t.to_string()));
+functions	zone/questmgr.cpp QuestManager::CrossZoneSpell	present	crates/eq-quest-lua/src/cz_api.rs	cz.push((format!("cross_zone_{action}_by_{t}"), action, t.to_string()));
+functions	zone/questmgr.cpp QuestManager::CrossZoneTaskUpdate	present	crates/eq-quest-lua/src/cz_api.rs	cz.push((format!("cross_zone_{action}_by_{t}"), action, t.to_string()));
+functions	zone/questmgr.cpp QuestManager::WorldWideDialogueWindow	present	crates/eq-quest-lua/src/cz_api.rs	format!("world_wide_{action}"),
+functions	zone/questmgr.cpp QuestManager::WorldWideLDoNUpdate	present	crates/eq-quest-lua/src/cz_api.rs	format!("world_wide_{action}"),
+functions	zone/questmgr.cpp QuestManager::WorldWideMarquee	present	crates/eq-quest-lua/src/cz_api.rs	format!("world_wide_{action}"),
+functions	zone/questmgr.cpp QuestManager::WorldWideMessage	present	crates/eq-quest-lua/src/cz_api.rs	format!("world_wide_{action}"),
+functions	zone/questmgr.cpp QuestManager::WorldWideMove	present	crates/eq-quest-lua/src/cz_api.rs	format!("world_wide_{action}"),
+functions	zone/questmgr.cpp QuestManager::WorldWideSetEntityVariable	present	crates/eq-quest-lua/src/cz_api.rs	format!("world_wide_{action}"),
+functions	zone/questmgr.cpp QuestManager::WorldWideSignal	present	crates/eq-quest-lua/src/cz_api.rs	format!("world_wide_{action}"),
+functions	zone/questmgr.cpp QuestManager::WorldWideSpell	present	crates/eq-quest-lua/src/cz_api.rs	format!("world_wide_{action}"),
+functions	zone/questmgr.cpp QuestManager::WorldWideTaskUpdate	present	crates/eq-quest-lua/src/cz_api.rs	format!("world_wide_{action}"),
+functions	zone/questmgr.cpp QuestManager::StartQuest	present	crates/eq-quest-lua/src/lib.rs	/// `RunningQuest` (quest_manager.StartQuest / EndQuest): who the running script belongs to.
+functions	zone/questmgr.cpp QuestManager::EndQuest	present	crates/eq-quest-lua/src/lib.rs	/// `RunningQuest` (quest_manager.StartQuest / EndQuest): who the running script belongs to.
+functions	zone/questmgr.cpp QuestManager::ClearAllTimers	present	crates/eq-quest-lua/src/lib.rs	st.timers.clear();
+functions	zone/questmgr.cpp QuestManager::settimer	present	crates/eq-quest-lua/src/bindings.rs	"set_timer",
+functions	zone/questmgr.cpp QuestManager::QGVarDuration	present	crates/zone/src/data_bucket.rs	/// Mob::QGVarDuration: seconds, None = forever ("F")
+functions	zone/questmgr.cpp QuestManager::InsertQuestGlobal	present	crates/zone/src/data_bucket.rs	// Mob::InsertQuestGlobal: REPLACE INTO quest_globals, expdate now + duration or NULL
+functions	zone/questmgr.cpp QuestManager::QuestManager	excluded		the quest state is held by the Lua host and the zone Server, not a QuestManager singleton
+functions	zone/questmgr.cpp QuestManager::~QuestManager	excluded		the quest state is held by the Lua host and the zone Server, not a QuestManager singleton
+functions	zone/questmgr.cpp QuestManager::CreateItem	excluded		nothing upstream calls it
+functions	zone/questmgr.cpp QuestManager::GetBot	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::GetInventory	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::GetMerc	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::GetNPC	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::IsRunning	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::LearnRecipe	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::MovePCInstance	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::SetRunning	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::addloot	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::addskill	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::botquest	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::changedeity	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::clear_zone_flag	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::createBot	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::createbotcount	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::ding	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::echo	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::emote	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::exp	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::faction	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::forcedoorclose	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::forcedooropen	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::getspell	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::givecash	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::gmmove	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::gmsay	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::has_zone_flag	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::incstat	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::level	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::me	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::movegrp	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::movepc	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::npcfeature	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::npcgender	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::npcrace	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::npcsize	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::npctexture	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::permaclass	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::permagender	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::permarace	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::playerfeature	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::playergender	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::playerrace	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::playersize	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::playertexture	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::pvp	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::rebind	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::rewardfaction	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::save	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::say	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::set_zone_flag	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::setallskill	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::sethp	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::setlanguage	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::setskill	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::setstat	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::settarget	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::shout	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::shout2	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::showgrid	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::spawnbotcount	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::summonitem	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::surname	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::toggledoorstate	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::traindisc	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::unscribespells	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::untraindiscs	excluded		only Perl calls it (the port runs Lua quests only)
+functions	zone/questmgr.cpp QuestManager::write	excluded		only Perl calls it (the port runs Lua quests only)

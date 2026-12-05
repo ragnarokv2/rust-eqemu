@@ -11,6 +11,8 @@ the loginserver) in one process (see
 What is ported, what is not, and every known limit and difference from the C++ is in
 [PORTING_STATUS.md](PORTING_STATUS.md). Start there before picking something to work on.
 
+[Documentation](https://ragnarokv2.github.io/rust-eqemu/)
+
 ## Contents
 
 - [Status](#status)

@@ -1525,28 +1525,28 @@ zone/client_packet.cpp Client::Handle_OP_GMServers	present	crates/zone/src/clien
 zone/client_packet.cpp Client::Handle_OP_GMSummon	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_GMToggle	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_GMTrainSkill	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/client_packet.cpp Client::Handle_OP_GMTraining	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMZoneRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GMZoneRequest2	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GetGuildMOTD	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GetGuildsList	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GroupAcknowledge	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GroupCancelInvite	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GroupDelete	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GroupDisband	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GroupFollow	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GroupFollow2	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GroupInvite	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GroupInvite2	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GroupMakeLeader	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GroupMentor	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GroupRoles	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GroupUpdate	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_GMTraining	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMZoneRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GMZoneRequest2	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GetGuildMOTD	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GetGuildsList	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GroupAcknowledge	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GroupCancelInvite	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GroupDelete	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GroupDisband	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GroupFollow	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GroupFollow2	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GroupInvite	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GroupInvite2	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GroupMakeLeader	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GroupMentor	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GroupRoles	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GroupUpdate	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_GuildBank	present	crates/zone/src/guild_bank.rs	-	
 zone/client_packet.cpp Client::Handle_OP_GuildCreate	present	crates/zone/src/client_packet.rs	-	
-zone/client_packet.cpp Client::Handle_OP_GuildDelete	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildDemote	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_GuildInvite	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_GuildDelete	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildDemote	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GuildInvite	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_GuildInviteAccept	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_GuildLeader	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_GuildManageBanker	unknown		-	

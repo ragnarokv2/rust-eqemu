@@ -159,3 +159,28 @@ fn melee_hit_lines_follow_the_melee_crit_and_strikethrough_filters() {
     assert_eq!(count(&s, a, OP_SimpleMessage), 1);
     assert_eq!(count(&s, b, OP_SimpleMessage), 0);
 }
+
+/// TryCriticalHit announces the damage before a client's heroic STR / DEX damage is added (CommonOutgoingHitSuccess
+/// adds it after the critical).
+#[test]
+fn a_crit_line_leaves_out_the_heroic_damage() {
+    use eq_formulas::combat::{CRIPPLING_STRIKE_MSG, DamageHitInfo};
+    use eq_rof2::ops::OP_FormattedMessage;
+    let mut s = fixture();
+    let (a, b) = (client(&mut s), client(&mut s));
+    let crit = DamageHitInfo {
+        damage_done: 125,
+        heroic_extra: 5,
+        critical_type: CRIPPLING_STRIKE_MSG,
+        ..Default::default()
+    };
+    s.melee_hit_messages(a, b, &crit, false);
+    let line = s.entity.clients[&a]
+        .outbox
+        .iter()
+        .find(|(o, _)| *o == OP_FormattedMessage)
+        .map(|(_, p)| p.clone())
+        .unwrap();
+    assert!(line.windows(4).any(|w| w == b"120\0"), "{line:?}");
+    assert!(!line.windows(3).any(|w| w == b"125"));
+}

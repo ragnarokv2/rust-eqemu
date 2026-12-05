@@ -886,11 +886,12 @@ pub(crate) fn resolve_chance(
     if !(riposte && r.combat_use_live_riposte_mechanics)
         && f.avoid_damage(d, r, a, &mut hit, rng, &mut |s| ups.push(s))
     {
-        // DoAttack: a strike through bonus turns the avoided swing into one that still rolls to hit
+        // DoAttack (auto attack and the special attacks alike): a strike through bonus turns the avoided swing
+        // into one that still rolls to hit
         let strike_through = a.itembonuses.strike_through
             + a.spellbonuses.strike_through
             + a.aabonuses.strike_through;
-        if hit.main_attack && strike_through != 0 && rng.roll(strike_through) {
+        if strike_through != 0 && rng.roll(strike_through) {
             hit.strike_through = true;
             hit.damage_done = 1;
         } else {
@@ -935,11 +936,12 @@ pub(crate) fn resolve_chance(
     hit.damage_done += hit.min_damage;
     // heroic STR (melee) and DEX (ranged, thrown) damage of a client's worn items
     if a.is_client {
-        hit.damage_done += i64::from(if matches!(skill, skill::THROWING | skill::ARCHERY) {
+        hit.heroic_extra = i64::from(if matches!(skill, skill::THROWING | skill::ARCHERY) {
             a.itembonuses.heroic_dex_ranged_damage
         } else {
             a.itembonuses.heroic_str_melee_damage
         });
+        hit.damage_done += hit.heroic_extra;
     }
     (hit, stun)
 }
@@ -2996,6 +2998,41 @@ mod tests {
         let (landed, _) = resolve(&eq_formulas::Vanilla, &mut a, &d, &r, hit, false, &mut rng);
         assert!(landed.damage_done > 0);
         assert_eq!(mob_health(0x1234, 2, 3), [0x34, 0x12, 66]);
+    }
+
+    /// DoAttack: a strike through bonus also saves an avoided special attack (not only the auto attack).
+    #[test]
+    fn a_special_attack_strikes_through_too() {
+        let r = eq_formulas::Rules::default();
+        // an enraged mob ripostes whatever comes from its front
+        let d = Mob {
+            is_npc: true,
+            level: 50,
+            enraged: true,
+            ..Default::default()
+        };
+        let swing = |a: &mut Mob| {
+            let mut script = Scripted::default();
+            let mut rng = FormulaRandom(&mut script);
+            let hit = DamageHitInfo {
+                base_damage: 10,
+                skill: 30, // kick
+                ..Default::default()
+            };
+            resolve(&eq_formulas::Vanilla, a, &d, &r, hit, false, &mut rng).0
+        };
+        let mut a = Mob {
+            is_npc: true,
+            level: 50,
+            ..Default::default()
+        };
+        assert_eq!(
+            swing(&mut a).damage_done,
+            DMG_RIPOSTED,
+            "avoided without the bonus"
+        );
+        a.spellbonuses.strike_through = 100;
+        assert!(swing(&mut a).strike_through);
     }
 
     /// SE 185 / 186 / 220 in the melee resolver: a damage modifier scales the hit, a minimum raises it, a

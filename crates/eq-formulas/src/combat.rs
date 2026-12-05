@@ -41,10 +41,13 @@ pub struct DamageHitInfo {
     pub critical_type: i32,
     /// what `CommonOutgoingHitSuccess` announced: [`OUT_BOW_DOUBLE`], [`OUT_HEADSHOT`], [`OUT_ASSASSINATE`] bits
     pub outgoing: u8,
-    /// the swing is `Mob::DoAttack`'s (the only caller that lets strike through undo an avoidance)
+    /// the swing is the auto attack's (`Client::Attack` / `NPC::Attack`)
     pub main_attack: bool,
     /// a strike through bonus turned an avoided swing into a hit ("You strike through ...")
     pub strike_through: bool,
+    /// the heroic STR / DEX damage a client's hit gets after `TryCriticalHit` (the crit messages show the
+    /// damage without it)
+    pub heroic_extra: i64,
 }
 
 /// `DamageTable` (zone/common.h)

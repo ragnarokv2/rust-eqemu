@@ -86,12 +86,13 @@ impl Server {
             return;
         }
         let name = self.clean_name(source);
-        // slay undead tells the damage before the flat minimum is added, the others after
+        // slay undead tells the damage before the flat minimum is added, the others after; none counts the heroic
+        // damage that comes after the critical
         let shown = if matches!(id, MALE_SLAY_UNDEAD_MSG | FEMALE_SLAY_UNDEAD_MSG) {
             hit.damage_done - hit.min_damage
         } else {
             hit.damage_done
-        };
+        } - hit.heroic_extra;
         let amount = shown.to_string();
         let range = self.rules.i("Range:CriticalDamage") as f32;
         let args: &[&[u8]] = if id == FINISHING_BLOW_MSG {

@@ -1726,6 +1726,8 @@ pub enum MobOp {
         clip_through_walls: bool,
         calculate_speed: bool,
     },
+    /// `Zone:ShowZoneGlobalLoot(client)`: the global loot window to the client (`Zone::ShowZoneGlobalLoot`)
+    ShowZoneGlobalLoot,
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

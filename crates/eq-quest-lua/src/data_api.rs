@@ -131,6 +131,17 @@ impl UserData for Zone {
             });
             Ok(())
         });
+        // Zone::ShowZoneGlobalLoot(client): the zone's global loot table to that client
+        m.add_method("ShowZoneGlobalLoot", |_, z, c: mlua::AnyUserData| {
+            let c = c.borrow::<Ent>()?;
+            if c.r.kind == EntKind::Client {
+                z.host.act(HostAction::MobOp {
+                    id: c.r.id,
+                    op: crate::host::MobOp::ShowZoneGlobalLoot,
+                });
+            }
+            Ok(())
+        });
         // Zone::Despawn(spawn2_id): Spawn2::ForceDespawn on that spawn point
         m.add_method("Despawn", |_, z, spawn2_id: u32| {
             z.host.act(HostAction::SpawnOp {

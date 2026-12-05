@@ -3976,7 +3976,7 @@ Zones:SetInstanceTimer	present	crates/eq-quest-lua		method
 Zones:SetIsHotzone	present	crates/eq-quest-lua		method
 Zones:SetTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Zones:SetVariable	present	crates/eq-quest-lua		method
-Zones:ShowZoneGlobalLoot	missing			method
+Zones:ShowZoneGlobalLoot	present	crates/eq-quest-lua		method
 Zones:Signal	present	crates/eq-quest-lua		method
 Zones:StopAllTimers	present	crates/eq-quest-lua		method
 Zones:StopTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method

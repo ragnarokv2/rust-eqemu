@@ -425,6 +425,7 @@ impl Server {
                 self.send_translocate_confirm(id, caster as u16, spell_id);
             }
             MobOp::DialogueWindow(markdown) => self.dialogue_window(id, &markdown),
+            MobOp::ShowZoneGlobalLoot => self.show_zone_global_loot(id),
             MobOp::Fling {
                 value,
                 pos,
@@ -1683,6 +1684,24 @@ mod tests {
         let speed = f32::from_le_bytes(p[12..16].try_into().unwrap());
         assert!((speed - 4.12).abs() < 1e-4, "{speed}");
         assert_eq!(f32::from_le_bytes(p[24..28].try_into().unwrap()), 24.0);
+    }
+
+    /// Zone:ShowZoneGlobalLoot shows the client the zone's global loot window. Before, the method was missing.
+    #[test]
+    fn a_script_shows_the_zone_global_loot() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.data_loaded = true;
+        let cid = s.entity.add_client(c);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
+        s.quest_mob_op(cid, MobOp::ShowZoneGlobalLoot);
+        assert!(!s.entity.clients[&cid].outbox.is_empty());
     }
 
     /// Client:MarkSingleCompassLoc / ClearCompassMark remember the spot and send the compass; the area regens

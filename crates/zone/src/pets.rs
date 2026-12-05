@@ -1333,7 +1333,8 @@ impl Server {
                 }
             }
             if !activate {
-                self.unsummon_self(id).await;
+                // boxed: the cast path is a large future and make_powered_pet sits on the spell path
+                Box::pin(self.unsummon_self(id)).await;
                 return None;
             }
         }
@@ -1357,11 +1358,11 @@ impl Server {
     /// behavior, damages self for 20K".
     pub(crate) async fn unsummon_self(&mut self, id: u16) {
         const SPELL_UNSUMMON_SELF: u32 = 892;
-        self.quest_cast_spell(id, id, SPELL_UNSUMMON_SELF, -1).await;
+        Box::pin(self.quest_cast_spell(id, id, SPELL_UNSUMMON_SELF, -1)).await;
         let hp = self.entity.npcs.get(&id).map_or(0, |n| n.current_hp);
         if hp > 0 {
             // Mob::Kill
-            self.apply_spell_damage(0, id, hp + 20, 0xFFFF, true).await;
+            Box::pin(self.apply_spell_damage(0, id, hp + 20, 0xFFFF, true)).await;
         }
     }
 

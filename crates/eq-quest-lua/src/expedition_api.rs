@@ -362,6 +362,8 @@ pub(crate) fn add_client_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         e.host.act(HostAction::MovePcDynamicZone {
             client: e.r.id,
             zone: string(a.first()),
+            version: a.get(1).map_or(-1, |v| num(v) as i32),
+            msg_if_invalid: matches!(a.get(2), Some(Value::Boolean(true))),
         });
         Ok(())
     });

@@ -1842,8 +1842,13 @@ impl Server {
                 self.dz_tell_character(character_id, &messages);
             }
             HostAction::DzOp { dz_id, op } => self.dz_apply_op(dz_id, op).await,
-            HostAction::MovePcDynamicZone { client, zone } => {
-                self.quest_move_pc_dynamic_zone(client as u16, &zone);
+            HostAction::MovePcDynamicZone {
+                client,
+                zone,
+                version,
+                msg_if_invalid,
+            } => {
+                self.quest_move_pc_dynamic_zone(client as u16, &zone, version, msg_if_invalid);
             }
             HostAction::CreateTaskDynamicZone {
                 client,

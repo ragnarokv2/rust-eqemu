@@ -238,21 +238,37 @@ impl Server {
         b
     }
 
-    /// OP_DzCompass: the compass of every dynamic zone the client belongs to whose compass is in this zone
+    /// OP_DzCompass (Client::SendDzCompassUpdate): the compass of every dynamic zone the client
+    /// belongs to whose compass is in this zone, and for one with a switch id the first door
+    /// (lowest door id) here with that switch
     pub fn dz_compass_packet(&self, char_id: u32, quest: Option<[f32; 3]>) -> Vec<u8> {
         let cur = self.zone.as_ref().map_or(0, |z| z.zone_id);
         let mut entries = vec![];
+        let entry = |d: &Dz, switch_id: i32, [x, y, z]: [f32; 3]| {
+            let mut e = vec![];
+            e.extend((d.zone_id as u16).to_le_bytes());
+            e.extend((d.instance_id as u16).to_le_bytes());
+            e.extend(u32::from(d.kind).to_le_bytes());
+            e.extend(switch_id.to_le_bytes());
+            for v in [y, x, z] {
+                e.extend(v.to_le_bytes());
+            }
+            e
+        };
         for d in self.dzs.values().filter(|d| d.has_member(char_id)) {
             if d.compass.zone_id != 0 && d.compass.zone_id == cur {
-                let mut e = vec![];
-                e.extend((d.zone_id as u16).to_le_bytes());
-                e.extend((d.instance_id as u16).to_le_bytes());
-                e.extend(u32::from(d.kind).to_le_bytes());
-                e.extend(0u32.to_le_bytes());
-                for v in [d.compass.y, d.compass.x, d.compass.z] {
-                    e.extend(v.to_le_bytes());
-                }
-                entries.push(e);
+                entries.push(entry(d, 0, [d.compass.x, d.compass.y, d.compass.z]));
+            }
+            if d.switch_id != 0
+                && let Some(door) = self
+                    .entity
+                    .doors
+                    .values()
+                    .filter(|o| o.row.dz_switch_id == d.switch_id)
+                    .min_by_key(|o| o.door_id)
+            {
+                let r = &door.row;
+                entries.push(entry(d, d.switch_id, [r.pos_x, r.pos_y, r.pos_z]));
             }
         }
         // the compass set by `MarkSingleCompassLoc`: no dynamic zone ids
@@ -789,19 +805,49 @@ impl Server {
         self.world.send(0x0311, &p);
     }
 
-    /// Client:MovePCDynamicZone(zone): the client's dynamic zone of that zone
-    pub fn quest_move_pc_dynamic_zone(&mut self, client: u16, zone: &str) {
+    /// Client::MovePCDynamicZone (Lua Client:MovePCDynamicZone): the client's dynamic zones of
+    /// that zone (and version, -1 any): none is DZ_WAY_IS_BLOCKED when asked, one takes the
+    /// client in, several make it choose (CreateDzSwitchListPacket).
+    pub fn quest_move_pc_dynamic_zone(
+        &mut self,
+        client: u16,
+        zone: &str,
+        version: i32,
+        msg_if_invalid: bool,
+    ) {
         let zone_id = self.dz_zone_arg(zone);
+        if zone_id == 0 {
+            return;
+        }
         let Some(char_id) = self.entity.clients.get(&client).map(|c| c.character_id) else {
             return;
         };
-        let dz = self
+        let mut found: Vec<&Dz> = self
             .dzs
             .values()
-            .find(|d| d.has_member(char_id) && (zone_id == 0 || d.zone_id == zone_id))
-            .map(|d| d.id);
-        if let Some(dz) = dz {
-            self.dz_move_pc_into(client, dz);
+            .filter(|d| {
+                d.has_member(char_id)
+                    && d.zone_id == zone_id
+                    && (version < 0 || d.version == version as u32)
+            })
+            .collect();
+        found.sort_by_key(|d| d.id);
+        match found.len() {
+            0 => {
+                if msg_if_invalid && let Some(c) = self.cl(client) {
+                    c.message_string(RED, str_id::DZ_WAY_IS_BLOCKED);
+                }
+            }
+            1 => {
+                let dz_id = found[0].id;
+                self.dz_move_pc_into(client, dz_id);
+            }
+            _ => {
+                let p = Self::dz_choose_zone_packet(&found);
+                if let Some(c) = self.cl(client) {
+                    c.queue(eq_rof2::ops::OP_DzChooseZone, p);
+                }
+            }
         }
     }
 
@@ -1542,12 +1588,13 @@ impl Server {
         }
     }
 
-    /// Handle_OP_DzListTimers
+    /// Handle_OP_DzListTimers -> Client::DzListTimers: the character's replay timers only (not
+    /// the event lockouts), one DZ_TIMER line each, or DZ_NO_TIMERS.
     pub async fn handle_dz_list_timers(&mut self, id: u16) {
         let char_id = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
         let l = self.db.dz_character_lockouts(char_id).await;
         let now = unix_now() as i64;
-        let live: Vec<&DzLockout> = l.iter().filter(|l| !l.is_expired(now)).collect();
+        let live = replay_timers(&l, now);
         if let Some(c) = self.cl(id) {
             if live.is_empty() {
                 c.message_string(YELLOW, str_id::DZ_NO_TIMERS);
@@ -1567,7 +1614,6 @@ impl Server {
                 );
             }
         }
-        self.dz_send_lockout_timers(id).await;
     }
 
     /// DynamicZone::MovePCInto: the client enters the dynamic zone's instance
@@ -1836,9 +1882,35 @@ impl TaskDzRequest {
     }
 }
 
+/// The lockouts Client::DzListTimers lists: the live replay timers.
+fn replay_timers(l: &[DzLockout], now: i64) -> Vec<&DzLockout> {
+    l.iter()
+        .filter(|l| l.is_replay() && !l.is_expired(now))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Client::DzListTimers lists the replay timers, not the event lockouts. Before, every live
+    /// lockout was listed (and the lockout window sent again).
+    #[test]
+    fn list_timers_names_only_the_replay_timers() {
+        let lock = |event: &str, expire_time| DzLockout {
+            expedition: "Exp".into(),
+            event: event.into(),
+            expire_time,
+            ..Default::default()
+        };
+        let l = [
+            lock(crate::dz_db::REPLAY_TIMER, 500),
+            lock("Boss", 500),
+            lock(crate::dz_db::REPLAY_TIMER, 50),
+        ];
+        let got = replay_timers(&l, 100);
+        assert_eq!(got, [&l[0]]);
+    }
 
     fn dz() -> Dz {
         Dz {
@@ -2126,6 +2198,66 @@ mod tests {
                 .iter()
                 .all(|o| o.0 != eq_rof2::ops::OP_DzChooseZone)
         );
+    }
+
+    /// Client::MovePCDynamicZone: two dynamic zones of the zone make the client choose, a
+    /// version filters them, none tells DZ_WAY_IS_BLOCKED only when asked. Before, the first
+    /// found was entered and the version was ignored.
+    #[tokio::test]
+    async fn move_pc_dynamic_zone_chooses_filters_and_blocks() {
+        let (mut s, id) = switch_fixture();
+        s.dzs.get_mut(&11).unwrap().version = 1;
+        s.quest_move_pc_dynamic_zone(id, "3", -1, false);
+        assert_eq!(
+            s.cl(id).unwrap().outbox.last().unwrap().0,
+            eq_rof2::ops::OP_DzChooseZone
+        );
+        s.cl(id).unwrap().outbox.clear();
+        // version 1: only dz 11, entered (no list)
+        s.quest_move_pc_dynamic_zone(id, "3", 1, false);
+        assert!(
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .all(|o| o.0 != eq_rof2::ops::OP_DzChooseZone)
+        );
+        s.cl(id).unwrap().outbox.clear();
+        s.quest_move_pc_dynamic_zone(id, "3", 7, false);
+        assert!(
+            s.cl(id).unwrap().outbox.is_empty(),
+            "no message unless asked"
+        );
+        s.quest_move_pc_dynamic_zone(id, "3", 7, true);
+        let (_, p) = s.cl(id).unwrap().outbox.last().unwrap().clone();
+        assert_eq!(&p[..4], &str_id::DZ_WAY_IS_BLOCKED.to_le_bytes());
+    }
+
+    /// Client::SendDzCompassUpdate: a dynamic zone with a switch id points the compass at the
+    /// lowest door here with that switch. Before, only the dynamic zone's own compass was sent.
+    #[tokio::test]
+    async fn the_compass_points_at_the_dz_switch_door() {
+        let (mut s, _) = switch_fixture();
+        for (eid, doorid, x) in [(40u16, 7, 70.0), (41, 3, 30.0)] {
+            let row = eq_db_repos::tables::doors::Doors {
+                doorid,
+                dz_switch_id: 9,
+                pos_x: x,
+                pos_y: 1.0,
+                pos_z: 2.0,
+                ..Default::default()
+            };
+            let mut d = crate::doors::Door::new(row);
+            d.entity_id = eid;
+            s.entity.doors.insert(eid, d);
+        }
+        let p = s.dz_compass_packet(2, None);
+        // dz 10 and 11 both have switch 9: one entry each, at door 3
+        assert_eq!(&p[4..8], &2u32.to_le_bytes());
+        let e = &p[8..32];
+        assert_eq!(&e[8..12], &9i32.to_le_bytes());
+        assert_eq!(&e[12..16], &1.0f32.to_le_bytes(), "y");
+        assert_eq!(&e[16..20], &30.0f32.to_le_bytes(), "x");
     }
 
     #[tokio::test]

@@ -538,10 +538,12 @@ pub enum HostAction {
         character_id: u32,
         messages: Vec<(u32, Vec<String>)>,
     },
-    /// Client:MovePCDynamicZone(zone)
+    /// Client:MovePCDynamicZone(zone[, zone_version = -1 (any)[, msg_if_invalid = false]])
     MovePcDynamicZone {
         client: u32,
         zone: String,
+        version: i32,
+        msg_if_invalid: bool,
     },
     /// Client:CreateTaskDynamicZone(task_id, dz_info): the dynamic zone of a shared task is made by world
     CreateTaskDynamicZone {

@@ -1420,6 +1420,66 @@ impl crate::Server {
         }
     }
 
+    /// ZoneGuildManager::DescribeGuild: the "Guild Information" popup: name, leader, the count of
+    /// each rank (GuildMembersRepository::GetGuildMembershipStats), tribute on and the favor.
+    pub(crate) async fn describe_guild(&mut self, id: u16, gid: u32) {
+        let Some(g) = self.guilds.get_guild(gid).cloned() else {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message(0, &format!("Guild ID {gid} could not be found."));
+            }
+            return;
+        };
+        let sql = format!(
+            "SELECT {}, SUM(CASE WHEN gm.tribute_enable = 1 THEN 1 ELSE 0 END) FROM {} gm WHERE gm.guild_id = '{gid}'",
+            (1..=8)
+                .map(|r| format!("SUM(CASE WHEN gm.`rank` = {r} THEN 1 ELSE 0 END)"))
+                .collect::<Vec<_>>()
+                .join(", "),
+            self.db.t("guild_members")
+        );
+        let row = self
+            .db
+            .raw(&sql)
+            .await
+            .into_iter()
+            .next()
+            .unwrap_or_default();
+        let stat = |i: usize| num(cell(&row, i));
+        let leader = self.char_name_by_id(g.leader).await;
+        let mut t = String::from("<table>");
+        t += &format!(
+            "<tr><td>Name</td><td><c \"#00FF00\">{}</c></td><td>Guild ID</td><td><c \"#00FF00\">{gid}</c></td></tr>",
+            g.name
+        );
+        t += &format!(
+            "<tr><td>Leader</td><td><c \"#F62217\">{leader}</c></td><td>Character ID</td><td><c \"#00FF00\">{}</c></td></tr>",
+            g.leader
+        );
+        t += "<tr><td>.</td></tr><tr><td>Ranks</td><td>Quantity</td></tr>";
+        for (i, name) in g.rank_names.iter().enumerate().skip(1) {
+            t += &format!(
+                "<tr><td>{name}</td><td><c \"#00FF00\">{}</c></td></tr>",
+                stat(i - 1)
+            );
+        }
+        t += "<tr><td>.</td></tr>";
+        t += &format!(
+            "<tr><td>Tribute On</td><td><c \"#F62217\">{}</c></td></tr>",
+            stat(8)
+        );
+        t += &format!(
+            "<tr><td>Total Tribute</td><td><c \"#F62217\">{}</c></td></tr></table>",
+            g.tribute.favor
+        );
+        // strn0cpy into 4096 bytes
+        let mut end = t.len().min(4095);
+        while !t.is_char_boundary(end) {
+            end -= 1;
+        }
+        t.truncate(end);
+        self.send_popup_to_client(id, "Guild Information", &t, 0, 0, 0);
+    }
+
     /// `ZoneGuildManager::ProcessWorldPacket` (zone/guild_mgr.cpp): the guild messages of world.
     pub async fn world_handle_guild_message(&mut self, op: u16, d: &[u8]) {
         use crate::servertalk::*;
@@ -1452,6 +1512,17 @@ impl crate::Server {
                 self.guilds.refresh_guild(&self.db, gid).await;
                 if let Some(id) = self.entity.by_char_id(s.char_id) {
                     let was = self.cl(id).map_or(GUILD_NONE, |c| c.guild_id);
+                    // Client::RefreshGuildInfo: the rank from the character's row (the guild is
+                    // the message's, as world sent it)
+                    if let Some(info) = GuildManager::get_char_info(&self.db, s.char_id).await
+                        && let Some(c) = self.cl(id)
+                    {
+                        c.guildrank = if info.guild_id == GUILD_NONE {
+                            GUILD_RANK_NONE
+                        } else {
+                            info.rank
+                        };
+                    }
                     if gid != was
                         && gid != GUILD_NONE
                         && gid != 0
@@ -2168,6 +2239,90 @@ mod tests {
         s.world_handle_guild_message(OP_GUILD_PERMISSION_UPDATE, &update(0))
             .await;
         assert_eq!(banker(&mut rx), [0]);
+    }
+
+    /// #guild info [id] -> ZoneGuildManager::DescribeGuild: a popup with the guild, its leader,
+    /// the ranks and the tribute; an unknown id is named. Before, one line with the MOTD.
+    #[tokio::test(flavor = "current_thread")]
+    async fn guild_info_shows_the_guild_information_popup() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.guilds.guilds.insert(
+            5,
+            Guild {
+                id: 5,
+                name: "Fivers".into(),
+                ..Default::default()
+            },
+        );
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.pp.gm = 1;
+        let id = s.entity.add_client(c);
+        s.handle_gm_guild_command(id, "info 5").await;
+        let popup = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_OnLevelMessage)
+            .map(|(_, d)| String::from_utf8_lossy(d).to_string())
+            .expect("a popup");
+        assert!(popup.contains("Guild Information") && popup.contains("Fivers"));
+        assert!(popup.contains("Recruit"), "the rank names");
+        s.handle_gm_guild_command(id, "info 6").await;
+        assert!(s.entity.clients[&id].outbox.iter().any(|(_, d)| {
+            String::from_utf8_lossy(d).contains("Guild ID 6 could not be found.")
+        }));
+    }
+
+    /// ServerOP_GuildCharRefresh -> Client::RefreshGuildInfo: a character put into a guild from
+    /// another zone gets its rank from its guild_members row. Before, it kept no rank (0) here.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_char_refresh_reads_the_rank_from_the_row() {
+        use mysql_async::prelude::Queryable;
+        let Some(pool) = crate::itest::db_pool().await else {
+            return;
+        };
+        let cid: Option<u32> = pool
+            .get_conn()
+            .await
+            .unwrap()
+            .query_first(
+                "SELECT id FROM character_data WHERE deleted_at IS NULL ORDER BY id LIMIT 1",
+            )
+            .await
+            .unwrap();
+        pool.disconnect().await.ok();
+        let Some(cid) = cid else { return };
+        let filter = format!("id = {cid}");
+        let tables = [
+            ("character_data", filter.as_str()),
+            ("guild_members", "char_id = 0"),
+            ("guilds", "id = 0"),
+            ("guild_ranks", "guild_id = 0"),
+            ("guild_permissions", "guild_id = 0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            let mut conn = db.conn().await.unwrap();
+            conn.query_drop(format!(
+                "INSERT INTO {} (char_id, guild_id, `rank`, tribute_enable, total_tribute, last_tribute, banker, public_note, alt, online) VALUES ({cid}, 5, 3, 0, 0, 0, 0, '', 0, 0)",
+                db.t("guild_members")
+            ))
+            .await
+            .unwrap();
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.character_id = cid;
+            c.guild_id = GUILD_NONE;
+            let id = s.entity.add_client(c);
+            let refresh = pod::to_vec(&ServerGuildCharRefresh_Struct {
+                guild_id: 5,
+                old_guild_id: GUILD_NONE,
+                char_id: cid,
+            });
+            s.world_handle_guild_message(crate::servertalk::OP_GUILD_CHAR_REFRESH, &refresh)
+                .await;
+            let c = &s.entity.clients[&id];
+            assert_eq!((c.guild_id, c.guildrank), (5, 3));
+        })
+        .await;
     }
 
     #[test]

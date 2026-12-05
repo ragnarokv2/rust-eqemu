@@ -983,7 +983,7 @@ zone/client.cpp Client::Doppelganger	present	crates/zone/src/spell_pets.rs	-
 zone/client.cpp Client::DragCorpses	present	crates/zone/src/player_corpse.rs	-	
 zone/client.cpp Client::Duck	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::DuplicateLoreMessage	present	crates/zone/src/spell_summon_item.rs	-	evidence.tsv
-zone/client.cpp Client::DzListTimers	unknown		-	
+zone/client.cpp Client::DzListTimers	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::EnableAreaEndRegen	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/client.cpp Client::EnableAreaHPRegen	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/client.cpp Client::EnableAreaManaRegen	present	crates/zone/src/quest_mob_ops.rs	-	
@@ -1121,7 +1121,7 @@ zone/client.cpp Client::MemorizeSpell	present	crates/zone/src/spell_book.rs	-
 zone/client.cpp Client::MerchantRejectMessage	present	crates/zone/src/merchant.rs	-	
 zone/client.cpp Client::Message	present	crates/eq-bot/src/wire.rs	-	
 zone/client.cpp Client::MessageString	present	crates/zone/src/chat.rs	-	3 definitions
-zone/client.cpp Client::MovePCDynamicZone	unknown		-	2 definitions
+zone/client.cpp Client::MovePCDynamicZone	present	crates/zone/src/dz.rs	-	2 definitions
 zone/client.cpp Client::NPCSpawn	excluded	S3 Perl	-	evidence.tsv
 zone/client.cpp Client::NewAdventure	present	crates/zone/src/adventure.rs	-	evidence.tsv
 zone/client.cpp Client::NotifyNewTitlesAvailable	present	crates/zone/src/quest_api.rs	-	evidence.tsv
@@ -1182,7 +1182,7 @@ zone/client.cpp Client::SendCrossZoneMessageString	present	crates/zone/src/dz.rs
 zone/client.cpp Client::SendCrystalCounts	present	crates/zone/src/augments.rs	-	evidence.tsv
 zone/client.cpp Client::SendDisciplineTimers	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::SendDynamicZoneUpdates	unknown		-	
-zone/client.cpp Client::SendDzCompassUpdate	unknown		-	
+zone/client.cpp Client::SendDzCompassUpdate	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SendDzLockoutTimers	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SendEnduranceUpdate	present	crates/zone/src/vitals.rs	-	evidence.tsv
 zone/client.cpp Client::SendFactionMessage	present	crates/zone/src/faction.rs	-	
@@ -3497,7 +3497,7 @@ zone/groups.cpp Group::UpdatePlayer	present	crates/zone/src/groups.rs	-	evidence
 zone/groups.cpp Group::UpdateXTargetMarkedNPC	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::VerifyGroup	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::~Group	present	crates/zone/src/groups.rs	-	evidence.tsv
-zone/guild.cpp Client::RefreshGuildInfo	unknown		-	
+zone/guild.cpp Client::RefreshGuildInfo	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp Client::SendGuildChannel	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildDeletePacket	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp Client::SendGuildJoin	excluded	no caller: the only call is inside the commented-out EntityList::SendGuildJoin block of zone/guild.cpp (grep zone/ world/ common/)	-	evidence.tsv
@@ -3554,7 +3554,7 @@ zone/guild_mgr.cpp GuildBankManager::SendGuildBankItemUpdate	present	crates/zone
 zone/guild_mgr.cpp GuildBankManager::SetPermissions	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
 zone/guild_mgr.cpp GuildBankManager::SplitStack	present	crates/zone/src/guild_bank.rs	-	
 zone/guild_mgr.cpp GuildBankManager::~GuildBankManager	excluded	trivial: empty destructor	-	evidence.tsv
-zone/guild_mgr.cpp ZoneGuildManager::DescribeGuild	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::DescribeGuild	present	crates/zone/src/chat.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::GetGuildByGuildID	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::IsActionABankAction	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::ListGuilds	present	crates/zone/src/gmcmd_rest11.rs	-	2 definitions

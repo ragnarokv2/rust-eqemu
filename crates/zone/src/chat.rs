@@ -1221,22 +1221,18 @@ impl Server {
                     }
                 }
             }
+            // #guild info [Guild ID]: ZoneGuildManager::DescribeGuild (a character in a guild
+            // without an id is shown the usage; no id otherwise does nothing)
             "info" => {
-                let gid = if parts.len() >= 2 {
-                    parts[1].parse::<u32>().unwrap_or(0)
-                } else {
-                    self.cl(id).map_or(0, |c| c.guild_id)
-                };
-                if let Some(g) = self.guilds.get_guild(gid) {
-                    let msg = format!(
-                        "Guild {} | Name: {} Leader: ({}) MOTD: {}",
-                        g.id, g.name, g.leader, g.motd
-                    );
+                let in_guild = self.cl(id).is_some_and(|c| c.is_in_a_guild());
+                if parts.len() != 2 && in_guild {
                     if let Some(c) = self.cl(id) {
-                        c.message(chat::WHITE, &msg);
+                        c.message(chat::WHITE, "#guild info [Guild ID]");
                     }
-                } else if let Some(c) = self.cl(id) {
-                    c.message(chat::WHITE, &format!("Guild ID {gid} does not exist."));
+                } else if let Some(gid) = parts.get(1).and_then(|p| p.parse::<u32>().ok())
+                    && gid != crate::guilds::GUILD_NONE
+                {
+                    self.describe_guild(id, gid).await;
                 }
             }
             "set" => {

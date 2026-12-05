@@ -1655,30 +1655,30 @@ zone/client_packet.cpp Client::Handle_OP_RemoveTrap	present	crates/zone/src/aura
 zone/client_packet.cpp Client::Handle_OP_Report	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_RequestDuel	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_RequestTitles	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/client_packet.cpp Client::Handle_OP_ResetAA	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_ResetAA	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_RespawnWindow	present	crates/zone/src/respawn.rs	-	
 zone/client_packet.cpp Client::Handle_OP_Rewind	present	crates/zone/src/player_skills.rs	-	
 zone/client_packet.cpp Client::Handle_OP_RezzAnswer	present	crates/zone/src/player_corpse.rs	-	
 zone/client_packet.cpp Client::Handle_OP_Sacrifice	present	crates/zone/src/player_skills.rs	-	
 zone/client_packet.cpp Client::Handle_OP_SafeFallSuccess	present	crates/zone/src/player_skills.rs	-	
-zone/client_packet.cpp Client::Handle_OP_SafePoint	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Save	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_SaveOnZoneReq	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_SelectTribute	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_SafePoint	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Save	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_SaveOnZoneReq	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_SelectTribute	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_SenseHeading	present	crates/zone/src/player_skills.rs	-	
 zone/client_packet.cpp Client::Handle_OP_SenseTraps	present	crates/zone/src/player_skills.rs	-	
-zone/client_packet.cpp Client::Handle_OP_SetGuildMOTD	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_SetRunMode	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_SetServerFilter	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_SetStartCity	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_SetTitle	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_SharedTaskAccept	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_SharedTaskAddPlayer	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_SharedTaskInviteResponse	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_SharedTaskMakeLeader	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_SharedTaskPlayerList	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_SharedTaskQuit	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_SharedTaskRemovePlayer	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_SetGuildMOTD	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_SetRunMode	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_SetServerFilter	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_SetStartCity	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_SetTitle	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_SharedTaskAccept	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_SharedTaskAddPlayer	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_SharedTaskInviteResponse	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_SharedTaskMakeLeader	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_SharedTaskPlayerList	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_SharedTaskQuit	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_SharedTaskRemovePlayer	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_Shielding	present	crates/zone/src/player_skills.rs	-	
 zone/client_packet.cpp Client::Handle_OP_ShopEnd	present	crates/zone/src/merchant.rs	-	
 zone/client_packet.cpp Client::Handle_OP_ShopPlayerBuy	present	crates/zone/src/merchant.rs	-	
@@ -1686,10 +1686,10 @@ zone/client_packet.cpp Client::Handle_OP_ShopPlayerSell	present	crates/zone/src/
 zone/client_packet.cpp Client::Handle_OP_ShopRequest	present	crates/zone/src/merchant.rs	-	
 zone/client_packet.cpp Client::Handle_OP_ShopRetrieveParcel	present	crates/zone/src/parcels.rs	-	
 zone/client_packet.cpp Client::Handle_OP_ShopSendParcel	present	crates/zone/src/parcels.rs	-	
-zone/client_packet.cpp Client::Handle_OP_Sneak	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_Sneak	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_SpawnAppearance	present	crates/zone/src/combat.rs	-	
-zone/client_packet.cpp Client::Handle_OP_Split	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Surname	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_Split	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Surname	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_SwapSpell	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_TGB	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_TargetCommand	unknown		-	

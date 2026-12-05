@@ -422,7 +422,8 @@ impl Server {
             | MobOp::ResetAaRank(_)
             | MobOp::GmCommand { .. }
             | MobOp::ShowZoneShardMenu
-            | MobOp::UseAugmentContainer(_) => {}
+            | MobOp::UseAugmentContainer(_)
+            | MobOp::SetExp { .. } => {}
             MobOp::TranslocateConfirm { caster, spell_id } => {
                 self.send_translocate_confirm(id, caster as u16, spell_id);
             }
@@ -1296,6 +1297,92 @@ impl Server {
         self.world.send(op, &b);
     }
 
+    /// Client::SetEXP(ExpSource::Quest, set_exp, set_aaxp, isrezzexp): the gain or loss message, the
+    /// ability points the AA experience is worth, then the level, the cap and the bar
+    /// (`death::finish_set_exp`). Not ported: the Lua SetEXP / SetAAEXP mod hooks, QueryServ's AA rate.
+    pub(crate) async fn quest_set_exp(&mut self, id: u16, set_exp: u64, set_aaxp: u64, rez: bool) {
+        const CHAT_EXPERIENCE: u32 = 334;
+        const YELLOW: u32 = 15;
+        const RED: u32 = 13;
+        const REZ_REGAIN: u32 = 289;
+        let show = self.rules.i("Character:ShowExpValues");
+        let (data, rules) = (&self.combat_data, &self.rules);
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let m = crate::combat::client_mob(c, data, rules);
+        let (f, r) = (rules.f(), &rules.formula);
+        let required = u64::from(f.required_aa_experience(&m, r));
+        if required == 0 || f.exp_for_level(&m, r, u16::from(c.level)) == u32::MAX {
+            c.message(RED, "Error in Client::SetEXP. EXP not set.");
+            return;
+        }
+        let (old_level, old_exp) = (c.level, c.pp.exp);
+        let (cur, cur_aa) = (u64::from(c.pp.exp), u64::from(c.pp.expAA));
+        let span = f
+            .exp_for_level(&m, r, u16::from(c.level) + 1)
+            .wrapping_sub(f.exp_for_level(&m, r, u16::from(c.level)));
+        let mut gain_message = false;
+        if set_exp + set_aaxp > cur + cur_aa {
+            let (gained, aa_gained) = (set_exp.wrapping_sub(cur), set_aaxp.wrapping_sub(cur_aa));
+            if rez {
+                let (amount, percent) = crate::quest::exp_amount_texts(
+                    show,
+                    gained,
+                    aa_gained,
+                    gained as f32 / span as f32 * 100.0,
+                    aa_gained as f32 / rules.i("AA:ExpPerPoint") as f32 * 100.0,
+                );
+                if show > 0 {
+                    let t = format!("You regain {amount} experience from resurrection. {percent}");
+                    c.message(CHAT_EXPERIENCE, &t);
+                } else {
+                    c.message_string(CHAT_EXPERIENCE, REZ_REGAIN);
+                }
+            } else {
+                // the group / raid / solo message goes out below (send_exp_message)
+                c.combat.exp_gain = Some((gained, aa_gained));
+                gain_message = true;
+            }
+            // ProcessEvolvingItem(exp_gained, npc)
+            c.evolve_exp_gain = Some(gained);
+        } else if set_exp + set_aaxp < cur + cur_aa {
+            let lost = cur.wrapping_sub(set_exp);
+            let pct = lost as f32 / span as f32 * 100.0;
+            let t = match show {
+                1 if lost > 0 => format!("You have lost {} experience.", lost as i32),
+                2 if lost > 0 => format!("You have lost {} experience. ({pct:.3}%)", lost as i32),
+                _ => "You have lost experience.".into(),
+            };
+            c.message(YELLOW, &t);
+        }
+        let mut aaxp = set_aaxp;
+        if aaxp >= required {
+            let last = c.pp.aapoints;
+            let points = aaxp / required;
+            aaxp -= required * points;
+            c.pp.aapoints = (points as u32).wrapping_add(last);
+            crate::death::aa_points_gained(c, rules, c.pp.aapoints.wrapping_sub(last));
+        }
+        if u64::from(c.pp.expAA) != aaxp {
+            let change = (aaxp as u32).wrapping_sub(c.pp.expAA);
+            c.pending_events
+                .push((crate::quest::Event::AaExpGain, change.to_string()));
+        }
+        c.pp.expAA = aaxp as u32;
+        if c.level < 51 {
+            c.epp.perAA = 0;
+        }
+        crate::death::finish_set_exp(c, data, rules, &m, set_exp);
+        self.client_exp_changed(id, old_level, old_exp);
+        if gain_message {
+            self.send_exp_message(id);
+        }
+        self.process_evolve_exp(id, None).await;
+        self.flush_client_events(id);
+        self.client_save_character_data(id).await;
+    }
+
     /// Client::CalcEXP(consider_level, ignore_modifiers): the experience of a kill of the client's
     /// level (0xFF: no con scaling).
     pub(crate) fn quest_calc_exp(&self, id: u16, con: u8, ignore_mods: bool) -> Option<f64> {
@@ -1788,6 +1875,44 @@ mod tests {
             (&0x0317u16.to_le_bytes()[..], 16)
         );
         assert_eq!(&b[11..19], &[7, 0, 0, 0, 44, 1, 0, 0]);
+    }
+
+    /// Client:SetEXP sets the experience (the level follows) and turns AA experience into ability
+    /// points; less experience is a loss message. Before, the method was missing.
+    #[tokio::test]
+    async fn a_script_sets_the_experience() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        (c.level, c.class_, c.pp.race) = (1, 1, 1);
+        let cid = s.entity.add_client(c);
+        let (exp5, required) = {
+            let c = &s.entity.clients[&cid];
+            let m = crate::combat::client_mob(c, &s.combat_data, &s.rules);
+            let (f, r) = (s.rules.f(), &s.rules.formula);
+            (
+                u64::from(f.exp_for_level(&m, r, 5)),
+                u64::from(f.required_aa_experience(&m, r)),
+            )
+        };
+        s.quest_set_exp(cid, exp5 + 1, required * 2 + 7, false)
+            .await;
+        let c = &s.entity.clients[&cid];
+        assert_eq!(c.level, 5);
+        assert_eq!({ c.pp.exp } as u64, exp5 + 1);
+        assert_eq!(({ c.pp.aapoints }, { c.pp.expAA }), (2, 7));
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
+        s.quest_set_exp(cid, exp5 + 1, 0, false).await;
+        let said = s.entity.clients[&cid]
+            .outbox
+            .iter()
+            .any(|(_, d)| d.windows(25).any(|w| w == b"You have lost experience."));
+        assert!(said);
     }
 
     /// Client:MarkSingleCompassLoc / ClearCompassMark remember the spot and send the compass; the area regens

@@ -2062,6 +2062,21 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         client_only(e, "ReloadDataBuckets")?;
         Ok(info(e).is_some_and(|i| i.character_id != 0))
     });
+    m.add_method(
+        "SetEXP",
+        |_, e, (exp, aa_exp, resexp): (u64, u64, Option<bool>)| {
+            client_only(e, "SetEXP")?;
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetExp {
+                    exp,
+                    aa_exp,
+                    resexp: resexp.unwrap_or(false),
+                },
+            });
+            Ok(())
+        },
+    );
     m.add_method("ResetTrade", |_, e, ()| {
         client_only(e, "ResetTrade")?;
         e.host.act(HostAction::MobOp {

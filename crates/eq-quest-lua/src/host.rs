@@ -1739,6 +1739,12 @@ pub enum MobOp {
         end: bool,
         flag: bool,
     },
+    /// `Client:SetEXP(exp, aa_exp[, resexp])` (`Client::SetEXP` with ExpSource::Quest)
+    SetExp {
+        exp: u64,
+        aa_exp: u64,
+        resexp: bool,
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

@@ -537,7 +537,7 @@ Client:SetConsumption	present	crates/eq-quest-lua		method
 Client:SetDeity	present	crates/eq-quest-lua		method
 Client:SetDuelTarget	present	crates/eq-quest-lua		method
 Client:SetDueling	present	crates/eq-quest-lua		method
-Client:SetEXP	missing			method, 2 overloads
+Client:SetEXP	present	crates/eq-quest-lua		method, 2 overloads
 Client:SetEXPEnabled	present	crates/eq-quest-lua		method
 Client:SetEXPModifier	present	crates/eq-quest-lua		method, 3 overloads
 Client:SetEbonCrystals	present	crates/eq-quest-lua		method

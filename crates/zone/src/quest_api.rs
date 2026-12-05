@@ -1069,6 +1069,11 @@ impl Server {
                     self.quest_read_book_by_name(id as u16, &name, ty).await;
                 }
                 eq_quest_lua::MobOp::ResetTrade => self.quest_reset_trade(id as u16).await,
+                eq_quest_lua::MobOp::SetExp {
+                    exp,
+                    aa_exp,
+                    resexp,
+                } => self.quest_set_exp(id as u16, exp, aa_exp, resexp).await,
                 eq_quest_lua::MobOp::UseAugmentContainer(slot) => {
                     // Object::HandleAugmentation(this, {container_slot, augment_slot -1}, no world object)
                     Box::pin(self.handle_augmentation(id as u16, slot, -1, false)).await;

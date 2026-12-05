@@ -3065,7 +3065,7 @@ zone/exp.cpp Client::GetEXPForLevel	present	crates/eq-formulas/src/formulas.rs	-
 zone/exp.cpp Client::GetExperienceForKill	present	crates/eq-formulas/src/formulas.rs	-	
 zone/exp.cpp Client::GetRequiredAAExperience	present	crates/eq-formulas/src/formulas.rs	-	
 zone/exp.cpp Client::SendLeadershipEXPUpdate	present	crates/zone/src/leadership.rs	-	
-zone/exp.cpp Client::SetEXP	present	crates/zone/src/death.rs	-	
+zone/exp.cpp Client::SetEXP	present	crates/eq-quest-lua/src/host.rs	-	
 zone/exp.cpp Client::SetLeadershipEXP	present	crates/zone/src/leadership.rs	-	
 zone/exp.cpp Client::SetLevel	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/exp.cpp GetConLevelModifierPercent	present	crates/eq-formulas/src/formulas.rs	-	

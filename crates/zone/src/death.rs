@@ -1290,36 +1290,7 @@ pub(crate) fn apply_exp(
     c.pp.expAA = aa % required;
     let gained = c.pp.aapoints.saturating_sub(before);
     if aa >= required && gained > 0 {
-        // SetEXP: the ability point gain message (Chat::Experience)
-        let points = c.pp.aapoints;
-        let (gained_text, total_text) = (gained.to_string(), points.to_string());
-        if gained == 1 && points == 1 {
-            c.message_string_args(334, 8019, &[total_text.as_bytes()]);
-        } else if gained == 1 && points > 1 {
-            c.message_string_args(334, 8020, &[total_text.as_bytes()]);
-        } else {
-            c.message_string_args(334, 8021, &[gained_text.as_bytes(), total_text.as_bytes()]);
-        }
-        if rules.b("AA:SoundForAAEarned") {
-            // Client::SendSound
-            let mut x = vec![0u8; 68];
-            x[0] = 0x22;
-            x[4..6].fill(0x02);
-            x[8..10].fill(0x24);
-            x[12..14].fill(0x01);
-            x[16] = 0x05;
-            for o in [40, 44, 48, 52, 56, 60, 64] {
-                x[o..o + 4].fill(0xFF);
-            }
-            c.queue(eq_rof2::ops::OP_Sound, x);
-        }
-        c.combat.aa_points_gained = gained;
-        c.pending_events
-            .push((crate::quest::Event::AaGain, gained.to_string()));
-        c.player_event(
-            crate::player_events::kind::AA_GAIN,
-            || crate::pe_body!("aa_gained" => gained),
-        );
+        aa_points_gained(c, rules, gained);
     }
     finish_set_exp(c, data, rules, &m, xp);
     // SetEXP's gain message is sent by `send_exp_message` (it knows the group and the raid)
@@ -1346,7 +1317,45 @@ pub(crate) fn set_exp(
     finish_set_exp(c, data, rules, &m, xp);
 }
 
-fn finish_set_exp(
+/// Client::SetEXP when ability points were gained: the message (Chat::Experience), the sound,
+/// EVENT_AA_GAIN and the player event
+pub(crate) fn aa_points_gained(
+    c: &mut crate::client::Client,
+    rules: &crate::rules::Rules,
+    gained: u32,
+) {
+    let points = c.pp.aapoints;
+    let (gained_text, total_text) = (gained.to_string(), points.to_string());
+    if gained == 1 && points == 1 {
+        c.message_string_args(334, 8019, &[total_text.as_bytes()]);
+    } else if gained == 1 && points > 1 {
+        c.message_string_args(334, 8020, &[total_text.as_bytes()]);
+    } else {
+        c.message_string_args(334, 8021, &[gained_text.as_bytes(), total_text.as_bytes()]);
+    }
+    if rules.b("AA:SoundForAAEarned") {
+        // Client::SendSound
+        let mut x = vec![0u8; 68];
+        x[0] = 0x22;
+        x[4..6].fill(0x02);
+        x[8..10].fill(0x24);
+        x[12..14].fill(0x01);
+        x[16] = 0x05;
+        for o in [40, 44, 48, 52, 56, 60, 64] {
+            x[o..o + 4].fill(0xFF);
+        }
+        c.queue(eq_rof2::ops::OP_Sound, x);
+    }
+    c.combat.aa_points_gained = gained;
+    c.pending_events
+        .push((crate::quest::Event::AaGain, gained.to_string()));
+    c.player_event(
+        crate::player_events::kind::AA_GAIN,
+        || crate::pe_body!("aa_gained" => gained),
+    );
+}
+
+pub(crate) fn finish_set_exp(
     c: &mut crate::client::Client,
     data: &crate::combat_data::CombatData,
     rules: &crate::rules::Rules,

@@ -3530,3 +3530,145 @@ functions	common/packetfile.cpp OldPacketFileReader::CloseFile	excluded		C++ inf
 functions	common/packetfile.cpp OldPacketFileReader::OldPacketFileReader	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
 functions	common/packetfile.cpp OldPacketFileReader::OpenFile	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
 functions	common/packetfile.cpp OldPacketFileReader::ReadPacket	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp OldPacketFileReader::ResetFile	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp OldPacketFileReader::~OldPacketFileReader	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp PacketFileReader::OpenPacketFile	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp PacketFileReader::PacketFileReader	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp PacketFileWriter::CloseFile	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp PacketFileWriter::OpenFile	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp PacketFileWriter::PacketFileWriter	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp PacketFileWriter::SetPacketStamp	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp PacketFileWriter::WritePacket	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp PacketFileWriter::_WriteBlock	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/packetfile.cpp PacketFileWriter::~PacketFileWriter	excluded		C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log
+functions	common/patches/patches.cpp RegisterAllPatches	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/patches/patches.cpp ReloadAllPatches	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/patches/rof2.cpp Reload	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/patches/rof2.cpp RoF2ToServerBuffSlot	present	crates/eq-rof2/src/slots.rs	pub fn rof2_to_server_buff_slot(index: i32) -> i32 {
+functions	common/patches/rof2.cpp RoF2ToServerCastingSlot	present	crates/eq-rof2/src/slots.rs	pub fn rof2_to_server_casting_slot(slot: u32) -> u32 {
+functions	common/patches/rof2.cpp RoF2ToServerCorpseMainSlot	present	crates/eq-rof2/src/slots.rs	pub fn rof2_to_server_corpse_main_slot(rof2_corpse_slot: u32) -> u32 {
+functions	common/patches/rof2.cpp RoF2ToServerCorpseSlot	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/patches/rof2.cpp ServerToRoF2BuffSlot	present	crates/eq-rof2/src/slots.rs	pub fn server_to_rof2_buff_slot(index: i32) -> i32 {
+functions	common/patches/rof2.cpp ServerToRoF2CastingSlot	present	crates/eq-rof2/src/slots.rs	pub fn server_to_rof2_casting_slot(slot: u32) -> u32 {
+functions	common/patches/rof2.cpp ServerToRoF2CorpseMainSlot	present	crates/eq-rof2/src/slots.rs	pub fn server_to_rof2_corpse_main_slot(server_corpse_slot: u32) -> u32 {
+functions	common/patches/rof2.cpp ServerToRoF2CorpseSlot	present	crates/eq-rof2/src/slots.rs	pub fn server_to_rof2_corpse_slot(server_corpse_slot: u32) -> InventorySlot_Struct {
+functions	common/patches/rof2.cpp ServerToRoF2Slot	present	crates/eq-rof2/src/slots.rs	pub fn server_to_rof2_slot(server_slot: u32) -> InventorySlot_Struct {
+functions	common/patches/rof2.cpp ServerToRoF2TypelessSlot	present	crates/eq-rof2/src/slots.rs	pub fn server_to_rof2_typeless_slot(
+functions	common/patches/rof2.cpp Strategy::ClientVersion	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/patches/rof2.cpp Strategy::Describe	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/patches/rof2.cpp Strategy::Strategy	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/patches/rof2_limits.cpp RoF2::invaug::GetInvAugIndexName	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/patches/rof2_limits.cpp RoF2::invbag::GetInvBagIndexName	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/patches/rof2_limits.cpp RoF2::invslot::GetInvSlotName	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/patches/rof2_limits.cpp RoF2::invtype::GetInvTypeName	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/patches/rof2_limits.cpp RoF2::invtype::GetInvTypeSize	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/patches/rof2_limits.cpp RoF2::invtype::IsInvTypePersistent	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/path_manager.cpp PathManager::GetLogPath	excluded		C++ infrastructure: the Rust programs take their paths from their config
+functions	common/path_manager.cpp PathManager::GetLuaModsPath	excluded		C++ infrastructure: the Rust programs take their paths from their config
+functions	common/path_manager.cpp PathManager::GetLuaModulePaths	excluded		C++ infrastructure: the Rust programs take their paths from their config
+functions	common/path_manager.cpp PathManager::GetMapsPath	excluded		C++ infrastructure: the Rust programs take their paths from their config
+functions	common/path_manager.cpp PathManager::GetOpcodePath	excluded		C++ infrastructure: the Rust programs take their paths from their config
+functions	common/path_manager.cpp PathManager::GetPatchPath	excluded		C++ infrastructure: the Rust programs take their paths from their config
+functions	common/path_manager.cpp PathManager::GetPluginPaths	excluded		C++ infrastructure: the Rust programs take their paths from their config
+functions	common/path_manager.cpp PathManager::GetServerPath	excluded		C++ infrastructure: the Rust programs take their paths from their config
+functions	common/path_manager.cpp PathManager::Init	excluded		C++ infrastructure: the Rust programs take their paths from their config
+functions	common/platform.cpp GetExecutablePlatform	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/platform.cpp GetExecutablePlatformInt	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/platform.cpp IsQueryServ	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/platform.cpp IsWorld	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/proc_launcher.cpp ProcLauncher::HandleSigChild	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/proc_launcher.cpp ProcLauncher::ProcLauncher	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/proc_launcher.cpp ProcLauncher::Process	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/proc_launcher.cpp ProcLauncher::ProcessTerminated	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/proc_launcher.cpp ProcLauncher::Spec::Spec	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/proc_launcher.cpp ProcLauncher::Spec::operator=	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/proc_launcher.cpp ProcLauncher::TerminateAll	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/process.cpp random_string	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/rdtsc.cpp RDTSC_Collector::RDTSC_Collector	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/rdtsc.cpp RDTSC_Collector::getAverage	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/rdtsc.cpp RDTSC_Collector::getTotalDuration	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/rdtsc.cpp RDTSC_Collector::reset	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/rdtsc.cpp RDTSC_Collector::stop	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/rdtsc.cpp RDTSC_Timer::RDTSC_Timer	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/rdtsc.cpp RDTSC_Timer::getDuration	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/rdtsc.cpp RDTSC_Timer::init	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/rdtsc.cpp RDTSC_Timer::rdtsc	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/rdtsc.cpp RDTSC_Timer::start	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/rdtsc.cpp RDTSC_Timer::stop	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/serialize_buffer.cpp SerializeBuffer::Grow	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/serialize_buffer.cpp SerializeBuffer::Reset	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/serverinfo.cpp EQ::GetCPUs	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/serverinfo.cpp EQ::GetOS	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/serverinfo.cpp EQ::GetPID	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/serverinfo.cpp EQ::GetRSS	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/serverinfo.cpp EQ::GetUptime	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::BeginsWith	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::Contains	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::ContainsLower	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::ConvertToDigit	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::EndsWith	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::Implode	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::IsFloat	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::Join	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::LTrim	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::MoneyShort	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::RTrim	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::Random	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::Repeat	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::Replace	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::ToBigInt	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::ToUpper	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp Strings::Wrap	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings.cpp wrap	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings_legacy.cpp ConvertArray	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings_legacy.cpp ConvertArrayF	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings_legacy.cpp IsAllowedWorldServerCharacterList	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings_legacy.cpp MakeLowerString	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings_legacy.cpp StringFormat	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings_legacy.cpp atobool	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings_legacy.cpp hextoi	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings_legacy.cpp hextoi64	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings_legacy.cpp isAlphaNumeric	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings_legacy.cpp strn0cpyt	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings_legacy.cpp vStringFormat	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/strings_misc.cpp GetBadWords	present	crates/loginserver/src/world.rs	for word in include_str!("bad_words.txt").lines() {
+functions	common/struct_strategy.cpp RegisterPatch	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/struct_strategy.cpp StructStrategy::Decode	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/struct_strategy.cpp StructStrategy::Encode	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/struct_strategy.cpp StructStrategy::ErrorDecoder	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/struct_strategy.cpp StructStrategy::ErrorEncoder	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/struct_strategy.cpp StructStrategy::PassDecoder	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/struct_strategy.cpp StructStrategy::PassEncoder	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/struct_strategy.cpp StructStrategy::StructStrategy	excluded		C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)
+functions	common/timeoutmgr.cpp TimeoutManager::AddMember	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/timeoutmgr.cpp TimeoutManager::CheckTimeouts	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/timeoutmgr.cpp TimeoutManager::DeleteMember	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/timeoutmgr.cpp TimeoutManager::TimeoutManager	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/timeoutmgr.cpp Timeoutable::Timeoutable	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/timeoutmgr.cpp Timeoutable::~Timeoutable	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/timer.cpp Timer::Check	excluded		C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs
+functions	common/timer.cpp Timer::Disable	excluded		C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs
+functions	common/timer.cpp Timer::Enable	excluded		C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs
+functions	common/timer.cpp Timer::GetRemainingTime	excluded		C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs
+functions	common/timer.cpp Timer::GetTimeSeconds	excluded		C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs
+functions	common/timer.cpp Timer::RollForward	excluded		C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs
+functions	common/timer.cpp Timer::SetTimer	excluded		C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs
+functions	common/timer.cpp Timer::Start	excluded		C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs
+functions	common/timer.cpp Timer::Timer	excluded		C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs
+functions	common/timer.cpp Timer::Trigger	excluded		C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs
+functions	common/unix.cpp Sleep	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/unix.cpp strlwr	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/unix.cpp strupr	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/util/directory.cpp EQ::Directory::Directory	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/util/directory.cpp EQ::Directory::Exists	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/util/directory.cpp EQ::Directory::GetFiles	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/util/directory.cpp EQ::Directory::~Directory	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/util/uuid.cpp EQ::Util::UUID::FromByteArray	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/util/uuid.cpp EQ::Util::UUID::FromString	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/util/uuid.cpp EQ::Util::UUID::ToByteArray	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/util/uuid.cpp EQ::Util::UUID::ToString	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/util/uuid.cpp EQ::Util::UUID::UUID	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/util/uuid.cpp EQ::Util::UUID::operator=	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/util/uuid.cpp EQ::Util::UUID::~UUID	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/util/uuid.cpp hexDigitToChar	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/util/uuid.cpp hexPairToChar	excluded		C++ infrastructure: Rust uses std, tokio and its crates

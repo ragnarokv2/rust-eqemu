@@ -14021,19 +14021,19 @@ common/packetfile.cpp OldPacketFileReader::CloseFile	excluded	C++ infrastructure
 common/packetfile.cpp OldPacketFileReader::OldPacketFileReader	excluded	C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log	-	evidence.tsv
 common/packetfile.cpp OldPacketFileReader::OpenFile	excluded	C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log	-	evidence.tsv
 common/packetfile.cpp OldPacketFileReader::ReadPacket	excluded	C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log	-	evidence.tsv
-common/packetfile.cpp OldPacketFileReader::ResetFile	unknown		-	
-common/packetfile.cpp OldPacketFileReader::~OldPacketFileReader	unknown		-	
-common/packetfile.cpp PacketFileReader::OpenPacketFile	unknown		-	
-common/packetfile.cpp PacketFileReader::PacketFileReader	unknown		-	
-common/packetfile.cpp PacketFileWriter::CloseFile	unknown		-	
-common/packetfile.cpp PacketFileWriter::OpenFile	unknown		-	
-common/packetfile.cpp PacketFileWriter::PacketFileWriter	unknown		-	
-common/packetfile.cpp PacketFileWriter::SetPacketStamp	unknown		-	
-common/packetfile.cpp PacketFileWriter::WritePacket	unknown		-	
-common/packetfile.cpp PacketFileWriter::_WriteBlock	unknown		-	
-common/packetfile.cpp PacketFileWriter::~PacketFileWriter	unknown		-	
-common/patches/patches.cpp RegisterAllPatches	unknown		-	
-common/patches/patches.cpp ReloadAllPatches	unknown		-	
+common/packetfile.cpp OldPacketFileReader::ResetFile	excluded	C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log	-	evidence.tsv
+common/packetfile.cpp OldPacketFileReader::~OldPacketFileReader	excluded	C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log	-	evidence.tsv
+common/packetfile.cpp PacketFileReader::OpenPacketFile	excluded	C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log	-	evidence.tsv
+common/packetfile.cpp PacketFileReader::PacketFileReader	excluded	C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log	-	evidence.tsv
+common/packetfile.cpp PacketFileWriter::CloseFile	excluded	C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log	-	evidence.tsv
+common/packetfile.cpp PacketFileWriter::OpenFile	excluded	C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log	-	evidence.tsv
+common/packetfile.cpp PacketFileWriter::PacketFileWriter	excluded	C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log	-	evidence.tsv
+common/packetfile.cpp PacketFileWriter::SetPacketStamp	excluded	C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log	-	evidence.tsv
+common/packetfile.cpp PacketFileWriter::WritePacket	excluded	C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log	-	evidence.tsv
+common/packetfile.cpp PacketFileWriter::_WriteBlock	excluded	C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log	-	evidence.tsv
+common/packetfile.cpp PacketFileWriter::~PacketFileWriter	excluded	C++ infrastructure: packet capture and hex dumps; Rust logs packets through crates/eq-log	-	evidence.tsv
+common/patches/patches.cpp RegisterAllPatches	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/patches/patches.cpp ReloadAllPatches	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
 common/patches/rof.cpp GetNextItemInstSerialNumber	excluded	S4 client versions other than RoF2	-	
 common/patches/rof.cpp Register	excluded	S4 client versions other than RoF2	-	
 common/patches/rof.cpp Reload	excluded	S4 client versions other than RoF2	-	
@@ -14057,32 +14057,32 @@ common/patches/rof.cpp Strategy::Describe	excluded	S4 client versions other than
 common/patches/rof.cpp Strategy::Strategy	excluded	S4 client versions other than RoF2	-	
 common/patches/rof2.cpp GetNextItemInstSerialNumber	present	crates/world/src/charcreate.rs	-	
 common/patches/rof2.cpp Register	present	crates/zone/src/net.rs	-	
-common/patches/rof2.cpp Reload	unknown		-	
-common/patches/rof2.cpp RoF2ToServerBuffSlot	unknown		-	
-common/patches/rof2.cpp RoF2ToServerCastingSlot	unknown		-	
-common/patches/rof2.cpp RoF2ToServerCorpseMainSlot	unknown		-	
-common/patches/rof2.cpp RoF2ToServerCorpseSlot	unknown		-	
+common/patches/rof2.cpp Reload	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/patches/rof2.cpp RoF2ToServerBuffSlot	present	crates/eq-rof2/src/slots.rs	-	evidence.tsv
+common/patches/rof2.cpp RoF2ToServerCastingSlot	present	crates/eq-rof2/src/slots.rs	-	evidence.tsv
+common/patches/rof2.cpp RoF2ToServerCorpseMainSlot	present	crates/eq-rof2/src/slots.rs	-	evidence.tsv
+common/patches/rof2.cpp RoF2ToServerCorpseSlot	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
 common/patches/rof2.cpp RoF2ToServerSayLink	present	crates/eq-rof2/src/decode.rs	-	
 common/patches/rof2.cpp RoF2ToServerSlot	present	crates/eq-rof2/src/slots.rs	-	
 common/patches/rof2.cpp RoF2ToServerTypelessSlot	present	crates/eq-rof2/src/slots.rs	-	
 common/patches/rof2.cpp SerializeItem	present	crates/eq-rof2/src/enc_big.rs	-	
-common/patches/rof2.cpp ServerToRoF2BuffSlot	unknown		-	
-common/patches/rof2.cpp ServerToRoF2CastingSlot	unknown		-	
-common/patches/rof2.cpp ServerToRoF2CorpseMainSlot	unknown		-	
-common/patches/rof2.cpp ServerToRoF2CorpseSlot	unknown		-	
+common/patches/rof2.cpp ServerToRoF2BuffSlot	present	crates/eq-rof2/src/slots.rs	-	evidence.tsv
+common/patches/rof2.cpp ServerToRoF2CastingSlot	present	crates/eq-rof2/src/slots.rs	-	evidence.tsv
+common/patches/rof2.cpp ServerToRoF2CorpseMainSlot	present	crates/eq-rof2/src/slots.rs	-	evidence.tsv
+common/patches/rof2.cpp ServerToRoF2CorpseSlot	present	crates/eq-rof2/src/slots.rs	-	evidence.tsv
 common/patches/rof2.cpp ServerToRoF2SayLink	present	crates/eq-rof2/src/enc_var.rs	-	
-common/patches/rof2.cpp ServerToRoF2Slot	unknown		-	
-common/patches/rof2.cpp ServerToRoF2TypelessSlot	unknown		-	
-common/patches/rof2.cpp Strategy::ClientVersion	unknown		-	
-common/patches/rof2.cpp Strategy::Describe	unknown		-	
-common/patches/rof2.cpp Strategy::Strategy	unknown		-	
-common/patches/rof2_limits.cpp RoF2::invaug::GetInvAugIndexName	unknown		-	
-common/patches/rof2_limits.cpp RoF2::invbag::GetInvBagIndexName	unknown		-	
+common/patches/rof2.cpp ServerToRoF2Slot	present	crates/eq-rof2/src/slots.rs	-	evidence.tsv
+common/patches/rof2.cpp ServerToRoF2TypelessSlot	present	crates/eq-rof2/src/slots.rs	-	evidence.tsv
+common/patches/rof2.cpp Strategy::ClientVersion	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/patches/rof2.cpp Strategy::Describe	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/patches/rof2.cpp Strategy::Strategy	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/patches/rof2_limits.cpp RoF2::invaug::GetInvAugIndexName	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/patches/rof2_limits.cpp RoF2::invbag::GetInvBagIndexName	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
 common/patches/rof2_limits.cpp RoF2::invslot::GetInvPossessionsSlotName	present	crates/ucs/src/discord.rs	-	
-common/patches/rof2_limits.cpp RoF2::invslot::GetInvSlotName	unknown		-	
-common/patches/rof2_limits.cpp RoF2::invtype::GetInvTypeName	unknown		-	
-common/patches/rof2_limits.cpp RoF2::invtype::GetInvTypeSize	unknown		-	
-common/patches/rof2_limits.cpp RoF2::invtype::IsInvTypePersistent	unknown		-	
+common/patches/rof2_limits.cpp RoF2::invslot::GetInvSlotName	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/patches/rof2_limits.cpp RoF2::invtype::GetInvTypeName	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/patches/rof2_limits.cpp RoF2::invtype::GetInvTypeSize	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/patches/rof2_limits.cpp RoF2::invtype::IsInvTypePersistent	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
 common/patches/rof_limits.cpp RoF::invaug::GetInvAugIndexName	excluded	S4 client versions other than RoF2	-	
 common/patches/rof_limits.cpp RoF::invbag::GetInvBagIndexName	excluded	S4 client versions other than RoF2	-	
 common/patches/rof_limits.cpp RoF::invslot::GetInvPossessionsSlotName	excluded	S4 client versions other than RoF2	-	
@@ -14193,34 +14193,34 @@ common/patches/uf_limits.cpp UF::invslot::GetInvSlotName	excluded	S4 client vers
 common/patches/uf_limits.cpp UF::invtype::GetInvTypeName	excluded	S4 client versions other than RoF2	-	
 common/patches/uf_limits.cpp UF::invtype::GetInvTypeSize	excluded	S4 client versions other than RoF2	-	
 common/patches/uf_limits.cpp UF::invtype::IsInvTypePersistent	excluded	S4 client versions other than RoF2	-	
-common/path_manager.cpp PathManager::GetLogPath	unknown		-	
-common/path_manager.cpp PathManager::GetLuaModsPath	unknown		-	
-common/path_manager.cpp PathManager::GetLuaModulePaths	unknown		-	
-common/path_manager.cpp PathManager::GetMapsPath	unknown		-	
-common/path_manager.cpp PathManager::GetOpcodePath	unknown		-	
-common/path_manager.cpp PathManager::GetPatchPath	unknown		-	
-common/path_manager.cpp PathManager::GetPluginPaths	unknown		-	
+common/path_manager.cpp PathManager::GetLogPath	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
+common/path_manager.cpp PathManager::GetLuaModsPath	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
+common/path_manager.cpp PathManager::GetLuaModulePaths	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
+common/path_manager.cpp PathManager::GetMapsPath	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
+common/path_manager.cpp PathManager::GetOpcodePath	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
+common/path_manager.cpp PathManager::GetPatchPath	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
+common/path_manager.cpp PathManager::GetPluginPaths	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
 common/path_manager.cpp PathManager::GetQuestPaths	present	crates/eq-quest-lua/src/lib.rs	-	
-common/path_manager.cpp PathManager::GetServerPath	unknown		-	
+common/path_manager.cpp PathManager::GetServerPath	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
 common/path_manager.cpp PathManager::GetSharedMemoryPath	present	crates/tools/src/shared_memory.rs	-	
-common/path_manager.cpp PathManager::Init	unknown		-	
-common/platform.cpp GetExecutablePlatform	unknown		-	
-common/platform.cpp GetExecutablePlatformInt	unknown		-	
+common/path_manager.cpp PathManager::Init	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
+common/platform.cpp GetExecutablePlatform	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/platform.cpp GetExecutablePlatformInt	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/platform.cpp GetPlatformName	present	crates/eq-log/src/sys.rs	-	
-common/platform.cpp IsQueryServ	unknown		-	
-common/platform.cpp IsWorld	unknown		-	
+common/platform.cpp IsQueryServ	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/platform.cpp IsWorld	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/platform.cpp RegisterExecutablePlatform	present	crates/eq-log/src/lib.rs	-	
-common/proc_launcher.cpp ProcLauncher::HandleSigChild	unknown		-	
+common/proc_launcher.cpp ProcLauncher::HandleSigChild	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/proc_launcher.cpp ProcLauncher::Launch	present	crates/tools/src/bin/eqlaunch.rs	-	
-common/proc_launcher.cpp ProcLauncher::ProcLauncher	unknown		-	
-common/proc_launcher.cpp ProcLauncher::Process	unknown		-	
-common/proc_launcher.cpp ProcLauncher::ProcessTerminated	unknown		-	
-common/proc_launcher.cpp ProcLauncher::Spec::Spec	unknown		-	2 definitions
-common/proc_launcher.cpp ProcLauncher::Spec::operator=	unknown		-	
+common/proc_launcher.cpp ProcLauncher::ProcLauncher	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/proc_launcher.cpp ProcLauncher::Process	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/proc_launcher.cpp ProcLauncher::ProcessTerminated	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/proc_launcher.cpp ProcLauncher::Spec::Spec	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/proc_launcher.cpp ProcLauncher::Spec::operator=	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/proc_launcher.cpp ProcLauncher::Terminate	present	crates/tools/src/bin/eqlaunch.rs	-	
-common/proc_launcher.cpp ProcLauncher::TerminateAll	unknown		-	
+common/proc_launcher.cpp ProcLauncher::TerminateAll	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/process.cpp Process::execute	present	crates/eq-db-update/src/dump.rs	-	
-common/process.cpp random_string	unknown		-	
+common/process.cpp random_string	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/process/process.cpp Process::execute	present	crates/eq-db-update/src/dump.rs	-	
 common/profanity_manager.cpp EQ::ProfanityManager::AddProfanity	unknown		-	
 common/profanity_manager.cpp EQ::ProfanityManager::ContainsCensoredLanguage	unknown		-	
@@ -14276,17 +14276,17 @@ common/races.cpp RaceAppearance::IsValidHairColor	unknown		-
 common/races.cpp RaceAppearance::IsValidHeritage	unknown		-	
 common/races.cpp RaceAppearance::IsValidTattoo	unknown		-	
 common/races.cpp RaceAppearance::IsValidWoad	unknown		-	
-common/rdtsc.cpp RDTSC_Collector::RDTSC_Collector	unknown		-	2 definitions
-common/rdtsc.cpp RDTSC_Collector::getAverage	unknown		-	
-common/rdtsc.cpp RDTSC_Collector::getTotalDuration	unknown		-	
-common/rdtsc.cpp RDTSC_Collector::reset	unknown		-	
-common/rdtsc.cpp RDTSC_Collector::stop	unknown		-	
-common/rdtsc.cpp RDTSC_Timer::RDTSC_Timer	unknown		-	2 definitions
-common/rdtsc.cpp RDTSC_Timer::getDuration	unknown		-	
-common/rdtsc.cpp RDTSC_Timer::init	unknown		-	
-common/rdtsc.cpp RDTSC_Timer::rdtsc	unknown		-	
-common/rdtsc.cpp RDTSC_Timer::start	unknown		-	
-common/rdtsc.cpp RDTSC_Timer::stop	unknown		-	
+common/rdtsc.cpp RDTSC_Collector::RDTSC_Collector	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/rdtsc.cpp RDTSC_Collector::getAverage	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/rdtsc.cpp RDTSC_Collector::getTotalDuration	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/rdtsc.cpp RDTSC_Collector::reset	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/rdtsc.cpp RDTSC_Collector::stop	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/rdtsc.cpp RDTSC_Timer::RDTSC_Timer	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/rdtsc.cpp RDTSC_Timer::getDuration	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/rdtsc.cpp RDTSC_Timer::init	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/rdtsc.cpp RDTSC_Timer::rdtsc	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/rdtsc.cpp RDTSC_Timer::start	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/rdtsc.cpp RDTSC_Timer::stop	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/rulesys.cpp RuleManager::FindCategory	unknown		-	
 common/rulesys.cpp RuleManager::GetBoolRule	unknown		-	
 common/rulesys.cpp RuleManager::GetIntRule	unknown		-	
@@ -14322,8 +14322,8 @@ common/say_link.cpp EQ::saylink::DegenerateLinkBody	unknown		-
 common/say_link.cpp EQ::saylink::GenerateLinkBody	unknown		-	
 common/say_link.cpp Saylink::Create	present	crates/eq-quest-lua/src/api.rs	-	
 common/say_link.cpp Saylink::Silent	present	crates/eq-quest-lua/src/api.rs	-	
-common/serialize_buffer.cpp SerializeBuffer::Grow	unknown		-	
-common/serialize_buffer.cpp SerializeBuffer::Reset	unknown		-	
+common/serialize_buffer.cpp SerializeBuffer::Grow	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/serialize_buffer.cpp SerializeBuffer::Reset	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
 common/server_event_scheduler.cpp ServerEventScheduler::BuildEndTimeFromEvent	unknown		-	
 common/server_event_scheduler.cpp ServerEventScheduler::BuildStartTimeFromEvent	unknown		-	
 common/server_event_scheduler.cpp ServerEventScheduler::CheckIfEventsChanged	unknown		-	
@@ -14334,11 +14334,11 @@ common/server_event_scheduler.cpp ServerEventScheduler::ServerEventScheduler	unk
 common/server_event_scheduler.cpp ServerEventScheduler::SetDatabase	unknown		-	
 common/server_event_scheduler.cpp ServerEventScheduler::ValidateDatabaseConnection	unknown		-	
 common/server_event_scheduler.cpp ServerEventScheduler::ValidateEventReadyToActivate	unknown		-	
-common/serverinfo.cpp EQ::GetCPUs	unknown		-	
-common/serverinfo.cpp EQ::GetOS	unknown		-	
-common/serverinfo.cpp EQ::GetPID	unknown		-	
-common/serverinfo.cpp EQ::GetRSS	unknown		-	
-common/serverinfo.cpp EQ::GetUptime	unknown		-	
+common/serverinfo.cpp EQ::GetCPUs	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/serverinfo.cpp EQ::GetOS	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/serverinfo.cpp EQ::GetPID	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/serverinfo.cpp EQ::GetRSS	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/serverinfo.cpp EQ::GetUptime	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/shared_tasks.cpp SharedTask::AddCharacterToMemberHistory	unknown		-	
 common/shared_tasks.cpp SharedTask::FindMemberFromCharacterID	unknown		-	
 common/shared_tasks.cpp SharedTask::FindMemberFromCharacterName	unknown		-	
@@ -14590,112 +14590,112 @@ common/spdat_bot.cpp IsHealBotSpellType	excluded	S1 bots: the spell type helpers
 common/spdat_bot.cpp IsPetBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/spdat_bot.cpp IsPullingBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/spdat_bot.cpp RequiresStackCheck	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/strings.cpp Strings::BeginsWith	unknown		-	
+common/strings.cpp Strings::BeginsWith	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings.cpp Strings::Commify	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
-common/strings.cpp Strings::Contains	unknown		-	2 definitions
-common/strings.cpp Strings::ContainsLower	unknown		-	
-common/strings.cpp Strings::ConvertToDigit	unknown		-	
-common/strings.cpp Strings::EndsWith	unknown		-	
+common/strings.cpp Strings::Contains	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings.cpp Strings::ContainsLower	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings.cpp Strings::ConvertToDigit	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings.cpp Strings::EndsWith	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings.cpp Strings::Escape	present	crates/eq-db-repos/src/ext/mod.rs	-	
 common/strings.cpp Strings::FindReplace	present	crates/zone/src/dialogue_window.rs	-	
-common/strings.cpp Strings::Implode	unknown		-	
-common/strings.cpp Strings::IsFloat	unknown		-	
+common/strings.cpp Strings::Implode	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings.cpp Strings::IsFloat	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings.cpp Strings::IsNumber	present	crates/eq-db-repos/src/ext/mod.rs	-	
 common/strings.cpp Strings::IsValidJson	present	crates/queryserv/src/etl.rs	-	
-common/strings.cpp Strings::Join	unknown		-	2 definitions
-common/strings.cpp Strings::LTrim	unknown		-	
+common/strings.cpp Strings::Join	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings.cpp Strings::LTrim	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings.cpp Strings::MillisecondsToTime	present	crates/zone/src/worldserver.rs	-	
 common/strings.cpp Strings::Money	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
-common/strings.cpp Strings::MoneyShort	unknown		-	
+common/strings.cpp Strings::MoneyShort	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings.cpp Strings::NumberToWords	present	crates/zone/src/gmcmd_rest33.rs	-	
-common/strings.cpp Strings::RTrim	unknown		-	
-common/strings.cpp Strings::Random	unknown		-	
+common/strings.cpp Strings::RTrim	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings.cpp Strings::Random	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings.cpp Strings::RemoveNumbers	present	crates/zone/src/doors.rs	-	
-common/strings.cpp Strings::Repeat	unknown		-	
-common/strings.cpp Strings::Replace	unknown		-	
+common/strings.cpp Strings::Repeat	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings.cpp Strings::Replace	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings.cpp Strings::SearchDelim	present	crates/zone/src/scheduler.rs	-	
 common/strings.cpp Strings::SecondsToTime	present	crates/world/src/zones.rs	-	
 common/strings.cpp Strings::Slugify	present	crates/zone/src/gmcmd_rest32.rs	-	
 common/strings.cpp Strings::Split	present	crates/ucs/src/text.rs	-	2 definitions
 common/strings.cpp Strings::Strings::GetBetween	present	crates/zone/src/dialogue_window.rs	-	
 common/strings.cpp Strings::TimeToSeconds	present	crates/zone/src/data_bucket.rs	-	
-common/strings.cpp Strings::ToBigInt	unknown		-	
+common/strings.cpp Strings::ToBigInt	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings.cpp Strings::ToBool	present	crates/queryserv/src/db.rs	-	
 common/strings.cpp Strings::ToFloat	present	crates/tools/src/strings.rs	-	
 common/strings.cpp Strings::ToInt	present	crates/eq-db-repos/src/ext/mod.rs	-	
 common/strings.cpp Strings::ToLower	present	crates/world/src/console_cmds2.rs	-	
 common/strings.cpp Strings::ToUnsignedBigInt	present	crates/eq-rof2/src/decode.rs	-	
 common/strings.cpp Strings::ToUnsignedInt	present	crates/eq-db-repos/src/ext/mod.rs	-	
-common/strings.cpp Strings::ToUpper	unknown		-	
+common/strings.cpp Strings::ToUpper	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings.cpp Strings::Trim	present	crates/eq-db-update/src/lib.rs	-	
 common/strings.cpp Strings::UcFirst	present	crates/world/src/console_cmds2.rs	-	
-common/strings.cpp Strings::Wrap	unknown		-	
+common/strings.cpp Strings::Wrap	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings.cpp Strings::ZoneTime	present	crates/eq-bot/src/scenario.rs	-	
-common/strings.cpp wrap	unknown		-	
+common/strings.cpp wrap	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings_legacy.cpp CleanMobName	present	crates/zone/src/chat.rs	-	
-common/strings_legacy.cpp ConvertArray	unknown		-	
-common/strings_legacy.cpp ConvertArrayF	unknown		-	
+common/strings_legacy.cpp ConvertArray	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings_legacy.cpp ConvertArrayF	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings_legacy.cpp FormatName	present	crates/zone/src/gmcmd_dz.rs	-	
-common/strings_legacy.cpp IsAllowedWorldServerCharacterList	unknown		-	
-common/strings_legacy.cpp MakeLowerString	unknown		-	2 definitions
+common/strings_legacy.cpp IsAllowedWorldServerCharacterList	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings_legacy.cpp MakeLowerString	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings_legacy.cpp RemoveApostrophes	present	crates/ucs/src/text.rs	-	evidence.tsv
 common/strings_legacy.cpp SanitizeWorldServerName	present	crates/loginserver/src/world.rs	-	
-common/strings_legacy.cpp StringFormat	unknown		-	
-common/strings_legacy.cpp atobool	unknown		-	
-common/strings_legacy.cpp hextoi	unknown		-	
-common/strings_legacy.cpp hextoi64	unknown		-	
-common/strings_legacy.cpp isAlphaNumeric	unknown		-	
+common/strings_legacy.cpp StringFormat	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings_legacy.cpp atobool	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings_legacy.cpp hextoi	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings_legacy.cpp hextoi64	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings_legacy.cpp isAlphaNumeric	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings_legacy.cpp strn0cpy	present	crates/eq-rof2/src/buf.rs	-	
-common/strings_legacy.cpp strn0cpyt	unknown		-	
-common/strings_legacy.cpp vStringFormat	unknown		-	
-common/strings_misc.cpp GetBadWords	unknown		-	
+common/strings_legacy.cpp strn0cpyt	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings_legacy.cpp vStringFormat	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings_misc.cpp GetBadWords	present	crates/loginserver/src/world.rs	-	evidence.tsv
 common/strings_misc.cpp ParseAccountString	present	crates/world/src/console_cmds.rs	-	
 common/strings_misc.cpp SanitizeWorldServerName	present	crates/loginserver/src/world.rs	-	
-common/struct_strategy.cpp RegisterPatch	unknown		-	
-common/struct_strategy.cpp StructStrategy::Decode	unknown		-	
-common/struct_strategy.cpp StructStrategy::Encode	unknown		-	
-common/struct_strategy.cpp StructStrategy::ErrorDecoder	unknown		-	
-common/struct_strategy.cpp StructStrategy::ErrorEncoder	unknown		-	
-common/struct_strategy.cpp StructStrategy::PassDecoder	unknown		-	
-common/struct_strategy.cpp StructStrategy::PassEncoder	unknown		-	
-common/struct_strategy.cpp StructStrategy::StructStrategy	unknown		-	
-common/timeoutmgr.cpp TimeoutManager::AddMember	unknown		-	
-common/timeoutmgr.cpp TimeoutManager::CheckTimeouts	unknown		-	
-common/timeoutmgr.cpp TimeoutManager::DeleteMember	unknown		-	
-common/timeoutmgr.cpp TimeoutManager::TimeoutManager	unknown		-	
-common/timeoutmgr.cpp Timeoutable::Timeoutable	unknown		-	
-common/timeoutmgr.cpp Timeoutable::~Timeoutable	unknown		-	
-common/timer.cpp Timer::Check	unknown		-	
-common/timer.cpp Timer::Disable	unknown		-	
-common/timer.cpp Timer::Enable	unknown		-	
+common/struct_strategy.cpp RegisterPatch	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/struct_strategy.cpp StructStrategy::Decode	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/struct_strategy.cpp StructStrategy::Encode	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/struct_strategy.cpp StructStrategy::ErrorDecoder	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/struct_strategy.cpp StructStrategy::ErrorEncoder	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/struct_strategy.cpp StructStrategy::PassDecoder	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/struct_strategy.cpp StructStrategy::PassEncoder	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/struct_strategy.cpp StructStrategy::StructStrategy	excluded	C++ infrastructure: Rust uses crates/eq-rof2 (RoF2 only)	-	evidence.tsv
+common/timeoutmgr.cpp TimeoutManager::AddMember	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/timeoutmgr.cpp TimeoutManager::CheckTimeouts	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/timeoutmgr.cpp TimeoutManager::DeleteMember	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/timeoutmgr.cpp TimeoutManager::TimeoutManager	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/timeoutmgr.cpp Timeoutable::Timeoutable	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/timeoutmgr.cpp Timeoutable::~Timeoutable	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/timer.cpp Timer::Check	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
+common/timer.cpp Timer::Disable	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
+common/timer.cpp Timer::Enable	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp Timer::GetCurrentTime	present	crates/ucs/src/ucs.rs	-	
-common/timer.cpp Timer::GetRemainingTime	unknown		-	
-common/timer.cpp Timer::GetTimeSeconds	unknown		-	
-common/timer.cpp Timer::RollForward	unknown		-	
+common/timer.cpp Timer::GetRemainingTime	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
+common/timer.cpp Timer::GetTimeSeconds	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
+common/timer.cpp Timer::RollForward	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp Timer::SetAtTrigger	present	crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp Timer::SetCurrentTime	present	crates/world/src/timer.rs	-	
-common/timer.cpp Timer::SetTimer	unknown		-	
-common/timer.cpp Timer::Start	unknown		-	
-common/timer.cpp Timer::Timer	unknown		-	3 definitions
-common/timer.cpp Timer::Trigger	unknown		-	
+common/timer.cpp Timer::SetTimer	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
+common/timer.cpp Timer::Start	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
+common/timer.cpp Timer::Timer	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
+common/timer.cpp Timer::Trigger	excluded	C++ infrastructure: Rust uses the Timer types of crates/zone/src/timer.rs and crates/world/src/timer.rs	-	evidence.tsv
 common/timer.cpp gettimeofday	present	crates/eq-quest-lua/src/api.rs	-	
-common/unix.cpp Sleep	unknown		-	
-common/unix.cpp strlwr	unknown		-	
-common/unix.cpp strupr	unknown		-	
-common/util/directory.cpp EQ::Directory::Directory	unknown		-	
-common/util/directory.cpp EQ::Directory::Exists	unknown		-	
-common/util/directory.cpp EQ::Directory::GetFiles	unknown		-	
-common/util/directory.cpp EQ::Directory::~Directory	unknown		-	
-common/util/uuid.cpp EQ::Util::UUID::FromByteArray	unknown		-	
-common/util/uuid.cpp EQ::Util::UUID::FromString	unknown		-	
+common/unix.cpp Sleep	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/unix.cpp strlwr	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/unix.cpp strupr	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/util/directory.cpp EQ::Directory::Directory	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/util/directory.cpp EQ::Directory::Exists	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/util/directory.cpp EQ::Directory::GetFiles	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/util/directory.cpp EQ::Directory::~Directory	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/util/uuid.cpp EQ::Util::UUID::FromByteArray	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/util/uuid.cpp EQ::Util::UUID::FromString	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/util/uuid.cpp EQ::Util::UUID::Generate	present	crates/loginserver/src/cli.rs	-	
-common/util/uuid.cpp EQ::Util::UUID::ToByteArray	unknown		-	
-common/util/uuid.cpp EQ::Util::UUID::ToString	unknown		-	
-common/util/uuid.cpp EQ::Util::UUID::UUID	unknown		-	4 definitions
-common/util/uuid.cpp EQ::Util::UUID::operator=	unknown		-	
-common/util/uuid.cpp EQ::Util::UUID::~UUID	unknown		-	
-common/util/uuid.cpp hexDigitToChar	unknown		-	
-common/util/uuid.cpp hexPairToChar	unknown		-	
+common/util/uuid.cpp EQ::Util::UUID::ToByteArray	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/util/uuid.cpp EQ::Util::UUID::ToString	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/util/uuid.cpp EQ::Util::UUID::UUID	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/util/uuid.cpp EQ::Util::UUID::operator=	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/util/uuid.cpp EQ::Util::UUID::~UUID	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/util/uuid.cpp hexDigitToChar	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/util/uuid.cpp hexPairToChar	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/zone_store.cpp ZoneStore::GetZone	present	crates/eq-quest-lua/src/host.rs	-	3 definitions
 common/zone_store.cpp ZoneStore::GetZoneBypassExpansionCheck	present	crates/zone/src/zone_store.rs	-	evidence.tsv
 common/zone_store.cpp ZoneStore::GetZoneCanBind	present	crates/zone/src/zone_store.rs	-	evidence.tsv

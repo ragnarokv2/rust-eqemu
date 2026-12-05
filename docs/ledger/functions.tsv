@@ -1049,7 +1049,7 @@ zone/client.cpp Client::GetMemmedSpells	present	crates/eq-quest-lua/src/api.rs	-
 zone/client.cpp Client::GetModCharacterFactionLevel	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client.cpp Client::GetMoney	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::GetObjectToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
-zone/client.cpp Client::GetPartyMembers	unknown		-	
+zone/client.cpp Client::GetPartyMembers	present	crates/zone/src/task_manager.rs	-	
 zone/client.cpp Client::GetPlayerEvent	present	crates/queryserv/src/events.rs	-	
 zone/client.cpp Client::GetPrimarySkillValue	present	crates/zone/src/stats_record.rs	-	
 zone/client.cpp Client::GetQuiverHaste	present	crates/zone/src/special_attacks.rs	-	
@@ -1230,7 +1230,7 @@ zone/client.cpp Client::SetAccountFlag	present	crates/zone/src/data_bucket.rs	-	
 zone/client.cpp Client::SetAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
 zone/client.cpp Client::SetAnon	present	crates/zone/src/gmcmd_more.rs	-	
 zone/client.cpp Client::SetConsumption	present	crates/zone/src/quest_mob_more.rs	-	
-zone/client.cpp Client::SetDevToolsEnabled	unknown		-	
+zone/client.cpp Client::SetDevToolsEnabled	present	crates/zone/src/client_packet.rs	-	
 zone/client.cpp Client::SetDisplayMobInfoWindow	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/client.cpp Client::SetDoorToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
 zone/client.cpp Client::SetDynamicZoneMemberStatus	unknown		-	
@@ -1307,7 +1307,7 @@ zone/client.cpp Client::VoiceMacroReceived	present	crates/zone/src/ops_w3.rs	-
 zone/client.cpp Client::WhoAll	present	crates/zone/src/chat.rs	-	
 zone/client.cpp Client::WorldKick	present	crates/zone/src/client.rs	-	
 zone/client.cpp Client::~Client	present	crates/eq-bot/src/soak.rs	-	
-zone/client.cpp GetZoneModeString	unknown		-	
+zone/client.cpp GetZoneModeString	present	crates/zone/src/zoning.rs	-	
 zone/client_bot.cpp Client::CampAllBots	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::GetBotCreationLimit	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::GetBotOption	excluded	S1 bots	-	evidence.tsv
@@ -3437,7 +3437,7 @@ zone/groups.cpp Group::GetHighestLevel	present	crates/zone/src/groups.rs	-	evide
 zone/groups.cpp Group::GetLeaderName	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/groups.cpp Group::GetLowestLevel	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/groups.cpp Group::GetMemberList	excluded	S1 bots	-	evidence.tsv
-zone/groups.cpp Group::GetMemberRole	unknown		-	2 definitions
+zone/groups.cpp Group::GetMemberRole	present	crates/zone/src/quest_mob_get.rs	-	2 definitions
 zone/groups.cpp Group::GetNumberNeedingHealedInGroup	excluded	S2 mercenaries	-	evidence.tsv
 zone/groups.cpp Group::GetRawBotList	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::GetTotalGroupDamage	present	crates/zone/src/death.rs	-	
@@ -3448,7 +3448,7 @@ zone/groups.cpp Group::GroupMessageString	present	crates/zone/src/corpse.rs	-
 zone/groups.cpp Group::HasRole	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::HealGroup	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
 zone/groups.cpp Group::IsGroupMember	present	crates/zone/src/groups.rs	-	evidence.tsv
-zone/groups.cpp Group::IsLeader	unknown		-	
+zone/groups.cpp Group::IsLeader	present	crates/eq-quest-lua/src/group_api.rs	-	
 zone/groups.cpp Group::IsNPCMarker	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::JoinRaidXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/groups.cpp Group::LearnMembers	present	crates/zone/src/groups.rs	-	evidence.tsv
@@ -10529,7 +10529,7 @@ zone/questmgr.cpp QuestManager::ze	unknown		-
 zone/questmgr.cpp QuestManager::~QuestManager	unknown		-	
 zone/raids.cpp Raid::AddBot	excluded	S1 bots	-	evidence.tsv
 zone/raids.cpp Raid::AddMember	present	crates/zone/src/raids.rs	-	
-zone/raids.cpp Raid::AddRaidLooter	unknown		-	
+zone/raids.cpp Raid::AddRaidLooter	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::AnyMemberHasDzLockout	unknown		-	
 zone/raids.cpp Raid::BalanceHP	present	crates/eq-quest-lua/src/api.rs	-	
 zone/raids.cpp Raid::BalanceMana	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
@@ -10581,7 +10581,7 @@ zone/raids.cpp Raid::RaidMessageString	present	crates/zone/src/corpse.rs	-
 zone/raids.cpp Raid::RaidSay	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::RemoveMember	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::RemoveRaidDelegates	present	crates/zone/src/raid_roles.rs	-	
-zone/raids.cpp Raid::RemoveRaidLooter	unknown		-	
+zone/raids.cpp Raid::RemoveRaidLooter	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::SaveGroupLeaderAA	present	crates/zone/src/leadership.rs	-	
 zone/raids.cpp Raid::SaveRaidLeaderAA	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/raids.cpp Raid::SaveRaidMOTD	present	crates/zone/src/raids.rs	-	evidence.tsv
@@ -10638,7 +10638,7 @@ zone/raids.cpp Raid::SplitMoney	present	crates/zone/src/titles.rs	-
 zone/raids.cpp Raid::TeleportGroup	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/raids.cpp Raid::TeleportRaid	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/raids.cpp Raid::UpdateGroupAAs	present	crates/zone/src/leadership.rs	-	
-zone/raids.cpp Raid::UpdateLevel	unknown		-	
+zone/raids.cpp Raid::UpdateLevel	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::UpdateRaidAAs	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/raids.cpp Raid::UpdateRaidXTargets	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::UpdateXTargetType	present	crates/zone/src/raid_roles.rs	-	
@@ -10938,7 +10938,7 @@ zone/task_client_state.cpp ClientTaskState::ActiveTasksInSet	present	crates/zone
 zone/task_client_state.cpp ClientTaskState::AddReplayTimer	present	crates/zone/src/task_timers.rs	-	
 zone/task_client_state.cpp ClientTaskState::AreTasksCompleted	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanAcceptNewTask	present	crates/zone/src/tasks.rs	-	
-zone/task_client_state.cpp ClientTaskState::CanUpdate	unknown		-	
+zone/task_client_state.cpp ClientTaskState::CanUpdate	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::CancelAllTasks	unknown		-	
 zone/task_client_state.cpp ClientTaskState::CancelTask	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::ClientTaskState	present	crates/zone/src/tasks.rs	-	evidence.tsv
@@ -10973,11 +10973,11 @@ zone/task_client_state.cpp ClientTaskState::KickPlayersSharedTask	present	crates
 zone/task_client_state.cpp ClientTaskState::ListTaskTimers	present	crates/zone/src/task_timers.rs	-	
 zone/task_client_state.cpp ClientTaskState::LockSharedTask	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/task_client_state.cpp ClientTaskState::ProcessTaskProximities	present	crates/zone/src/task_manager.rs	-	evidence.tsv
-zone/task_client_state.cpp ClientTaskState::RecordCompletedTask	unknown		-	
+zone/task_client_state.cpp ClientTaskState::RecordCompletedTask	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::RemoveTask	present	crates/zone/src/tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::RemoveTaskByTaskID	present	crates/zone/src/czww.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::ResetTaskActivity	present	crates/zone/src/task_manager.rs	-	
-zone/task_client_state.cpp ClientTaskState::RewardTask	unknown		-	
+zone/task_client_state.cpp ClientTaskState::RewardTask	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::SendTaskHistory	present	crates/zone/src/ops_w3.rs	-	
 zone/task_client_state.cpp ClientTaskState::SharedTaskIncrementDoneCount	present	crates/zone/src/shared_tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::ShowClientTaskInfoMessage	present	crates/zone/src/gmcmd_rest20.rs	-	evidence.tsv
@@ -10990,16 +10990,16 @@ zone/task_client_state.cpp ClientTaskState::UncompleteTask	present	crates/zone/s
 zone/task_client_state.cpp ClientTaskState::UnlockActivities	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::UpdateTaskActivity	present	crates/zone/src/quest_api.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasks	present	crates/zone/src/task_manager.rs	-	
-zone/task_client_state.cpp ClientTaskState::UpdateTasksByNPC	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UpdateTasksByNPC	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksForItem	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnDeliver	present	crates/zone/src/trade.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnExplore	unknown		-	
-zone/task_client_state.cpp ClientTaskState::UpdateTasksOnKill	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UpdateTasksOnKill	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnLoot	unknown		-	
-zone/task_client_state.cpp ClientTaskState::UpdateTasksOnSpeakWith	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UpdateTasksOnSpeakWith	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnTouch	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::~ClientTaskState	excluded	trivial: empty destructor; the Rust ClientTaskState is a plain value dropped with its client	-	evidence.tsv
-zone/task_client_state.cpp DeleteCompletedTaskFromDatabase	unknown		-	
+zone/task_client_state.cpp DeleteCompletedTaskFromDatabase	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::CanOfferSharedTask	unknown		-	
 zone/task_manager.cpp TaskManager::EndCurrentDzTask	present	crates/zone/src/dz.rs	-	
 zone/task_manager.cpp TaskManager::EndSharedTask	present	crates/zone/src/quest_mob_ops.rs	-	2 definitions
@@ -11008,7 +11008,7 @@ zone/task_manager.cpp TaskManager::GetActivityCount	present	crates/zone/src/task
 zone/task_manager.cpp TaskManager::GetCurrentDzTaskID	present	crates/eq-quest-lua/src/host.rs	-	
 zone/task_manager.cpp TaskManager::GetTaskName	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_manager.cpp TaskManager::GetTaskType	present	crates/zone/src/tasks.rs	-	evidence.tsv
-zone/task_manager.cpp TaskManager::HandleUpdateTasksOnKill	unknown		-	
+zone/task_manager.cpp TaskManager::HandleUpdateTasksOnKill	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_manager.cpp TaskManager::IsActiveTaskComplete	unknown		-	
 zone/task_manager.cpp TaskManager::IsTaskRepeatable	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::LastTaskInSet	present	crates/zone/src/task_manager.rs	-	

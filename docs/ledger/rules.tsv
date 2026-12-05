@@ -656,7 +656,7 @@ TaskSystem:EnableTaskSystem	present	crates/eq-quest-lua/src/api.rs	-	bool
 TaskSystem:PeriodicCheckTimer	present	crates/zone/src/client.rs	-	int
 TaskSystem:RecordCompletedTasks	present	crates/eq-quest-lua/src/task_api.rs	-	bool
 TaskSystem:RecordCompletedOptionalActivities	present	crates/zone/src/client_process.rs	-	bool
-TaskSystem:KeepOneRecordPerCompletedTask	excluded	upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c	-	evidence.tsv
+TaskSystem:KeepOneRecordPerCompletedTask	present	crates/zone/src/task_manager.rs	-	bool
 TaskSystem:EnableTaskProximity	present	crates/zone/src/quest_mob_get.rs	-	bool
 TaskSystem:RequestCooldownTimerSeconds	present	crates/zone/src/task_manager.rs	-	int
 TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods	present	crates/zone/src/task_manager.rs	-	bool

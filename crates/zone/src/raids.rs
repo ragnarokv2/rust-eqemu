@@ -1016,7 +1016,10 @@ impl Server {
                 {
                     m.is_looter = add;
                 }
+                // Raid::AddRaidLooter / Raid::RemoveRaidLooter: the row, then ServerOP_DetailsChange so the
+                // raid's other zones read it again
                 self.raid_db_set_flags(rid, &leader_name).await;
+                self.raid_world_send(OP_DETAILS_CHANGE, rid, 0, "");
             }
             CMD_MAKE_LEADER => {
                 let Some(rid) = my_raid else { return };
@@ -1248,12 +1251,26 @@ impl Server {
         self.raid_send_mark_targets(rid, id);
     }
 
-    /// Client::SetLevel's `raid->UpdateLevel`
+    /// Raid::UpdateLevel (Client::SetLevel of a raid member): the member's level here and in its
+    /// `raid_members` row (written on a task: the callers run inside the level change, which is not async)
     pub fn raid_update_level(&mut self, name: &str, level: u8) {
+        let mut found = false;
         for r in self.raids.raids.values_mut() {
             if let Some(m) = r.member_mut(name) {
                 m.level = level;
+                found = true;
             }
+        }
+        if found && tokio::runtime::Handle::try_current().is_ok() {
+            let db = self.db.clone();
+            let sql = format!(
+                "UPDATE {} SET level = {level} WHERE name = '{}'",
+                db.t("raid_members"),
+                eq_db_repos::escape(name)
+            );
+            tokio::spawn(async move {
+                let _ = db.raw(&sql).await;
+            });
         }
     }
 
@@ -1696,6 +1713,39 @@ mod tests {
         let ops: Vec<_> = drain(&mut s, ids[1]).iter().map(|p| p.0).collect();
         assert!(ops.contains(&OP_RaidJoin));
         assert!(ops.iter().filter(|&&o| o == OP_RaidUpdate).count() >= 3);
+    }
+
+    /// Raid::UpdateLevel: a raid member's new level (from Client::SetLevel) is the raid's. Before, nothing
+    /// called it and the raid kept the level it was formed with.
+    #[tokio::test]
+    async fn a_member_level_change_reaches_the_raid() {
+        let (mut s, ids) = fixture(2);
+        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        s.entity.clients.get_mut(&ids[1]).unwrap().level = 21;
+        s.client_level_changed(ids[1]);
+        let r = s.raids.by_member("Raider1").unwrap();
+        assert_eq!(r.member("Raider1").unwrap().level, 21);
+        assert_eq!(r.member("Raider0").unwrap().level, 20);
+    }
+
+    /// Raid::AddRaidLooter / RemoveRaidLooter end with ServerOP_DetailsChange to world. Before, the other zones
+    /// of the raid kept the old looters.
+    #[tokio::test]
+    async fn a_looter_change_tells_world() {
+        let (mut s, ids) = fixture(2);
+        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.handle_raid_command(ids[0], &cmd(CMD_ADD_LOOTER, "Raider0", "Raider1", 0))
+            .await;
+        let r = s.raids.by_member("Raider1").unwrap();
+        assert!(r.member("Raider1").unwrap().is_looter);
+        let ops: Vec<u16> = std::iter::from_fn(|| rx.try_recv().ok())
+            .map(|f| u16::from_le_bytes([f[9], f[10]]))
+            .collect();
+        assert!(ops.contains(&OP_DETAILS_CHANGE), "{ops:?}");
     }
 
     #[tokio::test]

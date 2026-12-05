@@ -575,7 +575,7 @@ impl Server {
             "command_tune" => self.cmd_tune(id, sep),
             "command_door" => self.cmd_door(id, sep).await,
             "command_object" => self.cmd_object(id, sep).await,
-            "command_devtools" => self.cmd_devtools(id, sep),
+            "command_devtools" => self.cmd_devtools(id, sep).await,
             "command_profanity" => self.cmd_profanity(id, sep).await,
             "command_lootsim" => self.cmd_lootsim(id, sep).await,
             "command_bugs" => self.cmd_bugs(id, sep).await,
@@ -1178,21 +1178,59 @@ fn link(cmd: &str, label: &str) -> String {
 }
 
 impl Server {
-    /// #devtools [menu|window] [on|off]: the saylinks of the menu are plain text. Not ported: the
-    /// `<account>-dev-tools-disabled` data bucket (the menu flag is kept per session).
-    pub(crate) fn cmd_devtools(&mut self, id: u16, sep: &Sep) {
+    /// #devtools [menu|window] [on|off]: the saylinks of the menu are plain text. The menu switch is
+    /// Client::SetDevToolsEnabled (kept in the account's `<account>-dev-tools-disabled` data bucket).
+    pub(crate) async fn cmd_devtools(&mut self, id: u16, sep: &Sep) {
         if sep.argnum == 2 {
             let toggle = crate::gmcmd::to_bool(&sep.a(2));
             let kind = sep.a(1);
-            if let Some(c) = self.entity.clients.get_mut(&id) {
-                if kind.eq_ignore_ascii_case("menu") {
-                    c.dev_tools_enabled = toggle;
-                } else if kind.eq_ignore_ascii_case("window") {
-                    c.display_mob_info_window = toggle;
-                }
+            if kind.eq_ignore_ascii_case("menu") {
+                self.set_dev_tools_enabled(id, toggle).await;
+            } else if kind.eq_ignore_ascii_case("window")
+                && let Some(c) = self.entity.clients.get_mut(&id)
+            {
+                c.display_mob_info_window = toggle;
             }
         }
         self.show_dev_tools_menu(id);
+    }
+
+    /// The `<account>-dev-tools-disabled` global data bucket of Client::SetDevToolsEnabled
+    fn dev_tools_key(accid: u32) -> String {
+        format!("{accid}-dev-tools-disabled")
+    }
+
+    /// Client::SetDevToolsEnabled: off writes the account's bucket ("true"), on deletes it
+    pub(crate) async fn set_dev_tools_enabled(&mut self, id: u16, on: bool) {
+        use eq_quest_lua::{BucketScope, DataCall};
+        let Some(accid) = self.entity.clients.get(&id).map(|c| c.account_id) else {
+            return;
+        };
+        let (scope, key) = (BucketScope::default(), Self::dev_tools_key(accid));
+        let call = if on {
+            DataCall::BucketDelete { scope, key }
+        } else {
+            DataCall::BucketSet {
+                scope,
+                key,
+                value: "true".into(),
+                expires: String::new(),
+            }
+        };
+        crate::data_bucket::run(&self.db, call).await;
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.dev_tools_enabled = on;
+        }
+    }
+
+    /// The zone entry's DevTools Load Settings: the account's bucket says "true"
+    pub(crate) async fn dev_tools_disabled(&self, accid: u32) -> bool {
+        let key = Self::dev_tools_key(accid);
+        let call = eq_quest_lua::DataCall::BucketGet {
+            scope: eq_quest_lua::BucketScope::default(),
+            key,
+        };
+        crate::data_bucket::run(&self.db, call).await.as_deref() == Some("true")
     }
 
     fn show_dev_tools_menu(&mut self, id: u16) {
@@ -4173,5 +4211,27 @@ mod tests {
         );
         let r = run(&mut s, a, "#invsnapshot restore 5").await;
         assert!(r[0].contains("exist at 5."), "{r:?}");
+    }
+}
+
+#[cfg(test)]
+mod dev_tools_tests {
+    /// Client::SetDevToolsEnabled: off writes `<account>-dev-tools-disabled` = "true", which the zone entry reads
+    /// back; on deletes it. Before, the menu switch lasted only for the session.
+    #[tokio::test]
+    async fn dev_tools_switch_is_kept_in_the_account_bucket() {
+        use crate::itest::*;
+        with_scratch(&[("data_buckets", "id = 0")], |db| async move {
+            let (mut s, _rx) = server(0, db.clone(), vec![]);
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.account_id = 900_123;
+            let id = s.entity.add_client(c);
+            s.set_dev_tools_enabled(id, false).await;
+            assert!(!s.entity.clients[&id].dev_tools_enabled);
+            assert!(s.dev_tools_disabled(900_123).await);
+            s.set_dev_tools_enabled(id, true).await;
+            assert!(!s.dev_tools_disabled(900_123).await);
+        })
+        .await;
     }
 }

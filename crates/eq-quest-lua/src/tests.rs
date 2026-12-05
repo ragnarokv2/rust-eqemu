@@ -682,7 +682,11 @@ Two	X	5	"
         e.len() != n
     }
     fn mob_get_str(&self, id: u32, key: &'static str, args: [f64; 2]) -> Option<String> {
-        (id == 0 && key == "Group:GetLeaderName" && args[0] == 5.0).then(|| "Leader".into())
+        match (id, key, args[0] as u32) {
+            (0, "Group:GetLeaderName", 5) => Some("Leader".into()),
+            (0, "Group:MemberNames", 5) => Some("Leader\nPc".into()),
+            _ => None,
+        }
     }
     fn instance_call(&self, c: crate::InstanceCall) -> u32 {
         use crate::InstanceCall::*;
@@ -8799,6 +8803,30 @@ end"#,
     assert!(
         said.ends_with("1001false None") || said.contains("1001false"),
         "{said}"
+    );
+}
+
+/// Group:IsLeader(name) is true for any member of exactly that name (Group::IsLeader(const char*), kept as
+/// upstream); Group:IsLeader(mob) is the leader check. Before, only a string was taken, compared with the
+/// leader.
+#[test]
+fn group_is_leader_overloads() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local g = e.other:GetGroup()
+  e.self:Say(table.concat({tostring(g:IsLeader("Pc")), tostring(g:IsLeader("pc")), tostring(g:IsLeader("Leader")),
+    tostring(g:IsLeader(e.other))}, ","))
+end"#,
+    );
+    host.mobs.borrow_mut().get_mut(&3).unwrap().group_id = 5;
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.contains("true,false,true,false")),
+        "{:?}",
+        host.calls()
     );
 }
 

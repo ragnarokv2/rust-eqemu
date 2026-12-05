@@ -1147,6 +1147,14 @@ impl Server {
                 &(new_level - old_level).to_string(),
             );
         }
+        if let Some(name) = self
+            .entity
+            .clients
+            .get(&i)
+            .map(|c| String::from_utf8_lossy(&c.name).into_owned())
+        {
+            self.raid_update_level(&name, new_level as u8);
+        }
         self.guild_member_level_update(i);
         self.client_update_who(i, 0);
         self.client_save_character_data(i).await;

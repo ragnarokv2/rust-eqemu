@@ -73,7 +73,7 @@ unit	state	rust	eq-bot	note
 #killallnpcs	present	crates/zone/src/gmcmd_more.rs		command_killallnpcs
 #list	present	crates/zone/src/gmcmd_rest6.rs		command_list
 #load_shared_memory	present	crates/zone/src/gmcmd_rest16.rs		command_load_shared_memory
-#loc	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs tests/gm_events.rs tests/gm_sub_commands.rs tests/zone_opcodes_g7b.rs	command_loc
+#loc	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs tests/gm_events.rs tests/gm_sub_commands.rs tests/zone_opcodes_g7b.rs tests/zone_opcodes_happy_g7b.rs	command_loc
 #logs	present	crates/zone/src/gmcmd_rest16.rs		command_logs
 #lootsim	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_lootsim
 #makepet	present	crates/zone/src/gmcmd_rest4.rs	tests/gm_commands.rs	command_makepet

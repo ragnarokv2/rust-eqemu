@@ -1319,6 +1319,33 @@ impl Server {
             }
             "Escape" => self.client_escape(id),
             "ClearXTargets" => self.client_clear_xtargets(id),
+            // Client::SetMaterial(inventory slot, item): for a known common item, the profile's material of the
+            // slot takes what is worn there now (GetEquipmentMaterial; the item itself is not used)
+            "SetMaterial" => {
+                let item = a[1] as i64 as u32;
+                if !self
+                    .items
+                    .source
+                    .get_item(item)
+                    .is_some_and(|d| d.ItemClass == 0)
+                {
+                    return;
+                }
+                let m = crate::inventory_profile::InventoryProfile::calc_material_from_slot(
+                    a[0] as i64 as i16,
+                );
+                if m == 255 {
+                    // materialInvalid
+                    return;
+                }
+                let Some(c) = self.entity.clients.get_mut(&id) else {
+                    return;
+                };
+                let mut s: crate::structs::emu::Spawn_Struct = crate::pod::zeroed();
+                c.fill_equipment(&mut s);
+                c.pp.item_material.Slot[usize::from(m)].Material =
+                    s.equipment.Slot[usize::from(m)].Material;
+            }
             // Client::SetStats / IncStats(type, value): a base stat (0 STR .. 6 CHA) set to 0..=255, or raised by
             // twice the value (capped at 255; as in the C++ unsigned sum, going under 0 also reads as 255),
             // then OP_IncreaseStats with the positive value in the stat's byte; 7..=11 send it empty

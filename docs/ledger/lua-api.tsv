@@ -556,7 +556,7 @@ Client:SetInvulnerableEnvironmentDamage	present	crates/eq-quest-lua		method
 Client:SetItemCooldown	present	crates/eq-quest-lua		method
 Client:SetLDoNPoints	present	crates/eq-quest-lua		method
 Client:SetLanguageSkill	present	crates/eq-quest-lua		method
-Client:SetMaterial	missing			method
+Client:SetMaterial	present	crates/eq-quest-lua		method
 Client:SetPEQZoneFlag	present	crates/eq-quest-lua		method
 Client:SetPVP	present	crates/eq-quest-lua		method
 Client:SetPrimaryWeaponOrnamentation	missing			method

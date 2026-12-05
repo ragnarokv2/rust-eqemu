@@ -1253,7 +1253,7 @@ zone/client.cpp Client::SetLDoNPoints	present	crates/zone/src/ldon.rs	-
 zone/client.cpp Client::SetLanguageSkill	present	crates/zone/src/gmcmd_more.rs	-	
 zone/client.cpp Client::SetLockSavePosition	unknown		-	
 zone/client.cpp Client::SetMana	present	crates/zone/src/vitals.rs	-	
-zone/client.cpp Client::SetMaterial	unknown		-	
+zone/client.cpp Client::SetMaterial	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SetMaxHP	unknown		-	
 zone/client.cpp Client::SetMaxXTargets	present	crates/zone/src/bonus_consumers.rs	-	
 zone/client.cpp Client::SetObjectToolEntityId	unknown		-	

@@ -459,6 +459,22 @@ mod tests {
         );
         s.quest_dye_armor_by_slot(a, 9, 0x0077_8899, true).await;
         assert_eq!(count(&mut s, b, OP_WearChange), 2, "slot 9 is no tint");
+        // Client:SetMaterial: the profile's material of the chest becomes what is worn there
+        let worn = s
+            .quest_mob_get(a, "GetEquipmentMaterial", [1.0, 0.0])
+            .unwrap();
+        s.quest_mob_set(a, "SetMaterial", [f64::from(chest), 1001.0, 0.0, 0.0]);
+        assert_eq!(
+            f64::from({ s.cl(a).unwrap().pp.item_material.Slot[1].Material }),
+            worn
+        );
+        s.cl(a).unwrap().pp.item_material.Slot[1].Material = 0;
+        s.quest_mob_set(a, "SetMaterial", [f64::from(chest), 999_999.0, 0.0, 0.0]);
+        assert_eq!(
+            { s.cl(a).unwrap().pp.item_material.Slot[1].Material },
+            0,
+            "an unknown item: nothing"
+        );
     }
 
     #[tokio::test]

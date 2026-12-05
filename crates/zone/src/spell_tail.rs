@@ -83,7 +83,7 @@ impl Server {
 
     /// `EntityList::AETaunt`: every NPC within `range` (40 when 0) and 10 units of height that the taunter may
     /// attack and sees taunts at once.
-    pub(crate) fn ae_taunt(&mut self, taunter: u16, range: f32, bonus_hate: i64) {
+    pub(crate) async fn ae_taunt(&mut self, taunter: u16, range: f32, bonus_hate: i64) {
         let range = if range == 0.0 { 40.0 } else { range };
         let Some(me) = self.combat_body(taunter) else {
             return;
@@ -105,7 +105,7 @@ impl Server {
             })
             .collect();
         for n in targets {
-            self.taunt(taunter, n, true, 0, true, bonus_hate);
+            self.taunt(taunter, n, true, 0, true, bonus_hate).await;
         }
     }
 
@@ -126,13 +126,14 @@ impl Server {
         match effect {
             SE_TAUNT => {
                 if self.entity.npcs.contains_key(&target) {
-                    self.taunt(caster, target, false, base as i32, true, limit);
+                    self.taunt(caster, target, false, base as i32, true, limit)
+                        .await;
                 }
             }
             SE_AE_TAUNT => {
                 if self.entity.clients.contains_key(&caster) {
                     let range = entry.formula.max_value[i] as f32;
-                    self.ae_taunt(caster, range, base);
+                    self.ae_taunt(caster, range, base).await;
                 }
             }
             SE_MANA_DRAIN_WITH_DMG | SE_END_DRAIN_WITH_DMG => {

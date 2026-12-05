@@ -10724,7 +10724,7 @@ zone/special_attacks.cpp Mob::ProjectileAttack	present	crates/zone/src/special_a
 zone/special_attacks.cpp Mob::RogueAssassinate	unknown		-	
 zone/special_attacks.cpp Mob::RogueBackstab	present	crates/zone/src/combat.rs	-	
 zone/special_attacks.cpp Mob::SendItemAnimation	unknown		-	
-zone/special_attacks.cpp Mob::Taunt	present	crates/zone/src/special_attacks.rs	-	
+zone/special_attacks.cpp Mob::Taunt	present	crates/zone/src/procs.rs	-	
 zone/special_attacks.cpp Mob::TryAssassinate	present	crates/eq-formulas/src/combat.rs	-	
 zone/special_attacks.cpp Mob::TryBackstab	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::TryHeadShot	present	crates/eq-formulas/src/combat.rs	-	

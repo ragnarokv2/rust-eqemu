@@ -1778,7 +1778,8 @@ impl Server {
     // ---------------------------------------------------------------------------------------
 
     /// `Mob::Taunt(NPC* who, always_succeed, chance_bonus, from_spell, bonus_hate)` for a client
-    /// or an NPC taunter. The `TryCastOnSkillUse` and skill proc hooks are not ported.
+    /// or an NPC taunter, with the modern system's `TryCastOnSkillUse` and skill procs (attempt, and success
+    /// when it took) over a `TauntReuseTime * 1000` window. Boxed as a `dyn` future: a proc can lead back here.
     pub(crate) fn taunt(
         &mut self,
         taunter: u16,
@@ -1787,95 +1788,106 @@ impl Server {
         chance_bonus: i32,
         from_spell: bool,
         bonus_hate: i64,
-    ) {
-        let (Some(t), Some(w)) = (self.fighter(taunter), self.fighter(who)) else {
-            return;
-        };
-        let (Some(a), Some(b)) = (self.combat_body(taunter), self.combat_body(who)) else {
-            return;
-        };
-        if !from_spell && !self.melee_range(a, b, self.melee_los(a, b)) {
-            return;
-        }
-        let is_client = self.entity.clients.contains_key(&taunter);
-        if !always_succeed && is_client {
-            self.check_increase_skill(taunter, sk::TAUNT, Some(who), 10);
-        }
-        let hate_top = self
-            .entity
-            .npcs
-            .get(&who)
-            .and_then(|n| n.combat.hate.target());
-        let level_difference = i32::from(t.level) - i32::from(w.level);
-        if (!self.rules.b("Combat:TauntOverLevel") && level_difference < 0)
-            || w.special[spec::TAUNT_IMMUNITY] != 0
-        {
-            if let Some(c) = self.entity.clients.get_mut(&taunter) {
-                c.message_string(CHAT_SPELL_FAILURE, FAILED_TAUNT);
-            }
-            return;
-        }
-        let mut chance = if always_succeed { 100 } else { 0 };
-        if !self.rules.b("Combat:ClassicTauntSystem") {
-            let top_ratio = hate_top.map(|h| self.fighter_hp_ratio(h));
-            if top_ratio.is_none_or(|r| r >= 20.0) || chance_bonus != 0 {
-                chance = if chance_bonus != 0 { chance_bonus } else { 50 };
-            } else {
-                if level_difference < 0 {
-                    chance += level_difference * 3;
-                    chance = chance.max(20);
-                } else {
-                    chance += level_difference * 5;
-                    chance = chance.min(65);
-                }
-                if is_client && !always_succeed {
-                    let max = i32::from(self.combat_data.cap(t.class, t.level, sk::TAUNT));
-                    let falloff = f64::from(self.rules.r("Combat:TauntSkillFalloff"))
-                        * f64::from(max - t.get_skill(sk::TAUNT));
-                    chance = (f64::from(chance) - falloff) as i32;
-                }
-                chance = chance.max(1);
-            }
-        } else {
-            if t.level >= 60 && level_difference < 0 {
-                chance = match level_difference {
-                    d if d < -5 => 0,
-                    -5 => 10,
-                    d => 50 + d * 10,
-                };
-            } else {
-                chance = 50 * t.get_skill(sk::TAUNT) / (i32::from(w.level) * 5 + 5);
-                chance += level_difference * 5;
-                chance = chance.clamp(10, 50);
-            }
-            chance += self.rules.i("Combat:TauntChanceBonus");
-        }
-        let success = self.roll(chance);
-        if success {
-            let (their, mine) = self.entity.npcs.get(&who).map_or((0, 0), |n| {
-                (
-                    hate_top.map_or(0, |h| n.combat.hate.hate_of(h)),
-                    n.combat.hate.hate_of(taunter),
-                )
-            });
-            let amount = match hate_top {
-                Some(h) if h != taunter => {
-                    their - mine + bonus_hate + i64::from(self.rules.i("Combat:TauntOverAggro")) + 1
-                }
-                _ => 12,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        Box::pin(async move {
+            let (Some(t), Some(w)) = (self.fighter(taunter), self.fighter(who)) else {
+                return;
             };
-            if let Some(n) = self.entity.npcs.get_mut(&who) {
-                let rampage = n.rampage_ability();
-                n.combat.add_hate(taunter, amount, 0, rampage);
+            let (Some(a), Some(b)) = (self.combat_body(taunter), self.combat_body(who)) else {
+                return;
+            };
+            if !from_spell && !self.melee_range(a, b, self.melee_los(a, b)) {
+                return;
             }
-            // who->SayString(SUCCESSFUL_TAUNT) (an NPC that can talk) is not ported
-        } else if let Some(c) = self.entity.clients.get_mut(&taunter) {
-            c.message_string(CHAT_SKILLS, FAILED_TAUNT);
-        }
+            let is_client = self.entity.clients.contains_key(&taunter);
+            if !always_succeed && is_client {
+                self.check_increase_skill(taunter, sk::TAUNT, Some(who), 10);
+            }
+            let hate_top = self
+                .entity
+                .npcs
+                .get(&who)
+                .and_then(|n| n.combat.hate.target());
+            let level_difference = i32::from(t.level) - i32::from(w.level);
+            if (!self.rules.b("Combat:TauntOverLevel") && level_difference < 0)
+                || w.special[spec::TAUNT_IMMUNITY] != 0
+            {
+                if let Some(c) = self.entity.clients.get_mut(&taunter) {
+                    c.message_string(CHAT_SPELL_FAILURE, FAILED_TAUNT);
+                }
+                return;
+            }
+            let mut chance = if always_succeed { 100 } else { 0 };
+            if !self.rules.b("Combat:ClassicTauntSystem") {
+                let top_ratio = hate_top.map(|h| self.fighter_hp_ratio(h));
+                if top_ratio.is_none_or(|r| r >= 20.0) || chance_bonus != 0 {
+                    chance = if chance_bonus != 0 { chance_bonus } else { 50 };
+                } else {
+                    if level_difference < 0 {
+                        chance += level_difference * 3;
+                        chance = chance.max(20);
+                    } else {
+                        chance += level_difference * 5;
+                        chance = chance.min(65);
+                    }
+                    if is_client && !always_succeed {
+                        let max = i32::from(self.combat_data.cap(t.class, t.level, sk::TAUNT));
+                        let falloff = f64::from(self.rules.r("Combat:TauntSkillFalloff"))
+                            * f64::from(max - t.get_skill(sk::TAUNT));
+                        chance = (f64::from(chance) - falloff) as i32;
+                    }
+                    chance = chance.max(1);
+                }
+            } else {
+                if t.level >= 60 && level_difference < 0 {
+                    chance = match level_difference {
+                        d if d < -5 => 0,
+                        -5 => 10,
+                        d => 50 + d * 10,
+                    };
+                } else {
+                    chance = 50 * t.get_skill(sk::TAUNT) / (i32::from(w.level) * 5 + 5);
+                    chance += level_difference * 5;
+                    chance = chance.clamp(10, 50);
+                }
+                chance += self.rules.i("Combat:TauntChanceBonus");
+            }
+            let success = self.roll(chance);
+            if success {
+                let (their, mine) = self.entity.npcs.get(&who).map_or((0, 0), |n| {
+                    (
+                        hate_top.map_or(0, |h| n.combat.hate.hate_of(h)),
+                        n.combat.hate.hate_of(taunter),
+                    )
+                });
+                let amount = match hate_top {
+                    Some(h) if h != taunter => {
+                        their - mine
+                            + bonus_hate
+                            + i64::from(self.rules.i("Combat:TauntOverAggro"))
+                            + 1
+                    }
+                    _ => 12,
+                };
+                if let Some(n) = self.entity.npcs.get_mut(&who) {
+                    let rampage = n.rampage_ability();
+                    n.combat.add_hate(taunter, amount, 0, rampage);
+                }
+                // who->SayString(SUCCESSFUL_TAUNT) (an NPC that can talk) is not ported
+            } else if let Some(c) = self.entity.clients.get_mut(&taunter) {
+                c.message_string(CHAT_SKILLS, FAILED_TAUNT);
+            }
+            if !self.rules.b("Combat:ClassicTauntSystem") {
+                Box::pin(self.try_cast_on_skill_use(taunter, who, sk::TAUNT as i32)).await;
+                let window = (TAUNT_REUSE * 1000) as u32;
+                self.special_attack_skill_procs(taunter, who, sk::TAUNT as i32, window, success)
+                    .await;
+            }
+        })
     }
 
     /// `Handle_OP_Taunt`
-    pub(crate) fn handle_taunt(&mut self, id: u16, body: &[u8]) {
+    pub(crate) async fn handle_taunt(&mut self, id: u16, body: &[u8]) {
         if body.len() != 4 {
             return;
         }
@@ -1920,7 +1932,7 @@ impl Server {
                 .message_string(CHAT_TOO_FAR_AWAY, TAUNT_TOO_FAR);
             return;
         }
-        self.taunt(id, target, false, 0, false, 0);
+        self.taunt(id, target, false, 0, false, 0).await;
     }
 
     /// `Handle_OP_Hide` and `Handle_OP_Sneak` (`handle_hide_sneak`: the skill roll, the reuse timer, the
@@ -3158,7 +3170,7 @@ impl Server {
         if let Some(c) = self.entity.clients.get_mut(&owner) {
             c.message_string(crate::pets::PET_RESPONSE, 438);
         }
-        self.taunt(id, target, false, 0, false, 0);
+        self.taunt(id, target, false, 0, false, 0).await;
     }
 
     pub(crate) async fn npc_class_attacks(&mut self, id: u16, target: u16) {
@@ -4176,18 +4188,18 @@ mod tests {
         give_skill(&mut s, tank, sk::TAUNT, 100, 200);
         target(&mut s, tank, n);
         // the scripted roll draws the lowest value, so the 50 % modern taunt lands
-        s.handle_taunt(tank, &u32::from(n).to_le_bytes());
+        s.handle_taunt(tank, &u32::from(n).to_le_bytes()).await;
         assert_eq!(s.entity.npcs[&n].combat.hate.target(), Some(tank));
         // (500 - 10) + 0 + TauntOverAggro 0 + 1 on top of the 10 it had
         assert_eq!(s.entity.npcs[&n].combat.hate.hate_of(tank), 10 + 491);
         // the timer blocks the next one
         clear(&mut s, tank);
-        s.handle_taunt(tank, &u32::from(n).to_le_bytes());
+        s.handle_taunt(tank, &u32::from(n).to_le_bytes()).await;
         assert!(has_op(&s, tank, OP_SpecialMesg));
         // taunt immune NPCs cannot be taunted
         let imm = add_npc(&mut s, 50, 100, "28,1", npc_at(2.5, 0.0));
         hate(&mut s, imm, other, 500);
-        s.taunt(tank, imm, true, 0, false, 0);
+        s.taunt(tank, imm, true, 0, false, 0).await;
         assert_eq!(s.entity.npcs[&imm].combat.hate.target(), Some(other));
     }
 

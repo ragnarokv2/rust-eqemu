@@ -1345,6 +1345,31 @@ mod tests {
         assert!((950..=960).contains(&hp), "the kick and its proc: {hp}");
     }
 
+    /// `Mob::Taunt` (the modern system): a taunt with an SE_SkillProcAttempt buff for the taunt skill lands its
+    /// proc over the 5 second taunt window. Before, a taunt never tried a skill proc.
+    #[tokio::test]
+    async fn a_taunt_tries_the_skill_procs() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(nuke(820, 40));
+        let mut base = SpellData::from_row(SpellsNew::default(), 822);
+        base.formula.effect_id = [254; 12];
+        base.formula.effect_id[0] = 427;
+        base.formula.base_value[0] = 820;
+        base.formula.effect_id[1] = 428;
+        base.formula.base_value[1] = 73;
+        // a proc mod of 100 times: certain over a 5000 ms window
+        base.limit_value[0] = 10_000;
+        s.spells.insert_for_test(base);
+        s.buffs_mut(client).unwrap().stats.skill_proc = [822, 0, 0, 0];
+        let before = s.entity.npcs[&npc].current_hp;
+        s.taunt(client, npc, true, 0, true, 0).await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp,
+            before - 40,
+            "the taunt's proc"
+        );
+    }
+
     /// EVENT_WEAPON_PROC of the weapon's item script: the target and the proc's spell; a non-zero answer
     /// stops the proc.
     #[tokio::test]

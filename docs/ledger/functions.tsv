@@ -936,7 +936,7 @@ zone/client.cpp Client::CanHaveSkill	present	crates/eq-quest-lua/src/host.rs	-
 zone/client.cpp Client::CanMedOnHorse	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::CanThisClassTrack	present	crates/zone/src/player_skills.rs	-	
 zone/client.cpp Client::CashReward	present	crates/zone/src/quest_api.rs	-	
-zone/client.cpp Client::ChangeFirstName	present	crates/zone/src/gmcmd_rest26.rs	-	2 definitions
+zone/client.cpp Client::ChangeFirstName	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
 zone/client.cpp Client::ChangeLastName	present	crates/zone/src/gmcmd_more.rs	-	
 zone/client.cpp Client::ChangePetName	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::ChannelMessageReceived	present	crates/zone/src/adventure.rs	-	
@@ -10458,7 +10458,7 @@ zone/questmgr.cpp QuestManager::removeitem	present	crates/eq-quest-lua/src/mail_
 zone/questmgr.cpp QuestManager::removeldonloss	unknown		-	
 zone/questmgr.cpp QuestManager::removeldonwin	unknown		-	
 zone/questmgr.cpp QuestManager::removetitle	present	crates/eq-quest-lua/src/api.rs	-	
-zone/questmgr.cpp QuestManager::rename	unknown		-	
+zone/questmgr.cpp QuestManager::rename	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::repopzone	unknown		-	
 zone/questmgr.cpp QuestManager::resettaskactivity	unknown		-	
 zone/questmgr.cpp QuestManager::respawn	present	crates/eq-quest-lua/src/bindings.rs	-	

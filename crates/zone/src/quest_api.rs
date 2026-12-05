@@ -1372,6 +1372,31 @@ impl Server {
                     sp.spawn2_list.push(p);
                 }
             }
+            HostAction::Rename { client, name } => {
+                let id = client as u16;
+                let Some(old) = self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .map(|c| eq_db_repos::latin1_decode(&c.name))
+                else {
+                    return;
+                };
+                let (color, msg) = if Box::pin(self.change_first_name(0, id, &name)).await {
+                    (
+                        crate::inventory::chat_color::WHITE,
+                        format!("Successfully renamed to {name}."),
+                    )
+                } else {
+                    (
+                        crate::inventory::chat_color::RED,
+                        format!("Failed to rename {old} to {name}."),
+                    )
+                };
+                if let Some(c) = self.cl(id) {
+                    c.message(color, &msg);
+                }
+            }
             HostAction::DoAnim { id, anim, speed } => {
                 self.do_anim_speed(id as u16, anim as u8, speed as u8);
             }
@@ -2455,6 +2480,43 @@ mod weather_tests {
         })
         .await;
         assert!(points(&s).is_empty());
+    }
+
+    /// QuestManager::rename: a name Database::CheckNameFilter refuses keeps the client's name and says so in red.
+    /// Before, eq.rename did not exist.
+    #[tokio::test]
+    async fn rename_refused_keeps_the_name() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        c.name = b"Target".to_vec();
+        let a = s.entity.add_client(c);
+        s.quest_do(HostAction::Rename {
+            client: u32::from(a),
+            name: "Ab1".into(),
+        })
+        .await;
+        let c = &s.entity.clients[&a];
+        assert_eq!(c.name, b"Target");
+        let said: Vec<String> = c
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_SpecialMesg)
+            .map(|(_, d)| String::from_utf8_lossy(d).into_owned())
+            .collect();
+        assert!(
+            said.iter()
+                .any(|m| m.contains("Failed to rename Target to Ab1.")),
+            "{said:?}"
+        );
     }
 
     /// QuestManager::voicetell: OP_VoiceMacroOut from the owner's clean name to the named client, voice and

@@ -4581,7 +4581,7 @@ eq.remove_ldon_loss	present	crates/eq-quest-lua		function
 eq.remove_ldon_win	present	crates/eq-quest-lua		function
 eq.remove_spawn_point	present	crates/eq-quest-lua		function
 eq.remove_title	present	crates/eq-quest-lua		function
-eq.rename	missing			function
+eq.rename	present	crates/eq-quest-lua		function
 eq.repop_zone	present	crates/eq-quest-lua		function, 2 overloads
 eq.reset_task_activity	present	crates/eq-quest-lua		function
 eq.respawn	present	crates/eq-quest-lua		function

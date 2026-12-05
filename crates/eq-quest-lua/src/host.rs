@@ -1113,6 +1113,11 @@ pub enum HostAction {
         enabled: bool,
         animation: i32,
     },
+    /// `eq.rename(name)`: QuestManager::rename of the initiator (Client::ChangeFirstName and its message)
+    Rename {
+        client: u32,
+        name: String,
+    },
 }
 
 /// What a script reads about a door (`Lua_Door`): a snapshot of `Doors`.

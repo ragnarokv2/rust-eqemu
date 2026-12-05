@@ -5518,6 +5518,15 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         "ActiveSpeakActivity",
         task
     ));
+    // rename(name): QuestManager::rename, Client::ChangeFirstName of the initiator
+    def!("rename", |_l, inn, name: String| {
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.initiator)
+            && o.kind == EntKind::Client
+        {
+            inn.host.act(HostAction::Rename { client: o.id, name });
+        }
+        Ok(())
+    });
     // collect_items(item_id, remove): QuestManager::collectitems, the count of the item in the initiator's
     // general and bag slots (a stack counts its charges); with remove, those items are deleted
     def!("collect_items", |_l, inn, a: (u32, bool)| {

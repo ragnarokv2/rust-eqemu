@@ -10806,3 +10806,22 @@ end"#,
         ]
     );
 }
+
+/// eq.rename(name): the initiator's rename. Before, the function did not exist.
+#[test]
+fn rename_acts_on_the_initiator() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.rename("Newname")
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::Rename {
+            client: CLIENT,
+            name: "Newname".into()
+        }]
+    );
+}

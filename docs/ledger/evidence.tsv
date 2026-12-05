@@ -792,3 +792,23 @@ functions	zone/task_client_state.cpp ClientTaskState::ActiveTasksInSet	present	c
 functions	zone/task_client_state.cpp ClientTaskState::CancelTask	present	crates/zone/src/task_manager.rs	pub async fn cancel_task(&mut self, client_id: u16, slot: usize, task_type: TaskType) {
 functions	zone/task_client_state.cpp ClientTaskState::ClientTaskState	present	crates/zone/src/tasks.rs	let active_quests = core::array::from_fn(|i| ClientTaskInformation {
 functions	zone/task_client_state.cpp ClientTaskState::CompletedTasksInSet	present	crates/zone/src/quest_tasks.rs	_ => in_set(&|t| t >= 0 && c.tasks.is_task_completed(t as u32)),
+functions	zone/task_client_state.cpp ClientTaskState::FindTask	present	crates/zone/src/quest_mob_get.rs	pub(crate) fn active_speak(
+functions	zone/task_client_state.cpp ClientTaskState::GetActiveSharedTask	present	crates/zone/src/tasks.rs	pub active_shared_task: ClientTaskInformation,
+functions	zone/task_client_state.cpp ClientTaskState::GetActiveTaskID	excluded		no caller: only the Client::GetActiveTaskID wrapper in client.h, which nothing calls (grep zone/ world/ common/, Lua and Perl included)
+functions	zone/task_client_state.cpp ClientTaskState::GetTaskActivityDoneCount	present	crates/zone/src/task_manager.rs	act_state.done_count,
+functions	zone/task_client_state.cpp ClientTaskState::GetTaskActivityDoneCountFromTaskID	present	crates/zone/src/quest_tasks.rs	"TaskActivityDoneCount" => {
+functions	zone/task_client_state.cpp ClientTaskState::GetTaskActivityState	present	crates/zone/src/task_manager.rs	if act_state.activity_state != ActivityState::Hidden {
+functions	zone/task_client_state.cpp ClientTaskState::GetTaskData	present	crates/zone/src/task_manager.rs	pub fn get_task(&self, task_id: u32) -> Option<&TaskInformation> {
+functions	zone/task_client_state.cpp ClientTaskState::GetTaskStartTime	excluded		no caller: only the Client::GetTaskStartTime wrapper in client.h, which nothing calls (grep zone/ world/ common/, Lua and Perl included)
+functions	zone/task_client_state.cpp ClientTaskState::HasActiveSharedTask	present	crates/zone/src/shared_tasks.rs	if c.tasks.active_shared_task.task_id != TASKSLOTEMPTY {
+functions	zone/task_client_state.cpp ClientTaskState::HasActiveTasks	excluded		no caller: declared in task_client_state.h, called nowhere (grep zone/ world/ common/, Lua and Perl included)
+functions	zone/task_client_state.cpp ClientTaskState::HasExploreTask	present	crates/zone/src/task_manager.rs	pub fn has_explore_task_check(
+functions	zone/task_client_state.cpp ClientTaskState::HasSlotForTask	present	crates/zone/src/tasks.rs	pub fn has_slot_for_task(
+functions	zone/task_client_state.cpp ClientTaskState::IsTaskActive	present	crates/zone/src/tasks.rs	pub fn is_task_active(&self, task_id: u32) -> bool {
+functions	zone/task_client_state.cpp ClientTaskState::IsTaskActivityActive	present	crates/zone/src/quest_api.rs	task_activities_active: c
+functions	zone/task_client_state.cpp ClientTaskState::IsTaskActivityCompleted	excluded		no caller: only the Client::IsTaskActivityCompleted wrapper in client.h, which nothing calls (grep zone/ world/ common/, Lua and Perl included)
+functions	zone/task_client_state.cpp ClientTaskState::ProcessTaskProximities	present	crates/zone/src/task_manager.rs	self.handle_task_explore(client_id, pos).await;
+functions	zone/task_client_state.cpp ClientTaskState::RemoveTask	present	crates/zone/src/tasks.rs	pub fn cancel_task_slot(
+functions	zone/task_client_state.cpp ClientTaskState::RemoveTaskByTaskID	present	crates/zone/src/czww.rs	TASK_REMOVE => {
+functions	zone/task_client_state.cpp ClientTaskState::SharedTaskIncrementDoneCount	present	crates/zone/src/shared_tasks.rs	// SharedTaskIncrementDoneCount: the count is absolute
+functions	zone/task_client_state.cpp ClientTaskState::ShowClientTaskInfoMessage	present	crates/zone/src/gmcmd_rest20.rs	"Task {} | Title: {} ID: {} Type: {kind} | Complete",

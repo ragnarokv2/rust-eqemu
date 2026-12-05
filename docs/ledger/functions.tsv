@@ -10951,36 +10951,36 @@ zone/task_client_state.cpp ClientTaskState::EnableTask	present	crates/zone/src/t
 zone/task_client_state.cpp ClientTaskState::EnabledTaskCount	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::EndSharedTask	unknown		-	
 zone/task_client_state.cpp ClientTaskState::FailTask	present	crates/zone/src/task_manager.rs	-	
-zone/task_client_state.cpp ClientTaskState::FindTask	unknown		-	
-zone/task_client_state.cpp ClientTaskState::GetActiveSharedTask	unknown		-	
-zone/task_client_state.cpp ClientTaskState::GetActiveTaskID	unknown		-	
-zone/task_client_state.cpp ClientTaskState::GetTaskActivityDoneCount	unknown		-	
-zone/task_client_state.cpp ClientTaskState::GetTaskActivityDoneCountFromTaskID	unknown		-	
-zone/task_client_state.cpp ClientTaskState::GetTaskActivityState	unknown		-	
-zone/task_client_state.cpp ClientTaskState::GetTaskData	unknown		-	
-zone/task_client_state.cpp ClientTaskState::GetTaskStartTime	unknown		-	
-zone/task_client_state.cpp ClientTaskState::HasActiveSharedTask	unknown		-	
-zone/task_client_state.cpp ClientTaskState::HasActiveTasks	unknown		-	
-zone/task_client_state.cpp ClientTaskState::HasExploreTask	unknown		-	
-zone/task_client_state.cpp ClientTaskState::HasSlotForTask	unknown		-	
+zone/task_client_state.cpp ClientTaskState::FindTask	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::GetActiveSharedTask	present	crates/zone/src/tasks.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::GetActiveTaskID	excluded	no caller: only the Client::GetActiveTaskID wrapper in client.h, which nothing calls (grep zone/ world/ common/, Lua and Perl included)	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::GetTaskActivityDoneCount	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::GetTaskActivityDoneCountFromTaskID	present	crates/zone/src/quest_tasks.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::GetTaskActivityState	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::GetTaskData	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::GetTaskStartTime	excluded	no caller: only the Client::GetTaskStartTime wrapper in client.h, which nothing calls (grep zone/ world/ common/, Lua and Perl included)	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::HasActiveSharedTask	present	crates/zone/src/shared_tasks.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::HasActiveTasks	excluded	no caller: declared in task_client_state.h, called nowhere (grep zone/ world/ common/, Lua and Perl included)	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::HasExploreTask	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::HasSlotForTask	present	crates/zone/src/tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::IncrementDoneCount	unknown		-	
-zone/task_client_state.cpp ClientTaskState::IsTaskActive	unknown		-	
-zone/task_client_state.cpp ClientTaskState::IsTaskActivityActive	unknown		-	
-zone/task_client_state.cpp ClientTaskState::IsTaskActivityCompleted	unknown		-	
+zone/task_client_state.cpp ClientTaskState::IsTaskActive	present	crates/zone/src/tasks.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::IsTaskActivityActive	present	crates/zone/src/quest_api.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::IsTaskActivityCompleted	excluded	no caller: only the Client::IsTaskActivityCompleted wrapper in client.h, which nothing calls (grep zone/ world/ common/, Lua and Perl included)	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::IsTaskCompleted	unknown		-	
 zone/task_client_state.cpp ClientTaskState::IsTaskEnabled	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::KickPlayersSharedTask	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::ListTaskTimers	present	crates/zone/src/task_timers.rs	-	
 zone/task_client_state.cpp ClientTaskState::LockSharedTask	unknown		-	
-zone/task_client_state.cpp ClientTaskState::ProcessTaskProximities	unknown		-	
+zone/task_client_state.cpp ClientTaskState::ProcessTaskProximities	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::RecordCompletedTask	unknown		-	
-zone/task_client_state.cpp ClientTaskState::RemoveTask	unknown		-	
-zone/task_client_state.cpp ClientTaskState::RemoveTaskByTaskID	unknown		-	
+zone/task_client_state.cpp ClientTaskState::RemoveTask	present	crates/zone/src/tasks.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::RemoveTaskByTaskID	present	crates/zone/src/czww.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::ResetTaskActivity	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::RewardTask	unknown		-	
 zone/task_client_state.cpp ClientTaskState::SendTaskHistory	present	crates/zone/src/ops_w3.rs	-	
-zone/task_client_state.cpp ClientTaskState::SharedTaskIncrementDoneCount	unknown		-	
-zone/task_client_state.cpp ClientTaskState::ShowClientTaskInfoMessage	unknown		-	
+zone/task_client_state.cpp ClientTaskState::SharedTaskIncrementDoneCount	present	crates/zone/src/shared_tasks.rs	-	evidence.tsv
+zone/task_client_state.cpp ClientTaskState::ShowClientTaskInfoMessage	present	crates/zone/src/gmcmd_rest20.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::ShowClientTasks	present	crates/zone/src/gmcmd_rest20.rs	-	
 zone/task_client_state.cpp ClientTaskState::SyncSharedTaskZoneClientDoneCountState	unknown		-	
 zone/task_client_state.cpp ClientTaskState::TaskOutOfTime	unknown		-	

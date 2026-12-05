@@ -265,6 +265,26 @@ impl Default for Combat {
 }
 
 impl Combat {
+    /// Mob::IsNimbusEffectActive
+    pub fn is_nimbus_effect_active(&self, effect: u32) -> bool {
+        self.nimbus.contains(&effect)
+    }
+
+    /// Mob::SetNimbusEffect: the first free of the three slots, else the third
+    pub fn set_nimbus_effect(&mut self, effect: u32) {
+        match self.nimbus.iter_mut().find(|v| **v == 0) {
+            Some(slot) => *slot = effect,
+            None => self.nimbus[2] = effect,
+        }
+    }
+
+    /// Mob::RemoveNimbusEffect's slot: the first that holds the effect is freed
+    pub fn clear_nimbus_effect(&mut self, effect: u32) {
+        if let Some(slot) = self.nimbus.iter_mut().find(|v| **v == effect) {
+            *slot = 0;
+        }
+    }
+
     /// `SkillDmgTaken_Mod[skill] + SkillDmgTaken_Mod[all skills]`, at least -100
     pub fn skill_dmg_taken_for(&self, skill: usize) -> i32 {
         let at = |i: usize| self.skill_dmg_taken.get(i).copied().map_or(0, i32::from);

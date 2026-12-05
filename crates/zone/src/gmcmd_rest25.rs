@@ -1,7 +1,6 @@
 //! #set hero_model and #set temporary_name (zone/gm_commands/set, upstream 1d9cb5c).
 //! Fixed vs C++: `#set hero_model [Model] [Slot]` and the model-only form dereference the target without a
 //! check upstream (a crash with no target); without a target they do nothing here.
-//! Not ported: `Mob::SetMobTextureProfile` (the NPC's texture profile keeps the old look for later spawns).
 //! `#set temporary_name` renames a player too, as upstream (`Mob::TempName`): the mob name changes and goes to
 //! every client, the saved name (`pp.name`) stays.
 
@@ -22,7 +21,8 @@ impl Server {
         true
     }
 
-    /// Mob::SendTextureWC: one OP_WearChange to everyone, the colour of the slot as it is worn
+    /// Mob::SendTextureWC: one OP_WearChange to everyone, the colour of the slot as it is worn; the mob keeps
+    /// the texture (SetMobTextureProfile)
     fn send_texture_wc(&mut self, t: u16, slot: u8, texture: u32, hero_forge_model: u32) {
         let color = self.entity.clients.get(&t).map_or(0, |c| {
             let mut s: Spawn_Struct = crate::pod::zeroed();
@@ -38,6 +38,9 @@ impl Server {
         w.hero_forge_model = hero_forge_model;
         w.color.Color = color;
         w.wear_slot_id = slot;
+        if let Some(m) = self.entity.mob_mut(t) {
+            m.set_texture_profile(slot, texture);
+        }
         self.entity
             .queue_clients(Some(t), false, OP_WearChange, eq_rof2::pod::bytes(&w));
     }

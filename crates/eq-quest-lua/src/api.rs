@@ -3944,12 +3944,11 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         },
     );
     // SendSpellEffect(effect, duration, finish_delay, zone_wide, unk020[, perm_effect[, client]])
-    // shortcut: perm_effect (the nimbus effect) is not kept, the effect is only shown
     m.add_method(
         "SendSpellEffect",
         |_,
          e,
-         (effect, duration, finish_delay, zone_wide, unk020, _perm, client): (
+         (effect, duration, finish_delay, zone_wide, unk020, perm, client): (
             u32,
             u32,
             u32,
@@ -3966,6 +3965,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                     finish_delay,
                     zone_wide,
                     unk020,
+                    perm_effect: perm.unwrap_or(false),
                     client: client
                         .and_then(|c| crate::entity_ref(&c))
                         .map_or(0, |r| r.id),

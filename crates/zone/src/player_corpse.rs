@@ -1841,8 +1841,13 @@ impl Server {
 
     /// BuffFadeNonPersistDeath
     pub(crate) fn fade_non_persist_buffs(&mut self, id: u16) {
-        // a client or an NPC (Mob::BuffFadeNonPersistDeath)
-        let Some(m) = self.spell_mob(id) else {
+        // a client or an NPC (Mob::BuffFadeNonPersistDeath); a client is already dead when Client::Death
+        // fades its buffs, which spell_mob would refuse
+        let m = if let Some(c) = self.entity.clients.get(&id) {
+            crate::combat::client_mob(c, &self.combat_data, &self.rules)
+        } else if let Some(m) = self.spell_mob(id) {
+            m
+        } else {
             return;
         };
         let Some(buffs) = self.entity.mob_ref(id).map(|b| &b.buffs) else {

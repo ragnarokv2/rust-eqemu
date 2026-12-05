@@ -395,6 +395,38 @@ pub fn add_loot_table_ex(
             }
         }
     }
+    update_equipment_light(n, ctx.item);
+}
+
+/// NPC::UpdateEquipmentLight: the brightest worn item (not the ammo), or a lit common item carried
+/// when that is brighter.
+pub fn update_equipment_light(n: &mut Npc, item: &dyn Fn(u32) -> Option<Arc<ItemData>>) {
+    use crate::inventory_profile::{light_level_greater, light_type_to_level};
+    let mut light = 0u8;
+    for (i, e) in n.equipment.iter().enumerate() {
+        if i as i16 == crate::inventory_profile::invslot::slotAmmo {
+            continue;
+        }
+        if let Some(e) = e
+            && light_level_greater(e.Light as u8, light)
+        {
+            light = e.Light as u8;
+        }
+    }
+    let mut general = 0u8;
+    for l in &n.loot_items {
+        if let Some(it) = item(l.item_id)
+            && it.ItemClass == 0
+            && (9..=13).contains(&it.Light)
+            && light_type_to_level(it.Light as u8) != 0
+        {
+            general = it.Light as u8;
+        }
+    }
+    if light_level_greater(general, light) {
+        light = general;
+    }
+    n.equipment_light = light;
 }
 
 /// NPC::AddLootDropTable
@@ -585,6 +617,24 @@ pub fn check_trivial_min_max_level_drop(n: &mut Npc, killer_level: u16) {
 }
 
 impl Server {
+    /// NPC::UpdateEquipmentLight, then `if (UpdateActiveLight()) SendAppearancePacket(Light, ...)`: what the
+    /// NPC's loot changed is shown to everybody when its light did.
+    pub(crate) fn npc_update_light(&mut self, id: u16) {
+        let source = &self.items.source;
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        let old = n.active_light();
+        update_equipment_light(n, &|i| source.get_item(i));
+        let new = n.active_light();
+        if crate::inventory_profile::light_type_to_level(new)
+            != crate::inventory_profile::light_type_to_level(old)
+        {
+            // AppearanceType::Light
+            self.send_appearance(id, 5, u32::from(new), false);
+        }
+    }
+
     /// `Zone::ReloadLootTables` (ClearLootTables, then the loot tables of the NPCs in the zone) for #reload loot.
     pub(crate) async fn reload_loot_tables(&mut self) {
         if let Some(z) = self.zone.as_mut() {
@@ -1152,6 +1202,40 @@ mod tests {
         let mut n = npc(10);
         add_loot_drop(&mut n, &Arc::new(sword), &e);
         assert!(n.can_facestab);
+    }
+
+    /// NPC::UpdateEquipmentLight: a worn torch, and then a carried lightstone that is brighter, light the
+    /// NPC; an innate light stays when it is the brightest. Before, an NPC's light was only its npc_types one.
+    #[test]
+    fn worn_and_carried_lights_light_the_npc() {
+        let mut torch: ItemData = eq_rof2::pod::zeroed();
+        torch.ID = 4001;
+        torch.Slots = 1 << 14; // secondary
+        torch.Light = 1; // candle: level 1
+        let mut stone: ItemData = eq_rof2::pod::zeroed();
+        stone.ID = 4002;
+        stone.Light = 11; // greater lightstone: level 9
+        let (torch, stone) = (Arc::new(torch), Arc::new(stone));
+        let get = |id| [&torch, &stone].into_iter().find(|i| i.ID == id).cloned();
+        let mut n = npc(10);
+        add_loot_drop(
+            &mut n,
+            &torch,
+            &LootdropEntries {
+                equip_item: 1,
+                ..lde(4001, 100.0, 1)
+            },
+        );
+        update_equipment_light(&mut n, &get);
+        assert_eq!((n.equipment_light, n.active_light()), (1, 1));
+        add_loot_drop(&mut n, &stone, &lde(4002, 100.0, 1));
+        update_equipment_light(&mut n, &get);
+        assert_eq!(n.active_light(), 11);
+        n.loot_items.clear();
+        n.equipment = Default::default();
+        n.light = 4; // innate lantern
+        update_equipment_light(&mut n, &get);
+        assert_eq!((n.equipment_light, n.active_light()), (0, 4));
     }
 
     #[test]

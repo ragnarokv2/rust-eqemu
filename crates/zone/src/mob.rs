@@ -65,9 +65,19 @@ pub struct MobState {
     /// `SpellPowerDistanceMod`: the percent a distance modifier spell's values get on this mob, set when the
     /// cast picked it (`CalcSpellPowerDistanceMod`); 0 is none
     pub spell_power_distance_mod: i32,
+    /// `mob_texture_profile`'s material of each material slot (Mob::SetMobTextureProfile): a texture a wear change
+    /// gave the mob, which its look keeps over the worn item (Mob::GetEquipmentMaterial); 0 is none
+    pub texture_profile: [u32; 9],
 }
 
 impl MobState {
+    /// Mob::SetMobTextureProfile's material: the nine material slots, others do nothing
+    pub fn set_texture_profile(&mut self, slot: u8, texture: u32) {
+        if let Some(t) = self.texture_profile.get_mut(usize::from(slot)) {
+            *t = texture;
+        }
+    }
+
     /// An entity left the zone: a cast, song, buff, hate entry, rampage slot or target that named it goes
     /// (the part of `clear_combat_target` every mob shares).
     pub fn detach_entity(&mut self, id: u16) {

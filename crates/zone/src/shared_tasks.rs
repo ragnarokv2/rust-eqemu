@@ -34,6 +34,10 @@ pub const OP_SHARED_TASK_KICK_PLAYERS: u16 = 0x0315;
 pub const OP_SHARED_TASK_FAILED: u16 = 0x0319;
 /// `TaskStr::REQUEST_HAVE`, `NOT_MEET_REQ`
 const STR_REQUEST_HAVE: u32 = 8935;
+/// `TaskStr::REQUEST_RAID_HAS`
+const STR_REQUEST_RAID_HAS: u32 = 8936;
+/// `TaskStr::REQUEST_GROUP_HAS`
+const STR_REQUEST_GROUP_HAS: u32 = 8937;
 const STR_NOT_MEET_REQ: u32 = 8938;
 /// `Chat::Red`
 const RED: u32 = 13;
@@ -499,6 +503,69 @@ impl Server {
         {
             c.tasks.shared_request_levels = Some((*lo, *hi));
         }
+    }
+
+    /// `TaskManager::SharedTaskSelector`'s member check: when a character of the request (the group's, else the
+    /// raid's, from the database) already has a shared task (`shared_task_members`), the client is told who
+    /// (REQUEST_GROUP_HAS / REQUEST_RAID_HAS) and no selector opens (true).
+    pub(crate) async fn shared_task_member_has_task(&mut self, id: u16) -> bool {
+        // the requester's own shared task is the selector's REQUEST_HAVE
+        let Some(cid) = self
+            .cl(id)
+            .filter(|c| c.tasks.active_shared_task.task_id == TASKSLOTEMPTY)
+            .map(|c| c.character_id)
+        else {
+            return false;
+        };
+        let (g, r) = (self.db.t("group_id"), self.db.t("raid_members"));
+        let (cd, stm) = (
+            self.db.t("character_data"),
+            self.db.t("shared_task_members"),
+        );
+        for (string_id, members) in [
+            (
+                STR_REQUEST_GROUP_HAS,
+                format!(
+                    "SELECT character_id FROM {g} WHERE group_id = (SELECT group_id FROM {g} WHERE character_id = {cid} LIMIT 1)"
+                ),
+            ),
+            (
+                STR_REQUEST_RAID_HAS,
+                format!(
+                    "SELECT charid FROM {r} WHERE raidid = (SELECT raidid FROM {r} WHERE charid = {cid} LIMIT 1)"
+                ),
+            ),
+        ] {
+            let ids: Vec<u32> = self
+                .db
+                .raw(&members)
+                .await
+                .iter()
+                .filter_map(|r| r.first().cloned().flatten())
+                .filter_map(|b| String::from_utf8_lossy(&b).parse().ok())
+                .collect();
+            if ids.is_empty() {
+                continue;
+            }
+            let list = ids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+            let name = self
+                .db
+                .raw(&format!(
+                    "SELECT name FROM {cd} WHERE id = (SELECT character_id FROM {stm} WHERE character_id IN ({list}) LIMIT 1)"
+                ))
+                .await
+                .into_iter()
+                .next()
+                .and_then(|r| r.into_iter().next().flatten());
+            let Some(name) = name else {
+                return false;
+            };
+            if let Some(c) = self.cl(id) {
+                c.message_string_args(RED, string_id, &[&name]);
+            }
+            return true;
+        }
+        false
     }
 
     /// `TaskManager::SharedTaskSelector`: the shared tasks of the list the client may ask for
@@ -1191,6 +1258,66 @@ mod tests {
         assert_eq!(offered(&mut s), 0, "Bob is 20");
         s.entity.clients.get_mut(&b).unwrap().level = 26;
         assert_eq!(offered(&mut s), 1);
+    }
+
+    /// TaskManager::SharedTaskSelector: a group member that already has a shared task (in the database, in no
+    /// zone here) refuses a script's shared selector with REQUEST_GROUP_HAS and the member's name. Before, the
+    /// selector opened.
+    #[tokio::test]
+    async fn a_group_member_with_a_shared_task_refuses_the_selector() {
+        let tables = [
+            ("character_data", "id = 0"),
+            ("group_id", "group_id = 0"),
+            ("raid_members", "raidid = 0"),
+            ("shared_task_members", "shared_task_id = 0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            use mysql_async::prelude::Queryable;
+            let mut conn = db.conn().await.unwrap();
+            for q in [
+                format!(
+                    "INSERT INTO {} (id, account_id, name, level) VALUES (21, 1, 'Alice', 30), (22, 2, 'Bob', 30)",
+                    db.t("character_data")
+                ),
+                format!(
+                    "INSERT INTO {} (group_id, name, character_id) VALUES (3, 'Alice', 21), (3, 'Bob', 22)",
+                    db.t("group_id")
+                ),
+                format!(
+                    "INSERT INTO {} (shared_task_id, character_id, is_leader) VALUES (9, 22, 1)",
+                    db.t("shared_task_members")
+                ),
+            ] {
+                conn.query_drop(q).await.unwrap();
+            }
+            let (mut s, a, _rx) = world();
+            s.db = db.clone();
+            s.quest_apply(vec![crate::quest::Action::TaskSelector {
+                client_id: u32::from(a),
+                mob_id: 0,
+                tasks: vec![7],
+                ignore_cooldown: true,
+            }]);
+            s.quest_process().await;
+            assert_eq!(sent(&mut s, a, OP_SharedTaskSelectWindow), 0);
+            let said = s.cl(a).unwrap().outbox.iter().any(|(op, b)| {
+                *op == OP_FormattedMessage && String::from_utf8_lossy(b).contains("Bob")
+            });
+            assert!(said, "REQUEST_GROUP_HAS names Bob");
+            // without the row the selector opens
+            conn.query_drop(format!("DELETE FROM {}", db.t("shared_task_members")))
+                .await
+                .unwrap();
+            s.quest_apply(vec![crate::quest::Action::TaskSelector {
+                client_id: u32::from(a),
+                mob_id: 0,
+                tasks: vec![7],
+                ignore_cooldown: true,
+            }]);
+            s.quest_process().await;
+            assert_eq!(sent(&mut s, a, OP_SharedTaskSelectWindow), 1);
+        })
+        .await;
     }
 
     /// `SharedTask::GetRequestCharacters` counts members in other zones: the levels read from the database

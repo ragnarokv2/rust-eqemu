@@ -2577,6 +2577,11 @@ impl Server {
         for (client, mob, tasks, ignore_cooldown) in
             std::mem::take(&mut self.pending_task_selectors)
         {
+            // TaskQuestSetSelector's cooldown comes before SharedTaskSelector's checks
+            let cooling = !ignore_cooldown && self.has_task_request_cooldown(client);
+            if !cooling && self.shared_task_member_has_task(client).await {
+                continue;
+            }
             self.prefetch_shared_task_levels(client).await;
             self.handle_task_quest_set_selector(client, mob, &tasks, ignore_cooldown);
         }

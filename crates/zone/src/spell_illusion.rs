@@ -58,6 +58,66 @@ impl Server {
         }
     }
 
+    /// `Mob::ApplyIllusionToCorpse(spell_id, corpse)`: the first SE_Illusion of the spell the mob died under
+    /// goes to its new corpse (`ApplySpellEffectIllusion` without a caster: a gender illusion, which copies
+    /// the caster's target, does nothing). The corpse's spawn takes the look, so who zones in sees it too.
+    pub(crate) fn apply_illusion_to_corpse(&mut self, spell_id: u16, corpse: u16) {
+        let Some(s) = self.spells.get(spell_id) else {
+            return;
+        };
+        let Some(i) = s.formula.effect_id.iter().position(|&e| e == 58) else {
+            return;
+        };
+        let (base, limit, max) = (
+            s.formula.base_value[i],
+            s.limit_value[i],
+            s.formula.max_value[i],
+        );
+        if base == -1 {
+            return;
+        }
+        let Some(c) = self.entity.corpses.get_mut(&corpse) else {
+            return;
+        };
+        let sp = &mut c.spawn.spawn;
+        let (a, size) = racial_illusion(base, limit, max, sp.gender);
+        sp.race = u32::from(a.race_id);
+        sp.gender = a.gender_id;
+        sp.size = size;
+        if a.helmet_texture != u8::MAX {
+            sp.helm = a.helmet_texture;
+        }
+        // Mob::SendIllusionPacket: the corpse keeps its own features
+        let mut p: eq_rof2::structs::emu::Illusion_Struct = eq_rof2::pod::zeroed();
+        p.spawnid = u32::from(corpse);
+        p.charname.copy_from_slice(&sp.name);
+        p.race = a.race_id;
+        p.gender = a.gender_id;
+        p.size = size;
+        p.texture = a.texture;
+        p.helmtexture = a.helmet_texture;
+        p.face = u32::from(sp.face);
+        p.hairstyle = sp.hairstyle;
+        p.haircolor = sp.haircolor;
+        p.beard = sp.beard;
+        p.beardcolor = sp.beardcolor;
+        p.eyecolor1 = sp.eyecolor1;
+        p.eyecolor2 = sp.eyecolor2;
+        p.drakkin_heritage = if a.drakkin_heritage != u32::MAX {
+            a.drakkin_heritage
+        } else {
+            sp.drakkin_heritage
+        };
+        p.drakkin_tattoo = sp.drakkin_tattoo;
+        p.drakkin_details = sp.drakkin_details;
+        self.entity.queue_clients(
+            None,
+            false,
+            eq_rof2::ops::OP_Illusion,
+            eq_rof2::pod::bytes(&p),
+        );
+    }
+
     /// `Mob::ApplySpellEffectIllusion(spell_id, caster, buffslot, base, limit, max)` on `target`.
     pub(crate) fn apply_spell_effect_illusion(
         &mut self,
@@ -97,32 +157,7 @@ impl Server {
                 .map(|n| n.gender)
                 .or_else(|| self.entity.clients.get(&target).map(|c| c.gender))
                 .unwrap_or(0);
-            let gender_id = if max > 0 && (max != 3 || limit == 0) {
-                (max - 1) as u8
-            } else {
-                crate::default_gender::default_gender(base as u16, current_gender)
-            };
-            let race_size = crate::npc::race_gender_default_height(base, i32::from(gender_id));
-            let mut a = Appearance {
-                gender_id,
-                race_id: base as u16,
-                ..Default::default()
-            };
-            if base != RACE_ELEMENTAL && base != RACE_DRAKKIN {
-                if max > 0 {
-                    if limit != 0 {
-                        a.texture = limit as u8;
-                        a.helmet_texture = if max != 3 { max as u8 } else { limit as u8 };
-                    }
-                } else {
-                    a.texture = limit as u8;
-                    a.helmet_texture = max as u8;
-                }
-            } else if base == RACE_ELEMENTAL {
-                a.texture = limit as u8;
-            } else {
-                a.drakkin_heritage = limit as u32;
-            }
+            let (a, race_size) = racial_illusion(base, limit, max, current_gender);
             self.send_illusion(target, &a);
             self.send_appearance(target, AT_SIZE, race_size as u32, true);
         }
@@ -199,5 +234,77 @@ impl Server {
     pub(crate) fn illusion_faded(&mut self, id: u16) {
         self.send_illusion(id, &Appearance::default());
         self.wear_changes(id);
+    }
+}
+
+/// The racial half of `Mob::ApplySpellEffectIllusion` (base is a race): the look and the size of it.
+fn racial_illusion(base: i32, limit: i32, max: i32, current_gender: u8) -> (Appearance, f32) {
+    let gender_id = if max > 0 && (max != 3 || limit == 0) {
+        (max - 1) as u8
+    } else {
+        crate::default_gender::default_gender(base as u16, current_gender)
+    };
+    let race_size = crate::npc::race_gender_default_height(base, i32::from(gender_id));
+    let mut a = Appearance {
+        gender_id,
+        race_id: base as u16,
+        ..Default::default()
+    };
+    if base != RACE_ELEMENTAL && base != RACE_DRAKKIN {
+        if max > 0 {
+            if limit != 0 {
+                a.texture = limit as u8;
+                a.helmet_texture = if max != 3 { max as u8 } else { limit as u8 };
+            }
+        } else {
+            a.texture = limit as u8;
+            a.helmet_texture = max as u8;
+        }
+    } else if base == RACE_ELEMENTAL {
+        a.texture = limit as u8;
+    } else {
+        a.drakkin_heritage = limit as u32;
+    }
+    (a, race_size)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::client::{Client, ClientState};
+    use crate::death::Corpse;
+    use crate::player_corpse::PlayerCorpseData;
+
+    /// Mob::ApplyIllusionToCorpse: the corpse of a player who died as a skeleton (SE_Illusion base 60) is a
+    /// skeleton too, in its spawn and to the clients there. Before, the corpse kept the player's own race.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_corpse_keeps_the_illusion_its_player_died_under() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        let watcher = s.entity.add_client(c);
+        let mut sp = crate::spell_effects::tests::spell(590, 58, 60, 100, false);
+        sp.limit_value[0] = 0;
+        s.spells.insert_for_test(sp);
+        let mut corpse = Corpse {
+            position: [0.0; 4],
+            spawn: crate::pod::zeroed(),
+            decay: crate::timer::Timer::new(600_000),
+            loot: crate::corpse::CorpseLoot::empty(20, 0),
+            player: Some(PlayerCorpseData::for_test(7, b"Player")),
+        };
+        corpse.spawn.spawn.race = 1;
+        let id = s.add_player_corpse(corpse, None);
+        s.apply_illusion_to_corpse(590, id);
+        assert_eq!({ s.entity.corpses[&id].spawn.spawn.race }, 60);
+        let p = s.entity.clients[&watcher]
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_Illusion)
+            .map(|(_, b)| b.clone())
+            .expect("an illusion packet");
+        assert_eq!(
+            u32::from_le_bytes(p[..4].try_into().unwrap()),
+            u32::from(id)
+        );
     }
 }

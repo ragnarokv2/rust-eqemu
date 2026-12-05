@@ -395,6 +395,7 @@ impl Server {
             if material != 255 {
                 self.send_mob_wear_change(npc, material, None);
             }
+            self.npc_update_light(npc);
         }
     }
 

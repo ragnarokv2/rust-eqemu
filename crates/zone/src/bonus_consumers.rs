@@ -313,6 +313,18 @@ pub(crate) mod tests {
         b.slots[slot] = Some(Buff { row, caster: 0 });
     }
 
+    /// Mob::BuffFadeNonPersistDeath of Client::Death: the client is already marked dead, and its buffs still fade.
+    /// Before, a dead client had no formula mob and kept every buff.
+    #[test]
+    fn a_dead_clients_buffs_fade_at_death() {
+        let (mut s, c, _) = zone_fixture();
+        s.spells.insert_for_test(spell(905, 4, 20, 100, false));
+        put(&mut s, c, 0, 905);
+        s.cl(c).unwrap().combat.dead = true;
+        s.fade_non_persist_buffs(c);
+        assert!(s.entity.clients[&c].buffs.slots.iter().all(Option::is_none));
+    }
+
     /// The tradeskill effects of a buff: the sum per limit value (the skill), the sum of all, the best.
     #[test]
     fn buff_effects_sum_per_limit_and_pick_the_best() {

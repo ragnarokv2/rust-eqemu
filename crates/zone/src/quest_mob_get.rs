@@ -153,36 +153,10 @@ impl Server {
             .collect()
     }
 
-    pub(crate) fn quest_mob_get(&self, id: u16, key: &str, args: [f64; 2]) -> Option<f64> {
-        if matches!(
-            key,
-            "FirstTaskInSet"
-                | "LastTaskInSet"
-                | "NextTaskInSet"
-                | "EnabledTaskCount"
-                | "ActiveTasksInSet"
-                | "CompletedTasksInSet"
-                | "TaskTimeLeft"
-        ) {
-            return Some(self.quest_task_set_get(id, key, args));
-        }
-        if key.starts_with("Mem") && key.contains("EXPModifier") {
-            return Some(self.quest_exp_mod_get(id, key, args));
-        }
-        if matches!(
-            key,
-            "GetRunspeed"
-                | "GetWalkspeed"
-                | "IsBerserk"
-                | "IsTargeted"
-                | "GetClientMaxLevel"
-                | "CalcCurrentWeight"
-        ) {
-            return self.quest_mob_more_get(id, key);
-        }
-        if crate::quest_mob_reads::KEYS.contains(&key) {
-            return self.quest_mob_reads(id, key, args);
-        }
+    /// The `eq.*` reads of a client the quest functions need (kept out of `quest_mob_get`, whose frame is
+    /// already deep on a test thread's stack)
+    #[inline(never)]
+    fn quest_mob_get_eq(&self, id: u16, key: &str, args: [f64; 2]) -> Option<f64> {
         // eq.active_speak_task / active_speak_activity(task): the client's task (0) or activity (-1) to speak
         // with the NPC (args[0])
         if key == "ActiveSpeakTask" || key == "ActiveSpeakActivity" {
@@ -229,6 +203,49 @@ impl Server {
                 .learnable_disciplines(id, args[0] as u8, args[1] as u8)
                 .len();
             return Some(n.min(free) as f64);
+        }
+        None
+    }
+
+    pub(crate) fn quest_mob_get(&self, id: u16, key: &str, args: [f64; 2]) -> Option<f64> {
+        if matches!(
+            key,
+            "FirstTaskInSet"
+                | "LastTaskInSet"
+                | "NextTaskInSet"
+                | "EnabledTaskCount"
+                | "ActiveTasksInSet"
+                | "CompletedTasksInSet"
+                | "TaskTimeLeft"
+        ) {
+            return Some(self.quest_task_set_get(id, key, args));
+        }
+        if key.starts_with("Mem") && key.contains("EXPModifier") {
+            return Some(self.quest_exp_mod_get(id, key, args));
+        }
+        if matches!(
+            key,
+            "GetRunspeed"
+                | "GetWalkspeed"
+                | "IsBerserk"
+                | "IsTargeted"
+                | "GetClientMaxLevel"
+                | "CalcCurrentWeight"
+        ) {
+            return self.quest_mob_more_get(id, key);
+        }
+        if crate::quest_mob_reads::KEYS.contains(&key) {
+            return self.quest_mob_reads(id, key, args);
+        }
+        if matches!(
+            key,
+            "ActiveSpeakTask"
+                | "ActiveSpeakActivity"
+                | "DzHereId"
+                | "CollectItemsCount"
+                | "LearnDisciplinesCount"
+        ) {
+            return self.quest_mob_get_eq(id, key, args);
         }
         if matches!(key, "LearnListCount" | "LearnListAt") {
             return self.quest_learn_get(id, key, args);

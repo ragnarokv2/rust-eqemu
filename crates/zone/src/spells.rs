@@ -339,6 +339,11 @@ fn interrupt_chance(
     Some(chance)
 }
 
+/// `TARGET_OUT_OF_RANGE`, `CANT_SEE_TARGET`, `TARGET_TOO_CLOSE` (string_ids.h)
+const TARGET_OUT_OF_RANGE: u32 = 100;
+const CANT_SEE_TARGET: u32 = 108;
+const TARGET_TOO_CLOSE: u32 = 4602;
+
 impl Server {
     /// `TryTwincast` and `TryTriggerOnCastFocusEffect` after a cast landed (out of line: the cast future is big).
     async fn after_cast_foci(
@@ -808,7 +813,14 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
-        let Some(target) = self.cast_center(id, requested, &entry, &mob, false) else {
+        let target = match self.cast_center_why(id, requested, &entry, &mob, false) {
+            Ok(t) => Some(t),
+            Err(why) => {
+                self.tell_cast_refused(id, why);
+                None
+            }
+        };
+        let Some(target) = target else {
             if let Some(m) = self.body_target_refusal(id, requested, &entry)
                 && let Some(c) = self.entity.clients.get_mut(&id)
             {
@@ -1123,30 +1135,82 @@ impl Server {
         mob: &Mob,
         item: bool,
     ) -> Option<u16> {
+        self.cast_center_why(caster, requested, spell, mob, item)
+            .ok()
+    }
+
+    /// `cast_center`, with the string SpellFinished tells the caster when the target is refused (0: none):
+    /// CANT_SEE_TARGET for a detrimental spell out of sight (unless npc_no_los, a harmony or a target optional
+    /// spell), TARGET_OUT_OF_RANGE past the spell's range plus the size mod (GetRangeDistTargetSizeMod),
+    /// TARGET_TOO_CLOSE inside its min_range.
+    fn cast_center_why(
+        &self,
+        caster: u16,
+        requested: u16,
+        spell: &SpellData,
+        mob: &Mob,
+        item: bool,
+    ) -> Result<u16, u32> {
         use crate::spell_targets::{CastAction, cast_action};
-        let aim = self.spell_aim_slot(caster, requested, spell, item)?;
+        let aim = self
+            .spell_aim_slot(caster, requested, spell, item)
+            .ok_or(0u32)?;
         // a revive spell aimed at a player corpse in range
         if self.rez_target(aim, spell) {
-            let (c, p) = (
-                self.entity.clients.get(&caster)?,
-                self.entity.corpses.get(&aim)?,
-            );
+            let (Some(c), Some(p)) = (
+                self.entity.clients.get(&caster),
+                self.entity.corpses.get(&aim),
+            ) else {
+                return Err(0);
+            };
             let range = self.rules.f().act_spell_range(mob, spell.range);
             let d = (0..3)
                 .map(|k| (c.position[k] - p.position[k]).powi(2))
                 .sum::<f32>();
-            return (d <= range * range).then_some(aim);
+            return if d <= range * range {
+                Ok(aim)
+            } else {
+                Err(TARGET_OUT_OF_RANGE)
+            };
         }
         match cast_action(spell.formula.target_type, spell.range) {
-            // targeted: the target must be in range (and in sight for a detrimental spell)
+            // targeted: in sight for a detrimental spell, then within the range band
             CastAction::Single | CastAction::AeTarget if aim != caster => {
-                let (a, b) = self.combat_body(caster).zip(self.combat_body(aim))?;
-                let range = self.rules.f().act_spell_range(mob, spell.range);
-                (distance(a, b) <= range * range
-                    && (!spell.formula.detrimental || self.melee_los(a, b)))
-                .then_some(aim)
+                let (a, b) = self
+                    .combat_body(caster)
+                    .zip(self.combat_body(aim))
+                    .ok_or(0u32)?;
+                if !spell.npc_no_los
+                    && spell.formula.detrimental
+                    && !crate::spell_hate::is_harmony_spell(spell)
+                    && spell.formula.target_type != crate::spell_targets::st::TARGET_OPTIONAL
+                    && !self.melee_los(a, b)
+                {
+                    return Err(CANT_SEE_TARGET);
+                }
+                let range = self.rules.f().act_spell_range(
+                    mob,
+                    spell.range + crate::special_attacks::range_size_mod(a.size, b.size),
+                );
+                let d = distance(a, b);
+                if d > range * range {
+                    Err(TARGET_OUT_OF_RANGE)
+                } else if d < spell.min_range * spell.min_range {
+                    Err(TARGET_TOO_CLOSE)
+                } else {
+                    Ok(aim)
+                }
             }
-            _ => Some(aim),
+            _ => Ok(aim),
+        }
+    }
+
+    /// SpellFinished's refusal of the target: the string to the caster, red
+    fn tell_cast_refused(&mut self, id: u16, string_id: u32) {
+        if string_id != 0
+            && let Some(c) = self.entity.clients.get_mut(&id)
+        {
+            c.message_string(crate::inventory::chat_color::RED, string_id);
         }
     }
 
@@ -1397,10 +1461,18 @@ impl Server {
         let Some(mob) = self.spell_mob_for(id, entry) else {
             return false;
         };
-        let Some(center) = cast
+        let center = match cast
             .target
-            .and_then(|target| self.cast_center(id, target, entry, &mob, cast.slot == 22))
-        else {
+            .map(|target| self.cast_center_why(id, target, entry, &mob, cast.slot == 22))
+        {
+            Some(Ok(t)) => Some(t),
+            Some(Err(why)) => {
+                self.tell_cast_refused(id, why);
+                None
+            }
+            None => None,
+        };
+        let Some(center) = center else {
             if casted {
                 self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
             }
@@ -1698,9 +1770,13 @@ impl Server {
         }
         let f = &entry.formula;
         let slot = 0xFF;
-        let Some(target) = self.cast_center(id, requested, &entry, &mob, false) else {
-            self.send_cast_interrupt(id, entry.id, slot, INTERRUPTED);
-            return false;
+        let target = match self.cast_center_why(id, requested, &entry, &mob, false) {
+            Ok(t) => t,
+            Err(why) => {
+                self.tell_cast_refused(id, why);
+                self.send_cast_interrupt(id, entry.id, slot, INTERRUPTED);
+                return false;
+            }
         };
         let mana = f.mana.max(0) as u32;
         let c = &self.entity.clients[&id];
@@ -2911,6 +2987,41 @@ mod knight_tests {
 #[cfg(test)]
 mod cast_check_tests {
     use crate::spell_effects::tests::{spell, zone_fixture};
+
+    /// SpellFinished's target checks: the range is the spell's plus GetRangeDistTargetSizeMod (20 for two small
+    /// mobs), beyond it TARGET_OUT_OF_RANGE (100), inside min_range TARGET_TOO_CLOSE (4602). Before, a target
+    /// just past the bare range was refused, min_range was not checked and the caster was told nothing.
+    #[test]
+    fn a_cast_target_is_checked_against_range_size_and_min_range() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut nuke = spell(510, 0, -10, 0, true);
+        nuke.formula.target_type = 5;
+        nuke.range = 5.0;
+        let mob = s.spell_mob(caster).unwrap();
+        let at = |s: &mut crate::Server, x: f32| {
+            s.entity.npcs.get_mut(&npc).unwrap().position = [x, 0.0, 0.0, 0.0];
+            s.entity.clients.get_mut(&caster).unwrap().position = [0.0; 4];
+        };
+        at(&mut s, 20.0);
+        assert_eq!(s.cast_center_why(caster, npc, &nuke, &mob, false), Ok(npc));
+        at(&mut s, 30.0);
+        assert_eq!(s.cast_center_why(caster, npc, &nuke, &mob, false), Err(100));
+        nuke.min_range = 25.0;
+        at(&mut s, 20.0);
+        assert_eq!(
+            s.cast_center_why(caster, npc, &nuke, &mob, false),
+            Err(4602)
+        );
+        s.tell_cast_refused(caster, 4602);
+        assert!(
+            s.entity.clients[&caster]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_SimpleMessage
+                    || *op == eq_rof2::ops::OP_FormattedMessage),
+            "the caster is told"
+        );
+    }
 
     /// `CastSpell`'s mana tap check: a mana tap is blocked unless `Spells:ManaTapsOnAnyClass`; with
     /// `Spells:ManaTapsRequireNPCMana` a caster class target needs mana, a pure melee one does not.

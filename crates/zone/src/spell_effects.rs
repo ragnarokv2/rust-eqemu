@@ -1946,6 +1946,10 @@ impl Server {
                         }
                         continue;
                     }
+                    // a positive SE_CurrentHP in a buff is a regeneration: the regen bonus heals it, not the tick
+                    if effect == se::CURRENT_HP && amount > 0 {
+                        continue;
+                    }
                     // GetActDoTDamage / GetActSpellHealing for the tick
                     let amount = if amount < 0 {
                         self.act_dot_damage(buff.caster, &entry, amount, id)
@@ -2581,6 +2585,43 @@ pub(crate) mod tests {
         assert!(n.pet.is_none() && !n.p_depop);
         assert!(n.combat.hate.contains(caster));
         assert!(n.buffs.slots.iter().flatten().next().is_none());
+    }
+
+    /// `DoBuffTic`: a positive SE_CurrentHP in a buff is a regeneration the regen bonus carries (`HPRegen`);
+    /// the buff tic itself heals nothing (before, it healed a second time, with crits and messages).
+    #[tokio::test]
+    async fn a_regen_buff_heals_through_the_regen_bonus_only() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut regen = spell(353, 0, 10, 10, false);
+        regen.formula.good_effect = 1;
+        s.spells.insert_for_test(regen.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &regen).await;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        assert_eq!(n.buffs.stats.hp_regen, 10);
+        n.current_hp = n.max_hp / 2;
+        let before = n.current_hp;
+        crate::timer::set_for_test(6001);
+        s.process_spell_ticks().await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, before);
+    }
+
+    /// `Character:MaxCharmDurationForPlayerCharacter` (15 tics) caps a charm on a player only: a player's charm
+    /// of an NPC keeps its full duration.
+    #[tokio::test]
+    async fn the_player_charm_cap_does_not_shorten_a_charm_of_an_npc() {
+        let (mut s, caster, npc) = zone_fixture();
+        let sp = charm_spell(311, 20);
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        let tics: Vec<i32> = s.entity.npcs[&npc]
+            .buffs
+            .slots
+            .iter()
+            .flatten()
+            .map(|b| b.row.ticsremaining)
+            .collect();
+        assert_eq!(tics.len(), 1);
+        assert!(tics[0] > 15, "{tics:?}");
     }
 
     /// `NPC::ModifyStatsOnCharm`: the charm stats replace the NPC's while charmed (0 keeps the normal value) and

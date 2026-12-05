@@ -418,7 +418,8 @@ impl Server {
             | MobOp::UpdateAdmin(_)
             | MobOp::QuestReadBook { .. }
             | MobOp::ReadBookByName { .. }
-            | MobOp::ResetTrade => {}
+            | MobOp::ResetTrade
+            | MobOp::ResetAaRank(_) => {}
             MobOp::FaceTarget(to) => {
                 // Mob::FaceTarget: an NPC turns by the movement manager (a client's heading is its
                 // own, so a client turning is not ported)

@@ -619,3 +619,36 @@ async fn increment_aa_grants_the_next_rank_of_the_ability() {
         .await;
     assert_eq!(points(&s), 2);
 }
+
+/// `Client:ResetAlternateAdvancementRank(aa_id)`: the ability the character has is gone; another id
+/// changes nothing. Before, the method was missing.
+#[tokio::test]
+async fn reset_aa_rank_removes_the_ability() {
+    use crate::client::{ClientState, ConnState};
+    use eq_quest_lua::{HostAction, MobOp};
+    crate::timer::set_for_test(0);
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().aa = std::sync::Arc::new(data());
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.aa.ranks.insert(10, (2, 0));
+    c.aa.ranks.insert(20, (1, 0));
+    let id = s.entity.add_client(c);
+    let reset = |aa| HostAction::MobOp {
+        id: u32::from(id),
+        op: MobOp::ResetAaRank(aa),
+    };
+    s.quest_do(reset(99)).await;
+    s.quest_do(reset(10)).await;
+    let ranks = &s.entity.clients[&id].aa.ranks;
+    assert!(!ranks.contains_key(&10));
+    assert!(ranks.contains_key(&20));
+}

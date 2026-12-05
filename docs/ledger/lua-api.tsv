@@ -490,7 +490,7 @@ Client:RemoveRadiantCrystals	present	crates/eq-quest-lua		method
 Client:ResetAA	present	crates/eq-quest-lua		method
 Client:ResetAllCastbarCooldowns	present	crates/eq-quest-lua		method
 Client:ResetAllDisciplineTimers	present	crates/eq-quest-lua		method
-Client:ResetAlternateAdvancementRank	missing			method
+Client:ResetAlternateAdvancementRank	present	crates/eq-quest-lua		method
 Client:ResetCastbarCooldownBySlot	present	crates/eq-quest-lua		method
 Client:ResetCastbarCooldownBySpellID	present	crates/eq-quest-lua		method
 Client:ResetDisciplineTimer	present	crates/eq-quest-lua		method

@@ -1889,6 +1889,14 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             })
             .unwrap_or_default())
     });
+    m.add_method("ResetAlternateAdvancementRank", |_, e, aa_id: i32| {
+        client_only(e, "ResetAlternateAdvancementRank")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::ResetAaRank(aa_id),
+        });
+        Ok(())
+    });
     m.add_method("ResetTrade", |_, e, ()| {
         client_only(e, "ResetTrade")?;
         e.host.act(HostAction::MobOp {

@@ -1116,7 +1116,7 @@ impl Server {
     }
 
     /// Client::ResetAlternateAdvancementRank: the ability goes back to baseline
-    async fn reset_aa_rank(&mut self, id: u16, data: &AaData, ability_id: i32) {
+    pub(crate) async fn reset_aa_rank(&mut self, id: u16, data: &AaData, ability_id: i32) {
         let Some(c) = self.cl(id) else { return };
         let Some(ability) = data.ability(ability_id) else {
             return;

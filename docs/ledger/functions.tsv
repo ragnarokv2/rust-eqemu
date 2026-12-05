@@ -17,7 +17,7 @@ zone/aa.cpp Client::ListPurchasedAAs	present	crates/zone/src/gmcmd_sub_gap.rs	-
 zone/aa.cpp Client::PurchaseAlternateAdvancementRank	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::RefundAA	unknown		-	
 zone/aa.cpp Client::ResetAA	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Client::ResetAlternateAdvancementRank	present	crates/zone/src/aa.rs	-	
+zone/aa.cpp Client::ResetAlternateAdvancementRank	present	crates/eq-quest-lua/src/host.rs	-	
 zone/aa.cpp Client::ResetAlternateAdvancementTimer	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::ResetAlternateAdvancementTimers	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::ResetLeadershipAA	present	crates/zone/src/gmcmd_rest30.rs	-	

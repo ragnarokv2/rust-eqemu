@@ -12526,7 +12526,7 @@ common/database.cpp Database::AddToNameFilter	unknown		-
 common/database.cpp Database::CheckBannedIPs	unknown		-	
 common/database.cpp Database::CheckGMIPs	unknown		-	
 common/database.cpp Database::CheckLogin	present	crates/world/src/console_cmds.rs	-	
-common/database.cpp Database::CheckNameFilter	present	crates/zone/src/gmcmd_rest26.rs	-	
+common/database.cpp Database::CheckNameFilter	present	crates/eq-quest-lua/src/host.rs	-	
 common/database.cpp Database::ClearAllGroupLeaders	unknown		-	
 common/database.cpp Database::ClearAllGroups	unknown		-	
 common/database.cpp Database::ClearAllRaidDetails	unknown		-	

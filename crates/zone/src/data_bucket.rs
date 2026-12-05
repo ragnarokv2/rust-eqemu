@@ -759,6 +759,14 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             let ids = db.get_characters_in_instance(instance as u16).await;
             Some(ids.iter().map(u32::to_string).collect::<Vec<_>>().join(","))
         }
+        DataCall::NameFilter { name } => Some(
+            if crate::titles::check_name_filter(db, &name, false).await {
+                "1"
+            } else {
+                "0"
+            }
+            .to_string(),
+        ),
         DataCall::TitleCheck { char_id, title_set } => {
             let n = db
                 .raw(&format!(
@@ -1568,6 +1576,30 @@ mod db_tests {
                 assert_eq!(getg("q", 0, 55, 2).await, None);
             },
         )
+        .await;
+    }
+
+    /// eq.check_name_filter: the length, letters, repeats and the `name_filter` rows (a given name).
+    #[tokio::test]
+    async fn the_name_filter_of_a_script() {
+        crate::itest::with_scratch(&[("name_filter", "id = 0")], |db| async move {
+            db.raw(&format!(
+                "INSERT INTO {} (name) VALUES ('Ogre')",
+                db.t("name_filter")
+            ))
+            .await;
+            for (name, ok) in [
+                ("Bobby", true),
+                ("Bob", false),
+                ("Bobbby", false),
+                ("Bob1x", false),
+                ("Averyverylongname", false),
+                ("Bigogreman", false),
+            ] {
+                let r = run(&db, DataCall::NameFilter { name: name.into() }).await;
+                assert_eq!(r.as_deref() == Some("1"), ok, "{name}");
+            }
+        })
         .await;
     }
 

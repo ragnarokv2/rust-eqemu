@@ -1940,6 +1940,8 @@ pub enum DataCall {
         instance: u32,
         condition: u16,
     },
+    /// `eq.check_name_filter(name)`: Database::CheckNameFilter(name, surname = false), "1" when it passes
+    NameFilter { name: String },
     /// `eq.check_title(title_set)` of a character: "1" when it has that title set
     TitleCheck { char_id: u32, title_set: i32 },
     /// `eq.enable_title(title_set)`: the title set is given (not twice)

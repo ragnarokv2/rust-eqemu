@@ -4862,6 +4862,9 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
                 == Some("1")
         }))
     });
+    def!("check_name_filter", |_l, inn, name: String| {
+        Ok(inn.host.data_call(DataCall::NameFilter { name }).as_deref() == Some("1"))
+    });
     // remove_title(set): QuestManager::removetitle, Client::RemoveTitle of the initiator
     def!("remove_title", |_l, inn, set: i32| {
         if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.initiator)

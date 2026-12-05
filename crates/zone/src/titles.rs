@@ -273,31 +273,7 @@ impl Server {
 
     /// `Database::CheckNameFilter(name, surname = true)`
     pub(crate) async fn surname_ok(&self, name: &str) -> bool {
-        let b = name.as_bytes();
-        if b.len() < 4 || !b.iter().all(u8::is_ascii_alphabetic) {
-            return false;
-        }
-        let mut run = (0u8, 0u8);
-        for &c in b {
-            run = if c == run.0 { (c, run.1 + 1) } else { (c, 1) };
-            if run.1 > 2 {
-                return false;
-            }
-        }
-        let Ok(mut conn) = self.db.conn().await else {
-            return true;
-        };
-        let filters: Vec<NameFilter> = crate::db::ok(
-            self.db
-                .repo::<NameFilter>()
-                .get_where(&mut conn, "TRUE")
-                .await,
-            "LoadNameFilter",
-        );
-        let lower = name.to_ascii_lowercase();
-        !filters
-            .iter()
-            .any(|f| lower.contains(&f.name.to_ascii_lowercase()))
+        check_name_filter(&self.db, name, true).await
     }
 
     /// `Client::ChangeLastName`: the profile and OP_GMLastName to everybody
@@ -615,6 +591,33 @@ impl Server {
             }
         }
     }
+}
+
+/// `Database::CheckNameFilter(name, surname)`: 4 letters or more (a given name at most 15), no letter three
+/// times in a row, and no `name_filter` entry inside it (case ignored); a database error lets it pass.
+pub(crate) async fn check_name_filter(db: &crate::db::Db, name: &str, surname: bool) -> bool {
+    let b = name.as_bytes();
+    if b.len() < 4 || (!surname && b.len() > 15) || !b.iter().all(u8::is_ascii_alphabetic) {
+        return false;
+    }
+    let mut run = (0u8, 0u8);
+    for &c in b {
+        run = if c == run.0 { (c, run.1 + 1) } else { (c, 1) };
+        if run.1 > 2 {
+            return false;
+        }
+    }
+    let Ok(mut conn) = db.conn().await else {
+        return true;
+    };
+    let filters: Vec<NameFilter> = crate::db::ok(
+        db.repo::<NameFilter>().get_where(&mut conn, "TRUE").await,
+        "LoadNameFilter",
+    );
+    let lower = name.to_ascii_lowercase();
+    !filters
+        .iter()
+        .any(|f| lower.contains(&f.name.to_ascii_lowercase()))
 }
 
 #[cfg(test)]

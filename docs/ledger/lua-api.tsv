@@ -4008,7 +4008,7 @@ eq.calculate_disease_counters	present	crates/eq-quest-lua		function
 eq.calculate_poison_counters	present	crates/eq-quest-lua		function
 eq.cast_spell	missing			function
 eq.check_instance_by_char_id	present	crates/eq-quest-lua		function
-eq.check_name_filter	missing			function
+eq.check_name_filter	present	crates/eq-quest-lua		function
 eq.check_title	present	crates/eq-quest-lua		function
 eq.clear_areas	present	crates/eq-quest-lua		function
 eq.clear_npctype_cache	missing			function

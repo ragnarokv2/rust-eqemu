@@ -3903,6 +3903,7 @@ fn start_stop_spawn_timers_conditions_quest_say_and_groups() {
   eq.update_spawn_timer(2623, 1000)
   eq.set_time(300, 5, false)
   eq.remove_title(77)
+  eq.check_name_filter("Bobby")
   eq.spawn_condition("qeynos2", 0, 3, 1)
   e.self:QuestSay(e.other, "hello", {speak_mode = 2, message_type = 12})
   local g = e.other:GetGroup()

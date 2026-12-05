@@ -340,7 +340,7 @@ mod tests {
         assert_eq!(said[0].0, eq_rof2::ops::OP_FormattedMessage);
         // string 495 with "2" and "5" (125 s = 2 minutes 5 seconds, a moment less)
         assert_eq!(&said[0].1[4..8], &495u32.to_le_bytes());
-        assert!(said[0].1.windows(2).any(|w| w == b"2 "));
+        assert!(said[0].1.windows(2).any(|w| w == b"2\0"));
     }
 
     /// `Zone::Process` hot reload: the world's request only queues the reload; it runs on the 1 s timer, and with

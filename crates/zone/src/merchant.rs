@@ -1961,7 +1961,7 @@ mod tests {
         let (_, b) = msgs.last()?;
         let text = String::from_utf8_lossy(b).into_owned();
         let digits: String = text
-            .split(' ')
+            .split('\0')
             .filter_map(|p| p.parse::<u32>().ok().filter(|v| (1100..1300).contains(v)))
             .map(|v| v.to_string())
             .next()?;

@@ -1828,7 +1828,7 @@ impl Server {
         };
         let npc_type_id = n.npc_type.npc_id;
         let name = String::from_utf8_lossy(&n.name)
-            .trim_end_matches(' ')
+            .trim_end_matches('\0')
             .to_string();
         let clean = self.mob_clean_name(npc);
         let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);

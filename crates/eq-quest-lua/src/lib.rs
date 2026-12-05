@@ -1653,12 +1653,12 @@ impl Inner {
                     }
                 }
             }
-            // handle_npc_entity_variable / handle_player_entity_variable: "namevalue" for a set or a delete,
-            // "nameoldnew" for an update
+            // handle_npc_entity_variable / handle_player_entity_variable: "name\x1fvalue" for a set or a delete,
+            // "name\x1fold\x1fnew" for an update
             Event::EntityVariableSet
             | Event::EntityVariableDelete
             | Event::EntityVariableUpdate => {
-                let p: Vec<&str> = a.data.split(' ').collect();
+                let p: Vec<&str> = a.data.split('\0').collect();
                 set_entity_variable_args(t, &p)?;
             }
             Event::Timer => t.set("timer", a.data)?,
@@ -1925,12 +1925,12 @@ impl Inner {
                 t.set("message", data)?;
                 t.set("language", 0)?;
             }
-            // handle_npc_entity_variable / handle_player_entity_variable: "namevalue" for a set or a delete,
-            // "nameoldnew" for an update
+            // handle_npc_entity_variable / handle_player_entity_variable: "name\x1fvalue" for a set or a delete,
+            // "name\x1fold\x1fnew" for an update
             Event::EntityVariableSet
             | Event::EntityVariableDelete
             | Event::EntityVariableUpdate => {
-                let p: Vec<&str> = data.split(' ').collect();
+                let p: Vec<&str> = data.split('\0').collect();
                 set_entity_variable_args(t, &p)?;
             }
             Event::Timer => t.set("timer", data)?,
@@ -2837,7 +2837,7 @@ impl Inner {
         }
         DEPTH.with(|d| d.set(d.get() + 1));
         let _leave = Leave;
-        let data = parts.join(" ");
+        let data = parts.join("\0");
         match who.kind {
             EntKind::Npc => {
                 self.event_npc_all(&NpcArgs {

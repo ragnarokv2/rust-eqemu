@@ -1421,7 +1421,7 @@ fn group4_petition_submit_and_the_gm_is_told() {
         // world sends a GM-only emote to the zones its cache of GMs lists (rebuilt every 6 s)
         tokio::time::sleep(Duration::from_secs(8)).await;
         // /petition: the row is stored with the character's details, the GM is told on the emote channel
-        a.send_raw(ops::OP_Petition, b"My sword is stuck in a wall ".to_vec());
+        a.send_raw(ops::OP_Petition, b"My sword is stuck in a wall\0".to_vec());
         let mut text: Option<String> = None;
         for _ in 0..20 {
             tokio::time::sleep(Duration::from_millis(300)).await;
@@ -1470,7 +1470,7 @@ fn group4_petition_submit_and_the_gm_is_told() {
         );
 
         // one petition per account: a second one is not stored and the player is told to wait
-        a.send_raw(ops::OP_Petition, b"A second petition ".to_vec());
+        a.send_raw(ops::OP_Petition, b"A second petition\0".to_vec());
         tokio::time::sleep(Duration::from_secs(1)).await;
         let n: Option<u32> = c
             .query_first(format!("SELECT COUNT(*) FROM {p}petitions"))

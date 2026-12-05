@@ -274,7 +274,7 @@ impl Object {
         if idfile.is_empty() {
             name[..13].copy_from_slice(b"IT63_ACTORDEF");
         } else {
-            const SUFFIX: &[u8; 10] = b"_ACTORDEF ";
+            const SUFFIX: &[u8; 10] = b"_ACTORDEF\0";
             let len = idfile.len().min(31);
             name[..len].copy_from_slice(&idfile[..len]);
             let copy = (31 - len).min(SUFFIX.len());

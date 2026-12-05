@@ -12,9 +12,10 @@
 - Time: `crate::timer::set_for_test(ms)`. Random: `crate::random::Scripted`.
 - Quests: `Quests::start(vec![dir], vec![], "qeynos2", 0, s.spells.valid(), HashMap::new(), (2, 0, "North Qeynos".into()), None)` over a temp dir with `global/global_npc.lua`.
 
-## Files with non-UTF-8 bytes
+## Control bytes in source
 
-`doors.rs`, `misc_ops.rs`, `zone.rs`, `buffs.rs`, `task_manager.rs`, `client.rs`, `quest_api.rs` (zone) and `lib.rs` of eq-quest-lua. Edit with Python (`open(p, encoding='utf-8', errors='surrogateescape')`), search with `grep -a`.
+No source file holds a NUL or other control byte any more (they were written as `\0`, `\x12`, `\x1f` escapes on
+2026-12-05), so `grep` and `rg` read every file as text. Write such bytes as escapes, never raw.
 
 ## Upstream values looked up before
 

@@ -26,7 +26,7 @@ One loop per fix. Small commits, each with its own test, each through the whole 
 - Doc comments name the C++ function (`Mob::ApplyBardPulse`); the ledger counts those names.
 - Update the file's own "Not ported" note in the same commit.
 - One test with a doc comment that ends "Before, <what used to happen>." Use the fixtures in `reference.md`.
-- Files with non-UTF-8 bytes (listed in `reference.md`) are edited with Python `errors='surrogateescape'`, read with `grep -a`.
+- Write control bytes in literals as escapes (`\0`, `\x12`), never raw: a raw NUL makes `grep` skip the whole file.
 
 ## 4. Gate
 

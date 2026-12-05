@@ -180,7 +180,7 @@ fn link_wrap(body: String, text: String) -> String {
     if text.is_empty() {
         return "<LINKER ERROR>".into();
     }
-    format!("{x}{body}{text}{x}", x = '')
+    format!("{x}{body}{text}{x}", x = '\x12')
 }
 
 /// `SAYLINK_ITEM_ID`: the item id of a quest saylink (0xFFFFF unless an eq_rof2 extension says another)
@@ -2384,7 +2384,7 @@ mod link_tests {
     /// group, evolve level, ornament icon, hash), the item name, 0x12 - written out by hand piece by piece.
     #[test]
     fn item_links_are_the_engines_bytes() {
-        let x12 = '';
+        let x12 = '\x12';
         // a plain item: id 13071 = 0x0330F
         let plain = item(13071, 0, "Rat Whiskers");
         let want = format!(

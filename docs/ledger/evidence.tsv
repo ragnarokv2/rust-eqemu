@@ -4275,6 +4275,12 @@ functions	zone/queryserv.cpp QueryServ::~QueryServ	excluded		a destructor
 functions	zone/client.cpp Client::AddRespawnOption	excluded		no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)
 functions	zone/client.cpp Client::RemoveRespawnOption	excluded		no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)
 functions	zone/client_packet.cpp Client::GetSharedTaskId	present	crates/zone/src/client.rs	pub shared_task_id: i64,
+functions	zone/entity.cpp EntityList::EncounterProcess	excluded		only sweeps encounters flagged remove_me; the quest engine's unload_encounter drops them at once
+functions	zone/zonedb.cpp ZoneDatabase::AddBuyLine	excluded		no caller upstream
+functions	zone/zonedb.cpp ZoneDatabase::UpdateBuyLine	excluded		no caller upstream
+functions	world/dynamic_zone_manager.cpp DynamicZoneManager::CacheAllFromDatabase	excluded		world keeps no dynamic zone cache (crates/world/src/dz.rs): its dz pass and answers read the database
+functions	world/dynamic_zone_manager.cpp DynamicZoneManager::CacheNewDynamicZone	excluded		world keeps no dynamic zone cache: ServerOP_DzCreated has nothing to cache (the zones reload from the database)
+functions	world/dynamic_zone_manager.cpp DynamicZoneManager::SendBulkMemberStatuses	excluded		answers from world's cache, which the port does not keep; each zone asks per dynamic zone (ServerOP_DzGetMemberStatuses, dz_send_member_statuses)
 functions	world/cli/cli_database_concurrency.cpp DatabaseTest	excluded		upstream CLI test commands of the world binary; the port has its own tests
 functions	world/cli/cli_database_concurrency.cpp DatabaseTestSecondConnection	excluded		upstream CLI test commands of the world binary; the port has its own tests
 functions	world/cli/cli_database_concurrency.cpp WorldserverCLI::TestDatabaseConcurrency	excluded		upstream CLI test commands of the world binary; the port has its own tests

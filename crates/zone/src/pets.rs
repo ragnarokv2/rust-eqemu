@@ -1716,6 +1716,7 @@ impl Server {
     /// a non-charmed pet), and a stopped or regrouping pet is not engaged.
     pub(crate) fn pets_tick(&mut self) {
         self.npc_owned_pets_share_hate();
+        self.npc_swarm_pets_share_hate();
         // an NPC owner that is alive (NPC::Death's SetPet(0) depops the pet of a dead one)
         let npc_owners: std::collections::HashSet<u16> = self
             .entity
@@ -1792,6 +1793,40 @@ impl Server {
                     && !n.combat.hate.contains(top)
                 {
                     n.combat.hate.add(top, 1, 0);
+                }
+            }
+        }
+    }
+
+    /// `EntityList::AddTempPetsToHateList`: whoever gets on an NPC's hate list gets on the lists of its swarm
+    /// pets too (hate 0), unless the pet is immune to aggro from that kind of mob.
+    /// shortcut: shared once per pass, not at the moment of the hit, as `npc_owned_pets_share_hate`.
+    fn npc_swarm_pets_share_hate(&mut self) {
+        let pairs: Vec<(u16, u16)> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| !n.p_depop)
+            .filter_map(|(&id, n)| n.swarm.as_ref().map(|s| (id, s.owner)))
+            .filter(|(_, o)| self.entity.npcs.contains_key(o))
+            .collect();
+        for (pet, owner) in pairs {
+            let haters: Vec<u16> = self.entity.npcs[&owner].combat.hate.ids().collect();
+            for other in haters {
+                if other == pet {
+                    continue;
+                }
+                let is_client = self.entity.clients.contains_key(&other);
+                let Some(n) = self.entity.npcs.get_mut(&pet) else {
+                    continue;
+                };
+                // AggroImmunity, ClientAggroImmunity, NPCAggroImmunity
+                let s = &n.ai.special;
+                if s[24] != 0 || (is_client && s[49] != 0) || (!is_client && s[50] != 0) {
+                    continue;
+                }
+                if !n.combat.hate.contains(other) {
+                    n.combat.hate.add(other, 0, 0);
                 }
             }
         }
@@ -2966,6 +3001,34 @@ mod tests {
         s.entity.npcs.get_mut(&owner).unwrap().current_hp = 0;
         s.pets_tick();
         assert!(s.entity.npcs[&pet].p_depop);
+    }
+
+    /// `EntityList::AddTempPetsToHateList`: a swarm pet hates whoever its NPC owner hates, unless immune to
+    /// that kind of aggro.
+    #[test]
+    fn an_npcs_swarm_pets_hate_its_haters() {
+        let (mut s, client, owner) = crate::spell_effects::tests::zone_fixture();
+        let mut add = |immune_to_clients: bool| {
+            let mut n = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+            n.swarm = Some(crate::pet_kinds::SwarmInfo {
+                owner,
+                duration: crate::timer::Timer::new(60_000),
+                target: 0,
+            });
+            n.ai.special[49] = i32::from(immune_to_clients);
+            s.add_npc(n)
+        };
+        let (pet, immune) = (add(false), add(true));
+        s.entity
+            .npcs
+            .get_mut(&owner)
+            .unwrap()
+            .combat
+            .hate
+            .add(client, 100, 0);
+        s.npc_swarm_pets_share_hate();
+        assert!(s.entity.npcs[&pet].combat.hate.contains(client));
+        assert!(!s.entity.npcs[&immune].combat.hate.contains(client));
     }
 
     /// NPC::TryDepopTargetLockedPets: a pet of type 5 and a swarm pet that was locked to a target leave

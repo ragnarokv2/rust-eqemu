@@ -2662,6 +2662,7 @@ impl Server {
                 // Mob::Emote: GENERIC_EMOTE to the clients within 200
                 Action::Emote(id, msg) => self.mob_message_close(id as u16, 200.0, 10, 1036, &msg),
                 // Mob::Shout: GENERIC_SHOUT to every client
+                // EntityList::MessageString (Mob::Shout: GENERIC_SHOUT to every client)
                 Action::Shout(id, msg) => {
                     let name = self.mob_clean_name(id as u16);
                     let args: [&[u8]; 2] = [name.as_bytes(), msg.as_bytes()];

@@ -315,6 +315,7 @@ pub struct GroupManager {
 }
 
 impl GroupManager {
+    /// (`EntityList::AddGroup`)
     pub fn next_group_id(&mut self, world: &mut crate::servertalk::Link) -> u32 {
         if self.cur_groupid == 0 || self.cur_groupid >= self.last_groupid {
             world.send(OP_GROUP_ID_REQ, &[]);

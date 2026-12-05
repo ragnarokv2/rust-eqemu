@@ -1405,11 +1405,13 @@ impl Server {
         let Some(me) = self.entity.clients.get(&id) else {
             return;
         };
-        let (owner, guild) = (me.name.clone(), me.guild_id);
+        let (owner, guild, char_id) = (me.name.clone(), me.guild_id, me.character_id);
+        let owner_name = String::from_utf8_lossy(&owner).into_owned();
         let group = self
             .groups
-            .get_group_by_client_name(&String::from_utf8_lossy(&owner))
+            .get_group_by_client_name(&owner_name)
             .map_or(0, |g| g.id);
+        let raid = self.raids.by_member(&owner_name).map_or(0, |r| r.id);
         let Some(c) = self.cl(id) else { return };
         if owner.eq_ignore_ascii_case(grant.as_bytes()) {
             c.message_string(chat::RED, CONSENT_YOURSELF);
@@ -1425,10 +1427,22 @@ impl Server {
             .map_or((0, 0), |z| (z.zone_id, z.instance_id));
         let (kind, consent_id) = match grant.to_ascii_lowercase().as_str() {
             "group" => (consent::GROUP, if deny { 0 } else { group }),
-            "raid" => (consent::RAID, 0),
+            "raid" => (consent::RAID, if deny { 0 } else { raid }),
             "guild" => (3, if deny { 0 } else { guild }),
             _ => (consent::NORMAL, 0),
         };
+        if kind == 3 && tokio::runtime::Handle::try_current().is_ok() {
+            // ZoneDatabase::UpdateCharacterCorpseConsent: buried or unloaded corpses see the new consent too
+            let db = self.db.clone();
+            tokio::spawn(async move {
+                let _ = db
+                    .raw(&format!(
+                        "UPDATE `{}` SET `guild_consent_id` = {consent_id} WHERE `charid` = {char_id}",
+                        db.t("character_corpses")
+                    ))
+                    .await;
+            });
+        }
         let mut b = vec![0u8; 172];
         let n = grant.len().min(63);
         b[..n].copy_from_slice(&grant.as_bytes()[..n]);
@@ -1993,6 +2007,35 @@ mod tests {
     /// Looting a corpse's worn chest piece tells everybody the corpse's chest now shows what is left
     /// there: a second chest piece, then nothing (Corpse::RemoveItem's SendWearChange). Before, the corpse
     /// kept showing the looted armor.
+    /// `/consent raid` names the consenter's raid (the C++ sends `GetRaid()->GetID()`), `deny` names none.
+    #[tokio::test]
+    async fn raid_consent_carries_the_raid_id() {
+        use crate::servertalk::LinkEvent;
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        s.world.on_event(&LinkEvent::Connected(tx));
+        let name = String::from_utf8_lossy(&s.cl(client).unwrap().name).into_owned();
+        let mut r = crate::raids::Raid::new(9, &name);
+        r.members.push(crate::raids::RaidMember {
+            name: name.clone(),
+            ..Default::default()
+        });
+        s.raids.raids.insert(9, r);
+        let mut now = 10_000;
+        let mut sent = |s: &mut Server, deny: bool| {
+            // past the consent throttle
+            now += 60_000;
+            crate::timer::set_for_test(now);
+            s.consent_corpses(client, "raid", deny);
+            let f = rx.try_recv().unwrap();
+            let (op, b) = eq_servertalk::parse_message(&f[5..]).unwrap();
+            assert_eq!(op, OP_CONSENT);
+            (b[167], u32::from_le_bytes(b[168..172].try_into().unwrap()))
+        };
+        assert_eq!(sent(&mut s, false), (consent::RAID, 9));
+        assert_eq!(sent(&mut s, true), (consent::RAID, 0));
+    }
+
     #[tokio::test]
     async fn a_looted_worn_item_changes_the_corpse_look() {
         use crate::item_data::{DbItems, ItemData};

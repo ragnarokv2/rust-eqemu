@@ -210,6 +210,7 @@ impl Server {
     /// The C++ counts (`XTargetAutoHaters::increment_count`, `XTargetAutoHaters::decrement_count`,
     /// `XTargetAutoHaters::contains_mob`, `XTargetAutoHaters::merge` on joining a group or raid,
     /// `XTargetAutoHaters::demerge` on leaving) are worked out here from the live hate lists.
+    /// (`EntityList::RefreshAutoXTargets`: rebuilt from the live hate lists each pass)
     fn xtarget_haters(&self, client: u16) -> Vec<u16> {
         let mut members = vec![client];
         if let Some(name) = self

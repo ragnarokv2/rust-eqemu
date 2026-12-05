@@ -123,6 +123,7 @@ impl Server {
         }
         self.db
             .raw(&format!(
+                // ZoneDatabase::SetZoneTimezone
                 "UPDATE {} SET timezone = {tz} WHERE zoneidnumber = {zone_id} AND version = {version}",
                 self.db.t("zone")
             ))

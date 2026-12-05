@@ -342,8 +342,9 @@ impl Server {
         };
         let (s, slot) = (valid.swap_remove(pick), slots.swap_remove(pick));
         let has = |e: i32| s.formula.effect_id.contains(&e);
-        // SE_Mez 31; SE_Fear 23
-        if has(31) {
+        // SE_Mez 31; SE_Fear 23: a mez is never cast, a fear only on the target when there is nobody to mez
+        // (EntityList::GetTargetForMez)
+        if has(31) || (has(23) && self.target_for_mez(id).is_some()) {
             return;
         }
         if let Some(n) = self

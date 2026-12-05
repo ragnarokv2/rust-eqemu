@@ -753,7 +753,13 @@ impl Server {
                     .then_some(tar),
                 MEZ | CHARM => {
                     if s.kind == MEZ || self.entity.npcs[&id].pet.is_none() {
-                        let t = self.hate_random(id);
+                        // a mez goes on another hater in reach (EntityList::GetTargetForMez), a charm on a
+                        // random one
+                        let t = if s.kind == MEZ {
+                            self.target_for_mez(id)
+                        } else {
+                            self.hate_random(id)
+                        };
                         t.filter(|&t| {
                             (innates || self.roll(20))
                                 && self.can_buff_stack(t, &entry, level, true)
@@ -884,6 +890,29 @@ impl Server {
     }
 
     /// Mob::GetHateRandom
+    /// `EntityList::GetTargetForMez(caster)`: the first mob the caster hates that is not its target, within
+    /// 150 units and in its line of sight
+    pub(crate) fn target_for_mez(&self, caster: u16) -> Option<u16> {
+        let (p, target, mut hate): ([f32; 4], Option<u16>, Vec<u16>) =
+            if let Some(n) = self.entity.npcs.get(&caster) {
+                (n.position, n.combat.target, n.combat.hate.ids().collect())
+            } else {
+                let c = self.entity.clients.get(&caster)?;
+                (c.position, c.combat.target, c.combat.hate.ids().collect())
+            };
+        hate.sort_unstable();
+        hate.into_iter().find(|&d| {
+            d != caster
+                && Some(d) != target
+                && self.mob_pos(d).is_some_and(|q| {
+                    (p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2) <= 22250.0
+                })
+                // Mob::CheckLosFN: without a map everything is in sight
+                && (self.zone.as_ref().is_none_or(|z| z.spawns.map.is_none())
+                    || self.quest_check_los(caster, eq_quest_lua::LosTarget::Mob(u32::from(d))))
+        })
+    }
+
     fn hate_random(&mut self, id: u16) -> Option<u16> {
         let ids: Vec<u16> = self.entity.npcs.get(&id)?.combat.hate.ids().collect();
         if ids.is_empty() {
@@ -1361,6 +1390,25 @@ mod tests {
             autocast: timer,
             mana_tic: Timer::new(6000),
         }));
+    }
+
+    /// `EntityList::GetTargetForMez`: a hater in reach that is not the caster's target; none when the only
+    /// hater is the target or out of 150 units.
+    #[test]
+    fn the_mez_target_is_another_hater_in_reach() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().position = [10.0, 0.0, 0.0, 0.0];
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.position = [0.0; 4];
+        n.combat.hate.add(client, 50, 0);
+        n.combat.target = None;
+        assert_eq!(s.target_for_mez(npc), Some(client));
+        s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(client);
+        assert_eq!(s.target_for_mez(npc), None, "not the caster's target");
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.combat.target = None;
+        s.entity.clients.get_mut(&client).unwrap().position = [151.0, 0.0, 0.0, 0.0];
+        assert_eq!(s.target_for_mez(npc), None, "out of reach");
     }
 
     #[tokio::test]

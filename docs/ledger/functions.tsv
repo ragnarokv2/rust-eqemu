@@ -1060,7 +1060,7 @@ zone/client.cpp Client::GetReverseFactionCon	present	crates/zone/src/faction.rs	
 zone/client.cpp Client::GetScribeableSpells	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/client.cpp Client::GetScribedSpells	unknown		-	
 zone/client.cpp Client::GetSkill	present	crates/zone/src/bonuses.rs	-	
-zone/client.cpp Client::GetSkillTrainLevel	unknown		-	
+zone/client.cpp Client::GetSkillTrainLevel	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::GetStartZone	unknown		-	
 zone/client.cpp Client::GetTotalATK	present	crates/zone/src/stats_record.rs	-	
 zone/client.cpp Client::GoToDzSafeReturnOrBind	present	crates/zone/src/instance_zone.rs	-	
@@ -1125,7 +1125,7 @@ zone/client.cpp Client::MovePCDynamicZone	unknown		-	2 definitions
 zone/client.cpp Client::NPCSpawn	unknown		-	
 zone/client.cpp Client::NewAdventure	unknown		-	
 zone/client.cpp Client::NotifyNewTitlesAvailable	unknown		-	
-zone/client.cpp Client::OpenLFGuildWindow	unknown		-	
+zone/client.cpp Client::OpenLFGuildWindow	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::PlayMP3	unknown		-	
 zone/client.cpp Client::PlayerTradeEventLog	present	crates/zone/src/hooks.rs	-	
 zone/client.cpp Client::ProcessAggroMeter	present	crates/zone/src/aggro_meter.rs	-	
@@ -1294,7 +1294,7 @@ zone/client.cpp Client::UncompleteTask	present	crates/eq-quest-lua/src/task_api.
 zone/client.cpp Client::Undye	present	crates/zone/src/appearance_ops.rs	-	
 zone/client.cpp Client::UpdateAdmin	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::UpdateClientXTarget	unknown		-	
-zone/client.cpp Client::UpdateGroupAAs	unknown		-	
+zone/client.cpp Client::UpdateGroupAAs	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::UpdateLDoNPoints	present	crates/zone/src/ldon.rs	-	
 zone/client.cpp Client::UpdateLDoNWinLoss	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::UpdateLFP	present	crates/zone/src/lfg.rs	-	
@@ -10795,7 +10795,7 @@ zone/spell_effects.cpp NPC::GetFocusEffect	unknown		-
 zone/spells.cpp CalcBuffDuration_formula	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spells.cpp Client::CheckFizzle	unknown		-	
 zone/spells.cpp Client::CheckSongSkillIncrease	present	crates/zone/src/bard.rs	-	
-zone/spells.cpp Client::CheckSpecializeIncrease	present	crates/zone/src/spells.rs	-	
+zone/spells.cpp Client::CheckSpecializeIncrease	present	crates/zone/src/quest_mob_more.rs	-	
 zone/spells.cpp Client::DeleteItemRecastTimer	unknown		-	
 zone/spells.cpp Client::FindEmptyMemSlot	unknown		-	
 zone/spells.cpp Client::FindMemmedSpellBySlot	present	crates/eq-quest-lua/src/mob_misc_api.rs	-	
@@ -11747,7 +11747,7 @@ world/client.cpp Client::HandleNameApprovalPacket	unknown		-
 world/client.cpp Client::HandlePacket	present	crates/world/src/client.rs	-	
 world/client.cpp Client::HandleSendLoginInfoPacket	unknown		-	
 world/client.cpp Client::HandleZoneChangePacket	unknown		-	
-world/client.cpp Client::LoadDataBucketsCache	unknown		-	
+world/client.cpp Client::LoadDataBucketsCache	present	crates/eq-quest-lua/src/bindings.rs	-	
 world/client.cpp Client::OPCharCreate	unknown		-	
 world/client.cpp Client::Process	present	crates/loginserver/src/lib.rs	-	
 world/client.cpp Client::QueuePacket	present	crates/eq-quest-lua/src/host.rs	-	

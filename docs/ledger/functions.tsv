@@ -3499,7 +3499,7 @@ zone/groups.cpp Group::VerifyGroup	present	crates/zone/src/group_roles.rs	-	evid
 zone/groups.cpp Group::~Group	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/guild.cpp Client::RefreshGuildInfo	unknown		-	
 zone/guild.cpp Client::SendGuildChannel	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/guild.cpp Client::SendGuildDeletePacket	unknown		-	
+zone/guild.cpp Client::SendGuildDeletePacket	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp Client::SendGuildJoin	excluded	no caller: the only call is inside the commented-out EntityList::SendGuildJoin block of zone/guild.cpp (grep zone/ world/ common/)	-	evidence.tsv
 zone/guild.cpp Client::SendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv

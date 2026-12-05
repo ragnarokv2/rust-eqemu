@@ -1464,11 +1464,25 @@ impl crate::Server {
                 }
                 let gid = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
                 let list = self.guilds.make_guild_list();
-                for c in self.entity.clients.values_mut() {
-                    if c.guild_id == gid {
+                let ids: Vec<u16> = self
+                    .entity
+                    .clients
+                    .values()
+                    .filter(|c| c.guild_id == gid)
+                    .map(|c| c.id)
+                    .collect();
+                for id in ids {
+                    if let Some(c) = self.entity.clients.get_mut(&id) {
                         c.guild_id = GUILD_NONE;
                         c.guildrank = GUILD_RANK_NONE;
-                        c.message(0, "Your guild has been disbanded!");
+                        c.guild_tribute_opt_in = false;
+                    }
+                    self.send_guild_active_tributes(id, GUILD_NONE);
+                    if let Some(c) = self.entity.clients.get_mut(&id) {
+                        // Client::SendGuildDeletePacket: GuildDelete_Struct {guild_id}
+                        c.queue(OP_GuildDeleteGuild, gid.to_le_bytes().to_vec());
+                        // GUILD_DISBANDED
+                        c.message_string(259, 1377);
                         c.queue(OP_GuildsList, list.clone());
                     }
                 }
@@ -1959,6 +1973,36 @@ mod tests {
         assert_eq!(&out[0][..4], &5u32.to_le_bytes());
         assert!(out[0][4..].starts_with(b"Target\0"));
         assert!(out[0][68..].starts_with(b"a fine tank\0"));
+    }
+
+    /// ServerOP_DeleteGuild: a member here is told with OP_GuildDeleteGuild and GUILD_DISBANDED
+    /// and leaves the guild tribute. Before, it got a plain text message only.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_deleted_guild_sends_the_delete_packet() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.guild_id = 5;
+        c.guild_tribute_opt_in = true;
+        let id = s.entity.add_client(c);
+        s.world_handle_guild_message(crate::servertalk::OP_DELETE_GUILD, &5u32.to_le_bytes())
+            .await;
+        let c = &s.entity.clients[&id];
+        assert_eq!((c.guild_id, c.guild_tribute_opt_in), (GUILD_NONE, false));
+        let del: Vec<&Vec<u8>> = c
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_GuildDeleteGuild)
+            .map(|(_, d)| d)
+            .collect();
+        assert_eq!(del, [&5u32.to_le_bytes().to_vec()]);
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(o, d)| *o == OP_SimpleMessage && d[..4] == 1377u32.to_le_bytes())
+        );
     }
 
     #[test]

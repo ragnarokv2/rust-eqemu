@@ -813,6 +813,8 @@ impl Server {
                 "Group:GetLeaderName" => Some(self.groups.get_group(gid)?.leader_name.clone()),
                 "Raid:GetLeaderName" => Some(self.raids.raids.get(&gid)?.leader.clone()),
                 "TaskName" => Some(self.quest_task_name(args[0] as i64 as u32)),
+                // eq.get_aa_name: Zone::GetAAName ("" without a zone)
+                "AAName" => Some(self.aa_name(args[0] as i32)),
                 // EQ::invslot::GetInvPossessionsSlotName
                 "InvSlotName" => {
                     Some(crate::inventory::possessions_slot_name(args[0] as i64 as i16).to_string())
@@ -1333,6 +1335,26 @@ impl Server {
             "SetHideMe" => {
                 if self.entity.clients.contains_key(&id) {
                     self.set_hide_me(id, a[0] != 0.0).await;
+                }
+            }
+            // eq.safe_move: Client::GoToSafeCoords(zone, instance), to this zone's safe point
+            "GoToSafeCoords" => {
+                let (zone_id, instance_id) = self
+                    .zone
+                    .as_ref()
+                    .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+                self.move_pc_mode(
+                    id,
+                    zone_id,
+                    instance_id,
+                    [0.0; 4],
+                    crate::client::ZoneMode::ZoneToSafeCoords,
+                );
+            }
+            // eq.track_npc(entity_id): Client::SetTrackingID
+            "SetTrackingID" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.tracking.id = n as u16;
                 }
             }
             _ => self.quest_mob_set(id, key, a),

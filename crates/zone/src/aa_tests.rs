@@ -619,3 +619,64 @@ async fn increment_aa_grants_the_next_rank_of_the_ability() {
         .await;
     assert_eq!(points(&s), 2);
 }
+
+/// eq.get_aa_name: the ability's name by any of its rank ids, "" for rank 0 or an unknown rank.
+/// Before, the function did not exist.
+#[tokio::test]
+async fn get_aa_name_names_the_ability_of_a_rank() {
+    use std::sync::Arc;
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    assert_eq!(
+        s.quest_mob_get_str(0, "AAName", [100.0, 0.0]).as_deref(),
+        Some("")
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    let mut ab = AaAbility {
+        id: 10,
+        first_rank_id: 100,
+        name: "Innate Strength".into(),
+        ..Default::default()
+    };
+    ab.classes = 65535;
+    s.zone.as_mut().unwrap().aa = Arc::new(AaData::from_rows(
+        vec![ab],
+        vec![rank(100, 1, 1, 101), rank(101, 1, 1, -1)],
+        vec![],
+        vec![],
+    ));
+    let name = |s: &crate::Server, r: f64| s.quest_mob_get_str(0, "AAName", [r, 0.0]).unwrap();
+    assert_eq!(name(&s, 101.0), "Innate Strength");
+    assert_eq!(name(&s, 100.0), "Innate Strength");
+    assert_eq!(name(&s, 0.0), "");
+    assert_eq!(name(&s, 999.0), "");
+}
+
+/// eq.safe_move / eq.track_npc: Client::GoToSafeCoords zones the client to this zone's safe point,
+/// Client::SetTrackingID sets the tracking target. Before, neither existed.
+#[tokio::test]
+async fn safe_move_and_track_npc_set_the_client() {
+    use crate::client::ZoneMode;
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    let id = s
+        .entity
+        .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+    s.quest_mob_set_async(id, "SetTrackingID", [77.0, 0.0, 0.0, 0.0])
+        .await;
+    assert_eq!(s.entity.clients[&id].tracking.id, 77);
+    s.quest_mob_set_async(id, "GoToSafeCoords", [0.0; 4]).await;
+    let c = &s.entity.clients[&id];
+    assert_eq!(c.zone_mode, ZoneMode::ZoneToSafeCoords);
+}

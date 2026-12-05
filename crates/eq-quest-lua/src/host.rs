@@ -1069,6 +1069,11 @@ pub enum HostAction {
         duration: u32,
         text: String,
     },
+    /// `eq.set_rule(name, value)`: RuleManager::SetRule, this zone's rule (not saved)
+    SetRule {
+        name: String,
+        value: String,
+    },
 }
 
 /// What a script reads about a door (`Lua_Door`): a snapshot of `Doors`.

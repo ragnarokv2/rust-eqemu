@@ -4162,3 +4162,15 @@ functions	zone/qglobals.cpp QGlobalCache::LoadByNPCID	excluded		the port keeps n
 functions	zone/qglobals.cpp QGlobalCache::LoadByZoneID	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
 functions	zone/qglobals.cpp QGlobalCache::PurgeExpiredGlobals	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
 functions	zone/qglobals.cpp QGlobalCache::RemoveGlobal	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
+functions	zone/zonedb.cpp ZoneDatabase::GetEXPModifierByCharID	present	crates/zone/src/exp_modifiers.rs	pub(crate) async fn load_exp_modifier(&mut self, id: u16) {
+functions	zone/zonedb.cpp ZoneDatabase::GetAAEXPModifierByCharID	present	crates/zone/src/exp_modifiers.rs	pub(crate) async fn load_exp_modifier(&mut self, id: u16) {
+functions	zone/zonedb.cpp ZoneDatabase::SetAAEXPModifierByCharID	present	crates/zone/src/exp_modifiers.rs	pub(crate) async fn save_exp_modifier(&mut self, id: u16) {
+functions	zone/zonedb.cpp ZoneDatabase::LoadCharacterCurrency	present	crates/zone/src/zonedb.rs	self.rp::<CharacterCurrency>().find_one(&mut c, cid).await
+functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterLeadershipAbilities	present	crates/zone/src/gmcmd_rest30.rs	self.db.t("character_leadership_abilities"),
+functions	zone/zonedb.cpp ZoneDatabase::SendCharacterCorpseToGraveyard	present	crates/zone/src/gmcmd_rest30.rs	pub(crate) async fn move_player_corpses_to_graveyard(
+functions	zone/zonedb.cpp ZoneDatabase::SendCharacterCorpseToNonInstance	present	crates/zone/src/gmcmd_rest30.rs	pub(crate) async fn move_player_corpses_to_graveyard(
+functions	zone/zonedb.cpp ZoneDatabase::UpdateKarma	present	crates/zone/src/client_process.rs	"UPDATE `{}` SET `karma` = {karma} WHERE `id` = {account}",
+functions	zone/zonedb.cpp ZoneDatabase::SaveCharacterDiscipline	present	crates/zone/src/gmcmd_rest.rs	let repo = self.db.repo::<CharacterDisciplines>();
+functions	zone/zonedb.cpp ZoneDatabase::RemoveBuyLine	present	crates/zone/src/barter.rs	async fn remove_buy_line(&mut self, id: u16, slot: u32) {
+functions	zone/zonedb.cpp ZoneDatabase::ZoneDatabase	excluded		construction
+functions	zone/zonedb.cpp ZoneDatabase::ZDBInitVars	excluded		constructor reset of the C++ caches; the Rust Db has none

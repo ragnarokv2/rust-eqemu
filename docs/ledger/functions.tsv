@@ -10359,7 +10359,7 @@ zone/questmgr.cpp QuestManager::doanim	present	crates/eq-quest-lua/src/api.rs	-
 zone/questmgr.cpp QuestManager::echo	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::emote	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::enable_proximity_say	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::enable_spawn2	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::enable_spawn2	present	crates/zone/src/quest_spawn2.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/questmgr.cpp QuestManager::enabledtaskcount	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::enabletask	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::enabletitle	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
@@ -11494,7 +11494,7 @@ zone/zonedb.cpp ZoneDatabase::DeleteCharacterAAs	present	crates/zone/src/aa.rs	-
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterBandolier	present	crates/zone/src/bandolier.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterDiscipline	present	crates/zone/src/gmcmd_rest.rs	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::DeleteCharacterLeadershipAbilities	unknown		-	
+zone/zonedb.cpp ZoneDatabase::DeleteCharacterLeadershipAbilities	present	crates/zone/src/gmcmd_rest30.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterMaterialColor	present	crates/zone/src/appearance_ops.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterMemorizedSpell	present	crates/zone/src/spell_book.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterSpell	unknown		-	
@@ -11505,14 +11505,14 @@ zone/zonedb.cpp ZoneDatabase::DeleteMerchantTemp	present	crates/zone/src/merchan
 zone/zonedb.cpp ZoneDatabase::DeleteWorldContainer	present	crates/zone/src/tradeskills.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DivergeCharacterInvSnapshotFromInventory	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DivergeCharacterInventoryFromInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::GetAAEXPModifierByCharID	unknown		-	
+zone/zonedb.cpp ZoneDatabase::GetAAEXPModifierByCharID	present	crates/zone/src/exp_modifiers.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::GetBlockedSpellsCount	present	crates/zone/src/blocked_spells.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetCharacterBuriedCorpseCount	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseCount	present	crates/zone/src/data_bucket.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseDecayTimer	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseID	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseItemAt	present	crates/zone/src/data_bucket.rs	-	
-zone/zonedb.cpp ZoneDatabase::GetEXPModifierByCharID	unknown		-	
+zone/zonedb.cpp ZoneDatabase::GetEXPModifierByCharID	present	crates/zone/src/exp_modifiers.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::GetFactionData	present	crates/eq-formulas/src/formulas.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetFactionIDsForNPC	present	crates/zone/src/combat_data.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::GetFactionName	present	crates/zone/src/combat_data.rs	-	evidence.tsv
@@ -11531,7 +11531,7 @@ zone/zonedb.cpp ZoneDatabase::LoadCharacterBandolier	present	crates/zone/src/zon
 zone/zonedb.cpp ZoneDatabase::LoadCharacterBindPoint	present	crates/zone/src/zonedb.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadCharacterCorpses	present	crates/zone/src/player_corpse.rs	-	
-zone/zonedb.cpp ZoneDatabase::LoadCharacterCurrency	unknown		-	
+zone/zonedb.cpp ZoneDatabase::LoadCharacterCurrency	present	crates/zone/src/zonedb.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadCharacterData	present	crates/zone/src/zonedb.rs	-	
 zone/zonedb.cpp ZoneDatabase::LoadCharacterDisciplines	present	crates/zone/src/client_packet.rs	-	
 zone/zonedb.cpp ZoneDatabase::LoadCharacterEXPModifier	present	crates/zone/src/exp_modifiers.rs	-	
@@ -11559,7 +11559,7 @@ zone/zonedb.cpp ZoneDatabase::NoRentExpired	present	crates/zone/src/inventory_db
 zone/zonedb.cpp ZoneDatabase::ParseCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::QGlobalPurge	present	crates/zone/src/profanity.rs	-	
 zone/zonedb.cpp ZoneDatabase::RefreshGroupFromDB	present	crates/zone/src/gmcmd_gap_a.rs	-	
-zone/zonedb.cpp ZoneDatabase::RemoveBuyLine	unknown		-	
+zone/zonedb.cpp ZoneDatabase::RemoveBuyLine	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::RemoveTempFactions	present	crates/zone/src/combat_data.rs	-	
 zone/zonedb.cpp ZoneDatabase::RestoreCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SaveAuras	present	crates/zone/src/aura.rs	-	
@@ -11569,7 +11569,7 @@ zone/zonedb.cpp ZoneDatabase::SaveCharacterBinds	present	crates/zone/src/zonedb.
 zone/zonedb.cpp ZoneDatabase::SaveCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SaveCharacterCurrency	present	crates/zone/src/zonedb.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterData	present	crates/zone/src/zonedb.rs	-	
-zone/zonedb.cpp ZoneDatabase::SaveCharacterDiscipline	unknown		-	
+zone/zonedb.cpp ZoneDatabase::SaveCharacterDiscipline	present	crates/zone/src/gmcmd_rest.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SaveCharacterEXPModifier	present	crates/zone/src/exp_modifiers.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterInvSnapshot	present	crates/zone/src/inventory_db.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterLanguage	present	crates/zone/src/gm_training.rs	-	evidence.tsv
@@ -11586,9 +11586,9 @@ zone/zonedb.cpp ZoneDatabase::SaveMerchantTemp	present	crates/zone/src/merchant.
 zone/zonedb.cpp ZoneDatabase::SavePetInfo	present	crates/zone/src/pets.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveWorldContainer	present	crates/zone/src/world_containers.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveZoneCFG	present	crates/zone/src/gmcmd_gap_b.rs	-	
-zone/zonedb.cpp ZoneDatabase::SendCharacterCorpseToGraveyard	unknown		-	
-zone/zonedb.cpp ZoneDatabase::SendCharacterCorpseToNonInstance	unknown		-	
-zone/zonedb.cpp ZoneDatabase::SetAAEXPModifierByCharID	unknown		-	
+zone/zonedb.cpp ZoneDatabase::SendCharacterCorpseToGraveyard	present	crates/zone/src/gmcmd_rest30.rs	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::SendCharacterCorpseToNonInstance	present	crates/zone/src/gmcmd_rest30.rs	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::SetAAEXPModifierByCharID	present	crates/zone/src/exp_modifiers.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SetCharacterFactionLevel	present	crates/zone/src/faction.rs	-	
 zone/zonedb.cpp ZoneDatabase::SetEXPModifierByCharID	present	crates/zone/src/exp_modifiers.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SetSpecialAttkFlag	present	crates/zone/src/quest_act_npc.rs	-	evidence.tsv
@@ -11602,14 +11602,14 @@ zone/zonedb.cpp ZoneDatabase::UpdateCharacterCorpse	present	crates/zone/src/play
 zone/zonedb.cpp ZoneDatabase::UpdateCharacterCorpseConsent	unknown		-	
 zone/zonedb.cpp ZoneDatabase::UpdateGMStatus	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/zonedb.cpp ZoneDatabase::UpdateItemRecast	present	crates/zone/src/item_use.rs	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::UpdateKarma	unknown		-	
+zone/zonedb.cpp ZoneDatabase::UpdateKarma	present	crates/zone/src/client_process.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::UpdateRespawnTime	present	crates/zone/src/zone_npcs.rs	-	
-zone/zonedb.cpp ZoneDatabase::UpdateSpawn2Status	unknown		-	
+zone/zonedb.cpp ZoneDatabase::UpdateSpawn2Status	present	crates/zone/src/quest_spawn2.rs	-	
 zone/zonedb.cpp ZoneDatabase::UpdateTraderItemPrice	present	crates/zone/src/trader.rs	-	
 zone/zonedb.cpp ZoneDatabase::ValidateCharacterInvSnapshotTimestamp	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::ZDBInitVars	unknown		-	
+zone/zonedb.cpp ZoneDatabase::ZDBInitVars	excluded	constructor reset of the C++ caches; the Rust Db has none	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::ZeroPlayerProfileCurrency	present	crates/zone/src/zonedb.rs	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::ZoneDatabase	unknown		-	2 definitions
+zone/zonedb.cpp ZoneDatabase::ZoneDatabase	excluded	construction	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::getZoneShutDownDelay	present	crates/zone/src/quest_zone_rows.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::~ZoneDatabase	excluded	a destructor	-	evidence.tsv
 zone/zoning.cpp Client::CanEnterZone	present	crates/zone/src/quest_mob_get.rs	-	

@@ -17,7 +17,44 @@ use eq_map::Vec3;
 const DISCORD_MESSAGE_LEN: usize = 2000;
 const OP_DISCORD_WEBHOOK_MESSAGE: u16 = 0x4008;
 
+/// ServerOP_SpawnStatusChange
+const OP_SPAWN_STATUS_CHANGE: u16 = 0x0040;
+
 impl Server {
+    /// `QuestManager::enable_spawn2` / `disable_spawn2`: the point's `spawn2_disabled` row of this instance
+    /// (ZoneDatabase::UpdateSpawn2Status), then ServerOP_SpawnStatusChange to world, which every zone of the
+    /// instance (this one too) applies.
+    pub(crate) async fn quest_spawn2_status(&mut self, spawn2_id: u32, enabled: bool) {
+        use eq_db_repos::tables::spawn2_disabled::Spawn2Disabled;
+        let instance_id = self.zone.as_ref().map_or(0, |z| z.instance_id);
+        if let Ok(mut c) = self.db.conn().await {
+            let repo = self.db.repo::<Spawn2Disabled>();
+            let rows = crate::db::ok(
+                repo.get_where(
+                    &mut c,
+                    &format!("spawn2_id = {spawn2_id} and instance_id = {instance_id}"),
+                )
+                .await,
+                "UpdateSpawn2Status",
+            );
+            let mut row = rows.into_iter().next().unwrap_or_default();
+            // 1 = enabled 0 = disabled
+            row.disabled = i16::from(!enabled);
+            if row.id != 0 {
+                crate::db::ok(repo.update_one(&mut c, &row).await, "UpdateSpawn2Status");
+            } else {
+                row.spawn2_id = spawn2_id as i32;
+                row.instance_id = instance_id as i32;
+                crate::db::ok(repo.insert_one(&mut c, row).await, "UpdateSpawn2Status");
+            }
+        }
+        // ServerSpawnStatusChange_Struct { id u32, new_status u8, instance_id u32 }
+        let mut b = spawn2_id.to_le_bytes().to_vec();
+        b.extend([u8::from(enabled), 0, 0, 0]);
+        b.extend(instance_id.to_le_bytes());
+        self.world.send(OP_SPAWN_STATUS_CHANGE, &b);
+    }
+
     /// `QuestManager::spawn_from_spawn2`: the entity id of the NPC made.
     pub(crate) async fn quest_spawn_from_spawn2(&mut self, spawn2_id: u32) -> Option<u16> {
         let z = self.zone.as_ref()?;
@@ -172,5 +209,33 @@ mod tests {
         ));
         s.send_discord_message("no-such-webhook", "hello");
         assert_eq!(s.quest_spawn_from_spawn2(424242).await, None);
+    }
+
+    /// eq.disable_spawn2 / enable_spawn2: world hears ServerOP_SpawnStatusChange {id, status, instance}; the
+    /// point here changes only when world sends it back (as in the C++).
+    #[tokio::test]
+    async fn spawn2_status_goes_through_world() {
+        let (mut s, _): (Server, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        s.world
+            .on_event(&crate::servertalk::LinkEvent::Connected(tx));
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 7, 0, "qeynos2", 0, 0,
+        ));
+        s.quest_spawn2_status(55, false).await;
+        let f = rx.try_recv().expect("a packet to world");
+        assert_eq!(
+            u16::from_le_bytes([f[9], f[10]]),
+            super::OP_SPAWN_STATUS_CHANGE
+        );
+        let inst = s.zone.as_ref().unwrap().instance_id;
+        let mut want = 55u32.to_le_bytes().to_vec();
+        want.extend([0, 0, 0, 0]);
+        want.extend(inst.to_le_bytes());
+        assert_eq!(&f[11..], &want[..]);
     }
 }

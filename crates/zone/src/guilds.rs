@@ -629,6 +629,23 @@ impl GuildManager {
         if n.is_empty() { "Member" } else { n.as_str() }
     }
 
+    /// BaseGuildManager::GetGuildBankerStatus: the leader, or a rank with all four bank
+    /// permissions.
+    pub fn get_guild_banker_status(&self, guild_id: u32, rank: u8) -> bool {
+        if self.get_guild(guild_id).is_none() {
+            return false;
+        }
+        rank == GUILD_LEADER
+            || [
+                GUILD_ACTION_BANK_DEPOSIT_ITEMS,
+                GUILD_ACTION_BANK_PROMOTE_ITEMS,
+                GUILD_ACTION_BANK_VIEW_ITEMS,
+                GUILD_ACTION_BANK_WITHDRAW_ITEMS,
+            ]
+            .iter()
+            .all(|&a| self.check_permission(guild_id, rank, a))
+    }
+
     pub fn check_permission(&self, guild_id: u32, rank: u8, action: u32) -> bool {
         if rank == 0 || rank > GUILD_MAX_RANK {
             return false;
@@ -1330,7 +1347,6 @@ impl GuildManager {
 }
 
 impl crate::Server {
-    /// `ZoneGuildManager::ProcessWorldPacket` (zone/guild_mgr.cpp): the guild messages of world.
     /// BaseGuildManager::SetGuildURL / BaseGuildManager::SetGuildChannel (the row and the cache,
     /// then the guild refresh), then ZoneGuildManager::SendToWorldGuildURL /
     /// ZoneGuildManager::SendToWorldGuildChannel.
@@ -1379,6 +1395,32 @@ impl crate::Server {
         }
     }
 
+    /// EntityList::GuildSetPreRoFBankerFlag: the banker flag of each member of that rank in
+    /// this zone, saved and sent to world as a rank update (no rank change).
+    async fn guild_set_pre_rof_banker_flag(&mut self, gid: u32, rank: u8, on: bool) {
+        let members: Vec<(u32, Vec<u8>)> = self
+            .entity
+            .clients
+            .values()
+            .filter(|c| c.guild_id == gid && c.guildrank == rank)
+            .map(|c| (c.character_id, c.name.clone()))
+            .collect();
+        for (char_id, name) in members {
+            self.db
+                .raw(&format!(
+                    "UPDATE {} SET `banker` = {} WHERE `char_id` = {char_id}",
+                    self.db.t("guild_members"),
+                    u8::from(on)
+                ))
+                .await;
+            let alt = GuildManager::get_char_info(&self.db, char_id)
+                .await
+                .is_some_and(|c| c.alt);
+            GuildManager::send_rank_update_flag(&self.world, gid, &name, rank, on, alt, true);
+        }
+    }
+
+    /// `ZoneGuildManager::ProcessWorldPacket` (zone/guild_mgr.cpp): the guild messages of world.
     pub async fn world_handle_guild_message(&mut self, op: u16, d: &[u8]) {
         use crate::servertalk::*;
         match op {
@@ -1608,6 +1650,15 @@ impl crate::Server {
                 }
                 if func_id == GUILD_ACTION_DISPLAY_GUILD_NAME {
                     self.send_guild_spawn_appearance_for_guild(gid);
+                }
+                // ZoneGuildManager::IsActionABankAction: a bank permission change sets the
+                // banker flag of the rank's members here to whether the rank has all four
+                if (GUILD_ACTION_BANK_DEPOSIT_ITEMS..=GUILD_ACTION_BANK_PROMOTE_ITEMS)
+                    .contains(&func_id)
+                {
+                    let on = self.guilds.get_guild_banker_status(gid, rank as u8);
+                    self.guild_set_pre_rof_banker_flag(gid, rank as u8, on)
+                        .await;
                 }
             }
             OP_GUILD_RANK_NAME_CHANGE => {
@@ -2062,6 +2113,61 @@ mod tests {
         assert!(out[0].1.starts_with(b"Fivers\0"));
         assert_eq!(&out[2].1[..4], &GUILD_UPDATE_CHANNEL.to_le_bytes());
         assert_eq!(&out[3].1[..4], &GUILD_UPDATE_URL.to_le_bytes());
+    }
+
+    /// ServerOP_GuildPermissionUpdate of a bank permission: the members of that rank here get
+    /// their banker flag from whether the rank now has all four bank permissions
+    /// (EntityList::GuildSetPreRoFBankerFlag). Before, the flag never followed the permissions.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_bank_permission_change_sets_the_rank_s_banker_flag() {
+        use crate::client::Client;
+        use crate::servertalk::{OP_GUILD_PERMISSION_UPDATE, OP_GUILD_RANK_UPDATE};
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        let mut g = Guild {
+            id: 5,
+            ..Default::default()
+        };
+        // rank 3 has deposit, promote and view, not withdraw
+        g.permissions[GUILD_ACTION_BANK_WITHDRAW_ITEMS as usize] &= !rank_permission_bit(3);
+        for a in [
+            GUILD_ACTION_BANK_DEPOSIT_ITEMS,
+            GUILD_ACTION_BANK_PROMOTE_ITEMS,
+            GUILD_ACTION_BANK_VIEW_ITEMS,
+        ] {
+            g.permissions[a as usize] |= rank_permission_bit(3);
+        }
+        s.guilds.guilds.insert(5, g);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.name = b"Banky".to_vec();
+        c.guild_id = 5;
+        c.guildrank = 3;
+        s.entity.add_client(c);
+        let update = |value: u32| {
+            let mut u: ServerGuildPermissionUpdate_Struct = zeroed();
+            u.guild_id = 5;
+            u.rank = 3;
+            u.function_id = GUILD_ACTION_BANK_WITHDRAW_ITEMS;
+            u.function_value = value;
+            pod::to_vec(&u)
+        };
+        let banker = |rx: &mut tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>| {
+            std::iter::from_fn(|| rx.try_recv().ok())
+                .filter(|f| u16::from_le_bytes([f[9], f[10]]) == OP_GUILD_RANK_UPDATE)
+                .map(|f| {
+                    pod::read::<ServerGuildRankUpdate_Struct>(&f[11..])
+                        .unwrap()
+                        .banker
+                })
+                .collect::<Vec<u32>>()
+        };
+        s.world_handle_guild_message(OP_GUILD_PERMISSION_UPDATE, &update(1))
+            .await;
+        assert_eq!(banker(&mut rx), [1]);
+        s.world_handle_guild_message(OP_GUILD_PERMISSION_UPDATE, &update(0))
+            .await;
+        assert_eq!(banker(&mut rx), [0]);
     }
 
     #[test]

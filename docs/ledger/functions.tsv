@@ -3520,7 +3520,7 @@ zone/guild.cpp Client::SendGuildURL	present	crates/zone/src/guilds.rs	-	evidence
 zone/guild.cpp Client::SetGuildID	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SetGuildRank	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SetGuildTributeOptIn	present	crates/zone/src/guild_tribute.rs	-	evidence.tsv
-zone/guild.cpp EntityList::GuildSetPreRoFBankerFlag	unknown		-	
+zone/guild.cpp EntityList::GuildSetPreRoFBankerFlag	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::RefreshAllGuildInfo	excluded	no caller: grep of RefreshAllGuildInfo( over zone/ world/ common/ finds only the definition	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildChannel	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
@@ -3556,7 +3556,7 @@ zone/guild_mgr.cpp GuildBankManager::SplitStack	present	crates/zone/src/guild_ba
 zone/guild_mgr.cpp GuildBankManager::~GuildBankManager	excluded	trivial: empty destructor	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::DescribeGuild	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::GetGuildByGuildID	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild_mgr.cpp ZoneGuildManager::IsActionABankAction	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::IsActionABankAction	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::ListGuilds	present	crates/zone/src/gmcmd_rest11.rs	-	2 definitions
 zone/guild_mgr.cpp ZoneGuildManager::MakeGuildMembers	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::MemberAdd	present	crates/zone/src/guilds.rs	-	evidence.tsv
@@ -13091,7 +13091,7 @@ common/guild_base.cpp BaseGuildManager::GetBankerFlag	present	crates/zone/src/gu
 common/guild_base.cpp BaseGuildManager::GetCharInfo	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetDisplayedRank	unknown		-	
 common/guild_base.cpp BaseGuildManager::GetEntireGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::GetGuildBankerStatus	unknown		-	
+common/guild_base.cpp BaseGuildManager::GetGuildBankerStatus	present	crates/zone/src/guilds.rs	-	
 common/guild_base.cpp BaseGuildManager::GetGuildByGuildID	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetGuildChannel	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetGuildIDByCharacterID	unknown		-	

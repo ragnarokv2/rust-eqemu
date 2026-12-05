@@ -431,6 +431,18 @@ impl Server {
             .map_or((0, 0), |z| (z.zone_id, z.instance_id))
     }
 
+    /// Raid::SendRaidAssister / Raid::SendRaidMarker: tell every member in the zone that `name`
+    /// is a main assister (`RAID_DELEGATE_MAIN_ASSIST`) or marker (`RAID_DELEGATE_MAIN_MARKER`).
+    pub(crate) fn raid_send_delegate_all(&mut self, rid: u32, ability: u32, name: &str) {
+        if name.is_empty() {
+            return;
+        }
+        if let Some(id) = self.entity.by_name(name.as_bytes()) {
+            let p = delegate_packet_full(ability, 0, SET_DELEGATE, u32::from(id), name);
+            self.raid_queue_all(rid, OP_RaidDelegateAbility, &p);
+        }
+    }
+
     /// Raid::SendRaidAssisterTo / SendRaidMarkerTo: tell one client who the assisters and
     /// markers are (a member joining the raid).
     pub(crate) fn raid_send_delegates_to(&mut self, rid: u32, to: u16) {
@@ -715,6 +727,32 @@ mod tests {
             .find(|x| x.kind == ty)
             .unwrap()
             .id
+    }
+
+    /// A member that is (re)added to the raid with a main assist and marker role: every
+    /// member in the zone is told both roles again. Before, only the member row was sent.
+    #[tokio::test]
+    async fn readded_member_brings_its_assist_and_mark_roles() {
+        let (mut s, [leader, b, _c], _npc, rid) = fixture();
+        {
+            let m = s.raids.raids.get_mut(&rid).unwrap();
+            let r = m.members.iter_mut().find(|m| m.name == "Raid1").unwrap();
+            r.main_assister = 1;
+            r.main_marker = 2;
+        }
+        s.send_raid_add_all(rid, "Raid1");
+        for id in [leader, b] {
+            let p = out(&mut s, id, OP_RaidDelegateAbility);
+            let abilities: Vec<u32> = p
+                .iter()
+                .map(|p| u32::from_le_bytes(p[..4].try_into().unwrap()))
+                .collect();
+            assert_eq!(abilities, [3, 4]);
+            assert_eq!(
+                u32::from_le_bytes(p[0][20..24].try_into().unwrap()),
+                u32::from(b)
+            );
+        }
     }
 
     #[tokio::test]

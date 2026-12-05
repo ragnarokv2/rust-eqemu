@@ -364,7 +364,8 @@ impl Server {
         self.raid_queue_to(to, OP_RaidJoin, to_vec(&rc));
     }
 
-    fn send_raid_add_all(&mut self, rid: u32, who: &str) {
+    /// Raid::SendRaidAddAll: the member's row, then its assister and marker roles.
+    pub(crate) fn send_raid_add_all(&mut self, rid: u32, who: &str) {
         let Some(m) = self
             .raids
             .raids
@@ -374,6 +375,12 @@ impl Server {
             return;
         };
         self.raid_queue(rid, OP_RaidUpdate, &add_packet(&m));
+        if m.main_assister != 0 {
+            self.raid_send_delegate_all(rid, crate::raid_roles::RAID_DELEGATE_MAIN_ASSIST, who);
+        }
+        if m.main_marker != 0 {
+            self.raid_send_delegate_all(rid, crate::raid_roles::RAID_DELEGATE_MAIN_MARKER, who);
+        }
     }
 
     fn send_raid_remove_all(&mut self, rid: u32, who: &str) {

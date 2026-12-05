@@ -522,7 +522,21 @@ impl Server {
             .copied()
             .find(|i| (start..end).contains(i))
             .or_else(|| (start..end).find(|&i| buffs.slots[i].is_none()));
-        let slot = slot?;
+        let slot = match slot {
+            Some(s) => s,
+            // Mob::AddBuff: no room and nothing to overwrite: a detrimental buff takes the slot of the first
+            // beneficial buff (any slot, as upstream), which fades
+            None if spell.formula.detrimental && replace.is_empty() => {
+                let first = buffs.slots.iter().position(|b| {
+                    b.as_ref()
+                        .and_then(|b| self.spells.get(b.row.spell_id))
+                        .is_some_and(|e| e.is_beneficial())
+                })?;
+                self.fade_spell_buff(id, first);
+                first
+            }
+            None => return None,
+        };
         for i in replace {
             self.fade_spell_buff(id, i);
         }
@@ -912,5 +926,52 @@ mod slot_tests {
         assert_eq!(current_buff_slots(&m), 22);
         m.aabonuses.more.buff_slot_increase = 100;
         assert_eq!(current_buff_slots(&m), LONG_SLOTS);
+    }
+    /// Mob::AddBuff with every buff slot taken and nothing to overwrite: a detrimental buff takes the slot of the
+    /// first beneficial buff, which fades; a beneficial one is refused. Before, the detrimental buff was refused too.
+    #[tokio::test]
+    async fn a_detrimental_buff_on_a_full_bar_takes_the_first_beneficial_slot() {
+        use crate::spell_effects::tests::{spell, zone_fixture};
+        let (mut s, c, _) = zone_fixture();
+        let slots = current_buff_slots(&s.spell_mob(c).unwrap());
+        for i in 0..slots {
+            let id = 600 + i as u16;
+            let mut good = spell(id, 1 + i as i32, 5, 100, false);
+            good.formula.good_effect = 1;
+            s.spells.insert_for_test(good);
+            let b = s.buffs_mut(c).unwrap();
+            b.slots.resize_with(slots.max(b.slots.len()), || None);
+            b.slots[i] = Some(Buff {
+                row: CharacterBuffs {
+                    spell_id: id,
+                    caster_level: 10,
+                    ticsremaining: 50,
+                    ..Default::default()
+                },
+                caster: 0,
+            });
+        }
+        let row = |spell_id| Buff {
+            row: CharacterBuffs {
+                spell_id,
+                caster_level: 10,
+                ticsremaining: 10,
+                ..Default::default()
+            },
+            caster: 0,
+        };
+        let mut more = spell(700, 200, 5, 100, false);
+        more.formula.good_effect = 1;
+        s.spells.insert_for_test(more.clone());
+        assert_eq!(
+            s.add_spell_buff(c, &more, row(700)),
+            None,
+            "no room for a beneficial buff"
+        );
+        let dot = spell(701, 0, -5, 100, true);
+        s.spells.insert_for_test(dot.clone());
+        assert_eq!(s.add_spell_buff(c, &dot, row(701)), Some(0));
+        let b = s.buffs_mut(c).unwrap();
+        assert_eq!(b.slots[0].as_ref().map(|b| b.row.spell_id), Some(701));
     }
 }

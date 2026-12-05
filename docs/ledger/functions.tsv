@@ -3437,7 +3437,7 @@ zone/groups.cpp Group::GetHighestLevel	present	crates/zone/src/groups.rs	-	evide
 zone/groups.cpp Group::GetLeaderName	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/groups.cpp Group::GetLowestLevel	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/groups.cpp Group::GetMemberList	excluded	S1 bots	-	evidence.tsv
-zone/groups.cpp Group::GetMemberRole	unknown		-	2 definitions
+zone/groups.cpp Group::GetMemberRole	present	crates/zone/src/quest_mob_get.rs	-	2 definitions
 zone/groups.cpp Group::GetNumberNeedingHealedInGroup	excluded	S2 mercenaries	-	evidence.tsv
 zone/groups.cpp Group::GetRawBotList	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::GetTotalGroupDamage	present	crates/zone/src/death.rs	-	

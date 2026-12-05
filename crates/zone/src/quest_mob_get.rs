@@ -866,13 +866,21 @@ impl Server {
         let client = |name: &str| self.entity.by_name(name.as_bytes());
         Some(match key {
             "Group:GetLeader" => f64::from(client(&self.groups.get_group(gid)?.leader_name)?),
+            // Group::GetMemberRole: MemberRoles (RoleAssist 1, RoleTank 2, RolePuller 4, kept here as the
+            // role holders' names) and RoleLeader 8 for the leader; 0 for a mob not in the group
             "Group:GetMemberRole" => {
                 let name = self.name_of(args[1] as i64 as u16);
                 let g = self.groups.get_group(gid)?;
-                g.members
-                    .iter()
-                    .find(|m| m.name.eq_ignore_ascii_case(&name))
-                    .map_or(0.0, |m| f64::from(m.roles))
+                if !g.members.iter().any(|m| m.name.eq_ignore_ascii_case(&name)) {
+                    return Some(0.0);
+                }
+                let is = |n: &str| !n.is_empty() && n.eq_ignore_ascii_case(&name);
+                let r = &g.roles;
+                let role = u8::from(is(&r.main_assist))
+                    | (u8::from(is(&r.main_tank)) << 1)
+                    | (u8::from(is(&r.puller)) << 2)
+                    | (u8::from(is(&g.leader_name)) << 3);
+                f64::from(role)
             }
             "Raid:GetLeader" => f64::from(client(&self.raids.raids.get(&gid)?.leader)?),
             // Group / Raid::GetTotalGroupDamage(other): the damage on other's hate list of the members in
@@ -2836,7 +2844,8 @@ mod tests {
         let id = s.entity.add_client(c);
         let mut g = crate::groups::Group::new(9, "tester".into());
         g.add_member("Tester".into(), 1, false);
-        g.members[0].roles = 3;
+        g.roles.main_tank = "Tester".into();
+        g.roles.main_assist = "Tester".into();
         s.groups.groups.insert(9, g);
         let name = s.name_of(id);
         assert_eq!(name, "Tester");
@@ -2844,9 +2853,15 @@ mod tests {
             s.quest_mob_get(0, "Group:GetLeader", [9.0, 0.0]),
             Some(f64::from(id))
         );
+        // Group::GetMemberRole: assist 1 | tank 2 | leader 8 (names compared without case). Before, the role
+        // byte was never set and every member read 0
         assert_eq!(
             s.quest_mob_get(0, "Group:GetMemberRole", [9.0, f64::from(id)]),
-            Some(3.0)
+            Some(11.0)
+        );
+        assert_eq!(
+            s.quest_mob_get(0, "Group:GetMemberRole", [9.0, f64::from(npc)]),
+            Some(0.0)
         );
         assert_eq!(s.quest_mob_get(0, "Group:GetLeader", [10.0, 0.0]), None);
         assert_eq!(

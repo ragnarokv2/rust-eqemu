@@ -518,6 +518,8 @@ input_struct! {
         "PhR" phr: i32 = 0,
         /// `CombatRange(target)` as the caster sees it
         "in_combat_range" in_combat_range: bool = false,
+        /// `GetUseDoubleMeleeRoundDmgBonus()`: a round of the double melee round (SE 471) adds its damage mod
+        "use_double_melee_round_dmg_bonus" use_double_melee_round_dmg_bonus: bool = false,
         /// `FindBuff(DISC_UNHOLY_AURA)`
         "unholy_aura" unholy_aura: bool = false,
         "max_hp" max_hp: i64 = 0,

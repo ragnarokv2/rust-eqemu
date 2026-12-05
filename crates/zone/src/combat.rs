@@ -103,6 +103,8 @@ pub struct Combat {
     /// and `pTimerHarmTouch` are persistent timers (`crate::ptimer`)
     /// `aa_timers[aaTimerRampage]` (SE_AEMelee)
     pub(crate) aa_rampage: TimerState,
+    /// `use_double_melee_round_dmg_bonus`: the last `TryDoubleMeleeRoundEffect` gave a second round
+    pub(crate) double_melee_round: bool,
     /// `bind_sight_target` (SE_BindSight)
     pub(crate) bind_sight: Option<u16>,
     /// `HasMGB` (SE_MassGroupBuff): the next group buff hits everyone in range
@@ -234,6 +236,7 @@ impl Default for Combat {
             feigned: false,
             feign: TimerState::default(),
             aa_rampage: TimerState::default(),
+            double_melee_round: false,
             bind_sight: None,
             mgb: false,
             warcry: TimerState::default(),
@@ -466,6 +469,7 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         deity: c.deity,
         sitting: c.combat.sitting,
         berserk: c.combat.berserk,
+        use_double_melee_round_dmg_bonus: c.combat.double_melee_round,
         gm: pp.gm,
         exp: pp.exp,
         current_hp: c.combat_hp(),
@@ -1301,6 +1305,17 @@ impl Server {
         let m = Box::new(client_mob(c, &self.combat_data, &self.rules));
         if main {
             Box::pin(self.client_attack_rounds(id, target, &m)).await;
+            // Mob::TryDoubleMeleeRoundEffect (SE 471): a chance of a second round, with its damage mod
+            let chance = m.itembonuses.more.double_melee_round[0]
+                + m.aabonuses.more.double_melee_round[0]
+                + m.spellbonuses.more.double_melee_round[0];
+            let twice = chance != 0 && self.roll_percent(i64::from(chance));
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.combat.double_melee_round = twice;
+            }
+            if twice && self.combat_body(target).is_some() {
+                Box::pin(self.client_attack_rounds(id, target, &m)).await;
+            }
             // the Rampage AA / SE_AEMelee timer: an area attack with every round
             if self
                 .entity
@@ -3043,6 +3058,68 @@ mod tests {
         crate::timer::set_for_test(1000 + 2 * delay + 2);
         s.client_melee_tick(id).await;
         assert!(damage(&mut s) > 0);
+    }
+
+    /// TryDoubleMeleeRoundEffect (SE 471): at 100 percent the primary hand's rounds run twice a tick.
+    #[tokio::test]
+    async fn a_double_melee_round_swings_the_rounds_twice() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        crate::timer::set_for_test(1000);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.level = 1;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [1.1, 6.0, 3.0, 256.0];
+        c.current_hp = 50;
+        let id = s.entity.add_client(c);
+        let t = NpcType {
+            class_: 1,
+            level: 1,
+            max_hp: 100_000,
+            current_hp: 100_000,
+            ..Default::default()
+        };
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 2.0, 3.0, 0.0], None));
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.combat.target = Some(npc);
+        c.combat.auto_attack = true;
+        s.refresh_client_attack_timers(id);
+        let delay = s.entity.clients[&id].combat.timers.primary.duration();
+        // the client's own swings: Damage_Struct source (offset 2) is the client
+        let swings = |s: &mut crate::Server| {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            let n = c
+                .outbox
+                .iter()
+                .filter(|(op, p)| *op == OP_Damage && u16::from_le_bytes([p[2], p[3]]) == id)
+                .count();
+            c.outbox.clear();
+            n
+        };
+        crate::timer::set_for_test(1000 + delay + 1);
+        s.client_melee_tick(id).await;
+        let once = swings(&mut s);
+        assert!(once > 0);
+        assert!(!s.entity.clients[&id].combat.double_melee_round);
+
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.aa.bonuses.more.double_melee_round = [100, 50];
+        crate::timer::set_for_test(1000 + 2 * delay + 2);
+        s.client_melee_tick(id).await;
+        assert_eq!(swings(&mut s), 2 * once);
+        assert!(s.entity.clients[&id].combat.double_melee_round);
     }
 
     /// DoubleRiposte (SE 223, 100 percent) on the riposting NPC: a second counter after the first.

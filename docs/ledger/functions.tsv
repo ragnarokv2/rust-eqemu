@@ -1123,14 +1123,14 @@ zone/client.cpp Client::Message	present	crates/eq-bot/src/wire.rs	-
 zone/client.cpp Client::MessageString	present	crates/zone/src/chat.rs	-	3 definitions
 zone/client.cpp Client::MovePCDynamicZone	unknown		-	2 definitions
 zone/client.cpp Client::NPCSpawn	excluded	S3 Perl	-	evidence.tsv
-zone/client.cpp Client::NewAdventure	unknown		-	
-zone/client.cpp Client::NotifyNewTitlesAvailable	unknown		-	
+zone/client.cpp Client::NewAdventure	present	crates/zone/src/adventure.rs	-	evidence.tsv
+zone/client.cpp Client::NotifyNewTitlesAvailable	present	crates/zone/src/quest_api.rs	-	evidence.tsv
 zone/client.cpp Client::OpenLFGuildWindow	present	crates/zone/src/quest_mob_get.rs	-	
-zone/client.cpp Client::PlayMP3	unknown		-	
+zone/client.cpp Client::PlayMP3	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
 zone/client.cpp Client::PlayerTradeEventLog	present	crates/zone/src/hooks.rs	-	
 zone/client.cpp Client::ProcessAggroMeter	present	crates/zone/src/aggro_meter.rs	-	
-zone/client.cpp Client::ProcessAlternateCurrencyQueue	unknown		-	
-zone/client.cpp Client::ProcessInspectRequest	unknown		-	
+zone/client.cpp Client::ProcessAlternateCurrencyQueue	present	crates/zone/src/alt_currency.rs	-	evidence.tsv
+zone/client.cpp Client::ProcessInspectRequest	present	crates/zone/src/ops_b.rs	-	evidence.tsv
 zone/client.cpp Client::ProcessXTargetAutoHaters	present	crates/zone/src/xtargets.rs	-	
 zone/client.cpp Client::QuestReadBook	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::QuestReward	unknown		-	2 definitions
@@ -1139,25 +1139,25 @@ zone/client.cpp Client::ReadBook	present	crates/zone/src/item_use.rs	-
 zone/client.cpp Client::ReadBookByName	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::ReconnectUCS	unknown		-	
 zone/client.cpp Client::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
-zone/client.cpp Client::ReloadCharacterFaction	unknown		-	
+zone/client.cpp Client::ReloadCharacterFaction	present	crates/zone/src/gmcmd_rest2.rs	-	evidence.tsv
 zone/client.cpp Client::RemoveAAPoints	present	crates/zone/src/quest_mob_more.rs	-	
-zone/client.cpp Client::RemoveAlternateCurrencyValue	unknown		-	
-zone/client.cpp Client::RemoveAutoXTargets	unknown		-	
-zone/client.cpp Client::RemoveDynamicZoneID	unknown		-	
-zone/client.cpp Client::RemoveDzLockout	unknown		-	
-zone/client.cpp Client::RemoveDzLockouts	unknown		-	
+zone/client.cpp Client::RemoveAlternateCurrencyValue	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/client.cpp Client::RemoveAutoXTargets	present	crates/zone/src/xtargets.rs	-	evidence.tsv
+zone/client.cpp Client::RemoveDynamicZoneID	excluded	trivial: only erases the id from the client's dz id list (m_dynamic_zone_ids); Rust keeps no per-client list, a client's dynamic zones are the cached dzs that have it as a member	-	evidence.tsv
+zone/client.cpp Client::RemoveDzLockout	present	crates/zone/src/quest_dz_lockouts.rs	-	evidence.tsv
+zone/client.cpp Client::RemoveDzLockouts	present	crates/zone/src/quest_dz_lockouts.rs	-	evidence.tsv
 zone/client.cpp Client::RemoveEbonCrystals	present	crates/zone/src/augments.rs	-	
 zone/client.cpp Client::RemoveExpendedAA	present	crates/zone/src/aa.rs	-	
-zone/client.cpp Client::RemoveFromInstance	unknown		-	
+zone/client.cpp Client::RemoveFromInstance	present	crates/zone/src/worldops.rs	-	evidence.tsv
 zone/client.cpp Client::RemoveGroupXTargets	unknown		-	
 zone/client.cpp Client::RemoveItem	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::RemoveItemBySerialNumber	present	crates/zone/src/parcels.rs	-	
-zone/client.cpp Client::RemoveRadiantCrystals	unknown		-	
+zone/client.cpp Client::RemoveRadiantCrystals	present	crates/zone/src/augments.rs	-	evidence.tsv
 zone/client.cpp Client::RemoveRespawnOption	unknown		-	2 definitions
 zone/client.cpp Client::RemoveXTarget	present	crates/zone/src/xtargets.rs	-	
-zone/client.cpp Client::ReportConnectingState	unknown		-	
+zone/client.cpp Client::ReportConnectingState	present	crates/zone/src/client_process.rs	-	evidence.tsv
 zone/client.cpp Client::RequestPendingDzInvite	unknown		-	
-zone/client.cpp Client::ResetItemCooldown	unknown		-	
+zone/client.cpp Client::ResetItemCooldown	present	crates/zone/src/quest_cooldowns.rs	-	evidence.tsv
 zone/client.cpp Client::RewardFaction	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::Sacrifice	present	crates/zone/src/player_skills.rs	-	
 zone/client.cpp Client::SacrificeConfirm	present	crates/zone/src/player_skills.rs	-	
@@ -1168,14 +1168,14 @@ zone/client.cpp Client::SaveSpells	present	crates/zone/src/gmcmd_cmds.rs	-
 zone/client.cpp Client::ScribeSpells	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/client.cpp Client::SendAdventureCount	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::SendAdventureDetails	present	crates/zone/src/adventure.rs	-	
-zone/client.cpp Client::SendAdventureError	unknown		-	
-zone/client.cpp Client::SendAllPackets	unknown		-	
+zone/client.cpp Client::SendAdventureError	present	crates/zone/src/adventure.rs	-	evidence.tsv
+zone/client.cpp Client::SendAllPackets	present	crates/zone/src/client.rs	-	evidence.tsv
 zone/client.cpp Client::SendAltCurrencies	present	crates/zone/src/alt_currency.rs	-	
 zone/client.cpp Client::SendAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
-zone/client.cpp Client::SendAlternateCurrencyValues	unknown		-	
+zone/client.cpp Client::SendAlternateCurrencyValues	present	crates/zone/src/alt_currency.rs	-	evidence.tsv
 zone/client.cpp Client::SendBotCommandHelpWindow	unknown		-	
-zone/client.cpp Client::SendChatLineBreak	unknown		-	
-zone/client.cpp Client::SendClearMercInfo	unknown		-	
+zone/client.cpp Client::SendChatLineBreak	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+zone/client.cpp Client::SendClearMercInfo	excluded	S2 mercenaries	-	evidence.tsv
 zone/client.cpp Client::SendColoredText	unknown		-	
 zone/client.cpp Client::SendCrossZoneMessage	unknown		-	
 zone/client.cpp Client::SendCrossZoneMessageString	present	crates/zone/src/dz.rs	-	

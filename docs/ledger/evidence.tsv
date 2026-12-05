@@ -1158,3 +1158,23 @@ functions	zone/client.cpp Client::LeaveGroupXTargets	present	crates/zone/src/xta
 functions	zone/client.cpp Client::LeaveRaidXTargets	present	crates/zone/src/xtargets.rs	// a raid shares its haters (Raid::UpdateRaidXTargets), else the group does
 functions	zone/client.cpp Client::LoadAccountFlags	present	crates/zone/src/data_bucket.rs	async fn account_lookup(
 functions	zone/client.cpp Client::NPCSpawn	excluded		S3 Perl
+functions	zone/client.cpp Client::NewAdventure	present	crates/zone/src/adventure.rs	OP_ADVENTURE_REQUEST_ACCEPT => {
+functions	zone/client.cpp Client::NotifyNewTitlesAvailable	present	crates/zone/src/quest_api.rs	HostAction::NotifyNewTitles { client } => {
+functions	zone/client.cpp Client::PlayMP3	present	crates/zone/src/quest_mob_ops.rs	MobOp::PlayMp3(file) => {
+functions	zone/client.cpp Client::ProcessAlternateCurrencyQueue	present	crates/zone/src/alt_currency.rs	async fn ensure_alt_currency(
+functions	zone/client.cpp Client::ProcessInspectRequest	present	crates/zone/src/ops_b.rs	async fn process_inspect_request(
+functions	zone/client.cpp Client::ReloadCharacterFaction	present	crates/zone/src/gmcmd_rest2.rs	// ZoneDatabase::SetCharacterFactionLevel(char, faction, 0, 0)
+functions	zone/client.cpp Client::RemoveAlternateCurrencyValue	present	crates/eq-quest-lua/src/api.rs	client_only(e, "RemoveAlternateCurrencyValue")?;
+functions	zone/client.cpp Client::RemoveAutoXTargets	present	crates/zone/src/xtargets.rs	if c.xt.slots[i].id != 0 && !haters.contains(&c.xt.slots[i].id) {
+functions	zone/client.cpp Client::RemoveDynamicZoneID	excluded		trivial: only erases the id from the client's dz id list (m_dynamic_zone_ids); Rust keeps no per-client list, a client's dynamic zones are the cached dzs that have it as a member
+functions	zone/client.cpp Client::RemoveDzLockout	present	crates/zone/src/quest_dz_lockouts.rs	self.db.dz_remove_character_lockouts(*cid, e, ev).await;
+functions	zone/client.cpp Client::RemoveDzLockouts	present	crates/zone/src/quest_dz_lockouts.rs	self.db.dz_remove_character_lockouts(*cid, e, ev).await;
+functions	zone/client.cpp Client::RemoveFromInstance	present	crates/zone/src/worldops.rs	db.remove_client_from_instance(old, cid).await;
+functions	zone/client.cpp Client::RemoveRadiantCrystals	present	crates/zone/src/augments.rs	pub(crate) async fn remove_crystals(
+functions	zone/client.cpp Client::ReportConnectingState	present	crates/zone/src/client_process.rs	was destroyed before reaching the connected state: {:?}
+functions	zone/client.cpp Client::ResetItemCooldown	present	crates/zone/src/quest_cooldowns.rs	if key == "ResetItemCooldown" {
+functions	zone/client.cpp Client::SendAdventureError	present	crates/zone/src/adventure.rs	fn adv_error(&mut self, id: u16, text: &str) {
+functions	zone/client.cpp Client::SendAllPackets	present	crates/zone/src/client.rs	pub fn send_all_packets(&mut self) {
+functions	zone/client.cpp Client::SendAlternateCurrencyValues	present	crates/zone/src/alt_currency.rs	pub(crate) async fn alt_currency_zone_in(
+functions	zone/client.cpp Client::SendChatLineBreak	present	crates/zone/src/gmcmd_rest26.rs	let line = "------------------------------------------------";
+functions	zone/client.cpp Client::SendClearMercInfo	excluded		S2 mercenaries

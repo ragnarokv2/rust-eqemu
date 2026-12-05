@@ -544,7 +544,10 @@ impl Server {
             .map_or((0, 0), |z| (z.zone_id, z.instance_id));
         let Some(c) = self.cl(id) else { return };
         c.send_logout_packets();
-        // hate lists, pets, pending expedition invites: not in this port
+        // live re-invites a client that zoned with a pending invite: world keeps it
+        self.dz_save_pending_invite(id);
+        let Some(c) = self.cl(id) else { return };
+        // hate lists and pets: not in this port
         log!(
             Zoning,
             "Client [{}] char_name [{}] zoning to [{zone_id}] instance_id [{instance_id}] x [{}] y [{}] z [{}] zone_reason [{}] success [{}] zone_mode [{:?}] ({})",

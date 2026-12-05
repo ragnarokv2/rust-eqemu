@@ -54,6 +54,8 @@ pub const OP_DZ_LOCKOUT: u16 = 0x0462;
 pub const OP_DZ_LOCKOUT_DURATION: u16 = 0x0463;
 pub const OP_DZ_CHARACTER_LOCKOUT: u16 = 0x0464;
 pub const OP_DZ_ADD_PLAYER: u16 = 0x0465;
+pub const OP_DZ_SAVE_INVITE: u16 = 0x0466;
+pub const OP_DZ_REQUEST_INVITE: u16 = 0x0467;
 pub const OP_DZ_DURATION_UPDATE: u16 = 0x0453;
 pub const OP_DZ_EXPIRE_WARNING: u16 = 0x045b;
 
@@ -276,6 +278,7 @@ impl Server {
         self.dz_set_member_online(char_id, true);
         self.dz_send_window(id);
         self.dz_send_lockout_timers(id).await;
+        self.dz_request_pending_invite(char_id);
     }
 
     pub async fn dz_send_lockout_timers(&mut self, id: u16) {
@@ -1455,6 +1458,47 @@ impl Server {
         }
     }
 
+    /// DynamicZone::SendWorldPendingInvite (a client zoning with a pending expedition invite):
+    /// ServerOP_DzSaveInvite, a ServerDzCommand_Struct {dz_id, is_char_online, requester[64],
+    /// target[64], remove[64]}, which world sends back when the client asks from its new zone.
+    pub(crate) fn dz_save_pending_invite(&mut self, id: u16) {
+        let Some((invite, name)) = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| Some((c.pending_dz_invite.clone()?, c.name.clone())))
+        else {
+            return;
+        };
+        if !self
+            .dzs
+            .get(&invite.dz_id)
+            .is_some_and(|d| d.kind == DZ_TYPE_EXPEDITION)
+        {
+            return;
+        }
+        let mut b = invite.dz_id.to_le_bytes().to_vec();
+        b.push(0);
+        for n in [
+            invite.inviter.as_bytes(),
+            &name,
+            invite.swap_name.as_bytes(),
+        ] {
+            let mut f = [0u8; 64];
+            let l = n.len().min(63);
+            f[..l].copy_from_slice(&n[..l]);
+            b.extend(f);
+        }
+        self.world.send(OP_DZ_SAVE_INVITE, &b);
+    }
+
+    /// Client::RequestPendingDzInvite (at the end of Client::SendDynamicZoneUpdates): world is
+    /// asked for an invite saved from the previous zone (ServerCharacterID_Struct).
+    fn dz_request_pending_invite(&self, char_id: u32) {
+        self.world
+            .send(OP_DZ_REQUEST_INVITE, &char_id.to_le_bytes());
+    }
+
     /// Handle_OP_DzListTimers -> Client::DzListTimers: the character's replay timers only (not
     /// the event lockouts), one DZ_TIMER line each, or DZ_NO_TIMERS.
     pub async fn handle_dz_list_timers(&mut self, id: u16) {
@@ -2083,6 +2127,38 @@ mod tests {
         assert_eq!(&e[8..12], &9i32.to_le_bytes());
         assert_eq!(&e[12..16], &1.0f32.to_le_bytes(), "y");
         assert_eq!(&e[16..20], &30.0f32.to_le_bytes(), "x");
+    }
+
+    /// DynamicZone::SendWorldPendingInvite at zoning and Client::RequestPendingDzInvite at
+    /// zone-in: a pending expedition invite is kept by world across the zone change. Before,
+    /// it was lost with the zone.
+    #[tokio::test]
+    async fn a_pending_invite_is_saved_in_world_and_asked_for_again() {
+        let (mut s, id) = switch_fixture();
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.dzs.get_mut(&10).unwrap().kind = DZ_TYPE_EXPEDITION;
+        {
+            let c = s.cl(id).unwrap();
+            c.name = b"Target".to_vec();
+            c.pending_dz_invite = Some(PendingDzInvite {
+                dz_id: 10,
+                inviter: "Lead".into(),
+                swap_name: String::new(),
+            });
+        }
+        s.dz_save_pending_invite(id);
+        s.dz_client_connect(id).await;
+        let sent: Vec<(u16, Vec<u8>)> = std::iter::from_fn(|| rx.try_recv().ok())
+            .map(|f| (u16::from_le_bytes([f[9], f[10]]), f[11..].to_vec()))
+            .collect();
+        let save = &sent.iter().find(|x| x.0 == OP_DZ_SAVE_INVITE).unwrap().1;
+        assert_eq!(save.len(), 197);
+        assert_eq!(&save[..4], &10u32.to_le_bytes());
+        assert!(save[5..].starts_with(b"Lead\0"));
+        assert!(save[69..].starts_with(b"Target\0"));
+        let ask = &sent.iter().find(|x| x.0 == OP_DZ_REQUEST_INVITE).unwrap().1;
+        assert_eq!(&ask[..4], &2u32.to_le_bytes());
     }
 
     #[tokio::test]

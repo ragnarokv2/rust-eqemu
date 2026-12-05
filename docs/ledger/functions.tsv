@@ -1133,7 +1133,7 @@ zone/client.cpp Client::ProcessAlternateCurrencyQueue	present	crates/zone/src/al
 zone/client.cpp Client::ProcessInspectRequest	present	crates/zone/src/ops_b.rs	-	evidence.tsv
 zone/client.cpp Client::ProcessXTargetAutoHaters	present	crates/zone/src/xtargets.rs	-	
 zone/client.cpp Client::QuestReadBook	present	crates/eq-quest-lua/src/host.rs	-	
-zone/client.cpp Client::QuestReward	unknown		-	2 definitions
+zone/client.cpp Client::QuestReward	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
 zone/client.cpp Client::QueuePacket	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::ReadBook	present	crates/zone/src/item_use.rs	-	
 zone/client.cpp Client::ReadBookByName	present	crates/eq-quest-lua/src/host.rs	-	

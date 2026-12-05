@@ -1612,20 +1612,81 @@ end"#,
         vec![
             "say 7 1001 3 false true 0 false 4/3/2/1 mob3 None",
             "summon 3 1001 -1 [0, 0, 0, 0, 0]",
-            "exp 3 99",
+        ]
+    );
+    // the experience comes with the reward window (Client::QuestReward)
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::GiveCash {
+                client: 3,
+                copper: 1,
+                silver: 2,
+                gold: 3,
+                platinum: 4
+            },
+            HostAction::QuestReward {
+                client: 3,
+                target: NPC,
+                coin: [1, 2, 3, 4],
+                items: [0; 8],
+                exp: 99,
+                faction: false,
+                reward_faction: (0, 0),
+            }
+        ]
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+}
+
+/// Client:QuestReward(target, table): the items list (up to the first nil) and a {faction, amount} pair go to
+/// the reward; the legacy faction flag of the positional form too. Before, the faction and the reward window
+/// were left out.
+#[test]
+fn quest_reward_table_items_and_faction() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:QuestReward(e.self, {exp = 5, items = {11, 12}, faction = {77, 10}})
+  e.other:QuestReward(e.self, 0, 0, 0, 0, 13, 0, true)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let rewards: Vec<HostAction> = host
+        .actions()
+        .into_iter()
+        .filter(|a| matches!(a, HostAction::QuestReward { .. }))
+        .collect();
+    assert_eq!(
+        rewards,
+        vec![
+            HostAction::QuestReward {
+                client: CLIENT,
+                target: NPC,
+                coin: [0; 4],
+                items: [11, 12, -1, -1, -1, -1, -1, -1],
+                exp: 5,
+                faction: false,
+                reward_faction: (77, 10),
+            },
+            HostAction::QuestReward {
+                client: CLIENT,
+                target: NPC,
+                coin: [0; 4],
+                items: [13, 0, 0, 0, 0, 0, 0, 0],
+                exp: 0,
+                faction: true,
+                reward_faction: (0, 0),
+            }
         ]
     );
     assert_eq!(
-        host.actions(),
-        vec![HostAction::GiveCash {
-            client: 3,
-            copper: 1,
-            silver: 2,
-            gold: 3,
-            platinum: 4
-        }]
+        host.calls()
+            .iter()
+            .filter(|c| c.starts_with("summon 3"))
+            .count(),
+        3
     );
-    assert!(q.errors().is_empty(), "{:?}", q.errors());
 }
 
 fn item(id: u32, charges: i32) -> ItemInfo {

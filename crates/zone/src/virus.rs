@@ -178,7 +178,7 @@ impl Server {
     }
 
     /// `Mob::SpreadVirusEffect`: the original caster lands the virus on each target that lacks it, with the
-    /// spreader's time left. shortcut: the target's client sees the spell's own duration until its next buff update.
+    /// spreader's time left, which a client target's buff window shows.
     async fn spread_virus(&mut self, spreader: u16, s: &SpellData, caster: u16, tics: i32) {
         if tics == 0 || self.entity.mob_ref(caster).is_none() {
             return;
@@ -197,14 +197,19 @@ impl Server {
                 continue;
             }
             self.spell_on_target(caster, t, s.id).await;
-            if let Some(b) = self.buffs_mut(t)
-                && let Some(buff) = b
-                    .slots
-                    .iter_mut()
-                    .flatten()
-                    .find(|b| b.row.spell_id == s.id)
+            let slot = self.buffs_mut(t).and_then(|b| {
+                b.slots.iter_mut().enumerate().find_map(|(i, b)| {
+                    b.as_mut().filter(|b| b.row.spell_id == s.id).map(|b| {
+                        b.row.ticsremaining = tics;
+                        i
+                    })
+                })
+            });
+            // the client's buff window shows the spreader's time left (the C++ passes it to SpellOnTarget)
+            if let Some(slot) = slot
+                && self.entity.clients.contains_key(&t)
             {
-                buff.row.ticsremaining = tics;
+                self.send_buff_num_hit_packet(t, slot);
             }
         }
     }
@@ -268,5 +273,55 @@ mod tests {
         assert_eq!(tics(&s, near), Some(4));
         assert_eq!(tics(&s, far), None);
         assert_eq!(tics(&s, caster), None);
+    }
+
+    /// A beneficial virus on a player spreads to a player near it, whose buff window shows the time left of
+    /// the spreader's buff (`SpellOnTarget(.., duration)` in the C++).
+    #[tokio::test]
+    async fn a_spread_virus_shows_the_time_left_on_the_new_players_buffs() {
+        let (mut s, a, _npc) = zone_fixture();
+        let mut c = crate::client::Client::new("127.0.0.1:9".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.name = b"Bee".to_vec();
+        c.level = 10;
+        c.position = [5.0, 1.0, 1.0, 0.0];
+        let b = s.entity.add_client(c);
+        s.entity.clients.get_mut(&a).unwrap().position = [1.0, 1.0, 1.0, 0.0];
+        let mut sp = spell(351, 0, -1, 10, false);
+        sp.formula.good_effect = 1;
+        sp.formula.target_type = 6; // self
+        let e = &mut sp.extra.ints;
+        (e.viral_targets, e.viral_timer, e.viral_range) = (1, 1, 50);
+        s.spells.insert_for_test(sp.clone());
+        let m = s.spell_mob(a).unwrap();
+        s.land_spell(a, a, &m, &sp).await;
+        s.entity
+            .clients
+            .get_mut(&a)
+            .unwrap()
+            .buffs
+            .slots
+            .iter_mut()
+            .flatten()
+            .for_each(|x| x.row.ticsremaining = 4);
+        assert_eq!(
+            s.entity.clients[&a].buffs.virus.len(),
+            1,
+            "the virus is on the first player"
+        );
+        s.entity.clients.get_mut(&b).unwrap().outbox.clear();
+        crate::timer::set_for_test(2001);
+        s.process_viruses().await;
+        let shown: Vec<i32> = s.entity.clients[&b]
+            .outbox
+            .iter()
+            .filter(|(o, p)| *o == eq_rof2::ops::OP_BuffCreate && p.len() > 20)
+            .map(|(_, p)| {
+                // BuffIcon_Struct header, then the one entry: buff_slot, spell_id, tics_remaining
+                let h = std::mem::size_of::<eq_rof2::structs::emu::BuffIcon_Struct>();
+                i32::from_le_bytes(p[h + 8..h + 12].try_into().unwrap())
+            })
+            .collect();
+        assert_eq!(shown.last(), Some(&4), "{shown:?}");
     }
 }

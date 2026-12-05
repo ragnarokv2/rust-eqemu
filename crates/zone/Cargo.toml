@@ -32,5 +32,6 @@ rust-queryserv = { path = "../queryserv" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "signal"] }
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
 serde_json = "1"
+axum = { version = "0.8", features = ["ws"] }
 socket2 = "0.6"
 rand = "0.9"

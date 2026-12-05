@@ -76,20 +76,20 @@ zone/aggro.cpp Mob::RemoveFromFeignMemory	present	crates/zone/src/feign.rs	-
 zone/aggro.cpp Mob::RogueEvade	present	crates/zone/src/special_attacks.rs	-	
 zone/aggro.cpp NPC::DescribeAggro	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/aggromanager.cpp AggroMeter::AggroMeter	unknown		-	
-zone/api_service.cpp ApiGetClientListDetail	unknown		-	
-zone/api_service.cpp ApiGetCorpseListDetail	unknown		-	
-zone/api_service.cpp ApiGetDoorListDetail	unknown		-	
-zone/api_service.cpp ApiGetLogsysCategories	unknown		-	
-zone/api_service.cpp ApiGetMobListDetail	unknown		-	
-zone/api_service.cpp ApiGetNpcListDetail	unknown		-	
-zone/api_service.cpp ApiGetObjectListDetail	unknown		-	
-zone/api_service.cpp ApiGetOpcodeList	unknown		-	
-zone/api_service.cpp ApiGetPacketStatistics	unknown		-	
-zone/api_service.cpp ApiGetZoneAttributes	unknown		-	
-zone/api_service.cpp ApiSetLoggingLevel	unknown		-	
+zone/api_service.cpp ApiGetClientListDetail	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetCorpseListDetail	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetDoorListDetail	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetLogsysCategories	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetMobListDetail	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetNpcListDetail	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetObjectListDetail	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetOpcodeList	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetPacketStatistics	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetZoneAttributes	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiSetLoggingLevel	present	crates/zone/src/api_service.rs	-	
 zone/api_service.cpp CheckLogin	present	crates/world/src/console_cmds.rs	-	
-zone/api_service.cpp RegisterApiLogEvent	unknown		-	
-zone/api_service.cpp RegisterApiService	unknown		-	
+zone/api_service.cpp RegisterApiLogEvent	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp RegisterApiService	present	crates/zone/src/api_service.rs	-	
 zone/attack.cpp Client::CheckDoubleAttack	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Client::CheckDoubleRangedAttack	present	crates/zone/src/special_attacks.rs	-	
 zone/attack.cpp Client::CheckDualWield	present	crates/eq-formulas/src/formulas.rs	-	
@@ -12199,7 +12199,7 @@ loginserver/loginserver_webserver.cpp LoginserverWebserver::TokenManager::AuthCa
 loginserver/loginserver_webserver.cpp LoginserverWebserver::TokenManager::CheckApiAuthorizationHeaders	present	crates/loginserver/src/web.rs	-	
 loginserver/loginserver_webserver.cpp ParseRequestBody	present	crates/loginserver/src/web.rs	-	
 loginserver/loginserver_webserver.cpp RegisterRoutes	present	crates/loginserver/src/web.rs	-	evidence.tsv
-loginserver/loginserver_webserver.cpp SendResponse	present	crates/loginserver/src/web.rs	-	evidence.tsv
+loginserver/loginserver_webserver.cpp SendResponse	present	crates/zone/src/api_service.rs	-	evidence.tsv entry not needed (the scan says present)
 loginserver/loginserver_webserver.cpp TokenManager::GetToken	present	crates/loginserver/src/web.rs	-	evidence.tsv
 loginserver/loginserver_webserver.cpp TokenManager::LoadApiTokens	present	crates/loginserver/src/db.rs	-	
 loginserver/loginserver_webserver.cpp TokenManager::TokenExists	present	crates/loginserver/src/web.rs	-	evidence.tsv
@@ -13936,17 +13936,17 @@ common/net/tcp_server.cpp EQ::Net::TCPServer::Listen	excluded	C++ infrastructure
 common/net/tcp_server.cpp EQ::Net::TCPServer::TCPServer	excluded	C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk	-	evidence.tsv
 common/net/tcp_server.cpp EQ::Net::TCPServer::~TCPServer	excluded	C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk	-	evidence.tsv
 common/net/tcp_server.cpp on_close_tcp_server_handle	excluded	C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk	-	evidence.tsv
-common/net/websocket_server.cpp EQ::Net::WebsocketServer::DispatchEvent	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
+common/net/websocket_server.cpp EQ::Net::WebsocketServer::DispatchEvent	present	crates/zone/src/api_service.rs	-	evidence.tsv entry not needed (the scan says present)
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::DoSubscribe	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::DoUnsubscribe	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
-common/net/websocket_server.cpp EQ::Net::WebsocketServer::HandleRequest	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
+common/net/websocket_server.cpp EQ::Net::WebsocketServer::HandleRequest	present	crates/zone/src/api_service.rs	-	evidence.tsv entry not needed (the scan says present)
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::IsSubscribed	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
-common/net/websocket_server.cpp EQ::Net::WebsocketServer::Login	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
+common/net/websocket_server.cpp EQ::Net::WebsocketServer::Login	present	crates/zone/src/api_service.rs	-	evidence.tsv entry not needed (the scan says present)
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::ReleaseConnection	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::SetLoginHandler	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::SetMethodHandler	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
-common/net/websocket_server.cpp EQ::Net::WebsocketServer::Subscribe	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
-common/net/websocket_server.cpp EQ::Net::WebsocketServer::Unsubscribe	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
+common/net/websocket_server.cpp EQ::Net::WebsocketServer::Subscribe	present	crates/zone/src/api_service.rs	-	evidence.tsv entry not needed (the scan says present)
+common/net/websocket_server.cpp EQ::Net::WebsocketServer::Unsubscribe	present	crates/zone/src/api_service.rs	-	evidence.tsv entry not needed (the scan says present)
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::UnsubscribeAll	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::WebsocketServer	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::~WebsocketServer	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
@@ -13957,10 +13957,10 @@ common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::G
 common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::GetTCPConnection	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::GetWebsocketConnection	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::IsAuthorized	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
-common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::OnMessage	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
+common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::OnMessage	present	crates/zone/src/api_service.rs	-	evidence.tsv entry not needed (the scan says present)
 common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::RemoteIP	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::RemotePort	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
-common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::SendResponse	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
+common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::SendResponse	present	crates/zone/src/api_service.rs	-	evidence.tsv entry not needed (the scan says present)
 common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::SetAuthorized	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::WebsocketServerConnection	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::~WebsocketServerConnection	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv

@@ -129,7 +129,7 @@ Not in the ledger yet:
 
 | Inventory | Why |
 |---|---|
-| Calls Spire makes to the server | needs the Spire source. Known not ported in world: the HTTP and websocket API (`zone/api_service.cpp`, 909 lines; `world/eqemu_api_world_data_service.cpp`, 280 lines), the world command line commands |
+| Calls Spire makes to the server | needs the Spire source. The zone's websocket API (`zone/api_service.cpp`: login, subscribe, the eleven methods and the log event) is ported in `crates/zone/src/api_service.rs`, on the zone port over TCP. Known not ported in world: `world/eqemu_api_world_data_service.cpp` (280 lines), the world command line commands |
 | Perl quest files | 4,106 in the reference quest set, which is not in this repository; each needs a Lua file that loads and passes G5 |
 | Server-to-server opcodes a program sends | only the handling side is counted |
 | Statements in `PORTING_STATUS.md` | the ledger README prints the number of lines with "not ported" and "not live-tested" (69 and 20 on 2026-12-03); they are not rows |

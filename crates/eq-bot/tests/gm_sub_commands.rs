@@ -444,3 +444,36 @@ fn group7b_set_checksum_and_permanent_class() {
         assert_eq!(class, 2, "#set class_permanent saves the class");
     });
 }
+
+/// `#set name` on another client: the name filter refuses a short name, a good one is saved to the row.
+#[test]
+fn group7b_set_name_of_a_client() {
+    run_with(vec![], |st| async move {
+        let mut gm = gm_with_status(&st, "namegm", "Namegm", 255).await;
+        st.enter(&mut gm, "Namegm").await;
+        let mut other = st.new_character("nameother", "Nameother").await;
+        st.enter(&mut other, "Nameother").await;
+        tokio::time::sleep(Duration::from_millis(1000)).await;
+        assert!(gm.target_name("Nameother"), "the other client is in sight");
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        says(&gm, "#set name", "Usage: #set name [Name]").await;
+        says(&gm, "#set name Abc", "Unable to rename Nameother").await;
+        says(
+            &gm,
+            "#set name Renamedother",
+            "Successfully renamed Nameother to Renamedother",
+        )
+        .await;
+        let p = st.prefix.clone();
+        let n: u32 = st
+            .conn()
+            .await
+            .query_first(format!(
+                "SELECT COUNT(*) FROM {p}character_data WHERE name = 'Renamedother'"
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(n, 1, "the new name is in the character row");
+    });
+}

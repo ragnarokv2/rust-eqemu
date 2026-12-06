@@ -2160,552 +2160,552 @@ Object:VarSave	present	crates/eq-quest-lua		method
 Object.null (property)	present	crates/eq-quest-lua		property
 Object.valid (property)	present	crates/eq-quest-lua		property
 ObjectList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
-Opcode.0x0193	present	crates/eq-quest-lua		constant
-Opcode.0x0347	present	crates/eq-quest-lua		constant
-Opcode.AAAction	present	crates/eq-quest-lua		constant
-Opcode.AAExpUpdate	present	crates/eq-quest-lua		constant
-Opcode.AcceptNewTask	present	crates/eq-quest-lua		constant
-Opcode.AckPacket	present	crates/eq-quest-lua		constant
-Opcode.Action	present	crates/eq-quest-lua		constant
-Opcode.Action2	present	crates/eq-quest-lua		constant
-Opcode.AdventureData	present	crates/eq-quest-lua		constant
-Opcode.AdventureDetails	present	crates/eq-quest-lua		constant
-Opcode.AdventureFinish	present	crates/eq-quest-lua		constant
-Opcode.AdventureInfo	present	crates/eq-quest-lua		constant
-Opcode.AdventureInfoRequest	present	crates/eq-quest-lua		constant
-Opcode.AdventureLeaderboardReply	present	crates/eq-quest-lua		constant
-Opcode.AdventureLeaderboardRequest	present	crates/eq-quest-lua		constant
-Opcode.AdventureMerchantPurchase	present	crates/eq-quest-lua		constant
-Opcode.AdventureMerchantRequest	present	crates/eq-quest-lua		constant
-Opcode.AdventureMerchantResponse	present	crates/eq-quest-lua		constant
-Opcode.AdventureMerchantSell	present	crates/eq-quest-lua		constant
-Opcode.AdventurePointsUpdate	present	crates/eq-quest-lua		constant
-Opcode.AdventureRequest	present	crates/eq-quest-lua		constant
-Opcode.AdventureStatsReply	present	crates/eq-quest-lua		constant
-Opcode.AdventureStatsRequest	present	crates/eq-quest-lua		constant
-Opcode.AdventureUpdate	present	crates/eq-quest-lua		constant
-Opcode.AltCurrency	present	crates/eq-quest-lua		constant
-Opcode.AltCurrencyMerchantReply	present	crates/eq-quest-lua		constant
-Opcode.AltCurrencyMerchantRequest	present	crates/eq-quest-lua		constant
-Opcode.AltCurrencyPurchase	present	crates/eq-quest-lua		constant
-Opcode.AltCurrencyReclaim	present	crates/eq-quest-lua		constant
-Opcode.AltCurrencySell	present	crates/eq-quest-lua		constant
-Opcode.AltCurrencySellSelection	present	crates/eq-quest-lua		constant
-Opcode.Animation	present	crates/eq-quest-lua		constant
-Opcode.AnnoyingZoneUnknown	present	crates/eq-quest-lua		constant
-Opcode.ApplyPoison	present	crates/eq-quest-lua		constant
-Opcode.ApproveName	present	crates/eq-quest-lua		constant
-Opcode.ApproveWorld	present	crates/eq-quest-lua		constant
-Opcode.ApproveZone	present	crates/eq-quest-lua		constant
-Opcode.Assist	present	crates/eq-quest-lua		constant
-Opcode.AssistGroup	present	crates/eq-quest-lua		constant
-Opcode.AugmentInfo	present	crates/eq-quest-lua		constant
-Opcode.AugmentItem	present	crates/eq-quest-lua		constant
-Opcode.AutoAttack	present	crates/eq-quest-lua		constant
-Opcode.AutoAttack2	present	crates/eq-quest-lua		constant
-Opcode.AutoFire	present	crates/eq-quest-lua		constant
-Opcode.Bandolier	present	crates/eq-quest-lua		constant
-Opcode.BankerChange	present	crates/eq-quest-lua		constant
-Opcode.Barter	present	crates/eq-quest-lua		constant
-Opcode.Bazaar	present	crates/eq-quest-lua		constant
-Opcode.BazaarInspect	present	crates/eq-quest-lua		constant
-Opcode.BazaarSearch	present	crates/eq-quest-lua		constant
-Opcode.BecomeCorpse	present	crates/eq-quest-lua		constant
-Opcode.BecomeTrader	present	crates/eq-quest-lua		constant
-Opcode.Begging	present	crates/eq-quest-lua		constant
-Opcode.BeginCast	present	crates/eq-quest-lua		constant
-Opcode.Bind_Wound	present	crates/eq-quest-lua		constant
-Opcode.BlockedBuffs	present	crates/eq-quest-lua		constant
-Opcode.BoardBoat	present	crates/eq-quest-lua		constant
-Opcode.Buff	present	crates/eq-quest-lua		constant
-Opcode.BuffCreate	present	crates/eq-quest-lua		constant
-Opcode.BuffRemoveRequest	present	crates/eq-quest-lua		constant
-Opcode.Bug	present	crates/eq-quest-lua		constant
-Opcode.CameraEffect	present	crates/eq-quest-lua		constant
-Opcode.Camp	present	crates/eq-quest-lua		constant
-Opcode.CancelTask	present	crates/eq-quest-lua		constant
-Opcode.CancelTrade	present	crates/eq-quest-lua		constant
-Opcode.CastSpell	present	crates/eq-quest-lua		constant
-Opcode.ChangeSize	present	crates/eq-quest-lua		constant
-Opcode.ChannelMessage	present	crates/eq-quest-lua		constant
-Opcode.CharInventory	present	crates/eq-quest-lua		constant
-Opcode.CharacterCreate	present	crates/eq-quest-lua		constant
-Opcode.CharacterCreateRequest	present	crates/eq-quest-lua		constant
-Opcode.Charm	present	crates/eq-quest-lua		constant
-Opcode.ChatMessage	present	crates/eq-quest-lua		constant
-Opcode.ClearBlockedBuffs	present	crates/eq-quest-lua		constant
-Opcode.ClearNPCMarks	present	crates/eq-quest-lua		constant
-Opcode.ClearObject	present	crates/eq-quest-lua		constant
-Opcode.ClearSurname	present	crates/eq-quest-lua		constant
-Opcode.ClickDoor	present	crates/eq-quest-lua		constant
-Opcode.ClickObject	present	crates/eq-quest-lua		constant
-Opcode.ClickObjectAction	present	crates/eq-quest-lua		constant
-Opcode.ClientError	present	crates/eq-quest-lua		constant
-Opcode.ClientReady	present	crates/eq-quest-lua		constant
-Opcode.ClientTimeStamp	present	crates/eq-quest-lua		constant
-Opcode.ClientUpdate	present	crates/eq-quest-lua		constant
-Opcode.CloseContainer	present	crates/eq-quest-lua		constant
-Opcode.CloseTributeMaster	present	crates/eq-quest-lua		constant
-Opcode.ColoredText	present	crates/eq-quest-lua		constant
-Opcode.CombatAbility	present	crates/eq-quest-lua		constant
-Opcode.Command	present	crates/eq-quest-lua		constant
-Opcode.CompletedTasks	present	crates/eq-quest-lua		constant
-Opcode.ConfirmDelete	present	crates/eq-quest-lua		constant
-Opcode.Consent	present	crates/eq-quest-lua		constant
-Opcode.ConsentDeny	present	crates/eq-quest-lua		constant
-Opcode.ConsentResponse	present	crates/eq-quest-lua		constant
-Opcode.Consider	present	crates/eq-quest-lua		constant
-Opcode.ConsiderCorpse	present	crates/eq-quest-lua		constant
-Opcode.Consume	present	crates/eq-quest-lua		constant
-Opcode.ControlBoat	present	crates/eq-quest-lua		constant
-Opcode.CorpseDrag	present	crates/eq-quest-lua		constant
-Opcode.CorpseDrop	present	crates/eq-quest-lua		constant
-Opcode.CrashDump	present	crates/eq-quest-lua		constant
-Opcode.CrystalCountUpdate	present	crates/eq-quest-lua		constant
-Opcode.CrystalCreate	present	crates/eq-quest-lua		constant
-Opcode.CrystalReclaim	present	crates/eq-quest-lua		constant
-Opcode.CustomTitles	present	crates/eq-quest-lua		constant
-Opcode.Damage	present	crates/eq-quest-lua		constant
-Opcode.Death	present	crates/eq-quest-lua		constant
-Opcode.DelegateAbility	present	crates/eq-quest-lua		constant
-Opcode.DeleteCharacter	present	crates/eq-quest-lua		constant
-Opcode.DeleteCharge	present	crates/eq-quest-lua		constant
-Opcode.DeleteItem	present	crates/eq-quest-lua		constant
-Opcode.DeletePetition	present	crates/eq-quest-lua		constant
-Opcode.DeleteSpawn	present	crates/eq-quest-lua		constant
-Opcode.DeleteSpell	present	crates/eq-quest-lua		constant
-Opcode.DenyResponse	present	crates/eq-quest-lua		constant
-Opcode.Disarm	present	crates/eq-quest-lua		constant
-Opcode.DisarmTraps	present	crates/eq-quest-lua		constant
-Opcode.DisciplineTimer	present	crates/eq-quest-lua		constant
-Opcode.DisciplineUpdate	present	crates/eq-quest-lua		constant
-Opcode.DiscordMerchantInventory	present	crates/eq-quest-lua		constant
-Opcode.DoGroupLeadershipAbility	present	crates/eq-quest-lua		constant
-Opcode.DuelAccept	present	crates/eq-quest-lua		constant
-Opcode.DuelDecline	present	crates/eq-quest-lua		constant
-Opcode.DumpName	present	crates/eq-quest-lua		constant
-Opcode.Dye	present	crates/eq-quest-lua		constant
-Opcode.DynamicWall	present	crates/eq-quest-lua		constant
-Opcode.DzAddPlayer	present	crates/eq-quest-lua		constant
-Opcode.DzChooseZone	present	crates/eq-quest-lua		constant
-Opcode.DzChooseZoneReply	present	crates/eq-quest-lua		constant
-Opcode.DzCompass	present	crates/eq-quest-lua		constant
-Opcode.DzExpeditionEndsWarning	present	crates/eq-quest-lua		constant
-Opcode.DzExpeditionInfo	present	crates/eq-quest-lua		constant
-Opcode.DzExpeditionInvite	present	crates/eq-quest-lua		constant
-Opcode.DzExpeditionInviteResponse	present	crates/eq-quest-lua		constant
-Opcode.DzExpeditionLockoutTimers	present	crates/eq-quest-lua		constant
-Opcode.DzListTimers	present	crates/eq-quest-lua		constant
-Opcode.DzMakeLeader	present	crates/eq-quest-lua		constant
-Opcode.DzMemberList	present	crates/eq-quest-lua		constant
-Opcode.DzMemberListName	present	crates/eq-quest-lua		constant
-Opcode.DzMemberListStatus	present	crates/eq-quest-lua		constant
-Opcode.DzPlayerList	present	crates/eq-quest-lua		constant
-Opcode.DzQuit	present	crates/eq-quest-lua		constant
-Opcode.DzRemovePlayer	present	crates/eq-quest-lua		constant
-Opcode.DzSetLeaderName	present	crates/eq-quest-lua		constant
-Opcode.DzSwapPlayer	present	crates/eq-quest-lua		constant
-Opcode.Emote	present	crates/eq-quest-lua		constant
-Opcode.EndLootRequest	present	crates/eq-quest-lua		constant
-Opcode.EnduranceUpdate	present	crates/eq-quest-lua		constant
-Opcode.EnterChat	present	crates/eq-quest-lua		constant
-Opcode.EnterWorld	present	crates/eq-quest-lua		constant
-Opcode.EnvDamage	present	crates/eq-quest-lua		constant
-Opcode.ExpUpdate	present	crates/eq-quest-lua		constant
-Opcode.ExpansionInfo	present	crates/eq-quest-lua		constant
-Opcode.ExploreUnknown	present	crates/eq-quest-lua		constant
-Opcode.FaceChange	present	crates/eq-quest-lua		constant
-Opcode.Feedback	present	crates/eq-quest-lua		constant
-Opcode.FeignDeath	present	crates/eq-quest-lua		constant
-Opcode.FellowshipUpdate	present	crates/eq-quest-lua		constant
-Opcode.FindPersonReply	present	crates/eq-quest-lua		constant
-Opcode.FindPersonRequest	present	crates/eq-quest-lua		constant
-Opcode.FinishTrade	present	crates/eq-quest-lua		constant
-Opcode.FinishWindow	present	crates/eq-quest-lua		constant
-Opcode.FinishWindow2	present	crates/eq-quest-lua		constant
-Opcode.Fishing	present	crates/eq-quest-lua		constant
-Opcode.Fling	present	crates/eq-quest-lua		constant
-Opcode.FloatListThing	present	crates/eq-quest-lua		constant
-Opcode.Forage	present	crates/eq-quest-lua		constant
-Opcode.ForceFindPerson	present	crates/eq-quest-lua		constant
-Opcode.FormattedMessage	present	crates/eq-quest-lua		constant
-Opcode.FriendsWho	present	crates/eq-quest-lua		constant
-Opcode.GMApproval	present	crates/eq-quest-lua		constant
-Opcode.GMBecomeNPC	present	crates/eq-quest-lua		constant
-Opcode.GMDelCorpse	present	crates/eq-quest-lua		constant
-Opcode.GMEmoteZone	present	crates/eq-quest-lua		constant
-Opcode.GMEndTraining	present	crates/eq-quest-lua		constant
-Opcode.GMEndTrainingResponse	present	crates/eq-quest-lua		constant
-Opcode.GMFind	present	crates/eq-quest-lua		constant
-Opcode.GMGoto	present	crates/eq-quest-lua		constant
-Opcode.GMHideMe	present	crates/eq-quest-lua		constant
-Opcode.GMKick	present	crates/eq-quest-lua		constant
-Opcode.GMKill	present	crates/eq-quest-lua		constant
-Opcode.GMLastName	present	crates/eq-quest-lua		constant
-Opcode.GMNameChange	present	crates/eq-quest-lua		constant
-Opcode.GMSearchCorpse	present	crates/eq-quest-lua		constant
-Opcode.GMServers	present	crates/eq-quest-lua		constant
-Opcode.GMSummon	present	crates/eq-quest-lua		constant
-Opcode.GMToggle	present	crates/eq-quest-lua		constant
-Opcode.GMTrainSkill	present	crates/eq-quest-lua		constant
-Opcode.GMTrainSkillConfirm	present	crates/eq-quest-lua		constant
-Opcode.GMTraining	present	crates/eq-quest-lua		constant
-Opcode.GMZoneRequest	present	crates/eq-quest-lua		constant
-Opcode.GMZoneRequest2	present	crates/eq-quest-lua		constant
-Opcode.GetGuildMOTD	present	crates/eq-quest-lua		constant
-Opcode.GetGuildMOTDReply	present	crates/eq-quest-lua		constant
-Opcode.GetGuildsList	present	crates/eq-quest-lua		constant
-Opcode.GiveMoney	present	crates/eq-quest-lua		constant
-Opcode.GroundSpawn	present	crates/eq-quest-lua		constant
-Opcode.GroupAcknowledge	present	crates/eq-quest-lua		constant
-Opcode.GroupCancelInvite	present	crates/eq-quest-lua		constant
-Opcode.GroupDelete	present	crates/eq-quest-lua		constant
-Opcode.GroupDisband	present	crates/eq-quest-lua		constant
-Opcode.GroupDisbandOther	present	crates/eq-quest-lua		constant
-Opcode.GroupDisbandYou	present	crates/eq-quest-lua		constant
-Opcode.GroupFollow	present	crates/eq-quest-lua		constant
-Opcode.GroupFollow2	present	crates/eq-quest-lua		constant
-Opcode.GroupInvite	present	crates/eq-quest-lua		constant
-Opcode.GroupInvite2	present	crates/eq-quest-lua		constant
-Opcode.GroupLeaderChange	present	crates/eq-quest-lua		constant
-Opcode.GroupLeadershipAAUpdate	present	crates/eq-quest-lua		constant
-Opcode.GroupMakeLeader	present	crates/eq-quest-lua		constant
-Opcode.GroupRoles	present	crates/eq-quest-lua		constant
-Opcode.GroupUpdate	present	crates/eq-quest-lua		constant
-Opcode.GroupUpdateB	present	crates/eq-quest-lua		constant
-Opcode.GroupUpdateLeaderAA	present	crates/eq-quest-lua		constant
-Opcode.GuildBank	present	crates/eq-quest-lua		constant
-Opcode.GuildCreate	present	crates/eq-quest-lua		constant
-Opcode.GuildDelete	present	crates/eq-quest-lua		constant
-Opcode.GuildDemote	present	crates/eq-quest-lua		constant
-Opcode.GuildInvite	present	crates/eq-quest-lua		constant
-Opcode.GuildInviteAccept	present	crates/eq-quest-lua		constant
-Opcode.GuildLeader	present	crates/eq-quest-lua		constant
-Opcode.GuildMOTD	present	crates/eq-quest-lua		constant
-Opcode.GuildManageAdd	present	crates/eq-quest-lua		constant
-Opcode.GuildManageBanker	present	crates/eq-quest-lua		constant
-Opcode.GuildManageRemove	present	crates/eq-quest-lua		constant
-Opcode.GuildManageStatus	present	crates/eq-quest-lua		constant
-Opcode.GuildMemberLevelUpdate	present	crates/eq-quest-lua		constant
-Opcode.GuildMemberList	present	crates/eq-quest-lua		constant
-Opcode.GuildMemberUpdate	present	crates/eq-quest-lua		constant
-Opcode.GuildPeace	present	crates/eq-quest-lua		constant
-Opcode.GuildPromote	present	crates/eq-quest-lua		constant
-Opcode.GuildPublicNote	present	crates/eq-quest-lua		constant
-Opcode.GuildRemove	present	crates/eq-quest-lua		constant
-Opcode.GuildStatus	present	crates/eq-quest-lua		constant
-Opcode.GuildTributeInfo	present	crates/eq-quest-lua		constant
-Opcode.GuildUpdate	present	crates/eq-quest-lua		constant
-Opcode.GuildWar	present	crates/eq-quest-lua		constant
-Opcode.GuildsList	present	crates/eq-quest-lua		constant
-Opcode.HPUpdate	present	crates/eq-quest-lua		constant
-Opcode.Heartbeat	present	crates/eq-quest-lua		constant
-Opcode.Hide	present	crates/eq-quest-lua		constant
-Opcode.HideCorpse	present	crates/eq-quest-lua		constant
-Opcode.Illusion	present	crates/eq-quest-lua		constant
-Opcode.IncreaseStats	present	crates/eq-quest-lua		constant
-Opcode.InitialHPUpdate	present	crates/eq-quest-lua		constant
-Opcode.InitialMobHealth	present	crates/eq-quest-lua		constant
-Opcode.InspectAnswer	present	crates/eq-quest-lua		constant
-Opcode.InspectMessageUpdate	present	crates/eq-quest-lua		constant
-Opcode.InspectRequest	present	crates/eq-quest-lua		constant
-Opcode.InstillDoubt	present	crates/eq-quest-lua		constant
-Opcode.InterruptCast	present	crates/eq-quest-lua		constant
-Opcode.ItemLinkClick	present	crates/eq-quest-lua		constant
-Opcode.ItemLinkResponse	present	crates/eq-quest-lua		constant
-Opcode.ItemLinkText	present	crates/eq-quest-lua		constant
-Opcode.ItemName	present	crates/eq-quest-lua		constant
-Opcode.ItemPacket	present	crates/eq-quest-lua		constant
-Opcode.ItemPreview	present	crates/eq-quest-lua		constant
-Opcode.ItemPreviewRequest	present	crates/eq-quest-lua		constant
-Opcode.ItemVerifyReply	present	crates/eq-quest-lua		constant
-Opcode.ItemVerifyRequest	present	crates/eq-quest-lua		constant
-Opcode.ItemViewUnknown	present	crates/eq-quest-lua		constant
-Opcode.Jump	present	crates/eq-quest-lua		constant
-Opcode.KeyRing	present	crates/eq-quest-lua		constant
-Opcode.KnowledgeBase	present	crates/eq-quest-lua		constant
-Opcode.LDoNButton	present	crates/eq-quest-lua		constant
-Opcode.LDoNDisarmTraps	present	crates/eq-quest-lua		constant
-Opcode.LDoNInspect	present	crates/eq-quest-lua		constant
-Opcode.LDoNOpen	present	crates/eq-quest-lua		constant
-Opcode.LDoNPickLock	present	crates/eq-quest-lua		constant
-Opcode.LDoNSenseTraps	present	crates/eq-quest-lua		constant
-Opcode.LFGAppearance	present	crates/eq-quest-lua		constant
-Opcode.LFGCommand	present	crates/eq-quest-lua		constant
-Opcode.LFGGetMatchesRequest	present	crates/eq-quest-lua		constant
-Opcode.LFGGetMatchesResponse	present	crates/eq-quest-lua		constant
-Opcode.LFGResponse	present	crates/eq-quest-lua		constant
-Opcode.LFGuild	present	crates/eq-quest-lua		constant
-Opcode.LFPCommand	present	crates/eq-quest-lua		constant
-Opcode.LFPGetMatchesRequest	present	crates/eq-quest-lua		constant
-Opcode.LFPGetMatchesResponse	present	crates/eq-quest-lua		constant
-Opcode.LeadershipExpToggle	present	crates/eq-quest-lua		constant
-Opcode.LeadershipExpUpdate	present	crates/eq-quest-lua		constant
-Opcode.LeaveAdventure	present	crates/eq-quest-lua		constant
-Opcode.LeaveBoat	present	crates/eq-quest-lua		constant
-Opcode.LevelAppearance	present	crates/eq-quest-lua		constant
-Opcode.LevelUpdate	present	crates/eq-quest-lua		constant
-Opcode.LoadSpellSet	present	crates/eq-quest-lua		constant
-Opcode.LocInfo	present	crates/eq-quest-lua		constant
-Opcode.LockoutTimerInfo	present	crates/eq-quest-lua		constant
-Opcode.LogServer	present	crates/eq-quest-lua		constant
-Opcode.Login	present	crates/eq-quest-lua		constant
-Opcode.LoginAccepted	present	crates/eq-quest-lua		constant
-Opcode.LoginComplete	present	crates/eq-quest-lua		constant
-Opcode.LoginUnknown1	present	crates/eq-quest-lua		constant
-Opcode.LoginUnknown2	present	crates/eq-quest-lua		constant
-Opcode.Logout	present	crates/eq-quest-lua		constant
-Opcode.LogoutReply	present	crates/eq-quest-lua		constant
-Opcode.LootComplete	present	crates/eq-quest-lua		constant
-Opcode.LootItem	present	crates/eq-quest-lua		constant
-Opcode.LootRequest	present	crates/eq-quest-lua		constant
-Opcode.MOTD	present	crates/eq-quest-lua		constant
-Opcode.ManaChange	present	crates/eq-quest-lua		constant
-Opcode.ManaUpdate	present	crates/eq-quest-lua		constant
-Opcode.MarkNPC	present	crates/eq-quest-lua		constant
+Opcode.0x0193	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.0x0347	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AAAction	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AAExpUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AcceptNewTask	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AckPacket	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Action	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Action2	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AdventureData	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AdventureDetails	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AdventureFinish	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AdventureInfo	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AdventureInfoRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AdventureLeaderboardReply	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AdventureLeaderboardRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AdventureMerchantPurchase	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AdventureMerchantRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AdventureMerchantResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AdventureMerchantSell	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AdventurePointsUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AdventureRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AdventureStatsReply	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AdventureStatsRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AdventureUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AltCurrency	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AltCurrencyMerchantReply	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AltCurrencyMerchantRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AltCurrencyPurchase	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AltCurrencyReclaim	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AltCurrencySell	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AltCurrencySellSelection	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Animation	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AnnoyingZoneUnknown	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ApplyPoison	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ApproveName	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ApproveWorld	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ApproveZone	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Assist	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AssistGroup	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AugmentInfo	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AugmentItem	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AutoAttack	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AutoAttack2	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.AutoFire	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Bandolier	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.BankerChange	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Barter	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Bazaar	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.BazaarInspect	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.BazaarSearch	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.BecomeCorpse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.BecomeTrader	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Begging	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.BeginCast	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Bind_Wound	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.BlockedBuffs	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.BoardBoat	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Buff	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.BuffCreate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.BuffRemoveRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Bug	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CameraEffect	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Camp	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CancelTask	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CancelTrade	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CastSpell	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ChangeSize	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ChannelMessage	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CharInventory	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CharacterCreate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CharacterCreateRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Charm	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ChatMessage	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ClearBlockedBuffs	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ClearNPCMarks	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ClearObject	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ClearSurname	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ClickDoor	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ClickObject	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ClickObjectAction	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ClientError	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ClientReady	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ClientTimeStamp	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ClientUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CloseContainer	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CloseTributeMaster	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ColoredText	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CombatAbility	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Command	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CompletedTasks	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ConfirmDelete	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Consent	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ConsentDeny	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ConsentResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Consider	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ConsiderCorpse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Consume	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ControlBoat	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CorpseDrag	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CorpseDrop	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CrashDump	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CrystalCountUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CrystalCreate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CrystalReclaim	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.CustomTitles	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Damage	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Death	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DelegateAbility	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DeleteCharacter	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DeleteCharge	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DeleteItem	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DeletePetition	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DeleteSpawn	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DeleteSpell	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DenyResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Disarm	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DisarmTraps	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DisciplineTimer	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DisciplineUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DiscordMerchantInventory	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DoGroupLeadershipAbility	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DuelAccept	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DuelDecline	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DumpName	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Dye	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DynamicWall	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzAddPlayer	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzChooseZone	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzChooseZoneReply	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzCompass	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzExpeditionEndsWarning	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzExpeditionInfo	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzExpeditionInvite	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzExpeditionInviteResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzExpeditionLockoutTimers	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzListTimers	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzMakeLeader	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzMemberList	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzMemberListName	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzMemberListStatus	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzPlayerList	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzQuit	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzRemovePlayer	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzSetLeaderName	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.DzSwapPlayer	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Emote	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.EndLootRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.EnduranceUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.EnterChat	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.EnterWorld	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.EnvDamage	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ExpUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ExpansionInfo	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ExploreUnknown	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.FaceChange	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Feedback	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.FeignDeath	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.FellowshipUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.FindPersonReply	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.FindPersonRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.FinishTrade	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.FinishWindow	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.FinishWindow2	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Fishing	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Fling	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.FloatListThing	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Forage	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ForceFindPerson	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.FormattedMessage	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.FriendsWho	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMApproval	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMBecomeNPC	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMDelCorpse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMEmoteZone	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMEndTraining	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMEndTrainingResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMFind	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMGoto	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMHideMe	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMKick	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMKill	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMLastName	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMNameChange	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMSearchCorpse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMServers	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMSummon	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMToggle	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMTrainSkill	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMTrainSkillConfirm	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMTraining	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMZoneRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GMZoneRequest2	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GetGuildMOTD	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GetGuildMOTDReply	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GetGuildsList	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GiveMoney	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroundSpawn	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupAcknowledge	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupCancelInvite	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupDelete	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupDisband	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupDisbandOther	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupDisbandYou	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupFollow	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupFollow2	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupInvite	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupInvite2	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupLeaderChange	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupLeadershipAAUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupMakeLeader	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupRoles	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupUpdateB	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GroupUpdateLeaderAA	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildBank	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildCreate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildDelete	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildDemote	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildInvite	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildInviteAccept	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildLeader	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildMOTD	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildManageAdd	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildManageBanker	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildManageRemove	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildManageStatus	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildMemberLevelUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildMemberList	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildMemberUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildPeace	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildPromote	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildPublicNote	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildRemove	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildStatus	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildTributeInfo	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildWar	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.GuildsList	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.HPUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Heartbeat	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Hide	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.HideCorpse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Illusion	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.IncreaseStats	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.InitialHPUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.InitialMobHealth	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.InspectAnswer	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.InspectMessageUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.InspectRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.InstillDoubt	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.InterruptCast	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ItemLinkClick	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ItemLinkResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ItemLinkText	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ItemName	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ItemPacket	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ItemPreview	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ItemPreviewRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ItemVerifyReply	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ItemVerifyRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ItemViewUnknown	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Jump	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.KeyRing	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.KnowledgeBase	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LDoNButton	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LDoNDisarmTraps	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LDoNInspect	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LDoNOpen	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LDoNPickLock	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LDoNSenseTraps	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LFGAppearance	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LFGCommand	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LFGGetMatchesRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LFGGetMatchesResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LFGResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LFGuild	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LFPCommand	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LFPGetMatchesRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LFPGetMatchesResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LeadershipExpToggle	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LeadershipExpUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LeaveAdventure	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LeaveBoat	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LevelAppearance	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LevelUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LoadSpellSet	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LocInfo	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LockoutTimerInfo	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LogServer	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Login	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LoginAccepted	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LoginComplete	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LoginUnknown1	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LoginUnknown2	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Logout	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LogoutReply	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LootComplete	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LootItem	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.LootRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MOTD	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ManaChange	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ManaUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MarkNPC	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
 Opcode.Marquee	present	crates/eq-quest-lua	tests/common/mod.rs	constant
-Opcode.MemorizeSpell	present	crates/eq-quest-lua		constant
-Opcode.Mend	present	crates/eq-quest-lua		constant
-Opcode.MendHPUpdate	present	crates/eq-quest-lua		constant
-Opcode.MercenaryAssign	present	crates/eq-quest-lua		constant
-Opcode.MercenaryCommand	present	crates/eq-quest-lua		constant
-Opcode.MercenaryDataRequest	present	crates/eq-quest-lua		constant
-Opcode.MercenaryDataResponse	present	crates/eq-quest-lua		constant
-Opcode.MercenaryDataUpdate	present	crates/eq-quest-lua		constant
-Opcode.MercenaryDataUpdateRequest	present	crates/eq-quest-lua		constant
-Opcode.MercenaryDismiss	present	crates/eq-quest-lua		constant
-Opcode.MercenaryHire	present	crates/eq-quest-lua		constant
-Opcode.MercenarySuspendRequest	present	crates/eq-quest-lua		constant
-Opcode.MercenarySuspendResponse	present	crates/eq-quest-lua		constant
-Opcode.MercenaryTimer	present	crates/eq-quest-lua		constant
-Opcode.MercenaryTimerRequest	present	crates/eq-quest-lua		constant
-Opcode.MercenaryUnknown1	present	crates/eq-quest-lua		constant
-Opcode.MercenaryUnsuspendResponse	present	crates/eq-quest-lua		constant
-Opcode.MobEnduranceUpdate	present	crates/eq-quest-lua		constant
-Opcode.MobHealth	present	crates/eq-quest-lua		constant
-Opcode.MobManaUpdate	present	crates/eq-quest-lua		constant
-Opcode.MobRename	present	crates/eq-quest-lua		constant
-Opcode.MobUpdate	present	crates/eq-quest-lua		constant
-Opcode.MoneyOnCorpse	present	crates/eq-quest-lua		constant
-Opcode.MoneyUpdate	present	crates/eq-quest-lua		constant
-Opcode.MoveCoin	present	crates/eq-quest-lua		constant
-Opcode.MoveDoor	present	crates/eq-quest-lua		constant
-Opcode.MoveItem	present	crates/eq-quest-lua		constant
-Opcode.MoveLogDisregard	present	crates/eq-quest-lua		constant
-Opcode.MoveLogRequest	present	crates/eq-quest-lua		constant
-Opcode.MultiLineMsg	present	crates/eq-quest-lua		constant
-Opcode.NewSpawn	present	crates/eq-quest-lua		constant
-Opcode.NewTitlesAvailable	present	crates/eq-quest-lua		constant
-Opcode.NewZone	present	crates/eq-quest-lua		constant
-Opcode.OnLevelMessage	present	crates/eq-quest-lua		constant
-Opcode.OpenContainer	present	crates/eq-quest-lua		constant
-Opcode.OpenDiscordMerchant	present	crates/eq-quest-lua		constant
-Opcode.OpenGuildTributeMaster	present	crates/eq-quest-lua		constant
-Opcode.OpenInventory	present	crates/eq-quest-lua		constant
-Opcode.OpenTributeMaster	present	crates/eq-quest-lua		constant
-Opcode.PDeletePetition	present	crates/eq-quest-lua		constant
-Opcode.PVPLeaderBoardDetailsReply	present	crates/eq-quest-lua		constant
-Opcode.PVPLeaderBoardDetailsRequest	present	crates/eq-quest-lua		constant
-Opcode.PVPLeaderBoardReply	present	crates/eq-quest-lua		constant
-Opcode.PVPLeaderBoardRequest	present	crates/eq-quest-lua		constant
-Opcode.PVPStats	present	crates/eq-quest-lua		constant
-Opcode.PetBuffWindow	present	crates/eq-quest-lua		constant
-Opcode.PetCommands	present	crates/eq-quest-lua		constant
-Opcode.Petition	present	crates/eq-quest-lua		constant
-Opcode.PetitionBug	present	crates/eq-quest-lua		constant
-Opcode.PetitionCheckIn	present	crates/eq-quest-lua		constant
-Opcode.PetitionCheckout	present	crates/eq-quest-lua		constant
-Opcode.PetitionCheckout2	present	crates/eq-quest-lua		constant
-Opcode.PetitionDelete	present	crates/eq-quest-lua		constant
-Opcode.PetitionQue	present	crates/eq-quest-lua		constant
-Opcode.PetitionRefresh	present	crates/eq-quest-lua		constant
-Opcode.PetitionResolve	present	crates/eq-quest-lua		constant
-Opcode.PetitionSearch	present	crates/eq-quest-lua		constant
-Opcode.PetitionSearchResults	present	crates/eq-quest-lua		constant
-Opcode.PetitionSearchText	present	crates/eq-quest-lua		constant
-Opcode.PetitionUnCheckout	present	crates/eq-quest-lua		constant
-Opcode.PetitionUpdate	present	crates/eq-quest-lua		constant
-Opcode.PickPocket	present	crates/eq-quest-lua		constant
-Opcode.PickZoneWindow	present	crates/eq-quest-lua		constant
-Opcode.PlayEverquestRequest	present	crates/eq-quest-lua		constant
-Opcode.PlayEverquestResponse	present	crates/eq-quest-lua		constant
-Opcode.PlayMP3	present	crates/eq-quest-lua		constant
-Opcode.PlayerProfile	present	crates/eq-quest-lua		constant
-Opcode.PlayerStateAdd	present	crates/eq-quest-lua		constant
-Opcode.PlayerStateRemove	present	crates/eq-quest-lua		constant
-Opcode.Poll	present	crates/eq-quest-lua		constant
-Opcode.PollResponse	present	crates/eq-quest-lua		constant
-Opcode.PopupResponse	present	crates/eq-quest-lua		constant
-Opcode.PotionBelt	present	crates/eq-quest-lua		constant
-Opcode.PreLogoutReply	present	crates/eq-quest-lua		constant
-Opcode.PurchaseLeadershipAA	present	crates/eq-quest-lua		constant
-Opcode.QueryResponseThing	present	crates/eq-quest-lua		constant
-Opcode.RaidInvite	present	crates/eq-quest-lua		constant
-Opcode.RaidJoin	present	crates/eq-quest-lua		constant
-Opcode.RaidUpdate	present	crates/eq-quest-lua		constant
-Opcode.RandomNameGenerator	present	crates/eq-quest-lua		constant
-Opcode.RandomReply	present	crates/eq-quest-lua		constant
-Opcode.RandomReq	present	crates/eq-quest-lua		constant
-Opcode.ReadBook	present	crates/eq-quest-lua		constant
-Opcode.RecipeAutoCombine	present	crates/eq-quest-lua		constant
-Opcode.RecipeDetails	present	crates/eq-quest-lua		constant
-Opcode.RecipeReply	present	crates/eq-quest-lua		constant
-Opcode.RecipesFavorite	present	crates/eq-quest-lua		constant
-Opcode.RecipesSearch	present	crates/eq-quest-lua		constant
-Opcode.ReclaimCrystals	present	crates/eq-quest-lua		constant
-Opcode.ReloadUI	present	crates/eq-quest-lua		constant
-Opcode.RemoveAllDoors	present	crates/eq-quest-lua		constant
-Opcode.RemoveBlockedBuffs	present	crates/eq-quest-lua		constant
-Opcode.RemoveNimbusEffect	present	crates/eq-quest-lua		constant
-Opcode.Report	present	crates/eq-quest-lua		constant
-Opcode.ReqClientSpawn	present	crates/eq-quest-lua		constant
-Opcode.ReqNewZone	present	crates/eq-quest-lua		constant
-Opcode.RequestClientZoneChange	present	crates/eq-quest-lua		constant
-Opcode.RequestDuel	present	crates/eq-quest-lua		constant
-Opcode.RequestKnowledgeBase	present	crates/eq-quest-lua		constant
-Opcode.RequestTitles	present	crates/eq-quest-lua		constant
-Opcode.RespawnWindow	present	crates/eq-quest-lua		constant
-Opcode.RespondAA	present	crates/eq-quest-lua		constant
-Opcode.RestState	present	crates/eq-quest-lua		constant
-Opcode.Rewind	present	crates/eq-quest-lua		constant
-Opcode.RezzAnswer	present	crates/eq-quest-lua		constant
-Opcode.RezzComplete	present	crates/eq-quest-lua		constant
-Opcode.RezzRequest	present	crates/eq-quest-lua		constant
-Opcode.Sacrifice	present	crates/eq-quest-lua		constant
-Opcode.SafeFallSuccess	present	crates/eq-quest-lua		constant
-Opcode.SafePoint	present	crates/eq-quest-lua		constant
-Opcode.Save	present	crates/eq-quest-lua		constant
-Opcode.SaveOnZoneReq	present	crates/eq-quest-lua		constant
-Opcode.SelectTribute	present	crates/eq-quest-lua		constant
-Opcode.SendAAStats	present	crates/eq-quest-lua		constant
-Opcode.SendAATable	present	crates/eq-quest-lua		constant
-Opcode.SendCharInfo	present	crates/eq-quest-lua		constant
-Opcode.SendExpZonein	present	crates/eq-quest-lua		constant
-Opcode.SendFindableNPCs	present	crates/eq-quest-lua		constant
-Opcode.SendGuildTributes	present	crates/eq-quest-lua		constant
-Opcode.SendLoginInfo	present	crates/eq-quest-lua		constant
-Opcode.SendMaxCharacters	present	crates/eq-quest-lua		constant
-Opcode.SendMembership	present	crates/eq-quest-lua		constant
-Opcode.SendMembershipDetails	present	crates/eq-quest-lua		constant
-Opcode.SendSystemStats	present	crates/eq-quest-lua		constant
-Opcode.SendTitleList	present	crates/eq-quest-lua		constant
-Opcode.SendTributes	present	crates/eq-quest-lua		constant
-Opcode.SendZonepoints	present	crates/eq-quest-lua		constant
-Opcode.SenseHeading	present	crates/eq-quest-lua		constant
-Opcode.SenseTraps	present	crates/eq-quest-lua		constant
-Opcode.ServerListRequest	present	crates/eq-quest-lua		constant
-Opcode.ServerListResponse	present	crates/eq-quest-lua		constant
-Opcode.SessionReady	present	crates/eq-quest-lua		constant
-Opcode.SetChatServer	present	crates/eq-quest-lua		constant
-Opcode.SetChatServer2	present	crates/eq-quest-lua		constant
-Opcode.SetGroupTarget	present	crates/eq-quest-lua		constant
-Opcode.SetGuildMOTD	present	crates/eq-quest-lua		constant
-Opcode.SetGuildRank	present	crates/eq-quest-lua		constant
-Opcode.SetRunMode	present	crates/eq-quest-lua		constant
-Opcode.SetServerFilter	present	crates/eq-quest-lua		constant
-Opcode.SetStartCity	present	crates/eq-quest-lua		constant
-Opcode.SetTitle	present	crates/eq-quest-lua		constant
-Opcode.SetTitleReply	present	crates/eq-quest-lua		constant
-Opcode.SharedTaskPlayerList	present	crates/eq-quest-lua		constant
-Opcode.Shielding	present	crates/eq-quest-lua		constant
-Opcode.ShopDelItem	present	crates/eq-quest-lua		constant
-Opcode.ShopEnd	present	crates/eq-quest-lua		constant
-Opcode.ShopEndConfirm	present	crates/eq-quest-lua		constant
-Opcode.ShopItem	present	crates/eq-quest-lua		constant
-Opcode.ShopPlayerBuy	present	crates/eq-quest-lua		constant
-Opcode.ShopPlayerSell	present	crates/eq-quest-lua		constant
-Opcode.ShopRequest	present	crates/eq-quest-lua		constant
-Opcode.SimpleMessage	present	crates/eq-quest-lua		constant
-Opcode.SkillUpdate	present	crates/eq-quest-lua		constant
-Opcode.Sneak	present	crates/eq-quest-lua		constant
-Opcode.Some3ByteHPUpdate	present	crates/eq-quest-lua		constant
-Opcode.Some6ByteHPUpdate	present	crates/eq-quest-lua		constant
-Opcode.SomeItemPacketMaybe	present	crates/eq-quest-lua		constant
-Opcode.Sound	present	crates/eq-quest-lua		constant
-Opcode.SpawnAppearance	present	crates/eq-quest-lua		constant
-Opcode.SpawnDoor	present	crates/eq-quest-lua		constant
-Opcode.SpawnPositionUpdate	present	crates/eq-quest-lua		constant
+Opcode.MemorizeSpell	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Mend	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MendHPUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MercenaryAssign	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MercenaryCommand	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MercenaryDataRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MercenaryDataResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MercenaryDataUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MercenaryDataUpdateRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MercenaryDismiss	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MercenaryHire	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MercenarySuspendRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MercenarySuspendResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MercenaryTimer	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MercenaryTimerRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MercenaryUnknown1	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MercenaryUnsuspendResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MobEnduranceUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MobHealth	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MobManaUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MobRename	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MobUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MoneyOnCorpse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MoneyUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MoveCoin	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MoveDoor	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MoveItem	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MoveLogDisregard	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MoveLogRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.MultiLineMsg	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.NewSpawn	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.NewTitlesAvailable	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.NewZone	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.OnLevelMessage	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.OpenContainer	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.OpenDiscordMerchant	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.OpenGuildTributeMaster	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.OpenInventory	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.OpenTributeMaster	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PDeletePetition	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PVPLeaderBoardDetailsReply	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PVPLeaderBoardDetailsRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PVPLeaderBoardReply	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PVPLeaderBoardRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PVPStats	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PetBuffWindow	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PetCommands	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Petition	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PetitionBug	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PetitionCheckIn	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PetitionCheckout	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PetitionCheckout2	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PetitionDelete	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PetitionQue	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PetitionRefresh	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PetitionResolve	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PetitionSearch	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PetitionSearchResults	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PetitionSearchText	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PetitionUnCheckout	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PetitionUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PickPocket	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PickZoneWindow	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PlayEverquestRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PlayEverquestResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PlayMP3	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PlayerProfile	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PlayerStateAdd	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PlayerStateRemove	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Poll	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PollResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PopupResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PotionBelt	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PreLogoutReply	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.PurchaseLeadershipAA	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.QueryResponseThing	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RaidInvite	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RaidJoin	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RaidUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RandomNameGenerator	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RandomReply	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RandomReq	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ReadBook	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RecipeAutoCombine	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RecipeDetails	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RecipeReply	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RecipesFavorite	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RecipesSearch	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ReclaimCrystals	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ReloadUI	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RemoveAllDoors	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RemoveBlockedBuffs	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RemoveNimbusEffect	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Report	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ReqClientSpawn	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ReqNewZone	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RequestClientZoneChange	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RequestDuel	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RequestKnowledgeBase	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RequestTitles	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RespawnWindow	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RespondAA	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RestState	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Rewind	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RezzAnswer	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RezzComplete	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.RezzRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Sacrifice	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SafeFallSuccess	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SafePoint	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Save	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SaveOnZoneReq	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SelectTribute	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SendAAStats	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SendAATable	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SendCharInfo	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SendExpZonein	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SendFindableNPCs	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SendGuildTributes	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SendLoginInfo	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SendMaxCharacters	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SendMembership	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SendMembershipDetails	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SendSystemStats	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SendTitleList	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SendTributes	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SendZonepoints	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SenseHeading	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SenseTraps	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ServerListRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ServerListResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SessionReady	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SetChatServer	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SetChatServer2	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SetGroupTarget	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SetGuildMOTD	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SetGuildRank	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SetRunMode	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SetServerFilter	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SetStartCity	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SetTitle	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SetTitleReply	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SharedTaskPlayerList	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Shielding	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ShopDelItem	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ShopEnd	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ShopEndConfirm	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ShopItem	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ShopPlayerBuy	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ShopPlayerSell	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ShopRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SimpleMessage	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SkillUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Sneak	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Some3ByteHPUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Some6ByteHPUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SomeItemPacketMaybe	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Sound	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SpawnAppearance	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SpawnDoor	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SpawnPositionUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
 Opcode.SpecialMesg	present	crates/eq-quest-lua	tests/common/mod.rs	constant
-Opcode.SpellEffect	present	crates/eq-quest-lua		constant
-Opcode.Split	present	crates/eq-quest-lua		constant
-Opcode.Stamina	present	crates/eq-quest-lua		constant
-Opcode.Stun	present	crates/eq-quest-lua		constant
-Opcode.Surname	present	crates/eq-quest-lua		constant
-Opcode.SwapSpell	present	crates/eq-quest-lua		constant
-Opcode.TGB	present	crates/eq-quest-lua		constant
-Opcode.TargetBuffs	present	crates/eq-quest-lua		constant
-Opcode.TargetCommand	present	crates/eq-quest-lua		constant
-Opcode.TargetHoTT	present	crates/eq-quest-lua		constant
-Opcode.TargetMouse	present	crates/eq-quest-lua		constant
-Opcode.TargetReject	present	crates/eq-quest-lua		constant
-Opcode.TaskActivity	present	crates/eq-quest-lua		constant
-Opcode.TaskActivityComplete	present	crates/eq-quest-lua		constant
-Opcode.TaskDescription	present	crates/eq-quest-lua		constant
-Opcode.TaskHistoryReply	present	crates/eq-quest-lua		constant
-Opcode.TaskHistoryRequest	present	crates/eq-quest-lua		constant
-Opcode.TaskSelectWindow	present	crates/eq-quest-lua		constant
-Opcode.Taunt	present	crates/eq-quest-lua		constant
-Opcode.TestBuff	present	crates/eq-quest-lua		constant
-Opcode.TimeOfDay	present	crates/eq-quest-lua		constant
-Opcode.Track	present	crates/eq-quest-lua		constant
-Opcode.TrackTarget	present	crates/eq-quest-lua		constant
-Opcode.TrackUnknown	present	crates/eq-quest-lua		constant
-Opcode.TradeAcceptClick	present	crates/eq-quest-lua		constant
-Opcode.TradeBusy	present	crates/eq-quest-lua		constant
-Opcode.TradeCoins	present	crates/eq-quest-lua		constant
-Opcode.TradeMoneyUpdate	present	crates/eq-quest-lua		constant
-Opcode.TradeRequest	present	crates/eq-quest-lua		constant
-Opcode.TradeRequestAck	present	crates/eq-quest-lua		constant
-Opcode.TradeSkillCombine	present	crates/eq-quest-lua		constant
-Opcode.TradeSkillRecipeInspect	present	crates/eq-quest-lua		constant
-Opcode.Trader	present	crates/eq-quest-lua		constant
-Opcode.TraderBuy	present	crates/eq-quest-lua		constant
-Opcode.TraderDelItem	present	crates/eq-quest-lua		constant
-Opcode.TraderItemUpdate	present	crates/eq-quest-lua		constant
-Opcode.TraderShop	present	crates/eq-quest-lua		constant
-Opcode.Translocate	present	crates/eq-quest-lua		constant
-Opcode.TributeInfo	present	crates/eq-quest-lua		constant
-Opcode.TributeItem	present	crates/eq-quest-lua		constant
-Opcode.TributeMoney	present	crates/eq-quest-lua		constant
-Opcode.TributeNPC	present	crates/eq-quest-lua		constant
-Opcode.TributePointUpdate	present	crates/eq-quest-lua		constant
-Opcode.TributeTimer	present	crates/eq-quest-lua		constant
-Opcode.TributeToggle	present	crates/eq-quest-lua		constant
-Opcode.TributeUpdate	present	crates/eq-quest-lua		constant
-Opcode.Untargetable	present	crates/eq-quest-lua		constant
-Opcode.UpdateAA	present	crates/eq-quest-lua		constant
-Opcode.UpdateLeadershipAA	present	crates/eq-quest-lua		constant
-Opcode.VetClaimReply	present	crates/eq-quest-lua		constant
-Opcode.VetClaimRequest	present	crates/eq-quest-lua		constant
-Opcode.VetRewardsAvaliable	present	crates/eq-quest-lua		constant
-Opcode.VoiceMacroIn	present	crates/eq-quest-lua		constant
-Opcode.VoiceMacroOut	present	crates/eq-quest-lua		constant
-Opcode.WeaponEquip1	present	crates/eq-quest-lua		constant
-Opcode.WearChange	present	crates/eq-quest-lua		constant
-Opcode.Weather	present	crates/eq-quest-lua		constant
-Opcode.Weblink	present	crates/eq-quest-lua		constant
-Opcode.WhoAllRequest	present	crates/eq-quest-lua		constant
-Opcode.WhoAllResponse	present	crates/eq-quest-lua		constant
-Opcode.WorldClientReady	present	crates/eq-quest-lua		constant
-Opcode.WorldComplete	present	crates/eq-quest-lua		constant
-Opcode.WorldLogout	present	crates/eq-quest-lua		constant
-Opcode.WorldObjectsSent	present	crates/eq-quest-lua		constant
-Opcode.WorldUnknown001	present	crates/eq-quest-lua		constant
-Opcode.World_Client_CRC1	present	crates/eq-quest-lua		constant
-Opcode.World_Client_CRC2	present	crates/eq-quest-lua		constant
-Opcode.XTargetAutoAddHaters	present	crates/eq-quest-lua		constant
-Opcode.XTargetRequest	present	crates/eq-quest-lua		constant
-Opcode.XTargetResponse	present	crates/eq-quest-lua		constant
-Opcode.YellForHelp	present	crates/eq-quest-lua		constant
-Opcode.ZoneChange	present	crates/eq-quest-lua		constant
-Opcode.ZoneComplete	present	crates/eq-quest-lua		constant
-Opcode.ZoneEntry	present	crates/eq-quest-lua		constant
-Opcode.ZoneGuildList	present	crates/eq-quest-lua		constant
-Opcode.ZoneInUnknown	present	crates/eq-quest-lua		constant
-Opcode.ZonePlayerToBind	present	crates/eq-quest-lua		constant
-Opcode.ZoneServerInfo	present	crates/eq-quest-lua		constant
-Opcode.ZoneSpawns	present	crates/eq-quest-lua		constant
-Opcode.ZoneUnavail	present	crates/eq-quest-lua		constant
+Opcode.SpellEffect	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Split	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Stamina	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Stun	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Surname	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.SwapSpell	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TGB	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TargetBuffs	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TargetCommand	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TargetHoTT	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TargetMouse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TargetReject	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TaskActivity	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TaskActivityComplete	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TaskDescription	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TaskHistoryReply	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TaskHistoryRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TaskSelectWindow	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Taunt	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TestBuff	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TimeOfDay	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Track	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TrackTarget	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TrackUnknown	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TradeAcceptClick	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TradeBusy	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TradeCoins	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TradeMoneyUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TradeRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TradeRequestAck	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TradeSkillCombine	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TradeSkillRecipeInspect	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Trader	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TraderBuy	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TraderDelItem	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TraderItemUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TraderShop	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Translocate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TributeInfo	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TributeItem	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TributeMoney	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TributeNPC	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TributePointUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TributeTimer	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TributeToggle	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.TributeUpdate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Untargetable	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.UpdateAA	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.UpdateLeadershipAA	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.VetClaimReply	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.VetClaimRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.VetRewardsAvaliable	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.VoiceMacroIn	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.VoiceMacroOut	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.WeaponEquip1	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.WearChange	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Weather	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.Weblink	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.WhoAllRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.WhoAllResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.WorldClientReady	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.WorldComplete	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.WorldLogout	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.WorldObjectsSent	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.WorldUnknown001	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.World_Client_CRC1	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.World_Client_CRC2	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.XTargetAutoAddHaters	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.XTargetRequest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.XTargetResponse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.YellForHelp	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ZoneChange	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ZoneComplete	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ZoneEntry	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ZoneGuildList	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ZoneInUnknown	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ZonePlayerToBind	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ZoneServerInfo	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ZoneSpawns	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Opcode.ZoneUnavail	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
 Packet:GetOpcode	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Packet:GetProtocolOpcode	present	crates/eq-quest-lua		method
 Packet:GetRawOpcode	present	crates/eq-quest-lua		method
@@ -3373,487 +3373,487 @@ StatBonuses:skillmodmax	present	crates/eq-quest-lua		method
 StatBonuses:songModCap	present	crates/eq-quest-lua		method
 StatBonuses:stringedMod	present	crates/eq-quest-lua		method
 StatBonuses:windMod	present	crates/eq-quest-lua		method
-Zone.abysmal	present	crates/eq-quest-lua		constant
-Zone.acrylia	present	crates/eq-quest-lua		constant
-Zone.airplane	present	crates/eq-quest-lua		constant
-Zone.akanon	present	crates/eq-quest-lua		constant
-Zone.akheva	present	crates/eq-quest-lua		constant
-Zone.alkabormare	present	crates/eq-quest-lua		constant
-Zone.anguish	present	crates/eq-quest-lua		constant
-Zone.apprentice	present	crates/eq-quest-lua		constant
-Zone.arcstone	present	crates/eq-quest-lua		constant
-Zone.arelis	present	crates/eq-quest-lua		constant
-Zone.arena	present	crates/eq-quest-lua		constant
-Zone.arena2	present	crates/eq-quest-lua		constant
-Zone.argath	present	crates/eq-quest-lua		constant
-Zone.arthicrex	present	crates/eq-quest-lua		constant
-Zone.arttest	present	crates/eq-quest-lua		constant
-Zone.ashengate	present	crates/eq-quest-lua		constant
-Zone.atiiki	present	crates/eq-quest-lua		constant
-Zone.aviak	present	crates/eq-quest-lua		constant
-Zone.barindu	present	crates/eq-quest-lua		constant
-Zone.barren	present	crates/eq-quest-lua		constant
-Zone.barter	present	crates/eq-quest-lua		constant
-Zone.bazaar	present	crates/eq-quest-lua		constant
-Zone.beastdomain	present	crates/eq-quest-lua		constant
-Zone.befallen	present	crates/eq-quest-lua		constant
-Zone.befallenb	present	crates/eq-quest-lua		constant
-Zone.beholder	present	crates/eq-quest-lua		constant
-Zone.bertoxtemple	present	crates/eq-quest-lua		constant
-Zone.blackburrow	present	crates/eq-quest-lua		constant
-Zone.blacksail	present	crates/eq-quest-lua		constant
-Zone.bloodfields	present	crates/eq-quest-lua		constant
-Zone.bloodmoon	present	crates/eq-quest-lua		constant
-Zone.bothunder	present	crates/eq-quest-lua		constant
-Zone.breedinggrounds	present	crates/eq-quest-lua		constant
-Zone.brellsarena	present	crates/eq-quest-lua		constant
-Zone.brellsrest	present	crates/eq-quest-lua		constant
-Zone.brellstemple	present	crates/eq-quest-lua		constant
-Zone.broodlands	present	crates/eq-quest-lua		constant
-Zone.buriedsea	present	crates/eq-quest-lua		constant
-Zone.burningwood	present	crates/eq-quest-lua		constant
-Zone.butcher	present	crates/eq-quest-lua		constant
-Zone.cabeast	present	crates/eq-quest-lua		constant
-Zone.cabwest	present	crates/eq-quest-lua		constant
-Zone.cauldron	present	crates/eq-quest-lua		constant
-Zone.causeway	present	crates/eq-quest-lua		constant
-Zone.cazicthule	present	crates/eq-quest-lua		constant
-Zone.chambersa	present	crates/eq-quest-lua		constant
-Zone.chambersb	present	crates/eq-quest-lua		constant
-Zone.chambersc	present	crates/eq-quest-lua		constant
-Zone.chambersd	present	crates/eq-quest-lua		constant
-Zone.chamberse	present	crates/eq-quest-lua		constant
-Zone.chambersf	present	crates/eq-quest-lua		constant
-Zone.chapterhouse	present	crates/eq-quest-lua		constant
-Zone.charasis	present	crates/eq-quest-lua		constant
-Zone.chardok	present	crates/eq-quest-lua		constant
-Zone.chardokb	present	crates/eq-quest-lua		constant
-Zone.citymist	present	crates/eq-quest-lua		constant
-Zone.cityofbronze	present	crates/eq-quest-lua		constant
-Zone.clz	present	crates/eq-quest-lua		constant
-Zone.cobaltscar	present	crates/eq-quest-lua		constant
-Zone.codecay	present	crates/eq-quest-lua		constant
-Zone.commonlands	present	crates/eq-quest-lua		constant
-Zone.commons	present	crates/eq-quest-lua		constant
-Zone.convorteum	present	crates/eq-quest-lua		constant
-Zone.coolingchamber	present	crates/eq-quest-lua		constant
-Zone.corathus	present	crates/eq-quest-lua		constant
-Zone.corathusa	present	crates/eq-quest-lua		constant
-Zone.corathusb	present	crates/eq-quest-lua		constant
-Zone.crescent	present	crates/eq-quest-lua		constant
-Zone.crushbone	present	crates/eq-quest-lua		constant
-Zone.cryptofshade	present	crates/eq-quest-lua		constant
-Zone.crystal	present	crates/eq-quest-lua		constant
-Zone.crystallos	present	crates/eq-quest-lua		constant
-Zone.crystalshard	present	crates/eq-quest-lua		constant
-Zone.cshome	present	crates/eq-quest-lua		constant
-Zone.dalnir	present	crates/eq-quest-lua		constant
-Zone.dawnshroud	present	crates/eq-quest-lua		constant
-Zone.deadbone	present	crates/eq-quest-lua		constant
-Zone.delvea	present	crates/eq-quest-lua		constant
-Zone.delveb	present	crates/eq-quest-lua		constant
-Zone.devastation	present	crates/eq-quest-lua		constant
-Zone.devastationa	present	crates/eq-quest-lua		constant
-Zone.direwind	present	crates/eq-quest-lua		constant
-Zone.discord	present	crates/eq-quest-lua		constant
-Zone.discordtower	present	crates/eq-quest-lua		constant
-Zone.drachnidhive	present	crates/eq-quest-lua		constant
-Zone.drachnidhivea	present	crates/eq-quest-lua		constant
-Zone.drachnidhiveb	present	crates/eq-quest-lua		constant
-Zone.drachnidhivec	present	crates/eq-quest-lua		constant
-Zone.dragoncrypt	present	crates/eq-quest-lua		constant
-Zone.dragonscale	present	crates/eq-quest-lua		constant
-Zone.dragonscaleb	present	crates/eq-quest-lua		constant
-Zone.dranik	present	crates/eq-quest-lua		constant
-Zone.dranikcatacombsa	present	crates/eq-quest-lua		constant
-Zone.dranikcatacombsb	present	crates/eq-quest-lua		constant
-Zone.dranikcatacombsc	present	crates/eq-quest-lua		constant
-Zone.dranikhollowsa	present	crates/eq-quest-lua		constant
-Zone.dranikhollowsb	present	crates/eq-quest-lua		constant
-Zone.dranikhollowsc	present	crates/eq-quest-lua		constant
-Zone.draniksewersa	present	crates/eq-quest-lua		constant
-Zone.draniksewersb	present	crates/eq-quest-lua		constant
-Zone.draniksewersc	present	crates/eq-quest-lua		constant
-Zone.draniksscar	present	crates/eq-quest-lua		constant
-Zone.dreadlands	present	crates/eq-quest-lua		constant
-Zone.dreadspire	present	crates/eq-quest-lua		constant
-Zone.droga	present	crates/eq-quest-lua		constant
-Zone.dulak	present	crates/eq-quest-lua		constant
-Zone.eastkarana	present	crates/eq-quest-lua		constant
-Zone.eastkorlach	present	crates/eq-quest-lua		constant
-Zone.eastkorlacha	present	crates/eq-quest-lua		constant
-Zone.eastsepulcher	present	crates/eq-quest-lua		constant
-Zone.eastwastes	present	crates/eq-quest-lua		constant
-Zone.eastwastesshard	present	crates/eq-quest-lua		constant
-Zone.echo_	present	crates/eq-quest-lua		constant
-Zone.ecommons	present	crates/eq-quest-lua		constant
-Zone.elddar	present	crates/eq-quest-lua		constant
-Zone.elddara	present	crates/eq-quest-lua		constant
-Zone.emeraldjungle	present	crates/eq-quest-lua		constant
-Zone.erudnext	present	crates/eq-quest-lua		constant
-Zone.erudnint	present	crates/eq-quest-lua		constant
-Zone.erudsxing	present	crates/eq-quest-lua		constant
-Zone.erudsxing2	present	crates/eq-quest-lua		constant
-Zone.everfrost	present	crates/eq-quest-lua		constant
-Zone.eviltree	present	crates/eq-quest-lua		constant
-Zone.fallen	present	crates/eq-quest-lua		constant
-Zone.fearplane	present	crates/eq-quest-lua		constant
-Zone.feerrott	present	crates/eq-quest-lua		constant
-Zone.feerrott2	present	crates/eq-quest-lua		constant
-Zone.felwithea	present	crates/eq-quest-lua		constant
-Zone.felwitheb	present	crates/eq-quest-lua		constant
-Zone.ferubi	present	crates/eq-quest-lua		constant
-Zone.fhalls	present	crates/eq-quest-lua		constant
-Zone.fieldofbone	present	crates/eq-quest-lua		constant
-Zone.firiona	present	crates/eq-quest-lua		constant
-Zone.foundation	present	crates/eq-quest-lua		constant
-Zone.freeportacademy	present	crates/eq-quest-lua		constant
-Zone.freeportarena	present	crates/eq-quest-lua		constant
-Zone.freeportcityhall	present	crates/eq-quest-lua		constant
-Zone.freeporteast	present	crates/eq-quest-lua		constant
-Zone.freeporthall	present	crates/eq-quest-lua		constant
-Zone.freeportmilitia	present	crates/eq-quest-lua		constant
-Zone.freeportsewers	present	crates/eq-quest-lua		constant
-Zone.freeporttemple	present	crates/eq-quest-lua		constant
-Zone.freeporttheater	present	crates/eq-quest-lua		constant
-Zone.freeportwest	present	crates/eq-quest-lua		constant
-Zone.freporte	present	crates/eq-quest-lua		constant
-Zone.freportn	present	crates/eq-quest-lua		constant
-Zone.freportw	present	crates/eq-quest-lua		constant
-Zone.frontiermtns	present	crates/eq-quest-lua		constant
-Zone.frostcrypt	present	crates/eq-quest-lua		constant
-Zone.frozenshadow	present	crates/eq-quest-lua		constant
-Zone.fungalforest	present	crates/eq-quest-lua		constant
-Zone.fungusgrove	present	crates/eq-quest-lua		constant
-Zone.gfaydark	present	crates/eq-quest-lua		constant
-Zone.greatdivide	present	crates/eq-quest-lua		constant
-Zone.grelleth	present	crates/eq-quest-lua		constant
-Zone.griegsend	present	crates/eq-quest-lua		constant
-Zone.grimling	present	crates/eq-quest-lua		constant
-Zone.grobb	present	crates/eq-quest-lua		constant
-Zone.growthplane	present	crates/eq-quest-lua		constant
-Zone.guardian	present	crates/eq-quest-lua		constant
-Zone.guildhall	present	crates/eq-quest-lua		constant
-Zone.guildlobby	present	crates/eq-quest-lua		constant
-Zone.guka	present	crates/eq-quest-lua		constant
-Zone.gukb	present	crates/eq-quest-lua		constant
-Zone.gukbottom	present	crates/eq-quest-lua		constant
-Zone.gukc	present	crates/eq-quest-lua		constant
-Zone.gukd	present	crates/eq-quest-lua		constant
-Zone.guke	present	crates/eq-quest-lua		constant
-Zone.gukf	present	crates/eq-quest-lua		constant
-Zone.gukg	present	crates/eq-quest-lua		constant
-Zone.gukh	present	crates/eq-quest-lua		constant
-Zone.guktop	present	crates/eq-quest-lua		constant
-Zone.gunthak	present	crates/eq-quest-lua		constant
-Zone.gyrospireb	present	crates/eq-quest-lua		constant
-Zone.gyrospirez	present	crates/eq-quest-lua		constant
-Zone.halas	present	crates/eq-quest-lua		constant
-Zone.harbingers	present	crates/eq-quest-lua		constant
-Zone.hateplane	present	crates/eq-quest-lua		constant
-Zone.hateplaneb	present	crates/eq-quest-lua		constant
-Zone.hatesfury	present	crates/eq-quest-lua		constant
-Zone.highkeep	present	crates/eq-quest-lua		constant
-Zone.highpass	present	crates/eq-quest-lua		constant
-Zone.highpasshold	present	crates/eq-quest-lua		constant
-Zone.highpasskeep	present	crates/eq-quest-lua		constant
-Zone.hillsofshade	present	crates/eq-quest-lua		constant
-Zone.hohonora	present	crates/eq-quest-lua		constant
-Zone.hohonorb	present	crates/eq-quest-lua		constant
-Zone.hole	present	crates/eq-quest-lua		constant
-Zone.hollowshade	present	crates/eq-quest-lua		constant
-Zone.housegarden	present	crates/eq-quest-lua		constant
-Zone.iceclad	present	crates/eq-quest-lua		constant
-Zone.icefall	present	crates/eq-quest-lua		constant
-Zone.ikkinz	present	crates/eq-quest-lua		constant
-Zone.illsalin	present	crates/eq-quest-lua		constant
-Zone.illsalina	present	crates/eq-quest-lua		constant
-Zone.illsalinb	present	crates/eq-quest-lua		constant
-Zone.illsalinc	present	crates/eq-quest-lua		constant
-Zone.inktuta	present	crates/eq-quest-lua		constant
-Zone.innothule	present	crates/eq-quest-lua		constant
-Zone.innothuleb	present	crates/eq-quest-lua		constant
-Zone.jaggedpine	present	crates/eq-quest-lua		constant
-Zone.jardelshook	present	crates/eq-quest-lua		constant
-Zone.kael	present	crates/eq-quest-lua		constant
-Zone.kaelshard	present	crates/eq-quest-lua		constant
-Zone.kaesora	present	crates/eq-quest-lua		constant
-Zone.kaladima	present	crates/eq-quest-lua		constant
-Zone.kaladimb	present	crates/eq-quest-lua		constant
-Zone.karnor	present	crates/eq-quest-lua		constant
-Zone.katta	present	crates/eq-quest-lua		constant
-Zone.kattacastrum	present	crates/eq-quest-lua		constant
-Zone.kedge	present	crates/eq-quest-lua		constant
-Zone.kerraridge	present	crates/eq-quest-lua		constant
-Zone.kithforest	present	crates/eq-quest-lua		constant
-Zone.kithicor	present	crates/eq-quest-lua		constant
-Zone.kodtaz	present	crates/eq-quest-lua		constant
-Zone.korascian	present	crates/eq-quest-lua		constant
-Zone.kurn	present	crates/eq-quest-lua		constant
-Zone.lakeofillomen	present	crates/eq-quest-lua		constant
-Zone.lakerathe	present	crates/eq-quest-lua		constant
-Zone.lavastorm	present	crates/eq-quest-lua		constant
-Zone.letalis	present	crates/eq-quest-lua		constant
-Zone.lfaydark	present	crates/eq-quest-lua		constant
-Zone.lichencreep	present	crates/eq-quest-lua		constant
-Zone.load	present	crates/eq-quest-lua		constant
-Zone.load2	present	crates/eq-quest-lua		constant
-Zone.lopingplains	present	crates/eq-quest-lua		constant
-Zone.maiden	present	crates/eq-quest-lua		constant
-Zone.maidensgrave	present	crates/eq-quest-lua		constant
-Zone.mansion	present	crates/eq-quest-lua		constant
-Zone.mechanotus	present	crates/eq-quest-lua		constant
-Zone.mesa	present	crates/eq-quest-lua		constant
-Zone.mira	present	crates/eq-quest-lua		constant
-Zone.miragulmare	present	crates/eq-quest-lua		constant
-Zone.mirb	present	crates/eq-quest-lua		constant
-Zone.mirc	present	crates/eq-quest-lua		constant
-Zone.mird	present	crates/eq-quest-lua		constant
-Zone.mire	present	crates/eq-quest-lua		constant
-Zone.mirf	present	crates/eq-quest-lua		constant
-Zone.mirg	present	crates/eq-quest-lua		constant
-Zone.mirh	present	crates/eq-quest-lua		constant
-Zone.miri	present	crates/eq-quest-lua		constant
-Zone.mirj	present	crates/eq-quest-lua		constant
-Zone.mischiefplane	present	crates/eq-quest-lua		constant
-Zone.mistmoore	present	crates/eq-quest-lua		constant
-Zone.misty	present	crates/eq-quest-lua		constant
-Zone.mistythicket	present	crates/eq-quest-lua		constant
-Zone.mmca	present	crates/eq-quest-lua		constant
-Zone.mmcb	present	crates/eq-quest-lua		constant
-Zone.mmcc	present	crates/eq-quest-lua		constant
-Zone.mmcd	present	crates/eq-quest-lua		constant
-Zone.mmce	present	crates/eq-quest-lua		constant
-Zone.mmcf	present	crates/eq-quest-lua		constant
-Zone.mmcg	present	crates/eq-quest-lua		constant
-Zone.mmch	present	crates/eq-quest-lua		constant
-Zone.mmci	present	crates/eq-quest-lua		constant
-Zone.mmcj	present	crates/eq-quest-lua		constant
-Zone.monkeyrock	present	crates/eq-quest-lua		constant
-Zone.moors	present	crates/eq-quest-lua		constant
-Zone.morellcastle	present	crates/eq-quest-lua		constant
-Zone.mseru	present	crates/eq-quest-lua		constant
-Zone.nadox	present	crates/eq-quest-lua		constant
-Zone.najena	present	crates/eq-quest-lua		constant
-Zone.natimbi	present	crates/eq-quest-lua		constant
-Zone.necropolis	present	crates/eq-quest-lua		constant
-Zone.nedaria	present	crates/eq-quest-lua		constant
-Zone.neighborhood	present	crates/eq-quest-lua		constant
-Zone.nektropos	present	crates/eq-quest-lua		constant
-Zone.nektulos	present	crates/eq-quest-lua		constant
-Zone.nektulosa	present	crates/eq-quest-lua		constant
-Zone.neriaka	present	crates/eq-quest-lua		constant
-Zone.neriakb	present	crates/eq-quest-lua		constant
-Zone.neriakc	present	crates/eq-quest-lua		constant
-Zone.neriakd	present	crates/eq-quest-lua		constant
-Zone.netherbian	present	crates/eq-quest-lua		constant
-Zone.nexus	present	crates/eq-quest-lua		constant
-Zone.nightmareb	present	crates/eq-quest-lua		constant
-Zone.northkarana	present	crates/eq-quest-lua		constant
-Zone.northro	present	crates/eq-quest-lua		constant
-Zone.nro	present	crates/eq-quest-lua		constant
-Zone.nurga	present	crates/eq-quest-lua		constant
-Zone.oasis	present	crates/eq-quest-lua		constant
-Zone.oceangreenhills	present	crates/eq-quest-lua		constant
-Zone.oceangreenvillage	present	crates/eq-quest-lua		constant
-Zone.oceanoftears	present	crates/eq-quest-lua		constant
-Zone.oggok	present	crates/eq-quest-lua		constant
-Zone.oldblackburrow	present	crates/eq-quest-lua		constant
-Zone.oldbloodfield	present	crates/eq-quest-lua		constant
-Zone.oldcommons	present	crates/eq-quest-lua		constant
-Zone.olddranik	present	crates/eq-quest-lua		constant
-Zone.oldfieldofbone	present	crates/eq-quest-lua		constant
-Zone.oldhighpass	present	crates/eq-quest-lua		constant
-Zone.oldkaesoraa	present	crates/eq-quest-lua		constant
-Zone.oldkaesorab	present	crates/eq-quest-lua		constant
-Zone.oldkithicor	present	crates/eq-quest-lua		constant
-Zone.oldkurn	present	crates/eq-quest-lua		constant
-Zone.oot	present	crates/eq-quest-lua		constant
-Zone.overthere	present	crates/eq-quest-lua		constant
-Zone.paineel	present	crates/eq-quest-lua		constant
-Zone.paludal	present	crates/eq-quest-lua		constant
-Zone.paw	present	crates/eq-quest-lua		constant
-Zone.pellucid	present	crates/eq-quest-lua		constant
-Zone.permafrost	present	crates/eq-quest-lua		constant
-Zone.pillarsalra	present	crates/eq-quest-lua		constant
-Zone.poair	present	crates/eq-quest-lua		constant
-Zone.podisease	present	crates/eq-quest-lua		constant
-Zone.poeartha	present	crates/eq-quest-lua		constant
-Zone.poearthb	present	crates/eq-quest-lua		constant
-Zone.pofire	present	crates/eq-quest-lua		constant
-Zone.poinnovation	present	crates/eq-quest-lua		constant
-Zone.pojustice	present	crates/eq-quest-lua		constant
-Zone.poknowledge	present	crates/eq-quest-lua		constant
-Zone.ponightmare	present	crates/eq-quest-lua		constant
-Zone.postorms	present	crates/eq-quest-lua		constant
-Zone.potactics	present	crates/eq-quest-lua		constant
-Zone.potimea	present	crates/eq-quest-lua		constant
-Zone.potimeb	present	crates/eq-quest-lua		constant
-Zone.potorment	present	crates/eq-quest-lua		constant
-Zone.potranquility	present	crates/eq-quest-lua		constant
-Zone.povalor	present	crates/eq-quest-lua		constant
-Zone.powar	present	crates/eq-quest-lua		constant
-Zone.powater	present	crates/eq-quest-lua		constant
-Zone.precipiceofwar	present	crates/eq-quest-lua		constant
-Zone.provinggrounds	present	crates/eq-quest-lua		constant
-Zone.qcat	present	crates/eq-quest-lua		constant
-Zone.qey2hh1	present	crates/eq-quest-lua		constant
-Zone.qeynos	present	crates/eq-quest-lua		constant
-Zone.qeynos2	present	crates/eq-quest-lua		constant
-Zone.qeytoqrg	present	crates/eq-quest-lua		constant
-Zone.qinimi	present	crates/eq-quest-lua		constant
-Zone.qrg	present	crates/eq-quest-lua		constant
-Zone.qvic	present	crates/eq-quest-lua		constant
-Zone.qvicb	present	crates/eq-quest-lua		constant
-Zone.rage	present	crates/eq-quest-lua		constant
-Zone.ragea	present	crates/eq-quest-lua		constant
-Zone.rathechamber	present	crates/eq-quest-lua		constant
-Zone.rathemtn	present	crates/eq-quest-lua		constant
-Zone.redfeather	present	crates/eq-quest-lua		constant
-Zone.relic	present	crates/eq-quest-lua		constant
-Zone.resplendent	present	crates/eq-quest-lua		constant
-Zone.riftseekers	present	crates/eq-quest-lua		constant
-Zone.rivervale	present	crates/eq-quest-lua		constant
-Zone.riwwi	present	crates/eq-quest-lua		constant
-Zone.roost	present	crates/eq-quest-lua		constant
-Zone.rubak	present	crates/eq-quest-lua		constant
-Zone.ruja	present	crates/eq-quest-lua		constant
-Zone.rujb	present	crates/eq-quest-lua		constant
-Zone.rujc	present	crates/eq-quest-lua		constant
-Zone.rujd	present	crates/eq-quest-lua		constant
-Zone.ruje	present	crates/eq-quest-lua		constant
-Zone.rujf	present	crates/eq-quest-lua		constant
-Zone.rujg	present	crates/eq-quest-lua		constant
-Zone.rujh	present	crates/eq-quest-lua		constant
-Zone.ruji	present	crates/eq-quest-lua		constant
-Zone.rujj	present	crates/eq-quest-lua		constant
-Zone.runnyeye	present	crates/eq-quest-lua		constant
-Zone.sarithcity	present	crates/eq-quest-lua		constant
-Zone.scarlet	present	crates/eq-quest-lua		constant
-Zone.sebilis	present	crates/eq-quest-lua		constant
-Zone.sepulcher	present	crates/eq-quest-lua		constant
-Zone.shadeweaver	present	crates/eq-quest-lua		constant
-Zone.shadowhaven	present	crates/eq-quest-lua		constant
-Zone.shadowrest	present	crates/eq-quest-lua		constant
-Zone.shadowspine	present	crates/eq-quest-lua		constant
-Zone.shardslanding	present	crates/eq-quest-lua		constant
-Zone.sharvahl	present	crates/eq-quest-lua		constant
-Zone.shiningcity	present	crates/eq-quest-lua		constant
-Zone.shipmvm	present	crates/eq-quest-lua		constant
-Zone.shipmvp	present	crates/eq-quest-lua		constant
-Zone.shipmvu	present	crates/eq-quest-lua		constant
-Zone.shippvu	present	crates/eq-quest-lua		constant
-Zone.shipuvu	present	crates/eq-quest-lua		constant
-Zone.shipworkshop	present	crates/eq-quest-lua		constant
-Zone.silyssar	present	crates/eq-quest-lua		constant
-Zone.sirens	present	crates/eq-quest-lua		constant
-Zone.skyfire	present	crates/eq-quest-lua		constant
-Zone.skylance	present	crates/eq-quest-lua		constant
-Zone.skyshrine	present	crates/eq-quest-lua		constant
-Zone.sleeper	present	crates/eq-quest-lua		constant
-Zone.sncrematory	present	crates/eq-quest-lua		constant
-Zone.snlair	present	crates/eq-quest-lua		constant
-Zone.snplant	present	crates/eq-quest-lua		constant
-Zone.snpool	present	crates/eq-quest-lua		constant
-Zone.soldunga	present	crates/eq-quest-lua		constant
-Zone.soldungb	present	crates/eq-quest-lua		constant
-Zone.soldungc	present	crates/eq-quest-lua		constant
-Zone.solrotower	present	crates/eq-quest-lua		constant
-Zone.soltemple	present	crates/eq-quest-lua		constant
-Zone.solteris	present	crates/eq-quest-lua		constant
-Zone.somnium	present	crates/eq-quest-lua		constant
-Zone.southkarana	present	crates/eq-quest-lua		constant
-Zone.southro	present	crates/eq-quest-lua		constant
-Zone.sro	present	crates/eq-quest-lua		constant
-Zone.sseru	present	crates/eq-quest-lua		constant
-Zone.ssratemple	present	crates/eq-quest-lua		constant
-Zone.steamfactory	present	crates/eq-quest-lua		constant
-Zone.steamfont	present	crates/eq-quest-lua		constant
-Zone.steamfontmts	present	crates/eq-quest-lua		constant
-Zone.steppes	present	crates/eq-quest-lua		constant
-Zone.stillmoona	present	crates/eq-quest-lua		constant
-Zone.stillmoonb	present	crates/eq-quest-lua		constant
-Zone.stonebrunt	present	crates/eq-quest-lua		constant
-Zone.stonehive	present	crates/eq-quest-lua		constant
-Zone.stonesnake	present	crates/eq-quest-lua		constant
-Zone.suncrest	present	crates/eq-quest-lua		constant
-Zone.sunderock	present	crates/eq-quest-lua		constant
-Zone.swampofnohope	present	crates/eq-quest-lua		constant
-Zone.tacvi	present	crates/eq-quest-lua		constant
-Zone.taka	present	crates/eq-quest-lua		constant
-Zone.takb	present	crates/eq-quest-lua		constant
-Zone.takc	present	crates/eq-quest-lua		constant
-Zone.takd	present	crates/eq-quest-lua		constant
-Zone.take	present	crates/eq-quest-lua		constant
-Zone.takf	present	crates/eq-quest-lua		constant
-Zone.takg	present	crates/eq-quest-lua		constant
-Zone.takh	present	crates/eq-quest-lua		constant
-Zone.taki	present	crates/eq-quest-lua		constant
-Zone.takishruins	present	crates/eq-quest-lua		constant
-Zone.takishruinsa	present	crates/eq-quest-lua		constant
-Zone.takj	present	crates/eq-quest-lua		constant
-Zone.templeveeshan	present	crates/eq-quest-lua		constant
-Zone.tenebrous	present	crates/eq-quest-lua		constant
-Zone.thalassius	present	crates/eq-quest-lua		constant
-Zone.theater	present	crates/eq-quest-lua		constant
-Zone.theatera	present	crates/eq-quest-lua		constant
-Zone.thedeep	present	crates/eq-quest-lua		constant
-Zone.thegrey	present	crates/eq-quest-lua		constant
-Zone.thenest	present	crates/eq-quest-lua		constant
-Zone.thevoida	present	crates/eq-quest-lua		constant
-Zone.thevoidb	present	crates/eq-quest-lua		constant
-Zone.thevoidc	present	crates/eq-quest-lua		constant
-Zone.thevoidd	present	crates/eq-quest-lua		constant
-Zone.thevoide	present	crates/eq-quest-lua		constant
-Zone.thevoidf	present	crates/eq-quest-lua		constant
-Zone.thevoidg	present	crates/eq-quest-lua		constant
-Zone.thuledream	present	crates/eq-quest-lua		constant
-Zone.thulehouse1	present	crates/eq-quest-lua		constant
-Zone.thulehouse2	present	crates/eq-quest-lua		constant
-Zone.thulelibrary	present	crates/eq-quest-lua		constant
-Zone.thundercrest	present	crates/eq-quest-lua		constant
-Zone.thurgadina	present	crates/eq-quest-lua		constant
-Zone.thurgadinb	present	crates/eq-quest-lua		constant
-Zone.timorous	present	crates/eq-quest-lua		constant
-Zone.tipt	present	crates/eq-quest-lua		constant
-Zone.torgiran	present	crates/eq-quest-lua		constant
-Zone.toskirakk	present	crates/eq-quest-lua		constant
-Zone.tox	present	crates/eq-quest-lua		constant
-Zone.toxxulia	present	crates/eq-quest-lua		constant
-Zone.trakanon	present	crates/eq-quest-lua		constant
-Zone.tutorial	present	crates/eq-quest-lua		constant
-Zone.tutoriala	present	crates/eq-quest-lua		constant
-Zone.tutorialb	present	crates/eq-quest-lua		constant
-Zone.twilight	present	crates/eq-quest-lua		constant
-Zone.txevu	present	crates/eq-quest-lua		constant
-Zone.umbral	present	crates/eq-quest-lua		constant
-Zone.underquarry	present	crates/eq-quest-lua		constant
-Zone.unrest	present	crates/eq-quest-lua		constant
-Zone.uqua	present	crates/eq-quest-lua		constant
-Zone.valdeholm	present	crates/eq-quest-lua		constant
-Zone.veeshan	present	crates/eq-quest-lua		constant
-Zone.veksar	present	crates/eq-quest-lua		constant
-Zone.velketor	present	crates/eq-quest-lua		constant
-Zone.vergalid	present	crates/eq-quest-lua		constant
-Zone.vexthal	present	crates/eq-quest-lua		constant
-Zone.vxed	present	crates/eq-quest-lua		constant
-Zone.wakening	present	crates/eq-quest-lua		constant
-Zone.wallofslaughter	present	crates/eq-quest-lua		constant
-Zone.warrens	present	crates/eq-quest-lua		constant
-Zone.warslikswood	present	crates/eq-quest-lua		constant
-Zone.weddingchapel	present	crates/eq-quest-lua		constant
-Zone.weddingchapeldark	present	crates/eq-quest-lua		constant
-Zone.well	present	crates/eq-quest-lua		constant
-Zone.westkorlach	present	crates/eq-quest-lua		constant
-Zone.westkorlacha	present	crates/eq-quest-lua		constant
-Zone.westkorlachb	present	crates/eq-quest-lua		constant
-Zone.westkorlachc	present	crates/eq-quest-lua		constant
-Zone.westsepulcher	present	crates/eq-quest-lua		constant
-Zone.westwastes	present	crates/eq-quest-lua		constant
-Zone.windsong	present	crates/eq-quest-lua		constant
-Zone.xorbb	present	crates/eq-quest-lua		constant
-Zone.yxtta	present	crates/eq-quest-lua		constant
-Zone.zhisza	present	crates/eq-quest-lua		constant
+Zone.abysmal	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.acrylia	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.airplane	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.akanon	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.akheva	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.alkabormare	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.anguish	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.apprentice	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.arcstone	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.arelis	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.arena	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.arena2	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.argath	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.arthicrex	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.arttest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.ashengate	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.atiiki	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.aviak	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.barindu	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.barren	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.barter	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.bazaar	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.beastdomain	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.befallen	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.befallenb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.beholder	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.bertoxtemple	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.blackburrow	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.blacksail	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.bloodfields	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.bloodmoon	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.bothunder	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.breedinggrounds	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.brellsarena	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.brellsrest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.brellstemple	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.broodlands	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.buriedsea	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.burningwood	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.butcher	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.cabeast	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.cabwest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.cauldron	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.causeway	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.cazicthule	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.chambersa	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.chambersb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.chambersc	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.chambersd	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.chamberse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.chambersf	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.chapterhouse	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.charasis	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.chardok	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.chardokb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.citymist	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.cityofbronze	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.clz	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.cobaltscar	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.codecay	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.commonlands	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.commons	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.convorteum	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.coolingchamber	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.corathus	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.corathusa	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.corathusb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.crescent	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.crushbone	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.cryptofshade	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.crystal	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.crystallos	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.crystalshard	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.cshome	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.dalnir	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.dawnshroud	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.deadbone	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.delvea	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.delveb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.devastation	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.devastationa	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.direwind	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.discord	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.discordtower	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.drachnidhive	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.drachnidhivea	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.drachnidhiveb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.drachnidhivec	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.dragoncrypt	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.dragonscale	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.dragonscaleb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.dranik	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.dranikcatacombsa	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.dranikcatacombsb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.dranikcatacombsc	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.dranikhollowsa	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.dranikhollowsb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.dranikhollowsc	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.draniksewersa	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.draniksewersb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.draniksewersc	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.draniksscar	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.dreadlands	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.dreadspire	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.droga	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.dulak	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.eastkarana	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.eastkorlach	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.eastkorlacha	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.eastsepulcher	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.eastwastes	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.eastwastesshard	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.echo_	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.ecommons	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.elddar	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.elddara	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.emeraldjungle	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.erudnext	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.erudnint	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.erudsxing	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.erudsxing2	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.everfrost	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.eviltree	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.fallen	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.fearplane	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.feerrott	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.feerrott2	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.felwithea	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.felwitheb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.ferubi	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.fhalls	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.fieldofbone	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.firiona	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.foundation	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.freeportacademy	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.freeportarena	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.freeportcityhall	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.freeporteast	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.freeporthall	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.freeportmilitia	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.freeportsewers	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.freeporttemple	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.freeporttheater	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.freeportwest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.freporte	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.freportn	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.freportw	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.frontiermtns	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.frostcrypt	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.frozenshadow	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.fungalforest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.fungusgrove	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.gfaydark	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.greatdivide	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.grelleth	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.griegsend	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.grimling	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.grobb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.growthplane	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.guardian	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.guildhall	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.guildlobby	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.guka	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.gukb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.gukbottom	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.gukc	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.gukd	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.guke	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.gukf	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.gukg	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.gukh	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.guktop	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.gunthak	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.gyrospireb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.gyrospirez	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.halas	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.harbingers	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.hateplane	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.hateplaneb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.hatesfury	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.highkeep	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.highpass	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.highpasshold	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.highpasskeep	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.hillsofshade	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.hohonora	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.hohonorb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.hole	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.hollowshade	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.housegarden	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.iceclad	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.icefall	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.ikkinz	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.illsalin	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.illsalina	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.illsalinb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.illsalinc	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.inktuta	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.innothule	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.innothuleb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.jaggedpine	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.jardelshook	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.kael	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.kaelshard	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.kaesora	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.kaladima	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.kaladimb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.karnor	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.katta	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.kattacastrum	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.kedge	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.kerraridge	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.kithforest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.kithicor	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.kodtaz	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.korascian	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.kurn	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.lakeofillomen	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.lakerathe	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.lavastorm	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.letalis	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.lfaydark	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.lichencreep	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.load	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.load2	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.lopingplains	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.maiden	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.maidensgrave	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mansion	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mechanotus	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mesa	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mira	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.miragulmare	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mirb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mirc	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mird	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mire	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mirf	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mirg	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mirh	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.miri	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mirj	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mischiefplane	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mistmoore	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.misty	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mistythicket	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mmca	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mmcb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mmcc	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mmcd	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mmce	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mmcf	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mmcg	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mmch	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mmci	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mmcj	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.monkeyrock	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.moors	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.morellcastle	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.mseru	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.nadox	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.najena	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.natimbi	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.necropolis	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.nedaria	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.neighborhood	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.nektropos	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.nektulos	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.nektulosa	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.neriaka	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.neriakb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.neriakc	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.neriakd	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.netherbian	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.nexus	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.nightmareb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.northkarana	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.northro	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.nro	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.nurga	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.oasis	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.oceangreenhills	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.oceangreenvillage	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.oceanoftears	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.oggok	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.oldblackburrow	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.oldbloodfield	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.oldcommons	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.olddranik	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.oldfieldofbone	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.oldhighpass	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.oldkaesoraa	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.oldkaesorab	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.oldkithicor	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.oldkurn	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.oot	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.overthere	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.paineel	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.paludal	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.paw	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.pellucid	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.permafrost	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.pillarsalra	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.poair	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.podisease	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.poeartha	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.poearthb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.pofire	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.poinnovation	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.pojustice	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.poknowledge	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.ponightmare	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.postorms	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.potactics	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.potimea	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.potimeb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.potorment	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.potranquility	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.povalor	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.powar	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.powater	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.precipiceofwar	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.provinggrounds	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.qcat	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.qey2hh1	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.qeynos	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.qeynos2	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.qeytoqrg	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.qinimi	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.qrg	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.qvic	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.qvicb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.rage	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.ragea	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.rathechamber	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.rathemtn	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.redfeather	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.relic	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.resplendent	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.riftseekers	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.rivervale	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.riwwi	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.roost	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.rubak	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.ruja	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.rujb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.rujc	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.rujd	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.ruje	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.rujf	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.rujg	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.rujh	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.ruji	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.rujj	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.runnyeye	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.sarithcity	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.scarlet	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.sebilis	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.sepulcher	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.shadeweaver	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.shadowhaven	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.shadowrest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.shadowspine	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.shardslanding	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.sharvahl	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.shiningcity	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.shipmvm	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.shipmvp	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.shipmvu	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.shippvu	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.shipuvu	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.shipworkshop	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.silyssar	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.sirens	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.skyfire	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.skylance	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.skyshrine	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.sleeper	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.sncrematory	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.snlair	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.snplant	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.snpool	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.soldunga	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.soldungb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.soldungc	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.solrotower	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.soltemple	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.solteris	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.somnium	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.southkarana	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.southro	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.sro	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.sseru	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.ssratemple	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.steamfactory	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.steamfont	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.steamfontmts	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.steppes	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.stillmoona	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.stillmoonb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.stonebrunt	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.stonehive	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.stonesnake	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.suncrest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.sunderock	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.swampofnohope	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.tacvi	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.taka	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.takb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.takc	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.takd	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.take	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.takf	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.takg	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.takh	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.taki	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.takishruins	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.takishruinsa	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.takj	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.templeveeshan	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.tenebrous	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thalassius	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.theater	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.theatera	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thedeep	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thegrey	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thenest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thevoida	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thevoidb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thevoidc	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thevoidd	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thevoide	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thevoidf	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thevoidg	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thuledream	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thulehouse1	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thulehouse2	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thulelibrary	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thundercrest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thurgadina	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.thurgadinb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.timorous	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.tipt	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.torgiran	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.toskirakk	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.tox	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.toxxulia	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.trakanon	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.tutorial	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.tutoriala	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.tutorialb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.twilight	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.txevu	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.umbral	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.underquarry	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.unrest	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.uqua	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.valdeholm	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.veeshan	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.veksar	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.velketor	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.vergalid	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.vexthal	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.vxed	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.wakening	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.wallofslaughter	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.warrens	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.warslikswood	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.weddingchapel	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.weddingchapeldark	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.well	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.westkorlach	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.westkorlacha	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.westkorlachb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.westkorlachc	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.westsepulcher	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.westwastes	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.windsong	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.xorbb	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.yxtta	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
+Zone.zhisza	present	crates/eq-quest-lua	tests/lua_constants_g7c.rs	constant
 Zones:BuffTimersSuspended	present	crates/eq-quest-lua		method
 Zones:BypassesExpansionCheck	present	crates/eq-quest-lua		method
 Zones:CanBind	present	crates/eq-quest-lua		method
@@ -4600,7 +4600,7 @@ eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overl
 eq.set_anim	present	crates/eq-quest-lua		function
 eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
 eq.set_content_flag	present	crates/eq-quest-lua		function
-eq.set_data	present	crates/eq-quest-lua	tests/gm_events.rs tests/gm_events_door_zone.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
+eq.set_data	present	crates/eq-quest-lua	tests/gm_events.rs tests/gm_events_door_zone.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/lua_constants_g7c.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua		function
 eq.set_guild	present	crates/eq-quest-lua	tests/common/mod.rs tests/uncovered.rs	function

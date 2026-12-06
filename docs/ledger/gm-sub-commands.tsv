@@ -61,7 +61,7 @@ unit	state	rust	eq-bot	note
 #set mana	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	SetMana
 #set mana_full	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetManaFull
 #set motd	present	crates/zone/src/gmcmd_rest22.rs	tests/gm_sub_commands.rs	SetMOTD
-#set name	present	crates/zone/src/gmcmd_rest26.rs		SetName
+#set name	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_sub_commands.rs	SetName
 #set ooc_mute	present	crates/zone/src/gmcmd_rest8.rs	tests/gm_sub_commands.rs	SetOOCMute
 #set password	present	crates/zone/src/gmcmd_sub_gap.rs	tests/gm_sub_commands.rs	SetPassword
 #set pvp	present	crates/zone/src/gmcmd_rest19.rs	tests/gm_sub_commands.rs	SetPVP

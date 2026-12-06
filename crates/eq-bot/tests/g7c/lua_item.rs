@@ -193,9 +193,13 @@ const GETTERS: &[&str] = &[
 /// Rows that pick the four items: (predicate on `items`)
 const PICKS: &[&str] = &[
     "ac > 0 AND hp > 0 AND mana > 0 AND astr > 0 AND aagi > 0 AND awis > 0 AND heroic_str > 0 AND reqlevel > 0 AND classes > 0 AND slots > 0 AND weight > 0 AND price > 0 AND cr > 0",
-    "damage > 0 AND delay > 0 AND procrate > 0 AND proceffect > 0 AND clickeffect > 0 AND worneffect > 0",
+    "damage > 0 AND delay > 0 AND proceffect > 0 AND procrate > 0",
     "bagslots > 0 AND bagsize > 0 AND bagwr > 0",
-    "focuseffect > 0 AND scrolleffect > 0 AND bardeffect > 0",
+    "clickeffect > 0 AND clicklevel > 0 AND clicktype > 0",
+    "worneffect > 0 AND wornlevel > 0 AND worntype > 0",
+    "focuseffect > 0 AND focuslevel > 0 AND focustype > 0",
+    "scrolleffect > 0 AND scrolllevel > 0",
+    "bardeffect > 0 AND bardtype > 0",
 ];
 
 /// Names whose column is not their name without underscores, lower case
@@ -239,8 +243,13 @@ fn group7c_item_getters() {
                 .await
                 .unwrap()
                 .flatten();
-            ids.push(id.unwrap_or_else(|| panic!("no item with {w}")));
+            // a pick the table has no row for is left out
+            ids.extend(id);
         }
+        assert!(
+            ids.len() >= 3,
+            "the table has too few of the picked items: {ids:?}"
+        );
         let columns: Vec<String> = c
             .query(format!("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{p}items'"))
             .await

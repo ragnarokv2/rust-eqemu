@@ -37,7 +37,7 @@ unit	state	rust	eq-bot	note
 #dzkickplayers	present	crates/zone/src/gmcmd_rest20.rs		command_dzkickplayers
 #editmassrespawn	present	crates/zone/src/gmcmd_rest26.rs		command_editmassrespawn
 #emote	present	crates/zone/src/gmcmd_rest.rs	tests/gm_commands.rs	command_emote
-#emptyinventory	present	crates/zone/src/gmcmd_more.rs		command_emptyinventory
+#emptyinventory	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_emptyinventory
 #enablerecipe	present	crates/zone/src/gmcmd_rest5.rs	tests/gm_commands.rs	command_enablerecipe
 #entityvariable	present	crates/zone/src/gmcmd_rest7.rs	tests/gm_commands.rs	command_entityvariable
 #evolve	present	crates/zone/src/gmcmd_rest26.rs		command_evolvingitems
@@ -145,13 +145,13 @@ unit	state	rust	eq-bot	note
 #task	present	crates/zone/src/gmcmd_rest5.rs	tests/quest_events_more_g7b.rs	command_task
 #traindisc	present	crates/zone/src/gmcmd_rest.rs	tests/gm_commands.rs	command_traindisc
 #tune	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_tune
-#undye	present	crates/zone/src/gmcmd_rest.rs		command_undye
+#undye	present	crates/zone/src/gmcmd_rest.rs	tests/gm_commands.rs	command_undye
 #unmemspell	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_commands.rs tests/gm_events.rs	command_unmemspell
-#unmemspells	present	crates/zone/src/gmcmd_more.rs		command_unmemspells
+#unmemspells	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_unmemspells
 #unscribespell	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs tests/gm_events.rs	command_unscribespell
 #unscribespells	present	crates/zone/src/gmcmd_cmds.rs		command_unscribespells
 #untraindisc	present	crates/zone/src/gmcmd_rest.rs	tests/gm_commands.rs	command_untraindisc
-#untraindiscs	present	crates/zone/src/gmcmd_rest.rs		command_untraindiscs
+#untraindiscs	present	crates/zone/src/gmcmd_rest.rs	tests/gm_commands.rs	command_untraindiscs
 #wc	present	crates/zone/src/gmcmd_rest9.rs	tests/gm_commands.rs	command_wc
 #worldshutdown	present	crates/zone/src/gmcmd_rest16.rs		command_worldshutdown
 #worldwide	present	crates/zone/src/gmcmd_rest10.rs	tests/gm_commands.rs	command_worldwide

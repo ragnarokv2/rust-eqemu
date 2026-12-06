@@ -494,3 +494,41 @@ fn group7_gm_npc_edit_commands_say_their_usage() {
             .expect("camp");
     });
 }
+
+/// Usage and refusal lines of commands said without arguments or a target (zone/gm_commands/advnpcspawn.cpp,
+/// dbspawn2.cpp, delacct.cpp, editmassrespawn.cpp, raidloot.cpp, zoneshutdown.cpp, petname.cpp, refreshgroup.cpp,
+/// spawnfix.cpp, merchantshop.cpp, clearxtargets.cpp). Before, no scenario said them.
+#[test]
+fn group7_gm_commands_usage_and_refusals_ninth_batch() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("ninthgm", "Ninthgm").await;
+        st.enter(&mut gm, "Ninthgm").await;
+        for (cmd, expect) in [
+            ("#advnpcspawn", "Usage: #advnpcspawn addentry"),
+            ("#dbspawn2", "Usage: #dbspawn2 [Spawngroup ID]"),
+            ("#delacct", "Format: #delacct [Account ID|Account Name]"),
+            (
+                "#editmassrespawn usage",
+                "#editmassrespawn [exact_match: =]npc_type_name new_respawn_seconds (apply)",
+            ),
+            (
+                "#raidloot",
+                "Usage: #raidloot [All|GroupLeader|RaidLeader|Selected]",
+            ),
+            (
+                "#zoneshutdown",
+                "Usage: #zoneshutdown instance [Instance ID]",
+            ),
+            ("#petname", "You must target your pet to use this command."),
+            ("#refreshgroup", "You are not in a group."),
+            ("#spawnfix", "You must target an NPC to use this command."),
+            ("#merchantshop", "You must target a merchant."),
+            ("#clearxtargets help", "Usage: #clearxtargets"),
+        ] {
+            answers(&gm, cmd, expect).await;
+        }
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}

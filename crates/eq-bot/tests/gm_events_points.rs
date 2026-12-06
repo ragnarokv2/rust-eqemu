@@ -22,6 +22,7 @@ function event_say(e)
     e.self:SetAAPoints(7)
     e.self:SetAAPoints(3)
     e.self:AddCrystals(5, 0)
+    e.self:SendPayload(7, "ping")
     e.self:SetEXP(100, 3000)
   elseif e.message == "g7 remove" then
     -- a second script run: the first one's additions are applied by now
@@ -32,6 +33,7 @@ end
 function event_ldon_points_gain(e) eq.set_data("g7p:ldon_gain", e.theme_id .. " " .. e.points) end
 function event_ldon_points_loss(e) eq.set_data("g7p:ldon_loss", e.theme_id .. " " .. e.points) end
 function event_alt_currency_loss(e) eq.set_data("g7p:alt_loss", e.currency_id .. " " .. e.amount .. " " .. e.total) end
+function event_payload(e) eq.set_data("g7p:payload", e.payload_id .. " " .. e.payload_value) end
 function event_crystal_loss(e) eq.set_data("g7p:crystal_loss", e.ebon_amount .. " " .. e.radiant_amount .. " " .. tostring(e.is_reclaim)) end
 function event_aa_exp_gain(e) eq.set_data("g7p:aa_exp_gain", e.aa_exp_gained) end
 function event_aa_gain(e) eq.set_data("g7p:aa_gain", e.aa_gained) end
@@ -67,6 +69,7 @@ fn group7_points_events() {
             ("g7p:aa_loss", "4"),
             ("g7p:crystal_loss", "2 0 false"),
             ("g7p:aa_exp_gain", "3000"),
+            ("g7p:payload", "7 ping"),
         ] {
             let q =
                 format!("SELECT `value` FROM {p}data_buckets WHERE `key` LIKE '%{key}' LIMIT 1");

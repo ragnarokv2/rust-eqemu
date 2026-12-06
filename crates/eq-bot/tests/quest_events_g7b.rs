@@ -163,15 +163,11 @@ fn group7b_quest_events_of_a_gm_session() {
         gm.target_id(a);
         pause(500).await;
         gm.say("#kill");
-        gm.wait_until(|m| !m.dead.is_empty(), Duration::from_secs(10))
+        gm.wait_until(|m| m.dead.contains_key(&a), Duration::from_secs(10))
             .await
             .expect("the NPC is dead");
-        let corpse = gm.with_model(|m| m.dead.keys().next().copied().unwrap());
-        gm.loot_request(u32::from(corpse));
-        pause(1000).await;
-        gm.end_loot(u32::from(corpse));
-        pause(500).await;
-
+        // NPC A's corpse keeps its entity id (`dead` holds every death of the zone, in no order)
+        let corpse = a;
         // /consider of the corpse, then of a live NPC (RoF2 Consider_Struct: 20 bytes)
         let me = u32::from(gm.with_model(|m| m.me.id));
         let consider = |op, target: u32| {
@@ -181,7 +177,14 @@ fn group7b_quest_events_of_a_gm_session() {
             }
             gm.send_raw(op, b);
         };
+        // before the loot: a looted, empty NPC corpse decays within seconds, and the consider is of a corpse that
+        // is there (before, it came after the loot and raced that decay)
         consider(ops::OP_ConsiderCorpse, u32::from(corpse));
+        pause(700).await;
+
+        gm.loot_request(u32::from(corpse));
+        pause(1000).await;
+        gm.end_loot(u32::from(corpse));
         pause(500).await;
 
         // an NPC with hit points to spare: the hit points event comes when a hit takes it under the mark

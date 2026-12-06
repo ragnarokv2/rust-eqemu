@@ -96,8 +96,8 @@ EVENT_EQUIP_ITEM_CLIENT	present	crates/zone/src/item_scripts.rs	tests/quest_even
 EVENT_UNEQUIP_ITEM_CLIENT	present	crates/zone/src/item_scripts.rs	tests/quest_events_g7b.rs	event_unequip_item_client
 EVENT_SKILL_UP	present	crates/zone/src/special_attacks.rs		event_skill_up
 EVENT_LANGUAGE_SKILL_UP	present	crates/zone/src/gm_training.rs		event_language_skill_up
-EVENT_ALT_CURRENCY_MERCHANT_BUY	present	crates/zone/src/alt_currency.rs		event_alt_currency_merchant_buy
-EVENT_ALT_CURRENCY_MERCHANT_SELL	present	crates/zone/src/alt_currency.rs		event_alt_currency_merchant_sell
+EVENT_ALT_CURRENCY_MERCHANT_BUY	present	crates/zone/src/alt_currency.rs	tests/gm_events_alt_merchant.rs	event_alt_currency_merchant_buy
+EVENT_ALT_CURRENCY_MERCHANT_SELL	present	crates/zone/src/alt_currency.rs	tests/gm_events_alt_merchant.rs	event_alt_currency_merchant_sell
 EVENT_MERCHANT_OPEN	present	crates/zone/src/merchant.rs	tests/quest_events_more_g7b.rs	event_merchant_open
 EVENT_MERCHANT_BUY	present	crates/zone/src/merchant.rs	tests/quest_events_more_g7b.rs	event_merchant_buy
 EVENT_MERCHANT_SELL	present	crates/zone/src/merchant.rs	tests/quest_events_more_g7b.rs	event_merchant_sell

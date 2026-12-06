@@ -10,6 +10,7 @@ mod common;
 use std::time::Duration;
 
 use common::*;
+use eq_rof2::ops;
 use mysql_async::prelude::Queryable;
 
 const ITEM: &str = r#"
@@ -19,6 +20,10 @@ function event_drop_item(e) eq.set_data("g7i:drop_item", e.owner:GetName() .. " 
 function event_destroy_item(e) eq.set_data("g7i:destroy_item", e.owner:GetName() .. " " .. e.self:GetID()) end
 "#;
 
+const PLAYER: &str = r#"
+function event_drop_item_client(e) eq.set_data("g7i:drop_item_client", e.item_id .. " " .. e.slot_id) end
+"#;
+
 #[test]
 fn group7_item_script_events() {
     run_with(vec![], |st| async move {
@@ -26,6 +31,8 @@ fn group7_item_script_events() {
         let items = qdir.join("quests").join("global").join("items");
         std::fs::create_dir_all(&items).unwrap();
         std::fs::write(items.join("1001.lua"), ITEM).unwrap();
+        let player = qdir.join("quests").join("global").join("global_player.lua");
+        std::fs::write(&player, PLAYER).unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;
 
         let mut gm = st.new_gm("itemscriptgm", "Itemscriptgm").await;
@@ -37,11 +44,11 @@ fn group7_item_script_events() {
         pause(1000).await;
         gm.move_item((0, 2), (0, 33), 0); // and back to the cursor
         pause(1000).await;
-        gm.move_item((0, 33), (0, -1), 0); // onto the ground
+        gm.send_raw(ops::OP_GroundSpawn, vec![]); // the cursor item onto the ground (OP_GroundSpawn)
         pause(1000).await;
         gm.say("#summonitem 1001");
         pause(1000).await;
-        gm.destroy_cursor();
+        gm.move_item((0, 33), (0, -1), 0); // the cursor item to nowhere: destroyed
 
         let p = st.prefix.clone();
         let mut c = st.conn().await;
@@ -49,6 +56,7 @@ fn group7_item_script_events() {
             ("equip_item", "Itemscriptgm 1001 2"),
             ("unequip_item", "Itemscriptgm 1001 2"),
             ("drop_item", "Itemscriptgm 1001"),
+            ("drop_item_client", "1001 33"),
             ("destroy_item", "Itemscriptgm 1001"),
         ] {
             let q =
@@ -64,5 +72,6 @@ fn group7_item_script_events() {
             assert_eq!(v.as_deref(), Some(want), "{ev}");
         }
         let _ = std::fs::remove_file(items.join("1001.lua"));
+        let _ = std::fs::remove_file(&player);
     });
 }

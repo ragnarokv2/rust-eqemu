@@ -47,8 +47,8 @@ EVENT_SPELL_FADE	present	crates/zone/src/buffs.rs	tests/gm_events_spell_script.r
 EVENT_SPELL_EFFECT_TRANSLOCATE_COMPLETE	present	crates/zone/src/player_skills.rs		event_spell_effect_translocate_complete
 EVENT_COMBINE_SUCCESS	present	crates/zone/src/tradeskills.rs	tests/gm_events_combine.rs	event_combine_success
 EVENT_COMBINE_FAILURE	present	crates/zone/src/tradeskills.rs	tests/gm_events_combine.rs	event_combine_failure
-EVENT_ITEM_CLICK	present	crates/zone/src/item_use.rs		event_item_click
-EVENT_ITEM_CLICK_CAST	present	crates/zone/src/item_scripts.rs		event_item_click_cast
+EVENT_ITEM_CLICK	present	crates/zone/src/item_use.rs	tests/gm_events_item_click.rs	event_item_click
+EVENT_ITEM_CLICK_CAST	present	crates/zone/src/item_scripts.rs	tests/gm_events_item_click.rs	event_item_click_cast
 EVENT_GROUP_CHANGE	present	crates/zone/src/quest_prox.rs	tests/quest_events_more_g7b.rs	event_group_change
 EVENT_FORAGE_SUCCESS	present	crates/zone/src/fishing.rs	tests/gm_events_forage.rs	event_forage_success
 EVENT_FORAGE_FAILURE	present	crates/zone/src/fishing.rs	tests/gm_events_forage.rs	event_forage_failure
@@ -71,10 +71,10 @@ EVENT_FEIGN_DEATH	present	crates/zone/src/feign.rs		event_feign_death
 EVENT_WEAPON_PROC	present	crates/zone/src/procs.rs		event_weapon_proc
 EVENT_EQUIP_ITEM	present	crates/zone/src/corpse.rs	tests/gm_events_item_script.rs	event_equip_item
 EVENT_UNEQUIP_ITEM	present	crates/zone/src/item_scripts.rs	tests/gm_events_item_script.rs	event_unequip_item
-EVENT_AUGMENT_ITEM	present	crates/zone/src/item_scripts.rs		event_augment_item
-EVENT_UNAUGMENT_ITEM	present	crates/zone/src/item_scripts.rs		event_unaugment_item
-EVENT_AUGMENT_INSERT	present	crates/zone/src/item_scripts.rs		event_augment_insert
-EVENT_AUGMENT_REMOVE	present	crates/zone/src/item_scripts.rs		event_augment_remove
+EVENT_AUGMENT_ITEM	present	crates/zone/src/item_scripts.rs	tests/gm_events_augment.rs	event_augment_item
+EVENT_UNAUGMENT_ITEM	present	crates/zone/src/item_scripts.rs	tests/gm_events_augment.rs	event_unaugment_item
+EVENT_AUGMENT_INSERT	present	crates/zone/src/item_scripts.rs	tests/gm_events_augment.rs	event_augment_insert
+EVENT_AUGMENT_REMOVE	present	crates/zone/src/item_scripts.rs	tests/gm_events_augment.rs	event_augment_remove
 EVENT_ENTER_AREA	present	crates/zone/src/quest_prox.rs	tests/quest_events_more_g7b.rs	event_enter_area
 EVENT_LEAVE_AREA	present	crates/zone/src/quest_prox.rs	tests/quest_events_more_g7b.rs	event_leave_area
 EVENT_RESPAWN	present	crates/zone/src/respawn.rs		event_respawn
@@ -114,14 +114,14 @@ EVENT_GM_COMMAND	present	crates/zone/src/gmcmd.rs	tests/gm_events.rs	event_gm_co
 EVENT_DESPAWN	present	crates/zone/src/zone_npcs.rs	tests/gm_events_npc.rs	event_despawn
 EVENT_DESPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/gm_events_npc.rs	event_despawn_zone
 EVENT_BOT_CREATE	excluded	S1 bots		event_bot_create
-EVENT_AUGMENT_INSERT_CLIENT	present	crates/zone/src/item_scripts.rs		event_augment_insert_client
-EVENT_AUGMENT_REMOVE_CLIENT	present	crates/zone/src/item_scripts.rs		event_augment_remove_client
+EVENT_AUGMENT_INSERT_CLIENT	present	crates/zone/src/item_scripts.rs	tests/gm_events_augment.rs	event_augment_insert_client
+EVENT_AUGMENT_REMOVE_CLIENT	present	crates/zone/src/item_scripts.rs	tests/gm_events_augment.rs	event_augment_remove_client
 EVENT_EQUIP_ITEM_BOT	excluded	S1 bots		event_equip_item_bot
 EVENT_UNEQUIP_ITEM_BOT	excluded	S1 bots		event_unequip_item_bot
 EVENT_DAMAGE_GIVEN	present	crates/zone/src/quest_mob_query.rs	tests/quest_events_g7b.rs	event_damage_given
 EVENT_DAMAGE_TAKEN	present	crates/zone/src/quest_mob_query.rs	tests/quest_events_g7b.rs	event_damage_taken
-EVENT_ITEM_CLICK_CLIENT	present	crates/zone/src/item_scripts.rs		event_item_click_client
-EVENT_ITEM_CLICK_CAST_CLIENT	present	crates/zone/src/item_scripts.rs		event_item_click_cast_client
+EVENT_ITEM_CLICK_CLIENT	present	crates/zone/src/item_scripts.rs	tests/gm_events_item_click.rs	event_item_click_client
+EVENT_ITEM_CLICK_CAST_CLIENT	present	crates/zone/src/item_scripts.rs	tests/gm_events_item_click.rs	event_item_click_cast_client
 EVENT_DESTROY_ITEM_CLIENT	present	crates/zone/src/item_scripts.rs	tests/quest_events_g7b.rs	event_destroy_item_client
 EVENT_DROP_ITEM_CLIENT	present	crates/zone/src/doors.rs	tests/gm_events_item_script.rs	event_drop_item_client
 EVENT_MEMORIZE_SPELL	present	crates/zone/src/spell_book.rs	tests/gm_events.rs	event_memorize_spell

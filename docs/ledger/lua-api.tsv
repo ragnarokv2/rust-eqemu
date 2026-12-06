@@ -4300,78 +4300,78 @@ eq.get_task_name	present	crates/eq-quest-lua		function
 eq.get_timer_duration	present	crates/eq-quest-lua		function
 eq.get_timers	present	crates/eq-quest-lua		function
 eq.get_zone	present	crates/eq-quest-lua		function
-eq.get_zone_bypass_expansion_check	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_can_bind	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_can_combat	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_can_levitate	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_cast_outdoor	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_content_flags	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_content_flags_disabled	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_expansion	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_experience_multiplier	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_fast_regen_endurance	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_fast_regen_hp	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_fast_regen_mana	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_flag_needed	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_fog_blue	present	crates/eq-quest-lua		function, 3 overloads
-eq.get_zone_fog_density	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_fog_green	present	crates/eq-quest-lua		function, 3 overloads
-eq.get_zone_fog_maximum_clip	present	crates/eq-quest-lua		function, 3 overloads
-eq.get_zone_fog_minimum_clip	present	crates/eq-quest-lua		function, 3 overloads
-eq.get_zone_fog_red	present	crates/eq-quest-lua		function, 3 overloads
-eq.get_zone_graveyard_id	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_gravity	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_hotzone	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_id	present	crates/eq-quest-lua		function
-eq.get_zone_id_by_long_name	present	crates/eq-quest-lua		function
-eq.get_zone_id_by_name	present	crates/eq-quest-lua		function
-eq.get_zone_idle_when_empty	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_instance_id	present	crates/eq-quest-lua		function
-eq.get_zone_instance_type	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_instance_version	present	crates/eq-quest-lua		function
-eq.get_zone_lava_damage	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_long_name	present	crates/eq-quest-lua		function
-eq.get_zone_long_name_by_id	present	crates/eq-quest-lua		function
-eq.get_zone_long_name_by_name	present	crates/eq-quest-lua		function
-eq.get_zone_maximum_clip	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_maximum_expansion	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_maximum_level	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_maximum_players	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_minimum_clip	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_minimum_expansion	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_minimum_lava_damage	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_minimum_level	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_minimum_status	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_note	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_npc_maximum_aggro_distance	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_peqzone	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_rain_chance	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_rain_duration	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_rule_set	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_safe_heading	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_safe_x	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_safe_y	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_safe_z	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_seconds_before_idle	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_short_name	present	crates/eq-quest-lua		function
-eq.get_zone_short_name_by_id	present	crates/eq-quest-lua		function
-eq.get_zone_short_name_by_long_name	present	crates/eq-quest-lua		function
-eq.get_zone_shutdown_delay	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_sky	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_sky_lock	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_snow_chance	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_snow_duration	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_suspend_buffs	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_time	present	crates/eq-quest-lua		function
-eq.get_zone_time_type	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_time_zone	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_type	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_underworld	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_underworld_teleport_index	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_uptime	present	crates/eq-quest-lua		function
-eq.get_zone_walk_speed	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_weather	present	crates/eq-quest-lua		function
-eq.get_zone_ztype	present	crates/eq-quest-lua		function, 2 overloads
+eq.get_zone_bypass_expansion_check	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_can_bind	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_can_combat	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_can_levitate	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_cast_outdoor	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_content_flags	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_content_flags_disabled	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_expansion	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_experience_multiplier	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_fast_regen_endurance	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_fast_regen_hp	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_fast_regen_mana	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_flag_needed	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_fog_blue	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 3 overloads
+eq.get_zone_fog_density	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_fog_green	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 3 overloads
+eq.get_zone_fog_maximum_clip	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 3 overloads
+eq.get_zone_fog_minimum_clip	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 3 overloads
+eq.get_zone_fog_red	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 3 overloads
+eq.get_zone_graveyard_id	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_gravity	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_hotzone	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_id	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function
+eq.get_zone_id_by_long_name	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function
+eq.get_zone_id_by_name	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function
+eq.get_zone_idle_when_empty	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_instance_id	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function
+eq.get_zone_instance_type	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_instance_version	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function
+eq.get_zone_lava_damage	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_long_name	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function
+eq.get_zone_long_name_by_id	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function
+eq.get_zone_long_name_by_name	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function
+eq.get_zone_maximum_clip	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_maximum_expansion	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_maximum_level	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_maximum_players	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_minimum_clip	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_minimum_expansion	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_minimum_lava_damage	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_minimum_level	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_minimum_status	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_note	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_npc_maximum_aggro_distance	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_peqzone	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_rain_chance	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_rain_duration	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_rule_set	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_safe_heading	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_safe_x	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_safe_y	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_safe_z	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_seconds_before_idle	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_short_name	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function
+eq.get_zone_short_name_by_id	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function
+eq.get_zone_short_name_by_long_name	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function
+eq.get_zone_shutdown_delay	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_sky	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_sky_lock	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_snow_chance	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_snow_duration	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_suspend_buffs	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_time	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function
+eq.get_zone_time_type	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_time_zone	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_type	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_underworld	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_underworld_teleport_index	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_uptime	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function
+eq.get_zone_walk_speed	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
+eq.get_zone_weather	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function
+eq.get_zone_ztype	present	crates/eq-quest-lua	tests/lua_eq_zone_g7c.rs	function, 2 overloads
 eq.handin	present	crates/eq-quest-lua		function
 eq.has_recipe_learned	present	crates/eq-quest-lua		function
 eq.has_timer	present	crates/eq-quest-lua		function
@@ -4600,7 +4600,7 @@ eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overl
 eq.set_anim	present	crates/eq-quest-lua		function
 eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
 eq.set_content_flag	present	crates/eq-quest-lua		function
-eq.set_data	present	crates/eq-quest-lua	tests/gm_events.rs tests/gm_events_door_zone.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/lua_constants_g7c.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
+eq.set_data	present	crates/eq-quest-lua	tests/gm_events.rs tests/gm_events_door_zone.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/lua_constants_g7c.rs tests/lua_eq_zone_g7c.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua		function
 eq.set_guild	present	crates/eq-quest-lua	tests/common/mod.rs tests/uncovered.rs	function

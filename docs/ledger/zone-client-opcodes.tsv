@@ -99,7 +99,7 @@ OP_FeignDeath	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connect
 OP_FindPersonRequest	present	crates/zone/src/ops_ad.rs	src/bot.rs	connected; RoF2 0x5cea; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(FindPersonRequest_Struct)
 OP_Fishing	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x1e2a; upstream's handler reads nothing
 OP_FloatListThing	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x46c6
-OP_Forage	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x5306; upstream's handler reads nothing
+OP_Forage	present	crates/zone/src/client_packet.rs	tests/gm_events_forage.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x5306; upstream's handler reads nothing
 OP_FriendsWho	present	crates/zone/src/ops_ad.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x3956
 OP_GMBecomeNPC	present	crates/zone/src/client_packet.rs	tests/opcodes.rs	connected; RoF2 0x3ae1; upstream's handler tests app->size!=sizeof(BecomeNPC_Struct)
 OP_GMDelCorpse	present	crates/zone/src/client_packet.rs	tests/opcodes.rs	connected; RoF2 0x607e; upstream's handler tests app->size!=sizeof(GMDelCorpse_Struct)

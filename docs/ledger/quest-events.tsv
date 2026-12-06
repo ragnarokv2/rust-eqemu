@@ -50,13 +50,13 @@ EVENT_COMBINE_FAILURE	present	crates/zone/src/tradeskills.rs	tests/gm_events_com
 EVENT_ITEM_CLICK	present	crates/zone/src/item_use.rs		event_item_click
 EVENT_ITEM_CLICK_CAST	present	crates/zone/src/item_scripts.rs		event_item_click_cast
 EVENT_GROUP_CHANGE	present	crates/zone/src/quest_prox.rs	tests/quest_events_more_g7b.rs	event_group_change
-EVENT_FORAGE_SUCCESS	present	crates/zone/src/fishing.rs		event_forage_success
-EVENT_FORAGE_FAILURE	present	crates/zone/src/fishing.rs		event_forage_failure
+EVENT_FORAGE_SUCCESS	present	crates/zone/src/fishing.rs	tests/gm_events_forage.rs	event_forage_success
+EVENT_FORAGE_FAILURE	present	crates/zone/src/fishing.rs	tests/gm_events_forage.rs	event_forage_failure
 EVENT_FISH_START	present	crates/zone/src/fishing.rs		event_fish_start
 EVENT_FISH_SUCCESS	present	crates/zone/src/fishing.rs		event_fish_success
 EVENT_FISH_FAILURE	present	crates/zone/src/fishing.rs		event_fish_failure
 EVENT_CLICK_OBJECT	present	crates/zone/src/doors.rs	tests/gm_events_click_object.rs	event_click_object
-EVENT_DISCOVER_ITEM	present	crates/zone/src/discovery.rs		event_discover_item
+EVENT_DISCOVER_ITEM	present	crates/zone/src/discovery.rs	tests/gm_events_forage.rs	event_discover_item
 EVENT_DISCONNECT	present	crates/zone/src/client_process.rs	tests/gm_events.rs	event_disconnect
 EVENT_CONNECT	present	crates/zone/src/client_packet.rs	tests/g7c/lua_client_profile.rs tests/g7c/lua_constants.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_tables.rs tests/gm_events.rs tests/gm_events_more.rs tests/quest_events_more_g7b.rs	event_connect
 EVENT_ITEM_TICK	excluded	upstream 1d9cb5c never raises it (event_codes.h: "Unused, keeping so event IDs don't get out of wack")		evidence.tsv
@@ -106,7 +106,7 @@ EVENT_INSPECT	present	crates/zone/src/ops_b.rs		event_inspect
 EVENT_TASK_BEFORE_UPDATE	present	crates/zone/src/task_manager.rs	tests/quest_events_more_g7b.rs	event_task_before_update
 EVENT_AA_BUY	present	crates/zone/src/aa.rs	tests/gm_events_skill_aa.rs	event_aa_buy
 EVENT_AA_GAIN	present	crates/zone/src/death.rs	tests/gm_events_points.rs	event_aa_gain
-EVENT_AA_EXP_GAIN	present	crates/zone/src/death.rs		event_aa_exp_gain
+EVENT_AA_EXP_GAIN	present	crates/zone/src/death.rs	tests/gm_events_points.rs	event_aa_exp_gain
 EVENT_EXP_GAIN	present	crates/zone/src/vitals.rs	tests/gm_events_more.rs	event_exp_gain
 EVENT_PAYLOAD	present	crates/zone/src/quest_api.rs		event_payload
 EVENT_LEVEL_DOWN	present	crates/zone/src/vitals.rs	tests/gm_events_more.rs	event_level_down
@@ -134,7 +134,7 @@ EVENT_LDON_POINTS_LOSS	present	crates/zone/src/ldon.rs	tests/gm_events_points.rs
 EVENT_ALT_CURRENCY_GAIN	present	crates/zone/src/alt_currency.rs	tests/gm_events_more.rs	event_alt_currency_gain
 EVENT_ALT_CURRENCY_LOSS	present	crates/zone/src/alt_currency.rs	tests/gm_events_points.rs	event_alt_currency_loss
 EVENT_CRYSTAL_GAIN	present	crates/zone/src/augments.rs	tests/gm_events_more.rs	event_crystal_gain
-EVENT_CRYSTAL_LOSS	present	crates/zone/src/augments.rs		event_crystal_loss
+EVENT_CRYSTAL_LOSS	present	crates/zone/src/augments.rs	tests/gm_events_points.rs	event_crystal_loss
 EVENT_TIMER_PAUSE	present	crates/eq-quest-lua/src/lib.rs	tests/gm_events_more.rs	event_timer_pause
 EVENT_TIMER_RESUME	present	crates/eq-quest-lua/src/lib.rs	tests/gm_events_more.rs	event_timer_resume
 EVENT_TIMER_START	present	crates/eq-quest-lua/src/lib.rs	tests/gm_events_more.rs	event_timer_start

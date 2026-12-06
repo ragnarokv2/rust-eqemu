@@ -20,7 +20,7 @@ const COLUMN: &[(&str, &str)] = &[
     ("GetBaseRace()", "race"),
     ("GetGender()", "gender"),
     ("GetBaseGender()", "gender"),
-    ("GetClass()", "class_"),
+    ("GetClass()", "`class`"),
     ("GetDeity()", "deity"),
     ("GetFace()", "face"),
     ("GetLuclinFace()", "face"),
@@ -38,14 +38,14 @@ const COLUMN: &[(&str, &str)] = &[
     ("GetSTA()", "sta"),
     ("GetCHA()", "cha"),
     ("GetDEX()", "dex"),
-    ("GetINT()", "int_"),
+    ("GetINT()", "`int`"),
     ("GetAGI()", "agi"),
     ("GetWIS()", "wis"),
     ("GetBaseSTR()", "str"),
     ("GetBaseSTA()", "sta"),
     ("GetBaseCHA()", "cha"),
     ("GetBaseDEX()", "dex"),
-    ("GetBaseINT()", "int_"),
+    ("GetBaseINT()", "`int`"),
     ("GetBaseAGI()", "agi"),
     ("GetBaseWIS()", "wis"),
     ("GetEXP()", "exp"),
@@ -83,7 +83,7 @@ fn group7c_client_profile_getters() {
             "UPDATE {p}character_data SET last_name = 'Testlast', level = 20, face = 5, hair_color = 6, \
              hair_style = 7, beard = 2, beard_color = 3, eye_color_1 = 4, eye_color_2 = 9, \
              drakkin_heritage = 1, drakkin_tattoo = 2, drakkin_details = 3, str = 101, sta = 102, cha = 103, \
-             dex = 104, int_ = 105, agi = 106, wis = 107, exp = 4321, aa_exp = 77, aa_points = 7, \
+             dex = 104, `int` = 105, agi = 106, wis = 107, exp = 4321, aa_exp = 77, aa_points = 7, \
              aa_points_spent = 3, points = 11, anon = 0, intoxication = 0 WHERE name = 'Profbot'"
         ))
         .await
@@ -123,7 +123,7 @@ fn group7c_client_profile_getters() {
         }
         let class: u32 = c
             .query_first(format!(
-                "SELECT class_ FROM {p}character_data WHERE name = 'Profbot'"
+                "SELECT `class` FROM {p}character_data WHERE name = 'Profbot'"
             ))
             .await
             .unwrap()

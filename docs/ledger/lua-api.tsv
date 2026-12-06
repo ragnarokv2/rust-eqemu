@@ -89,9 +89,9 @@ Bot:HasAugmentEquippedByID	excluded	S1 bots		method
 Bot:HasBotItem	excluded	S1 bots		method
 Bot:HasBotSpellEntry	excluded	S1 bots		method
 Bot:HasItemEquippedByID	excluded	S1 bots		method
-Bot:IsGrouped	excluded	S1 bots		method
-Bot:IsSitting	excluded	S1 bots		method
-Bot:IsStanding	excluded	S1 bots		method
+Bot:IsGrouped	excluded	S1 bots	tests/g7c/lua_client_profile.rs	method
+Bot:IsSitting	excluded	S1 bots	tests/g7c/lua_client_profile.rs	method
+Bot:IsStanding	excluded	S1 bots	tests/g7c/lua_client_profile.rs	method
 Bot:OwnerMessage	excluded	S1 bots		method
 Bot:RaidGroupSay	excluded	S1 bots		method
 Bot:ReloadBotDataBuckets	excluded	S1 bots		method
@@ -310,10 +310,10 @@ Client:GetCarriedMoney	present	crates/eq-quest-lua		method
 Client:GetCarriedPlatinum	present	crates/eq-quest-lua		method
 Client:GetCharacterFactionLevel	present	crates/eq-quest-lua		method
 Client:GetClassAbbreviation	present	crates/eq-quest-lua		method
-Client:GetClassBitmask	present	crates/eq-quest-lua		method
+Client:GetClassBitmask	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:GetClientMaxLevel	present	crates/eq-quest-lua		method
-Client:GetClientVersion	present	crates/eq-quest-lua		method
-Client:GetClientVersionBit	present	crates/eq-quest-lua		method
+Client:GetClientVersion	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
+Client:GetClientVersionBit	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:GetCorpseCount	present	crates/eq-quest-lua		method
 Client:GetCorpseID	present	crates/eq-quest-lua		method
 Client:GetCorpseItemAt	present	crates/eq-quest-lua		method
@@ -334,8 +334,8 @@ Client:GetExpeditionLockouts	present	crates/eq-quest-lua		method, 2 overloads
 Client:GetFace	present	crates/eq-quest-lua		method
 Client:GetFactionLevel	present	crates/eq-quest-lua		method
 Client:GetFeigned	present	crates/eq-quest-lua		method
-Client:GetGM	present	crates/eq-quest-lua		method
-Client:GetGMStatus	present	crates/eq-quest-lua		method
+Client:GetGM	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
+Client:GetGMStatus	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:GetGroup	present	crates/eq-quest-lua		method
 Client:GetGroupPoints	present	crates/eq-quest-lua		method
 Client:GetGuildPublicNote	present	crates/eq-quest-lua		method
@@ -369,7 +369,7 @@ Client:GetMoney	present	crates/eq-quest-lua		method
 Client:GetNextAvailableDisciplineSlot	present	crates/eq-quest-lua		method, 2 overloads
 Client:GetNextAvailableSpellBookSlot	present	crates/eq-quest-lua		method, 2 overloads
 Client:GetPEQZoneFlags	present	crates/eq-quest-lua		method
-Client:GetPVP	present	crates/eq-quest-lua		method
+Client:GetPVP	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:GetPVPPoints	present	crates/eq-quest-lua		method
 Client:GetPotionBeltItemID	present	crates/eq-quest-lua		method
 Client:GetPotionBeltItemIcon	present	crates/eq-quest-lua		method
@@ -424,17 +424,17 @@ Client:IncrementAA	present	crates/eq-quest-lua		method
 Client:IsAutoAttackEnabled	present	crates/eq-quest-lua		method
 Client:IsAutoFireEnabled	present	crates/eq-quest-lua		method
 Client:IsCrouching	present	crates/eq-quest-lua		method
-Client:IsDead	present	crates/eq-quest-lua		method
+Client:IsDead	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:IsDueling	present	crates/eq-quest-lua		method
 Client:IsEXPEnabled	present	crates/eq-quest-lua		method
-Client:IsGrouped	present	crates/eq-quest-lua		method
-Client:IsInAGuild	present	crates/eq-quest-lua		method
+Client:IsGrouped	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
+Client:IsInAGuild	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:IsLD	present	crates/eq-quest-lua		method
 Client:IsMedding	present	crates/eq-quest-lua		method
 Client:IsNameChangeAllowed	present	crates/eq-quest-lua		method
-Client:IsRaidGrouped	present	crates/eq-quest-lua		method
-Client:IsSitting	present	crates/eq-quest-lua		method
-Client:IsStanding	present	crates/eq-quest-lua		method
+Client:IsRaidGrouped	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
+Client:IsSitting	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
+Client:IsStanding	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:IsTaskActive	present	crates/eq-quest-lua		method
 Client:IsTaskActivityActive	present	crates/eq-quest-lua		method
 Client:IsTaskCompleted	present	crates/eq-quest-lua		method
@@ -1522,8 +1522,8 @@ Merc:GetTierID	excluded	S2 mercenaries		method
 Merc:HasOrMayGetAggro	excluded	S2 mercenaries		method
 Merc:IsMercenaryCaster	excluded	S2 mercenaries		method
 Merc:IsMercenaryCasterCombatRange	excluded	S2 mercenaries		method
-Merc:IsSitting	excluded	S2 mercenaries		method
-Merc:IsStanding	excluded	S2 mercenaries		method
+Merc:IsSitting	excluded	S2 mercenaries	tests/g7c/lua_client_profile.rs	method
+Merc:IsStanding	excluded	S2 mercenaries	tests/g7c/lua_client_profile.rs	method
 Merc:ScaleStats	excluded	S2 mercenaries		method, 2 overloads
 Merc:SendPayload	excluded	S2 mercenaries		method
 Merc:SetTarget	excluded	S2 mercenaries		method
@@ -1812,7 +1812,7 @@ Mob:GotoBind	present	crates/eq-quest-lua		method
 Mob:HalveAggro	present	crates/eq-quest-lua		method
 Mob:HasNPCSpecialAtk	present	crates/eq-quest-lua		method
 Mob:HasOwner	present	crates/eq-quest-lua		method
-Mob:HasPet	present	crates/eq-quest-lua		method
+Mob:HasPet	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:HasProcs	present	crates/eq-quest-lua		method
 Mob:HasShieldEquipped	present	crates/eq-quest-lua		method
 Mob:HasSpellEffect	present	crates/eq-quest-lua		method
@@ -1831,25 +1831,25 @@ Mob:IsBeneficialAllowed	present	crates/eq-quest-lua		method
 Mob:IsBerserk	present	crates/eq-quest-lua		method
 Mob:IsBlind	present	crates/eq-quest-lua		method
 Mob:IsBoat	present	crates/eq-quest-lua		method
-Mob:IsCasting	present	crates/eq-quest-lua		method
-Mob:IsCharmed	present	crates/eq-quest-lua		method
+Mob:IsCasting	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
+Mob:IsCharmed	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsControllableBoat	present	crates/eq-quest-lua		method
 Mob:IsDestructibleObject	present	crates/eq-quest-lua		method
 Mob:IsEliteMaterialItem	present	crates/eq-quest-lua		method
-Mob:IsEngaged	present	crates/eq-quest-lua		method
+Mob:IsEngaged	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsEnraged	present	crates/eq-quest-lua		method
 Mob:IsFamiliar	present	crates/eq-quest-lua		method
-Mob:IsFeared	present	crates/eq-quest-lua		method
+Mob:IsFeared	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsFindable	present	crates/eq-quest-lua		method
 Mob:IsHorse	present	crates/eq-quest-lua		method
 Mob:IsImmuneToSpell	present	crates/eq-quest-lua		method
 Mob:IsIntelligenceCasterClass	present	crates/eq-quest-lua		method
-Mob:IsInvisible	present	crates/eq-quest-lua		method, 2 overloads
+Mob:IsInvisible	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method, 2 overloads
 Mob:IsMeleeDisabled	present	crates/eq-quest-lua		method
-Mob:IsMezzed	present	crates/eq-quest-lua		method
+Mob:IsMezzed	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsMoving	present	crates/eq-quest-lua		method
 Mob:IsPausedTimer	present	crates/eq-quest-lua		method
-Mob:IsPet	present	crates/eq-quest-lua		method
+Mob:IsPet	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsPetOwnerBot	present	crates/eq-quest-lua		method
 Mob:IsPetOwnerClient	present	crates/eq-quest-lua		method
 Mob:IsPetOwnerNPC	present	crates/eq-quest-lua		method
@@ -1859,7 +1859,7 @@ Mob:IsRoamer	present	crates/eq-quest-lua		method
 Mob:IsRooted	present	crates/eq-quest-lua		method
 Mob:IsRunning	present	crates/eq-quest-lua		method
 Mob:IsSilenced	present	crates/eq-quest-lua		method
-Mob:IsStunned	present	crates/eq-quest-lua		method
+Mob:IsStunned	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsTargetLockPet	present	crates/eq-quest-lua		method
 Mob:IsTargetable	present	crates/eq-quest-lua		method
 Mob:IsTargeted	present	crates/eq-quest-lua		method
@@ -3249,7 +3249,7 @@ StatBonuses:IncreaseBlockChance	present	crates/eq-quest-lua		method
 StatBonuses:IncreaseChanceMemwipe	present	crates/eq-quest-lua		method
 StatBonuses:IncreaseRunSpeedCap	present	crates/eq-quest-lua		method
 StatBonuses:IsBlind	present	crates/eq-quest-lua		method
-StatBonuses:IsFeared	present	crates/eq-quest-lua		method
+StatBonuses:IsFeared	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 StatBonuses:ItemATKCap	present	crates/eq-quest-lua		method
 StatBonuses:ItemHPRegenCap	present	crates/eq-quest-lua		method
 StatBonuses:ItemManaRegenCap	present	crates/eq-quest-lua		method
@@ -4600,7 +4600,7 @@ eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overl
 eq.set_anim	present	crates/eq-quest-lua		function
 eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
 eq.set_content_flag	present	crates/eq-quest-lua		function
-eq.set_data	present	crates/eq-quest-lua	tests/g7c/lua_constants.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_tables.rs tests/gm_events.rs tests/gm_events_door_zone.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
+eq.set_data	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_constants.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_tables.rs tests/gm_events.rs tests/gm_events_door_zone.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua		function
 eq.set_guild	present	crates/eq-quest-lua	tests/common/mod.rs tests/uncovered.rs	function

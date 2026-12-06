@@ -7,6 +7,8 @@
 mod common;
 #[path = "g7c/gm_set_name.rs"]
 mod gm_set_name_g7c;
+#[path = "g7c/lua_client_profile.rs"]
+mod lua_client_profile_g7c;
 #[path = "g7c/lua_constants.rs"]
 mod lua_constants_g7c;
 #[path = "g7c/lua_eq_lookups.rs"]

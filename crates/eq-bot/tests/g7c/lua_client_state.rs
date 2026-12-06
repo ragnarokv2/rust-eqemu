@@ -23,11 +23,11 @@ const ROUND1: &[(&str, &str, &str)] = &[
     ),
     ("e.self:SetPVP(true)", "e.self:GetPVP()", "true"),
     (
-        "e.self:AddMoneyToPP(40, 30, 20, 100, true); e.self:AddPlatinum(5); e.self:TakePlatinum(2)",
+        "e.self:AddMoneyToPP(40, 30, 20, 100, true); e.self:AddPlatinum(5)",
         "e.self:GetMoney(3, 0) .. ',' .. e.self:GetMoney(2, 0) .. ',' .. e.self:GetMoney(1, 0) .. ',' .. e.self:GetMoney(0, 0)",
-        "103,20,30,40",
+        "105,20,30,40",
     ),
-    ("", "e.self:GetCarriedMoney()", "105340"),
+    ("", "e.self:GetCarriedMoney()", "107340"),
     (
         "e.self:SetEbonCrystals(11); e.self:AddEbonCrystals(4); e.self:RemoveEbonCrystals(1)",
         "e.self:GetEbonCrystals()",
@@ -116,8 +116,8 @@ const ROUND1: &[(&str, &str, &str)] = &[
         "7,1,1,1,1",
     ),
     (
-        "e.self:SummonItem(1425); e.self:AddItem({item_id = 13071, slot_id = 23})",
-        "e.self:CountItem(1425) .. ',' .. e.self:CountItem(13071)",
+        "e.self:SummonItem(1425); e.self:AddItem({item_id = 3646, slot_id = 23})",
+        "e.self:CountItem(1425) .. ',' .. e.self:CountItem(3646)",
         "1,1",
     ),
     (
@@ -149,6 +149,8 @@ const ROUND1: &[(&str, &str, &str)] = &[
 
 /// Round 2: what undoes round 1
 const ROUND2: &[(&str, &str, &str)] = &[
+    // a take in the event of an add does not see the add (the zone applies a script's statements after it)
+    ("e.self:TakePlatinum(2)", "e.self:GetMoney(3, 0)", "103"),
     ("e.self:SetLevel(25)", "e.self:GetLevel()", "25"),
     ("e.self:ClearLastName()", "e.self:GetLastName()", ""),
     (
@@ -188,8 +190,8 @@ const ROUND2: &[(&str, &str, &str)] = &[
         "0,0",
     ),
     (
-        "e.self:RemoveItem(1425); e.self:RemoveItemByID(13071)",
-        "e.self:CountItem(1425) .. ',' .. e.self:CountItem(13071)",
+        "e.self:RemoveItem(1425); e.self:RemoveItemByID(3646)",
+        "e.self:CountItem(1425) .. ',' .. e.self:CountItem(3646)",
         "0,0",
     ),
     (
@@ -232,7 +234,7 @@ fn group7c_client_state_round_trips() {
     let global = qdir.join("quests").join("global");
     std::fs::create_dir_all(&global).unwrap();
     let tweaks = vec![
-        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1425, 13071)".to_string(),
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1425, 3646)".to_string(),
         "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 200".to_string(),
         "INSERT INTO {p}alternate_currency (id, item_id) VALUES (1, 1425)".to_string(),
     ];

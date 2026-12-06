@@ -115,6 +115,13 @@ impl Server {
             cur_wp_pause: n.wp.cur_wp_pause,
             spawn_group_id: n.spawn_group_id,
             invul: n.invulnerable,
+            // NPC::GetCopper / GetSilver / GetGold / GetPlatinum: the coin it carries as loot
+            coin: [
+                n.loot_coin.copper,
+                n.loot_coin.silver,
+                n.loot_coin.gold,
+                n.loot_coin.platinum,
+            ],
             nimbus: n.combat.nimbus,
             casting: n.casting.is_casting(),
             state: mob_state_bits(

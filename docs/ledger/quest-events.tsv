@@ -58,7 +58,7 @@ EVENT_FISH_FAILURE	present	crates/zone/src/fishing.rs		event_fish_failure
 EVENT_CLICK_OBJECT	present	crates/zone/src/doors.rs		event_click_object
 EVENT_DISCOVER_ITEM	present	crates/zone/src/discovery.rs		event_discover_item
 EVENT_DISCONNECT	present	crates/zone/src/client_process.rs	tests/gm_events.rs	event_disconnect
-EVENT_CONNECT	present	crates/zone/src/client_packet.rs	tests/g7c/lua_constants.rs tests/g7c/lua_eq_zone.rs tests/gm_events.rs tests/gm_events_more.rs tests/quest_events_more_g7b.rs	event_connect
+EVENT_CONNECT	present	crates/zone/src/client_packet.rs	tests/g7c/lua_client_profile.rs tests/g7c/lua_constants.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_tables.rs tests/gm_events.rs tests/gm_events_more.rs tests/quest_events_more_g7b.rs	event_connect
 EVENT_ITEM_TICK	excluded	upstream 1d9cb5c never raises it (event_codes.h: "Unused, keeping so event IDs don't get out of wack")		evidence.tsv
 EVENT_DUEL_WIN	present	crates/zone/src/pvp.rs		event_duel_win
 EVENT_DUEL_LOSE	present	crates/zone/src/pvp.rs		event_duel_lose

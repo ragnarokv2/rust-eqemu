@@ -21,6 +21,7 @@ function event_destroy_item(e) eq.set_data("g7i:destroy_item", e.owner:GetName()
 "#;
 
 const PLAYER: &str = r#"
+function event_player_pickup(e) eq.set_data("g7i:player_pickup", e.item:GetID()) end
 function event_drop_item_client(e) eq.set_data("g7i:drop_item_client", e.item_id .. " " .. e.slot_id) end
 "#;
 
@@ -44,7 +45,27 @@ fn group7_item_script_events() {
         pause(1000).await;
         gm.move_item((0, 2), (0, 33), 0); // and back to the cursor
         pause(1000).await;
+        let known: std::collections::HashSet<u32> =
+            gm.with_model(|m| m.objects.keys().copied().collect());
         gm.send_raw(ops::OP_GroundSpawn, vec![]); // the cursor item onto the ground (OP_GroundSpawn)
+        gm.wait_until(
+            |m| m.objects.keys().any(|k| !known.contains(k)),
+            Duration::from_secs(5),
+        )
+        .await
+        .expect("the dropped item is an object");
+        let dropped = gm
+            .with_model(|m| {
+                m.objects
+                    .values()
+                    .find(|o| !known.contains(&o.drop_id))
+                    .map(|o| o.drop_id)
+            })
+            .unwrap();
+        // picked up again: EVENT_PLAYER_PICKUP of the player script (the item on the cursor)
+        gm.click_object(dropped);
+        pause(1500).await;
+        gm.move_item((0, 33), (0, -1), 0); // the picked up cap to nowhere (its own destroy event)
         pause(1000).await;
         gm.say("#summonitem 1001");
         pause(1000).await;
@@ -57,6 +78,7 @@ fn group7_item_script_events() {
             ("unequip_item", "Itemscriptgm 1001 2"),
             ("drop_item", "Itemscriptgm 1001"),
             ("drop_item_client", "1001 33"),
+            ("player_pickup", "1001"),
             ("destroy_item", "Itemscriptgm 1001"),
         ] {
             let q =

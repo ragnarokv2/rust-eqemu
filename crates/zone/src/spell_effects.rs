@@ -3831,6 +3831,23 @@ end"#,
         );
     }
 
+    /// `Mob::GetCHA()` of an NPC caster is its npc_types.cha, which `ResistSpell` reads for the charisma check of
+    /// a charm, mez or fear (a CHA of 300 takes 45 off the target's resist chance, a CHA of 0 adds 42). Before,
+    /// the NPC's charisma was 0, so a dragon's mez resisted as if its CHA were 0.
+    #[tokio::test]
+    async fn an_npc_caster_carries_its_charisma_into_the_resist_check() {
+        let (mut s, _caster, _npc) = zone_fixture();
+        let mut t = NpcType {
+            level: 60,
+            max_hp: 100,
+            current_hp: 100,
+            ..Default::default()
+        };
+        t.combat.charisma = 300;
+        let id = s.add_npc(Npc::new(Arc::new(t), 0, [3.0; 4], None));
+        assert_eq!(s.spell_mob(id).unwrap().cha, 300);
+    }
+
     /// Silence, Amnesia and Divine Aura follow their buffs.
     #[tokio::test]
     async fn silence_and_divine_aura_follow_the_buff() {

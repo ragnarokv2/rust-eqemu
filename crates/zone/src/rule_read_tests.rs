@@ -1222,3 +1222,50 @@ fn a_magic_augment_makes_the_weapon_magical() {
     inv.put_item(13, w);
     assert!(base(&mut s) > 0, "a magic augment");
 }
+
+/// SPA 349 (SE_ShieldEquipDmgMod) from an AA rank (`ApplyAABonuses` into `aabonuses`): the primary hand's base
+/// damage (and so the hate) rises by that percent while a shield is worn, and not without one or from the
+/// secondary hand. This is the C++ `Mob::Attack` line `base_damage * (100 + shield_inc) / 100`; a value of 100
+/// doubles the weapon's damage. Before, nothing pinned that an AA rank's 349 reached a swing.
+#[test]
+fn an_aa_shield_equip_damage_mod_raises_the_primary_hands_base_damage() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.level = 50;
+    c.class_ = 1;
+    c.pp.race = 1;
+    c.aa.bonuses.more.shield_equip_dmg_mod = 100;
+    let me = s.entity.add_client(c);
+    let foe = npc(&mut s, 50, "");
+    let item = |s: &mut Server, id: u32, kind: u8, damage: i32| {
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        d.ItemType = kind;
+        d.Damage = damage as u32;
+        d.Delay = 20;
+        d.Slots = 0xffff_ffff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        crate::item_instance::ItemInstance::create_base(Arc::new(d), 1, &mut s.items.serials)
+    };
+    let sword = item(&mut s, 9000, 0, 10);
+    let shield = item(&mut s, 9001, 8, 0);
+    let inv = &mut s.entity.clients.get_mut(&me).unwrap().items.inv;
+    inv.put_item(13, sword);
+    let base = |s: &mut Server| {
+        s.single_swing(me, foe, 13, false)
+            .map_or(-99, |(h, _)| h.base_damage)
+    };
+    assert_eq!(base(&mut s), 10, "no shield");
+    s.entity
+        .clients
+        .get_mut(&me)
+        .unwrap()
+        .items
+        .inv
+        .put_item(14, shield);
+    assert_eq!(base(&mut s), 20, "a shield: +100 percent");
+}

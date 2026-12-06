@@ -20,7 +20,7 @@ function event_cast(e) eq.set_data("g7b:p:cast", "1") end
 function event_damage_given(e) eq.set_data("g7b:p:damage_given", "1") end
 function event_command(e)
   eq.set_data("g7b:p:command", "1")
-  eq.signal(1001, 7)
+  eq.signal(__TY__, 7)
 end
 function event_equip_item_client(e)
   eq.set_data("g7b:p:equip_item_client", "1")
@@ -117,30 +117,36 @@ fn group7b_quest_events_of_a_gm_session() {
     let tweaks = vec![
         "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (202, 239)"
             .to_string(),
+        // not resistable: a resisted spell raises no EVENT_CAST_ON
+        "UPDATE {p}spells_new SET resisttype = 0 WHERE id IN (202, 239)".to_string(),
         // a black ooze with 2000 hit points
         "INSERT IGNORE INTO {p}npc_types SELECT * FROM npc_types WHERE id = 48215".to_string(),
     ];
     run_with(tweaks, |st| async move {
+        let p = st.prefix.clone();
+        let ty: u32 = st
+            .conn()
+            .await
+            .query_first(format!(
+                "SELECT id FROM {p}npc_types WHERE class = 1 ORDER BY race = 36 DESC, id LIMIT 1"
+            ))
+            .await
+            .unwrap()
+            .expect("an npc type");
         let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
         let global = qdir.join("quests").join("global");
         std::fs::create_dir_all(global.join("encounters")).unwrap();
-        std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
+        std::fs::write(
+            global.join("global_player.lua"),
+            PLAYER.replace("__TY__", &ty.to_string()),
+        )
+        .unwrap();
         std::fs::write(global.join("global_npc.lua"), NPC).unwrap();
         std::fs::write(global.join("encounters").join("g7benc.lua"), ENCOUNTER).unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;
 
         let mut gm = st.new_gm("questgmb", "Questgmb").await;
         st.enter(&mut gm, "Questgmb").await;
-        let p = st.prefix.clone();
-        let ty: u32 = st
-            .conn()
-            .await
-            .query_first(format!(
-                "SELECT id FROM {p}npc_types WHERE class = 1 ORDER BY id LIMIT 1"
-            ))
-            .await
-            .unwrap()
-            .expect("an npc type");
         let pause = |ms| tokio::time::sleep(Duration::from_millis(ms));
 
         // NPC A: spells, a fight (the GM cannot be hurt), then `#kill` and its corpse
@@ -157,15 +163,11 @@ fn group7b_quest_events_of_a_gm_session() {
         gm.target_id(a);
         pause(500).await;
         gm.say("#kill");
-        gm.wait_until(|m| !m.dead.is_empty(), Duration::from_secs(10))
+        gm.wait_until(|m| m.dead.contains_key(&a), Duration::from_secs(10))
             .await
             .expect("the NPC is dead");
-        let corpse = gm.with_model(|m| m.dead.keys().next().copied().unwrap());
-        gm.loot_request(u32::from(corpse));
-        pause(1000).await;
-        gm.end_loot(u32::from(corpse));
-        pause(500).await;
-
+        // NPC A's corpse keeps its entity id (`dead` holds every death of the zone, in no order)
+        let corpse = a;
         // /consider of the corpse, then of a live NPC (RoF2 Consider_Struct: 20 bytes)
         let me = u32::from(gm.with_model(|m| m.me.id));
         let consider = |op, target: u32| {
@@ -175,7 +177,14 @@ fn group7b_quest_events_of_a_gm_session() {
             }
             gm.send_raw(op, b);
         };
+        // before the loot: a looted, empty NPC corpse decays within seconds, and the consider is of a corpse that
+        // is there (before, it came after the loot and raced that decay)
         consider(ops::OP_ConsiderCorpse, u32::from(corpse));
+        pause(700).await;
+
+        gm.loot_request(u32::from(corpse));
+        pause(1000).await;
+        gm.end_loot(u32::from(corpse));
         pause(500).await;
 
         // an NPC with hit points to spare: the hit points event comes when a hit takes it under the mark

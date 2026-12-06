@@ -103,7 +103,7 @@ async fn seed(db: &Db, id: u32) {
             eq_formulas::mob::skill::HAND_TO_HAND
         ),
         format!(
-            "INSERT INTO {npc} (id, name, level, race, class, hp, mindmg, maxdmg, attack_delay, Accuracy, AGI, npc_faction_id, bodytype, spawn_limit, loottable_id) VALUES (1, 'Loot_Test_NPC', 1, 1, 1, 9, 1, 2, 8, 10000, 1, 0, 1, 1, 1900001)"
+            "INSERT INTO {npc} (id, name, level, race, class, hp, mindmg, maxdmg, attack_delay, Accuracy, AGI, npc_faction_id, bodytype, spawn_limit, loottable_id) VALUES (1, 'Loot_Test_NPC', 1, 1, 1, 9, 1, 1, 20, 10000, 1, 0, 1, 1, 1900001)"
         ),
         format!("INSERT INTO {group} (id, name) VALUES (1, 'Loot test group')"),
         format!("INSERT INTO {entry} (spawngroupID, npcID, chance) VALUES (1, 1, 100)"),
@@ -201,10 +201,12 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     client.send(ops::OP_TargetMouse, &target.to_le_bytes());
     client.wait_for(ops::OP_MobHealth).await;
     client.send(ops::OP_AutoAttack, &[1, 0, 0, 0]);
+    // the NPC hits for 1 every 2 s: in 30 s that is 15, below the 25 hit points of a level 1 client, so the
+    // client cannot die before the NPC whatever the dice say (before, 1-2 every 0.8 s killed it now and then)
     let start = std::time::Instant::now();
     let death = loop {
         assert!(
-            start.elapsed() < std::time::Duration::from_secs(50),
+            start.elapsed() < std::time::Duration::from_secs(30),
             "NPC did not die"
         );
         let (_, (op, packet)) = client

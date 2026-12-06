@@ -1,5 +1,5 @@
 //! Quest events of an NPC that a GM bot raises: the GM targets an NPC (EVENT_TARGET_CHANGE of the player) and
-//! sends it away with `#depop` (EVENT_DESPAWN of the NPC, EVENT_DESPAWN_ZONE to the zone's player script). The
+//! sends it away with `#depop` (EVENT_DESPAWN of the NPC, EVENT_DESPAWN_ZONE to the zone script). The
 //! global scripts written into the stack's quest directory (the zone's watcher loads them) leave data buckets
 //! behind. Runs a real stack (scratch tables) with a bot speaking the RoF2 wire; skips without
 //! `EQEMU_SERVER_DIR`.
@@ -16,6 +16,10 @@ const PLAYER: &str = r#"
 function event_target_change(e)
   e.self:Message(15, "g7c event target_change")
 end
+"#;
+
+/// EVENT_DESPAWN_ZONE goes to the zone script (`global_zone.lua`), not to the player's.
+const ZONE: &str = r#"
 function event_despawn_zone(e)
   eq.set_data("g7c:despawn_zone", "1")
 end
@@ -36,6 +40,7 @@ fn group7_target_change_and_despawn_events() {
         std::fs::create_dir_all(&global).unwrap();
         std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
         std::fs::write(global.join("global_npc.lua"), NPC).unwrap();
+        std::fs::write(global.join("global_zone.lua"), ZONE).unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;
 
         let mut gm = st.new_gm("npceventgm", "Npceventgm").await;
@@ -94,5 +99,6 @@ fn group7_target_change_and_despawn_events() {
         gm.camp(Duration::from_millis(500)).await.expect("camp");
         let _ = std::fs::remove_file(global.join("global_player.lua"));
         let _ = std::fs::remove_file(global.join("global_npc.lua"));
+        let _ = std::fs::remove_file(global.join("global_zone.lua"));
     });
 }

@@ -2111,7 +2111,18 @@ impl Server {
         let mut p = (slot as i16).to_le_bytes().to_vec();
         p.extend([0, 0, 1, 0, 0, 0]);
         c.queue(eq_rof2::ops::OP_DeleteSpell, p);
+        let spell = c.pp.spell_book[slot];
         c.pp.spell_book[slot] = u32::MAX;
+        // EVENT_UNSCRIBE_SPELL of Client::UnscribeSpell: "slot spell_id" (what the slot held).
+        // Before, only the client's OP_DeleteSpell raised it, so `#unscribespell` and a quest's
+        // `UnscribeSpell` left scripts unaware.
+        if spell != u32::MAX {
+            self.quest_event_player(
+                crate::quest::Event::UnscribeSpell,
+                t,
+                &format!("{slot} {spell}"),
+            );
+        }
     }
 
     /// Client::SaveSpells: the book replaces the character's rows

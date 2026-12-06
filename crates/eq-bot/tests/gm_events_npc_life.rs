@@ -1,8 +1,9 @@
 //! Quest events of an NPC's life that a GM bot raises: the GM spawns an NPC with `#npctypespawn`, fights it
-//! with auto attack and kills it with `#damage`. Global scripts written into the stack's quest directory (the
-//! zone's watcher loads them) record each event in a data bucket with the arguments the C++ passes
-//! (zone/lua_parser_events.cpp: `e.other` is the mob across, `e.self` the NPC). Runs a real stack (scratch
-//! tables) with a bot speaking the RoF2 wire; skips without `EQEMU_SERVER_DIR`.
+//! with auto attack until it dies, and a second NPC kills the GM (`#attack`). Global scripts written into the
+//! stack's quest directory (the zone's watcher loads them) record each event in a data bucket with the
+//! arguments the C++ passes (zone/lua_parser_events.cpp: `e.other` is the mob across, `e.self` the NPC,
+//! `e.killed` of the zone's death event). Runs a real stack (scratch tables) with a bot speaking the RoF2
+//! wire; skips without `EQEMU_SERVER_DIR`.
 
 #[allow(dead_code, unused_imports)]
 mod common;
@@ -17,86 +18,160 @@ const NPC: &str = r#"
 local function rec(name, v) eq.set_data("g7n:" .. name, tostring(v)) end
 function event_spawn_zone(e) rec("spawn_zone", e.self:GetName()) end
 function event_attack(e) rec("attack", e.other:GetName()) end
-function event_combat(e) rec("combat", e.joined and e.other:GetName() or "left") end
+function event_combat(e) if e.joined then rec("combat", e.other:GetName()) end end
 function event_aggro(e) rec("aggro", e.other:GetName()) end
 function event_death(e) rec("death", e.other:GetName()) end
-function event_death_zone(e) rec("death_zone", e.self:GetName()) end
+function event_cast_on(e) rec("cast_on", "x") end
 function event_tick(e) rec("tick", e.self:GetName()) end
+function event_slay(e) rec("slay", e.other:GetName()) end
+function event_npc_slay(e) rec("npc_slay", e.other:GetName()) end
 "#;
 
-const PLAYER: &str = r#"
-function event_slay(e) eq.set_data("g7n:slay", e.other:GetName()) end
+const ZONE: &str = r#"
+function event_death_zone(e) eq.set_data("g7n:death_zone", e.killed:GetName()) end
 "#;
 
-/// Spawn, fight, kill.
-#[test]
-fn group7_npc_life_events() {
-    run_with(vec![], |st| async move {
-        let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
-        let global = qdir.join("quests").join("global");
-        std::fs::create_dir_all(&global).unwrap();
-        std::fs::write(global.join("global_npc.lua"), NPC).unwrap();
-        std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
-        tokio::time::sleep(Duration::from_millis(3000)).await;
-
-        let mut gm = st.new_gm("npclifegm", "Npclifegm").await;
-        st.enter(&mut gm, "Npclifegm").await;
-        let p = st.prefix.clone();
-        let mut c = st.conn().await;
-        let ty: u32 = c
+/// The bucket `g7n:<name>` once it is written ("<none>" after 10 s).
+async fn bucket(st: &Stack, name: &str) -> String {
+    let p = &st.prefix;
+    let mut c = st.conn().await;
+    for _ in 0..50 {
+        let v: Option<String> = c
             .query_first(format!(
-                "SELECT id FROM {p}npc_types WHERE class = 1 AND level BETWEEN 1 AND 10 ORDER BY id LIMIT 1"
+                "SELECT `value` FROM {p}data_buckets WHERE `key` LIKE '%g7n:{name}' LIMIT 1"
             ))
             .await
-            .unwrap()
-            .expect("an npc type");
-        let known: std::collections::HashSet<u16> =
-            gm.with_model(|m| m.spawns.keys().copied().collect());
-        gm.say(&format!("#npctypespawn {ty}"));
-        gm.wait_until(
-            |m| m.spawns.keys().any(|k| !known.contains(k)),
-            Duration::from_secs(10),
-        )
-        .await
-        .expect("the NPC spawns");
-        let npc = gm
-            .with_model(|m| m.spawns.keys().copied().find(|k| !known.contains(k)))
             .unwrap();
-        gm.target_id(npc);
-        gm.auto_attack(true);
-        tokio::time::sleep(Duration::from_secs(8)).await; // a swing, and one EVENT_TICK (6 s)
-        gm.auto_attack(false);
-        gm.say("#damage 99999");
+        if let Some(v) = v {
+            return v;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    "<none>".to_string()
+}
 
-        let bucket = |name: &'static str| {
-            let p = p.clone();
-            let pool = st.pool.clone();
-            async move {
-                let mut c = pool.get_conn().await.unwrap();
-                for _ in 0..50 {
-                    let v: Option<String> = c
-                        .query_first(format!(
-                            "SELECT `value` FROM {p}data_buckets WHERE `key` LIKE '%g7n:{name}%' LIMIT 1"
-                        ))
-                        .await
-                        .unwrap();
-                    if let Some(v) = v {
-                        return v;
-                    }
-                    tokio::time::sleep(Duration::from_millis(200)).await;
-                }
-                panic!("no bucket g7n:{name}");
+fn write_scripts() -> std::path::PathBuf {
+    let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
+    let global = qdir.join("quests").join("global");
+    std::fs::create_dir_all(&global).unwrap();
+    std::fs::write(global.join("global_npc.lua"), NPC).unwrap();
+    std::fs::write(global.join("global_zone.lua"), ZONE).unwrap();
+    global
+}
+
+/// Spawns an NPC of the zone at the GM and returns its spawn id, targeted.
+async fn spawn_target(st: &Stack, gm: &eq_bot::Bot) -> u16 {
+    let p = &st.prefix;
+    let ty: u32 = st
+        .conn()
+        .await
+        .query_first(format!(
+            "SELECT id FROM {p}npc_types WHERE class = 1 ORDER BY race = 36 DESC, id LIMIT 1"
+        ))
+        .await
+        .unwrap()
+        .expect("an npc type");
+    let known: std::collections::HashSet<u16> =
+        gm.with_model(|m| m.spawns.keys().copied().collect());
+    gm.say(&format!("#npctypespawn {ty}"));
+    gm.wait_until(
+        |m| m.spawns.keys().any(|k| !known.contains(k)),
+        Duration::from_secs(10),
+    )
+    .await
+    .expect("the NPC spawns");
+    let npc = gm
+        .with_model(|m| m.spawns.keys().copied().find(|k| !known.contains(k)))
+        .unwrap();
+    gm.target_id(npc);
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    npc
+}
+
+/// Spawn, wait, fight, kill: EVENT_SPAWN_ZONE (zone controller), EVENT_TICK, EVENT_AGGRO, EVENT_COMBAT,
+/// EVENT_ATTACK, EVENT_DEATH and EVENT_DEATH_ZONE. Before, no scenario named them.
+#[test]
+fn group7_npc_life_events() {
+    run_with(
+        // harmless NPCs: the GM must live for the swings to kill the NPC
+        vec![
+            "UPDATE {p}npc_types SET mindmg = 0, maxdmg = 0, level = 1, AC = 0".to_string(),
+            // Flame Lick, cast on a second NPC (EVENT_CAST_ON)
+            "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 239".to_string(),
+            // (not resistable: a resisted spell raises no EVENT_CAST_ON)
+            "UPDATE {p}spells_new SET resisttype = 0 WHERE id = 239".to_string(),
+        ],
+        |st| async move {
+            let global = write_scripts();
+            tokio::time::sleep(Duration::from_millis(3000)).await;
+            let mut gm = st.new_gm("npclifegm", "Npclifegm").await;
+            st.enter(&mut gm, "Npclifegm").await;
+            let npc = spawn_target(&st, &gm).await;
+            let (nx, ny, nz) = gm.with_model(|m| {
+                let s = m.spawns.get(&npc).unwrap();
+                (s.info.x, s.info.y, s.info.z)
+            });
+            gm.move_to_and_wait(nx - 1.0, ny, nz, Duration::from_secs(10))
+                .await
+                .expect("walk next to it");
+            gm.face(nx, ny);
+            // one EVENT_TICK (6 s), and the 12 s that NPC::Damage's attacked timer needs before EVENT_ATTACK
+            tokio::time::sleep(Duration::from_secs(14)).await;
+            gm.auto_attack(true);
+            gm.wait_until(|m| m.dead.contains_key(&npc), Duration::from_secs(60))
+                .await
+                .expect("the swings kill the NPC");
+            // a second NPC takes a spell
+            let _second = spawn_target(&st, &gm).await;
+            gm.say("#castspell 239");
+            for ev in ["spawn_zone", "tick", "cast_on"] {
+                assert_ne!(bucket(&st, ev).await, "<none>", "{ev}");
             }
-        };
-        // upstream: e.self of the zone events is the NPC, e.other of the fight events is the GM
-        for ev in ["spawn_zone", "death_zone", "tick"] {
-            assert!(!bucket(ev).await.is_empty(), "{ev}");
-        }
-        for ev in ["attack", "combat", "aggro", "death", "slay"] {
-            assert_eq!(bucket(ev).await, "Npclifegm", "{ev}");
-        }
-        gm.camp(Duration::from_millis(500)).await.expect("camp");
-        let _ = std::fs::remove_file(global.join("global_npc.lua"));
-        let _ = std::fs::remove_file(global.join("global_player.lua"));
-    });
+            for ev in ["attack", "combat", "aggro", "death", "death_zone"] {
+                let want = if ev == "death_zone" {
+                    "a_sewer_rat"
+                } else {
+                    "Npclifegm"
+                };
+                assert!(bucket(&st, ev).await.starts_with(want), "{ev}");
+            }
+            gm.camp(Duration::from_millis(500)).await.expect("camp");
+            let _ = std::fs::remove_file(global.join("global_npc.lua"));
+            let _ = std::fs::remove_file(global.join("global_zone.lua"));
+        },
+    );
+}
+
+/// An NPC that hits hard kills the GM: EVENT_SLAY and EVENT_NPC_SLAY of the NPC's script. Before, no scenario
+/// named them.
+#[test]
+fn group7_npc_slays_a_player() {
+    run_with(
+        vec!["UPDATE {p}npc_types SET mindmg = 5000, maxdmg = 5000, hp = 100000".to_string()],
+        |st| async move {
+            let global = write_scripts();
+            tokio::time::sleep(Duration::from_millis(3000)).await;
+            let mut gm = st.new_gm("npcslaygm", "Npcslaygm").await;
+            st.enter(&mut gm, "Npcslaygm").await;
+            let npc = spawn_target(&st, &gm).await;
+            let (nx, ny, nz) = gm.with_model(|m| {
+                let s = m.spawns.get(&npc).unwrap();
+                (s.info.x, s.info.y, s.info.z)
+            });
+            gm.move_to_and_wait(nx - 1.0, ny, nz, Duration::from_secs(10))
+                .await
+                .expect("walk next to it");
+            gm.face(nx, ny);
+            // a swing at it: it hits back, hard
+            gm.auto_attack(true);
+            gm.wait_until(|m| !m.dead.is_empty(), Duration::from_secs(60))
+                .await
+                .expect("the NPC kills the GM");
+            for ev in ["slay", "npc_slay"] {
+                assert_eq!(bucket(&st, ev).await, "Npcslaygm", "{ev}");
+            }
+            let _ = std::fs::remove_file(global.join("global_npc.lua"));
+            let _ = std::fs::remove_file(global.join("global_zone.lua"));
+        },
+    );
 }

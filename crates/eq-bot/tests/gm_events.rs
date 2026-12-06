@@ -41,7 +41,8 @@ function event_disconnect(e)
 end
 "#;
 
-/// Connect, GM command, level up, the four spell book events and disconnect.
+/// Connect, GM command, level up, the four spell book events and disconnect. Before, `#unscribespell` raised no
+/// EVENT_UNSCRIBE_SPELL (only the client's OP_DeleteSpell did).
 #[test]
 fn group7_player_events_of_a_gm_session() {
     // Song: Aria of Innocence (spell 3681), a bard spell

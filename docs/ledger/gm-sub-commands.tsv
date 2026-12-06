@@ -39,7 +39,7 @@ unit	state	rust	eq-bot	note
 #set date	present	crates/zone/src/gmcmd_rest23.rs	tests/gm_sub_commands.rs	SetDate
 #set endurance	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	SetEndurance
 #set endurance_full	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetEnduranceFull
-#set exp	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetEXP
+#set exp	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_events_more.rs tests/gm_sub_commands.rs	SetEXP
 #set flymode	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	SetFlymode
 #set frozen	present	crates/zone/src/gmcmd_set2.rs	tests/gm_sub_commands.rs	SetFrozen
 #set gender	present	crates/zone/src/gmcmd_set2.rs	tests/gm_sub_commands.rs	SetGender

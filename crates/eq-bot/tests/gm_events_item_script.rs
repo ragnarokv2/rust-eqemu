@@ -1,0 +1,77 @@
+//! Quest events of an item's own script (`global/items/<item id>.lua`): a GM bot summons a cap, wears it,
+//! takes it off, drops it on the ground and destroys a second one on the cursor. The item script records
+//! each event's arguments (zone/lua_parser_events.cpp: handle_item_equip, handle_item_unequip,
+//! handle_item_drop, handle_item_destroy: `e.self` the item, `e.owner` the client, `e.slot_id` the slot of
+//! the first two). Runs a real stack (scratch tables); skips without `EQEMU_SERVER_DIR`.
+
+#[allow(dead_code, unused_imports)]
+mod common;
+
+use std::time::Duration;
+
+use common::*;
+use eq_rof2::ops;
+use mysql_async::prelude::Queryable;
+
+const ITEM: &str = r#"
+function event_equip_item(e) eq.set_data("g7i:equip_item", e.owner:GetName() .. " " .. e.self:GetID() .. " " .. e.slot_id) end
+function event_unequip_item(e) eq.set_data("g7i:unequip_item", e.owner:GetName() .. " " .. e.self:GetID() .. " " .. e.slot_id) end
+function event_drop_item(e) eq.set_data("g7i:drop_item", e.owner:GetName() .. " " .. e.self:GetID()) end
+function event_destroy_item(e) eq.set_data("g7i:destroy_item", e.owner:GetName() .. " " .. e.self:GetID()) end
+"#;
+
+const PLAYER: &str = r#"
+function event_drop_item_client(e) eq.set_data("g7i:drop_item_client", e.item_id .. " " .. e.slot_id) end
+"#;
+
+#[test]
+fn group7_item_script_events() {
+    run_with(vec![], |st| async move {
+        let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
+        let items = qdir.join("quests").join("global").join("items");
+        std::fs::create_dir_all(&items).unwrap();
+        std::fs::write(items.join("1001.lua"), ITEM).unwrap();
+        let player = qdir.join("quests").join("global").join("global_player.lua");
+        std::fs::write(&player, PLAYER).unwrap();
+        tokio::time::sleep(Duration::from_millis(3000)).await;
+
+        let mut gm = st.new_gm("itemscriptgm", "Itemscriptgm").await;
+        st.enter(&mut gm, "Itemscriptgm").await;
+        let pause = |ms| tokio::time::sleep(Duration::from_millis(ms));
+        gm.say("#summonitem 1001");
+        pause(1500).await;
+        gm.move_item((0, 33), (0, 2), 0); // to the head
+        pause(1000).await;
+        gm.move_item((0, 2), (0, 33), 0); // and back to the cursor
+        pause(1000).await;
+        gm.send_raw(ops::OP_GroundSpawn, vec![]); // the cursor item onto the ground (OP_GroundSpawn)
+        pause(1000).await;
+        gm.say("#summonitem 1001");
+        pause(1000).await;
+        gm.move_item((0, 33), (0, -1), 0); // the cursor item to nowhere: destroyed
+
+        let p = st.prefix.clone();
+        let mut c = st.conn().await;
+        for (ev, want) in [
+            ("equip_item", "Itemscriptgm 1001 2"),
+            ("unequip_item", "Itemscriptgm 1001 2"),
+            ("drop_item", "Itemscriptgm 1001"),
+            ("drop_item_client", "1001 33"),
+            ("destroy_item", "Itemscriptgm 1001"),
+        ] {
+            let q =
+                format!("SELECT `value` FROM {p}data_buckets WHERE `key` LIKE '%g7i:{ev}' LIMIT 1");
+            let mut v: Option<String> = None;
+            for _ in 0..50 {
+                v = c.query_first(q.clone()).await.unwrap();
+                if v.is_some() {
+                    break;
+                }
+                pause(200).await;
+            }
+            assert_eq!(v.as_deref(), Some(want), "{ev}");
+        }
+        let _ = std::fs::remove_file(items.join("1001.lua"));
+        let _ = std::fs::remove_file(&player);
+    });
+}

@@ -208,7 +208,7 @@ zone/bonuses.cpp Mob::AdditiveWornBonuses	present	crates/zone/src/bonuses.rs	-
 zone/bonuses.cpp Mob::ApplyAABonuses	present	crates/zone/src/aa.rs	-	
 zone/bonuses.cpp Mob::ApplySpellsBonuses	present	crates/zone/src/spell_bonuses.rs	-	
 zone/bonuses.cpp Mob::CalcAABonuses	present	crates/zone/src/aa.rs	-	
-zone/bonuses.cpp Mob::CalcBonuses	present	crates/zone/src/spell_effects.rs	-	
+zone/bonuses.cpp Mob::CalcBonuses	present	crates/zone/src/bonus_consumers.rs	-	
 zone/bonuses.cpp Mob::CalcHeroicBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bonuses.cpp Mob::CalcItemBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bonuses.cpp Mob::CalcRecommendedLevelBonus	present	crates/eq-formulas/src/formulas.rs	-	

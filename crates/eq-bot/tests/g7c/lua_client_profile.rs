@@ -59,12 +59,12 @@ const COLUMN: &[(&str, &str)] = &[
 
 /// (method call, column of `character_currency`)
 const CURRENCY: &[(&str, &str)] = &[
-    ("GetMoney(0, 0)", "platinum"),
-    ("GetMoney(1, 0)", "gold"),
-    ("GetMoney(2, 0)", "silver"),
-    ("GetMoney(3, 0)", "copper"),
-    ("GetMoney(0, 1)", "platinum_bank"),
-    ("GetMoney(1, 1)", "gold_bank"),
+    ("GetMoney(3, 0)", "platinum"),
+    ("GetMoney(2, 0)", "gold"),
+    ("GetMoney(1, 0)", "silver"),
+    ("GetMoney(0, 0)", "copper"),
+    ("GetMoney(3, 1)", "platinum_bank"),
+    ("GetMoney(2, 1)", "gold_bank"),
     ("GetEbonCrystals()", "ebon_crystals"),
     ("GetRadiantCrystals()", "radiant_crystals"),
 ];

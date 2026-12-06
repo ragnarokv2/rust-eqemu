@@ -20,7 +20,7 @@ const ROUND1: &[(&str, &str, &str)] = &[
     ("e.self:SetPVP(true)", "e.self:GetPVP()", "true"),
     (
         "e.self:SetPlatinum(100); e.self:SetGold(20); e.self:SetSilver(30); e.self:SetCopper(40)",
-        "e.self:GetMoney(0, 0) .. ',' .. e.self:GetMoney(1, 0) .. ',' .. e.self:GetMoney(2, 0) .. ',' .. e.self:GetMoney(3, 0)",
+        "e.self:GetMoney(3, 0) .. ',' .. e.self:GetMoney(2, 0) .. ',' .. e.self:GetMoney(1, 0) .. ',' .. e.self:GetMoney(0, 0)",
         "100,20,30,40",
     ),
     ("", "e.self:GetCarriedMoney()", "102340"),
@@ -222,9 +222,9 @@ fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
         for (i, (_, expr, _)) in round.iter().enumerate() {
             s += &format!("    g('{n}_{i}', function() return {expr} end)\n");
         }
-        s += &format!("    eq.set_data('g7c:done{n}', '1')\n");
+        s += &format!("    eq.set_data('g7c:done{n}', '1')\n  end\n");
     }
-    s += "  end\nend\n";
+    s += "end\n";
     s
 }
 

@@ -2748,15 +2748,15 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("IsGrouped", |_, e, ()| {
         Ok(info(e).is_some_and(|i| i.group_id != 0))
     });
-    // ClientVersionBit: RoF2
-    // ClientVersion: RoF2 is 5 (EQ::versions::ClientVersion)
+    // EQ::versions::ClientVersion::RoF2 is 7 (Unknown, Client62, Titanium, SoF, SoD, UF, RoF, RoF2: the
+    // `ClientVersion` table of the same name) and its ClientVersionBit 1 << 6
     m.add_method("GetClientVersion", |_, e, ()| {
         client_only(e, "GetClientVersion")?;
-        Ok(5u32)
+        Ok(7u32)
     });
     m.add_method("GetClientVersionBit", |_, e, ()| {
         client_only(e, "GetClientVersionBit")?;
-        Ok(32u32)
+        Ok(64u32)
     });
     m.add_method("HasZoneFlag", |_, e, zone: u32| {
         client_only(e, "HasZoneFlag")?;

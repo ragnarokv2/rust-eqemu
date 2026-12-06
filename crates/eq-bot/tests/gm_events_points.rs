@@ -19,9 +19,11 @@ function event_say(e)
     e.self:UpdateLDoNPoints(1, 10)
     e.self:UpdateLDoNPoints(1, -4)
     e.self:AddAlternateCurrencyValue(1, 5)
-    e.self:RemoveAlternateCurrencyValue(1, 2)
     e.self:SetAAPoints(7)
     e.self:SetAAPoints(3)
+  elseif e.message == "g7 remove" then
+    -- a second script run: the first one's additions are applied by now
+    e.self:RemoveAlternateCurrencyValue(1, 2)
   end
 end
 function event_ldon_points_gain(e) eq.set_data("g7p:ldon_gain", e.theme_id .. " " .. e.points) end
@@ -47,6 +49,8 @@ fn group7_points_events() {
         let mut gm = st.new_gm("pointsgm", "Pointsgm").await;
         st.enter(&mut gm, "Pointsgm").await;
         gm.say("g7 points");
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        gm.say("g7 remove");
 
         let p = st.prefix.clone();
         let mut c = st.conn().await;

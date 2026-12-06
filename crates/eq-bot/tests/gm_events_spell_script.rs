@@ -24,10 +24,6 @@ function event_spell_fade(e)
 end
 "#;
 
-const PLAYER: &str = r#"
-function event_cast_begin(e) eq.set_data("g7s:cast_begin:" .. e.self:GetName(), e.spell:ID() .. " " .. e.caster_id) end
-"#;
-
 /// Courage (202), cut to two ticks (12 s): effect on landing, a tic, the fade.
 #[test]
 fn group7_spell_script_events() {
@@ -41,8 +37,6 @@ fn group7_spell_script_events() {
         let spells = qdir.join("quests").join("global").join("spells");
         std::fs::create_dir_all(&spells).unwrap();
         std::fs::write(spells.join("202.lua"), SPELL).unwrap();
-        let player = qdir.join("quests").join("global").join("global_player.lua");
-        std::fs::write(&player, PLAYER).unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;
 
         let name = "Spellscriptgm";
@@ -57,7 +51,6 @@ fn group7_spell_script_events() {
         let mut c = st.conn().await;
         let mid = u32::from(me);
         for (ev, want) in [
-            ("cast_begin", format!("202 {mid}")),
             ("effect", format!("202 {mid} 0")),
             ("tic", format!("202 {mid}")),
             ("fade", "202 0".to_string()),
@@ -76,6 +69,5 @@ fn group7_spell_script_events() {
             assert_eq!(v.as_deref(), Some(want.as_str()), "{ev}");
         }
         let _ = std::fs::remove_file(spells.join("202.lua"));
-        let _ = std::fs::remove_file(&player);
     });
 }

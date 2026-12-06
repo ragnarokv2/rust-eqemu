@@ -345,3 +345,24 @@ fn group7_gm_commands_usage_fifth_batch() {
             .expect("camp");
     });
 }
+
+/// Commands of a GM on itself that empty something (zone/gm_commands/undye.cpp, untraindiscs.cpp,
+/// unmemspells.cpp, emptyinventory.cpp). The first `#unmemspells` / `#emptyinventory` may answer nothing or
+/// a count (it depends on the character); the second always finds nothing left.
+/// Before, no scenario said them.
+#[test]
+fn group7_gm_commands_that_empty_something_on_self() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("emptygm", "Emptygm").await;
+        st.enter(&mut gm, "Emptygm").await;
+        answers(&gm, "#undye", "Undyed armor for yourself.").await;
+        answers(&gm, "#untraindiscs", "All disciplines removed.").await;
+        gm.say("#unmemspells");
+        answers(&gm, "#unmemspells", "You have no spells to unmemorize.").await;
+        gm.say("#emptyinventory");
+        answers(&gm, "#emptyinventory", "You have no items to delete.").await;
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}

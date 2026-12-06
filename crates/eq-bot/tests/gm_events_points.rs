@@ -21,14 +21,19 @@ function event_say(e)
     e.self:AddAlternateCurrencyValue(1, 5)
     e.self:SetAAPoints(7)
     e.self:SetAAPoints(3)
+    e.self:AddCrystals(5, 0)
+    e.self:SetEXP(100, 3000)
   elseif e.message == "g7 remove" then
     -- a second script run: the first one's additions are applied by now
     e.self:RemoveAlternateCurrencyValue(1, 2)
+    e.self:RemoveEbonCrystals(2)
   end
 end
 function event_ldon_points_gain(e) eq.set_data("g7p:ldon_gain", e.theme_id .. " " .. e.points) end
 function event_ldon_points_loss(e) eq.set_data("g7p:ldon_loss", e.theme_id .. " " .. e.points) end
 function event_alt_currency_loss(e) eq.set_data("g7p:alt_loss", e.currency_id .. " " .. e.amount .. " " .. e.total) end
+function event_crystal_loss(e) eq.set_data("g7p:crystal_loss", e.ebon_amount .. " " .. e.radiant_amount .. " " .. tostring(e.is_reclaim)) end
+function event_aa_exp_gain(e) eq.set_data("g7p:aa_exp_gain", e.aa_exp_gained) end
 function event_aa_gain(e) eq.set_data("g7p:aa_gain", e.aa_gained) end
 function event_aa_loss(e) eq.set_data("g7p:aa_loss", e.aa_lost) end
 "#;
@@ -60,6 +65,8 @@ fn group7_points_events() {
             ("g7p:alt_loss", "1 2 3"),
             ("g7p:aa_gain", "7"),
             ("g7p:aa_loss", "4"),
+            ("g7p:crystal_loss", "2 0 false"),
+            ("g7p:aa_exp_gain", "3000"),
         ] {
             let q =
                 format!("SELECT `value` FROM {p}data_buckets WHERE `key` LIKE '%{key}' LIMIT 1");

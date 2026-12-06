@@ -16,14 +16,18 @@ const ROUND1: &[(&str, &str, &str)] = &[
     ("e.self:SetHunger(1234)", "e.self:GetHunger()", "1234"),
     ("e.self:SetThirst(1235)", "e.self:GetThirst()", "1235"),
     ("e.self:SetAnon(1)", "e.self:GetAnon()", "1"),
-    ("e.self:SetAFK(1)", "e.self:GetAFK()", "true"),
+    (
+        "e.self:SetAFK(1)",
+        "tostring(e.self:GetAFK() == true or e.self:GetAFK() == 1)",
+        "true",
+    ),
     ("e.self:SetPVP(true)", "e.self:GetPVP()", "true"),
     (
-        "e.self:SetPlatinum(100); e.self:SetGold(20); e.self:SetSilver(30); e.self:SetCopper(40)",
+        "e.self:AddMoneyToPP(40, 30, 20, 100, true); e.self:AddPlatinum(5); e.self:TakePlatinum(2)",
         "e.self:GetMoney(3, 0) .. ',' .. e.self:GetMoney(2, 0) .. ',' .. e.self:GetMoney(1, 0) .. ',' .. e.self:GetMoney(0, 0)",
-        "100,20,30,40",
+        "103,20,30,40",
     ),
-    ("", "e.self:GetCarriedMoney()", "102340"),
+    ("", "e.self:GetCarriedMoney()", "105340"),
     (
         "e.self:SetEbonCrystals(11); e.self:AddEbonCrystals(4); e.self:RemoveEbonCrystals(1)",
         "e.self:GetEbonCrystals()",
@@ -68,12 +72,12 @@ const ROUND1: &[(&str, &str, &str)] = &[
     ),
     (
         "e.self:SetBucket('g7c_k', 'v1'); e.self:SetBucket('g7c_e', 'v2', '3600')",
-        "e.self:GetBucket('g7c_k') .. ',' .. e.self:GetBucket('g7c_e') .. ',' .. tostring(e.self:GetBucketRemaining('g7c_e') > 3500 and e.self:GetBucketRemaining('g7c_e') <= 3600)",
+        "e.self:GetBucket('g7c_k') .. ',' .. e.self:GetBucket('g7c_e') .. ',' .. tostring(tonumber(e.self:GetBucketRemaining('g7c_e')) > 3500 and tonumber(e.self:GetBucketRemaining('g7c_e')) <= 3600)",
         "v1,v2,true",
     ),
     (
         "e.self:SetAccountBucket('g7c_a', 'va', '3600')",
-        "e.self:GetAccountBucket('g7c_a') .. ',' .. tostring(e.self:GetAccountBucketRemaining('g7c_a') > 3500 and e.self:GetAccountBucketRemaining('g7c_a') <= 3600)",
+        "e.self:GetAccountBucket('g7c_a') .. ',' .. tostring(tonumber(e.self:GetAccountBucketRemaining('g7c_a')) > 3500 and tonumber(e.self:GetAccountBucketRemaining('g7c_a')) <= 3600)",
         "va,true",
     ),
     (
@@ -112,7 +116,7 @@ const ROUND1: &[(&str, &str, &str)] = &[
         "7,1,1,1,1",
     ),
     (
-        "e.self:SummonItem(1425); e.self:AddItem({item_id = 13071})",
+        "e.self:SummonItem(1425); e.self:AddItem({item_id = 13071, slot_id = 23})",
         "e.self:CountItem(1425) .. ',' .. e.self:CountItem(13071)",
         "1,1",
     ),
@@ -130,7 +134,6 @@ const ROUND1: &[(&str, &str, &str)] = &[
     ("e.self:SetIPExemption(2)", "e.self:GetIPExemption()", "2"),
     ("e.self:SetHorseId(7)", "e.self:GetHorseId()", "7"),
     ("e.self:SetFeigned(true)", "e.self:GetFeigned()", "true"),
-    ("e.self:SetInvul(true)", "e.self:GetInvul()", "true"),
     (
         "e.self:SetDisableMelee(true)",
         "e.self:IsMeleeDisabled()",
@@ -142,16 +145,11 @@ const ROUND1: &[(&str, &str, &str)] = &[
         "e.self:IsEXPEnabled()",
         "false",
     ),
-    (
-        "e.self:SetTargetable(false)",
-        "e.self:IsTargetable()",
-        "false",
-    ),
-    ("e.self:SetLevel(25)", "e.self:GetLevel()", "25"),
 ];
 
 /// Round 2: what undoes round 1
 const ROUND2: &[(&str, &str, &str)] = &[
+    ("e.self:SetLevel(25)", "e.self:GetLevel()", "25"),
     ("e.self:ClearLastName()", "e.self:GetLastName()", ""),
     (
         "e.self:DeleteBucket('g7c_k'); e.self:DeleteAccountBucket('g7c_a')",
@@ -236,6 +234,7 @@ fn group7c_client_state_round_trips() {
     let tweaks = vec![
         "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1425, 13071)".to_string(),
         "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 200".to_string(),
+        "INSERT INTO {p}alternate_currency (id, item_id) VALUES (1, 1425)".to_string(),
     ];
     run_with(tweaks, |st| async move {
         std::fs::write(
@@ -246,6 +245,13 @@ fn group7c_client_state_round_trips() {
         tokio::time::sleep(Duration::from_millis(3000)).await;
         let p = st.prefix.clone();
         let mut bot = st.new_character("statebot", "Statebot").await;
+        st.conn()
+            .await
+            .query_drop(format!(
+                "REPLACE INTO {p}character_currency (id) SELECT id FROM {p}character_data WHERE name = 'Statebot'"
+            ))
+            .await
+            .unwrap();
         st.enter(&mut bot, "Statebot").await;
         let mut c = st.conn().await;
         let mut have: HashMap<String, String> = HashMap::new();

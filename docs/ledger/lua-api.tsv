@@ -192,9 +192,9 @@ Client:AddItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:AddLDoNLoss	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:AddLDoNWin	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:AddLevelBasedExp	present	crates/eq-quest-lua		method, 3 overloads
-Client:AddMoneyToPP	present	crates/eq-quest-lua		method, 2 overloads
+Client:AddMoneyToPP	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
 Client:AddPVPPoints	present	crates/eq-quest-lua		method
-Client:AddPlatinum	present	crates/eq-quest-lua		method, 2 overloads
+Client:AddPlatinum	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
 Client:AddRadiantCrystals	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:AddSkill	present	crates/eq-quest-lua		method
 Client:Admin	present	crates/eq-quest-lua		method
@@ -582,7 +582,7 @@ Client:SummonItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	meth
 Client:SummonItemIntoInventory	present	crates/eq-quest-lua		method
 Client:TGB	present	crates/eq-quest-lua		method
 Client:TakeMoneyFromPP	present	crates/eq-quest-lua		method, 2 overloads
-Client:TakePlatinum	present	crates/eq-quest-lua		method, 2 overloads
+Client:TakePlatinum	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
 Client:TaskSelector	present	crates/eq-quest-lua		method, 2 overloads
 Client:TeleportGroupToPlayerByCharID	present	crates/eq-quest-lua		method
 Client:TeleportGroupToPlayerByName	present	crates/eq-quest-lua		method
@@ -631,16 +631,16 @@ Corpse:CountItems	present	crates/eq-quest-lua		method
 Corpse:Delete	present	crates/eq-quest-lua		method
 Corpse:Depop	present	crates/eq-quest-lua		method
 Corpse:GetCharID	present	crates/eq-quest-lua		method
-Corpse:GetCopper	present	crates/eq-quest-lua		method
+Corpse:GetCopper	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 Corpse:GetDBID	present	crates/eq-quest-lua		method
 Corpse:GetDecayTime	present	crates/eq-quest-lua		method
 Corpse:GetFirstSlotByItemID	present	crates/eq-quest-lua		method
-Corpse:GetGold	present	crates/eq-quest-lua		method
+Corpse:GetGold	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 Corpse:GetItemIDBySlot	present	crates/eq-quest-lua		method
 Corpse:GetLootList	present	crates/eq-quest-lua		method
 Corpse:GetOwnerName	present	crates/eq-quest-lua		method
-Corpse:GetPlatinum	present	crates/eq-quest-lua		method
-Corpse:GetSilver	present	crates/eq-quest-lua		method
+Corpse:GetPlatinum	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
+Corpse:GetSilver	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 Corpse:GetWornItem	present	crates/eq-quest-lua		method
 Corpse:HasItem	present	crates/eq-quest-lua		method
 Corpse:IsEmpty	present	crates/eq-quest-lua		method
@@ -1730,7 +1730,7 @@ Mob:GetHerosForgeModel	present	crates/eq-quest-lua		method
 Mob:GetINT	present	crates/eq-quest-lua		method
 Mob:GetInvisibleLevel	present	crates/eq-quest-lua		method
 Mob:GetInvisibleUndeadLevel	present	crates/eq-quest-lua		method
-Mob:GetInvul	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
+Mob:GetInvul	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 Mob:GetItemBonuses	present	crates/eq-quest-lua		method
 Mob:GetItemHPBonuses	present	crates/eq-quest-lua		method
 Mob:GetItemStat	present	crates/eq-quest-lua		method
@@ -1756,7 +1756,7 @@ Mob:GetMeleeMitigation	present	crates/eq-quest-lua		method
 Mob:GetMobTypeIdentifier	present	crates/eq-quest-lua		method
 Mob:GetModSkillDmgTaken	present	crates/eq-quest-lua		method
 Mob:GetModVulnerability	present	crates/eq-quest-lua		method
-Mob:GetNPCTypeID	present	crates/eq-quest-lua		method
+Mob:GetNPCTypeID	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 Mob:GetName	present	crates/eq-quest-lua	tests/gm_events_door_zone.rs tests/gm_events_loot.rs tests/gm_events_npc_life.rs	method
 Mob:GetNimbusEffect1	present	crates/eq-quest-lua		method
 Mob:GetNimbusEffect2	present	crates/eq-quest-lua		method
@@ -1861,7 +1861,7 @@ Mob:IsRunning	present	crates/eq-quest-lua		method
 Mob:IsSilenced	present	crates/eq-quest-lua		method
 Mob:IsStunned	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsTargetLockPet	present	crates/eq-quest-lua		method
-Mob:IsTargetable	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
+Mob:IsTargetable	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 Mob:IsTargeted	present	crates/eq-quest-lua		method
 Mob:IsTemporaryPet	present	crates/eq-quest-lua		method
 Mob:IsTrackable	present	crates/eq-quest-lua		method
@@ -1924,7 +1924,7 @@ Mob:SetHP	present	crates/eq-quest-lua		method
 Mob:SetHate	present	crates/eq-quest-lua		method, 3 overloads
 Mob:SetHeading	present	crates/eq-quest-lua		method
 Mob:SetInvisible	present	crates/eq-quest-lua		method
-Mob:SetInvul	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
+Mob:SetInvul	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 Mob:SetLevel	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
 Mob:SetMana	present	crates/eq-quest-lua		method
 Mob:SetOOCRegen	present	crates/eq-quest-lua		method
@@ -1940,7 +1940,7 @@ Mob:SetSlotTint	present	crates/eq-quest-lua		method
 Mob:SetSpecialAbility	present	crates/eq-quest-lua		method
 Mob:SetSpecialAbilityParam	present	crates/eq-quest-lua		method
 Mob:SetTarget	present	crates/eq-quest-lua		method
-Mob:SetTargetable	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
+Mob:SetTargetable	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 Mob:SetTexture	present	crates/eq-quest-lua		method
 Mob:SetTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:SetTimerMS	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
@@ -1976,7 +1976,7 @@ MySQLPreparedStmt:set_options	present	crates/eq-quest-lua		method
 NPC:AI_SetRoambox	present	crates/eq-quest-lua		method, 2 overloads
 NPC:AddAISpell	present	crates/eq-quest-lua		method, 2 overloads
 NPC:AddAISpellEffect	present	crates/eq-quest-lua		method
-NPC:AddCash	present	crates/eq-quest-lua		method
+NPC:AddCash	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 NPC:AddItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 8 overloads
 NPC:AddLootTable	present	crates/eq-quest-lua		method, 2 overloads
 NPC:AssignWaypoints	present	crates/eq-quest-lua		method
@@ -1999,12 +1999,12 @@ NPC:GetAvoidanceRating	present	crates/eq-quest-lua		method
 NPC:GetBucket	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 NPC:GetBucketExpires	present	crates/eq-quest-lua		method
 NPC:GetBucketRemaining	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
-NPC:GetCopper	present	crates/eq-quest-lua		method
+NPC:GetCopper	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 NPC:GetFirstSlotByItemID	present	crates/eq-quest-lua		method
 NPC:GetFollowCanRun	present	crates/eq-quest-lua		method
 NPC:GetFollowDistance	present	crates/eq-quest-lua		method
 NPC:GetFollowID	present	crates/eq-quest-lua		method
-NPC:GetGold	present	crates/eq-quest-lua		method
+NPC:GetGold	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 NPC:GetGrid	present	crates/eq-quest-lua		method
 NPC:GetGuardPointX	present	crates/eq-quest-lua		method
 NPC:GetGuardPointY	present	crates/eq-quest-lua		method
@@ -2029,13 +2029,13 @@ NPC:GetNPCSpellsID	present	crates/eq-quest-lua		method
 NPC:GetNPCStat	present	crates/eq-quest-lua		method
 NPC:GetNPCTintIndex	present	crates/eq-quest-lua		method
 NPC:GetPetSpellID	present	crates/eq-quest-lua		method
-NPC:GetPlatinum	present	crates/eq-quest-lua		method
+NPC:GetPlatinum	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 NPC:GetPrimSkill	present	crates/eq-quest-lua		method
 NPC:GetPrimaryFaction	present	crates/eq-quest-lua		method
 NPC:GetRawAC	present	crates/eq-quest-lua		method
 NPC:GetScore	present	crates/eq-quest-lua		method
 NPC:GetSecSkill	present	crates/eq-quest-lua		method
-NPC:GetSilver	present	crates/eq-quest-lua		method
+NPC:GetSilver	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 NPC:GetSlowMitigation	present	crates/eq-quest-lua		method
 NPC:GetSp2	present	crates/eq-quest-lua		method
 NPC:GetSpawn	present	crates/eq-quest-lua		method
@@ -2086,11 +2086,11 @@ NPC:SaveGuardSpot	present	crates/eq-quest-lua		method, 3 overloads
 NPC:ScaleNPC	present	crates/eq-quest-lua		method, 2 overloads
 NPC:SendPayload	present	crates/eq-quest-lua		method, 2 overloads
 NPC:SetBucket	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
-NPC:SetCopper	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
+NPC:SetCopper	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 NPC:SetFollowCanRun	present	crates/eq-quest-lua		method
 NPC:SetFollowDistance	present	crates/eq-quest-lua		method
 NPC:SetFollowID	present	crates/eq-quest-lua		method
-NPC:SetGold	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
+NPC:SetGold	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 NPC:SetGrid	present	crates/eq-quest-lua		method
 NPC:SetKeepsSoldItems	present	crates/eq-quest-lua		method
 NPC:SetLDoNLocked	present	crates/eq-quest-lua		method
@@ -2103,11 +2103,11 @@ NPC:SetNPCAggro	present	crates/eq-quest-lua		method
 NPC:SetNPCFactionID	present	crates/eq-quest-lua		method
 NPC:SetNPCTintIndex	present	crates/eq-quest-lua		method
 NPC:SetPetSpellID	present	crates/eq-quest-lua		method
-NPC:SetPlatinum	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
+NPC:SetPlatinum	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 NPC:SetPrimSkill	present	crates/eq-quest-lua		method
 NPC:SetSaveWaypoint	present	crates/eq-quest-lua		method
 NPC:SetSecSkill	present	crates/eq-quest-lua		method
-NPC:SetSilver	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
+NPC:SetSilver	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 NPC:SetSimpleRoamBox	present	crates/eq-quest-lua		method, 3 overloads
 NPC:SetSp2	present	crates/eq-quest-lua		method
 NPC:SetSpellFocusDMG	present	crates/eq-quest-lua		method
@@ -4600,7 +4600,7 @@ eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overl
 eq.set_anim	present	crates/eq-quest-lua		function
 eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
 eq.set_content_flag	present	crates/eq-quest-lua		function
-eq.set_data	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs tests/g7c/lua_constants.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_tables.rs tests/gm_events.rs tests/gm_events_door_zone.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
+eq.set_data	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs tests/g7c/lua_constants.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_tables.rs tests/gm_events.rs tests/gm_events_door_zone.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua		function
 eq.set_guild	present	crates/eq-quest-lua	tests/common/mod.rs tests/uncovered.rs	function
@@ -4612,7 +4612,7 @@ eq.set_proximity_range	present	crates/eq-quest-lua		function, 3 overloads
 eq.set_rule	present	crates/eq-quest-lua		function
 eq.set_sky	present	crates/eq-quest-lua		function
 eq.set_time	present	crates/eq-quest-lua		function, 2 overloads
-eq.set_timer	present	crates/eq-quest-lua	tests/soak.rs	function, 4 overloads
+eq.set_timer	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs tests/soak.rs	function, 4 overloads
 eq.signal	present	crates/eq-quest-lua	tests/quest_events_g7b.rs	function, 2 overloads
 eq.silent_say_link	present	crates/eq-quest-lua		function, 2 overloads
 eq.snow	present	crates/eq-quest-lua		function
@@ -4625,7 +4625,7 @@ eq.start	present	crates/eq-quest-lua		function
 eq.stop	present	crates/eq-quest-lua		function
 eq.stop_all_timers	present	crates/eq-quest-lua		function, 4 overloads
 eq.stop_follow	present	crates/eq-quest-lua		function
-eq.stop_timer	present	crates/eq-quest-lua	tests/soak.rs	function, 4 overloads
+eq.stop_timer	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs tests/soak.rs	function, 4 overloads
 eq.summon_all_player_corpses	present	crates/eq-quest-lua		function
 eq.summon_buried_player_corpse	present	crates/eq-quest-lua		function
 eq.target_global	present	crates/eq-quest-lua		function

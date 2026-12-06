@@ -138,30 +138,43 @@ impl Server {
         i64::from(value as i8)
     }
 
-    /// The largest limit value of `effect` over the buffs and AAs (`SpellCritDmgIncNoStack`).
+    /// `SpellCritDmgIncNoStack`: the largest limit value of `effect` within each source, the buffs
+    /// (`spellbonuses`), the AAs (`aabonuses`) and the worn items (`itembonuses`), and the three added, as
+    /// `GetActSpellDamage` adds them.
     fn bonus_limit_max(&self, id: u16, effect: i32) -> i64 {
-        let mut best = 0i64;
+        let mut buffs = 0i64;
         if let Some(m) = self.entity.mob_ref(id) {
             for b in m.buffs.slots.iter().flatten() {
                 if let Some(sd) = self.spells.get(b.row.spell_id) {
                     for (i, &e) in sd.formula.effect_id.iter().enumerate() {
                         if e == effect {
-                            best = best.max(i64::from(sd.limit_value[i]));
+                            buffs = buffs.max(i64::from(sd.limit_value[i]));
                         }
                     }
                 }
             }
         }
+        let mut aas = 0i64;
         if let (Some(c), Some(z)) = (self.entity.clients.get(&id), self.zone.as_ref()) {
             for (&aa, &(points, _)) in &c.aa.ranks {
                 if let Some((_, r)) = z.aa.ability_and_rank(aa, points as i32) {
                     for e in r.effects.iter().filter(|e| e.effect_id == effect) {
-                        best = best.max(i64::from(e.limit_value));
+                        aas = aas.max(i64::from(e.limit_value));
                     }
                 }
             }
         }
-        best
+        let items = self.entity.clients.get(&id).map_or(0, |c| {
+            c.vitals
+                .worn_fx
+                .iter()
+                .filter(|f| f.id == effect)
+                .map(|f| i64::from(f.limit))
+                .max()
+                .unwrap_or(0)
+                .max(0)
+        });
+        buffs + aas + items
     }
 
     /// `GetAA(id)`: the ranks of an AA the client has (0 for an NPC or none).

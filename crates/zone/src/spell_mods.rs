@@ -282,6 +282,53 @@ impl FocusKind {
     }
 }
 
+/// `Mob::IsFocusEffect` for an AA effect: the effects that are a focus of some kind.
+fn is_focus_effect(id: i32) -> bool {
+    matches!(
+        id,
+        124 | 125
+            | 127
+            | 128
+            | 129
+            | 130
+            | 131
+            | 132
+            | 133
+            | 167
+            | 286
+            | 287
+            | 296
+            | 297
+            | 302
+            | 303
+            | 310
+            | 335
+            | 339
+            | 357
+            | 383
+            | 389
+            | 390
+            | 392
+            ..=396
+                | 398
+                | 399
+                | 413
+                | 420
+                | 421
+                | 461
+                | 462
+                | 481
+                | 483
+                | 484
+                | 500
+                | 501
+                | 507
+                | 508
+                | 510
+                | 126
+    )
+}
+
 /// A focus spell and the name of the item it comes from (None: a buff).
 type Focus = (u16, Option<Vec<u8>>);
 
@@ -385,14 +432,14 @@ pub fn focus_limits(effs: &[FocusEff], target: &SpellData, who: &FocusWho) -> Op
                 }
             }
             135 => {
-                if base > 0 {
+                if base >= 0 {
                     include(0, t.resist_type == base);
                 } else if t.resist_type == -base {
                     return None;
                 }
             }
             136 => {
-                if base > 0 {
+                if base >= 0 {
                     include(1, t.target_type == base);
                 } else if t.target_type == -base {
                     return None;
@@ -400,7 +447,8 @@ pub fn focus_limits(effs: &[FocusEff], target: &SpellData, who: &FocusWho) -> Op
             }
             137 => {
                 let has = |x: i32| t.effect_id.contains(&x);
-                if base > 0 {
+                // base 0 is SE_CurrentHP, an effect to include (a negative base excludes)
+                if base >= 0 {
                     include(2, has(base));
                 } else if has(-base) {
                     return None;
@@ -413,7 +461,7 @@ pub fn focus_limits(effs: &[FocusEff], target: &SpellData, who: &FocusWho) -> Op
                 }
             }
             139 => {
-                if base > 0 {
+                if base >= 0 {
                     include(3, i32::from(target.id) == base);
                 } else if i32::from(target.id) == -base {
                     return None;
@@ -616,8 +664,14 @@ impl Server {
         if target.not_focusable && !effs.iter().any(|e| e.id == FF_OVERRIDE_NOT_FOCUSABLE) {
             return 0;
         }
-        let Some(level_modifier) = focus_limits(effs, target, who) else {
-            return 0;
+        // an AA rank's limits are checked per focus effect (`aa_focus_value`)
+        let level_modifier = if aa {
+            100
+        } else {
+            let Some(m) = focus_limits(effs, target, who) else {
+                return 0;
+            };
+            m
         };
         // Mob::IsFocusProcLimitTimerActive
         // SE 511 Ff_FocusTimerMin: the focus is off while its timer runs, and starts it when it applies
@@ -655,7 +709,44 @@ impl Server {
         {
             self.fade_casts.push((mob, cast.base as u16));
         }
+        // `CalcAAFocus`: an AA rank may hold several focus effects, each followed by its own limits
+        let (value, level_modifier) = if aa {
+            match self.aa_focus_value(kind, effs, target, who) {
+                Some(v) => v,
+                None => return 0,
+            }
+        } else {
+            (
+                self.focus_value(kind, effs, target, best_focus, false).0,
+                level_modifier,
+            )
+        };
+        // Mob::SetFocusProcLimitTimer
+        // the best-focus pass only picks; the rolled pass that follows starts the timer
+        if timer_ms > 0
+            && !best_focus
+            && let Some((mob, key)) = who.timer
+            && let Some(m) = self.entity.mob_mut(mob)
+        {
+            m.casting
+                .focus_timers
+                .insert(key, crate::timer::Timer::new(timer_ms as u32));
+        }
+        (i64::from(value) * i64::from(level_modifier) / 100) as i32
+    }
+
+    /// The value of the `kind` effects among `effs` (the switch of `CalcFocusEffect` / `CalcAAFocus` without the
+    /// limits), and whether an AA's SE_TriggerOnCast roll failed (`CalcAAFocus` then marks the limits failed).
+    fn focus_value(
+        &mut self,
+        kind: FocusKind,
+        effs: &[FocusEff],
+        target: &SpellData,
+        best_focus: bool,
+        aa: bool,
+    ) -> (i32, bool) {
         let mut value = 0i32;
+        let mut failed = false;
         for e in effs {
             if !kind.effects().contains(&e.id) {
                 continue;
@@ -726,11 +817,12 @@ impl Server {
                 // CalcFocusEffect gives the focus spell's id: here only whether it passed
                 FocusKind::SympatheticProc => value = 100,
                 FocusKind::TriggerOnCast | FocusKind::CastSpellOnLand => {
-                    value = if self.roll_percent(i64::from(e.base)) {
-                        e.limit
+                    if self.roll_percent(i64::from(e.base)) {
+                        value = e.limit;
                     } else {
-                        0
-                    };
+                        value = 0;
+                        failed |= aa && kind == FocusKind::TriggerOnCast;
+                    }
                 }
                 k if k.assigns() => value = e.base,
                 _ => {
@@ -740,18 +832,40 @@ impl Server {
                 }
             }
         }
-        // Mob::SetFocusProcLimitTimer
-        // the best-focus pass only picks; the rolled pass that follows starts the timer
-        if timer_ms > 0
-            && !best_focus
-            && let Some((mob, key)) = who.timer
-            && let Some(m) = self.entity.mob_mut(mob)
-        {
-            m.casting
-                .focus_timers
-                .insert(key, crate::timer::Timer::new(timer_ms as u32));
+        (value, failed)
+    }
+
+    /// `CalcAAFocus`'s walk over the effects of one rank. Each focus effect starts a segment with the limits that
+    /// follow it (the limits before the first focus belong to it). When a segment fails (a limit, or the
+    /// SE_TriggerOnCast roll) the next segment starts afresh; the first segment that passes ends the walk, with its
+    /// value, even if it holds nothing of `kind`. `None`: the focus gives nothing, else (value, level modifier).
+    fn aa_focus_value(
+        &mut self,
+        kind: FocusKind,
+        effs: &[FocusEff],
+        target: &SpellData,
+        who: &FocusWho,
+    ) -> Option<(i32, i32)> {
+        let starts: Vec<usize> = (1..effs.len())
+            .filter(|&i| is_focus_effect(effs[i].id))
+            .filter(|&i| effs[..i].iter().any(|e| is_focus_effect(e.id)))
+            .collect();
+        let mut bounds = vec![0usize];
+        bounds.extend(starts);
+        bounds.push(effs.len());
+        let last = bounds.len() - 2;
+        for k in 0..=last {
+            let seg = &effs[bounds[k]..bounds[k + 1]];
+            let (value, failed) = self.focus_value(kind, seg, target, false, true);
+            let passes = focus_limits(seg, target, who);
+            if let (Some(level_modifier), false) = (passes, failed) {
+                return Some((value, level_modifier));
+            }
+            if k == last {
+                return None;
+            }
         }
-        (i64::from(value) * i64::from(level_modifier) / 100) as i32
+        None
     }
 
     /// Mob::GetFocusEffect for a client: the best value of `kind` over the worn items and their

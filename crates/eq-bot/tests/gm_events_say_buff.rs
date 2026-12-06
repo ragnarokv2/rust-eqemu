@@ -47,7 +47,7 @@ fn group7_proximity_say_and_test_buff_events() {
         let mut c = st.conn().await;
         let ty: u32 = c
             .query_first(format!(
-                "SELECT id FROM {p}npc_types WHERE class = 1 ORDER BY id LIMIT 1"
+                "SELECT id FROM {p}npc_types WHERE class = 1 ORDER BY race = 36 DESC, id LIMIT 1"
             ))
             .await
             .unwrap()

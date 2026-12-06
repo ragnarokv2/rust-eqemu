@@ -55,8 +55,8 @@ fn group7_consider_and_loot_events() {
         std::fs::write(global.join("global_zone.lua"), ZONE).unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;
 
-        let mut gm = st.new_gm("lootgm", "Lootgm").await;
-        st.enter(&mut gm, "Lootgm").await;
+        let mut gm = st.new_gm("quibblegm", "Quibblegm").await;
+        st.enter(&mut gm, "Quibblegm").await;
         gm.wait_until(
             |m| m.spawns.values().any(|s| s.info.name.contains("Looter")),
             Duration::from_secs(15),
@@ -95,7 +95,7 @@ fn group7_consider_and_loot_events() {
             ("consider", "Looter_Gl"),
             ("consider_corpse", "Looter Gl"),
             ("loot", "1425 Looter Gl"),
-            ("loot_zone", "1425 Lootgm"),
+            ("loot_zone", "1425 Quibblegm"),
         ] {
             let q = format!(
                 "SELECT `value` FROM {p}data_buckets WHERE `key` LIKE '%g7l:{ev}%' LIMIT 1"

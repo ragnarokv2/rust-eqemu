@@ -421,3 +421,76 @@ fn group7_gm_commands_without_a_target_say_what_they_need() {
             .expect("camp");
     });
 }
+
+/// With an NPC targeted: `#npcloot`, `#npcedit`, `#npcspawn` without arguments say their usage and
+/// `#modifynpcstat` refuses a stat that does not exist (zone/gm_commands/npcloot.cpp, npcedit.cpp, npcspawn.cpp,
+/// modifynpcstat.cpp); `#npceditmass usage` and `#spawneditmass` say theirs with no target. Before, no scenario
+/// said them.
+#[test]
+fn group7_gm_npc_edit_commands_say_their_usage() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("npceditgm", "Npceditgm").await;
+        st.enter(&mut gm, "Npceditgm").await;
+        answers(
+            &gm,
+            "#npceditmass usage",
+            "#npceditmass search_column [exact_match: =]search_value change_column change_value (apply)",
+        )
+        .await;
+        answers(
+            &gm,
+            "#spawneditmass",
+            "Usage: #spawneditmass [Search Criteria] [Edit Option] [Edit Value] [Apply]",
+        )
+        .await;
+        let p = st.prefix.clone();
+        let mut c = st.conn().await;
+        let ty: u32 = c
+            .query_first(format!(
+                "SELECT id FROM {p}npc_types WHERE class = 1 ORDER BY id LIMIT 1"
+            ))
+            .await
+            .unwrap()
+            .expect("an npc type");
+        let known: std::collections::HashSet<u16> =
+            gm.with_model(|m| m.spawns.keys().copied().collect());
+        gm.say(&format!("#npctypespawn {ty}"));
+        gm.wait_until(
+            |m| m.spawns.keys().any(|k| !known.contains(k)),
+            std::time::Duration::from_secs(10),
+        )
+        .await
+        .expect("the NPC spawns");
+        let npc = gm
+            .with_model(|m| m.spawns.keys().copied().find(|k| !known.contains(k)))
+            .unwrap();
+        gm.target_id(npc);
+        gm.wait_until(|m| m.target == Some(npc), std::time::Duration::from_secs(5))
+            .await
+            .expect("target the NPC");
+        answers(&gm, "#npcloot", "Usage: #npcloot add [Item ID]").await;
+        answers(&gm, "#npcedit", "Usage: #npcedit name [Name]").await;
+        answers(
+            &gm,
+            "#npcspawn",
+            "Command Syntax: #npcspawn [Add|Create|Delete|Remove|Update|Clone|Help]",
+        )
+        .await;
+        answers(
+            &gm,
+            "#modifynpcstat",
+            "Usage: #modifynpcstat [Stat] [Value]",
+        )
+        .await;
+        answers(
+            &gm,
+            "#modifynpcstat nosuchstat 1",
+            "Stat 'nosuchstat' does not exist.",
+        )
+        .await;
+        gm.say("#depop");
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}

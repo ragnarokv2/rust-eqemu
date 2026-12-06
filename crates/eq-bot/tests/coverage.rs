@@ -17,6 +17,8 @@ mod lua_constants_g7c;
 mod lua_eq_lookups_g7c;
 #[path = "g7c/lua_eq_zone.rs"]
 mod lua_eq_zone_g7c;
+#[path = "g7c/lua_item.rs"]
+mod lua_item_g7c;
 #[path = "g7c/lua_npc_state.rs"]
 mod lua_npc_state_g7c;
 #[path = "g7c/lua_tables.rs"]

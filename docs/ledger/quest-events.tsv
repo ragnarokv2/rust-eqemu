@@ -2,12 +2,12 @@
 unit	state	rust	eq-bot	note
 EVENT_SAY	present	crates/zone/src/chat.rs	tests/common/mod.rs tests/full_flow.rs tests/soak.rs tests/uncovered.rs	event_say
 EVENT_TRADE	present	crates/zone/src/quest.rs	tests/common/mod.rs	event_trade
-EVENT_DEATH	present	crates/zone/src/death.rs	tests/quest_events_g7b.rs	event_death
+EVENT_DEATH	present	crates/zone/src/death.rs	tests/gm_events_npc_life.rs tests/quest_events_g7b.rs	event_death
 EVENT_SPAWN	present	crates/zone/src/zone_npcs.rs	tests/quest_events_more_g7b.rs tests/soak.rs	event_spawn
-EVENT_ATTACK	present	crates/zone/src/death.rs		event_attack
-EVENT_COMBAT	present	crates/zone/src/ai.rs	tests/quest_events_g7b.rs	event_combat
-EVENT_AGGRO	present	crates/zone/src/ai.rs	tests/quest_events_g7b.rs	event_aggro
-EVENT_SLAY	present	crates/zone/src/death.rs		event_slay
+EVENT_ATTACK	present	crates/zone/src/death.rs	tests/gm_events_npc_life.rs	event_attack
+EVENT_COMBAT	present	crates/zone/src/ai.rs	tests/gm_events_npc_life.rs tests/quest_events_g7b.rs	event_combat
+EVENT_AGGRO	present	crates/zone/src/ai.rs	tests/gm_events_npc_life.rs tests/quest_events_g7b.rs	event_aggro
+EVENT_SLAY	present	crates/zone/src/death.rs	tests/gm_events_npc_life.rs	event_slay
 EVENT_NPC_SLAY	present	crates/zone/src/death.rs		event_npc_slay
 EVENT_WAYPOINT_ARRIVE	present	crates/zone/src/zone_npcs.rs	tests/quest_events_g7b.rs	event_waypoint_arrive
 EVENT_WAYPOINT_DEPART	present	crates/zone/src/zone_npcs.rs	tests/quest_events_g7b.rs	event_waypoint_depart
@@ -18,7 +18,7 @@ EVENT_ENTER	present	crates/zone/src/quest_prox.rs	tests/quest_events_more_g7b.rs
 EVENT_EXIT	present	crates/zone/src/quest_prox.rs	tests/quest_events_more_g7b.rs	event_exit
 EVENT_ENTER_ZONE	present	crates/zone/src/client_packet.rs	tests/soak.rs	event_enter_zone
 EVENT_CLICK_DOOR	present	crates/zone/src/doors.rs		event_click_door
-EVENT_LOOT	present	crates/zone/src/corpse.rs	tests/quest_events_more_g7b.rs	event_loot
+EVENT_LOOT	present	crates/zone/src/corpse.rs	tests/gm_events_loot.rs tests/quest_events_more_g7b.rs	event_loot
 EVENT_ZONE	present	crates/zone/src/zoning.rs		event_zone
 EVENT_LEVEL_UP	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_events.rs tests/gm_events_more.rs	event_level_up
 EVENT_KILLED_MERIT	present	crates/zone/src/quest.rs	tests/quest_events_g7b.rs	event_killed_merit
@@ -80,18 +80,18 @@ EVENT_LEAVE_AREA	present	crates/zone/src/quest_prox.rs	tests/quest_events_more_g
 EVENT_RESPAWN	present	crates/zone/src/respawn.rs		event_respawn
 EVENT_DEATH_COMPLETE	present	crates/zone/src/death.rs	tests/soak.rs	event_death_complete
 EVENT_UNHANDLED_OPCODE	present	crates/zone/src/client_packet.rs	tests/common/mod.rs	event_unhandled_opcode
-EVENT_TICK	present	crates/zone/src/quest.rs	tests/quest_events_g7b.rs	event_tick
-EVENT_SPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/quest_events_more_g7b.rs	event_spawn_zone
-EVENT_DEATH_ZONE	present	crates/zone/src/quest.rs	tests/quest_events_more_g7b.rs	event_death_zone
+EVENT_TICK	present	crates/zone/src/quest.rs	tests/gm_events_npc_life.rs tests/quest_events_g7b.rs	event_tick
+EVENT_SPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/gm_events_npc_life.rs tests/quest_events_more_g7b.rs	event_spawn_zone
+EVENT_DEATH_ZONE	present	crates/zone/src/quest.rs	tests/gm_events_npc_life.rs tests/quest_events_more_g7b.rs	event_death_zone
 EVENT_USE_SKILL	present	crates/zone/src/special_attacks.rs		event_use_skill
 EVENT_COMBINE_VALIDATE	present	crates/zone/src/tradeskills.rs		event_combine_validate
 EVENT_BOT_COMMAND	excluded	S1 bots		event_bot_command
 EVENT_WARP	present	crates/zone/src/cheat_manager.rs		event_warp
 EVENT_TEST_BUFF	present	crates/zone/src/spell_client_ops.rs		event_test_buff
 EVENT_COMBINE	present	crates/zone/src/tradeskills.rs		event_combine
-EVENT_CONSIDER	present	crates/zone/src/faction.rs	tests/quest_events_g7b.rs	event_consider
-EVENT_CONSIDER_CORPSE	present	crates/zone/src/misc_ops.rs	tests/quest_events_g7b.rs	event_consider_corpse
-EVENT_LOOT_ZONE	present	crates/zone/src/corpse.rs	tests/quest_events_more_g7b.rs	event_loot_zone
+EVENT_CONSIDER	present	crates/zone/src/faction.rs	tests/gm_events_loot.rs tests/quest_events_g7b.rs	event_consider
+EVENT_CONSIDER_CORPSE	present	crates/zone/src/misc_ops.rs	tests/gm_events_loot.rs tests/quest_events_g7b.rs	event_consider_corpse
+EVENT_LOOT_ZONE	present	crates/zone/src/corpse.rs	tests/gm_events_loot.rs tests/quest_events_more_g7b.rs	event_loot_zone
 EVENT_EQUIP_ITEM_CLIENT	present	crates/zone/src/item_scripts.rs	tests/quest_events_g7b.rs	event_equip_item_client
 EVENT_UNEQUIP_ITEM_CLIENT	present	crates/zone/src/item_scripts.rs	tests/quest_events_g7b.rs	event_unequip_item_client
 EVENT_SKILL_UP	present	crates/zone/src/special_attacks.rs		event_skill_up

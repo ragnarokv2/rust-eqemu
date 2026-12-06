@@ -124,12 +124,14 @@ fn group7c_eq_get_zone_functions() {
     let mut s = String::from("function event_connect(e)\n");
     for z in ZONES {
         for (f, _, _) in BY_ID {
-            s += &format!("  eq.set_data(\"g7c:{f}@{z}\", tostring({f}({z})))\n");
+            let k = f.replace('.', "_");
+            s += &format!("  eq.set_data(\"g7c:{k}_{z}\", tostring({f}({z})))\n");
         }
         for (f, _) in BY_SLOT {
+            let k = f.replace('.', "_");
             for slot in 0..=4 {
                 s +=
-                    &format!("  eq.set_data(\"g7c:{f}@{z}@{slot}\", tostring({f}({z}, {slot})))\n");
+                    &format!("  eq.set_data(\"g7c:{k}_{z}_{slot}\", tostring({f}({z}, {slot})))\n");
             }
         }
     }
@@ -204,7 +206,12 @@ end
                     ))
                     .await
                     .unwrap();
-                check(&mut bad, format!("{f}@{z}"), want.flatten(), *text);
+                check(
+                    &mut bad,
+                    format!("{}_{z}", f.replace('.', "_")),
+                    want.flatten(),
+                    *text,
+                );
             }
             for (f, stem) in BY_SLOT {
                 for slot in 0..=4u32 {
@@ -215,7 +222,12 @@ end
                         ))
                         .await
                         .unwrap();
-                    check(&mut bad, format!("{f}@{z}@{slot}"), want.flatten(), false);
+                    check(
+                        &mut bad,
+                        format!("{}_{z}_{slot}", f.replace('.', "_")),
+                        want.flatten(),
+                        false,
+                    );
                 }
             }
         }

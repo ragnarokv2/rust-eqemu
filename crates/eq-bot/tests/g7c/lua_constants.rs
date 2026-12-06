@@ -1045,9 +1045,13 @@ fn group7c_opcode_and_zone_constants() {
     let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
     let global = qdir.join("quests").join("global");
     std::fs::create_dir_all(&global).unwrap();
+    // `Table["name"]`: some names (`0x0193`) are not Lua identifiers; the key is the index in the list
     let mut script = String::from("function event_connect(e)\n");
-    for n in OPCODES.iter().chain(ZONES) {
-        script.push_str(&format!("  eq.set_data(\"g7c:{n}\", tostring({n}))\n"));
+    for (i, n) in OPCODES.iter().chain(ZONES).enumerate() {
+        let (t, k) = n.split_once('.').unwrap();
+        script.push_str(&format!(
+            "  eq.set_data(\"g7c:n{i}\", tostring({t}[\"{k}\"]))\n"
+        ));
     }
     script.push_str("  eq.set_data(\"g7c:done\", \"1\")\nend\n");
     run(|st| async move {
@@ -1078,14 +1082,19 @@ fn group7c_opcode_and_zone_constants() {
 
         // Opcode.x is the index of OP_x in the emu opcode list
         let mut bad = Vec::new();
-        for n in OPCODES {
+        for (i, n) in OPCODES.iter().enumerate() {
             let name = n.strip_prefix("Opcode.").unwrap();
             let want = eq_rof2::ops::NAMES
                 .iter()
                 .position(|o| o.strip_prefix("OP_") == Some(name));
-            let got = have.get(*n).and_then(|v| v.parse::<usize>().ok());
+            let got = have
+                .get(&format!("n{i}"))
+                .and_then(|v| v.parse::<usize>().ok());
             if want.is_none() || want != got {
-                bad.push(format!("{n}: want {want:?} got {:?}", have.get(*n)));
+                bad.push(format!(
+                    "{n}: want {want:?} got {:?}",
+                    have.get(&format!("n{i}"))
+                ));
             }
         }
         assert!(
@@ -1103,12 +1112,18 @@ fn group7c_opcode_and_zone_constants() {
         let ids: HashMap<String, u32> = zones.into_iter().collect();
         assert!(ids.len() > 100, "the zone table is empty");
         let mut bad = Vec::new();
-        for n in ZONES {
+        for (j, n) in ZONES.iter().enumerate() {
+            let i = OPCODES.len() + j;
             let name = n.strip_prefix("Zone.").unwrap().trim_end_matches('_');
             let want = ids.get(name).copied();
-            let got = have.get(*n).and_then(|v| v.parse::<u32>().ok());
+            let got = have
+                .get(&format!("n{i}"))
+                .and_then(|v| v.parse::<u32>().ok());
             if want.is_none() || want != got {
-                bad.push(format!("{n}: want {want:?} got {:?}", have.get(*n)));
+                bad.push(format!(
+                    "{n}: want {want:?} got {:?}",
+                    have.get(&format!("n{i}"))
+                ));
             }
         }
         assert!(

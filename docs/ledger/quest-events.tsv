@@ -65,12 +65,12 @@ EVENT_DUEL_LOSE	present	crates/zone/src/pvp.rs		event_duel_lose
 EVENT_ENCOUNTER_LOAD	present	crates/eq-quest-lua/src/lib.rs	tests/quest_events_g7b.rs	event_encounter_load
 EVENT_ENCOUNTER_UNLOAD	present	crates/eq-quest-lua/src/lib.rs	tests/quest_events_g7b.rs	event_encounter_unload
 EVENT_COMMAND	present	crates/zone/src/chat.rs	tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	event_command
-EVENT_DROP_ITEM	present	crates/zone/src/doors.rs		event_drop_item
-EVENT_DESTROY_ITEM	present	crates/zone/src/item_scripts.rs		event_destroy_item
+EVENT_DROP_ITEM	present	crates/zone/src/doors.rs	tests/gm_events_item_script.rs	event_drop_item
+EVENT_DESTROY_ITEM	present	crates/zone/src/item_scripts.rs	tests/gm_events_item_script.rs	event_destroy_item
 EVENT_FEIGN_DEATH	present	crates/zone/src/feign.rs		event_feign_death
 EVENT_WEAPON_PROC	present	crates/zone/src/procs.rs		event_weapon_proc
-EVENT_EQUIP_ITEM	present	crates/zone/src/corpse.rs		event_equip_item
-EVENT_UNEQUIP_ITEM	present	crates/zone/src/item_scripts.rs		event_unequip_item
+EVENT_EQUIP_ITEM	present	crates/zone/src/corpse.rs	tests/gm_events_item_script.rs	event_equip_item
+EVENT_UNEQUIP_ITEM	present	crates/zone/src/item_scripts.rs	tests/gm_events_item_script.rs	event_unequip_item
 EVENT_AUGMENT_ITEM	present	crates/zone/src/item_scripts.rs		event_augment_item
 EVENT_UNAUGMENT_ITEM	present	crates/zone/src/item_scripts.rs		event_unaugment_item
 EVENT_AUGMENT_INSERT	present	crates/zone/src/item_scripts.rs		event_augment_insert

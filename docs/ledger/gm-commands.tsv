@@ -138,7 +138,7 @@ unit	state	rust	eq-bot	note
 #stun	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_stun
 #summon	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/gm_events_loot.rs	command_summon
 #summonburiedplayercorpse	present	crates/zone/src/gmcmd_rest9.rs		command_summonburiedplayercorpse
-#summonitem	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/quest_events_g7b.rs	command_summonitem
+#summonitem	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/gm_events_item_script.rs tests/quest_events_g7b.rs	command_summonitem
 #suspend	present	crates/zone/src/gmcmd_rest2.rs	tests/gm_commands.rs	command_suspend
 #suspendmulti	present	crates/zone/src/gmcmd_gap_b.rs	tests/gm_commands.rs	command_suspendmulti
 #takeplatinum	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_takeplatinum

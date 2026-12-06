@@ -4,13 +4,10 @@
 //! rain and snow getters for every slot. Runs a real stack (scratch tables); skips without
 //! `EQEMU_SERVER_DIR`.
 
-#[allow(dead_code, unused_imports)]
-mod common;
-
 use std::collections::HashMap;
 use std::time::Duration;
 
-use common::*;
+use crate::common::*;
 use mysql_async::prelude::Queryable;
 
 /// (function, column, text): `eq.get_zone_x(zone_id)` is the column of the zone's row (`text`: a string column).
@@ -156,7 +153,7 @@ fn group7c_eq_get_zone_functions() {
   eq.set_data("g7c:done", "1")
 end
 "#;
-    run_with(vec![], |st| async move {
+    run(|st| async move {
         std::fs::write(global.join("global_player.lua"), s).unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;
         let p = st.prefix.clone();

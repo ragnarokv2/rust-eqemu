@@ -5,6 +5,12 @@
 
 #[allow(dead_code, unused_imports)]
 mod common;
+#[path = "g7c/gm_set_name.rs"]
+mod gm_set_name_g7c;
+#[path = "g7c/lua_constants.rs"]
+mod lua_constants_g7c;
+#[path = "g7c/lua_eq_zone.rs"]
+mod lua_eq_zone_g7c;
 
 use std::time::Duration;
 

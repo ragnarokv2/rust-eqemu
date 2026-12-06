@@ -4,13 +4,10 @@
 //! name `x` (the `zone` table of the PEQ dump). Runs a real stack (scratch tables); skips without
 //! `EQEMU_SERVER_DIR`.
 
-#[allow(dead_code, unused_imports)]
-mod common;
-
 use std::collections::HashMap;
 use std::time::Duration;
 
-use common::*;
+use crate::common::*;
 use mysql_async::prelude::Queryable;
 
 const OPCODES: &[&str] = &[
@@ -1053,7 +1050,7 @@ fn group7c_opcode_and_zone_constants() {
         script.push_str(&format!("  eq.set_data(\"g7c:{n}\", tostring({n}))\n"));
     }
     script.push_str("  eq.set_data(\"g7c:done\", \"1\")\nend\n");
-    run_with(vec![], |st| async move {
+    run(|st| async move {
         std::fs::write(global.join("global_player.lua"), script).unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;
         let p = st.prefix.clone();

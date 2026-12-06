@@ -94,7 +94,7 @@ async fn seed(db: &Db, id: u32) {
             skill::HAND_TO_HAND
         ),
         format!(
-            "INSERT INTO {npc} (id, name, level, race, class, hp, mindmg, maxdmg, attack_delay, Accuracy, AGI, npc_faction_id, bodytype, spawn_limit) VALUES (1, 'Combat_Test_NPC', 1, 1, 1, 9, 1, 2, 8, 10000, 1, 0, 1, 1)"
+            "INSERT INTO {npc} (id, name, level, race, class, hp, mindmg, maxdmg, attack_delay, Accuracy, AGI, npc_faction_id, bodytype, spawn_limit) VALUES (1, 'Combat_Test_NPC', 1, 1, 1, 9, 1, 1, 12, 10000, 1, 0, 1, 1)"
         ),
         format!("INSERT INTO {group} (id, name) VALUES (1, 'Combat test group')"),
         format!("INSERT INTO {entry} (spawngroupID, npcID, chance) VALUES (1, 1, 100)"),

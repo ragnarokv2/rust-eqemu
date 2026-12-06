@@ -20,7 +20,7 @@ function event_cast(e) eq.set_data("g7b:p:cast", "1") end
 function event_damage_given(e) eq.set_data("g7b:p:damage_given", "1") end
 function event_command(e)
   eq.set_data("g7b:p:command", "1")
-  eq.signal(1001, 7)
+  eq.signal(__TY__, 7)
 end
 function event_equip_item_client(e)
   eq.set_data("g7b:p:equip_item_client", "1")
@@ -117,30 +117,36 @@ fn group7b_quest_events_of_a_gm_session() {
     let tweaks = vec![
         "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (202, 239)"
             .to_string(),
+        // not resistable: a resisted spell raises no EVENT_CAST_ON
+        "UPDATE {p}spells_new SET resisttype = 0 WHERE id IN (202, 239)".to_string(),
         // a black ooze with 2000 hit points
         "INSERT IGNORE INTO {p}npc_types SELECT * FROM npc_types WHERE id = 48215".to_string(),
     ];
     run_with(tweaks, |st| async move {
+        let p = st.prefix.clone();
+        let ty: u32 = st
+            .conn()
+            .await
+            .query_first(format!(
+                "SELECT id FROM {p}npc_types WHERE class = 1 ORDER BY race = 36 DESC, id LIMIT 1"
+            ))
+            .await
+            .unwrap()
+            .expect("an npc type");
         let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
         let global = qdir.join("quests").join("global");
         std::fs::create_dir_all(global.join("encounters")).unwrap();
-        std::fs::write(global.join("global_player.lua"), PLAYER).unwrap();
+        std::fs::write(
+            global.join("global_player.lua"),
+            PLAYER.replace("__TY__", &ty.to_string()),
+        )
+        .unwrap();
         std::fs::write(global.join("global_npc.lua"), NPC).unwrap();
         std::fs::write(global.join("encounters").join("g7benc.lua"), ENCOUNTER).unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;
 
         let mut gm = st.new_gm("questgmb", "Questgmb").await;
         st.enter(&mut gm, "Questgmb").await;
-        let p = st.prefix.clone();
-        let ty: u32 = st
-            .conn()
-            .await
-            .query_first(format!(
-                "SELECT id FROM {p}npc_types WHERE class = 1 ORDER BY id LIMIT 1"
-            ))
-            .await
-            .unwrap()
-            .expect("an npc type");
         let pause = |ms| tokio::time::sleep(Duration::from_millis(ms));
 
         // NPC A: spells, a fight (the GM cannot be hurt), then `#kill` and its corpse

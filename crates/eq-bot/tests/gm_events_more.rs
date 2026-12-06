@@ -45,58 +45,67 @@ function event_level_down(e) e.self:Message(15, "g7b event level_down") end
 /// Timers, entity variables, crystals and a currency on connect; the experience and level events of `#set level`.
 #[test]
 fn group7_player_events_of_timers_variables_currency_and_experience() {
-    run_with(vec![], |st| async move {
-        // the stack's quest directory (see common: eq-bot-quests-<pid>)
-        let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
-        let global = qdir.join("quests").join("global");
-        std::fs::create_dir_all(&global).unwrap();
-        std::fs::write(global.join("global_player.lua"), SCRIPT).unwrap();
-        // the watcher has seen the file
-        tokio::time::sleep(Duration::from_millis(3000)).await;
+    run_with(
+        // alternate currency 1 is the ration (the table is an empty copy: no currency, no event)
+        vec![
+            "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = 1425".to_string(),
+            "INSERT INTO {p}alternate_currency (id, item_id) VALUES (1, 1425)".to_string(),
+        ],
+        |st| async move {
+            // the stack's quest directory (see common: eq-bot-quests-<pid>)
+            let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
+            let global = qdir.join("quests").join("global");
+            std::fs::create_dir_all(&global).unwrap();
+            std::fs::write(global.join("global_player.lua"), SCRIPT).unwrap();
+            // the watcher has seen the file
+            tokio::time::sleep(Duration::from_millis(3000)).await;
 
-        let name = "Eventgmb";
-        let mut gm = st.new_gm("eventgmb", name).await;
-        {
-            let p = st.prefix.clone();
-            st.conn()
-                .await
-                .query_drop(format!(
-                    "UPDATE {p}character_data SET level = 5 WHERE name = '{name}'"
-                ))
-                .await
-                .unwrap();
-        }
-        st.enter(&mut gm, name).await;
-        let seen = |text: &'static str| {
-            let gm = &gm;
-            async move {
-                gm.wait_until(
-                    move |m| m.texts.iter().any(|t| t.contains(text)),
-                    Duration::from_secs(10),
-                )
-                .await
-                .unwrap_or_else(|_| panic!("the script says {text:?}"));
+            let name = "Eventgmb";
+            let mut gm = st.new_gm("eventgmb", name).await;
+            {
+                let p = st.prefix.clone();
+                st.conn()
+                    .await
+                    .query_drop(format!(
+                        "UPDATE {p}character_data SET level = 5 WHERE name = '{name}'"
+                    ))
+                    .await
+                    .unwrap();
             }
-        };
-        for text in [
-            "g7b event timer_start",
-            "g7b event timer_pause",
-            "g7b event timer_resume",
-            "g7b event timer_stop",
-            "g7b event entity_variable_set",
-            "g7b event entity_variable_update",
-            "g7b event entity_variable_delete",
-            "g7b event crystal_gain",
-            "g7b event alt_currency_gain",
-        ] {
-            seen(text).await;
-        }
-        gm.say("#set level 9");
-        seen("g7b event level_up").await;
-        seen("g7b event exp_gain").await;
-        gm.say("#set level 3");
-        seen("g7b event level_down").await;
-        gm.camp(Duration::from_millis(500)).await.expect("camp");
-        let _ = std::fs::remove_file(global.join("global_player.lua"));
-    });
+            st.enter(&mut gm, name).await;
+            let seen = |text: &'static str| {
+                let gm = &gm;
+                async move {
+                    gm.wait_until(
+                        move |m| m.texts.iter().any(|t| t.contains(text)),
+                        Duration::from_secs(10),
+                    )
+                    .await
+                    .unwrap_or_else(|_| panic!("the script says {text:?}"));
+                }
+            };
+            for text in [
+                "g7b event timer_start",
+                "g7b event timer_pause",
+                "g7b event timer_resume",
+                "g7b event timer_stop",
+                "g7b event entity_variable_set",
+                "g7b event entity_variable_update",
+                "g7b event entity_variable_delete",
+                "g7b event crystal_gain",
+                "g7b event alt_currency_gain",
+            ] {
+                seen(text).await;
+            }
+            gm.say("#set level 9");
+            seen("g7b event level_up").await;
+            // SetEXP raises EVENT_EXP_GAIN; `#set level` is a SetLevel (it sets the experience without it)
+            gm.say("#set exp exp 123456");
+            seen("g7b event exp_gain").await;
+            gm.say("#set level 3");
+            seen("g7b event level_down").await;
+            gm.camp(Duration::from_millis(500)).await.expect("camp");
+            let _ = std::fs::remove_file(global.join("global_player.lua"));
+        },
+    );
 }

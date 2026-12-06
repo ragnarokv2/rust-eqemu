@@ -1,14 +1,14 @@
 # Quest events. Written by `eq-ledger write`; do not edit. See README.md.
 unit	state	rust	eq-bot	note
-EVENT_SAY	present	crates/zone/src/chat.rs	tests/common/mod.rs tests/full_flow.rs tests/soak.rs tests/uncovered.rs	event_say
+EVENT_SAY	present	crates/zone/src/chat.rs	tests/common/mod.rs tests/full_flow.rs tests/gm_events_points.rs tests/soak.rs tests/uncovered.rs	event_say
 EVENT_TRADE	present	crates/zone/src/quest.rs	tests/common/mod.rs	event_trade
 EVENT_DEATH	present	crates/zone/src/death.rs	tests/gm_events_npc_life.rs tests/quest_events_g7b.rs	event_death
-EVENT_SPAWN	present	crates/zone/src/zone_npcs.rs	tests/quest_events_more_g7b.rs tests/soak.rs	event_spawn
+EVENT_SPAWN	present	crates/zone/src/zone_npcs.rs	tests/gm_events_say_buff.rs tests/quest_events_more_g7b.rs tests/soak.rs	event_spawn
 EVENT_ATTACK	present	crates/zone/src/death.rs	tests/gm_events_npc_life.rs	event_attack
 EVENT_COMBAT	present	crates/zone/src/ai.rs	tests/gm_events_npc_life.rs tests/quest_events_g7b.rs	event_combat
 EVENT_AGGRO	present	crates/zone/src/ai.rs	tests/gm_events_npc_life.rs tests/quest_events_g7b.rs	event_aggro
 EVENT_SLAY	present	crates/zone/src/death.rs	tests/gm_events_npc_life.rs	event_slay
-EVENT_NPC_SLAY	present	crates/zone/src/death.rs		event_npc_slay
+EVENT_NPC_SLAY	present	crates/zone/src/death.rs	tests/gm_events_npc_life.rs	event_npc_slay
 EVENT_WAYPOINT_ARRIVE	present	crates/zone/src/zone_npcs.rs	tests/quest_events_g7b.rs	event_waypoint_arrive
 EVENT_WAYPOINT_DEPART	present	crates/zone/src/zone_npcs.rs	tests/quest_events_g7b.rs	event_waypoint_depart
 EVENT_TIMER	present	crates/zone/src/quest_group.rs	tests/soak.rs	event_timer
@@ -22,7 +22,7 @@ EVENT_LOOT	present	crates/zone/src/corpse.rs	tests/gm_events_loot.rs tests/quest
 EVENT_ZONE	present	crates/zone/src/zoning.rs	tests/gm_events_door_zone.rs	event_zone
 EVENT_LEVEL_UP	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_events.rs tests/gm_events_more.rs	event_level_up
 EVENT_KILLED_MERIT	present	crates/zone/src/quest.rs	tests/quest_events_g7b.rs	event_killed_merit
-EVENT_CAST_ON	present	crates/zone/src/spell_effects.rs	tests/quest_events_g7b.rs	event_cast_on
+EVENT_CAST_ON	present	crates/zone/src/spell_effects.rs	tests/gm_events_npc_life.rs tests/quest_events_g7b.rs	event_cast_on
 EVENT_TASK_ACCEPTED	present	crates/zone/src/task_manager.rs	tests/quest_events_more_g7b.rs	event_task_accepted
 EVENT_TASK_STAGE_COMPLETE	present	crates/zone/src/task_manager.rs	tests/quest_events_more_g7b.rs	event_task_stage_complete
 EVENT_TASK_UPDATE	present	crates/zone/src/task_manager.rs	tests/quest_events_more_g7b.rs	event_task_update
@@ -32,21 +32,21 @@ EVENT_AGGRO_SAY	present	crates/zone/src/quest.rs		event_aggro_say
 EVENT_PLAYER_PICKUP	present	crates/zone/src/doors.rs		event_player_pickup
 EVENT_POPUP_RESPONSE	present	crates/zone/src/ops_b.rs	tests/quest_events_more_g7b.rs	event_popup_response
 EVENT_ENVIRONMENTAL_DAMAGE	present	crates/zone/src/env_emote.rs		event_environmental_damage
-EVENT_PROXIMITY_SAY	present	crates/zone/src/quest_prox.rs		event_proximity_say
+EVENT_PROXIMITY_SAY	present	crates/zone/src/quest_prox.rs	tests/gm_events_say_buff.rs	event_proximity_say
 EVENT_CAST	present	crates/zone/src/spells.rs	tests/quest_events_g7b.rs	event_cast
 EVENT_CAST_BEGIN	present	crates/zone/src/quest_act.rs		event_cast_begin
 EVENT_SCALE_CALC	present	crates/zone/src/item_scripts.rs		event_scale_calc
 EVENT_ITEM_ENTER_ZONE	present	crates/zone/src/item_scripts.rs		event_item_enter_zone
 EVENT_TARGET_CHANGE	present	crates/zone/src/combat.rs	tests/gm_events_npc.rs	event_target_change
 EVENT_HATE_LIST	present	crates/zone/src/quest_prox.rs	tests/quest_events_g7b.rs	event_hate_list
-EVENT_SPELL_EFFECT_CLIENT	present	crates/zone/src/spell_effects.rs		event_spell_effect
-EVENT_SPELL_EFFECT_NPC	present	crates/zone/src/spell_effects.rs		event_spell_effect
-EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT	present	crates/zone/src/spell_effects.rs		event_spell_buff_tic
-EVENT_SPELL_EFFECT_BUFF_TIC_NPC	present	crates/zone/src/spell_effects.rs		event_spell_buff_tic
-EVENT_SPELL_FADE	present	crates/zone/src/buffs.rs		event_spell_fade
+EVENT_SPELL_EFFECT_CLIENT	present	crates/zone/src/spell_effects.rs	tests/gm_events_spell_script.rs	event_spell_effect
+EVENT_SPELL_EFFECT_NPC	present	crates/zone/src/spell_effects.rs	tests/gm_events_spell_script.rs	event_spell_effect
+EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT	present	crates/zone/src/spell_effects.rs	tests/gm_events_spell_script.rs	event_spell_buff_tic
+EVENT_SPELL_EFFECT_BUFF_TIC_NPC	present	crates/zone/src/spell_effects.rs	tests/gm_events_spell_script.rs	event_spell_buff_tic
+EVENT_SPELL_FADE	present	crates/zone/src/buffs.rs	tests/gm_events_spell_script.rs	event_spell_fade
 EVENT_SPELL_EFFECT_TRANSLOCATE_COMPLETE	present	crates/zone/src/player_skills.rs		event_spell_effect_translocate_complete
-EVENT_COMBINE_SUCCESS	present	crates/zone/src/tradeskills.rs		event_combine_success
-EVENT_COMBINE_FAILURE	present	crates/zone/src/tradeskills.rs		event_combine_failure
+EVENT_COMBINE_SUCCESS	present	crates/zone/src/tradeskills.rs	tests/gm_events_combine.rs	event_combine_success
+EVENT_COMBINE_FAILURE	present	crates/zone/src/tradeskills.rs	tests/gm_events_combine.rs	event_combine_failure
 EVENT_ITEM_CLICK	present	crates/zone/src/item_use.rs		event_item_click
 EVENT_ITEM_CLICK_CAST	present	crates/zone/src/item_scripts.rs		event_item_click_cast
 EVENT_GROUP_CHANGE	present	crates/zone/src/quest_prox.rs	tests/quest_events_more_g7b.rs	event_group_change
@@ -55,7 +55,7 @@ EVENT_FORAGE_FAILURE	present	crates/zone/src/fishing.rs		event_forage_failure
 EVENT_FISH_START	present	crates/zone/src/fishing.rs		event_fish_start
 EVENT_FISH_SUCCESS	present	crates/zone/src/fishing.rs		event_fish_success
 EVENT_FISH_FAILURE	present	crates/zone/src/fishing.rs		event_fish_failure
-EVENT_CLICK_OBJECT	present	crates/zone/src/doors.rs		event_click_object
+EVENT_CLICK_OBJECT	present	crates/zone/src/doors.rs	tests/gm_events_click_object.rs	event_click_object
 EVENT_DISCOVER_ITEM	present	crates/zone/src/discovery.rs		event_discover_item
 EVENT_DISCONNECT	present	crates/zone/src/client_process.rs	tests/gm_events.rs	event_disconnect
 EVENT_CONNECT	present	crates/zone/src/client_packet.rs	tests/g7c/lua_client_profile.rs tests/g7c/lua_constants.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_tables.rs tests/gm_events.rs tests/gm_events_more.rs tests/quest_events_more_g7b.rs	event_connect
@@ -65,12 +65,12 @@ EVENT_DUEL_LOSE	present	crates/zone/src/pvp.rs		event_duel_lose
 EVENT_ENCOUNTER_LOAD	present	crates/eq-quest-lua/src/lib.rs	tests/quest_events_g7b.rs	event_encounter_load
 EVENT_ENCOUNTER_UNLOAD	present	crates/eq-quest-lua/src/lib.rs	tests/quest_events_g7b.rs	event_encounter_unload
 EVENT_COMMAND	present	crates/zone/src/chat.rs	tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	event_command
-EVENT_DROP_ITEM	present	crates/zone/src/doors.rs		event_drop_item
-EVENT_DESTROY_ITEM	present	crates/zone/src/item_scripts.rs		event_destroy_item
+EVENT_DROP_ITEM	present	crates/zone/src/doors.rs	tests/gm_events_item_script.rs	event_drop_item
+EVENT_DESTROY_ITEM	present	crates/zone/src/item_scripts.rs	tests/gm_events_item_script.rs	event_destroy_item
 EVENT_FEIGN_DEATH	present	crates/zone/src/feign.rs		event_feign_death
 EVENT_WEAPON_PROC	present	crates/zone/src/procs.rs		event_weapon_proc
-EVENT_EQUIP_ITEM	present	crates/zone/src/corpse.rs		event_equip_item
-EVENT_UNEQUIP_ITEM	present	crates/zone/src/item_scripts.rs		event_unequip_item
+EVENT_EQUIP_ITEM	present	crates/zone/src/corpse.rs	tests/gm_events_item_script.rs	event_equip_item
+EVENT_UNEQUIP_ITEM	present	crates/zone/src/item_scripts.rs	tests/gm_events_item_script.rs	event_unequip_item
 EVENT_AUGMENT_ITEM	present	crates/zone/src/item_scripts.rs		event_augment_item
 EVENT_UNAUGMENT_ITEM	present	crates/zone/src/item_scripts.rs		event_unaugment_item
 EVENT_AUGMENT_INSERT	present	crates/zone/src/item_scripts.rs		event_augment_insert
@@ -83,12 +83,12 @@ EVENT_UNHANDLED_OPCODE	present	crates/zone/src/client_packet.rs	tests/common/mod
 EVENT_TICK	present	crates/zone/src/quest.rs	tests/gm_events_npc_life.rs tests/quest_events_g7b.rs	event_tick
 EVENT_SPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/gm_events_npc_life.rs tests/quest_events_more_g7b.rs	event_spawn_zone
 EVENT_DEATH_ZONE	present	crates/zone/src/quest.rs	tests/gm_events_npc_life.rs tests/quest_events_more_g7b.rs	event_death_zone
-EVENT_USE_SKILL	present	crates/zone/src/special_attacks.rs		event_use_skill
-EVENT_COMBINE_VALIDATE	present	crates/zone/src/tradeskills.rs		event_combine_validate
+EVENT_USE_SKILL	present	crates/zone/src/special_attacks.rs	tests/gm_events_skill_aa.rs	event_use_skill
+EVENT_COMBINE_VALIDATE	present	crates/zone/src/tradeskills.rs	tests/gm_events_combine.rs	event_combine_validate
 EVENT_BOT_COMMAND	excluded	S1 bots		event_bot_command
 EVENT_WARP	present	crates/zone/src/cheat_manager.rs		event_warp
-EVENT_TEST_BUFF	present	crates/zone/src/spell_client_ops.rs		event_test_buff
-EVENT_COMBINE	present	crates/zone/src/tradeskills.rs		event_combine
+EVENT_TEST_BUFF	present	crates/zone/src/spell_client_ops.rs	tests/gm_events_say_buff.rs	event_test_buff
+EVENT_COMBINE	present	crates/zone/src/tradeskills.rs	tests/gm_events_combine.rs	event_combine
 EVENT_CONSIDER	present	crates/zone/src/faction.rs	tests/gm_events_loot.rs tests/quest_events_g7b.rs	event_consider
 EVENT_CONSIDER_CORPSE	present	crates/zone/src/misc_ops.rs	tests/gm_events_loot.rs tests/quest_events_g7b.rs	event_consider_corpse
 EVENT_LOOT_ZONE	present	crates/zone/src/corpse.rs	tests/gm_events_loot.rs tests/quest_events_more_g7b.rs	event_loot_zone
@@ -104,8 +104,8 @@ EVENT_MERCHANT_SELL	present	crates/zone/src/merchant.rs	tests/quest_events_more_
 EVENT_MERCHANT_PRESELL	present	crates/zone/src/merchant.rs	tests/quest_events_more_g7b.rs	event_merchant_presell
 EVENT_INSPECT	present	crates/zone/src/ops_b.rs		event_inspect
 EVENT_TASK_BEFORE_UPDATE	present	crates/zone/src/task_manager.rs	tests/quest_events_more_g7b.rs	event_task_before_update
-EVENT_AA_BUY	present	crates/zone/src/aa.rs		event_aa_buy
-EVENT_AA_GAIN	present	crates/zone/src/death.rs		event_aa_gain
+EVENT_AA_BUY	present	crates/zone/src/aa.rs	tests/gm_events_skill_aa.rs	event_aa_buy
+EVENT_AA_GAIN	present	crates/zone/src/death.rs	tests/gm_events_points.rs	event_aa_gain
 EVENT_AA_EXP_GAIN	present	crates/zone/src/death.rs		event_aa_exp_gain
 EVENT_EXP_GAIN	present	crates/zone/src/vitals.rs	tests/gm_events_more.rs	event_exp_gain
 EVENT_PAYLOAD	present	crates/zone/src/quest_api.rs		event_payload
@@ -123,16 +123,16 @@ EVENT_DAMAGE_TAKEN	present	crates/zone/src/quest_mob_query.rs	tests/quest_events
 EVENT_ITEM_CLICK_CLIENT	present	crates/zone/src/item_scripts.rs		event_item_click_client
 EVENT_ITEM_CLICK_CAST_CLIENT	present	crates/zone/src/item_scripts.rs		event_item_click_cast_client
 EVENT_DESTROY_ITEM_CLIENT	present	crates/zone/src/item_scripts.rs	tests/quest_events_g7b.rs	event_destroy_item_client
-EVENT_DROP_ITEM_CLIENT	present	crates/zone/src/doors.rs		event_drop_item_client
+EVENT_DROP_ITEM_CLIENT	present	crates/zone/src/doors.rs	tests/gm_events_item_script.rs	event_drop_item_client
 EVENT_MEMORIZE_SPELL	present	crates/zone/src/spell_book.rs	tests/gm_events.rs	event_memorize_spell
 EVENT_UNMEMORIZE_SPELL	present	crates/zone/src/spell_book.rs	tests/gm_events.rs	event_unmemorize_spell
 EVENT_SCRIBE_SPELL	present	crates/zone/src/spell_book.rs	tests/gm_events.rs	event_scribe_spell
-EVENT_UNSCRIBE_SPELL	present	crates/zone/src/spell_client_ops.rs	tests/gm_events.rs	event_unscribe_spell
+EVENT_UNSCRIBE_SPELL	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_events.rs	event_unscribe_spell
 EVENT_LOOT_ADDED	present	crates/zone/src/quest.rs	tests/quest_events_g7b.rs	event_loot_added
-EVENT_LDON_POINTS_GAIN	present	crates/zone/src/ldon.rs		event_ldon_points_gain
-EVENT_LDON_POINTS_LOSS	present	crates/zone/src/ldon.rs		event_ldon_points_loss
+EVENT_LDON_POINTS_GAIN	present	crates/zone/src/ldon.rs	tests/gm_events_points.rs	event_ldon_points_gain
+EVENT_LDON_POINTS_LOSS	present	crates/zone/src/ldon.rs	tests/gm_events_points.rs	event_ldon_points_loss
 EVENT_ALT_CURRENCY_GAIN	present	crates/zone/src/alt_currency.rs	tests/gm_events_more.rs	event_alt_currency_gain
-EVENT_ALT_CURRENCY_LOSS	present	crates/zone/src/alt_currency.rs		event_alt_currency_loss
+EVENT_ALT_CURRENCY_LOSS	present	crates/zone/src/alt_currency.rs	tests/gm_events_points.rs	event_alt_currency_loss
 EVENT_CRYSTAL_GAIN	present	crates/zone/src/augments.rs	tests/gm_events_more.rs	event_crystal_gain
 EVENT_CRYSTAL_LOSS	present	crates/zone/src/augments.rs		event_crystal_loss
 EVENT_TIMER_PAUSE	present	crates/eq-quest-lua/src/lib.rs	tests/gm_events_more.rs	event_timer_pause
@@ -142,7 +142,7 @@ EVENT_TIMER_STOP	present	crates/eq-quest-lua/src/lib.rs	tests/gm_events_more.rs	
 EVENT_ENTITY_VARIABLE_DELETE	present	crates/eq-quest-lua/src/data_api.rs	tests/gm_events_more.rs	event_entity_variable_delete
 EVENT_ENTITY_VARIABLE_SET	present	crates/eq-quest-lua/src/data_api.rs	tests/gm_events_more.rs	event_entity_variable_set
 EVENT_ENTITY_VARIABLE_UPDATE	present	crates/eq-quest-lua/src/data_api.rs	tests/gm_events_more.rs	event_entity_variable_update
-EVENT_AA_LOSS	present	crates/zone/src/quest_mob_get.rs		event_aa_loss
+EVENT_AA_LOSS	present	crates/zone/src/quest_mob_get.rs	tests/gm_events_points.rs	event_aa_loss
 EVENT_SPELL_BLOCKED	present	crates/zone/src/quest_act.rs		event_spell_blocked
 EVENT_READ_ITEM	present	crates/zone/src/item_use.rs		event_read_item
 EVENT_PET_COMMAND	excluded	upstream 1d9cb5c has the Lua handler but no call site raises it		evidence.tsv

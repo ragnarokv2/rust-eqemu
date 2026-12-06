@@ -29,7 +29,7 @@ EVENT_TASK_UPDATE	present	crates/zone/src/task_manager.rs	tests/quest_events_mor
 EVENT_TASK_COMPLETE	present	crates/zone/src/task_manager.rs	tests/quest_events_more_g7b.rs	event_task_complete
 EVENT_TASK_FAIL	present	crates/zone/src/shared_tasks.rs		event_task_fail
 EVENT_AGGRO_SAY	present	crates/zone/src/quest.rs		event_aggro_say
-EVENT_PLAYER_PICKUP	present	crates/zone/src/doors.rs		event_player_pickup
+EVENT_PLAYER_PICKUP	present	crates/zone/src/doors.rs	tests/gm_events_item_script.rs	event_player_pickup
 EVENT_POPUP_RESPONSE	present	crates/zone/src/ops_b.rs	tests/quest_events_more_g7b.rs	event_popup_response
 EVENT_ENVIRONMENTAL_DAMAGE	present	crates/zone/src/env_emote.rs	tests/gm_events_env_inspect.rs	event_environmental_damage
 EVENT_PROXIMITY_SAY	present	crates/zone/src/quest_prox.rs	tests/gm_events_say_buff.rs	event_proximity_say
@@ -146,7 +146,7 @@ EVENT_AA_LOSS	present	crates/zone/src/quest_mob_get.rs	tests/gm_events_points.rs
 EVENT_SPELL_BLOCKED	present	crates/zone/src/quest_act.rs		event_spell_blocked
 EVENT_READ_ITEM	present	crates/zone/src/item_use.rs		event_read_item
 EVENT_PET_COMMAND	excluded	upstream 1d9cb5c has the Lua handler but no call site raises it		evidence.tsv
-EVENT_CHARM_START	present	crates/zone/src/pet_kinds.rs		event_charm_start
-EVENT_CHARM_END	present	crates/zone/src/pet_kinds.rs		event_charm_end
+EVENT_CHARM_START	present	crates/zone/src/pet_kinds.rs	tests/gm_events_charm.rs	event_charm_start
+EVENT_CHARM_END	present	crates/zone/src/pet_kinds.rs	tests/gm_events_charm.rs	event_charm_end
 EVENT_SPELL_EFFECT_BOT	excluded	S1 bots		
 EVENT_SPELL_EFFECT_BUFF_TIC_BOT	excluded	S1 bots		

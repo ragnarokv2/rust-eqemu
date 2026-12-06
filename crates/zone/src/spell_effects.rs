@@ -1539,14 +1539,10 @@ impl Server {
                     m.current_hp = hp;
                 }
             }
+            // Mob::HealDamage ends in SendHPUpdate: the own HP update, with the stats a fork sends after it
+            // (`vitals.stats_sent`) and `last_hp` kept, not a bare OP_HPUpdate
             if let Some(c) = self.entity.clients.get_mut(&target) {
-                let hp = c.current_hp;
-                let packet = crate::structs::emu::SpawnHPUpdate_Struct {
-                    cur_hp: hp.saturating_sub(m.itembonuses.hp) as u32,
-                    max_hp: (max - m.itembonuses.hp) as i32,
-                    spawn_id: target as i16,
-                };
-                c.queue(OP_HPUpdate, crate::pod::to_vec(&packet));
+                c.send_hp_update(false);
             }
             let hp = self.mob_ref(target).map_or(0, |m| m.current_hp);
             let packet = mob_health(target, hp, max);
@@ -4243,5 +4239,27 @@ end"#,
         assert_eq!(s.entity.npcs[&npc].current_hp, 55);
         s.melee_life_tap(npc, 0).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 55);
+    }
+
+    /// `Mob::HealDamage` ends in `SendHPUpdate`: a heal on a client goes through `send_hp_update`, which marks the
+    /// stats a fork sends after the own HP (`vitals.stats_sent`) and keeps `last_hp`. Before, a bare OP_HPUpdate
+    /// went out and the whole-HP stats waited for the next regular update, so the bar lagged after a heal.
+    #[tokio::test]
+    async fn a_heal_on_a_client_sends_its_own_hp_the_regular_way() {
+        let (mut s, caster, _npc) = zone_fixture();
+        {
+            let c = s.entity.clients.get_mut(&caster).unwrap();
+            c.max_hp = 1000;
+            c.current_hp = 100;
+            c.vitals.last_hp = 100;
+            c.vitals.stats_sent = 0;
+        }
+        s.spell_hit_points(caster, caster, 300, 0, false).await;
+        let c = &s.entity.clients[&caster];
+        assert_eq!(
+            c.vitals.stats_sent & crate::vitals::STATS_HP,
+            crate::vitals::STATS_HP
+        );
+        assert_eq!(c.vitals.last_hp, c.current_hp);
     }
 }

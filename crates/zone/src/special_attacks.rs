@@ -2894,7 +2894,7 @@ impl Server {
             np[0] += 5.0 * rad.sin();
             np[1] += 5.0 * rad.cos();
             if self.entity.clients.contains_key(&top) {
-                self.move_pc(top, 0, 0, np);
+                self.move_pc_mode(top, 0, 0, np, crate::client::ZoneMode::SummonPC);
             } else {
                 self.gm_move_mob(top, np);
             }
@@ -3973,6 +3973,31 @@ mod tests {
         [0.0, y, 3.0, heading]
     }
     const RANGED: u32 = SLOT_RANGE as u32;
+
+    // ---- Mob::HateSummon ---------------------------------------------------------------------
+
+    #[test]
+    fn a_summon_in_an_instance_keeps_the_client_in_that_instance() {
+        let mut s = server_with_zone(&[]);
+        s.zone.as_mut().unwrap().instance_id = 7;
+        let c = add_client(&mut s, class::WARRIOR, 50, [0.0, 40.0, 3.0, 0.0]);
+        let n = add_npc(&mut s, 50, 100_000, "1,1", NEAR);
+        s.entity.npcs.get_mut(&n).unwrap().current_hp = 50_000;
+        hate(&mut s, n, c, 100);
+        s.entity.npcs.get_mut(&n).unwrap().combat.target = Some(c);
+        clear(&mut s, c);
+        assert!(s.hate_summon(n));
+        let z = s.entity.clients[&c]
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == eq_rof2::ops::OP_RequestClientZoneChange)
+            .map(|(_, p)| p.clone())
+            .expect("the summon moves the client");
+        // RequestClientZoneChange_Struct {zone_id u16, instance_id u16, ..}: Mob::HateSummon
+        // passes zone->GetZoneID(), zone->GetInstanceID(); instance 0 zoned the client out
+        assert_eq!(u16::from_le_bytes([z[0], z[1]]), 2);
+        assert_eq!(u16::from_le_bytes([z[2], z[3]]), 7);
+    }
 
     // ---- Mob::DoMeleeSkillAttackDmg ---------------------------------------------------------
 

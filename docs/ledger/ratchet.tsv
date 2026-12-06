@@ -1,6 +1,6 @@
 # The highest count `eq-ledger check` accepts for each inventory. `eq-ledger write` lowers a number when the count falls and never raises one; raise one by hand only to accept a count that got worse.
 inventory	missing	unknown	not named by eq-bot
-zone-client-opcodes	0	0	40
+zone-client-opcodes	0	0	28
 world-client-opcodes	0	0	5
 server-opcodes	0	0	0
 gm-commands	0	0	91

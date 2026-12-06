@@ -396,10 +396,14 @@ impl Server {
             }
             // Mob::SetTargetable: on a change, SendTargetable to all
             MobOp::SetTargetable(on) => {
-                if let Some(n) = self.entity.npcs.get_mut(&id)
-                    && n.targetable != on
-                {
-                    n.targetable = on;
+                let changed = if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    std::mem::replace(&mut n.targetable, on) != on
+                } else if let Some(c) = self.entity.clients.get_mut(&id) {
+                    std::mem::replace(&mut c.targetable, on) != on
+                } else {
+                    false
+                };
+                if changed {
                     let mut b = u32::from(id).to_le_bytes().to_vec();
                     b.extend(u32::from(on).to_le_bytes());
                     self.entity
@@ -809,6 +813,9 @@ impl Server {
             MobOp::SetInvul(on) => {
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.invulnerable = on;
+                } else if let Some(c) = self.entity.clients.get_mut(&id) {
+                    // a client's `Mob::invulnerable` is the flag the GM command sets (`gminvul`)
+                    c.gminvul = on;
                 }
             }
             MobOp::SetBaseRace(race) => {

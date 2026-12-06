@@ -1730,7 +1730,7 @@ Mob:GetHerosForgeModel	present	crates/eq-quest-lua		method
 Mob:GetINT	present	crates/eq-quest-lua		method
 Mob:GetInvisibleLevel	present	crates/eq-quest-lua		method
 Mob:GetInvisibleUndeadLevel	present	crates/eq-quest-lua		method
-Mob:GetInvul	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
+Mob:GetInvul	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_state.rs	method
 Mob:GetItemBonuses	present	crates/eq-quest-lua		method
 Mob:GetItemHPBonuses	present	crates/eq-quest-lua		method
 Mob:GetItemStat	present	crates/eq-quest-lua		method
@@ -1861,7 +1861,7 @@ Mob:IsRunning	present	crates/eq-quest-lua		method
 Mob:IsSilenced	present	crates/eq-quest-lua		method
 Mob:IsStunned	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsTargetLockPet	present	crates/eq-quest-lua		method
-Mob:IsTargetable	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
+Mob:IsTargetable	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_state.rs	method
 Mob:IsTargeted	present	crates/eq-quest-lua		method
 Mob:IsTemporaryPet	present	crates/eq-quest-lua		method
 Mob:IsTrackable	present	crates/eq-quest-lua		method
@@ -1924,7 +1924,7 @@ Mob:SetHP	present	crates/eq-quest-lua		method
 Mob:SetHate	present	crates/eq-quest-lua		method, 3 overloads
 Mob:SetHeading	present	crates/eq-quest-lua		method
 Mob:SetInvisible	present	crates/eq-quest-lua		method
-Mob:SetInvul	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
+Mob:SetInvul	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_state.rs	method
 Mob:SetLevel	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
 Mob:SetMana	present	crates/eq-quest-lua		method
 Mob:SetOOCRegen	present	crates/eq-quest-lua		method
@@ -1940,7 +1940,7 @@ Mob:SetSlotTint	present	crates/eq-quest-lua		method
 Mob:SetSpecialAbility	present	crates/eq-quest-lua		method
 Mob:SetSpecialAbilityParam	present	crates/eq-quest-lua		method
 Mob:SetTarget	present	crates/eq-quest-lua		method
-Mob:SetTargetable	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
+Mob:SetTargetable	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_state.rs	method
 Mob:SetTexture	present	crates/eq-quest-lua		method
 Mob:SetTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:SetTimerMS	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method

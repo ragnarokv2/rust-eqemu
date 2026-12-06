@@ -496,7 +496,11 @@ impl Server {
             "IsAIControlled" => b(fm()?.ai_controlled),
             "IsRoamer" => b(npc?.wp.roamer),
             "IsMoving" => b(ms?.moving),
-            "IsTargetable" => b(npc.is_none_or(|n| n.targetable)),
+            "IsTargetable" => b(match (npc, c) {
+                (Some(n), _) => n.targetable,
+                (None, Some(c)) => c.targetable,
+                _ => true,
+            }),
             "IsBoat" => b(npc?.is_boat),
             "IsDestructibleObject" => b(npc?.destructible),
             "IsFindable" => b(npc?.findable),

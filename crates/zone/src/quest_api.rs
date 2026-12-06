@@ -226,6 +226,7 @@ impl Server {
                 c.pp.gold.max(0) as u32,
                 c.pp.platinum.max(0) as u32,
             ],
+            invul: c.gminvul,
             carried_money: c.get_carried_money(),
             all_money: {
                 // Client::GetAllMoney: carried, bank, cursor and the shared bank

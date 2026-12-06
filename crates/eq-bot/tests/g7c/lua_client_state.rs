@@ -23,11 +23,11 @@ const ROUND1: &[(&str, &str, &str)] = &[
     ),
     ("e.self:SetPVP(true)", "e.self:GetPVP()", "true"),
     (
-        "e.self:AddMoneyToPP(40, 30, 20, 100, true); e.self:AddPlatinum(5)",
+        "e.self:AddMoneyToPP(40, 30, 20, 100, true); e.self:AddPlatinum(5); e.self:TakePlatinum(2)",
         "e.self:GetMoney(3, 0) .. ',' .. e.self:GetMoney(2, 0) .. ',' .. e.self:GetMoney(1, 0) .. ',' .. e.self:GetMoney(0, 0)",
-        "105,20,30,40",
+        "103,20,30,40",
     ),
-    ("", "e.self:GetCarriedMoney()", "107340"),
+    ("", "e.self:GetCarriedMoney()", "105340"),
     (
         "e.self:SetEbonCrystals(11); e.self:AddEbonCrystals(4); e.self:RemoveEbonCrystals(1)",
         "e.self:GetEbonCrystals()",
@@ -134,6 +134,12 @@ const ROUND1: &[(&str, &str, &str)] = &[
     ("e.self:SetIPExemption(2)", "e.self:GetIPExemption()", "2"),
     ("e.self:SetHorseId(7)", "e.self:GetHorseId()", "7"),
     ("e.self:SetFeigned(true)", "e.self:GetFeigned()", "true"),
+    ("e.self:SetInvul(true)", "e.self:GetInvul()", "true"),
+    (
+        "e.self:SetTargetable(false)",
+        "e.self:IsTargetable()",
+        "false",
+    ),
     (
         "e.self:SetDisableMelee(true)",
         "e.self:IsMeleeDisabled()",
@@ -149,8 +155,6 @@ const ROUND1: &[(&str, &str, &str)] = &[
 
 /// Round 2: what undoes round 1
 const ROUND2: &[(&str, &str, &str)] = &[
-    // a take in the event of an add does not see the add (the zone applies a script's statements after it)
-    ("e.self:TakePlatinum(2)", "e.self:GetMoney(3, 0)", "103"),
     ("e.self:SetLevel(25)", "e.self:GetLevel()", "25"),
     ("e.self:ClearLastName()", "e.self:GetLastName()", ""),
     (

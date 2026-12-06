@@ -969,6 +969,42 @@ impl QuestHost for ThreadHost {
                 _ => None,
             })
             .fold(0, u64::saturating_add);
+        // C++ applies a script's adds at once: the coin this event queued is in the purse for a later take
+        let added: u64 = self
+            .actions
+            .borrow()
+            .iter()
+            .filter_map(|a| match a {
+                Action::Do(HostAction::AddMoneyToPP {
+                    client: c,
+                    copper,
+                    silver,
+                    gold,
+                    platinum,
+                    ..
+                })
+                | Action::Do(HostAction::GiveCash {
+                    client: c,
+                    copper,
+                    silver,
+                    gold,
+                    platinum,
+                }) if *c == client => Some(
+                    u64::from(*copper)
+                        + u64::from(*silver) * 10
+                        + u64::from(*gold) * 100
+                        + u64::from(*platinum) * 1000,
+                ),
+                // Client:AddPlatinum(platinum)
+                Action::Do(HostAction::MobOp {
+                    id,
+                    op: eq_quest_lua::MobOp::Set { key, args },
+                }) if *key == "AddPlatinum" && *id == client => {
+                    Some((args[0].max(0.0) as u64).saturating_mul(1000))
+                }
+                _ => None,
+            })
+            .fold(0, u64::saturating_add);
         let Some(have) = self
             .ask(move |s| {
                 s.entity
@@ -980,6 +1016,7 @@ impl QuestHost for ThreadHost {
         else {
             return false;
         };
+        let have = have.saturating_add(added);
         if (have as i64).saturating_sub(taken as i64) < copper as i64 {
             return false;
         }

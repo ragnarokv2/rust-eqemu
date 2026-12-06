@@ -9,6 +9,7 @@ mod common;
 
 use common::*;
 use eq_bot::scenario::gm_say;
+use mysql_async::prelude::Queryable;
 
 /// Say `cmd` and wait for a server text with `expect`.
 async fn answers(gm: &eq_bot::Bot, cmd: &str, expect: &str) {
@@ -236,6 +237,72 @@ fn group7_gm_commands_usage_third_batch() {
         ] {
             answers(&gm, cmd, expect).await;
         }
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}
+
+/// NPC commands (zone/gm_commands/attack.cpp, npcsay.cpp, npcshout.cpp, npcemote.cpp): without an NPC target
+/// each says "You must target an NPC to use this command."; with one, the usage lines, `#attack` of a name
+/// nobody has, and `#npcsay` / `#npcshout` (the NPC's `Say` / `Shout` reach the GM as channel messages).
+/// Before, no scenario said them.
+#[test]
+fn group7_gm_npc_commands_answer_with_and_without_a_target() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("npccmdgm", "Npccmdgm").await;
+        st.enter(&mut gm, "Npccmdgm").await;
+        for cmd in ["#attack x", "#npcsay x", "#npcshout x", "#npcemote x"] {
+            answers(&gm, cmd, "You must target an NPC to use this command.").await;
+        }
+        let p = st.prefix.clone();
+        let mut c = st.conn().await;
+        let ty: u32 = c
+            .query_first(format!(
+                "SELECT id FROM {p}npc_types WHERE class = 1 ORDER BY id LIMIT 1"
+            ))
+            .await
+            .unwrap()
+            .expect("an npc type");
+        let known: std::collections::HashSet<u16> =
+            gm.with_model(|m| m.spawns.keys().copied().collect());
+        gm.say(&format!("#npctypespawn {ty}"));
+        gm.wait_until(
+            |m| m.spawns.keys().any(|k| !known.contains(k)),
+            std::time::Duration::from_secs(10),
+        )
+        .await
+        .expect("the NPC spawns");
+        let npc = gm
+            .with_model(|m| m.spawns.keys().copied().find(|k| !known.contains(k)))
+            .unwrap();
+        gm.target_id(npc);
+        gm.wait_until(|m| m.target == Some(npc), std::time::Duration::from_secs(5))
+            .await
+            .expect("target the NPC");
+        answers(&gm, "#attack", "Usage: #attack [Entity Name]").await;
+        answers(&gm, "#npcsay", "Usage: #npcsay [Message]").await;
+        answers(&gm, "#npcshout", "Usage: #npcshout [Message]").await;
+        answers(&gm, "#npcemote", "Usage: #npcemote [Message]").await;
+        answers(
+            &gm,
+            "#attack Nobodyhere",
+            "No entity by the name of 'Nobodyhere' could be found.",
+        )
+        .await;
+        for (cmd, word) in [
+            ("#npcsay g7say hello", "g7say hello"),
+            ("#npcshout g7shout hello", "g7shout hello"),
+        ] {
+            gm.say(cmd);
+            gm.wait_until(
+                |m| m.chat.iter().any(|c| c.text.contains(word)),
+                std::time::Duration::from_secs(10),
+            )
+            .await
+            .unwrap_or_else(|e| panic!("`{cmd}`: the NPC does not speak: {e}"));
+        }
+        gm.say("#depop");
         gm.camp(std::time::Duration::from_millis(500))
             .await
             .expect("camp");

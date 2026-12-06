@@ -7,7 +7,7 @@ unit	state	rust	eq-bot	note
 #appearance	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_appearance
 #appearanceeffects	present	crates/zone/src/gmcmd_rest26.rs		command_appearanceeffects
 #apply_shared_memory	present	crates/zone/src/gmcmd_rest16.rs		command_apply_shared_memory
-#attack	present	crates/zone/src/gmcmd_more.rs		command_attack
+#attack	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_attack
 #augmentitem	present	crates/zone/src/gmcmd_rest26.rs		command_augmentitem
 #ban	present	crates/zone/src/gmcmd_rest2.rs	tests/gm_commands.rs	command_ban
 #bot	excluded	S1 bots		command_bot
@@ -25,7 +25,7 @@ unit	state	rust	eq-bot	note
 #dbspawn2	present	crates/zone/src/gmcmd_gap_b.rs		command_dbspawn2
 #delacct	present	crates/zone/src/gmcmd_gap_b.rs		command_delacct
 #delpetition	present	crates/zone/src/gmcmd_rest9.rs	tests/gm_commands.rs	command_delpetition
-#depop	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_events_npc.rs	command_depop
+#depop	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_commands.rs tests/gm_events_npc.rs	command_depop
 #depopzone	present	crates/zone/src/gmcmd_cmds.rs		command_depopzone
 #devtools	present	crates/zone/src/gmcmd_rest26.rs		command_devtools
 #disablerecipe	present	crates/zone/src/gmcmd_rest5.rs		command_disablerecipe
@@ -88,12 +88,12 @@ unit	state	rust	eq-bot	note
 #npccast	present	crates/zone/src/gmcmd_gap_b.rs		command_npccast
 #npcedit	present	crates/zone/src/gmcmd_more.rs		command_npcedit
 #npceditmass	present	crates/zone/src/gmcmd_rest26.rs		command_npceditmass
-#npcemote	present	crates/zone/src/gmcmd_more.rs		command_npcemote
+#npcemote	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_npcemote
 #npcloot	present	crates/zone/src/gmcmd_rest6.rs		command_npcloot
-#npcsay	present	crates/zone/src/gmcmd_more.rs		command_npcsay
-#npcshout	present	crates/zone/src/gmcmd_more.rs		command_npcshout
+#npcsay	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_npcsay
+#npcshout	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_npcshout
 #npcspawn	present	crates/zone/src/gmcmd_more.rs		command_npcspawn
-#npctypespawn	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/gm_sub_commands.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs tests/uncovered.rs	command_npctypespawn
+#npctypespawn	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/gm_commands.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/gm_sub_commands.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs tests/uncovered.rs	command_npctypespawn
 #nudge	present	crates/zone/src/gmcmd_rest5.rs	tests/gm_commands.rs	command_nudge
 #nukebuffs	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_nukebuffs
 #nukeitem	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_nukeitem

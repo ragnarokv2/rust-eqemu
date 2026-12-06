@@ -494,3 +494,93 @@ fn group7_gm_npc_edit_commands_say_their_usage() {
             .expect("camp");
     });
 }
+
+/// Usage and refusal lines of commands said without arguments or a target (zone/gm_commands/advnpcspawn.cpp,
+/// dbspawn2.cpp, delacct.cpp, editmassrespawn.cpp, raidloot.cpp, zoneshutdown.cpp, petname.cpp, refreshgroup.cpp,
+/// spawnfix.cpp, merchantshop.cpp, clearxtargets.cpp). Before, no scenario said them.
+#[test]
+fn group7_gm_commands_usage_and_refusals_ninth_batch() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("ninthgm", "Ninthgm").await;
+        st.enter(&mut gm, "Ninthgm").await;
+        for (cmd, expect) in [
+            ("#advnpcspawn", "Usage: #advnpcspawn addentry"),
+            ("#dbspawn2", "Usage: #dbspawn2 [Spawngroup ID]"),
+            ("#delacct", "Format: #delacct [Account ID|Account Name]"),
+            (
+                "#editmassrespawn usage",
+                "#editmassrespawn [exact_match: =]npc_type_name new_respawn_seconds (apply)",
+            ),
+            (
+                "#raidloot",
+                "Usage: #raidloot [All|GroupLeader|RaidLeader|Selected]",
+            ),
+            (
+                "#zoneshutdown",
+                "Usage: #zoneshutdown instance [Instance ID]",
+            ),
+            ("#petname", "You must target your pet to use this command."),
+            ("#refreshgroup", "You are not in a group."),
+            ("#spawnfix", "You must target an NPC to use this command."),
+            ("#merchantshop", "You must target a merchant."),
+            ("#clearxtargets help", "Usage: #clearxtargets"),
+        ] {
+            answers(&gm, cmd, expect).await;
+        }
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}
+
+/// The first line of the help or usage that commands say without arguments (zone/gm_commands/logs.cpp, wp.cpp,
+/// wpadd.cpp, feature.cpp, fixmob.cpp, guild.cpp, object_manipulation.cpp, parcels.cpp, databuckets.cpp, dz.cpp,
+/// zone_instance.cpp, faction_association.cpp, evolving_items.cpp, npccast.cpp) and the answers of `#zsave`.
+/// Before, no scenario said them.
+#[test]
+fn group7_gm_commands_help_lines_tenth_batch() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("tenthgm", "Tenthgm").await;
+        st.enter(&mut gm, "Tenthgm").await;
+        for (cmd, expect) in [
+            ("#logs", "#logs list - Shows current log settings"),
+            (
+                "#wp",
+                "Usage: #wp [add|delete] [grid_id] [pause] [waypoint_id] [-h]",
+            ),
+            ("#wpadd", "You must target an NPC to use this."),
+            ("#feature", "Usage: #feature beard [Beard]"),
+            ("#fixmob", "Usage: #fixmob beard [Next|Previous]"),
+            (
+                "#guild",
+                "#guild create [Character ID|Character Name] [Guild Name]",
+            ),
+            ("#object", "# Object Commands"),
+            ("#parcels", "#parcels listdb [Character Name]"),
+            (
+                "#databuckets",
+                "Usage: #databuckets delete [Key] [Character ID] [NPC ID] [Bot ID]",
+            ),
+            ("#dz", "#dz usage:"),
+            (
+                "#zoneinstance",
+                "Usage: #zoneinstance [Instance ID] [X] [Y] [Z]",
+            ),
+            (
+                "#factionassociation",
+                "Usage: #factionassociation <factionid> <amount>",
+            ),
+            (
+                "#evolve",
+                "#evolve item item_id (Shows evolve values within the iteminstance)",
+            ),
+            ("#npccast", "You must target an NPC to use this command."),
+            ("#zsave", "Zone header saved successfully."),
+        ] {
+            answers(&gm, cmd, expect).await;
+        }
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}

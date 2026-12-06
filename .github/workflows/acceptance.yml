@@ -80,8 +80,8 @@ jobs:
       - name: Developer tools
         run: cargo test -p eq-devtools --test peq -- --nocapture
       - name: Bot scenarios
-        # --no-fail-fast: a failure in one of the two files does not hide the result of the other
-        run: cargo test -p eq-bot --test full_flow --test coverage --no-fail-fast -- --nocapture
+        # every scenario file (soak and compare_cpp are #[ignore]d and run below); --no-fail-fast: one failing file does not hide the others
+        run: cargo test -p eq-bot --tests --no-fail-fast -- --nocapture
       - name: One bot through the whole soak loop
         run: cargo test -p eq-bot --test soak -- --ignored --nocapture test_soak_1_bot_1_loop
       - name: Five bots for two minutes
@@ -199,7 +199,7 @@ jobs:
       - name: Developer tools
         run: cargo test -p eq-devtools --test peq -- --nocapture
       - name: Bot scenarios
-        run: cargo test -p eq-bot --test full_flow --test coverage --no-fail-fast -- --nocapture
+        run: cargo test -p eq-bot --tests --no-fail-fast -- --nocapture
       # The two soak steps of the Linux jobs are not run here: on this runner the one-bot soak ended with
       # 0 loops ("bot task still running 90s after the end of the run") and the test process then did
       # not exit (run 47118830661, stopped by hand after 18 minutes). Open, see docs/replacement-plan.md.

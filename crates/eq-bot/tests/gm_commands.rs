@@ -618,3 +618,60 @@ fn group7_gm_reload_aliases_and_buried_corpses() {
             .expect("camp");
     });
 }
+
+/// The safe commands that were left: ones with an answer are asserted on it (zone/gm_commands/corpsefix.cpp,
+/// devtools.cpp, mystats.cpp, path.cpp); `#apply_shared_memory` / `#load_shared_memory` answer Rust-only text
+/// (C++ runs the shared memory loader process; this server keeps no shared memory), and `#door` / `#gearup`
+/// answer that their tool table is missing (C++ also does for `#gearup`; for `#door` it downloads the SQL, which
+/// this port never does). The commands that answer nothing (`#hp` sends HP, `#interrupt`, `#illusionblock`,
+/// `#sendzonespawns`, `#fish`, `#forage`, `#dzkickplayers`, `#invsnapshot`, `#augmentitem`, `#serverrules`,
+/// `#unscribespells`, `#zoneshard`) are said and a following `#loc` shows the zone still answers.
+/// Before, no scenario said them.
+#[test]
+fn group7_gm_commands_safe_rest() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("restgm", "Restgm").await;
+        st.enter(&mut gm, "Restgm").await;
+        for (cmd, expect) in [
+            ("#corpsefix", "There were no nearby NPC corpses to fix."),
+            ("#devtools", "Developer Tools Menu"),
+            ("#mystats", "Base Race:"),
+            (
+                "#path",
+                "#path show: Plots a path from the user to their target.",
+            ),
+            (
+                "#apply_shared_memory",
+                "This server keeps no shared memory: items and spells are read from the database, reloading them.",
+            ),
+            (
+                "#load_shared_memory",
+                "This server keeps no shared memory: items and spells are read from the database, reloading them.",
+            ),
+            ("#door", "does not exist"),
+            ("#gearup", "Table [tool_gearup_armor_sets] does not exist."),
+        ] {
+            answers(&gm, cmd, expect).await;
+        }
+        for cmd in [
+            "#hp",
+            "#interrupt",
+            "#illusionblock",
+            "#sendzonespawns",
+            "#fish",
+            "#forage",
+            "#dzkickplayers",
+            "#invsnapshot",
+            "#augmentitem",
+            "#serverrules",
+            "#unscribespells",
+            "#zoneshard",
+        ] {
+            gm.say(cmd);
+            answers(&gm, "#loc", "Location for Yourself").await;
+        }
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}

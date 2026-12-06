@@ -14599,7 +14599,7 @@ common/strings.cpp Strings::EndsWith	excluded	C++ infrastructure: Rust uses std,
 common/strings.cpp Strings::Escape	present	crates/eq-db-repos/src/ext/mod.rs	-	
 common/strings.cpp Strings::FindReplace	present	crates/zone/src/dialogue_window.rs	-	
 common/strings.cpp Strings::Implode	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
-common/strings.cpp Strings::IsFloat	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings.cpp Strings::IsFloat	present	crates/zone/src/gmcmd_rest6.rs	-	evidence.tsv entry not needed (the scan says present)
 common/strings.cpp Strings::IsNumber	present	crates/eq-db-repos/src/ext/mod.rs	-	
 common/strings.cpp Strings::IsValidJson	present	crates/queryserv/src/etl.rs	-	
 common/strings.cpp Strings::Join	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv

@@ -286,6 +286,15 @@ impl Server {
             }
             "size" => {
                 let arg = if size_alias { 1 } else { 2 };
+                // command_feature: the `#size` alias always says the usage line first. Before, it did not.
+                // shortcut: a `#size` argument that is not a float sets 0 here, upstream keeps the target's size
+                // (Strings::IsFloat gate); upgrade when a scenario needs it
+                if size_alias {
+                    self.gm_msg(
+                        id,
+                        "Usage: #feature size [Size] - Change your or your target's Size temporarily (Valid values are 0 to 255, decimal increments are allowed.)",
+                    );
+                }
                 let size = to_float(&sep.a(arg));
                 if !(0.0..=255.0).contains(&size) {
                     self.gm_msg(

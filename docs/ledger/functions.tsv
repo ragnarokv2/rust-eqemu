@@ -10886,7 +10886,7 @@ zone/spells.cpp Mob::FindType	present	crates/eq-quest-lua/src/host.rs	-
 zone/spells.cpp Mob::GetAOERange	present	crates/zone/src/quest_act.rs	-	
 zone/spells.cpp Mob::GetBuffSlotFromType	present	crates/zone/src/quest_mob_get.rs	-	
 zone/spells.cpp Mob::GetBuffSpellIDs	present	crates/eq-quest-lua/src/mob_api.rs	-	
-zone/spells.cpp Mob::GetCasterLevel	present	crates/zone/src/quest_mob_reads.rs	-	
+zone/spells.cpp Mob::GetCasterLevel	present	crates/eq-formulas/src/mob.rs	-	
 zone/spells.cpp Mob::GetCombatRecord	present	crates/zone/src/mob.rs	-	
 zone/spells.cpp Mob::GetFirstBuffSlot	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Mob::GetItemSlotToConsumeCharge	present	crates/zone/src/spells.rs	-	

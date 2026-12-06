@@ -467,3 +467,66 @@ fn spa_385_139_exclude_spells_and_groups() {
     sp.spell_group = 10547;
     assert_eq!(s.focus_effect(client, FocusKind::Duration, &sp), 0);
 }
+
+/// SPA 272 (CastingLevel2, base1 the levels): `aabonuses.effective_casting_level` adds, `Mob::GetCasterLevel` adds it
+/// to the level, and the buff's caster level and effect values read it. Before, the AA was not folded and every
+/// reader used the plain level.
+#[test]
+fn spa_272_casting_level_adds_to_the_caster_level() {
+    let (mut s, client, _) = world(2, 60);
+    give(&mut s, client, &[(463, &[(1, 272, 3, 0)])]);
+    assert_eq!(aa_bonuses(&s, client).more.effective_casting_level, 3);
+    assert_eq!(mob(&s, client).caster_level(), 63);
+}
+
+// ---- the focus effects of an AA, one rank each --------------------------------------------------------------
+
+/// SPA 124 (damage), 129 (range), 131 (reagent), 132 (mana cost), 287 (duration by tic), 413 (base effects): an AA rank with the effect
+/// alone focuses an unrestricted spell by its base value, and the limits 136 (target type), 144 (cast time at most), 403 and 404 (spell class,
+/// subclass) cut it. Same as the C++ `CalcAAFocus`.
+#[test]
+fn spa_124_129_131_132_287_413_value_and_136_144_403_404_limits() {
+    let mut nuke = spell(30);
+    nuke.formula.detrimental = true;
+    nuke.formula.effect_id[0] = 0;
+    nuke.formula.base_value[0] = -100;
+    nuke.formula.buff_duration = 10;
+    nuke.formula.mana = 100;
+    for (i, (spa, kind, base)) in [
+        (124, FocusKind::Damage, 10),
+        (129, FocusKind::Range, 20),
+        (131, FocusKind::ReagentCost, 40),
+        (132, FocusKind::ManaCost, 5),
+        (287, FocusKind::DurByTic, 2),
+        (413, FocusKind::BaseEffects, 15),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (mut s, client, _) = world(2, 60);
+        give(&mut s, client, &[(500 + i as u32, &[(1, spa, base, 0)])]);
+        assert_eq!(s.focus_effect(client, kind, &nuke), base, "SPA {spa}");
+    }
+    // limits in front of the effect, each its own AA
+    let limited: &[(i32, i32, bool)] = &[
+        (136, 5, true),  // target type 5: this spell
+        (136, 6, false), // another target type
+        (136, -5, false),
+        (403, 7, true),
+        (403, 8, false),
+        (404, 3, true),
+        (404, 4, false),
+        (144, 4000, true),
+        (144, 1000, false),
+    ];
+    nuke.formula.cast_time = 3000;
+    nuke.spell_class = 7;
+    nuke.spell_subclass = 3;
+    for (i, &(limit, base, pass)) in limited.iter().enumerate() {
+        let (mut s, client, _) = world(2, 60);
+        let rows: &[Row] = &[(1, limit, base, 0), (2, 124, 10, 0)];
+        give(&mut s, client, &[(501 + i as u32, rows)]);
+        let got = s.focus_effect(client, FocusKind::Damage, &nuke);
+        assert_eq!(got, if pass { 10 } else { 0 }, "limit {limit} {base}");
+    }
+}

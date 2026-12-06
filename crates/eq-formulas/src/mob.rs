@@ -601,6 +601,17 @@ pub(crate) fn player_class_bit<F: Formulas + ?Sized>(f: &F, class_id: u8) -> u32
 }
 
 impl Mob {
+    /// `Mob::GetCasterLevel`: the level plus the effective casting level (SE_CastingLevel2) of items, AAs and spells;
+    /// a bard's own spells do not count.
+    pub fn caster_level(&self) -> i32 {
+        let mut l = i32::from(self.level)
+            + self.itembonuses.more.effective_casting_level
+            + self.aabonuses.more.effective_casting_level;
+        if self.class != 8 {
+            l += self.spellbonuses.more.effective_casting_level;
+        }
+        l.max(1)
+    }
     pub fn get_skill(&self, s: usize) -> i32 {
         self.skill.get(s).map_or(0, |&v| i32::from(v))
     }

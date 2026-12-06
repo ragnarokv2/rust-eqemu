@@ -272,7 +272,7 @@ unit	state	rust	eq-bot	note
 269 MaxBindWound	present	crates/zone/src/mend.rs	-	argument
 270 BardSongRange	present	crates/zone/src/aa_bonuses.rs	-	match arm
 271 BaseMovementSpeed	present	crates/zone/src/aa_bonuses.rs	-	match arm
-272 CastingLevel2	present	crates/zone/src/spell_effects.rs	-	match arm
+272 CastingLevel2	present	crates/zone/src/aa_bonuses.rs	-	match arm
 273 CriticalDoTChance	present	crates/zone/src/spell_crit.rs	-	argument
 274 CriticalHealChance	present	crates/zone/src/spell_crit.rs	-	argument
 275 CriticalMend	present	crates/zone/src/mend.rs	-	argument

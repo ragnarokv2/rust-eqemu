@@ -153,6 +153,7 @@ pub(crate) fn apply_aa_bonus(b: &mut StatBonuses, effect: i32, v: i32, limit: i3
         114 => add(&mut b.hatemod),
         222 => add(&mut b.block_behind),
         196 | 292 => add(&mut b.strike_through),
+        272 => add(&mut b.more.effective_casting_level),
         177 => add(&mut b.double_attack_chance),
         225 => b.give_double_attack = b.give_double_attack.wrapping_add(v as u32),
         200 => add(&mut b.proc_chance_spa),

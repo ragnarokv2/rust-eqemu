@@ -71,16 +71,7 @@ impl Server {
             }
             // Mob::GetCasterLevel: the level and the effective casting level of items, spells and AAs (a bard's
             // spells do not count)
-            "GetCasterLevel" => {
-                let m = m()?;
-                let mut level = i32::from(ms.level)
-                    + m.itembonuses.more.effective_casting_level
-                    + m.aabonuses.more.effective_casting_level;
-                if ms.class_ != 8 {
-                    level += m.spellbonuses.more.effective_casting_level;
-                }
-                f64::from(level.max(1))
-            }
+            "GetCasterLevel" => f64::from(m()?.caster_level()),
             "GetSpecializeSkillValue" => {
                 let s = self.spells.get(u16::try_from(args[0] as i64).ok()?)?;
                 f64::from(f.specialize_skill_value(&m()?, &s.formula))

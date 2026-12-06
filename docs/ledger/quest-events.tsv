@@ -55,7 +55,7 @@ EVENT_FORAGE_FAILURE	present	crates/zone/src/fishing.rs		event_forage_failure
 EVENT_FISH_START	present	crates/zone/src/fishing.rs		event_fish_start
 EVENT_FISH_SUCCESS	present	crates/zone/src/fishing.rs		event_fish_success
 EVENT_FISH_FAILURE	present	crates/zone/src/fishing.rs		event_fish_failure
-EVENT_CLICK_OBJECT	present	crates/zone/src/doors.rs		event_click_object
+EVENT_CLICK_OBJECT	present	crates/zone/src/doors.rs	tests/gm_events_click_object.rs	event_click_object
 EVENT_DISCOVER_ITEM	present	crates/zone/src/discovery.rs		event_discover_item
 EVENT_DISCONNECT	present	crates/zone/src/client_process.rs	tests/gm_events.rs	event_disconnect
 EVENT_CONNECT	present	crates/zone/src/client_packet.rs	tests/gm_events.rs tests/gm_events_more.rs tests/quest_events_more_g7b.rs	event_connect

@@ -50,7 +50,7 @@ OP_ClearNPCMarks	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b
 OP_ClearSurname	present	crates/zone/src/ops_ad.rs	tests/uncovered.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x3fb0; upstream's handler reads nothing
 OP_ClickDoor	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x3a8f; upstream's handler tests app->size!=sizeof(ClickDoor_Struct)
 OP_ClickObject	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected; RoF2 0x4aa1; upstream's handler tests app->size!=sizeof(ClickObject_Struct)
-OP_ClickObjectAction	present	crates/zone/src/client_packet.rs	src/soak.rs tests/coverage.rs	connected; RoF2 0x0c1e; upstream's handler tests app->size==0
+OP_ClickObjectAction	present	crates/zone/src/client_packet.rs	src/soak.rs tests/coverage.rs tests/gm_events_click_object.rs	connected; RoF2 0x0c1e; upstream's handler tests app->size==0
 OP_ClientError	present	crates/zone/src/client_packet.rs		connected connecting; no RoF2 number
 OP_ClientReady	present	crates/zone/src/client_packet.rs	src/bot.rs	connecting; RoF2 0x345d; upstream's handler reads nothing
 OP_ClientTimeStamp	present	crates/zone/src/ops_ad.rs		connected; no RoF2 number; upstream's handler reads nothing

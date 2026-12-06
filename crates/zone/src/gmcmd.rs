@@ -23,6 +23,16 @@ pub struct Sep {
     plus: Vec<usize>,
 }
 
+/// command_reload: `#rl` and `#opcode` are `#reload logs` and `#reload opcodes`; their own arguments are
+/// dropped. Before, they fell through to the list of reload types.
+fn reload_alias(message: &[u8]) -> &[u8] {
+    match Sep::new(message).a(0).as_str() {
+        "#rl" => b"#reload logs",
+        "#opcode" => b"#reload opcodes",
+        _ => message,
+    }
+}
+
 const MAX_ARGS: usize = 10;
 const ARG_LEN: usize = 100;
 
@@ -379,6 +389,7 @@ impl Server {
         if !self.gm_commands.loaded {
             Box::pin(self.command_init()).await;
         }
+        let message = reload_alias(message);
         let sep = Sep::new(message);
         let command: String = sep.a(0).chars().skip(1).collect();
         let idx = match self.command_access(id, message, ignore_status) {

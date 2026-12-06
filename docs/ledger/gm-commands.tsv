@@ -98,7 +98,7 @@ unit	state	rust	eq-bot	note
 #nukebuffs	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_nukebuffs
 #nukeitem	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_nukeitem
 #object	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_object
-#opcode	present	crates/zone/src/gmcmd_cmds.rs		command_reload
+#opcode	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_commands.rs	command_reload
 #parcels	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_parcels
 #path	present	crates/zone/src/gmcmd_rest18.rs		command_path
 #peqzone	present	crates/zone/src/gmcmd_rest5.rs	tests/gm_commands.rs	command_peqzone
@@ -117,9 +117,9 @@ unit	state	rust	eq-bot	note
 #resetaa_timer	present	crates/zone/src/gmcmd_rest.rs	tests/gm_commands.rs	command_resetaa_timer
 #resetdisc_timer	present	crates/zone/src/gmcmd_rest.rs	tests/gm_commands.rs	command_resetdisc_timer
 #revoke	present	crates/zone/src/gmcmd_rest2.rs	tests/gm_commands.rs	command_revoke
-#rl	present	crates/zone/src/gmcmd_cmds.rs		command_reload
+#rl	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_commands.rs	command_reload
 #roambox	present	crates/zone/src/gmcmd_rest4.rs	tests/gm_commands.rs	command_roambox
-#rq	present	crates/zone/src/gmcmd_cmds.rs		command_reload
+#rq	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_commands.rs	command_reload
 #rules	present	crates/zone/src/gmcmd_rest13.rs	tests/gm_commands.rs	command_rules
 #save	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_save
 #scale	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_scale
@@ -137,7 +137,7 @@ unit	state	rust	eq-bot	note
 #spawnfix	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_spawnfix
 #stun	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_stun
 #summon	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/gm_events_loot.rs	command_summon
-#summonburiedplayercorpse	present	crates/zone/src/gmcmd_rest9.rs		command_summonburiedplayercorpse
+#summonburiedplayercorpse	present	crates/zone/src/gmcmd_rest9.rs	tests/gm_commands.rs	command_summonburiedplayercorpse
 #summonitem	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/quest_events_g7b.rs	command_summonitem
 #suspend	present	crates/zone/src/gmcmd_rest2.rs	tests/gm_commands.rs	command_suspend
 #suspendmulti	present	crates/zone/src/gmcmd_gap_b.rs	tests/gm_commands.rs	command_suspendmulti

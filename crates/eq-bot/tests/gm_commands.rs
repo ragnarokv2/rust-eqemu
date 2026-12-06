@@ -584,3 +584,37 @@ fn group7_gm_commands_help_lines_tenth_batch() {
             .expect("camp");
     });
 }
+
+/// `#rl` and `#opcode` are `#reload logs` and `#reload opcodes`, `#rq` is `#reload quest` (`command_reload`
+/// rewrites the command and drops its arguments); `#summonburiedplayercorpse` of a GM with no buried corpse.
+/// Before, `#rl` and `#opcode` answered the list of reload types instead of reloading.
+#[test]
+fn group7_gm_reload_aliases_and_buried_corpses() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("aliasgm", "Aliasgm").await;
+        st.enter(&mut gm, "Aliasgm").await;
+        for (cmd, expect) in [
+            (
+                "#rl",
+                "Attempting to reload [Logs] locally from command [#reload logs]",
+            ),
+            (
+                "#opcode",
+                "Attempting to reload [Opcodes] locally from command [#reload opcodes]",
+            ),
+            (
+                "#rq",
+                "Attempting to reload [Quests] locally from command [#reload quest]",
+            ),
+            (
+                "#summonburiedplayercorpse",
+                "You do not have any buried corpses.",
+            ),
+        ] {
+            answers(&gm, cmd, expect).await;
+        }
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}

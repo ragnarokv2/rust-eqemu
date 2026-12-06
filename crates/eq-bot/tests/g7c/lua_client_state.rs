@@ -1,0 +1,300 @@
+//! `Client` / `Mob` methods that change a state a getter shows (gate G7). A global player script runs the
+//! statements of a round when the bot says `#g7csN` (unknown commands go to `event_command`) and, after the
+//! zone has applied them, answers each check when it says `#g7cgN`: the answer is left in a data bucket and the
+//! scenario compares it with what the C++ returns. Round 2 undoes parts of round 1 (delete, clear, remove).
+//! Runs a real stack (scratch tables); skips without `EQEMU_SERVER_DIR`.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use crate::common::*;
+use mysql_async::prelude::Queryable;
+
+/// (statements, check expression, expected text) of round 1
+const ROUND1: &[(&str, &str, &str)] = &[
+    ("e.self:SetDeity(396)", "e.self:GetDeity()", "396"),
+    ("e.self:SetHunger(1234)", "e.self:GetHunger()", "1234"),
+    ("e.self:SetThirst(1235)", "e.self:GetThirst()", "1235"),
+    ("e.self:SetAnon(1)", "e.self:GetAnon()", "1"),
+    ("e.self:SetAFK(1)", "e.self:GetAFK()", "true"),
+    ("e.self:SetPVP(true)", "e.self:GetPVP()", "true"),
+    (
+        "e.self:SetPlatinum(100); e.self:SetGold(20); e.self:SetSilver(30); e.self:SetCopper(40)",
+        "e.self:GetMoney(0, 0) .. ',' .. e.self:GetMoney(1, 0) .. ',' .. e.self:GetMoney(2, 0) .. ',' .. e.self:GetMoney(3, 0)",
+        "100,20,30,40",
+    ),
+    ("", "e.self:GetCarriedMoney()", "102340"),
+    (
+        "e.self:SetEbonCrystals(11); e.self:AddEbonCrystals(4); e.self:RemoveEbonCrystals(1)",
+        "e.self:GetEbonCrystals()",
+        "14",
+    ),
+    (
+        "e.self:SetRadiantCrystals(20); e.self:AddRadiantCrystals(5); e.self:RemoveRadiantCrystals(2)",
+        "e.self:GetRadiantCrystals()",
+        "23",
+    ),
+    (
+        "e.self:SetSkill(0, 33); e.self:SetSkill(15, 44)",
+        "e.self:GetRawSkill(0) .. ',' .. e.self:GetSkill(0) .. ',' .. e.self:GetSkill(15)",
+        "33,33,44",
+    ),
+    (
+        "e.self:SetLanguageSkill(3, 55)",
+        "e.self:GetLanguageSkill(3)",
+        "55",
+    ),
+    ("e.self:SetAAPoints(10)", "e.self:GetAAPoints()", "10"),
+    ("e.self:SetSkillPoints(9)", "e.self:GetSkillPoints()", "9"),
+    (
+        "e.self:SetBindPoint(1, 0, 11.5, 22.5, 33.5)",
+        "e.self:GetBindZoneID(0) .. ',' .. e.self:GetBindX(0) .. ',' .. e.self:GetBindY(0) .. ',' .. e.self:GetBindZ(0)",
+        "1,11.5,22.5,33.5",
+    ),
+    (
+        "e.self:ChangeBeard(2); e.self:ChangeBeardColor(3); e.self:ChangeEyeColor1(4); e.self:ChangeEyeColor2(5); e.self:ChangeHairColor(6); e.self:ChangeHairStyle(7)",
+        "e.self:GetBeard() .. ',' .. e.self:GetBeardColor() .. ',' .. e.self:GetEyeColor1() .. ',' .. e.self:GetEyeColor2() .. ',' .. e.self:GetHairColor() .. ',' .. e.self:GetHairStyle()",
+        "2,3,4,5,6,7",
+    ),
+    (
+        "e.self:ChangeDrakkinHeritage(1); e.self:ChangeDrakkinTattoo(2); e.self:ChangeDrakkinDetails(3); e.self:ChangeLuclinFace(4)",
+        "e.self:GetDrakkinHeritage() .. ',' .. e.self:GetDrakkinTattoo() .. ',' .. e.self:GetDrakkinDetails() .. ',' .. e.self:GetLuclinFace()",
+        "1,2,3,4",
+    ),
+    (
+        "e.self:ChangeLastName('Newlast')",
+        "e.self:GetLastName()",
+        "Newlast",
+    ),
+    (
+        "e.self:SetBucket('g7c_k', 'v1'); e.self:SetBucket('g7c_e', 'v2', '3600')",
+        "e.self:GetBucket('g7c_k') .. ',' .. e.self:GetBucket('g7c_e') .. ',' .. tostring(e.self:GetBucketRemaining('g7c_e') > 3500 and e.self:GetBucketRemaining('g7c_e') <= 3600)",
+        "v1,v2,true",
+    ),
+    (
+        "e.self:SetAccountBucket('g7c_a', 'va', '3600')",
+        "e.self:GetAccountBucket('g7c_a') .. ',' .. tostring(e.self:GetAccountBucketRemaining('g7c_a') > 3500 and e.self:GetAccountBucketRemaining('g7c_a') <= 3600)",
+        "va,true",
+    ),
+    (
+        "e.self:SetGlobal('g7c_g', 'gv', 5, 'F')",
+        "e.self:GetGlobal('g7c_g')",
+        "gv",
+    ),
+    (
+        "e.self:SetEntityVariable('g7c_v', 'ev')",
+        "tostring(e.self:EntityVariableExists('g7c_v')) .. ',' .. e.self:GetEntityVariable('g7c_v') .. ',' .. table.concat(e.self:GetEntityVariables(), '|')",
+        "true,ev,g7c_v",
+    ),
+    (
+        "e.self:SetZoneFlag(2)",
+        "tostring(e.self:HasZoneFlag(2)) .. ',' .. table.concat(e.self:GetZoneFlags(), '|')",
+        "true,2",
+    ),
+    (
+        "e.self:SetPEQZoneFlag(3)",
+        "tostring(e.self:HasPEQZoneFlag(3))",
+        "true",
+    ),
+    (
+        "e.self:KeyRingAdd(8001)",
+        "e.self:KeyRingCheck(8001)",
+        "true",
+    ),
+    (
+        "e.self:SetAlternateCurrencyValue(1, 50)",
+        "e.self:GetAlternateCurrencyValue(1)",
+        "50",
+    ),
+    (
+        "e.self:SetLDoNPoints(1, 7); e.self:AddLDoNWin(2); e.self:AddLDoNLoss(3)",
+        "e.self:GetLDoNPointsTheme(1) .. ',' .. e.self:GetLDoNWinsTheme(2) .. ',' .. e.self:GetLDoNWins() .. ',' .. e.self:GetLDoNLossesTheme(3) .. ',' .. e.self:GetLDoNLosses()",
+        "7,1,1,1,1",
+    ),
+    (
+        "e.self:SummonItem(1425); e.self:AddItem({item_id = 13071})",
+        "e.self:CountItem(1425) .. ',' .. e.self:CountItem(13071)",
+        "1,1",
+    ),
+    (
+        "e.self:ScribeSpell(200, 0); e.self:MemSpell(200, 1)",
+        "tostring(e.self:HasSpellScribed(200)) .. ',' .. e.self:FindSpellBookSlotBySpellID(200) .. ',' .. e.self:GetSpellIDByBookSlot(0) .. ',' .. e.self:FindMemmedSpellBySlot(1) .. ',' .. e.self:FindMemmedSpellBySpellID(200) .. ',' .. e.self:MemmedCount()",
+        "true,0,200,200,1,1",
+    ),
+    (
+        "e.self:SetTimerMS('g7c_t', 600000)",
+        "tostring(e.self:HasTimer('g7c_t')) .. ',' .. e.self:GetTimerDurationMS('g7c_t') .. ',' .. tostring(e.self:GetRemainingTimeMS('g7c_t') > 590000 and e.self:GetRemainingTimeMS('g7c_t') <= 600000)",
+        "true,600000,true",
+    ),
+    ("e.self:SetGMStatus(150)", "e.self:GetGMStatus()", "150"),
+    ("e.self:SetIPExemption(2)", "e.self:GetIPExemption()", "2"),
+    ("e.self:SetHorseId(7)", "e.self:GetHorseId()", "7"),
+    ("e.self:SetFeigned(true)", "e.self:GetFeigned()", "true"),
+    ("e.self:SetInvul(true)", "e.self:GetInvul()", "true"),
+    (
+        "e.self:SetDisableMelee(true)",
+        "e.self:IsMeleeDisabled()",
+        "true",
+    ),
+    ("e.self:SetDueling(true)", "e.self:IsDueling()", "true"),
+    (
+        "e.self:SetEXPEnabled(false)",
+        "e.self:IsEXPEnabled()",
+        "false",
+    ),
+    (
+        "e.self:SetTargetable(false)",
+        "e.self:IsTargetable()",
+        "false",
+    ),
+    ("e.self:SetLevel(25)", "e.self:GetLevel()", "25"),
+];
+
+/// Round 2: what undoes round 1
+const ROUND2: &[(&str, &str, &str)] = &[
+    ("e.self:ClearLastName()", "e.self:GetLastName()", ""),
+    (
+        "e.self:DeleteBucket('g7c_k'); e.self:DeleteAccountBucket('g7c_a')",
+        "e.self:GetBucket('g7c_k') .. '|' .. e.self:GetAccountBucket('g7c_a')",
+        "|",
+    ),
+    (
+        "e.self:DelGlobal('g7c_g')",
+        "e.self:GetGlobal('g7c_g')",
+        "Undefined",
+    ),
+    (
+        "e.self:ClearEntityVariables()",
+        "e.self:EntityVariableExists('g7c_v')",
+        "false",
+    ),
+    ("e.self:ClearZoneFlag(2)", "e.self:HasZoneFlag(2)", "false"),
+    (
+        "e.self:ClearPEQZoneFlag(3)",
+        "e.self:HasPEQZoneFlag(3)",
+        "false",
+    ),
+    (
+        "e.self:KeyRingRemove(8001)",
+        "e.self:KeyRingCheck(8001)",
+        "false",
+    ),
+    (
+        "e.self:RemoveAlternateCurrencyValue(1, 20)",
+        "e.self:GetAlternateCurrencyValue(1)",
+        "30",
+    ),
+    (
+        "e.self:RemoveLDoNWin(2); e.self:RemoveLDoNLoss(3)",
+        "e.self:GetLDoNWins() .. ',' .. e.self:GetLDoNLosses()",
+        "0,0",
+    ),
+    (
+        "e.self:RemoveItem(1425); e.self:RemoveItemByID(13071)",
+        "e.self:CountItem(1425) .. ',' .. e.self:CountItem(13071)",
+        "0,0",
+    ),
+    (
+        "e.self:UnmemSpell(1); e.self:UnscribeSpell(0)",
+        "e.self:MemmedCount() .. ',' .. tostring(e.self:HasSpellScribed(200))",
+        "0,false",
+    ),
+    (
+        "e.self:StopAllTimers()",
+        "e.self:HasTimer('g7c_t')",
+        "false",
+    ),
+];
+
+fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
+    let mut s = String::from(
+        "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_command(e)\n",
+    );
+    for (n, round) in rounds.iter().enumerate() {
+        let n = n + 1;
+        s += &format!("  if e.command == 'g7cs{n}' then\n");
+        for (i, (setup, _, _)) in round.iter().enumerate() {
+            if !setup.is_empty() {
+                s += &format!("    r('{n}_{i}', function() {setup} end)\n");
+            }
+        }
+        s += &format!("  elseif e.command == 'g7cg{n}' then\n");
+        for (i, (_, expr, _)) in round.iter().enumerate() {
+            s += &format!("    g('{n}_{i}', function() return {expr} end)\n");
+        }
+        s += &format!("    eq.set_data('g7c:done{n}', '1')\n");
+    }
+    s += "  end\nend\n";
+    s
+}
+
+#[test]
+fn group7c_client_state_round_trips() {
+    let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
+    let global = qdir.join("quests").join("global");
+    std::fs::create_dir_all(&global).unwrap();
+    let tweaks = vec![
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1425, 13071)".to_string(),
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 200".to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        std::fs::write(
+            global.join("global_player.lua"),
+            round_script(&[ROUND1, ROUND2]),
+        )
+        .unwrap();
+        tokio::time::sleep(Duration::from_millis(3000)).await;
+        let p = st.prefix.clone();
+        let mut bot = st.new_character("statebot", "Statebot").await;
+        st.enter(&mut bot, "Statebot").await;
+        let mut c = st.conn().await;
+        let mut have: HashMap<String, String> = HashMap::new();
+        for (n, round) in [ROUND1, ROUND2].iter().enumerate() {
+            let n = n + 1;
+            bot.say(&format!("#g7cs{n}"));
+            tokio::time::sleep(Duration::from_millis(2500)).await;
+            bot.say(&format!("#g7cg{n}"));
+            for _ in 0..60 {
+                let rows: Vec<(String, String)> = c
+                    .query(format!(
+                        "SELECT `key`, `value` FROM {p}data_buckets WHERE `key` LIKE '%g7c:%'"
+                    ))
+                    .await
+                    .unwrap();
+                have = rows
+                    .into_iter()
+                    .map(|(k, v)| (k.rsplit("g7c:").next().unwrap().to_string(), v))
+                    .collect();
+                if have.contains_key(&format!("done{n}")) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+            assert!(
+                have.contains_key(&format!("done{n}")),
+                "round {n} never answered"
+            );
+            let mut bad = Vec::new();
+            for (i, (setup, expr, want)) in round.iter().enumerate() {
+                let got = have.get(&format!("v{n}_{i}")).cloned().unwrap_or_default();
+                if got != *want {
+                    let err = have.get(&format!("e{n}_{i}")).cloned().unwrap_or_default();
+                    bad.push(format!(
+                        "{setup} => {expr}: want {want:?} got {got:?} {err}"
+                    ));
+                }
+            }
+            let errs: Vec<_> = have
+                .iter()
+                .filter(|(k, _)| k.starts_with(&format!("e{n}_")))
+                .collect();
+            assert!(
+                bad.is_empty(),
+                "round {n}: {} wrong: {:#?}\nsetup errors: {errs:?}",
+                bad.len(),
+                bad
+            );
+        }
+        let _ = std::fs::remove_file(global.join("global_player.lua"));
+    });
+}

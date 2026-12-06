@@ -308,3 +308,40 @@ fn group7_gm_npc_commands_answer_with_and_without_a_target() {
             .expect("camp");
     });
 }
+
+/// Usage lines of commands said without arguments (zone/gm_commands/camerashake.cpp, disablerecipe.cpp,
+/// enablerecipe.cpp, goto.cpp, movement.cpp, resetdisc_timer.cpp, appearanceeffects.cpp, ai.cpp,
+/// modifynpcstat.cpp, faction.cpp), and `#acceptrules` twice (acceptrules.cpp: the agreement is recorded,
+/// then "You have already agreed to the rules."). Before, no scenario said them.
+#[test]
+fn group7_gm_commands_usage_fifth_batch() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("usage5gm", "Usage5gm").await;
+        st.enter(&mut gm, "Usage5gm").await;
+        for (cmd, expect) in [
+            (
+                "#camerashake",
+                "Usage: #camerashake [Duration (Milliseconds)]",
+            ),
+            ("#disablerecipe", "Usage: #disablerecipe [Recipe ID]"),
+            ("#enablerecipe", "Usage: #enablerecipe [Recipe ID]"),
+            ("#goto", "Usage: #goto [x y z] [h]"),
+            (
+                "#movement",
+                "Usage: #movement [clear|packet|rotate|run|stats|stop|walk]",
+            ),
+            ("#resetdisc_timer", "Usage: #resetdisc_timer all"),
+            ("#appearanceeffects", "Usage: #appearanceeffects help"),
+            ("#ai", "Usage: #ai consider [Mob Name]"),
+            ("#modifynpcstat", "Usage: #modifynpcstat [Stat] [Value]"),
+            ("#faction", "Usage: #faction review"),
+            ("#acceptrules", "agreed to the rules."),
+            ("#acceptrules", "You have already agreed to the rules."),
+        ] {
+            answers(&gm, cmd, expect).await;
+        }
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}

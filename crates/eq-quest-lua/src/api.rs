@@ -3820,6 +3820,13 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                     quantity: quantity.unwrap_or(0),
                     slot: slot.unwrap_or(0),
                 });
+            } else if e.r.kind == EntKind::Client {
+                // Client:RemoveItem(item_id[, quantity]): `Client::RemoveItem(item_id, quantity = 1)`
+                e.host.act(HostAction::RemoveItem {
+                    client: e.r.id,
+                    item_id,
+                    quantity: u32::from(quantity.unwrap_or(1)),
+                });
             }
             Ok(())
         },

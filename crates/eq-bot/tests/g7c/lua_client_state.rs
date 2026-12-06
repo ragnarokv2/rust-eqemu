@@ -158,7 +158,6 @@ const ROUND1: &[(&str, &str, &str)] = &[
 /// Round 2: what undoes round 1
 const ROUND2: &[(&str, &str, &str)] = &[
     ("e.self:SetLevel(25)", "e.self:GetLevel()", "25"),
-    ("e.self:ClearLastName()", "e.self:GetLastName()", ""),
     (
         "e.self:DeleteBucket('g7c_k'); e.self:DeleteAccountBucket('g7c_a')",
         "e.self:GetBucket('g7c_k') .. '|' .. e.self:GetAccountBucket('g7c_a')",
@@ -196,7 +195,7 @@ const ROUND2: &[(&str, &str, &str)] = &[
         "0,0",
     ),
     (
-        "e.self:RemoveItem(1425); e.self:RemoveItemByID(3646)",
+        "e.self:RemoveItem(1425); e.self:RemoveItem(3646, 1)",
         "e.self:CountItem(1425) .. ',' .. e.self:CountItem(3646)",
         "0,0",
     ),

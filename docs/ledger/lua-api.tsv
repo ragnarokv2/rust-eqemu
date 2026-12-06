@@ -215,7 +215,7 @@ Client:CampAllBots	missing			method, 2 overloads
 Client:CanEnterZone	present	crates/eq-quest-lua		method, 2 overloads
 Client:CanHaveSkill	present	crates/eq-quest-lua		method
 Client:CashReward	present	crates/eq-quest-lua		method
-Client:ChangeLastName	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
+Client:ChangeLastName	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_state.rs	method
 Client:CharacterID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	method
 Client:CheckIncreaseSkill	present	crates/eq-quest-lua		method, 2 overloads
 Client:CheckSpecializeIncrease	present	crates/eq-quest-lua		method
@@ -649,7 +649,7 @@ Corpse:IsRezzed	present	crates/eq-quest-lua		method
 Corpse:Lock	present	crates/eq-quest-lua		method
 Corpse:RemoveCash	present	crates/eq-quest-lua		method
 Corpse:RemoveItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
-Corpse:RemoveItemByID	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
+Corpse:RemoveItemByID	present	crates/eq-quest-lua		method, 2 overloads
 Corpse:ResetDecayTimer	present	crates/eq-quest-lua		method
 Corpse:ResetLooter	present	crates/eq-quest-lua		method
 Corpse:Save	present	crates/eq-quest-lua		method
@@ -1734,7 +1734,7 @@ Mob:GetInvul	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c
 Mob:GetItemBonuses	present	crates/eq-quest-lua		method
 Mob:GetItemHPBonuses	present	crates/eq-quest-lua		method
 Mob:GetItemStat	present	crates/eq-quest-lua		method
-Mob:GetLastName	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
+Mob:GetLastName	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_state.rs	method
 Mob:GetLevel	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Mob:GetLevelCon	present	crates/eq-quest-lua		method, 2 overloads
 Mob:GetLuclinFace	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
@@ -1981,11 +1981,11 @@ NPC:AddItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 8 
 NPC:AddLootTable	present	crates/eq-quest-lua		method, 2 overloads
 NPC:AssignWaypoints	present	crates/eq-quest-lua		method
 NPC:CalculateNewWaypoint	present	crates/eq-quest-lua		method
-NPC:ChangeLastName	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
+NPC:ChangeLastName	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_state.rs	method
 NPC:CheckHandin	present	crates/eq-quest-lua		method
 NPC:CheckNPCFactionAlly	present	crates/eq-quest-lua		method
 NPC:ClearItemList	present	crates/eq-quest-lua		method
-NPC:ClearLastName	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
+NPC:ClearLastName	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 NPC:CountItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 NPC:CountLoot	present	crates/eq-quest-lua		method
 NPC:DeleteBucket	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method

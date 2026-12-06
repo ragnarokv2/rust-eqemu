@@ -26,6 +26,13 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetPlatinum() .. ',' .. e.self:GetGold() .. ',' .. e.self:GetSilver() .. ',' .. e.self:GetCopper()",
         "4,3,2,1",
     ),
+    (
+        0,
+        "e.self:ChangeLastName('Npclast')",
+        "e.self:GetLastName()",
+        "Npclast",
+    ),
+    (1, "e.self:ClearLastName()", "e.self:GetLastName()", ""),
     (0, "e.self:SetInvul(true)", "e.self:GetInvul()", "true"),
     (
         0,

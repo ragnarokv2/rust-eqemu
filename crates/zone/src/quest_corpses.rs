@@ -235,4 +235,27 @@ mod tests {
         assert_eq!(i.items, [(77001, 22, 0xFFFF)]);
         assert_eq!(i.charges, [3]);
     }
+
+    /// Corpse:GetCopper / GetSilver / GetGold / GetPlatinum read the coin the corpse holds (a script
+    /// that splits the coin and then calls RemoveCash needs the amounts).
+    /// Before, a corpse snapshot carried no coin, so the four getters answered 0 for every corpse.
+    #[test]
+    fn a_corpse_snapshot_carries_its_coin() {
+        let (s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut loot = crate::corpse::CorpseLoot::empty(10, 0);
+        loot.coin = crate::loot::Coin {
+            copper: 1,
+            silver: 2,
+            gold: 3,
+            platinum: 4,
+        };
+        let corpse = Corpse {
+            position: [0.0; 4],
+            spawn: crate::pod::zeroed(),
+            decay: Timer::new(60_000),
+            loot,
+            player: None,
+        };
+        assert_eq!(s.corpse_info(&corpse).coin, [1, 2, 3, 4]);
+    }
 }

@@ -122,7 +122,7 @@ OP_GMZoneRequest	present	crates/zone/src/client_packet.rs	tests/opcodes.rs	conne
 OP_GMZoneRequest2	present	crates/zone/src/client_packet.rs		connected; RoF2 0x7e1a; upstream's handler tests app->size<sizeof(uint32)
 OP_GetGuildMOTD	present	crates/zone/src/client_packet.rs	tests/uncovered.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x36e0; upstream's handler reads nothing
 OP_GetGuildsList	present	crates/zone/src/client_packet.rs		connected connecting; no RoF2 number; upstream's handler reads nothing
-OP_GroundSpawn	present	crates/zone/src/client_packet.rs	src/model.rs	connected; RoF2 0x6fca
+OP_GroundSpawn	present	crates/zone/src/client_packet.rs	src/model.rs tests/gm_events_item_script.rs	connected; RoF2 0x6fca
 OP_GroupAcknowledge	present	crates/zone/src/client_packet.rs	src/model.rs	connected; RoF2 0x7323; upstream's handler reads nothing
 OP_GroupCancelInvite	present	crates/zone/src/client_packet.rs		connected; no RoF2 number; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GroupCancel_Struct)
 OP_GroupDelete	present	crates/zone/src/client_packet.rs	tests/opcodes.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x0f6c; upstream's handler reads nothing

@@ -13,14 +13,14 @@ unit	state	rust	eq-bot	note
 #bot	excluded	S1 bots		command_bot
 #bugs	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_bugs
 #camerashake	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_camerashake
-#castspell	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/gm_events_spell_script.rs tests/quest_events_g7b.rs tests/uncovered.rs	command_castspell
+#castspell	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/gm_events_npc_life.rs tests/gm_events_spell_script.rs tests/quest_events_g7b.rs tests/uncovered.rs	command_castspell
 #chat	present	crates/zone/src/gmcmd_rest15.rs	tests/gm_commands.rs	command_chat
 #clearxtargets	present	crates/zone/src/gmcmd_rest.rs		command_clearxtargets
 #copycharacter	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_copycharacter
 #corpse	present	crates/zone/src/gmcmd_rest4.rs	tests/gm_commands.rs	command_corpse
 #corpsefix	present	crates/zone/src/gmcmd_gap_a.rs		command_corpsefix
 #countitem	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_countitem
-#damage	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/gm_events_loot.rs tests/gm_events_npc_life.rs tests/gm_events_skill_aa.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	command_damage
+#damage	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/gm_events_loot.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	command_damage
 #databuckets	present	crates/zone/src/gmcmd_rest12.rs		command_databuckets
 #dbspawn2	present	crates/zone/src/gmcmd_gap_b.rs		command_dbspawn2
 #delacct	present	crates/zone/src/gmcmd_gap_b.rs		command_delacct

@@ -21,6 +21,7 @@ function event_attack(e) rec("attack", e.other:GetName()) end
 function event_combat(e) if e.joined then rec("combat", e.other:GetName()) end end
 function event_aggro(e) rec("aggro", e.other:GetName()) end
 function event_death(e) rec("death", e.other:GetName()) end
+function event_cast_on(e) rec("cast_on", "x") end
 function event_tick(e) rec("tick", e.self:GetName()) end
 function event_slay(e) rec("slay", e.other:GetName()) end
 function event_npc_slay(e) rec("npc_slay", e.other:GetName()) end
@@ -93,7 +94,13 @@ async fn spawn_target(st: &Stack, gm: &eq_bot::Bot) -> u16 {
 fn group7_npc_life_events() {
     run_with(
         // harmless NPCs: the GM must live for the swings to kill the NPC
-        vec!["UPDATE {p}npc_types SET mindmg = 0, maxdmg = 0".to_string()],
+        vec![
+            "UPDATE {p}npc_types SET mindmg = 0, maxdmg = 0, level = 1, AC = 0".to_string(),
+            // Flame Lick, cast on a second NPC (EVENT_CAST_ON)
+            "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 239".to_string(),
+            // (not resistable: a resisted spell raises no EVENT_CAST_ON)
+            "UPDATE {p}spells_new SET resisttype = 0 WHERE id = 239".to_string(),
+        ],
         |st| async move {
             let global = write_scripts();
             tokio::time::sleep(Duration::from_millis(3000)).await;
@@ -114,7 +121,10 @@ fn group7_npc_life_events() {
             gm.wait_until(|m| m.dead.contains_key(&npc), Duration::from_secs(60))
                 .await
                 .expect("the swings kill the NPC");
-            for ev in ["spawn_zone", "tick"] {
+            // a second NPC takes a spell
+            let _second = spawn_target(&st, &gm).await;
+            gm.say("#castspell 239");
+            for ev in ["spawn_zone", "tick", "cast_on"] {
                 assert_ne!(bucket(&st, ev).await, "<none>", "{ev}");
             }
             for ev in ["attack", "combat", "aggro", "death", "death_zone"] {

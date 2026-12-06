@@ -31,7 +31,7 @@ EVENT_TASK_FAIL	present	crates/zone/src/shared_tasks.rs		event_task_fail
 EVENT_AGGRO_SAY	present	crates/zone/src/quest.rs		event_aggro_say
 EVENT_PLAYER_PICKUP	present	crates/zone/src/doors.rs		event_player_pickup
 EVENT_POPUP_RESPONSE	present	crates/zone/src/ops_b.rs	tests/quest_events_more_g7b.rs	event_popup_response
-EVENT_ENVIRONMENTAL_DAMAGE	present	crates/zone/src/env_emote.rs		event_environmental_damage
+EVENT_ENVIRONMENTAL_DAMAGE	present	crates/zone/src/env_emote.rs	tests/gm_events_env_inspect.rs	event_environmental_damage
 EVENT_PROXIMITY_SAY	present	crates/zone/src/quest_prox.rs	tests/gm_events_say_buff.rs	event_proximity_say
 EVENT_CAST	present	crates/zone/src/spells.rs	tests/quest_events_g7b.rs	event_cast
 EVENT_CAST_BEGIN	present	crates/zone/src/quest_act.rs		event_cast_begin
@@ -102,7 +102,7 @@ EVENT_MERCHANT_OPEN	present	crates/zone/src/merchant.rs	tests/quest_events_more_
 EVENT_MERCHANT_BUY	present	crates/zone/src/merchant.rs	tests/quest_events_more_g7b.rs	event_merchant_buy
 EVENT_MERCHANT_SELL	present	crates/zone/src/merchant.rs	tests/quest_events_more_g7b.rs	event_merchant_sell
 EVENT_MERCHANT_PRESELL	present	crates/zone/src/merchant.rs	tests/quest_events_more_g7b.rs	event_merchant_presell
-EVENT_INSPECT	present	crates/zone/src/ops_b.rs		event_inspect
+EVENT_INSPECT	present	crates/zone/src/ops_b.rs	tests/gm_events_env_inspect.rs	event_inspect
 EVENT_TASK_BEFORE_UPDATE	present	crates/zone/src/task_manager.rs	tests/quest_events_more_g7b.rs	event_task_before_update
 EVENT_AA_BUY	present	crates/zone/src/aa.rs	tests/gm_events_skill_aa.rs	event_aa_buy
 EVENT_AA_GAIN	present	crates/zone/src/death.rs	tests/gm_events_points.rs	event_aa_gain

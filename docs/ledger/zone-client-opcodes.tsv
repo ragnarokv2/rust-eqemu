@@ -92,7 +92,7 @@ OP_DzRemovePlayer	present	crates/zone/src/client_packet.rs	tests/full_flow.rs	co
 OP_DzSwapPlayer	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x405b; decoded by the RoF2 patch
 OP_Emote	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs tests/zone_opcodes_happy_g7b.rs	connected; RoF2 0x373b; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Emote_Struct)
 OP_EndLootRequest	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x30f7; upstream's handler tests app->size!=sizeof(uint32)
-OP_EnvDamage	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x51fd; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(EnvDamage2_Struct)
+OP_EnvDamage	present	crates/zone/src/client_packet.rs	tests/gm_events_env_inspect.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x51fd; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(EnvDamage2_Struct)
 OP_EvolveItem	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x7cfb; upstream's handler tests app->size!=sizeof(EvolveItemToggle)
 OP_FaceChange	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x5578; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(FaceChange_Struct)
 OP_FeignDeath	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x52fa; upstream's handler reads nothing
@@ -177,7 +177,7 @@ OP_KeyRing	present	crates/zone/src/client_packet.rs	tests/uncovered.rs tests/zon
 OP_KickPlayers	present	crates/zone/src/client_packet.rs	tests/opcodes.rs	connected; RoF2 0x6770
 OP_LDoNButton	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x5327; upstream's handler tests app->size<sizeof(bool)
 OP_LDoNDisarmTraps	present	crates/zone/src/client_packet.rs		connected; no RoF2 number; upstream's handler reads nothing
-OP_LDoNInspect	present	crates/zone/src/client_packet.rs	tests/opcodes.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x0438; upstream's handler reads nothing
+OP_LDoNInspect	present	crates/zone/src/client_packet.rs	tests/gm_events_env_inspect.rs tests/opcodes.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x0438; upstream's handler reads nothing
 OP_LDoNOpen	present	crates/zone/src/client_packet.rs	tests/opcodes.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x3d5c; upstream's handler reads nothing
 OP_LDoNPickLock	present	crates/zone/src/client_packet.rs	tests/opcodes.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x9be3; upstream's handler reads nothing
 OP_LDoNSenseTraps	present	crates/zone/src/client_packet.rs		connected; no RoF2 number; upstream's handler reads nothing

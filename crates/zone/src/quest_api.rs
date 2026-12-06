@@ -368,6 +368,12 @@ impl Server {
             corpse: true,
             player_corpse: c.player.is_some(),
             character_id: c.player.as_ref().map_or(0, |p| p.character_id),
+            coin: [
+                c.loot.coin.copper,
+                c.loot.coin.silver,
+                c.loot.coin.gold,
+                c.loot.coin.platinum,
+            ],
             ..Default::default()
         }
     }

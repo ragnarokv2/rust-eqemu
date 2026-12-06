@@ -206,3 +206,38 @@ fn group7_gm_commands_on_self_answer_what_they_did() {
             .expect("camp");
     });
 }
+
+/// Commands that answer their usage lines when said without arguments (zone/gm_commands/list.cpp, gmzone.cpp,
+/// grid.cpp, interrogateinv.cpp (`help`), instance.cpp, worldwide.cpp, profanity.cpp, tune.cpp).
+/// Before, no scenario said them.
+#[test]
+fn group7_gm_commands_usage_third_batch() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("usage3gm", "Usage3gm").await;
+        st.enter(&mut gm, "Usage3gm").await;
+        for (cmd, expect) in [
+            (
+                "#list",
+                "Usage: #list [bots|corpses|doors|npcs|objects|players]",
+            ),
+            ("#gmzone", "Usage: #gmzone [Zone ID|Zone Short Name]"),
+            ("#grid", "Usage: #grid add [Grid ID]"),
+            (
+                "#interrogateinv help",
+                "Usage: #interrogateinv [log] [silent]",
+            ),
+            (
+                "#instance",
+                "Usage: #instance create [Zone ID|Zone Short Name]",
+            ),
+            ("#worldwide", "Usage: #worldwide cast [Spell ID]"),
+            ("#profanity", "Usage: #profanity add [Word]"),
+            ("#tune", "Syntax: #tune [subcommand]."),
+        ] {
+            answers(&gm, cmd, expect).await;
+        }
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}

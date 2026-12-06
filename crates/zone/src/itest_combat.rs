@@ -200,9 +200,10 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         "NPC did not send positive OP_Damage to the client"
     );
     assert!(hp_fell, "client current HP did not decrease");
-    assert_eq!(&death[..4], &target.to_le_bytes());
-    assert_eq!(&death[4..8], &myself.to_le_bytes());
-    assert_eq!(&death[8..12], &target.to_le_bytes());
+    let ctx = format!("target {target}, myself {myself}, death {death:?}");
+    assert_eq!(&death[..4], &target.to_le_bytes(), "victim: {ctx}");
+    assert_eq!(&death[4..8], &myself.to_le_bytes(), "killer: {ctx}");
+    assert_eq!(&death[8..12], &target.to_le_bytes(), "corpse: {ctx}");
     client.wait_for(ops::OP_ExpUpdate).await;
     client.wait_for(ops::OP_MobRename).await;
     client.send(ops::OP_AutoAttack, &[0, 0, 0, 0]);

@@ -54,24 +54,24 @@ unit	state	rust	eq-bot	note
 #gearup	present	crates/zone/src/gmcmd_cmds.rs		command_gearup
 #giveitem	present	crates/zone/src/gmcmd_cmds.rs		command_giveitem
 #givemoney	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_givemoney
-#gmzone	present	crates/zone/src/gmcmd_rest14.rs		command_gmzone
+#gmzone	present	crates/zone/src/gmcmd_rest14.rs	tests/gm_commands.rs	command_gmzone
 #goto	present	crates/zone/src/gmcmd_cmds.rs		command_goto
 #grantaa	present	crates/zone/src/gmcmd_rest.rs		command_grantaa
-#grid	present	crates/zone/src/gmcmd_more.rs		command_grid
+#grid	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_grid
 #guild	present	crates/zone/src/gmcmd_rest11.rs		command_guild
 #help	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs	command_help
 #hotfix	present	crates/zone/src/gmcmd_rest16.rs		command_hotfix
 #hp	present	crates/zone/src/gmcmd_more.rs		command_hp
 #illusionblock	present	crates/zone/src/gmcmd_rest.rs		command_illusion_block
-#instance	present	crates/zone/src/gmcmd_cmds.rs		command_instance
-#interrogateinv	present	crates/zone/src/gmcmd_rest26.rs		command_interrogateinv
+#instance	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_commands.rs	command_instance
+#interrogateinv	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_interrogateinv
 #interrupt	present	crates/zone/src/gmcmd_rest.rs		command_interrupt
 #invsnapshot	present	crates/zone/src/gmcmd_rest26.rs		command_invsnapshot
 #ipban	present	crates/zone/src/gmcmd_rest2.rs	tests/gm_commands.rs	command_ipban
 #kick	present	crates/zone/src/gmcmd_rest2.rs	tests/gm_commands.rs	command_kick
 #kill	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/quest_events_g7b.rs	command_kill
 #killallnpcs	present	crates/zone/src/gmcmd_more.rs		command_killallnpcs
-#list	present	crates/zone/src/gmcmd_rest6.rs		command_list
+#list	present	crates/zone/src/gmcmd_rest6.rs	tests/gm_commands.rs	command_list
 #load_shared_memory	present	crates/zone/src/gmcmd_rest16.rs		command_load_shared_memory
 #loc	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs tests/gm_events.rs tests/gm_sub_commands.rs tests/zone_opcodes_g7b.rs tests/zone_opcodes_happy_g7b.rs	command_loc
 #logs	present	crates/zone/src/gmcmd_rest16.rs		command_logs
@@ -105,7 +105,7 @@ unit	state	rust	eq-bot	note
 #petitems	present	crates/zone/src/gmcmd_gap_a.rs		command_petitems
 #petname	present	crates/zone/src/gmcmd_rest.rs		command_petname
 #picklock	present	crates/zone/src/gmcmd_rest2.rs		command_picklock
-#profanity	present	crates/zone/src/gmcmd_rest26.rs		command_profanity
+#profanity	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_profanity
 #push	present	crates/zone/src/gmcmd_rest21.rs	tests/gm_commands.rs	command_push
 #raidloot	present	crates/zone/src/gmcmd_gap_b.rs		command_raidloot
 #randomfeatures	present	crates/zone/src/gmcmd_rest26.rs		command_randomfeatures
@@ -144,7 +144,7 @@ unit	state	rust	eq-bot	note
 #takeplatinum	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_takeplatinum
 #task	present	crates/zone/src/gmcmd_rest5.rs	tests/quest_events_more_g7b.rs	command_task
 #traindisc	present	crates/zone/src/gmcmd_rest.rs	tests/gm_commands.rs	command_traindisc
-#tune	present	crates/zone/src/gmcmd_rest26.rs		command_tune
+#tune	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_tune
 #undye	present	crates/zone/src/gmcmd_rest.rs		command_undye
 #unmemspell	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_commands.rs tests/gm_events.rs	command_unmemspell
 #unmemspells	present	crates/zone/src/gmcmd_more.rs		command_unmemspells
@@ -154,7 +154,7 @@ unit	state	rust	eq-bot	note
 #untraindiscs	present	crates/zone/src/gmcmd_rest.rs		command_untraindiscs
 #wc	present	crates/zone/src/gmcmd_rest9.rs	tests/gm_commands.rs	command_wc
 #worldshutdown	present	crates/zone/src/gmcmd_rest16.rs		command_worldshutdown
-#worldwide	present	crates/zone/src/gmcmd_rest10.rs		command_worldwide
+#worldwide	present	crates/zone/src/gmcmd_rest10.rs	tests/gm_commands.rs	command_worldwide
 #wp	present	crates/zone/src/gmcmd_more.rs		command_wp
 #wpadd	present	crates/zone/src/gmcmd_more.rs		command_wpadd
 #zone	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs	command_zone

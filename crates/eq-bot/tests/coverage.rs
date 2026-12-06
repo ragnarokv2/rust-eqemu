@@ -9,6 +9,8 @@ mod common;
 mod gm_set_name_g7c;
 #[path = "g7c/lua_constants.rs"]
 mod lua_constants_g7c;
+#[path = "g7c/lua_eq_lookups.rs"]
+mod lua_eq_lookups_g7c;
 #[path = "g7c/lua_eq_zone.rs"]
 mod lua_eq_zone_g7c;
 #[path = "g7c/lua_tables.rs"]

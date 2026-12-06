@@ -15,7 +15,7 @@ use mysql_async::prelude::Queryable;
 
 const PLAYER: &str = r#"
 function event_consider(e) eq.set_data("g7l:consider", e.entity_id .. " " .. e.other:GetName()) end
-function event_consider_corpse(e) eq.set_data("g7l:consider_corpse", e.self:GetName()) end
+function event_consider_corpse(e) eq.set_data("g7l:consider_corpse", e.self:GetCleanName()) end
 function event_loot(e) eq.set_data("g7l:loot", e.item:GetID() .. " " .. e.corpse:GetCleanName()) end
 "#;
 

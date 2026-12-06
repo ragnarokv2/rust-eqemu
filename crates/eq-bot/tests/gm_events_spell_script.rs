@@ -14,7 +14,7 @@ use mysql_async::prelude::Queryable;
 
 const SPELL: &str = r#"
 function event_spell_effect(e)
-  eq.set_data("g7s:effect:" .. e.target:GetName(), e.spell_id .. " " .. e.caster_id .. " " .. e.buff_slot)
+  eq.set_data("g7s:effect:" .. e.target:GetName(), e.spell:ID() .. " " .. e.caster_id .. " " .. e.buff_slot)
 end
 function event_spell_buff_tic(e)
   eq.set_data("g7s:tic:" .. e.target:GetName(), e.spell_id .. " " .. e.caster_id)

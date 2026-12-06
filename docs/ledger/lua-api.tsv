@@ -1211,7 +1211,7 @@ Item:HeroicSVCorrup	present	crates/eq-quest-lua		method
 Item:HeroicSta	present	crates/eq-quest-lua		method
 Item:HeroicStr	present	crates/eq-quest-lua		method
 Item:HeroicWis	present	crates/eq-quest-lua		method
-Item:ID	present	crates/eq-quest-lua		method
+Item:ID	present	crates/eq-quest-lua	tests/gm_events_spell_script.rs	method
 Item:IDFile	present	crates/eq-quest-lua		method
 Item:Icon	present	crates/eq-quest-lua		method
 Item:ItemClass	present	crates/eq-quest-lua		method
@@ -3065,7 +3065,7 @@ Spell:EnvironmentType	present	crates/eq-quest-lua		method
 Spell:Formula	present	crates/eq-quest-lua		method
 Spell:GoodEffect	present	crates/eq-quest-lua		method
 Spell:HateAdded	present	crates/eq-quest-lua		method
-Spell:ID	present	crates/eq-quest-lua		method
+Spell:ID	present	crates/eq-quest-lua	tests/gm_events_spell_script.rs	method
 Spell:InCombat	present	crates/eq-quest-lua		method
 Spell:Mana	present	crates/eq-quest-lua		method
 Spell:Max	present	crates/eq-quest-lua		method

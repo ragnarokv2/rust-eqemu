@@ -3,7 +3,7 @@ unit	state	rust	eq-bot	note
 EVENT_SAY	present	crates/zone/src/chat.rs	tests/common/mod.rs tests/full_flow.rs tests/soak.rs tests/uncovered.rs	event_say
 EVENT_TRADE	present	crates/zone/src/quest.rs	tests/common/mod.rs	event_trade
 EVENT_DEATH	present	crates/zone/src/death.rs	tests/gm_events_npc_life.rs tests/quest_events_g7b.rs	event_death
-EVENT_SPAWN	present	crates/zone/src/zone_npcs.rs	tests/quest_events_more_g7b.rs tests/soak.rs	event_spawn
+EVENT_SPAWN	present	crates/zone/src/zone_npcs.rs	tests/gm_events_say_buff.rs tests/quest_events_more_g7b.rs tests/soak.rs	event_spawn
 EVENT_ATTACK	present	crates/zone/src/death.rs	tests/gm_events_npc_life.rs	event_attack
 EVENT_COMBAT	present	crates/zone/src/ai.rs	tests/gm_events_npc_life.rs tests/quest_events_g7b.rs	event_combat
 EVENT_AGGRO	present	crates/zone/src/ai.rs	tests/gm_events_npc_life.rs tests/quest_events_g7b.rs	event_aggro
@@ -32,9 +32,9 @@ EVENT_AGGRO_SAY	present	crates/zone/src/quest.rs		event_aggro_say
 EVENT_PLAYER_PICKUP	present	crates/zone/src/doors.rs		event_player_pickup
 EVENT_POPUP_RESPONSE	present	crates/zone/src/ops_b.rs	tests/quest_events_more_g7b.rs	event_popup_response
 EVENT_ENVIRONMENTAL_DAMAGE	present	crates/zone/src/env_emote.rs		event_environmental_damage
-EVENT_PROXIMITY_SAY	present	crates/zone/src/quest_prox.rs		event_proximity_say
+EVENT_PROXIMITY_SAY	present	crates/zone/src/quest_prox.rs	tests/gm_events_say_buff.rs	event_proximity_say
 EVENT_CAST	present	crates/zone/src/spells.rs	tests/quest_events_g7b.rs	event_cast
-EVENT_CAST_BEGIN	present	crates/zone/src/quest_act.rs		event_cast_begin
+EVENT_CAST_BEGIN	present	crates/zone/src/quest_act.rs	tests/gm_events_spell_script.rs	event_cast_begin
 EVENT_SCALE_CALC	present	crates/zone/src/item_scripts.rs		event_scale_calc
 EVENT_ITEM_ENTER_ZONE	present	crates/zone/src/item_scripts.rs		event_item_enter_zone
 EVENT_TARGET_CHANGE	present	crates/zone/src/combat.rs	tests/gm_events_npc.rs	event_target_change
@@ -87,7 +87,7 @@ EVENT_USE_SKILL	present	crates/zone/src/special_attacks.rs	tests/gm_events_skill
 EVENT_COMBINE_VALIDATE	present	crates/zone/src/tradeskills.rs	tests/gm_events_combine.rs	event_combine_validate
 EVENT_BOT_COMMAND	excluded	S1 bots		event_bot_command
 EVENT_WARP	present	crates/zone/src/cheat_manager.rs		event_warp
-EVENT_TEST_BUFF	present	crates/zone/src/spell_client_ops.rs		event_test_buff
+EVENT_TEST_BUFF	present	crates/zone/src/spell_client_ops.rs	tests/gm_events_say_buff.rs	event_test_buff
 EVENT_COMBINE	present	crates/zone/src/tradeskills.rs	tests/gm_events_combine.rs	event_combine
 EVENT_CONSIDER	present	crates/zone/src/faction.rs	tests/gm_events_loot.rs tests/quest_events_g7b.rs	event_consider
 EVENT_CONSIDER_CORPSE	present	crates/zone/src/misc_ops.rs	tests/gm_events_loot.rs tests/quest_events_g7b.rs	event_consider_corpse

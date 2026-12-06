@@ -602,7 +602,7 @@ pub(crate) fn player_class_bit<F: Formulas + ?Sized>(f: &F, class_id: u8) -> u32
 
 impl Mob {
     pub fn get_skill(&self, s: usize) -> i32 {
-        self.skill[s] as i32
+        self.skill.get(s).map_or(0, |&v| i32::from(v))
     }
     pub fn is_of_client_bot(&self) -> bool {
         self.is_client || self.is_bot
@@ -644,7 +644,7 @@ fn can_this_class(m: &Mob, s: usize) -> bool {
     if !mob.is_client {
         mob.get_skill(s) > 0
     } else {
-        mob.has_skill[s]
+        mob.has_skill.get(s).copied().unwrap_or(false)
     }
 }
 pub(crate) fn can_this_class_parry<F: Formulas + ?Sized>(m: &F::M) -> bool {
@@ -665,6 +665,12 @@ pub(crate) fn can_this_class_block<F: Formulas + ?Sized>(m: &F::M) -> bool {
 }
 
 /// The three bonus sets summed, as the C++ writes `itembonuses.X + aabonuses.X + spellbonuses.X`.
+/// One skill's slot of a bonus array. A skill id past `HIGHEST_SKILL` (a spell or hit can carry one) has no
+/// slot and adds nothing; the all-skills slot is read by name.
+pub(crate) fn per_skill(a: &[i32; SK], s: usize) -> i32 {
+    if s <= HIGHEST_SKILL { a[s] } else { 0 }
+}
+
 pub(crate) fn sum3(m: &Mob, f: impl Fn(&StatBonuses) -> i32) -> i32 {
     f(&m.itembonuses) + f(&m.aabonuses) + f(&m.spellbonuses)
 }

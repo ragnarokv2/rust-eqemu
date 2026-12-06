@@ -564,9 +564,10 @@ impl Server {
     }
 
     /// `Handle_OP_AltCurrencySellSelection`: AltCurrencySelectItem_Struct {merchant_entity_id, slot_id, ..}
-    /// (48 bytes); the answer names the item and what the merchant would pay
+    /// (80 bytes: VERIFY_PACKET_LENGTH is sizeof, 20 words; this checked 48 and refused every real packet);
+    /// the answer names the item and what the merchant would pay
     pub(crate) fn handle_alt_currency_sell_selection(&mut self, id: u16, d: &[u8]) {
-        if d.len() != 48 {
+        if d.len() != 80 {
             return;
         }
         let Some((_, _, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
@@ -1286,7 +1287,7 @@ mod tests {
         let m = u32::from(npc);
         let inst = ItemInstance::create_base(s.get_item(WARES).unwrap(), 1, &mut s.items.serials);
         s.cl(id).unwrap().items.inv.put_item(23, inst);
-        let mut sel = vec![0u8; 48];
+        let mut sel = vec![0u8; 80];
         sel[0..4].copy_from_slice(&m.to_le_bytes());
         sel[4..8].copy_from_slice(&23u32.to_le_bytes());
         s.handle_alt_currency_sell_selection(id, &sel);

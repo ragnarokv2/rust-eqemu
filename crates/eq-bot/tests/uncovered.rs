@@ -155,7 +155,7 @@ fn group7_worn_effect_applies_on_equip_and_leaves_on_unequip() {
         let p = st.prefix.clone();
         let mut c = st.conn().await;
         c.query_drop(format!(
-            "UPDATE {p}character_data SET level = 65 WHERE name = '{name}'"
+            "UPDATE {p}character_data SET level = 90 WHERE name = '{name}'"
         ))
         .await
         .unwrap();
@@ -630,8 +630,8 @@ fn group7_a_mount_spell_spawns_the_riders_horse() {
 #[test]
 fn group7_title_and_adventure_stats_requests_are_answered() {
     run_with(vec![], |st| async move {
-        let name = "Titlebot";
-        let mut bot = st.new_character("titlebot", name).await;
+        let name = "Ranklessbot";
+        let mut bot = st.new_character("ranklessbot", name).await;
         st.enter(&mut bot, name).await;
         let since = bot.op_count(ops::OP_SetTitleReply);
         bot.send_raw(ops::OP_SetTitle, vec![0u8; 8]);
@@ -784,6 +784,8 @@ fn group7_small_window_requests_are_answered() {
             .to_string(),
         // the ration, and the Ebon Crystal (Zone:EbonCrystalItemID)
         "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1425, 40902)".to_string(),
+        // the ration is worn in the primary hand below: the stock row has no slots, so the zone would move it
+        "UPDATE {p}items SET slots = 8192 WHERE id = 1425".to_string(),
     ];
     run_with(tweaks, |st| async move {
         let (name, other) = ("Askbot", "Busybot");
@@ -847,13 +849,13 @@ fn group7_small_window_requests_are_answered() {
             "the book's text is sent"
         );
 
-        // an item link: the item's window (OP_ItemPacket)
+        // an item link: the item's window (ItemPacketViewLink goes out as OP_ItemLinkResponse)
         let mut link: rof2::ItemViewRequest_Struct = eq_rof2::pod::zeroed();
         link.item_id = 1425;
-        let since = bot.op_count(ops::OP_ItemPacket);
+        let since = bot.op_count(ops::OP_ItemLinkResponse);
         bot.send_raw(ops::OP_ItemLinkClick, eq_rof2::pod::bytes(&link).to_vec());
         assert!(
-            bot.wait_op(ops::OP_ItemPacket, since, t).await,
+            bot.wait_op(ops::OP_ItemLinkResponse, since, t).await,
             "the linked item is sent"
         );
 
@@ -1001,10 +1003,10 @@ fn group7_the_tradeskill_window_finds_and_shows_a_recipe() {
         // TradeSkillRecipeInspect_Struct {recipe_id, unknown}
         let mut inspect = 1900060u32.to_le_bytes().to_vec();
         inspect.extend(0u32.to_le_bytes());
-        let since = bot.op_count(ops::OP_ItemPacket);
+        let since = bot.op_count(ops::OP_ItemLinkResponse);
         bot.send_raw(ops::OP_TradeSkillRecipeInspect, inspect);
         assert!(
-            bot.wait_op(ops::OP_ItemPacket, since, t).await,
+            bot.wait_op(ops::OP_ItemLinkResponse, since, t).await,
             "the result can be inspected"
         );
     });
@@ -1015,6 +1017,8 @@ fn group7_the_tradeskill_window_finds_and_shows_a_recipe() {
 fn alt_merchant_tables() -> Vec<String> {
     vec![
         "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1425, 2300)".into(),
+        // the boots are bought into the bags below (the bot reads general slots): worn, they would go to the feet
+        "UPDATE {p}items SET slots = 0 WHERE id = 2300".into(),
         "INSERT INTO {p}alternate_currency (id, item_id) VALUES (90, 1425)".into(),
         "INSERT INTO {p}npc_types (id, name, level, race, class, hp, gender, bodytype, merchant_id, alt_currency_id) \
          VALUES (1900070, 'Alt_Merchant_Cov', 50, 1, 70, 100, 0, 1, 1900070, 90)"
@@ -1106,7 +1110,7 @@ fn group7_an_alternate_currency_merchant_buys_and_sells() {
         .expect("the boots are in the inventory");
         let slot = bot.item_slot(2300).unwrap();
 
-        // RoF2 AltCurrencySelectItem_Struct {merchant_entity_id, inventory_slot (typeless), 40 bytes}
+        // RoF2 AltCurrencySelectItem_Struct {merchant_entity_id, inventory_slot (typeless, 8 bytes), the rest unknown: 80 bytes}
         let typeless = |slot: i16| -> Vec<u8> {
             [slot, -1, -1, 0]
                 .iter()
@@ -1115,7 +1119,7 @@ fn group7_an_alternate_currency_merchant_buys_and_sells() {
         };
         let mut select = npc.to_le_bytes().to_vec();
         select.extend(typeless(slot));
-        select.resize(48, 0);
+        select.resize(80, 0);
         let since = bot.op_count(ops::OP_AltCurrencySellSelection);
         bot.send_raw(ops::OP_AltCurrencySellSelection, select);
         assert!(

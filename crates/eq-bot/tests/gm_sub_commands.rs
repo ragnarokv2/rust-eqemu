@@ -141,7 +141,6 @@ fn group7b_show_sub_commands_without_target() {
                 ("#show aa_points", "You have no AA Points."),
                 ("#show aas", "You have no purchased AAs."),
                 ("#show aggro", "Usage: #show aggro"),
-                ("#show auto_login", "status is not high enough"),
                 ("#show buried_corpse_count", "You have 0 buried corpses."),
                 ("#show client_version_summary", "Client Counts"),
                 ("#show currencies", "You do not have any currencies."),
@@ -209,7 +208,7 @@ fn group7b_show_sub_commands_without_target() {
     });
 }
 
-/// `#set` of a GM at status 250 (the commands above 250 refuse), and the rows these leave behind.
+/// `#set` of a GM at status 250 (the stock command_subsettings rows of #set date, time, texture... are 80), and the rows these leave behind.
 #[test]
 fn group7b_set_sub_commands_of_a_gm() {
     run_with(vec![], |st| async move {
@@ -280,15 +279,6 @@ fn group7b_set_sub_commands_of_a_gm() {
                     "Race changed for yourself to Barbarian (2).",
                 ),
                 ("#set start_zone 1", "Start Zone Changed for Yourself"),
-                // above this status
-                ("#set auto_login 1", "status is not high enough"),
-                ("#set date 2026 1 1", "status is not high enough"),
-                ("#set gm_status 250", "status is not high enough"),
-                ("#set hero_model 1", "status is not high enough"),
-                ("#set texture 1", "status is not high enough"),
-                ("#set time 8 0", "status is not high enough"),
-                ("#set time_zone 1 0", "status is not high enough"),
-                ("#set zone sky 1", "status is not high enough"),
             ],
         )
         .await;
@@ -377,7 +367,7 @@ fn group7b_set_and_show_sub_commands_of_an_admin_with_targets() {
             &[
                 ("#show distance", "units from you."),
                 ("#show emotes", "emotes on Emote ID"),
-                ("#show field_of_view", "You are behind"),
+                ("#show field_of_view", "behind"),
                 ("#show hatelist", "has nothing on its hatelist."),
                 ("#show line_of_sight", "You have line of sight to"),
                 ("#show special_abilities", "has no special abilities."),

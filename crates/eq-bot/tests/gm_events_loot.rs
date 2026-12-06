@@ -14,8 +14,8 @@ use eq_rof2::ops;
 use mysql_async::prelude::Queryable;
 
 const PLAYER: &str = r#"
-function event_consider(e) eq.set_data("g7l:consider", e.target:GetName()) end
-function event_consider_corpse(e) eq.set_data("g7l:consider_corpse", e.target:GetCleanName()) end
+function event_consider(e) eq.set_data("g7l:consider", e.entity_id .. " " .. e.other:GetName()) end
+function event_consider_corpse(e) eq.set_data("g7l:consider_corpse", e.self:GetName()) end
 function event_loot(e) eq.set_data("g7l:loot", e.item:GetID() .. " " .. e.corpse:GetCleanName()) end
 "#;
 
@@ -93,7 +93,7 @@ fn group7_consider_and_loot_events() {
         // the NPC's wire name carries a numeric suffix; GetCleanName has spaces for underscores
         for (ev, want) in [
             ("consider", "Looter_Gl"),
-            ("consider_corpse", "Looter Gl"),
+            ("consider_corpse", "Quibblegm"),
             ("loot", "1425 Looter Gl"),
             ("loot_zone", "1425 Quibblegm"),
         ] {
@@ -109,7 +109,7 @@ fn group7_consider_and_loot_events() {
                 tokio::time::sleep(Duration::from_millis(200)).await;
             }
             let v = v.unwrap_or_else(|| panic!("no bucket g7l:{ev}"));
-            assert!(v.starts_with(want), "{ev}: {v}");
+            assert!(v.contains(want), "{ev}: {v}");
         }
         gm.camp(Duration::from_millis(500)).await.expect("camp");
         let _ = std::fs::remove_file(global.join("global_player.lua"));

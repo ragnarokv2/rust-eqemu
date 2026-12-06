@@ -17,9 +17,9 @@ EVENT_HP	present	crates/zone/src/quest_api.rs	tests/quest_events_g7b.rs	event_hp
 EVENT_ENTER	present	crates/zone/src/quest_prox.rs	tests/quest_events_more_g7b.rs	event_enter
 EVENT_EXIT	present	crates/zone/src/quest_prox.rs	tests/quest_events_more_g7b.rs	event_exit
 EVENT_ENTER_ZONE	present	crates/zone/src/client_packet.rs	tests/soak.rs	event_enter_zone
-EVENT_CLICK_DOOR	present	crates/zone/src/doors.rs		event_click_door
+EVENT_CLICK_DOOR	present	crates/zone/src/doors.rs	tests/gm_events_door_zone.rs	event_click_door
 EVENT_LOOT	present	crates/zone/src/corpse.rs	tests/gm_events_loot.rs tests/quest_events_more_g7b.rs	event_loot
-EVENT_ZONE	present	crates/zone/src/zoning.rs		event_zone
+EVENT_ZONE	present	crates/zone/src/zoning.rs	tests/gm_events_door_zone.rs	event_zone
 EVENT_LEVEL_UP	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_events.rs tests/gm_events_more.rs	event_level_up
 EVENT_KILLED_MERIT	present	crates/zone/src/quest.rs	tests/quest_events_g7b.rs	event_killed_merit
 EVENT_CAST_ON	present	crates/zone/src/spell_effects.rs	tests/quest_events_g7b.rs	event_cast_on

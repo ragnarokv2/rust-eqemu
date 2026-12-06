@@ -68,8 +68,15 @@ impl Server {
 
     /// (Mob::SendSpellBarEnable)
     /// Client::SendSpellBarEnable
+    ///
+    /// The packet names the gem the spell is memorised in (`FindMemmedSpellBySpellID`, -1 for none): the
+    /// client frees that gem's cast lock with it.
     pub(crate) fn send_spell_bar_enable(&mut self, id: u16, spell_id: i32) {
-        self.send_spell_mana(id, u16::try_from(spell_id).unwrap_or(0), -1, false);
+        let mem = self.entity.clients.get(&id).map(|c| c.pp.mem_spells);
+        let gem = mem
+            .and_then(|m| m.iter().position(|&g| i64::from(g) == i64::from(spell_id)))
+            .map_or(-1, |g| g as i32);
+        self.send_spell_mana(id, u16::try_from(spell_id).unwrap_or(0), gem, false);
     }
 
     /// The part of the click that casts: the item's (or an augment's) click effect.

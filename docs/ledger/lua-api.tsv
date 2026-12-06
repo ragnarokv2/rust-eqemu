@@ -99,7 +99,7 @@ Bot:ReloadBotOwnerDataBuckets	excluded	S1 bots		method
 Bot:ReloadBotSpellSettings	excluded	S1 bots		method
 Bot:ReloadBotSpells	excluded	S1 bots		method
 Bot:RemoveBotItem	excluded	S1 bots		method
-Bot:SendPayload	excluded	S1 bots		method, 2 overloads
+Bot:SendPayload	excluded	S1 bots	tests/gm_events_points.rs	method, 2 overloads
 Bot:SendSpellAnim	excluded	S1 bots		method
 Bot:SetBucket	excluded	S1 bots		method, 2 overloads
 Bot:SetDisciplineReuseTimer	excluded	S1 bots		method, 2 overloads
@@ -508,7 +508,7 @@ Client:SendMarqueeMessage	present	crates/eq-quest-lua		method, 3 overloads
 Client:SendOPTranslocateConfirm	present	crates/eq-quest-lua		method
 Client:SendPEQZoneFlagInfo	present	crates/eq-quest-lua		method
 Client:SendPath	present	crates/eq-quest-lua		method
-Client:SendPayload	present	crates/eq-quest-lua		method, 2 overloads
+Client:SendPayload	present	crates/eq-quest-lua	tests/gm_events_points.rs	method, 2 overloads
 Client:SendSound	present	crates/eq-quest-lua		method
 Client:SendToGuildHall	present	crates/eq-quest-lua		method
 Client:SendToInstance	present	crates/eq-quest-lua		method
@@ -1525,7 +1525,7 @@ Merc:IsMercenaryCasterCombatRange	excluded	S2 mercenaries		method
 Merc:IsSitting	excluded	S2 mercenaries	tests/g7c/lua_client_profile.rs	method
 Merc:IsStanding	excluded	S2 mercenaries	tests/g7c/lua_client_profile.rs	method
 Merc:ScaleStats	excluded	S2 mercenaries		method, 2 overloads
-Merc:SendPayload	excluded	S2 mercenaries		method
+Merc:SendPayload	excluded	S2 mercenaries	tests/gm_events_points.rs	method
 Merc:SetTarget	excluded	S2 mercenaries		method
 Merc:Signal	excluded	S2 mercenaries		method
 Merc:Sit	excluded	S2 mercenaries		method
@@ -1900,7 +1900,7 @@ Mob:SeeInvisibleUndead	present	crates/eq-quest-lua		method
 Mob:SendAppearanceEffect	present	crates/eq-quest-lua		method, 2 overloads
 Mob:SendBeginCast	present	crates/eq-quest-lua		method
 Mob:SendIllusionPacket	present	crates/eq-quest-lua		method
-Mob:SendPayload	present	crates/eq-quest-lua		method, 2 overloads
+Mob:SendPayload	present	crates/eq-quest-lua	tests/gm_events_points.rs	method, 2 overloads
 Mob:SendSpellEffect	present	crates/eq-quest-lua		method, 3 overloads
 Mob:SendTo	present	crates/eq-quest-lua		method
 Mob:SendToFixZ	present	crates/eq-quest-lua		method
@@ -2084,7 +2084,7 @@ NPC:ResumeWandering	present	crates/eq-quest-lua		method
 NPC:ReturnHandinItems	present	crates/eq-quest-lua		method
 NPC:SaveGuardSpot	present	crates/eq-quest-lua		method, 3 overloads
 NPC:ScaleNPC	present	crates/eq-quest-lua		method, 2 overloads
-NPC:SendPayload	present	crates/eq-quest-lua		method, 2 overloads
+NPC:SendPayload	present	crates/eq-quest-lua	tests/gm_events_points.rs	method, 2 overloads
 NPC:SetBucket	present	crates/eq-quest-lua		method, 2 overloads
 NPC:SetCopper	present	crates/eq-quest-lua		method
 NPC:SetFollowCanRun	present	crates/eq-quest-lua		method
@@ -3965,7 +3965,7 @@ Zones:IsWaterZone	present	crates/eq-quest-lua		method
 Zones:PauseTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Zones:Repop	present	crates/eq-quest-lua		method, 2 overloads
 Zones:ResumeTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
-Zones:SendPayload	present	crates/eq-quest-lua		method
+Zones:SendPayload	present	crates/eq-quest-lua	tests/gm_events_points.rs	method
 Zones:SetAAEXPModifier	present	crates/eq-quest-lua		method
 Zones:SetAAEXPModifierByCharacterID	present	crates/eq-quest-lua		method
 Zones:SetBucket	present	crates/eq-quest-lua		method, 2 overloads
@@ -4600,7 +4600,7 @@ eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overl
 eq.set_anim	present	crates/eq-quest-lua		function
 eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
 eq.set_content_flag	present	crates/eq-quest-lua		function
-eq.set_data	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_constants.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_tables.rs tests/gm_events.rs tests/gm_events_alt_merchant.rs tests/gm_events_augment.rs tests/gm_events_charm.rs tests/gm_events_click_object.rs tests/gm_events_combine.rs tests/gm_events_door_zone.rs tests/gm_events_env_inspect.rs tests/gm_events_forage.rs tests/gm_events_item_click.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/gm_events_points.rs tests/gm_events_say_buff.rs tests/gm_events_skill_aa.rs tests/gm_events_spell_script.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
+eq.set_data	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_constants.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_tables.rs tests/gm_events.rs tests/gm_events_alt_merchant.rs tests/gm_events_augment.rs tests/gm_events_charm.rs tests/gm_events_click_object.rs tests/gm_events_combine.rs tests/gm_events_door_zone.rs tests/gm_events_env_inspect.rs tests/gm_events_forage.rs tests/gm_events_item_click.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/gm_events_points.rs tests/gm_events_say_buff.rs tests/gm_events_skill_aa.rs tests/gm_events_spell_script.rs tests/gm_events_warp.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua		function
 eq.set_guild	present	crates/eq-quest-lua	tests/common/mod.rs tests/uncovered.rs	function

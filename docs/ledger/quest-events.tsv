@@ -28,7 +28,7 @@ EVENT_TASK_STAGE_COMPLETE	present	crates/zone/src/task_manager.rs	tests/quest_ev
 EVENT_TASK_UPDATE	present	crates/zone/src/task_manager.rs	tests/quest_events_more_g7b.rs	event_task_update
 EVENT_TASK_COMPLETE	present	crates/zone/src/task_manager.rs	tests/quest_events_more_g7b.rs	event_task_complete
 EVENT_TASK_FAIL	present	crates/zone/src/shared_tasks.rs		event_task_fail
-EVENT_AGGRO_SAY	present	crates/zone/src/quest.rs		event_aggro_say
+EVENT_AGGRO_SAY	present	crates/zone/src/quest.rs	tests/gm_events_say_buff.rs	event_aggro_say
 EVENT_PLAYER_PICKUP	present	crates/zone/src/doors.rs	tests/gm_events_item_script.rs	event_player_pickup
 EVENT_POPUP_RESPONSE	present	crates/zone/src/ops_b.rs	tests/quest_events_more_g7b.rs	event_popup_response
 EVENT_ENVIRONMENTAL_DAMAGE	present	crates/zone/src/env_emote.rs	tests/gm_events_env_inspect.rs	event_environmental_damage
@@ -86,7 +86,7 @@ EVENT_DEATH_ZONE	present	crates/zone/src/quest.rs	tests/gm_events_npc_life.rs te
 EVENT_USE_SKILL	present	crates/zone/src/special_attacks.rs	tests/gm_events_skill_aa.rs	event_use_skill
 EVENT_COMBINE_VALIDATE	present	crates/zone/src/tradeskills.rs	tests/gm_events_combine.rs	event_combine_validate
 EVENT_BOT_COMMAND	excluded	S1 bots		event_bot_command
-EVENT_WARP	present	crates/zone/src/cheat_manager.rs		event_warp
+EVENT_WARP	present	crates/zone/src/cheat_manager.rs	tests/gm_events_warp.rs	event_warp
 EVENT_TEST_BUFF	present	crates/zone/src/spell_client_ops.rs	tests/gm_events_say_buff.rs	event_test_buff
 EVENT_COMBINE	present	crates/zone/src/tradeskills.rs	tests/gm_events_combine.rs	event_combine
 EVENT_CONSIDER	present	crates/zone/src/faction.rs	tests/gm_events_loot.rs tests/quest_events_g7b.rs	event_consider
@@ -108,7 +108,7 @@ EVENT_AA_BUY	present	crates/zone/src/aa.rs	tests/gm_events_skill_aa.rs	event_aa_
 EVENT_AA_GAIN	present	crates/zone/src/death.rs	tests/gm_events_points.rs	event_aa_gain
 EVENT_AA_EXP_GAIN	present	crates/zone/src/death.rs	tests/gm_events_points.rs	event_aa_exp_gain
 EVENT_EXP_GAIN	present	crates/zone/src/vitals.rs	tests/gm_events_more.rs	event_exp_gain
-EVENT_PAYLOAD	present	crates/zone/src/quest_api.rs		event_payload
+EVENT_PAYLOAD	present	crates/zone/src/quest_api.rs	tests/gm_events_points.rs	event_payload
 EVENT_LEVEL_DOWN	present	crates/zone/src/vitals.rs	tests/gm_events_more.rs	event_level_down
 EVENT_GM_COMMAND	present	crates/zone/src/gmcmd.rs	tests/gm_events.rs	event_gm_command
 EVENT_DESPAWN	present	crates/zone/src/zone_npcs.rs	tests/gm_events_npc.rs	event_despawn

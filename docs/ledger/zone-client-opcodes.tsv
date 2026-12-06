@@ -54,7 +54,7 @@ OP_ClickObjectAction	present	crates/zone/src/client_packet.rs	src/soak.rs tests/
 OP_ClientError	present	crates/zone/src/client_packet.rs		connected connecting; no RoF2 number
 OP_ClientReady	present	crates/zone/src/client_packet.rs	src/bot.rs	connecting; RoF2 0x345d; upstream's handler reads nothing
 OP_ClientTimeStamp	present	crates/zone/src/ops_ad.rs		connected; no RoF2 number; upstream's handler reads nothing
-OP_ClientUpdate	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected connecting; RoF2 0x7dfc; upstream's handler tests app->size!=sizeof(PlayerPositionUpdateClient_Struct)
+OP_ClientUpdate	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs tests/gm_events_warp.rs	connected connecting; RoF2 0x7dfc; upstream's handler tests app->size!=sizeof(PlayerPositionUpdateClient_Struct)
 OP_CombatAbility	present	crates/zone/src/client_packet.rs	tests/uncovered.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x3eba; upstream's handler tests app->size!=sizeof(CombatAbility_Struct)
 OP_ConfirmDelete	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x43a3; upstream's handler reads nothing
 OP_Consent	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x1fd1; upstream's handler tests app->size<64

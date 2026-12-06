@@ -38,7 +38,6 @@ fn group7_gm_commands_without_arguments_answer_their_usage() {
             ("#makepet", "Usage: #makepet"),
             ("#memspell", "Usage: #memspell"),
             ("#movechar", "Usage: #movechar"),
-            ("#mysql", "Usage: #mysql"),
             ("#nudge", "Usage: #nudge"),
             ("#nukeitem", "Usage: #nukeitem"),
             ("#peqzone", "Usage: #peqzone"),
@@ -61,6 +60,13 @@ fn group7_gm_commands_without_arguments_answer_their_usage() {
         ] {
             answers(&gm, cmd, expect).await;
         }
+        // AccountStatus::GMImpossible upstream: nobody has the status
+        answers(
+            &gm,
+            "#mysql",
+            "Your status is not high enough to use this command.",
+        )
+        .await;
         gm.camp(std::time::Duration::from_millis(500))
             .await
             .expect("camp");
@@ -141,8 +147,8 @@ fn group7_gm_commands_with_state_answer_what_they_did() {
 #[test]
 fn group7_gm_commands_usage_second_batch() {
     run_with(vec![], |st| async move {
-        let mut gm = st.new_gm("usage2gm", "Usage2gm").await;
-        st.enter(&mut gm, "Usage2gm").await;
+        let mut gm = st.new_gm("usagetwogm", "Usagetwogm").await;
+        st.enter(&mut gm, "Usagetwogm").await;
         for (cmd, expect) in [
             ("#ban", "Usage: #ban [Character Name] [Reason]"),
             ("#bugs", "Usage: #bugs close [Bug ID]"),
@@ -214,8 +220,8 @@ fn group7_gm_commands_on_self_answer_what_they_did() {
 #[test]
 fn group7_gm_commands_usage_third_batch() {
     run_with(vec![], |st| async move {
-        let mut gm = st.new_gm("usage3gm", "Usage3gm").await;
-        st.enter(&mut gm, "Usage3gm").await;
+        let mut gm = st.new_gm("usagethreegm", "Usagethreegm").await;
+        st.enter(&mut gm, "Usagethreegm").await;
         for (cmd, expect) in [
             (
                 "#list",
@@ -290,13 +296,14 @@ fn group7_gm_npc_commands_answer_with_and_without_a_target() {
             "No entity by the name of 'Nobodyhere' could be found.",
         )
         .await;
-        for (cmd, word) in [
-            ("#npcsay g7say hello", "g7say hello"),
-            ("#npcshout g7shout hello", "g7shout hello"),
+        // Mob::Say / Mob::Shout: MessageCloseString of string id 1032 / 1034 (GENERIC_SAY / GENERIC_SHOUT)
+        for (cmd, string_id) in [
+            ("#npcsay g7say hello", 1032),
+            ("#npcshout g7shout hello", 1034),
         ] {
             gm.say(cmd);
             gm.wait_until(
-                |m| m.chat.iter().any(|c| c.text.contains(word)),
+                |m| m.messages.contains(&string_id),
                 std::time::Duration::from_secs(10),
             )
             .await
@@ -316,8 +323,8 @@ fn group7_gm_npc_commands_answer_with_and_without_a_target() {
 #[test]
 fn group7_gm_commands_usage_fifth_batch() {
     run_with(vec![], |st| async move {
-        let mut gm = st.new_gm("usage5gm", "Usage5gm").await;
-        st.enter(&mut gm, "Usage5gm").await;
+        let mut gm = st.new_gm("usagefivegm", "Usagefivegm").await;
+        st.enter(&mut gm, "Usagefivegm").await;
         for (cmd, expect) in [
             (
                 "#camerashake",
@@ -340,6 +347,27 @@ fn group7_gm_commands_usage_fifth_batch() {
         ] {
             answers(&gm, cmd, expect).await;
         }
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}
+
+/// Commands of a GM on itself that empty something (zone/gm_commands/undye.cpp, untraindiscs.cpp,
+/// unmemspells.cpp, emptyinventory.cpp). The first `#unmemspells` / `#emptyinventory` may answer nothing or
+/// a count (it depends on the character); the second always finds nothing left.
+/// Before, no scenario said them.
+#[test]
+fn group7_gm_commands_that_empty_something_on_self() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("emptygm", "Emptygm").await;
+        st.enter(&mut gm, "Emptygm").await;
+        answers(&gm, "#undye", "Undyed armor for yourself.").await;
+        answers(&gm, "#untraindiscs", "All disciplines removed.").await;
+        gm.say("#unmemspells");
+        answers(&gm, "#unmemspells", "You have no spells to unmemorize.").await;
+        gm.say("#emptyinventory");
+        answers(&gm, "#emptyinventory", "You have no items to delete.").await;
         gm.camp(std::time::Duration::from_millis(500))
             .await
             .expect("camp");

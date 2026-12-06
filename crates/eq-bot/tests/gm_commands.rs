@@ -532,3 +532,55 @@ fn group7_gm_commands_usage_and_refusals_ninth_batch() {
             .expect("camp");
     });
 }
+
+/// The first line of the help or usage that commands say without arguments (zone/gm_commands/logs.cpp, wp.cpp,
+/// wpadd.cpp, feature.cpp, fixmob.cpp, guild.cpp, object_manipulation.cpp, parcels.cpp, databuckets.cpp, dz.cpp,
+/// zone_instance.cpp, faction_association.cpp, evolving_items.cpp, npccast.cpp) and the answers of `#zsave`.
+/// Before, no scenario said them.
+#[test]
+fn group7_gm_commands_help_lines_tenth_batch() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("tenthgm", "Tenthgm").await;
+        st.enter(&mut gm, "Tenthgm").await;
+        for (cmd, expect) in [
+            ("#logs", "#logs list - Shows current log settings"),
+            (
+                "#wp",
+                "Usage: #wp [add|delete] [grid_id] [pause] [waypoint_id] [-h]",
+            ),
+            ("#wpadd", "You must target an NPC to use this."),
+            ("#feature", "Usage: #feature beard [Beard]"),
+            ("#fixmob", "Usage: #fixmob beard [Next|Previous]"),
+            (
+                "#guild",
+                "#guild create [Character ID|Character Name] [Guild Name]",
+            ),
+            ("#object", "# Object Commands"),
+            ("#parcels", "#parcels listdb [Character Name]"),
+            (
+                "#databuckets",
+                "Usage: #databuckets delete [Key] [Character ID] [NPC ID] [Bot ID]",
+            ),
+            ("#dz", "#dz usage:"),
+            (
+                "#zoneinstance",
+                "Usage: #zoneinstance [Instance ID] [X] [Y] [Z]",
+            ),
+            (
+                "#factionassociation",
+                "Usage: #factionassociation <factionid> <amount>",
+            ),
+            (
+                "#evolve",
+                "#evolve item item_id (Shows evolve values within the iteminstance)",
+            ),
+            ("#npccast", "You must target an NPC to use this command."),
+            ("#zsave", "Zone header saved successfully."),
+        ] {
+            answers(&gm, cmd, expect).await;
+        }
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}

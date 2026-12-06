@@ -373,3 +373,51 @@ fn group7_gm_commands_that_empty_something_on_self() {
             .expect("camp");
     });
 }
+
+/// Commands that need a target answer so when the GM has none (zone/gm_commands/save.cpp, giveitem.cpp,
+/// grantaa.cpp, npcloot.cpp, npcedit.cpp, roambox.cpp, petitems.cpp, fleeinfo.cpp, randomfeatures.cpp,
+/// picklock.cpp, sensetrap.cpp, disarmtrap.cpp). Before, no scenario said them.
+#[test]
+fn group7_gm_commands_without_a_target_say_what_they_need() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("notargetgm", "Notargetgm").await;
+        st.enter(&mut gm, "Notargetgm").await;
+        for (cmd, expect) in [
+            (
+                "#save",
+                "You must target a player or player corpse to use this command.",
+            ),
+            (
+                "#giveitem 1425",
+                "You must target a player to use this command.",
+            ),
+            (
+                "#grantaa 1",
+                "You must target a player to use this command.",
+            ),
+            (
+                "#npcloot",
+                "You must target an NPC or a Corpse to use this command.",
+            ),
+            ("#npcedit", "You must target an NPC to use this command."),
+            ("#roambox", "You need a valid NPC target for this command"),
+            (
+                "#petitems",
+                "You must have a pet or target a bot's pet to use this command.",
+            ),
+            ("#fleeinfo", "Please target a NPC to use this command on."),
+            (
+                "#randomfeatures",
+                "You must have a target to use this command.",
+            ),
+            ("#picklock", "You must target an NPC to use this command."),
+            ("#sensetrap", "You must target an NPC to use this command."),
+            ("#disarmtrap", "You must target an NPC to use this command."),
+        ] {
+            answers(&gm, cmd, expect).await;
+        }
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}

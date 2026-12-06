@@ -25,7 +25,9 @@ const ROUND1: &[(&str, &str, &str)] = &[
     (
         "e.self:AddMoneyToPP(40, 30, 20, 100, true); e.self:AddPlatinum(5); e.self:TakePlatinum(2)",
         "e.self:GetMoney(3, 0) .. ',' .. e.self:GetMoney(2, 0) .. ',' .. e.self:GetMoney(1, 0) .. ',' .. e.self:GetMoney(0, 0)",
-        "103,20,30,40",
+        // TakePlatinum is TakeMoneyFromPP(2000 copper): it spends the copper, the silver and part of the gold first
+        // and gives change (Client::TakeMoneyFromPP)
+        "105,3,4,0",
     ),
     ("", "e.self:GetCarriedMoney()", "105340"),
     (

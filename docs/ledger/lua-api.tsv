@@ -1,44 +1,44 @@
 # Lua API. Written by `eq-ledger write`; do not edit. See README.md.
 unit	state	rust	eq-bot	note
-Appearance.Crouching	present	crates/eq-quest-lua		constant
-Appearance.Dead	present	crates/eq-quest-lua		constant
-Appearance.Looting	present	crates/eq-quest-lua		constant
-Appearance.Sitting	present	crates/eq-quest-lua		constant
-Appearance.Standing	present	crates/eq-quest-lua		constant
-BT.Animal	present	crates/eq-quest-lua		constant
-BT.Atenha_Ra	present	crates/eq-quest-lua		constant
-BT.Boxes	present	crates/eq-quest-lua		constant
-BT.Construct	present	crates/eq-quest-lua		constant
-BT.Dragon	present	crates/eq-quest-lua		constant
-BT.Dragon3	present	crates/eq-quest-lua		constant
-BT.Draz_Nurakk	present	crates/eq-quest-lua		constant
-BT.Extraplanar	present	crates/eq-quest-lua		constant
-BT.Giant	present	crates/eq-quest-lua		constant
-BT.Greater_Akheva	present	crates/eq-quest-lua		constant
-BT.Humanoid	present	crates/eq-quest-lua		constant
-BT.Insect	present	crates/eq-quest-lua		constant
-BT.InvisMan	present	crates/eq-quest-lua		constant
-BT.Khati_Sha	present	crates/eq-quest-lua		constant
-BT.Luggald	present	crates/eq-quest-lua		constant
-BT.Lycanthrope	present	crates/eq-quest-lua		constant
-BT.Magical	present	crates/eq-quest-lua		constant
-BT.Monster	present	crates/eq-quest-lua		constant
-BT.Muramite	present	crates/eq-quest-lua		constant
-BT.NoTarget	present	crates/eq-quest-lua		constant
-BT.NoTarget2	present	crates/eq-quest-lua		constant
-BT.Plant	present	crates/eq-quest-lua		constant
-BT.RaidGiant	present	crates/eq-quest-lua		constant
-BT.Seru	present	crates/eq-quest-lua		constant
-BT.Special	present	crates/eq-quest-lua		constant
-BT.Summoned	present	crates/eq-quest-lua		constant
-BT.Summoned2	present	crates/eq-quest-lua		constant
-BT.Summoned3	present	crates/eq-quest-lua		constant
-BT.SummonedUndead	present	crates/eq-quest-lua		constant
-BT.SwarmPet	present	crates/eq-quest-lua		constant
-BT.Undead	present	crates/eq-quest-lua		constant
-BT.Vampire	present	crates/eq-quest-lua		constant
-BT.VeliousDragon	present	crates/eq-quest-lua		constant
-BT.Zek	present	crates/eq-quest-lua		constant
+Appearance.Crouching	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Appearance.Dead	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Appearance.Looting	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Appearance.Sitting	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Appearance.Standing	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Animal	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Atenha_Ra	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Boxes	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Construct	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Dragon	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Dragon3	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Draz_Nurakk	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Extraplanar	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Giant	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Greater_Akheva	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Humanoid	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Insect	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.InvisMan	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Khati_Sha	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Luggald	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Lycanthrope	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Magical	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Monster	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Muramite	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.NoTarget	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.NoTarget2	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Plant	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.RaidGiant	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Seru	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Special	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Summoned	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Summoned2	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Summoned3	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.SummonedUndead	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.SwarmPet	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Undead	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Vampire	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.VeliousDragon	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+BT.Zek	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Bot:AddBotItem	excluded	S1 bots		method, 9 overloads
 Bot:AddItem	excluded	S1 bots		method
 Bot:ApplySpell	excluded	S1 bots		method, 5 overloads
@@ -89,9 +89,9 @@ Bot:HasAugmentEquippedByID	excluded	S1 bots		method
 Bot:HasBotItem	excluded	S1 bots		method
 Bot:HasBotSpellEntry	excluded	S1 bots		method
 Bot:HasItemEquippedByID	excluded	S1 bots		method
-Bot:IsGrouped	excluded	S1 bots		method
-Bot:IsSitting	excluded	S1 bots		method
-Bot:IsStanding	excluded	S1 bots		method
+Bot:IsGrouped	excluded	S1 bots	tests/g7c/lua_client_profile.rs	method
+Bot:IsSitting	excluded	S1 bots	tests/g7c/lua_client_profile.rs	method
+Bot:IsStanding	excluded	S1 bots	tests/g7c/lua_client_profile.rs	method
 Bot:OwnerMessage	excluded	S1 bots		method
 Bot:RaidGroupSay	excluded	S1 bots		method
 Bot:ReloadBotDataBuckets	excluded	S1 bots		method
@@ -133,52 +133,52 @@ Buff:GetVirusSpreadTime	present	crates/eq-quest-lua		method
 Buff:IsCasterClient	present	crates/eq-quest-lua		method
 Buff:IsPersistentBuff	present	crates/eq-quest-lua		method
 Buff:SendsClientUpdate	present	crates/eq-quest-lua		method
-Class.ADVENTURE_MERCHANT	present	crates/eq-quest-lua		constant
-Class.ADVENTURE_RECRUITER	present	crates/eq-quest-lua		constant
-Class.ALT_CURRENCY_MERCHANT	present	crates/eq-quest-lua		constant
-Class.BANKER	present	crates/eq-quest-lua		constant
-Class.BARD	present	crates/eq-quest-lua		constant
-Class.BARDGM	present	crates/eq-quest-lua		constant
-Class.BEASTLORD	present	crates/eq-quest-lua		constant
-Class.BEASTLORDGM	present	crates/eq-quest-lua		constant
-Class.BERSERKER	present	crates/eq-quest-lua		constant
-Class.BERSERKERGM	present	crates/eq-quest-lua		constant
-Class.CLERIC	present	crates/eq-quest-lua		constant
-Class.CLERICGM	present	crates/eq-quest-lua		constant
-Class.DARK_REIGN_MERCHANT	present	crates/eq-quest-lua		constant
-Class.DISCORD_MERCHANT	present	crates/eq-quest-lua		constant
-Class.DRUID	present	crates/eq-quest-lua		constant
-Class.DRUIDGM	present	crates/eq-quest-lua		constant
-Class.ENCHANTER	present	crates/eq-quest-lua		constant
-Class.ENCHANTERGM	present	crates/eq-quest-lua		constant
-Class.FELLOWSHIP_MASTER	present	crates/eq-quest-lua		constant
-Class.GUILD_BANKER	present	crates/eq-quest-lua		constant
-Class.GUILD_TRIBUTE_MASTER	present	crates/eq-quest-lua		constant
-Class.LDON_TREASURE	present	crates/eq-quest-lua		constant
-Class.MAGICIAN	present	crates/eq-quest-lua		constant
-Class.MAGICIANGM	present	crates/eq-quest-lua		constant
-Class.MERCENARY_MASTER	present	crates/eq-quest-lua		constant
-Class.MERCHANT	present	crates/eq-quest-lua		constant
-Class.MONK	present	crates/eq-quest-lua		constant
-Class.MONKGM	present	crates/eq-quest-lua		constant
-Class.NECROMANCER	present	crates/eq-quest-lua		constant
-Class.NECROMANCERGM	present	crates/eq-quest-lua		constant
-Class.NORRATHS_KEEPERS_MERCHANT	present	crates/eq-quest-lua		constant
-Class.PALADIN	present	crates/eq-quest-lua		constant
-Class.PALADINGM	present	crates/eq-quest-lua		constant
-Class.RANGER	present	crates/eq-quest-lua		constant
-Class.RANGERGM	present	crates/eq-quest-lua		constant
-Class.ROGUE	present	crates/eq-quest-lua		constant
-Class.ROGUEGM	present	crates/eq-quest-lua		constant
-Class.SHADOWKNIGHT	present	crates/eq-quest-lua		constant
-Class.SHADOWKNIGHTGM	present	crates/eq-quest-lua		constant
-Class.SHAMAN	present	crates/eq-quest-lua		constant
-Class.SHAMANGM	present	crates/eq-quest-lua		constant
-Class.TRIBUTE_MASTER	present	crates/eq-quest-lua		constant
-Class.WARRIOR	present	crates/eq-quest-lua		constant
-Class.WARRIORGM	present	crates/eq-quest-lua		constant
-Class.WIZARD	present	crates/eq-quest-lua		constant
-Class.WIZARDGM	present	crates/eq-quest-lua		constant
+Class.ADVENTURE_MERCHANT	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.ADVENTURE_RECRUITER	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.ALT_CURRENCY_MERCHANT	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.BANKER	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.BARD	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.BARDGM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.BEASTLORD	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.BEASTLORDGM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.BERSERKER	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.BERSERKERGM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.CLERIC	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.CLERICGM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.DARK_REIGN_MERCHANT	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.DISCORD_MERCHANT	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.DRUID	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.DRUIDGM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.ENCHANTER	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.ENCHANTERGM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.FELLOWSHIP_MASTER	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.GUILD_BANKER	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.GUILD_TRIBUTE_MASTER	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.LDON_TREASURE	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.MAGICIAN	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.MAGICIANGM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.MERCENARY_MASTER	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.MERCHANT	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.MONK	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.MONKGM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.NECROMANCER	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.NECROMANCERGM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.NORRATHS_KEEPERS_MERCHANT	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.PALADIN	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.PALADINGM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.RANGER	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.RANGERGM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.ROGUE	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.ROGUEGM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.SHADOWKNIGHT	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.SHADOWKNIGHTGM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.SHAMAN	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.SHAMANGM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.TRIBUTE_MASTER	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.WARRIOR	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.WARRIORGM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.WIZARD	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Class.WIZARDGM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Client:AccountID	present	crates/eq-quest-lua		method
 Client:AccountName	present	crates/eq-quest-lua		method
 Client:AddAAPoints	present	crates/eq-quest-lua		method
@@ -310,10 +310,10 @@ Client:GetCarriedMoney	present	crates/eq-quest-lua		method
 Client:GetCarriedPlatinum	present	crates/eq-quest-lua		method
 Client:GetCharacterFactionLevel	present	crates/eq-quest-lua		method
 Client:GetClassAbbreviation	present	crates/eq-quest-lua		method
-Client:GetClassBitmask	present	crates/eq-quest-lua		method
+Client:GetClassBitmask	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:GetClientMaxLevel	present	crates/eq-quest-lua		method
-Client:GetClientVersion	present	crates/eq-quest-lua		method
-Client:GetClientVersionBit	present	crates/eq-quest-lua		method
+Client:GetClientVersion	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
+Client:GetClientVersionBit	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:GetCorpseCount	present	crates/eq-quest-lua		method
 Client:GetCorpseID	present	crates/eq-quest-lua		method
 Client:GetCorpseItemAt	present	crates/eq-quest-lua		method
@@ -334,8 +334,8 @@ Client:GetExpeditionLockouts	present	crates/eq-quest-lua		method, 2 overloads
 Client:GetFace	present	crates/eq-quest-lua		method
 Client:GetFactionLevel	present	crates/eq-quest-lua		method
 Client:GetFeigned	present	crates/eq-quest-lua		method
-Client:GetGM	present	crates/eq-quest-lua		method
-Client:GetGMStatus	present	crates/eq-quest-lua		method
+Client:GetGM	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
+Client:GetGMStatus	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:GetGroup	present	crates/eq-quest-lua		method
 Client:GetGroupPoints	present	crates/eq-quest-lua		method
 Client:GetGuildPublicNote	present	crates/eq-quest-lua		method
@@ -369,7 +369,7 @@ Client:GetMoney	present	crates/eq-quest-lua		method
 Client:GetNextAvailableDisciplineSlot	present	crates/eq-quest-lua		method, 2 overloads
 Client:GetNextAvailableSpellBookSlot	present	crates/eq-quest-lua		method, 2 overloads
 Client:GetPEQZoneFlags	present	crates/eq-quest-lua		method
-Client:GetPVP	present	crates/eq-quest-lua		method
+Client:GetPVP	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:GetPVPPoints	present	crates/eq-quest-lua		method
 Client:GetPotionBeltItemID	present	crates/eq-quest-lua		method
 Client:GetPotionBeltItemIcon	present	crates/eq-quest-lua		method
@@ -424,17 +424,17 @@ Client:IncrementAA	present	crates/eq-quest-lua		method
 Client:IsAutoAttackEnabled	present	crates/eq-quest-lua		method
 Client:IsAutoFireEnabled	present	crates/eq-quest-lua		method
 Client:IsCrouching	present	crates/eq-quest-lua		method
-Client:IsDead	present	crates/eq-quest-lua		method
+Client:IsDead	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:IsDueling	present	crates/eq-quest-lua		method
 Client:IsEXPEnabled	present	crates/eq-quest-lua		method
-Client:IsGrouped	present	crates/eq-quest-lua		method
-Client:IsInAGuild	present	crates/eq-quest-lua		method
+Client:IsGrouped	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
+Client:IsInAGuild	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:IsLD	present	crates/eq-quest-lua		method
 Client:IsMedding	present	crates/eq-quest-lua		method
 Client:IsNameChangeAllowed	present	crates/eq-quest-lua		method
-Client:IsRaidGrouped	present	crates/eq-quest-lua		method
-Client:IsSitting	present	crates/eq-quest-lua		method
-Client:IsStanding	present	crates/eq-quest-lua		method
+Client:IsRaidGrouped	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
+Client:IsSitting	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
+Client:IsStanding	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:IsTaskActive	present	crates/eq-quest-lua		method
 Client:IsTaskActivityActive	present	crates/eq-quest-lua		method
 Client:IsTaskCompleted	present	crates/eq-quest-lua		method
@@ -613,14 +613,14 @@ Client:UseAugmentContainer	present	crates/eq-quest-lua		method
 Client:UseDiscipline	present	crates/eq-quest-lua		method
 Client:WorldKick	present	crates/eq-quest-lua		method
 ClientList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
-ClientVersion.RoF	present	crates/eq-quest-lua		constant
-ClientVersion.RoF2	present	crates/eq-quest-lua		constant
-ClientVersion.SoD	present	crates/eq-quest-lua		constant
-ClientVersion.SoF	present	crates/eq-quest-lua		constant
-ClientVersion.Titanium	present	crates/eq-quest-lua		constant
-ClientVersion.UF	present	crates/eq-quest-lua		constant
-ClientVersion.Underfoot	present	crates/eq-quest-lua		constant
-ClientVersion.Unknown	present	crates/eq-quest-lua		constant
+ClientVersion.RoF	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ClientVersion.RoF2	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ClientVersion.SoD	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ClientVersion.SoF	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ClientVersion.Titanium	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ClientVersion.UF	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ClientVersion.Underfoot	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ClientVersion.Unknown	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Corpse:AddItem	present	crates/eq-quest-lua		method, 3 overloads
 Corpse:AddLooter	present	crates/eq-quest-lua		method
 Corpse:AllowMobLoot	present	crates/eq-quest-lua		method
@@ -827,153 +827,153 @@ EntityList:SignalBotByBotName	missing			method
 EntityList:SignalMobsByNPCID	present	crates/eq-quest-lua		method
 EntityList.null (property)	present	crates/eq-quest-lua		property
 EntityList.valid (property)	present	crates/eq-quest-lua		property
-Event.aa_buy	present	crates/eq-quest-lua		constant
-Event.aa_exp_gained	present	crates/eq-quest-lua		constant
-Event.aa_gained	present	crates/eq-quest-lua		constant
-Event.aa_loss	present	crates/eq-quest-lua		constant
-Event.aggro	present	crates/eq-quest-lua		constant
-Event.aggro_say	present	crates/eq-quest-lua		constant
-Event.alt_currency_gain	present	crates/eq-quest-lua		constant
-Event.alt_currency_loss	present	crates/eq-quest-lua		constant
-Event.alt_currency_merchant_buy	present	crates/eq-quest-lua		constant
-Event.alt_currency_merchant_sell	present	crates/eq-quest-lua		constant
-Event.attack	present	crates/eq-quest-lua		constant
-Event.augment_insert	present	crates/eq-quest-lua		constant
-Event.augment_insert_client	present	crates/eq-quest-lua		constant
-Event.augment_item	present	crates/eq-quest-lua		constant
-Event.augment_remove	present	crates/eq-quest-lua		constant
-Event.augment_remove_client	present	crates/eq-quest-lua		constant
+Event.aa_buy	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.aa_exp_gained	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.aa_gained	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.aa_loss	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.aggro	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.aggro_say	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.alt_currency_gain	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.alt_currency_loss	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.alt_currency_merchant_buy	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.alt_currency_merchant_sell	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.attack	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.augment_insert	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.augment_insert_client	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.augment_item	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.augment_remove	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.augment_remove_client	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Event.bot_create	missing			constant
-Event.cast	present	crates/eq-quest-lua		constant
-Event.cast_begin	present	crates/eq-quest-lua		constant
-Event.cast_on	present	crates/eq-quest-lua		constant
-Event.charm_end	present	crates/eq-quest-lua		constant
-Event.charm_start	present	crates/eq-quest-lua		constant
-Event.click_door	present	crates/eq-quest-lua		constant
-Event.click_object	present	crates/eq-quest-lua		constant
-Event.combat	present	crates/eq-quest-lua		constant
-Event.combine_failure	present	crates/eq-quest-lua		constant
-Event.combine_success	present	crates/eq-quest-lua		constant
-Event.command	present	crates/eq-quest-lua		constant
-Event.connect	present	crates/eq-quest-lua		constant
-Event.consider	present	crates/eq-quest-lua		constant
-Event.consider_corpse	present	crates/eq-quest-lua		constant
-Event.crystal_gain	present	crates/eq-quest-lua		constant
-Event.crystal_loss	present	crates/eq-quest-lua		constant
-Event.damage_given	present	crates/eq-quest-lua		constant
-Event.damage_taken	present	crates/eq-quest-lua		constant
-Event.death	present	crates/eq-quest-lua		constant
-Event.death_complete	present	crates/eq-quest-lua		constant
-Event.death_zone	present	crates/eq-quest-lua		constant
-Event.despawn	present	crates/eq-quest-lua		constant
-Event.despawn_zone	present	crates/eq-quest-lua		constant
-Event.destroy_item	present	crates/eq-quest-lua		constant
-Event.destroy_item_client	present	crates/eq-quest-lua		constant
-Event.disconnect	present	crates/eq-quest-lua		constant
-Event.discover_item	present	crates/eq-quest-lua		constant
-Event.drop_item	present	crates/eq-quest-lua		constant
-Event.drop_item_client	present	crates/eq-quest-lua		constant
-Event.duel_lose	present	crates/eq-quest-lua		constant
-Event.duel_win	present	crates/eq-quest-lua		constant
-Event.encounter_load	present	crates/eq-quest-lua		constant
-Event.encounter_unload	present	crates/eq-quest-lua		constant
-Event.enter	present	crates/eq-quest-lua		constant
-Event.enter_area	present	crates/eq-quest-lua		constant
-Event.enter_zone	present	crates/eq-quest-lua		constant
-Event.entity_variable_delete	present	crates/eq-quest-lua		constant
-Event.entity_variable_set	present	crates/eq-quest-lua		constant
-Event.entity_variable_update	present	crates/eq-quest-lua		constant
-Event.environmental_damage	present	crates/eq-quest-lua		constant
-Event.equip_item	present	crates/eq-quest-lua		constant
+Event.cast	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.cast_begin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.cast_on	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.charm_end	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.charm_start	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.click_door	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.click_object	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.combat	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.combine_failure	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.combine_success	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.command	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.connect	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.consider	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.consider_corpse	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.crystal_gain	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.crystal_loss	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.damage_given	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.damage_taken	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.death	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.death_complete	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.death_zone	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.despawn	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.despawn_zone	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.destroy_item	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.destroy_item_client	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.disconnect	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.discover_item	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.drop_item	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.drop_item_client	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.duel_lose	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.duel_win	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.encounter_load	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.encounter_unload	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.enter	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.enter_area	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.enter_zone	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.entity_variable_delete	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.entity_variable_set	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.entity_variable_update	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.environmental_damage	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.equip_item	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Event.equip_item_bot	missing			constant
-Event.equip_item_client	present	crates/eq-quest-lua		constant
-Event.exit	present	crates/eq-quest-lua		constant
-Event.exp_gain	present	crates/eq-quest-lua		constant
-Event.feign_death	present	crates/eq-quest-lua		constant
-Event.fish_failure	present	crates/eq-quest-lua		constant
-Event.fish_start	present	crates/eq-quest-lua		constant
-Event.fish_success	present	crates/eq-quest-lua		constant
-Event.forage_failure	present	crates/eq-quest-lua		constant
-Event.forage_success	present	crates/eq-quest-lua		constant
-Event.gm_command	present	crates/eq-quest-lua		constant
-Event.group_change	present	crates/eq-quest-lua		constant
-Event.hate_list	present	crates/eq-quest-lua		constant
-Event.hp	present	crates/eq-quest-lua		constant
-Event.inspect	present	crates/eq-quest-lua		constant
-Event.item_click	present	crates/eq-quest-lua		constant
-Event.item_click_cast	present	crates/eq-quest-lua		constant
-Event.item_click_cast_client	present	crates/eq-quest-lua		constant
-Event.item_click_client	present	crates/eq-quest-lua		constant
-Event.item_enter_zone	present	crates/eq-quest-lua		constant
-Event.killed_merit	present	crates/eq-quest-lua		constant
-Event.language_skill_up	present	crates/eq-quest-lua		constant
-Event.ldon_points_gain	present	crates/eq-quest-lua		constant
-Event.ldon_points_loss	present	crates/eq-quest-lua		constant
-Event.leave_area	present	crates/eq-quest-lua		constant
-Event.level_down	present	crates/eq-quest-lua		constant
-Event.level_up	present	crates/eq-quest-lua		constant
-Event.loot	present	crates/eq-quest-lua		constant
-Event.loot_added	present	crates/eq-quest-lua		constant
-Event.loot_zone	present	crates/eq-quest-lua		constant
-Event.memorize_spell	present	crates/eq-quest-lua		constant
-Event.merchant_buy	present	crates/eq-quest-lua		constant
-Event.merchant_open	present	crates/eq-quest-lua		constant
-Event.merchant_presell	present	crates/eq-quest-lua		constant
-Event.merchant_sell	present	crates/eq-quest-lua		constant
-Event.payload	present	crates/eq-quest-lua		constant
-Event.pet_command	present	crates/eq-quest-lua		constant
-Event.player_pickup	present	crates/eq-quest-lua		constant
-Event.popup_response	present	crates/eq-quest-lua		constant
-Event.proximity_say	present	crates/eq-quest-lua		constant
-Event.read	present	crates/eq-quest-lua		constant
-Event.say	present	crates/eq-quest-lua		constant
-Event.scale_calc	present	crates/eq-quest-lua		constant
-Event.scribe_spell	present	crates/eq-quest-lua		constant
-Event.signal	present	crates/eq-quest-lua		constant
-Event.skill_up	present	crates/eq-quest-lua		constant
-Event.slay	present	crates/eq-quest-lua		constant
-Event.spawn	present	crates/eq-quest-lua		constant
-Event.spawn_zone	present	crates/eq-quest-lua		constant
-Event.spell_buff_tic	present	crates/eq-quest-lua		constant
-Event.spell_effect	present	crates/eq-quest-lua		constant
-Event.spell_effect_translocate_complete	present	crates/eq-quest-lua		constant
-Event.spell_fade	present	crates/eq-quest-lua		constant
-Event.target_change	present	crates/eq-quest-lua		constant
-Event.task_accepted	present	crates/eq-quest-lua		constant
-Event.task_before_update	present	crates/eq-quest-lua		constant
-Event.task_complete	present	crates/eq-quest-lua		constant
-Event.task_fail	present	crates/eq-quest-lua		constant
-Event.task_stage_complete	present	crates/eq-quest-lua		constant
-Event.task_update	present	crates/eq-quest-lua		constant
-Event.test_buff	present	crates/eq-quest-lua		constant
-Event.tick	present	crates/eq-quest-lua		constant
-Event.timer	present	crates/eq-quest-lua		constant
-Event.timer_pause	present	crates/eq-quest-lua		constant
-Event.timer_resume	present	crates/eq-quest-lua		constant
-Event.timer_start	present	crates/eq-quest-lua		constant
-Event.timer_stop	present	crates/eq-quest-lua		constant
-Event.trade	present	crates/eq-quest-lua		constant
-Event.unaugment_item	present	crates/eq-quest-lua		constant
-Event.unequip_item	present	crates/eq-quest-lua		constant
+Event.equip_item_client	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.exit	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.exp_gain	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.feign_death	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.fish_failure	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.fish_start	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.fish_success	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.forage_failure	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.forage_success	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.gm_command	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.group_change	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.hate_list	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.hp	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.inspect	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.item_click	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.item_click_cast	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.item_click_cast_client	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.item_click_client	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.item_enter_zone	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.killed_merit	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.language_skill_up	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.ldon_points_gain	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.ldon_points_loss	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.leave_area	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.level_down	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.level_up	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.loot	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.loot_added	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.loot_zone	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.memorize_spell	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.merchant_buy	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.merchant_open	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.merchant_presell	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.merchant_sell	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.payload	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.pet_command	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.player_pickup	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.popup_response	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.proximity_say	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.read	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.say	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.scale_calc	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.scribe_spell	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.signal	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.skill_up	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.slay	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.spawn	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.spawn_zone	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.spell_buff_tic	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.spell_effect	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.spell_effect_translocate_complete	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.spell_fade	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.target_change	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.task_accepted	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.task_before_update	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.task_complete	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.task_fail	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.task_stage_complete	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.task_update	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.test_buff	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.tick	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.timer	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.timer_pause	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.timer_resume	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.timer_start	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.timer_stop	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.trade	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.unaugment_item	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.unequip_item	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Event.unequip_item_bot	missing			constant
-Event.unequip_item_client	present	crates/eq-quest-lua		constant
-Event.unhandled_opcode	present	crates/eq-quest-lua		constant
-Event.unmemorize_spell	present	crates/eq-quest-lua		constant
-Event.unscribe_spell	present	crates/eq-quest-lua		constant
-Event.use_skill	present	crates/eq-quest-lua		constant
-Event.warp	present	crates/eq-quest-lua		constant
-Event.waypoint_arrive	present	crates/eq-quest-lua		constant
-Event.waypoint_depart	present	crates/eq-quest-lua		constant
-Event.weapon_proc	present	crates/eq-quest-lua		constant
-Event.zone	present	crates/eq-quest-lua		constant
-ExpSource.Death	present	crates/eq-quest-lua		constant
-ExpSource.GM	present	crates/eq-quest-lua		constant
-ExpSource.Kill	present	crates/eq-quest-lua		constant
-ExpSource.LDoNChest	present	crates/eq-quest-lua		constant
-ExpSource.Quest	present	crates/eq-quest-lua		constant
-ExpSource.Resurrection	present	crates/eq-quest-lua		constant
-ExpSource.Sacrifice	present	crates/eq-quest-lua		constant
-ExpSource.Task	present	crates/eq-quest-lua		constant
+Event.unequip_item_client	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.unhandled_opcode	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.unmemorize_spell	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.unscribe_spell	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.use_skill	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.warp	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.waypoint_arrive	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.waypoint_depart	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.weapon_proc	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Event.zone	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ExpSource.Death	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ExpSource.GM	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ExpSource.Kill	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ExpSource.LDoNChest	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ExpSource.Quest	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ExpSource.Resurrection	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ExpSource.Sacrifice	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ExpSource.Task	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Expedition:AddLockout	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	method
 Expedition:AddLockoutDuration	present	crates/eq-quest-lua		method, 2 overloads
 Expedition:AddReplayLockout	present	crates/eq-quest-lua		method
@@ -1010,47 +1010,47 @@ Expedition:SetZoneInLocation	present	crates/eq-quest-lua		method
 Expedition:UpdateLockoutDuration	present	crates/eq-quest-lua		method, 2 overloads
 Expedition.null (property)	present	crates/eq-quest-lua		property
 Expedition.valid (property)	present	crates/eq-quest-lua		property
-ExpeditionLockMessage.Begin	present	crates/eq-quest-lua		constant
-ExpeditionLockMessage.Close	present	crates/eq-quest-lua		constant
-ExpeditionLockMessage.None	present	crates/eq-quest-lua		constant
-Faction.Ally	present	crates/eq-quest-lua		constant
-Faction.Amiable	present	crates/eq-quest-lua		constant
-Faction.Apprehensive	present	crates/eq-quest-lua		constant
-Faction.Dubious	present	crates/eq-quest-lua		constant
-Faction.Indifferent	present	crates/eq-quest-lua		constant
-Faction.Kindly	present	crates/eq-quest-lua		constant
-Faction.Scowls	present	crates/eq-quest-lua		constant
-Faction.Threatenly	present	crates/eq-quest-lua		constant
-Faction.Warmly	present	crates/eq-quest-lua		constant
-Filter.Auctions	present	crates/eq-quest-lua		constant
-Filter.BadWords	present	crates/eq-quest-lua		constant
-Filter.BardSongs	present	crates/eq-quest-lua		constant
-Filter.BardSongsOnPets	present	crates/eq-quest-lua		constant
-Filter.DOT	present	crates/eq-quest-lua		constant
-Filter.DamageShields	present	crates/eq-quest-lua		constant
-Filter.FocusEffects	present	crates/eq-quest-lua		constant
-Filter.GroupChat	present	crates/eq-quest-lua		constant
-Filter.GuildChat	present	crates/eq-quest-lua		constant
-Filter.HealOverTime	present	crates/eq-quest-lua		constant
-Filter.ItemSpeech	present	crates/eq-quest-lua		constant
-Filter.MeleeCrits	present	crates/eq-quest-lua		constant
-Filter.MissedMe	present	crates/eq-quest-lua		constant
-Filter.MyMisses	present	crates/eq-quest-lua		constant
-Filter.NPCSpells	present	crates/eq-quest-lua		constant
-Filter.None	present	crates/eq-quest-lua		constant
-Filter.OOC	present	crates/eq-quest-lua		constant
-Filter.OthersHit	present	crates/eq-quest-lua		constant
-Filter.OthersMiss	present	crates/eq-quest-lua		constant
-Filter.PCSpells	present	crates/eq-quest-lua		constant
-Filter.PetHits	present	crates/eq-quest-lua		constant
-Filter.PetMisses	present	crates/eq-quest-lua		constant
-Filter.PetSpells	present	crates/eq-quest-lua		constant
-Filter.Shouts	present	crates/eq-quest-lua		constant
-Filter.Socials	present	crates/eq-quest-lua		constant
-Filter.SpellCrits	present	crates/eq-quest-lua		constant
-Filter.SpellDamage	present	crates/eq-quest-lua		constant
-Filter.Strikethrough	present	crates/eq-quest-lua		constant
-Filter.Stuns	present	crates/eq-quest-lua		constant
+ExpeditionLockMessage.Begin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ExpeditionLockMessage.Close	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+ExpeditionLockMessage.None	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Faction.Ally	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Faction.Amiable	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Faction.Apprehensive	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Faction.Dubious	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Faction.Indifferent	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Faction.Kindly	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Faction.Scowls	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Faction.Threatenly	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Faction.Warmly	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.Auctions	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.BadWords	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.BardSongs	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.BardSongsOnPets	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.DOT	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.DamageShields	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.FocusEffects	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.GroupChat	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.GuildChat	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.HealOverTime	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.ItemSpeech	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.MeleeCrits	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.MissedMe	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.MyMisses	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.NPCSpells	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.None	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.OOC	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.OthersHit	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.OthersMiss	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.PCSpells	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.PetHits	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.PetMisses	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.PetSpells	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.Shouts	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.Socials	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.SpellCrits	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.SpellDamage	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.Strikethrough	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Filter.Stuns	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Group:CastGroupSpell	present	crates/eq-quest-lua		method
 Group:DisbandGroup	present	crates/eq-quest-lua		method
 Group:DoesAnyMemberHaveExpeditionLockout	present	crates/eq-quest-lua		method, 2 overloads
@@ -1355,154 +1355,154 @@ ItemInst:SetTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 ItemInst:StopTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 ItemInst.null (property)	present	crates/eq-quest-lua		property
 ItemInst.valid (property)	present	crates/eq-quest-lua		property
-JournalMode.Log1	present	crates/eq-quest-lua		constant
-JournalMode.Log2	present	crates/eq-quest-lua		constant
-JournalMode.None	present	crates/eq-quest-lua		constant
-Language.Alaran	present	crates/eq-quest-lua		constant
-Language.Barbarian	present	crates/eq-quest-lua		constant
-Language.CombineTongue	present	crates/eq-quest-lua		constant
-Language.CommonTongue	present	crates/eq-quest-lua		constant
-Language.DarkElvish	present	crates/eq-quest-lua		constant
-Language.DarkSpeech	present	crates/eq-quest-lua		constant
-Language.Dragon	present	crates/eq-quest-lua		constant
-Language.Dwarvish	present	crates/eq-quest-lua		constant
-Language.ElderDragon	present	crates/eq-quest-lua		constant
-Language.ElderElvish	present	crates/eq-quest-lua		constant
-Language.ElderTeirDal	present	crates/eq-quest-lua		constant
-Language.Elvish	present	crates/eq-quest-lua		constant
-Language.Erudian	present	crates/eq-quest-lua		constant
-Language.Faerie	present	crates/eq-quest-lua		constant
-Language.Froglok	present	crates/eq-quest-lua		constant
-Language.Gnoll	present	crates/eq-quest-lua		constant
-Language.Gnomish	present	crates/eq-quest-lua		constant
-Language.Goblin	present	crates/eq-quest-lua		constant
-Language.Hadal	present	crates/eq-quest-lua		constant
-Language.Halfling	present	crates/eq-quest-lua		constant
-Language.Lizardman	present	crates/eq-quest-lua		constant
-Language.MaxValue	present	crates/eq-quest-lua		constant
-Language.Ogre	present	crates/eq-quest-lua		constant
-Language.OldErudian	present	crates/eq-quest-lua		constant
-Language.Orcish	present	crates/eq-quest-lua		constant
-Language.ThievesCant	present	crates/eq-quest-lua		constant
-Language.Troll	present	crates/eq-quest-lua		constant
-Language.Unknown27	present	crates/eq-quest-lua		constant
-Language.VahShir	present	crates/eq-quest-lua		constant
-MT.Auction	present	crates/eq-quest-lua		constant
-MT.AuctionEcho	present	crates/eq-quest-lua		constant
-MT.Black	present	crates/eq-quest-lua		constant
-MT.Blue	present	crates/eq-quest-lua		constant
-MT.BrightBlue	present	crates/eq-quest-lua		constant
-MT.Broadcasts	present	crates/eq-quest-lua		constant
-MT.Channel1	present	crates/eq-quest-lua		constant
-MT.Channel10	present	crates/eq-quest-lua		constant
-MT.Channel2	present	crates/eq-quest-lua		constant
-MT.Channel3	present	crates/eq-quest-lua		constant
-MT.Channel4	present	crates/eq-quest-lua		constant
-MT.Channel5	present	crates/eq-quest-lua		constant
-MT.Channel6	present	crates/eq-quest-lua		constant
-MT.Channel7	present	crates/eq-quest-lua		constant
-MT.Channel8	present	crates/eq-quest-lua		constant
-MT.Channel9	present	crates/eq-quest-lua		constant
-MT.Chat	present	crates/eq-quest-lua		constant
-MT.Chat10Echo	present	crates/eq-quest-lua		constant
-MT.Chat1Echo	present	crates/eq-quest-lua		constant
-MT.Chat2Echo	present	crates/eq-quest-lua		constant
-MT.Chat3Echo	present	crates/eq-quest-lua		constant
-MT.Chat4Echo	present	crates/eq-quest-lua		constant
-MT.Chat5Echo	present	crates/eq-quest-lua		constant
-MT.Chat6Echo	present	crates/eq-quest-lua		constant
-MT.Chat7Echo	present	crates/eq-quest-lua		constant
-MT.Chat8Echo	present	crates/eq-quest-lua		constant
-MT.Chat9Echo	present	crates/eq-quest-lua		constant
-MT.CritMelee	present	crates/eq-quest-lua		constant
-MT.Cyan	present	crates/eq-quest-lua		constant
-MT.DS	present	crates/eq-quest-lua		constant
-MT.DarkGray	present	crates/eq-quest-lua		constant
-MT.Default	present	crates/eq-quest-lua		constant
-MT.DefaultText	present	crates/eq-quest-lua		constant
-MT.DiceRoll	present	crates/eq-quest-lua		constant
-MT.DimGray	present	crates/eq-quest-lua		constant
-MT.Disciplines	present	crates/eq-quest-lua		constant
-MT.DoTDamage	present	crates/eq-quest-lua		constant
-MT.Emote	present	crates/eq-quest-lua		constant
-MT.EmoteEcho	present	crates/eq-quest-lua		constant
-MT.Experience	present	crates/eq-quest-lua		constant
-MT.FocusEffect	present	crates/eq-quest-lua		constant
-MT.Gray	present	crates/eq-quest-lua		constant
-MT.Green	present	crates/eq-quest-lua		constant
-MT.Group	present	crates/eq-quest-lua		constant
-MT.GroupEcho	present	crates/eq-quest-lua		constant
-MT.Guild	present	crates/eq-quest-lua		constant
-MT.GuildEcho	present	crates/eq-quest-lua		constant
-MT.ItemLink	present	crates/eq-quest-lua		constant
-MT.ItemSpeech	present	crates/eq-quest-lua		constant
-MT.Leadership	present	crates/eq-quest-lua		constant
-MT.LightBlue	present	crates/eq-quest-lua		constant
-MT.LightGray	present	crates/eq-quest-lua		constant
-MT.LightNavy	present	crates/eq-quest-lua		constant
-MT.Lime	present	crates/eq-quest-lua		constant
-MT.LootMessages	present	crates/eq-quest-lua		constant
-MT.Magenta	present	crates/eq-quest-lua		constant
-MT.MerchantBuySell	present	crates/eq-quest-lua		constant
-MT.MerchantOffer	present	crates/eq-quest-lua		constant
-MT.MoneySplit	present	crates/eq-quest-lua		constant
-MT.MyPet	present	crates/eq-quest-lua		constant
-MT.NPCEnrage	present	crates/eq-quest-lua		constant
-MT.NPCFlurry	present	crates/eq-quest-lua		constant
-MT.NPCQuestSay	present	crates/eq-quest-lua		constant
-MT.NPCRampage	present	crates/eq-quest-lua		constant
-MT.NonMelee	present	crates/eq-quest-lua		constant
-MT.OOC	present	crates/eq-quest-lua		constant
-MT.OOCEcho	present	crates/eq-quest-lua		constant
-MT.OtherDeath	present	crates/eq-quest-lua		constant
-MT.OtherHits	present	crates/eq-quest-lua		constant
-MT.OtherHitsYou	present	crates/eq-quest-lua		constant
-MT.OtherMisses	present	crates/eq-quest-lua		constant
-MT.OtherMissesYou	present	crates/eq-quest-lua		constant
-MT.OtherSpells	present	crates/eq-quest-lua		constant
-MT.PetCrit	present	crates/eq-quest-lua		constant
-MT.PetFlurry	present	crates/eq-quest-lua		constant
-MT.PetResponse	present	crates/eq-quest-lua		constant
-MT.PetSpell	present	crates/eq-quest-lua		constant
-MT.RaidSay	present	crates/eq-quest-lua		constant
-MT.Red	present	crates/eq-quest-lua		constant
-MT.Say	present	crates/eq-quest-lua		constant
-MT.SayEcho	present	crates/eq-quest-lua		constant
-MT.Shout	present	crates/eq-quest-lua		constant
-MT.ShoutECho	present	crates/eq-quest-lua		constant
-MT.Skills	present	crates/eq-quest-lua		constant
-MT.SpellCrits	present	crates/eq-quest-lua		constant
-MT.SpellFailure	present	crates/eq-quest-lua		constant
-MT.Spells	present	crates/eq-quest-lua		constant
-MT.StrikeThrough	present	crates/eq-quest-lua		constant
-MT.Stun	present	crates/eq-quest-lua		constant
-MT.System	present	crates/eq-quest-lua		constant
-MT.Tell	present	crates/eq-quest-lua		constant
-MT.TellEcho	present	crates/eq-quest-lua		constant
-MT.TooFarAway	present	crates/eq-quest-lua		constant
-MT.Unused1	present	crates/eq-quest-lua		constant
-MT.Unused2	present	crates/eq-quest-lua		constant
-MT.White	present	crates/eq-quest-lua		constant
-MT.Who	present	crates/eq-quest-lua		constant
-MT.WornOff	present	crates/eq-quest-lua		constant
-MT.YellForHelp	present	crates/eq-quest-lua		constant
-MT.Yellow	present	crates/eq-quest-lua		constant
-MT.YouHitOther	present	crates/eq-quest-lua		constant
-MT.YouMissOther	present	crates/eq-quest-lua		constant
-MT.YourDeath	present	crates/eq-quest-lua		constant
-Material.Arms	present	crates/eq-quest-lua		constant
-Material.Bracer	present	crates/eq-quest-lua		constant
-Material.Chest	present	crates/eq-quest-lua		constant
-Material.Count	present	crates/eq-quest-lua		constant
-Material.Feet	present	crates/eq-quest-lua		constant
-Material.Hands	present	crates/eq-quest-lua		constant
-Material.Head	present	crates/eq-quest-lua		constant
-Material.Invalid	present	crates/eq-quest-lua		constant
-Material.Legs	present	crates/eq-quest-lua		constant
-Material.Max	present	crates/eq-quest-lua		constant
-Material.Primary	present	crates/eq-quest-lua		constant
-Material.Secondary	present	crates/eq-quest-lua		constant
-Material.Wrist	present	crates/eq-quest-lua		constant
+JournalMode.Log1	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+JournalMode.Log2	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+JournalMode.None	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Alaran	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Barbarian	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.CombineTongue	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.CommonTongue	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.DarkElvish	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.DarkSpeech	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Dragon	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Dwarvish	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.ElderDragon	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.ElderElvish	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.ElderTeirDal	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Elvish	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Erudian	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Faerie	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Froglok	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Gnoll	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Gnomish	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Goblin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Hadal	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Halfling	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Lizardman	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.MaxValue	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Ogre	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.OldErudian	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Orcish	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.ThievesCant	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Troll	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.Unknown27	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Language.VahShir	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Auction	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.AuctionEcho	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Black	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Blue	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.BrightBlue	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Broadcasts	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Channel1	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Channel10	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Channel2	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Channel3	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Channel4	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Channel5	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Channel6	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Channel7	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Channel8	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Channel9	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Chat	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Chat10Echo	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Chat1Echo	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Chat2Echo	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Chat3Echo	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Chat4Echo	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Chat5Echo	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Chat6Echo	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Chat7Echo	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Chat8Echo	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Chat9Echo	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.CritMelee	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Cyan	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.DS	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.DarkGray	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Default	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.DefaultText	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.DiceRoll	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.DimGray	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Disciplines	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.DoTDamage	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Emote	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.EmoteEcho	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Experience	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.FocusEffect	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Gray	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Green	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Group	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.GroupEcho	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Guild	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.GuildEcho	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.ItemLink	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.ItemSpeech	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Leadership	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.LightBlue	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.LightGray	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.LightNavy	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Lime	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.LootMessages	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Magenta	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.MerchantBuySell	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.MerchantOffer	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.MoneySplit	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.MyPet	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.NPCEnrage	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.NPCFlurry	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.NPCQuestSay	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.NPCRampage	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.NonMelee	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.OOC	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.OOCEcho	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.OtherDeath	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.OtherHits	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.OtherHitsYou	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.OtherMisses	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.OtherMissesYou	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.OtherSpells	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.PetCrit	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.PetFlurry	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.PetResponse	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.PetSpell	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.RaidSay	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Red	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Say	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.SayEcho	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Shout	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.ShoutECho	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Skills	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.SpellCrits	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.SpellFailure	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Spells	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.StrikeThrough	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Stun	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.System	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Tell	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.TellEcho	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.TooFarAway	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Unused1	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Unused2	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.White	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Who	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.WornOff	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.YellForHelp	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.Yellow	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.YouHitOther	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.YouMissOther	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+MT.YourDeath	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Material.Arms	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Material.Bracer	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Material.Chest	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Material.Count	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Material.Feet	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Material.Hands	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Material.Head	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Material.Invalid	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Material.Legs	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Material.Max	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Material.Primary	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Material.Secondary	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Material.Wrist	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Merc:GetCostFormula	excluded	S2 mercenaries		method
 Merc:GetGroup	excluded	S2 mercenaries		method
 Merc:GetHatedCount	excluded	S2 mercenaries		method
@@ -1522,8 +1522,8 @@ Merc:GetTierID	excluded	S2 mercenaries		method
 Merc:HasOrMayGetAggro	excluded	S2 mercenaries		method
 Merc:IsMercenaryCaster	excluded	S2 mercenaries		method
 Merc:IsMercenaryCasterCombatRange	excluded	S2 mercenaries		method
-Merc:IsSitting	excluded	S2 mercenaries		method
-Merc:IsStanding	excluded	S2 mercenaries		method
+Merc:IsSitting	excluded	S2 mercenaries	tests/g7c/lua_client_profile.rs	method
+Merc:IsStanding	excluded	S2 mercenaries	tests/g7c/lua_client_profile.rs	method
 Merc:ScaleStats	excluded	S2 mercenaries		method, 2 overloads
 Merc:SendPayload	excluded	S2 mercenaries		method
 Merc:SetTarget	excluded	S2 mercenaries		method
@@ -1812,7 +1812,7 @@ Mob:GotoBind	present	crates/eq-quest-lua		method
 Mob:HalveAggro	present	crates/eq-quest-lua		method
 Mob:HasNPCSpecialAtk	present	crates/eq-quest-lua		method
 Mob:HasOwner	present	crates/eq-quest-lua		method
-Mob:HasPet	present	crates/eq-quest-lua		method
+Mob:HasPet	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:HasProcs	present	crates/eq-quest-lua		method
 Mob:HasShieldEquipped	present	crates/eq-quest-lua		method
 Mob:HasSpellEffect	present	crates/eq-quest-lua		method
@@ -1831,25 +1831,25 @@ Mob:IsBeneficialAllowed	present	crates/eq-quest-lua		method
 Mob:IsBerserk	present	crates/eq-quest-lua		method
 Mob:IsBlind	present	crates/eq-quest-lua		method
 Mob:IsBoat	present	crates/eq-quest-lua		method
-Mob:IsCasting	present	crates/eq-quest-lua		method
-Mob:IsCharmed	present	crates/eq-quest-lua		method
+Mob:IsCasting	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
+Mob:IsCharmed	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsControllableBoat	present	crates/eq-quest-lua		method
 Mob:IsDestructibleObject	present	crates/eq-quest-lua		method
 Mob:IsEliteMaterialItem	present	crates/eq-quest-lua		method
-Mob:IsEngaged	present	crates/eq-quest-lua		method
+Mob:IsEngaged	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsEnraged	present	crates/eq-quest-lua		method
 Mob:IsFamiliar	present	crates/eq-quest-lua		method
-Mob:IsFeared	present	crates/eq-quest-lua		method
+Mob:IsFeared	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsFindable	present	crates/eq-quest-lua		method
 Mob:IsHorse	present	crates/eq-quest-lua		method
 Mob:IsImmuneToSpell	present	crates/eq-quest-lua		method
 Mob:IsIntelligenceCasterClass	present	crates/eq-quest-lua		method
-Mob:IsInvisible	present	crates/eq-quest-lua		method, 2 overloads
+Mob:IsInvisible	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method, 2 overloads
 Mob:IsMeleeDisabled	present	crates/eq-quest-lua		method
-Mob:IsMezzed	present	crates/eq-quest-lua		method
+Mob:IsMezzed	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsMoving	present	crates/eq-quest-lua		method
 Mob:IsPausedTimer	present	crates/eq-quest-lua		method
-Mob:IsPet	present	crates/eq-quest-lua		method
+Mob:IsPet	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsPetOwnerBot	present	crates/eq-quest-lua		method
 Mob:IsPetOwnerClient	present	crates/eq-quest-lua		method
 Mob:IsPetOwnerNPC	present	crates/eq-quest-lua		method
@@ -1859,7 +1859,7 @@ Mob:IsRoamer	present	crates/eq-quest-lua		method
 Mob:IsRooted	present	crates/eq-quest-lua		method
 Mob:IsRunning	present	crates/eq-quest-lua		method
 Mob:IsSilenced	present	crates/eq-quest-lua		method
-Mob:IsStunned	present	crates/eq-quest-lua		method
+Mob:IsStunned	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsTargetLockPet	present	crates/eq-quest-lua		method
 Mob:IsTargetable	present	crates/eq-quest-lua		method
 Mob:IsTargeted	present	crates/eq-quest-lua		method
@@ -2765,181 +2765,181 @@ RuleB.Get	present	crates/eq-quest-lua		function
 RuleI.Get	present	crates/eq-quest-lua		function
 RuleR.Get	present	crates/eq-quest-lua		function
 RuleS.Get	present	crates/eq-quest-lua		function
-Skill.1HBlunt	present	crates/eq-quest-lua		constant
-Skill.1HPiercing	present	crates/eq-quest-lua		constant
-Skill.1HSlashing	present	crates/eq-quest-lua		constant
-Skill.2HBlunt	present	crates/eq-quest-lua		constant
-Skill.2HPiercing	present	crates/eq-quest-lua		constant
-Skill.2HSlashing	present	crates/eq-quest-lua		constant
-Skill.Abjuration	present	crates/eq-quest-lua		constant
-Skill.Alchemy	present	crates/eq-quest-lua		constant
-Skill.AlcoholTolerance	present	crates/eq-quest-lua		constant
-Skill.Alteration	present	crates/eq-quest-lua		constant
-Skill.ApplyPoison	present	crates/eq-quest-lua		constant
-Skill.Archery	present	crates/eq-quest-lua		constant
-Skill.Backstab	present	crates/eq-quest-lua		constant
-Skill.Baking	present	crates/eq-quest-lua		constant
-Skill.Bash	present	crates/eq-quest-lua		constant
-Skill.Begging	present	crates/eq-quest-lua		constant
-Skill.Berserking	present	crates/eq-quest-lua		constant
-Skill.BindWound	present	crates/eq-quest-lua		constant
-Skill.Blacksmithing	present	crates/eq-quest-lua		constant
-Skill.Block	present	crates/eq-quest-lua		constant
-Skill.Blunt1H	present	crates/eq-quest-lua		constant
-Skill.Blunt2H	present	crates/eq-quest-lua		constant
-Skill.BrassInstruments	present	crates/eq-quest-lua		constant
-Skill.Brewing	present	crates/eq-quest-lua		constant
-Skill.Channeling	present	crates/eq-quest-lua		constant
-Skill.Conjuration	present	crates/eq-quest-lua		constant
-Skill.Defense	present	crates/eq-quest-lua		constant
-Skill.Disarm	present	crates/eq-quest-lua		constant
-Skill.DisarmTraps	present	crates/eq-quest-lua		constant
-Skill.Divination	present	crates/eq-quest-lua		constant
-Skill.Dodge	present	crates/eq-quest-lua		constant
-Skill.DoubleAttack	present	crates/eq-quest-lua		constant
-Skill.DragonPunch	present	crates/eq-quest-lua		constant
-Skill.DualWield	present	crates/eq-quest-lua		constant
-Skill.EagleStrike	present	crates/eq-quest-lua		constant
-Skill.Evocation	present	crates/eq-quest-lua		constant
-Skill.FeignDeath	present	crates/eq-quest-lua		constant
-Skill.Fishing	present	crates/eq-quest-lua		constant
-Skill.Fletching	present	crates/eq-quest-lua		constant
-Skill.FlyingKick	present	crates/eq-quest-lua		constant
-Skill.Forage	present	crates/eq-quest-lua		constant
-Skill.Frenzy	present	crates/eq-quest-lua		constant
-Skill.HIGHEST_SKILL	present	crates/eq-quest-lua		constant
-Skill.HandtoHand	present	crates/eq-quest-lua		constant
-Skill.Hide	present	crates/eq-quest-lua		constant
-Skill.Intimidation	present	crates/eq-quest-lua		constant
-Skill.JewelryMaking	present	crates/eq-quest-lua		constant
-Skill.Kick	present	crates/eq-quest-lua		constant
-Skill.MakePoison	present	crates/eq-quest-lua		constant
-Skill.Meditate	present	crates/eq-quest-lua		constant
-Skill.Mend	present	crates/eq-quest-lua		constant
-Skill.Offense	present	crates/eq-quest-lua		constant
-Skill.Parry	present	crates/eq-quest-lua		constant
-Skill.PercussionInstruments	present	crates/eq-quest-lua		constant
-Skill.PickLock	present	crates/eq-quest-lua		constant
-Skill.PickPockets	present	crates/eq-quest-lua		constant
-Skill.Piercing1H	present	crates/eq-quest-lua		constant
-Skill.Piercing2H	present	crates/eq-quest-lua		constant
-Skill.Pottery	present	crates/eq-quest-lua		constant
-Skill.RemoveTraps	present	crates/eq-quest-lua		constant
-Skill.Research	present	crates/eq-quest-lua		constant
-Skill.Riposte	present	crates/eq-quest-lua		constant
-Skill.RoundKick	present	crates/eq-quest-lua		constant
-Skill.SafeFall	present	crates/eq-quest-lua		constant
-Skill.SenseHeading	present	crates/eq-quest-lua		constant
-Skill.SenseTraps	present	crates/eq-quest-lua		constant
-Skill.Singing	present	crates/eq-quest-lua		constant
-Skill.Slashing1H	present	crates/eq-quest-lua		constant
-Skill.Slashing2H	present	crates/eq-quest-lua		constant
-Skill.Sneak	present	crates/eq-quest-lua		constant
-Skill.SpecializeAbjure	present	crates/eq-quest-lua		constant
-Skill.SpecializeAlteration	present	crates/eq-quest-lua		constant
-Skill.SpecializeConjuration	present	crates/eq-quest-lua		constant
-Skill.SpecializeDivination	present	crates/eq-quest-lua		constant
-Skill.SpecializeEvocation	present	crates/eq-quest-lua		constant
-Skill.StringedInstruments	present	crates/eq-quest-lua		constant
-Skill.Swimming	present	crates/eq-quest-lua		constant
-Skill.TailRake	present	crates/eq-quest-lua		constant
-Skill.Tailoring	present	crates/eq-quest-lua		constant
-Skill.Taunt	present	crates/eq-quest-lua		constant
-Skill.Throwing	present	crates/eq-quest-lua		constant
-Skill.TigerClaw	present	crates/eq-quest-lua		constant
-Skill.Tinkering	present	crates/eq-quest-lua		constant
-Skill.Tracking	present	crates/eq-quest-lua		constant
-Skill.TripleAttack	present	crates/eq-quest-lua		constant
-Skill.WindInstruments	present	crates/eq-quest-lua		constant
-Slot.Ammo	present	crates/eq-quest-lua		constant
-Slot.Arms	present	crates/eq-quest-lua		constant
-Slot.AugSocketBegin	present	crates/eq-quest-lua		constant
-Slot.AugSocketEnd	present	crates/eq-quest-lua		constant
-Slot.Augment	present	crates/eq-quest-lua		constant
-Slot.Back	present	crates/eq-quest-lua		constant
-Slot.BagSlotBegin	present	crates/eq-quest-lua		constant
-Slot.BagSlotEnd	present	crates/eq-quest-lua		constant
-Slot.BankBagsBegin	present	crates/eq-quest-lua		constant
-Slot.BankBagsEnd	present	crates/eq-quest-lua		constant
-Slot.BankBegin	present	crates/eq-quest-lua		constant
-Slot.BankEnd	present	crates/eq-quest-lua		constant
-Slot.Bracer1	present	crates/eq-quest-lua		constant
-Slot.Bracer2	present	crates/eq-quest-lua		constant
-Slot.Charm	present	crates/eq-quest-lua		constant
-Slot.Chest	present	crates/eq-quest-lua		constant
-Slot.Cursor	present	crates/eq-quest-lua		constant
-Slot.CursorBagBegin	present	crates/eq-quest-lua		constant
-Slot.CursorBagEnd	present	crates/eq-quest-lua		constant
-Slot.CursorEnd	present	crates/eq-quest-lua		constant
-Slot.Ear1	present	crates/eq-quest-lua		constant
-Slot.Ear2	present	crates/eq-quest-lua		constant
-Slot.EquipmentBegin	present	crates/eq-quest-lua		constant
-Slot.EquipmentEnd	present	crates/eq-quest-lua		constant
-Slot.Face	present	crates/eq-quest-lua		constant
-Slot.Feet	present	crates/eq-quest-lua		constant
-Slot.Finger1	present	crates/eq-quest-lua		constant
-Slot.Finger2	present	crates/eq-quest-lua		constant
-Slot.General1	present	crates/eq-quest-lua		constant
-Slot.General10	present	crates/eq-quest-lua		constant
-Slot.General10BagBegin	present	crates/eq-quest-lua		constant
-Slot.General10BagEnd	present	crates/eq-quest-lua		constant
-Slot.General1BagBegin	present	crates/eq-quest-lua		constant
-Slot.General1BagEnd	present	crates/eq-quest-lua		constant
-Slot.General2	present	crates/eq-quest-lua		constant
-Slot.General2BagBegin	present	crates/eq-quest-lua		constant
-Slot.General2BagEnd	present	crates/eq-quest-lua		constant
-Slot.General3	present	crates/eq-quest-lua		constant
-Slot.General3BagBegin	present	crates/eq-quest-lua		constant
-Slot.General3BagEnd	present	crates/eq-quest-lua		constant
-Slot.General4	present	crates/eq-quest-lua		constant
-Slot.General4BagBegin	present	crates/eq-quest-lua		constant
-Slot.General4BagEnd	present	crates/eq-quest-lua		constant
-Slot.General5	present	crates/eq-quest-lua		constant
-Slot.General5BagBegin	present	crates/eq-quest-lua		constant
-Slot.General5BagEnd	present	crates/eq-quest-lua		constant
-Slot.General6	present	crates/eq-quest-lua		constant
-Slot.General6BagBegin	present	crates/eq-quest-lua		constant
-Slot.General6BagEnd	present	crates/eq-quest-lua		constant
-Slot.General7	present	crates/eq-quest-lua		constant
-Slot.General7BagBegin	present	crates/eq-quest-lua		constant
-Slot.General7BagEnd	present	crates/eq-quest-lua		constant
-Slot.General8	present	crates/eq-quest-lua		constant
-Slot.General8BagBegin	present	crates/eq-quest-lua		constant
-Slot.General8BagEnd	present	crates/eq-quest-lua		constant
-Slot.General9	present	crates/eq-quest-lua		constant
-Slot.General9BagBegin	present	crates/eq-quest-lua		constant
-Slot.General9BagEnd	present	crates/eq-quest-lua		constant
-Slot.GeneralBagsBegin	present	crates/eq-quest-lua		constant
-Slot.GeneralBagsEnd	present	crates/eq-quest-lua		constant
-Slot.GeneralBegin	present	crates/eq-quest-lua		constant
-Slot.GeneralEnd	present	crates/eq-quest-lua		constant
-Slot.Hands	present	crates/eq-quest-lua		constant
-Slot.Head	present	crates/eq-quest-lua		constant
-Slot.Invalid	present	crates/eq-quest-lua		constant
-Slot.Legs	present	crates/eq-quest-lua		constant
-Slot.Neck	present	crates/eq-quest-lua		constant
-Slot.PersonalBegin	present	crates/eq-quest-lua		constant
-Slot.PersonalEnd	present	crates/eq-quest-lua		constant
-Slot.PossessionsBagsBegin	present	crates/eq-quest-lua		constant
-Slot.PossessionsBagsEnd	present	crates/eq-quest-lua		constant
-Slot.PossessionsBegin	present	crates/eq-quest-lua		constant
-Slot.PossessionsEnd	present	crates/eq-quest-lua		constant
-Slot.PowerSource	present	crates/eq-quest-lua		constant
-Slot.Primary	present	crates/eq-quest-lua		constant
-Slot.Range	present	crates/eq-quest-lua		constant
-Slot.Ring1	present	crates/eq-quest-lua		constant
-Slot.Ring2	present	crates/eq-quest-lua		constant
-Slot.Secondary	present	crates/eq-quest-lua		constant
-Slot.SharedBankBagsBegin	present	crates/eq-quest-lua		constant
-Slot.SharedBankBagsEnd	present	crates/eq-quest-lua		constant
-Slot.SharedBankBegin	present	crates/eq-quest-lua		constant
-Slot.SharedBankEnd	present	crates/eq-quest-lua		constant
-Slot.Shoulder	present	crates/eq-quest-lua		constant
-Slot.Shoulders	present	crates/eq-quest-lua		constant
-Slot.Tradeskill	present	crates/eq-quest-lua		constant
-Slot.Waist	present	crates/eq-quest-lua		constant
-Slot.Wrist1	present	crates/eq-quest-lua		constant
-Slot.Wrist2	present	crates/eq-quest-lua		constant
+Skill.1HBlunt	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.1HPiercing	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.1HSlashing	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.2HBlunt	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.2HPiercing	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.2HSlashing	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Abjuration	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Alchemy	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.AlcoholTolerance	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Alteration	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.ApplyPoison	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Archery	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Backstab	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Baking	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Bash	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Begging	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Berserking	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.BindWound	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Blacksmithing	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Block	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Blunt1H	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Blunt2H	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.BrassInstruments	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Brewing	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Channeling	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Conjuration	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Defense	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Disarm	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.DisarmTraps	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Divination	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Dodge	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.DoubleAttack	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.DragonPunch	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.DualWield	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.EagleStrike	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Evocation	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.FeignDeath	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Fishing	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Fletching	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.FlyingKick	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Forage	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Frenzy	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.HIGHEST_SKILL	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.HandtoHand	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Hide	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Intimidation	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.JewelryMaking	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Kick	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.MakePoison	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Meditate	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Mend	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Offense	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Parry	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.PercussionInstruments	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.PickLock	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.PickPockets	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Piercing1H	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Piercing2H	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Pottery	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.RemoveTraps	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Research	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Riposte	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.RoundKick	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.SafeFall	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.SenseHeading	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.SenseTraps	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Singing	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Slashing1H	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Slashing2H	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Sneak	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.SpecializeAbjure	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.SpecializeAlteration	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.SpecializeConjuration	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.SpecializeDivination	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.SpecializeEvocation	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.StringedInstruments	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Swimming	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.TailRake	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Tailoring	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Taunt	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Throwing	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.TigerClaw	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Tinkering	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.Tracking	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.TripleAttack	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Skill.WindInstruments	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Ammo	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Arms	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.AugSocketBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.AugSocketEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Augment	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Back	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.BagSlotBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.BagSlotEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.BankBagsBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.BankBagsEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.BankBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.BankEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Bracer1	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Bracer2	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Charm	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Chest	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Cursor	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.CursorBagBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.CursorBagEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.CursorEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Ear1	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Ear2	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.EquipmentBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.EquipmentEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Face	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Feet	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Finger1	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Finger2	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General1	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General10	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General10BagBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General10BagEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General1BagBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General1BagEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General2	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General2BagBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General2BagEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General3	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General3BagBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General3BagEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General4	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General4BagBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General4BagEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General5	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General5BagBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General5BagEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General6	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General6BagBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General6BagEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General7	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General7BagBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General7BagEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General8	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General8BagBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General8BagEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General9	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General9BagBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.General9BagEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.GeneralBagsBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.GeneralBagsEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.GeneralBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.GeneralEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Hands	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Head	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Invalid	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Legs	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Neck	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.PersonalBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.PersonalEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.PossessionsBagsBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.PossessionsBagsEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.PossessionsBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.PossessionsEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.PowerSource	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Primary	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Range	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Ring1	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Ring2	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Secondary	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.SharedBankBagsBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.SharedBankBagsEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.SharedBankBegin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.SharedBankEnd	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Shoulder	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Shoulders	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Tradeskill	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Waist	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Wrist1	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+Slot.Wrist2	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Spawn:CurrentNPCID	present	crates/eq-quest-lua		method
 Spawn:Depop	present	crates/eq-quest-lua		method
 Spawn:Disable	present	crates/eq-quest-lua		method
@@ -2968,67 +2968,67 @@ Spawn:SpawnGroupID	present	crates/eq-quest-lua		method
 Spawn.null (property)	present	crates/eq-quest-lua		property
 Spawn.valid (property)	present	crates/eq-quest-lua		property
 SpawnList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
-SpeakMode.Emote	present	crates/eq-quest-lua		constant
-SpeakMode.EmoteAlt	present	crates/eq-quest-lua		constant
-SpeakMode.Group	present	crates/eq-quest-lua		constant
-SpeakMode.Raw	present	crates/eq-quest-lua		constant
-SpeakMode.Say	present	crates/eq-quest-lua		constant
-SpeakMode.Shout	present	crates/eq-quest-lua		constant
-SpecialAbility.allow_beneficial	present	crates/eq-quest-lua		constant
-SpecialAbility.allow_to_tank	present	crates/eq-quest-lua		constant
-SpecialAbility.always_flee	present	crates/eq-quest-lua		constant
-SpecialAbility.area_rampage	present	crates/eq-quest-lua		constant
-SpecialAbility.bane_attack	present	crates/eq-quest-lua		constant
-SpecialAbility.casting_resist_diff	present	crates/eq-quest-lua		constant
-SpecialAbility.counter_avoid_damage	present	crates/eq-quest-lua		constant
-SpecialAbility.destructible_object	present	crates/eq-quest-lua		constant
-SpecialAbility.disable_melee	present	crates/eq-quest-lua		constant
-SpecialAbility.dont_buff_friends	present	crates/eq-quest-lua		constant
-SpecialAbility.enrage	present	crates/eq-quest-lua		constant
-SpecialAbility.flee_percent	present	crates/eq-quest-lua		constant
-SpecialAbility.flurry	present	crates/eq-quest-lua		constant
-SpecialAbility.ignore_root_aggro_rules	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_aggro	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_aggro_bot	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_aggro_client	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_aggro_npc	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_aggro_on	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_assassinate	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_casting_from_range	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_damage_bot	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_damage_client	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_damage_npc	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_feign_death	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_fleeing	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_headshot	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_magic	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_melee	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_melee_except_bane	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_melee_except_magical	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_open	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_pacify	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_ranged_attacks	present	crates/eq-quest-lua		constant
-SpecialAbility.immune_taunt	present	crates/eq-quest-lua		constant
-SpecialAbility.innate_dual_wield	present	crates/eq-quest-lua		constant
-SpecialAbility.leash	present	crates/eq-quest-lua		constant
-SpecialAbility.magical_attack	present	crates/eq-quest-lua		constant
-SpecialAbility.modify_avoid_damage	present	crates/eq-quest-lua		constant
-SpecialAbility.no_harm_from_client	present	crates/eq-quest-lua		constant
-SpecialAbility.npc_chase_distance	present	crates/eq-quest-lua		constant
-SpecialAbility.quad_attack	present	crates/eq-quest-lua		constant
-SpecialAbility.rampage	present	crates/eq-quest-lua		constant
-SpecialAbility.ranged_attack	present	crates/eq-quest-lua		constant
-SpecialAbility.summon	present	crates/eq-quest-lua		constant
-SpecialAbility.tether	present	crates/eq-quest-lua		constant
-SpecialAbility.triple_attack	present	crates/eq-quest-lua		constant
-SpecialAbility.tunnelvision	present	crates/eq-quest-lua		constant
-SpecialAbility.uncharmable	present	crates/eq-quest-lua		constant
-SpecialAbility.undispellable	present	crates/eq-quest-lua		constant
-SpecialAbility.unfearable	present	crates/eq-quest-lua		constant
-SpecialAbility.unmezable	present	crates/eq-quest-lua		constant
-SpecialAbility.unslowable	present	crates/eq-quest-lua		constant
-SpecialAbility.unsnareable	present	crates/eq-quest-lua		constant
-SpecialAbility.unstunable	present	crates/eq-quest-lua		constant
+SpeakMode.Emote	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpeakMode.EmoteAlt	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpeakMode.Group	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpeakMode.Raw	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpeakMode.Say	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpeakMode.Shout	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.allow_beneficial	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.allow_to_tank	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.always_flee	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.area_rampage	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.bane_attack	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.casting_resist_diff	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.counter_avoid_damage	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.destructible_object	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.disable_melee	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.dont_buff_friends	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.enrage	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.flee_percent	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.flurry	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.ignore_root_aggro_rules	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_aggro	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_aggro_bot	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_aggro_client	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_aggro_npc	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_aggro_on	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_assassinate	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_casting_from_range	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_damage_bot	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_damage_client	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_damage_npc	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_feign_death	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_fleeing	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_headshot	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_magic	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_melee	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_melee_except_bane	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_melee_except_magical	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_open	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_pacify	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_ranged_attacks	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.immune_taunt	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.innate_dual_wield	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.leash	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.magical_attack	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.modify_avoid_damage	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.no_harm_from_client	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.npc_chase_distance	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.quad_attack	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.rampage	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.ranged_attack	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.summon	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.tether	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.triple_attack	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.tunnelvision	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.uncharmable	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.undispellable	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.unfearable	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.unmezable	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.unslowable	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.unsnareable	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
+SpecialAbility.unstunable	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Spell:AEDuration	present	crates/eq-quest-lua		method
 Spell:AEMaxTargets	present	crates/eq-quest-lua		method
 Spell:Activated	present	crates/eq-quest-lua		method
@@ -3249,7 +3249,7 @@ StatBonuses:IncreaseBlockChance	present	crates/eq-quest-lua		method
 StatBonuses:IncreaseChanceMemwipe	present	crates/eq-quest-lua		method
 StatBonuses:IncreaseRunSpeedCap	present	crates/eq-quest-lua		method
 StatBonuses:IsBlind	present	crates/eq-quest-lua		method
-StatBonuses:IsFeared	present	crates/eq-quest-lua		method
+StatBonuses:IsFeared	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 StatBonuses:ItemATKCap	present	crates/eq-quest-lua		method
 StatBonuses:ItemHPRegenCap	present	crates/eq-quest-lua		method
 StatBonuses:ItemManaRegenCap	present	crates/eq-quest-lua		method
@@ -4008,7 +4008,7 @@ eq.calculate_disease_counters	present	crates/eq-quest-lua		function
 eq.calculate_poison_counters	present	crates/eq-quest-lua		function
 eq.cast_spell	present	crates/eq-quest-lua		function
 eq.check_instance_by_char_id	present	crates/eq-quest-lua		function
-eq.check_name_filter	present	crates/eq-quest-lua		function
+eq.check_name_filter	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.check_title	present	crates/eq-quest-lua		function
 eq.clear_areas	present	crates/eq-quest-lua		function
 eq.clear_npctype_cache	present	crates/eq-quest-lua		function
@@ -4017,7 +4017,7 @@ eq.clear_proximity	present	crates/eq-quest-lua		function
 eq.clear_spawn_timers	present	crates/eq-quest-lua		function
 eq.clock	present	crates/eq-quest-lua		function
 eq.collect_items	present	crates/eq-quest-lua		function
-eq.commify	present	crates/eq-quest-lua		function
+eq.commify	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.complete_task	present	crates/eq-quest-lua		function
 eq.completed_tasks_in_set	present	crates/eq-quest-lua		function
 eq.convert_money_to_string	present	crates/eq-quest-lua		function
@@ -4187,35 +4187,35 @@ eq.flag_instance_by_group_leader	present	crates/eq-quest-lua		function
 eq.flag_instance_by_raid_leader	present	crates/eq-quest-lua		function
 eq.fly_mode	present	crates/eq-quest-lua		function
 eq.follow	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
+eq.get_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function, 2 overloads
 eq.get_aa_name	present	crates/eq-quest-lua		function
 eq.get_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
-eq.get_body_type_name	present	crates/eq-quest-lua		function
+eq.get_body_type_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_bot_class_by_id	missing			function
 eq.get_bot_gender_by_id	missing			function
 eq.get_bot_ids_by_character_id	missing			function, 2 overloads
 eq.get_bot_level_by_id	missing			function
 eq.get_bot_name_by_id	missing			function
 eq.get_bot_race_by_id	missing			function
-eq.get_char_id_by_name	present	crates/eq-quest-lua		function
-eq.get_char_name_by_id	present	crates/eq-quest-lua		function
+eq.get_char_id_by_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.get_char_name_by_id	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_characters_in_instance	present	crates/eq-quest-lua		function
-eq.get_class_bitmask	present	crates/eq-quest-lua		function
-eq.get_class_name	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_clean_npc_name_by_id	present	crates/eq-quest-lua		function
+eq.get_class_bitmask	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.get_class_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function, 2 overloads
+eq.get_clean_npc_name_by_id	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_consider_level_name	present	crates/eq-quest-lua		function
 eq.get_currency_id	present	crates/eq-quest-lua		function
 eq.get_currency_item_id	present	crates/eq-quest-lua		function
 eq.get_data	present	crates/eq-quest-lua		function
 eq.get_data_expires	present	crates/eq-quest-lua		function
 eq.get_data_remaining	present	crates/eq-quest-lua		function
-eq.get_deity_bitmask	present	crates/eq-quest-lua		function
-eq.get_deity_name	present	crates/eq-quest-lua		function
+eq.get_deity_bitmask	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.get_deity_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_dz_task_id	present	crates/eq-quest-lua		function
 eq.get_encounter	present	crates/eq-quest-lua		function
 eq.get_entity_list	present	crates/eq-quest-lua		function
 eq.get_environmental_damage_name	present	crates/eq-quest-lua		function
-eq.get_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
+eq.get_exp_modifier_by_char_id	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function, 2 overloads
 eq.get_expedition	present	crates/eq-quest-lua		function
 eq.get_expedition_by_char_id	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	function
 eq.get_expedition_by_dz_id	present	crates/eq-quest-lua		function
@@ -4223,9 +4223,9 @@ eq.get_expedition_by_zone_instance	present	crates/eq-quest-lua		function
 eq.get_expedition_lockout_by_char_id	present	crates/eq-quest-lua		function
 eq.get_expedition_lockouts_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_faction_name	present	crates/eq-quest-lua		function
-eq.get_gender_name	present	crates/eq-quest-lua		function
-eq.get_group_id_by_char_id	present	crates/eq-quest-lua		function
-eq.get_guild_id_by_char_id	present	crates/eq-quest-lua		function
+eq.get_gender_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.get_group_id_by_char_id	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.get_guild_id_by_char_id	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_guild_name_by_id	present	crates/eq-quest-lua		function
 eq.get_hex_color_code	present	crates/eq-quest-lua		function
 eq.get_initiator	present	crates/eq-quest-lua		function
@@ -4237,28 +4237,28 @@ eq.get_instance_timer	present	crates/eq-quest-lua		function
 eq.get_instance_timer_by_id	present	crates/eq-quest-lua		function
 eq.get_instance_version_by_id	present	crates/eq-quest-lua		function
 eq.get_instance_zone_id_by_id	present	crates/eq-quest-lua		function
-eq.get_inventory_slot_name	present	crates/eq-quest-lua		function
-eq.get_item_comment	present	crates/eq-quest-lua		function
-eq.get_item_lore	present	crates/eq-quest-lua		function
-eq.get_item_name	present	crates/eq-quest-lua		function
+eq.get_inventory_slot_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.get_item_comment	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.get_item_lore	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.get_item_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_item_stat	present	crates/eq-quest-lua		function
-eq.get_language_name	present	crates/eq-quest-lua		function
+eq.get_language_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_ldon_theme_name	present	crates/eq-quest-lua		function
 eq.get_level	present	crates/eq-quest-lua		function
-eq.get_npc_name_by_id	present	crates/eq-quest-lua		function
+eq.get_npc_name_by_id	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_owner	present	crates/eq-quest-lua		function
 eq.get_paused_timers	present	crates/eq-quest-lua		function
 eq.get_pet_command_name	present	crates/eq-quest-lua		function
 eq.get_pet_type_name	present	crates/eq-quest-lua		function
-eq.get_player_buried_corpse_count	present	crates/eq-quest-lua		function
-eq.get_player_corpse_count	present	crates/eq-quest-lua		function
+eq.get_player_buried_corpse_count	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.get_player_corpse_count	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_player_corpse_count_by_zone_id	present	crates/eq-quest-lua		function
 eq.get_qglobals	present	crates/eq-quest-lua		function, 4 overloads
 eq.get_quest_item	present	crates/eq-quest-lua		function
 eq.get_quest_spell	present	crates/eq-quest-lua		function
-eq.get_race_bitmask	present	crates/eq-quest-lua		function
-eq.get_race_name	present	crates/eq-quest-lua		function
-eq.get_raid_id_by_char_id	present	crates/eq-quest-lua		function
+eq.get_race_bitmask	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.get_race_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.get_raid_id_by_char_id	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_recipe_component_count	present	crates/eq-quest-lua		function
 eq.get_recipe_component_item_ids	present	crates/eq-quest-lua		function
 eq.get_recipe_container_item_ids	present	crates/eq-quest-lua		function
@@ -4272,25 +4272,25 @@ eq.get_recipe_success_count	present	crates/eq-quest-lua		function
 eq.get_recipe_success_item_ids	present	crates/eq-quest-lua		function
 eq.get_remaining_time	present	crates/eq-quest-lua		function
 eq.get_rule	present	crates/eq-quest-lua	tests/full_flow.rs	function
-eq.get_skill_name	present	crates/eq-quest-lua		function
+eq.get_skill_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_spawn_condition	present	crates/eq-quest-lua		function
 eq.get_spell	present	crates/eq-quest-lua		function
 eq.get_spell_effect_description_number	present	crates/eq-quest-lua		function
 eq.get_spell_effect_index	present	crates/eq-quest-lua		function
 eq.get_spell_furious_bash	present	crates/eq-quest-lua		function
-eq.get_spell_level	present	crates/eq-quest-lua		function
-eq.get_spell_minimum_level	present	crates/eq-quest-lua		function
-eq.get_spell_name	present	crates/eq-quest-lua		function
+eq.get_spell_level	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.get_spell_minimum_level	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.get_spell_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_spell_nimbus_effect	present	crates/eq-quest-lua		function
 eq.get_spell_partial_magic_rune_amount	present	crates/eq-quest-lua		function
 eq.get_spell_partial_magic_rune_reduction	present	crates/eq-quest-lua		function
 eq.get_spell_partial_melee_rune_amount	present	crates/eq-quest-lua		function
 eq.get_spell_partial_melee_rune_reduction	present	crates/eq-quest-lua		function
 eq.get_spell_proc_limit_timer	present	crates/eq-quest-lua		function
-eq.get_spell_resist_type	present	crates/eq-quest-lua		function
+eq.get_spell_resist_type	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_spell_resurrection_sickness_check	present	crates/eq-quest-lua		function
 eq.get_spell_stat	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_spell_target_type	present	crates/eq-quest-lua		function
+eq.get_spell_target_type	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_spell_trigger_spell_id	present	crates/eq-quest-lua		function
 eq.get_spell_viral_maximum_spread_time	present	crates/eq-quest-lua		function
 eq.get_spell_viral_minimum_spread_time	present	crates/eq-quest-lua		function
@@ -4385,66 +4385,66 @@ eq.is_beneficial_spell	present	crates/eq-quest-lua		function
 eq.is_blank_spell_effect	present	crates/eq-quest-lua		function
 eq.is_blind_spell	present	crates/eq-quest-lua		function
 eq.is_buff_spell	present	crates/eq-quest-lua		function
-eq.is_call_of_the_forsaken_enabled	present	crates/eq-quest-lua		function
+eq.is_call_of_the_forsaken_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_cast_not_standing_spell	present	crates/eq-quest-lua		function
 eq.is_cast_on_fade_duration_spell	present	crates/eq-quest-lua		function
 eq.is_cast_restricted_spell	present	crates/eq-quest-lua		function
 eq.is_cast_time_reduction_spell	present	crates/eq-quest-lua		function
 eq.is_cast_while_invisible_spell	present	crates/eq-quest-lua		function
 eq.is_charm_spell	present	crates/eq-quest-lua		function
-eq.is_classic_enabled	present	crates/eq-quest-lua		function
+eq.is_classic_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_combat_skill	present	crates/eq-quest-lua		function
 eq.is_complete_heal_duration_spell	present	crates/eq-quest-lua		function
 eq.is_complete_heal_spell	present	crates/eq-quest-lua		function
 eq.is_content_flag_enabled	present	crates/eq-quest-lua		function
 eq.is_cure_spell	present	crates/eq-quest-lua		function
-eq.is_current_expansion_call_of_the_forsaken	present	crates/eq-quest-lua		function
-eq.is_current_expansion_classic	present	crates/eq-quest-lua		function
-eq.is_current_expansion_depths_of_darkhollow	present	crates/eq-quest-lua		function
-eq.is_current_expansion_dragons_of_norrath	present	crates/eq-quest-lua		function
-eq.is_current_expansion_empires_of_kunark	present	crates/eq-quest-lua		function
-eq.is_current_expansion_gates_of_discord	present	crates/eq-quest-lua		function
-eq.is_current_expansion_house_of_thule	present	crates/eq-quest-lua		function
-eq.is_current_expansion_lost_dungeons_of_norrath	present	crates/eq-quest-lua		function
-eq.is_current_expansion_omens_of_war	present	crates/eq-quest-lua		function
-eq.is_current_expansion_prophecy_of_ro	present	crates/eq-quest-lua		function
-eq.is_current_expansion_rain_of_fear	present	crates/eq-quest-lua		function
-eq.is_current_expansion_ring_of_scale	present	crates/eq-quest-lua		function
-eq.is_current_expansion_secrets_of_faydwer	present	crates/eq-quest-lua		function
-eq.is_current_expansion_seeds_of_destruction	present	crates/eq-quest-lua		function
-eq.is_current_expansion_the_broken_mirror	present	crates/eq-quest-lua		function
-eq.is_current_expansion_the_buried_sea	present	crates/eq-quest-lua		function
-eq.is_current_expansion_the_burning_lands	present	crates/eq-quest-lua		function
-eq.is_current_expansion_the_darkened_sea	present	crates/eq-quest-lua		function
-eq.is_current_expansion_the_legacy_of_ykesha	present	crates/eq-quest-lua		function
-eq.is_current_expansion_the_planes_of_power	present	crates/eq-quest-lua		function
-eq.is_current_expansion_the_ruins_of_kunark	present	crates/eq-quest-lua		function
-eq.is_current_expansion_the_scars_of_velious	present	crates/eq-quest-lua		function
-eq.is_current_expansion_the_serpents_spine	present	crates/eq-quest-lua		function
-eq.is_current_expansion_the_shadows_of_luclin	present	crates/eq-quest-lua		function
-eq.is_current_expansion_torment_of_velious	present	crates/eq-quest-lua		function
-eq.is_current_expansion_underfoot	present	crates/eq-quest-lua		function
-eq.is_current_expansion_veil_of_alaris	present	crates/eq-quest-lua		function
+eq.is_current_expansion_call_of_the_forsaken	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_classic	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_depths_of_darkhollow	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_dragons_of_norrath	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_empires_of_kunark	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_gates_of_discord	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_house_of_thule	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_lost_dungeons_of_norrath	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_omens_of_war	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_prophecy_of_ro	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_rain_of_fear	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_ring_of_scale	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_secrets_of_faydwer	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_seeds_of_destruction	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_the_broken_mirror	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_the_buried_sea	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_the_burning_lands	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_the_darkened_sea	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_the_legacy_of_ykesha	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_the_planes_of_power	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_the_ruins_of_kunark	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_the_scars_of_velious	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_the_serpents_spine	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_the_shadows_of_luclin	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_torment_of_velious	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_underfoot	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_current_expansion_veil_of_alaris	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_damage_spell	present	crates/eq-quest-lua		function
 eq.is_death_save_spell	present	crates/eq-quest-lua		function
 eq.is_debuff_spell	present	crates/eq-quest-lua		function
-eq.is_depths_of_darkhollow_enabled	present	crates/eq-quest-lua		function
+eq.is_depths_of_darkhollow_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_detrimental_spell	present	crates/eq-quest-lua		function
 eq.is_disc_tome	present	crates/eq-quest-lua		function
 eq.is_discipline	present	crates/eq-quest-lua		function
 eq.is_discipline_buff	present	crates/eq-quest-lua		function
 eq.is_disease_counter_spell	present	crates/eq-quest-lua		function
 eq.is_distance_modifier_spell	present	crates/eq-quest-lua		function
-eq.is_dragons_of_norrath_enabled	present	crates/eq-quest-lua		function
+eq.is_dragons_of_norrath_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_effect_ignored_in_stacking	present	crates/eq-quest-lua		function
 eq.is_effect_in_spell	present	crates/eq-quest-lua		function
-eq.is_empires_of_kunark_enabled	present	crates/eq-quest-lua		function
+eq.is_empires_of_kunark_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_fast_heal_spell	present	crates/eq-quest-lua		function
 eq.is_fear_spell	present	crates/eq-quest-lua		function
 eq.is_focus_limit	present	crates/eq-quest-lua		function
 eq.is_full_death_save_spell	present	crates/eq-quest-lua		function
 eq.is_gate_spell	present	crates/eq-quest-lua		function
-eq.is_gates_of_discord_enabled	present	crates/eq-quest-lua		function
+eq.is_gates_of_discord_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_group_complete_heal_spell	present	crates/eq-quest-lua		function
 eq.is_group_heal_over_time_spell	present	crates/eq-quest-lua		function
 eq.is_group_only_spell	present	crates/eq-quest-lua		function
@@ -4454,7 +4454,7 @@ eq.is_haste_spell	present	crates/eq-quest-lua		function
 eq.is_heal_over_time_spell	present	crates/eq-quest-lua		function
 eq.is_health_spell	present	crates/eq-quest-lua		function
 eq.is_hotzone	present	crates/eq-quest-lua		function
-eq.is_house_of_thule_enabled	present	crates/eq-quest-lua		function
+eq.is_house_of_thule_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_illusion_spell	present	crates/eq-quest-lua		function
 eq.is_improved_damage_spell	present	crates/eq-quest-lua		function
 eq.is_improved_healing_spell	present	crates/eq-quest-lua		function
@@ -4465,14 +4465,14 @@ eq.is_invisible_spell	present	crates/eq-quest-lua		function
 eq.is_invulnerability_spell	present	crates/eq-quest-lua		function
 eq.is_ldon_object_spell	present	crates/eq-quest-lua		function
 eq.is_lifetap_spell	present	crates/eq-quest-lua		function
-eq.is_lost_dungeons_of_norrath_enabled	present	crates/eq-quest-lua		function
+eq.is_lost_dungeons_of_norrath_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_magic_rune_spell	present	crates/eq-quest-lua		function
 eq.is_mana_cost_reduction_spell	present	crates/eq-quest-lua		function
 eq.is_mana_tap_spell	present	crates/eq-quest-lua		function
 eq.is_mesmerize_spell	present	crates/eq-quest-lua		function
 eq.is_no_detrimental_spell_aggro_spell	present	crates/eq-quest-lua		function
-eq.is_npc_spawned	present	crates/eq-quest-lua		function
-eq.is_omens_of_war_enabled	present	crates/eq-quest-lua		function
+eq.is_npc_spawned	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_omens_of_war_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_partial_death_save_spell	present	crates/eq-quest-lua		function
 eq.is_partial_resistable_spell	present	crates/eq-quest-lua		function
 eq.is_paused_timer	present	crates/eq-quest-lua		function
@@ -4481,26 +4481,26 @@ eq.is_percental_heal_spell	present	crates/eq-quest-lua		function
 eq.is_persist_death_spell	present	crates/eq-quest-lua		function
 eq.is_pet_spell	present	crates/eq-quest-lua		function
 eq.is_poison_counter_spell	present	crates/eq-quest-lua		function
-eq.is_prophecy_of_ro_enabled	present	crates/eq-quest-lua		function
+eq.is_prophecy_of_ro_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_pulsing_bard_song	present	crates/eq-quest-lua		function
 eq.is_pure_nuke_spell	present	crates/eq-quest-lua		function
-eq.is_rain_of_fear_enabled	present	crates/eq-quest-lua		function
-eq.is_raining	present	crates/eq-quest-lua		function
+eq.is_rain_of_fear_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_raining	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_regular_group_heal_spell	present	crates/eq-quest-lua		function
 eq.is_regular_single_target_heal_spell	present	crates/eq-quest-lua		function
 eq.is_resist_debuff_spell	present	crates/eq-quest-lua		function
 eq.is_resistable_spell	present	crates/eq-quest-lua		function
 eq.is_rest_allowed_spell	present	crates/eq-quest-lua		function
 eq.is_resurrection_effects	present	crates/eq-quest-lua		function
-eq.is_ring_of_scale_enabled	present	crates/eq-quest-lua		function
+eq.is_ring_of_scale_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_rune_spell	present	crates/eq-quest-lua		function
 eq.is_sacrifice_spell	present	crates/eq-quest-lua		function
-eq.is_secrets_of_faydwer_enabled	present	crates/eq-quest-lua		function
-eq.is_seeds_of_destruction_enabled	present	crates/eq-quest-lua		function
+eq.is_secrets_of_faydwer_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_seeds_of_destruction_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_self_conversion_spell	present	crates/eq-quest-lua		function
 eq.is_shadow_step_spell	present	crates/eq-quest-lua		function
 eq.is_short_duration_buff	present	crates/eq-quest-lua		function
-eq.is_snowing	present	crates/eq-quest-lua		function
+eq.is_snowing	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_spell_usable_in_this_zone_type	present	crates/eq-quest-lua		function, 2 overloads
 eq.is_stackable_dot	present	crates/eq-quest-lua		function
 eq.is_stun_spell	present	crates/eq-quest-lua		function
@@ -4520,21 +4520,21 @@ eq.is_task_completed	present	crates/eq-quest-lua		function
 eq.is_task_enabled	present	crates/eq-quest-lua		function
 eq.is_teleport_spell	present	crates/eq-quest-lua		function
 eq.is_tgb_compatible_spell	present	crates/eq-quest-lua		function
-eq.is_the_broken_mirror_enabled	present	crates/eq-quest-lua		function
-eq.is_the_buried_sea_enabled	present	crates/eq-quest-lua		function
-eq.is_the_burning_lands_enabled	present	crates/eq-quest-lua		function
-eq.is_the_darkened_sea_enabled	present	crates/eq-quest-lua		function
-eq.is_the_legacy_of_ykesha_enabled	present	crates/eq-quest-lua		function
-eq.is_the_planes_of_power_enabled	present	crates/eq-quest-lua		function
-eq.is_the_ruins_of_kunark_enabled	present	crates/eq-quest-lua		function
-eq.is_the_scars_of_velious_enabled	present	crates/eq-quest-lua		function
-eq.is_the_serpents_spine_enabled	present	crates/eq-quest-lua		function
-eq.is_the_shadows_of_luclin_enabled	present	crates/eq-quest-lua		function
-eq.is_torment_of_velious_enabled	present	crates/eq-quest-lua		function
+eq.is_the_broken_mirror_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_the_buried_sea_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_the_burning_lands_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_the_darkened_sea_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_the_legacy_of_ykesha_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_the_planes_of_power_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_the_ruins_of_kunark_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_the_scars_of_velious_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_the_serpents_spine_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_the_shadows_of_luclin_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
+eq.is_torment_of_velious_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_translocate_spell	present	crates/eq-quest-lua		function
-eq.is_underfoot_enabled	present	crates/eq-quest-lua		function
+eq.is_underfoot_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_valid_spell	present	crates/eq-quest-lua		function
-eq.is_veil_of_alaris_enabled	present	crates/eq-quest-lua		function
+eq.is_veil_of_alaris_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_very_fast_heal_spell	present	crates/eq-quest-lua		function
 eq.is_virus_spell	present	crates/eq-quest-lua		function
 eq.item_link	present	crates/eq-quest-lua		function, 10 overloads
@@ -4600,7 +4600,7 @@ eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overl
 eq.set_anim	present	crates/eq-quest-lua		function
 eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
 eq.set_content_flag	present	crates/eq-quest-lua		function
-eq.set_data	present	crates/eq-quest-lua	tests/g7c/lua_constants.rs tests/g7c/lua_eq_zone.rs tests/gm_events.rs tests/gm_events_click_object.rs tests/gm_events_combine.rs tests/gm_events_door_zone.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/gm_events_points.rs tests/gm_events_say_buff.rs tests/gm_events_skill_aa.rs tests/gm_events_spell_script.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
+eq.set_data	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_constants.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_tables.rs tests/gm_events.rs tests/gm_events_click_object.rs tests/gm_events_combine.rs tests/gm_events_door_zone.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/gm_events_points.rs tests/gm_events_say_buff.rs tests/gm_events_skill_aa.rs tests/gm_events_spell_script.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua		function
 eq.set_guild	present	crates/eq-quest-lua	tests/common/mod.rs tests/uncovered.rs	function

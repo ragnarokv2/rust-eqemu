@@ -718,6 +718,12 @@ impl ItemBonuses {
             int: self.stat[4],
             wis: self.stat[5],
             cha: self.stat[6],
+            mr: self.resist[0],
+            fr: self.resist[1],
+            cr: self.resist[2],
+            pr: self.resist[3],
+            dr: self.resist[4],
+            corrup: self.resist[5],
             str_cap_mod: self.stat_cap_mod[0],
             sta_cap_mod: self.stat_cap_mod[1],
             dex_cap_mod: self.stat_cap_mod[2],
@@ -837,6 +843,35 @@ mod tests {
         }
         assert_eq!(b.skill_damage_amount.get(&0), Some(&3));
         assert_eq!(b.skill_damage_amount.get(&1), None);
+    }
+
+    /// A worn item's resists (and its heroic resists) add to the client's resists the spell resist check
+    /// reads (`AddItemBonuses`: `b->MR += CalcItemBonus(item->MR + item->HeroicMR)`; `CalcMR` sums
+    /// `itembonuses.MR`). Before, `to_stat_bonuses` left the item `MR` .. `Corrup` at 0, so a client in
+    /// full resist gear held only its racial base and an NPC's spell landed on it almost every time.
+    #[test]
+    fn a_worn_items_resists_reach_the_clients_resist_values() {
+        let rules = Rules::default();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &rules);
+        c.level = 65;
+        c.class_ = 3;
+        c.pp.race = 1;
+        let mut serials = crate::item_instance::Serials::default();
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 7000;
+        d.Slots = 0xffff_ffff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        (d.MR, d.FR, d.CR, d.PR, d.DR, d.SVCorruption) = (100, 90, 80, 70, 60, 50);
+        d.HeroicMR = 5;
+        let inst = ItemInstance::create_base(std::sync::Arc::new(d), 1, &mut serials);
+        c.items.inv.put_item(1, inst);
+        let m = crate::combat::client_mob(&c, &crate::combat_data::CombatData::default(), &rules);
+        // human paladin level 65: racial MR 25, FR 25, CR 25, PR 15, DR 15 + 8 + 16, Corrup 15
+        assert_eq!(
+            [m.mr, m.fr, m.cr, m.pr, m.dr, m.corrup],
+            [130, 115, 105, 85, 99, 65]
+        );
     }
 
     /// The faction modifier of a worn item counts for its faction: the largest raise among the items, not

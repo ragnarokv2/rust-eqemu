@@ -790,6 +790,8 @@ impl Server {
             .as_mut()
             .is_some_and(|timer| !timer.check());
         if !c.in_zone() || c.zoning || c.combat_hp() < 0 || c.casting.is_casting() || recovering {
+            // CastSpell: "not able to cast now" is StopCastSpell, which frees the client's gem
+            self.send_spell_bar_enable(id, i32::from(spell_id));
             return;
         }
         // DoCastingChecksOnCaster: no cast while stunned or mezzed (a spell that needs no standing aside)
@@ -2518,6 +2520,50 @@ mod knight_tests {
             c.outbox
                 .iter()
                 .any(|(op, _)| *op == eq_rof2::ops::OP_LinkedReuse)
+        );
+    }
+
+    /// `Mob::CastSpell` refuses a cast while one is going on or the last one is still recovering with
+    /// `StopCastSpell`, which sends `SendSpellBarEnable`: OP_ManaChange for the gem the spell is memorised in
+    /// (`FindMemmedSpellBySpellID`), keepcasting 0. Before, the refusal was silent, and the client, which
+    /// locks the gem when it sends the cast, left it grey for good ("You haven't recovered yet...").
+    #[tokio::test]
+    async fn a_refused_cast_frees_the_gem_it_came_from() {
+        let (mut s, client, npc) = world(5);
+        let mut sp = spell(700, -100, 5, true);
+        sp.formula.recovery_time = 1500;
+        sp.formula.recast_time = 7000;
+        s.spells.insert_for_test(sp);
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.pp.mem_spells[2] = 700;
+        s.handle_cast_spell(client, &gem_cast(2, 700, npc)).await;
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert!(
+            c.casting.recovery.is_some(),
+            "the cast finished and recovers"
+        );
+        // the recast timer would answer first: take it away to reach the recovery refusal
+        c.casting.recast.clear();
+        c.outbox.clear();
+        s.handle_cast_spell(client, &gem_cast(2, 700, npc)).await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp,
+            10_000 - 100,
+            "no second landing"
+        );
+        let freed: Vec<_> = s.entity.clients[&client]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_ManaChange)
+            .map(|(_, b)| (b[8..10].to_vec(), b[12], b[16..20].to_vec()))
+            .collect();
+        assert_eq!(
+            freed,
+            vec![(
+                700u16.to_le_bytes().to_vec(),
+                0,
+                2i32.to_le_bytes().to_vec()
+            )]
         );
     }
 

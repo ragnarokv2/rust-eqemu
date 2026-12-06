@@ -1,6 +1,6 @@
 # Quest events. Written by `eq-ledger write`; do not edit. See README.md.
 unit	state	rust	eq-bot	note
-EVENT_SAY	present	crates/zone/src/chat.rs	tests/common/mod.rs tests/full_flow.rs tests/soak.rs tests/uncovered.rs	event_say
+EVENT_SAY	present	crates/zone/src/chat.rs	tests/common/mod.rs tests/full_flow.rs tests/gm_events_points.rs tests/soak.rs tests/uncovered.rs	event_say
 EVENT_TRADE	present	crates/zone/src/quest.rs	tests/common/mod.rs	event_trade
 EVENT_DEATH	present	crates/zone/src/death.rs	tests/gm_events_npc_life.rs tests/quest_events_g7b.rs	event_death
 EVENT_SPAWN	present	crates/zone/src/zone_npcs.rs	tests/gm_events_say_buff.rs tests/quest_events_more_g7b.rs tests/soak.rs	event_spawn
@@ -105,7 +105,7 @@ EVENT_MERCHANT_PRESELL	present	crates/zone/src/merchant.rs	tests/quest_events_mo
 EVENT_INSPECT	present	crates/zone/src/ops_b.rs		event_inspect
 EVENT_TASK_BEFORE_UPDATE	present	crates/zone/src/task_manager.rs	tests/quest_events_more_g7b.rs	event_task_before_update
 EVENT_AA_BUY	present	crates/zone/src/aa.rs	tests/gm_events_skill_aa.rs	event_aa_buy
-EVENT_AA_GAIN	present	crates/zone/src/death.rs		event_aa_gain
+EVENT_AA_GAIN	present	crates/zone/src/death.rs	tests/gm_events_points.rs	event_aa_gain
 EVENT_AA_EXP_GAIN	present	crates/zone/src/death.rs		event_aa_exp_gain
 EVENT_EXP_GAIN	present	crates/zone/src/vitals.rs	tests/gm_events_more.rs	event_exp_gain
 EVENT_PAYLOAD	present	crates/zone/src/quest_api.rs		event_payload
@@ -129,10 +129,10 @@ EVENT_UNMEMORIZE_SPELL	present	crates/zone/src/spell_book.rs	tests/gm_events.rs	
 EVENT_SCRIBE_SPELL	present	crates/zone/src/spell_book.rs	tests/gm_events.rs	event_scribe_spell
 EVENT_UNSCRIBE_SPELL	present	crates/zone/src/spell_client_ops.rs	tests/gm_events.rs	event_unscribe_spell
 EVENT_LOOT_ADDED	present	crates/zone/src/quest.rs	tests/quest_events_g7b.rs	event_loot_added
-EVENT_LDON_POINTS_GAIN	present	crates/zone/src/ldon.rs		event_ldon_points_gain
-EVENT_LDON_POINTS_LOSS	present	crates/zone/src/ldon.rs		event_ldon_points_loss
+EVENT_LDON_POINTS_GAIN	present	crates/zone/src/ldon.rs	tests/gm_events_points.rs	event_ldon_points_gain
+EVENT_LDON_POINTS_LOSS	present	crates/zone/src/ldon.rs	tests/gm_events_points.rs	event_ldon_points_loss
 EVENT_ALT_CURRENCY_GAIN	present	crates/zone/src/alt_currency.rs	tests/gm_events_more.rs	event_alt_currency_gain
-EVENT_ALT_CURRENCY_LOSS	present	crates/zone/src/alt_currency.rs		event_alt_currency_loss
+EVENT_ALT_CURRENCY_LOSS	present	crates/zone/src/alt_currency.rs	tests/gm_events_points.rs	event_alt_currency_loss
 EVENT_CRYSTAL_GAIN	present	crates/zone/src/augments.rs	tests/gm_events_more.rs	event_crystal_gain
 EVENT_CRYSTAL_LOSS	present	crates/zone/src/augments.rs		event_crystal_loss
 EVENT_TIMER_PAUSE	present	crates/eq-quest-lua/src/lib.rs	tests/gm_events_more.rs	event_timer_pause
@@ -142,7 +142,7 @@ EVENT_TIMER_STOP	present	crates/eq-quest-lua/src/lib.rs	tests/gm_events_more.rs	
 EVENT_ENTITY_VARIABLE_DELETE	present	crates/eq-quest-lua/src/data_api.rs	tests/gm_events_more.rs	event_entity_variable_delete
 EVENT_ENTITY_VARIABLE_SET	present	crates/eq-quest-lua/src/data_api.rs	tests/gm_events_more.rs	event_entity_variable_set
 EVENT_ENTITY_VARIABLE_UPDATE	present	crates/eq-quest-lua/src/data_api.rs	tests/gm_events_more.rs	event_entity_variable_update
-EVENT_AA_LOSS	present	crates/zone/src/quest_mob_get.rs		event_aa_loss
+EVENT_AA_LOSS	present	crates/zone/src/quest_mob_get.rs	tests/gm_events_points.rs	event_aa_loss
 EVENT_SPELL_BLOCKED	present	crates/zone/src/quest_act.rs		event_spell_blocked
 EVENT_READ_ITEM	present	crates/zone/src/item_use.rs		event_read_item
 EVENT_PET_COMMAND	excluded	upstream 1d9cb5c has the Lua handler but no call site raises it		evidence.tsv

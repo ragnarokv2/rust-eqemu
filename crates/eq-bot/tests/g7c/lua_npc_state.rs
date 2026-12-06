@@ -11,20 +11,24 @@ use mysql_async::prelude::Queryable;
 
 const TYPE: u32 = 1900031;
 
-/// (statements, check expression, expected text)
-const CASES: &[(&str, &str, &str)] = &[
+/// (phase, statements, check expression, expected text): phase 0 runs when the NPC spawns and is read a second
+/// later, where phase 1 runs; it is read a second after that
+const CASES: &[(u8, &str, &str, &str)] = &[
     (
+        0,
         "e.self:SetPlatinum(5); e.self:SetGold(6); e.self:SetSilver(7); e.self:SetCopper(8)",
         "e.self:GetPlatinum() .. ',' .. e.self:GetGold() .. ',' .. e.self:GetSilver() .. ',' .. e.self:GetCopper()",
         "5,6,7,8",
     ),
     (
+        1,
         "e.self:AddCash(1, 2, 3, 4)",
         "e.self:GetPlatinum() .. ',' .. e.self:GetGold() .. ',' .. e.self:GetSilver() .. ',' .. e.self:GetCopper()",
-        "9,9,9,9",
+        "4,3,2,1",
     ),
-    ("e.self:SetInvul(true)", "e.self:GetInvul()", "true"),
+    (0, "e.self:SetInvul(true)", "e.self:GetInvul()", "true"),
     (
+        0,
         "e.self:SetTargetable(false)",
         "e.self:IsTargetable()",
         "false",
@@ -39,15 +43,30 @@ fn group7c_npc_state_round_trips() {
     let mut script = format!(
         "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_spawn(e)\n  if e.self:GetNPCTypeID() ~= {TYPE} then return end\n"
     );
-    // the first statements: all of them in order
-    for (i, (setup, _, _)) in CASES.iter().enumerate() {
-        script += &format!("  r({i}, function() {setup} end)\n");
-    }
-    script += "  eq.set_timer('g7c', 1000)\nend\nfunction event_timer(e)\n  if e.timer ~= 'g7c' then return end\n  eq.stop_timer('g7c')\n";
-    for (i, (_, expr, _)) in CASES.iter().enumerate() {
-        script += &format!("  g({i}, function() return {expr} end)\n");
-    }
-    script += "  eq.set_data('g7c:done', '1')\nend\n";
+    let setups = |phase: u8| {
+        CASES
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.0 == phase)
+            .map(|(i, (_, setup, _, _))| format!("  r({i}, function() {setup} end)\n"))
+            .collect::<String>()
+    };
+    let checks = |phase: u8| {
+        CASES
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.0 == phase)
+            .map(|(i, (_, _, expr, _))| format!("  g({i}, function() return {expr} end)\n"))
+            .collect::<String>()
+    };
+    script += &setups(0);
+    script += "  eq.set_timer('g7c', 1000)\nend\nfunction event_timer(e)\n  if e.timer == 'g7c' then\n  eq.stop_timer('g7c')\n";
+    script += &checks(0);
+    script += &setups(1);
+    script +=
+        "  eq.set_timer('g7d', 1000)\n  elseif e.timer == 'g7d' then\n  eq.stop_timer('g7d')\n";
+    script += &checks(1);
+    script += "  eq.set_data('g7c:done', '1')\n  end\nend\n";
     let tweaks = vec![format!(
         "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype) VALUES ({TYPE}, 'State_Npc', 5, 1, 1, 100, 0, 1)"
     )];
@@ -79,7 +98,7 @@ fn group7c_npc_state_round_trips() {
         }
         assert!(have.contains_key("done"), "the NPC script never answered");
         let mut bad = Vec::new();
-        for (i, (setup, expr, want)) in CASES.iter().enumerate() {
+        for (i, (_, setup, expr, want)) in CASES.iter().enumerate() {
             let got = have.get(&format!("v{i}")).cloned().unwrap_or_default();
             if got != *want {
                 let err = have.get(&format!("e{i}")).cloned().unwrap_or_default();

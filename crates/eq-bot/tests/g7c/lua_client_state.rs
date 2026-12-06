@@ -254,6 +254,13 @@ fn group7c_client_state_round_trips() {
         st.conn()
             .await
             .query_drop(format!(
+                "DELETE FROM {p}inventory WHERE character_id = (SELECT id FROM {p}character_data WHERE name = 'Statebot')"
+            ))
+            .await
+            .unwrap();
+        st.conn()
+            .await
+            .query_drop(format!(
                 "REPLACE INTO {p}character_currency (id) SELECT id FROM {p}character_data WHERE name = 'Statebot'"
             ))
             .await

@@ -2,7 +2,7 @@
 //! (zone/attack.cpp, zone/mob.cpp, zone/client_mods.cpp). `self` is the mob the C++ calls `this`.
 
 use crate::Formulas;
-use crate::mob::{ALL_SKILLS, Mob, class, skill, special, sum3};
+use crate::mob::{ALL_SKILLS, Mob, class, per_skill, skill, special, sum3};
 use crate::rng::EqRandom;
 
 /// `DMG_BLOCKED`, `DMG_PARRIED`, `DMG_RIPOSTED`, `DMG_DODGED`, `DMG_INVULNERABLE` (zone/common.h)
@@ -281,16 +281,17 @@ pub(crate) fn total_to_hit<F: Formulas + ?Sized>(
         accuracy =
             (accuracy as f64 + (accuracy as f64 * atkhit_bonus as f64 * 0.0001).round()) as i32;
     }
-    accuracy += sum3(mob, |b| b.accuracy[ALL_SKILLS]) + sum3(mob, |b| b.accuracy[s]);
-    if mob.spellbonuses.hit_chance_effect[s] >= 10000 || mob.aabonuses.hit_chance_effect[s] >= 10000
+    accuracy += sum3(mob, |b| b.accuracy[ALL_SKILLS]) + sum3(mob, |b| per_skill(&b.accuracy, s));
+    if per_skill(&mob.spellbonuses.hit_chance_effect, s) >= 10000
+        || per_skill(&mob.aabonuses.hit_chance_effect, s) >= 10000
     {
         return -1;
     }
     if mob.spellbonuses.hit_chance_effect[ALL_SKILLS] >= 10000 {
         return -1;
     }
-    let mut hit_bonus =
-        sum3(mob, |b| b.hit_chance_effect[ALL_SKILLS]) + sum3(mob, |b| b.hit_chance_effect[s]);
+    let mut hit_bonus = sum3(mob, |b| b.hit_chance_effect[ALL_SKILLS])
+        + sum3(mob, |b| per_skill(&b.hit_chance_effect, s));
     if s == skill::ARCHERY {
         hit_bonus += mob.spellbonuses.increase_archery
             + mob.aabonuses.increase_archery
@@ -929,17 +930,17 @@ pub(crate) fn apply_damage_table<F: Formulas + ?Sized>(
 
 pub(crate) fn critical_chance_bonus<F: Formulas + ?Sized>(m: &F::M, s: usize) -> i32 {
     let mob = m.as_ref();
-    let c =
-        sum3(mob, |b| b.critical_hit_chance[ALL_SKILLS]) + sum3(mob, |b| b.critical_hit_chance[s]);
+    let c = sum3(mob, |b| b.critical_hit_chance[ALL_SKILLS])
+        + sum3(mob, |b| per_skill(&b.critical_hit_chance, s));
     c.max(-100)
 }
 
 pub(crate) fn crit_dmg_mod<F: Formulas + ?Sized>(m: &F::M, s: usize) -> i16 {
     let mob = m.as_ref();
     let m = sum3(mob, |b| b.crit_dmg_mod[ALL_SKILLS])
-        + sum3(mob, |b| b.crit_dmg_mod[s])
+        + sum3(mob, |b| per_skill(&b.crit_dmg_mod, s))
         + sum3(mob, |b| b.crit_dmg_mod_no_stack[ALL_SKILLS])
-        + sum3(mob, |b| b.crit_dmg_mod_no_stack[s]);
+        + sum3(mob, |b| per_skill(&b.crit_dmg_mod_no_stack, s));
     m as i16
 }
 
@@ -947,11 +948,11 @@ pub(crate) fn crit_dmg_mod<F: Formulas + ?Sized>(m: &F::M, s: usize) -> i16 {
 pub(crate) fn melee_damage_mod_se<F: Formulas + ?Sized>(m: &F::M, s: usize) -> i32 {
     let mob = m.as_ref();
     let d = sum3(mob, |b| b.damage_modifier[ALL_SKILLS])
-        + sum3(mob, |b| b.damage_modifier[s])
+        + sum3(mob, |b| per_skill(&b.damage_modifier, s))
         + sum3(mob, |b| b.damage_modifier2[ALL_SKILLS])
-        + sum3(mob, |b| b.damage_modifier2[s])
+        + sum3(mob, |b| per_skill(&b.damage_modifier2, s))
         + sum3(mob, |b| b.damage_modifier3[ALL_SKILLS])
-        + sum3(mob, |b| b.damage_modifier3[s])
+        + sum3(mob, |b| per_skill(&b.damage_modifier3, s))
         + if mob.use_double_melee_round_dmg_bonus {
             sum3(mob, |b| b.more.double_melee_round[1])
         } else {
@@ -963,8 +964,8 @@ pub(crate) fn melee_damage_mod_se<F: Formulas + ?Sized>(m: &F::M, s: usize) -> i
 /// `Mob::GetMeleeMinDamageMod_SE` (item and spell bonuses only)
 pub(crate) fn melee_min_damage_mod_se<F: Formulas + ?Sized>(m: &F::M, s: usize) -> i32 {
     let mob = m.as_ref();
-    let d = mob.itembonuses.min_damage_modifier[s]
-        + mob.spellbonuses.min_damage_modifier[s]
+    let d = per_skill(&mob.itembonuses.min_damage_modifier, s)
+        + per_skill(&mob.spellbonuses.min_damage_modifier, s)
         + mob.itembonuses.min_damage_modifier[ALL_SKILLS]
         + mob.spellbonuses.min_damage_modifier[ALL_SKILLS];
     d.max(-100)
@@ -974,9 +975,9 @@ pub(crate) fn melee_min_damage_mod_se<F: Formulas + ?Sized>(m: &F::M, s: usize) 
 pub(crate) fn skill_dmg_amt<F: Formulas + ?Sized>(m: &F::M, s: usize) -> i32 {
     let mob = m.as_ref();
     sum3(mob, |b| b.skill_damage_amount[ALL_SKILLS])
-        + sum3(mob, |b| b.skill_damage_amount[s])
+        + sum3(mob, |b| per_skill(&b.skill_damage_amount, s))
         + sum3(mob, |b| b.skill_damage_amount2[ALL_SKILLS])
-        + sum3(mob, |b| b.skill_damage_amount2[s])
+        + sum3(mob, |b| per_skill(&b.skill_damage_amount2, s))
 }
 
 /// The effect part of `Mob::GetSkillDmgTaken` (item and spell bonuses; the script modifier is the zone's)
@@ -984,8 +985,8 @@ pub(crate) fn skill_dmg_taken_se<F: Formulas + ?Sized>(m: &F::M, s: usize) -> i3
     let mob = m.as_ref();
     mob.itembonuses.skill_dmg_taken[ALL_SKILLS]
         + mob.spellbonuses.skill_dmg_taken[ALL_SKILLS]
-        + mob.itembonuses.skill_dmg_taken[s]
-        + mob.spellbonuses.skill_dmg_taken[s]
+        + per_skill(&mob.itembonuses.skill_dmg_taken, s)
+        + per_skill(&mob.spellbonuses.skill_dmg_taken, s)
 }
 
 /// The item, AA and spell bonus of SPA 503 to 506 for the striking side: slot 0 is a hit from behind, 1 from the

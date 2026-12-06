@@ -5,6 +5,12 @@
 
 #[allow(dead_code, unused_imports)]
 mod common;
+#[path = "g7c/gm_set_name.rs"]
+mod gm_set_name_g7c;
+#[path = "g7c/lua_constants.rs"]
+mod lua_constants_g7c;
+#[path = "g7c/lua_eq_zone.rs"]
+mod lua_eq_zone_g7c;
 
 use std::time::Duration;
 
@@ -2266,6 +2272,18 @@ fn group5_world_char_select_packets() {
             ops::OP_ApproveWorld,
             ops::OP_WorldClientReady,
         ] {
+            bot.world_send(op, &[0u8; 8]).unwrap();
+        }
+        // the five arms patch_RoF2.conf gives no number: the wire has nothing for them (it maps to 0), so
+        // world sees an unknown opcode and keeps the session, as for the eaten ones above
+        for op in [
+            ops::OP_LoginUnknown1,
+            ops::OP_LoginUnknown2,
+            ops::OP_CrashDump,
+            ops::OP_LoginComplete,
+            ops::OP_WorldLogout,
+        ] {
+            assert_eq!(eq_rof2::opcodes().emu_to_eq(op), 0, "{op:?} has a number");
             bot.world_send(op, &[0u8; 8]).unwrap();
         }
         // Checksum_Struct: checksum u64, data[2048]; World:EnableChecksumVerification is off

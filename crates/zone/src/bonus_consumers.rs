@@ -1058,4 +1058,33 @@ pub(crate) mod tests {
         s.land_spell(c, c, &mob, &stance).await;
         assert!(s.entity.clients[&c].combat.weapon_stance.spell_enabled);
     }
+
+    /// `Mob::CalcBonuses` ends in `SetAttackTimer`: a haste buff landing on a client who is already swinging
+    /// shortens the next swing times. Before, the timers stayed at the unhasted delay until a weapon swap.
+    #[test]
+    fn a_haste_buff_changes_the_swing_timer_of_a_client_in_combat() {
+        let (mut s, c, _) = zone_fixture();
+        s.entity.clients.get_mut(&c).unwrap().combat.auto_attack = true;
+        s.refresh_client_attack_timers(c);
+        let cl = |s: &crate::Server| s.entity.clients[&c].combat.timers.primary.clone();
+        let mut t = cl(&s);
+        crate::timer::set_for_test(10_000);
+        assert!(t.check());
+        let plain = t.duration();
+        s.spells.insert_for_test(spell(4200, 11, 150, 100, false));
+        let row = CharacterBuffs {
+            spell_id: 4200,
+            caster_level: 30,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        let b = s.buffs_mut(c).unwrap();
+        b.slots.resize_with(4, || None);
+        b.slots[0] = Some(Buff { row, caster: c });
+        s.recalculate_buffs(c);
+        let mut t = cl(&s);
+        crate::timer::set_for_test(20_000);
+        assert!(t.check());
+        assert!(t.duration() < plain, "{} < {plain}", t.duration());
+    }
 }

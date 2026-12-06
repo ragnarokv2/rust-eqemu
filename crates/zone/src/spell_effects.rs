@@ -255,6 +255,8 @@ impl Server {
             c.mob.buffs.fill_profile(&mut c.pp);
             // Mob::CalcBonuses on a buff change: the stats and the maximums follow at once (not at the next tic)
             c.calc_max_values(&self.combat_data, &self.rules);
+            // ... and so does `SetAttackTimer`: haste or a slow landing or fading changes the swing time
+            self.refresh_client_attack_timers(id);
         }
         self.calc_invisible_levels(id);
         // BuffFadeBySlot SE_Mez: the Standing animation unfreezes the mob

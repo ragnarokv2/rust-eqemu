@@ -3212,6 +3212,25 @@ pub(crate) mod tests {
         assert!(s.entity.npcs[&npc].current_hp < 100, "a GM's spell lands");
     }
 
+    /// Mob::SpellEffect SE_CurrentMana: a buff (mana regeneration, handled with the bonuses) gives no mana when it
+    /// lands, an instant spell does. Before, the buff gave its per-tick amount at once.
+    #[tokio::test]
+    async fn a_mana_buff_gives_no_mana_when_it_lands() {
+        let (mut s, caster, _) = zone_fixture();
+        {
+            let c = s.entity.clients.get_mut(&caster).unwrap();
+            c.class_ = 11;
+            c.mana = 100;
+        }
+        let mob = s.spell_mob(caster).unwrap();
+        let buff = spell(360, se::CURRENT_MANA, 5, 10, false);
+        s.land_spell(caster, caster, &mob, &buff).await;
+        assert_eq!(s.entity.clients[&caster].mana, 100, "a buff: nothing yet");
+        let instant = spell(361, se::CURRENT_MANA, 5, 0, false);
+        s.land_spell(caster, caster, &mob, &instant).await;
+        assert_eq!(s.entity.clients[&caster].mana, 105, "an instant spell");
+    }
+
     /// Combat:EXPFromDmgShield: a player's damage shield damage counts for hate (and experience) only under the
     /// rule; an NPC owner's always.
     #[tokio::test]

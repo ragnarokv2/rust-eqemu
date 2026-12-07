@@ -1541,6 +1541,30 @@ mod tests {
         assert_eq!(sv.incoming.pop_front().unwrap(), vec![1, 0, 2, 0, 0, 0]);
     }
 
+    /// The client side of a session (the peer is a server, but a spoofed or corrupt reply must not panic).
+    #[test]
+    fn hostile_replies_never_panic_a_client_session() {
+        use rand::{Rng, SeedableRng};
+        let now = Instant::now();
+        let mut rng = rand::rngs::StdRng::seed_from_u64(11);
+        for _ in 0..5000 {
+            let mut c = Connection::new_client(77, now);
+            for _ in 0..20 {
+                let n = rng.random_range(0..40);
+                let mut d: Vec<u8> = (0..n).map(|_| rng.random()).collect();
+                if n >= 2 && rng.random_bool(0.8) {
+                    d[0] = 0;
+                    d[1] = rng.random_range(0..0x20);
+                }
+                c.process_packet(&d, now);
+                c.process_packet(&with_crc(d, c.encode_key), now);
+                c.tick(now);
+                c.incoming.clear();
+                c.outgoing.clear();
+            }
+        }
+    }
+
     #[test]
     fn malformed_input_never_panics() {
         use rand::{Rng, SeedableRng};

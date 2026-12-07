@@ -353,7 +353,7 @@ fn group7c_item_getters() {
                     want = "0".into();
                 }
                 if m == "LoreFlag" {
-                    let g: Option<u32> = c
+                    let g: Option<i64> = c
                         .query_first(format!("SELECT loregroup FROM {p}items WHERE id = {id}"))
                         .await
                         .unwrap();

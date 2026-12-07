@@ -302,7 +302,7 @@ impl Server {
     /// `Mob::TrySkillProc`: the spells of `SE_SkillProcAttempt` / `SE_SkillProcSuccess` buffs name a proc spell
     /// (base value), its chance in percent of the skill proc chance (limit value) and the skill
     /// (`SE_LimitToSkill`) it follows; one proc per call. Kept: the `LimitToSkill[skill]` gate of the bonuses
-    /// is the proc spell's own limit here, and the item skill procs are not carried. The AA ones are: up to four
+    /// is the proc spell's own limit here. The item ones (worn and focus spells) are walked like the buffs'. The AA ones are: up to four
     /// ranks with the effect, tried over every rank's effects in order (the C++ does not look at the proc's own
     /// rank), once per rank, if some AA limits to `skill`. No spell and no rank is `Mob::HasSkillProcs` /
     /// `Mob::HasSkillProcSuccess` false; the chance is `Mob::GetSkillProcChances`.
@@ -341,7 +341,8 @@ impl Server {
         };
         // the AA ranks with the effect (MAX_SKILL_PROCS, 4, of them; each is held once)
         let (aa_effects, aa_slots) = self.aa_skill_proc_effects(id, success);
-        if list.iter().all(|&s| s == 0) && aa_slots == 0 {
+        let item_slots = self.item_skill_procs(id, success);
+        if list.iter().all(|&s| s == 0) && item_slots.iter().all(|&s| s == 0) && aa_slots == 0 {
             return;
         }
         let dead = |s: &Server, who: u16| {
@@ -362,40 +363,12 @@ impl Server {
         } else {
             reuse_ms as f32 * per_minute / 60000.0
         };
-        let mut can_proc = true;
-        for base in list {
-            if !can_proc {
-                break;
-            }
-            let Some(sp) = self.spells.get(base as u16).cloned() else {
-                continue;
-            };
-            let (mut proc_spell, mut proc_mod) = (0i32, 0.0f32);
-            for i in 0..sp.formula.effect_id.len() {
-                match sp.formula.effect_id[i] {
-                    427 | 429 => {
-                        proc_spell = sp.formula.base_value[i];
-                        proc_mod = sp.limit_value[i] as f32;
-                    }
-                    428 if sp.formula.base_value[i] <= 77 => {
-                        if can_proc
-                            && sp.formula.base_value[i] == skill
-                            && self.valid_spell(proc_spell)
-                            && self.proc_roll(chance * (proc_mod / 100.0))
-                        {
-                            Box::pin(self.exec_weapon_proc(id, proc_spell as u16, on)).await;
-                            self.check_numhits_of(id, base as u16, NUMHIT_OFFENSIVE_PROCS);
-                            can_proc = false;
-                            break;
-                        }
-                    }
-                    _ => {
-                        proc_spell = 0;
-                        proc_mod = 0.0;
-                    }
-                }
-            }
-        }
+        self.skill_proc_spells(id, on, skill, chance, list, true)
+            .await;
+        // itembonuses: the same walk over the worn effect spells (no num hit is spent)
+        let items = self.item_skill_procs(id, success);
+        self.skill_proc_spells(id, on, skill, chance, items, false)
+            .await;
         // the AA skill procs (`aabonuses.SkillProc[i]` is a rank id, the ranks are read again for the effects)
         if aa_slots > 0
             && aa_effects
@@ -427,6 +400,79 @@ impl Server {
                 }
             }
         }
+    }
+
+    /// One of the spell lists of `Mob::TrySkillProc` (`spellbonuses` or `itembonuses` `SkillProc[i]` /
+    /// `SkillProcSuccess[i]`): each spell names a proc spell (base value) and its percent of the skill proc
+    /// chance (limit value) before the `SE_LimitToSkill` that picks the skill; one proc per list.
+    /// `spend` is the `CheckNumHitsRemaining(OffensiveSpellProcs)` of the buffs (the items have none).
+    fn skill_proc_spells(
+        &mut self,
+        id: u16,
+        on: u16,
+        skill: i32,
+        chance: f32,
+        list: [u32; 4],
+        spend: bool,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        // boxed as a `Send` future: the proc cast comes back to the skill procs, which overflows the auto trait
+        Box::pin(async move {
+            for base in list {
+                let Some(sp) = self.spells.get(base as u16).cloned() else {
+                    continue;
+                };
+                let (mut proc_spell, mut proc_mod) = (0i32, 0.0f32);
+                for i in 0..sp.formula.effect_id.len() {
+                    match sp.formula.effect_id[i] {
+                        427 | 429 => {
+                            proc_spell = sp.formula.base_value[i];
+                            proc_mod = sp.limit_value[i] as f32;
+                        }
+                        428 if sp.formula.base_value[i] <= 77 => {
+                            if sp.formula.base_value[i] == skill
+                                && self.valid_spell(proc_spell)
+                                && self.proc_roll(chance * (proc_mod / 100.0))
+                            {
+                                Box::pin(self.exec_weapon_proc(id, proc_spell as u16, on)).await;
+                                if spend {
+                                    self.check_numhits_of(id, base as u16, NUMHIT_OFFENSIVE_PROCS);
+                                }
+                                return;
+                            }
+                        }
+                        _ => {
+                            proc_spell = 0;
+                            proc_mod = 0.0;
+                        }
+                    }
+                }
+            }
+        })
+    }
+
+    /// `itembonuses.SkillProc[i]` / `SkillProcSuccess[i]`: the worn (and focus) item spells with SE_SkillProcAttempt
+    /// (SE_SkillProcSuccess), each held once, at most `MAX_SKILL_PROCS` (4) of them.
+    pub(crate) fn item_skill_procs(&self, id: u16, success: bool) -> [u32; 4] {
+        let effect = if success { 429 } else { 427 };
+        let mut out = [0u32; 4];
+        let Some(c) = self.entity.clients.get(&id) else {
+            return out;
+        };
+        for f in c
+            .vitals
+            .worn_all
+            .iter()
+            .filter(|f| f.id == effect && f.spell != 0)
+        {
+            let spell = u32::from(f.spell);
+            if out.contains(&spell) {
+                continue;
+            }
+            if let Some(slot) = out.iter_mut().find(|s| **s == 0) {
+                *slot = spell;
+            }
+        }
+        out
     }
 
     /// The effects of all the AA ranks of a client in order (base value, limit value) and how many ranks hold
@@ -916,7 +962,11 @@ impl Server {
                 if crate::spell_bonuses::handles(effect) {
                     fx.push(one.clone());
                 }
-                all.push(one);
+                // `all` keeps the item spell (the item skill procs name it); `fx` is the bonus fold's
+                all.push(crate::spell_bonuses::Fx {
+                    spell: sp.id,
+                    ..one
+                });
             }
         }
         (fx, all)

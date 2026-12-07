@@ -682,3 +682,35 @@ fn spa_474_the_owners_pet_crit_damage_is_read() {
         25
     );
 }
+
+/// `itembonuses.SkillProc[i]` / `SkillProcSuccess[i]` (`Mob::TrySkillProc`, the item part): a worn effect spell holding
+/// SE 429 (a proc spell and its percent) and SE 428 (a skill) fires on that skill, each spell held once, four at most.
+/// Before, only buffs and AAs had skill procs.
+#[tokio::test]
+async fn spa_427_429_428_a_worn_effect_skill_proc_fires_on_its_skill() {
+    let (mut s, client, npc) = world(7, 60);
+    s.spells.insert_for_test(proc_nuke(820, 40));
+    let mut worn = spell(821);
+    worn.formula.effect_id[0] = 429;
+    worn.formula.base_value[0] = 820;
+    worn.limit_value[0] = 100;
+    worn.formula.effect_id[1] = 428;
+    worn.formula.base_value[1] = 28;
+    s.spells.insert_for_test(worn);
+    s.rules.set("Combat:AvgProcsPerMinute", "6000");
+    let fx = |id: i32, spell: u16| crate::spell_bonuses::Fx {
+        id,
+        spell,
+        ..Default::default()
+    };
+    s.entity.clients.get_mut(&client).unwrap().vitals.worn_all = vec![fx(429, 821), fx(429, 821)];
+    // the attempt list is not the success list; another skill is not the limit
+    s.try_skill_proc(client, npc, 28, 60000, false, 13).await;
+    s.try_skill_proc(client, npc, 7, 60000, true, 13).await;
+    assert_eq!(s.entity.npcs[&npc].current_hp, 1000);
+    s.try_skill_proc(client, npc, 28, 60000, true, 13).await;
+    assert_eq!(s.entity.npcs[&npc].current_hp, 960);
+    let many: Vec<_> = (0..6).map(|i| fx(427, 900 + i)).collect();
+    s.entity.clients.get_mut(&client).unwrap().vitals.worn_all = many;
+    assert_eq!(s.item_skill_procs(client, false), [900, 901, 902, 903]);
+}

@@ -40,7 +40,7 @@ const CASES: &[(u8, &str, &str, &str)] = &[
     ),
     (
         2,
-        "eq.update_task_activity(e.self:CharacterID(), 9101, 0, 1); eq.fail_task(9102); eq.complete_task(9103)",
+        "eq.update_task_activity(9101, 0, 1); eq.fail_task(9102); eq.complete_task(9103)",
         "tostring(eq.is_task_activity_active(9101, 1)) .. ',' .. eq.get_task_activity_done_count(9101, 0)",
         "true,1",
     ),
@@ -58,11 +58,23 @@ const CASES: &[(u8, &str, &str, &str)] = &[
     ),
     (
         3,
-        "eq.update_task_activity(e.self:CharacterID(), 9101, 1, 1); eq.uncomplete_task(9103)",
+        "eq.update_task_activity(9101, 1, 1); eq.uncomplete_task(9103)",
         "eq.is_task_completed(9101) .. ',' .. tostring(eq.is_task_active(9101))",
         "1,false",
     ),
     (3, "", "eq.is_task_completed(9103)", "0"),
+    (
+        2,
+        "eq.enable_task({9101})",
+        "tostring(eq.is_task_enabled(9101))",
+        "true",
+    ),
+    (
+        3,
+        "eq.disable_task({9101})",
+        "tostring(eq.is_task_enabled(9101))",
+        "false",
+    ),
 ];
 
 #[test]

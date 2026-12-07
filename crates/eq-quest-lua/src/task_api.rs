@@ -52,16 +52,24 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
             _ => 0.0,
         }
     }
-    // the task ids of `eq.enable_task(count, {ids})` / `disable_task`
+    // the task ids of `eq.enable_task({ids})` / `disable_task`: upstream reads one table, `table[1..]` until the
+    // first nil, at most MAXCHOOSERENTRIES (40). The older `(count, {ids})` shape is still read.
     fn ids(a: &[Value]) -> Vec<f64> {
-        let count = n(a, 0).max(0.0) as usize;
-        let Some(Value::Table(t)) = a.get(1) else {
-            return Vec::new();
+        const MAX_CHOOSER_ENTRIES: usize = 40;
+        let (table, limit) = match (a.first(), a.get(1)) {
+            (Some(Value::Table(t)), _) => (t, MAX_CHOOSER_ENTRIES),
+            (_, Some(Value::Table(t))) => (t, (n(a, 0).max(0.0) as usize).min(MAX_CHOOSER_ENTRIES)),
+            _ => return Vec::new(),
         };
-        // the count is the script's: never read past the table
-        (1..=count.min(t.raw_len()))
-            .filter_map(|k| t.get::<f64>(k).ok())
-            .collect::<Vec<_>>()
+        let mut out = Vec::new();
+        for k in 1..=limit.min(table.raw_len().max(limit)) {
+            match table.get::<Value>(k) {
+                Ok(Value::Integer(v)) => out.push(v as f64),
+                Ok(Value::Number(v)) => out.push(v),
+                _ => break,
+            }
+        }
+        out
     }
     with_inner!("is_task_enabled", |_, i, a| {
         Ok(Value::Boolean(initiator(i).is_some_and(|c| {

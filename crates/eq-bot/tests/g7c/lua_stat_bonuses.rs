@@ -1,7 +1,7 @@
 //! The `StatBonuses` getters of lua_stat_bonuses.cpp (gate G7): a character with one worn item of the real table
 //! (one that has stats, heroic stats, attack, endurance ...) reads every getter of `GetItemBonuses()`, the
 //! values are the item's (`AddItemBonuses` adds the item's `astr`, `attack`, `endur` ... into the bonus), every
-//! other getter reads 0, and a bare spell and AA bonus set is read too. Runs a real stack (scratch tables); skips
+//! other getter reads 0 (the ranges -1), and a bare spell and AA bonus set is read too. Runs a real stack (scratch tables); skips
 //! without `EQEMU_SERVER_DIR`.
 
 use std::collections::HashMap;

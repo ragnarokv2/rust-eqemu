@@ -1441,9 +1441,25 @@ impl Server {
         }
     }
 
-    /// `100 + other->spellbonuses.hatemod` (the item and AA parts are not carried), at least 1
+    /// `100 + other->spellbonuses.hatemod + itembonuses.hatemod + aabonuses.hatemod` (`Mob::AddToHateList`), at
+    /// least 1; a client's item part is its worn effects.
     pub(crate) fn hate_mod(&self, id: u16) -> i64 {
-        (100 + i64::from(self.entity.mob_ref(id).map_or(0, |m| m.buffs.stats.hatemod))).max(1)
+        let mut m = self
+            .entity
+            .mob_ref(id)
+            .map_or(0, |m| i64::from(m.buffs.stats.hatemod));
+        if let Some(c) = self.entity.clients.get(&id) {
+            let mut item = eq_formulas::StatBonuses::default();
+            let worn = crate::spell_bonuses::BonusMob {
+                level: i32::from(c.level),
+                ..Default::default()
+            };
+            for fx in &c.vitals.worn_fx {
+                crate::spell_bonuses::apply_spell_bonus(&mut item, &worn, fx);
+            }
+            m += i64::from(item.hatemod) + i64::from(c.aa.bonuses.hatemod);
+        }
+        (100 + m).max(1)
     }
 
     pub(crate) fn spell_hate(&mut self, caster: u16, target: u16, hate: i64, damage: i64) {
@@ -4020,6 +4036,29 @@ end"#,
         s.spells.insert_for_test(shrink.clone());
         s.land_spell(caster, npc, &mob, &shrink).await;
         assert_eq!(s.entity.npcs[&npc].size, 3.0);
+    }
+
+    /// `Mob::AddToHateList` scales the hate by `100 + spellbonuses.hatemod + itembonuses.hatemod + aabonuses.hatemod`.
+    /// Before, only the spell bonus counted and an AA such as Silent Casting's hate reduction did nothing.
+    #[tokio::test]
+    async fn the_hate_modifier_counts_the_aa_bonus_too() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.entity
+            .clients
+            .get_mut(&caster)
+            .unwrap()
+            .aa
+            .bonuses
+            .hatemod = -30;
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .combat
+            .hate
+            .add(caster, 10, 0);
+        s.spell_hate(caster, npc, 100, 0);
+        assert_eq!(s.entity.npcs[&npc].combat.hate.hate_of(caster), 80);
     }
 
     /// SE_ChangeAggro (hate modifier buff): once on the list the caster's hate is scaled.

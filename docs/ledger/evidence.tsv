@@ -1463,7 +1463,7 @@ functions	zone/zone.cpp Zone::IsPausedTimer	present	crates/eq-quest-lua/src/bind
 functions	zone/zone.cpp Zone::ResumeTimer	present	crates/eq-quest-lua/src/bindings.rs	"ResumeTimer",
 functions	zone/zone.cpp Zone::SendPayload	present	crates/eq-quest-lua/src/data_api.rs	"SendPayload",
 functions	zone/zone.cpp Zone::SetAAEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	for (name, aa) in [("SetEXPModifier", false), ("SetAAEXPModifier", true)] {
-functions	zone/zone.cpp Zone::SetAAEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("SetAAEXPModifierByCharacterID", true),
+functions	zone/zone.cpp Zone::SetAAEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	"SetAAEXPModifierByCharacterID",
 functions	zone/zone.cpp Zone::SetBucket	present	crates/eq-quest-lua/src/data_api.rs	"SetBucket",
 functions	zone/zone.cpp Zone::SetEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	for (name, aa) in [("SetEXPModifier", false), ("SetAAEXPModifier", true)] {
 functions	zone/zone.cpp Zone::SetEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("SetEXPModifierByCharacterID", false),

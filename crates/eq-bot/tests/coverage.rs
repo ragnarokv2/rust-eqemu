@@ -21,6 +21,8 @@ mod lua_eq_zone_g7c;
 mod lua_item_g7c;
 #[path = "g7c/lua_npc_state.rs"]
 mod lua_npc_state_g7c;
+#[path = "g7c/lua_spell.rs"]
+mod lua_spell_g7c;
 #[path = "g7c/lua_tables.rs"]
 mod lua_tables_g7c;
 #[path = "g7c/lua_zone_class.rs"]

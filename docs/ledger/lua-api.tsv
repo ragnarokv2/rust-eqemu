@@ -3029,91 +3029,91 @@ SpecialAbility.unmezable	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	con
 SpecialAbility.unslowable	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 SpecialAbility.unsnareable	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 SpecialAbility.unstunable	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
-Spell:AEDuration	present	crates/eq-quest-lua		method
-Spell:AEMaxTargets	present	crates/eq-quest-lua		method
-Spell:Activated	present	crates/eq-quest-lua		method
-Spell:AllowRest	present	crates/eq-quest-lua		method
-Spell:AoeRange	present	crates/eq-quest-lua		method
-Spell:Base	present	crates/eq-quest-lua		method
-Spell:Base2	present	crates/eq-quest-lua		method
-Spell:BaseDiff	present	crates/eq-quest-lua		method
-Spell:BonusHate	present	crates/eq-quest-lua		method
-Spell:BuffDuration	present	crates/eq-quest-lua		method
-Spell:BuffdurationFormula	present	crates/eq-quest-lua		method
-Spell:CanMGB	present	crates/eq-quest-lua		method
-Spell:CastOnOther	present	crates/eq-quest-lua		method
-Spell:CastOnYou	present	crates/eq-quest-lua		method
-Spell:CastRestriction	present	crates/eq-quest-lua		method
+Spell:AEDuration	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:AEMaxTargets	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:Activated	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:AllowRest	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:AoeRange	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:Base	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:Base2	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:BaseDiff	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:BonusHate	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:BuffDuration	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:BuffdurationFormula	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:CanMGB	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:CastOnOther	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:CastOnYou	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:CastRestriction	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:CastTime	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-Spell:CastingAnim	present	crates/eq-quest-lua		method
+Spell:CastingAnim	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:Classes	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-Spell:ComponentCounts	present	crates/eq-quest-lua		method
-Spell:Components	present	crates/eq-quest-lua		method
+Spell:ComponentCounts	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:Components	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:DamageShieldType	present	crates/eq-quest-lua		method
-Spell:Deities	present	crates/eq-quest-lua		method
-Spell:DescNum	present	crates/eq-quest-lua		method
+Spell:Deities	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:DescNum	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:DirectionalEnd	present	crates/eq-quest-lua		method
 Spell:DirectionalStart	present	crates/eq-quest-lua		method
-Spell:DisallowSit	present	crates/eq-quest-lua		method
-Spell:DispelFlag	present	crates/eq-quest-lua		method
-Spell:EffectDescNum	present	crates/eq-quest-lua		method
-Spell:EffectID	present	crates/eq-quest-lua		method
-Spell:EndurCost	present	crates/eq-quest-lua		method
-Spell:EndurTimerIndex	present	crates/eq-quest-lua		method
-Spell:EndurUpkeep	present	crates/eq-quest-lua		method
-Spell:EnvironmentType	present	crates/eq-quest-lua		method
-Spell:Formula	present	crates/eq-quest-lua		method
-Spell:GoodEffect	present	crates/eq-quest-lua		method
-Spell:HateAdded	present	crates/eq-quest-lua		method
+Spell:DisallowSit	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:DispelFlag	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:EffectDescNum	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:EffectID	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:EndurCost	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:EndurTimerIndex	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:EndurUpkeep	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:EnvironmentType	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:Formula	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:GoodEffect	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:HateAdded	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:ID	present	crates/eq-quest-lua	tests/g7c/lua_item.rs tests/gm_events_cast_begin.rs tests/gm_events_spell_script.rs tests/gm_events_weapon_proc.rs	method
-Spell:InCombat	present	crates/eq-quest-lua		method
+Spell:InCombat	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:Mana	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-Spell:Max	present	crates/eq-quest-lua		method
-Spell:MaxDist	present	crates/eq-quest-lua		method
-Spell:MaxDistMod	present	crates/eq-quest-lua		method
-Spell:MaxResist	present	crates/eq-quest-lua		method
-Spell:MaxTargets	present	crates/eq-quest-lua		method
-Spell:MinDist	present	crates/eq-quest-lua		method
-Spell:MinDistMod	present	crates/eq-quest-lua		method
-Spell:MinRange	present	crates/eq-quest-lua		method
-Spell:MinResist	present	crates/eq-quest-lua		method
+Spell:Max	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:MaxDist	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:MaxDistMod	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:MaxResist	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:MaxTargets	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:MinDist	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:MinDistMod	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:MinRange	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:MinResist	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:Name	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-Spell:NimbusEffect	present	crates/eq-quest-lua		method
-Spell:NoexpendReagent	present	crates/eq-quest-lua		method
-Spell:NumHits	present	crates/eq-quest-lua		method
-Spell:OtherCasts	present	crates/eq-quest-lua		method
-Spell:OutOfCombat	present	crates/eq-quest-lua		method
-Spell:PVPDuration	present	crates/eq-quest-lua		method
-Spell:PVPDurationCap	present	crates/eq-quest-lua		method
-Spell:PVPResistBase	present	crates/eq-quest-lua		method
-Spell:PVPResistCalc	present	crates/eq-quest-lua		method
-Spell:PVPResistCap	present	crates/eq-quest-lua		method
-Spell:PersistDeath	present	crates/eq-quest-lua		method
-Spell:Player1	present	crates/eq-quest-lua		method
+Spell:NimbusEffect	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:NoexpendReagent	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:NumHits	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:OtherCasts	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:OutOfCombat	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:PVPDuration	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:PVPDurationCap	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:PVPResistBase	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:PVPResistCalc	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:PVPResistCap	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:PersistDeath	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:Player1	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:PowerfulFlag	present	crates/eq-quest-lua		method
-Spell:PushBack	present	crates/eq-quest-lua		method
-Spell:PushUp	present	crates/eq-quest-lua		method
+Spell:PushBack	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:PushUp	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:Range	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-Spell:Rank	present	crates/eq-quest-lua		method
-Spell:RecastTime	present	crates/eq-quest-lua		method
-Spell:RecourseLink	present	crates/eq-quest-lua		method
-Spell:RecoveryTime	present	crates/eq-quest-lua		method
-Spell:ResistDiff	present	crates/eq-quest-lua		method
-Spell:ResistType	present	crates/eq-quest-lua		method
-Spell:ShortBuffBox	present	crates/eq-quest-lua		method
-Spell:Skill	present	crates/eq-quest-lua		method
-Spell:SpellAffectIndex	present	crates/eq-quest-lua		method
-Spell:SpellCategory	present	crates/eq-quest-lua		method
-Spell:SpellFades	present	crates/eq-quest-lua		method
-Spell:SpellGroup	present	crates/eq-quest-lua		method
-Spell:TargetType	present	crates/eq-quest-lua		method
-Spell:TeleportZone	present	crates/eq-quest-lua		method
-Spell:TimeOfDay	present	crates/eq-quest-lua		method
-Spell:Uninterruptable	present	crates/eq-quest-lua		method
-Spell:ViralTargets	present	crates/eq-quest-lua		method
-Spell:ViralTimer	present	crates/eq-quest-lua		method
-Spell:YouCast	present	crates/eq-quest-lua		method
-Spell:ZoneType	present	crates/eq-quest-lua		method
+Spell:Rank	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:RecastTime	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:RecourseLink	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:RecoveryTime	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:ResistDiff	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:ResistType	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:ShortBuffBox	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:Skill	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:SpellAffectIndex	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:SpellCategory	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:SpellFades	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:SpellGroup	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:TargetType	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:TeleportZone	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:TimeOfDay	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:Uninterruptable	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:ViralTargets	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:ViralTimer	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:YouCast	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:ZoneType	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell.null (property)	present	crates/eq-quest-lua		property
 Spell.valid (property)	present	crates/eq-quest-lua		property
 StatBonuses:AC	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
@@ -4274,7 +4274,7 @@ eq.get_remaining_time	present	crates/eq-quest-lua		function
 eq.get_rule	present	crates/eq-quest-lua	tests/full_flow.rs	function
 eq.get_skill_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_spawn_condition	present	crates/eq-quest-lua		function
-eq.get_spell	present	crates/eq-quest-lua		function
+eq.get_spell	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	function
 eq.get_spell_effect_description_number	present	crates/eq-quest-lua		function
 eq.get_spell_effect_index	present	crates/eq-quest-lua		function
 eq.get_spell_furious_bash	present	crates/eq-quest-lua		function
@@ -4600,7 +4600,7 @@ eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overl
 eq.set_anim	present	crates/eq-quest-lua		function
 eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
 eq.set_content_flag	present	crates/eq-quest-lua		function
-eq.set_data	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs tests/g7c/lua_constants.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_item.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_tables.rs tests/g7c/lua_zone_class.rs tests/gm_events.rs tests/gm_events_alt_merchant.rs tests/gm_events_augment.rs tests/gm_events_cast_begin.rs tests/gm_events_charm.rs tests/gm_events_click_object.rs tests/gm_events_combine.rs tests/gm_events_door_zone.rs tests/gm_events_duel.rs tests/gm_events_env_inspect.rs tests/gm_events_feign.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_click.rs tests/gm_events_item_script.rs tests/gm_events_language.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/gm_events_points.rs tests/gm_events_read_item.rs tests/gm_events_respawn.rs tests/gm_events_say_buff.rs tests/gm_events_skill_aa.rs tests/gm_events_spell_blocked.rs tests/gm_events_spell_script.rs tests/gm_events_translocate.rs tests/gm_events_warp.rs tests/gm_events_weapon_proc.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
+eq.set_data	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs tests/g7c/lua_constants.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_item.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_spell.rs tests/g7c/lua_tables.rs tests/g7c/lua_zone_class.rs tests/gm_events.rs tests/gm_events_alt_merchant.rs tests/gm_events_augment.rs tests/gm_events_cast_begin.rs tests/gm_events_charm.rs tests/gm_events_click_object.rs tests/gm_events_combine.rs tests/gm_events_door_zone.rs tests/gm_events_duel.rs tests/gm_events_env_inspect.rs tests/gm_events_feign.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_click.rs tests/gm_events_item_script.rs tests/gm_events_language.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/gm_events_points.rs tests/gm_events_read_item.rs tests/gm_events_respawn.rs tests/gm_events_say_buff.rs tests/gm_events_skill_aa.rs tests/gm_events_spell_blocked.rs tests/gm_events_spell_script.rs tests/gm_events_translocate.rs tests/gm_events_warp.rs tests/gm_events_weapon_proc.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua		function
 eq.set_guild	present	crates/eq-quest-lua	tests/common/mod.rs tests/uncovered.rs	function

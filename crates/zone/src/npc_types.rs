@@ -305,6 +305,7 @@ pub type NpcTable = HashMap<u32, Arc<NpcType>>;
 
 /// The bulk filter of LoadNPCTypesData(0, true): every type a spawn group of this zone names.
 pub fn bulk_filter(t: &dyn Fn(&str) -> String, zone: &str, version: u16) -> String {
+    let zone = eq_db_repos::escape(zone);
     format!(
         "id IN ( select npcID from {} where spawngroupID IN ( select spawngroupID from {} where `zone` = '{zone}' and (`version` = {version} OR `version` = -1) ) )",
         t("spawnentry"),

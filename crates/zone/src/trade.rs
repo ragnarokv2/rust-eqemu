@@ -174,6 +174,7 @@ impl Server {
         }
         // the shared bank: with Character:SharedBankPlat the account's platinum changes by what left or came
         // (only when the move had a destination, as upstream); without the rule the player is warned
+        let mut saved = false;
         let has_bucket =
             matches!(to, 0..=2) || (to == 3 && trader.is_some()) || (to == 4 && t2 == 3);
         if has_bucket && (from == 4 || to == 4) {
@@ -184,11 +185,22 @@ impl Server {
                     _ => add as i64,
                 };
                 if change != 0 {
-                    self.writer
-                        .submit(cid, move |db| async move {
-                            db.add_shared_platinum(account, change).await
-                        })
-                        .await;
+                    // the purse and the shared platinum change in one transaction
+                    let pp = self.cl(id).map(|c| std::sync::Arc::new(*c.pp));
+                    if let Some(pp) = pp {
+                        self.writer
+                            .submit(cid, move |db| {
+                                let mut pp = Box::new(*pp);
+                                async move {
+                                    db.save_character_currency_and_shared_platinum(
+                                        cid, &mut pp, account, change,
+                                    )
+                                    .await
+                                }
+                            })
+                            .await;
+                        saved = true;
+                    }
                 }
             } else {
                 const WARNING: &str = "SHARED BANK IS DISABLED AND YOUR PLATINUM WILL BE DESTROYED IF YOU PUT IT HERE!";
@@ -206,7 +218,9 @@ impl Server {
             }
         }
         // OPMoveCoin ends with SaveCurrency() and SendMoneyUpdate()
-        self.save_coin(id).await;
+        if !saved {
+            self.save_coin(id).await;
+        }
         if let Some(c) = self.cl(id) {
             let b: Vec<u8> = [c.pp.platinum, c.pp.gold, c.pp.silver, c.pp.copper]
                 .iter()
@@ -1264,41 +1278,44 @@ end"#,
     /// With `Character:SharedBankPlat` the account's `sharedplat` follows each move.
     #[tokio::test]
     async fn shared_bank_platinum_is_written_to_the_account() {
-        crate::itest::with_scratch(&[("account", "")], |db| async move {
-            db.raw(&format!(
-                "INSERT INTO {} (id, name, sharedplat) VALUES (5, 'zzshared', 10)",
-                db.t("account")
-            ))
-            .await;
-            let (mut s, _) = itest::server(0, db.clone(), vec![]);
-            s.rules.set("Character:SharedBankPlat", "true");
-            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
-            c.client_state = ClientState::Connected;
-            c.conn_state = ConnState::ClientConnectFinished;
-            c.character_id = 77;
-            c.account_id = 5;
-            c.pp.platinum_cursor = 5;
-            c.pp.platinum_shared = 10;
-            let cid = s.entity.add_client(c);
-            let mut banker = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
-            banker.class_ = 40;
-            s.add_npc(banker);
-            s.handle_move_coin(cid, &move_coin(0, 4, 5)).await;
-            s.writer.flush(77).await;
-            assert_eq!(db.shared_platinum(5).await, 15);
-            s.handle_move_coin(cid, &move_coin(4, 0, 12)).await;
-            s.writer.flush(77).await;
-            assert_eq!(db.shared_platinum(5).await, 3);
-            let pp = &s.entity.clients[&cid].pp;
-            assert_eq!(({ pp.platinum_cursor }, { pp.platinum_shared }), (12, 3));
-            assert!(
-                !s.entity.clients[&cid]
-                    .outbox
-                    .iter()
-                    .any(|(o, _)| *o == eq_rof2::ops::OP_OnLevelMessage),
-                "no warning under the rule"
-            );
-        })
+        crate::itest::with_scratch(
+            &[("account", ""), ("character_currency", "")],
+            |db| async move {
+                db.raw(&format!(
+                    "INSERT INTO {} (id, name, sharedplat) VALUES (5, 'zzshared', 10)",
+                    db.t("account")
+                ))
+                .await;
+                let (mut s, _) = itest::server(0, db.clone(), vec![]);
+                s.rules.set("Character:SharedBankPlat", "true");
+                let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+                c.client_state = ClientState::Connected;
+                c.conn_state = ConnState::ClientConnectFinished;
+                c.character_id = 77;
+                c.account_id = 5;
+                c.pp.platinum_cursor = 5;
+                c.pp.platinum_shared = 10;
+                let cid = s.entity.add_client(c);
+                let mut banker = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+                banker.class_ = 40;
+                s.add_npc(banker);
+                s.handle_move_coin(cid, &move_coin(0, 4, 5)).await;
+                s.writer.flush(77).await;
+                assert_eq!(db.shared_platinum(5).await, 15);
+                s.handle_move_coin(cid, &move_coin(4, 0, 12)).await;
+                s.writer.flush(77).await;
+                assert_eq!(db.shared_platinum(5).await, 3);
+                let pp = &s.entity.clients[&cid].pp;
+                assert_eq!(({ pp.platinum_cursor }, { pp.platinum_shared }), (12, 3));
+                assert!(
+                    !s.entity.clients[&cid]
+                        .outbox
+                        .iter()
+                        .any(|(o, _)| *o == eq_rof2::ops::OP_OnLevelMessage),
+                    "no warning under the rule"
+                );
+            },
+        )
         .await;
     }
 

@@ -4,7 +4,7 @@ Character:MaxLevel	present	crates/zone/src/death.rs	-	int
 Character:PerCharacterQglobalMaxLevel	present	crates/zone/src/client_packet.rs	-	bool
 Character:PerCharacterBucketMaxLevel	present	crates/zone/src/zone_entry.rs	-	bool
 Character:MaxExpLevel	present	crates/zone/src/death.rs	-	int
-Character:DeathExpLossLevel	present	crates/zone/src/player_corpse.rs	-	int
+Character:DeathExpLossLevel	present	crates/zone/src/death.rs	-	int
 Character:DeathExpLossMaxLevel	present	crates/zone/src/player_corpse.rs	-	int
 Character:DeathItemLossLevel	present	crates/zone/src/death.rs	-	int
 Character:DeathExpLossMultiplier	present	crates/zone/src/player_corpse.rs	-	int

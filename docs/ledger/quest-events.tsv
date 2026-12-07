@@ -35,8 +35,8 @@ EVENT_ENVIRONMENTAL_DAMAGE	present	crates/zone/src/env_emote.rs	tests/gm_events_
 EVENT_PROXIMITY_SAY	present	crates/zone/src/quest_prox.rs	tests/gm_events_say_buff.rs	event_proximity_say
 EVENT_CAST	present	crates/zone/src/spells.rs	tests/quest_events_g7b.rs	event_cast
 EVENT_CAST_BEGIN	present	crates/zone/src/quest_act.rs	tests/gm_events_cast_begin.rs	event_cast_begin
-EVENT_SCALE_CALC	present	crates/zone/src/item_scripts.rs		event_scale_calc
-EVENT_ITEM_ENTER_ZONE	present	crates/zone/src/item_scripts.rs		event_item_enter_zone
+EVENT_SCALE_CALC	present	crates/zone/src/item_scripts.rs	tests/gm_events_item_script.rs	event_scale_calc
+EVENT_ITEM_ENTER_ZONE	present	crates/zone/src/item_scripts.rs	tests/gm_events_item_script.rs	event_item_enter_zone
 EVENT_TARGET_CHANGE	present	crates/zone/src/combat.rs	tests/gm_events_npc.rs	event_target_change
 EVENT_HATE_LIST	present	crates/zone/src/quest_prox.rs	tests/quest_events_g7b.rs	event_hate_list
 EVENT_SPELL_EFFECT_CLIENT	present	crates/zone/src/spell_effects.rs	tests/gm_events_spell_script.rs	event_spell_effect

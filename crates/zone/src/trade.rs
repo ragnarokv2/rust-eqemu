@@ -1278,41 +1278,44 @@ end"#,
     /// With `Character:SharedBankPlat` the account's `sharedplat` follows each move.
     #[tokio::test]
     async fn shared_bank_platinum_is_written_to_the_account() {
-        crate::itest::with_scratch(&[("account", "")], |db| async move {
-            db.raw(&format!(
-                "INSERT INTO {} (id, name, sharedplat) VALUES (5, 'zzshared', 10)",
-                db.t("account")
-            ))
-            .await;
-            let (mut s, _) = itest::server(0, db.clone(), vec![]);
-            s.rules.set("Character:SharedBankPlat", "true");
-            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
-            c.client_state = ClientState::Connected;
-            c.conn_state = ConnState::ClientConnectFinished;
-            c.character_id = 77;
-            c.account_id = 5;
-            c.pp.platinum_cursor = 5;
-            c.pp.platinum_shared = 10;
-            let cid = s.entity.add_client(c);
-            let mut banker = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
-            banker.class_ = 40;
-            s.add_npc(banker);
-            s.handle_move_coin(cid, &move_coin(0, 4, 5)).await;
-            s.writer.flush(77).await;
-            assert_eq!(db.shared_platinum(5).await, 15);
-            s.handle_move_coin(cid, &move_coin(4, 0, 12)).await;
-            s.writer.flush(77).await;
-            assert_eq!(db.shared_platinum(5).await, 3);
-            let pp = &s.entity.clients[&cid].pp;
-            assert_eq!(({ pp.platinum_cursor }, { pp.platinum_shared }), (12, 3));
-            assert!(
-                !s.entity.clients[&cid]
-                    .outbox
-                    .iter()
-                    .any(|(o, _)| *o == eq_rof2::ops::OP_OnLevelMessage),
-                "no warning under the rule"
-            );
-        })
+        crate::itest::with_scratch(
+            &[("account", ""), ("character_currency", "")],
+            |db| async move {
+                db.raw(&format!(
+                    "INSERT INTO {} (id, name, sharedplat) VALUES (5, 'zzshared', 10)",
+                    db.t("account")
+                ))
+                .await;
+                let (mut s, _) = itest::server(0, db.clone(), vec![]);
+                s.rules.set("Character:SharedBankPlat", "true");
+                let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+                c.client_state = ClientState::Connected;
+                c.conn_state = ConnState::ClientConnectFinished;
+                c.character_id = 77;
+                c.account_id = 5;
+                c.pp.platinum_cursor = 5;
+                c.pp.platinum_shared = 10;
+                let cid = s.entity.add_client(c);
+                let mut banker = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+                banker.class_ = 40;
+                s.add_npc(banker);
+                s.handle_move_coin(cid, &move_coin(0, 4, 5)).await;
+                s.writer.flush(77).await;
+                assert_eq!(db.shared_platinum(5).await, 15);
+                s.handle_move_coin(cid, &move_coin(4, 0, 12)).await;
+                s.writer.flush(77).await;
+                assert_eq!(db.shared_platinum(5).await, 3);
+                let pp = &s.entity.clients[&cid].pp;
+                assert_eq!(({ pp.platinum_cursor }, { pp.platinum_shared }), (12, 3));
+                assert!(
+                    !s.entity.clients[&cid]
+                        .outbox
+                        .iter()
+                        .any(|(o, _)| *o == eq_rof2::ops::OP_OnLevelMessage),
+                    "no warning under the rule"
+                );
+            },
+        )
         .await;
     }
 

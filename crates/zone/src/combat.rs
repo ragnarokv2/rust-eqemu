@@ -1358,12 +1358,23 @@ impl Server {
                 && !c.combat.dead
                 && c.combat_hp() >= 0
                 && !(c.combat.stun.active() || c.buffs.mezzed || c.buffs.feared)
+                // Mob::IsMeleeDisabled (Lua SetDisableMelee): may_use_attacks of Client::Process
+                && !c.combat.melee_disabled
+                // a ranged timer still running: no melee (`ranged_timer.Enabled() && !ranged_timer.Check(false)`)
+                && !c.combat.ranged.is_active()
         }) else {
             return;
         };
         let main = c.combat.timers.primary.check();
         let off = can_dual_wield(c, &self.combat_data) && c.combat.timers.secondary.check();
         if !main && !off {
+            return;
+        }
+        // Client::Process: auto attack on oneself says TRY_ATTACKING_SOMEONE with every primary tick, and swings at nothing
+        if target == id {
+            if main && let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message_string(303, 12696); // Chat::TooFarAway
+            }
             return;
         }
         // Client::Attack: no attack while invulnerable unless a GM (DIVINE_AURA_NO_ATK)
@@ -1403,12 +1414,10 @@ impl Server {
         if !los || !is_facing(a, b) {
             return;
         }
-        // TryCombatProcs and the defender's defensive procs, every attack tick of a hand
-        for (tick, hand) in [(main, SLOT_PRIMARY), (off, SLOT_SECONDARY)] {
-            if !tick {
-                continue;
-            }
-            Box::pin(self.client_hand_procs(id, target, hand)).await;
+        // TryCombatProcs and TriggerDefensiveProcs of the primary hand with every primary tick; the off hand's
+        // TryCombatProcs come below, once its dual wield check passed (Client::Process)
+        if main {
+            Box::pin(self.client_hand_procs(id, target, SLOT_PRIMARY)).await;
         }
         if self.combat_body(target).is_none() {
             return;
@@ -1443,12 +1452,23 @@ impl Server {
                 Box::pin(self.ae_attack(id, 40.0, SLOT_PRIMARY, 0, false, 1)).await;
             }
         }
+        // Client::Process: every off hand tick tries to raise Dual Wield (against the target, -10) before the
+        // dual wield check; a pass runs the hand's combat procs (no defensive procs) and its rounds
+        if off {
+            self.check_increase_skill(id, skill::DUAL_WIELD, Some(target), -10);
+        }
         if off
             && self.rules.f().client_check_dual_wield(
                 &m,
                 &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
             )
         {
+            let wpn = self
+                .entity
+                .clients
+                .get(&id)
+                .and_then(|c| c.items.inv.get(SLOT_SECONDARY as i16).cloned());
+            Box::pin(self.try_combat_procs(id, target, SLOT_SECONDARY, wpn)).await;
             Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
             if m.get_skill(skill::DOUBLE_ATTACK) > 149 && self.client_double_attack(&m) {
                 Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
@@ -1635,7 +1655,8 @@ impl Server {
             }
             return;
         }
-        if m.special[DISABLE_MELEE] != 0 {
+        // Mob::IsMeleeDisabled: the special ability or Lua SetDisableMelee (AI_Process)
+        if m.special[DISABLE_MELEE] != 0 || n.combat.melee_disabled {
             return;
         }
         // NPC::SetAttackTimer: the type's delay, hasted, with Hundred Hands
@@ -3354,6 +3375,185 @@ mod tests {
         s.entity.npcs.get_mut(&npc).unwrap().buffs.divine_aura = false;
         s.npc_melee_tick(npc).await;
         assert!(s.entity.npcs[&npc].combat.timers.primary.enabled());
+    }
+
+    /// `Mob::IsMeleeDisabled` (the flag of Lua `SetDisableMelee`): `Client::Process` does not swing and the NPC's
+    /// `AI_Process` does not fight while it is on. Before, only the special ability stopped an NPC and nothing
+    /// stopped a client.
+    #[tokio::test]
+    async fn disabled_melee_stops_clients_and_npcs() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        crate::timer::set_for_test(1000);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.level = 1;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [1.1, 6.0, 3.0, 256.0];
+        c.pp.gm = 1;
+        c.current_hp = 50;
+        let id = s.entity.add_client(c);
+        let t = NpcType {
+            class_: 1,
+            level: 1,
+            max_hp: 1000,
+            current_hp: 1000,
+            ..Default::default()
+        };
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 2.0, 3.0, 0.0], None));
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.combat.target = Some(npc);
+        c.combat.auto_attack = true;
+        c.combat.melee_disabled = true;
+        s.refresh_client_attack_timers(id);
+        let delay = s.entity.clients[&id].combat.timers.primary.duration();
+        crate::timer::set_for_test(1000 + delay + 1);
+        s.client_melee_tick(id).await;
+        assert!(
+            !s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == OP_Damage),
+            "no swing with melee disabled"
+        );
+        s.entity.clients.get_mut(&id).unwrap().combat.melee_disabled = false;
+        crate::timer::set_for_test(1000 + 2 * delay + 2);
+        s.client_melee_tick(id).await;
+        assert!(
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == OP_Damage),
+            "and a swing without"
+        );
+        // the NPC
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.combat.target = Some(id);
+        n.combat.melee_disabled = true;
+        s.npc_melee_tick(npc).await;
+        assert!(!s.entity.npcs[&npc].combat.timers.primary.enabled());
+        s.entity.npcs.get_mut(&npc).unwrap().combat.melee_disabled = false;
+        s.npc_melee_tick(npc).await;
+        assert!(s.entity.npcs[&npc].combat.timers.primary.enabled());
+    }
+
+    /// `Client::Process`: while the ranged timer of a shot runs, `may_use_attacks` is false and the client does not
+    /// swing; when it has run out the melee goes on. Before, a ranger swung between arrows.
+    #[tokio::test]
+    async fn melee_waits_for_the_ranged_timer() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        crate::timer::set_for_test(1000);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.level = 1;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [1.1, 6.0, 3.0, 256.0];
+        c.pp.gm = 1;
+        c.current_hp = 50;
+        let id = s.entity.add_client(c);
+        let t = NpcType {
+            class_: 1,
+            level: 1,
+            max_hp: 1000,
+            current_hp: 1000,
+            ..Default::default()
+        };
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 2.0, 3.0, 0.0], None));
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.combat.target = Some(npc);
+        c.combat.auto_attack = true;
+        s.refresh_client_attack_timers(id);
+        let delay = s.entity.clients[&id].combat.timers.primary.duration();
+        crate::timer::set_for_test(1000 + delay + 1);
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .combat
+            .ranged
+            .start(60_000);
+        s.client_melee_tick(id).await;
+        let swings = |s: &crate::Server| {
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == OP_Damage)
+                .count()
+        };
+        assert_eq!(swings(&s), 0, "the shot's timer is still running");
+        s.entity.clients.get_mut(&id).unwrap().combat.ranged.stop();
+        s.client_melee_tick(id).await;
+        assert!(swings(&s) > 0, "and a swing once it is over");
+    }
+
+    /// `Client::Process`: auto attack with oneself as the target says TRY_ATTACKING_SOMEONE (Chat::TooFarAway) with
+    /// every primary tick and never swings. Before, it was silent.
+    #[tokio::test]
+    async fn auto_attack_on_oneself_says_try_attacking_someone() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        crate::timer::set_for_test(1000);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.level = 1;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [1.1, 6.0, 3.0, 256.0];
+        c.pp.gm = 1;
+        c.current_hp = 50;
+        let id = s.entity.add_client(c);
+        let t = NpcType {
+            class_: 1,
+            level: 1,
+            max_hp: 1000,
+            current_hp: 1000,
+            ..Default::default()
+        };
+        let _npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 2.0, 3.0, 0.0], None));
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.combat.target = Some(id);
+        c.combat.auto_attack = true;
+        s.refresh_client_attack_timers(id);
+        let delay = s.entity.clients[&id].combat.timers.primary.duration();
+        crate::timer::set_for_test(1000 + delay + 1);
+        s.client_melee_tick(id).await;
+        let out = &s.entity.clients[&id].outbox;
+        assert!(out.iter().any(|(op, p)| *op == OP_SimpleMessage
+            && u32::from_le_bytes(p[0..4].try_into().unwrap()) == 12696));
+        assert!(!out.iter().any(|(op, _)| *op == OP_Damage));
     }
 
     #[tokio::test]

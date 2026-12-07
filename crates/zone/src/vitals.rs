@@ -52,6 +52,9 @@ pub struct Vitals {
     /// Client::AreaHPRegen, AreaManaRegen, AreaEndRegen: the regen multipliers a script sets
     /// (Client::EnableArea*Regen: value * 0.001; 1.0 off)
     pub area_regen: [f32; 3],
+    /// The zone's `newzone_data.fast_regen_hp`, `_mana` and `_endurance` (the divisors of the sitting and
+    /// meditating regen floor): the zone's values, 180 when it has none. Copied at every tic.
+    pub fast_regen: [u32; 3],
     pub aggro_count: u32,
     /// CalcCurrentWeight() (tenths)
     pub weight: i32,
@@ -82,6 +85,7 @@ impl Default for Vitals {
             rest_timer: Timer::new(1),
             ooc_regen: false,
             area_regen: [1.0; 3],
+            fast_regen: [180; 3],
             aggro_count: 0,
             weight: 0,
             stats: [0; 7],
@@ -362,7 +366,7 @@ impl Client {
         base += i64::from(self.lead_bonus.regen);
         base = (base as f32 * 100.0 * self.vitals.area_regen[0] * 0.01 + 0.5) as i64;
         if !in_combat && self.vitals.ooc_regen && self.is_medding() {
-            let fast = 6 * (self.max_hp / 180);
+            let fast = 6 * (self.max_hp / i64::from(self.vitals.fast_regen[0].max(1)));
             if base < fast {
                 base = fast;
             }
@@ -463,8 +467,8 @@ impl Client {
         }
         regen = (regen as f32 * 100.0 * self.vitals.area_regen[1] * 0.01 + 0.5) as i64;
         if !in_combat && self.vitals.ooc_regen && self.is_medding() {
-            // fast_regen_mana of the zone (newzone_data): 180 unless the zone says otherwise
-            let fast = 6 * (self.max_mana / 180);
+            // fast_regen_mana of the zone (newzone_data)
+            let fast = 6 * (self.max_mana / i64::from(self.vitals.fast_regen[1].max(1)));
             if regen < fast {
                 regen = fast;
             }
@@ -541,7 +545,7 @@ impl Client {
         base = (base as f32 * self.vitals.area_regen[2] + 0.5) as i64;
         let mut aa_regen: i64 = self.aa.bonuses.endurance_regen;
         if !in_combat && self.vitals.ooc_regen && self.is_medding() {
-            let fast = 6 * (self.max_end / 180);
+            let fast = 6 * (self.max_end / i64::from(self.vitals.fast_regen[2].max(1)));
             if aa_regen < fast {
                 aa_regen = fast;
             }

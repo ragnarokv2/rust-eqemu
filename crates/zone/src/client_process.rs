@@ -726,12 +726,19 @@ impl Server {
                 self.meditate_skill_check(id);
                 // CalcMaxHP/Mana/Endurance, CalcRestState and the three regens (not while dead)
                 let blocked = self.rest_blocked(id);
+                // the zone's fast regen divisors (zone.fast_regen_hp, _mana, _endurance) for the sitting regen floor
+                let fast = self.zone.as_ref().map(|z| {
+                    let n = &z.newzone_data;
+                    [n.fast_regen_hp, n.fast_regen_mana, n.fast_regen_endurance]
+                });
                 let health = {
                     let (data, rules) = (&self.combat_data, &self.rules);
-                    self.entity
-                        .clients
-                        .get_mut(&id)
-                        .and_then(|c| c.vitals_tic(data, rules, blocked))
+                    self.entity.clients.get_mut(&id).and_then(|c| {
+                        if let Some(f) = fast {
+                            c.vitals.fast_regen = f;
+                        }
+                        c.vitals_tic(data, rules, blocked)
+                    })
                 };
                 self.send_health_to_targeters(id, health);
                 let t = self.timed().then(std::time::Instant::now);

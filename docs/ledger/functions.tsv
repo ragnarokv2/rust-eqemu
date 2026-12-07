@@ -10519,7 +10519,7 @@ zone/questmgr.cpp QuestManager::unique_spawn	present	crates/eq-quest-lua/src/api
 zone/questmgr.cpp QuestManager::unscribespells	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::untraindiscs	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::updatetaskactivity	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::varlink	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::varlink	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/questmgr.cpp QuestManager::voicetell	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::we	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::wearchange	present	crates/eq-quest-lua/src/api.rs	-	

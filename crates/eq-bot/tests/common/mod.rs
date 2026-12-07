@@ -99,6 +99,8 @@ const EMPTY: &[&str] = &[
     "task_activities",
     "character_tasks",
     "character_activities",
+    // eq.enable_task / disable_task
+    "character_enabledtasks",
     "completed_tasks",
     "character_task_timers",
     "shared_tasks",

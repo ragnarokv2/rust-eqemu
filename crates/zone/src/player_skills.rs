@@ -755,12 +755,18 @@ impl Server {
                         _ => n.loot_coin.copper -= coin_amount,
                     }
                 }
-                if let Some(c) = self.cl(thief) {
-                    c.pp.platinum += money[0] as i32;
-                    c.pp.gold += money[1] as i32;
-                    c.pp.silver += money[2] as i32;
-                    c.pp.copper += money[3] as i32;
-                }
+                // AddMoneyToPP(.., false): the coin is saved with the character
+                self.add_money_to_pp_update(
+                    thief,
+                    crate::loot::Coin {
+                        platinum: money[0],
+                        gold: money[1],
+                        silver: money[2],
+                        copper: money[3],
+                    },
+                    false,
+                )
+                .await;
                 // the response types: platinum 1, gold 2, silver 3, copper 4
                 self.send_pick_pocket_response(thief, npc, coin_amount, coin_type as u32 + 1, "");
                 return;
@@ -1549,6 +1555,32 @@ mod tests {
 
     fn has(m: &[Vec<u8>], what: &[u8]) -> bool {
         m.iter().any(|b| b.windows(what.len()).any(|w| w == what))
+    }
+
+    /// `NPC::PickPocket`: stolen coin goes through `AddMoneyToPP`, which saves the thief's currency. Before, the
+    /// coin was added to the purse and saved only with the next character save.
+    #[tokio::test]
+    async fn stolen_coin_is_saved_with_the_thief() {
+        let (mut s, a) = setup();
+        let n = npc(&mut s, "mark", 1, false, [0.0; 4]);
+        s.entity.npcs.get_mut(&n).unwrap().loot_coin.copper = 1000;
+        {
+            let c = s.cl(a).unwrap();
+            c.level = 10;
+            c.currency_loaded = true;
+            c.pp.skills[SKILL_PICK_POCKETS] = 200;
+        }
+        let cid = s.entity.clients[&a].character_id;
+        let before = s.writer.submitted(cid);
+        for _ in 0..200 {
+            s.npc_pick_pocket(n, a).await;
+            if s.entity.clients[&a].pp.copper > 0 {
+                break;
+            }
+        }
+        let copper = s.entity.clients[&a].pp.copper;
+        assert!(copper > 0, "some copper was taken");
+        assert!(s.writer.submitted(cid) > before, "the currency save");
     }
 
     #[tokio::test]

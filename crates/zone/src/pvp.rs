@@ -36,6 +36,22 @@ impl crate::client::Client {
 }
 
 impl Server {
+    /// `EntityList::SendZonePVPUpdates(to)` (called when a client zones in): every PVP client announces its flag
+    /// to the whole zone (`SendAppearancePacket(AppearanceType::PVP, GetPVP(), true, false, to)`: `whole_zone`
+    /// wins over `to`).
+    pub(crate) fn send_zone_pvp_updates(&mut self) {
+        let pvp: Vec<u16> = self
+            .entity
+            .clients
+            .values()
+            .filter(|c| c.get_pvp())
+            .map(|c| c.id)
+            .collect();
+        for id in pvp {
+            self.send_appearance(id, 4, 1, true);
+        }
+    }
+
     /// `Client::CheckRegionTypeChanges`: leaving water clears the water aggro (`EntityList::ClearWaterAggro`);
     /// entering a PVP region of the water map makes the player temporarily PVP, leaving it ends that.
     pub(crate) fn check_region_type_changes(&mut self, id: u16) {
@@ -389,6 +405,19 @@ mod tests {
             *id = s.entity.add_client(c);
         }
         (s, ids)
+    }
+
+    /// `EntityList::SendZonePVPUpdates`: a client zoning in is told which players already in the zone are PVP.
+    /// Before, nothing told it.
+    #[test]
+    fn zoning_in_tells_the_zone_who_is_pvp() {
+        let (mut s, [a, b, c]) = world();
+        s.cl(a).unwrap().pp.pvp = 1;
+        s.cl(b).unwrap().temp_pvp = true;
+        s.send_zone_pvp_updates();
+        // one OP_SpawnAppearance per PVP player reaches everyone, the third included
+        assert_eq!(count(&mut s, c, OP_SpawnAppearance), 2);
+        assert_eq!(count(&mut s, a, OP_SpawnAppearance), 2);
     }
 
     fn count(s: &mut Server, id: u16, op: eq_rof2::EmuOp) -> usize {

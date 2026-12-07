@@ -3032,7 +3032,7 @@ zone/entity.cpp EntityList::SendZoneAppearance	present	crates/zone/src/client_pa
 zone/entity.cpp EntityList::SendZoneCorpses	present	crates/zone/src/ops_w3.rs	-	evidence.tsv
 zone/entity.cpp EntityList::SendZoneCorpsesBulk	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/entity.cpp EntityList::SendZoneObjects	present	crates/zone/src/doors.rs	-	
-zone/entity.cpp EntityList::SendZonePVPUpdates	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/entity.cpp EntityList::SendZonePVPUpdates	present	crates/zone/src/pvp.rs	-	
 zone/entity.cpp EntityList::SendZoneSpawns	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/entity.cpp EntityList::SendZoneSpawnsBulk	present	crates/zone/src/client_packet.rs	-	
 zone/entity.cpp EntityList::SignalAllBotsByOwnerCharacterID	excluded	S1 bots	-	evidence.tsv

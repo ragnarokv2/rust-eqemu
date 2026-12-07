@@ -1560,7 +1560,6 @@ functions	zone/entity.cpp EntityList::QueueClientsStatus	present	crates/zone/src
 functions	zone/entity.cpp EntityList::RemoveArea	present	crates/eq-quest-lua/src/act_api.rs	RemoveArea(i32),
 functions	zone/entity.cpp EntityList::RemoveObject	present	crates/zone/src/doors.rs	// RemoveObject: the entity is dropped at once and its id goes back to the pool
 functions	zone/entity.cpp EntityList::SendZoneCorpses	present	crates/zone/src/ops_w3.rs	/// Handle_OP_HideCorpse + EntityList::HideCorpses / SendZoneCorpses.
-functions	zone/entity.cpp EntityList::SendZonePVPUpdates	present	crates/zone/src/client_packet.rs	// corpses, PVP and seasonal updates: no corpses here; SendZonePVPUpdates is per client below
 functions	zone/entity.cpp EntityList::~EntityList	excluded		a destructor: the entity list is dropped with the server
 functions	zone/entity.cpp Entity::~Entity	excluded		a destructor
 functions	zone/entity.cpp BulkZoneSpawnPacket::~BulkZoneSpawnPacket	excluded		a destructor

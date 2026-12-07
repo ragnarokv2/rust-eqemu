@@ -270,6 +270,18 @@ impl Server {
                     self.end_song(id, true);
                     continue;
                 }
+                // SpellFinished (ApplyBardPulse calls it with from_casted_spell false): the zone's restrictions,
+                // then the aim, the sight and the range of the target; a failure ends the song ("Your song ends
+                // abruptly") after the reason is told. Before, every pulse landed wherever the target was.
+                if self.zone_restrictions_fail(id, &spell) {
+                    self.end_song(id, true);
+                    continue;
+                }
+                if let Err(why) = self.cast_center_why(id, target, &spell, &mob, false) {
+                    self.tell_cast_refused(id, why);
+                    self.end_song(id, true);
+                    continue;
+                }
                 let targets = self.spell_target_list(id, target, &spell);
                 self.note_distance_mods(id, target, &spell, &targets);
                 for t in targets {
@@ -281,19 +293,19 @@ impl Server {
     }
 
     /// (Mob::ZeroBardPulseVars)
-    /// ZeroBardPulseVars (and the interrupt message when `abrupt`).
+    /// ZeroBardPulseVars, and when `abrupt` the whole `InterruptSpell(SONG_ENDS_ABRUPTLY)`: the singer's packet,
+    /// the line for those around and the spell bar freed again. Before, only the singer's packet went out.
     pub(crate) fn end_song(&mut self, id: u16, abrupt: bool) {
-        let Some(c) = self.entity.clients.get_mut(&id) else {
-            return;
-        };
-        let Some(song) = c.casting.song.take() else {
+        let Some(song) = self
+            .entity
+            .clients
+            .get_mut(&id)
+            .and_then(|c| c.casting.song.take())
+        else {
             return;
         };
         if abrupt {
-            let mut p = u32::from(id).to_le_bytes().to_vec();
-            p.extend(SONG_ENDS_ABRUPTLY.to_le_bytes());
-            c.queue(eq_rof2::ops::OP_InterruptCast, p);
-            let _ = song;
+            self.send_cast_interrupt(id, song.spell.id, song.slot, SONG_ENDS_ABRUPTLY);
         }
     }
 }
@@ -343,6 +355,7 @@ mod tests {
     use crate::client::{Client, ClientState, ConnState};
     use crate::item_instance::{ItemInstance, Serials};
     use eq_formulas::spells::se;
+    use eq_rof2::{pod, structs::emu::SpellBuffPacket_Struct};
 
     fn bard_fixture() -> (Server, u16) {
         crate::timer::set_for_test(10_000);
@@ -374,6 +387,7 @@ mod tests {
         s.formula.formula[0] = 100;
         s.formula.base_value[0] = hp;
         s.formula.target_type = 6;
+        s.formula.good_effect = 1;
         s.formula.buff_duration_formula = 0;
         s.formula.buff_duration = 0;
         s.range = 100.0;
@@ -454,6 +468,58 @@ mod tests {
         assert!(s.entity.clients[&id].casting.song.is_none(), "ended");
     }
 
+    /// Mob::ApplyBardPulse calls SpellFinished: a pulse of a single target song on a target that has gone out
+    /// of range says TARGET_OUT_OF_RANGE and ends the song ("Your song ends abruptly", to the singer and to
+    /// those around, and the spell bar is freed). Before, the pulse landed on the far target and the song went
+    /// on; and an abrupt end told only the singer, and left the spell bar alone.
+    #[tokio::test]
+    async fn a_pulse_on_a_target_out_of_range_ends_the_song() {
+        let (mut s, id) = bard_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        let far = s.add_npc(crate::npc::Npc::new(
+            Arc::new(crate::npc_types::NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [900.0, 0.0, 0.0, 0.0],
+            None,
+        ));
+        let mut watcher = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        watcher.client_state = ClientState::Connected;
+        watcher.conn_state = ConnState::ClientConnectFinished;
+        let watcher = s.entity.add_client(watcher);
+        let mut nuke = heal_song(804, -5);
+        nuke.formula.target_type = 5;
+        nuke.formula.detrimental = true;
+        nuke.npc_no_los = true;
+        s.start_song(id, &Arc::new(nuke), 0, far);
+        assert!(s.entity.clients[&id].casting.song.is_some());
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        crate::timer::set_for_test(16_001);
+        s.process_bard_songs().await;
+        assert!(s.entity.clients[&id].casting.song.is_none(), "ended");
+        assert_eq!(s.entity.npcs[&far].current_hp, 100, "nothing landed");
+        let sent = |op| s.entity.clients[&id].outbox.iter().any(|(o, _)| *o == op);
+        assert!(sent(eq_rof2::ops::OP_SimpleMessage), "out of range is said");
+        assert!(sent(eq_rof2::ops::OP_InterruptCast), "the song ends");
+        assert!(
+            sent(eq_rof2::ops::OP_ManaChange),
+            "the spell bar is free again"
+        );
+        assert!(
+            s.entity.clients[&watcher]
+                .outbox
+                .iter()
+                .any(|(o, d)| *o == eq_rof2::ops::OP_InterruptCast
+                    && d.get(4..8) == Some(&12689u32.to_le_bytes()[..])),
+            "those around hear SONG_ENDS_ABRUPTLY_OTHER"
+        );
+    }
+
     /// Sitting down, crouching or lying down with no cast in the air ends the pulses of a song
     /// (`InterruptSpell` in song mode: `ZeroBardPulseVars`, no packet); standing up does not.
     #[tokio::test]
@@ -499,6 +565,7 @@ mod tests {
         warsong.formula.buff_duration = 3;
         warsong.formula.valid = true;
         warsong.formula.detrimental = false;
+        warsong.formula.good_effect = 1;
         warsong.short_buff = true;
         warsong.range = 100.0;
         let warsong = Arc::new(warsong);
@@ -522,6 +589,20 @@ mod tests {
             .filter(|(op, _)| *op == eq_rof2::ops::OP_Buff)
             .collect();
         assert!(!sent.is_empty(), "the client is told about the song buff");
+        // the next pulse refreshes the buff in its slot without a fade (Mob::AddBuff: from_bard_song_pulse); the
+        // zone already did, this keeps it so
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        crate::timer::set_for_test(22_002);
+        s.process_bard_songs().await;
+        let fades = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(op, d)| {
+                *op == eq_rof2::ops::OP_Buff
+                    && pod::read::<SpellBuffPacket_Struct>(d).is_ok_and(|p| p.bufffade == 1)
+            })
+            .count();
+        assert_eq!(fades, 0, "a pulse does not fade the song it refreshes");
         assert!(
             s.entity.clients[&id]
                 .outbox

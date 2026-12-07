@@ -23,6 +23,8 @@ mod lua_item_g7c;
 mod lua_npc_state_g7c;
 #[path = "g7c/lua_tables.rs"]
 mod lua_tables_g7c;
+#[path = "g7c/lua_zone_class.rs"]
+mod lua_zone_class_g7c;
 
 use std::time::Duration;
 

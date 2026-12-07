@@ -1344,9 +1344,7 @@ impl Server {
             Box::pin(self.deliver_hit(target, source, h, hate)).await;
         }
         let hit_mod = hit;
-        let no_hate = d.special[spec::AGGRO_IMMUNITY] != 0
-            || d.special[spec::CLIENT_AGGRO_IMMUNITY] != 0
-            || a.special[25] != 0;
+        let no_hate = crate::combat::aggro_immune(&a, &d);
         let done = hit_mod.damage_done;
         Box::pin(self.deliver_hit(source, target, hit_mod, (!no_hate).then_some(hate))).await;
         done

@@ -292,6 +292,15 @@ impl Combat {
     }
 }
 
+/// `Mob::AddToHateList`'s early returns for the defender `d` of `a`'s hit: AggroImmunity, ClientAggroImmunity against a
+/// client, NPCAggroImmunity against an NPC, and an attacker with BeingAggroImmunity.
+pub(crate) fn aggro_immune(a: &Mob, d: &Mob) -> bool {
+    d.special[24] != 0
+        || (a.is_client && d.special[49] != 0)
+        || (!a.is_client && d.special[50] != 0)
+        || a.special[25] != 0
+}
+
 pub struct FormulaRandom<'a>(pub &'a mut dyn ZoneRandom);
 impl EqRandom for FormulaRandom<'_> {
     fn int_range(&mut self, low: i32, high: i32) -> i32 {
@@ -2246,7 +2255,7 @@ impl Server {
             };
             self.queue_melee_near(from, source, source, OP_Animation, pod::bytes(&packet));
         }
-        let hate = (d.special[24] == 0 && d.special[49] == 0 && a.special[25] == 0).then_some(hate);
+        let hate = (!aggro_immune(&a, &d)).then_some(hate);
         Some((hit, hate))
     }
 

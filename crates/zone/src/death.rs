@@ -1356,11 +1356,22 @@ pub(crate) fn apply_exp(
     );
     let point_cap = rules.i("AA:UnusedAAPointCap");
     if point_cap >= 0 && aa > 0 && c.pp.aapoints >= point_cap as u32 {
+        // AA_CAP at the cap, OVER_AA_CAP (the cap twice) above it
+        if c.pp.aapoints == point_cap as u32 {
+            c.message_string(13, 1000);
+        } else {
+            let cap = point_cap.to_string();
+            c.message_string_args(13, 3374, &[cap.as_bytes(), cap.as_bytes()]);
+        }
         c.pp.aapoints = point_cap as u32;
         c.epp.perAA = 0;
         aa = 0;
     }
     if c.level <= 50 && c.epp.perAA > 0 {
+        c.message(
+            15,
+            "You are below the level allowed to gain AA Experience. AA Experience set to 0%",
+        );
         c.epp.perAA = 0;
         aa = 0;
     }

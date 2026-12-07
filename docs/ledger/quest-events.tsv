@@ -94,7 +94,7 @@ EVENT_CONSIDER_CORPSE	present	crates/zone/src/misc_ops.rs	tests/gm_events_loot.r
 EVENT_LOOT_ZONE	present	crates/zone/src/corpse.rs	tests/gm_events_loot.rs tests/quest_events_more_g7b.rs	event_loot_zone
 EVENT_EQUIP_ITEM_CLIENT	present	crates/zone/src/item_scripts.rs	tests/quest_events_g7b.rs	event_equip_item_client
 EVENT_UNEQUIP_ITEM_CLIENT	present	crates/zone/src/item_scripts.rs	tests/quest_events_g7b.rs	event_unequip_item_client
-EVENT_SKILL_UP	present	crates/zone/src/special_attacks.rs		event_skill_up
+EVENT_SKILL_UP	present	crates/zone/src/special_attacks.rs	tests/gm_events_combine.rs	event_skill_up
 EVENT_LANGUAGE_SKILL_UP	present	crates/zone/src/gm_training.rs	tests/gm_events_language.rs	event_language_skill_up
 EVENT_ALT_CURRENCY_MERCHANT_BUY	present	crates/zone/src/alt_currency.rs	tests/gm_events_alt_merchant.rs	event_alt_currency_merchant_buy
 EVENT_ALT_CURRENCY_MERCHANT_SELL	present	crates/zone/src/alt_currency.rs	tests/gm_events_alt_merchant.rs	event_alt_currency_merchant_sell

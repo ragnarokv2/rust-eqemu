@@ -1,7 +1,8 @@
 //! Quest events of a tradeskill combine in a world container (a forge of the zone): the bot puts the two
 //! ingredients into the forge and combines. The player script records EVENT_COMBINE (the container slot),
 //! EVENT_COMBINE_VALIDATE (`validate_type`, `recipe_id`, the zone) and the result, EVENT_COMBINE_SUCCESS or
-//! EVENT_COMBINE_FAILURE (`recipe_id`, `recipe_name`; zone/lua_parser_events.cpp: handle_player_combine_*).
+//! EVENT_COMBINE_FAILURE (`recipe_id`, `recipe_name`; zone/lua_parser_events.cpp: handle_player_combine_*), and the
+//! trade's EVENT_SKILL_UP (a sure one with `Character:TradeskillUpMinChance` 100: `skill_id`, `skill_value`, `is_tradeskill`).
 //! Runs a real stack (scratch tables); skips without `EQEMU_SERVER_DIR`.
 
 #[allow(dead_code, unused_imports)]
@@ -19,6 +20,7 @@ function event_combine_validate(e)
   if e.validate_type == "check_zone" then eq.set_data("g7t:validate", e.recipe_id .. " " .. e.zone_id) end
 end
 function event_combine_success(e) eq.set_data("g7t:result", "success " .. e.recipe_id .. " " .. e.recipe_name) end
+function event_skill_up(e) eq.set_data("g7t:skill_up", e.skill_id .. " " .. e.skill_value .. " " .. e.is_tradeskill) end
 function event_combine_failure(e) eq.set_data("g7t:result", "failure " .. e.recipe_id .. " " .. e.recipe_name) end
 "#;
 
@@ -42,6 +44,8 @@ fn group7_combine_events() {
          SELECT 1900401, {zid}, 0, x + 3, y, z, 0, 0, 0, 'IT66_ACTORDEF', 17, 0, 100 FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1"
             .to_string(),
     );
+    // a sure skill up of the trade (Client::CheckIncreaseTradeskill rolls against this minimum)
+    tweaks.push("REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Character:TradeskillUpMinChance', '100')".to_string());
     tweaks.push(
         "INSERT INTO {p}tradeskill_recipe (id, name, tradeskill, skillneeded, trivial, enabled) VALUES (1900401, 'WT Bar', 63, 0, 5, 1)"
             .to_string(),
@@ -134,6 +138,21 @@ fn group7_combine_events() {
             }
             assert_eq!(v.as_deref(), Some(want.as_str()), "{key}");
         }
+        let q =
+            format!("SELECT `value` FROM {p}data_buckets WHERE `key` LIKE '%g7t:skill_up' LIMIT 1");
+        let mut up: Option<String> = None;
+        for _ in 0..50 {
+            up = c.query_first(q.clone()).await.unwrap();
+            if up.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        assert_eq!(
+            up.as_deref(),
+            Some("63 1 1"),
+            "the trade went up by one: EVENT_SKILL_UP of a tradeskill"
+        );
         // the roll decides the result: either way the script is given the recipe
         let q =
             format!("SELECT `value` FROM {p}data_buckets WHERE `key` LIKE '%g7t:result' LIMIT 1");

@@ -305,7 +305,7 @@ impl Server {
         let my_pos = c.position;
         let mut list: Vec<(u16, f32)> = vec![];
         for n in self.entity.npcs.values() {
-            if !n.npc_type.trackable {
+            if !n.npc_type.trackable || self.is_invisible_to(n.id, id) {
                 continue;
             }
             let d = dist_no_z(n.position, my_pos);
@@ -315,7 +315,8 @@ impl Server {
             list.push((n.id, d));
         }
         for o in self.entity.clients.values() {
-            if o.id == id {
+            // a mob the tracker cannot see (invisible, hidden) is not on the list
+            if o.id == id || self.is_invisible_to(o.id, id) {
                 continue;
             }
             let d = dist_no_z(o.position, my_pos);
@@ -1710,6 +1711,26 @@ mod tests {
         s.cl(a).unwrap().class_ = 1;
         s.handle_track(a).await;
         assert!(sent(&mut s, a, OP_Track).is_empty());
+    }
+
+    /// `EntityList::MakeTrackPacket`: a mob the tracker cannot see (`IsInvisible`) is not on the tracking list.
+    /// Before, an invisible mob showed up.
+    #[tokio::test]
+    async fn tracking_leaves_out_an_invisible_mob() {
+        let (mut s, a) = setup();
+        s.rules
+            .set("Character:RangerTrackingDistanceMultiplier", "10");
+        s.cl(a).unwrap().class_ = 4;
+        let deer = npc(&mut s, "a_deer", 3, true, [100.0, 0.0, 0.0, 0.0]);
+        let ghost = npc(&mut s, "a_ghost", 3, true, [100.0, 0.0, 0.0, 0.0]);
+        s.entity.npcs.get_mut(&ghost).unwrap().mob.invisible = 1;
+        s.handle_track(a).await;
+        let t = sent(&mut s, a, OP_Track);
+        assert_eq!(t[0].len(), 76, "only the visible one");
+        assert_eq!(
+            u32::from_le_bytes(t[0][0..4].try_into().unwrap()),
+            u32::from(deer)
+        );
     }
 
     #[tokio::test]

@@ -351,6 +351,8 @@ fn interrupt_chance(
 /// `TARGET_OUT_OF_RANGE`, `CANT_SEE_TARGET`, `TARGET_TOO_CLOSE` (string_ids.h)
 const TARGET_OUT_OF_RANGE: u32 = 100;
 const CANT_SEE_TARGET: u32 = 108;
+/// NO_CAST_ON_PET: "You cannot cast this spell on your pet."
+const NO_CAST_ON_PET: u32 = 4045;
 const TARGET_TOO_CLOSE: u32 = 4602;
 
 impl Server {
@@ -1219,9 +1221,16 @@ impl Server {
         item: bool,
     ) -> Result<u16, u32> {
         use crate::spell_targets::{CastAction, cast_action};
-        let aim = self
-            .spell_aim_slot(caster, requested, spell, item)
-            .ok_or(0u32)?;
+        // DetermineSpellTargets: ST_GroupNoPets aimed at a pet (/tgb on a pet) says NO_CAST_ON_PET
+        let aim = self.spell_aim_slot(caster, requested, spell, item).ok_or(
+            if spell.formula.target_type == crate::spell_targets::st::GROUP_NO_PETS
+                && self.pet_owner_of(requested).is_some()
+            {
+                NO_CAST_ON_PET
+            } else {
+                0
+            },
+        )?;
         // a revive spell aimed at a player corpse in range
         if self.rez_target(aim, spell) {
             let (Some(c), Some(p)) = (
@@ -3219,5 +3228,27 @@ mod cast_check_tests {
         s.rules.set("Spells:NPCBuffLevelRestrictions", "false");
         buff.formula.good_effect = 1;
         assert!(s.check_spell_level_restriction(npc, client, &buff));
+    }
+
+    /// DetermineSpellTargets: a ST_GroupNoPets spell aimed at the caster's pet (with /tgb) is refused with
+    /// NO_CAST_ON_PET, "You cannot cast this spell on your pet." Before, it was refused without a word.
+    #[test]
+    fn a_no_pets_group_spell_aimed_at_a_pet_says_so() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.entity.npcs.get_mut(&npc).unwrap().pet =
+            Some(crate::pets::PetState::new(caster, b"Rex".to_vec(), 0, 1, 0));
+        s.rules.set("Character:EnableTGB", "true");
+        s.entity.clients.get_mut(&caster).unwrap().tgb = true;
+        // /tgb only applies to a beneficial spell with a duration (IsTGBCompatibleSpell)
+        let mut heal = spell(511, 0, 1, 10, false);
+        heal.formula.good_effect = 1;
+        heal.formula.target_type = crate::spell_targets::st::GROUP_NO_PETS;
+        let mob = s.spell_mob(caster).unwrap();
+        assert_eq!(
+            s.cast_center_why(caster, npc, &heal, &mob, false),
+            Err(4045)
+        );
+        heal.formula.target_type = crate::spell_targets::st::GROUP;
+        assert_eq!(s.cast_center_why(caster, npc, &heal, &mob, false), Ok(npc));
     }
 }

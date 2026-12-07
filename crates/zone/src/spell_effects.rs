@@ -400,32 +400,29 @@ impl Server {
             return;
         }
         let imod = self.instrument_mod(caster, entry);
-        // SpellOnTarget's PVP check: a spell between players needs the flags or a duel
-        // (resurrection and bind sight pass)
-        if caster != target
-            && !(s.detrimental && s.effect_id.contains(&81) || s.effect_id.contains(&73))
-            && self.pvp_spell_allowed(caster, target, s.detrimental) == Some(false)
-        {
-            if s.detrimental {
-                let name = self.clean_name(caster);
-                if let Some(c) = self.entity.clients.get_mut(&target) {
-                    c.message_string_args(289, 424, &[&name]); // Chat::SpellFailure, YOU_ARE_PROTECTED
+        // SpellOnTarget: a detrimental spell on a target the caster may not attack (the PVP flags or a duel, the
+        // NPC damage immunities) says SPELL_NO_HOLD (Chat::SpellFailure) to its caster and ends; a GM caster
+        // passes ("GMs can cast on anything", the whole check is skipped). A beneficial spell between players
+        // that may not help each other says the same. Before, the target heard YOU_ARE_PROTECTED, an immune NPC
+        // was refused without a word and a GM was refused too.
+        let bind_sight = s.effect_id.contains(&73);
+        let revive = s.effect_id.contains(&81);
+        let gm_caster = self
+            .entity
+            .clients
+            .get(&caster)
+            .is_some_and(|c| c.pp.gm != 0);
+        if caster != target && !gm_caster && !bind_sight && !(s.detrimental && revive) {
+            let pvp = self.pvp_spell_allowed(caster, target, s.detrimental) == Some(false);
+            let blocked = pvp || (s.detrimental && self.harm_immune(caster, target));
+            if blocked {
+                if let Some(c) = self.entity.clients.get_mut(&caster) {
+                    c.message_string(289, 263); // Chat::SpellFailure, SPELL_NO_HOLD
                 }
-            } else if let Some(c) = self.entity.clients.get_mut(&caster) {
-                c.message_string(13, 263); // SPELL_NO_HOLD
+                return;
             }
-            return;
         }
         if s.detrimental && self.entity.clients.get(&target).is_some_and(|c| c.gminvul) {
-            return;
-        }
-        // SpellOnTarget's `IsAttackAllowed`: a detrimental spell does not take hold on an NPC that may not be
-        // harmed (HarmFromClientImmunity, ClientDamageImmunity, NPCDamageImmunity); bind sight passes
-        if s.detrimental
-            && caster != target
-            && !s.effect_id.contains(&73)
-            && self.harm_immune(caster, target)
-        {
             return;
         }
         // Harmony of a client needs a target within its level (SpellOnTarget)
@@ -3188,6 +3185,31 @@ pub(crate) mod tests {
         n.current_hp = 50;
         s.land_spell(caster, npc, &by_client, &heal).await;
         assert_eq!(hp(&s), 55, "a heal lands");
+    }
+
+    /// SpellOnTarget: a detrimental spell on an NPC the caster may not harm says SPELL_NO_HOLD (263) to its
+    /// caster, and a GM caster is not stopped ("GMs can cast on anything"). Before, the caster was refused
+    /// without a word and a GM was refused too.
+    #[tokio::test]
+    async fn a_refused_harmful_spell_tells_its_caster_and_a_gm_passes() {
+        let (mut s, caster, npc) = zone_fixture();
+        let nuke = spell(353, se::CURRENT_HP, -10, 0, true);
+        s.spells.insert_for_test(nuke.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.entity.npcs.get_mut(&npc).unwrap().ai.special[35] = 1;
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.land_spell(caster, npc, &mob, &nuke).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 100, "refused");
+        let told = |s: &Server| {
+            s.entity.clients[&caster].outbox.iter().any(|(op, d)| {
+                *op == eq_rof2::ops::OP_SimpleMessage
+                    && d.get(..4).is_some_and(|b| b == 263u32.to_le_bytes())
+            })
+        };
+        assert!(told(&s), "the caster hears SPELL_NO_HOLD");
+        s.entity.clients.get_mut(&caster).unwrap().pp.gm = 1;
+        s.land_spell(caster, npc, &mob, &nuke).await;
+        assert!(s.entity.npcs[&npc].current_hp < 100, "a GM's spell lands");
     }
 
     /// Combat:EXPFromDmgShield: a player's damage shield damage counts for hate (and experience) only under the

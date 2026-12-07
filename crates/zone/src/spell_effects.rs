@@ -3791,6 +3791,46 @@ end"#,
         );
     }
 
+    /// Mob::DispelMagic passes `caster->GetCasterLevel(spell_id)` to TryDispel: the effective casting level of
+    /// the caster's buffs counts. Here the plain level 10 against a buff of level 30 dispels one time in seven
+    /// (14 %); with 20 more levels and a modifier of 12 it is certain (109 %). Before, the plain level was used.
+    #[tokio::test]
+    async fn a_dispel_counts_the_effective_casting_level_of_its_caster() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let mut ward = spell(270, 4, 10, 100, false);
+        ward.dispel_flag = 0;
+        ward.formula.good_effect = 1;
+        s.spells.insert_for_test(ward.clone());
+        let cancel = spell(271, 27, 12, 0, true);
+        s.spells.insert_for_test(cancel.clone());
+        s.entity
+            .clients
+            .get_mut(&caster)
+            .unwrap()
+            .mob
+            .buffs
+            .stats
+            .more
+            .effective_casting_level = 20;
+        assert_eq!(s.effective_caster_level(caster), Some(30));
+        s.land_spell(caster, npc, &mob, &ward).await;
+        for b in s.buffs_mut(npc).unwrap().slots.iter_mut().flatten() {
+            b.row.caster_level = 30;
+        }
+        let held = |s: &Server| {
+            s.entity.npcs[&npc]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 270)
+        };
+        assert!(held(&s));
+        s.land_spell(caster, npc, &mob, &cancel).await;
+        assert!(!held(&s), "the dispel takes the ward");
+    }
+
     /// SE_Illusion: an NPC takes the race of the spell, and gets its own back when the buff fades.
     #[tokio::test]
     async fn illusion_changes_the_race_until_the_buff_fades() {

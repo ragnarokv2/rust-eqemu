@@ -279,6 +279,8 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn a_client_zoning_in_sees_the_wear_changes_of_an_illusioned_npc() {
         let (mut s, c, npc) = crate::spell_effects::tests::zone_fixture();
+        // a player's beneficial spell holds on an NPC only when it allows that
+        s.entity.npcs.get_mut(&npc).unwrap().ai.special[38] = 1;
         let mut sp = crate::spell_effects::tests::spell(591, 58, 60, 100, false);
         sp.formula.good_effect = 1;
         sp.formula.no_resist = 1;

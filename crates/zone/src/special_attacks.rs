@@ -632,8 +632,15 @@ impl Server {
             return false;
         }
         let client = |id| self.entity.clients.contains_key(&id);
+        // a client a GM turned into an NPC (`_BECOMENPC`): another client may fight it only up to its level cap
+        let cap_of = |id| self.entity.clients.get(&id).and_then(|c| c.become_npc);
         match (client(our_owner), client(target_owner)) {
-            (true, true) => self.pvp_allowed(our_owner, target_owner, false),
+            (true, true) => match (cap_of(our_owner), cap_of(target_owner)) {
+                (None, None) => self.pvp_allowed(our_owner, target_owner, false),
+                (Some(_), Some(_)) => true,
+                (Some(cap), None) => i32::from(self.entity.clients[&target_owner].level) <= cap,
+                (None, Some(cap)) => i32::from(self.entity.clients[&our_owner].level) <= cap,
+            },
             // client vs NPC, NPC vs client and NPC vs NPC
             _ => true,
         }

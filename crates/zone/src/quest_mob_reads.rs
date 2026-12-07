@@ -182,26 +182,11 @@ impl Server {
                 ))
             }
             "GetAllowBeneficial" => b(ms.allow_beneficial || m()?.special[38] != 0),
-            // Mob::IsBeneficialAllowed(target): the target allows it, or by the owners (a pet counts as
-            // its owner): the same mob, two players by their PVP flags or a duel, two NPCs; never between
-            // a player and an NPC
+            // Mob::IsBeneficialAllowed(target)
             "IsBeneficialAllowed" => {
                 let t = args[0] as i64 as u16;
                 self.entity.mob_ref(t)?;
-                if self.quest_mob_reads(t, "GetAllowBeneficial", [0.0; 2]) == Some(1.0) {
-                    return Some(1.0);
-                }
-                let (a, b2) = (
-                    self.owner_of(id).unwrap_or(id),
-                    self.owner_of(t).unwrap_or(t),
-                );
-                let is_client = |i| self.entity.clients.contains_key(&i);
-                b(a == b2
-                    || match (is_client(a), is_client(b2)) {
-                        (true, true) => self.pvp_allowed(a, b2, true),
-                        (false, false) => true,
-                        _ => false,
-                    })
+                b(self.beneficial_allowed(id, t))
             }
             // Mob::GetMeleeMitigation: SE_MeleeMitigation of spells, items and AAs
             "GetMeleeMitigation" => {

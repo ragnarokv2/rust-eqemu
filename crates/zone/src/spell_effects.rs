@@ -422,6 +422,20 @@ impl Server {
                 return;
             }
         }
+        if caster != target
+            && !gm_caster
+            && entry.is_beneficial()
+            && !crate::spell_hate::is_harmony_spell(entry)
+            && self.beneficial_blocked(caster, target, entry)
+        {
+            // a beneficial AE bard song does not spam the window
+            if s.target_type != 40
+                && let Some(c) = self.entity.clients.get_mut(&caster)
+            {
+                c.message_string(289, 263); // Chat::SpellFailure, SPELL_NO_HOLD
+            }
+            return;
+        }
         if s.detrimental && self.entity.clients.get(&target).is_some_and(|c| c.gminvul) {
             return;
         }
@@ -1439,6 +1453,37 @@ impl Server {
                 Box::pin(self.land_spell(target, to, &pm, &ps)).await;
             }
         }
+    }
+
+    /// `SpellOnTarget`'s beneficial spell check for a client caster: `IsBeneficialAllowed` (not for an alliance spell) and
+    /// a group only spell (good_effect 2) needs the target in the caster's group or raid group, or its pet or its
+    /// owner's group. NPC casters are not restricted.
+    fn beneficial_blocked(&self, caster: u16, target: u16, spell: &SpellData) -> bool {
+        if !self.entity.clients.contains_key(&caster) {
+            return false;
+        }
+        let alliance = spell
+            .formula
+            .effect_id
+            .contains(&crate::spell_melee::SE_ADD_FACTION);
+        if !alliance && !self.beneficial_allowed(caster, target) {
+            return true;
+        }
+        if spell.formula.good_effect != 2 {
+            return false;
+        }
+        let pet_of_caster = self
+            .entity
+            .npcs
+            .get(&target)
+            .and_then(|n| n.pet.as_ref())
+            .is_some_and(|p| p.owner == caster);
+        let t = if self.entity.clients.contains_key(&target) {
+            target
+        } else {
+            self.owner_of(target).unwrap_or(0)
+        };
+        !(pet_of_caster || self.same_group_or_raid_group(caster, t))
     }
 
     /// `100 + other->spellbonuses.hatemod + itembonuses.hatemod + aabonuses.hatemod` (`Mob::AddToHateList`), at
@@ -2785,6 +2830,8 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_regen_buff_heals_through_the_regen_bonus_only() {
         let (mut s, caster, npc) = zone_fixture();
+        // a player's beneficial spell holds on an NPC only when it allows that
+        s.entity.npcs.get_mut(&npc).unwrap().ai.special[38] = 1;
         let mut regen = spell(353, 0, 10, 10, false);
         regen.formula.good_effect = 1;
         s.spells.insert_for_test(regen.clone());
@@ -3226,6 +3273,32 @@ pub(crate) mod tests {
         s.entity.clients.get_mut(&caster).unwrap().pp.gm = 1;
         s.land_spell(caster, npc, &mob, &nuke).await;
         assert!(s.entity.npcs[&npc].current_hp < 100, "a GM's spell lands");
+    }
+
+    /// SpellOnTarget: a client's beneficial spell on an NPC (not its pet) does not take hold and says SPELL_NO_HOLD
+    /// (`IsBeneficialAllowed`), unless the NPC allows it (special ability 38) or the caster is a GM. Before, a
+    /// player could heal or buff any NPC.
+    #[tokio::test]
+    async fn a_players_beneficial_spell_does_not_hold_on_an_npc() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut heal = spell(354, se::CURRENT_HP, 40, 0, false);
+        heal.formula.good_effect = 1;
+        s.spells.insert_for_test(heal.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 50;
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.land_spell(caster, npc, &mob, &heal).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 50, "refused");
+        assert!(
+            s.entity.clients[&caster].outbox.iter().any(|(op, d)| {
+                *op == eq_rof2::ops::OP_SimpleMessage
+                    && d.get(..4).is_some_and(|b| b == 263u32.to_le_bytes())
+            }),
+            "the caster hears SPELL_NO_HOLD"
+        );
+        s.entity.npcs.get_mut(&npc).unwrap().ai.special[38] = 1;
+        s.land_spell(caster, npc, &mob, &heal).await;
+        assert!(s.entity.npcs[&npc].current_hp > 50, "an NPC that allows it");
     }
 
     /// Mob::SpellEffect SE_CurrentMana: a buff (mana regeneration, handled with the bonuses) gives no mana when it
@@ -3756,6 +3829,8 @@ end"#,
     #[tokio::test]
     async fn dispels_take_buffs_of_their_kind() {
         let (mut s, caster, npc) = zone_fixture();
+        // a player's beneficial spell holds on an NPC only when it allows that
+        s.entity.npcs.get_mut(&npc).unwrap().ai.special[38] = 1;
         let mob = s.spell_mob(caster).unwrap();
         let mut good = spell(250, 1, 10, 100, false);
         good.formula.good_effect = 1;
@@ -3813,6 +3888,8 @@ end"#,
     #[tokio::test]
     async fn a_dispel_counts_the_effective_casting_level_of_its_caster() {
         let (mut s, caster, npc) = zone_fixture();
+        // a player's beneficial spell holds on an NPC only when it allows that
+        s.entity.npcs.get_mut(&npc).unwrap().ai.special[38] = 1;
         let mob = s.spell_mob(caster).unwrap();
         let mut ward = spell(270, 4, 10, 100, false);
         ward.dispel_flag = 0;

@@ -1124,6 +1124,10 @@ impl Server {
                 && level >= self.rules.i("Character:DeathItemLossLevel"))
                 || self.rules.b("Character:LeaveNakedCorpses");
         }
+        if is_gm {
+            // Client::Death: a GM keeps everything but the detrimental buffs (BuffFadeDetrimental)
+            self.fade_detrimental_buffs(target);
+        }
         // ResetOnDeathAlternateAdvancement, and the classic Lay on Hands timer
         self.reset_on_death_aa(target);
         if let Some(c) = self.entity.clients.get_mut(&target)

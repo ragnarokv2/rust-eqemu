@@ -234,6 +234,7 @@ fn passes_fizzle(
     rules: &crate::rules::Rules,
     rng: &mut impl EqRandom,
     no_fizzle_level: u8,
+    casting_mastery: i64,
 ) -> bool {
     if mob.gm != 0 {
         return true;
@@ -258,7 +259,14 @@ fn passes_fizzle(
     let casting = mob.itembonuses.more.adjusted_casting_skill
         + mob.spellbonuses.more.adjusted_casting_skill
         + mob.aabonuses.more.adjusted_casting_skill;
-    let spec = f32::from(rules.f().specialize_skill_value(mob, spell));
+    // Spell Casting Mastery (AA 83): ranks 1 to 3 make the specialization skill count 5 / 15 / 30 % more
+    let spec = (f64::from(rules.f().specialize_skill_value(mob, spell))
+        * match casting_mastery {
+            1 => 1.05,
+            2 => 1.15,
+            3 => 1.3,
+            _ => 1.0,
+        }) as f32;
     let int = rules.f().is_intelligence_caster_class(mob, &rules.formula);
     let wis = rules.f().is_wisdom_caster_class(mob, &rules.formula);
     let chance = if rules.b("Spells:UseLegacyFizzleCode") {
@@ -943,6 +951,11 @@ impl Server {
             return;
         }
         let no_fizzle = self.bonus_max(id, 265) as u8;
+        let casting_mastery = self.entity.clients[&id]
+            .aa
+            .ranks
+            .get(&83)
+            .map_or(0, |r| i64::from(r.0));
         let c = &self.entity.clients[&id];
         let origin = c.position;
         let Some(zone) = self.zone.as_mut() else {
@@ -955,7 +968,16 @@ impl Server {
             let c = self.entity.clients.get_mut(&id).unwrap();
             c.message(0, "Your GM flag prevents you from fizzling.");
         }
-        if slot < MAX_GEMS && !passes_fizzle(&mob, &entry, &self.rules, &mut rng, no_fizzle) {
+        if slot < MAX_GEMS
+            && !passes_fizzle(
+                &mob,
+                &entry,
+                &self.rules,
+                &mut rng,
+                no_fizzle,
+                casting_mastery,
+            )
+        {
             let c = self.entity.clients.get_mut(&id).unwrap();
             c.mana = (c.mana - i64::from(f.mana.max(0) / 4)).max(0);
             let msg = if crate::bard::is_bard_song(&entry) {
@@ -1974,7 +1996,7 @@ impl Server {
         melee_block || caster_block
     }
 
-    fn send_cast_interrupt(&mut self, id: u16, spell_id: u16, slot: u32, message: u32) {
+    pub(crate) fn send_cast_interrupt(&mut self, id: u16, spell_id: u16, slot: u32, message: u32) {
         // an interrupted cast ends the song it started (ZeroBardPulseVars)
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.casting.song = None;
@@ -2161,11 +2183,43 @@ mod tests {
                 &rules,
                 &mut FormulaRandom(&mut Scripted::new(&[50.0])),
                 0,
+                0,
             )
         };
         assert!(!roll(&mob));
         mob.spellbonuses.more.adjusted_casting_skill = 1000;
         assert!(roll(&mob));
+    }
+
+    /// Client::CheckFizzle: Spell Casting Mastery (AA 83) makes the specialization skill count 5 / 15 / 30 %
+    /// more. Here a specialization of 100 gives a fizzle chance of 14.9 %, rank 3 (130) 13.25 %: a roll of 14
+    /// fizzles without the AA and passes with it. Before, the AA changed nothing.
+    #[test]
+    fn spell_casting_mastery_raises_the_specialization_in_the_fizzle_check() {
+        use crate::random::Scripted;
+        let rules = crate::rules::Rules::default();
+        let mut mob = Mob {
+            class: 1,
+            level: 1,
+            ..Default::default()
+        };
+        mob.skill[43] = 100;
+        let mut entry = SpellData::from_row(Default::default(), 1);
+        entry.formula.classes = [60; 16];
+        entry.formula.skill = 4;
+        entry.difficulty = -242;
+        let roll = |mastery| {
+            passes_fizzle(
+                &mob,
+                &entry,
+                &rules,
+                &mut FormulaRandom(&mut Scripted::new(&[90.0, 14.0])),
+                0,
+                mastery,
+            )
+        };
+        assert!(!roll(0));
+        assert!(roll(3));
     }
 
     #[test]
@@ -2188,6 +2242,7 @@ mod tests {
                 &rules,
                 &mut FormulaRandom(&mut Scripted::new(&[0.0, 0.0])),
                 lvl,
+                0,
             )
         };
         assert!(!roll(0));
@@ -2206,6 +2261,7 @@ mod tests {
                 &rules,
                 &mut FormulaRandom(&mut Scripted::new(&[0.0, 0.0])),
                 61,
+                0,
             ));
         }
     }

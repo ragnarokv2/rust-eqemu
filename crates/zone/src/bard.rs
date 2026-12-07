@@ -293,19 +293,19 @@ impl Server {
     }
 
     /// (Mob::ZeroBardPulseVars)
-    /// ZeroBardPulseVars (and the interrupt message when `abrupt`).
+    /// ZeroBardPulseVars, and when `abrupt` the whole `InterruptSpell(SONG_ENDS_ABRUPTLY)`: the singer's packet,
+    /// the line for those around and the spell bar freed again. Before, only the singer's packet went out.
     pub(crate) fn end_song(&mut self, id: u16, abrupt: bool) {
-        let Some(c) = self.entity.clients.get_mut(&id) else {
-            return;
-        };
-        let Some(song) = c.casting.song.take() else {
+        let Some(song) = self
+            .entity
+            .clients
+            .get_mut(&id)
+            .and_then(|c| c.casting.song.take())
+        else {
             return;
         };
         if abrupt {
-            let mut p = u32::from(id).to_le_bytes().to_vec();
-            p.extend(SONG_ENDS_ABRUPTLY.to_le_bytes());
-            c.queue(eq_rof2::ops::OP_InterruptCast, p);
-            let _ = song;
+            self.send_cast_interrupt(id, song.spell.id, song.slot, SONG_ENDS_ABRUPTLY);
         }
     }
 }
@@ -468,8 +468,9 @@ mod tests {
     }
 
     /// Mob::ApplyBardPulse calls SpellFinished: a pulse of a single target song on a target that has gone out
-    /// of range says TARGET_OUT_OF_RANGE and ends the song ("Your song ends abruptly"). Before, the pulse
-    /// landed on the far target and the song went on.
+    /// of range says TARGET_OUT_OF_RANGE and ends the song ("Your song ends abruptly", to the singer and to
+    /// those around, and the spell bar is freed). Before, the pulse landed on the far target and the song went
+    /// on; and an abrupt end told only the singer, and left the spell bar alone.
     #[tokio::test]
     async fn a_pulse_on_a_target_out_of_range_ends_the_song() {
         let (mut s, id) = bard_fixture();
@@ -486,6 +487,10 @@ mod tests {
             [900.0, 0.0, 0.0, 0.0],
             None,
         ));
+        let mut watcher = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        watcher.client_state = ClientState::Connected;
+        watcher.conn_state = ConnState::ClientConnectFinished;
+        let watcher = s.entity.add_client(watcher);
         let mut nuke = heal_song(804, -5);
         nuke.formula.target_type = 5;
         nuke.formula.detrimental = true;
@@ -500,6 +505,18 @@ mod tests {
         let sent = |op| s.entity.clients[&id].outbox.iter().any(|(o, _)| *o == op);
         assert!(sent(eq_rof2::ops::OP_SimpleMessage), "out of range is said");
         assert!(sent(eq_rof2::ops::OP_InterruptCast), "the song ends");
+        assert!(
+            sent(eq_rof2::ops::OP_ManaChange),
+            "the spell bar is free again"
+        );
+        assert!(
+            s.entity.clients[&watcher]
+                .outbox
+                .iter()
+                .any(|(o, d)| *o == eq_rof2::ops::OP_InterruptCast
+                    && d.get(4..8) == Some(&12689u32.to_le_bytes()[..])),
+            "those around hear SONG_ENDS_ABRUPTLY_OTHER"
+        );
     }
 
     /// Sitting down, crouching or lying down with no cast in the air ends the pulses of a song

@@ -71,21 +71,27 @@ fn group7c_quest_actions_seen_by_the_player() {
                 .unwrap()
         });
         tokio::time::sleep(Duration::from_millis(1500)).await;
-
-        gm.say("#g7cas1");
+        // a GM's personal faction never changes (the zone keeps that rule): a plain player does the work
+        let mut player = st.new_character("actplayer", "Actplayer").await;
+        st.enter(&mut player, "Actplayer").await;
+        player
+            .wait_until(|m| m.spawns.contains_key(&npc), Duration::from_secs(10))
+            .await
+            .expect("the player sees the NPC");
+        player.say("#g7cas1");
         tokio::time::sleep(Duration::from_millis(4000)).await;
         // Mob::Say / Shout / Emote are string messages (GENERIC_SAY 1032, GENERIC_SHOUT 1034, GENERIC_EMOTE 1036)
-        let ids = gm.with_model(|m| m.messages.clone());
+        let ids = player.with_model(|m| m.messages.clone());
         for (what, id) in [("Say", 1032u32), ("Shout", 1034), ("Emote", 1036)] {
             assert!(ids.contains(&id), "no message {id} for NPC:{what}: {ids:?}");
         }
-        let (mx, my) = gm.with_model(|m| (m.me.x, m.me.y));
+        let (mx, my) = player.with_model(|m| (m.me.x, m.me.y));
         assert!(
             (mx - x).abs() < 5.0 && (my - y).abs() < 5.0,
             "MovePC left the client at ({mx}, {my}), wanted ({x}, {y})"
         );
 
-        gm.say("#g7cas2");
+        player.say("#g7cas2");
         let mut c = st.conn().await;
         let mut have: HashMap<String, String> = HashMap::new();
         for _ in 0..100 {
@@ -136,8 +142,9 @@ fn group7c_quest_actions_seen_by_the_player() {
             "GetCharacterFactionLevel: {rows:?}"
         );
 
-        gm.say("#g7cas3");
-        gm.wait_until(|m| !m.spawns.contains_key(&npc), Duration::from_secs(10))
+        player.say("#g7cas3");
+        player
+            .wait_until(|m| !m.spawns.contains_key(&npc), Duration::from_secs(10))
             .await
             .expect("Depop removes the NPC");
         let _ = std::fs::remove_file(global.join("global_player.lua"));

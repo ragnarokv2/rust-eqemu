@@ -17,6 +17,7 @@ const ITEM: &str = r#"
 function event_equip_item(e) eq.set_data("g7i:equip_item", e.owner:GetName() .. " " .. e.self:GetID() .. " " .. e.slot_id) end
 function event_unequip_item(e) eq.set_data("g7i:unequip_item", e.owner:GetName() .. " " .. e.self:GetID() .. " " .. e.slot_id) end
 function event_drop_item(e) eq.set_data("g7i:drop_item", e.owner:GetName() .. " " .. e.self:GetID()) end
+function event_item_enter_zone(e) eq.set_data("g7i:item_enter_zone", e.owner:GetName() .. " " .. e.self:GetID()) end
 function event_destroy_item(e) eq.set_data("g7i:destroy_item", e.owner:GetName() .. " " .. e.self:GetID()) end
 "#;
 
@@ -37,6 +38,8 @@ fn group7_item_script_events() {
         tokio::time::sleep(Duration::from_millis(3000)).await;
 
         let mut gm = st.new_gm("itemscriptgm", "Itemscriptgm").await;
+        // a cap in the bags when the character zones in: EVENT_ITEM_ENTER_ZONE of its script
+        give(&st, "Itemscriptgm", 24, 1001, 1).await;
         st.enter(&mut gm, "Itemscriptgm").await;
         let pause = |ms| tokio::time::sleep(Duration::from_millis(ms));
         gm.say("#summonitem 1001");
@@ -79,6 +82,7 @@ fn group7_item_script_events() {
             ("drop_item", "Itemscriptgm 1001"),
             ("drop_item_client", "1001 33"),
             ("player_pickup", "1001"),
+            ("item_enter_zone", "Itemscriptgm 1001"),
             ("destroy_item", "Itemscriptgm 1001"),
         ] {
             let q =

@@ -202,7 +202,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build ccache g++ libboost-dev libcereal-dev rapidjson-dev libfmt-dev \
-            libglm-dev libmariadb-dev libuv1-dev librecast-dev libluajit-5.1-dev libsodium-dev libssl-dev zlib1g-dev
+            libglm-dev libmariadb-dev libuv1-dev librecast-dev libluajit-5.1-dev libsodium-dev libssl-dev zlib1g-dev uuid-dev
       - name: Upstream source at the pinned commit
         run: |
           mkdir -p .acceptance/eqemu && cd .acceptance/eqemu

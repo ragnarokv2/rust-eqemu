@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the C++ programs compare_cpp / diff_cpp need on Linux, from system packages (Ubuntu 24.04):
 #   apt-get install -y cmake ninja-build g++ ccache libboost-dev libcereal-dev rapidjson-dev libfmt-dev libglm-dev \
-#     libmariadb-dev libuv1-dev librecast-dev libluajit-5.1-dev libsodium-dev libssl-dev zlib1g-dev
+#     libmariadb-dev libuv1-dev librecast-dev libluajit-5.1-dev libsodium-dev libssl-dev zlib1g-dev uuid-dev
 # usage: build-linux.sh <upstream source tree> <build dir>
 # The test patch is applied to the source tree in place and reverted at the end.
 set -eu

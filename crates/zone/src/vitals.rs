@@ -366,7 +366,12 @@ impl Client {
         base += i64::from(self.lead_bonus.regen);
         base = (base as f32 * 100.0 * self.vitals.area_regen[0] * 0.01 + 0.5) as i64;
         if !in_combat && self.vitals.ooc_regen && self.is_medding() {
-            let fast = 6 * (self.max_hp / i64::from(self.vitals.fast_regen[0].max(1)));
+            // a zone without a fast regen value (0) uses 180
+            let divisor = match self.vitals.fast_regen[0] {
+                0 => 180,
+                d => d,
+            };
+            let fast = 6 * (self.max_hp / i64::from(divisor));
             if base < fast {
                 base = fast;
             }
@@ -889,6 +894,24 @@ pub fn mob_health_op() -> eq_rof2::EmuOp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `Client::CalcHPRegen`: a zone with no fast regen value (0) divides by 180 for the resting floor. Before, it
+    /// divided by 1 and a resting player regenerated six times the maximum hit points a tic.
+    #[test]
+    fn a_zone_without_a_fast_regen_value_uses_180() {
+        let rules = Rules::default();
+        let data = CombatData::default();
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &rules);
+        c.max_hp = 1800;
+        c.combat.sitting = true;
+        c.vitals.ooc_regen = true;
+        c.vitals.fast_regen = [0; 3];
+        let zero = c.calc_hp_regen(&data, &rules, false);
+        c.vitals.fast_regen = [180; 3];
+        let normal = c.calc_hp_regen(&data, &rules, false);
+        assert_eq!(zero, normal);
+        assert!(zero < 1800, "{zero}");
+    }
 
     #[test]
     fn percent_handles_zero_max() {

@@ -1269,3 +1269,21 @@ fn an_aa_shield_equip_damage_mod_raises_the_primary_hands_base_damage() {
         .put_item(14, shield);
     assert_eq!(base(&mut s), 20, "a shield: +100 percent");
 }
+
+/// `Mob::AddToHateList`: ClientAggroImmunity keeps only clients off the hate list, NPCAggroImmunity only NPCs.
+/// Before, an NPC's swing at an NPC with ClientAggroImmunity put no hate on it, and one at an NPC with
+/// NPCAggroImmunity did.
+#[test]
+fn an_npcs_swing_obeys_npc_aggro_immunity_not_client_aggro_immunity() {
+    let mut s = fixture();
+    let a = npc(&mut s, 50, "");
+    let client_immune = npc(&mut s, 50, "49,1");
+    let npc_immune = npc(&mut s, 50, "50,1");
+    let hate = |s: &mut Server, d: u16| loop {
+        if let Some((_, h)) = s.single_swing(a, d, 13, false) {
+            return h;
+        }
+    };
+    assert!(hate(&mut s, client_immune).is_some());
+    assert!(hate(&mut s, npc_immune).is_none());
+}

@@ -589,7 +589,7 @@ mod tests {
             .filter(|(op, _)| *op == eq_rof2::ops::OP_Buff)
             .collect();
         assert!(!sent.is_empty(), "the client is told about the song buff");
-        // the next pulse refreshes the buff in its slot without a fade (Mob::AddBuff: from_bard_song_pulse); the
+        // the next pulse refreshes the buff in its slot without a fade (the from_bard_song_pulse case of AddBuff); the
         // zone already did, this keeps it so
         s.entity.clients.get_mut(&id).unwrap().outbox.clear();
         crate::timer::set_for_test(22_002);

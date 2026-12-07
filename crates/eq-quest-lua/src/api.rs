@@ -5544,26 +5544,45 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         });
         Ok(())
     });
-    // update_task_activity(character_id, task_id, activity_id, count)
-    def!(
-        "update_task_activity",
-        |_l, inn, a: (u32, u32, u32, i32)| {
+    // update_task_activity(task_id, activity_id, count): `lua_update_task_activity(task, activity, count)` ->
+    // QuestManager::updatetaskactivity on the quest initiator. The four argument form
+    // (character_id, task_id, activity_id, count) is not upstream's; it is kept for callers that name the character.
+    def!("update_task_activity", |_l, inn, a: mlua::Variadic<i64>| {
+        let (client, task_id, activity_id, count) = if a.len() >= 4 {
             let target = inn
                 .host
                 .entities(EntKind::Client)
                 .into_iter()
-                .find(|r| inn.host.mob(r.id).is_some_and(|i| i.character_id == a.0));
-            if let Some(c) = target {
-                inn.host.act(HostAction::TaskActivity {
-                    client: c.id,
-                    task_id: a.1,
-                    activity_id: a.2,
-                    count: a.3,
-                });
-            }
-            Ok(())
+                .find(|r| {
+                    inn.host
+                        .mob(r.id)
+                        .is_some_and(|i| i64::from(i.character_id) == a[0])
+                })
+                .map(|r| r.id);
+            (target, a[1], a[2], a[3])
+        } else if a.len() == 3 {
+            let initiator = inn
+                .st
+                .borrow()
+                .running
+                .last()
+                .and_then(|r| r.initiator)
+                .filter(|o| o.kind == EntKind::Client)
+                .map(|o| o.id);
+            (initiator, a[0], a[1], a[2])
+        } else {
+            (None, 0, 0, 0)
+        };
+        if let Some(client) = client {
+            inn.host.act(HostAction::TaskActivity {
+                client,
+                task_id: task_id as u32,
+                activity_id: activity_id as u32,
+                count: count as i32,
+            });
         }
-    );
+        Ok(())
+    });
     def!("set_time", |_l, inn, a: (i64, i64, Option<bool>)| {
         inn.host.act(HostAction::SetTime {
             hour: a.0 as u8,

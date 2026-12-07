@@ -11773,3 +11773,43 @@ end"#,
     assert_eq!(q.errors(), Vec::<String>::new());
     assert_eq!(host.calls(), vec!["say 7 true None"]);
 }
+
+#[test]
+fn update_task_activity_with_three_arguments_acts_on_the_initiator() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.update_task_activity(9101, 1, 2)
+  eq.update_task_activity(55, 9102, 0, 1)
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            character_id: 55,
+            ..Default::default()
+        },
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    use HostAction as A;
+    assert_eq!(
+        host.actions(),
+        vec![
+            A::TaskActivity {
+                client: CLIENT,
+                task_id: 9101,
+                activity_id: 1,
+                count: 2
+            },
+            A::TaskActivity {
+                client: CLIENT,
+                task_id: 9102,
+                activity_id: 0,
+                count: 1
+            },
+        ]
+    );
+}

@@ -15,6 +15,8 @@ mod lua_client_state_g7c;
 mod lua_constants_g7c;
 #[path = "g7c/lua_door.rs"]
 mod lua_door_g7c;
+#[path = "g7c/lua_entity_list.rs"]
+mod lua_entity_list_g7c;
 #[path = "g7c/lua_eq_lookups.rs"]
 mod lua_eq_lookups_g7c;
 #[path = "g7c/lua_eq_spell_preds.rs"]

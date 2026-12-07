@@ -69,7 +69,7 @@ OP_CrashDump	present	crates/zone/src/ops_ad.rs	tests/coverage.rs	connected; no R
 OP_CrystalCreate	present	crates/zone/src/client_packet.rs	tests/uncovered.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x7aee; upstream's handler tests VERIFY_PACKET_LENGTH(OP_CrystalCreate,app,CrystalReclaim_Struct)
 OP_CrystalReclaim	present	crates/zone/src/client_packet.rs	tests/uncovered.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x2439; upstream's handler reads nothing
 OP_Damage	present	crates/zone/src/ops_w3.rs	src/model.rs src/soak.rs tests/coverage.rs tests/full_flow.rs	connected; RoF2 0x6f15; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(CombatDamage_Struct)
-OP_Death	present	crates/zone/src/ops_w3.rs	src/model.rs tests/coverage.rs tests/gm_destructive.rs tests/quest_events_more_g7b.rs	connected; RoF2 0x6517; upstream's handler tests app->size!=sizeof(Death_Struct)
+OP_Death	present	crates/zone/src/ops_w3.rs	src/model.rs tests/coverage.rs tests/g7c/lua_entity_list.rs tests/gm_destructive.rs tests/quest_events_more_g7b.rs	connected; RoF2 0x6517; upstream's handler tests app->size!=sizeof(Death_Struct)
 OP_DelegateAbility	present	crates/zone/src/client_packet.rs	src/model.rs	connected; RoF2 0x76b8; upstream's handler tests app->size!=sizeof(DelegateAbility_Struct)
 OP_DeleteItem	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x18ad; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(DeleteItem_Struct)
 OP_DeleteSpawn	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected; RoF2 0x7280; upstream's handler reads nothing

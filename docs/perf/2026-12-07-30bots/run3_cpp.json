@@ -1,0 +1,713 @@
+{
+  "timestamp": "20261130_232039",
+  "bots": 30,
+  "duration_secs": 300,
+  "steps": [
+    "zone_in",
+    "walk",
+    "say",
+    "target",
+    "combat",
+    "loot",
+    "group",
+    "zone_neighbour",
+    "camp_relog"
+  ],
+  "machine": "linux x86_64, 2 CPUs",
+  "sides": [
+    {
+      "label": "C++",
+      "build": "upstream EQEmu, the build in /home/user/cpp-build/bin",
+      "ready_ms": 3958,
+      "soak": {
+        "timestamp": "20261130_232039",
+        "num_bots": 30,
+        "duration_secs": 381,
+        "total_loops": 114,
+        "total_packets_sent": 4576,
+        "total_packets_recv": 59355,
+        "disconnects": 31,
+        "findings_count": 125,
+        "step_latencies": {
+          "camp_relog": {
+            "count": 83,
+            "failures": 31,
+            "min_ms": 3101.9718119999998,
+            "median_ms": 3326.4132269999996,
+            "p95_ms": 4933.933016,
+            "max_ms": 44960.485108999994,
+            "first_ms": 3203.848639
+          },
+          "combat": {
+            "count": 84,
+            "failures": 30,
+            "min_ms": 9013.420476000001,
+            "median_ms": 31106.55804,
+            "p95_ms": 42132.441356,
+            "max_ms": 46279.35429,
+            "first_ms": 30228.335055
+          },
+          "door": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "duel": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "group": {
+            "count": 86,
+            "failures": 28,
+            "min_ms": 0.004343,
+            "median_ms": 357.72060700000003,
+            "p95_ms": 3023.876096,
+            "max_ms": 3051.43056,
+            "first_ms": 293.81095600000003
+          },
+          "guild": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "loot": {
+            "count": 110,
+            "failures": 4,
+            "min_ms": 0.000349,
+            "median_ms": 0.0028550000000000003,
+            "p95_ms": 0.009283000000000001,
+            "max_ms": 62.829950999999994,
+            "first_ms": 0.00262
+          },
+          "merchant": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "parcel": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "pet": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "say": {
+            "count": 112,
+            "failures": 2,
+            "min_ms": 5.625637,
+            "median_ms": 27.720073000000003,
+            "p95_ms": 57.86692,
+            "max_ms": 103.747271,
+            "first_ms": 20.053117
+          },
+          "spell": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "target": {
+            "count": 114,
+            "failures": 0,
+            "min_ms": 20.194052,
+            "median_ms": 21.251689,
+            "p95_ms": 21.982585999999998,
+            "max_ms": 25.556375,
+            "first_ms": 20.908303999999998
+          },
+          "task": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "trade": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "tradeskill": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "walk": {
+            "count": 114,
+            "failures": 0,
+            "min_ms": 708.71382,
+            "median_ms": 759.1084940000001,
+            "p95_ms": 801.7806790000001,
+            "max_ms": 828.5408130000001,
+            "first_ms": 763.9360630000001
+          },
+          "world_combine": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "zone_in": {
+            "count": 31,
+            "failures": 0,
+            "min_ms": 728.848752,
+            "median_ms": 785.507692,
+            "p95_ms": 1291.430045,
+            "max_ms": 1629.3898609999999,
+            "first_ms": 806.3146879999999
+          },
+          "zone_neighbour": {
+            "count": 84,
+            "failures": 30,
+            "min_ms": 5717.576163000001,
+            "median_ms": 5899.723197,
+            "p95_ms": 6997.180361,
+            "max_ms": 7541.320018,
+            "first_ms": 5789.502159
+          }
+        },
+        "findings": [
+          {
+            "kind": "Desync",
+            "occurrences": 2,
+            "bot_indices": [
+              0,
+              25
+            ],
+            "step": "loot",
+            "detail": "loot request refused: responses [2]",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | Save Save for [Soakaj] took [0.007692187] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [4815] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [27851] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:4815] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:27851] -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "Desync",
+            "occurrences": 2,
+            "bot_indices": [
+              10,
+              22
+            ],
+            "step": "loot",
+            "detail": "corpse listed no item",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:40361] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:63117] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:55425] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:10645] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:57019] -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              1
+            ],
+            "step": "camp_relog",
+            "detail": "session closed waiting for OP_SendCharInfo",
+            "server_log_excerpt": "[zone2]   Zone |    Info    | operator() New client from [127.0.0.1:46052] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone2]   Zone |    Info    | operator() New client from [127.0.0.1:30098] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone2]   Zone |    Info    | operator() New client from [127.0.0.1:55232] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone2]   Zone |    Info    | operator() New client from [127.0.0.1:10420] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone2]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [1935] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "Desync",
+            "occurrences": 2,
+            "bot_indices": [
+              29,
+              28
+            ],
+            "step": "say",
+            "detail": "no matching event within 3s",
+            "server_log_excerpt": "[login]  Login |    Info    | ProcessDisconnect Client disconnected from the server, removing client\n[world]  World |    Info    | Process Client disconnected (not active in process)\n[world]  World |    Info    | Process Removing client from [127.0.0.1:24482]\n[zone2] \n[zone2] warning: 30\t../sysdeps/unix/sysv/linux/wait4.c: No such file or directory"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              23
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 352.0, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 2,
+            "bot_indices": [
+              0,
+              5
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 382.8, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              8
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 366.0, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 4,
+            "bot_indices": [
+              3,
+              14,
+              19,
+              10
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 399.6, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              9
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 385.6, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              4
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 408.0, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              20
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 388.4, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 2,
+            "bot_indices": [
+              13,
+              26
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 410.8, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              21
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 396.8, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 2,
+            "bot_indices": [
+              12,
+              15
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 416.4, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 3,
+            "bot_indices": [
+              2,
+              7,
+              11
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 430.4, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 2,
+            "bot_indices": [
+              6,
+              24
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 422.0, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              16
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 394.0, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              27
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 436.0, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 2,
+            "bot_indices": [
+              18,
+              1
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 444.4, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              17
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 450.0, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "Desync",
+            "occurrences": 2,
+            "bot_indices": [
+              8,
+              0
+            ],
+            "step": "group",
+            "detail": "group not formed: no group packet for the inviter, messages [], texts [], chat lines 27, partner in my zone true, zone 2",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              25
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 489.2, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "Desync",
+            "occurrences": 14,
+            "bot_indices": [
+              9,
+              5,
+              13,
+              21,
+              3,
+              7,
+              15,
+              11,
+              27,
+              17,
+              19,
+              1,
+              25,
+              29
+            ],
+            "step": "group",
+            "detail": "group: the invite never reached the invitee (partner in my zone true, zone 2)",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "Desync",
+            "occurrences": 3,
+            "bot_indices": [
+              4,
+              20,
+              14
+            ],
+            "step": "group",
+            "detail": "group not formed: no group packet for the inviter, messages [], texts [], chat lines 26, partner in my zone true, zone 2",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "Desync",
+            "occurrences": 4,
+            "bot_indices": [
+              12,
+              2,
+              6,
+              18
+            ],
+            "step": "group",
+            "detail": "group not formed: no group packet for the inviter, messages [], texts [], chat lines 24, partner in my zone true, zone 2",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "Desync",
+            "occurrences": 1,
+            "bot_indices": [
+              10
+            ],
+            "step": "group",
+            "detail": "group not formed: no group packet for the inviter, messages [], texts [], chat lines 21, partner in my zone true, zone 2",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "Desync",
+            "occurrences": 2,
+            "bot_indices": [
+              26,
+              24
+            ],
+            "step": "group",
+            "detail": "group not formed: no group packet for the inviter, messages [], texts [], chat lines 19, partner in my zone true, zone 2",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "Desync",
+            "occurrences": 1,
+            "bot_indices": [
+              16
+            ],
+            "step": "group",
+            "detail": "group not formed: no group packet for the inviter, messages [], texts [], chat lines 20, partner in my zone true, zone 2",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              29
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 576.0, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              28
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 601.2, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "Desync",
+            "occurrences": 1,
+            "bot_indices": [
+              28
+            ],
+            "step": "group",
+            "detail": "group not formed: no group packet for the inviter, messages [], texts [], chat lines 0, partner in my zone true, zone 2",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 30,
+            "bot_indices": [
+              23,
+              8,
+              9,
+              5,
+              4,
+              20,
+              13,
+              21,
+              12,
+              2,
+              3,
+              7,
+              6,
+              14,
+              15,
+              11,
+              10,
+              26,
+              27,
+              17,
+              19,
+              16,
+              18,
+              0,
+              1,
+              24,
+              25,
+              29,
+              28,
+              22
+            ],
+            "step": "zone_neighbour",
+            "detail": "zone hop to 1 failed, still in zone 2",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone1]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | operator() New client from [127.0.0.1:17318] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | MobProcess Zone is no longer scheduled to go idle. -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              22
+            ],
+            "step": "combat",
+            "detail": "npc 152 did not die in 20s (no OP_Death): distance 1.0, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone1]   Zone |   Crash    | print_trace #16 _FUN () at /home/user/eqemu/eqemu/common/event/timer.cpp:58 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |   Crash    | print_trace #17 0x00007f53e4027d00 in ?? () from /lib/x86_64-linux-gnu/libuv.so.1 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |   Crash    | print_trace #18 0x00007f53e402be8c in uv_run () from /lib/x86_64-linux-gnu/libuv.so.1 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |   Crash    | print_trace #19 0x000055a1145dc56f in main (argc=<optimized out>, argv=<optimized out>) at /home/user/eqemu/eqemu/zone/main.cpp:638 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |   Crash    | print_trace [Inferior 1 (process 22787) detached] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 30,
+            "bot_indices": [
+              23,
+              8,
+              9,
+              5,
+              4,
+              20,
+              13,
+              21,
+              12,
+              2,
+              3,
+              7,
+              6,
+              14,
+              15,
+              11,
+              10,
+              26,
+              27,
+              19,
+              17,
+              16,
+              18,
+              0,
+              1,
+              24,
+              25,
+              29,
+              28,
+              22
+            ],
+            "step": "camp_relog",
+            "detail": "camp did not finish: no matching event within 40.5s",
+            "server_log_excerpt": "[zone1]   Zone |   Crash    | print_trace #16 _FUN () at /home/user/eqemu/eqemu/common/event/timer.cpp:58 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |   Crash    | print_trace #17 0x00007f53e4027d00 in ?? () from /lib/x86_64-linux-gnu/libuv.so.1 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |   Crash    | print_trace #18 0x00007f53e402be8c in uv_run () from /lib/x86_64-linux-gnu/libuv.so.1 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |   Crash    | print_trace #19 0x000055a1145dc56f in main (argc=<optimized out>, argv=<optimized out>) at /home/user/eqemu/eqemu/zone/main.cpp:638 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |   Crash    | print_trace [Inferior 1 (process 22787) detached] -- [qeynos2] (North Qeynos) inst_id [0]"
+          }
+        ],
+        "memory": [],
+        "outcomes": {
+          "camps_finished": 84,
+          "corpses_opened": 3,
+          "group_joins": 35,
+          "group_skipped_partner_not_at_the_step": 16,
+          "groups_formed": 35,
+          "items_looted": 1,
+          "kills_by_bot": 5,
+          "kills_by_others": 79,
+          "kills_without_xp": 2,
+          "loot_skipped_not_the_killer": 109,
+          "npc_deaths_seen": 84,
+          "xp_updates": 3,
+          "zone_hops": 168
+        },
+        "zone_timing": []
+      },
+      "procs": [
+        {
+          "name": "login",
+          "pid": 22775,
+          "samples": 382,
+          "peak_rss_mb": 33.9375,
+          "mean_rss_mb": 18.13602339659686,
+          "cpu_secs": 7.73,
+          "exited": false
+        },
+        {
+          "name": "world",
+          "pid": 22781,
+          "samples": 382,
+          "peak_rss_mb": 30.703125,
+          "mean_rss_mb": 30.666526914267017,
+          "cpu_secs": 2.7399999999999998,
+          "exited": false
+        },
+        {
+          "name": "zone1",
+          "pid": 22787,
+          "samples": 313,
+          "peak_rss_mb": 74.42578125,
+          "mean_rss_mb": 57.04862220447284,
+          "cpu_secs": 2.64,
+          "exited": true
+        },
+        {
+          "name": "zone2",
+          "pid": 22788,
+          "samples": 146,
+          "peak_rss_mb": 80.7578125,
+          "mean_rss_mb": 78.41703232020548,
+          "cpu_secs": 16.09,
+          "exited": true
+        },
+        {
+          "name": "zone3",
+          "pid": 22789,
+          "samples": 382,
+          "peak_rss_mb": 80.80859375,
+          "mean_rss_mb": 76.471183736911,
+          "cpu_secs": 6.24,
+          "exited": false
+        }
+      ]
+    }
+  ]
+}

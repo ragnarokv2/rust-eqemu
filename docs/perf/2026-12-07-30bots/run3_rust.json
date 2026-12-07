@@ -1,0 +1,503 @@
+{
+  "timestamp": "20261130_232722",
+  "bots": 30,
+  "duration_secs": 300,
+  "steps": [
+    "zone_in",
+    "walk",
+    "say",
+    "target",
+    "combat",
+    "loot",
+    "group",
+    "zone_neighbour",
+    "camp_relog"
+  ],
+  "machine": "linux x86_64, 2 CPUs",
+  "sides": [
+    {
+      "label": "Rust",
+      "build": "rust-eqemu bfe98076, release build (/home/user/cmp-target/release)",
+      "ready_ms": 1852,
+      "soak": {
+        "timestamp": "20261130_232722",
+        "num_bots": 30,
+        "duration_secs": 320,
+        "total_loops": 173,
+        "total_packets_sent": 7355,
+        "total_packets_recv": 102883,
+        "disconnects": 0,
+        "findings_count": 64,
+        "step_latencies": {
+          "camp_relog": {
+            "count": 173,
+            "failures": 0,
+            "min_ms": 2983.423072,
+            "median_ms": 3125.785078,
+            "p95_ms": 3397.8924890000003,
+            "max_ms": 4777.105348,
+            "first_ms": 3066.167085
+          },
+          "combat": {
+            "count": 113,
+            "failures": 60,
+            "min_ms": 9010.858075,
+            "median_ms": 31075.2588,
+            "p95_ms": 42098.966329,
+            "max_ms": 49153.323927000005,
+            "first_ms": 10709.526571
+          },
+          "door": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "duel": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "group": {
+            "count": 173,
+            "failures": 0,
+            "min_ms": 0.007194,
+            "median_ms": 322.343009,
+            "p95_ms": 3019.8562349999997,
+            "max_ms": 3189.9382269999996,
+            "first_ms": 285.88058
+          },
+          "guild": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "loot": {
+            "count": 169,
+            "failures": 4,
+            "min_ms": 0.00039499999999999995,
+            "median_ms": 0.002967,
+            "p95_ms": 0.010766,
+            "max_ms": 41.88713,
+            "first_ms": 0.0027630000000000003
+          },
+          "merchant": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "parcel": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "pet": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "say": {
+            "count": 173,
+            "failures": 0,
+            "min_ms": 4.767711,
+            "median_ms": 30.497795,
+            "p95_ms": 49.351591,
+            "max_ms": 74.068925,
+            "first_ms": 21.514639
+          },
+          "spell": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "target": {
+            "count": 173,
+            "failures": 0,
+            "min_ms": 20.090917,
+            "median_ms": 21.080976,
+            "p95_ms": 26.217542,
+            "max_ms": 55.911103,
+            "first_ms": 20.727244
+          },
+          "task": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "trade": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "tradeskill": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "walk": {
+            "count": 173,
+            "failures": 0,
+            "min_ms": 693.336741,
+            "median_ms": 736.9066640000001,
+            "p95_ms": 808.004552,
+            "max_ms": 856.5565979999999,
+            "first_ms": 745.0092189999999
+          },
+          "world_combine": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "zone_in": {
+            "count": 30,
+            "failures": 0,
+            "min_ms": 581.94623,
+            "median_ms": 615.090072,
+            "p95_ms": 763.8979820000001,
+            "max_ms": 764.226983,
+            "first_ms": 764.226983
+          },
+          "zone_neighbour": {
+            "count": 173,
+            "failures": 0,
+            "min_ms": 5771.69937,
+            "median_ms": 5903.659927,
+            "p95_ms": 6153.842944,
+            "max_ms": 6369.017604,
+            "first_ms": 5852.211943
+          }
+        },
+        "findings": [
+          {
+            "kind": "Desync",
+            "occurrences": 4,
+            "bot_indices": [
+              0,
+              9,
+              17
+            ],
+            "step": "loot",
+            "detail": "corpse listed no item",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:37533] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [42609] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [59519] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:42609] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:59519] -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              4
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 31.9, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | rust_zone New client from [127.0.0.1:43866] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [33524] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | rust_zone New client from [127.0.0.1:33524] -- [qeynos2] (North Qeynos) inst_id [0]\n[world]  World |    Info    | rust_world::cle [cle] Online status [soak_user_29] (30) status [InZone] (5)\n[zone3]   Zone |    Info    | rust_zone::zone_npcs Zone has gone idle after [60] seconds. -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 2,
+            "bot_indices": [
+              5,
+              3
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 31.7, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | rust_zone New client from [127.0.0.1:43866] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [33524] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | rust_zone New client from [127.0.0.1:33524] -- [qeynos2] (North Qeynos) inst_id [0]\n[world]  World |    Info    | rust_world::cle [cle] Online status [soak_user_29] (30) status [InZone] (5)\n[zone3]   Zone |    Info    | rust_zone::zone_npcs Zone has gone idle after [60] seconds. -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 39,
+            "bot_indices": [
+              16,
+              17,
+              25,
+              24,
+              7,
+              6,
+              13,
+              12,
+              15,
+              14,
+              21,
+              20,
+              18,
+              10,
+              11,
+              8,
+              9,
+              19,
+              2,
+              23,
+              1,
+              28,
+              29,
+              0,
+              27
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 1.0, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [55971] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:34579] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:55971] -- [qeynos] (South Qeynos) inst_id [0]\n[world]  World |    Info    | rust_world::cle [cle] Online status [soak_user_4] (5) status [InZone] (5)\n[world]  World |    Info    | rust_world::cle [cle] Online status [soak_user_5] (6) status [InZone] (5)"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              22
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 0.1, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=45868] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [41535] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [34039] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:41535] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:34039] -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              26
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 32.9, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World |    Info    | rust_world::client [client] Zoning with live_name [Soakaq] account_id [17]\n[world]  World |    Info    | rust_world::client [client] Client disconnected (not active in process)\n[world]  World |    Info    | rust_world::client [client] Removing client from [127.0.0.1:39290]\n[world]  World |    Info    | rust_world::cle [cle] Online status [soak_user_17] (18) status [Zoning] (4)\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=49090] -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              5
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 2.3, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [47614] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | rust_zone New client from [127.0.0.1:47614] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [52814] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | rust_zone New client from [127.0.0.1:52814] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::zone_npcs Zone has gone idle after [60] seconds. -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              4
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 2.6, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [47614] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | rust_zone New client from [127.0.0.1:47614] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [52814] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone1]   Zone |    Info    | rust_zone New client from [127.0.0.1:52814] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::zone_npcs Zone has gone idle after [60] seconds. -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              16
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 10.6, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=38501] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [39715] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [59077] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:59077] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:39715] -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 2,
+            "bot_indices": [
+              3,
+              7
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 16.8, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=38501] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [39715] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [59077] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:59077] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:39715] -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 2,
+            "bot_indices": [
+              15,
+              6
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 16.3, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=38501] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [39715] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [59077] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:59077] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:39715] -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              25
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 12.4, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=38501] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [39715] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [59077] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:59077] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:39715] -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              17
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 12.6, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=38501] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [39715] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [59077] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:59077] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:39715] -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              24
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 13.4, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=38501] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [39715] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [59077] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:59077] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:39715] -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              20
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 19.5, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=38501] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [39715] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [59077] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:59077] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:39715] -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              23
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 7.9, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=56187] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=35301] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=34385] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=37931] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=57714] -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              22
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 9.6, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=41196] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=51798] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=53029] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=44712] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=58750] -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 2,
+            "bot_indices": [
+              26,
+              27
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 16.5, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=41196] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=51798] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=53029] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=44712] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=58750] -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              28
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 15.8, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:57136] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=33703] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=38565] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=38401] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=56815] -- [qeynos] (South Qeynos) inst_id [0]"
+          }
+        ],
+        "memory": [],
+        "outcomes": {
+          "camps_finished": 173,
+          "coin_looted": 5,
+          "corpses_opened": 5,
+          "group_joins": 75,
+          "group_skipped_partner_not_at_the_step": 23,
+          "groups_formed": 75,
+          "items_looted": 1,
+          "kills_by_bot": 5,
+          "kills_by_others": 108,
+          "kills_without_xp": 3,
+          "loot_skipped_not_the_killer": 168,
+          "npc_deaths_seen": 113,
+          "xp_updates": 2,
+          "zone_hops": 346
+        },
+        "zone_timing": []
+      },
+      "procs": [
+        {
+          "name": "login",
+          "pid": 23164,
+          "samples": 321,
+          "peak_rss_mb": 103.60546875,
+          "mean_rss_mb": 83.31068681853583,
+          "cpu_secs": 9.58,
+          "exited": false
+        },
+        {
+          "name": "world",
+          "pid": 23167,
+          "samples": 321,
+          "peak_rss_mb": 13.90234375,
+          "mean_rss_mb": 13.844090732087228,
+          "cpu_secs": 6.2299999999999995,
+          "exited": false
+        },
+        {
+          "name": "zone1",
+          "pid": 23171,
+          "samples": 321,
+          "peak_rss_mb": 87.96875,
+          "mean_rss_mb": 86.57765040887851,
+          "cpu_secs": 43.83,
+          "exited": false
+        },
+        {
+          "name": "zone2",
+          "pid": 23172,
+          "samples": 321,
+          "peak_rss_mb": 69.18359375,
+          "mean_rss_mb": 69.14227998442368,
+          "cpu_secs": 1.92,
+          "exited": false
+        },
+        {
+          "name": "zone3",
+          "pid": 23173,
+          "samples": 321,
+          "peak_rss_mb": 86.375,
+          "mean_rss_mb": 83.27362003504673,
+          "cpu_secs": 12.84,
+          "exited": false
+        }
+      ]
+    }
+  ]
+}

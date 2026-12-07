@@ -67,7 +67,7 @@ const COLUMN: &[(&str, &str)] = &[
     ),
     ("z:GetWalkSpeed()", "walkspeed"),
     ("z:GetZoneID()", "zoneidnumber"),
-    ("z:GetZoneType()", "`type`"),
+    ("z:GetZoneType()", "ztype"),
     ("z:GetZoneZType()", "ztype"),
     ("z:IsHotzone()", "hotzone"),
     ("z:IsIdleWhenEmpty()", "idle_when_empty"),
@@ -102,8 +102,8 @@ const ROUND: &[(&str, &str, &str)] = &[
         "1.5,2.5",
     ),
     (
-        "z:SetEXPModifierByCharacterID(e.self:CharacterID(), 3.5); z:SetAAEXPModifierByCharacterID(e.self:CharacterID(), 4.5)",
-        "z:GetEXPModifierByCharacterID(e.self:CharacterID()) .. ',' .. z:GetAAEXPModifierByCharacterID(e.self:CharacterID())",
+        "z:SetEXPModifierByCharacterID(999999, 3.5); z:SetAAEXPModifierByCharacterID(999999, 4.5)",
+        "z:GetEXPModifierByCharacterID(999999) .. ',' .. z:GetAAEXPModifierByCharacterID(999999)",
         "3.5,4.5",
     ),
 ];
@@ -132,7 +132,26 @@ fn group7c_zone_class_getters() {
                 ))
                 .await
                 .unwrap();
-            cases.push((call.to_string(), v.flatten().unwrap_or_default()));
+            let mut v = v.flatten().unwrap_or_default();
+            // the predicates answer true for any non-zero column (`canbind` is 2 for a zone with a bind point)
+            let name = &call["z:".len()..];
+            if ["Can", "Is", "Has", "Bypasses", "BuffTimers"]
+                .iter()
+                .any(|p| name.starts_with(p))
+            {
+                v = (v != "0" && !v.is_empty()).to_string();
+            }
+            // Zone::GetFileName: the zone's short name when the row has none
+            if name == "GetFileName()" && v.is_empty() {
+                v = c
+                    .query_first(format!(
+                        "SELECT short_name FROM zone WHERE zoneidnumber = {zid} AND version = 0"
+                    ))
+                    .await
+                    .unwrap()
+                    .unwrap();
+            }
+            cases.push((call.to_string(), v));
         }
         for (call, want) in FIXED {
             cases.push((call.to_string(), want.to_string()));

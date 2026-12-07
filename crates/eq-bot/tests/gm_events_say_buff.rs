@@ -18,8 +18,9 @@ function event_spawn(e)
   local x, y, z = e.self:GetX(), e.self:GetY(), e.self:GetZ()
   eq.set_proximity(x - 30, x + 30, y - 30, y + 30, z - 30, z + 30, true)
 end
+function event_aggro_say(e) eq.set_data("g7x:aggro_say", e.other:GetName() .. ": " .. e.message) end
 function event_proximity_say(e)
-  eq.set_data("g7x:proximity_say", e.other:GetName() .. ": " .. e.message)
+  eq.set_data("g7x:proximity_say:" .. e.message, e.other:GetName() .. ": " .. e.message)
 end
 "#;
 
@@ -32,6 +33,8 @@ fn group7_proximity_say_and_test_buff_events() {
     let tweaks = vec![
         "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Character:EnableTestBuff', 'true')"
             .to_string(),
+        // an NPC that lives through the swings and does no harm: engaged, it hears a hail as EVENT_AGGRO_SAY
+        "UPDATE {p}npc_types SET hp = 100000, mindmg = 0, maxdmg = 0, level = 1, AC = 0".to_string(),
     ];
     run_with(tweaks, |st| async move {
         let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
@@ -61,13 +64,32 @@ fn group7_proximity_say_and_test_buff_events() {
         )
         .await
         .expect("the NPC spawns");
+        let npc = gm
+            .with_model(|m| m.spawns.keys().copied().find(|k| !known.contains(k)))
+            .unwrap();
         tokio::time::sleep(Duration::from_millis(1000)).await;
         gm.say("good morning");
         gm.send_raw(ops::OP_TestBuff, vec![]);
+        // a fight, then a hail to the engaged NPC (its target): EVENT_AGGRO_SAY instead of EVENT_SAY
+        gm.target_id(npc);
+        let (nx, ny, nz) = gm.with_model(|m| {
+            let s = m.spawns.get(&npc).unwrap();
+            (s.info.x, s.info.y, s.info.z)
+        });
+        gm.move_to_and_wait(nx - 1.0, ny, nz, Duration::from_secs(10))
+            .await
+            .expect("walk next to it");
+        gm.face(nx, ny);
+        gm.auto_attack(true);
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        gm.say("hail rat");
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        gm.auto_attack(false);
 
         for (key, want) in [
-            ("g7x:proximity_say", "Saybuffgm: good morning"),
+            ("g7x:proximity_say:good morning", "Saybuffgm: good morning"),
             ("g7x:test_buff", "Saybuffgm"),
+            ("g7x:aggro_say", "Saybuffgm: hail rat"),
         ] {
             let q =
                 format!("SELECT `value` FROM {p}data_buckets WHERE `key` LIKE '%{key}' LIMIT 1");

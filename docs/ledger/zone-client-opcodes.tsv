@@ -77,7 +77,7 @@ OP_DeleteSpell	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.r
 OP_Disarm	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x5ec8; upstream's handler tests app->size!=sizeof(Disarm_Struct)
 OP_DisarmTraps	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x78bf; upstream's handler reads nothing
 OP_DoGroupLeadershipAbility	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x6eae; upstream's handler tests app->size!=sizeof(DoGroupLeadershipAbility_Struct)
-OP_DuelAccept	present	crates/zone/src/client_packet.rs	src/soak.rs tests/full_flow.rs	connected; RoF2 0x68d3; upstream's handler tests app->size!=sizeof(Duel_Struct)
+OP_DuelAccept	present	crates/zone/src/client_packet.rs	src/soak.rs tests/full_flow.rs tests/gm_events_duel.rs	connected; RoF2 0x68d3; upstream's handler tests app->size!=sizeof(Duel_Struct)
 OP_DuelDecline	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x6a46; upstream's handler tests app->size!=sizeof(DuelResponse_Struct)
 OP_DumpName	present	crates/zone/src/ops_ad.rs		connected; no RoF2 number; upstream's handler reads nothing
 OP_Dye	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x23b9
@@ -247,7 +247,7 @@ OP_RemoveTrap	present	crates/zone/src/ops_w3.rs	tests/zone_opcodes_g7b.rs	connec
 OP_Report	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x6f14
 OP_ReqClientSpawn	present	crates/zone/src/client_packet.rs	src/bot.rs	connecting; RoF2 0x35fa; upstream's handler reads nothing
 OP_ReqNewZone	present	crates/zone/src/client_packet.rs	tests/opcodes.rs	connecting; RoF2 0x7887; upstream's handler reads nothing
-OP_RequestDuel	present	crates/zone/src/client_packet.rs	src/soak.rs tests/full_flow.rs	connected; RoF2 0x3af1; upstream's handler tests app->size!=sizeof(Duel_Struct)
+OP_RequestDuel	present	crates/zone/src/client_packet.rs	src/soak.rs tests/full_flow.rs tests/gm_events_duel.rs	connected; RoF2 0x3af1; upstream's handler tests app->size!=sizeof(Duel_Struct)
 OP_RequestGuildTributes	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connecting; RoF2 0x4d5e; upstream's handler reads nothing
 OP_RequestTitles	present	crates/zone/src/client_packet.rs	tests/uncovered.rs tests/zone_opcodes_g7b.rs tests/zone_opcodes_happy_g7b.rs	connected; RoF2 0x6344; upstream's handler reads nothing
 OP_ResetAA	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x1669; upstream's handler reads nothing

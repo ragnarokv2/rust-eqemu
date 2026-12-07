@@ -7147,8 +7147,11 @@ end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
-    // the Fake host has no zone: the class name is empty, the link empty, the z invalid
-    assert_eq!(host.calls(), vec!["say 7 ||-999999 None"]);
+    // the Fake host has no zone: the class name is empty, the item unknown, the z invalid
+    assert_eq!(
+        host.calls(),
+        vec!["say 7 |INVALID ITEM ID IN VARLINK|-999999 None"]
+    );
 }
 
 #[test]

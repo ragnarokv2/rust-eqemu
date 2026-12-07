@@ -419,6 +419,19 @@ mod tests {
         assert_eq!(n.combat.target, None);
     }
 
+    /// `Mob::IsAttackAllowed` (`_BECOMENPC`): a client a GM turned into an NPC can be fought by a client of at most
+    /// its level cap with no PVP flag, by none above it. Before, two clients without PVP or a duel never could.
+    #[test]
+    fn a_become_npc_client_can_be_fought_up_to_its_level_cap() {
+        let (mut s, [a, b, _]) = world();
+        assert!(!s.attack_allowed(a, b));
+        let level = s.entity.clients[&a].level;
+        s.entity.clients.get_mut(&b).unwrap().become_npc = Some(i32::from(level));
+        assert!(s.attack_allowed(a, b) && s.attack_allowed(b, a));
+        s.entity.clients.get_mut(&b).unwrap().become_npc = Some(i32::from(level) - 1);
+        assert!(!s.attack_allowed(a, b) && !s.attack_allowed(b, a));
+    }
+
     #[tokio::test]
     async fn a_duel_runs_to_the_end() {
         let (mut s, [a, b, bystander]) = world();

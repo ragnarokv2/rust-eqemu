@@ -27,7 +27,7 @@ impl Server {
         if effect == SE_BLIND {
             // 'cure blind': a beneficial instant spell takes a blind buff off with a dispel roll
             if spell.is_beneficial() && spell.formula.buff_duration == 0 {
-                let level = self.entity.mob_ref(caster).map(|m| m.level);
+                let level = self.effective_caster_level(caster);
                 let slots = self
                     .entity
                     .mob_ref(target)

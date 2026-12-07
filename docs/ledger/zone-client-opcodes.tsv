@@ -97,7 +97,7 @@ OP_EvolveItem	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs
 OP_FaceChange	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x5578; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(FaceChange_Struct)
 OP_FeignDeath	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/gm_events_feign.rs	connected; RoF2 0x52fa; upstream's handler reads nothing
 OP_FindPersonRequest	present	crates/zone/src/ops_ad.rs	src/bot.rs	connected; RoF2 0x5cea; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(FindPersonRequest_Struct)
-OP_Fishing	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x1e2a; upstream's handler reads nothing
+OP_Fishing	present	crates/zone/src/client_packet.rs	tests/gm_events_fish.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x1e2a; upstream's handler reads nothing
 OP_FloatListThing	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x46c6
 OP_Forage	present	crates/zone/src/client_packet.rs	tests/gm_events_forage.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x5306; upstream's handler reads nothing
 OP_FriendsWho	present	crates/zone/src/ops_ad.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x3956

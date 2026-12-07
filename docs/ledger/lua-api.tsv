@@ -40,7 +40,7 @@ BT.Vampire	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 BT.VeliousDragon	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 BT.Zek	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Bot:AddBotItem	excluded	S1 bots		method, 9 overloads
-Bot:AddItem	excluded	S1 bots	tests/g7c/lua_client_state.rs tests/g7c/lua_item.rs	method
+Bot:AddItem	excluded	S1 bots	tests/g7c/lua_client_state.rs tests/g7c/lua_item.rs tests/g7c/lua_stat_bonuses.rs	method
 Bot:ApplySpell	excluded	S1 bots		method, 5 overloads
 Bot:ApplySpellGroup	excluded	S1 bots		method, 5 overloads
 Bot:ApplySpellRaid	excluded	S1 bots		method, 6 overloads
@@ -188,7 +188,7 @@ Client:AddEXP	present	crates/eq-quest-lua		method, 3 overloads
 Client:AddEbonCrystals	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:AddExpeditionLockout	present	crates/eq-quest-lua		method, 2 overloads
 Client:AddExpeditionLockoutDuration	present	crates/eq-quest-lua		method, 2 overloads
-Client:AddItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_item.rs	method
+Client:AddItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_item.rs tests/g7c/lua_stat_bonuses.rs	method
 Client:AddLDoNLoss	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:AddLDoNWin	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:AddLevelBasedExp	present	crates/eq-quest-lua		method, 3 overloads
@@ -621,7 +621,7 @@ ClientVersion.Titanium	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	const
 ClientVersion.UF	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 ClientVersion.Underfoot	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 ClientVersion.Unknown	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
-Corpse:AddItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_item.rs	method, 3 overloads
+Corpse:AddItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_item.rs tests/g7c/lua_stat_bonuses.rs	method, 3 overloads
 Corpse:AddLooter	present	crates/eq-quest-lua		method
 Corpse:AllowMobLoot	present	crates/eq-quest-lua		method
 Corpse:Bury	present	crates/eq-quest-lua		method
@@ -1611,7 +1611,7 @@ Mob:DelGlobal	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Mob:DeleteBucket	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Mob:DeleteEntityVariable	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:Depop	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs	method, 2 overloads
-Mob:DivineAura	present	crates/eq-quest-lua		method
+Mob:DivineAura	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 Mob:DoAnim	present	crates/eq-quest-lua		method, 4 overloads
 Mob:DoArcheryAttackDmg	present	crates/eq-quest-lua		method, 6 overloads
 Mob:DoKnockback	present	crates/eq-quest-lua		method
@@ -1829,7 +1829,7 @@ Mob:IsAnimation	present	crates/eq-quest-lua		method
 Mob:IsAttackAllowed	present	crates/eq-quest-lua		method, 2 overloads
 Mob:IsBeneficialAllowed	present	crates/eq-quest-lua		method
 Mob:IsBerserk	present	crates/eq-quest-lua		method
-Mob:IsBlind	present	crates/eq-quest-lua		method
+Mob:IsBlind	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 Mob:IsBoat	present	crates/eq-quest-lua		method
 Mob:IsCasting	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsCharmed	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
@@ -1977,7 +1977,7 @@ NPC:AI_SetRoambox	present	crates/eq-quest-lua		method, 2 overloads
 NPC:AddAISpell	present	crates/eq-quest-lua		method, 2 overloads
 NPC:AddAISpellEffect	present	crates/eq-quest-lua		method
 NPC:AddCash	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
-NPC:AddItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_item.rs	method, 8 overloads
+NPC:AddItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_item.rs tests/g7c/lua_stat_bonuses.rs	method, 8 overloads
 NPC:AddLootTable	present	crates/eq-quest-lua		method, 2 overloads
 NPC:AssignWaypoints	present	crates/eq-quest-lua		method
 NPC:CalculateNewWaypoint	present	crates/eq-quest-lua		method
@@ -3049,7 +3049,7 @@ Spell:CastingAnim	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:Classes	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
 Spell:ComponentCounts	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:Components	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
-Spell:DamageShieldType	present	crates/eq-quest-lua		method
+Spell:DamageShieldType	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 Spell:Deities	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:DescNum	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:DirectionalEnd	present	crates/eq-quest-lua		method
@@ -3117,262 +3117,262 @@ Spell:ZoneType	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell.null (property)	present	crates/eq-quest-lua		property
 Spell.valid (property)	present	crates/eq-quest-lua		property
 StatBonuses:AC	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:AGI	present	crates/eq-quest-lua		method
-StatBonuses:AGICapMod	present	crates/eq-quest-lua		method
-StatBonuses:AStacker	present	crates/eq-quest-lua		method
-StatBonuses:ATK	present	crates/eq-quest-lua		method
-StatBonuses:AbsorbMagicAtt	present	crates/eq-quest-lua		method
+StatBonuses:AGI	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:AGICapMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:AStacker	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ATK	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:AbsorbMagicAtt	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:Accuracy	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:AggroRange	present	crates/eq-quest-lua		method
-StatBonuses:AlterNPCLevel	present	crates/eq-quest-lua		method
-StatBonuses:Ambidexterity	present	crates/eq-quest-lua		method
-StatBonuses:Amplification	present	crates/eq-quest-lua		method
-StatBonuses:AntiGate	present	crates/eq-quest-lua		method
-StatBonuses:ArcheryDamageModifier	present	crates/eq-quest-lua		method
-StatBonuses:Assassinate	present	crates/eq-quest-lua		method
-StatBonuses:AssassinateLevel	present	crates/eq-quest-lua		method
-StatBonuses:AssistRange	present	crates/eq-quest-lua		method
-StatBonuses:AvoidMeleeChance	present	crates/eq-quest-lua		method
-StatBonuses:AvoidMeleeChanceEffect	present	crates/eq-quest-lua		method
-StatBonuses:BStacker	present	crates/eq-quest-lua		method
-StatBonuses:BaseMovementSpeed	present	crates/eq-quest-lua		method
-StatBonuses:BerserkSPA	present	crates/eq-quest-lua		method
-StatBonuses:BindWound	present	crates/eq-quest-lua		method
-StatBonuses:BlockBehind	present	crates/eq-quest-lua		method
-StatBonuses:BlockNextSpell	present	crates/eq-quest-lua		method
-StatBonuses:BuffSlotIncrease	present	crates/eq-quest-lua		method
-StatBonuses:CHA	present	crates/eq-quest-lua		method
-StatBonuses:CHACapMod	present	crates/eq-quest-lua		method
+StatBonuses:AggroRange	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:AlterNPCLevel	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:Ambidexterity	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:Amplification	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:AntiGate	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ArcheryDamageModifier	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:Assassinate	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:AssassinateLevel	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:AssistRange	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:AvoidMeleeChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:AvoidMeleeChanceEffect	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:BStacker	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:BaseMovementSpeed	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:BerserkSPA	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:BindWound	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:BlockBehind	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:BlockNextSpell	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:BuffSlotIncrease	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:CHA	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:CHACapMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:CR	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:CRCapMod	present	crates/eq-quest-lua		method
-StatBonuses:CStacker	present	crates/eq-quest-lua		method
-StatBonuses:ChannelChanceItems	present	crates/eq-quest-lua		method
-StatBonuses:ChannelChanceSpells	present	crates/eq-quest-lua		method
-StatBonuses:CharmBreakChance	present	crates/eq-quest-lua		method
+StatBonuses:CRCapMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:CStacker	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ChannelChanceItems	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ChannelChanceSpells	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:CharmBreakChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:Clairvoyance	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:CombatStability	present	crates/eq-quest-lua		method
-StatBonuses:ConsumeProjectile	present	crates/eq-quest-lua		method
-StatBonuses:Corrup	present	crates/eq-quest-lua		method
-StatBonuses:CorrupCapMod	present	crates/eq-quest-lua		method
-StatBonuses:CrippBlowChance	present	crates/eq-quest-lua		method
-StatBonuses:CritDmgMod	present	crates/eq-quest-lua		method
-StatBonuses:CriticalDoTChance	present	crates/eq-quest-lua		method
-StatBonuses:CriticalDotDecay	present	crates/eq-quest-lua		method
-StatBonuses:CriticalHealChance	present	crates/eq-quest-lua		method
-StatBonuses:CriticalHealDecay	present	crates/eq-quest-lua		method
-StatBonuses:CriticalHealOverTime	present	crates/eq-quest-lua		method
-StatBonuses:CriticalHitChance	present	crates/eq-quest-lua		method
-StatBonuses:CriticalMend	present	crates/eq-quest-lua		method
-StatBonuses:CriticalRegenDecay	present	crates/eq-quest-lua		method
-StatBonuses:CriticalSpellChance	present	crates/eq-quest-lua		method
-StatBonuses:DEX	present	crates/eq-quest-lua		method
-StatBonuses:DEXCapMod	present	crates/eq-quest-lua		method
+StatBonuses:CombatStability	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ConsumeProjectile	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:Corrup	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:CorrupCapMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:CrippBlowChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:CritDmgMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:CriticalDoTChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:CriticalDotDecay	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:CriticalHealChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:CriticalHealDecay	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:CriticalHealOverTime	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:CriticalHitChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:CriticalMend	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:CriticalRegenDecay	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:CriticalSpellChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DEX	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DEXCapMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:DR	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:DRCapMod	present	crates/eq-quest-lua		method
+StatBonuses:DRCapMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:DSMitigation	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:DSMitigationOffHand	present	crates/eq-quest-lua		method
-StatBonuses:DStacker	present	crates/eq-quest-lua		method
-StatBonuses:DamageModifier	present	crates/eq-quest-lua		method
-StatBonuses:DamageModifier2	present	crates/eq-quest-lua		method
+StatBonuses:DSMitigationOffHand	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DStacker	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DamageModifier	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DamageModifier2	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:DamageShield	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:DamageShieldSpellID	present	crates/eq-quest-lua		method
-StatBonuses:DamageShieldType	present	crates/eq-quest-lua		method
-StatBonuses:DeathSave	present	crates/eq-quest-lua		method
-StatBonuses:DelayDeath	present	crates/eq-quest-lua		method
-StatBonuses:DistanceRemoval	present	crates/eq-quest-lua		method
-StatBonuses:DivineAura	present	crates/eq-quest-lua		method
-StatBonuses:DivineSaveChance	present	crates/eq-quest-lua		method
-StatBonuses:DoTShielding	present	crates/eq-quest-lua		method
-StatBonuses:DodgeChance	present	crates/eq-quest-lua		method
-StatBonuses:DotCritDmgIncrease	present	crates/eq-quest-lua		method
-StatBonuses:DoubleAttackChance	present	crates/eq-quest-lua		method
-StatBonuses:DoubleRangedAttack	present	crates/eq-quest-lua		method
-StatBonuses:DoubleRiposte	present	crates/eq-quest-lua		method
-StatBonuses:DoubleSpecialAttack	present	crates/eq-quest-lua		method
-StatBonuses:DualWieldChance	present	crates/eq-quest-lua		method
-StatBonuses:EndPercCap	present	crates/eq-quest-lua		method
-StatBonuses:Endurance	present	crates/eq-quest-lua		method
-StatBonuses:EnduranceReduction	present	crates/eq-quest-lua		method
+StatBonuses:DamageShieldSpellID	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DamageShieldType	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DeathSave	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DelayDeath	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DistanceRemoval	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DivineAura	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DivineSaveChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DoTShielding	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DodgeChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DotCritDmgIncrease	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DoubleAttackChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DoubleRangedAttack	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DoubleRiposte	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DoubleSpecialAttack	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:DualWieldChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:EndPercCap	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:Endurance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:EnduranceReduction	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:EnduranceRegen	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:ExtraAttackChance	present	crates/eq-quest-lua		method
+StatBonuses:ExtraAttackChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:FR	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:FRCapMod	present	crates/eq-quest-lua		method
-StatBonuses:FactionModPct	present	crates/eq-quest-lua		method
-StatBonuses:Fearless	present	crates/eq-quest-lua		method
-StatBonuses:FeignedCastOnChance	present	crates/eq-quest-lua		method
-StatBonuses:FinishingBlow	present	crates/eq-quest-lua		method
-StatBonuses:FinishingBlowLvl	present	crates/eq-quest-lua		method
-StatBonuses:FlatMaxHPChange	present	crates/eq-quest-lua		method
-StatBonuses:FlurryChance	present	crates/eq-quest-lua		method
-StatBonuses:FocusEffects	present	crates/eq-quest-lua		method
-StatBonuses:FocusEffectsWorn	present	crates/eq-quest-lua		method
-StatBonuses:ForageAdditionalItems	present	crates/eq-quest-lua		method
-StatBonuses:FrenziedDevastation	present	crates/eq-quest-lua		method
-StatBonuses:FrontalBackstabChance	present	crates/eq-quest-lua		method
-StatBonuses:FrontalBackstabMinDmg	present	crates/eq-quest-lua		method
-StatBonuses:FrontalStunResist	present	crates/eq-quest-lua		method
-StatBonuses:GiveDoubleAttack	present	crates/eq-quest-lua		method
-StatBonuses:GiveDoubleRiposte	present	crates/eq-quest-lua		method
-StatBonuses:GivePetGroupTarget	present	crates/eq-quest-lua		method
-StatBonuses:GravityEffect	present	crates/eq-quest-lua		method
+StatBonuses:FRCapMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:FactionModPct	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:Fearless	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:FeignedCastOnChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:FinishingBlow	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:FinishingBlowLvl	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:FlatMaxHPChange	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:FlurryChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:FocusEffects	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:FocusEffectsWorn	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ForageAdditionalItems	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:FrenziedDevastation	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:FrontalBackstabChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:FrontalBackstabMinDmg	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:FrontalStunResist	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:GiveDoubleAttack	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:GiveDoubleRiposte	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:GivePetGroupTarget	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:GravityEffect	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:HP	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:HPPercCap	present	crates/eq-quest-lua		method
-StatBonuses:HPRegen	present	crates/eq-quest-lua		method
-StatBonuses:HPToManaConvert	present	crates/eq-quest-lua		method
-StatBonuses:HSLevel	present	crates/eq-quest-lua		method
-StatBonuses:HeadShot	present	crates/eq-quest-lua		method
+StatBonuses:HPPercCap	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:HPRegen	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:HPToManaConvert	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:HSLevel	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:HeadShot	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:HealAmt	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:HealRate	present	crates/eq-quest-lua		method
-StatBonuses:HeroicAGI	present	crates/eq-quest-lua		method
-StatBonuses:HeroicCHA	present	crates/eq-quest-lua		method
+StatBonuses:HealRate	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:HeroicAGI	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:HeroicCHA	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:HeroicCR	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:HeroicCorrup	present	crates/eq-quest-lua		method
-StatBonuses:HeroicDEX	present	crates/eq-quest-lua		method
+StatBonuses:HeroicCorrup	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:HeroicDEX	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:HeroicDR	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
 StatBonuses:HeroicFR	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:HeroicINT	present	crates/eq-quest-lua		method
+StatBonuses:HeroicINT	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:HeroicMR	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
 StatBonuses:HeroicPR	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:HeroicSTA	present	crates/eq-quest-lua		method
-StatBonuses:HeroicSTR	present	crates/eq-quest-lua		method
-StatBonuses:HeroicWIS	present	crates/eq-quest-lua		method
-StatBonuses:HitChance	present	crates/eq-quest-lua		method
-StatBonuses:HitChanceEffect	present	crates/eq-quest-lua		method
-StatBonuses:HundredHands	present	crates/eq-quest-lua		method
-StatBonuses:INT	present	crates/eq-quest-lua		method
-StatBonuses:INTCapMod	present	crates/eq-quest-lua		method
-StatBonuses:IllusionPersistence	present	crates/eq-quest-lua		method
-StatBonuses:ImmuneToFlee	present	crates/eq-quest-lua		method
-StatBonuses:ImprovedReclaimEnergy	present	crates/eq-quest-lua		method
-StatBonuses:ImprovedTaunt	present	crates/eq-quest-lua		method
-StatBonuses:IncreaseBlockChance	present	crates/eq-quest-lua		method
-StatBonuses:IncreaseChanceMemwipe	present	crates/eq-quest-lua		method
-StatBonuses:IncreaseRunSpeedCap	present	crates/eq-quest-lua		method
-StatBonuses:IsBlind	present	crates/eq-quest-lua		method
+StatBonuses:HeroicSTA	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:HeroicSTR	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:HeroicWIS	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:HitChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:HitChanceEffect	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:HundredHands	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:INT	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:INTCapMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:IllusionPersistence	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ImmuneToFlee	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ImprovedReclaimEnergy	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ImprovedTaunt	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:IncreaseBlockChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:IncreaseChanceMemwipe	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:IncreaseRunSpeedCap	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:IsBlind	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:IsFeared	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
-StatBonuses:ItemATKCap	present	crates/eq-quest-lua		method
-StatBonuses:ItemHPRegenCap	present	crates/eq-quest-lua		method
-StatBonuses:ItemManaRegenCap	present	crates/eq-quest-lua		method
-StatBonuses:LimitToSkill	present	crates/eq-quest-lua		method
+StatBonuses:ItemATKCap	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ItemHPRegenCap	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ItemManaRegenCap	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:LimitToSkill	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:MR	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:MRCapMod	present	crates/eq-quest-lua		method
-StatBonuses:MagicWeapon	present	crates/eq-quest-lua		method
+StatBonuses:MRCapMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:MagicWeapon	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:Mana	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:ManaAbsorbPercentDamage	present	crates/eq-quest-lua		method
-StatBonuses:ManaPercCap	present	crates/eq-quest-lua		method
+StatBonuses:ManaAbsorbPercentDamage	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ManaPercCap	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:ManaRegen	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:MasteryofPast	present	crates/eq-quest-lua		method
-StatBonuses:MaxBindWound	present	crates/eq-quest-lua		method
-StatBonuses:MaxHP	present	crates/eq-quest-lua		method
-StatBonuses:MaxHPChange	present	crates/eq-quest-lua		method
-StatBonuses:MeleeLifetap	present	crates/eq-quest-lua		method
-StatBonuses:MeleeMitigation	present	crates/eq-quest-lua		method
-StatBonuses:MeleeMitigationEffect	present	crates/eq-quest-lua		method
-StatBonuses:MeleeRune	present	crates/eq-quest-lua		method
-StatBonuses:MeleeSkillCheck	present	crates/eq-quest-lua		method
-StatBonuses:MeleeSkillCheckSkill	present	crates/eq-quest-lua		method
-StatBonuses:MeleeThresholdGuard	present	crates/eq-quest-lua		method
-StatBonuses:Metabolism	present	crates/eq-quest-lua		method
-StatBonuses:MinDamageModifier	present	crates/eq-quest-lua		method
-StatBonuses:MitigateDotRune	present	crates/eq-quest-lua		method
-StatBonuses:MitigateMeleeRune	present	crates/eq-quest-lua		method
-StatBonuses:MitigateSpellRune	present	crates/eq-quest-lua		method
-StatBonuses:NegateAttacks	present	crates/eq-quest-lua		method
-StatBonuses:NegateEffects	present	crates/eq-quest-lua		method
-StatBonuses:NegateIfCombat	present	crates/eq-quest-lua		method
-StatBonuses:NoBreakAESneak	present	crates/eq-quest-lua		method
-StatBonuses:OffhandRiposteFail	present	crates/eq-quest-lua		method
-StatBonuses:PC_Pet_Flurry	present	crates/eq-quest-lua		method
-StatBonuses:PC_Pet_Rampage	present	crates/eq-quest-lua		method
+StatBonuses:MasteryofPast	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:MaxBindWound	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:MaxHP	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:MaxHPChange	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:MeleeLifetap	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:MeleeMitigation	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:MeleeMitigationEffect	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:MeleeRune	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:MeleeSkillCheck	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:MeleeSkillCheckSkill	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:MeleeThresholdGuard	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:Metabolism	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:MinDamageModifier	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:MitigateDotRune	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:MitigateMeleeRune	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:MitigateSpellRune	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:NegateAttacks	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:NegateEffects	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:NegateIfCombat	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:NoBreakAESneak	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:OffhandRiposteFail	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:PC_Pet_Flurry	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:PC_Pet_Rampage	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:PR	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:PRCapMod	present	crates/eq-quest-lua		method
-StatBonuses:Packrat	present	crates/eq-quest-lua		method
-StatBonuses:ParryChance	present	crates/eq-quest-lua		method
-StatBonuses:PersistantCasting	present	crates/eq-quest-lua		method
-StatBonuses:PetAvoidance	present	crates/eq-quest-lua		method
-StatBonuses:PetCriticalHit	present	crates/eq-quest-lua		method
-StatBonuses:PetFlurry	present	crates/eq-quest-lua		method
-StatBonuses:PetMaxHP	present	crates/eq-quest-lua		method
-StatBonuses:PetMeleeMitigation	present	crates/eq-quest-lua		method
-StatBonuses:ProcChance	present	crates/eq-quest-lua		method
-StatBonuses:ProcChanceSPA	present	crates/eq-quest-lua		method
-StatBonuses:RaiseSkillCap	present	crates/eq-quest-lua		method
-StatBonuses:ReduceFallDamage	present	crates/eq-quest-lua		method
-StatBonuses:ReduceTradeskillFail	present	crates/eq-quest-lua		method
-StatBonuses:ResistFearChance	present	crates/eq-quest-lua		method
-StatBonuses:ResistSpellChance	present	crates/eq-quest-lua		method
-StatBonuses:ReverseDamageShield	present	crates/eq-quest-lua		method
-StatBonuses:ReverseDamageShieldSpellID	present	crates/eq-quest-lua		method
-StatBonuses:ReverseDamageShieldType	present	crates/eq-quest-lua		method
-StatBonuses:RiposteChance	present	crates/eq-quest-lua		method
-StatBonuses:Root	present	crates/eq-quest-lua		method
-StatBonuses:RootBreakChance	present	crates/eq-quest-lua		method
-StatBonuses:SEResist	present	crates/eq-quest-lua		method
-StatBonuses:STA	present	crates/eq-quest-lua		method
-StatBonuses:STACapMod	present	crates/eq-quest-lua		method
-StatBonuses:STR	present	crates/eq-quest-lua		method
-StatBonuses:STRCapMod	present	crates/eq-quest-lua		method
-StatBonuses:SalvageChance	present	crates/eq-quest-lua		method
-StatBonuses:Sanctuary	present	crates/eq-quest-lua		method
-StatBonuses:Screech	present	crates/eq-quest-lua		method
-StatBonuses:SecondaryDmgInc	present	crates/eq-quest-lua		method
-StatBonuses:SeeInvis	present	crates/eq-quest-lua		method
-StatBonuses:ShieldBlock	present	crates/eq-quest-lua		method
-StatBonuses:ShieldEquipDmgMod	present	crates/eq-quest-lua		method
-StatBonuses:ShroudofStealth	present	crates/eq-quest-lua		method
-StatBonuses:SkillAttackProc	present	crates/eq-quest-lua		method
-StatBonuses:SkillDamageAmount	present	crates/eq-quest-lua		method
-StatBonuses:SkillDamageAmount2	present	crates/eq-quest-lua		method
-StatBonuses:SkillDmgTaken	present	crates/eq-quest-lua		method
-StatBonuses:SkillProc	present	crates/eq-quest-lua		method
-StatBonuses:SkillProcSuccess	present	crates/eq-quest-lua		method
-StatBonuses:SkillReuseTime	present	crates/eq-quest-lua		method
-StatBonuses:SlayUndead	present	crates/eq-quest-lua		method
-StatBonuses:SongRange	present	crates/eq-quest-lua		method
-StatBonuses:SpellCritDmgIncNoStack	present	crates/eq-quest-lua		method
-StatBonuses:SpellCritDmgIncrease	present	crates/eq-quest-lua		method
-StatBonuses:SpellDamageShield	present	crates/eq-quest-lua		method
+StatBonuses:PRCapMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:Packrat	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ParryChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:PersistantCasting	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:PetAvoidance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:PetCriticalHit	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:PetFlurry	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:PetMaxHP	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:PetMeleeMitigation	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ProcChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ProcChanceSPA	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:RaiseSkillCap	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ReduceFallDamage	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ReduceTradeskillFail	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ResistFearChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ResistSpellChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ReverseDamageShield	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ReverseDamageShieldSpellID	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ReverseDamageShieldType	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:RiposteChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:Root	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:RootBreakChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SEResist	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:STA	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:STACapMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:STR	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:STRCapMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SalvageChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:Sanctuary	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:Screech	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SecondaryDmgInc	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SeeInvis	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ShieldBlock	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ShieldEquipDmgMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:ShroudofStealth	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SkillAttackProc	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SkillDamageAmount	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SkillDamageAmount2	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SkillDmgTaken	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SkillProc	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SkillProcSuccess	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SkillReuseTime	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SlayUndead	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SongRange	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SpellCritDmgIncNoStack	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SpellCritDmgIncrease	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SpellDamageShield	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:SpellDmg	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:SpellOnDeath	present	crates/eq-quest-lua		method
-StatBonuses:SpellOnKill	present	crates/eq-quest-lua		method
-StatBonuses:SpellProcChance	present	crates/eq-quest-lua		method
+StatBonuses:SpellOnDeath	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SpellOnKill	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SpellProcChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:SpellShield	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:SpellThresholdGuard	present	crates/eq-quest-lua		method
-StatBonuses:SpellTriggers	present	crates/eq-quest-lua		method
+StatBonuses:SpellThresholdGuard	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:SpellTriggers	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:StrikeThrough	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:StunBashChance	present	crates/eq-quest-lua		method
+StatBonuses:StunBashChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:StunResist	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
-StatBonuses:TradeSkillMastery	present	crates/eq-quest-lua		method
-StatBonuses:TriggerMeleeThreshold	present	crates/eq-quest-lua		method
-StatBonuses:TriggerOnValueAmount	present	crates/eq-quest-lua		method
-StatBonuses:TriggerSpellThreshold	present	crates/eq-quest-lua		method
-StatBonuses:TripleAttackChance	present	crates/eq-quest-lua		method
-StatBonuses:TripleBackstab	present	crates/eq-quest-lua		method
-StatBonuses:TwoHandBluntBlock	present	crates/eq-quest-lua		method
-StatBonuses:UnfailingDivinity	present	crates/eq-quest-lua		method
-StatBonuses:Vampirism	present	crates/eq-quest-lua		method
-StatBonuses:VoiceGraft	present	crates/eq-quest-lua		method
-StatBonuses:WIS	present	crates/eq-quest-lua		method
-StatBonuses:WISCapMod	present	crates/eq-quest-lua		method
-StatBonuses:XPRateMod	present	crates/eq-quest-lua		method
-StatBonuses:adjusted_casting_skill	present	crates/eq-quest-lua		method
-StatBonuses:brassMod	present	crates/eq-quest-lua		method
-StatBonuses:effective_casting_level	present	crates/eq-quest-lua		method
-StatBonuses:extra_xtargets	present	crates/eq-quest-lua		method
-StatBonuses:haste	present	crates/eq-quest-lua		method
-StatBonuses:hastetype2	present	crates/eq-quest-lua		method
-StatBonuses:hastetype3	present	crates/eq-quest-lua		method
-StatBonuses:hatemod	present	crates/eq-quest-lua		method
-StatBonuses:inhibitmelee	present	crates/eq-quest-lua		method
-StatBonuses:movementspeed	present	crates/eq-quest-lua		method
-StatBonuses:percussionMod	present	crates/eq-quest-lua		method
-StatBonuses:reflect_chance	present	crates/eq-quest-lua		method
-StatBonuses:singingMod	present	crates/eq-quest-lua		method
-StatBonuses:skillmod	present	crates/eq-quest-lua		method
-StatBonuses:skillmodmax	present	crates/eq-quest-lua		method
-StatBonuses:songModCap	present	crates/eq-quest-lua		method
-StatBonuses:stringedMod	present	crates/eq-quest-lua		method
-StatBonuses:windMod	present	crates/eq-quest-lua		method
+StatBonuses:TradeSkillMastery	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:TriggerMeleeThreshold	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:TriggerOnValueAmount	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:TriggerSpellThreshold	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:TripleAttackChance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:TripleBackstab	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:TwoHandBluntBlock	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:UnfailingDivinity	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:Vampirism	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:VoiceGraft	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:WIS	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:WISCapMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:XPRateMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:adjusted_casting_skill	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:brassMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:effective_casting_level	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:extra_xtargets	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:haste	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:hastetype2	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:hastetype3	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:hatemod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:inhibitmelee	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:movementspeed	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:percussionMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:reflect_chance	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:singingMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:skillmod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:skillmodmax	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:songModCap	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:stringedMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
+StatBonuses:windMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 Zone.abysmal	present	crates/eq-quest-lua	tests/g7c/lua_constants.rs	constant
 Zone.acrylia	present	crates/eq-quest-lua	tests/g7c/lua_constants.rs	constant
 Zone.airplane	present	crates/eq-quest-lua	tests/g7c/lua_constants.rs	constant
@@ -4600,7 +4600,7 @@ eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overl
 eq.set_anim	present	crates/eq-quest-lua		function
 eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
 eq.set_content_flag	present	crates/eq-quest-lua		function
-eq.set_data	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs tests/g7c/lua_constants.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_spell_preds.rs tests/g7c/lua_eq_tasks.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_item.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_spell.rs tests/g7c/lua_tables.rs tests/g7c/lua_zone_class.rs tests/gm_events.rs tests/gm_events_alt_merchant.rs tests/gm_events_augment.rs tests/gm_events_cast_begin.rs tests/gm_events_charm.rs tests/gm_events_click_object.rs tests/gm_events_combine.rs tests/gm_events_door_zone.rs tests/gm_events_duel.rs tests/gm_events_env_inspect.rs tests/gm_events_feign.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_click.rs tests/gm_events_item_script.rs tests/gm_events_language.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/gm_events_points.rs tests/gm_events_read_item.rs tests/gm_events_respawn.rs tests/gm_events_say_buff.rs tests/gm_events_skill_aa.rs tests/gm_events_spell_blocked.rs tests/gm_events_spell_script.rs tests/gm_events_translocate.rs tests/gm_events_warp.rs tests/gm_events_weapon_proc.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
+eq.set_data	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs tests/g7c/lua_constants.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_spell_preds.rs tests/g7c/lua_eq_tasks.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_item.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_spell.rs tests/g7c/lua_stat_bonuses.rs tests/g7c/lua_tables.rs tests/g7c/lua_zone_class.rs tests/gm_events.rs tests/gm_events_alt_merchant.rs tests/gm_events_augment.rs tests/gm_events_cast_begin.rs tests/gm_events_charm.rs tests/gm_events_click_object.rs tests/gm_events_combine.rs tests/gm_events_door_zone.rs tests/gm_events_duel.rs tests/gm_events_env_inspect.rs tests/gm_events_feign.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_click.rs tests/gm_events_item_script.rs tests/gm_events_language.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs tests/gm_events_points.rs tests/gm_events_read_item.rs tests/gm_events_respawn.rs tests/gm_events_say_buff.rs tests/gm_events_skill_aa.rs tests/gm_events_spell_blocked.rs tests/gm_events_spell_script.rs tests/gm_events_translocate.rs tests/gm_events_warp.rs tests/gm_events_weapon_proc.rs tests/quest_events_g7b.rs tests/quest_events_more_g7b.rs	function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua		function
 eq.set_guild	present	crates/eq-quest-lua	tests/common/mod.rs tests/uncovered.rs	function

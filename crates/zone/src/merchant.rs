@@ -389,14 +389,15 @@ pub fn calc_buy_price(
     price_mod: f32,
     rules: &Rules,
 ) -> u32 {
-    let mut single_price = item_price as f32 * sell_rate;
+    // `int single_price`: every step truncates to an integer
+    let mut single_price = (item_price as f32 * sell_rate) as i32;
     if !rules.b("Merchant:UseClassicPriceMod") {
-        single_price *= rules.r("Merchant:SellCostMod");
+        single_price = (single_price as f32 * rules.r("Merchant:SellCostMod")) as i32;
     }
     if rules.b("Merchant:UsePriceMod") {
-        single_price *= price_mod;
+        single_price = (single_price as f32 * price_mod) as i32;
     }
-    let single = single_price.max(0.0) as u32;
+    let single = single_price.max(0) as u32;
     if max_charges > 1 {
         single
     } else {
@@ -409,11 +410,12 @@ pub fn calc_sell_price(item_price: u32, cost_quantity: u32, price_mod: f32, rule
     let mut price = 0u32;
     if rules.b("Merchant:UsePriceMod") {
         for i in 1..=cost_quantity {
-            let mut p = (item_price.saturating_mul(i) as f32) * price_mod;
+            // `uint32 price`: truncated after the price modifier and the cost modifier; the C++ `price += 0.5` that
+            // follows is truncated away too
+            price = (item_price.saturating_mul(i) as f32 * price_mod) as u32;
             if !rules.b("Merchant:UseClassicPriceMod") {
-                p *= rules.r("Merchant:BuyCostMod");
+                price = (price as f32 * rules.r("Merchant:BuyCostMod")) as u32;
             }
-            price = (p + 0.5) as u32;
             if price > 4_000_000_000 {
                 break;
             }
@@ -2115,6 +2117,23 @@ mod tests {
         let p_sell = calc_classic_price_mod(100, 5, 0, true);
         assert!(p_buy > 0.0);
         assert!(p_sell > 0.0);
+    }
+
+    /// `Handle_OP_ShopPlayerBuy`: `int single_price` truncates after the sell rate, the sell cost modifier and the
+    /// price modifier. Before, the fractions were kept to the end and the price came out one copper higher.
+    #[test]
+    fn the_buy_price_truncates_at_every_step() {
+        let rules = Rules::default();
+        assert_eq!(calc_buy_price(5, 0.75, 1, 1, 1.1, &rules), 3);
+    }
+
+    /// `Handle_OP_ShopPlayerSell`: the `uint32 price` truncates; the `price += 0.5` after it rounds nothing. Before,
+    /// the sale was rounded up (a copper more).
+    #[test]
+    fn the_sell_price_truncates() {
+        let rules = Rules::default();
+        // 3 * 1.0 * 0.95 = 2.85
+        assert_eq!(calc_sell_price(3, 1, 1.0, &rules), 2);
     }
 
     #[test]

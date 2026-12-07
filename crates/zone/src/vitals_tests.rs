@@ -747,3 +747,44 @@ fn a_blocked_rest_gives_no_rest_regen() {
     c.vitals_tic(&s.combat_data, &s.rules, true);
     assert!(!c.vitals.ooc_regen, "a buff blocks it");
 }
+
+/// SPA 0 (HP regen), 15 (mana regen) and 189 (endurance regen) of AAs: `aabonuses.HPRegen`, `ManaRegen` and
+/// `EnduranceRegen` add to `Client::CalcHPRegen`, `CalcManaRegen` and `CalcEnduranceRegen`. Before, the AA values
+/// were folded (SPA 15 not even that) and never read, so those AAs gave no regen.
+#[test]
+fn aa_regen_adds_to_the_regen_of_the_client() {
+    let (mut c, mut s) = client(20, 1);
+    std::sync::Arc::make_mut(&mut s.combat_data)
+        .base
+        .push(row(20, 1, 2.0, 4.0));
+    let (d, r) = (&s.combat_data, &s.rules);
+    let at = |c: &Client| {
+        (
+            c.calc_hp_regen(d, r, true),
+            c.calc_mana_regen(r, true),
+            c.calc_end_regen(d, r, true),
+        )
+    };
+    let before = at(&c);
+    c.aa.bonuses.hp_regen = 3;
+    c.aa.bonuses.more.mana_regen = 2;
+    c.aa.bonuses.endurance_regen = 4;
+    let after = at(&c);
+    let mult = |n: &str| i64::from(r.i(n));
+    assert_eq!(
+        after.0 - before.0,
+        3 * mult("Character:HPRegenMultiplier") / 100
+    );
+    assert_eq!(
+        after.1 - before.1,
+        2 * mult("Character:ManaRegenMultiplier") / 100
+    );
+    assert_eq!(
+        after.2 - before.2,
+        4 * mult("Character:EnduranceRegenMultiplier") / 100
+    );
+    // the apply side: SPA 15 folds into the AA mana regen
+    let mut b = eq_formulas::mob::StatBonuses::default();
+    crate::aa_bonuses::apply_aa_bonus(&mut b, 15, 5, 0);
+    assert_eq!(b.more.mana_regen, 5);
+}

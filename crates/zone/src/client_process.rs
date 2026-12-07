@@ -635,16 +635,6 @@ impl Server {
             {
                 Box::pin(self.drag_corpses(id)).await;
             }
-            Box::pin(self.tribute_timer_tick(id)).await;
-            // fishing_timer: the line comes in
-            if self
-                .entity
-                .clients
-                .get_mut(&id)
-                .is_some_and(|c| c.fishing_timer.check())
-            {
-                Box::pin(self.go_fish(id, false, true)).await;
-            }
             // shield_timer: the /shield runs out
             if let Some(c) = self.cl(id)
                 && c.combat.shield.timer.check()
@@ -745,6 +735,7 @@ impl Server {
                 };
                 self.send_health_to_targeters(id, health);
                 let t = self.timed().then(std::time::Instant::now);
+                Box::pin(self.tic_tribute_and_fishing(id)).await;
                 let Some(c) = self.cl(id) else { return false };
                 if c.autosave_timer.check() {
                     Box::pin(self.client_save(id, 0)).await;
@@ -893,6 +884,18 @@ impl Server {
             self.client_linkdead_ai_start(id);
         }
         true
+    }
+
+    /// Inside `Client::Process`'s tic (`tic_timer.Check() && !dead`): the tribute timer re-activates the tribute and
+    /// the fishing timer brings the line in, so both wait for the tic and neither runs while dead.
+    async fn tic_tribute_and_fishing(&mut self, id: u16) {
+        if self.cl(id).is_none_or(|c| c.combat.dead) {
+            return;
+        }
+        self.tribute_timer_tick(id).await;
+        if self.cl(id).is_some_and(|c| c.fishing_timer.check()) {
+            Box::pin(self.go_fish(id, false, true)).await;
+        }
     }
 
     /// The group part of `Client::Process` for a client that zones, logs out or is a GM whose connection ended:
@@ -1539,6 +1542,22 @@ mod zone_line_tests {
             assert!(!s.cl(b).unwrap().outbox.is_empty());
             let _ = c;
         }
+    }
+
+    /// `Client::Process`: the fishing timer is checked inside the tic and never while dead. Before, a dead client's
+    /// line came in (and its timer, checked on every pass, ran out of step with the tic).
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_dead_client_does_not_fish() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let a = connected(&mut s, b"Angler");
+        crate::timer::set_for_test(0);
+        let c = s.cl(a).unwrap();
+        c.fishing_timer.start(1000);
+        c.combat.dead = true;
+        crate::timer::set_for_test(2000);
+        s.tic_tribute_and_fishing(a).await;
+        // the timer was not even checked: it is still due
+        assert!(s.cl(a).unwrap().fishing_timer.check());
     }
 
     /// main.cpp: every Zone:UpdateWhoTimer seconds (checked every 10 s) the client list keepalive

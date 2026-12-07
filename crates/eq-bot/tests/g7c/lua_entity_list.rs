@@ -45,8 +45,10 @@ const ALIVE: &[(&str, &str)] = &[
 /// the corpse of the NPC (same entity id)
 const CORPSE: &[(&str, &str)] = &[
     ("tostring(c:IsRezzed())", "false"),
-    ("tostring(c:IsEmpty())", "true"),
-    ("c:CountItems()", "0"),
+    ("tostring(c:IsEmpty())", "false"),
+    ("c:CountItems()", "1"),
+    ("tostring(c:HasItem(1425))", "true"),
+    ("c:GetItemIDBySlot(c:GetFirstSlotByItemID(1425))", "1425"),
     ("tostring(c:IsLocked())", "false"),
     ("c:GetCharID()", "0"),
     ("tostring(c:GetDecayTime() > 0)", "true"),
@@ -65,9 +67,17 @@ fn group7c_entity_list_and_corpse() {
     let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
     let global = qdir.join("quests").join("global");
     std::fs::create_dir_all(&global).unwrap();
-    let tweaks = vec![format!(
-        "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype) VALUES ({TYPE}, 'Ent_Npc', 5, 1, 1, 100, 0, 1)"
-    )];
+    // the NPC carries a ration (an empty NPC corpse decays at once)
+    let tweaks = vec![
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = 1425".to_string(),
+        "INSERT INTO {p}loottable (id, name, mincash, maxcash, avgcoin) VALUES (1900041, 'g7c ent loot', 0, 0, 0)".to_string(),
+        "INSERT INTO {p}loottable_entries (loottable_id, lootdrop_id, multiplier, droplimit, mindrop, probability) VALUES (1900041, 1900041, 1, 0, 0, 100)".to_string(),
+        "INSERT INTO {p}lootdrop (id, name) VALUES (1900041, 'g7c ent drop')".to_string(),
+        "INSERT INTO {p}lootdrop_entries (lootdrop_id, item_id, item_charges, equip_item, chance, multiplier) VALUES (1900041, 1425, 1, 0, 100, 1)".to_string(),
+        format!(
+            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, loottable_id) VALUES ({TYPE}, 'Ent_Npc', 5, 1, 1, 100, 0, 1, 1900041)"
+        ),
+    ];
     run_with(tweaks, |st| async move {
         let p = st.prefix.clone();
         let mut script = String::from(

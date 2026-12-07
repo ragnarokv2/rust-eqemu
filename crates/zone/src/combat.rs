@@ -694,13 +694,7 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         // a pet's (or a swarm pet's: `NPC::GetSwarmOwner`) owner bonuses for `TryPetCriticalHit`
         swarm_owner: n.swarm.as_ref().map_or(0, |s| s.owner),
         pet_crit_chance: owner_bonus(n).map_or(0, |b| b.crit_chance),
-        owner_crit_dmg_mod: owner_bonus(n).map_or([0; 79], |b| {
-            let mut a = [0; 79];
-            for (d, s) in a.iter_mut().zip(&b.crit_dmg_mod) {
-                *d = *s;
-            }
-            a
-        }),
+        pet_crit_dmg_pct_owner: owner_bonus(n).map_or(0, |b| b.crit_dmg_pct),
         kill_exp_mod: t.kill_exp_mod,
         primary_faction: db.primary_faction(t.faction),
         ..mob_base(&n.mob)
@@ -1717,7 +1711,7 @@ impl Server {
             pending.push((source, target, swing));
             // DoRiposte: a Double Riposte (223) or Give Double Riposte (224) roll adds a second counter
             if depth != 0 {
-                let mut chances = [self.bonus_sum(source, 223) as i32, 0];
+                let mut chances = [self.bonus_sum_limit(source, 223, None), 0];
                 chances[1] = self.give_double_riposte_chance(source);
                 for chance in chances {
                     if chance != 0

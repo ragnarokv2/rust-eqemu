@@ -135,6 +135,10 @@ impl Server {
                             }
                         }
                         272 => {
+                            bonus.more.effective_casting_level =
+                                bonus.more.effective_casting_level.saturating_add(
+                                    amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+                                );
                             if snare_overrides && amount < 0 {
                                 speed = amount.max(i64::from(i32::MIN)) as i32;
                             }
@@ -607,7 +611,7 @@ impl Server {
             let mut buff = Buff {
                 row: CharacterBuffs {
                     spell_id: entry.id,
-                    caster_level: m.level,
+                    caster_level: m.caster_level().clamp(0, 255) as u8,
                     caster_name: name,
                     ticsremaining: duration,
                     persistent: u8::from(entry.persist_death),
@@ -1028,7 +1032,7 @@ impl Server {
                             s,
                             i as i32,
                             EffectArgs {
-                                caster_level: i32::from(m.level),
+                                caster_level: m.caster_level(),
                                 instrument_mod: imod,
                                 caster: Some(m),
                                 buff_caster: None,
@@ -1162,7 +1166,7 @@ impl Server {
                 s,
                 i as i32,
                 EffectArgs {
-                    caster_level: i32::from(m.level),
+                    caster_level: m.caster_level(),
                     instrument_mod: imod,
                     caster: Some(m),
                     buff_caster: None,

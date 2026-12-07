@@ -505,8 +505,8 @@ impl Server {
             self.skills_message(id, string_id);
             self.give_found_item(id, item, TaskActivityType::Forage)
                 .await;
-            // ChanceSecondForage: SPA 313 (the forage mastery AA, buffs)
-            let second = self.bonus_sum(id, 313) as i32;
+            // ChanceSecondForage: SPA 313 (the forage mastery AA, buffs, worn effects)
+            let second = self.bonus_sum_limit(id, 313, None);
             if !guarantee && self.roll_percent(i64::from(second)) {
                 self.skills_message(id, FORAGE_MASTERY);
                 Box::pin(self.forage_item(id, true)).await;

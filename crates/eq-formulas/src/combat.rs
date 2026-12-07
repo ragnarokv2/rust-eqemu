@@ -1125,7 +1125,9 @@ pub(crate) fn try_critical_hit<F: Formulas + ?Sized>(
     // a client's pet or a swarm pet: Mob::TryPetCriticalHit (pets do not crit without the owner's bonus)
     if (mob.is_pet && mob.pet_owner_client) || mob.swarm_owner != 0 {
         if mob.pet_crit_chance > 0 && rng.roll(mob.pet_crit_chance) {
-            let crit_mod = 170 + mob.owner_crit_dmg_mod.get(hit.skill).copied().unwrap_or(0) as i64;
+            let crit_mod = 170
+                + i64::from(f.crit_dmg_mod(m, hit.skill))
+                + i64::from(mob.pet_crit_dmg_pct_owner);
             hit.damage_done = (hit.damage_done + 5) * crit_mod / 100;
             hit.critical_type = CRITICAL_HIT_MSG;
         }

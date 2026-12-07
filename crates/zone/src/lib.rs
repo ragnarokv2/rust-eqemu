@@ -10,6 +10,8 @@
 //! (`writer.rs`).
 
 pub mod aa;
+#[cfg(test)]
+mod aa_audit_tests;
 pub mod aa_bonuses;
 #[cfg(test)]
 mod aa_tests;

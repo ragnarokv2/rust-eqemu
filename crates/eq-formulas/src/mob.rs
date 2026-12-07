@@ -480,8 +480,9 @@ input_struct! {
         "pet_ac_bonus" pet_ac_bonus: i32 = 0,
         /// `Combat:PetBaseCritChance` + the owner's `PetCriticalHit` (`TryPetCriticalHit`)
         "pet_crit_chance" pet_crit_chance: i32 = 0,
-        /// `GetCritDmgMod(skill, owner)` per skill (`TryPetCriticalHit`)
-        "owner_crit_dmg_mod" owner_crit_dmg_mod: [i32; SK] = [0; SK],
+        /// The owner's `Pet_Crit_Melee_Damage_Pct_Owner` (SE 474), which `GetCritDmgMod(skill, owner)` adds to the
+        /// pet's own critical damage modifier (`TryPetCriticalHit`)
+        "pet_crit_dmg_pct_owner" pet_crit_dmg_pct_owner: i32 = 0,
         /// `GetPetATKBonusFromOwner()`
         "pet_atk_bonus" pet_atk_bonus: i32 = 0,
         "shield" shield: bool = false,
@@ -601,6 +602,17 @@ pub(crate) fn player_class_bit<F: Formulas + ?Sized>(f: &F, class_id: u8) -> u32
 }
 
 impl Mob {
+    /// `Mob::GetCasterLevel`: the level plus the effective casting level (SE_CastingLevel2) of items, AAs and spells;
+    /// a bard's own spells do not count.
+    pub fn caster_level(&self) -> i32 {
+        let mut l = i32::from(self.level)
+            + self.itembonuses.more.effective_casting_level
+            + self.aabonuses.more.effective_casting_level;
+        if self.class != 8 {
+            l += self.spellbonuses.more.effective_casting_level;
+        }
+        l.max(1)
+    }
     pub fn get_skill(&self, s: usize) -> i32 {
         self.skill.get(s).map_or(0, |&v| i32::from(v))
     }

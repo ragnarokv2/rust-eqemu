@@ -1790,12 +1790,12 @@ impl Server {
         };
         // Triple Backstab (258), Seized Opportunity (252: a chance to stab from the front); an NPC with a
         // weapon from its loot stabs from the front too (CanFacestab, unless Combat:ClassicNPCBackstab)
-        let triple = self.bonus_sum(source, 258) as i32;
+        let triple = self.bonus_sum_limit(source, 258, None);
         let is_behind = behind(a, b);
         let frontal = if is_behind {
             false
         } else {
-            let chance = self.bonus_sum(source, 252) as i32;
+            let chance = self.bonus_sum_limit(source, 252, None);
             chance != 0 && self.roll(chance)
         };
         let facestab = !self.rules.b("Combat:ClassicNPCBackstab")
@@ -1847,7 +1847,7 @@ impl Server {
                 self.check_increase_skill(source, sk::BACKSTAB, Some(target), 10);
             }
             self.chaotic_stab = false;
-            let double_front = self.bonus_sum(source, 473) as i32;
+            let double_front = self.bonus_sum_limit(source, 473, None);
             if double_front != 0 && self.fighter_hp(target) > 0 && self.roll(double_front) {
                 Box::pin(self.rogue_backstab(source, target, reuse)).await;
             }
@@ -2269,8 +2269,8 @@ impl Server {
     }
 
     /// `Client::CheckDoubleRangedAttack`: the Double Ranged Attack effect (347) of the AAs and buffs.
-    fn check_double_ranged_attack(&mut self, id: u16) -> bool {
-        let chance = self.bonus_sum(id, 347) as i32;
+    pub(crate) fn check_double_ranged_attack(&mut self, id: u16) -> bool {
+        let chance = self.bonus_sum_limit(id, 347, None);
         chance != 0 && self.roll(chance)
     }
 

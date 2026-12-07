@@ -15,7 +15,7 @@ unit	state	rust	eq-bot	note
 12 Invisibility	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 13 SeeInvis	present	crates/zone/src/aa_bonuses.rs	-	match arm
 14 WaterBreathing	excluded	only a bot reads it (spells.cpp keeps a break)	-	evidence.tsv
-15 CurrentMana	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+15 CurrentMana	present	crates/zone/src/aa_bonuses.rs	-	match arm
 16 NPCFrenzy	excluded	no upstream code names it	-	
 17 NPCAwareness	excluded	no upstream code names it	-	
 18 Lull	present	crates/zone/src/spell_hate.rs	-	named constant

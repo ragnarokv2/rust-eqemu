@@ -67,6 +67,7 @@ pub(crate) fn apply_aa_bonus(b: &mut StatBonuses, effect: i32, v: i32, limit: i3
         270 => b.more.song_range = b.more.song_range.wrapping_add(v),
         237 => b.more.give_pet_group_target = true,
         2 => add(&mut b.atk),
+        15 => b.more.mana_regen = b.more.mana_regen.wrapping_add(i64::from(v)),
         0 => b.hp_regen = b.hp_regen.wrapping_add(i64::from(v)),
         189 => b.endurance_regen = b.endurance_regen.wrapping_add(i64::from(v)),
         4 => add(&mut b.str),

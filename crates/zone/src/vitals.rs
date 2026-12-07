@@ -314,8 +314,9 @@ impl Client {
         let level = self.level;
         // ProcessItemCaps: the item regen is capped
         // Mob::ProcessItemCaps: the item regen and the other item caps
-        let item_regen =
-            i64::from(v.item.hp_regen).min(self.calc_hp_regen_cap(rules)) + v.item.heroic_hp_regen;
+        let item_regen = i64::from(v.item.hp_regen).min(self.calc_hp_regen_cap(rules))
+            + v.item.heroic_hp_regen
+            + self.aa.bonuses.hp_regen;
         let mut base: i64 = 0;
         let bd = rules.f().base_data_for(&data.base, level, self.class_);
         if bd.level == level {
@@ -454,6 +455,7 @@ impl Client {
                 regen += 1;
             }
         }
+        regen += self.aa.bonuses.more.mana_regen;
         regen += i64::from(self.vitals.item.mana_regen).min(self.calc_mana_regen_cap(rules))
             + self.vitals.item.heroic_mana_regen;
         if level <= 70 && regen > 65 {
@@ -537,7 +539,7 @@ impl Client {
         base += i64::from(self.vitals.item.end_regen).min(self.calc_end_regen_cap(rules))
             + self.vitals.item.heroic_end_regen;
         base = (base as f32 * self.vitals.area_regen[2] + 0.5) as i64;
-        let mut aa_regen: i64 = 0;
+        let mut aa_regen: i64 = self.aa.bonuses.endurance_regen;
         if !in_combat && self.vitals.ooc_regen && self.is_medding() {
             let fast = 6 * (self.max_end / 180);
             if aa_regen < fast {

@@ -107,7 +107,7 @@ const INDEXED: &[(&str, &str, usize)] = &[
 
 /// What picks the spells: a predicate on `spells_new`
 const PICKS: &[&str] = &[
-    "components1 > 0 AND component_counts1 > 0 AND mana > 0 AND cast_time > 0 AND recast_time > 0 AND range_ > 0",
+    "components1 > 0 AND component_counts1 > 0 AND mana > 0 AND cast_time > 0 AND recast_time > 0 AND `range` > 0",
     "buffduration > 0 AND buffdurationformula > 0 AND effectid2 != 254 AND effectid3 != 254 AND max1 > 0",
     "aoerange > 0 AND resisttype > 0 AND pushback > 0 AND maxtargets > 0",
     "numhits > 0 AND numhitstype > 0",

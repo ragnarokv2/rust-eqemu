@@ -21,6 +21,8 @@ mod lua_entity_list_g7c;
 mod lua_eq_lookups_g7c;
 #[path = "g7c/lua_eq_spell_preds.rs"]
 mod lua_eq_spell_preds_g7c;
+#[path = "g7c/lua_eq_tasks.rs"]
+mod lua_eq_tasks_g7c;
 #[path = "g7c/lua_eq_zone.rs"]
 mod lua_eq_zone_g7c;
 #[path = "g7c/lua_item.rs"]

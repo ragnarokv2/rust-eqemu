@@ -44,7 +44,7 @@ OP_CancelTask	present	crates/zone/src/client_packet.rs	src/soak.rs tests/full_fl
 OP_CancelTrade	present	crates/zone/src/client_packet.rs	src/bot.rs src/soak.rs tests/coverage.rs tests/full_flow.rs	connected; RoF2 0x354c; upstream's handler tests app->size!=sizeof(CancelTrade_Struct)
 OP_CastSpell	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x1287; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(CastSpell_Struct)
 OP_ChangePetName	present	crates/zone/src/ops_ad.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x5dab; upstream's handler tests app->size!=sizeof(ChangePetName_Struct)
-OP_ChannelMessage	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected; RoF2 0x2b2d; decoded by the RoF2 patch; upstream's handler tests app->size<sizeof(ChannelMessage_Struct)
+OP_ChannelMessage	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs tests/gm_events_language.rs	connected; RoF2 0x2b2d; decoded by the RoF2 patch; upstream's handler tests app->size<sizeof(ChannelMessage_Struct)
 OP_ClearBlockedBuffs	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x34cb; upstream's handler tests app->size!=1
 OP_ClearNPCMarks	present	crates/zone/src/client_packet.rs	tests/zone_opcodes_g7b.rs	connected; RoF2 0x2003; upstream's handler tests app->size!=0
 OP_ClearSurname	present	crates/zone/src/ops_ad.rs	tests/uncovered.rs tests/zone_opcodes_g7b.rs	connected; RoF2 0x3fb0; upstream's handler reads nothing

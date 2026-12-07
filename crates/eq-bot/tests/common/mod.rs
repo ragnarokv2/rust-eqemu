@@ -38,6 +38,8 @@ const FULL: &[&str] = &[
     "skill_caps",
     "content_flags",
     "name_filter",
+    "forage",
+    "fishing",
     "rule_sets",
     "rule_values",
     "variables",

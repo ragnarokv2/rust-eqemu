@@ -1057,12 +1057,19 @@ impl Server {
                 self.rules
                     .f()
                     .exp_for_level(&m, &self.rules.formula, u16::from(c.level));
+            // no loss for a client that became an NPC, nor for a PVP damage over time (a buff of a player's)
+            let pvp_dot =
+                spell.is_some_and(|sp| {
+                    c.buffs.slots.iter().flatten().any(|b| {
+                        b.row.spell_id == sp && self.entity.clients.contains_key(&b.caster)
+                    })
+                });
             exp_loss = crate::player_corpse::death_exp_loss(
                 c.level,
                 c.pp.exp,
                 exp_for_level,
                 &self.rules,
-                by_client,
+                by_client || c.become_npc.is_some() || pvp_dot,
                 self.rules.b("Zone:LevelBasedEXPMods").then(|| {
                     self.zone
                         .as_ref()
@@ -1123,6 +1130,10 @@ impl Server {
             leave_corpse = (self.rules.b("Character:LeaveCorpses")
                 && level >= self.rules.i("Character:DeathItemLossLevel"))
                 || self.rules.b("Character:LeaveNakedCorpses");
+        }
+        if is_gm {
+            // Client::Death: a GM keeps everything but the detrimental buffs (BuffFadeDetrimental)
+            self.fade_detrimental_buffs(target);
         }
         // ResetOnDeathAlternateAdvancement, and the classic Lay on Hands timer
         self.reset_on_death_aa(target);
@@ -1356,11 +1367,22 @@ pub(crate) fn apply_exp(
     );
     let point_cap = rules.i("AA:UnusedAAPointCap");
     if point_cap >= 0 && aa > 0 && c.pp.aapoints >= point_cap as u32 {
+        // AA_CAP at the cap, OVER_AA_CAP (the cap twice) above it
+        if c.pp.aapoints == point_cap as u32 {
+            c.message_string(13, 1000);
+        } else {
+            let cap = point_cap.to_string();
+            c.message_string_args(13, 3374, &[cap.as_bytes(), cap.as_bytes()]);
+        }
         c.pp.aapoints = point_cap as u32;
         c.epp.perAA = 0;
         aa = 0;
     }
     if c.level <= 50 && c.epp.perAA > 0 {
+        c.message(
+            15,
+            "You are below the level allowed to gain AA Experience. AA Experience set to 0%",
+        );
         c.epp.perAA = 0;
         aa = 0;
     }
@@ -1512,12 +1534,14 @@ pub(crate) fn finish_set_exp(
     // maximum level, then SetLevel
     let exp_for = |l: u16| rules.f().exp_for_level(m, r, l);
     let mut check_level = u16::from(c.level) + 1;
+    let (mut level_count, mut level_increase) = (0, true);
     while set_exp >= exp_for(check_level) {
         check_level += 1;
         if check_level > 127 {
             check_level = 127;
             break;
         }
+        level_count += 1;
     }
     while set_exp < exp_for(check_level - 1) {
         check_level -= 1;
@@ -1525,6 +1549,7 @@ pub(crate) fn finish_set_exp(
             check_level = 2;
             break;
         }
+        level_increase = false;
     }
     check_level -= 1;
     let mut max_level = rules.i("Character:MaxExpLevel") as u8 as u16 + 1;
@@ -1544,6 +1569,18 @@ pub(crate) fn finish_set_exp(
     }
     c.pp.exp = set_exp;
     if c.level as u16 != check_level && check_level < max_level {
+        if level_increase {
+            // GAIN_LEVEL for one level, the yellow line for several; CORPSE_EXP_LOST on the first level that costs
+            // experience at death (CORPSE_ITEM_LOST is for the Underfoot and earlier clients)
+            if level_count == 1 {
+                c.message_string_args(334, 447, &[check_level.to_string().as_bytes()]);
+            } else {
+                c.message(15, &format!("Welcome to level {check_level}!"));
+            }
+            if i32::from(check_level) == rules.i("Character:DeathExpLossLevel") {
+                c.message_string(15, 1229);
+            }
+        }
         // the who-level appearance goes out from the caller (it needs the entity list)
         c.set_level(check_level as u8, false, exp_for, data, rules);
     }
@@ -1557,6 +1594,16 @@ pub(crate) fn finish_set_exp(
         c.send_aa_stats(required);
     }
     send_exp_bar(c, m, rules);
+    // [GM] You have gained %1 AXP and %2 EXP (%3).
+    if c.admin >= 200 && c.pp.gm != 0 {
+        let (aa, exp) = (c.pp.expAA, c.pp.exp);
+        let (aa, exp, next) = (
+            aa.to_string(),
+            exp.to_string(),
+            exp_for(u16::from(c.level) + 1).to_string(),
+        );
+        c.message_string_args(334, 1002, &[aa.as_bytes(), exp.as_bytes(), next.as_bytes()]);
+    }
 }
 
 pub(crate) fn send_exp_bar(
@@ -1898,6 +1945,46 @@ mod tests {
         let (_, body) = c.outbox.last().unwrap();
         assert_eq!(body[4..8], 10.0f32.to_le_bytes());
         assert_eq!(body[8..12], 0.0f32.to_le_bytes());
+    }
+
+    /// `Client::Death`: a client that became an NPC (`IsBecomeNPC`) loses no experience when killed, any other
+    /// player does. Before, it lost it too.
+    #[tokio::test]
+    async fn a_become_npc_client_loses_no_experience_at_death() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::itest::{dead_db, server, test_zone_row};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let mut left = vec![];
+        for npc_cap in [None, Some(30)] {
+            let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.level = 20;
+            c.pp.level = 20;
+            c.class_ = 1;
+            c.pp.race = 1;
+            c.current_hp = 1;
+            c.become_npc = npc_cap;
+            c.pp.binds[0].zone_id = 2;
+            let m = crate::combat::client_mob(&c, &s.combat_data, &s.rules);
+            c.pp.exp = s.rules.f().exp_for_level(&m, &s.rules.formula, 20) + 200_000;
+            let client = s.entity.add_client(c);
+            let mut npc = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+            npc.id = 2;
+            s.entity.npcs.insert(2, npc);
+            let hit = DamageHitInfo {
+                damage_done: 50,
+                ..Default::default()
+            };
+            s.apply_melee_damage(2, client, &hit).await;
+            let after = s.entity.clients.values().next().unwrap().pp.exp;
+            left.push(after);
+        }
+        let (plain, kept) = (left[0], left[1]);
+        assert!(plain < kept, "{plain} vs {kept}");
     }
 
     /// A death that leaves a corpse gives the client a new entity id (the corpse keeps the old one). What

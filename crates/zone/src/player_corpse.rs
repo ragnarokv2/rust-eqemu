@@ -1901,6 +1901,8 @@ impl Server {
             .spells
             .get(spell_id)
             .is_some_and(|s| s.formula.effect_id.contains(&81));
+        // the sickness a player already carries is looked for before the buffs fade
+        let had_sickness = sickness_rule && self.has_rez_sickness(id);
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
@@ -1911,7 +1913,14 @@ impl Server {
         } else if spell_id == 2738 {
             (max_hp, max_mana, max_end, false, fade)
         } else {
-            (max_hp / 20, max_mana / 20, max_end / 20, false, false)
+            // the buffs fade here only under UseResurrectionSickness
+            (
+                max_hp / 20,
+                max_mana / 20,
+                max_end / 20,
+                false,
+                sickness_rule && fade,
+            )
         };
         c.set_hp(hp);
         c.set_mana(mana);
@@ -1919,7 +1928,7 @@ impl Server {
         if fade_buffs {
             self.fade_non_persist_buffs(id);
         }
-        if with_sickness || (sickness_rule && self.has_rez_sickness(id)) {
+        if with_sickness || had_sickness {
             self.land_rez_sickness(id, sickness as u16).await;
         }
     }
@@ -1946,6 +1955,30 @@ impl Server {
         };
         let Some(m) = self.spell_mob(id) else { return };
         self.land_spell(id, id, &m, &entry).await;
+    }
+
+    /// `Mob::BuffFadeDetrimental`: every detrimental buff fades
+    pub(crate) fn fade_detrimental_buffs(&mut self, id: u16) {
+        let Some(buffs) = self.entity.mob_ref(id).map(|b| &b.buffs) else {
+            return;
+        };
+        let slots: Vec<usize> = buffs
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, b)| {
+                b.as_ref()
+                    .filter(|b| {
+                        self.spells
+                            .get(b.row.spell_id)
+                            .is_some_and(|sp| !sp.is_beneficial())
+                    })
+                    .map(|_| slot)
+            })
+            .collect();
+        for slot in slots {
+            self.fade_spell_buff(id, slot);
+        }
     }
 
     /// BuffFadeNonPersistDeath
@@ -2062,6 +2095,42 @@ mod tests {
     /// to be written with it in one transaction: the emptied slots, the cursor, the coin at 0. Before, the
     /// inventory rows were cleared by queued saves and the coin only at the next save, so a crash could leave
     /// the items nowhere or the coin twice.
+    /// `Client::OPRezzAnswer`: a rez that is not the sickness kind (not an effect 81 spell) still fades the buffs
+    /// of the player under `UseResurrectionSickness`. Before, the buffs stayed.
+    #[tokio::test]
+    async fn a_plain_rez_fades_the_buffs_under_the_sickness_rule() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.max_hp = 1000;
+        c.buffs.slots.resize_with(25, || None);
+        let id = s.entity.add_client(c);
+        let ward = crate::spell_effects::tests::spell(250, 0, 5, 100, false);
+        s.spells.insert_for_test(ward.clone());
+        let mob = s.spell_mob(id).unwrap();
+        s.land_spell(id, id, &mob, &ward).await;
+        let held = |s: &Server| {
+            s.entity.clients[&id]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 250)
+        };
+        assert!(held(&s));
+        s.rez_restore_vitals(id, 1).await;
+        assert!(!held(&s), "the buffs faded");
+    }
+
     #[tokio::test]
     async fn a_death_keeps_its_inventory_and_coin_writes_for_the_corpse() {
         let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();

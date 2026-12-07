@@ -5369,7 +5369,13 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
                 .unwrap_or(0),
             _ => 0,
         };
-        Ok(inn.host.item_link(id))
+        // QuestManager::varlink: an item id that does not resolve gives this text, not ""
+        let link = inn.host.item_link(id);
+        Ok(if link.is_empty() {
+            "INVALID ITEM ID IN VARLINK".to_string()
+        } else {
+            link
+        })
     });
     def!("get_owner", |lua, inn, _a: ()| {
         let o = inn.st.borrow().running.last().and_then(|r| r.owner);

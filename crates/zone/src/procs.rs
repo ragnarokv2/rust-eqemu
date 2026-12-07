@@ -28,6 +28,8 @@ const WEAPON_PROC: i32 = 85;
 const RANGED_PROC: i32 = 201;
 const DEFENSIVE_PROC: i32 = 323;
 const ADD_MELEE_PROC: i32 = 419;
+const SPELL_VAMPIRIC_EMBRACE: u16 = 821;
+const SPELL_VAMPIRIC_EMBRACE_OF_SHADOW: u16 = 822;
 const DIVINE_AURA: i32 = 40;
 /// ItemEffectCombatProc
 const ITEM_EFFECT_COMBAT_PROC: u8 = 0;
@@ -160,8 +162,16 @@ impl Server {
                 .collect();
             for (i, &e) in sd.formula.effect_id.iter().enumerate() {
                 if effects.contains(&e) {
+                    let mut spell = self.proc_id(sd, i);
+                    // AddProcToWeapon / RemoveProcFromWeapon: a Shadow Knight's Vampiric Embrace procs its own spell
+                    if matches!(e, ADD_MELEE_PROC | WEAPON_PROC)
+                        && spell == SPELL_VAMPIRIC_EMBRACE
+                        && m.class_ == 5
+                    {
+                        spell = SPELL_VAMPIRIC_EMBRACE_OF_SHADOW;
+                    }
                     out.push(SpellProc {
-                        spell: self.proc_id(sd, i),
+                        spell,
                         chance: 100 + sd.limit_value[i],
                         base_spell: b.row.spell_id,
                         origin: i32::from(b.row.spell_id),
@@ -1215,6 +1225,17 @@ mod tests {
         proc_buff(&mut s, client, 812, ADD_MELEE_PROC, 802, 0);
         s.try_combat_procs(client, npc, SLOT_PRIMARY, None).await;
         assert_eq!(s.entity.clients[&client].combat_hp(), 460);
+    }
+
+    /// `Mob::AddProcToWeapon` / `SpellEffect::AddMeleeProc`: a Shadow Knight's Vampiric Embrace (821) procs
+    /// Vampiric Embrace of Shadow (822), any other class 821. Before, a Shadow Knight cast the proc of 821.
+    #[tokio::test]
+    async fn shadow_knight_vampiric_embrace_procs_its_own_spell() {
+        let (mut s, client, _) = world();
+        proc_buff(&mut s, client, 900, ADD_MELEE_PROC, 821, 0);
+        assert_eq!(s.buff_procs(client, &[ADD_MELEE_PROC])[0].spell, 821);
+        s.entity.clients.get_mut(&client).unwrap().class_ = 5;
+        assert_eq!(s.buff_procs(client, &[ADD_MELEE_PROC])[0].spell, 822);
     }
 
     /// A defender SE_DefensiveProc fires at the attacker after its rounds, not when the attacker is far

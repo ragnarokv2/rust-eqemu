@@ -3781,7 +3781,7 @@ end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
-    assert!(host.calls().join("|").contains('5'));
+    assert!(host.calls().join("|").contains('7'));
     let acts = host.actions();
     assert_eq!(acts.len(), 8, "{acts:?}");
     assert_eq!(
@@ -4893,7 +4893,7 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let c = host.calls();
     assert!(
-        c[0].contains("truefalse,1001,-1,77,0:77:0:0:0:0,0,150,150,99,207,truefalsefalse,32"),
+        c[0].contains("truefalse,1001,-1,77,0:77:0:0:0:0,0,150,150,99,207,truefalsefalse,64"),
         "{c:?}"
     );
     use HostAction as A;

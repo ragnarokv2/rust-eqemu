@@ -2355,7 +2355,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         Ok(())
     });
     m.add_method("SetTargetable", |_, e, on: bool| {
-        if e.r.kind == EntKind::Npc {
+        if matches!(e.r.kind, EntKind::Npc | EntKind::Client) {
             e.host.act(HostAction::MobOp {
                 id: e.r.id,
                 op: MobOp::SetTargetable(on),
@@ -2748,15 +2748,15 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("IsGrouped", |_, e, ()| {
         Ok(info(e).is_some_and(|i| i.group_id != 0))
     });
-    // ClientVersionBit: RoF2
-    // ClientVersion: RoF2 is 5 (EQ::versions::ClientVersion)
+    // EQ::versions::ClientVersion::RoF2 is 7 (Unknown, Client62, Titanium, SoF, SoD, UF, RoF, RoF2: the
+    // `ClientVersion` table of the same name) and its ClientVersionBit 1 << 6
     m.add_method("GetClientVersion", |_, e, ()| {
         client_only(e, "GetClientVersion")?;
-        Ok(5u32)
+        Ok(7u32)
     });
     m.add_method("GetClientVersionBit", |_, e, ()| {
         client_only(e, "GetClientVersionBit")?;
-        Ok(32u32)
+        Ok(64u32)
     });
     m.add_method("HasZoneFlag", |_, e, zone: u32| {
         client_only(e, "HasZoneFlag")?;
@@ -3179,13 +3179,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         "TakePlatinum",
         |_, e, (platinum, update): (u32, Option<bool>)| {
             client_only(e, "TakePlatinum")?;
-            let carried = e
-                .host
-                .mob_get(e.r.id, "GetCarriedPlatinum", [0.0; 2])
-                .unwrap_or(0.0) as u32;
-            if carried < platinum {
-                return Ok(false);
-            }
+            // the host checks the purse against the copper of the platinum, counting what this event queued
             Ok(e.host.client_take_money(
                 e.r.id,
                 u64::from(platinum) * 1000,
@@ -3826,6 +3820,13 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                     quantity: quantity.unwrap_or(0),
                     slot: slot.unwrap_or(0),
                 });
+            } else if e.r.kind == EntKind::Client {
+                // Client:RemoveItem(item_id[, quantity]): `Client::RemoveItem(item_id, quantity = 1)`
+                e.host.act(HostAction::RemoveItem {
+                    client: e.r.id,
+                    item_id,
+                    quantity: u32::from(quantity.unwrap_or(1)),
+                });
             }
             Ok(())
         },
@@ -4231,7 +4232,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("GotoBind", |_, _, _: Variadic<Value>| Ok(()));
     // SetInvul(on) / GetInvul(): an invulnerable NPC takes no damage
     m.add_method("SetInvul", |_, e, on: bool| {
-        if e.r.kind == EntKind::Npc {
+        if matches!(e.r.kind, EntKind::Npc | EntKind::Client) {
             e.host.act(HostAction::MobOp {
                 id: e.r.id,
                 op: MobOp::SetInvul(on),

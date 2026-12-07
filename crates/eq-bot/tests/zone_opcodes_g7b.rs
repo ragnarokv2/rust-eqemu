@@ -267,7 +267,9 @@ async fn answer(gm: &eq_bot::Bot, op: eq_rof2::EmuOp, expect: &str) {
 /// The opcodes whose empty-body answer is a text line.
 #[test]
 fn group7b_zone_opcodes_with_a_text_answer() {
-    run_with(vec![], |st| async move {
+    // upstream's default of `Bugs:ReportingSystemActive` is on; the text below is what the handler says with it off
+    let off = "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Bugs:ReportingSystemActive', 'false')";
+    run_with(vec![off.to_string()], |st| async move {
         let mut gm = st.new_gm("opanswer", "Opanswer").await;
         st.enter(&mut gm, "Opanswer").await;
         answer(

@@ -4167,7 +4167,7 @@ eq.destroy_instance	present	crates/eq-quest-lua		function
 eq.disable_proximity_say	present	crates/eq-quest-lua		function
 eq.disable_recipe	present	crates/eq-quest-lua		function
 eq.disable_spawn2	present	crates/eq-quest-lua		function
-eq.disable_task	present	crates/eq-quest-lua		function
+eq.disable_task	present	crates/eq-quest-lua	tests/g7c/lua_eq_tasks.rs	function
 eq.discord_send	present	crates/eq-quest-lua		function
 eq.do_anim	present	crates/eq-quest-lua		function, 4 overloads
 eq.do_augment_slots_match	present	crates/eq-quest-lua		function
@@ -4176,7 +4176,7 @@ eq.does_augment_fit_slot	present	crates/eq-quest-lua		function
 eq.enable_proximity_say	present	crates/eq-quest-lua		function
 eq.enable_recipe	present	crates/eq-quest-lua		function
 eq.enable_spawn2	present	crates/eq-quest-lua		function
-eq.enable_task	present	crates/eq-quest-lua		function
+eq.enable_task	present	crates/eq-quest-lua	tests/g7c/lua_eq_tasks.rs	function
 eq.enable_title	present	crates/eq-quest-lua		function
 eq.enabled_task_count	present	crates/eq-quest-lua		function
 eq.end_dz_task	present	crates/eq-quest-lua		function, 2 overloads

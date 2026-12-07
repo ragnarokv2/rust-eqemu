@@ -1466,7 +1466,7 @@ functions	zone/zone.cpp Zone::SetAAEXPModifier	present	crates/eq-quest-lua/src/e
 functions	zone/zone.cpp Zone::SetAAEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	"SetAAEXPModifierByCharacterID",
 functions	zone/zone.cpp Zone::SetBucket	present	crates/eq-quest-lua/src/data_api.rs	"SetBucket",
 functions	zone/zone.cpp Zone::SetEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	for (name, aa) in [("SetEXPModifier", false), ("SetAAEXPModifier", true)] {
-functions	zone/zone.cpp Zone::SetEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("SetEXPModifierByCharacterID", false),
+functions	zone/zone.cpp Zone::SetEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	"SetEXPModifierByCharacterID",
 functions	zone/zone.cpp Zone::SetInstanceTimeRemaining	present	crates/eq-quest-lua/src/data_api.rs	("SetInstanceTimeRemaining", "instance_time_remaining"),
 functions	zone/zone.cpp Zone::Signal	present	crates/eq-quest-lua/src/data_api.rs	("Signal", "signal"),
 functions	zone/zone.cpp Zone::StopAllTimers	present	crates/eq-quest-lua/src/bindings.rs	"StopAllTimers",

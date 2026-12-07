@@ -143,7 +143,7 @@ EVENT_ENTITY_VARIABLE_DELETE	present	crates/eq-quest-lua/src/data_api.rs	tests/g
 EVENT_ENTITY_VARIABLE_SET	present	crates/eq-quest-lua/src/data_api.rs	tests/gm_events_more.rs	event_entity_variable_set
 EVENT_ENTITY_VARIABLE_UPDATE	present	crates/eq-quest-lua/src/data_api.rs	tests/gm_events_more.rs	event_entity_variable_update
 EVENT_AA_LOSS	present	crates/zone/src/quest_mob_get.rs	tests/gm_events_points.rs	event_aa_loss
-EVENT_SPELL_BLOCKED	present	crates/zone/src/quest_act.rs		event_spell_blocked
+EVENT_SPELL_BLOCKED	present	crates/zone/src/quest_act.rs	tests/gm_events_spell_blocked.rs	event_spell_blocked
 EVENT_READ_ITEM	present	crates/zone/src/item_use.rs	tests/gm_events_read_item.rs	event_read_item
 EVENT_PET_COMMAND	excluded	upstream 1d9cb5c has the Lua handler but no call site raises it		evidence.tsv
 EVENT_CHARM_START	present	crates/zone/src/pet_kinds.rs	tests/gm_events_charm.rs	event_charm_start

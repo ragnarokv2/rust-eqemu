@@ -13,7 +13,7 @@ unit	state	rust	eq-bot	note
 #bot	excluded	S1 bots		command_bot
 #bugs	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_bugs
 #camerashake	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_camerashake
-#castspell	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/gm_events_charm.rs tests/gm_events_npc_life.rs tests/gm_events_spell_script.rs tests/quest_events_g7b.rs tests/uncovered.rs	command_castspell
+#castspell	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/gm_events_charm.rs tests/gm_events_npc_life.rs tests/gm_events_spell_script.rs tests/gm_events_translocate.rs tests/quest_events_g7b.rs tests/uncovered.rs	command_castspell
 #chat	present	crates/zone/src/gmcmd_rest15.rs	tests/gm_commands.rs	command_chat
 #clearxtargets	present	crates/zone/src/gmcmd_rest.rs	tests/gm_commands.rs	command_clearxtargets
 #copycharacter	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_copycharacter

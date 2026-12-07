@@ -3170,8 +3170,9 @@ fn eq_task_calls_act_on_the_initiator() {
         r#"function event_say(e)
   eq.fail_task(7)
   eq.reset_task_activity(7, 2)
-  eq.enable_task(2, {11, 12})
-  eq.disable_task(1, {13})
+  eq.enable_task({11, 12})
+  eq.disable_task({13})
+  eq.enable_task(1, {14})
   e.self:Say(tostring(eq.complete_task(8)) .. eq.is_task_completed(8) .. tostring(eq.is_task_enabled(1)) .. eq.get_task_name(3))
 end"#,
     );
@@ -3196,6 +3197,7 @@ end"#,
             (CLIENT, "EnableTask", 11, 0),
             (CLIENT, "EnableTask", 12, 0),
             (CLIENT, "DisableTask", 13, 0),
+            (CLIENT, "EnableTask", 14, 0),
             (CLIENT, "CompleteTask", 8, 0),
         ]
     );
@@ -11812,4 +11814,41 @@ end"#,
             },
         ]
     );
+}
+
+#[test]
+fn enable_task_reads_one_table_up_to_the_first_nil_and_forty_entries() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.enable_task({21, 22, nil, 24})
+  local many = {}
+  for i = 1, 50 do many[i] = 100 + i end
+  eq.disable_task(many)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let sets: Vec<(&str, i64)> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                op: crate::MobOp::Set { key, args },
+                ..
+            } => Some((key, args[0] as i64)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sets.iter().filter(|s| s.0 == "EnableTask").count(),
+        2,
+        "{sets:?}"
+    );
+    let disabled: Vec<i64> = sets
+        .iter()
+        .filter(|s| s.0 == "DisableTask")
+        .map(|s| s.1)
+        .collect();
+    assert_eq!(disabled.len(), 40);
+    assert_eq!((disabled[0], disabled[39]), (101, 140));
 }

@@ -63,6 +63,18 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "1,false",
     ),
     (3, "", "eq.is_task_completed(9103)", "0"),
+    (
+        2,
+        "eq.enable_task({9101})",
+        "tostring(eq.is_task_enabled(9101))",
+        "true",
+    ),
+    (
+        3,
+        "eq.disable_task({9101})",
+        "tostring(eq.is_task_enabled(9101))",
+        "false",
+    ),
 ];
 
 #[test]

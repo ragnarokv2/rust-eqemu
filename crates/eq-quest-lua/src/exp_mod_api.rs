@@ -127,12 +127,13 @@ pub(crate) fn add_zone_methods<M: UserDataMethods<crate::data_api::Zone>>(m: &mu
             Ok(())
         });
     }
-    for (name, aa) in [
-        ("SetEXPModifierByCharacterID", false),
-        ("SetAAEXPModifierByCharacterID", true),
+    // upstream's `Lua_Zone::SetEXPModifierByCharacterID` calls SetAAEXPModifierByCharacterID too (kept)
+    for name in [
+        "SetEXPModifierByCharacterID",
+        "SetAAEXPModifierByCharacterID",
     ] {
         m.add_method(name, move |_, z, (cid, v): (u32, f32)| {
-            set(&*z.host(), cid, 0, -1, v, aa, ExpModScope::Loaded);
+            set(&*z.host(), cid, 0, -1, v, true, ExpModScope::Loaded);
             Ok(())
         });
     }

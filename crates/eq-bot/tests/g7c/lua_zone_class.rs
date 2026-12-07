@@ -104,11 +104,12 @@ const ROUND: &[(u8, &str, &str, &str)] = &[
         "z:GetEXPModifier(e.self) .. ',' .. z:GetAAEXPModifier(e.self)",
         "1,2.5",
     ),
+    // upstream's SetEXPModifierByCharacterID calls SetAAEXPModifierByCharacterID too: only the AA modifier moves
     (
         2,
         "z:SetEXPModifierByCharacterID(e.self:CharacterID(), 3.5); z:SetAAEXPModifierByCharacterID(e.self:CharacterID(), 4.5)",
         "z:GetEXPModifierByCharacterID(e.self:CharacterID()) .. ',' .. z:GetAAEXPModifierByCharacterID(e.self:CharacterID())",
-        "3.5,4.5",
+        "1,4.5",
     ),
 ];
 

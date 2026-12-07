@@ -1272,10 +1272,6 @@ impl Server {
         if !took_money {
             return;
         }
-        if let Some(cl) = self.entity.clients.get_mut(&id) {
-            crate::writer::save_currency(&self.writer, char_id, &cl.pp).await;
-        }
-
         let stacked = self.try_stacking_buy(id, &mut inst).await;
 
         if !stacked {
@@ -1285,6 +1281,11 @@ impl Server {
             };
             self.put_item_in_inventory(id, free_slot, inst.clone(), true)
                 .await;
+        }
+        // the item is queued before the coin that paid for it (one queue per character, in order): a
+        // crash between the two saves gives the item for free, never takes the coin for nothing
+        if let Some(cl) = self.entity.clients.get_mut(&id) {
+            crate::writer::save_currency(&self.writer, char_id, &cl.pp).await;
         }
 
         let mpo = Merchant_Sell_Struct {

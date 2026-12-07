@@ -729,8 +729,8 @@ impl Db {
         done
     }
 
-    /// ZoneDatabase::SaveCharacterCurrency (after ZeroPlayerProfileCurrency).
-    pub async fn save_character_currency(&self, cid: u32, pp: &mut PlayerProfile_Struct) {
+    /// The `character_currency` row of ZeroPlayerProfileCurrency + SaveCharacterCurrency.
+    fn currency_row(cid: u32, pp: &mut PlayerProfile_Struct) -> CharacterCurrency {
         macro_rules! zero_neg {
             ($($f:ident),*) => { $( if pp.$f < 0 { pp.$f = 0; } )* };
         }
@@ -748,7 +748,7 @@ impl Db {
             silver_cursor,
             copper_cursor
         );
-        let e = CharacterCurrency {
+        CharacterCurrency {
             id: cid,
             platinum: pp.platinum as u32,
             gold: pp.gold as u32,
@@ -766,10 +766,49 @@ impl Db {
             career_radiant_crystals: pp.careerRadCrystals,
             ebon_crystals: pp.currentEbonCrystals,
             career_ebon_crystals: pp.careerEbonCrystals,
-        };
+        }
+    }
+
+    /// ZoneDatabase::SaveCharacterCurrency (after ZeroPlayerProfileCurrency).
+    pub async fn save_character_currency(&self, cid: u32, pp: &mut PlayerProfile_Struct) {
+        let e = Self::currency_row(cid, pp);
         let r: R<u64> = async {
             let mut c = self.conn().await?;
             self.rp::<CharacterCurrency>().replace_one(&mut c, &e).await
+        }
+        .await;
+        ok(r, "SaveCharacterCurrency");
+    }
+
+    /// SaveCharacterCurrency and the account's `sharedplat` change of the same coin move as one
+    /// transaction: a crash or a failed write between the two must not take platinum out of one place
+    /// without putting it into the other. A failed write rolls both back (the writer then runs it again).
+    pub async fn save_character_currency_and_shared_platinum(
+        &self,
+        cid: u32,
+        pp: &mut PlayerProfile_Struct,
+        account_id: u32,
+        change: i64,
+    ) {
+        use eq_db_repos::repo::query_affected;
+        let e = Self::currency_row(cid, pp);
+        let r: R<u64> = async {
+            let mut c = self.conn().await?;
+            query_affected(&mut c, "START TRANSACTION").await?;
+            let w: R<u64> = async {
+                query_affected(
+                    &mut c,
+                    &format!(
+                        "UPDATE {} SET sharedplat = sharedplat + ({change}) WHERE id = {account_id}",
+                        self.t("account")
+                    ),
+                )
+                .await?;
+                self.rp::<CharacterCurrency>().replace_one(&mut c, &e).await
+            }
+            .await;
+            query_affected(&mut c, if w.is_ok() { "COMMIT" } else { "ROLLBACK" }).await?;
+            w
         }
         .await;
         ok(r, "SaveCharacterCurrency");
@@ -945,6 +984,60 @@ mod buff_save_tests {
                 vec![(900_001, 3), (900_002, 3), (900_003, 3), (900_004, 3)]
             );
         })
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod shared_platinum_tests {
+    use mysql_async::prelude::Queryable;
+
+    /// A coin move into the shared bank changes the purse row and the account's `sharedplat` together: when
+    /// the purse write fails the account keeps its platinum (before, the account was already changed).
+    #[tokio::test]
+    async fn the_purse_and_the_shared_platinum_change_together_or_not_at_all() {
+        const P: crate::itest::Scratch = crate::itest::Scratch("zz_rustitems_");
+        crate::itest::with_scratch_at(
+            P,
+            &[("account", ""), ("character_currency", "")],
+            |db| async move {
+                let (acct, cur) = (format!("{P}account"), format!("{P}character_currency"));
+                let mut c = db.conn().await.unwrap();
+                c.query_drop(format!(
+                    "INSERT INTO {acct} (id, name, sharedplat) VALUES (5, 'zzsp', 100)"
+                ))
+                .await
+                .unwrap();
+                let mut pp: crate::structs::emu::PlayerProfile_Struct = crate::pod::zeroed();
+                pp.platinum = 7;
+                db.save_character_currency_and_shared_platinum(9, &mut pp, 5, 40)
+                    .await;
+                let got: Vec<(u32, u32)> = c
+                    .query(format!(
+                        "SELECT a.sharedplat, c.platinum FROM {acct} a, {cur} c WHERE a.id = 5 AND c.id = 9"
+                    ))
+                    .await
+                    .unwrap();
+                assert_eq!(got, vec![(140, 7)]);
+                c.query_drop(format!(
+                    "CREATE TRIGGER {cur}_fail BEFORE INSERT ON {cur} FOR EACH ROW \
+                     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'boom'"
+                ))
+                .await
+                .unwrap();
+                pp.platinum = 1;
+                db.save_character_currency_and_shared_platinum(10, &mut pp, 5, -60)
+                    .await;
+                let (sp, n): (u32, u32) = c
+                    .query_first(format!(
+                        "SELECT (SELECT sharedplat FROM {acct} WHERE id = 5), (SELECT COUNT(*) FROM {cur})"
+                    ))
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert_eq!((sp, n), (140, 1));
+            },
+        )
         .await;
     }
 }

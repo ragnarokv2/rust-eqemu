@@ -180,7 +180,9 @@ pub fn load_spawn_groups_sql(
         from(t, "spawnentry"),
         from(t, "npc_types"),
     );
-    // the zone name is pasted unescaped, as in the C++ (it comes from the zone table)
+    // the C++ pastes the zone name as it is (it comes from the zone table); here it is escaped, which
+    // leaves every real short name unchanged
+    let zone_name = &eq_db_repos::escape(zone_name);
     let groups = format!(
         "SELECT DISTINCT(spawngroupID), spawngroup.name, spawngroup.spawn_limit, spawngroup.dist, spawngroup.max_x, spawngroup.min_x, spawngroup.max_y, spawngroup.min_y, spawngroup.delay, spawngroup.despawn, spawngroup.despawn_timer, spawngroup.mindelay, spawngroup.wp_spawns FROM {s2}, {sg} WHERE spawn2.spawngroupID = spawngroup.ID AND (spawn2.version = {version} OR version = -1) AND zone = '{zone_name}' {crit}"
     );
@@ -379,5 +381,17 @@ mod tests {
             (g.entries[0].npc_type, g.entries[0].npc_spawn_limit),
             (77, 0)
         );
+    }
+
+    #[test]
+    fn a_hostile_zone_name_stays_inside_its_quotes() {
+        let t = |n: &str| n.to_string();
+        let (q1, q2) = load_spawn_groups_sql(&t, "x'; DROP TABLE npc_types; -- \\'", 0, "", "");
+        for q in [q1, q2] {
+            assert!(
+                q.contains("zone = 'x\\'; DROP TABLE npc_types; -- \\\\\\''"),
+                "{q}"
+            );
+        }
     }
 }

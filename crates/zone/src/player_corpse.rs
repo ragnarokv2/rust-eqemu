@@ -696,6 +696,16 @@ impl Server {
             Ok(c) => c,
             Err(e) => {
                 log!(Error, "MySQL connection failed (corpse save): {e}");
+                // the death's saves stay for the next try: without them the corpse would be written with
+                // the items and the character's own rows would still hold them
+                if let Some(p) = self
+                    .entity
+                    .corpses
+                    .get_mut(&id)
+                    .and_then(|c| c.player.as_mut())
+                {
+                    p.death_save = death_save;
+                }
                 return;
             }
         };
@@ -2165,6 +2175,37 @@ mod tests {
             ds.inv.last(),
             Some(crate::inventory::InvOp::Cursor(_))
         ));
+    }
+
+    /// A corpse save that cannot get a connection leaves the death's writes for the next try: lost, the corpse
+    /// would be written with the items while the character's own rows still hold them.
+    #[tokio::test]
+    async fn a_corpse_save_without_a_connection_keeps_the_death_save() {
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1001;
+        let inst = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        {
+            let cl = s.cl(c).unwrap();
+            cl.items.loaded = true;
+            cl.items.inv.put_item(23, inst);
+        }
+        let corpse = s.make_player_corpse(c, 90, 0, 0).await.expect("a corpse");
+        let id = s.add_player_corpse(corpse, None);
+        s.entity
+            .corpses
+            .get_mut(&id)
+            .and_then(|c| c.player.as_mut())
+            .unwrap()
+            .changed = true;
+        s.save_player_corpse(id).await;
+        let p = s.entity.corpses[&id].player.as_ref().unwrap();
+        assert!(p.death_save.is_some(), "the death save is kept");
+        assert!(p.changed, "the corpse is still to be saved");
     }
 
     /// Corpse::GetEquipmentColor and UpdateEquipmentLight: a slot shows the saved tint only where its UseTint

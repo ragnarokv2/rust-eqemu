@@ -174,6 +174,7 @@ impl Server {
         }
         // the shared bank: with Character:SharedBankPlat the account's platinum changes by what left or came
         // (only when the move had a destination, as upstream); without the rule the player is warned
+        let mut saved = false;
         let has_bucket =
             matches!(to, 0..=2) || (to == 3 && trader.is_some()) || (to == 4 && t2 == 3);
         if has_bucket && (from == 4 || to == 4) {
@@ -184,11 +185,22 @@ impl Server {
                     _ => add as i64,
                 };
                 if change != 0 {
-                    self.writer
-                        .submit(cid, move |db| async move {
-                            db.add_shared_platinum(account, change).await
-                        })
-                        .await;
+                    // the purse and the shared platinum change in one transaction
+                    let pp = self.cl(id).map(|c| std::sync::Arc::new(*c.pp));
+                    if let Some(pp) = pp {
+                        self.writer
+                            .submit(cid, move |db| {
+                                let mut pp = Box::new(*pp);
+                                async move {
+                                    db.save_character_currency_and_shared_platinum(
+                                        cid, &mut pp, account, change,
+                                    )
+                                    .await
+                                }
+                            })
+                            .await;
+                        saved = true;
+                    }
                 }
             } else {
                 const WARNING: &str = "SHARED BANK IS DISABLED AND YOUR PLATINUM WILL BE DESTROYED IF YOU PUT IT HERE!";
@@ -206,7 +218,9 @@ impl Server {
             }
         }
         // OPMoveCoin ends with SaveCurrency() and SendMoneyUpdate()
-        self.save_coin(id).await;
+        if !saved {
+            self.save_coin(id).await;
+        }
         if let Some(c) = self.cl(id) {
             let b: Vec<u8> = [c.pp.platinum, c.pp.gold, c.pp.silver, c.pp.copper]
                 .iter()

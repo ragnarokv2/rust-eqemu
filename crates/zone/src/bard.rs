@@ -355,6 +355,7 @@ mod tests {
     use crate::client::{Client, ClientState, ConnState};
     use crate::item_instance::{ItemInstance, Serials};
     use eq_formulas::spells::se;
+    use eq_rof2::{pod, structs::emu::SpellBuffPacket_Struct};
 
     fn bard_fixture() -> (Server, u16) {
         crate::timer::set_for_test(10_000);
@@ -588,6 +589,20 @@ mod tests {
             .filter(|(op, _)| *op == eq_rof2::ops::OP_Buff)
             .collect();
         assert!(!sent.is_empty(), "the client is told about the song buff");
+        // the next pulse refreshes the buff in its slot without a fade (Mob::AddBuff: from_bard_song_pulse); the
+        // zone already did, this keeps it so
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        crate::timer::set_for_test(22_002);
+        s.process_bard_songs().await;
+        let fades = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(op, d)| {
+                *op == eq_rof2::ops::OP_Buff
+                    && pod::read::<SpellBuffPacket_Struct>(d).is_ok_and(|p| p.bufffade == 1)
+            })
+            .count();
+        assert_eq!(fades, 0, "a pulse does not fade the song it refreshes");
         assert!(
             s.entity.clients[&id]
                 .outbox

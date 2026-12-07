@@ -3453,7 +3453,7 @@ zone/groups.cpp Group::IsNPCMarker	present	crates/zone/src/group_roles.rs	-	evid
 zone/groups.cpp Group::JoinRaidXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/groups.cpp Group::LearnMembers	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::MarkNPC	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::MemberZoned	present	crates/zone/src/entity.rs	-	
+zone/groups.cpp Group::MemberZoned	present	crates/zone/src/client_process.rs	-	
 zone/groups.cpp Group::NotifyAssistTarget	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::NotifyMainAssist	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::NotifyMainTank	present	crates/zone/src/group_roles.rs	-	

@@ -545,9 +545,10 @@ impl Server {
     }
 
     /// Client::OnDisconnect
-    pub async fn on_disconnect(&mut self, id: u16, _hard: bool) {
+    pub async fn on_disconnect(&mut self, id: u16, hard: bool) {
         let cid = self.cl(id).map_or(0, |c| c.character_id);
-        if self.hooks.leave_group_on_disconnect() {
+        // only a hard disconnect leaves the group: a client that zones keeps it
+        if hard && self.hooks.leave_group_on_disconnect() {
             self.client_leave_group(id).await;
         }
         self.remove_all_auras(id).await;
@@ -706,6 +707,8 @@ impl Server {
             Box::pin(self.bind_wound_tick(id)).await;
             let Some(c) = self.cl(id) else { return false };
             if c.camp_timer.check() {
+                // LeaveGroup, then Save
+                Box::pin(self.client_leave_group(id)).await;
                 Box::pin(self.client_save(id, 0)).await;
                 let Some(c) = self.cl(id) else { return false };
                 c.instalog = true;
@@ -871,6 +874,7 @@ impl Server {
             let Some(c) = self.cl(id) else { return false };
             c.client_state = ClientState::LinkDead;
             if zoning || instalog || gm {
+                self.group_hears_it_go(id, zoning).await;
                 Box::pin(self.on_disconnect(id, false)).await;
                 return false;
             }
@@ -889,6 +893,21 @@ impl Server {
             self.client_linkdead_ai_start(id);
         }
         true
+    }
+
+    /// The group part of `Client::Process` for a client that zones, logs out or is a GM whose connection ended:
+    /// the group hears it; a client that logs out leaves the group, one that zones keeps its place (`MemberZoned`).
+    async fn group_hears_it_go(&mut self, id: u16, zoning: bool) {
+        let name = self.name_of(id);
+        if self.groups.get_group_by_client_name(&name).is_none() {
+            return;
+        }
+        if zoning {
+            self.message_group_type(id, 15, &format!("{name} left the zone."));
+        } else {
+            self.message_group_type(id, 15, &format!("{name} logged out."));
+            self.client_leave_group(id).await;
+        }
     }
 
     /// Client::~Client (and EntityList::RemoveMob / Mob::~Mob): who-list removal, the final save,
@@ -1486,6 +1505,40 @@ mod zone_line_tests {
                 .iter()
                 .any(|(op, _)| *op == OP_DeleteSpawn)
         );
+    }
+
+    /// `Client::Process` of a client that zones: "X left the zone." to the group, and it keeps its place in the group
+    /// (`Group::MemberZoned`); one that logs out says "X logged out." and leaves it. Before, a client zoning out left
+    /// (and, in a group of two, disbanded) its group.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_zoning_client_keeps_its_group_and_a_logging_out_one_leaves() {
+        for zoning in [true, false] {
+            let (mut s, _rx) = server(0, dead_db(), vec![]);
+            let a = connected(&mut s, b"Zoner");
+            let b = connected(&mut s, b"Friend");
+            let c = connected(&mut s, b"Third");
+            let mut g = crate::groups::Group::new(1, "Friend".to_string());
+            for (i, n) in ["Friend", "Zoner", "Third"].iter().enumerate() {
+                g.members.push(crate::groups::GroupMember {
+                    name: (*n).to_string(),
+                    character_id: i as u32 + 1,
+                    is_merc: false,
+                    roles: 0,
+                });
+            }
+            s.groups.groups.insert(1, g);
+            s.cl(b).unwrap().outbox.clear();
+            s.group_hears_it_go(a, zoning).await;
+            // OnDisconnect(false) does not take it out of the group either
+            s.on_disconnect(a, false).await;
+            assert_eq!(
+                s.groups.get_group_by_client_name("Zoner").is_some(),
+                zoning,
+                "zoning {zoning}"
+            );
+            assert!(!s.cl(b).unwrap().outbox.is_empty());
+            let _ = c;
+        }
     }
 
     /// main.cpp: every Zone:UpdateWhoTimer seconds (checked every 10 s) the client list keepalive

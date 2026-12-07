@@ -4298,6 +4298,25 @@ mod tests {
         assert_eq!(skill_of(&s, c, MEDITATE), 0);
     }
 
+    /// `Client::Process`: every off hand tick of a dual wielder tries to raise Dual Wield (`CheckIncreaseSkill(
+    /// SkillDualWield, target, -10)`) before the dual wield check. Before, nothing in a fight raised it.
+    #[tokio::test]
+    async fn an_off_hand_tick_raises_dual_wield() {
+        // every roll is 0: the skill up and the checks pass
+        let mut s = server_with_zone(&[0.0]);
+        let c = add_client(&mut s, class::MONK, 50, NEAR);
+        give_skill(&mut s, c, skill::DUAL_WIELD, 100, 200);
+        let n = add_npc(&mut s, 50, 1_000_000, "", npc_at(2.0, 0.0));
+        let cl = s.entity.clients.get_mut(&c).unwrap();
+        cl.combat.target = Some(n);
+        cl.combat.auto_attack = true;
+        s.refresh_client_attack_timers(c);
+        let delay = s.entity.clients[&c].combat.timers.secondary.duration().max(1);
+        crate::timer::set_for_test(10_000 + 2 * delay + 2);
+        s.client_melee_tick(c).await;
+        assert_eq!(skill_of(&s, c, skill::DUAL_WIELD), 101);
+    }
+
     #[tokio::test]
     async fn skill_ups_need_room_below_the_cap_and_a_target_that_is_not_gray() {
         let mut s = server_with_zone(&[0.0, 0.0, 0.0]);

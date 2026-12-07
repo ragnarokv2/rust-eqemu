@@ -1405,12 +1405,10 @@ impl Server {
         if !los || !is_facing(a, b) {
             return;
         }
-        // TryCombatProcs and the defender's defensive procs, every attack tick of a hand
-        for (tick, hand) in [(main, SLOT_PRIMARY), (off, SLOT_SECONDARY)] {
-            if !tick {
-                continue;
-            }
-            Box::pin(self.client_hand_procs(id, target, hand)).await;
+        // TryCombatProcs and TriggerDefensiveProcs of the primary hand with every primary tick; the off hand's
+        // TryCombatProcs come below, once its dual wield check passed (Client::Process)
+        if main {
+            Box::pin(self.client_hand_procs(id, target, SLOT_PRIMARY)).await;
         }
         if self.combat_body(target).is_none() {
             return;
@@ -1445,12 +1443,23 @@ impl Server {
                 Box::pin(self.ae_attack(id, 40.0, SLOT_PRIMARY, 0, false, 1)).await;
             }
         }
+        // Client::Process: every off hand tick tries to raise Dual Wield (against the target, -10) before the
+        // dual wield check; a pass runs the hand's combat procs (no defensive procs) and its rounds
+        if off {
+            self.check_increase_skill(id, skill::DUAL_WIELD, Some(target), -10);
+        }
         if off
             && self.rules.f().client_check_dual_wield(
                 &m,
                 &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
             )
         {
+            let wpn = self
+                .entity
+                .clients
+                .get(&id)
+                .and_then(|c| c.items.inv.get(SLOT_SECONDARY as i16).cloned());
+            Box::pin(self.try_combat_procs(id, target, SLOT_SECONDARY, wpn)).await;
             Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
             if m.get_skill(skill::DOUBLE_ATTACK) > 149 && self.client_double_attack(&m) {
                 Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;

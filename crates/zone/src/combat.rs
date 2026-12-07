@@ -3542,7 +3542,7 @@ mod tests {
             current_hp: 1000,
             ..Default::default()
         };
-        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 2.0, 3.0, 0.0], None));
+        let _npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 2.0, 3.0, 0.0], None));
         let c = s.entity.clients.get_mut(&id).unwrap();
         c.combat.target = Some(id);
         c.combat.auto_attack = true;

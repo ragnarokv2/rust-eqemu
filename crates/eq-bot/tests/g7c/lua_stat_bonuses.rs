@@ -289,6 +289,10 @@ fn group7c_stat_bonuses() {
                 "INSERT IGNORE INTO {{p}}items SELECT * FROM items WHERE id = (SELECT MIN(id) FROM (SELECT id FROM items WHERE id < 30000 AND {w}) t)"
             )
         })
+        .chain(std::iter::once(
+            // the bot's class and race may not use the item: open it up (the scratch copy only)
+            "UPDATE {p}items SET classes = 65535, races = 65535, reqlevel = 1, reclevel = 0 WHERE id < 30000".to_string(),
+        ))
         .collect();
     run_with(tweaks, |st| async move {
         let p = st.prefix.clone();
@@ -383,6 +387,8 @@ fn group7c_stat_bonuses() {
                     .unwrap()
                     .flatten()
                     .unwrap_or_default(),
+                // an unset range is -1 in every bonus set
+                None if m == "AggroRange" || m == "AssistRange" => "-1".to_string(),
                 None => "0".to_string(),
             };
             let got = have.get(&format!("bi{i}")).cloned().unwrap_or_default();
@@ -395,7 +401,12 @@ fn group7c_stat_bonuses() {
                     .get(&format!("b{kind}{i}"))
                     .cloned()
                     .unwrap_or_default();
-                if norm(&got) != "0.000" {
+                let zero = if m == "AggroRange" || m == "AssistRange" {
+                    "-1.000"
+                } else {
+                    "0.000"
+                };
+                if norm(&got) != zero {
                     bad.push(format!("{name} bonuses {m}: got {got:?}"));
                 }
             }

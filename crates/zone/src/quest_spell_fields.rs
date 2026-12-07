@@ -93,7 +93,7 @@ pub(crate) fn spell_field(s: &SpellData, name: &str, index: usize) -> Option<Ite
         "ViralTargets" => Int(i64::from(s.extra.ints.viral_targets)),
         "ViralTimer" => Int(i64::from(s.extra.ints.viral_timer)),
         "ZoneType" => Int(i64::from(s.extra.ints.zone_type)),
-        "SpellCategory" => Int(i64::from(s.spell_class)),
+        "SpellCategory" => Int(i64::from(s.spell_category)),
         // the rest of eq.get_spell_stat's columns (GetSpellStatValue); no Lua_Spell method of their own
         "DotStackingExempt" => Int(i64::from(s.dot_exempt)),
         "NoPartialResist" => Int(i64::from(f.no_partial_resist)),

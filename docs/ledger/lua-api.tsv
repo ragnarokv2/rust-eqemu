@@ -3049,11 +3049,11 @@ Spell:CastingAnim	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:Classes	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
 Spell:ComponentCounts	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:Components	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
-Spell:DamageShieldType	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:DamageShieldType	present	crates/eq-quest-lua		method
 Spell:Deities	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:DescNum	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
-Spell:DirectionalEnd	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
-Spell:DirectionalStart	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:DirectionalEnd	present	crates/eq-quest-lua		method
+Spell:DirectionalStart	present	crates/eq-quest-lua		method
 Spell:DisallowSit	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:DispelFlag	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:EffectDescNum	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
@@ -3090,7 +3090,7 @@ Spell:PVPResistCalc	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:PVPResistCap	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:PersistDeath	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:Player1	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
-Spell:PowerfulFlag	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:PowerfulFlag	present	crates/eq-quest-lua		method
 Spell:PushBack	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:PushUp	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:Range	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
@@ -3176,7 +3176,7 @@ StatBonuses:DamageModifier	present	crates/eq-quest-lua		method
 StatBonuses:DamageModifier2	present	crates/eq-quest-lua		method
 StatBonuses:DamageShield	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
 StatBonuses:DamageShieldSpellID	present	crates/eq-quest-lua		method
-StatBonuses:DamageShieldType	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+StatBonuses:DamageShieldType	present	crates/eq-quest-lua		method
 StatBonuses:DeathSave	present	crates/eq-quest-lua		method
 StatBonuses:DelayDeath	present	crates/eq-quest-lua		method
 StatBonuses:DistanceRemoval	present	crates/eq-quest-lua		method

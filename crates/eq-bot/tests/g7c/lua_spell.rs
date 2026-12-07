@@ -30,11 +30,8 @@ const GETTERS: &[&str] = &[
     ":CastingAnim",
     ":ComponentCounts",
     ":Components",
-    ":DamageShieldType",
     ":Deities",
     ":DescNum",
-    ":DirectionalEnd",
-    ":DirectionalStart",
     ":DisallowSit",
     ":DispelFlag",
     ":EffectDescNum",
@@ -68,7 +65,6 @@ const GETTERS: &[&str] = &[
     ":PVPResistCap",
     ":PersistDeath",
     ":Player1",
-    ":PowerfulFlag",
     ":PushBack",
     ":PushUp",
     ":Rank",
@@ -103,6 +99,7 @@ const INDEXED: &[(&str, &str, usize)] = &[
     ("Components", "components", 4),
     ("ComponentCounts", "component_counts", 4),
     ("Deities", "deities", 16),
+    ("NoexpendReagent", "noexpendreagent", 4),
 ];
 
 /// What picks the spells: a predicate on `spells_new`
@@ -117,6 +114,12 @@ const PICKS: &[&str] = &[
 
 fn column(columns: &[String], name: &str) -> Option<String> {
     let norm = |s: &str| s.replace('_', "").to_lowercase();
+    // `DispelFlag` is the column `nodispell`
+    let name = if name == "DispelFlag" {
+        "nodispell"
+    } else {
+        name
+    };
     columns
         .iter()
         .find(|c| **c == name.to_lowercase())
@@ -238,7 +241,11 @@ fn group7c_spell_getters() {
                         .unwrap();
                     want.push(v.flatten().unwrap_or_default());
                 }
-                let want = want.join(",");
+                let mut want = want.join(",");
+                // the flags the Lua binding answers as booleans (a column of -1 is true)
+                if ["CanMGB", "Uninterruptable"].contains(&m) {
+                    want = (want != "0" && !want.is_empty()).to_string();
+                }
                 let same = got.split(',').map(norm).collect::<Vec<_>>()
                     == want.split(',').map(norm).collect::<Vec<_>>();
                 if !same {

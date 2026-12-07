@@ -991,7 +991,13 @@ impl Server {
         let Some(entry) = self.spells.get(s.spell_id).cloned() else {
             return;
         };
-        let cast_ms = entry.formula.cast_time;
+        // AIDoSpellCast: a spell with manacost -2 is cast with time 0 (instant, no mana); every other with -1
+        // (the spell's own cast time). Before, the -2 spells took their cast time too.
+        let cast_ms = if s.mana_cost == -2 {
+            0
+        } else {
+            entry.formula.cast_time
+        };
         // the autocast timer waits for the cast to end
         ai.autocast.disable();
         let mut cast = crate::spells::Cast::npc(
@@ -1517,6 +1523,31 @@ mod tests {
             "still on cooldown"
         );
         assert_eq!(s.entity.clients[&client].combat_hp(), hp);
+    }
+
+    /// NPC::AIDoSpellCast: an AI spell with manacost -2 is cast with time 0, instant and without mana. Before, it
+    /// took the spell's cast time like the others.
+    #[tokio::test]
+    async fn an_ai_spell_with_manacost_minus_two_is_instant() {
+        let (mut s, client, nid) = fixture();
+        give_spell(&mut s, nid, NUKE, 0, -1);
+        s.entity
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .spell_ai
+            .as_mut()
+            .unwrap()
+            .spells[0]
+            .mana_cost = -2;
+        s.process_npc_spells().await;
+        assert!(s.entity.npcs[&nid].casting.is_casting());
+        crate::timer::set_for_test(10_002);
+        s.process_npc_spells().await;
+        assert!(
+            s.entity.clients[&client].combat_hp() < 500,
+            "the nuke landed at once, the cast time of the spell is 1 s"
+        );
     }
 
     /// NPC::AICastSpell SpellType_Root: no root on a target that is feared (`!rootee->IsFeared()`). Before,

@@ -70,17 +70,10 @@ fn group7c_quest_actions_seen_by_the_player() {
 
         gm.say("#g7cas1");
         tokio::time::sleep(Duration::from_millis(4000)).await;
-        // an NPC's say and shout are channel messages, an emote a text line
-        let texts = gm.with_model(|m| {
-            let mut v = m.texts.clone();
-            v.extend(m.chat.iter().map(|c| c.text.clone()));
-            v
-        });
-        for want in ["g7c-say", "g7c-shout", "g7c-emote"] {
-            assert!(
-                texts.iter().any(|t| t.contains(want)),
-                "no chat line with {want:?}: {texts:?}"
-            );
+        // Mob::Say / Shout / Emote are string messages (GENERIC_SAY 1032, GENERIC_SHOUT 1034, GENERIC_EMOTE 1036)
+        let ids = gm.with_model(|m| m.messages.clone());
+        for (what, id) in [("Say", 1032u32), ("Shout", 1034), ("Emote", 1036)] {
+            assert!(ids.contains(&id), "no message {id} for NPC:{what}: {ids:?}");
         }
         let (mx, my) = gm.with_model(|m| (m.me.x, m.me.y));
         assert!(

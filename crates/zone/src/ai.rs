@@ -622,7 +622,8 @@ impl Server {
         if stand {
             n.appearance = EA_STANDING;
         }
-        let yell = !n.ai.assist_aggro && n.ai.assist_cap < cap_rule;
+        // a pet does not call for help (`IsPet()` hands that to its owner, a client's is not AI controlled)
+        let yell = !n.ai.assist_aggro && n.ai.assist_cap < cap_rule && n.pet.is_none();
         if n.wp.grid > 0 {
             n.wp.distracted_from_grid = true;
         }
@@ -733,6 +734,10 @@ impl Server {
             && !n.combat.hate.is_empty()
             && !n.ai.assist_aggro
             && n.ai.assist_cap < cap_rule
+            && !n
+                .pet
+                .as_ref()
+                .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED)
         {
             let top = n.combat.target.or_else(|| n.combat.hate.target());
             if n.combat.target.is_none() {
@@ -967,6 +972,38 @@ mod tests {
     }
 
     /// `AI_Event_Engaged`: a caster that is pulled casts within 300 ms (the autocast timer restarts at 300 ms);
+    /// `NPC::Process`: the periodic call for help skips a charmed NPC (`!Charmed()`), and `AI_Event_Engaged` has a pet
+    /// hand the call to its owner. Before, a charmed NPC with a hate list picked a target and yelled for help.
+    #[tokio::test]
+    async fn a_charmed_npc_does_not_call_for_help() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        for (i, charmed) in [false, true].into_iter().enumerate() {
+            crate::timer::set_for_test(1000 + 20_000 * i as u32);
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.pet = charmed.then(|| {
+                crate::pets::PetState::new(
+                    client,
+                    b"Owner".to_vec(),
+                    crate::pets::pet_type::CHARMED,
+                    0,
+                    0,
+                )
+            });
+            n.combat.hate.add(client, 10, 0);
+            n.combat.target = None;
+            n.ai.assist_aggro = false;
+            n.ai.assist_cap = 0;
+            n.ai.assist_timer = crate::timer::Timer::new(1);
+            crate::timer::set_for_test(11_000 + 20_000 * i as u32);
+            s.ai_assist_timers(npc);
+            assert_eq!(
+                s.entity.npcs[&npc].combat.target.is_some(),
+                !charmed,
+                "charmed {charmed}"
+            );
+        }
+    }
+
     /// `CheckFlee`: a casting NPC does not start to flee.
     #[tokio::test]
     async fn an_engaged_caster_casts_soon_and_a_casting_npc_does_not_flee() {

@@ -36,6 +36,22 @@ impl crate::client::Client {
 }
 
 impl Server {
+    /// `EntityList::SendZonePVPUpdates(to)` (called when a client zones in): every PVP client announces its flag
+    /// to the whole zone (`SendAppearancePacket(AppearanceType::PVP, GetPVP(), true, false, to)`: `whole_zone`
+    /// wins over `to`).
+    pub(crate) fn send_zone_pvp_updates(&mut self) {
+        let pvp: Vec<u16> = self
+            .entity
+            .clients
+            .values()
+            .filter(|c| c.get_pvp())
+            .map(|c| c.id)
+            .collect();
+        for id in pvp {
+            self.send_appearance(id, 4, 1, true);
+        }
+    }
+
     /// `Client::CheckRegionTypeChanges`: leaving water clears the water aggro (`EntityList::ClearWaterAggro`);
     /// entering a PVP region of the water map makes the player temporarily PVP, leaving it ends that.
     pub(crate) fn check_region_type_changes(&mut self, id: u16) {
@@ -204,6 +220,40 @@ impl Server {
             .then(|| self.pvp_allowed(a, b, !detrimental))
     }
 
+    /// `Mob::IsBeneficialAllowed(target)`: the target allows it (`GetAllowBeneficial`), or by the owners (a pet counts as
+    /// its owner): the same mob, two players by their PVP flags or a duel, two NPCs; never between a player and an
+    /// NPC, nor to a client that became an NPC from a client.
+    pub(crate) fn beneficial_allowed(&self, src: u16, target: u16) -> bool {
+        let Some(t) = self.entity.mob_ref(target) else {
+            return false;
+        };
+        let special38 = self
+            .entity
+            .npcs
+            .get(&target)
+            .is_some_and(|n| n.ai.special[38] != 0);
+        if t.allow_beneficial || special38 {
+            return true;
+        }
+        let (a, b) = (
+            self.owner_of(src).unwrap_or(src),
+            self.owner_of(target).unwrap_or(target),
+        );
+        // a real player only meets another real player; every other pair is fine
+        let player = |i| {
+            self.entity
+                .clients
+                .get(&i)
+                .is_some_and(|c| c.become_npc.is_none())
+        };
+        a == b
+            || match (player(a), player(b)) {
+                (true, true) => self.pvp_allowed(a, b, true),
+                (false, false) => true,
+                _ => false,
+            }
+    }
+
     /// The PVP loot part of `Client::Death`: on a PVP server (`ServerType` 1) the `PvPreward`
     /// variable sets what a client killer may take from the corpse (1 one item, 2 anything, 3 the
     /// `PvPitem` item) and the killer's group may loot it; the killer must be a client itself.
@@ -357,6 +407,19 @@ mod tests {
         (s, ids)
     }
 
+    /// `EntityList::SendZonePVPUpdates`: a client zoning in is told which players already in the zone are PVP.
+    /// Before, nothing told it.
+    #[test]
+    fn zoning_in_tells_the_zone_who_is_pvp() {
+        let (mut s, [a, b, c]) = world();
+        s.cl(a).unwrap().pp.pvp = 1;
+        s.cl(b).unwrap().temp_pvp = true;
+        s.send_zone_pvp_updates();
+        // one OP_SpawnAppearance per PVP player reaches everyone, the third included
+        assert_eq!(count(&mut s, c, OP_SpawnAppearance), 2);
+        assert_eq!(count(&mut s, a, OP_SpawnAppearance), 2);
+    }
+
     fn count(s: &mut Server, id: u16, op: eq_rof2::EmuOp) -> usize {
         s.cl(id)
             .unwrap()
@@ -417,6 +480,38 @@ mod tests {
         assert!(!n.combat.hate.contains(client));
         assert!(n.combat.feign_memory.is_empty());
         assert_eq!(n.combat.target, None);
+    }
+
+    /// `SpellOnTarget`: a group only spell (good_effect 2) takes hold on a member of the caster's group or on the
+    /// caster, not on a stranger. Before, it held on anybody.
+    #[tokio::test]
+    async fn a_group_only_spell_does_not_hold_on_a_stranger() {
+        let (mut s, [a, b, _]) = world();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut heal = crate::spell_effects::tests::spell(355, 0, 40, 0, false);
+        heal.formula.good_effect = 2;
+        s.spells.insert_for_test(heal.clone());
+        let mob = s.spell_mob(a).unwrap();
+        let hp = |s: &Server, id| s.entity.clients[&id].current_hp;
+        s.entity.clients.get_mut(&b).unwrap().current_hp = 10;
+        s.land_spell(a, b, &mob, &heal).await;
+        assert_eq!(hp(&s, b), 10, "a stranger");
+        s.land_spell(a, a, &mob, &heal).await;
+    }
+
+    /// `Mob::IsAttackAllowed` (`_BECOMENPC`): a client a GM turned into an NPC can be fought by a client of at most
+    /// its level cap with no PVP flag, by none above it. Before, two clients without PVP or a duel never could.
+    #[test]
+    fn a_become_npc_client_can_be_fought_up_to_its_level_cap() {
+        let (mut s, [a, b, _]) = world();
+        assert!(!s.attack_allowed(a, b));
+        let level = s.entity.clients[&a].level;
+        s.entity.clients.get_mut(&b).unwrap().become_npc = Some(i32::from(level));
+        assert!(s.attack_allowed(a, b) && s.attack_allowed(b, a));
+        s.entity.clients.get_mut(&b).unwrap().become_npc = Some(i32::from(level) - 1);
+        assert!(!s.attack_allowed(a, b) && !s.attack_allowed(b, a));
     }
 
     #[tokio::test]

@@ -622,7 +622,8 @@ impl Server {
         if stand {
             n.appearance = EA_STANDING;
         }
-        let yell = !n.ai.assist_aggro && n.ai.assist_cap < cap_rule;
+        // a pet does not call for help (`IsPet()` hands that to its owner, a client's is not AI controlled)
+        let yell = !n.ai.assist_aggro && n.ai.assist_cap < cap_rule && n.pet.is_none();
         if n.wp.grid > 0 {
             n.wp.distracted_from_grid = true;
         }
@@ -733,6 +734,10 @@ impl Server {
             && !n.combat.hate.is_empty()
             && !n.ai.assist_aggro
             && n.ai.assist_cap < cap_rule
+            && !n
+                .pet
+                .as_ref()
+                .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED)
         {
             let top = n.combat.target.or_else(|| n.combat.hate.target());
             if n.combat.target.is_none() {
@@ -757,7 +762,8 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
-        if !n.ai.target_check.check() || n.npc_aggro {
+        // (a swarm pet keeps the NPCs it fights: `!GetSwarmInfo()`)
+        if !n.ai.target_check.check() || n.npc_aggro || n.swarm.is_some() {
             return;
         }
         let Some(n) = self.entity.npcs.get(&id) else {
@@ -967,6 +973,76 @@ mod tests {
     }
 
     /// `AI_Event_Engaged`: a caster that is pulled casts within 300 ms (the autocast timer restarts at 300 ms);
+    /// `NPC::Process`: the periodic call for help skips a charmed NPC (`!Charmed()`), and `AI_Event_Engaged` has a pet
+    /// hand the call to its owner. Before, a charmed NPC with a hate list picked a target and yelled for help.
+    #[tokio::test]
+    async fn a_charmed_npc_does_not_call_for_help() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        for (i, charmed) in [false, true].into_iter().enumerate() {
+            crate::timer::set_for_test(1000 + 20_000 * i as u32);
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.pet = charmed.then(|| {
+                crate::pets::PetState::new(
+                    client,
+                    b"Owner".to_vec(),
+                    crate::pets::pet_type::CHARMED,
+                    0,
+                    0,
+                )
+            });
+            n.combat.hate.add(client, 10, 0);
+            n.combat.target = None;
+            n.ai.assist_aggro = false;
+            n.ai.assist_cap = 0;
+            n.ai.assist_timer = crate::timer::Timer::new(1);
+            crate::timer::set_for_test(11_000 + 20_000 * i as u32);
+            s.ai_assist_timers(npc);
+            assert_eq!(
+                s.entity.npcs[&npc].combat.target.is_some(),
+                !charmed,
+                "charmed {charmed}"
+            );
+        }
+    }
+
+    /// `AI_Process`: only an NPC that is neither `npc_aggro` nor a swarm pet wipes the NPCs from its hate list at its
+    /// target check. Before, a swarm pet forgot every NPC it was set on.
+    #[tokio::test]
+    async fn a_swarm_pet_keeps_the_npcs_on_its_hate_list() {
+        let (mut s, _client, npc) = crate::spell_effects::tests::zone_fixture();
+        let foe = s.add_npc(crate::npc::Npc::new(
+            std::sync::Arc::new(crate::npc_types::NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        for (i, swarm) in [false, true].into_iter().enumerate() {
+            crate::timer::set_for_test(1000 + 100_000 * i as u32);
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.swarm = swarm.then(|| crate::pet_kinds::SwarmInfo {
+                owner: 0,
+                owner_bonus: Default::default(),
+                duration: crate::timer::Timer::new(1000),
+                target: 0,
+            });
+            n.combat.hate.add(foe, 10, 0);
+            n.ai.target_check = crate::timer::Timer::new(1);
+            crate::timer::set_for_test(60_000 + 100_000 * i as u32);
+            s.ai_target_check(npc);
+            assert_eq!(
+                s.entity.npcs[&npc].combat.hate.contains(foe),
+                swarm,
+                "swarm {swarm}"
+            );
+        }
+    }
+
     /// `CheckFlee`: a casting NPC does not start to flee.
     #[tokio::test]
     async fn an_engaged_caster_casts_soon_and_a_casting_npc_does_not_flee() {

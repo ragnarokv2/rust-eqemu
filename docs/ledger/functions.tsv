@@ -67,8 +67,8 @@ zone/aggro.cpp Mob::CheckPositioningLosFN	excluded	only bots call it (bot.cpp co
 zone/aggro.cpp Mob::CheckWillAggro	present	crates/zone/src/aggro.rs	-	
 zone/aggro.cpp Mob::ClearFeignMemory	present	crates/zone/src/feign.rs	-	
 zone/aggro.cpp Mob::CombatRange	present	crates/eq-quest-lua/src/host.rs	-	
-zone/aggro.cpp Mob::IsAttackAllowed	present	crates/zone/src/special_attacks.rs	-	
-zone/aggro.cpp Mob::IsBeneficialAllowed	present	crates/zone/src/quest_mob_reads.rs	-	
+zone/aggro.cpp Mob::IsAttackAllowed	present	crates/zone/src/pvp.rs	-	
+zone/aggro.cpp Mob::IsBeneficialAllowed	present	crates/zone/src/pvp.rs	-	
 zone/aggro.cpp Mob::IsOnFeignMemory	present	crates/zone/src/feign.rs	-	
 zone/aggro.cpp Mob::IsPetAggroExempt	present	crates/zone/src/aggro.rs	-	
 zone/aggro.cpp Mob::PassCharismaCheck	present	crates/zone/src/pet_kinds.rs	-	
@@ -3032,7 +3032,7 @@ zone/entity.cpp EntityList::SendZoneAppearance	present	crates/zone/src/client_pa
 zone/entity.cpp EntityList::SendZoneCorpses	present	crates/zone/src/ops_w3.rs	-	evidence.tsv
 zone/entity.cpp EntityList::SendZoneCorpsesBulk	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/entity.cpp EntityList::SendZoneObjects	present	crates/zone/src/doors.rs	-	
-zone/entity.cpp EntityList::SendZonePVPUpdates	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/entity.cpp EntityList::SendZonePVPUpdates	present	crates/zone/src/pvp.rs	-	
 zone/entity.cpp EntityList::SendZoneSpawns	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/entity.cpp EntityList::SendZoneSpawnsBulk	present	crates/zone/src/client_packet.rs	-	
 zone/entity.cpp EntityList::SignalAllBotsByOwnerCharacterID	excluded	S1 bots	-	evidence.tsv

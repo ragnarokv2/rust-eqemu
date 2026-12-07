@@ -10854,7 +10854,7 @@ zone/spells.cpp Mob::BuffFadeByEffect	present	crates/zone/src/pet_kinds.rs	-
 zone/spells.cpp Mob::BuffFadeBySitModifier	present	crates/zone/src/horse.rs	-	
 zone/spells.cpp Mob::BuffFadeBySpellID	present	crates/zone/src/spell_client_ops.rs	-	
 zone/spells.cpp Mob::BuffFadeBySpellIDAndCaster	present	crates/zone/src/aura.rs	-	
-zone/spells.cpp Mob::BuffFadeDetrimental	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/spells.cpp Mob::BuffFadeDetrimental	present	crates/zone/src/bonus_consumers.rs	-	
 zone/spells.cpp Mob::BuffFadeDetrimentalByCaster	present	crates/zone/src/pet_kinds.rs	-	
 zone/spells.cpp Mob::BuffFadeNonPersistDeath	present	crates/zone/src/bonus_consumers.rs	-	
 zone/spells.cpp Mob::BuffFadeSongs	present	crates/zone/src/quest_mob_ops.rs	-	

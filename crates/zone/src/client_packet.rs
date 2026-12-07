@@ -1147,8 +1147,9 @@ impl Server {
         c.queue(OP_ZoneEntry, pod::to_vec(&sze));
         let _ = self.cl(id).map(|_| ());
         self.send_zone_spawns_bulk(id);
+        // SendZonePVPUpdates (no corpses here)
+        self.send_zone_pvp_updates();
         tm.step("zone spawns");
-        // corpses, PVP and seasonal updates: no corpses here; SendZonePVPUpdates is per client below
         let tod = self
             .zone
             .as_ref()

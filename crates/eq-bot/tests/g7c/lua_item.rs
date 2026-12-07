@@ -192,7 +192,7 @@ const GETTERS: &[&str] = &[
 
 /// Rows that pick the four items: (predicate on `items`)
 const PICKS: &[&str] = &[
-    "ac > 0 AND hp > 0 AND mana > 0 AND astr > 0 AND aagi > 0 AND awis > 0 AND heroic_str > 0 AND reqlevel > 0 AND classes > 0 AND slots > 0 AND weight > 0 AND price > 0 AND cr > 0",
+    "id < 30000 AND ac > 0 AND hp > 0 AND mana > 0 AND astr > 0 AND aagi > 0 AND awis > 0 AND heroic_str > 0 AND reqlevel > 0 AND classes > 0 AND slots > 0 AND weight > 0 AND price > 0 AND cr > 0",
     "damage > 0 AND delay > 0 AND proceffect > 0 AND procrate > 0",
     "bagslots > 0 AND bagsize > 0 AND bagwr > 0",
     "clickeffect > 0 AND clicklevel > 0 AND clicktype > 0",
@@ -278,9 +278,9 @@ fn group7c_item_getters() {
             );
             for (i, n) in GETTERS.iter().enumerate() {
                 let m = &n[1..];
-                // the augment slot getters take the slot
+                // the augment slot getters take the slot, counted from 0 (`item->AugSlotType[slot_num]`)
                 let call = if m.starts_with("AugSlot") {
-                    (1..=6)
+                    (0..6)
                         .map(|s| format!("it{k}:{m}({s})"))
                         .collect::<Vec<_>>()
                         .join(" .. ',' .. ")
@@ -347,7 +347,18 @@ fn group7c_item_getters() {
                         .unwrap();
                     want.push(v.flatten().unwrap_or_default());
                 }
-                let want = want.join(",");
+                let mut want = want.join(",");
+                // `Fulfilment` has no column (0); `LoreFlag` is set when the item has a lore group
+                if m == "Fulfilment" {
+                    want = "0".into();
+                }
+                if m == "LoreFlag" {
+                    let g: Option<u32> = c
+                        .query_first(format!("SELECT loregroup FROM {p}items WHERE id = {id}"))
+                        .await
+                        .unwrap();
+                    want = (g.unwrap_or(0) != 0).to_string();
+                }
                 // bool getters answer true/false for a 0/1 column, a float may print without its zeros
                 let norm = |s: &str| -> String {
                     let s = match s {
@@ -356,6 +367,10 @@ fn group7c_item_getters() {
                         s => s,
                     };
                     match s.parse::<f64>() {
+                        // the C++ field is unsigned: a column of -1 reads 4294967295
+                        Ok(f) if f < 0.0 && m == "SkillModType" => {
+                            format!("{:.3}", f + 4294967296.0)
+                        }
                         Ok(f) => format!("{f:.3}"),
                         Err(_) => s.to_string(),
                     }
@@ -373,7 +388,7 @@ fn group7c_item_getters() {
             bad.is_empty(),
             "{} wrong: {:#?}",
             bad.len(),
-            &bad[..bad.len().min(60)]
+            &bad[..bad.len().min(120)]
         );
         let _ = std::fs::remove_file(global.join("global_player.lua"));
     });

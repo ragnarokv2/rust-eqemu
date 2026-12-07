@@ -92,7 +92,7 @@ fn group7c_door_methods() {
             ))
             .await
             .unwrap();
-        assert!(ids.len() == 3, "the zone has too few doors: {ids:?}");
+        assert!(ids.len() >= 2, "the zone has too few doors: {ids:?}");
         let (changed_a, changed_b) = (ids[0], ids[1]);
         let extra: Vec<u32> = c
             .query(format!(
@@ -106,7 +106,7 @@ fn group7c_door_methods() {
                 ids.push(i);
             }
         }
-        let read: Vec<u32> = ids[2..].to_vec();
+        let read: Vec<u32> = ids.clone();
         let mut cases: Vec<(u32, String, String)> = Vec::new();
         for id in &read {
             for (call, col) in COLUMN {
@@ -136,7 +136,7 @@ fn group7c_door_methods() {
             "local function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:d' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nlocal function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:de' .. k, tostring(v)) end\nend\nfunction event_command(e)\n  local el = eq.get_entity_list()\n",
         );
         script += &format!(
-            "  local da = el:GetDoorsByDBID({changed_a})\n  local db = el:GetDoorsByDBID({changed_b})\n  if e.command == 'g7cds' then\n    local d = da\n"
+            "  local da = el:GetDoorsByDBID({changed_a})\n  local db = el:GetDoorsByDBID({changed_b})\n  local d\n  if e.command == 'g7cds' then\n    d = da\n"
         );
         for (i, (set, _, _)) in SET_ONE.iter().enumerate() {
             script += &format!("    r('a{i}', function() {set} end)\n");
@@ -145,7 +145,7 @@ fn group7c_door_methods() {
         for (i, (set, _, _)) in SET_TWO.iter().enumerate() {
             script += &format!("    r('b{i}', function() {set} end)\n");
         }
-        script += "  elseif e.command == 'g7cdg' then\n    local d = da\n";
+        script += "  elseif e.command == 'g7cdr' then\n    d = da\n";
         for (i, (_, check, _)) in SET_ONE.iter().enumerate() {
             script += &format!("    g('a{i}', function() return {check} end)\n");
         }
@@ -153,40 +153,44 @@ fn group7c_door_methods() {
         for (i, (_, check, _)) in SET_TWO.iter().enumerate() {
             script += &format!("    g('b{i}', function() return {check} end)\n");
         }
-        for (k, id) in read.iter().enumerate() {
+        script += "    eq.set_data('g7c:done2', '1')\n  elseif e.command == 'g7cdg' then\n";
+        for id in read.iter() {
             script += &format!("    d = el:GetDoorsByDBID({id})\n");
             for (i, (call_id, call, _)) in cases.iter().enumerate() {
                 if call_id == id {
                     script += &format!("    g('c{i}', function() return {call} end)\n");
                 }
             }
-            let _ = k;
         }
-        script += "    eq.set_data('g7c:done', '1')\n  end\nend\n";
+        script += "    eq.set_data('g7c:done1', '1')\n  end\nend\n";
         std::fs::write(global.join("global_player.lua"), script).unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;
         st.enter(&mut bot, "Doorbot").await;
-        bot.say("#g7cds");
-        tokio::time::sleep(Duration::from_millis(3000)).await;
-        bot.say("#g7cdg");
         let mut have: HashMap<String, String> = HashMap::new();
-        for _ in 0..100 {
-            let rows: Vec<(String, String)> = c
-                .query(format!(
-                    "SELECT `key`, `value` FROM {p}data_buckets WHERE `key` LIKE '%g7c:%'"
-                ))
-                .await
-                .unwrap();
-            have = rows
-                .into_iter()
-                .map(|(k, v)| (k.rsplit("g7c:").next().unwrap().to_string(), v))
-                .collect();
-            if have.contains_key("done") {
-                break;
+        for (cmd, done) in [("#g7cdg", "done1"), ("#g7cds", ""), ("#g7cdr", "done2")] {
+            bot.say(cmd);
+            tokio::time::sleep(Duration::from_millis(3000)).await;
+            if done.is_empty() {
+                continue;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            for _ in 0..100 {
+                let rows: Vec<(String, String)> = c
+                    .query(format!(
+                        "SELECT `key`, `value` FROM {p}data_buckets WHERE `key` LIKE '%g7c:%'"
+                    ))
+                    .await
+                    .unwrap();
+                have.extend(
+                    rows.into_iter()
+                        .map(|(k, v)| (k.rsplit("g7c:").next().unwrap().to_string(), v)),
+                );
+                if have.contains_key(done) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+            assert!(have.contains_key(done), "{cmd} never answered");
         }
-        assert!(have.contains_key("done"), "the script never finished");
         let norm = |s: &str| -> String {
             let s = match s {
                 "true" => "1",

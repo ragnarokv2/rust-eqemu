@@ -1336,3 +1336,40 @@ fn the_aa_cap_and_the_low_level_aa_percent_tell_the_player() {
         "below the AA level"
     );
 }
+
+/// `Client::SetEXP`: gaining one level says GAIN_LEVEL (447, "Welcome to level N"), several levels at once the
+/// yellow "Welcome to level N!" line. Before, a level gained from experience was silent.
+#[test]
+fn gaining_levels_from_experience_welcomes_the_player() {
+    use crate::client::{Client, ClientState, ConnState};
+    let s = fixture();
+    let run = |gain: u16| {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.level = 10;
+        c.pp.level = 10;
+        c.class_ = 1;
+        c.pp.race = 1;
+        let m = crate::combat::client_mob(&c, &s.combat_data, &s.rules);
+        let xp = u64::from(s.rules.f().exp_for_level(&m, &s.rules.formula, 10 + gain));
+        crate::death::set_exp(&mut c, &s.combat_data, &s.rules, xp, 2);
+        c
+    };
+    let one = run(1);
+    assert_eq!(one.level, 11);
+    assert!(
+        one.outbox
+            .iter()
+            .any(|(_, d)| d.windows(4).any(|w| w == 447u32.to_le_bytes())),
+        "GAIN_LEVEL"
+    );
+    let two = run(2);
+    assert_eq!(two.level, 12);
+    assert!(
+        two.outbox
+            .iter()
+            .any(|(_, d)| d.windows(20).any(|w| w == b"Welcome to level 12!")),
+        "several levels"
+    );
+}

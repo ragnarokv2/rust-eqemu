@@ -1523,12 +1523,14 @@ pub(crate) fn finish_set_exp(
     // maximum level, then SetLevel
     let exp_for = |l: u16| rules.f().exp_for_level(m, r, l);
     let mut check_level = u16::from(c.level) + 1;
+    let (mut level_count, mut level_increase) = (0, true);
     while set_exp >= exp_for(check_level) {
         check_level += 1;
         if check_level > 127 {
             check_level = 127;
             break;
         }
+        level_count += 1;
     }
     while set_exp < exp_for(check_level - 1) {
         check_level -= 1;
@@ -1536,6 +1538,7 @@ pub(crate) fn finish_set_exp(
             check_level = 2;
             break;
         }
+        level_increase = false;
     }
     check_level -= 1;
     let mut max_level = rules.i("Character:MaxExpLevel") as u8 as u16 + 1;
@@ -1555,6 +1558,18 @@ pub(crate) fn finish_set_exp(
     }
     c.pp.exp = set_exp;
     if c.level as u16 != check_level && check_level < max_level {
+        if level_increase {
+            // GAIN_LEVEL for one level, the yellow line for several; CORPSE_EXP_LOST on the first level that costs
+            // experience at death (CORPSE_ITEM_LOST is for the Underfoot and earlier clients)
+            if level_count == 1 {
+                c.message_string_args(334, 447, &[check_level.to_string().as_bytes()]);
+            } else {
+                c.message(15, &format!("Welcome to level {check_level}!"));
+            }
+            if i32::from(check_level) == rules.i("Character:DeathExpLossLevel") {
+                c.message_string(15, 1229);
+            }
+        }
         // the who-level appearance goes out from the caller (it needs the entity list)
         c.set_level(check_level as u8, false, exp_for, data, rules);
     }
@@ -1568,6 +1583,16 @@ pub(crate) fn finish_set_exp(
         c.send_aa_stats(required);
     }
     send_exp_bar(c, m, rules);
+    // [GM] You have gained %1 AXP and %2 EXP (%3).
+    if c.admin >= 200 && c.pp.gm != 0 {
+        let (aa, exp) = (c.pp.expAA, c.pp.exp);
+        let (aa, exp, next) = (
+            aa.to_string(),
+            exp.to_string(),
+            exp_for(u16::from(c.level) + 1).to_string(),
+        );
+        c.message_string_args(334, 1002, &[aa.as_bytes(), exp.as_bytes(), next.as_bytes()]);
+    }
 }
 
 pub(crate) fn send_exp_bar(

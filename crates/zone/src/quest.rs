@@ -2112,7 +2112,8 @@ impl Server {
         quests.set_watch(self.cfg.quest_watch);
         // PathManager: m_lua_mods_path = resolve_path("mods"), next to the server
         quests.set_mods_dir(Some(self.cfg.dir.join("mods")));
-        self.rules.formula.mods = eq_formulas::mods::Mods(Some(quests.mod_bridge()));
+        std::sync::Arc::make_mut(&mut self.rules.formula).mods =
+            eq_formulas::mods::Mods(Some(quests.mod_bridge()));
         self.quests = Some(quests);
     }
 
@@ -2136,7 +2137,7 @@ impl Server {
     /// The zone ends (or restarts): the engine thread stops with its Lua state.
     pub fn quests_stop(&mut self) {
         self.quests = None;
-        self.rules.formula.mods = eq_formulas::mods::Mods(None);
+        std::sync::Arc::make_mut(&mut self.rules.formula).mods = eq_formulas::mods::Mods(None);
         self.quest_pending.clear();
     }
 
@@ -3265,7 +3266,8 @@ pub(crate) mod tests {
         q.set_mods_dir(Some(dir.join("mods")));
         // a request with a reply: the mods are loaded once it comes back
         assert!(q.check_scripts(vec![]).is_empty());
-        s.rules.formula.mods = eq_formulas::mods::Mods(Some(q.mod_bridge()));
+        std::sync::Arc::make_mut(&mut s.rules.formula).mods =
+            eq_formulas::mods::Mods(Some(q.mod_bridge()));
         s.quests = Some(q);
     }
 

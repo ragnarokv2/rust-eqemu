@@ -305,7 +305,7 @@ impl Server {
         let my_pos = c.position;
         let mut list: Vec<(u16, f32)> = vec![];
         for n in self.entity.npcs.values() {
-            if !n.npc_type.trackable {
+            if !n.npc_type.trackable || self.is_invisible_to(n.id, id) {
                 continue;
             }
             let d = dist_no_z(n.position, my_pos);
@@ -315,7 +315,8 @@ impl Server {
             list.push((n.id, d));
         }
         for o in self.entity.clients.values() {
-            if o.id == id {
+            // a mob the tracker cannot see (invisible, hidden) is not on the list
+            if o.id == id || self.is_invisible_to(o.id, id) {
                 continue;
             }
             let d = dist_no_z(o.position, my_pos);
@@ -755,12 +756,18 @@ impl Server {
                         _ => n.loot_coin.copper -= coin_amount,
                     }
                 }
-                if let Some(c) = self.cl(thief) {
-                    c.pp.platinum += money[0] as i32;
-                    c.pp.gold += money[1] as i32;
-                    c.pp.silver += money[2] as i32;
-                    c.pp.copper += money[3] as i32;
-                }
+                // AddMoneyToPP(.., false): the coin is saved with the character
+                self.add_money_to_pp_update(
+                    thief,
+                    crate::loot::Coin {
+                        platinum: money[0],
+                        gold: money[1],
+                        silver: money[2],
+                        copper: money[3],
+                    },
+                    false,
+                )
+                .await;
                 // the response types: platinum 1, gold 2, silver 3, copper 4
                 self.send_pick_pocket_response(thief, npc, coin_amount, coin_type as u32 + 1, "");
                 return;
@@ -1551,6 +1558,32 @@ mod tests {
         m.iter().any(|b| b.windows(what.len()).any(|w| w == what))
     }
 
+    /// `NPC::PickPocket`: stolen coin goes through `AddMoneyToPP`, which saves the thief's currency. Before, the
+    /// coin was added to the purse and saved only with the next character save.
+    #[tokio::test]
+    async fn stolen_coin_is_saved_with_the_thief() {
+        let (mut s, a) = setup();
+        let n = npc(&mut s, "mark", 1, false, [0.0; 4]);
+        s.entity.npcs.get_mut(&n).unwrap().loot_coin.copper = 1000;
+        {
+            let c = s.cl(a).unwrap();
+            c.level = 10;
+            c.currency_loaded = true;
+            c.pp.skills[SKILL_PICK_POCKETS] = 200;
+        }
+        let cid = s.entity.clients[&a].character_id;
+        let before = s.writer.submitted(cid);
+        for _ in 0..200 {
+            s.npc_pick_pocket(n, a).await;
+            if s.entity.clients[&a].pp.copper > 0 {
+                break;
+            }
+        }
+        let copper = s.entity.clients[&a].pp.copper;
+        assert!(copper > 0, "some copper was taken");
+        assert!(s.writer.submitted(cid) > before, "the currency save");
+    }
+
     #[tokio::test]
     async fn assist_names_the_target_of_a_mob_in_range_and_nothing_out_of_range() {
         let (mut s, a) = setup();
@@ -1678,6 +1711,26 @@ mod tests {
         s.cl(a).unwrap().class_ = 1;
         s.handle_track(a).await;
         assert!(sent(&mut s, a, OP_Track).is_empty());
+    }
+
+    /// `EntityList::MakeTrackPacket`: a mob the tracker cannot see (`IsInvisible`) is not on the tracking list.
+    /// Before, an invisible mob showed up.
+    #[tokio::test]
+    async fn tracking_leaves_out_an_invisible_mob() {
+        let (mut s, a) = setup();
+        s.rules
+            .set("Character:RangerTrackingDistanceMultiplier", "10");
+        s.cl(a).unwrap().class_ = 4;
+        let deer = npc(&mut s, "a_deer", 3, true, [100.0, 0.0, 0.0, 0.0]);
+        let ghost = npc(&mut s, "a_ghost", 3, true, [100.0, 0.0, 0.0, 0.0]);
+        s.entity.npcs.get_mut(&ghost).unwrap().mob.invisible = 1;
+        s.handle_track(a).await;
+        let t = sent(&mut s, a, OP_Track);
+        assert_eq!(t[0].len(), 76, "only the visible one");
+        assert_eq!(
+            u32::from_le_bytes(t[0][0..4].try_into().unwrap()),
+            u32::from(deer)
+        );
     }
 
     #[tokio::test]

@@ -404,4 +404,39 @@ mod tests {
             Err(0x7fffffff)
         );
     }
+
+    /// Random and truncated bytes into every parser a peer's bytes reach: nothing panics.
+    #[test]
+    fn hostile_bytes_never_panic_the_parsers() {
+        let mut x = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        let valid = [
+            message(0x4002, b"hello"),
+            handshake("Zone", "key"),
+            server_hello(),
+        ]
+        .concat();
+        for _ in 0..20000 {
+            let n = (next() % 64) as usize;
+            let mut d: Vec<u8> = (0..n).map(|_| next() as u8).collect();
+            if next() % 2 == 0 {
+                d = valid[..(next() as usize % (valid.len() + 1))].to_vec();
+                if let Some(b) = d.get_mut(next() as usize % 8) {
+                    *b = next() as u8;
+                }
+            }
+            let _ = parse_message(&d);
+            let _ = parse_handshake(&d);
+            let _ = check_handshake(&d, b"key");
+            let mut r = FrameReader::default();
+            for c in d.chunks(1 + (next() % 7) as usize) {
+                let _ = r.push(c);
+            }
+        }
+    }
 }

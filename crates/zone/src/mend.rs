@@ -12,12 +12,15 @@
 //! Entity ids: `Combat::bindwound_target` holds the target's id (0 = gone), scrubbed in `MobState::detach_entity`.
 //!
 //! Not ported: the legacy `Character:UseOldBindWound` max percent bonuses differ only in constants and are
-//! included; mounts (`Character:NoSkillsOnHorse`), the IPC "stand still" calls.
+//! included; the IPC "stand still" calls.
 
 use crate::Server;
 use eq_rof2::ops::OP_Bind_Wound;
 
 const SKILL_BIND_WOUND: usize = 9;
+/// `Chat::Skills` and NO_SKILL_WHILE_MOUNTED
+const CHAT_SKILLS: u32 = 270;
+const NO_SKILL_WHILE_MOUNTED: u32 = 12393;
 const SKILL_MEND: usize = 32;
 const MEND_REUSE: i32 = 360;
 const CHAT_RED: u32 = 13;
@@ -142,6 +145,19 @@ impl Server {
     /// `Handle_OP_Bind_Wound`: BindWound_Struct {to: u16 ...} (8 bytes).
     pub(crate) async fn handle_bind_wound(&mut self, id: u16, d: &[u8]) {
         if d.len() != 8 {
+            return;
+        }
+        // not allowed while mounted
+        if self.rules.b("Character:NoSkillsOnHorse")
+            && self
+                .entity
+                .clients
+                .get(&id)
+                .is_some_and(|c| c.horse_id != 0)
+        {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message_string(CHAT_SKILLS, NO_SKILL_WHILE_MOUNTED);
+            }
             return;
         }
         let to = u16::from_le_bytes([d[0], d[1]]);
@@ -414,6 +430,25 @@ mod tests {
         let mut req = u16::to_le_bytes(to).to_vec();
         req.extend([0u8; 6]);
         req
+    }
+
+    /// `Handle_OP_Bind_Wound`: with `Character:NoSkillsOnHorse` a mounted player cannot bind wounds and is told so.
+    /// Before, the mount made no difference.
+    #[tokio::test]
+    async fn a_mounted_player_cannot_bind_wounds() {
+        let (mut s, client, npc) = world();
+        s.rules.set("Character:NoSkillsOnHorse", "true");
+        s.entity.clients.get_mut(&client).unwrap().horse_id = 5;
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .items
+            .inv
+            .put_item(23, bandage());
+        s.handle_bind_wound(client, &request(npc)).await;
+        assert!(told(&s, client, NO_SKILL_WHILE_MOUNTED));
+        assert!(bind_types(&s, client).is_empty(), "no bind started");
     }
 
     /// Mend heals a quarter of the maximum (sure at a high skill), waits 6 minutes, and does nothing

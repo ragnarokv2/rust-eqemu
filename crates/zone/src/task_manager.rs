@@ -1739,17 +1739,24 @@ impl Server {
                 copper -= gold * 100;
                 let silver = copper / 10;
                 copper -= silver * 10;
+                // Client::CashReward: the coin (saved with the character), then the OP_CashReward window
+                self.add_money_to_pp_update(
+                    client_id,
+                    crate::loot::Coin {
+                        copper,
+                        silver,
+                        gold,
+                        platinum: plat,
+                    },
+                    false,
+                )
+                .await;
                 if let Some(c) = self.cl(client_id) {
-                    c.pp.copper = c.pp.copper.saturating_add(copper as i32);
-                    c.pp.silver = c.pp.silver.saturating_add(silver as i32);
-                    c.pp.gold = c.pp.gold.saturating_add(gold as i32);
-                    c.pp.platinum = c.pp.platinum.saturating_add(plat as i32);
-                    c.send_money_update();
-                }
-                // Client::CashReward -> AddMoneyToPP's SaveCurrency
-                if let Some(c) = self.entity.clients.get(&client_id) {
-                    let (ccid, pp) = (c.character_id, c.pp.clone());
-                    crate::writer::save_currency(&self.writer, ccid, &pp).await;
+                    let b: Vec<u8> = [copper, silver, gold, plat]
+                        .iter()
+                        .flat_map(|v| v.to_le_bytes())
+                        .collect();
+                    c.queue(eq_rof2::ops::OP_CashReward, b);
                 }
             }
             // Exp
@@ -1779,17 +1786,43 @@ impl Server {
                             .next()
                             .and_then(|c| c.trim().parse::<i16>().ok())
                             .unwrap_or(-1);
+                        self.load_items(vec![item_id]).await;
+                        // upstream gives an item only when it exists: stacked onto what the player has, else
+                        // into a free slot (the cursor when there is none)
+                        let Some(item) = self.get_item(item_id) else {
+                            continue;
+                        };
                         self.check_item_discoverability(client_id, item_id).await;
-                        self.summon_item(
-                            client_id,
-                            item_id,
+                        let mut inst = crate::item_instance::ItemInstance::create_base(
+                            item.clone(),
                             charges,
-                            [0; 6],
-                            false,
-                            crate::inventory_profile::invslot::slotCursor as u16,
-                            (0, 0, 0),
-                        )
-                        .await;
+                            &mut self.items.serials,
+                        );
+                        if !Box::pin(self.try_stacking_buy(client_id, &mut inst)).await {
+                            let free = self.cl(client_id).map_or(-1, |c| {
+                                c.items.inv.find_free_slot(
+                                    crate::item_data::ItemDataExt::is_class_bag(&*item),
+                                    true,
+                                    item.Size,
+                                    false,
+                                )
+                            });
+                            let slot = if free < 0 {
+                                crate::inventory_profile::invslot::slotCursor
+                            } else {
+                                free
+                            };
+                            self.summon_item(
+                                client_id,
+                                item_id,
+                                charges,
+                                [0; 6],
+                                false,
+                                slot as u16,
+                                (0, 0, 0),
+                            )
+                            .await;
+                        }
                         // YOU_HAVE_BEEN_GIVEN: "You have been given: %1."
                         if let Some(name) = self
                             .get_item(item_id)
@@ -2567,6 +2600,7 @@ mod accept_tests {
             let cid = {
                 let c = s.cl(id).unwrap();
                 c.tasks.accept_task_slot(&task, 1).unwrap();
+                c.currency_loaded = true;
                 c.character_id
             };
             let n0 = s.writer.submitted(cid);
@@ -2580,6 +2614,52 @@ mod accept_tests {
         let (with, plat) = saves(1234).await;
         assert_eq!(plat, 1);
         assert_eq!(with, without + 1, "the cash was saved");
+    }
+
+    /// `ClientTaskState::RewardTask`: the cash comes with the OP_CashReward window (not a plain money update), and
+    /// a reward item goes into a free inventory slot rather than onto the cursor. Before, the window never opened
+    /// and every item landed on the cursor.
+    #[tokio::test]
+    async fn a_task_reward_opens_the_cash_window_and_fills_a_free_slot() {
+        let (mut s, id) = setup(quest(|t| {
+            t.cash_reward = 1234;
+            t.reward_id_list = "9001".into();
+            t.activity_count = 1;
+            t.activities = vec![Default::default()];
+        }));
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9001;
+        d.Size = 1;
+        d.Slots = 0xffff_ffff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        let mut src = crate::item_data::DbItems::default();
+        src.insert(d);
+        s.items.source = Box::new(src);
+        let task = s.tasks.get_task(TASK).cloned().unwrap();
+        s.cl(id).unwrap().tasks.accept_task_slot(&task, 1).unwrap();
+        s.cl(id).unwrap().outbox.clear();
+        s.complete_task(id, TASK, (1, 0)).await;
+        let c = &s.entity.clients[&id];
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(op, b)| *op == eq_rof2::ops::OP_CashReward && b[..4] == 4u32.to_le_bytes()),
+            "the cash window"
+        );
+        assert!(
+            c.items
+                .inv
+                .get(crate::inventory_profile::invslot::slotCursor)
+                .is_none(),
+            "nothing on the cursor"
+        );
+        assert!(
+            (crate::inventory_profile::invslot::GENERAL_BEGIN
+                ..=crate::inventory_profile::invslot::slotGeneral10)
+                .any(|slot| c.items.inv.get(slot).is_some_and(|i| i.id() == 9001)),
+            "the item in a general slot"
+        );
     }
 
     /// F-TASK-1: with no offer open the client cannot take any task id.

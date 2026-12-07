@@ -41,8 +41,10 @@ impl std::fmt::Debug for FormulaHandle {
 
 #[derive(Clone, Debug)]
 pub struct Rules {
-    values: HashMap<&'static str, Val>,
-    pub(crate) formula: eq_formulas::Rules,
+    // shared: a clone (the zone clones the rules around every awaited database call) copies a pointer;
+    // `set` copies the map first when another clone still holds it
+    values: std::sync::Arc<HashMap<&'static str, Val>>,
+    pub(crate) formula: std::sync::Arc<eq_formulas::Rules>,
     /// the formula implementation (`Hooks::formulas`)
     pub formulas: FormulaHandle,
     pub active_ruleset: i32,
@@ -78,24 +80,26 @@ impl Rules {
             formula.set(name, value.trim_end_matches('f'));
         }
         Rules {
-            formula,
+            formula: std::sync::Arc::new(formula),
             formulas: FormulaHandle::default(),
-            values: defaults
-                .iter()
-                .map(|&(n, k, d)| {
-                    (
-                        n,
-                        parse(
-                            k,
-                            if k == Kind::Real {
-                                d.trim_end_matches('f')
-                            } else {
-                                d
-                            },
-                        ),
-                    )
-                })
-                .collect(),
+            values: std::sync::Arc::new(
+                defaults
+                    .iter()
+                    .map(|&(n, k, d)| {
+                        (
+                            n,
+                            parse(
+                                k,
+                                if k == Kind::Real {
+                                    d.trim_end_matches('f')
+                                } else {
+                                    d
+                                },
+                            ),
+                        )
+                    })
+                    .collect(),
+            ),
             active_ruleset: 0,
             active_name: String::new(),
             defaults,
@@ -107,9 +111,9 @@ impl Rules {
         let fresh = Rules::with_defaults(self.defaults);
         self.values = fresh.values;
         // the Lua mods' bridge is not a rule: it stays
-        let mods = std::mem::take(&mut self.formula.mods);
+        let mods = std::mem::take(&mut std::sync::Arc::make_mut(&mut self.formula).mods);
         self.formula = fresh.formula;
-        self.formula.mods = mods;
+        std::sync::Arc::make_mut(&mut self.formula).mods = mods;
     }
 
     /// The rules the formulas read.
@@ -130,8 +134,8 @@ impl Rules {
         let Some(&(n, k, _)) = self.defaults.iter().find(|(n, _, _)| *n == name) else {
             return false;
         };
-        self.values.insert(n, parse(k, value));
-        self.formula.set(n, value);
+        std::sync::Arc::make_mut(&mut self.values).insert(n, parse(k, value));
+        std::sync::Arc::make_mut(&mut self.formula).set(n, value);
         true
     }
 
@@ -190,6 +194,23 @@ impl Rules {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `cargo test --release -p rust-zone --lib -- --ignored --nocapture rules_clone_cost`
+    #[test]
+    #[ignore = "timing"]
+    fn rules_clone_cost() {
+        let r = Rules::default();
+        let n = 20_000;
+        let t = std::time::Instant::now();
+        let mut k = 0;
+        for _ in 0..n {
+            k += std::hint::black_box(r.clone()).active_ruleset;
+        }
+        println!(
+            "Rules::clone: {:.1} us each ({k})",
+            t.elapsed().as_secs_f64() * 1e6 / f64::from(n)
+        );
+    }
 
     /// The rule reads of this crate's sources: (file, accessor, rule name).
     fn rule_reads(dir: &std::path::Path, out: &mut Vec<(String, char, String)>) {

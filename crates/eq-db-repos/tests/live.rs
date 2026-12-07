@@ -932,3 +932,42 @@ async fn charset_bytes_per_connection_setting() {
     u.disconnect().await.ok();
     l.disconnect().await.ok();
 }
+
+/// Hostile strings go through `escape` and come back as the same value: nothing ends the literal early,
+/// on a utf8mb4 and on a latin1 connection (a backslash before a quote, a trailing backslash, a stacked
+/// statement, a comment, a LIKE wildcard).
+#[tokio::test]
+async fn escaped_hostile_strings_stay_one_literal() {
+    let hostile = [
+        "'; DROP TABLE x; --",
+        "\\'; DROP TABLE x; --",
+        "\\",
+        "\\\\'",
+        "a\\",
+        "\" OR \"1\"=\"1",
+        "x' OR '1'='1",
+        "100%_\\%",
+        "line\nbreak\r",
+        "\u{e9}\u{ff}\\'",
+    ];
+    for charset in ["utf8mb4", "latin1"] {
+        let Some(pool) = pool_with(Some(charset)).await else {
+            return;
+        };
+        let mut c = pool.get_conn().await.unwrap();
+        for s in hostile {
+            // the query text is UTF-8 on the wire: on a latin1 link only ASCII reads back the same
+            if charset == "latin1" && !s.is_ascii() {
+                continue;
+            }
+            let sql = format!("SELECT '{}'", eq_db_repos::escape(s));
+            let rows: Vec<Row> = c.query(sql).await.unwrap();
+            assert_eq!(rows.len(), 1, "{charset}: {s:?}");
+            let got = match rows[0].as_ref(0) {
+                Some(Value::Bytes(b)) => b.clone(),
+                other => panic!("{charset}: {s:?}: {other:?}"),
+            };
+            assert_eq!(got, s.as_bytes(), "{charset}: {s:?}");
+        }
+    }
+}

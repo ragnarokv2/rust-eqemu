@@ -951,12 +951,21 @@ fn inflate(input: &[u8], cap: usize) -> Vec<u8> {
 
 /// zlib deflate (level 1) with Z_FINISH into `cap` bytes; empty when it does not fit.
 fn deflate(input: &[u8], cap: usize) -> Vec<u8> {
-    let mut c = flate2::Compress::new(flate2::Compression::new(1), true);
-    let mut out = Vec::with_capacity(cap);
-    match c.compress_vec(input, &mut out, flate2::FlushCompress::Finish) {
-        Ok(flate2::Status::StreamEnd) => out,
-        _ => vec![],
+    // One compressor per thread, reset for each packet: a new one allocates and zeroes about 300 KB,
+    // which cost more than compressing a 400 byte body (the bytes are the same either way).
+    thread_local! {
+        static C: std::cell::RefCell<flate2::Compress> =
+            std::cell::RefCell::new(flate2::Compress::new(flate2::Compression::new(1), true));
     }
+    C.with(|c| {
+        let mut c = c.borrow_mut();
+        c.reset();
+        let mut out = Vec::with_capacity(cap);
+        match c.compress_vec(input, &mut out, flate2::FlushCompress::Finish) {
+            Ok(flate2::Status::StreamEnd) => out,
+            _ => vec![],
+        }
+    })
 }
 
 /// ReliableStreamConnection::Encode: XOR with a running key (the previous output word), then the
@@ -1541,6 +1550,30 @@ mod tests {
         assert_eq!(sv.incoming.pop_front().unwrap(), vec![1, 0, 2, 0, 0, 0]);
     }
 
+    /// The client side of a session (the peer is a server, but a spoofed or corrupt reply must not panic).
+    #[test]
+    fn hostile_replies_never_panic_a_client_session() {
+        use rand::{Rng, SeedableRng};
+        let now = Instant::now();
+        let mut rng = rand::rngs::StdRng::seed_from_u64(11);
+        for _ in 0..5000 {
+            let mut c = Connection::new_client(77, now);
+            for _ in 0..20 {
+                let n = rng.random_range(0..40);
+                let mut d: Vec<u8> = (0..n).map(|_| rng.random()).collect();
+                if n >= 2 && rng.random_bool(0.8) {
+                    d[0] = 0;
+                    d[1] = rng.random_range(0..0x20);
+                }
+                c.process_packet(&d, now);
+                c.process_packet(&with_crc(d, c.encode_key), now);
+                c.tick(now);
+                c.incoming.clear();
+                c.outgoing.clear();
+            }
+        }
+    }
+
     #[test]
     fn malformed_input_never_panics() {
         use rand::{Rng, SeedableRng};
@@ -1882,5 +1915,44 @@ mod tests {
             srv.process_packet(&d, now);
         }
         assert_eq!(srv.incoming.pop_front(), Some(vec![0x33, 0x44, 9, 9, 9]));
+    }
+
+    #[test]
+    fn a_reused_compressor_makes_the_bytes_of_a_new_one() {
+        for len in [31usize, 100, 400, 1500] {
+            let body: Vec<u8> = (0..len as u32).map(|i| (i * i % 251) as u8).collect();
+            let mut fresh = flate2::Compress::new(flate2::Compression::new(1), true);
+            let mut want = Vec::with_capacity(4096);
+            fresh
+                .compress_vec(&body, &mut want, flate2::FlushCompress::Finish)
+                .unwrap();
+            assert_eq!(deflate(&body, 4096), want, "len {len}");
+        }
+    }
+
+    /// `cargo test --release -p eq-stream -- --ignored --nocapture compress_cost`
+    #[test]
+    #[ignore = "timing"]
+    fn compress_cost() {
+        let body: Vec<u8> = (0..400u32).map(|i| (i % 17) as u8 + b'a').collect();
+        let n = 20_000;
+        let t = std::time::Instant::now();
+        let mut total = 0;
+        for _ in 0..n {
+            let mut p = vec![0u8, 9];
+            p.extend_from_slice(&body);
+            compress(&mut p, 2);
+            total += p.len();
+        }
+        let per = t.elapsed().as_nanos() as f64 / f64::from(n);
+        let t = std::time::Instant::now();
+        for _ in 0..n {
+            let mut p = vec![0u8, 9, 0x5a];
+            p.extend(deflate(&body, 2048));
+            decompress(&mut p, 2);
+            total += p.len();
+        }
+        let per_rt = t.elapsed().as_nanos() as f64 / f64::from(n);
+        println!("compress 400 B: {per:.0} ns each; deflate+decompress: {per_rt:.0} ns ({total})");
     }
 }

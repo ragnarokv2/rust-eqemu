@@ -2000,7 +2000,9 @@ pub fn possessions_slot_name(slot: i16) -> &'static str {
         .unwrap_or("Unknown Slot")
 }
 
-/// The queued form of the inventory saves: one connection, a transaction when asked.
+/// The queued form of the inventory saves: one connection, a transaction when asked or when one save
+/// is several statements (a bag's slot is cleared, then written with its contents; the cursor rows are
+/// deleted, then written): a crash between them must not lose the bag or the cursor.
 async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<InvOp>>, tx: bool) {
     let mut c = match db.conn().await {
         Ok(c) => c,
@@ -2010,20 +2012,34 @@ async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<In
             return;
         }
     };
+    let tx = tx || ops.iter().any(op_is_several_statements);
     if tx {
         let r = eq_db_repos::repo::query_affected(&mut c, "START TRANSACTION").await;
         crate::db::ok(r.map(|_| ()), "TransactionBegin");
     }
+    let mut failed = false;
     for op in ops.iter() {
         let r = match op {
             InvOp::Slot(s, inst) => db.save_inventory(&mut c, cid, inst.as_ref(), *s).await,
             InvOp::Cursor(cur) => db.save_cursor(&mut c, cid, cur).await,
         };
+        failed |= r.is_err();
         crate::db::ok(r, "SaveInventory");
     }
     if tx {
-        let r = eq_db_repos::repo::query_affected(&mut c, "COMMIT").await;
+        // a failed save is rolled back whole: the writer runs the job again, and a half-written bag
+        // or move must not be committed in between
+        let sql = if failed { "ROLLBACK" } else { "COMMIT" };
+        let r = eq_db_repos::repo::query_affected(&mut c, sql).await;
         crate::db::ok(r.map(|_| ()), "TransactionCommit");
+    }
+}
+
+/// Whether saving the op is more than one statement (see `write_inventory`).
+fn op_is_several_statements(op: &InvOp) -> bool {
+    match op {
+        InvOp::Cursor(_) => true,
+        InvOp::Slot(s, _) => InventoryProfile::supports_containers(*s),
     }
 }
 
@@ -2146,6 +2162,52 @@ mod tests {
     }
 
     use std::sync::Arc;
+
+    /// A bag's save is the slot cleared, the slot written and its contents written: when a write of it
+    /// fails the old rows stay (before, the delete was committed and the bag lost with its contents).
+    #[tokio::test]
+    async fn a_bag_save_that_fails_midway_keeps_the_old_rows() {
+        use mysql_async::prelude::Queryable;
+        const P: crate::itest::Scratch = crate::itest::Scratch("zz_rustitems_");
+        crate::itest::with_scratch_at(P, &[("inventory", "")], |db| async move {
+            let t = format!("{P}inventory");
+            let inner = InventoryProfile::calc_slot_id2(23, 0);
+            let mut c = db.conn().await.unwrap();
+            c.query_drop(format!(
+                "INSERT INTO {t} (character_id, slot_id, item_id) VALUES (7, 23, 1), (7, {inner}, 5)"
+            ))
+            .await
+            .unwrap();
+            c.query_drop(format!(
+                "CREATE TRIGGER {t}_fail BEFORE INSERT ON {t} FOR EACH ROW \
+                 IF NEW.slot_id = {inner} THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'boom'; END IF"
+            ))
+            .await
+            .unwrap();
+            let mut serials = crate::item_instance::Serials::default();
+            let mut bag = ItemInstance::new(
+                test_item(2, |d| {
+                    d.ItemClass = 1;
+                    d.BagSlots = 10;
+                    d.BagSize = 4;
+                }),
+                0,
+                &mut serials,
+            );
+            bag.contents.insert(
+                0,
+                ItemInstance::new(test_item(3, |_| {}), 1, &mut serials),
+            );
+            let ops = Arc::new(vec![InvOp::Slot(23, Some(bag))]);
+            write_inventory(db.clone(), 7, ops, false).await;
+            let rows: Vec<(i32, u32)> = c
+                .query(format!("SELECT slot_id, item_id FROM {t} ORDER BY slot_id"))
+                .await
+                .unwrap();
+            assert_eq!(rows, vec![(23, 1), (inner as i32, 5)]);
+        })
+        .await;
+    }
 
     /// Client::DisenchantSummonedBags: a summoned bag holding something becomes the disenchanted backpack of its
     /// size with the contents in it; an empty one stays. Before, Inventory:TransformSummonedBags only logged.

@@ -1287,3 +1287,89 @@ fn an_npcs_swing_obeys_npc_aggro_immunity_not_client_aggro_immunity() {
     assert!(hate(&mut s, client_immune).is_some());
     assert!(hate(&mut s, npc_immune).is_none());
 }
+
+/// `Client::AddEXP`: at `AA:UnusedAAPointCap` the player hears AA_CAP (1000), above it OVER_AA_CAP (3374), and a
+/// level 50 or lower character with an AA percent is told it is set to 0%. Before, the same changes were made
+/// without a word.
+#[test]
+fn the_aa_cap_and_the_low_level_aa_percent_tell_the_player() {
+    use crate::client::{Client, ClientState, ConnState};
+    let s = fixture();
+    let sent = |c: &Client, id: u32| {
+        c.outbox
+            .iter()
+            .any(|(_, d)| d.windows(4).any(|w| w == id.to_le_bytes()))
+    };
+    let run = |points: u32, level: u8, per_aa: u32| {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.level = level;
+        c.pp.level = u32::from(level);
+        c.class_ = 1;
+        c.pp.race = 1;
+        c.pp.aapoints = points;
+        c.epp.perAA = per_aa;
+        let mut rules = crate::rules::Rules::default();
+        rules.set("AA:UnusedAAPointCap", "10");
+        crate::death::apply_exp(
+            &mut c,
+            &s.combat_data,
+            &rules,
+            &Default::default(),
+            1000,
+            0xFF,
+            0,
+            Default::default(),
+        );
+        c
+    };
+    assert!(sent(&run(10, 60, 50), 1000), "at the cap");
+    assert!(sent(&run(12, 60, 50), 3374), "over the cap");
+    let low = run(0, 40, 50);
+    let per_aa = low.epp.perAA;
+    assert_eq!(per_aa, 0);
+    assert!(
+        low.outbox
+            .iter()
+            .any(|(_, d)| d.windows(5).any(|w| w == b"below")),
+        "below the AA level"
+    );
+}
+
+/// `Client::SetEXP`: gaining one level says GAIN_LEVEL (447, "Welcome to level N"), several levels at once the
+/// yellow "Welcome to level N!" line. Before, a level gained from experience was silent.
+#[test]
+fn gaining_levels_from_experience_welcomes_the_player() {
+    use crate::client::{Client, ClientState, ConnState};
+    let s = fixture();
+    let run = |gain: u16| {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.level = 10;
+        c.pp.level = 10;
+        c.class_ = 1;
+        c.pp.race = 1;
+        let m = crate::combat::client_mob(&c, &s.combat_data, &s.rules);
+        let xp = u64::from(s.rules.f().exp_for_level(&m, &s.rules.formula, 10 + gain));
+        crate::death::set_exp(&mut c, &s.combat_data, &s.rules, xp, 2);
+        c
+    };
+    let one = run(1);
+    assert_eq!(one.level, 11);
+    assert!(
+        one.outbox
+            .iter()
+            .any(|(_, d)| d.windows(4).any(|w| w == 447u32.to_le_bytes())),
+        "GAIN_LEVEL"
+    );
+    let two = run(2);
+    assert_eq!(two.level, 12);
+    assert!(
+        two.outbox
+            .iter()
+            .any(|(_, d)| d.windows(20).any(|w| w == b"Welcome to level 12!")),
+        "several levels"
+    );
+}

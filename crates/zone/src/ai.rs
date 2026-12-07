@@ -762,7 +762,8 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
-        if !n.ai.target_check.check() || n.npc_aggro {
+        // (a swarm pet keeps the NPCs it fights: `!GetSwarmInfo()`)
+        if !n.ai.target_check.check() || n.npc_aggro || n.swarm.is_some() {
             return;
         }
         let Some(n) = self.entity.npcs.get(&id) else {
@@ -1000,6 +1001,44 @@ mod tests {
                 s.entity.npcs[&npc].combat.target.is_some(),
                 !charmed,
                 "charmed {charmed}"
+            );
+        }
+    }
+
+    /// `AI_Process`: only an NPC that is neither `npc_aggro` nor a swarm pet wipes the NPCs from its hate list at its
+    /// target check. Before, a swarm pet forgot every NPC it was set on.
+    #[tokio::test]
+    async fn a_swarm_pet_keeps_the_npcs_on_its_hate_list() {
+        let (mut s, _client, npc) = crate::spell_effects::tests::zone_fixture();
+        let foe = s.add_npc(crate::npc::Npc::new(
+            std::sync::Arc::new(crate::npc_types::NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        for (i, swarm) in [false, true].into_iter().enumerate() {
+            crate::timer::set_for_test(1000 + 100_000 * i as u32);
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.swarm = swarm.then(|| crate::pet_kinds::SwarmInfo {
+                owner: 0,
+                owner_bonus: Default::default(),
+                duration: crate::timer::Timer::new(1000),
+                target: 0,
+            });
+            n.combat.hate.add(foe, 10, 0);
+            n.ai.target_check = crate::timer::Timer::new(1);
+            crate::timer::set_for_test(60_000 + 100_000 * i as u32);
+            s.ai_target_check(npc);
+            assert_eq!(
+                s.entity.npcs[&npc].combat.hate.contains(foe),
+                swarm,
+                "swarm {swarm}"
             );
         }
     }

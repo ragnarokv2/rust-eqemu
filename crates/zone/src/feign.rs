@@ -206,10 +206,12 @@ impl Server {
             if gone {
                 n.combat.remove_feign_memory(who);
             } else if standing {
-                let rampage = n.rampage_ability();
-                n.combat.add_hate(who, 1, 0, rampage);
-                n.combat.target = n.combat.hate.target();
                 n.combat.remove_feign_memory(who);
+                // AddToHateList(remembered_mob, 1): the initial aggro bonus of a mob that is not on the list yet
+                self.npc_add_to_hate_list(nid, who, 1, true);
+                if let Some(n) = self.entity.npcs.get_mut(&nid) {
+                    n.combat.target = n.combat.hate.target();
+                }
                 break;
             }
         }
@@ -405,6 +407,25 @@ mod tests {
             .add_feign_memory(client);
         s.remove_entity(client, None);
         assert!(s.entity.npcs[&npc].combat.feign_memory.is_empty());
+    }
+
+    /// `AI_Process`: an NPC that remembers a player who got up calls `AddToHateList(player, 1)`, so a player not on
+    /// its list yet carries `Aggro:InitialAggroBonus`. Before, the hate was a bare 1.
+    #[test]
+    fn a_remembered_player_who_gets_up_carries_the_initial_aggro_bonus() {
+        let (mut s, client, npc) = world(50);
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .combat
+            .add_feign_memory(client);
+        s.entity.clients.get_mut(&client).unwrap().combat.feigned = false;
+        crate::timer::set_for_test(10_600);
+        s.npc_feign_memory_tick(npc);
+        let bonus = i64::from(s.rules.i("Aggro:InitialAggroBonus"));
+        assert!(bonus > 0);
+        assert_eq!(s.entity.npcs[&npc].combat.hate.hate_of(client), 1 + bonus);
     }
 
     /// Two minutes of feigning: "Your enemies have forgotten you!", the memory goes.

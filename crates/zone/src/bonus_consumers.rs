@@ -339,6 +339,22 @@ pub(crate) mod tests {
         assert!(s.entity.clients[&c].buffs.slots.iter().all(Option::is_none));
     }
 
+    /// `Mob::BuffFadeDetrimental` (a GM's `Client::Death`): the detrimental buffs fade, the beneficial stay. Before,
+    /// there was no such fade.
+    #[test]
+    fn fading_the_detrimental_buffs_keeps_the_beneficial() {
+        let (mut s, c, _) = zone_fixture();
+        let mut good = spell(905, 4, 20, 100, false);
+        good.formula.good_effect = 1;
+        s.spells.insert_for_test(good);
+        s.spells.insert_for_test(spell(906, 4, 20, 100, true));
+        put(&mut s, c, 0, 905);
+        put(&mut s, c, 1, 906);
+        s.fade_detrimental_buffs(c);
+        let slots = &s.entity.clients[&c].buffs.slots;
+        assert!(slots[0].is_some() && slots[1].is_none());
+    }
+
     /// The tradeskill effects of a buff: the sum per limit value (the skill), the sum of all, the best.
     #[test]
     fn buff_effects_sum_per_limit_and_pick_the_best() {

@@ -1957,6 +1957,30 @@ impl Server {
         self.land_spell(id, id, &m, &entry).await;
     }
 
+    /// `Mob::BuffFadeDetrimental`: every detrimental buff fades
+    pub(crate) fn fade_detrimental_buffs(&mut self, id: u16) {
+        let Some(buffs) = self.entity.mob_ref(id).map(|b| &b.buffs) else {
+            return;
+        };
+        let slots: Vec<usize> = buffs
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, b)| {
+                b.as_ref()
+                    .filter(|b| {
+                        self.spells
+                            .get(b.row.spell_id)
+                            .is_some_and(|sp| !sp.is_beneficial())
+                    })
+                    .map(|_| slot)
+            })
+            .collect();
+        for slot in slots {
+            self.fade_spell_buff(id, slot);
+        }
+    }
+
     /// BuffFadeNonPersistDeath
     pub(crate) fn fade_non_persist_buffs(&mut self, id: u16) {
         // a client or an NPC (Mob::BuffFadeNonPersistDeath); a client is already dead when Client::Death

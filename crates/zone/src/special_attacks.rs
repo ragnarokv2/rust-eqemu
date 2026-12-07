@@ -4311,7 +4311,12 @@ mod tests {
         cl.combat.target = Some(n);
         cl.combat.auto_attack = true;
         s.refresh_client_attack_timers(c);
-        let delay = s.entity.clients[&c].combat.timers.secondary.duration().max(1);
+        let delay = s.entity.clients[&c]
+            .combat
+            .timers
+            .secondary
+            .duration()
+            .max(1);
         crate::timer::set_for_test(10_000 + 2 * delay + 2);
         s.client_melee_tick(c).await;
         assert_eq!(skill_of(&s, c, skill::DUAL_WIELD), 101);

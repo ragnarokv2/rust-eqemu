@@ -3488,7 +3488,13 @@ mod tests {
         s.refresh_client_attack_timers(id);
         let delay = s.entity.clients[&id].combat.timers.primary.duration();
         crate::timer::set_for_test(1000 + delay + 1);
-        s.entity.clients.get_mut(&id).unwrap().combat.ranged.start(60_000);
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .combat
+            .ranged
+            .start(60_000);
         s.client_melee_tick(id).await;
         let swings = |s: &crate::Server| {
             s.entity.clients[&id]

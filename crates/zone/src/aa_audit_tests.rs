@@ -530,3 +530,155 @@ fn spa_124_129_131_132_287_413_value_and_136_144_403_404_limits() {
         assert_eq!(got, if pass { 10 } else { 0 }, "limit {limit} {base}");
     }
 }
+
+// ---- pass 4: procs ----------------------------------------------------------------------------------------------
+
+/// A direct damage spell for a proc to cast.
+fn proc_nuke(id: u16, damage: i32) -> SpellData {
+    let mut n = spell(id);
+    n.formula.effect_id[0] = 79;
+    n.formula.formula[0] = 100;
+    n.formula.base_value[0] = -damage;
+    n.formula.detrimental = true;
+    n
+}
+
+/// SPA 427 / 429 / 428 (`aabonuses.SkillProc[i]`, `SkillProcSuccess[i]`, `LimitToSkill`): `Mob::TrySkillProc` walks the
+/// ranks of the client; a proc (base1 = the spell, base2 = percent of the skill proc chance) followed by a limit to a
+/// skill fires on that skill. Before, only buffs had skill procs.
+#[tokio::test]
+async fn spa_427_429_428_an_aa_skill_proc_fires_on_its_skill() {
+    let (mut s, client, npc) = world(7, 60);
+    s.spells.insert_for_test(proc_nuke(820, 40));
+    s.rules.set("Combat:AvgProcsPerMinute", "6000");
+    give(
+        &mut s,
+        client,
+        &[(480, &[(1u32, 429, 820, 100), (2, 428, 28, 0)] as &[Row])],
+    );
+    // an attempt effect is not the success list; another skill is not the limit
+    s.try_skill_proc(client, npc, 28, 60000, false, 13).await;
+    s.try_skill_proc(client, npc, 7, 60000, true, 13).await;
+    assert_eq!(s.entity.npcs[&npc].current_hp, 1000);
+    s.try_skill_proc(client, npc, 28, 60000, true, 13).await;
+    assert_eq!(s.entity.npcs[&npc].current_hp, 960);
+}
+
+/// SPA 419 with SPA 428 (`PassLimitToSkill`, AA branch): the limit is read over all the ranks of the client, from the
+/// first SE_AddMeleeProc on, and limits every AA melee proc, the SE_WeaponProc (85) ones and those of ranks before it
+/// too (not the proc's own rank, as before). The fifth AA proc of a kind is not held (`MAX_AA_PROCS / 4`).
+#[test]
+fn spa_419_428_aa_proc_skill_limits_are_read_over_all_ranks() {
+    let (mut s, client, _) = world(7, 60);
+    give(
+        &mut s,
+        client,
+        &[
+            (480, &[(1u32, 85, 820, 0)] as &[Row]),
+            (481, &[(1u32, 419, 821, 0), (2, 428, 7, 0)] as &[Row]),
+            (482, &[(1u32, 85, 822, 0)] as &[Row]),
+        ],
+    );
+    let procs = s.aa_procs(client, &[419, 85]);
+    let limits: Vec<_> = procs.iter().map(|p| (p.spell, p.skills.clone())).collect();
+    // C++: every AA proc of the type is limited, whichever rank holds the limit
+    assert_eq!(
+        limits,
+        vec![
+            (820, Some(vec![7])),
+            (821, Some(vec![7])),
+            (822, Some(vec![7]))
+        ]
+    );
+    let rows: Vec<[Row; 1]> = (0..5).map(|i| [(1, 85, 830 + i, 0)]).collect();
+    let many: Vec<(u32, &[Row])> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, r)| (490 + i as u32, &r[..]))
+        .collect();
+    give(&mut s, client, &many);
+    assert_eq!(s.aa_procs(client, &[419, 85]).len(), 4);
+}
+
+/// SPA 258 / 252 / 473 / 347 / 313 / 223 are read as `itembonuses + spellbonuses + aabonuses` in the C++ (stock
+/// `Mob::DoRiposte`, `Client::CheckDoubleRangedAttack`, `Mob::TryBackstab`, `Client::ForageItem`); the Rust read only
+/// the buffs and the AAs, so a worn effect with the SPA did nothing.
+#[test]
+fn spa_347_a_worn_effect_counts_as_much_as_an_aa() {
+    let (mut s, client, _) = world(4, 60);
+    assert!(!s.check_double_ranged_attack(client));
+    s.entity.clients.get_mut(&client).unwrap().vitals.worn_all = vec![crate::spell_bonuses::Fx {
+        id: 347,
+        value: 100,
+        limit: 0,
+        base: 100,
+        max: 0,
+        spell: 0,
+        slot: -1,
+        additive: false,
+    }];
+    assert!(s.check_double_ranged_attack(client));
+}
+
+/// SPA 328 (DelayDeath): `Client::GetDelayDeath` is `aabonuses + spellbonuses + itembonuses + 11`; a worn effect
+/// held a client above the death line as little as a buff. Before, it did not.
+#[tokio::test]
+async fn spa_328_a_worn_effect_delays_death() {
+    let (mut s, client, npc) = world(1, 60);
+    {
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.max_hp = 100;
+        c.set_combat_hp(20);
+        c.vitals.worn_all = vec![crate::spell_bonuses::Fx {
+            id: 328,
+            value: 100,
+            limit: 0,
+            base: 100,
+            max: 0,
+            spell: 0,
+            slot: -1,
+            additive: false,
+        }];
+    }
+    s.apply_spell_damage(npc, client, 50, 0, false).await;
+    assert!(!s.entity.clients[&client].combat.dead);
+    assert_eq!(s.entity.clients[&client].combat_hp(), -30);
+}
+
+/// SPA 474 (`Pet_Crit_Melee_Damage_Pct_Owner`): `Mob::GetCritDmgMod(skill, owner)` adds the owner's value to the
+/// pet's own critical damage modifier. Before, the value was folded and never read, and the pet used the owner's
+/// own critical damage modifier instead.
+#[test]
+fn spa_474_the_owners_pet_crit_damage_is_read() {
+    let (mut s, client, _) = world(11, 60);
+    give(&mut s, client, &[(485, &[(1u32, 474, 25, 0)] as &[Row])]);
+    let mut n = Npc::new(
+        Arc::new(NpcType {
+            level: 10,
+            max_hp: 100,
+            current_hp: 100,
+            ..Default::default()
+        }),
+        0,
+        [1.0; 4],
+        None,
+    );
+    n.pet = Some(crate::pets::PetState::new(
+        client,
+        b"Owner".to_vec(),
+        0,
+        0,
+        0,
+    ));
+    let pet = s.add_npc(n);
+    s.refresh_pet_owner_bonuses();
+    assert_eq!(
+        s.entity.npcs[&pet]
+            .pet
+            .as_ref()
+            .unwrap()
+            .owner_bonus
+            .crit_dmg_pct,
+        25
+    );
+}

@@ -302,8 +302,10 @@ impl Server {
     /// `Mob::TrySkillProc`: the spells of `SE_SkillProcAttempt` / `SE_SkillProcSuccess` buffs name a proc spell
     /// (base value), its chance in percent of the skill proc chance (limit value) and the skill
     /// (`SE_LimitToSkill`) it follows; one proc per call. Kept: the `LimitToSkill[skill]` gate of the bonuses
-    /// is the proc spell's own limit here, and the item and AA skill procs are not carried. An empty list is
-    /// `Mob::HasSkillProcs` / `Mob::HasSkillProcSuccess` false; the chance is `Mob::GetSkillProcChances`.
+    /// is the proc spell's own limit here, and the item skill procs are not carried. The AA ones are: up to four
+    /// ranks with the effect, tried over every rank's effects in order (the C++ does not look at the proc's own
+    /// rank), once per rank, if some AA limits to `skill`. No spell and no rank is `Mob::HasSkillProcs` /
+    /// `Mob::HasSkillProcSuccess` false; the chance is `Mob::GetSkillProcChances`.
     pub(crate) async fn try_skill_proc(
         &mut self,
         id: u16,
@@ -337,7 +339,9 @@ impl Server {
         } else {
             m.buffs.stats.skill_proc
         };
-        if list.iter().all(|&s| s == 0) {
+        // the AA ranks with the effect (MAX_SKILL_PROCS, 4, of them; each is held once)
+        let (aa_effects, aa_slots) = self.aa_skill_proc_effects(id, success);
+        if list.iter().all(|&s| s == 0) && aa_slots == 0 {
             return;
         }
         let dead = |s: &Server, who: u16| {
@@ -392,6 +396,59 @@ impl Server {
                 }
             }
         }
+        // the AA skill procs (`aabonuses.SkillProc[i]` is a rank id, the ranks are read again for the effects)
+        if aa_slots > 0
+            && aa_effects
+                .iter()
+                .any(|&(e, b, _)| e == 428 && b == skill && b <= 77)
+        {
+            'slots: for _ in 0..aa_slots {
+                let (mut proc_spell, mut proc_mod) = (0i32, 0.0f32);
+                for &(e, base, limit) in &aa_effects {
+                    match e {
+                        427 | 429 => {
+                            proc_spell = base;
+                            proc_mod = limit as f32;
+                        }
+                        428 if base <= 77 => {
+                            if base == skill
+                                && self.valid_spell(proc_spell)
+                                && self.proc_roll(chance * (proc_mod / 100.0))
+                            {
+                                Box::pin(self.exec_weapon_proc(id, proc_spell as u16, on)).await;
+                                break 'slots;
+                            }
+                        }
+                        _ => {
+                            proc_spell = 0;
+                            proc_mod = 0.0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The effects of all the AA ranks of a client in order (base value, limit value) and how many ranks hold
+    /// SE_SkillProcAttempt (427, or SE_SkillProcSuccess, 429, with `success`), at most `MAX_SKILL_PROCS` (4).
+    fn aa_skill_proc_effects(&self, id: u16, success: bool) -> (Vec<(i32, i32, i32)>, usize) {
+        let (Some(c), Some(z)) = (self.entity.clients.get(&id), self.zone.as_ref()) else {
+            return (vec![], 0);
+        };
+        let proc_effect = if success { 429 } else { 427 };
+        let (mut out, mut ranks) = (vec![], 0);
+        for (&aa, &(points, _)) in &c.aa.ranks {
+            let Some((_, rank)) = z.aa.ability_and_rank(aa, points as i32) else {
+                continue;
+            };
+            out.extend(
+                rank.effects
+                    .iter()
+                    .map(|e| (e.effect_id, e.base_value, e.limit_value)),
+            );
+            ranks += usize::from(rank.effects.iter().any(|e| e.effect_id == proc_effect));
+        }
+        (out, ranks.min(4))
     }
 
     /// `BuffFadeBySlot` -> SE_SetBodyType: the original body type comes back.

@@ -162,14 +162,8 @@ impl Server {
             .rules
             .i("Combat:PetBaseCritChance")
             .wrapping_add(self.bonus_sum_limit(owner, SE_PET_CRITICAL_HIT, None));
-        if b.crit_chance > 0
-            && let Some(c) = self.entity.clients.get(&owner)
-        {
-            let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
-            b.crit_dmg_mod = (0..79)
-                .map(|s| i32::from(self.rules.f().crit_dmg_mod(&m, s)))
-                .collect();
-        }
+        // Pet_Crit_Melee_Damage_Pct_Owner (474): the owner's AAs, worn effects and buffs
+        b.crit_dmg_pct = self.bonus_sum_limit(owner, 474, None);
         b
     }
 
@@ -371,8 +365,8 @@ pub(crate) mod tests {
         assert_eq!(s.bonus_max(c, 331), 0);
     }
 
-    /// `TryPetCriticalHit`: a pet crits only with the owner's chance, for (damage + 5) * (170 + the owner's
-    /// crit damage mod) / 100.
+    /// `TryPetCriticalHit`: a pet crits only with the owner's chance, for (damage + 5) * (170 + the pet's own
+    /// `GetCritDmgMod` + the owner's Pet_Crit_Melee_Damage_Pct_Owner) / 100.
     #[test]
     fn a_pet_crits_with_its_owners_chance() {
         use crate::combat::FormulaRandom;
@@ -403,9 +397,10 @@ pub(crate) mod tests {
         // no owner bonus: no crit, whatever the roll
         assert_eq!(swing(&pet, 0.0).damage_done, 100);
         pet.pet_crit_chance = 30;
-        pet.owner_crit_dmg_mod[hit_skill()] = 30;
+        pet.pet_crit_dmg_pct_owner = 30;
+        pet.aabonuses.crit_dmg_mod[hit_skill()] = 10;
         let hit = swing(&pet, 29.0);
-        assert_eq!(hit.damage_done, 105 * 200 / 100);
+        assert_eq!(hit.damage_done, 105 * 210 / 100);
         assert_eq!(hit.critical_type, CRITICAL_HIT_MSG);
         // a roll of 30 or more misses the chance
         assert_eq!(swing(&pet, 30.0).damage_done, 100);
@@ -455,7 +450,7 @@ pub(crate) mod tests {
             .owner_bonus
             .clone();
         assert_eq!((b.ac, b.avoidance, b.crit_chance, b.atk), (20, 7, 15, 9));
-        assert_eq!(b.crit_dmg_mod.len(), 79);
+        assert_eq!(b.crit_dmg_pct, 0);
         // the combat view of the pet carries them
         let m = crate::combat::npc_mob(&s.entity.npcs[&pet], &s.combat_data, &s.rules);
         assert_eq!(

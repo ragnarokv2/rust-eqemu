@@ -59,6 +59,8 @@ pub(crate) enum ProcKind {
 const PROC_TIMER_MODIFIER: i32 = 512;
 const LIMIT_TO_SKILL: i32 = 428;
 const HIGHEST_SKILL: i32 = 77;
+/// `MAX_AA_PROCS`: four ints per AA proc
+const MAX_AA_PROCS: usize = 16;
 const SKILL_HAND_TO_HAND: i32 = 28;
 /// `NumHit::DefensiveSpellProcs` and `NumHit::OffensiveSpellProcs`
 const NUMHIT_DEFENSIVE_PROCS: i32 = 10;
@@ -178,13 +180,16 @@ impl Server {
 
     /// `aabonuses.SpellProc / RangedProc / DefensiveProc`: the procs of the AA ranks of a client. The
     /// melee and ranged lock out time is the proc's rate modifier (the C++ reads the wrong slot), a
-    /// defensive one the SE_Proc_Timer_Modifier after it.
+    /// defensive one the SE_Proc_Timer_Modifier after it. Each kind holds `MAX_AA_PROCS / 4` (4) procs, the
+    /// first ranks' (`ApplyAABonuses`); the skill limit is `PassLimitToSkill`'s (see `aa_skill_limits`).
     pub(crate) fn aa_procs(&self, id: u16, effects: &[i32]) -> Vec<SpellProc> {
         let (Some(c), Some(z)) = (self.entity.clients.get(&id), self.zone.as_ref()) else {
             return vec![];
         };
         let defensive = effects == [DEFENSIVE_PROC];
         let mut out = vec![];
+        // SpellProc (SE 85 and 419 share it), RangedProc, DefensiveProc
+        let mut held = [0usize; 3];
         for (&aa, &(points, _)) in &c.aa.ranks {
             let Some((_, rank)) = z.aa.ability_and_rank(aa, points as i32) else {
                 continue;
@@ -195,7 +200,13 @@ impl Server {
                 .map(|e| (e.effect_id, e.base_value, e.limit_value))
                 .collect();
             for &(e, base, limit) in &effs {
-                if effects.contains(&e) {
+                let slot = match e {
+                    WEAPON_PROC | ADD_MELEE_PROC => 0,
+                    RANGED_PROC => 1,
+                    _ => 2,
+                };
+                if effects.contains(&e) && held[slot] < MAX_AA_PROCS / 4 {
+                    held[slot] += 1;
                     out.push(SpellProc {
                         spell: base as u16,
                         chance: 100 + limit,
@@ -206,8 +217,37 @@ impl Server {
                         } else {
                             limit.max(0) as u32
                         },
-                        skills: skill_limits(&effs, e),
+                        skills: match e {
+                            WEAPON_PROC | ADD_MELEE_PROC => {
+                                self.aa_skill_limits(id, ADD_MELEE_PROC)
+                            }
+                            RANGED_PROC => self.aa_skill_limits(id, RANGED_PROC),
+                            _ => None,
+                        },
                     });
+                }
+            }
+        }
+        out
+    }
+
+    /// `PassLimitToSkill` for an AA proc: it does not look at the proc's own rank. It walks every rank of the
+    /// client, the effects in order, from the first `proc_type` effect (SE_AddMeleeProc, or SE_RangedProc;
+    /// SE_WeaponProc does not count) on, and every SE_LimitToSkill after it limits all the AA procs of that type.
+    fn aa_skill_limits(&self, id: u16, proc_type: i32) -> Option<Vec<i32>> {
+        let (Some(c), Some(z)) = (self.entity.clients.get(&id), self.zone.as_ref()) else {
+            return None;
+        };
+        let mut seen = false;
+        let mut out: Option<Vec<i32>> = None;
+        for (&aa, &(points, _)) in &c.aa.ranks {
+            let Some((_, rank)) = z.aa.ability_and_rank(aa, points as i32) else {
+                continue;
+            };
+            for e in &rank.effects {
+                seen |= e.effect_id == proc_type;
+                if seen && e.effect_id == LIMIT_TO_SKILL && e.base_value <= HIGHEST_SKILL {
+                    out.get_or_insert_with(Vec::new).push(e.base_value);
                 }
             }
         }

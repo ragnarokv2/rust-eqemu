@@ -480,8 +480,9 @@ input_struct! {
         "pet_ac_bonus" pet_ac_bonus: i32 = 0,
         /// `Combat:PetBaseCritChance` + the owner's `PetCriticalHit` (`TryPetCriticalHit`)
         "pet_crit_chance" pet_crit_chance: i32 = 0,
-        /// `GetCritDmgMod(skill, owner)` per skill (`TryPetCriticalHit`)
-        "owner_crit_dmg_mod" owner_crit_dmg_mod: [i32; SK] = [0; SK],
+        /// The owner's `Pet_Crit_Melee_Damage_Pct_Owner` (SE 474), which `GetCritDmgMod(skill, owner)` adds to the
+        /// pet's own critical damage modifier (`TryPetCriticalHit`)
+        "pet_crit_dmg_pct_owner" pet_crit_dmg_pct_owner: i32 = 0,
         /// `GetPetATKBonusFromOwner()`
         "pet_atk_bonus" pet_atk_bonus: i32 = 0,
         "shield" shield: bool = false,

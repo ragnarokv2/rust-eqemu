@@ -436,6 +436,12 @@ impl Server {
         let mut targeter_health = None;
         let mut npc_hit = false;
         let mut npc_health: Option<Vec<u8>> = None;
+        // SE_DelayDeath (328) of the worn effects (`itembonuses.DelayDeath`)
+        let worn_delay: i64 = self
+            .item_effects(target, 328)
+            .iter()
+            .map(|e| i64::from(e.0))
+            .sum();
         if let Some(n) = self.entity.npcs.get_mut(&target) {
             let previous = mob_health(target, n.current_hp, n.max_hp);
             let new_hp = n.current_hp.saturating_sub(hit.damage_done.max(0));
@@ -459,9 +465,11 @@ impl Server {
             let previous = c.combat_hp();
             let mut current = previous.saturating_sub(hit.damage_done.max(0));
             c.set_combat_hp(current);
-            // Client::GetDelayDeath: 11 and the Delay Death bonuses of the buffs and AAs
-            let delay =
-                11 + i64::from(c.buffs.stats.delay_death) + i64::from(c.aa.bonuses.delay_death);
+            // Client::GetDelayDeath: 11 and the Delay Death bonuses of the buffs, AAs and worn effects
+            let delay = 11
+                + i64::from(c.buffs.stats.delay_death)
+                + i64::from(c.aa.bonuses.delay_death)
+                + worn_delay;
             let max_hp = c.max_hp;
             if current <= -delay && hit.damage_done > 0 {
                 // Mob::TryDivineSave

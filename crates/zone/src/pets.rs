@@ -193,7 +193,7 @@ pub struct PetState {
 }
 
 /// The owner's bonuses a pet fights with: `PetMeleeMitigation`, `PetAvoidance` and `PetCriticalHit` (plus
-/// `Combat:PetBaseCritChance`) and the owner's `GetCritDmgMod` per skill. Refreshed every 3 s by
+/// `Combat:PetBaseCritChance`) and the owner's `Pet_Crit_Melee_Damage_Pct_Owner`. Refreshed every 3 s by
 /// `refresh_pet_owner_bonuses` (the C++ reads the owner's bonuses at every swing).
 #[derive(Clone, Debug, Default)]
 pub struct PetOwnerBonus {
@@ -202,8 +202,8 @@ pub struct PetOwnerBonus {
     pub atk: i32,
     pub avoidance: i32,
     pub crit_chance: i32,
-    /// `GetCritDmgMod(skill, owner)` by skill index; empty = all 0
-    pub crit_dmg_mod: Vec<i32>,
+    /// `aabonuses + itembonuses + spellbonuses .Pet_Crit_Melee_Damage_Pct_Owner` of the owner (SE 474)
+    pub crit_dmg_pct: i32,
     /// the `current_time` of the last refresh
     pub at: Option<u32>,
 }
@@ -2259,8 +2259,13 @@ impl Server {
             Some(p) => p,
             None => load_pet_row(&self.db, cid, 1).await,
         };
+        // aabonuses, spellbonuses and itembonuses .ZoneSuspendMinion
         let keep = self.aa_effect_sum(owner, SE_ZONE_SUSPEND_MINION) != 0
-            || self.buff_effect_sum(owner, SE_ZONE_SUSPEND_MINION).0 != 0;
+            || self.buff_effect_sum(owner, SE_ZONE_SUSPEND_MINION).0 != 0
+            || self
+                .item_effects(owner, SE_ZONE_SUSPEND_MINION)
+                .iter()
+                .any(|e| e.0 != 0);
         if let Some(c) = self.entity.clients.get_mut(&owner) {
             // Fixed vs C++: a read that failed leaves the minion's rows alone at the saves of this
             // stay (the C++ takes it as no minion and deletes them)

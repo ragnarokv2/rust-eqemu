@@ -1212,7 +1212,7 @@ impl Server {
     /// CANT_SEE_TARGET for a detrimental spell out of sight (unless npc_no_los, a harmony or a target optional
     /// spell), TARGET_OUT_OF_RANGE past the spell's range plus the size mod (GetRangeDistTargetSizeMod),
     /// TARGET_TOO_CLOSE inside its min_range.
-    fn cast_center_why(
+    pub(crate) fn cast_center_why(
         &self,
         caster: u16,
         requested: u16,
@@ -1282,7 +1282,7 @@ impl Server {
     }
 
     /// SpellFinished's refusal of the target: the string to the caster, red
-    fn tell_cast_refused(&mut self, id: u16, string_id: u32) {
+    pub(crate) fn tell_cast_refused(&mut self, id: u16, string_id: u32) {
         if string_id != 0
             && let Some(c) = self.entity.clients.get_mut(&id)
         {

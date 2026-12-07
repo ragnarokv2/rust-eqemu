@@ -270,6 +270,18 @@ impl Server {
                     self.end_song(id, true);
                     continue;
                 }
+                // SpellFinished (ApplyBardPulse calls it with from_casted_spell false): the zone's restrictions,
+                // then the aim, the sight and the range of the target; a failure ends the song ("Your song ends
+                // abruptly") after the reason is told. Before, every pulse landed wherever the target was.
+                if self.zone_restrictions_fail(id, &spell) {
+                    self.end_song(id, true);
+                    continue;
+                }
+                if let Err(why) = self.cast_center_why(id, target, &spell, &mob, false) {
+                    self.tell_cast_refused(id, why);
+                    self.end_song(id, true);
+                    continue;
+                }
                 let targets = self.spell_target_list(id, target, &spell);
                 self.note_distance_mods(id, target, &spell, &targets);
                 for t in targets {
@@ -374,6 +386,7 @@ mod tests {
         s.formula.formula[0] = 100;
         s.formula.base_value[0] = hp;
         s.formula.target_type = 6;
+        s.formula.good_effect = 1;
         s.formula.buff_duration_formula = 0;
         s.formula.buff_duration = 0;
         s.range = 100.0;
@@ -454,6 +467,41 @@ mod tests {
         assert!(s.entity.clients[&id].casting.song.is_none(), "ended");
     }
 
+    /// Mob::ApplyBardPulse calls SpellFinished: a pulse of a single target song on a target that has gone out
+    /// of range says TARGET_OUT_OF_RANGE and ends the song ("Your song ends abruptly"). Before, the pulse
+    /// landed on the far target and the song went on.
+    #[tokio::test]
+    async fn a_pulse_on_a_target_out_of_range_ends_the_song() {
+        let (mut s, id) = bard_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        let far = s.add_npc(crate::npc::Npc::new(
+            Arc::new(crate::npc_types::NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [900.0, 0.0, 0.0, 0.0],
+            None,
+        ));
+        let mut nuke = heal_song(804, -5);
+        nuke.formula.target_type = 5;
+        nuke.formula.detrimental = true;
+        nuke.npc_no_los = true;
+        s.start_song(id, &Arc::new(nuke), 0, far);
+        assert!(s.entity.clients[&id].casting.song.is_some());
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        crate::timer::set_for_test(16_001);
+        s.process_bard_songs().await;
+        assert!(s.entity.clients[&id].casting.song.is_none(), "ended");
+        assert_eq!(s.entity.npcs[&far].current_hp, 100, "nothing landed");
+        let sent = |op| s.entity.clients[&id].outbox.iter().any(|(o, _)| *o == op);
+        assert!(sent(eq_rof2::ops::OP_SimpleMessage), "out of range is said");
+        assert!(sent(eq_rof2::ops::OP_InterruptCast), "the song ends");
+    }
+
     /// Sitting down, crouching or lying down with no cast in the air ends the pulses of a song
     /// (`InterruptSpell` in song mode: `ZeroBardPulseVars`, no packet); standing up does not.
     #[tokio::test]
@@ -499,6 +547,7 @@ mod tests {
         warsong.formula.buff_duration = 3;
         warsong.formula.valid = true;
         warsong.formula.detrimental = false;
+        warsong.formula.good_effect = 1;
         warsong.short_buff = true;
         warsong.range = 100.0;
         let warsong = Arc::new(warsong);

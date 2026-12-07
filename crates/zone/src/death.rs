@@ -1057,12 +1057,19 @@ impl Server {
                 self.rules
                     .f()
                     .exp_for_level(&m, &self.rules.formula, u16::from(c.level));
+            // no loss for a client that became an NPC, nor for a PVP damage over time (a buff of a player's)
+            let pvp_dot =
+                spell.is_some_and(|sp| {
+                    c.buffs.slots.iter().flatten().any(|b| {
+                        b.row.spell_id == sp && self.entity.clients.contains_key(&b.caster)
+                    })
+                });
             exp_loss = crate::player_corpse::death_exp_loss(
                 c.level,
                 c.pp.exp,
                 exp_for_level,
                 &self.rules,
-                by_client,
+                by_client || c.become_npc.is_some() || pvp_dot,
                 self.rules.b("Zone:LevelBasedEXPMods").then(|| {
                     self.zone
                         .as_ref()
@@ -1934,6 +1941,46 @@ mod tests {
         let (_, body) = c.outbox.last().unwrap();
         assert_eq!(body[4..8], 10.0f32.to_le_bytes());
         assert_eq!(body[8..12], 0.0f32.to_le_bytes());
+    }
+
+    /// `Client::Death`: a client that became an NPC (`IsBecomeNPC`) loses no experience when killed, any other
+    /// player does. Before, it lost it too.
+    #[tokio::test]
+    async fn a_become_npc_client_loses_no_experience_at_death() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::itest::{dead_db, server, test_zone_row};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let mut left = vec![];
+        for npc_cap in [None, Some(30)] {
+            let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.level = 20;
+            c.pp.level = 20;
+            c.class_ = 1;
+            c.pp.race = 1;
+            c.current_hp = 1;
+            c.become_npc = npc_cap;
+            c.pp.binds[0].zone_id = 2;
+            let m = crate::combat::client_mob(&c, &s.combat_data, &s.rules);
+            c.pp.exp = s.rules.f().exp_for_level(&m, &s.rules.formula, 20) + 200_000;
+            let client = s.entity.add_client(c);
+            let mut npc = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+            npc.id = 2;
+            s.entity.npcs.insert(2, npc);
+            let hit = DamageHitInfo {
+                damage_done: 50,
+                ..Default::default()
+            };
+            s.apply_melee_damage(2, client, &hit).await;
+            let after = s.entity.clients.values().next().unwrap().pp.exp;
+            left.push(after);
+        }
+        let (plain, kept) = (left[0], left[1]);
+        assert!(plain < kept, "{plain} vs {kept}");
     }
 
     /// A death that leaves a corpse gives the client a new entity id (the corpse keeps the old one). What

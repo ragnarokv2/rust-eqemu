@@ -997,11 +997,27 @@ impl Server {
             if not_locked || open_and_openable || is_guild_door {
                 action = Some(toggled(is_open, open_type));
             } else {
-                if guild > 0 && !gm {
+                if guild > 0 {
+                    let name = self.guilds.get_guild_name(guild).map(str::to_owned);
                     if let Some(c) = self.entity.clients.get_mut(&sender) {
-                        c.message(LIGHT_BLUE, "Door is locked by an unknown guild.");
+                        if !gm {
+                            let text = match &name {
+                                Some(n) => {
+                                    format!("Only members of the <{n}> guild may enter here.")
+                                }
+                                None => "Door is locked by an unknown guild.".to_string(),
+                            };
+                            c.message(LIGHT_BLUE, &text);
+                            return;
+                        }
+                        let tail = name
+                            .map(|n| format!(" assigned to the <{n}> guild"))
+                            .unwrap_or_default();
+                        c.message(
+                            0,
+                            &format!("Your GM flag allows you to use this door{tail}."),
+                        );
                     }
-                    return;
                 }
                 let Some(c) = self.entity.clients.get_mut(&sender) else {
                     return;
@@ -1788,6 +1804,43 @@ mod tests {
         assert!(msgs.iter().any(|m| m[..4] == DOORS_LOCKED.to_le_bytes()));
         s.entity.clients.get_mut(&id).unwrap().pp.gm = 1;
         s.handle_click_door(id, &click(7)).await;
+        assert_eq!(sent(&mut s, id, OP_MoveDoor), vec![vec![7, OPEN_DOOR]]);
+    }
+
+    /// `Doors::HandleClick`: a guild door tells an outsider "Only members of the <guild> guild may enter here." and a
+    /// GM that "Your GM flag allows you to use this door assigned to the <guild> guild.". Before, it said the door was
+    /// locked by an unknown guild, and a GM was told nothing.
+    #[tokio::test]
+    async fn a_guild_door_names_its_guild() {
+        let (mut s, id) = zone_server();
+        s.guilds.guilds.insert(
+            5,
+            crate::guilds::Guild {
+                id: 5,
+                name: "Dawn".into(),
+                ..Default::default()
+            },
+        );
+        s.add_door(Door::new(row(|r| r.guild = 5)));
+        let said = |s: &mut Server, text: &str| {
+            let t = text.as_bytes().to_vec();
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(t.len()).any(|w| w == &t[..]))
+        };
+        s.handle_click_door(id, &click(7)).await;
+        assert!(said(
+            &mut s,
+            "Only members of the <Dawn> guild may enter here."
+        ));
+        assert!(sent(&mut s, id, OP_MoveDoor).is_empty());
+        s.entity.clients.get_mut(&id).unwrap().pp.gm = 1;
+        s.handle_click_door(id, &click(7)).await;
+        assert!(said(
+            &mut s,
+            "Your GM flag allows you to use this door assigned to the <Dawn> guild."
+        ));
         assert_eq!(sent(&mut s, id, OP_MoveDoor), vec![vec![7, OPEN_DOOR]]);
     }
 

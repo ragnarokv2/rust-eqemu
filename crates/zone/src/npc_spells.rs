@@ -44,6 +44,21 @@ const MOB_AI_SPELL_RANGE: f32 = 100.0;
 const OFFENSIVE: u32 = NUKE | LIFETAP | DOT | DISPEL | MEZ | SLOW | DEBUFF | CHARM | ROOT;
 const PURSUE: u32 = ROOT | NUKE | LIFETAP | SNARE | DOT | DISPEL | MEZ | SLOW | DEBUFF;
 
+/// `AI_AddNPCSpells`: the proc a spell list gives. The parent's comes first and the list's own replaces it
+/// whenever its value is not negative (`attack_proc >= 0`), even when that value is no valid spell: a child with
+/// proc 0 or 1 cancels the parent's proc. IsValidSpell: from spell 2 on. Before, a child without a valid proc
+/// let the parent's stand.
+fn innate_proc_pick(child: i16, chance: i32, parent: Option<(i16, i32)>) -> Option<(u16, i32)> {
+    let valid = |s: i16| s > 1;
+    if child >= 0 {
+        valid(child).then_some((child as u16, chance))
+    } else {
+        parent
+            .filter(|&(s, _)| valid(s))
+            .map(|(s, c)| (s as u16, c))
+    }
+}
+
 /// AISpells_Struct
 #[derive(Clone, Debug, PartialEq)]
 pub struct AiSpell {
@@ -197,14 +212,7 @@ impl Server {
         spells.sort_by_key(|s| std::cmp::Reverse(s.priority));
         // attack_proc / range_proc / defensive_proc: the list's own, the parent's when it has none
         {
-            let valid = |s: i16| s > 1;
-            let pick = |child: i16, chance: i32, p: Option<(i16, i32)>| {
-                if valid(child) {
-                    Some((child as u16, chance))
-                } else {
-                    p.filter(|(s, _)| valid(*s)).map(|(s, c)| (s as u16, c))
-                }
-            };
+            let pick = innate_proc_pick;
             let (h, ph) = (&list.header, parent.as_ref().map(|p| &p.header));
             n.innate_procs = crate::procs::InnateProcs {
                 melee: pick(
@@ -1444,6 +1452,18 @@ mod tests {
             autocast: timer,
             mana_tic: Timer::new(6000),
         }));
+    }
+
+    /// AI_AddNPCSpells: the list's own proc replaces the parent's whenever it is 0 or more, valid or not; only a
+    /// negative one leaves the parent's.
+    #[test]
+    fn a_child_list_proc_of_zero_cancels_the_parents_proc() {
+        let parent = Some((500, 3));
+        assert_eq!(innate_proc_pick(-1, 7, parent), Some((500, 3)));
+        assert_eq!(innate_proc_pick(600, 7, parent), Some((600, 7)));
+        assert_eq!(innate_proc_pick(0, 7, parent), None);
+        assert_eq!(innate_proc_pick(1, 7, parent), None);
+        assert_eq!(innate_proc_pick(-1, 7, Some((-1, 0))), None);
     }
 
     /// `EntityList::GetTargetForMez`: a hater in reach that is not the caster's target; none when the only

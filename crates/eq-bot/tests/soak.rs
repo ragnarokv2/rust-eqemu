@@ -861,12 +861,21 @@ fn process_handles() -> u32 {
 
 #[cfg(not(windows))]
 fn process_handles() -> u32 {
-    0
+    std::fs::read_dir("/proc/self/fd").map_or(0, |d| d.count() as u32)
 }
 
+/// Linux: resident set and data+stack (`/proc/self/statm`, pages of 4 KiB); elsewhere 0.
 #[cfg(not(windows))]
 fn process_memory_mb() -> (f64, f64) {
-    (0.0, 0.0)
+    let Ok(s) = std::fs::read_to_string("/proc/self/statm") else {
+        return (0.0, 0.0);
+    };
+    let f: Vec<f64> = s
+        .split_whitespace()
+        .filter_map(|v| v.parse().ok())
+        .collect();
+    let mb = |pages: Option<&f64>| pages.map_or(0.0, |p| p * 4096.0 / 1_048_576.0);
+    (mb(f.get(1)), mb(f.get(5)))
 }
 
 /// The soak's quest scripts: a global NPC script and a player script with timers; every third

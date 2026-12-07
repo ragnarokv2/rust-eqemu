@@ -159,7 +159,7 @@ impl LoopStats {
     }
 }
 
-/// CPU time (kernel + user) of the calling thread. shortcut: Windows only (the soak runs there);
+/// CPU time (kernel + user) of the calling thread. shortcut: Windows and Linux;
 /// elsewhere 0, so wall - cpu reads as all waiting.
 #[cfg(windows)]
 pub fn thread_cpu() -> Duration {
@@ -195,7 +195,16 @@ pub fn thread_cpu() -> Duration {
     Duration::from_nanos((ticks(&k) + ticks(&u)) * 100)
 }
 
-#[cfg(not(windows))]
+/// Linux: the first field of `/proc/thread-self/schedstat` is the thread's on-CPU time in nanoseconds.
+#[cfg(target_os = "linux")]
+pub fn thread_cpu() -> Duration {
+    std::fs::read_to_string("/proc/thread-self/schedstat")
+        .ok()
+        .and_then(|s| s.split_whitespace().next()?.parse::<u64>().ok())
+        .map_or(Duration::ZERO, Duration::from_nanos)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn thread_cpu() -> Duration {
     Duration::ZERO
 }

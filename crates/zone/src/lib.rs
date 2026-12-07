@@ -202,6 +202,8 @@ pub mod ops_b;
 #[cfg(test)]
 mod oracle_tests;
 mod party_health;
+#[cfg(test)]
+mod perf_bench;
 pub mod petitions;
 pub mod player_corpse;
 pub mod player_events;

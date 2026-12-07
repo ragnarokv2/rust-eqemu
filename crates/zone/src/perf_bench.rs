@@ -1,0 +1,104 @@
+//! Timing of the per-tick zone work with 200 mobs and 200 clients in one zone (no database, no sockets).
+//! Run: `cargo test --release -p rust-zone --lib -- --ignored --nocapture perf_bench`
+
+use crate::client::{Client, ClientState, ConnState};
+use crate::npc::Npc;
+use crate::npc_types::NpcType;
+use std::sync::Arc;
+use std::time::Instant;
+
+fn lcg(s: &mut u64) -> f32 {
+    *s = s
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407);
+    ((*s >> 33) as f32) / (u32::MAX as f32 / 2.0)
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "timing"]
+async fn perf_bench_200_mobs_200_clients() {
+    let (mut s, _rx) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+    z.can_combat = true;
+    s.zone = Some(z);
+    let mut seed = 7u64;
+    let area = 600.0;
+    for i in 0..200 {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1 + (i % 15) as u8;
+        c.level = 20;
+        c.name = format!("Bench{i}").into_bytes();
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [lcg(&mut seed) * area, lcg(&mut seed) * area, 3.0, 0.0];
+        c.current_hp = 500;
+        s.entity.add_client(c);
+    }
+    for _ in 0..200 {
+        let mut t = NpcType {
+            class_: 1,
+            level: 20,
+            max_hp: 1000,
+            current_hp: 1000,
+            aggroradius: 70,
+            ..Default::default()
+        };
+        t.combat.faction = -4;
+        let p = [lcg(&mut seed) * area, lcg(&mut seed) * area, 3.0, 0.0];
+        let id = s.add_npc(Npc::new(Arc::new(t), 0, p, None));
+        s.entity.npcs.get_mut(&id).unwrap().spawned = true;
+    }
+    // every client sends a new position: each update goes to the clients within Range:ClientPositionUpdates
+    let ids: Vec<u16> = s.entity.clients.keys().copied().collect();
+    println!("clients: {}", s.entity.clients.len());
+    let mut updates = 0u128;
+    let t = Instant::now();
+    for round in 0..5 {
+        for &id in &ids {
+            let mut p: crate::structs::emu::PlayerPositionUpdateClient_Struct =
+                crate::pod::zeroed();
+            p.spawn_id = id;
+            p.x_pos = 100.0 + round as f32 + (id % 50) as f32;
+            p.y_pos = 100.0 + (id % 30) as f32;
+            p.delta_x = 1.0;
+            s.handle_client_update(id, crate::pod::bytes(&p));
+            updates += 1;
+        }
+        if round == 0 {
+            let q: usize = s.entity.clients.values().map(|c| c.outbox.len()).sum();
+            println!("packets queued by the first round: {q}");
+        }
+        for c in s.entity.clients.values_mut() {
+            c.outbox.clear();
+        }
+    }
+    println!(
+        "handle_client_update with 200 clients in range: {} ns each",
+        t.elapsed().as_nanos() / updates
+    );
+    let ticks = 200;
+    let (mut aggro, mut npcs, mut clients) = (0u128, 0u128, 0u128);
+    for k in 0..ticks {
+        crate::timer::set_for_test(1000 + k * 32);
+        let t = Instant::now();
+        s.scan_npc_aggro();
+        aggro += t.elapsed().as_micros();
+        let t = Instant::now();
+        s.npc_process_all().await;
+        npcs += t.elapsed().as_micros();
+        let t = Instant::now();
+        s.process_clients().await;
+        clients += t.elapsed().as_micros();
+    }
+    let n = ticks as u128;
+    println!(
+        "200 mobs, 200 clients, per tick: scan_npc_aggro {} us, npc_process_all {} us (includes the scan), process_clients {} us",
+        aggro / n,
+        npcs / n,
+        clients / n
+    );
+}

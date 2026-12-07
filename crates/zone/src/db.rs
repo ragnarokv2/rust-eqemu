@@ -121,6 +121,12 @@ impl Db {
         };
         mysql_async::PoolOpts::default()
             .with_constraints(mysql_async::PoolConstraints::new(min, max).unwrap_or_default())
+            // No COM_RESET_CONNECTION on every check-in: it cost a reset and a SET NAMES round trip per
+            // use and emptied the prepared statement cache, so every query was prepared again (in the
+            // soak 38% of the statements were SET NAMES). The library still rolls back an open
+            // transaction on check-in, and nothing here sets session state (SET TRANSACTION without
+            // SESSION covers only the next transaction).
+            .with_reset_connection(false)
             .with_inactive_connection_ttl(std::time::Duration::from_secs(idle))
             .with_ttl_check_interval(std::time::Duration::from_secs((idle / 4).clamp(5, 30)))
     }
@@ -393,6 +399,7 @@ mod pool_tests {
         // unset: the upstream-sized pool, but an idle connection is kept (the library's default closes it at once)
         let p = Db::pool_opts(&DbCfg::default());
         assert_eq!((p.constraints().min(), p.constraints().max()), (10, 100));
+        assert!(!p.reset_connection());
         assert_eq!(
             p.inactive_connection_ttl(),
             std::time::Duration::from_secs(120)

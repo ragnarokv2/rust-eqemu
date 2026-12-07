@@ -111,11 +111,6 @@ fn group7c_quest_actions_seen_by_the_player() {
             "SetHP: {have:?}"
         );
         assert_eq!(
-            have.get("afac").map(String::as_str),
-            Some("100"),
-            "RewardFaction: {have:?}"
-        );
-        assert_eq!(
             have.get("sig7").map(String::as_str),
             Some("1"),
             "NPC:Signal: {have:?}"
@@ -125,13 +120,21 @@ fn group7c_quest_actions_seen_by_the_player() {
             Some("1"),
             "eq.signal: {have:?}"
         );
-        let fv: Option<i64> = c
-            .query_first(format!(
-                "SELECT current_value FROM {p}faction_values WHERE faction_id = {FACTION}"
+        let rows: Vec<(u32, u32, i64)> = c
+            .query(format!(
+                "SELECT char_id, faction_id, current_value FROM {p}faction_values"
             ))
             .await
             .unwrap();
-        assert_eq!(fv, Some(100), "the faction row");
+        assert!(
+            rows.iter().any(|r| r.1 == FACTION && r.2 == 100),
+            "RewardFaction left no faction row of 100: {rows:?} (Lua answers {have:?})"
+        );
+        assert_eq!(
+            have.get("afac").map(String::as_str),
+            Some("100"),
+            "GetCharacterFactionLevel: {rows:?}"
+        );
 
         gm.say("#g7cas3");
         gm.wait_until(|m| !m.spawns.contains_key(&npc), Duration::from_secs(10))

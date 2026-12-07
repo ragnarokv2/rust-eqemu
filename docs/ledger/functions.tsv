@@ -10840,7 +10840,7 @@ zone/spells.cpp Client::UnscribeSpellBySpellID	present	crates/zone/src/quest_mob
 zone/spells.cpp Client::UntrainDisc	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/spells.cpp Client::UntrainDiscAll	present	crates/zone/src/quest_mob_get.rs	-	
 zone/spells.cpp Client::UntrainDiscBySpellID	present	crates/zone/src/quest_mob_get.rs	-	
-zone/spells.cpp Mob::AddBuff	present	crates/zone/src/bard.rs	-	
+zone/spells.cpp Mob::AddBuff	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Mob::AddDefensiveProc	present	crates/zone/src/procs.rs	-	
 zone/spells.cpp Mob::AddProcToWeapon	present	crates/zone/src/procs.rs	-	
 zone/spells.cpp Mob::AddRangedProc	present	crates/zone/src/procs.rs	-	

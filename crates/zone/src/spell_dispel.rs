@@ -18,6 +18,13 @@ const CHAT_SPELL_FAILURE: u32 = 289;
 const SICKNESS: [u16; 5] = [756, 757, 5249, 13087, 37624];
 
 impl Server {
+    /// `caster->GetCasterLevel(spell_id)`: the level and the effective casting level bonuses (the TryDispel
+    /// callers pass it, not the plain level; kept small, `spell_mob` builds a whole `Mob`).
+    #[inline(never)]
+    pub(crate) fn effective_caster_level(&self, id: u16) -> Option<u8> {
+        self.spell_mob(id).map(|m| m.caster_level().min(255) as u8)
+    }
+
     /// `Mob::TryDispel`: the effect value is a level modifier on the caster's level.
     pub(crate) fn try_dispel(&mut self, caster_level: u8, buff_level: u8, modifier: i32) -> bool {
         let level = i32::from(caster_level) + modifier - 1;
@@ -70,7 +77,7 @@ impl Server {
         }
         match effect {
             SE_CANCEL_MAGIC => {
-                let level = self.entity.mob_ref(caster).map(|m| m.level);
+                let level = self.effective_caster_level(caster);
                 for slot in 0..slots {
                     let Some((sp, buff_level)) = self.buff_spell_at(target, slot) else {
                         continue;

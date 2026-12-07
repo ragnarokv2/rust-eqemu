@@ -1370,6 +1370,13 @@ impl Server {
         if !main && !off {
             return;
         }
+        // Client::Process: auto attack on oneself says TRY_ATTACKING_SOMEONE with every primary tick, and swings at nothing
+        if target == id {
+            if main && let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message_string(303, 12696); // Chat::TooFarAway
+            }
+            return;
+        }
         // Client::Attack: no attack while invulnerable unless a GM (DIVINE_AURA_NO_ATK)
         if let Some(c) = self.entity.clients.get_mut(&id)
             && c.buffs.divine_aura
@@ -3494,6 +3501,53 @@ mod tests {
         s.entity.clients.get_mut(&id).unwrap().combat.ranged.stop();
         s.client_melee_tick(id).await;
         assert!(swings(&s) > 0, "and a swing once it is over");
+    }
+
+    /// `Client::Process`: auto attack with oneself as the target says TRY_ATTACKING_SOMEONE (Chat::TooFarAway) with
+    /// every primary tick and never swings. Before, it was silent.
+    #[tokio::test]
+    async fn auto_attack_on_oneself_says_try_attacking_someone() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        crate::timer::set_for_test(1000);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.level = 1;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [1.1, 6.0, 3.0, 256.0];
+        c.pp.gm = 1;
+        c.current_hp = 50;
+        let id = s.entity.add_client(c);
+        let t = NpcType {
+            class_: 1,
+            level: 1,
+            max_hp: 1000,
+            current_hp: 1000,
+            ..Default::default()
+        };
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 2.0, 3.0, 0.0], None));
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.combat.target = Some(id);
+        c.combat.auto_attack = true;
+        s.refresh_client_attack_timers(id);
+        let delay = s.entity.clients[&id].combat.timers.primary.duration();
+        crate::timer::set_for_test(1000 + delay + 1);
+        s.client_melee_tick(id).await;
+        let out = &s.entity.clients[&id].outbox;
+        assert!(out.iter().any(|(op, p)| *op == OP_SimpleMessage
+            && u32::from_le_bytes(p[0..4].try_into().unwrap()) == 12696));
+        assert!(!out.iter().any(|(op, _)| *op == OP_Damage));
     }
 
     #[tokio::test]

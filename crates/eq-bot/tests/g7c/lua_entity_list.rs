@@ -23,20 +23,23 @@ const ALIVE: &[(&str, &str)] = &[
     ("el:GetClientByID(me:GetID()):GetName()", "Entgm"),
     ("el:GetClientByCharID(me:CharacterID()):GetName()", "Entgm"),
     ("el:GetClientByAccID(me:AccountID()):GetName()", "Entgm"),
-    ("#el:GetClientList()", "1"),
-    ("#el:GetShuffledClientList()", "1"),
+    ("#el:GetClientList().entries", "1"),
+    ("#el:GetShuffledClientList().entries", "1"),
     (
         "el:GetRandomClient(me:GetX(), me:GetY(), me:GetZ(), 100000):GetName()",
         "Entgm",
     ),
     // upstream's GetNPCsByIDs / GetNPCsByExcludedIDs are swapped (the zone keeps that)
-    ("#el:GetNPCsByExcludedIDs({1900041})", "1"),
+    ("#el:GetNPCsByExcludedIDs({1900041}).entries", "1"),
     (
-        "tostring(#el:GetNPCsByIDs({1900041}) == #el:GetNPCList() - 1)",
+        "tostring(#el:GetNPCsByIDs({1900041}).entries == #el:GetNPCList().entries - 1)",
         "true",
     ),
-    ("tostring(#el:GetNPCList() >= 1)", "true"),
-    ("tostring(#el:GetMobList() >= #el:GetNPCList() + 1)", "true"),
+    ("tostring(#el:GetNPCList().entries >= 1)", "true"),
+    (
+        "tostring(#el:GetMobList().entries >= #el:GetNPCList().entries + 1)",
+        "true",
+    ),
 ];
 
 /// the corpse of the NPC (same entity id)
@@ -47,7 +50,14 @@ const CORPSE: &[(&str, &str)] = &[
     ("tostring(c:IsLocked())", "false"),
     ("c:GetCharID()", "0"),
     ("tostring(c:GetDecayTime() > 0)", "true"),
-    ("#el:GetCorpseList() >= 1 and 'many' or 'none'", "many"),
+    (
+        "#el:GetCorpseList().entries >= 1 and 'many' or 'none'",
+        "many",
+    ),
+    (
+        "el:GetCorpseByID(c:GetID()):GetID() == c:GetID() and 'same' or 'other'",
+        "same",
+    ),
 ];
 
 #[test]
@@ -66,7 +76,7 @@ fn group7c_entity_list_and_corpse() {
         for (i, (expr, _)) in ALIVE.iter().enumerate() {
             script += &format!("    g('a{i}', function() return {expr} end)\n");
         }
-        script += "    eq.set_data('g7c:donea', '1')\n  elseif e.command == 'g7clc' then\n    local c = el:GetCorpseByID(tonumber(eq.get_data('g7c_npc')))\n";
+        script += "    eq.set_data('g7c:donea', '1')\n  elseif e.command == 'g7clc' then\n    local c = el:GetCorpseList().entries[1]\n";
         for (i, (expr, _)) in CORPSE.iter().enumerate() {
             script += &format!("    g('c{i}', function() return {expr} end)\n");
         }

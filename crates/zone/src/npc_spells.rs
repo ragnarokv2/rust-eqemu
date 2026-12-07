@@ -752,6 +752,7 @@ impl Server {
                     let t = self.hate_random(id);
                     t.filter(|&t| {
                         !self.is_rooted(t)
+                            && !self.is_feared(t)
                             && (innates || self.roll(50))
                             && g(self, t).root < now
                             && self.can_buff_stack(t, &entry, level, true)
@@ -828,6 +829,8 @@ impl Server {
                 continue;
             };
             // detrimental casts need to see the target (CheckLosFN)
+            // shortcut: AICastSpell makes no such check for a mez or a charm (the cast itself refuses a target it
+            // cannot see); upgrade with a scenario on a map
             if (f.detrimental || s.kind == BUFF) && t != id {
                 let a = self.combat_body(id);
                 let b = self.combat_body(t);
@@ -915,6 +918,10 @@ impl Server {
             }
         }
         false
+    }
+
+    fn is_feared(&self, id: u16) -> bool {
+        self.entity.mob_ref(id).is_some_and(|m| m.buffs.feared)
     }
 
     fn is_rooted(&self, id: u16) -> bool {
@@ -1490,6 +1497,30 @@ mod tests {
             "still on cooldown"
         );
         assert_eq!(s.entity.clients[&client].combat_hp(), hp);
+    }
+
+    /// NPC::AICastSpell SpellType_Root: no root on a target that is feared (`!rootee->IsFeared()`). Before,
+    /// a feared target was rooted too.
+    #[tokio::test]
+    async fn an_npc_does_not_root_a_feared_target() {
+        let (mut s, client, nid) = fixture();
+        give_spell(&mut s, nid, ROOT, 0, -1);
+        // CanBuffStack needs a free buff slot on the target
+        s.buffs_mut(client).unwrap().slots.resize_with(25, || None);
+        s.entity.clients.get_mut(&client).unwrap().buffs.feared = true;
+        s.process_npc_spells().await;
+        assert!(!s.entity.npcs[&nid].casting.is_casting(), "feared: no root");
+        s.entity.clients.get_mut(&client).unwrap().buffs.feared = false;
+        // the next look at the spells comes after the engaged recast pause
+        for step in 1..=20 {
+            crate::timer::set_for_test(10_000 + step * 700);
+            s.process_npc_spells().await;
+        }
+        assert!(
+            s.entity.npcs[&nid].casting.is_casting()
+                || s.entity.npcs[&nid].spell_ai.as_ref().unwrap().spells[0].time_cancast != 0,
+            "the root starts"
+        );
     }
 
     #[tokio::test]

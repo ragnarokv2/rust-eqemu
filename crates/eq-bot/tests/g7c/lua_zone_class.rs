@@ -89,21 +89,25 @@ const FIXED: &[(&str, &str)] = &[
     ("z:VariableExists('g7c_none')", "false"),
 ];
 
-/// Round 1 sets, round 2 reads: (statements, check, expected)
-const ROUND: &[(&str, &str, &str)] = &[
+/// (round, statements, check, expected): the statements of a round run on `#g7czsN`, its checks on `#g7czgN`
+const ROUND: &[(u8, &str, &str, &str)] = &[
     (
+        1,
         "z:SetVariable('g7c_v', 'zv')",
         "tostring(z:VariableExists('g7c_v')) .. ',' .. z:GetVariable('g7c_v')",
         "true,zv",
     ),
+    // upstream's `Lua_Zone::SetEXPModifier` calls SetAAEXPModifier: the experience modifier stays 1
     (
+        1,
         "z:SetEXPModifier(e.self, 1.5); z:SetAAEXPModifier(e.self, 2.5)",
         "z:GetEXPModifier(e.self) .. ',' .. z:GetAAEXPModifier(e.self)",
-        "1.5,2.5",
+        "1,2.5",
     ),
     (
-        "z:SetEXPModifierByCharacterID(999999, 3.5); z:SetAAEXPModifierByCharacterID(999999, 4.5)",
-        "z:GetEXPModifierByCharacterID(999999) .. ',' .. z:GetAAEXPModifierByCharacterID(999999)",
+        2,
+        "z:SetEXPModifierByCharacterID(e.self:CharacterID(), 3.5); z:SetAAEXPModifierByCharacterID(e.self:CharacterID(), 4.5)",
+        "z:GetEXPModifierByCharacterID(e.self:CharacterID()) .. ',' .. z:GetAAEXPModifierByCharacterID(e.self:CharacterID())",
         "3.5,4.5",
     ),
 ];
@@ -166,43 +170,58 @@ fn group7c_zone_class_getters() {
         cases.push(("z:GetZoneTotalBlockedSpells()".into(), blocked.to_string()));
 
         let mut script = String::from(
-            "local function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:z' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nlocal function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:ze' .. k, tostring(v)) end\nend\nfunction event_command(e)\n  local z = eq.get_zone()\n  if e.command == 'g7czs' then\n",
+            "local function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:z' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nlocal function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:ze' .. k, tostring(v)) end\nend\nfunction event_command(e)\n  local z = eq.get_zone()\n",
         );
-        for (i, (setup, _, _)) in ROUND.iter().enumerate() {
-            script += &format!("    r({i}, function() {setup} end)\n");
+        for n in 1..=2u8 {
+            script += &format!("  if e.command == 'g7czs{n}' then\n");
+            for (i, (round, setup, _, _)) in ROUND.iter().enumerate() {
+                if *round == n {
+                    script += &format!("    r({i}, function() {setup} end)\n");
+                }
+            }
+            script += &format!("  elseif e.command == 'g7czg{n}' then\n");
+            for (i, (round, _, check, _)) in ROUND.iter().enumerate() {
+                if *round == n {
+                    script += &format!("    g('b{i}', function() return {check} end)\n");
+                }
+            }
+            if n == 1 {
+                for (i, (call, _)) in cases.iter().enumerate() {
+                    script += &format!("    g('a{i}', function() return {call} end)\n");
+                }
+            }
+            script += &format!("    eq.set_data('g7c:done{n}', '1')\n  end\n");
         }
-        script += "  elseif e.command == 'g7czg' then\n";
-        for (i, (call, _)) in cases.iter().enumerate() {
-            script += &format!("    g('a{i}', function() return {call} end)\n");
-        }
-        for (i, (_, check, _)) in ROUND.iter().enumerate() {
-            script += &format!("    g('b{i}', function() return {check} end)\n");
-        }
-        script += "    eq.set_data('g7c:done', '1')\n  end\nend\n";
+        script += "end\n";
         std::fs::write(global.join("global_player.lua"), script).unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;
         st.enter(&mut bot, "Zonebot").await;
-        bot.say("#g7czs");
-        tokio::time::sleep(Duration::from_millis(3000)).await;
-        bot.say("#g7czg");
         let mut have: HashMap<String, String> = HashMap::new();
-        for _ in 0..100 {
-            let rows: Vec<(String, String)> = c
-                .query(format!(
-                    "SELECT `key`, `value` FROM {p}data_buckets WHERE `key` LIKE '%g7c:%'"
-                ))
-                .await
-                .unwrap();
-            have = rows
-                .into_iter()
-                .map(|(k, v)| (k.rsplit("g7c:").next().unwrap().to_string(), v))
-                .collect();
-            if have.contains_key("done") {
-                break;
+        for n in 1..=2 {
+            bot.say(&format!("#g7czs{n}"));
+            tokio::time::sleep(Duration::from_millis(3000)).await;
+            bot.say(&format!("#g7czg{n}"));
+            for _ in 0..100 {
+                let rows: Vec<(String, String)> = c
+                    .query(format!(
+                        "SELECT `key`, `value` FROM {p}data_buckets WHERE `key` LIKE '%g7c:%'"
+                    ))
+                    .await
+                    .unwrap();
+                have.extend(
+                    rows.into_iter()
+                        .map(|(k, v)| (k.rsplit("g7c:").next().unwrap().to_string(), v)),
+                );
+                if have.contains_key(&format!("done{n}")) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(300)).await;
             }
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert!(
+                have.contains_key(&format!("done{n}")),
+                "round {n} never answered"
+            );
         }
-        assert!(have.contains_key("done"), "the script never finished");
         let norm = |s: &str| -> String {
             let s = match s {
                 "true" => "1",
@@ -221,7 +240,7 @@ fn group7c_zone_class_getters() {
                 bad.push(format!("{call}: want {want:?} got {got:?}"));
             }
         }
-        for (i, (setup, check, want)) in ROUND.iter().enumerate() {
+        for (i, (_, setup, check, want)) in ROUND.iter().enumerate() {
             let got = have.get(&format!("zb{i}")).cloned().unwrap_or_default();
             let same = got.split(',').map(norm).collect::<Vec<_>>()
                 == want.split(',').map(norm).collect::<Vec<_>>();

@@ -68,7 +68,7 @@ zone/aggro.cpp Mob::CheckWillAggro	present	crates/zone/src/aggro.rs	-
 zone/aggro.cpp Mob::ClearFeignMemory	present	crates/zone/src/feign.rs	-	
 zone/aggro.cpp Mob::CombatRange	present	crates/eq-quest-lua/src/host.rs	-	
 zone/aggro.cpp Mob::IsAttackAllowed	present	crates/zone/src/pvp.rs	-	
-zone/aggro.cpp Mob::IsBeneficialAllowed	present	crates/zone/src/quest_mob_reads.rs	-	
+zone/aggro.cpp Mob::IsBeneficialAllowed	present	crates/zone/src/pvp.rs	-	
 zone/aggro.cpp Mob::IsOnFeignMemory	present	crates/zone/src/feign.rs	-	
 zone/aggro.cpp Mob::IsPetAggroExempt	present	crates/zone/src/aggro.rs	-	
 zone/aggro.cpp Mob::PassCharismaCheck	present	crates/zone/src/pet_kinds.rs	-	

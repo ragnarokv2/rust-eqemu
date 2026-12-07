@@ -204,6 +204,40 @@ impl Server {
             .then(|| self.pvp_allowed(a, b, !detrimental))
     }
 
+    /// `Mob::IsBeneficialAllowed(target)`: the target allows it (`GetAllowBeneficial`), or by the owners (a pet counts as
+    /// its owner): the same mob, two players by their PVP flags or a duel, two NPCs; never between a player and an
+    /// NPC, nor to a client that became an NPC from a client.
+    pub(crate) fn beneficial_allowed(&self, src: u16, target: u16) -> bool {
+        let Some(t) = self.entity.mob_ref(target) else {
+            return false;
+        };
+        let special38 = self
+            .entity
+            .npcs
+            .get(&target)
+            .is_some_and(|n| n.ai.special[38] != 0);
+        if t.allow_beneficial || special38 {
+            return true;
+        }
+        let (a, b) = (
+            self.owner_of(src).unwrap_or(src),
+            self.owner_of(target).unwrap_or(target),
+        );
+        // a real player only meets another real player; every other pair is fine
+        let player = |i| {
+            self.entity
+                .clients
+                .get(&i)
+                .is_some_and(|c| c.become_npc.is_none())
+        };
+        a == b
+            || match (player(a), player(b)) {
+                (true, true) => self.pvp_allowed(a, b, true),
+                (false, false) => true,
+                _ => false,
+            }
+    }
+
     /// The PVP loot part of `Client::Death`: on a PVP server (`ServerType` 1) the `PvPreward`
     /// variable sets what a client killer may take from the corpse (1 one item, 2 anything, 3 the
     /// `PvPitem` item) and the killer's group may loot it; the killer must be a client itself.
@@ -417,6 +451,25 @@ mod tests {
         assert!(!n.combat.hate.contains(client));
         assert!(n.combat.feign_memory.is_empty());
         assert_eq!(n.combat.target, None);
+    }
+
+    /// `SpellOnTarget`: a group only spell (good_effect 2) takes hold on a member of the caster's group or on the
+    /// caster, not on a stranger. Before, it held on anybody.
+    #[tokio::test]
+    async fn a_group_only_spell_does_not_hold_on_a_stranger() {
+        let (mut s, [a, b, _]) = world();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut heal = crate::spell_effects::tests::spell(355, 0, 40, 0, false);
+        heal.formula.good_effect = 2;
+        s.spells.insert_for_test(heal.clone());
+        let mob = s.spell_mob(a).unwrap();
+        let hp = |s: &Server, id| s.entity.clients[&id].current_hp;
+        s.entity.clients.get_mut(&b).unwrap().current_hp = 10;
+        s.land_spell(a, b, &mob, &heal).await;
+        assert_eq!(hp(&s, b), 10, "a stranger");
+        s.land_spell(a, a, &mob, &heal).await;
     }
 
     /// `Mob::IsAttackAllowed` (`_BECOMENPC`): a client a GM turned into an NPC can be fought by a client of at most

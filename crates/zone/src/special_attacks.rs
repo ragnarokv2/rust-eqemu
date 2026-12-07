@@ -708,7 +708,8 @@ impl Server {
         let Some(c) = self.entity.clients.get(&id) else {
             return false;
         };
-        if c.combat.dead || s > HIGHEST_SKILL {
+        // Client::CheckIncreaseSkill: no skill-ups while dead or charmed (IsAIControlled)
+        if c.combat.dead || c.charmed_by.is_some() || s > HIGHEST_SKILL {
             return false;
         }
         let skillval = c.pp.skills[s] as i32;
@@ -4296,6 +4297,43 @@ mod tests {
         s.cl(c).unwrap().pp.skills[MEDITATE] = 0;
         s.meditate_skill_check(c);
         assert_eq!(skill_of(&s, c, MEDITATE), 0);
+    }
+
+    /// `Client::Process`: every off hand tick of a dual wielder tries to raise Dual Wield (`CheckIncreaseSkill(
+    /// SkillDualWield, target, -10)`) before the dual wield check. Before, nothing in a fight raised it.
+    #[tokio::test]
+    async fn an_off_hand_tick_raises_dual_wield() {
+        // every roll is 0: the skill up and the checks pass
+        let mut s = server_with_zone(&[0.0]);
+        let c = add_client(&mut s, class::MONK, 50, NEAR);
+        give_skill(&mut s, c, skill::DUAL_WIELD, 100, 200);
+        let n = add_npc(&mut s, 50, 1_000_000, "", npc_at(2.0, 0.0));
+        let cl = s.entity.clients.get_mut(&c).unwrap();
+        cl.combat.target = Some(n);
+        cl.combat.auto_attack = true;
+        s.refresh_client_attack_timers(c);
+        let delay = s.entity.clients[&c]
+            .combat
+            .timers
+            .secondary
+            .duration()
+            .max(1);
+        crate::timer::set_for_test(10_000 + 2 * delay + 2);
+        s.client_melee_tick(c).await;
+        assert_eq!(skill_of(&s, c, skill::DUAL_WIELD), 101);
+    }
+
+    /// `Client::CheckIncreaseSkill`: "no skillups while charmed" (`IsAIControlled`). Before, a charmed client's
+    /// skills went up.
+    #[tokio::test]
+    async fn a_charmed_client_gets_no_skill_ups() {
+        let mut s = server_with_zone(&[0.0]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        give_skill(&mut s, c, sk::KICK, 100, 150);
+        let n = add_npc(&mut s, 50, 100, "", npc_at(2.0, 0.0));
+        s.entity.clients.get_mut(&c).unwrap().charmed_by = Some(n);
+        assert!(!s.check_increase_skill(c, sk::KICK, Some(n), 10));
+        assert_eq!(skill_of(&s, c, sk::KICK), 100);
     }
 
     #[tokio::test]

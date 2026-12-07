@@ -69,6 +69,29 @@ fn hp_regen_follows_client_mods_cpp() {
     assert_eq!(c.calc_hp_regen(d, r, true), 2);
 }
 
+/// `Client::CalcHPRegen`, `CalcManaRegen` and `CalcEnduranceRegen`: the sitting regen floor is 6 * (max / the zone's
+/// fast_regen_hp, _mana or _endurance), not always 180. Before, every zone used 180.
+#[test]
+fn the_fast_regen_floor_follows_the_zone() {
+    let (mut c, mut s) = client(20, 1);
+    std::sync::Arc::make_mut(&mut s.combat_data)
+        .base
+        .push(row(20, 1, 0.0, 0.0));
+    let (d, r) = (&s.combat_data, &s.rules);
+    c.combat.sitting = true;
+    c.vitals.ooc_regen = true;
+    (c.max_hp, c.max_mana, c.max_end) = (18_000, 18_000, 18_000);
+    // 180 everywhere: 6 * (18000 / 180) = 600
+    assert_eq!(c.calc_hp_regen(d, r, false), 600);
+    assert_eq!(c.calc_mana_regen(r, false), 600);
+    assert_eq!(c.calc_end_regen(d, r, false), 600);
+    // a zone with 5000 for HP (two of the PEQ zones), 360 for mana and 900 for endurance
+    c.vitals.fast_regen = [5000, 360, 900];
+    assert_eq!(c.calc_hp_regen(d, r, false), 6 * (18_000 / 5000));
+    assert_eq!(c.calc_mana_regen(r, false), 6 * (18_000 / 360));
+    assert_eq!(c.calc_end_regen(d, r, false), 6 * (18_000 / 900));
+}
+
 #[test]
 fn mana_and_endurance_regen() {
     let (mut c, mut s) = client(10, 12);

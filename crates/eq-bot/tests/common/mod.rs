@@ -89,6 +89,8 @@ const EMPTY: &[&str] = &[
     "tribute_levels",
     "character_pet_name",
     "account_ip",
+    // Client:GetIPExemption / SetIPExemption
+    "ip_exemptions",
     "group_id",
     "group_leaders",
     "raid_members",

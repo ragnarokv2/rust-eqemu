@@ -39,14 +39,14 @@ Do not edit the files of `docs/ledger/` by hand, except `evidence.tsv` (what it 
 ## Bot scenarios
 
 `.github/workflows/acceptance.yml` runs the scenarios of `crates/eq-bot` against a real database on
-Linux x64, Linux arm64 and Windows x64 on every push. A scenario that assumes something about the zone
+Linux arm64 (the server's platform) on every push. A scenario that assumes something about the zone
 (a position, a table the zone reads at boot, a spell row) breaks when the zone changes it: a red
 Acceptance run after a zone change is first a question about the scenario's assumption. The tables a
 scenario copies are listed at the top of `crates/eq-bot/tests/common/mod.rs`, `full_flow.rs` and
 `soak.rs`: a table the zone newly reads belongs in those lists. A coverage scenario fails when world or a
 zone queries a table it did not copy ("queries on a table the scenario does not copy", with the queries).
 
-The same workflow has a job "database tests (linux-x64)": the tests of `crates/zone`, `crates/world`,
+The same workflow has a job "database tests (linux-arm64)": the tests of `crates/zone`, `crates/world`,
 `crates/loginserver`, `crates/ucs`, `crates/queryserv` and `crates/eq-db-repos` that read a database (they skip without `EQEMU_SERVER_DIR`, so `cargo test` here and
 the CI workflow do not run them) against the PEQ dump with the two characters of
 `.github/acceptance-characters.sql`. Such a test sets what it needs in its scratch copy (class, GM, bind

@@ -95,6 +95,8 @@ pub struct Client {
     pub revoked: bool,
     pub gm_hide_me: bool,
     pub gminvul: bool,
+    /// `Mob::m_targetable` (a script's `SetTargetable`)
+    pub targetable: bool,
     pub flymode: u8,
     pub guild_id: u32,
     /// fishing_timer: the line comes in when it fires (fishing.rs)
@@ -418,6 +420,7 @@ impl Client {
             revoked: false,
             gm_hide_me: false,
             gminvul: false,
+            targetable: true,
             flymode: 0,
             guild_id: GUILD_NONE,
             fishing_timer: Timer::disabled(),

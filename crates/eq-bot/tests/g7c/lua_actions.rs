@@ -72,8 +72,8 @@ fn group7c_quest_actions_seen_by_the_player() {
         });
         tokio::time::sleep(Duration::from_millis(1500)).await;
         // a GM's personal faction never changes (the zone keeps that rule): a plain player does the work
-        let mut player = st.new_character("actplayer", "Actplayer").await;
-        st.enter(&mut player, "Actplayer").await;
+        let mut player = st.new_character("fennoba", "Fennoba").await;
+        st.enter(&mut player, "Fennoba").await;
         player
             .wait_until(|m| m.spawns.contains_key(&npc), Duration::from_secs(10))
             .await

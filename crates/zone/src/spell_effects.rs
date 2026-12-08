@@ -575,6 +575,21 @@ impl Server {
         if !self.check_spell_level_restriction(target, caster, entry) {
             return;
         }
+        // Mob::SpellEffect: a click of an item with a click level (`Click.Level`) casts at that level
+        let clicked = self.click_level_override(caster, target);
+        let overridden;
+        let m = match clicked {
+            Some(level) => {
+                let mut x = m.clone();
+                x.level = level.min(255) as u8;
+                x.itembonuses.more.effective_casting_level = 0;
+                x.aabonuses.more.effective_casting_level = 0;
+                x.spellbonuses.more.effective_casting_level = 0;
+                overridden = x;
+                &overridden
+            }
+            None => m,
+        };
         Box::pin(self.spell_effect(
             caster,
             target,
@@ -1832,6 +1847,18 @@ impl Server {
                 self.quest_event_npc(crate::quest::Event::Tick, id, None, "", 0, &[]);
             }
         }
+    }
+
+    /// The level `Mob::SpellEffect` casts at for a click of an item with a click level: `GetCastedSpellInvSlot()` is
+    /// the slot of the target (`this`), so only a click on oneself counts. `None` for any other cast.
+    fn click_level_override(&self, caster: u16, target: u16) -> Option<i32> {
+        if caster != target {
+            return None;
+        }
+        let c = self.entity.clients.get(&caster)?;
+        let slot = c.casting.item_cast_slot?;
+        let level = i32::from(c.items.inv.get(slot)?.item.Click.Level);
+        (level > 0).then_some(level)
     }
 
     /// Mob::BuffProcess (with DoBuffTic) for every mob on the 6 s tic
@@ -3559,6 +3586,39 @@ pub(crate) mod tests {
         s.process_spell_ticks().await;
         assert!(!s.entity.npcs[&npc].buffs.rooted);
         assert_eq!(s.fade_casts, vec![(npc, 104)]);
+    }
+
+    /// `Mob::SpellEffect` (`Click.Level`): a click of an item with a click level, on oneself, casts at that level,
+    /// not the wearer's. Before, the clicker's own level scaled the heal.
+    #[tokio::test]
+    async fn an_item_click_casts_at_the_click_level() {
+        let (mut s, caster, _) = zone_fixture();
+        let mut heal = spell(450, se::CURRENT_HP, 100, 0, false);
+        heal.formula.formula[0] = 101;
+        s.spells.insert_for_test(heal.clone());
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 7100;
+        d.Click.Level = 60;
+        let inst = crate::item_instance::ItemInstance::new(
+            Arc::new(d),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        s.cl(caster).unwrap().items.inv.put_item(23, inst);
+        s.cl(caster).unwrap().max_hp = 1000;
+        let heal_of = |s: &mut Server, slot: Option<i16>| {
+            let c = s.cl(caster).unwrap();
+            c.set_combat_hp(10);
+            c.casting.item_cast_slot = slot;
+        };
+        let mob = s.spell_mob(caster).unwrap();
+        heal_of(&mut s, None);
+        s.land_spell(caster, caster, &mob, &heal).await;
+        let plain = s.entity.clients[&caster].combat_hp();
+        heal_of(&mut s, Some(23));
+        s.land_spell(caster, caster, &mob, &heal).await;
+        let clicked = s.entity.clients[&caster].combat_hp();
+        assert!(clicked > plain, "{clicked} {plain}");
     }
 
     #[tokio::test]

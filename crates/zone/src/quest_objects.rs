@@ -10,7 +10,7 @@ impl Server {
     pub(crate) fn quest_object_info(&self, id: u32) -> Option<ObjectInfo> {
         let o = self.entity.objects.get(&u16::try_from(id).ok()?)?;
         Some(ObjectInfo {
-            id,
+            id: u32::from(o.entity_id),
             db_id: o.db_id,
             kind: o.kind,
             icon: o.icon,
@@ -149,6 +149,32 @@ impl Server {
                 );
                 self.entity.objects.remove(&id);
                 self.entity.release_id(id);
+            }
+            // Object::Delete: the row goes (nothing for an object without one), the object stays; reset_state
+            // closes it and empties it (Object::ResetState)
+            ObjectOp::Delete(reset) => {
+                let db_id = self.entity.objects.get(&id).map_or(0, |o| o.db_id);
+                if db_id != 0 {
+                    let db = self.db.clone();
+                    let r = async {
+                        let mut c = db.conn().await?;
+                        db.repo::<eq_db_repos::tables::object::Object>()
+                            .delete_one(&mut c, db_id as i32)
+                            .await
+                    }
+                    .await;
+                    crate::db::ok(r.map(|_| ()), "DeleteObject");
+                }
+                if reset {
+                    if let Some(u) = self.entity.objects.get(&id).and_then(|o| o.user) {
+                        self.close_object_of(u).await;
+                    }
+                    if let Some(o) = self.entity.objects.get_mut(&id) {
+                        o.item = None;
+                        (o.db_id, o.kind, o.icon) = (0, 0, 0);
+                        o.data = eq_rof2::pod::zeroed();
+                    }
+                }
             }
             ObjectOp::Repop => self.repop_object(id),
             ObjectOp::Save => self.save_object(id).await,

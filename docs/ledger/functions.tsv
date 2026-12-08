@@ -7646,7 +7646,7 @@ zone/object.cpp Object::ClearEntityVariables	present	crates/eq-quest-lua/src/obj
 zone/object.cpp Object::Close	present	crates/zone/src/world_containers.rs	-	
 zone/object.cpp Object::CreateDeSpawnPacket	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
 zone/object.cpp Object::CreateSpawnPacket	present	crates/zone/src/doors.rs	-	
-zone/object.cpp Object::Delete	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::Delete	present	crates/zone/src/quest_objects.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/object.cpp Object::DeleteEntityVariable	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
 zone/object.cpp Object::DeleteItem	present	crates/zone/src/quest_objects.rs	-	
 zone/object.cpp Object::Depop	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
@@ -7678,7 +7678,7 @@ zone/object.cpp Object::Process	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/object.cpp Object::PutItem	present	crates/zone/src/world_containers.rs	-	
 zone/object.cpp Object::RandomSpawn	present	crates/zone/src/doors.rs	-	
 zone/object.cpp Object::Repop	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
-zone/object.cpp Object::ResetState	excluded	never called upstream	-	evidence.tsv
+zone/object.cpp Object::ResetState	present	crates/zone/src/quest_objects.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/object.cpp Object::Save	present	crates/eq-quest-lua/src/object_api.rs	-	
 zone/object.cpp Object::SetDisplayName	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/object.cpp Object::SetEntityVariable	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv

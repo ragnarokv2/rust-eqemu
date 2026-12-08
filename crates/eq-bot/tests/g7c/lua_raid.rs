@@ -11,7 +11,7 @@ use std::time::Duration;
 use crate::common::*;
 use mysql_async::prelude::Queryable;
 
-const NAMES: [&str; 4] = ["Raidaa", "Raidbb", "Raidcc", "Raiddd"];
+const NAMES: [&str; 4] = ["Raidone", "Raidtwo", "Raidthr", "Raidfou"];
 
 async fn wait_key(c: &mut mysql_async::Conn, p: &str, key: &str) -> HashMap<String, String> {
     let mut have: HashMap<String, String> = HashMap::new();
@@ -59,22 +59,22 @@ function event_command(e)
   local el = eq.get_entity_list()
   local me = e.self
   local r = me:GetRaid()
-  local gc = r:GetGroup('Raidcc')
+  local gc = r:GetGroup('Raidthr')
   if e.command == 'g7cr1' then
     rec('valid', function() return tostring(r.valid) .. ',' .. tostring(r.null) end)
     rec('count', function() return r:RaidCount() end)
     rec('leader', function() return r:GetLeader():GetCleanName() .. ',' .. r:GetLeaderName() end)
-    rec('isleader', function() return tostring(r:IsLeader('Raidaa')) .. ',' .. tostring(r:IsLeader('Raidbb')) end)
+    rec('isleader', function() return tostring(r:IsLeader('Raidone')) .. ',' .. tostring(r:IsLeader('Raidtwo')) end)
     rec('groupleader', function()
-      return tostring(r:IsGroupLeader('Raidaa')) .. ',' .. tostring(r:IsGroupLeader('Raidbb')) .. ',' .. tostring(r:IsGroupLeader('Raidcc')) .. ',' .. tostring(r:IsGroupLeader('Raiddd'))
+      return tostring(r:IsGroupLeader('Raidone')) .. ',' .. tostring(r:IsGroupLeader('Raidtwo')) .. ',' .. tostring(r:IsGroupLeader('Raidthr')) .. ',' .. tostring(r:IsGroupLeader('Raidfou'))
     end)
     rec('ismember', function()
-      return tostring(r:IsRaidMember('Raidcc')) .. ',' .. tostring(r:IsRaidMember(el:GetClientByName('Raiddd'))) .. ',' .. tostring(r:IsRaidMember('Nobody'))
+      return tostring(r:IsRaidMember('Raidthr')) .. ',' .. tostring(r:IsRaidMember(el:GetClientByName('Raidfou'))) .. ',' .. tostring(r:IsRaidMember('Nobody'))
     end)
     rec('groups', function()
-      return r:GetGroup('Raidaa') .. ',' .. r:GetGroup('Raidbb') .. ',' .. r:GetGroup('Raidcc') .. ',' .. r:GetGroup(el:GetClientByName('Raiddd'))
+      return r:GetGroup('Raidone') .. ',' .. r:GetGroup('Raidtwo') .. ',' .. r:GetGroup('Raidthr') .. ',' .. r:GetGroup(el:GetClientByName('Raidfou'))
     end)
-    rec('groupcount', function() return r:GroupCount(r:GetGroup('Raidaa')) .. ',' .. r:GroupCount(gc) .. ',' .. r:GroupCount(77) end)
+    rec('groupcount', function() return r:GroupCount(r:GetGroup('Raidone')) .. ',' .. r:GroupCount(gc) .. ',' .. r:GroupCount(77) end)
     rec('groupnum', function()
       local t = {}
       for i = 0, 3 do t[#t + 1] = r:GetGroupNumber(i) end
@@ -90,7 +90,7 @@ function event_command(e)
   elseif e.command == 'g7crg' then
     r:TeleportGroup(me, eq.get_zone_id(), 0, 150, 100, 3, 0, gc)
   elseif e.command == 'g7crm' then
-    r:SplitMoney(r:GetGroup('Raidaa'), 0, 0, 0, 100, me)
+    r:SplitMoney(r:GetGroup('Raidone'), 0, 0, 0, 100, me)
   elseif e.command == 'g7crt' then
     r:TeleportRaid(me, eq.get_zone_id(), 0, 200, 150, 3, 0)
   end
@@ -170,26 +170,26 @@ end
             b.say("#g7crm0");
         }
         bots[0].say("#g7cr1");
-        let have = wait_key(&mut c, &p, "Raidaa:doneg7cr1").await;
+        let have = wait_key(&mut c, &p, "Raidone:doneg7cr1").await;
         for (k, w) in [
             ("valid", "true,false".to_string()),
             ("count", "4".into()),
-            ("leader", "Raidaa,Raidaa".into()),
+            ("leader", "Raidone,Raidone".into()),
             ("isleader", "true,false".into()),
             ("groupleader", "true,false,true,false".into()),
             ("ismember", "true,true,false".into()),
             ("groups", format!("{ga},{ga},{gc},{gc}")),
             ("groupcount", "2,2,0".into()),
             ("levels", "13,10".into()),
-            ("members", "Raidaa,Raidbb,Raidcc,Raiddd".into()),
-            ("clients", "Raidaa,Raidbb,Raidcc,Raiddd,true".into()),
+            ("members", "Raidfou,Raidone,Raidthr,Raidtwo".into()),
+            ("clients", "Raidfou,Raidone,Raidthr,Raidtwo,true".into()),
             ("lockout", "false".into()),
             ("balance", "ok".into()),
         ] {
-            check(&mut bad, &have, "Raidaa", k, &w);
+            check(&mut bad, &have, "Raidone", k, &w);
         }
         // the group number of each member index is one of the two raid groups
-        let nums = have.get("Raidaa:groupnum").cloned().unwrap_or_default();
+        let nums = have.get("Raidone:groupnum").cloned().unwrap_or_default();
         let ok = nums.split(',').count() == 4
             && nums
                 .split(',')
@@ -199,7 +199,7 @@ end
             bad.push(format!("GetGroupNumber: {nums:?} (groups {ga}, {gc})"));
         }
 
-        // TeleportGroup: only the raid group of Raidcc and Raiddd moves
+        // TeleportGroup: only the raid group of Raidthr and Raidfou moves
         let before: Vec<(f32, f32)> = bots
             .iter()
             .map(|b| b.with_model(|m| (m.me.x, m.me.y)))

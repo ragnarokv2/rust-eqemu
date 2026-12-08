@@ -10,8 +10,8 @@ pub struct BotPets {
     pub spell_id: u32,
     pub bot_id: u32,
     pub name: String,
-    pub mana: i32,
-    pub hp: i32,
+    pub mana: i64,
+    pub hp: i64,
 }
 
 /// NewEntity()
@@ -36,8 +36,8 @@ impl Entity for BotPets {
         Col { name: "spell_id", ty: Ty::U32, auto_increment: false },
         Col { name: "bot_id", ty: Ty::U32, auto_increment: false },
         Col { name: "name", ty: Ty::Str, auto_increment: false },
-        Col { name: "mana", ty: Ty::I32, auto_increment: false },
-        Col { name: "hp", ty: Ty::I32, auto_increment: false },
+        Col { name: "mana", ty: Ty::I64, auto_increment: false },
+        Col { name: "hp", ty: Ty::I64, auto_increment: false },
     ];
     type Key = u32;
 
@@ -47,8 +47,8 @@ impl Entity for BotPets {
             spell_id: r.u32(1, 0),
             bot_id: r.u32(2, 0),
             name: r.string(3, ""),
-            mana: r.i32(4, 0),
-            hp: r.i32(5, 0),
+            mana: r.i64(4, 0),
+            hp: r.i64(5, 0),
         }
     }
 

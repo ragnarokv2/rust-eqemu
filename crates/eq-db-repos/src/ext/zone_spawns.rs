@@ -43,7 +43,7 @@ impl Repo<RespawnTimes> {
         let Some(r) = entries.first() else {
             return Ok(0);
         };
-        let total = i64::from(r.start) + i64::from(r.duration);
+        let total = r.start + i64::from(r.duration);
         if total <= time_seconds {
             Ok(0)
         } else {

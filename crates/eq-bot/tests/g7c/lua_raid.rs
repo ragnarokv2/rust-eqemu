@@ -11,6 +11,7 @@ use std::time::Duration;
 use crate::common::*;
 use mysql_async::prelude::Queryable;
 
+const TYPE: u32 = 1900062;
 const NAMES: [&str; 4] = ["Raidone", "Raidtwo", "Raidthr", "Raidfou"];
 
 async fn wait_key(c: &mut mysql_async::Conn, p: &str, key: &str) -> HashMap<String, String> {
@@ -40,9 +41,28 @@ fn group7c_raid_methods() {
     let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
     let global = qdir.join("quests").join("global");
     std::fs::create_dir_all(&global).unwrap();
-    run_with(vec![], |st| async move {
+    let lvl = "LEAST(classes1, classes2, classes3, classes4, classes5, classes6, classes7, classes8, classes9, classes10, classes11, classes12, classes13, classes14, classes15, classes16) <= 50";
+    let pick = format!(
+        "effectid1 = 55 AND effectid2 = 254 AND targettype IN (5, 6) AND goodEffect = 1 AND {lvl} AND buffduration >= 50 AND buffdurationformula > 0 AND effect_base_value1 > 0"
+    );
+    let tweaks = vec![
+        format!(
+            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype) VALUES ({TYPE}, 'Raiddummy', 10, 1, 1, 1000000, 0, 1)"
+        ),
+        format!(
+            "INSERT IGNORE INTO {{p}}spells_new SELECT * FROM spells_new WHERE id = (SELECT MIN(id) FROM (SELECT id FROM spells_new WHERE id < 30000 AND {pick}) t)"
+        ),
+    ];
+    run_with(tweaks, |st| async move {
         let p = st.prefix.clone();
         let mut c = st.conn().await;
+        let spell: u32 = c
+            .query_first(format!(
+                "SELECT id FROM {p}spells_new WHERE id < 30000 AND {pick} ORDER BY id LIMIT 1"
+            ))
+            .await
+            .unwrap()
+            .expect("a buff spell in the table");
         let script = r#"local NM = ''
 local function rec(k, f)
   local ok, v = pcall(f)
@@ -93,10 +113,33 @@ function event_command(e)
     r:SplitMoney(r:GetGroup('Raidone'), 0, 0, 0, 100, me)
   elseif e.command == 'g7crt' then
     r:TeleportRaid(me, eq.get_zone_id(), 0, 200, 150, 3, 0)
+  elseif e.command == 'g7crn1' then
+    eq.spawn2(__TYPE__, 0, 0, me:GetX() + 5, me:GetY(), me:GetZ(), 0)
+  elseif e.command == 'g7crn2' then
+    local n = el:GetNPCByNPCTypeID(__TYPE__)
+    rec('total', function() return r:GetTotalRaidDamage(n) end)
+    rec('hate', function()
+      local sum = 0
+      for _, h in ipairs(n:GetHateList().entries) do
+        local nm = h.ent:GetCleanName()
+        if nm == 'Raidone' or nm == 'Raidtwo' or nm == 'Raidthr' or nm == 'Raidfou' then sum = sum + h.damage end
+      end
+      return sum
+    end)
+  elseif e.command == 'g7crn3' or e.command == 'g7crn5' then
+    rec('exp' .. e.command, function() return me:GetEXP() end)
+  elseif e.command == 'g7crn4' then
+    r:SplitExp(1000, el:GetNPCByNPCTypeID(__TYPE__))
+  elseif e.command == 'g7crn6' then
+    r:CastGroupSpell(me, __SPELL__, r:GetGroup('Raidone'))
+  elseif e.command == 'g7crn7' then
+    rec('buff', function() return tostring(me:FindBuff(__SPELL__)) end)
   end
   eq.set_data('g7c:' .. NM .. ':done' .. e.command, '1')
 end
-"#;
+"#
+        .replace("__TYPE__", &TYPE.to_string())
+        .replace("__SPELL__", &spell.to_string());
         std::fs::write(global.join("global_player.lua"), script).unwrap();
         let mut bots = vec![];
         for (i, n) in NAMES.iter().enumerate() {
@@ -251,6 +294,101 @@ end
                 bad.push(format!(
                     "TeleportRaid left {} at ({x}, {y}), wanted (200, 150)",
                     NAMES[i]
+                ));
+            }
+        }
+
+        // the raid fights an NPC: GetTotalRaidDamage is the members' damage on its hate list, SplitExp pays every
+        // member, CastGroupSpell buffs the caster's raid group only
+        let known: std::collections::HashSet<u16> =
+            bots[3].with_model(|m| m.spawns.keys().copied().collect());
+        bots[0].say("#g7crn1");
+        bots[3]
+            .wait_until(
+                |m| m.spawns.keys().any(|k| !known.contains(k)),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the NPC spawns");
+        let npc = bots[3].with_model(|m| {
+            m.spawns
+                .keys()
+                .copied()
+                .find(|k| !known.contains(k))
+                .unwrap()
+        });
+        for b in &bots {
+            b.target_id(npc);
+        }
+        tokio::time::sleep(Duration::from_millis(1000)).await;
+        for b in &bots {
+            b.auto_attack(true);
+        }
+        tokio::time::sleep(Duration::from_millis(12000)).await;
+        for b in &bots {
+            b.auto_attack(false);
+        }
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        bots[0].say("#g7crn2");
+        let h = wait_key(&mut c, &p, "Raidone:doneg7crn2").await;
+        let num = |k: &str| -> i64 {
+            h.get(&format!("Raidone:{k}"))
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(-1)
+        };
+        if num("total") <= 0 || num("total") != num("hate") {
+            bad.push(format!(
+                "GetTotalRaidDamage {} against the hate list's {} ({h:?})",
+                num("total"),
+                num("hate")
+            ));
+        }
+        for b in &bots {
+            b.say("#g7crn3");
+        }
+        let mut h1 = HashMap::new();
+        for n in NAMES {
+            h1.extend(wait_key(&mut c, &p, &format!("{n}:doneg7crn3")).await);
+        }
+        bots[0].say("#g7crn4");
+        let _ = wait_key(&mut c, &p, "Raidone:doneg7crn4").await;
+        tokio::time::sleep(Duration::from_millis(3000)).await;
+        for b in &bots {
+            b.say("#g7crn5");
+        }
+        let mut h2 = HashMap::new();
+        for n in NAMES {
+            h2.extend(wait_key(&mut c, &p, &format!("{n}:doneg7crn5")).await);
+        }
+        for who in NAMES {
+            let g = |h: &HashMap<String, String>, k: &str| -> i64 {
+                h.get(&format!("{who}:exp{k}"))
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(-1)
+            };
+            let (before, after) = (g(&h1, "g7crn3"), g(&h2, "g7crn5"));
+            if before < 0 || after <= before {
+                bad.push(format!(
+                    "SplitExp: {who} had {before} experience, then {after}"
+                ));
+            }
+        }
+        bots[0].say("#g7crn6");
+        let _ = wait_key(&mut c, &p, "Raidone:doneg7crn6").await;
+        tokio::time::sleep(Duration::from_millis(3000)).await;
+        for b in &bots {
+            b.say("#g7crn7");
+        }
+        let mut h3 = HashMap::new();
+        for n in NAMES {
+            h3.extend(wait_key(&mut c, &p, &format!("{n}:doneg7crn7")).await);
+        }
+        for (i, who) in NAMES.iter().enumerate() {
+            let want = if i < 2 { "true" } else { "false" };
+            if h3.get(&format!("{who}:buff")).map(String::as_str) != Some(want) {
+                bad.push(format!(
+                    "CastGroupSpell: {who} buff {spell}: want {want}, got {:?}",
+                    h3.get(&format!("{who}:buff"))
                 ));
             }
         }

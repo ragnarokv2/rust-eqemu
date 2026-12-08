@@ -11,30 +11,30 @@ use mysql_async::prelude::Queryable;
 
 /// (call on a door, column of its `doors` row)
 const COLUMN: &[(&str, &str)] = &[
-    ("GetClientVersionMask()", "client_version_mask"),
-    ("GetDestinationHeading()", "dest_heading"),
-    ("GetDestinationInstanceID()", "dest_instance"),
-    ("GetDestinationX()", "dest_x"),
-    ("GetDestinationY()", "dest_y"),
-    ("GetDestinationZ()", "dest_z"),
-    ("GetDestinationZoneName()", "dest_zone"),
-    ("GetDisableTimer()", "disable_timer"),
-    ("GetDoorDBID()", "id"),
-    ("GetDoorName()", "name"),
-    ("GetDoorParam()", "door_param"),
-    ("GetDzSwitchID()", "dz_switch_id"),
-    ("GetGuildID()", "guild"),
-    ("GetHeading()", "heading"),
-    ("GetIncline()", "incline"),
-    ("GetInvertState()", "invert_state"),
-    ("GetKeyItem()", "keyitem"),
-    ("GetLockPick()", "lockpick"),
-    ("GetNoKeyring()", "nokeyring"),
-    ("GetOpenType()", "opentype"),
-    ("GetTriggerDoorID()", "triggerdoor"),
-    ("GetTriggerType()", "triggertype"),
-    ("IsLDoNDoor()", "is_ldon_door"),
-    ("GetSize()", "size"),
+    (":GetClientVersionMask()", "client_version_mask"),
+    (":GetDestinationHeading()", "dest_heading"),
+    (":GetDestinationInstanceID()", "dest_instance"),
+    (":GetDestinationX()", "dest_x"),
+    (":GetDestinationY()", "dest_y"),
+    (":GetDestinationZ()", "dest_z"),
+    (":GetDestinationZoneName()", "dest_zone"),
+    (":GetDisableTimer()", "disable_timer"),
+    (":GetDoorDBID()", "id"),
+    (":GetDoorName()", "name"),
+    (":GetDoorParam()", "door_param"),
+    (":GetDzSwitchID()", "dz_switch_id"),
+    (":GetGuildID()", "guild"),
+    (":GetHeading()", "heading"),
+    (":GetIncline()", "incline"),
+    (":GetInvertState()", "invert_state"),
+    (":GetKeyItem()", "keyitem"),
+    (":GetLockPick()", "lockpick"),
+    (":GetNoKeyring()", "nokeyring"),
+    (":GetOpenType()", "opentype"),
+    (":GetTriggerDoorID()", "triggerdoor"),
+    (":GetTriggerType()", "triggertype"),
+    (":IsLDoNDoor()", "is_ldon_door"),
+    (":GetSize()", "size"),
 ];
 
 /// (statements on a door, check, expected): run on the first door
@@ -116,7 +116,7 @@ fn group7c_door_methods() {
                     ))
                     .await
                     .unwrap();
-                cases.push((*id, format!("d:{call}"), v.flatten().unwrap_or_default()));
+                cases.push((*id, format!("d{call}"), v.flatten().unwrap_or_default()));
             }
             let dest: String = c
                 .query_first(format!("SELECT dest_zone FROM {p}doors WHERE id = {id}"))

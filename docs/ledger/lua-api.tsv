@@ -668,20 +668,20 @@ Database:prepare	present	crates/eq-quest-lua		method
 Door:CreateDatabaseEntry	present	crates/eq-quest-lua		method
 Door:ForceClose	present	crates/eq-quest-lua		method, 2 overloads
 Door:ForceOpen	present	crates/eq-quest-lua		method, 2 overloads
-Door:GetClientVersionMask	present	crates/eq-quest-lua		method
-Door:GetDestinationHeading	present	crates/eq-quest-lua		method
-Door:GetDestinationInstanceID	present	crates/eq-quest-lua		method
-Door:GetDestinationX	present	crates/eq-quest-lua		method
-Door:GetDestinationY	present	crates/eq-quest-lua		method
-Door:GetDestinationZ	present	crates/eq-quest-lua		method
-Door:GetDestinationZoneName	present	crates/eq-quest-lua		method
+Door:GetClientVersionMask	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
+Door:GetDestinationHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
+Door:GetDestinationInstanceID	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
+Door:GetDestinationX	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
+Door:GetDestinationY	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
+Door:GetDestinationZ	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
+Door:GetDestinationZoneName	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetDisableTimer	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
-Door:GetDoorDBID	present	crates/eq-quest-lua		method
+Door:GetDoorDBID	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetDoorID	present	crates/eq-quest-lua	tests/gm_events_door_zone.rs	method
 Door:GetDoorName	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
-Door:GetDoorParam	present	crates/eq-quest-lua		method
-Door:GetDzSwitchID	present	crates/eq-quest-lua		method
-Door:GetGuildID	present	crates/eq-quest-lua		method
+Door:GetDoorParam	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
+Door:GetDzSwitchID	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
+Door:GetGuildID	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	method
 Door:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
 Door:GetIncline	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
@@ -691,15 +691,15 @@ Door:GetLockPick	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetNoKeyring	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetOpenType	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetSize	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_door.rs tests/g7c/lua_packet.rs	method
-Door:GetTriggerDoorID	present	crates/eq-quest-lua		method
-Door:GetTriggerType	present	crates/eq-quest-lua		method
+Door:GetTriggerDoorID	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
+Door:GetTriggerType	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetX	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/gm_events_say_buff.rs tests/quest_events_more_g7b.rs	method
 Door:GetY	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/gm_events_say_buff.rs tests/quest_events_more_g7b.rs	method
 Door:GetZ	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/gm_events_say_buff.rs	method
 Door:HasDestinationZone	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:IsDestinationZoneSame	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:IsDoorBlacklisted	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
-Door:IsLDoNDoor	present	crates/eq-quest-lua		method
+Door:IsLDoNDoor	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:SetDisableTimer	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:SetDoorName	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:SetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method

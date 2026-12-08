@@ -2024,7 +2024,15 @@ impl Server {
             .enumerate()
             .filter_map(|(slot, b)| {
                 b.as_ref()
-                    .filter(|b| b.row.persistent == 0 && !keeps_illusion(b.row.spell_id))
+                    .filter(|b| {
+                        b.row.persistent == 0
+                            && !keeps_illusion(b.row.spell_id)
+                            // IsPersistDeathSpell
+                            && !self
+                                .spells
+                                .get(b.row.spell_id)
+                                .is_some_and(|sp| sp.persist_death)
+                    })
                     .map(|_| slot)
             })
             .collect();

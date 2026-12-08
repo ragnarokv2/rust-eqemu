@@ -656,7 +656,8 @@ impl Server {
                     caster_level: m.caster_level().clamp(0, 255) as u8,
                     caster_name: name,
                     ticsremaining: duration,
-                    persistent: u8::from(entry.persist_death),
+                    // AddBuff: persistant_buff is 0 (only the illusion SPA sets it); death keeps a buff by the spell's persist_death flag
+                    persistent: 0,
                     instrument_mod: imod as _,
                     counters: crate::spell_cures::calculate_counters(entry),
                     caston_x: x as i32,
@@ -2354,6 +2355,36 @@ pub(crate) mod tests {
         assert!(has(&s));
         s.fade_non_persist_buffs(npc);
         assert!(!has(&s));
+    }
+
+    /// `Mob::AddBuff` stores persistant_buff 0 for every spell (`Buff:IsPersistentBuff` is false); death keeps a buff by
+    /// `IsPersistDeathSpell` of its spell: the persist-death one stays, the plain one fades.
+    #[tokio::test]
+    async fn a_persist_death_buff_survives_death_but_is_not_persistent() {
+        let (mut s, client, npc) = zone_fixture();
+        let mut keeps = spell(4301, 4, 20, 10, false);
+        keeps.persist_death = true;
+        s.spells.insert_for_test(keeps);
+        s.spells.insert_for_test(spell(4302, 5, 20, 10, false));
+        assert!(s.spell_on_target(client, npc, 4301).await);
+        assert!(s.spell_on_target(client, npc, 4302).await);
+        let slot_of = |s: &Server, id: u16| {
+            s.entity.npcs[&npc]
+                .buffs
+                .slots
+                .iter()
+                .position(|b| b.as_ref().is_some_and(|b| b.row.spell_id == id))
+        };
+        for id in [4301u16, 4302] {
+            let slot = slot_of(&s, id).expect("the buff landed");
+            assert_eq!(
+                s.quest_mob_get(npc, "Buff:IsPersistentBuff", [slot as f64, 0.0]),
+                Some(0.0)
+            );
+        }
+        s.fade_non_persist_buffs(npc);
+        assert!(slot_of(&s, 4301).is_some(), "the persist-death buff stays");
+        assert!(slot_of(&s, 4302).is_none(), "the plain buff fades");
     }
 
     /// `Client::GetSTR` for a script: the stat with the spell bonuses (CalcSTR), not only base and items.

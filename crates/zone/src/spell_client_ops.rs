@@ -44,7 +44,7 @@ impl Server {
                 spell_id: spell,
                 caster_level: mob.level,
                 ticsremaining: duration,
-                persistent: u8::from(entry.persist_death),
+                persistent: 0,
                 ..Default::default()
             },
             caster: 0,

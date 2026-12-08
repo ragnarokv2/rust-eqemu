@@ -396,6 +396,7 @@ name = "eq-db-repos"
 version = "0.1.0"
 dependencies = [
  "mysql_async",
+ "mysql_common",
  "serde_json",
  "tokio",
 ]

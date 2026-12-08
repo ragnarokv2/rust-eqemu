@@ -7,7 +7,7 @@ use mysql_async::Value;
 #[derive(Debug, Clone, PartialEq)]
 pub struct RespawnTimes {
     pub id: i32,
-    pub start: i32,
+    pub start: i64,
     pub duration: i32,
     pub expire_at: u32,
     pub instance_id: i16,
@@ -31,7 +31,7 @@ impl Entity for RespawnTimes {
     const PRIMARY_KEY: &'static str = "id";
     const COLUMNS: &'static [Col] = &[
         Col { name: "id", ty: Ty::I32, auto_increment: false },
-        Col { name: "start", ty: Ty::I32, auto_increment: false },
+        Col { name: "start", ty: Ty::I64, auto_increment: false },
         Col { name: "duration", ty: Ty::I32, auto_increment: false },
         Col { name: "expire_at", ty: Ty::U32, auto_increment: false },
         Col { name: "instance_id", ty: Ty::I16, auto_increment: false },
@@ -41,7 +41,7 @@ impl Entity for RespawnTimes {
     fn from_row(r: &Cells) -> Self {
         Self {
             id: r.i32(0, 0),
-            start: r.i32(1, 0),
+            start: r.i64(1, 0),
             duration: r.i32(2, 0),
             expire_at: r.u32(3, 0),
             instance_id: r.i16(4, 0),

@@ -11,7 +11,7 @@ pub struct QuestGlobals {
     pub zoneid: i32,
     pub name: String,
     pub value: String,
-    pub expdate: i32,
+    pub expdate: i64,
 }
 
 /// NewEntity()
@@ -37,7 +37,7 @@ impl Entity for QuestGlobals {
         Col { name: "zoneid", ty: Ty::I32, auto_increment: false },
         Col { name: "name", ty: Ty::Str, auto_increment: false },
         Col { name: "value", ty: Ty::Str, auto_increment: false },
-        Col { name: "expdate", ty: Ty::I32, auto_increment: false },
+        Col { name: "expdate", ty: Ty::I64, auto_increment: false },
     ];
     type Key = i32;
 
@@ -48,7 +48,7 @@ impl Entity for QuestGlobals {
             zoneid: r.i32(2, 0),
             name: r.string(3, ""),
             value: r.string(4, "?"),
-            expdate: r.i32(5, 0),
+            expdate: r.i64(5, 0),
         }
     }
 

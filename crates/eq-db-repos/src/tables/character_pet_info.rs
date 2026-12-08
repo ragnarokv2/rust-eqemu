@@ -11,8 +11,8 @@ pub struct CharacterPetInfo {
     pub petname: String,
     pub petpower: i32,
     pub spell_id: i32,
-    pub hp: i32,
-    pub mana: i32,
+    pub hp: i64,
+    pub mana: i64,
     pub size: f32,
     pub taunting: i8,
 }
@@ -43,8 +43,8 @@ impl Entity for CharacterPetInfo {
         Col { name: "petname", ty: Ty::Str, auto_increment: false },
         Col { name: "petpower", ty: Ty::I32, auto_increment: false },
         Col { name: "spell_id", ty: Ty::I32, auto_increment: false },
-        Col { name: "hp", ty: Ty::I32, auto_increment: false },
-        Col { name: "mana", ty: Ty::I32, auto_increment: false },
+        Col { name: "hp", ty: Ty::I64, auto_increment: false },
+        Col { name: "mana", ty: Ty::I64, auto_increment: false },
         Col { name: "size", ty: Ty::F32, auto_increment: false },
         Col { name: "taunting", ty: Ty::I8, auto_increment: false },
     ];
@@ -57,8 +57,8 @@ impl Entity for CharacterPetInfo {
             petname: r.string(2, ""),
             petpower: r.i32(3, 0),
             spell_id: r.i32(4, 0),
-            hp: r.i32(5, 0),
-            mana: r.i32(6, 0),
+            hp: r.i64(5, 0),
+            mana: r.i64(6, 0),
             size: r.f32(7, 0.0),
             taunting: r.i8(8, 1),
         }

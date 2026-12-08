@@ -874,6 +874,38 @@ mod tests {
         );
     }
 
+    /// `Mob::ProcessItemCaps`: the Avatar proc of the Sleeper's Tomb (2434) moves 100 ATK from the spell bonus to the
+    /// item bonus, and the item ATK, a worn effect's included, is held to `Character:ItemATKCap`. Before, neither
+    /// happened.
+    #[test]
+    fn the_item_atk_is_capped_and_the_avatar_proc_counts_as_item_atk() {
+        let rules = Rules::default();
+        let db = crate::combat_data::CombatData::default();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &rules);
+        c.level = 65;
+        c.class_ = 1;
+        c.pp.race = 1;
+        let cap = c.item_atk_cap(&rules);
+        c.vitals.worn_fx = vec![crate::spell_bonuses::Fx {
+            id: 2,
+            value: cap + 50,
+            ..Default::default()
+        }];
+        let m = crate::combat::client_mob(&c, &db, &rules);
+        assert_eq!(m.itembonuses.atk, cap);
+        c.vitals.worn_fx.clear();
+        c.buffs.slots.resize_with(4, || None);
+        c.buffs.slots[0] = Some(crate::buffs::Buff {
+            row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                spell_id: 2434,
+                ..Default::default()
+            },
+            caster: 0,
+        });
+        let m = crate::combat::client_mob(&c, &db, &rules);
+        assert_eq!((m.itembonuses.atk, m.spellbonuses.atk), (100, -100));
+    }
+
     /// The faction modifier of a worn item counts for its faction: the largest raise among the items, not
     /// an item the class cannot wear, and the faction check reads it (`Mob::GetItemFactionBonus`).
     #[test]

@@ -1656,6 +1656,15 @@ mod tests {
         s.entity.npcs.get_mut(&a).unwrap().position = [0.0; 4];
         s.quest_damage(a, near, 10, 0xFFFF, 1).await;
         assert_eq!(hp(&s, near), 990);
+        // the attacker is on the hurt NPC's hate list with its damage (CommonDamage), so a kill is credited to it
+        assert!(
+            s.entity.npcs[&near]
+                .combat
+                .hate
+                .entries()
+                .any(|(id, dmg, _)| id == a && dmg == 10),
+            "the script's attacker is on the hate list"
+        );
         s.quest_damage_area(a, 20, 10, 2, false).await;
         assert_eq!((hp(&s, near), hp(&s, far)), (970, 1000), "within 10 only");
         s.quest_damage_area(a, 5, 0, 2, true).await;

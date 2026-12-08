@@ -104,6 +104,23 @@ impl Server {
             .ok()
             .filter(|&s| s != 0 && s != 0xFFFF)
             .map(|s| (s, false));
+        // Mob::CommonDamage: the attacker (a client unless feigning or dead, any NPC) joins the hate list of an NPC
+        // it hurts before the hit lands, so a kill by this call is credited to it (corpse, exp, faction)
+        let live = self
+            .entity
+            .clients
+            .get(&from)
+            .is_some_and(|c| !c.combat.dead && !c.combat.feigned)
+            || self.entity.npcs.contains_key(&from);
+        if from != to
+            && damage > 0
+            && live
+            && let Some(n) = self.entity.npcs.get_mut(&to)
+        {
+            let rampage = n.rampage_ability();
+            let dmg = damage.min(n.current_hp);
+            n.combat.add_hate(from, damage, dmg, rampage);
+        }
         Box::pin(self.apply_damage(from, to, &hit, spell, false)).await;
     }
 

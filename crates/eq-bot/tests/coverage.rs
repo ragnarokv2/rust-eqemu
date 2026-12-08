@@ -9,6 +9,8 @@ mod common;
 mod gm_set_name_g7c;
 #[path = "g7c/lua_actions.rs"]
 mod lua_actions_g7c;
+#[path = "g7c/lua_buff.rs"]
+mod lua_buff_g7c;
 #[path = "g7c/lua_client_profile.rs"]
 mod lua_client_profile_g7c;
 #[path = "g7c/lua_client_state.rs"]

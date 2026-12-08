@@ -17,7 +17,7 @@
 //! `CalcSpellPowerDistanceMod` is set here for every target but the caster; the landing scales the values it
 //! computes with `calc_spell_effect_value` (the instant hit point, mana and endurance family, Gate) by it. Not
 //! ported: the arms that read their base value themselves take it unscaled.
-//! Not ported: Project Illusion, aura and trap exclusions, faction checks for NPC against NPC area spells.
+//! Not ported: Project Illusion, aura and trap exclusions.
 
 use crate::Server;
 use crate::spell_data::SpellData;
@@ -683,6 +683,7 @@ impl Server {
             .copied()
             .filter(|&m| !(Some(m) == center && skip_center))
             .filter(|&m| self.pc_npc_ok(m, spell))
+            .filter(|&m| self.npc_ae_faction_ok(caster, m, spell))
             .filter_map(|m| {
                 let p = self.mob_pos(m)?;
                 let d = d2(cp, p);
@@ -764,6 +765,24 @@ impl Server {
             self.rules.i("Spells:PointBlankAOEMaxTargets")
         } else {
             self.rules.i("Spells:DefaultAOEMaxTargets")
+        }
+    }
+
+    /// `EntityList::AESpell`: an NPC's area spell reaches another NPC (unless it is an NPC only area spell) only by
+    /// faction: a detrimental one the caster has aggro on or that scowls or threatens it, a beneficial one an
+    /// amiable or better.
+    fn npc_ae_faction_ok(&self, caster: u16, m: u16, spell: &SpellData) -> bool {
+        use eq_formulas::faction::value::{AMIABLY, SCOWLS, THREATENINGLY};
+        let is_npc = |id| self.entity.npcs.contains_key(&id);
+        if !is_npc(caster) || !is_npc(m) || spell.formula.target_type == st::AREA_NPC_ONLY {
+            return true;
+        }
+        let con = self.reverse_faction_con(m, caster);
+        if spell.formula.detrimental {
+            self.entity.npcs[&caster].combat.hate.contains(m)
+                || matches!(con, THREATENINGLY | SCOWLS)
+        } else {
+            con <= AMIABLY
         }
     }
 
@@ -1213,6 +1232,31 @@ mod tests {
         let mut got = s.spell_target_list(n, n, &sp);
         got.sort();
         assert_eq!(got, vec![p1, p2]);
+    }
+
+    /// `EntityList::AESpell`: an NPC's point blank detrimental spell reaches another NPC only when it has aggro on
+    /// it or the faction scowls or threatens; a beneficial one only an amiable or better. Before, it hit any NPC
+    /// in range.
+    #[test]
+    fn an_npcs_area_spell_reaches_another_npc_by_faction() {
+        let mut s = world();
+        let caster = npc(&mut s, [0.0; 4]);
+        let other = npc(&mut s, [10.0, 0.0, 0.0, 0.0]);
+        let hurt = spell(st::AE_CASTER, true);
+        let help = spell(st::AE_CASTER, false);
+        // two NPCs with no faction are indifferent to each other
+        assert!(!s.npc_ae_faction_ok(caster, other, &hurt));
+        assert!(!s.npc_ae_faction_ok(caster, other, &help));
+        assert!(!s.spell_target_list(caster, caster, &hurt).contains(&other));
+        s.entity
+            .npcs
+            .get_mut(&caster)
+            .unwrap()
+            .combat
+            .hate
+            .add(other, 5, 0);
+        assert!(s.npc_ae_faction_ok(caster, other, &hurt));
+        assert!(!s.npc_ae_faction_ok(caster, other, &help));
     }
 
     #[test]

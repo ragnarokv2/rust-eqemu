@@ -8,7 +8,7 @@
 //! the effect values (`Action_Struct::instrument_mod`, the buff's `instrument_mod`).
 //!
 //! A pulse is held under divine aura and by a no-mana charm song whose charm holds; fear ends the song
-//! (`ApplyBardPulse`). Not ported: song resists of instruments.
+//! (`ApplyBardPulse`).
 
 use std::sync::Arc;
 

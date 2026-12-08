@@ -128,7 +128,7 @@ function event_command(e)
     e.self:AddItem({{item_id = {x}, slot_id = 26}})
   elseif e.command == 'g7cng' then
     rec('slotid', function() return inv:CalcSlotId(23, 0) .. ',' .. inv:CalcSlotId(24, 3) end)
-    rec('bagidx', function() return inv:CalcBagIdx(4023) end)
+    rec('bagidx', function() return inv:CalcBagIdx(4213) end)
     rec('mat', function()
       local t = {{}}
       for _, s in ipairs({{2, 17, 7, 9, 12, 18, 19, 13, 14, 1}}) do t[#t + 1] = inv:CalcMaterialFromSlot(s) end
@@ -226,7 +226,7 @@ end
             .unwrap();
         let a = |k: &str| have.get(&format!("n{k}")).cloned().unwrap_or_default();
         let want: Vec<(&str, String)> = vec![
-            ("slotid", "4010,4023".into()),
+            ("slotid", "4010,4213".into()),
             ("bagidx", "3".into()),
             ("mat", "0,1,2,3,4,5,6,7,8,255".into()),
             ("fromMat", "2,17,7,9,12,18,19,13,14,-1".into()),
@@ -248,7 +248,7 @@ end
             ("put", "27".into()),
             ("swap", "true".into()),
             ("push", "33".into()),
-            // 23 and 26 swapped, 25 popped, 27 holds the popped item, the cursor the bag
+            // the bags hold 200 slots (invbag::SLOT_COUNT); 23 and 26 swapped, 25 popped, 27 holds the popped item, the cursor the bag
             ("after", format!("{x},{b},0,{l},{u},{b}")),
             ("del", "true".into()),
             ("gone", "0".into()),

@@ -1,7 +1,7 @@
 //! The `Lua_Group` and `Lua_Raid` calls that read who leads and what role a member has, and the two that
 //! act on a group (`DisbandGroup`, `GroupMessage`). The zone answers by `QuestHost::mob_get` with the
 //! mob id 0, the key `Group:<name>` / `Raid:<name>` and the group or raid id as the first argument.
-//! Not bound: `GetTotalGroupDamage`, `Raid:GetTotalRaidDamage`, `BalanceHP`, `TeleportGroup`, `TeleportRaid`.
+//! `Raid:BalanceHP` is bound as the no-op the C++ call is (no caster); the rest of the group and raid calls are in `api.rs`.
 
 use mlua::{AnyUserData, UserDataMethods};
 

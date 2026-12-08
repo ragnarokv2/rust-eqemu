@@ -138,55 +138,56 @@ fn group7c_item_inst_methods() {
         for (key, slot, _) in PICKS {
             script += &format!("    local {key} = inv:GetItem({slot})\n");
             for (name, call) in [
-                ("id", "GetID()"),
-                ("iid", "GetItemID()"),
-                ("name", "GetName()"),
-                ("stack", "IsStackable()"),
-                ("c0", "IsType(0)"),
-                ("c1", "IsType(1)"),
-                ("weap", "IsWeapon()"),
-                ("ammo", "IsAmmo()"),
-                ("expend", "IsExpendable()"),
-                ("augm", "IsAugmentable()"),
-                ("isaug", "IsAugmented()"),
-                ("ity", "GetItemType()"),
-                ("aty", "GetAugmentType()"),
-                ("eq12", "IsEquipable(1, 2)"),
-                ("eq11", "IsEquipable(1, 1)"),
-                ("script", "GetItemScriptID()"),
-                ("evi", "IsEvolving()"),
-                ("evl", "GetEvolveLevel()"),
-                ("evm", "GetMaxEvolveLvl()"),
-                ("evlore", "GetEvolveLoreID()"),
-                ("total", "GetTotalItemCount()"),
-                ("tdc", "GetTaskDeliveredCount()"),
-                ("unscaled", "GetUnscaledItem():ID()"),
-                ("clone", "Clone():GetID()"),
-                ("price", "GetPrice()"),
-                ("chg", "GetCharges()"),
-                ("att", "IsAttuned()"),
-                ("nodrop", "IsInstNoDrop()"),
-                ("ecnt", "GetEvolveAmount()"),
-                ("eact", "GetEvolveActivated()"),
-                ("echar", "GetEvolveCharacterID()"),
-                ("eeq", "GetEvolveEquipped()"),
-                ("efin", "GetEvolveFinalItemID()"),
-                ("eitem", "GetEvolveItemID()"),
-                ("eprog", "GetEvolveProgression()"),
-                ("euid", "GetEvolveUniqueID()"),
-                ("serial", "GetSerialNumber() >= 0"),
-                ("cdata", "GetCustomData('none')"),
+                ("id", ":GetID()"),
+                ("iid", ":GetItemID()"),
+                ("name", ":GetName()"),
+                ("stack", ":IsStackable()"),
+                ("c0", ":IsType(0)"),
+                ("c1", ":IsType(1)"),
+                ("weap", ":IsWeapon()"),
+                ("ammo", ":IsAmmo()"),
+                ("expend", ":IsExpendable()"),
+                ("augm", ":IsAugmentable()"),
+                ("isaug", ":IsAugmented()"),
+                ("ity", ":GetItemType()"),
+                ("aty", ":GetAugmentType()"),
+                ("eq12", ":IsEquipable(1, 2)"),
+                ("eq11", ":IsEquipable(1, 1)"),
+                ("script", ":GetItemScriptID()"),
+                ("evi", ":IsEvolving()"),
+                ("evl", ":GetEvolveLevel()"),
+                ("evm", ":GetMaxEvolveLvl()"),
+                ("evlore", ":GetEvolveLoreID()"),
+                ("total", ":GetTotalItemCount()"),
+                ("tdc", ":GetTaskDeliveredCount()"),
+                ("unscaled", ":GetUnscaledItem():ID()"),
+                ("clone", ":Clone():GetID()"),
+                ("price", ":GetPrice()"),
+                ("chg", ":GetCharges()"),
+                ("att", ":IsAttuned()"),
+                ("nodrop", ":IsInstNoDrop()"),
+                ("ecnt", ":GetEvolveAmount()"),
+                ("eact", ":GetEvolveActivated()"),
+                ("echar", ":GetEvolveCharacterID()"),
+                ("eeq", ":GetEvolveEquipped()"),
+                ("efin", ":GetEvolveFinalItemID()"),
+                ("eitem", ":GetEvolveItemID()"),
+                ("eprog", ":GetEvolveProgression()"),
+                ("euid", ":GetEvolveUniqueID()"),
+                ("serial", ":GetSerialNumber() >= 0"),
+                ("cdata", ":GetCustomData('none')"),
+                ("augevo", ":GetAugmentEvolveUniqueID(0)"),
                 (
                     "link",
-                    "GetItemLink():sub(1, 1) == '\\18' and GetItemLink():find(string.format('%05X', GetID()), 1, true) ~= nil",
+                    ":GetItemLink():sub(1, 1) == '\\18' and :GetItemLink():find(string.format('%05X', :GetID()), 1, true) ~= nil",
                 ),
             ] {
                 // a call on the instance; `link` names its own instance
                 let expr = if name == "link" {
-                    let call = call.replace("GetItemLink()", &format!("{key}:GetItemLink()"));
-                    call.replace("GetID()", &format!("{key}:GetID()"))
+                    call.replace(":GetItemLink()", &format!("{key}:GetItemLink()"))
+                        .replace(":GetID()", &format!("{key}:GetID()"))
                 } else {
-                    format!("{key}:{call}")
+                    format!("{key}{call}")
                 };
                 script += &format!("    rec('{key}{name}', function() return {expr} end)\n");
             }
@@ -199,6 +200,7 @@ fn group7c_item_inst_methods() {
         script += "    rec('exp', function() local x = w:Clone() x:SetExp(7) x:AddExp(5) return x:GetExp() end)\n";
         script += "    rec('scale', function() local x = w:Clone() x:SetScale(1.5) return x:GetExp() end)\n";
         script += "    rec('ctl', function() local x = w:Clone() x:SetCharges(3) return x:GetCharges() end)\n";
+        script += "    rec('rtdi', function() return w:RemoveTaskDeliveredItems() end)\n";
         script += "    rec('say', function() w:ItemSay('g7c-itemsay') return 'ok' end)\n";
         script += "    w:SetColor(0x00ff00aa)\n    w:SetAttuned(true)\n    w:SetPrice(1234)\n    w:SetCustomData('g7ckey', 42)\n    w:SetCustomData('g7cdel', 'x')\n    w:SetEvolveAmount(100)\n    w:AddEvolveAmount(23)\n    w:SetEvolveProgression(0.5)\n    s:SetCharges(9)\n    p:SetAttuned(true)\n    p:SetInstNoDrop(false)\n    w:SetScaling(false)\n    w:SetTimer('g7ctimer', 600000)\n    w:StopTimer('g7ctimer')\n    w:ClearTimers()\n";
         script += "    eq.set_data('g7c:done2', '1')\n";
@@ -292,6 +294,7 @@ fn group7c_item_inst_methods() {
                 ("euid", "0".into()),
                 ("serial", "true".into()),
                 ("cdata", "".into()),
+                ("augevo", "0".into()),
                 ("link", "true".into()),
                 ("total", "1".into()),
             ];
@@ -335,6 +338,7 @@ fn group7c_item_inst_methods() {
             ("scale", "15000"),
             ("ctl", "3"),
             ("say", "ok"),
+            ("rtdi", "1"),
         ] {
             if a(k) != want {
                 bad.push(format!("local copy {k}: want {want:?} got {:?}", a(k)));

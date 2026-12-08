@@ -113,26 +113,26 @@ Bot:Signal	excluded	S1 bots	tests/g7c/lua_actions.rs	method
 Bot:Sit	excluded	S1 bots		method
 Bot:Stand	excluded	S1 bots		method
 BotList.entries (property)	excluded	S1 bots	tests/g7c/lua_entity_list.rs tests/g7c/lua_object.rs	property
-Buff:GetCastOnX	present	crates/eq-quest-lua		method
-Buff:GetCastOnY	present	crates/eq-quest-lua		method
-Buff:GetCastOnZ	present	crates/eq-quest-lua		method
-Buff:GetCasterID	present	crates/eq-quest-lua		method
-Buff:GetCasterLevel	present	crates/eq-quest-lua		method
-Buff:GetCasterName	present	crates/eq-quest-lua		method
-Buff:GetCounters	present	crates/eq-quest-lua		method
-Buff:GetDOTRune	present	crates/eq-quest-lua		method
-Buff:GetExtraDIChance	present	crates/eq-quest-lua		method
-Buff:GetInstrumentModifier	present	crates/eq-quest-lua		method
-Buff:GetMagicRune	present	crates/eq-quest-lua		method
-Buff:GetMeleeRune	present	crates/eq-quest-lua		method
-Buff:GetNumberOfHits	present	crates/eq-quest-lua		method
-Buff:GetRootBreakChance	present	crates/eq-quest-lua		method
+Buff:GetCastOnX	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:GetCastOnY	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:GetCastOnZ	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:GetCasterID	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:GetCasterLevel	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:GetCasterName	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:GetCounters	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:GetDOTRune	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:GetExtraDIChance	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:GetInstrumentModifier	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:GetMagicRune	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:GetMeleeRune	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:GetNumberOfHits	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:GetRootBreakChance	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
 Buff:GetSpellID	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
-Buff:GetTicsRemaining	present	crates/eq-quest-lua		method
-Buff:GetVirusSpreadTime	present	crates/eq-quest-lua		method
-Buff:IsCasterClient	present	crates/eq-quest-lua		method
-Buff:IsPersistentBuff	present	crates/eq-quest-lua		method
-Buff:SendsClientUpdate	present	crates/eq-quest-lua		method
+Buff:GetTicsRemaining	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:GetVirusSpreadTime	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:IsCasterClient	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:IsPersistentBuff	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
+Buff:SendsClientUpdate	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
 Class.ADVENTURE_MERCHANT	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Class.ADVENTURE_RECRUITER	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Class.ALT_CURRENCY_MERCHANT	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
@@ -987,7 +987,7 @@ Expedition:GetLootEventByNPCTypeID	present	crates/eq-quest-lua		method
 Expedition:GetLootEventBySpawnID	present	crates/eq-quest-lua		method
 Expedition:GetMemberCount	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
 Expedition:GetMembers	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
-Expedition:GetName	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/gm_events_charm.rs tests/gm_events_door_zone.rs tests/gm_events_duel.rs tests/gm_events_env_inspect.rs tests/gm_events_feign.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs tests/gm_events_npc_life.rs tests/gm_events_say_buff.rs tests/gm_events_spell_script.rs tests/gm_events_translocate.rs tests/gm_events_weapon_proc.rs	method
+Expedition:GetName	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_item_inst.rs tests/gm_events_charm.rs tests/gm_events_door_zone.rs tests/gm_events_duel.rs tests/gm_events_env_inspect.rs tests/gm_events_feign.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs tests/gm_events_npc_life.rs tests/gm_events_say_buff.rs tests/gm_events_spell_script.rs tests/gm_events_translocate.rs tests/gm_events_weapon_proc.rs	method
 Expedition:GetSecondsRemaining	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
 Expedition:GetUUID	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
 Expedition:GetZoneID	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs tests/g7c/lua_zone_class.rs	method
@@ -1295,51 +1295,51 @@ ItemInst:ContainsAugmentByID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst
 ItemInst:CountAugmentByID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:DeleteCustomData	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetAugment	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
-ItemInst:GetAugmentEvolveUniqueID	present	crates/eq-quest-lua		method
+ItemInst:GetAugmentEvolveUniqueID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetAugmentIDs	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetAugmentItemID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
-ItemInst:GetAugmentType	present	crates/eq-quest-lua		method
+ItemInst:GetAugmentType	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetCharges	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetColor	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetCustomData	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetCustomDataString	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
-ItemInst:GetEvolveActivated	present	crates/eq-quest-lua		method
+ItemInst:GetEvolveActivated	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetEvolveAmount	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
-ItemInst:GetEvolveCharacterID	present	crates/eq-quest-lua		method
-ItemInst:GetEvolveEquipped	present	crates/eq-quest-lua		method
-ItemInst:GetEvolveFinalItemID	present	crates/eq-quest-lua		method
-ItemInst:GetEvolveItemID	present	crates/eq-quest-lua		method
-ItemInst:GetEvolveLevel	present	crates/eq-quest-lua		method
-ItemInst:GetEvolveLoreID	present	crates/eq-quest-lua		method
+ItemInst:GetEvolveCharacterID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:GetEvolveEquipped	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:GetEvolveFinalItemID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:GetEvolveItemID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:GetEvolveLevel	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:GetEvolveLoreID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetEvolveProgression	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
-ItemInst:GetEvolveUniqueID	present	crates/eq-quest-lua		method
+ItemInst:GetEvolveUniqueID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetExp	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
 ItemInst:GetItem	present	crates/eq-quest-lua	tests/g7c/lua_inventory.rs tests/g7c/lua_item.rs tests/g7c/lua_item_inst.rs	method, 2 overloads
-ItemInst:GetItemID	present	crates/eq-quest-lua	tests/g7c/lua_object.rs	method
+ItemInst:GetItemID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs	method
 ItemInst:GetItemLink	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
-ItemInst:GetItemScriptID	present	crates/eq-quest-lua		method
-ItemInst:GetItemType	present	crates/eq-quest-lua		method
-ItemInst:GetMaxEvolveLvl	present	crates/eq-quest-lua		method
-ItemInst:GetName	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/gm_events_charm.rs tests/gm_events_door_zone.rs tests/gm_events_duel.rs tests/gm_events_env_inspect.rs tests/gm_events_feign.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs tests/gm_events_npc_life.rs tests/gm_events_say_buff.rs tests/gm_events_spell_script.rs tests/gm_events_translocate.rs tests/gm_events_weapon_proc.rs	method
+ItemInst:GetItemScriptID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:GetItemType	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:GetMaxEvolveLvl	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:GetName	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_item_inst.rs tests/gm_events_charm.rs tests/gm_events_door_zone.rs tests/gm_events_duel.rs tests/gm_events_env_inspect.rs tests/gm_events_feign.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs tests/gm_events_npc_life.rs tests/gm_events_say_buff.rs tests/gm_events_spell_script.rs tests/gm_events_translocate.rs tests/gm_events_weapon_proc.rs	method
 ItemInst:GetPrice	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
-ItemInst:GetSerialNumber	present	crates/eq-quest-lua		method
-ItemInst:GetTaskDeliveredCount	present	crates/eq-quest-lua		method
-ItemInst:GetTotalItemCount	present	crates/eq-quest-lua		method
-ItemInst:GetUnscaledItem	present	crates/eq-quest-lua		method
-ItemInst:IsAmmo	present	crates/eq-quest-lua		method
+ItemInst:GetSerialNumber	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:GetTaskDeliveredCount	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:GetTotalItemCount	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:GetUnscaledItem	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:IsAmmo	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:IsAttuned	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
-ItemInst:IsAugmentable	present	crates/eq-quest-lua		method
-ItemInst:IsAugmented	present	crates/eq-quest-lua		method
-ItemInst:IsEquipable	present	crates/eq-quest-lua		method, 2 overloads
-ItemInst:IsEvolving	present	crates/eq-quest-lua		method
-ItemInst:IsExpendable	present	crates/eq-quest-lua		method
+ItemInst:IsAugmentable	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:IsAugmented	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:IsEquipable	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method, 2 overloads
+ItemInst:IsEvolving	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:IsExpendable	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:IsInstNoDrop	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
-ItemInst:IsStackable	present	crates/eq-quest-lua		method
-ItemInst:IsType	present	crates/eq-quest-lua		method
-ItemInst:IsWeapon	present	crates/eq-quest-lua		method
+ItemInst:IsStackable	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:IsType	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
+ItemInst:IsWeapon	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:ItemSay	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method, 2 overloads
-ItemInst:RemoveTaskDeliveredItems	present	crates/eq-quest-lua		method
+ItemInst:RemoveTaskDeliveredItems	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:SetAttuned	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:SetCharges	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:SetColor	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
@@ -1665,7 +1665,7 @@ Mob:GetBuffStatValueBySpell	present	crates/eq-quest-lua		method
 Mob:GetBuffs	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
 Mob:GetCHA	present	crates/eq-quest-lua		method
 Mob:GetCR	present	crates/eq-quest-lua		method
-Mob:GetCasterLevel	present	crates/eq-quest-lua		method
+Mob:GetCasterLevel	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
 Mob:GetClass	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetClassName	present	crates/eq-quest-lua		method
 Mob:GetClassPlural	present	crates/eq-quest-lua		method
@@ -1757,7 +1757,7 @@ Mob:GetMobTypeIdentifier	present	crates/eq-quest-lua		method
 Mob:GetModSkillDmgTaken	present	crates/eq-quest-lua		method
 Mob:GetModVulnerability	present	crates/eq-quest-lua		method
 Mob:GetNPCTypeID	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs tests/g7c/lua_npc_state.rs	method
-Mob:GetName	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/gm_events_charm.rs tests/gm_events_door_zone.rs tests/gm_events_duel.rs tests/gm_events_env_inspect.rs tests/gm_events_feign.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs tests/gm_events_npc_life.rs tests/gm_events_say_buff.rs tests/gm_events_spell_script.rs tests/gm_events_translocate.rs tests/gm_events_weapon_proc.rs	method
+Mob:GetName	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_item_inst.rs tests/gm_events_charm.rs tests/gm_events_door_zone.rs tests/gm_events_duel.rs tests/gm_events_env_inspect.rs tests/gm_events_feign.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs tests/gm_events_npc_life.rs tests/gm_events_say_buff.rs tests/gm_events_spell_script.rs tests/gm_events_translocate.rs tests/gm_events_weapon_proc.rs	method
 Mob:GetNimbusEffect1	present	crates/eq-quest-lua		method
 Mob:GetNimbusEffect2	present	crates/eq-quest-lua		method
 Mob:GetNimbusEffect3	present	crates/eq-quest-lua		method
@@ -2135,7 +2135,7 @@ Object:GetEntityVariables	present	crates/eq-quest-lua	tests/g7c/lua_client_state
 Object:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_object.rs	method
 Object:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
 Object:GetIcon	present	crates/eq-quest-lua	tests/g7c/lua_object.rs	method
-Object:GetItemID	present	crates/eq-quest-lua	tests/g7c/lua_object.rs	method
+Object:GetItemID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs	method
 Object:GetModelName	present	crates/eq-quest-lua	tests/g7c/lua_object.rs tests/gm_events_click_object.rs	method
 Object:GetType	present	crates/eq-quest-lua	tests/g7c/lua_object.rs tests/gm_events_click_object.rs	method
 Object:GetX	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_object.rs tests/gm_events_say_buff.rs tests/quest_events_more_g7b.rs	method

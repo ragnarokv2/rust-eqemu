@@ -14528,7 +14528,7 @@ common/spdat.cpp IsPBAESpell	present	crates/zone/src/spell_targets.rs	-
 common/spdat.cpp IsPartialDeathSaveSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsPartialResistableSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsPercentalHealSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
-common/spdat.cpp IsPersistDeathSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsPersistDeathSpell	present	crates/zone/src/player_corpse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsPetSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsPoisonCounterSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsPulsingBardSong	present	crates/zone/src/bard.rs	-	

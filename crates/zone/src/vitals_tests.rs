@@ -485,6 +485,28 @@ fn shield_in_secondary_adds_shield_ac_cpp() {
     assert!(f(&m) > f(&off));
 }
 
+/// `Mob::ACSum` takes the shield's `GetItemArmorClass(true)`: the augments' armor class counts. Before, only the
+/// shield's own.
+#[test]
+fn a_shields_augments_add_to_its_armor_class() {
+    let (mut c, s) = client(60, 1);
+    let mut shield = item(|d| {
+        d.ItemType = 8;
+        d.AC = 40;
+    });
+    shield.put_augment(
+        0,
+        item(|d| {
+            d.ID = 77;
+            d.AC = 5;
+            d.RecLevel = 30;
+        }),
+    );
+    c.items.inv.put_item(14, shield);
+    let m = crate::combat::client_mob(&c, &s.combat_data, &s.rules);
+    assert_eq!((m.shield_item.ac, m.shield_item.rec_level), (45, 30));
+}
+
 #[test]
 fn a_virtual_shield_sets_the_shield_flag_but_not_the_shield_item() {
     // a fork's stand-in shield for the empty secondary slot (NMS Proc Locker: SetShieldEquipped)

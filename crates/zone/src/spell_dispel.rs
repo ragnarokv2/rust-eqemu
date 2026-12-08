@@ -27,7 +27,8 @@ impl Server {
 
     /// `Mob::TryDispel`: the effect value is a level modifier on the caster's level.
     pub(crate) fn try_dispel(&mut self, caster_level: u8, buff_level: u8, modifier: i32) -> bool {
-        let level = i32::from(caster_level) + modifier - 1;
+        // `caster_level += level_modifier - 1` on a uint8 wraps
+        let level = i32::from((i32::from(caster_level) + modifier - 1) as u8);
         let mut chance = 32;
         let diff = level - i32::from(buff_level);
         if diff > 0 {
@@ -127,6 +128,19 @@ impl Server {
                 }
             }
             _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// `Mob::TryDispel`: the caster's level plus the level modifier is a uint8 in the C++ and wraps, so a
+    /// level 5 caster with a modifier of -10 dispels like level 250. Before, it dispelled like level -6.
+    #[tokio::test]
+    async fn the_dispel_level_wraps_like_a_byte() {
+        let (mut s, _, _) = crate::spell_effects::tests::zone_fixture();
+        for _ in 0..50 {
+            assert!(s.try_dispel(5, 1, -10));
         }
     }
 }

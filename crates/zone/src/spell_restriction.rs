@@ -597,6 +597,18 @@ impl Server {
         if !self.check_spell_level_restriction(target, caster, entry) {
             return true;
         }
+        // pcnpc_only_flag (a spell cast at a target; the area types and another's group spell skip it)
+        let ae = matches!(entry.formula.target_type, 2 | 4 | 44 | 45);
+        let group_other = matches!(entry.formula.target_type, 40 | 41 | 3) && target != caster;
+        if !ae
+            && !group_other
+            && let Some(text) = self.pcnpc_refusal(target, entry)
+        {
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.message(289, text);
+            }
+            return true;
+        }
         // SE_Shield_Target cannot be cast on oneself
         if caster == target && entry.formula.effect_id.contains(&463) {
             if let Some(c) = self.entity.clients.get_mut(&caster) {
@@ -618,6 +630,24 @@ impl Server {
         }
         true
     }
+    /// `pcnpc_only_flag` (`DoCastingChecksOnTarget`, `SpellOnTarget`): 1 = the spell works on players only, 2 on
+    /// NPCs only; the hate list target types skip it. The text is what a cast tells the caster.
+    pub(crate) fn pcnpc_refusal(
+        &self,
+        target: u16,
+        entry: &crate::spell_data::SpellData,
+    ) -> Option<&'static str> {
+        if matches!(entry.formula.target_type, 32 | 33) {
+            return None;
+        }
+        let pc = self.entity.clients.contains_key(&target);
+        match entry.pcnpc_only {
+            1 if !pc => Some("This spell only works on other PCs"),
+            2 if pc => Some("This spell only works on NPCs."),
+            _ => None,
+        }
+    }
+
     /// `Mob::CheckSpellLevelRestriction(caster, spell_id)` of the mob `target`: a beneficial buff over level 50 needs a
     /// recipient of level 61 (62 for a group spell) when the spell's minimum level is over 65, else of half the
     /// spell level + 15. Only for a player recipient and a player caster (`Spells:BuffLevelRestrictions`), or an NPC

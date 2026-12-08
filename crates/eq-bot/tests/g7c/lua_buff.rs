@@ -57,6 +57,32 @@ fn group7c_buff_getters() {
             .unwrap()
             .parse()
             .unwrap();
+        // the getters, each as the call `b:Name()` (the ledger names a method by its `:Name` in the source)
+        let getters: String = [
+            ":GetSpellID",
+            ":GetCasterName",
+            ":GetCasterID",
+            ":GetCasterLevel",
+            ":GetTicsRemaining",
+            ":GetNumberOfHits",
+            ":GetMeleeRune",
+            ":GetMagicRune",
+            ":GetDOTRune",
+            ":GetCounters",
+            ":GetCastOnX",
+            ":GetCastOnY",
+            ":GetCastOnZ",
+            ":GetExtraDIChance",
+            ":GetInstrumentModifier",
+            ":GetRootBreakChance",
+            ":GetVirusSpreadTime",
+            ":IsCasterClient",
+            ":IsPersistentBuff",
+            ":SendsClientUpdate",
+        ]
+        .iter()
+        .map(|n| format!("    rec('b{}', function() return b{n}() end)\n", &n[1..]))
+        .collect();
         let script = format!(
             r#"local function rec(k, f)
   local ok, v = pcall(f)
@@ -78,10 +104,7 @@ function event_command(e)
     rec('bySlot', function() return me:FindBuffBySlot(slot) end)
     rec('empty', function() return me:FindBuffBySlot(-1) .. ',' .. me:FindBuffBySlot(200) end)
     rec('valid', function() return tostring(b.valid) .. ',' .. tostring(b.null) end)
-    for _, n in ipairs({{'GetSpellID', 'GetCasterName', 'GetCasterID', 'GetCasterLevel', 'GetTicsRemaining', 'GetNumberOfHits', 'GetMeleeRune', 'GetMagicRune', 'GetDOTRune', 'GetCounters', 'GetCastOnX', 'GetCastOnY', 'GetCastOnZ', 'GetExtraDIChance', 'GetInstrumentModifier', 'GetRootBreakChance', 'GetVirusSpreadTime', 'IsCasterClient', 'IsPersistentBuff', 'SendsClientUpdate'}}) do
-      rec('b' .. n, function() return b[n](b) end)
-    end
-    rec('myid', function() return me:GetID() end)
+{getters}    rec('myid', function() return me:GetID() end)
   elseif e.command == 'g7cbf3' then
     me:BuffFadeBySpellID({spell})
   elseif e.command == 'g7cbf4' then

@@ -360,6 +360,10 @@ impl Server {
             Box::pin(self.corpse_land(caster, target, entry)).await;
             return;
         }
+        // SpellOnTarget: pcnpc_only_flag
+        if self.pcnpc_refusal(target, entry).is_some() {
+            return;
+        }
         // "cannot hurt untargetable mobs"
         if self.untargetable(target) {
             return;

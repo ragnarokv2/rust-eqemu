@@ -23,7 +23,7 @@ pub const BARD: u8 = 8;
 /// NO_INSTRUMENT_SKILL
 const NO_INSTRUMENT_SKILL: u32 = 269;
 
-/// What `CheckSongSkillIncrease` does for a song of `skill` (41 singing, 70 percussion, 69 stringed, 54
+/// What `CheckSongSkillIncrease` does for a song of `skill` (41 singing, 70 percussion, 49 stringed, 54
 /// wind, 12 brass): `instrument_mod` is the worn instrument mod of that kind, `raw` the bard's skill in it.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum SongSkill {
@@ -35,14 +35,14 @@ pub(crate) enum SongSkill {
 pub(crate) fn song_skill_plan(skill: i32, instrument_mod: i32, raw: u16) -> SongSkill {
     match skill {
         41 => SongSkill::Train(41),
-        70 | 69 | 54 | 12 if instrument_mod > 0 => {
+        70 | 49 | 54 | 12 if instrument_mod > 0 => {
             if raw > 0 {
                 SongSkill::Train(skill as usize)
             } else {
                 SongSkill::NoInstrumentSkill
             }
         }
-        70 | 69 | 54 | 12 => SongSkill::Train(41),
+        70 | 49 | 54 | 12 => SongSkill::Train(41),
         _ => SongSkill::Nothing,
     }
 }
@@ -173,7 +173,7 @@ impl Server {
         let raw = skills.map_or(0, |sk| sk[spell.formula.skill as usize % sk.len()]);
         let instrument_mod = match spell.formula.skill {
             70 => mods.0,
-            69 => mods.1,
+            49 => mods.1,
             54 => mods.2,
             12 => mods.3,
             _ => 0,
@@ -332,6 +332,9 @@ mod tests {
         assert_eq!(song_skill_plan(70, 12, 0), SongSkill::NoInstrumentSkill);
         assert_eq!(song_skill_plan(54, 0, 100), SongSkill::Train(41));
         assert_eq!(song_skill_plan(14, 5, 5), SongSkill::Nothing);
+        // Before, a stringed song (skill 49) was matched as 69 and never trained anything
+        assert_eq!(song_skill_plan(49, 12, 40), SongSkill::Train(49));
+        assert_eq!(song_skill_plan(49, 0, 40), SongSkill::Train(41));
     }
 
     #[test]

@@ -639,7 +639,12 @@ impl Server {
         // Mob::SpellEffect's buffslot: -2 for a spell that is not a buff
         let mut buff_slot: i32 = -2;
         if timed {
-            let [x, y, z, _] = self.combat_body(target).map_or([0.0; 4], |body| body.pos);
+            // caston_x/y/z are written only by SE_DistanceRemoval (441): where the buff was hit; 0 for any other spell
+            let [x, y, z, _] = if entry.formula.effect_id.contains(&441) {
+                self.combat_body(target).map_or([0.0; 4], |body| body.pos)
+            } else {
+                [0.0; 4]
+            };
             let name = self
                 .entity
                 .clients

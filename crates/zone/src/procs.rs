@@ -13,7 +13,7 @@
 //! AA procs (`aabonuses.*Proc`), NPC innate procs (`PermaProcs`), the `ProcChanceSPA` / `SpellProcChance`
 //! bonuses, `NumHits` of procs, the quest event `EVENT_WEAPON_PROC`; the skill procs (`TrySkillProc`) are
 //! `try_skill_proc`, the defender's (block, parry, riposte, dodge) `defensive_skill_procs`, the twin proc of
-//! `ExecWeaponProc` (SE_FcTwincast). Not ported: the level override of buff procs.
+//! `ExecWeaponProc` (SE_FcTwincast).
 
 use std::sync::Arc;
 
@@ -79,6 +79,8 @@ pub(crate) struct SpellProc {
     pub reuse: u32,
     /// None: no skill limit (`PassLimitToSkill`)
     pub skills: Option<Vec<i32>>,
+    /// `level_override`: the level of the buff's caster for a melee buff proc, -1 for any other
+    pub level: i32,
 }
 
 /// An NPC spell list's procs: (spell, chance in percent); the ranged and defensive chances already hold
@@ -181,6 +183,12 @@ impl Server {
                             ADD_MELEE_PROC | RANGED_PROC => skill_limits(&effs, e),
                             _ => None,
                         },
+                        // only the melee procs cast at the level of the buff's caster
+                        level: if matches!(e, ADD_MELEE_PROC | WEAPON_PROC) {
+                            i32::from(b.row.caster_level)
+                        } else {
+                            -1
+                        },
                     });
                 }
             }
@@ -234,6 +242,7 @@ impl Server {
                             RANGED_PROC => self.aa_skill_limits(id, RANGED_PROC),
                             _ => None,
                         },
+                        level: -1,
                     });
                 }
             }
@@ -536,6 +545,7 @@ impl Server {
                 origin: 0,
                 reuse: 0,
                 skills: None,
+                level: -1,
             });
         }
         procs.extend(self.aa_procs(defender, &[DEFENSIVE_PROC]));
@@ -586,7 +596,9 @@ impl Server {
             }
             let c = chance * (p.chance as f32 / 100.0);
             if self.proc_roll(c) && p.spell > 1 {
+                self.proc_level_override = p.level;
                 Box::pin(self.exec_weapon_proc(defender, p.spell, attacker)).await;
+                self.proc_level_override = -1;
                 self.proc_fired(defender, &p, ProcKind::Defensive);
             }
         }
@@ -953,6 +965,7 @@ impl Server {
                 origin: 0,
                 reuse: 0,
                 skills: None,
+                level: -1,
             });
         }
         for p in procs {
@@ -961,7 +974,9 @@ impl Server {
             }
             let c = chance * (p.chance as f32 / 100.0);
             if self.proc_roll(c) {
+                self.proc_level_override = p.level;
                 Box::pin(self.exec_weapon_proc(id, p.spell, on)).await;
+                self.proc_level_override = -1;
                 self.proc_fired(id, &p, kind);
             }
         }
@@ -991,7 +1006,9 @@ impl Server {
             }
             let c = chance * (p.chance as f32 / 100.0);
             if self.proc_roll(c) && p.spell > 1 {
+                self.proc_level_override = p.level;
                 Box::pin(self.exec_weapon_proc(id, p.spell, on)).await;
+                self.proc_level_override = -1;
                 self.proc_fired(id, &p, kind);
             }
         }
@@ -1225,6 +1242,31 @@ mod tests {
         proc_buff(&mut s, client, 812, ADD_MELEE_PROC, 802, 0);
         s.try_combat_procs(client, npc, SLOT_PRIMARY, None).await;
         assert_eq!(s.entity.clients[&client].combat_hp(), 460);
+    }
+
+    /// `Mob::AddProcToWeapon` / `ExecWeaponProc` (`level_override`): a buff's proc casts at the level of the buff's
+    /// caster, not the level of the one who procs. Before, a proc granted by a stronger caster's buff cast at the
+    /// wearer's own level.
+    #[tokio::test]
+    async fn a_buff_proc_casts_at_the_level_of_the_buffs_caster() {
+        async fn hit(caster_level: u32) -> i64 {
+            let (mut s, client, npc) = world();
+            let mut n = nuke(800, 25);
+            n.formula.formula[0] = 101;
+            n.formula.base_value[0] = -100;
+            s.spells.insert_for_test(n);
+            proc_buff(&mut s, client, 810, ADD_MELEE_PROC, 800, 0);
+            s.buffs_mut(client).unwrap().slots[0]
+                .as_mut()
+                .unwrap()
+                .row
+                .caster_level = caster_level as _;
+            let before = s.entity.npcs[&npc].current_hp;
+            s.try_combat_procs(client, npc, SLOT_PRIMARY, None).await;
+            before - s.entity.npcs[&npc].current_hp
+        }
+        let (low, high) = (hit(10).await, hit(60).await);
+        assert!(low > 0 && high > low, "{low} {high}");
     }
 
     /// `Mob::AddProcToWeapon` / `SpellEffect::AddMeleeProc`: a Shadow Knight's Vampiric Embrace (821) procs

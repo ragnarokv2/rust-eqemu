@@ -391,6 +391,7 @@ fn max_procs_caps_the_spell_procs() {
         origin: 0,
         reuse: 0,
         skills: None,
+        level: -1,
     };
     let list = |n: u16| (1..=n).map(p).collect::<Vec<_>>();
     let mut v = list(6);

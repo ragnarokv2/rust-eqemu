@@ -1345,11 +1345,11 @@ impl Server {
             _ => id,
         };
         let (skill, value) = (to_int(&sep.a(2)), to_int(&sep.a(3)) as u16);
-        // HIGHEST_SKILL
-        const HIGHEST_SKILL: i64 = 77;
-        if !(0..=HIGHEST_SKILL).contains(&skill) {
+        // HIGHEST_SKILL (and the skills a fork adds)
+        let highest_skill = self.highest_skill() as i64;
+        if !(0..=highest_skill).contains(&skill) {
             self.gm_msg(id, "Usage: #set skill [Skill ID] [Skill Value]");
-            self.gm_msg(id, &format!("Skill ID: 0 to {HIGHEST_SKILL}"));
+            self.gm_msg(id, &format!("Skill ID: 0 to {highest_skill}"));
             return;
         }
         let Some(c) = self.entity.clients.get_mut(&t) else {

@@ -979,6 +979,25 @@ impl Server {
     }
 
     /// #show skills: a popup table of the skills the target can have
+    /// The stock skill names and the ones a fork adds (`ZoneHooks::extra_skills`)
+    pub(crate) fn skill_names(&self) -> Vec<(u8, &'static str)> {
+        SKILL_NAMES
+            .iter()
+            .chain(self.hooks.extra_skills())
+            .copied()
+            .collect()
+    }
+
+    /// The highest skill id the clients hold: `HIGHEST_SKILL` or the last skill a fork adds
+    pub(crate) fn highest_skill(&self) -> usize {
+        self.hooks
+            .extra_skills()
+            .iter()
+            .map(|e| usize::from(e.0))
+            .fold(HIGHEST_SKILL, usize::max)
+            .min(crate::zonedb::MAX_PP_SKILL - 1)
+    }
+
     fn show_skills(&mut self, id: u16) {
         let t = self.client_target(id);
         self.show_skills_of(id, t);
@@ -990,17 +1009,17 @@ impl Server {
                 .map(String::from)
                 .to_vec(),
         ];
-        for (skill, name) in SKILL_NAMES {
-            let (can, max) = self.skill_caps_of(t, usize::from(*skill));
+        for (skill, name) in self.skill_names() {
+            let (can, max) = self.skill_caps_of(t, usize::from(skill));
             if can && max != 0 {
                 let have = self
                     .entity
                     .clients
                     .get(&t)
-                    .map_or(0, |c| c.pp.skills[usize::from(*skill)]);
+                    .map_or(0, |c| c.pp.skills[usize::from(skill)]);
                 rows.push(vec![
                     skill.to_string(),
-                    (*name).into(),
+                    name.into(),
                     have.to_string(),
                     max.to_string(),
                     have.to_string(),
@@ -1020,13 +1039,13 @@ impl Server {
     /// can have and has (the name, then current/max or a green "Max").
     fn show_skills_window(&mut self, id: u16) {
         let mut t = String::from("<table>");
-        for (skill, name) in SKILL_NAMES {
-            let (can, max) = self.skill_caps_of(id, usize::from(*skill));
+        for (skill, name) in self.skill_names() {
+            let (can, max) = self.skill_caps_of(id, usize::from(skill));
             let have = self
                 .entity
                 .clients
                 .get(&id)
-                .map_or(0, |c| c.pp.skills[usize::from(*skill)]);
+                .map_or(0, |c| c.pp.skills[usize::from(skill)]);
             if !can || have == 0 || max == 0 {
                 continue;
             }
@@ -1534,8 +1553,8 @@ impl Server {
         }
         let t = self.client_target(id);
         let level = to_int(&sep.a(2)).max(0) as u32;
-        for (skill, name) in SKILL_NAMES {
-            let skill = usize::from(*skill);
+        for (skill, name) in self.skill_names() {
+            let skill = usize::from(skill);
             let (can, max) = self.skill_caps_of(t, skill);
             if can && max != 0 {
                 let value = level.min(max);
@@ -1557,8 +1576,8 @@ impl Server {
 
     pub(crate) async fn max_skills(&mut self, t: u16) {
         // Client::MaxSkills: raised, never lowered; specializations top out at 50
-        for (skill, _) in SKILL_NAMES {
-            let skill = usize::from(*skill);
+        for (skill, _) in self.skill_names() {
+            let skill = usize::from(skill);
             let (_, cap) = self.skill_caps_of(t, skill);
             let want = if (43..=47).contains(&skill) {
                 MAX_SPECIALIZED_SKILL
@@ -1570,7 +1589,7 @@ impl Server {
                 .clients
                 .get(&t)
                 .map_or(0, |c| c.pp.skills[skill]);
-            if have < want && skill <= HIGHEST_SKILL {
+            if have < want && skill <= self.highest_skill() {
                 self.set_skill(t, skill, want as u16).await;
             }
         }

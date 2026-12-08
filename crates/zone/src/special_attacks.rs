@@ -561,6 +561,28 @@ impl Server {
             .map(|n| Box::new(npc_mob(n, &self.combat_data, &self.rules)))
     }
 
+    /// The skill a client's shot with `range_item` trains and shoots with (`ZoneHooks::ranged_skill`):
+    /// Archery unless a fork names another skill the client can hold.
+    fn ranged_skill_slot(&self, id: u16, range_item: u32) -> usize {
+        self.hooks
+            .ranged_skill(self, id, range_item)
+            .filter(|&s| s <= self.highest_skill())
+            .unwrap_or(sk::ARCHERY)
+    }
+
+    /// `fighter` of a shooter: with a fork's ranged skill the Archery value the shot reads is that skill's
+    fn shooter(&self, id: u16, range_item: u32) -> Option<Box<Mob>> {
+        let mut a = self.fighter(id)?;
+        let s = self.ranged_skill_slot(id, range_item);
+        if s != sk::ARCHERY
+            && let Some(c) = self.entity.clients.get(&id)
+        {
+            // 0xFFFFFFFF marks a skill the class cannot have: no value
+            a.skill[sk::ARCHERY] = u16::try_from(c.pp.skills[s]).unwrap_or(0);
+        }
+        Some(a)
+    }
+
     /// `HasDied` and `IsCorpse` negated: a connected living client or a living NPC.
     pub(crate) fn fighter_alive(&self, id: u16) -> bool {
         if let Some(c) = self.entity.clients.get(&id) {
@@ -716,7 +738,7 @@ impl Server {
             return false;
         };
         // Client::CheckIncreaseSkill: no skill-ups while dead or charmed (IsAIControlled)
-        if c.combat.dead || c.charmed_by.is_some() || s > HIGHEST_SKILL {
+        if c.combat.dead || c.charmed_by.is_some() || s > self.highest_skill() {
             return false;
         }
         let skillval = c.pp.skills[s] as i32;
@@ -2351,7 +2373,8 @@ impl Server {
         {
             Box::pin(self.delete_item_in_inventory(id, ammo_slot, 1, true, true)).await;
         }
-        self.check_increase_skill(id, sk::ARCHERY, Some(target), -15);
+        let trained = self.ranged_skill_slot(id, bow.id);
+        self.check_increase_skill(id, trained, Some(target), -15);
         self.common_break_invisible_from_combat(id);
         Box::pin(self.flush_skill_saves()).await;
         true
@@ -2366,7 +2389,7 @@ impl Server {
         ammo: &ItemView,
         ammo_slot: i16,
     ) {
-        let (Some(a), Some(d)) = (self.fighter(source), self.fighter(target)) else {
+        let (Some(a), Some(d)) = (self.shooter(source, bow.id), self.fighter(target)) else {
             return;
         };
         let shot = ShotItems {
@@ -2508,7 +2531,13 @@ impl Server {
             Box::pin(self.npc_ranged_damage(source, target)).await;
             return;
         }
-        let (Some(mut a), Some(d)) = (self.fighter(source), self.fighter(target)) else {
+        let range_item = if skill == sk::THROWING {
+            0
+        } else {
+            shot.range_id
+        };
+        let (Some(mut a), Some(d)) = (self.shooter(source, range_item), self.fighter(target))
+        else {
             return;
         };
         let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
@@ -4716,6 +4745,84 @@ mod tests {
                 .charges,
             18
         );
+    }
+
+    /// A fork's ranged skill: its client's shots read, train and cap on that skill (id 78 here), the
+    /// stock archer next to it still trains Archery, and a skill id past the profile is refused.
+    struct Gun(u16);
+    impl crate::hooks::ZoneHooks for Gun {
+        fn extra_skills(&self) -> &'static [(u8, &'static str)] {
+            &[(78, "Fork Ranged")]
+        }
+        fn ranged_skill(&self, _: &Server, client: u16, item: u32) -> Option<usize> {
+            (client == self.0 && item != 0).then_some(78)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_forks_ranged_skill_trains_on_its_own_slot_and_stock_archers_keep_archery() {
+        let mut s = server_with_zone(&[]);
+        let gun = archer(&mut s);
+        let bow = archer(&mut s);
+        s.hooks = std::sync::Arc::new(Gun(gun));
+        for c in [gun, bow] {
+            give_skill(&mut s, c, 78, 1, 200);
+            give_skill(&mut s, c, sk::ARCHERY, 1, 200);
+            give_item(&mut s, c, invslot::slotAmmo, 1000, |d| {
+                d.ItemType = ITEM_ARROW;
+                d.Range = 100;
+                d.Damage = 8;
+            });
+        }
+        assert_eq!(s.highest_skill(), 78);
+        assert!(s.skill_names().contains(&(78, "Fork Ranged")));
+        // the shot of the gun reads the skill's value as its Archery value, the bow's its own
+        s.entity.clients.get_mut(&gun).unwrap().pp.skills[78] = 150;
+        let range = |s: &Server, c| {
+            s.entity.clients[&c]
+                .items
+                .inv
+                .get(invslot::slotRange)
+                .unwrap()
+                .id()
+        };
+        assert_eq!(
+            s.shooter(gun, range(&s, gun)).unwrap().skill[sk::ARCHERY],
+            150
+        );
+        assert_eq!(
+            s.shooter(bow, range(&s, bow)).unwrap().skill[sk::ARCHERY],
+            1
+        );
+        s.entity.clients.get_mut(&gun).unwrap().pp.skills[78] = 1;
+        // an unusable skill (0xFFFFFFFF) reads as no skill, a slot past the profile is never used
+        s.entity.clients.get_mut(&gun).unwrap().pp.skills[78] = u32::MAX;
+        assert_eq!(
+            s.shooter(gun, range(&s, gun)).unwrap().skill[sk::ARCHERY],
+            0
+        );
+        s.entity.clients.get_mut(&gun).unwrap().pp.skills[78] = 1;
+        assert!(!s.check_increase_skill(gun, crate::zonedb::MAX_PP_SKILL, None, 0));
+        let n = add_npc(&mut s, 50, 10_000_000, "", npc_at(80.0, 0.0));
+        for c in [gun, bow] {
+            target(&mut s, c, n);
+        }
+        for i in 0..400u32 {
+            crate::timer::set_for_test(10_000 + 3_100 * (i + 1));
+            for c in [gun, bow] {
+                s.op_combat_ability(c, u32::from(n), RANGED, sk::ARCHERY)
+                    .await;
+            }
+        }
+        let skills = |c| {
+            let p = s.entity.clients[&c].pp.skills;
+            (p[sk::ARCHERY], p[78])
+        };
+        let (g, b) = (skills(gun), skills(bow));
+        assert_eq!(g.0, 1, "the gun never trains Archery");
+        assert!(g.1 > 1, "the gun trains its skill: {g:?}");
+        assert!(b.0 > 1, "the stock archer trains Archery: {b:?}");
+        assert_eq!(b.1, 1, "and not the fork's skill");
     }
 
     /// `Combat:ProjectileDmgOnImpact` (upstream's default): the arrow leaves at once (and is used up), the damage

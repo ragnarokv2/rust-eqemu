@@ -436,7 +436,7 @@ impl Server {
 
     /// Client::SetSkill: the value, SaveCharacterSkill and OP_SkillUpdate.
     pub async fn set_skill(&mut self, id: u16, skill_id: usize, value: u16) {
-        if skill_id > skill::HIGHEST_SKILL {
+        if skill_id > self.highest_skill() {
             return;
         }
         let Some(c) = self.cl(id) else { return };

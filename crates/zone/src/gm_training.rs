@@ -232,7 +232,7 @@ impl Server {
         let (class, race, mask) = (c.class_, c.race, c.class_mask);
         let max_level = self.rules.i("Character:MaxLevel") as u8;
         let mut out = d.to_vec();
-        for sk in 0..=HIGHEST_SKILL {
+        for sk in 0..=self.highest_skill() {
             let v = if sk == SKILL_TINKERING && race != RACE_GNOME {
                 // non gnomes can't tinker
                 0
@@ -350,7 +350,7 @@ impl Server {
                 .await;
         } else if bank == 0 {
             let skill = usize::from(skill_id);
-            if skill > HIGHEST_SKILL {
+            if skill > self.highest_skill() {
                 log!(Debug, "Wrong Training Skill (abilities)");
                 return;
             }

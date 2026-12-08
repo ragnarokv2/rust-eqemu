@@ -452,9 +452,16 @@ impl Server {
         entry: &Arc<SpellData>,
         is_proc: bool,
     ) {
-        let Some(mob) = self.spell_mob_for(caster, entry) else {
+        let Some(mut mob) = self.spell_mob_for(caster, entry) else {
             return;
         };
+        // SpellProcs[].level_override: a buff's proc casts at the level of the buff's caster
+        if is_proc && self.proc_level_override > 0 {
+            mob.level = self.proc_level_override.min(255) as u8;
+            mob.itembonuses.more.effective_casting_level = 0;
+            mob.aabonuses.more.effective_casting_level = 0;
+            mob.spellbonuses.more.effective_casting_level = 0;
+        }
         let Some(center) = self.spell_aim(caster, target, entry) else {
             return;
         };

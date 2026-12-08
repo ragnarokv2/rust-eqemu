@@ -633,9 +633,15 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     if let Some(i) = weapon(c, SLOT_SECONDARY).filter(|i| i.item.ItemType == 8) {
         m.shield = true;
         m.has_shield_item = true;
+        // GetItemArmorClass(true) and GetItemRecommendedLevel(true): the augments' armor class adds up and the
+        // highest recommended level counts
+        let augs: Vec<_> = (0..6).filter_map(|a| i.augment(a)).collect();
         m.shield_item = eq_formulas::mob::ShieldItem {
-            ac: i.item.AC,
-            rec_level: i32::from(i.item.RecLevel),
+            ac: i.item.AC + augs.iter().map(|a| a.item.AC).sum::<i32>(),
+            rec_level: augs
+                .iter()
+                .map(|a| i32::from(a.item.RecLevel))
+                .fold(i32::from(i.item.RecLevel), i32::max),
         };
     } else if weapon(c, SLOT_SECONDARY).is_none()
         && c.bonus_items

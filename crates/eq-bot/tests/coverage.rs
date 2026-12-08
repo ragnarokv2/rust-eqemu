@@ -39,6 +39,10 @@ mod lua_item_inst_g7c;
 mod lua_npc_state_g7c;
 #[path = "g7c/lua_object.rs"]
 mod lua_object_g7c;
+#[path = "g7c/lua_packet.rs"]
+mod lua_packet_g7c;
+#[path = "g7c/lua_raid.rs"]
+mod lua_raid_g7c;
 #[path = "g7c/lua_spell.rs"]
 mod lua_spell_g7c;
 #[path = "g7c/lua_stat_bonuses.rs"]

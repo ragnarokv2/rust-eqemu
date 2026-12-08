@@ -54,6 +54,19 @@ pub trait ZoneHooks: Send + Sync {
         1u32 << class
     }
 
+    /// Skills a fork adds past the stock ids 0..=`HIGHEST_SKILL` (the profile has `MAX_PP_SKILL` slots), as
+    /// (id, name). They are stored, trained, capped, listed by the GM commands and sent like stock skills;
+    /// the per-skill bonus arrays stay stock-sized, so a bonus never targets one. Stock: none.
+    fn extra_skills(&self) -> &'static [(u8, &'static str)] {
+        &[]
+    }
+
+    /// The skill whose value a client's shot with `range_item` in the range slot uses (to-hit, skill-up
+    /// and cap) in place of Archery's; damage, crits and every per-skill bonus stay Archery's. Stock: None.
+    fn ranged_skill(&self, z: &Server, client: u16, range_item: u32) -> Option<usize> {
+        None
+    }
+
     /// Whether the usable AA ranks past the emu profile's array go into the RoF2 profile's extra
     /// entries (`extra_aa`); stock sends zeros there.
     fn send_extra_aa(&self) -> bool {

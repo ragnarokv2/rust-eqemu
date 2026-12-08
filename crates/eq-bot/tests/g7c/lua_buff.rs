@@ -13,9 +13,9 @@ use mysql_async::prelude::Queryable;
 
 /// A rune spell with one effect, then any rune spell with a duration
 const PICKS: &[&str] = &[
-    "effectid1 = 55 AND effectid2 = 254 AND buffduration > 0 AND buffdurationformula > 0 AND formula1 = 100 AND effect_base_value1 > 0 AND numhits = 0",
-    "effectid1 = 55 AND effectid2 = 254 AND buffduration > 0 AND buffdurationformula > 0 AND effect_base_value1 > 0",
-    "effectid1 = 55 AND buffduration > 0 AND buffdurationformula > 0 AND effect_base_value1 > 0",
+    "effectid1 = 55 AND effectid2 = 254 AND targettype IN (5, 6) AND goodEffect = 1 AND buffduration > 0 AND buffdurationformula > 0 AND formula1 = 100 AND effect_base_value1 > 0 AND numhits = 0",
+    "effectid1 = 55 AND effectid2 = 254 AND targettype IN (5, 6) AND goodEffect = 1 AND buffduration > 0 AND buffdurationformula > 0 AND effect_base_value1 > 0",
+    "effectid1 = 55 AND targettype IN (5, 6) AND goodEffect = 1 AND buffduration > 0 AND buffdurationformula > 0 AND effect_base_value1 > 0",
 ];
 
 #[test]
@@ -65,7 +65,7 @@ end
 function event_command(e)
   local me = e.self
   if e.command == 'g7cbf1' then
-    me:SpellFinished({spell}, me)
+    rec('sf', function() return me:SpellFinished({spell}, me) end)
   elseif e.command == 'g7cbf2' then
     local slot = -1
     local b
@@ -73,6 +73,7 @@ function event_command(e)
       if x:GetSpellID() == {spell} then slot = i - 1 b = x end
     end
     rec('slot', function() return slot >= 0 end)
+    rec('all', function() local t = {{}} for i, x in ipairs(me:GetBuffs()) do if x:GetSpellID() ~= 65535 and x:GetSpellID() ~= 0 then t[#t + 1] = x:GetSpellID() end end return table.concat(t, ',') end)
     rec('find', function() return tostring(me:FindBuff({spell})) .. ',' .. tostring(me:FindBuff({spell}, me:GetID())) .. ',' .. tostring(me:FindBuff({spell}, 1)) end)
     rec('bySlot', function() return me:FindBuffBySlot(slot) end)
     rec('empty', function() return me:FindBuffBySlot(-1) .. ',' .. me:FindBuffBySlot(200) end)
@@ -134,6 +135,7 @@ end
         let myid = a("myid");
         let mut bad: Vec<String> = Vec::new();
         let want: Vec<(&str, String)> = vec![
+            ("sf", "true".into()),
             ("slot", "true".into()),
             ("find", "true,true,false".into()),
             ("bySlot", spell.to_string()),

@@ -138,21 +138,35 @@ end
         );
         std::fs::write(global.join("global_player.lua"), script).unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;
-        let mut bot = st.new_character("corbot", "Corbot").await;
-        st.enter(&mut bot, "Corbot").await;
+        // a GM spawns the NPC and kills it (the path the EntityList scenario proved), the script works on its corpse
+        let mut bot = st.new_gm("corgm", "Corgm").await;
+        st.enter(&mut bot, "Corgm").await;
         let known: std::collections::HashSet<u16> =
             bot.with_model(|m| m.spawns.keys().copied().collect());
-        bot.say("#g7cc1");
+        bot.say(&format!("#npctypespawn {TYPE}"));
         bot.wait_until(
             |m| m.spawns.keys().any(|k| !known.contains(k)),
             Duration::from_secs(10),
         )
         .await
         .expect("the NPC spawns");
+        let npc = bot.with_model(|m| {
+            m.spawns
+                .keys()
+                .copied()
+                .find(|k| !known.contains(k))
+                .unwrap()
+        });
+        bot.target_id(npc);
         tokio::time::sleep(Duration::from_millis(1500)).await;
-        bot.say("#g7cc2");
-        let _ = wait_key(&mut c, &p, "doneg7cc2").await;
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        let deaths = bot.op_count(eq_rof2::ops::OP_Death);
+        bot.say("#damage 99999");
+        assert!(
+            bot.wait_op(eq_rof2::ops::OP_Death, deaths, Duration::from_secs(10))
+                .await,
+            "the NPC dies"
+        );
+        tokio::time::sleep(Duration::from_millis(1500)).await;
         let mut have = HashMap::new();
         for r in 3..=6 {
             bot.say(&format!("#g7cc{r}"));

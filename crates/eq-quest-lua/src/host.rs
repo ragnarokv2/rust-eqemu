@@ -1350,8 +1350,10 @@ pub enum ObjectOp {
     /// `Close`: the user's container closes
     Close,
     StartDecay,
-    /// `Depop` / `Delete`: the object leaves the zone
+    /// `Depop`: the object leaves the zone
     Depop,
+    /// `Delete(reset_state)`: the object's row is deleted; the object stays in the zone (with `reset_state` it is emptied)
+    Delete(bool),
     /// `Repop`: the clients get it again
     Repop,
     /// `Save` / `VarSave`: the object row is written (a new one is added), a container's contents too

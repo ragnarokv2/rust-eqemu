@@ -859,7 +859,7 @@ impl Server {
     }
 
     /// `Mob::SetMana(GetMana() + delta)` of a client or an NPC.
-    fn mana_effect(&mut self, id: u16, delta: i64) {
+    pub(crate) fn mana_effect(&mut self, id: u16, delta: i64) {
         if self.entity.clients.contains_key(&id) {
             self.change_spell_mana(id, delta);
         } else if let Some(n) = self.entity.npcs.get_mut(&id) {

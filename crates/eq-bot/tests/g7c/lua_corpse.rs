@@ -84,19 +84,23 @@ local function items(c)
   table.sort(t)
   return table.concat(t, ',')
 end
+local function find(el)
+  for _, x in ipairs(el:GetCorpseList().entries) do
+    if x:HasItem({other}) then return x end
+  end
+  return el:GetCorpseByID(0)
+end
 function event_command(e)
   local el = eq.get_entity_list()
   local me = e.self
   local n = el:GetNPCByNPCTypeID({TYPE})
-  local c = nil
-  local cid = tonumber(eq.get_data('g7c:cid')) or 0
-  if cid ~= 0 then c = el:GetCorpseByID(cid) end
+  local c = find(el)
   if e.command == 'g7cc1' then
     eq.spawn2({TYPE}, 0, 0, me:GetX() + 5, me:GetY(), me:GetZ(), 0)
   elseif e.command == 'g7cc2' then
-    eq.set_data('g7c:cid', tostring(n:GetID()))
     n:Damage(me, 999999, 0, 1)
   elseif e.command == 'g7cc3' then
+    rec('alive', function() return tostring(n.valid) .. ',' .. #el:GetCorpseList().entries end)
     rec('valid', function() return tostring(c.valid) end)
     rec('items', function() return items(c) end)
     rec('count', function() return c:CountItems() end)
@@ -126,7 +130,7 @@ function event_command(e)
     rec('decay2', function() return c:GetDecayTime() end)
     c:Bury()
   elseif e.command == 'g7cc6' then
-    rec('buried', function() return tostring(el:GetCorpseByID(cid).null) end)
+    rec('buried', function() return tostring(find(el).null) end)
   end
   eq.set_data('g7c:done' .. e.command, '1')
 end
@@ -186,6 +190,12 @@ end
             (set, reset) => bad.push(format!(
                 "decay timer: after SetDecayTimer(30000) {set:?}, after ResetDecayTimer {reset:?}"
             )),
+        }
+        if !bad.is_empty() {
+            bad.push(format!(
+                "(the NPC is there, corpses in the zone: {})",
+                a("alive")
+            ));
         }
         assert!(bad.is_empty(), "{} wrong: {:#?}", bad.len(), bad);
         let _ = std::fs::remove_file(global.join("global_player.lua"));

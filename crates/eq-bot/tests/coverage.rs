@@ -27,6 +27,8 @@ mod lua_eq_spell_preds_g7c;
 mod lua_eq_tasks_g7c;
 #[path = "g7c/lua_eq_zone.rs"]
 mod lua_eq_zone_g7c;
+#[path = "g7c/lua_group.rs"]
+mod lua_group_g7c;
 #[path = "g7c/lua_inventory.rs"]
 mod lua_inventory_g7c;
 #[path = "g7c/lua_item.rs"]

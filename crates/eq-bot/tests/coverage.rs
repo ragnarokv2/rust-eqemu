@@ -33,6 +33,8 @@ mod lua_eq_zone_g7c;
 mod lua_expedition_g7c;
 #[path = "g7c/lua_group.rs"]
 mod lua_group_g7c;
+#[path = "g7c/lua_group_npc.rs"]
+mod lua_group_npc_g7c;
 #[path = "g7c/lua_inventory.rs"]
 mod lua_inventory_g7c;
 #[path = "g7c/lua_item.rs"]

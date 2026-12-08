@@ -203,7 +203,7 @@ fn group7c_item_inst_methods() {
         script += "    w:SetColor(0x00ff00aa)\n    w:SetAttuned(true)\n    w:SetPrice(1234)\n    w:SetCustomData('g7ckey', 42)\n    w:SetCustomData('g7cdel', 'x')\n    w:SetEvolveAmount(100)\n    w:AddEvolveAmount(23)\n    w:SetEvolveProgression(0.5)\n    s:SetCharges(9)\n    p:SetAttuned(true)\n    p:SetInstNoDrop(false)\n    w:SetScaling(false)\n    w:SetTimer('g7ctimer', 600000)\n    w:StopTimer('g7ctimer')\n    w:ClearTimers()\n";
         script += "    eq.set_data('g7c:done2', '1')\n";
         // round 3: the setters' results from the inventory
-        script += "  elseif e.command == 'g7ciw' then\n    local w = e.self:GetInventory():GetItem(23)\n    local s = e.self:GetInventory():GetItem(24)\n    local p = e.self:GetInventory():GetItem(26)\n    w:DeleteCustomData('g7cdel')\n";
+        script += "  elseif e.command == 'g7ciw' then\n    local w = e.self:GetInventory():GetItem(23)\n    local s = e.self:GetInventory():GetItem(24)\n    local p = e.self:GetInventory():GetItem(26)\n";
         for (name, expr) in [
             ("color", "w:GetColor()"),
             (
@@ -224,7 +224,8 @@ fn group7c_item_inst_methods() {
         ] {
             script += &format!("    rec('w{name}', function() return {expr} end)\n");
         }
-        script += "    eq.set_data('g7c:done3', '1')\n";
+        // the delete comes after the reads: a setter changes the script's copy at once
+        script += "    w:DeleteCustomData('g7cdel')\n    eq.set_data('g7c:done3', '1')\n";
         script += "  elseif e.command == 'g7cir' then\n    local w = e.self:GetInventory():GetItem(23)\n    rec('wcdel2', function() return w:GetCustomData('g7cdel') .. '|' .. w:GetCustomDataString() end)\n    eq.set_data('g7c:done4', '1')\n  end\nend\n";
         std::fs::write(global.join("global_player.lua"), script).unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;

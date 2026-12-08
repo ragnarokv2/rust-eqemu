@@ -242,63 +242,7 @@ end
             bad.push(format!("GetGroupNumber: {nums:?} (groups {ga}, {gc})"));
         }
 
-        // TeleportGroup: only the raid group of Raidthr and Raidfou moves
-        let before: Vec<(f32, f32)> = bots
-            .iter()
-            .map(|b| b.with_model(|m| (m.me.x, m.me.y)))
-            .collect();
-        bots[0].say("#g7crg");
-        tokio::time::sleep(Duration::from_millis(4000)).await;
-        for (i, b) in bots.iter().enumerate() {
-            let (x, y) = b.with_model(|m| (m.me.x, m.me.y));
-            let moved = (x - 150.0).abs() < 5.0 && (y - 100.0).abs() < 5.0;
-            if moved != (i >= 2) {
-                bad.push(format!(
-                    "TeleportGroup: {} is at ({x}, {y}) (was {:?}), moved: {moved}",
-                    NAMES[i], before[i]
-                ));
-            }
-        }
-
-        // SplitMoney: 100 platinum between the two members of the leader's raid group
-        bots[0].say("#g7crm");
-        tokio::time::sleep(Duration::from_millis(3000)).await;
-        for b in &bots {
-            b.say("#g7crm1");
-        }
-        let mut have = HashMap::new();
-        for n in NAMES {
-            have.extend(wait_key(&mut c, &p, &format!("{n}:doneg7crm1")).await);
-        }
-        for (i, who) in NAMES.iter().enumerate() {
-            let num = |k: &str| -> i64 {
-                have.get(&format!("{who}:{k}"))
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(-1_000_000)
-            };
-            let delta = num("moneyg7crm1") - num("moneyg7crm0");
-            let want = if i < 2 { 50 } else { 0 };
-            if delta != want {
-                bad.push(format!(
-                    "SplitMoney gave {who} {delta} platinum, wanted {want}"
-                ));
-            }
-        }
-
-        // TeleportRaid: everybody, the sender too
-        bots[0].say("#g7crt");
-        tokio::time::sleep(Duration::from_millis(4000)).await;
-        for (i, b) in bots.iter().enumerate() {
-            let (x, y) = b.with_model(|m| (m.me.x, m.me.y));
-            if (x - 200.0).abs() > 5.0 || (y - 150.0).abs() > 5.0 {
-                bad.push(format!(
-                    "TeleportRaid left {} at ({x}, {y}), wanted (200, 150)",
-                    NAMES[i]
-                ));
-            }
-        }
-
-        // the raid fights an NPC: GetTotalRaidDamage is the members' damage on its hate list, SplitExp pays every
+        // the raid fights an NPC where the bots entered, before any teleport: GetTotalRaidDamage is the members' damage on its hate list, SplitExp pays every
         // member, CastGroupSpell buffs the caster's raid group only
         let known: std::collections::HashSet<u16> =
             bots[3].with_model(|m| m.spawns.keys().copied().collect());
@@ -392,6 +336,63 @@ end
                 ));
             }
         }
+
+        // TeleportGroup: only the raid group of Raidthr and Raidfou moves
+        let before: Vec<(f32, f32)> = bots
+            .iter()
+            .map(|b| b.with_model(|m| (m.me.x, m.me.y)))
+            .collect();
+        bots[0].say("#g7crg");
+        tokio::time::sleep(Duration::from_millis(4000)).await;
+        for (i, b) in bots.iter().enumerate() {
+            let (x, y) = b.with_model(|m| (m.me.x, m.me.y));
+            let moved = (x - 150.0).abs() < 5.0 && (y - 100.0).abs() < 5.0;
+            if moved != (i >= 2) {
+                bad.push(format!(
+                    "TeleportGroup: {} is at ({x}, {y}) (was {:?}), moved: {moved}",
+                    NAMES[i], before[i]
+                ));
+            }
+        }
+
+        // SplitMoney: 100 platinum between the two members of the leader's raid group
+        bots[0].say("#g7crm");
+        tokio::time::sleep(Duration::from_millis(3000)).await;
+        for b in &bots {
+            b.say("#g7crm1");
+        }
+        let mut have = HashMap::new();
+        for n in NAMES {
+            have.extend(wait_key(&mut c, &p, &format!("{n}:doneg7crm1")).await);
+        }
+        for (i, who) in NAMES.iter().enumerate() {
+            let num = |k: &str| -> i64 {
+                have.get(&format!("{who}:{k}"))
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(-1_000_000)
+            };
+            let delta = num("moneyg7crm1") - num("moneyg7crm0");
+            let want = if i < 2 { 50 } else { 0 };
+            if delta != want {
+                bad.push(format!(
+                    "SplitMoney gave {who} {delta} platinum, wanted {want}"
+                ));
+            }
+        }
+
+        // TeleportRaid: everybody, the sender too
+        bots[0].say("#g7crt");
+        tokio::time::sleep(Duration::from_millis(4000)).await;
+        for (i, b) in bots.iter().enumerate() {
+            let (x, y) = b.with_model(|m| (m.me.x, m.me.y));
+            if (x - 200.0).abs() > 5.0 || (y - 150.0).abs() > 5.0 {
+                bad.push(format!(
+                    "TeleportRaid left {} at ({x}, {y}), wanted (200, 150)",
+                    NAMES[i]
+                ));
+            }
+        }
+
         assert!(bad.is_empty(), "{} wrong: {:#?}", bad.len(), bad);
         let _ = std::fs::remove_file(global.join("global_player.lua"));
     });

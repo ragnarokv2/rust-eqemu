@@ -17,6 +17,8 @@ mod lua_client_profile_g7c;
 mod lua_client_state_g7c;
 #[path = "g7c/lua_constants.rs"]
 mod lua_constants_g7c;
+#[path = "g7c/lua_corpse.rs"]
+mod lua_corpse_g7c;
 #[path = "g7c/lua_door.rs"]
 mod lua_door_g7c;
 #[path = "g7c/lua_entity_list.rs"]

@@ -1,0 +1,193 @@
+//! `Corpse` (lua_corpse.cpp, gate G7): a player script spawns an NPC that carries two items and some coin, kills it
+//! (`Mob:Damage`) and works on the corpse it leaves (the corpse keeps the NPC's entity id): the loot list and the
+//! coin the NPC carried, `SetCash` and `RemoveCash`, `RemoveItemByID`, `Lock` and `UnLock`, the looters
+//! (`AddLooter`, `CanMobLoot`, `ResetLooter`), the decay timer (`SetDecayTimer`, `ResetDecayTimer`) and `Bury`.
+//! Runs a real stack (scratch tables); skips without `EQEMU_SERVER_DIR`.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use crate::common::*;
+use mysql_async::prelude::Queryable;
+
+const TYPE: u32 = 1900071;
+const LOOT: u32 = 1900071;
+
+async fn wait_key(c: &mut mysql_async::Conn, p: &str, key: &str) -> HashMap<String, String> {
+    let mut have: HashMap<String, String> = HashMap::new();
+    for _ in 0..100 {
+        let rows: Vec<(String, String)> = c
+            .query(format!(
+                "SELECT `key`, `value` FROM {p}data_buckets WHERE `key` LIKE '%g7c:%'"
+            ))
+            .await
+            .unwrap();
+        have = rows
+            .into_iter()
+            .map(|(k, v)| (k.rsplit("g7c:").next().unwrap().to_string(), v))
+            .collect();
+        if have.contains_key(key) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    assert!(have.contains_key(key), "{key} never answered");
+    have
+}
+
+#[test]
+fn group7c_corpse_methods() {
+    let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
+    let global = qdir.join("quests").join("global");
+    std::fs::create_dir_all(&global).unwrap();
+    // the NPC carries a ration and one more item, and 1234 copper (1 platinum, 2 gold, 3 silver, 4 copper)
+    let tweaks = vec![
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = 1425".to_string(),
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = (SELECT MIN(id) FROM (SELECT id FROM items WHERE id > 1425 AND id < 30000 AND stackable = 0 AND itemclass = 0 AND nodrop <> 0) t)".to_string(),
+        format!(
+            "INSERT INTO {{p}}loottable (id, name, mincash, maxcash, avgcoin) VALUES ({LOOT}, 'g7c corpse loot', 1234, 1234, 0)"
+        ),
+        format!(
+            "INSERT INTO {{p}}loottable_entries (loottable_id, lootdrop_id, multiplier, droplimit, mindrop, probability) VALUES ({LOOT}, {LOOT}, 1, 0, 0, 100)"
+        ),
+        format!("INSERT INTO {{p}}lootdrop (id, name) VALUES ({LOOT}, 'g7c corpse drop')"),
+        format!(
+            "INSERT INTO {{p}}lootdrop_entries (lootdrop_id, item_id, item_charges, equip_item, chance, multiplier) VALUES ({LOOT}, 1425, 1, 0, 100, 1)"
+        ),
+        format!(
+            "INSERT INTO {{p}}lootdrop_entries (lootdrop_id, item_id, item_charges, equip_item, chance, multiplier) SELECT {LOOT}, MIN(id), 1, 0, 100, 1 FROM items WHERE id > 1425 AND id < 30000 AND stackable = 0 AND itemclass = 0 AND nodrop <> 0"
+        ),
+        format!(
+            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, loottable_id) VALUES ({TYPE}, 'Corpse_Npc', 5, 1, 1, 100, 0, 1, {LOOT})"
+        ),
+    ];
+    run_with(tweaks, |st| async move {
+        let p = st.prefix.clone();
+        let mut c = st.conn().await;
+        let other: u32 = c
+            .query_first(format!(
+                "SELECT MIN(id) FROM {p}items WHERE id > 1425 AND id < 30000 AND stackable = 0 AND itemclass = 0 AND nodrop <> 0"
+            ))
+            .await
+            .unwrap()
+            .expect("a second item");
+        let script = format!(
+            r#"local NM = ''
+local function rec(k, f)
+  local ok, v = pcall(f)
+  eq.set_data('g7c:n' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))
+end
+local function coin(c) return c:GetCopper() .. ',' .. c:GetSilver() .. ',' .. c:GetGold() .. ',' .. c:GetPlatinum() end
+local function items(c)
+  local t = {{}}
+  for _, id in ipairs(c:GetLootList().entries) do t[#t + 1] = id end
+  table.sort(t)
+  return table.concat(t, ',')
+end
+function event_command(e)
+  local el = eq.get_entity_list()
+  local me = e.self
+  local n = el:GetNPCByNPCTypeID({TYPE})
+  local c = nil
+  local cid = tonumber(eq.get_data('g7c:cid')) or 0
+  if cid ~= 0 then c = el:GetCorpseByID(cid) end
+  if e.command == 'g7cc1' then
+    eq.spawn2({TYPE}, 0, 0, me:GetX() + 5, me:GetY(), me:GetZ(), 0)
+  elseif e.command == 'g7cc2' then
+    eq.set_data('g7c:cid', tostring(n:GetID()))
+    n:Damage(me, 999999, 0, 1)
+  elseif e.command == 'g7cc3' then
+    rec('valid', function() return tostring(c.valid) end)
+    rec('items', function() return items(c) end)
+    rec('count', function() return c:CountItems() end)
+    rec('worn', function() return c:GetWornItem(0) end)
+    rec('coin0', function() return coin(c) end)
+    rec('canloot', function() return tostring(c:CanMobLoot(me:CharacterID())) .. ',' .. tostring(c:CanMobLoot(99999)) end)
+    rec('locked0', function() return tostring(c:IsLocked()) end)
+    c:SetCash(9, 8, 7, 6)
+    c:RemoveItemByID(1425)
+    c:Lock()
+    c:AddLooter(me)
+    c:SetDecayTimer(30000)
+  elseif e.command == 'g7cc4' then
+    rec('coin1', function() return coin(c) end)
+    rec('count1', function() return c:CountItems() .. ',' .. items(c) end)
+    rec('locked1', function() return tostring(c:IsLocked()) end)
+    rec('canloot1', function() return tostring(c:CanMobLoot(me:CharacterID())) .. ',' .. tostring(c:CanMobLoot(99999)) end)
+    rec('decay1', function() return c:GetDecayTime() end)
+    c:RemoveCash()
+    c:UnLock()
+    c:ResetLooter()
+    c:ResetDecayTimer()
+  elseif e.command == 'g7cc5' then
+    rec('coin2', function() return coin(c) end)
+    rec('locked2', function() return tostring(c:IsLocked()) end)
+    rec('canloot2', function() return tostring(c:CanMobLoot(99999)) end)
+    rec('decay2', function() return c:GetDecayTime() end)
+    c:Bury()
+  elseif e.command == 'g7cc6' then
+    rec('buried', function() return tostring(el:GetCorpseByID(cid).null) end)
+  end
+  eq.set_data('g7c:done' .. e.command, '1')
+end
+"#
+        );
+        std::fs::write(global.join("global_player.lua"), script).unwrap();
+        tokio::time::sleep(Duration::from_millis(3000)).await;
+        let mut bot = st.new_character("corbot", "Corbot").await;
+        st.enter(&mut bot, "Corbot").await;
+        let known: std::collections::HashSet<u16> =
+            bot.with_model(|m| m.spawns.keys().copied().collect());
+        bot.say("#g7cc1");
+        bot.wait_until(
+            |m| m.spawns.keys().any(|k| !known.contains(k)),
+            Duration::from_secs(10),
+        )
+        .await
+        .expect("the NPC spawns");
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        bot.say("#g7cc2");
+        let _ = wait_key(&mut c, &p, "doneg7cc2").await;
+        tokio::time::sleep(Duration::from_millis(2500)).await;
+        let mut have = HashMap::new();
+        for r in 3..=6 {
+            bot.say(&format!("#g7cc{r}"));
+            have.extend(wait_key(&mut c, &p, &format!("doneg7cc{r}")).await);
+            tokio::time::sleep(Duration::from_millis(3000)).await;
+        }
+        let a = |k: &str| have.get(&format!("n{k}")).cloned().unwrap_or_default();
+        let mut bad: Vec<String> = Vec::new();
+        let want: Vec<(&str, String)> = vec![
+            ("valid", "true".into()),
+            ("items", format!("1425,{other}")),
+            ("count", "2".into()),
+            ("worn", "0".into()),
+            ("coin0", "4,3,2,1".into()),
+            ("canloot", "true,true".into()),
+            ("locked0", "false".into()),
+            ("coin1", "9,8,7,6".into()),
+            ("count1", format!("1,{other}")),
+            ("locked1", "true".into()),
+            ("canloot1", "true,false".into()),
+            ("coin2", "0,0,0,0".into()),
+            ("locked2", "false".into()),
+            ("canloot2", "true".into()),
+            ("buried", "true".into()),
+        ];
+        for (k, w) in want {
+            if a(k) != w {
+                bad.push(format!("{k}: want {w:?} got {:?}", a(k)));
+            }
+        }
+        // SetCash(9, 8, 7, 6) is copper 9, silver 8, gold 7, platinum 6; the NPC carried 1234 copper
+        // the decay timer was set to 30 seconds, then reset to the corpse's own
+        match (a("decay1").parse::<i64>(), a("decay2").parse::<i64>()) {
+            (Ok(set), Ok(reset)) if (1..=30000).contains(&set) && reset > 30000 => {}
+            (set, reset) => bad.push(format!(
+                "decay timer: after SetDecayTimer(30000) {set:?}, after ResetDecayTimer {reset:?}"
+            )),
+        }
+        assert!(bad.is_empty(), "{} wrong: {:#?}", bad.len(), bad);
+        let _ = std::fs::remove_file(global.join("global_player.lua"));
+    });
+}

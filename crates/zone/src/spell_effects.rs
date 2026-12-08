@@ -17,6 +17,10 @@ use eq_rof2::{
 };
 
 use crate::Server;
+
+const SPELL_MANA_BURN: u16 = 2751;
+const SPELL_LIFE_BURN: u16 = 2755;
+const SE_TOTAL_HP: i32 = 69;
 use crate::buffs::Buff;
 use crate::combat::{FormulaRandom, mob_health};
 use crate::spell_data::SpellData;
@@ -1220,6 +1224,14 @@ impl Server {
                     {
                         continue;
                     }
+                    // the hard coded Mana Burn and Life Burn take the caster's mana or hit points
+                    if effect == se::CURRENT_HP_ONCE
+                        && matches!(entry.id, SPELL_MANA_BURN | SPELL_LIFE_BURN)
+                        && self.entity.mob_ref(caster).is_some()
+                    {
+                        Box::pin(self.burn_effect(caster, target, entry)).await;
+                        continue;
+                    }
                     // Lay on Hands with the Improved Lay on Hands AA heals the whole of the target
                     let amount = if entry.id == crate::spells::SPELL_LAY_ON_HANDS
                         && self.entity.clients.get(&caster).is_some_and(|c| {
@@ -1236,8 +1248,10 @@ impl Server {
                     } else {
                         amount
                     };
-                    // GetActSpellDamage / GetActSpellHealing: focus, item amounts, criticals (a direct cast)
-                    if !timed {
+                    // GetActSpellDamage / GetActSpellHealing: focus, item amounts, criticals (a direct cast, and
+                    // SE_CurrentHPOnce of a buff, but not a buff's hit point effect: no healing focus on SE_TotalHP)
+                    let once = effect == se::CURRENT_HP_ONCE;
+                    if !timed || once {
                         if hp < 0 && reflect_effectiveness != 0 {
                             // a reflected spell: the base damage, not the formula's
                             let base = (i64::from(s.base_value[i]) as f64
@@ -1251,7 +1265,7 @@ impl Server {
                             );
                         } else if hp < 0 {
                             hp = self.act_spell_damage(caster, entry, hp, target);
-                        } else if hp > 0 {
+                        } else if hp > 0 && !(once && s.effect_id.contains(&SE_TOTAL_HP)) {
                             hp = self.act_spell_healing(caster, entry, hp, target);
                         }
                     }
@@ -1846,6 +1860,37 @@ impl Server {
             if self.entity.npcs.contains_key(&id) {
                 self.quest_event_npc(crate::quest::Event::Tick, id, None, "", 0, &[]);
             }
+        }
+    }
+
+    /// `SpellEffect::CurrentHPOnce` of SPELL_MANA_BURN / SPELL_LIFE_BURN: Mana Burn does three times the caster's
+    /// mana and empties it, Life Burn the caster's hit points, which fall to a quarter. (The legacy rule
+    /// `Spells:LegacyManaburn` only empties the mana, or leaves the caster at 1 hit point: upstream's own
+    /// legacy branch deals no damage; shortcut: Life Burn's feign death and lying pose are not ported there.)
+    async fn burn_effect(&mut self, caster: u16, target: u16, entry: &SpellData) {
+        let Some(m) = self.entity.mob_ref(caster) else {
+            return;
+        };
+        let mana = m.mana;
+        let hp = self.mob_hp(caster).map_or(0, |(hp, _)| hp);
+        let mana_burn = entry.id == SPELL_MANA_BURN;
+        if self.rules.b("Spells:LegacyManaburn") {
+            if mana_burn {
+                self.mana_effect(caster, -mana);
+            } else {
+                self.set_hp_and_send(caster, 1);
+            }
+            return;
+        }
+        let dmg = if mana_burn {
+            self.mana_effect(caster, -mana);
+            mana * -3
+        } else {
+            self.set_hp_and_send(caster, hp / 4);
+            -hp
+        };
+        if dmg < 0 {
+            Box::pin(self.spell_hit_points(caster, target, dmg, entry.id, false)).await;
         }
     }
 
@@ -3619,6 +3664,31 @@ pub(crate) mod tests {
         s.land_spell(caster, caster, &mob, &heal).await;
         let clicked = s.entity.clients[&caster].combat_hp();
         assert!(clicked > plain, "{clicked} {plain}");
+    }
+
+    /// `SpellEffect::CurrentHPOnce` (SPELL_MANA_BURN, SPELL_LIFE_BURN): Mana Burn deals three times the caster's
+    /// mana and empties it, Life Burn the caster's hit points and leaves a quarter of them. Before, both dealt the
+    /// spell's own value and left the caster's mana and hit points alone.
+    #[tokio::test]
+    async fn mana_burn_and_life_burn_take_the_casters_mana_and_hit_points() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let mut burn = spell(SPELL_MANA_BURN, se::CURRENT_HP_ONCE, -1, 0, true);
+        burn.formula.no_resist = 1;
+        let mut life = spell(SPELL_LIFE_BURN, se::CURRENT_HP_ONCE, -1, 0, true);
+        life.formula.no_resist = 1;
+        s.spells.insert_for_test(burn.clone());
+        s.spells.insert_for_test(life.clone());
+        s.entity.npcs.get_mut(&npc).unwrap().max_hp = 1000;
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 1000;
+        s.entity.clients.get_mut(&caster).unwrap().mana = 40;
+        s.land_spell(caster, npc, &mob, &burn).await;
+        assert_eq!(s.entity.clients[&caster].mana, 0);
+        assert_eq!(s.entity.npcs[&npc].current_hp, 1000 - 120);
+        s.entity.clients.get_mut(&caster).unwrap().set_combat_hp(20);
+        s.land_spell(caster, npc, &mob, &life).await;
+        assert_eq!(s.entity.clients[&caster].combat_hp(), 5);
+        assert_eq!(s.entity.npcs[&npc].current_hp, 1000 - 120 - 20);
     }
 
     #[tokio::test]

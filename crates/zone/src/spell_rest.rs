@@ -2,8 +2,7 @@
 //! `GetActReflectedSpellDamage`), the Harmony level check (`HarmonySpellLevelCheck`), SE_SpinTarget,
 //! SE_SetBodyType (`Mob::SetBodyType`) and `Mob::CastOnNumHitFade`.
 //!
-//! Not ported here: the cast-time Harmony check of `DoCastingChecksOnTarget` (`target_restriction_fails` does not
-//! make it), and the skill damage amount parts of
+//! Not ported here: the skill damage amount parts of
 //! `GetActReflectedSpellDamage` (its NPC spell focus / spell scale part is `npc_spell_scale`).
 
 use crate::Server;
@@ -859,7 +858,7 @@ impl Server {
     }
 
     /// `Mob::SetMana(GetMana() + delta)` of a client or an NPC.
-    fn mana_effect(&mut self, id: u16, delta: i64) {
+    pub(crate) fn mana_effect(&mut self, id: u16, delta: i64) {
         if self.entity.clients.contains_key(&id) {
             self.change_spell_mana(id, delta);
         } else if let Some(n) = self.entity.npcs.get_mut(&id) {
@@ -1129,11 +1128,17 @@ mod tests {
         // the NPC is level 10: above the max level of the spell, so the client's cast does not land
         assert!(!s.harmony_level_check(&harmony, npc));
         assert!(s.harmony_blocks(caster, npc, &harmony));
+        // Before, the cast itself went ahead and only the landing refused it
+        let mut single = harmony.clone();
+        single.formula.target_type = 5;
+        assert!(s.target_restriction_fails(caster, npc, &single));
         s.land_spell(caster, npc, &mob, &harmony).await;
         assert!(s.entity.npcs[&npc].buffs.slots.iter().all(Option::is_none));
         harmony.formula.max_value = [0; 12];
         s.spells.insert_for_test(harmony.clone());
         assert!(s.harmony_level_check(&harmony, npc));
+        single.formula.max_value = [0; 12];
+        assert!(!s.target_restriction_fails(caster, npc, &single));
         s.land_spell(caster, npc, &mob, &harmony).await;
         let n = &s.entity.npcs[&npc];
         assert_eq!((n.assist_range(), n.aggro_range()), (25.0, 15.0));

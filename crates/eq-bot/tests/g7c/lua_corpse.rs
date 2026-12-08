@@ -181,7 +181,8 @@ end
             ("count", "2".into()),
             ("worn", "0".into()),
             ("coin0", "4,3,2,1".into()),
-            ("canloot", "true,true".into()),
+            // the killer (a client) holds the loot rights of the NPC corpse from the start, a stranger does not
+            ("canloot", "true,false".into()),
             ("locked0", "false".into()),
             ("coin1", "9,8,7,6".into()),
             ("count1", format!("1,{other}")),
@@ -189,7 +190,8 @@ end
             ("canloot1", "true,false".into()),
             ("coin2", "0,0,0,0".into()),
             ("locked2", "false".into()),
-            ("canloot2", "true".into()),
+            // ResetLooter clears who is looting now, not who may loot
+            ("canloot2", "false".into()),
             ("buried", "true".into()),
         ];
         for (k, w) in want {

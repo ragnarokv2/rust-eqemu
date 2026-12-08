@@ -1,0 +1,627 @@
+{
+  "timestamp": "20261130_224707",
+  "bots": 30,
+  "duration_secs": 300,
+  "steps": [
+    "zone_in",
+    "walk",
+    "say",
+    "target",
+    "combat",
+    "loot",
+    "group",
+    "zone_neighbour",
+    "camp_relog"
+  ],
+  "machine": "linux x86_64, 2 CPUs",
+  "sides": [
+    {
+      "label": "C++",
+      "build": "upstream EQEmu, the build in /home/user/cpp-build/bin",
+      "ready_ms": 4468,
+      "soak": {
+        "timestamp": "20261130_224707",
+        "num_bots": 30,
+        "duration_secs": 319,
+        "total_loops": 173,
+        "total_packets_sent": 7347,
+        "total_packets_recv": 105771,
+        "disconnects": 2,
+        "findings_count": 66,
+        "step_latencies": {
+          "camp_relog": {
+            "count": 171,
+            "failures": 2,
+            "min_ms": 3098.997758,
+            "median_ms": 3316.7336929999997,
+            "p95_ms": 5092.678023,
+            "max_ms": 5659.882072,
+            "first_ms": 3304.831625
+          },
+          "combat": {
+            "count": 113,
+            "failures": 60,
+            "min_ms": 9016.009194,
+            "median_ms": 31072.936095,
+            "p95_ms": 42103.585841,
+            "max_ms": 49310.652974,
+            "first_ms": 21373.620194
+          },
+          "door": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "duel": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "group": {
+            "count": 173,
+            "failures": 0,
+            "min_ms": 0.008683,
+            "median_ms": 329.982862,
+            "p95_ms": 3019.833101,
+            "max_ms": 3046.988635,
+            "first_ms": 307.71896799999996
+          },
+          "guild": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "loot": {
+            "count": 169,
+            "failures": 4,
+            "min_ms": 0.000379,
+            "median_ms": 0.0034869999999999996,
+            "p95_ms": 0.009673000000000001,
+            "max_ms": 168.86983899999998,
+            "first_ms": 0.003741
+          },
+          "merchant": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "parcel": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "pet": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "say": {
+            "count": 173,
+            "failures": 0,
+            "min_ms": 2.6113389999999996,
+            "median_ms": 27.904306000000002,
+            "p95_ms": 64.861272,
+            "max_ms": 76.75316699999999,
+            "first_ms": 28.61976
+          },
+          "spell": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "target": {
+            "count": 173,
+            "failures": 0,
+            "min_ms": 20.096553,
+            "median_ms": 21.107554,
+            "p95_ms": 22.06054,
+            "max_ms": 28.985237,
+            "first_ms": 21.445628000000003
+          },
+          "task": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "trade": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "tradeskill": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "walk": {
+            "count": 173,
+            "failures": 0,
+            "min_ms": 699.355664,
+            "median_ms": 752.017866,
+            "p95_ms": 805.295163,
+            "max_ms": 827.213993,
+            "first_ms": 784.208723
+          },
+          "world_combine": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "zone_in": {
+            "count": 32,
+            "failures": 0,
+            "min_ms": 737.05048,
+            "median_ms": 821.00164,
+            "p95_ms": 960.4832829999999,
+            "max_ms": 1031.2243130000002,
+            "first_ms": 857.515454
+          },
+          "zone_neighbour": {
+            "count": 173,
+            "failures": 0,
+            "min_ms": 5648.458662999999,
+            "median_ms": 5900.0817720000005,
+            "p95_ms": 6931.220838,
+            "max_ms": 8094.018691,
+            "first_ms": 5893.394443
+          }
+        },
+        "findings": [
+          {
+            "kind": "Desync",
+            "occurrences": 3,
+            "bot_indices": [
+              0,
+              8,
+              7
+            ],
+            "step": "loot",
+            "detail": "corpse listed no item",
+            "server_log_excerpt": "[zone3]   Zone |   Cheat    | CheatDetected /MQZone used at x [-387.14] y [417.00] z [3.46] with Unknown Destination -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | GetClosestZonePoint WARNING: Closest zone point for zone id [1] is [684.5839,] you might need to update your zone_points table if you dont arrive at the right spot -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | GetClosestZonePoint <Real Zone Points>. [(-387.143, 416.998, 3.456)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | ResetShutdownTimer Reset to [1 Hour] from original remaining time [1 Hour] duration [1 Hour] zone [PID (21210) North Qeynos (2)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakai] took [0.005159635] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "Desync",
+            "occurrences": 1,
+            "bot_indices": [
+              23
+            ],
+            "step": "loot",
+            "detail": "loot request refused: responses [2]",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | Save Save for [Soakag] took [0.00300161] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [38298] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:38298] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [59307] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:59307] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 2,
+            "bot_indices": [
+              3,
+              25
+            ],
+            "step": "camp_relog",
+            "detail": "session closed waiting for OP_SendCharInfo",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | Process Client linkdead: Soakbb -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakba] took [0.003635075] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakba] took [0.002179106] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakbb] took [0.002682303] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakbb] took [0.002004294] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 21,
+            "bot_indices": [
+              7,
+              6,
+              12,
+              4,
+              13,
+              3,
+              2,
+              24,
+              15,
+              25,
+              9,
+              0,
+              18,
+              11,
+              10,
+              23,
+              21,
+              26,
+              20,
+              29,
+              28
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 1.0, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [Zoning] (4)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone3]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [8879] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:8879] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 2,
+            "bot_indices": [
+              19,
+              5
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 0.8, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone3]   Zone |   Cheat    | CheatDetected /MQZone used at x [572.12] y [906.50] z [3.75] with Unknown Destination -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | GetClosestZonePoint WARNING: Closest zone point for zone id [1] is [957.21796,] you might need to update your zone_points table if you dont arrive at the right spot -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | GetClosestZonePoint <Real Zone Points>. [(572.125, 906.500, 3.750)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | ResetShutdownTimer Reset to [1 Hour] from original remaining time [1 Hour] duration [1 Hour] zone [PID (21210) North Qeynos (2)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakad] took [0.002257902] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 2,
+            "bot_indices": [
+              1,
+              16
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 3.0, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone3]   Zone |   Cheat    | CheatDetected /MQZone used at x [572.12] y [906.50] z [3.75] with Unknown Destination -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | GetClosestZonePoint WARNING: Closest zone point for zone id [1] is [957.21796,] you might need to update your zone_points table if you dont arrive at the right spot -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | GetClosestZonePoint <Real Zone Points>. [(572.125, 906.500, 3.750)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | ResetShutdownTimer Reset to [1 Hour] from original remaining time [1 Hour] duration [1 Hour] zone [PID (21210) North Qeynos (2)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakad] took [0.002257902] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              14
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 3.3, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | Save Save for [Soakaz] took [0.002988013] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 11003\n[zone3]   Zone |    Info    | Save Save for [Soakaf] took [0.004245783] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 11004\n[zone3]   Zone |    Info    | Save Save for [Soakab] took [0.003418424] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              8
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 4.6, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | Save Save for [Soakaz] took [0.002988013] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 11003\n[zone3]   Zone |    Info    | Save Save for [Soakaf] took [0.004245783] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 11004\n[zone3]   Zone |    Info    | Save Save for [Soakab] took [0.003418424] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              27
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 35.3, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | GetClosestZonePoint <Real Zone Points>. [(572.125, 906.500, 3.750)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | ResetShutdownTimer Reset to [1 Hour] from original remaining time [1 Hour] duration [1 Hour] zone [PID (21210) North Qeynos (2)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakai] took [0.005759988] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakaj] took [0.003596239] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakap] took [0.002664689] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              17
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 22.4, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | Save Save for [Soakal] took [0.003259493] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 12003\n[zone3]   Zone |    Info    | Save Save for [Soakav] took [0.003205106] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 12004\n[zone3]   Zone |    Info    | Save Save for [Soakbb] took [0.010191476] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              22
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 2.9, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | Process Client linkdead: Soakak -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakak] took [0.004503306] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakak] took [0.003092212] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Process Client linkdead: Soakab -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [3236] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              6
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 14.0, hp 100%, damage packets 3",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [Zoning] (4)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone3]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [51349] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:51349] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              7
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 16.3, hp 100%, damage packets 3",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [Zoning] (4)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone3]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [51349] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:51349] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              12
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 16.5, hp 100%, damage packets 3",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [Zoning] (4)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone3]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [51349] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:51349] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              13
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 16.8, hp 100%, damage packets 3",
+            "server_log_excerpt": "[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [Zoning] (4)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_22] (23) status [InZone] (5)\n[zone3]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [51349] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:51349] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 2,
+            "bot_indices": [
+              3,
+              2
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 1.0, hp 100%, damage packets 4",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | GetClosestZonePoint WARNING: Closest zone point for zone id [1] is [1036.2452,] you might need to update your zone_points table if you dont arrive at the right spot -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | GetClosestZonePoint <Real Zone Points>. [(-37.500, 932.625, 3.750)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | ResetShutdownTimer Reset to [1 Hour] from original remaining time [1 Hour] duration [1 Hour] zone [PID (21210) North Qeynos (2)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakah] took [0.007174595] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakag] took [0.003761438] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 7,
+            "bot_indices": [
+              24,
+              5,
+              4,
+              14,
+              15,
+              19,
+              8
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 1.0, hp 100%, damage packets 5",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | GetClosestZonePoint WARNING: Closest zone point for zone id [1] is [1036.2452,] you might need to update your zone_points table if you dont arrive at the right spot -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | GetClosestZonePoint <Real Zone Points>. [(-37.500, 932.625, 3.750)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | ResetShutdownTimer Reset to [1 Hour] from original remaining time [1 Hour] duration [1 Hour] zone [PID (21210) North Qeynos (2)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakah] took [0.007174595] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakag] took [0.003761438] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              9
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 0.2, hp 100%, damage packets 5",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | ResetShutdownTimer Reset to [1 Hour] from original remaining time [1 Hour] duration [1 Hour] zone [PID (21210) North Qeynos (2)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakap] took [0.003077899] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakao] took [0.003213895] -- [qeynos2] (North Qeynos) inst_id [0]\n[world]  World | Client Log | SetOnline Online status [soak_user_14] (15) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_14] (15) status [InZone] (5)"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 2,
+            "bot_indices": [
+              18,
+              10
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 1.5, hp 100%, damage packets 5",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | ResetShutdownTimer Reset to [1 Hour] from original remaining time [1 Hour] duration [1 Hour] zone [PID (21210) North Qeynos (2)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakap] took [0.003077899] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | Save Save for [Soakao] took [0.003213895] -- [qeynos2] (North Qeynos) inst_id [0]\n[world]  World | Client Log | SetOnline Online status [soak_user_14] (15) status [InZone] (5)\n[world]  World | Client Log | SetOnline Online status [soak_user_14] (15) status [InZone] (5)"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              26
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 3.5, hp 100%, damage packets 5",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | Save Save for [Soakam] took [0.002902893] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3] Handing out new group id 13006\n[zone3]   Zone |    Info    | Save Save for [Soakaj] took [0.003771657] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 14001\n[zone3]   Zone |    Info    | Save Save for [Soakat] took [0.002996765] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              1
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 3.8, hp 100%, damage packets 5",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | Save Save for [Soakam] took [0.002902893] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3] Handing out new group id 13006\n[zone3]   Zone |    Info    | Save Save for [Soakaj] took [0.003771657] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 14001\n[zone3]   Zone |    Info    | Save Save for [Soakat] took [0.002996765] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              21
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 4.0, hp 100%, damage packets 5",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | Save Save for [Soakam] took [0.002902893] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3] Handing out new group id 13006\n[zone3]   Zone |    Info    | Save Save for [Soakaj] took [0.003771657] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 14001\n[zone3]   Zone |    Info    | Save Save for [Soakat] took [0.002996765] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              0
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 4.6, hp 100%, damage packets 5",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | Save Save for [Soakam] took [0.002902893] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3] Handing out new group id 13006\n[zone3]   Zone |    Info    | Save Save for [Soakaj] took [0.003771657] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 14001\n[zone3]   Zone |    Info    | Save Save for [Soakat] took [0.002996765] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              27
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 5.6, hp 100%, damage packets 5",
+            "server_log_excerpt": "[zone1]   Zone |    Info    | Save Save for [Soakam] took [0.002902893] -- [qeynos] (South Qeynos) inst_id [0]\n[zone3] Handing out new group id 13006\n[zone3]   Zone |    Info    | Save Save for [Soakaj] took [0.003771657] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 14001\n[zone3]   Zone |    Info    | Save Save for [Soakat] took [0.002996765] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 2,
+            "bot_indices": [
+              16,
+              17
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 7.1, hp 100%, damage packets 5",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | Save Save for [Soakat] took [0.003009132] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 14002\n[zone3]   Zone |    Info    | Save Save for [Soakab] took [0.004455891] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 14003\n[zone3]   Zone |    Info    | Save Save for [Soakbb] took [0.002884329] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 2,
+            "bot_indices": [
+              11,
+              23
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 1.0, hp 100%, damage packets 6",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | Save Save for [Soakat] took [0.003009132] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 14002\n[zone3]   Zone |    Info    | Save Save for [Soakab] took [0.004455891] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 14003\n[zone3]   Zone |    Info    | Save Save for [Soakbb] took [0.002884329] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              25
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 8.1, hp 100%, damage packets 6",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | Save Save for [Soakat] took [0.003009132] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 14002\n[zone3]   Zone |    Info    | Save Save for [Soakab] took [0.004455891] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3] Handing out new group id 14003\n[zone3]   Zone |    Info    | Save Save for [Soakbb] took [0.002884329] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              20
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 12.6, hp 100%, damage packets 6",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | GetClosestZonePoint <Real Zone Points>. [(-81.000, 934.500, 3.750)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | ResetShutdownTimer Reset to [1 Hour] from original remaining time [1 Hour] duration [1 Hour] zone [PID (21210) North Qeynos (2)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Cheat    | CheatDetected /MQZone used at x [-81.00] y [934.50] z [3.75] with Unknown Destination -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | GetClosestZonePoint WARNING: Closest zone point for zone id [1] is [1055.239,] you might need to update your zone_points table if you dont arrive at the right spot -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | GetClosestZonePoint <Real Zone Points>. [(-81.000, 934.500, 3.750)] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              29
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 14.4, hp 100%, damage packets 6",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | GetClosestZonePoint <Real Zone Points>. [(-81.000, 934.500, 3.750)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | ResetShutdownTimer Reset to [1 Hour] from original remaining time [1 Hour] duration [1 Hour] zone [PID (21210) North Qeynos (2)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Cheat    | CheatDetected /MQZone used at x [-81.00] y [934.50] z [3.75] with Unknown Destination -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | GetClosestZonePoint WARNING: Closest zone point for zone id [1] is [1055.239,] you might need to update your zone_points table if you dont arrive at the right spot -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | GetClosestZonePoint <Real Zone Points>. [(-81.000, 934.500, 3.750)] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              28
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 14.9, hp 100%, damage packets 6",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | GetClosestZonePoint <Real Zone Points>. [(-81.000, 934.500, 3.750)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | ResetShutdownTimer Reset to [1 Hour] from original remaining time [1 Hour] duration [1 Hour] zone [PID (21210) North Qeynos (2)] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Cheat    | CheatDetected /MQZone used at x [-81.00] y [934.50] z [3.75] with Unknown Destination -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | GetClosestZonePoint WARNING: Closest zone point for zone id [1] is [1055.239,] you might need to update your zone_points table if you dont arrive at the right spot -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | GetClosestZonePoint <Real Zone Points>. [(-81.000, 934.500, 3.750)] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              22
+            ],
+            "step": "combat",
+            "detail": "npc 154 did not die in 20s (no OP_Death): distance 5.1, hp 100%, damage packets 9",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [4992] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [40903] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:39867] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:4992] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:40903] -- [qeynos2] (North Qeynos) inst_id [0]"
+          }
+        ],
+        "memory": [],
+        "outcomes": {
+          "camps_finished": 173,
+          "corpses_opened": 4,
+          "group_joins": 73,
+          "group_skipped_partner_not_at_the_step": 27,
+          "groups_formed": 73,
+          "items_looted": 1,
+          "kills_by_bot": 5,
+          "kills_by_others": 108,
+          "kills_without_xp": 1,
+          "loot_skipped_not_the_killer": 168,
+          "npc_deaths_seen": 113,
+          "xp_updates": 4,
+          "zone_hops": 346
+        },
+        "zone_timing": []
+      },
+      "procs": [
+        {
+          "name": "login",
+          "pid": 21196,
+          "samples": 320,
+          "peak_rss_mb": 34.05078125,
+          "mean_rss_mb": 18.71361083984375,
+          "cpu_secs": 12.98,
+          "exited": false
+        },
+        {
+          "name": "world",
+          "pid": 21202,
+          "samples": 320,
+          "peak_rss_mb": 30.76171875,
+          "mean_rss_mb": 30.67662353515625,
+          "cpu_secs": 3.6,
+          "exited": false
+        },
+        {
+          "name": "zone1",
+          "pid": 21208,
+          "samples": 320,
+          "peak_rss_mb": 80.59375,
+          "mean_rss_mb": 75.7809326171875,
+          "cpu_secs": 8.59,
+          "exited": false
+        },
+        {
+          "name": "zone2",
+          "pid": 21209,
+          "samples": 320,
+          "peak_rss_mb": 45.5859375,
+          "mean_rss_mb": 45.5625,
+          "cpu_secs": 1.06,
+          "exited": false
+        },
+        {
+          "name": "zone3",
+          "pid": 21210,
+          "samples": 320,
+          "peak_rss_mb": 80.9921875,
+          "mean_rss_mb": 79.8907958984375,
+          "cpu_secs": 41.730000000000004,
+          "exited": false
+        }
+      ]
+    }
+  ]
+}

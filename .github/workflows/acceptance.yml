@@ -145,13 +145,21 @@ jobs:
           fi
 
 
-  # crates/eq-bot/tests/compare_cpp.rs with only the Rust side (no C++ build here yet): a release build of
-  # login, world and zone under five bots for two minutes. It checks that the harness runs and records a
-  # baseline of this runner; the summary table goes to the job summary and, one line per measure, to notices.
+  # crates/eq-bot/tests/compare_cpp.rs: the vanilla upstream C++ servers (EQEmu/Server at CPP_SHA, with the test
+  # patch of crates/eq-bot/DIFF.md, built by crates/eq-bot/diff/build-linux.sh, ccache kept in actions/cache) and
+  # the Rust release build under the same five bots, on this runner and this database. scripts/compare_rounds.sh
+  # runs a discarded warm-up of each, then three rounds of C++, Rust, C++, Rust ... (servers on CPUs 2-3, bots and
+  # database on the rest) and reports medians with the spread of the runs. The table goes to the job summary and
+  # to a notice, the files to the artifact. The job fails only when the harness breaks (no bot finishes a loop,
+  # a build or a stack that does not start); how the numbers compare is never a failure.
   compare:
-    name: comparison, Rust side (linux-arm64)
+    name: comparison, C++ and Rust (linux-arm64)
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 60
+    timeout-minutes: 90
+    env:
+      CPP_SHA: 1d9cb5c7cc56febe2134bb25bc0a29d09072556d
+      CCACHE_DIR: ${{ github.workspace }}/.acceptance/ccache
+      CCACHE_MAXSIZE: 1500M
     services:
       mariadb:
         image: mariadb:10.11
@@ -190,29 +198,58 @@ jobs:
         run: |
           mkdir -p .acceptance/server
           echo '{"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}' > .acceptance/server/eqemu_config.json
-      - name: Release build of the servers
-        run: cargo build --release -p rust-login -p rust-world -p rust-zone
-      - name: Five bots for two minutes
+      - name: C++ build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build ccache g++ libboost-dev libcereal-dev rapidjson-dev libfmt-dev \
+            libglm-dev libmariadb-dev libuv1-dev librecast-dev libluajit-5.1-dev libsodium-dev libssl-dev zlib1g-dev uuid-dev
+      - name: Upstream source at the pinned commit
+        run: |
+          mkdir -p .acceptance/eqemu && cd .acceptance/eqemu
+          git init -q
+          git fetch -q --depth 1 https://github.com/EQEmu/Server.git "$CPP_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: actions/cache/restore@v4
+        id: ccache
+        with:
+          path: .acceptance/ccache
+          key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-world-udp-port.patch') }}
+          restore-keys: ccache-${{ env.CPP_SHA }}-
+      - name: Build the C++ servers
+        run: crates/eq-bot/diff/build-linux.sh "$PWD/.acceptance/eqemu" "$PWD/.acceptance/cpp-build"
+      - uses: actions/cache/save@v4
+        if: steps.ccache.outputs.cache-hit != 'true'
+        with:
+          path: .acceptance/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Release build of the Rust servers and the harness
+        run: |
+          cargo build --release -p rust-login -p rust-world -p rust-zone
+          cargo test -p eq-bot --test compare_cpp --no-run
+      - name: C++ and Rust, three interleaved rounds
         shell: bash
         env:
           EQBOT_RUST_BIN: ${{ github.workspace }}/target/release
+          EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
+          EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_COMPARE_BOTS: "5"
-          EQBOT_COMPARE_SECS: "120"
+          EQBOT_COMPARE_SECS: "90"
+          WARMUP_SECS: "20"
+          ROUNDS: "3"
+          EQBOT_COMPARE_SERVER_CPUS: "2,3"
           EQBOT_COMPARE_OUT: ${{ github.workspace }}/.acceptance/compare
         run: |
-          cargo test -p eq-bot --test compare_cpp -- --ignored --nocapture
-          md=$(ls .acceptance/compare/compare_*.md | head -1)
-          cat "$md" >> "$GITHUB_STEP_SUMMARY"
-          # one notice holds the whole report: a step shows at most 10 notices
-          body=$(sed 's/%/%25/g' "$md" | awk '{printf "%s%%0A", $0}')
+          crates/eq-bot/scripts/compare_rounds.sh
+          cat .acceptance/compare/summary.md >> "$GITHUB_STEP_SUMMARY"
+          # one notice holds the whole table: a step shows at most 10 notices
+          body=$(sed 's/%/%25/g' .acceptance/compare/summary.md | awk '{printf "%s%%0A", $0}')
           echo "::notice title=compare::$body"
           # what the bots and the log scan found (server errors, step failures), one notice
-          js=${md%.md}.json
-          found=$(jq -r '.sides[].soak.findings[] | "\(.kind) x\(.occurrences): \(.detail) \(.server_log_excerpt // "")"' "$js" |
-            sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          found=$(jq -r '.sides[] | .label as $l | .soak.findings[] | "\($l): \(.kind) x\(.occurrences): \(.detail) \(.server_log_excerpt // "")"' \
+            .acceptance/compare/run*/compare_*.json | sort | uniq -c | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           [ -z "$found" ] || echo "::notice title=compare findings::$found"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: compare-rust-linux-arm64
+          name: compare-linux-arm64
           path: .acceptance/compare

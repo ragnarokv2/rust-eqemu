@@ -416,6 +416,19 @@ impl Tail {
     }
 }
 
+/// A server program's command. With `EQBOT_COMPARE_SERVER_CPUS` (a `taskset -c` list, Linux) the servers run on
+/// those CPUs only, so the bots and the database keep the others; `taskset` execs, so the pid stays the server's.
+fn server_command(exe: &Path) -> Command {
+    match std::env::var("EQBOT_COMPARE_SERVER_CPUS") {
+        Ok(cpus) if cfg!(target_os = "linux") && !cpus.is_empty() => {
+            let mut c = Command::new("taskset");
+            c.arg("-c").arg(cpus).arg(exe);
+            c
+        }
+        _ => Command::new(exe),
+    }
+}
+
 fn count_in(path: &Path, needle: &str) -> usize {
     std::fs::read(path)
         .map(|b| String::from_utf8_lossy(&b).matches(needle).count())
@@ -506,7 +519,7 @@ async fn start(
     if kind == Kind::Cpp {
         // the C++ zone reads items and spells from shared memory: part of its start
         let exe = format!("shared_memory{}", std::env::consts::EXE_SUFFIX);
-        let st = Command::new(bin.join(&exe))
+        let st = server_command(&bin.join(&exe))
             .current_dir(tmp)
             .stdout(Stdio::from(
                 std::fs::File::create(tmp.join("shared_memory.log")).unwrap(),
@@ -526,7 +539,7 @@ async fn start(
         let path = tmp.join(format!("{name}.log"));
         let log = std::fs::File::create(&path).unwrap();
         let exe = bin.join(kind.exe(role));
-        let child = Command::new(&exe)
+        let child = server_command(&exe)
             .args(args)
             .current_dir(tmp)
             .env("EQEMU_WORLD_UDP_PORT", wudp.to_string())
@@ -696,11 +709,14 @@ fn cpp_and_rust_under_the_same_load() {
         drop(conn);
         admin.disconnect().await.ok();
 
+        // EQBOT_COMPARE_ONLY=cpp|rust runs one stack: scripts/compare_rounds.sh alternates them and takes medians
+        let only = std::env::var("EQBOT_COMPARE_ONLY").unwrap_or_default();
         let mut sides = Vec::new();
         match (
             std::env::var("EQBOT_CPP_BIN"),
             std::env::var("EQBOT_CPP_SRC"),
         ) {
+            _ if only == "rust" => {}
             (Ok(bin), Ok(src)) => {
                 let patches = Path::new(&src).join("utils/patches");
                 sides.push(
@@ -711,8 +727,10 @@ fn cpp_and_rust_under_the_same_load() {
                 "compare: EQBOT_CPP_BIN and EQBOT_CPP_SRC not both set: only the Rust side runs"
             ),
         }
-        let rust = rust_bin();
-        sides.push(run_side(Kind::Rust, &rust, None, &c, &plan, &spec).await);
+        if only != "cpp" {
+            let rust = rust_bin();
+            sides.push(run_side(Kind::Rust, &rust, None, &c, &plan, &spec).await);
+        }
 
         let cmp = Comparison {
             timestamp: sides[0].soak.timestamp.clone(),

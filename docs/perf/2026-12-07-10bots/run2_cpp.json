@@ -1,0 +1,501 @@
+{
+  "timestamp": "20261130_220443",
+  "bots": 10,
+  "duration_secs": 300,
+  "steps": [
+    "zone_in",
+    "walk",
+    "say",
+    "target",
+    "combat",
+    "loot",
+    "group",
+    "zone_neighbour",
+    "camp_relog"
+  ],
+  "machine": "linux x86_64, 2 CPUs",
+  "sides": [
+    {
+      "label": "C++",
+      "build": "upstream EQEmu, the build in /home/user/cpp-build/bin",
+      "ready_ms": 3854,
+      "soak": {
+        "timestamp": "20261130_220443",
+        "num_bots": 10,
+        "duration_secs": 390,
+        "total_loops": 46,
+        "total_packets_sent": 2004,
+        "total_packets_recv": 24101,
+        "disconnects": 16,
+        "findings_count": 74,
+        "step_latencies": {
+          "camp_relog": {
+            "count": 30,
+            "failures": 16,
+            "min_ms": 3109.613593,
+            "median_ms": 3280.859683,
+            "p95_ms": 4896.833955,
+            "max_ms": 4978.178003,
+            "first_ms": 3327.266088
+          },
+          "combat": {
+            "count": 40,
+            "failures": 10,
+            "min_ms": 20048.046593,
+            "median_ms": 33236.123046,
+            "p95_ms": 37411.008522000004,
+            "max_ms": 40352.148969,
+            "first_ms": 28943.714328
+          },
+          "door": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "duel": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "group": {
+            "count": 40,
+            "failures": 10,
+            "min_ms": 0.005463,
+            "median_ms": 337.020848,
+            "p95_ms": 3024.850813,
+            "max_ms": 3042.00015,
+            "first_ms": 306.038603
+          },
+          "guild": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "loot": {
+            "count": 47,
+            "failures": 3,
+            "min_ms": 0.00048100000000000004,
+            "median_ms": 0.002823,
+            "p95_ms": 0.010431999999999999,
+            "max_ms": 84.58790300000001,
+            "first_ms": 0.002973
+          },
+          "merchant": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "parcel": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "pet": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "say": {
+            "count": 50,
+            "failures": 0,
+            "min_ms": 2.132827,
+            "median_ms": 27.197611,
+            "p95_ms": 42.161750999999995,
+            "max_ms": 46.545422,
+            "first_ms": 31.231296
+          },
+          "spell": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "target": {
+            "count": 50,
+            "failures": 0,
+            "min_ms": 20.161811,
+            "median_ms": 21.046105999999998,
+            "p95_ms": 21.915499,
+            "max_ms": 22.173332000000002,
+            "first_ms": 21.46851
+          },
+          "task": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "trade": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "tradeskill": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "walk": {
+            "count": 50,
+            "failures": 0,
+            "min_ms": 712.410104,
+            "median_ms": 754.499021,
+            "p95_ms": 804.1065609999999,
+            "max_ms": 806.471827,
+            "first_ms": 783.6942799999999
+          },
+          "world_combine": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "zone_in": {
+            "count": 20,
+            "failures": 1,
+            "min_ms": 551.286442,
+            "median_ms": 758.562097,
+            "p95_ms": 892.793375,
+            "max_ms": 892.793375,
+            "first_ms": 800.620114
+          },
+          "zone_neighbour": {
+            "count": 30,
+            "failures": 20,
+            "min_ms": 5684.205703,
+            "median_ms": 5818.640258,
+            "p95_ms": 6780.4576289999995,
+            "max_ms": 6851.411437999999,
+            "first_ms": 5832.072274
+          }
+        },
+        "findings": [
+          {
+            "kind": "Desync",
+            "occurrences": 3,
+            "bot_indices": [
+              0,
+              4,
+              8
+            ],
+            "step": "loot",
+            "detail": "loot request refused: responses [2]",
+            "server_log_excerpt": "[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:14306] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [56235] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:56235] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New connection from address [127.0.0.1] port [15233] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | operator() New client from [127.0.0.1:15233] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 10,
+            "bot_indices": [
+              2,
+              3,
+              9,
+              5,
+              1,
+              4,
+              0,
+              8,
+              7,
+              6
+            ],
+            "step": "combat",
+            "detail": "npc 155 did not die in 20s (no OP_Death): distance 1.0, hp 100%, damage packets 0",
+            "server_log_excerpt": "[zone3]   Zone |   Crash    | print_trace #16 _FUN () at /home/user/eqemu/eqemu/common/event/timer.cpp:58 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace #17 0x00007fab7bb7ed00 in ?? () from /lib/x86_64-linux-gnu/libuv.so.1 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace #18 0x00007fab7bb82e8c in uv_run () from /lib/x86_64-linux-gnu/libuv.so.1 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace #19 0x00005625260c556f in main (argc=<optimized out>, argv=<optimized out>) at /home/user/eqemu/eqemu/zone/main.cpp:638 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace [Inferior 1 (process 19014) detached] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "Desync",
+            "occurrences": 1,
+            "bot_indices": [
+              2
+            ],
+            "step": "group",
+            "detail": "group not formed: no group packet for the inviter, messages [], texts [], chat lines 10, partner in my zone true, zone 2",
+            "server_log_excerpt": "[zone3]   Zone |   Crash    | print_trace #16 _FUN () at /home/user/eqemu/eqemu/common/event/timer.cpp:58 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace #17 0x00007fab7bb7ed00 in ?? () from /lib/x86_64-linux-gnu/libuv.so.1 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace #18 0x00007fab7bb82e8c in uv_run () from /lib/x86_64-linux-gnu/libuv.so.1 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace #19 0x00005625260c556f in main (argc=<optimized out>, argv=<optimized out>) at /home/user/eqemu/eqemu/zone/main.cpp:638 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace [Inferior 1 (process 19014) detached] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "Desync",
+            "occurrences": 5,
+            "bot_indices": [
+              3,
+              1,
+              5,
+              9,
+              7
+            ],
+            "step": "group",
+            "detail": "group: the invite never reached the invitee (partner in my zone true, zone 2)",
+            "server_log_excerpt": "[zone3]   Zone |   Crash    | print_trace #16 _FUN () at /home/user/eqemu/eqemu/common/event/timer.cpp:58 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace #17 0x00007fab7bb7ed00 in ?? () from /lib/x86_64-linux-gnu/libuv.so.1 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace #18 0x00007fab7bb82e8c in uv_run () from /lib/x86_64-linux-gnu/libuv.so.1 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace #19 0x00005625260c556f in main (argc=<optimized out>, argv=<optimized out>) at /home/user/eqemu/eqemu/zone/main.cpp:638 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace [Inferior 1 (process 19014) detached] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "Desync",
+            "occurrences": 3,
+            "bot_indices": [
+              0,
+              4,
+              8
+            ],
+            "step": "group",
+            "detail": "group not formed: no group packet for the inviter, messages [], texts [], chat lines 7, partner in my zone true, zone 2",
+            "server_log_excerpt": "[zone3]   Zone |   Crash    | print_trace #16 _FUN () at /home/user/eqemu/eqemu/common/event/timer.cpp:58 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace #17 0x00007fab7bb7ed00 in ?? () from /lib/x86_64-linux-gnu/libuv.so.1 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace #18 0x00007fab7bb82e8c in uv_run () from /lib/x86_64-linux-gnu/libuv.so.1 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace #19 0x00005625260c556f in main (argc=<optimized out>, argv=<optimized out>) at /home/user/eqemu/eqemu/zone/main.cpp:638 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace [Inferior 1 (process 19014) detached] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "Desync",
+            "occurrences": 1,
+            "bot_indices": [
+              6
+            ],
+            "step": "group",
+            "detail": "group not formed: no group packet for the inviter, messages [], texts [], chat lines 2, partner in my zone true, zone 2",
+            "server_log_excerpt": "[zone3]   Zone |   Crash    | print_trace #16 _FUN () at /home/user/eqemu/eqemu/common/event/timer.cpp:58 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace #17 0x00007fab7bb7ed00 in ?? () from /lib/x86_64-linux-gnu/libuv.so.1 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace #18 0x00007fab7bb82e8c in uv_run () from /lib/x86_64-linux-gnu/libuv.so.1 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace #19 0x00005625260c556f in main (argc=<optimized out>, argv=<optimized out>) at /home/user/eqemu/eqemu/zone/main.cpp:638 -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |   Crash    | print_trace [Inferior 1 (process 19014) detached] -- [qeynos2] (North Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 20,
+            "bot_indices": [
+              2,
+              3,
+              1,
+              0,
+              5,
+              4,
+              9,
+              8,
+              7,
+              6
+            ],
+            "step": "zone_neighbour",
+            "detail": "zone hop to 1 failed, still in zone 2",
+            "server_log_excerpt": "[world]  World |    Info    | Process Removing client from [127.0.0.1:53420]\n[world]  World |    Info    | Process Client disconnected (not active in process)\n[world]  World |    Info    | Process Removing client from [127.0.0.1:43973]\n[world]  World |    Info    | Process Client disconnected (not active in process)\n[world]  World |    Info    | Process Removing client from [127.0.0.1:44452]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 16,
+            "bot_indices": [
+              2,
+              3,
+              1,
+              0,
+              5,
+              4,
+              9,
+              8,
+              7,
+              6
+            ],
+            "step": "camp_relog",
+            "detail": "camp did not finish: no matching event within 40.5s",
+            "server_log_excerpt": "[world]  World |    Info    | Process Removing client from [127.0.0.1:53420]\n[world]  World |    Info    | Process Client disconnected (not active in process)\n[world]  World |    Info    | Process Removing client from [127.0.0.1:43973]\n[world]  World |    Info    | Process Client disconnected (not active in process)\n[world]  World |    Info    | Process Removing client from [127.0.0.1:44452]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 1,
+            "bot_indices": [
+              5
+            ],
+            "step": "zone_in",
+            "detail": "session closed waiting for OP_SendCharInfo",
+            "server_log_excerpt": "[login]  Login |    Info    | operator() New SoD+ client connection from [127.0.0.1:34663]\n[login]  Login |    Info    | ProcessDisconnect Client disconnected from the server, removing client\n[login]  Login |    Info    | Process Server list request received from client account_name [soak_user_1] account_id (2) ip_address [127.0.0.1]\n[login]  Login |    Info    | Process Login received from client account_name [] account_id (0) ip_address [127.0.0.1]\n[login]  Login |    Info    | HandleLogin Attempting password based login [soak_user_0] login [local]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 4,
+            "bot_indices": [
+              1,
+              2,
+              3,
+              5
+            ],
+            "step": null,
+            "detail": "bot task still running 90s after the end of the run",
+            "server_log_excerpt": null
+          },
+          {
+            "kind": "ServerError",
+            "occurrences": 1,
+            "bot_indices": [],
+            "step": null,
+            "detail": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakae]",
+            "server_log_excerpt": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakae]"
+          },
+          {
+            "kind": "ServerError",
+            "occurrences": 1,
+            "bot_indices": [],
+            "step": null,
+            "detail": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakad]",
+            "server_log_excerpt": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakad]"
+          },
+          {
+            "kind": "ServerError",
+            "occurrences": 1,
+            "bot_indices": [],
+            "step": null,
+            "detail": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakac]",
+            "server_log_excerpt": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakac]"
+          },
+          {
+            "kind": "ServerError",
+            "occurrences": 1,
+            "bot_indices": [],
+            "step": null,
+            "detail": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakag]",
+            "server_log_excerpt": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakag]"
+          },
+          {
+            "kind": "ServerError",
+            "occurrences": 1,
+            "bot_indices": [],
+            "step": null,
+            "detail": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakaa]",
+            "server_log_excerpt": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakaa]"
+          },
+          {
+            "kind": "ServerError",
+            "occurrences": 1,
+            "bot_indices": [],
+            "step": null,
+            "detail": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakah]",
+            "server_log_excerpt": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakah]"
+          },
+          {
+            "kind": "ServerError",
+            "occurrences": 1,
+            "bot_indices": [],
+            "step": null,
+            "detail": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakab]",
+            "server_log_excerpt": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakab]"
+          },
+          {
+            "kind": "ServerError",
+            "occurrences": 1,
+            "bot_indices": [],
+            "step": null,
+            "detail": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakaj]",
+            "server_log_excerpt": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakaj]"
+          },
+          {
+            "kind": "ServerError",
+            "occurrences": 1,
+            "bot_indices": [],
+            "step": null,
+            "detail": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakaf]",
+            "server_log_excerpt": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakaf]"
+          },
+          {
+            "kind": "ServerError",
+            "occurrences": 1,
+            "bot_indices": [],
+            "step": null,
+            "detail": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakai]",
+            "server_log_excerpt": "[world]  World |   Error    | HandleMessage failed to boot a zone for [Soakai]"
+          }
+        ],
+        "memory": [],
+        "outcomes": {
+          "camps_finished": 34,
+          "camps_slower_than_10s": 4,
+          "corpses_opened": 1,
+          "group_joins": 16,
+          "group_skipped_partner_not_at_the_step": 8,
+          "groups_formed": 16,
+          "items_looted": 1,
+          "kills_by_bot": 4,
+          "kills_by_others": 36,
+          "kills_without_xp": 3,
+          "loot_skipped_not_the_killer": 46,
+          "npc_deaths_seen": 40,
+          "xp_updates": 1,
+          "zone_hops": 60
+        },
+        "zone_timing": []
+      },
+      "procs": [
+        {
+          "name": "login",
+          "pid": 18997,
+          "samples": 391,
+          "peak_rss_mb": 34.0703125,
+          "mean_rss_mb": 18.09519860933504,
+          "cpu_secs": 4.68,
+          "exited": false
+        },
+        {
+          "name": "world",
+          "pid": 19006,
+          "samples": 391,
+          "peak_rss_mb": 30.6953125,
+          "mean_rss_mb": 30.662923593350385,
+          "cpu_secs": 2.4899999999999998,
+          "exited": false
+        },
+        {
+          "name": "zone1",
+          "pid": 19012,
+          "samples": 260,
+          "peak_rss_mb": 76.62890625,
+          "mean_rss_mb": 71.82854567307692,
+          "cpu_secs": 3.5500000000000003,
+          "exited": true
+        },
+        {
+          "name": "zone2",
+          "pid": 19013,
+          "samples": 391,
+          "peak_rss_mb": 77.41015625,
+          "mean_rss_mb": 60.94035725703325,
+          "cpu_secs": 6.43,
+          "exited": false
+        },
+        {
+          "name": "zone3",
+          "pid": 19014,
+          "samples": 128,
+          "peak_rss_mb": 76.8515625,
+          "mean_rss_mb": 76.10372924804688,
+          "cpu_secs": 6.430000000000001,
+          "exited": true
+        }
+      ]
+    }
+  ]
+}

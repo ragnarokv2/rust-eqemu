@@ -24,13 +24,42 @@ the harness works here.
 | `EQBOT_RUST_BIN` | a `cargo build --release` of this tree | a folder with `rust-login`, `rust-world`, `rust-zone` |
 | `EQBOT_COMPARE_OUT` | `$EQBOT_SOAK_OUT`, else the temp folder's `eqbot-soak` | where `compare_<time>.md` and `.json` go |
 
+## Interleaved rounds, medians (`scripts/compare_rounds.sh`)
+
+One run of a few minutes varies, and a machine drifts. The script runs a short warm-up of each stack (discarded, so
+the database pages are cached for both), then `ROUNDS` (3) times C++ then Rust, each as its own run
+(`EQBOT_COMPARE_ONLY=cpp|rust`), and `scripts/compare_median.py` prints the median and the min-max of each measure per
+stack, the ratio of the medians, and "within noise" where the gap is smaller than the run-to-run spread. It waits
+before each run until the 1 minute load average stays under 0.5 for a minute (3 minutes at most) and logs the load
+before and after every run (`loads.tsv`). `EQBOT_COMPARE_SERVER_CPUS=2,3` runs the server programs under
+`taskset -c` on those CPUs so that the bots and the database keep the others (Linux). Build everything first
+(`cargo build --release` and `cargo test -p eq-bot --test compare_cpp --no-run`) so that no compile overlaps a run.
+
+```
+EQBOT_COMPARE_OUT=<folder> EQBOT_COMPARE_BOTS=10 EQBOT_COMPARE_SECS=300 EQBOT_COMPARE_SERVER_CPUS=2,3 \
+  EQBOT_CPP_BIN=... EQBOT_CPP_SRC=... EQEMU_SERVER_DIR=... crates/eq-bot/scripts/compare_rounds.sh
+```
+
+## Building the C++ side on Linux
+
+`diff/build-linux.sh <upstream source> <build dir>` builds `world zone loginserver shared_memory` (RelWithDebInfo,
+`-O2 -g`, Perl and Lua off) from Ubuntu 24.04 packages instead of vcpkg (the package list is in the script's header).
+It applies the test patch of DIFF.md to the source tree and reverts it afterwards, fetches upstream's websocketpp
+submodule (the system copy does not compile as C++20), and uses `diff/linux-shims/` for what Ubuntu lacks (CMake
+configs for MariaDB, libsodium, libuv, Detour and header-only Boost, and cereal's bundled rapidjson). It uses ccache.
+
 ## On GitHub
 
-The Acceptance workflow's job "comparison, Rust side (linux-x64)" runs the Rust side on every push: a release
-build, 5 bots for 2 minutes, on the PEQ dump. The report goes to the job summary and to two notices (the table,
-and what the bots and the log scan found), and the files to the artifact `compare-rust-linux-x64`. It fails only
-when no bot finishes a loop; the figures are a baseline of a shared runner, to read across runs, not a limit.
-The C++ side is not built there yet (see `docs/superpowers/specs/2026-12-05-differential-probes-design.md`).
+The Acceptance workflow's job "comparison, C++ and Rust (linux-arm64)" runs on every push: it fetches
+EQEmu/Server at the commit pinned in the job (`CPP_SHA`, the one the port is compared with), builds it with
+`build-linux.sh` (ccache in `actions/cache`, keyed on the commit and the build files, so a warm cache only links),
+builds the Rust release servers, and runs `compare_rounds.sh` with 5 bots for 90 s, 3 rounds, servers on CPUs 2-3.
+The median table goes to the job summary and a notice, what the bots and the log scan found to a second notice, and
+every run's files to the artifact `compare-linux-arm64`. It fails only when the harness breaks (a build fails, a
+stack does not start, no bot finishes a loop); the numbers are never a limit. Runtime: see the job's last runs;
+a cold C++ build adds its compile time once (the timeout is 90 minutes). The database is a service container, so
+it is not pinned to CPUs. Not compared: anything that needs quest scripts (the C++ build has no Lua or Perl), see
+`StepKind::COMPARABLE`. See also `docs/superpowers/specs/2026-12-05-differential-probes-design.md`.
 
 ## What runs
 
@@ -73,7 +102,8 @@ Below the table, each stack's processes with their own figures. Logs stay in the
 
 - Use an optimized C++ build (RelWithDebInfo or Release) against the Rust release build. A debug build of
   either says nothing.
-- Run on an otherwise quiet machine, and run both a few times: a single run of a few minutes varies.
-- The order is C++ first, then Rust. The database server keeps its cache between the two; run the comparison
-  twice and use the second report if the first stack's numbers look cold.
+- Run on an otherwise quiet machine, and run both a few times: a single run of a few minutes varies. Use
+  `compare_rounds.sh` for that: it interleaves the stacks and takes medians.
+- In a single `compare_cpp` run the order is C++ first, then Rust, and the database server keeps its cache between
+  the two; the rounds script warms both up first.
 - The bots run on the same machine and take CPU too; their share is the same for both stacks.

@@ -311,7 +311,7 @@ pub fn pkt_sub_name(sub: u8, name: &[u8], alloc_name_len: usize) -> B {
     sized(v, alloc_name_len + 2)
 }
 
-pub fn pkt_mail_new(mailbox: i32, subject: &[u8], from: &[u8], msg_id: i32, ts: i32) -> B {
+pub fn pkt_mail_new(mailbox: i32, subject: &[u8], from: &[u8], msg_id: i32, ts: i64) -> B {
     let (id, ts) = (num(msg_id), num(ts));
     let mut v = B::new();
     put(&mut v, &num(mailbox));
@@ -1954,7 +1954,7 @@ impl Ucs {
         );
         if let Some(cid) = self.mail_recipient_online(&name) {
             let fq = cat(&[&self.mail_prefix(), from]);
-            let ts = crate::db::unix_now() as i32;
+            let ts = crate::db::unix_now();
             if let Some(c) = self.cm(cid) {
                 let mbn = c.mailbox_number_of(&name);
                 c.send(
@@ -2350,6 +2350,11 @@ mod tests {
         assert_eq!(n, b"0\x0012\x001700000000\x001\0SOE.EQ.x.Al\0Subj\0");
         // a 3 digit mailbox overruns the C++ buffer; the sent size stays the allocation
         assert_eq!(pkt_mail_new(100, b"S", b"F", 1, 1).len(), 8 + 1 + 1 + 1 + 1);
+        // a time past 2038-01-19 is sent as is, not wrapped to 32 bits
+        assert_eq!(
+            pkt_mail_new(0, b"S", b"F", 1, 2_200_000_000),
+            b"0\x001\x002200000000\x001\0F\0S\0"
+        );
         assert_eq!(pkt_mailbox_change(3), b"3\0");
         assert_eq!(pkt_header_count(0, 2), b"0\x0025015275\x001\x002\0");
         let row = [

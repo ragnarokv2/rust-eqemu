@@ -516,10 +516,10 @@ pub fn condition_action(s: &Spawn2, c: &SpawnCondition, old_value: i16) -> CondA
 }
 
 /// PopulateZoneSpawnList's respawn_times read: ms left per spawn id (0 = expired).
-pub fn spawn_times(rows: &[(i32, i32, i32)], now: i64) -> BTreeMap<u32, u32> {
+pub fn spawn_times(rows: &[(i32, i64, i32)], now: i64) -> BTreeMap<u32, u32> {
     let mut m = BTreeMap::new();
     for &(id, start, duration) in rows {
-        let start = start.max(0) as i64;
+        let start = start.max(0);
         let duration = duration.max(0) as i64;
         let v = if start + duration <= now {
             0

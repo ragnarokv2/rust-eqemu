@@ -2122,8 +2122,8 @@ impl Server {
                                 info.petname = p.name.clone();
                                 info.petpower = i32::from(p.power);
                                 info.spell_id = i32::from(p.spell_id);
-                                info.hp = p.hp as i32;
-                                info.mana = p.mana as i32;
+                                info.hp = p.hp;
+                                info.mana = p.mana;
                                 info.size = p.size;
                                 info.taunting = i8::from(p.taunting);
                                 db.repo::<CharacterPetInfo>()
@@ -2502,8 +2502,8 @@ pub(crate) async fn load_pet_row(
         name: info.petname,
         power: info.petpower as i16,
         spell_id: info.spell_id as u16,
-        hp: i64::from(info.hp),
-        mana: i64::from(info.mana),
+        hp: info.hp,
+        mana: info.mana,
         size: info.size,
         taunting: info.taunting != 0,
         ..Default::default()

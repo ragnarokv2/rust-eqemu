@@ -429,7 +429,7 @@ impl Db {
             "INSERT INTO {} (`charid`, `timestamp`, `from`, `subject`, `body`, `to`, `status`) VALUES (?, ?, ?, ?, ?, ?, 1)",
             self.t("mail")
         );
-        let now = unix_now() as i32;
+        let now = unix_now();
         self.exec(
             sql,
             (char_id, now, s(from), s(subject), s(body), s(to)).into(),
@@ -479,10 +479,7 @@ impl Db {
                     self.t("mail")
                 );
                 // C++ formats time(nullptr) - rule with %i
-                if let Some((n, _)) = self
-                    .exec(sql, (status, (now - secs as i64) as i32).into())
-                    .await
-                {
+                if let Some((n, _)) = self.exec(sql, (status, now - secs as i64).into()).await {
                     eq_log::info!("[db] Expired [{n}] {what} messages");
                 }
             }

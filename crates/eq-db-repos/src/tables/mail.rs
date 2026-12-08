@@ -8,7 +8,7 @@ use mysql_async::Value;
 pub struct Mail {
     pub msgid: u32,
     pub charid: u32,
-    pub timestamp: i32,
+    pub timestamp: i64,
     pub from: String,
     pub subject: String,
     pub body: String,
@@ -38,7 +38,7 @@ impl Entity for Mail {
     const COLUMNS: &'static [Col] = &[
         Col { name: "msgid", ty: Ty::U32, auto_increment: true },
         Col { name: "charid", ty: Ty::U32, auto_increment: false },
-        Col { name: "timestamp", ty: Ty::I32, auto_increment: false },
+        Col { name: "timestamp", ty: Ty::I64, auto_increment: false },
         Col { name: "`from`", ty: Ty::Str, auto_increment: false },
         Col { name: "subject", ty: Ty::Str, auto_increment: false },
         Col { name: "body", ty: Ty::Str, auto_increment: false },
@@ -51,7 +51,7 @@ impl Entity for Mail {
         Self {
             msgid: r.u32(0, 0),
             charid: r.u32(1, 0),
-            timestamp: r.i32(2, 0),
+            timestamp: r.i64(2, 0),
             from: r.string(3, ""),
             subject: r.string(4, ""),
             body: r.string(5, ""),

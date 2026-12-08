@@ -440,7 +440,7 @@ impl Server {
         );
         let Some(r) = l.first() else { return 0 };
         let now = unix_now();
-        let end = r.start as i64 + r.duration as i64;
+        let end = r.start + r.duration as i64;
         if end <= now { 0 } else { (end - now) as u32 }
     }
 
@@ -468,7 +468,7 @@ impl Server {
                         }
                         let row = RespawnTimes {
                             id: spawn2_id as i32,
-                            start: now as i32,
+                            start: unix_now(),
                             duration: time_left as i32,
                             expire_at: now.wrapping_add(time_left),
                             instance_id: inst as i16,
@@ -537,7 +537,7 @@ impl Server {
         }
         .await;
         let (times, spawns, disabled) = ok(r, "PopulateZoneSpawnList");
-        let rows: Vec<(i32, i32, i32)> =
+        let rows: Vec<(i32, i64, i32)> =
             times.iter().map(|e| (e.id, e.start, e.duration)).collect();
         let spawn_times = crate::spawn2::spawn_times(&rows, unix_now());
         log!(Info, "Loaded [{}] respawn timer(s)", times.len());

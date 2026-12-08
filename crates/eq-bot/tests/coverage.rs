@@ -49,6 +49,8 @@ mod lua_object_g7c;
 mod lua_packet_g7c;
 #[path = "g7c/lua_raid.rs"]
 mod lua_raid_g7c;
+#[path = "g7c/lua_spawn.rs"]
+mod lua_spawn_g7c;
 #[path = "g7c/lua_spell.rs"]
 mod lua_spell_g7c;
 #[path = "g7c/lua_stat_bonuses.rs"]

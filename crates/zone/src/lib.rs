@@ -1146,14 +1146,16 @@ impl Server {
             ..eq_stream::Opts::default()
         };
         let ops = match std::fs::read_to_string(self.cfg.rof2_opcodes_path()) {
-            Ok(t) => eq_rof2::OpcodeMap::parse(&t),
+            Ok(t) => eq_rof2::OpcodeMap::parse_with_extensions(&t),
             Err(e) => {
                 log!(
                     Netcode,
                     "[OPCODES] Error loading opcodes file [{}] ({e}); using eq-rof2's patch_RoF2.conf",
                     self.cfg.rof2_opcodes_path().display()
                 );
-                eq_rof2::OpcodeMap::parse(include_str!("../../eq-rof2/data/patch_RoF2.conf"))
+                eq_rof2::OpcodeMap::parse_with_extensions(include_str!(
+                    "../../eq-rof2/data/patch_RoF2.conf"
+                ))
             }
         };
         let mut net = Net::new(sock, opts, ops);

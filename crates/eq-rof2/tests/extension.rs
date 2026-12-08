@@ -70,6 +70,14 @@ fn two_extensions_in_registration_order() {
         [0x7abc, 0x7abd, 0x7abe]
     );
 
+    // a patch_RoF2.conf read from disk: the extensions' opcodes it lacks keep theirs, a line of the file wins
+    let from_file =
+        eq_rof2::OpcodeMap::parse_with_extensions("OP_TestB=0x0101\nOP_Unrelated=0x0202\n");
+    assert_eq!(
+        [a, b, c].map(|o| from_file.emu_to_eq(o)),
+        [0x7abc, 0x0101, 0x7abe]
+    );
+
     let ctx = Context::default();
     let p = encode(&ctx, a, &[1, 2, 3]).unwrap();
     assert_eq!((p[0].wire, p[0].data.clone()), (0x7abc, vec![3, 2, 1]));

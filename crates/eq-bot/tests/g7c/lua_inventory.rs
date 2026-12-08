@@ -24,7 +24,7 @@ const PICKS: &[(&str, &str)] = &[
     ),
     (
         "b",
-        "itemclass = 1 AND bagtype IN (0, 1) AND bagsize BETWEEN 1 AND 3 AND bagwr = 0 AND bagslots > 0",
+        "itemclass = 1 AND bagtype IN (0, 1) AND bagsize BETWEEN 1 AND 2 AND bagwr = 0 AND bagslots > 0",
     ),
     (
         "u",
@@ -32,7 +32,7 @@ const PICKS: &[(&str, &str)] = &[
     ),
     (
         "x",
-        "itemclass = 0 AND size = 4 AND stackable = 0 AND nodrop = 255 AND loregroup = 0",
+        "itemclass = 0 AND size >= 3 AND stackable = 0 AND nodrop <> 0 AND loregroup <= 0",
     ),
 ];
 

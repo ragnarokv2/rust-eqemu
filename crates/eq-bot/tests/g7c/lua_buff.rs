@@ -13,9 +13,9 @@ use mysql_async::prelude::Queryable;
 
 /// A rune spell with one effect, then any rune spell with a duration
 const PICKS: &[&str] = &[
-    "effectid1 = 55 AND effectid2 = 254 AND targettype IN (5, 6) AND goodEffect = 1 AND buffduration > 0 AND buffdurationformula > 0 AND formula1 = 100 AND effect_base_value1 > 0 AND numhits = 0",
-    "effectid1 = 55 AND effectid2 = 254 AND targettype IN (5, 6) AND goodEffect = 1 AND buffduration > 0 AND buffdurationformula > 0 AND effect_base_value1 > 0",
-    "effectid1 = 55 AND targettype IN (5, 6) AND goodEffect = 1 AND buffduration > 0 AND buffdurationformula > 0 AND effect_base_value1 > 0",
+    "effectid1 = 55 AND effectid2 = 254 AND targettype IN (5, 6) AND goodEffect = 1 AND LEAST(classes1, classes2, classes3, classes4, classes5, classes6, classes7, classes8, classes9, classes10, classes11, classes12, classes13, classes14, classes15, classes16) <= 50 AND buffduration >= 50 AND buffdurationformula > 0 AND formula1 = 100 AND effect_base_value1 > 0 AND numhits = 0",
+    "effectid1 = 55 AND effectid2 = 254 AND targettype IN (5, 6) AND goodEffect = 1 AND LEAST(classes1, classes2, classes3, classes4, classes5, classes6, classes7, classes8, classes9, classes10, classes11, classes12, classes13, classes14, classes15, classes16) <= 50 AND buffduration >= 50 AND buffdurationformula > 0 AND effect_base_value1 > 0",
+    "effectid1 = 55 AND targettype IN (5, 6) AND goodEffect = 1 AND LEAST(classes1, classes2, classes3, classes4, classes5, classes6, classes7, classes8, classes9, classes10, classes11, classes12, classes13, classes14, classes15, classes16) <= 50 AND buffduration >= 50 AND buffdurationformula > 0 AND effect_base_value1 > 0",
 ];
 
 #[test]
@@ -133,6 +133,7 @@ end
         }
         let a = |k: &str| have.get(&format!("n{k}")).cloned().unwrap_or_default();
         let myid = a("myid");
+        eprintln!("buffs the bot holds: {:?}", a("all"));
         let mut bad: Vec<String> = Vec::new();
         let want: Vec<(&str, String)> = vec![
             ("sf", "true".into()),

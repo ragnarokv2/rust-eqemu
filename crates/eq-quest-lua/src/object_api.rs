@@ -112,7 +112,6 @@ impl UserData for Object {
             ("Close", ObjectOp::Close),
             ("StartDecay", ObjectOp::StartDecay),
             ("Depop", ObjectOp::Depop),
-            ("Delete", ObjectOp::Depop),
             ("Repop", ObjectOp::Repop),
         ] {
             m.add_method(name, move |_, o, _: mlua::Variadic<Value>| {
@@ -120,6 +119,10 @@ impl UserData for Object {
                 Ok(())
             });
         }
+        m.add_method("Delete", |_, o, reset: Option<bool>| {
+            o.op(ObjectOp::Delete(reset.unwrap_or(false)));
+            Ok(())
+        });
         m.add_method("SetID", |_, o, v: i64| {
             o.op(ObjectOp::SetId(v as u16));
             Ok(())

@@ -1415,7 +1415,7 @@ functions	zone/object.cpp Object::SetType	present	crates/eq-quest-lua/src/object
 functions	zone/object.cpp Object::SetIcon	present	crates/eq-quest-lua/src/object_api.rs	o.op(ObjectOp::SetIcon(v));
 functions	zone/object.cpp Object::SetModelName	present	crates/eq-quest-lua/src/object_api.rs	o.op(ObjectOp::SetModel(v));
 functions	zone/object.cpp Object::SetItemID	present	crates/eq-quest-lua/src/object_api.rs	o.op(ObjectOp::SetItemId(v));
-functions	zone/object.cpp Object::Delete	present	crates/eq-quest-lua/src/object_api.rs	("Delete", ObjectOp::Depop),
+functions	zone/object.cpp Object::Delete	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("Delete", |_, o, reset: Option<bool>| {
 functions	zone/object.cpp Object::Depop	present	crates/eq-quest-lua/src/object_api.rs	("Depop", ObjectOp::Depop),
 functions	zone/object.cpp Object::Repop	present	crates/eq-quest-lua/src/object_api.rs	("Repop", ObjectOp::Repop),
 functions	zone/object.cpp Object::VarSave	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("VarSave"

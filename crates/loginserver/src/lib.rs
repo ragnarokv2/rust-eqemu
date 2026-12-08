@@ -830,6 +830,7 @@ fn opts_of(cfg: &Config) -> Opts {
 }
 
 async fn run_with(dir: &str, hosted: bool) -> i32 {
+    crypto::return_big_blocks_to_os();
     if hosted {
         eq_log::instance().enter_thread_scope(eq_log::Platform::Login);
     } else {

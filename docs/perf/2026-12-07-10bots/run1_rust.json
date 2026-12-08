@@ -1,0 +1,315 @@
+{
+  "timestamp": "20261130_215628",
+  "bots": 10,
+  "duration_secs": 300,
+  "steps": [
+    "zone_in",
+    "walk",
+    "say",
+    "target",
+    "combat",
+    "loot",
+    "group",
+    "zone_neighbour",
+    "camp_relog"
+  ],
+  "machine": "linux x86_64, 2 CPUs",
+  "sides": [
+    {
+      "label": "Rust",
+      "build": "rust-eqemu bfe98076, release build (/home/user/cmp-target/release)",
+      "ready_ms": 1834,
+      "soak": {
+        "timestamp": "20261130_215628",
+        "num_bots": 10,
+        "duration_secs": 349,
+        "total_loops": 70,
+        "total_packets_sent": 2969,
+        "total_packets_recv": 38350,
+        "disconnects": 0,
+        "findings_count": 13,
+        "step_latencies": {
+          "camp_relog": {
+            "count": 70,
+            "failures": 0,
+            "min_ms": 2990.984928,
+            "median_ms": 3069.743003,
+            "p95_ms": 4623.311143999999,
+            "max_ms": 4726.004534000001,
+            "first_ms": 3095.122876
+          },
+          "combat": {
+            "count": 60,
+            "failures": 10,
+            "min_ms": 20061.177428,
+            "median_ms": 32927.673968,
+            "p95_ms": 46166.379624999994,
+            "max_ms": 49675.937469,
+            "first_ms": 31598.397313
+          },
+          "door": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "duel": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "group": {
+            "count": 70,
+            "failures": 0,
+            "min_ms": 0.012524,
+            "median_ms": 309.777218,
+            "p95_ms": 3023.923668,
+            "max_ms": 3040.2598850000004,
+            "first_ms": 286.03673499999996
+          },
+          "guild": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "loot": {
+            "count": 67,
+            "failures": 3,
+            "min_ms": 0.00052,
+            "median_ms": 0.002986,
+            "p95_ms": 0.017099,
+            "max_ms": 64.68519500000001,
+            "first_ms": 0.0027259999999999997
+          },
+          "merchant": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "parcel": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "pet": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "say": {
+            "count": 70,
+            "failures": 0,
+            "min_ms": 4.009192,
+            "median_ms": 25.442086999999997,
+            "p95_ms": 42.32205,
+            "max_ms": 47.141864,
+            "first_ms": 20.065823
+          },
+          "spell": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "target": {
+            "count": 70,
+            "failures": 0,
+            "min_ms": 20.173525,
+            "median_ms": 20.860219999999998,
+            "p95_ms": 21.822997,
+            "max_ms": 22.180158,
+            "first_ms": 21.440079
+          },
+          "task": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "trade": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "tradeskill": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "walk": {
+            "count": 70,
+            "failures": 0,
+            "min_ms": 701.161068,
+            "median_ms": 738.528855,
+            "p95_ms": 812.897973,
+            "max_ms": 819.271239,
+            "first_ms": 717.781145
+          },
+          "world_combine": {
+            "count": 0,
+            "failures": 0,
+            "min_ms": 0.0,
+            "median_ms": 0.0,
+            "p95_ms": 0.0,
+            "max_ms": 0.0,
+            "first_ms": 0.0
+          },
+          "zone_in": {
+            "count": 10,
+            "failures": 0,
+            "min_ms": 570.395149,
+            "median_ms": 602.7907230000001,
+            "p95_ms": 801.537641,
+            "max_ms": 801.537641,
+            "first_ms": 801.537641
+          },
+          "zone_neighbour": {
+            "count": 70,
+            "failures": 0,
+            "min_ms": 5743.645006999999,
+            "median_ms": 5817.078398,
+            "p95_ms": 5897.6694179999995,
+            "max_ms": 5903.635765,
+            "first_ms": 5750.037323
+          }
+        },
+        "findings": [
+          {
+            "kind": "Desync",
+            "occurrences": 3,
+            "bot_indices": [
+              2,
+              0,
+              7
+            ],
+            "step": "loot",
+            "detail": "corpse listed no item",
+            "server_log_excerpt": "[world]  World |    Info    | rust_world::cle [cle] Online status [soak_user_6] (7) status [Zoning] (4)\n[world]  World |    Info    | rust_world::zones [zone] Setting zone process to Zone [North Qeynos] [qeynos2] zone_id [2]\n[world]  World |    Info    | rust_world::zones [zone] Setting zone process to Zone [North Qeynos] [qeynos2] zone_id [2]\n[zone2]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=46636] -- [qeynos] (South Qeynos) inst_id [0]\n[zone2]   Zone |    Info    | rust_zone::client_process Dropping client: Process=false, [port=35104] -- [qeynos] (South Qeynos) inst_id [0]"
+          },
+          {
+            "kind": "StuckBot",
+            "occurrences": 10,
+            "bot_indices": [
+              4,
+              5,
+              9,
+              6,
+              7,
+              8,
+              1,
+              2,
+              3,
+              0
+            ],
+            "step": "combat",
+            "detail": "npc 152 did not die in 20s (no OP_Death): distance 1.0, hp 100%, damage packets 0",
+            "server_log_excerpt": "[world]  World |    Info    | rust_world::client [client] Sending client to zone [qeynos2] [(2:0)] at [127.0.0.1:51151]\n[world]  World |    Info    | rust_world::cle [cle] Online status [soak_user_0] (1) status [Zoning] (4)\n[world]  World |    Info    | rust_world::cle [cle] Online status [soak_user_0] (1) status [InZone] (5)\n[zone3]   Zone |    Info    | rust_zone::net New connection from address [127.0.0.1] port [42845] -- [qeynos2] (North Qeynos) inst_id [0]\n[zone3]   Zone |    Info    | rust_zone New client from [127.0.0.1:42845] -- [qeynos2] (North Qeynos) inst_id [0]"
+          }
+        ],
+        "memory": [],
+        "outcomes": {
+          "camps_finished": 70,
+          "coin_looted": 6,
+          "corpses_opened": 6,
+          "group_joins": 31,
+          "group_skipped_partner_not_at_the_step": 8,
+          "groups_formed": 31,
+          "items_looted": 3,
+          "kills_by_bot": 6,
+          "kills_by_others": 50,
+          "kills_without_xp": 4,
+          "loot_skipped_not_the_killer": 64,
+          "npc_deaths_seen": 56,
+          "npc_vanished_killed_by_another_bot": 4,
+          "xp_updates": 2,
+          "zone_hops": 140
+        },
+        "zone_timing": []
+      },
+      "procs": [
+        {
+          "name": "login",
+          "pid": 18620,
+          "samples": 350,
+          "peak_rss_mb": 135.58203125,
+          "mean_rss_mb": 91.55397321428572,
+          "cpu_secs": 5.78,
+          "exited": false
+        },
+        {
+          "name": "world",
+          "pid": 18623,
+          "samples": 350,
+          "peak_rss_mb": 14.09375,
+          "mean_rss_mb": 14.08796875,
+          "cpu_secs": 4.58,
+          "exited": false
+        },
+        {
+          "name": "zone1",
+          "pid": 18627,
+          "samples": 350,
+          "peak_rss_mb": 70.26171875,
+          "mean_rss_mb": 70.23046875,
+          "cpu_secs": 2.12,
+          "exited": false
+        },
+        {
+          "name": "zone2",
+          "pid": 18628,
+          "samples": 350,
+          "peak_rss_mb": 84.59765625,
+          "mean_rss_mb": 82.41165178571428,
+          "cpu_secs": 10.879999999999999,
+          "exited": false
+        },
+        {
+          "name": "zone3",
+          "pid": 18629,
+          "samples": 350,
+          "peak_rss_mb": 85.8828125,
+          "mean_rss_mb": 85.00073660714285,
+          "cpu_secs": 22.25,
+          "exited": false
+        }
+      ]
+    }
+  ]
+}

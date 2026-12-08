@@ -1388,6 +1388,7 @@ dependencies = [
  "eq-log",
  "eq-servertalk",
  "eq-stream",
+ "libc",
  "md-5",
  "mysql_async",
  "rand 0.9.5",

@@ -134,6 +134,18 @@ where
 /// and tens of milliseconds each; without a limit a burst of logins is as many of them at once.
 static HASHERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
 
+/// glibc raises its mmap threshold to the size of the last freed block (up to 32 MB), so after the
+/// first scrypt (16 MB scratch) every later one comes from a per-thread arena that is never trimmed:
+/// 4 hashers on the blocking pool held 200 MB after a burst of logins. A fixed threshold makes
+/// the scratch an mmap that goes back to the OS when the hash is done. Call once at start.
+pub fn return_big_blocks_to_os() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: mallopt only sets an allocator parameter.
+    unsafe {
+        libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20);
+    }
+}
+
 /// `hash` off the async runtime. Fixed vs a call in place: a hash took the runtime's thread for
 /// its whole run, and every other login, world server and API request waited behind it.
 pub async fn hash_bg(user: &[u8], pass: &[u8], mode: i32) -> String {
@@ -264,5 +276,46 @@ mod tests {
         assert!(verify("u", "p", &hash("u", "p", 7), 7));
         assert_eq!(mode_name(14), "SCrypt");
         assert_eq!(mode_name(0), "");
+    }
+
+    fn rss_kb() -> u64 {
+        let s = std::fs::read_to_string("/proc/self/status").unwrap();
+        let l = s.lines().find(|l| l.starts_with("VmRSS:")).unwrap();
+        l.split_whitespace().nth(1).unwrap().parse().unwrap()
+    }
+
+    /// Memory held after bursts of logins: `cargo test -p rust-login --release -- --ignored --nocapture rss_after`.
+    /// Linux only. The memory hard hash must not leave its working set in the process after the burst.
+    #[test]
+    #[ignore]
+    fn rss_after_login_bursts() {
+        return_big_blocks_to_os();
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let h = hash("u", b"pw", MODE_SCRYPT);
+        let before = rss_kb();
+        let mut peak = 0;
+        for _ in 0..20 {
+            rt.block_on(async {
+                let mut j = tokio::task::JoinSet::new();
+                for _ in 0..30 {
+                    let h = h.clone();
+                    j.spawn(async move { verify_bg(b"u", b"pw", &h, MODE_SCRYPT).await });
+                }
+                while let Some(r) = j.join_next().await {
+                    assert!(r.unwrap());
+                }
+            });
+            peak = peak.max(rss_kb());
+        }
+        let after = rss_kb();
+        eprintln!("rss_kb before={before} peak={peak} after={after}");
+        assert!(
+            after < before + 40 * 1024,
+            "login hashing keeps {} KB",
+            after - before
+        );
     }
 }

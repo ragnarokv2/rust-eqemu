@@ -28,7 +28,7 @@ const PICKS: &[(&str, &str)] = &[
     ),
     (
         "u",
-        "itemclass = 0 AND size = 0 AND stackable = 0 AND nodrop = 255 AND loregroup = 0 AND slots = 0",
+        "itemclass = 0 AND size = 0 AND stackable = 0 AND nodrop <> 0 AND loregroup <= 0",
     ),
     (
         "x",

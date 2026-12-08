@@ -358,7 +358,8 @@ fn group7c_item_inst_methods() {
             }
         }
         let cds = w("cds");
-        if !(cds == "g7cdel^x^g7ckey^42^" || cds == "g7ckey^42^g7cdel^x^") {
+        // ItemInstance::GetCustomDataString: "key^value^" and a "^" before every entry after the first
+        if cds != "g7cdel^x^^g7ckey^42^" {
             bad.push(format!("GetCustomDataString: {cds:?}"));
         }
         // DeleteCustomData of round 3 is seen in round 4

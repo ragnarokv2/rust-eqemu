@@ -116,6 +116,9 @@ pub struct CorpseLoot {
     cooldown: Timer,
     /// m_player_corpse_depop (Delete/DepopNPCCorpse): the next Process removes the corpse
     pub depop: bool,
+    /// m_is_locked of a corpse without a player record (an NPC's; a player corpse keeps it in its record): a
+    /// non-GM is refused its loot (`Corpse::Lock`)
+    pub locked: bool,
 }
 
 /// npcDecayTimes_Struct from the `variables` rows `decaytime <min> <max>` (ZoneDatabase::GetDecayTimes):
@@ -152,6 +155,7 @@ impl CorpseLoot {
             delay: Timer::new(unlock_ms),
             cooldown: Timer::new(10),
             depop: false,
+            locked: false,
         }
     }
 
@@ -182,11 +186,31 @@ impl CorpseLoot {
             delay: Timer::new(rules.i("NPC:CorpseUnlockTimer").max(0) as u32),
             cooldown: Timer::new(10),
             depop: false,
+            locked: false,
         };
         if c.is_empty() {
             decay = rules.i("NPC:EmptyNPCCorpseDecayTime").saturating_add(1000);
         }
         (c, decay.max(1) as u32)
+    }
+
+    /// Corpse::ResetDecayTimer: the decay time of the corpse's level (the minor or major NPC rule), a player corpse's
+    /// rule, an empty NPC corpse's rule + 1 second, or the `decaytime` row of the level.
+    pub fn reset_decay_ms(&self, rules: &Rules, times: &[(i32, i32, i32)], player: bool) -> u32 {
+        let level = i32::from(self.level);
+        let mut decay = if level > 54 {
+            rules.i("NPC:MajorNPCCorpseDecayTime")
+        } else {
+            rules.i("NPC:MinorNPCCorpseDecayTime")
+        };
+        if player {
+            decay = rules.i("Character:CorpseDecayTime");
+        } else if self.is_empty() {
+            decay = rules.i("NPC:EmptyNPCCorpseDecayTime").saturating_add(1000);
+        } else if let Some(&(_, _, secs)) = times.iter().find(|t| (t.0..=t.1).contains(&level)) {
+            decay = secs.saturating_mul(1000);
+        }
+        decay.max(1) as u32
     }
 
     /// Corpse::IsEmpty
@@ -340,7 +364,9 @@ impl Server {
             loot_req_error(self, id, response::SOMEONE_ELSE);
             return;
         }
-        if cp.player.as_ref().is_some_and(|p| p.locked) && admin < crate::chat::STATUS_GM_ADMIN {
+        if cp.player.as_ref().map_or(cp.loot.locked, |p| p.locked)
+            && admin < crate::chat::STATUS_GM_ADMIN
+        {
             loot_req_error(self, id, response::SOMEONE_ELSE);
             if let Some(c) = self.cl(id) {
                 c.message(
@@ -556,6 +582,7 @@ impl Server {
             return;
         };
         let cursor_empty = me.items.inv.cursor_empty();
+        let admin = me.admin;
         let Some(cp) = self.entity.corpses.get_mut(&lootee) else {
             return;
         };
@@ -576,6 +603,19 @@ impl Server {
             }
         };
         if cp.loot.request_type < LootRequestType::GmAllowed {
+            reset(self, true);
+            return;
+        }
+        // a corpse locked by a script (or a GM) is not looted by a non-GM
+        if cp.player.as_ref().map_or(cp.loot.locked, |p| p.locked)
+            && admin < crate::chat::STATUS_GM_ADMIN
+        {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    crate::inventory::chat_color::RED,
+                    "Error: Corpse locked by GM.",
+                );
+            }
             reset(self, true);
             return;
         }

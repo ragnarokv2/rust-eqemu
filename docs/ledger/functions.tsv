@@ -1825,7 +1825,7 @@ zone/corpse.cpp Corpse::RemoveCash	present	crates/zone/src/quest_corpses.rs	-	ev
 zone/corpse.cpp Corpse::RemoveConsentName	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::RemoveItem	present	crates/zone/src/corpse.rs	-	2 definitions
 zone/corpse.cpp Corpse::RemoveItemByID	present	crates/zone/src/quest_corpses.rs	-	evidence.tsv
-zone/corpse.cpp Corpse::ResetDecayTimer	present	crates/zone/src/quest_corpses.rs	-	
+zone/corpse.cpp Corpse::ResetDecayTimer	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::Save	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::SendEndLootErrorPacket	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::SendLootReqErrorPacket	present	crates/zone/src/corpse.rs	-	

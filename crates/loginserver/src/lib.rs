@@ -791,6 +791,7 @@ pub async fn run_command(dir: &str, args: &[String]) -> i32 {
 }
 
 pub async fn run(dir: &str) -> i32 {
+    crypto::return_big_blocks_to_os();
     run_with(dir, false).await
 }
 

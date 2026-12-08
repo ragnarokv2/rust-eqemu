@@ -642,7 +642,7 @@ Corpse:GetOwnerName	present	crates/eq-quest-lua		method
 Corpse:GetPlatinum	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_npc_state.rs	method
 Corpse:GetSilver	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_npc_state.rs	method
 Corpse:GetWornItem	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
-Corpse:HasItem	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs tests/g7c/lua_inventory.rs	method
+Corpse:HasItem	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_inventory.rs	method
 Corpse:IsEmpty	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 Corpse:IsLocked	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs	method
 Corpse:IsRezzed	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
@@ -683,7 +683,7 @@ Door:GetDoorParam	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetDzSwitchID	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetGuildID	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	method
-Door:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
+Door:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
 Door:GetIncline	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetInvertState	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetKeyItem	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
@@ -725,7 +725,7 @@ Entity:CastToMerc	missing			method
 Entity:CastToMob	present	crates/eq-quest-lua		method
 Entity:CastToNPC	present	crates/eq-quest-lua		method
 Entity:CastToObject	present	crates/eq-quest-lua		method
-Entity:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
+Entity:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
 Entity:IsAura	present	crates/eq-quest-lua		method
 Entity:IsBeacon	present	crates/eq-quest-lua		method
 Entity:IsBot	present	crates/eq-quest-lua		method
@@ -774,7 +774,7 @@ EntityList:GetCloseMobList	present	crates/eq-quest-lua		method, 2 overloads
 EntityList:GetCorpseByID	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs	method
 EntityList:GetCorpseByName	present	crates/eq-quest-lua		method
 EntityList:GetCorpseByOwner	present	crates/eq-quest-lua		method
-EntityList:GetCorpseList	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
+EntityList:GetCorpseList	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs	method
 EntityList:GetDoorsByDBID	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 EntityList:GetDoorsByDoorID	present	crates/eq-quest-lua		method
 EntityList:GetDoorsByID	present	crates/eq-quest-lua		method
@@ -979,7 +979,7 @@ Expedition:AddLockoutDuration	present	crates/eq-quest-lua	tests/g7c/lua_expediti
 Expedition:AddReplayLockout	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
 Expedition:AddReplayLockoutDuration	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method, 2 overloads
 Expedition:GetDynamicZoneID	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
-Expedition:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
+Expedition:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
 Expedition:GetInstanceID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/g7c/lua_expedition.rs	method
 Expedition:GetLeaderName	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
 Expedition:GetLockouts	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
@@ -1056,7 +1056,7 @@ Group:DisbandGroup	present	crates/eq-quest-lua	tests/g7c/lua_group.rs	method
 Group:DoesAnyMemberHaveExpeditionLockout	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method, 2 overloads
 Group:GetAverageLevel	present	crates/eq-quest-lua	tests/g7c/lua_group.rs	method
 Group:GetHighestLevel	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
-Group:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
+Group:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
 Group:GetLeader	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
 Group:GetLeaderName	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
 Group:GetLowestLevel	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
@@ -1094,7 +1094,7 @@ Inventory:GetAugmentIDsBySlotID	present	crates/eq-quest-lua	tests/g7c/lua_invent
 Inventory:GetItem	present	crates/eq-quest-lua	tests/g7c/lua_inventory.rs tests/g7c/lua_item.rs tests/g7c/lua_item_inst.rs	method, 2 overloads
 Inventory:GetSlotByItemInst	present	crates/eq-quest-lua	tests/g7c/lua_inventory.rs	method
 Inventory:HasAugmentEquippedByID	present	crates/eq-quest-lua	tests/g7c/lua_inventory.rs	method
-Inventory:HasItem	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs tests/g7c/lua_inventory.rs	method, 3 overloads
+Inventory:HasItem	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_inventory.rs	method, 3 overloads
 Inventory:HasItemByLoreGroup	present	crates/eq-quest-lua	tests/g7c/lua_inventory.rs	method, 2 overloads
 Inventory:HasItemByUse	present	crates/eq-quest-lua	tests/g7c/lua_inventory.rs	method, 3 overloads
 Inventory:HasItemEquippedByID	present	crates/eq-quest-lua	tests/g7c/lua_inventory.rs	method
@@ -1314,7 +1314,7 @@ ItemInst:GetEvolveLoreID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	
 ItemInst:GetEvolveProgression	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetEvolveUniqueID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetExp	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
-ItemInst:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
+ItemInst:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
 ItemInst:GetItem	present	crates/eq-quest-lua	tests/g7c/lua_inventory.rs tests/g7c/lua_item.rs tests/g7c/lua_item_inst.rs	method, 2 overloads
 ItemInst:GetItemID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs	method
 ItemInst:GetItemLink	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
@@ -2052,7 +2052,7 @@ NPC:GetSwarmOwner	present	crates/eq-quest-lua		method
 NPC:GetSwarmTarget	present	crates/eq-quest-lua		method
 NPC:GetWaypointMax	present	crates/eq-quest-lua		method
 NPC:HasAISpellEffect	present	crates/eq-quest-lua		method
-NPC:HasItem	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs tests/g7c/lua_inventory.rs	method
+NPC:HasItem	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_inventory.rs	method
 NPC:HasSpecialAbilities	present	crates/eq-quest-lua		method
 NPC:IsAnimal	present	crates/eq-quest-lua		method
 NPC:IsGuarding	present	crates/eq-quest-lua		method
@@ -2133,7 +2133,7 @@ Object:GetDBID	present	crates/eq-quest-lua	tests/g7c/lua_object.rs tests/gm_even
 Object:GetEntityVariable	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Object:GetEntityVariables	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Object:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	method
-Object:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
+Object:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
 Object:GetIcon	present	crates/eq-quest-lua	tests/g7c/lua_object.rs	method
 Object:GetItemID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs	method
 Object:GetModelName	present	crates/eq-quest-lua	tests/g7c/lua_object.rs tests/gm_events_click_object.rs	method
@@ -2739,7 +2739,7 @@ Raid:GetClientByIndex	present	crates/eq-quest-lua	tests/g7c/lua_raid.rs	method
 Raid:GetGroup	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_raid.rs	method, 2 overloads
 Raid:GetGroupNumber	present	crates/eq-quest-lua	tests/g7c/lua_raid.rs	method
 Raid:GetHighestLevel	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
-Raid:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
+Raid:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
 Raid:GetLeader	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
 Raid:GetLeaderName	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
 Raid:GetLowestLevel	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
@@ -2947,7 +2947,7 @@ Spawn:Enable	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method
 Spawn:Enabled	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method
 Spawn:ForceDespawn	present	crates/eq-quest-lua		method
 Spawn:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	method
-Spawn:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
+Spawn:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs tests/gm_events_augment.rs tests/gm_events_fish.rs tests/gm_events_forage.rs tests/gm_events_item_script.rs tests/gm_events_loot.rs	method
 Spawn:GetKillCount	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method
 Spawn:GetSpawnCondition	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method
 Spawn:GetVariance	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method
@@ -4206,7 +4206,7 @@ eq.get_clean_npc_name_by_id	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups
 eq.get_consider_level_name	present	crates/eq-quest-lua		function
 eq.get_currency_id	present	crates/eq-quest-lua		function
 eq.get_currency_item_id	present	crates/eq-quest-lua		function
-eq.get_data	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	function
+eq.get_data	present	crates/eq-quest-lua	tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	function
 eq.get_data_expires	present	crates/eq-quest-lua		function
 eq.get_data_remaining	present	crates/eq-quest-lua		function
 eq.get_deity_bitmask	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function

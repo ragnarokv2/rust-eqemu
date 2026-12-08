@@ -269,6 +269,8 @@ pub struct Npc {
     pub follow_id: u16,
     pub follow_distance: i32,
     pub follow_can_run: bool,
+    /// NPC::pet_spell_id: a script's `SetPetSpellID` on any NPC (a pet's own state keeps the spell it was made with)
+    pub pet_spell_id: u16,
     /// Mob::orig_name: the name before a `TempName` (empty until one)
     pub orig_name: Vec<u8>,
     pub ignore_despawn: bool,
@@ -585,6 +587,7 @@ impl Npc {
             follow_id: 0,
             follow_distance: 100,
             follow_can_run: true,
+            pet_spell_id: 0,
             ignore_despawn: t.ignore_despawn,
             p_depop: false,
             spawned: false,

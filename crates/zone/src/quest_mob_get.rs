@@ -430,7 +430,7 @@ impl Server {
             "IsAnimation" => b(npc?.pet.as_ref()?.pet_type == 1),
             // _IsTempPet: set by Mob::TemporaryPets, which also gives the pet its swarm owner
             "IsTemporaryPet" => b(npc?.swarm.is_some()),
-            "GetPetSpellID" => b(npc?.pet.as_ref().map_or(0, |p| p.spell_id)),
+            "GetPetSpellID" => b(npc?.pet.as_ref().map_or(npc?.pet_spell_id, |p| p.spell_id)),
             "IsAutoFireEnabled" => b(c?.combat.auto_fire),
             "GetDuelTarget" => b(c?.duel_target),
             "AutoSplitEnabled" => b({ c?.pp.autosplit } != 0),
@@ -2061,12 +2061,13 @@ impl Server {
             // NPC::RemoveSpellEffectFromNPCList
             "RemoveAISpellEffect" => n.spell_effects.retain(|e| f64::from(e.0) != a[0]),
             "SetSp2" => n.spawn_group_id = a[0] as i64 as u32,
-            // NPC::pet_spell_id: kept on the pet state, so only a pet remembers it (shortcut)
+            // NPC::pet_spell_id: every NPC has it; a pet's own state is kept in step
             "SetSpellFocusDMG" => n.spell_focus.0 = a[0] as i64 as i32,
             "SetSpellFocusHeal" => n.spell_focus.1 = a[0] as i64 as i32,
             "SetPetSpellID" => {
+                n.pet_spell_id = a[0] as i64 as u16;
                 if let Some(p) = n.pet.as_mut() {
-                    p.spell_id = a[0] as i64 as u16;
+                    p.spell_id = n.pet_spell_id;
                 }
             }
             "SetFollowDistance" => n.follow_distance = a[0] as i64 as u32 as i32,
@@ -3143,6 +3144,10 @@ mod tests {
         );
         s.quest_mob_set(id, "SetSp2", [77.0, 0.0, 0.0, 0.0]);
         assert_eq!(s.entity.npcs[&id].spawn_group_id, 77);
+        // NPC::pet_spell_id belongs to every NPC, not only to a pet
+        assert_eq!(s.quest_mob_get(id, "GetPetSpellID", [0.0; 2]), Some(0.0));
+        s.quest_mob_set(id, "SetPetSpellID", [55.0, 0.0, 0.0, 0.0]);
+        assert_eq!(s.quest_mob_get(id, "GetPetSpellID", [0.0; 2]), Some(55.0));
         assert_eq!(s.quest_mob_get(id, "GetSpellScale", [0.0; 2]), Some(0.0));
     }
 

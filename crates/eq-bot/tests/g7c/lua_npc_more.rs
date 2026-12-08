@@ -76,11 +76,12 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetNPCFactionID()",
         "901",
     ),
+    // NPC::SetNPCTintIndex only sends the appearance packet; the stored index stays the type's
     (
         1,
         "e.self:SetNPCTintIndex(3)",
         "e.self:GetNPCTintIndex()",
-        "3",
+        "9",
     ),
     (
         1,

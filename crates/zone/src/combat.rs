@@ -597,6 +597,28 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     let mut spell = std::mem::take(&mut m.spellbonuses);
     f.adjust_spell_bonuses(&m, r, &mut spell);
     m.spellbonuses = spell;
+    // Mob::ProcessItemCaps: the Sleeper's Tomb Avatar proc (2434) counts 100 of its ATK as item ATK (what the client
+    // does), and the item ATK, worn effects included, is held to CalcItemATKCap
+    if c.buffs
+        .slots
+        .iter()
+        .flatten()
+        .any(|b| b.row.spell_id == 2434)
+    {
+        m.itembonuses.atk += 100;
+        m.spellbonuses.atk -= 100;
+    }
+    m.itembonuses.atk = m.itembonuses.atk.min(c.item_atk_cap(rules));
+    m.itembonuses.more.spell_dmg = m
+        .itembonuses
+        .more
+        .spell_dmg
+        .min(rules.i("Character:ItemSpellDmgCap"));
+    m.itembonuses.more.heal_amt = m
+        .itembonuses
+        .more
+        .heal_amt
+        .min(rules.i("Character:ItemHealAmtCap"));
     (m.heroic_str, m.heroic_agi, m.heroic_dex) = (ib.heroic[0], ib.heroic[3], ib.heroic[2]);
     m.weight = c.vitals.weight;
     m.intoxication = pp.intoxication as i32;

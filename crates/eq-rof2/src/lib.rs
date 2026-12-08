@@ -156,6 +156,17 @@ impl OpcodeMap {
         }
         m
     }
+    /// `parse` of a patch_RoF2.conf read from disk, with the registered extensions' lines behind it: an opcode
+    /// of an extension that the file has no line for keeps the extension's wire opcode (a line of the file wins).
+    pub fn parse_with_extensions(conf: &str) -> OpcodeMap {
+        let mut all = String::new();
+        for e in extensions() {
+            all.push_str(e.conf);
+            all.push('\n');
+        }
+        all.push_str(conf);
+        OpcodeMap::parse(&all)
+    }
     pub fn emu_to_eq(&self, op: EmuOp) -> u16 {
         self.emu_to_eq.get(op.0 as usize).copied().unwrap_or(0)
     }

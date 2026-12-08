@@ -746,17 +746,10 @@ impl Server {
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
             if n.npc_type.merchanttype == 0 && n.class_ != 62 {
                 Box::pin(self.award_kill_exp(winner, &n)).await;
-                // the solo XP path's own TrySpellOnKill
-                let wname = self
-                    .entity
-                    .clients
-                    .get(&winner)
-                    .map(|c| String::from_utf8_lossy(&c.name).to_string())
-                    .unwrap_or_default();
-                if self.ultimate_owner(source) == winner
-                    && self.groups.get_group_by_client_name(&wname).is_none()
-                    && self.raids.by_member(&wname).is_none()
-                {
+                // the XP path's own TrySpellOnKill: the raid's or the group's split, or the solo award (not for
+                // a gray kill, nor for the pet of a player or bot)
+                let fire = self.kill_exp_spell_on_kill(winner, source, &n);
+                if fire {
                     Box::pin(self.try_spell_on_kill(source, n.level, spell)).await;
                 }
             }
@@ -835,6 +828,42 @@ impl Server {
         }
         for id in expired {
             self.remove_entity(id, Some(0));
+        }
+    }
+
+    /// Whether the XP path of `NPC::Death` runs the killer's `TrySpellOnKill` for a kill `winner` was paid for:
+    /// after the raid's or the group's split when the killer (or its owner) is a member, after a solo award that
+    /// is not gray and that is not a player's or bot's pet's.
+    fn kill_exp_spell_on_kill(&self, winner: u16, source: u16, n: &Npc) -> bool {
+        let wname = self.name_of(winner);
+        let killers = [source, self.ultimate_owner(source)];
+        let named: Vec<String> = killers
+            .iter()
+            .filter(|k| self.entity.clients.contains_key(k))
+            .map(|&k| self.name_of(k))
+            .collect();
+        if let Some(rid) = self.raids.by_member(&wname).map(|r| r.id) {
+            named
+                .iter()
+                .any(|k| self.raids.by_member(k).is_some_and(|r| r.id == rid))
+        } else if let Some(gid) = self.groups.get_group_by_client_name(&wname).map(|g| g.id) {
+            named.iter().any(|k| {
+                self.groups
+                    .get_group_by_client_name(k)
+                    .is_some_and(|g| g.id == gid)
+            })
+        } else {
+            let level = self.entity.clients.get(&winner).map_or(0, |c| c.level);
+            let gray = self
+                .rules
+                .f()
+                .level_con(&self.rules.formula, level, n.level)
+                == con::GRAY;
+            let owned = n
+                .pet
+                .as_ref()
+                .is_some_and(|p| self.entity.clients.contains_key(&p.owner));
+            !gray && !owned && killers[1] == winner
         }
     }
 
@@ -2093,6 +2122,36 @@ mod tests {
                 .iter()
                 .all(|&(op, _)| op != OP_ZonePlayerToBind)
         );
+    }
+
+    /// `NPC::Death` (the XP path): the killer's `TrySpellOnKill` runs after a solo award only for a kill that is not
+    /// gray, and not for a player's pet that died. Before, a gray kill and a pet's death ran it too.
+    #[tokio::test]
+    async fn a_gray_solo_kill_has_no_kill_shot_of_its_own() {
+        use crate::client::Client;
+        use crate::itest::{dead_db, server, test_zone_row};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+        let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.level = 10;
+        let client = s.entity.add_client(c);
+        let npc = |level| {
+            Npc::new(
+                Arc::new(NpcType {
+                    level,
+                    ..Default::default()
+                }),
+                0,
+                [0.0; 4],
+                None,
+            )
+        };
+        assert!(s.kill_exp_spell_on_kill(client, client, &npc(10)));
+        assert!(!s.kill_exp_spell_on_kill(client, client, &npc(1)), "gray");
     }
 
     /// A solo kill tells the kill_exp hook the con level it paid at; a gray kill does not

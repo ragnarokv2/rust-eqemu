@@ -2,9 +2,7 @@
 //! (SE_SpellOnDeath 361): a killer fires spells on itself, a dying mob does before it dies.
 //! Kept C++ quirks: the item and buff kill procs use the resist difficulty of the AA bonus's spell (nothing
 //! here rolls it: the spell is cast on the caster itself); a buff's death spell is stored (limit, base), an
-//! AA's and an item's (base, limit). Not ported: the second `TrySpellOnKill` the upstream XP code runs for a
-//! grouped or raiding killer (only the final one and the solo XP one are), the gray con exception of it,
-//! the item bonuses' kill procs of the AA bonus's slot.
+//! AA's and an item's (base, limit). Not ported: the item bonuses' kill procs of the AA bonus's slot.
 
 use crate::Server;
 

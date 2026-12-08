@@ -617,6 +617,10 @@ impl Server {
             }
             return true;
         }
+        // a client's Harmony spell stops at the cast when the target is too high a level or immune to pacify
+        if !ae && self.harmony_blocks(caster, target, entry) {
+            return true;
+        }
         if entry.cast_restriction == 0 || self.pass_cast_restriction(target, entry.cast_restriction)
         {
             return self.target_combat_state_stops(caster, target, entry);

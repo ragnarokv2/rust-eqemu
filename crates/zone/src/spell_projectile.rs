@@ -245,7 +245,7 @@ impl Server {
             return false;
         }
         let from = [src.pos[0], src.pos[1], src.pos[2]];
-        let (hit, arc) = flight(distance3(from, [dst.pos[0], dst.pos[1], dst.pos[2]]), speed);
+        let (hit, _) = flight(distance3(from, [dst.pos[0], dst.pos[1], dst.pos[2]]), speed);
         slots.push(SpellProjectile {
             target,
             spell: 0,
@@ -257,8 +257,38 @@ impl Server {
             ranged: Some((skill, damage)),
             shot: ShotItems::default(),
         });
-        Box::pin(self.projectile_animation(source, target, item, item == 0, speed, arc, None))
+        // `SendItemAnimation(other, item, skillInUse, speed)`: the shot item's own type and model and the skill
+        // (the wire skill is the animation, the item's skill: Archery for a bow, Throwing for a thrown item)
+        self.load_items(vec![item]).await;
+        if let Some(it) = self.get_item(item).filter(|_| item != 0) {
+            self.send_arrow(
+                source,
+                target,
+                &it,
+                it.ItemType,
+                skill,
+                speed,
+                0.0,
+                0.0,
+                0.0,
+                None,
+            );
+        } else {
+            // an NPC's shot (`NPC::DoRangedAttackDmg`): the ammo model "IT10" showing its skill's item type
+            Box::pin(self.projectile_animation_skill(
+                source,
+                target,
+                0,
+                false,
+                speed,
+                0.0,
+                0.0,
+                0.0,
+                Some("IT10"),
+                skill,
+            ))
             .await;
+        }
         true
     }
 
@@ -443,6 +473,48 @@ mod tests {
         s.projectile_animation_aimed(npc, client, 0, true, 0.0, 0.0, 0.0, 0.0, None)
             .await;
         assert_eq!(sent(&mut s).1, 125.0);
+    }
+
+    /// `Mob::TryProjectileAttack` -> `SendItemAnimation`: the packet carries the shot's skill (the client picks the
+    /// attack animation from it), the item's own type and model; an NPC's shot is `ProjectileAnimation` with "IT10".
+    #[tokio::test]
+    async fn a_ranged_shot_packet_carries_skill_item_type_and_model() {
+        use eq_formulas::mob::skill as sk;
+        let (mut s, client, npc) = zone_fixture();
+        let mut src = crate::item_data::DbItems::default();
+        for (id, ty, file) in [(1001u32, 27u8, "IT90010"), (1002, 19, "IT63")] {
+            let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            d.ID = id;
+            d.ItemType = ty;
+            crate::pod::strn0cpy(&mut d.IDFile, file.as_bytes());
+            src.insert(d);
+        }
+        s.items.source = Box::new(src);
+        s.entity.clients.get_mut(&client).unwrap().position = [0.0; 4];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [10.0, 0.0, 0.0, 0.0];
+        // (skill, item, wire skill, item type, model); the shot flies from the client at the NPC
+        let cases = [
+            (sk::ARCHERY, 1001, 7u8, 27u8, "IT90010"),
+            (sk::THROWING, 1002, 51, 19, "IT63"),
+        ];
+        for (skill, item, wire, ty, model) in cases {
+            assert!(
+                s.try_projectile_attack(client, npc, skill, 5, item, 4.0)
+                    .await
+            );
+            s.spell_projectiles.clear();
+            // the NPC is the one near the shooter that gets the packet: read it from the client's outbox
+            let (op, b) = std::mem::take(&mut s.entity.clients.get_mut(&client).unwrap().outbox)
+                .pop()
+                .unwrap();
+            assert_eq!(op, OP_SomeItemPacketMaybe);
+            let p: Arrow_Struct = eq_rof2::pod::read(&b).unwrap();
+            assert_eq!(
+                ({ p.skill }, { p.item_type }, { p.item_id }),
+                (wire, ty, item)
+            );
+            assert_eq!(crate::pod::cstr(&{ p.model_name }), model.as_bytes());
+        }
     }
 
     /// A target optional spell is not landed at once: the bolt takes its time, and the spell lands when it arrives.

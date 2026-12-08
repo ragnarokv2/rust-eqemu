@@ -40,6 +40,8 @@ pub(crate) fn add_methods<M: UserDataMethods<ItemInst>>(m: &mut M) {
     for name in ["IsAttuned", "IsInstNoDrop"] {
         m.add_method(name, |_, i, ()| Ok(ext(i).attuned));
     }
+    // GetPrice: ItemInstance::GetPrice is the instance's own price (SetPrice), 0 until a script sets one
+    m.add_method("GetPrice", |_, i, ()| Ok(ext(i).price));
     m.add_method("GetSerialNumber", |_, i, ()| Ok(ext(i).serial_number));
     m.add_method("GetTaskDeliveredCount", |_, i, ()| {
         Ok(ext(i).task_delivered_count)

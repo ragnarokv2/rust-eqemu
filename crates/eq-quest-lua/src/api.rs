@@ -809,11 +809,7 @@ impl UserData for ItemInst {
             Ok(i.info.as_ref().map_or(0, |x| x.id))
         });
         // the item's own columns, read through the host (a null instance answers 0)
-        for (name, field) in [
-            ("GetItemType", "ItemType"),
-            ("GetPrice", "Price"),
-            ("GetAugmentType", "AugType"),
-        ] {
+        for (name, field) in [("GetItemType", "ItemType"), ("GetAugmentType", "AugType")] {
             m.add_method(name, move |lua, i, ()| {
                 let host = lua
                     .app_data_ref::<Rc<dyn QuestHost>>()

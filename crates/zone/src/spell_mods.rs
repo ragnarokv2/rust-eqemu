@@ -2003,8 +2003,16 @@ impl Server {
             (ds, spell, rev_ds, rev_spell) = (d, sp, r, rsp);
         } else {
             let (d, _) = self.buff_effect_sum(defender, SPELL_DAMAGE_SHIELD);
-            // (the worn items' spell damage shield comes from item spell effects: not ported)
-            ds = d + self.aa_effect_sum(defender, SPELL_DAMAGE_SHIELD);
+            // the worn items' spell damage shield (their worn spell effects)
+            let worn: i32 = self.entity.clients.get(&defender).map_or(0, |c| {
+                c.vitals
+                    .worn_fx
+                    .iter()
+                    .filter(|f| f.id == SPELL_DAMAGE_SHIELD)
+                    .map(|f| f.value)
+                    .sum()
+            });
+            ds = d + i64::from(worn) + self.aa_effect_sum(defender, SPELL_DAMAGE_SHIELD);
             // "you are burned"
             (spell, rev_ds, rev_spell) = (Some(2166), 0, None);
         }
@@ -2412,6 +2420,22 @@ mod tests {
             .filter(|p| p.spellid == 0 && p.source == client && p.target == npc)
             .count();
         assert_eq!(seen, 1);
+    }
+
+    /// `Mob::DamageShield(attacker, true)`: the spell damage shield counts the worn items' effects too. Before, only
+    /// the buffs and the AAs did and a worn shield never answered a spell.
+    #[tokio::test]
+    async fn a_worn_spell_damage_shield_answers_a_spell() {
+        let (mut s, client, npc) = world();
+        s.entity.clients.get_mut(&client).unwrap().vitals.worn_fx =
+            vec![crate::spell_bonuses::Fx {
+                id: SPELL_DAMAGE_SHIELD,
+                value: -7,
+                ..Default::default()
+            }];
+        let before = s.entity.npcs[&npc].current_hp;
+        s.damage_shield(client, npc, true, false).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, before - 7);
     }
 
     /// A reverse damage shield is on the attacker; a positive shield heals the attacker; the attacker's

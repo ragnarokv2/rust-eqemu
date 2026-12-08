@@ -18,7 +18,7 @@ impl Server {
             decay_ms: c.decay.remaining(),
             decay_total: c.decay.duration(),
             rezzed: p.is_some_and(|p| p.rezzed),
-            locked: p.is_some_and(|p| p.locked),
+            locked: p.map_or(c.loot.locked, |p| p.locked),
             items: c
                 .loot
                 .items
@@ -44,15 +44,19 @@ impl Server {
         match op {
             // the async ones are run by `quest_do` before this
             CorpseOp::Bury | CorpseOp::Summon { .. } => {}
-            CorpseOp::Lock(on) => {
-                if let Some(p) = c.player.as_mut() {
-                    p.locked = on;
-                }
-            }
+            // Corpse::Lock / UnLock: m_is_locked of any corpse (a player corpse keeps it in its record)
+            CorpseOp::Lock(on) => match c.player.as_mut() {
+                Some(p) => p.locked = on,
+                None => c.loot.locked = on,
+            },
             CorpseOp::SetDecayTimer(ms) => c.decay.start(ms),
-            // Corpse::ResetDecayTimer: the timer's own length again
+            // Corpse::ResetDecayTimer: the decay time of the level, the player or empty rule, or the
+            // `decaytime` row (not the timer's own length)
             CorpseOp::ResetDecayTimer => {
-                let ms = c.decay.duration();
+                let times = crate::corpse::decay_times(&self.vars);
+                let ms = c
+                    .loot
+                    .reset_decay_ms(&self.rules, &times, c.player.is_some());
                 c.decay.start(ms);
             }
             CorpseOp::SetCash {
@@ -203,6 +207,56 @@ mod tests {
         s.quest_corpse_op(40, CorpseOp::RemoveCash);
         assert!(s.quest_corpse_info(40).unwrap().empty);
         assert!(s.quest_corpse_info(41).is_none());
+    }
+
+    /// Corpse:Lock / UnLock on an NPC corpse (m_is_locked is a member of any corpse) and Corpse:ResetDecayTimer, which
+    /// re-derives the decay time (the minor NPC rule here: a level 10 corpse with loot, no `decaytime` row) instead
+    /// of starting the timer again at its own length.
+    #[test]
+    fn a_script_locks_an_npc_corpse_and_resets_its_decay_time() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut loot = crate::corpse::CorpseLoot::empty(10, 0);
+        loot.items.push(LootItem {
+            item_id: 5,
+            equip_slot: -1,
+            lootslot: 1,
+            ..Default::default()
+        });
+        s.entity.corpses.insert(
+            40,
+            Corpse {
+                position: [0.0; 4],
+                spawn: crate::pod::zeroed(),
+                decay: Timer::new(60_000),
+                loot,
+                player: None,
+            },
+        );
+        assert!(!s.quest_corpse_info(40).unwrap().locked);
+        s.quest_corpse_op(40, CorpseOp::Lock(true));
+        assert!(s.quest_corpse_info(40).unwrap().locked);
+        s.quest_corpse_op(40, CorpseOp::Lock(false));
+        assert!(!s.quest_corpse_info(40).unwrap().locked);
+        s.quest_corpse_op(40, CorpseOp::SetDecayTimer(1000));
+        assert_eq!(s.quest_corpse_info(40).unwrap().decay_total, 1000);
+        s.quest_corpse_op(40, CorpseOp::ResetDecayTimer);
+        let minor = s.rules.i("NPC:MinorNPCCorpseDecayTime").max(1) as u32;
+        assert_eq!(s.quest_corpse_info(40).unwrap().decay_total, minor);
+        // an emptied corpse decays by the empty rule + 1 second
+        s.quest_corpse_op(
+            40,
+            CorpseOp::RemoveItemById {
+                item_id: 5,
+                quantity: 0,
+            },
+        );
+        s.quest_corpse_op(40, CorpseOp::ResetDecayTimer);
+        let empty = s
+            .rules
+            .i("NPC:EmptyNPCCorpseDecayTime")
+            .saturating_add(1000)
+            .max(1) as u32;
+        assert_eq!(s.quest_corpse_info(40).unwrap().decay_total, empty);
     }
 
     /// Corpse:AddItem puts a known item in the loot (an unknown item id is refused) and the corpse

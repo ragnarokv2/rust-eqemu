@@ -1934,7 +1934,10 @@ impl Server {
                                 &mut rng,
                             ) < 100.0
                         {
-                            self.fade_spell_buff(id, slot);
+                            // `if (!TryFadeEffect(slot)) BuffFadeBySlot(slot)`
+                            if !self.try_fade_effect(id, slot) {
+                                self.fade_spell_buff(id, slot);
+                            }
                             break;
                         }
                     }
@@ -1958,7 +1961,10 @@ impl Server {
                                 &mut rng,
                             ) < 100.0
                         {
-                            self.fade_spell_buff(id, slot);
+                            // `if (!TryFadeEffect(slot)) BuffFadeBySlot(slot)`
+                            if !self.try_fade_effect(id, slot) {
+                                self.fade_spell_buff(id, slot);
+                            }
                             break;
                         }
                     }
@@ -3528,6 +3534,31 @@ pub(crate) mod tests {
             vec![(npc, 104)],
             "the root's SE_CastOnFadeEffectAlways"
         );
+    }
+
+    /// `Mob::DoBuffTic` (SE_Root, SE_Fear): a root or fear the tic's resist check breaks fades through
+    /// `TryFadeEffect` and queues its SE_CastOnFadeEffectAlways spell. Before, it faded without the cast.
+    #[tokio::test]
+    async fn a_root_broken_on_a_tic_casts_its_fade_spell() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.rules.set("Spells:RootBreakCheckChance", "100");
+        let mob = s.spell_mob(caster).unwrap();
+        let mut root = spell(101, ROOT, 0, 10, true);
+        root.formula.effect_id[1] = 373;
+        root.formula.base_value[1] = 104;
+        root.formula.resist_type = 1;
+        root.formula.resist_difficulty = -1000;
+        s.spells.insert_for_test(root.clone());
+        s.spells.insert_for_test(spell(104, 0, 25, 0, false));
+        s.land_spell(caster, npc, &mob, &root).await;
+        assert!(s.entity.npcs[&npc].buffs.rooted);
+        // the tic's check is made against the spell as it is then: this one is easy to break
+        root.formula.resist_difficulty = 1000;
+        s.spells.insert_for_test(root.clone());
+        crate::timer::set_for_test(6001);
+        s.process_spell_ticks().await;
+        assert!(!s.entity.npcs[&npc].buffs.rooted);
+        assert_eq!(s.fade_casts, vec![(npc, 104)]);
     }
 
     #[tokio::test]

@@ -7250,7 +7250,7 @@ zone/mob.cpp Mob::DoKnockback	present	crates/zone/src/quest_act.rs	-
 zone/mob.cpp Mob::DoLosChecks	present	crates/zone/src/los_cheat.rs	-	
 zone/mob.cpp Mob::Emote	present	crates/zone/src/quest.rs	-	
 zone/mob.cpp Mob::EntityVariableExists	present	crates/eq-quest-lua/src/data_api.rs	-	
-zone/mob.cpp Mob::ExecWeaponProc	present	crates/zone/src/procs.rs	-	
+zone/mob.cpp Mob::ExecWeaponProc	present	crates/zone/src/lib.rs	-	
 zone/mob.cpp Mob::FaceTarget	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::FillSpawnStruct	present	crates/zone/src/client.rs	-	
 zone/mob.cpp Mob::FindDestGroundZ	present	crates/zone/src/movement.rs	-	

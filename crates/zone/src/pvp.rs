@@ -501,6 +501,39 @@ mod tests {
         s.land_spell(a, a, &mob, &heal).await;
     }
 
+    /// `SpellOnTarget` / `DoCastingChecksOnTarget` (`pcnpc_only_flag`): a spell for players only does not take hold
+    /// on an NPC, one for NPCs only not on a player. Before, either held on anybody it was cast at.
+    #[tokio::test]
+    async fn a_spell_for_players_or_for_npcs_only_keeps_to_them() {
+        let (mut s, [a, b, _]) = world();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut heal = crate::spell_effects::tests::spell(356, 0, 40, 0, false);
+        heal.pcnpc_only = 2;
+        s.spells.insert_for_test(heal.clone());
+        let mob = s.spell_mob(a).unwrap();
+        s.entity.clients.get_mut(&b).unwrap().current_hp = 10;
+        s.land_spell(a, b, &mob, &heal).await;
+        assert_eq!(
+            s.entity.clients[&b].current_hp, 10,
+            "an NPC only spell on a player"
+        );
+        assert_eq!(
+            s.pcnpc_refusal(b, &heal),
+            Some("This spell only works on NPCs.")
+        );
+        heal.pcnpc_only = 1;
+        assert_eq!(s.pcnpc_refusal(b, &heal), None);
+        heal.formula.target_type = 33;
+        heal.pcnpc_only = 2;
+        assert_eq!(
+            s.pcnpc_refusal(b, &heal),
+            None,
+            "the hate list types skip it"
+        );
+    }
+
     /// `Mob::IsAttackAllowed` (`_BECOMENPC`): a client a GM turned into an NPC can be fought by a client of at most
     /// its level cap with no PVP flag, by none above it. Before, two clients without PVP or a duel never could.
     #[test]

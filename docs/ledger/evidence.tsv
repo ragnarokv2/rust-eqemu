@@ -2105,10 +2105,10 @@ functions	zone/questmgr.cpp QuestManager::scribespells	present	crates/eq-quest-l
 functions	zone/questmgr.cpp QuestManager::set_proximity_range	present	crates/eq-quest-lua/src/bindings.rs	function eq.set_proximity_range(x_range, y_range, z_range, enable_say)
 functions	zone/questmgr.cpp QuestManager::setnexthpevent	present	crates/eq-quest-lua/src/api.rs	("set_next_hp_event", false),
 functions	zone/questmgr.cpp QuestManager::setnextinchpevent	present	crates/eq-quest-lua/src/api.rs	("set_next_inc_hp_event", true),
-functions	zone/questmgr.cpp QuestManager::setsky	present	crates/eq-quest-lua/src/eq_world_api.rs	for (name, key) in [("rain", "rain"), ("snow", "snow"), ("set_sky", "sky")] {
+functions	zone/questmgr.cpp QuestManager::setsky	present	crates/eq-quest-lua/src/eq_world_api.rs	for (name, key) in [("rain", "rain"), ("snow", "rain"), ("set_sky", "sky")] {
 functions	zone/questmgr.cpp QuestManager::settime	present	crates/eq-quest-lua/src/api.rs	def!("set_time", |_l, inn, a: (i64, i64, Option<bool>)| {
 functions	zone/questmgr.cpp QuestManager::signal	present	crates/eq-quest-lua/src/api.rs	def!("signal", |_l, inn, a: (u32, i32, Option<i32>)| {
-functions	zone/questmgr.cpp QuestManager::snow	present	crates/eq-quest-lua/src/eq_world_api.rs	for (name, key) in [("rain", "rain"), ("snow", "snow"), ("set_sky", "sky")] {
+functions	zone/questmgr.cpp QuestManager::snow	present	crates/eq-quest-lua/src/eq_world_api.rs	for (name, key) in [("rain", "rain"), ("snow", "rain"), ("set_sky", "sky")] {
 functions	zone/questmgr.cpp QuestManager::spawn_condition	present	crates/eq-quest-lua/src/api.rs	def!("spawn_condition", |_l, inn, a: (String, u32, u16, i16)| {
 functions	zone/questmgr.cpp QuestManager::start	present	crates/eq-quest-lua/src/api.rs	def!("start", |_l, inn, grid: i32| {
 functions	zone/questmgr.cpp QuestManager::stop	present	crates/eq-quest-lua/src/api.rs	def!("stop", |_l, inn, _a: ()| {

@@ -1,4 +1,4 @@
-//! The look calls of `Mob` on an NPC (gate G7): a global NPC script changes race, gender, textures, size and
+//! The look and move calls (`GMMove`, `SendTo`) of `Mob` on an NPC (gate G7): a global NPC script changes race, gender, textures, size and
 //! appearance of a spawned NPC (`ChangeRace`, `ChangeGender`, `ChangeTexture`, `ChangeHelmTexture`, `ChangeSize`,
 //! `SetAppearance`, `SendIllusionPacket`) and reads them back a second later; an illusion changes what the mob
 //! shows, not what it is (`GetBaseRace`, `GetBaseGender`, `GetBaseSize` stay). Runs a real stack (scratch tables);
@@ -40,6 +40,19 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:SendIllusionPacket({race = 3, gender = 1, texture = 4})",
         "e.self:GetRace() .. ',' .. e.self:GetGender() .. ',' .. e.self:GetTexture() .. ',' .. e.self:GetBaseRace()",
         "3,1,4,1",
+    ),
+    // GMMove puts the NPC where it is told at once, SendTo does too (and changes z)
+    (
+        5,
+        "e.self:GMMove(100, 200, 30)",
+        "string.format('%.0f,%.0f,%.0f', e.self:GetX(), e.self:GetY(), e.self:GetZ())",
+        "100,200,30",
+    ),
+    (
+        6,
+        "e.self:SendTo(110, 210, 31)",
+        "string.format('%.0f,%.0f,%.0f', e.self:GetX(), e.self:GetY(), e.self:GetZ())",
+        "110,210,31",
     ),
 ];
 

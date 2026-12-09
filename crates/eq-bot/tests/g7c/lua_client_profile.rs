@@ -10,63 +10,63 @@ use std::time::Duration;
 use crate::common::*;
 use mysql_async::prelude::Queryable;
 
-/// (method call on `e.self`, column of `character_data` that holds the answer)
+/// (method call on `e.self` with its colon (the ledger names a method by its `:Name` in the source), column of `character_data` that holds the answer)
 const COLUMN: &[(&str, &str)] = &[
-    ("GetName()", "name"),
-    ("GetCleanName()", "name"),
-    ("GetLastName()", "last_name"),
-    ("GetLevel()", "level"),
-    ("GetRace()", "race"),
-    ("GetBaseRace()", "race"),
-    ("GetGender()", "gender"),
-    ("GetBaseGender()", "gender"),
-    ("GetClass()", "`class`"),
-    ("GetDeity()", "deity"),
-    ("GetFace()", "face"),
-    ("GetLuclinFace()", "face"),
-    ("GetBaseFace()", "face"),
-    ("GetHairColor()", "hair_color"),
-    ("GetHairStyle()", "hair_style"),
-    ("GetBeard()", "beard"),
-    ("GetBeardColor()", "beard_color"),
-    ("GetEyeColor1()", "eye_color_1"),
-    ("GetEyeColor2()", "eye_color_2"),
-    ("GetDrakkinHeritage()", "drakkin_heritage"),
-    ("GetDrakkinTattoo()", "drakkin_tattoo"),
-    ("GetDrakkinDetails()", "drakkin_details"),
-    ("GetSTR()", "str"),
-    ("GetSTA()", "sta"),
-    ("GetCHA()", "cha"),
-    ("GetDEX()", "dex"),
-    ("GetINT()", "`int`"),
-    ("GetAGI()", "agi"),
-    ("GetWIS()", "wis"),
-    ("GetBaseSTR()", "str"),
-    ("GetBaseSTA()", "sta"),
-    ("GetBaseCHA()", "cha"),
-    ("GetBaseDEX()", "dex"),
-    ("GetBaseINT()", "`int`"),
-    ("GetBaseAGI()", "agi"),
-    ("GetBaseWIS()", "wis"),
-    ("GetEXP()", "exp"),
-    ("GetAAExp()", "aa_exp"),
-    ("GetAAPoints()", "aa_points"),
-    ("GetSpentAA()", "aa_points_spent"),
-    ("GetSkillPoints()", "points"),
-    ("GetAnon()", "anon"),
-    ("GetIntoxication()", "intoxication"),
+    (":GetName()", "name"),
+    (":GetCleanName()", "name"),
+    (":GetLastName()", "last_name"),
+    (":GetLevel()", "level"),
+    (":GetRace()", "race"),
+    (":GetBaseRace()", "race"),
+    (":GetGender()", "gender"),
+    (":GetBaseGender()", "gender"),
+    (":GetClass()", "`class`"),
+    (":GetDeity()", "deity"),
+    (":GetFace()", "face"),
+    (":GetLuclinFace()", "face"),
+    (":GetBaseFace()", "face"),
+    (":GetHairColor()", "hair_color"),
+    (":GetHairStyle()", "hair_style"),
+    (":GetBeard()", "beard"),
+    (":GetBeardColor()", "beard_color"),
+    (":GetEyeColor1()", "eye_color_1"),
+    (":GetEyeColor2()", "eye_color_2"),
+    (":GetDrakkinHeritage()", "drakkin_heritage"),
+    (":GetDrakkinTattoo()", "drakkin_tattoo"),
+    (":GetDrakkinDetails()", "drakkin_details"),
+    (":GetSTR()", "str"),
+    (":GetSTA()", "sta"),
+    (":GetCHA()", "cha"),
+    (":GetDEX()", "dex"),
+    (":GetINT()", "`int`"),
+    (":GetAGI()", "agi"),
+    (":GetWIS()", "wis"),
+    (":GetBaseSTR()", "str"),
+    (":GetBaseSTA()", "sta"),
+    (":GetBaseCHA()", "cha"),
+    (":GetBaseDEX()", "dex"),
+    (":GetBaseINT()", "`int`"),
+    (":GetBaseAGI()", "agi"),
+    (":GetBaseWIS()", "wis"),
+    (":GetEXP()", "exp"),
+    (":GetAAExp()", "aa_exp"),
+    (":GetAAPoints()", "aa_points"),
+    (":GetSpentAA()", "aa_points_spent"),
+    (":GetSkillPoints()", "points"),
+    (":GetAnon()", "anon"),
+    (":GetIntoxication()", "intoxication"),
 ];
 
 /// (method call, column of `character_currency`)
 const CURRENCY: &[(&str, &str)] = &[
-    ("GetMoney(3, 0)", "platinum"),
-    ("GetMoney(2, 0)", "gold"),
-    ("GetMoney(1, 0)", "silver"),
-    ("GetMoney(0, 0)", "copper"),
-    ("GetMoney(3, 1)", "platinum_bank"),
-    ("GetMoney(2, 1)", "gold_bank"),
-    ("GetEbonCrystals()", "ebon_crystals"),
-    ("GetRadiantCrystals()", "radiant_crystals"),
+    (":GetMoney(3, 0)", "platinum"),
+    (":GetMoney(2, 0)", "gold"),
+    (":GetMoney(1, 0)", "silver"),
+    (":GetMoney(0, 0)", "copper"),
+    (":GetMoney(3, 1)", "platinum_bank"),
+    (":GetMoney(2, 1)", "gold_bank"),
+    (":GetEbonCrystals()", "ebon_crystals"),
+    (":GetRadiantCrystals()", "radiant_crystals"),
 ];
 
 #[test]
@@ -109,7 +109,7 @@ fn group7c_client_profile_getters() {
                 .await
                 .unwrap()
                 .flatten();
-            cases.push((format!("e.self:{call}"), v.unwrap_or_default()));
+            cases.push((format!("e.self{call}"), v.unwrap_or_default()));
         }
         for (call, col) in CURRENCY {
             let v: String = c
@@ -119,7 +119,7 @@ fn group7c_client_profile_getters() {
                 .await
                 .unwrap()
                 .unwrap();
-            cases.push((format!("e.self:{call}"), v));
+            cases.push((format!("e.self{call}"), v));
         }
         let class: u32 = c
             .query_first(format!(

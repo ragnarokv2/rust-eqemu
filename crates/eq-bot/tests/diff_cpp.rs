@@ -1955,8 +1955,8 @@ async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name:
     let mut qs: Vec<String> = vec![
         "CREATE TEMPORARY TABLE t_npc SELECT * FROM npc_types WHERE id = (SELECT MIN(npcID) FROM spawnentry WHERE spawngroupID IN (SELECT spawngroupID FROM spawn2 WHERE zone = 'SHORT' AND version = 0))".to_string(),
         format!("UPDATE t_npc SET id = 99990001, name = '{name}', lastname = '', level = 1, maxlevel = 1, hp = {}, race = 1, class = 1, \
-                 special_abilities = '', bodytype = 1, ac = 0, npc_aggro = 0, aggroradius = 0, assistradius = 0, runspeed = 0, loottable_id = {}, merchant_id = 0, \
-                 {} mindmg = 0, maxdmg = 0, MR = 0, CR = 0, DR = 0, FR = 0, PR = 0", if loot { 3 } else { 1000 }, if loot { 99990001 } else { 0 }, if name == "Questgiver" { "npc_faction_id = 0," } else { "" }),
+                 special_abilities = '', bodytype = 1, ac = 0, {} loottable_id = {}, merchant_id = 0, \
+                 {} mindmg = 0, maxdmg = 0, MR = 0, CR = 0, DR = 0, FR = 0, PR = 0", if loot { 3 } else { 1000 }, if loot { "" } else { "npc_aggro = 0, aggroradius = 0, assistradius = 0, runspeed = 0," }, if loot { 99990001 } else { 0 }, if name == "Questgiver" { "npc_faction_id = 0," } else { "" }),
         "INSERT INTO npc_types SELECT * FROM t_npc".to_string(),
         format!("CREATE TEMPORARY TABLE t_sg SELECT * FROM spawngroup WHERE id = (SELECT MIN(spawngroupID) FROM spawn2 WHERE zone = '{short}' AND version = 0)"),
         "UPDATE t_sg SET id = 99990001, name = 'questdiff'".to_string(),

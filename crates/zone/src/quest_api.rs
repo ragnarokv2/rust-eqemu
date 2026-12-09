@@ -74,7 +74,7 @@ impl Server {
             bodytype: n.bodytype,
             size: n.size,
             deity: n.npc_type.deity,
-            base_race: n.race,
+            base_race: n.npc_type.race,
             engaged: n.is_engaged(),
             resumed_from_suspend: n.resumed_from_suspend,
             target: u32::from(n.combat.target.unwrap_or(0)),

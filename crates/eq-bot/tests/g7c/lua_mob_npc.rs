@@ -201,7 +201,8 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         1,
         "e.self:SetSeeInvisibleLevel(5); e.self:SetSeeInvisibleUndeadLevel(7); e.self:SetPseudoRoot(true)",
         "e.self:SeeInvisible() .. ',' .. e.self:SeeInvisibleUndead() .. ',' .. tostring(e.self:IsRooted())",
-        "5,7,true",
+        // a pseudo root only makes the NPC stand its ground: IsRooted is the rooted and permarooted flags
+        "5,7,false",
     ),
     (
         1,

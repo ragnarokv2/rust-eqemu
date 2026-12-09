@@ -11856,3 +11856,46 @@ end"#,
     assert_eq!(disabled.len(), 40);
     assert_eq!((disabled[0], disabled[39]), (101, 140));
 }
+
+#[test]
+fn bot_calls_answer_as_the_cpp_does_with_no_bots() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local l = eq.get_entity_list()
+  e.self:Say(table.concat({
+    eq.get_bot_class_by_id(1), eq.get_bot_gender_by_id(1), eq.get_bot_level_by_id(1), eq.get_bot_race_by_id(1),
+    "[" .. eq.get_bot_name_by_id(1) .. "]", #eq.get_bot_ids_by_character_id(5), #eq.get_bot_ids_by_character_id(5, 3),
+    tostring(l:GetBotByID(1).null), tostring(l:GetBotByName("x").null), #l:GetBotList().entries,
+    #l:GetBotListByCharacterID(1, 2).entries, tostring(l:GetBotOwnerByBotID(1).valid), tostring(l:GetRandomBot().null),
+    tostring(e.other:CastToBot().null), tostring(e.self:CastToMerc().null),
+    e.other:GetBotCreationLimit(), e.other:GetBotRequiredLevel(), e.other:GetBotSpawnLimit(),
+    e.other:GetBotCreationLimit(2), e.other:GetBotSpawnLimit(2),
+    Event.bot_create, Event.equip_item_bot, Event.unequip_item_bot,
+  }, ","))
+  l:SignalBotByBotID(1, 2); l:SignalAllBotsByOwnerName("x", 2); e.other:CampAllBots(); e.other:SetBotSpawnLimit(3, 2)
+end"#,
+    );
+    host.rules.borrow_mut().extend(
+        [("Bots:CreationLimit", "150"), ("Bots:SpawnLimit", "71")]
+            .map(|(k, v)| (k.into(), v.into())),
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            character_id: 55,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let said = host.calls().join("\n");
+    assert!(said.contains(",150,0,71,150,71,113,"), "{said}");
+    assert!(
+        said.contains(
+            "0,2,0,0,[],0,0,true,true,0,0,false,true,true,true,150,0,71,150,71,113,116,117"
+        ),
+        "{said}"
+    );
+}

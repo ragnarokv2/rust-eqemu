@@ -1836,6 +1836,29 @@ mod tests {
     }
 
     #[test]
+    fn compress_round_trips_whatever_the_body() {
+        // short, compressible (inflate buffer is 2048 bytes), noise (a body over the 2048 byte deflate buffer is not a real packet: the C++ sends its flag alone)
+        let noise = |n: usize| -> Vec<u8> {
+            (0..n as u32)
+                .map(|i| (i.wrapping_mul(2654435761) >> 13) as u8)
+                .collect()
+        };
+        for body in [
+            vec![7; 10],
+            vec![b'A'; 31],
+            (0..400u32).map(|i| ((i * 7) % 23) as u8).collect(),
+            noise(300),
+            vec![3; 2000],
+        ] {
+            let mut p = [&[0x00u8, 0x09][..], &body[..]].concat();
+            compress(&mut p, 2);
+            decompress(&mut p, 2);
+            assert_eq!(&p[..2], &[0x00, 0x09]);
+            assert_eq!(&p[2..], &body[..]);
+        }
+    }
+
+    #[test]
     fn compress_framing_matches_the_cpp() {
         // <= 30 bytes: 0xa5 + raw
         let mut p = vec![0, 0x09, 1, 2, 3];

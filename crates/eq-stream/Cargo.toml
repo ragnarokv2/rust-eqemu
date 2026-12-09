@@ -9,7 +9,7 @@ publish = false
 [dependencies]
 crc32fast = "1"
 eq-log = { path = "../eq-log" }
-flate2 = "1"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 
 [dev-dependencies]
 rand = "0.9"

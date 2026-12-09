@@ -469,7 +469,7 @@ async fn lua_quests_death_events_after_a_kill() {
             format!("UPDATE {character} SET level = 1, class = 1, race = 1, gm = 0, exp = 100, e_percent_to_aa = 0, exp_enabled = 1, cur_hp = 200, zone_id = {ZONE_ID}, x = 1, y = 2, z = 3, heading = 0 WHERE id = {id}"),
             format!("UPDATE {rules} SET rule_value = '100' WHERE rule_name = 'Aggro:ClientAggroCheckIdleInterval'"),
             format!("INSERT INTO {skills} (id, skill_id, value) VALUES ({id}, {}, 100), ({id}, {}, 45)", skill::OFFENSE, skill::HAND_TO_HAND),
-            format!("INSERT INTO {npc} (id, name, level, race, class, hp, mindmg, maxdmg, attack_delay, Accuracy, AGI, npc_faction_id, bodytype, spawn_limit) VALUES (1, 'Combat_Test_NPC', 1, 1, 1, 9, 1, 2, 8, 10000, 1, 0, 1, 1)"),
+            format!("INSERT INTO {npc} (id, name, level, race, class, hp, mindmg, maxdmg, attack_delay, Accuracy, AGI, npc_faction_id, bodytype, spawn_limit) VALUES (1, 'Combat_Test_NPC', 1, 1, 1, 9, 1, 1, 30, 10000, 1, 0, 1, 1)"),
             format!("INSERT INTO {group} (id, name) VALUES (1, 'Combat test group')"),
             format!("INSERT INTO {entry} (spawngroupID, npcID, chance) VALUES (1, 1, 100)"),
             format!("INSERT INTO {spawn} (id, spawngroupID, zone, x, y, z, respawntime, variance) VALUES (1, 1, 'qeynos2', 1.1, 6, 3, 60, 0)"),
@@ -559,6 +559,7 @@ end
         client.send(ops::OP_TargetMouse, &target.to_le_bytes());
         client.wait_for(ops::OP_MobHealth).await;
         client.send(ops::OP_AutoAttack, &[1, 0, 0, 0]);
+        // the NPC hits for 1 every 3 s, so the level 1 player outlives the 50 s below
         let start = Instant::now();
         loop {
             assert!(start.elapsed() < Duration::from_secs(50), "NPC did not die");

@@ -492,6 +492,9 @@ fn untargetable_mobs_and_swarm_pets() {
     let me = s.entity.add_client(c);
     let foe = npc(&mut s, 20, "");
     assert!(s.attack_allowed(me, foe), "an ordinary mob");
+    // a script's IsAttackAllowed(self) is true; the combat paths still never target themselves
+    assert!(s.is_attack_allowed(me, me) && s.is_attack_allowed(foe, foe));
+    assert!(!s.attack_allowed(me, me));
     s.entity.npcs.get_mut(&foe).unwrap().bodytype = 11;
     assert!(s.untargetable(foe));
     assert!(!s.attack_allowed(me, foe));

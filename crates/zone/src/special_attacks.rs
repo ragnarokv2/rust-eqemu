@@ -634,6 +634,14 @@ impl Server {
             || (n.ai.special[48] != 0 && self.entity.npcs.contains_key(&source))
     }
 
+    /// `Mob::IsAttackAllowed(target)` as a script asks it: a mob may attack itself ("you can attack yourself", before any
+    /// other check). Every other caller of `attack_allowed` is a combat path that never targets itself (upstream's
+    /// callers rule the caster out before they ask), and keeps the stricter answer.
+    pub(crate) fn is_attack_allowed(&self, source: u16, target: u16) -> bool {
+        (source == target && self.entity.mob_ref(source).is_some())
+            || self.attack_allowed(source, target)
+    }
+
     pub(crate) fn attack_allowed(&self, source: u16, target: u16) -> bool {
         if source == target || !self.fighter_alive(source) || !self.fighter_alive(target) {
             return false;

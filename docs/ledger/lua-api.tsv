@@ -1975,7 +1975,7 @@ MySQLPreparedStmt:rows_affected	present	crates/eq-quest-lua		method
 MySQLPreparedStmt:set_options	present	crates/eq-quest-lua		method
 NPC:AI_SetRoambox	present	crates/eq-quest-lua		method, 2 overloads
 NPC:AddAISpell	present	crates/eq-quest-lua		method, 2 overloads
-NPC:AddAISpellEffect	present	crates/eq-quest-lua		method
+NPC:AddAISpellEffect	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:AddCash	present	crates/eq-quest-lua	tests/g7c/lua_npc_state.rs	method
 NPC:AddItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_stat_bonuses.rs	method, 8 overloads
 NPC:AddLootTable	present	crates/eq-quest-lua		method, 2 overloads
@@ -1993,8 +1993,8 @@ NPC:DescribeSpecialAbilities	present	crates/eq-quest-lua		method
 NPC:DisplayWaypointInfo	present	crates/eq-quest-lua		method
 NPC:DoClassAttacks	present	crates/eq-quest-lua		method
 NPC:GetAccuracyRating	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
-NPC:GetAttackDelay	present	crates/eq-quest-lua		method
-NPC:GetAttackSpeed	present	crates/eq-quest-lua		method
+NPC:GetAttackDelay	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
+NPC:GetAttackSpeed	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetAvoidanceRating	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetBucket	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 NPC:GetBucketExpires	present	crates/eq-quest-lua		method
@@ -2018,8 +2018,8 @@ NPC:GetLDoNTrapType	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetLootList	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 NPC:GetLoottableID	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetMaxDMG	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
-NPC:GetMaxDamage	present	crates/eq-quest-lua		method
-NPC:GetMaxWp	present	crates/eq-quest-lua		method
+NPC:GetMaxDamage	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
+NPC:GetMaxWp	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetMinDMG	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetNPCAggro	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetNPCFactionID	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
@@ -2031,9 +2031,9 @@ NPC:GetNPCTintIndex	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetPetSpellID	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetPlatinum	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_npc_state.rs	method
 NPC:GetPrimSkill	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
-NPC:GetPrimaryFaction	present	crates/eq-quest-lua		method
+NPC:GetPrimaryFaction	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetRawAC	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
-NPC:GetScore	present	crates/eq-quest-lua		method
+NPC:GetScore	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetSecSkill	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetSilver	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_npc_state.rs	method
 NPC:GetSlowMitigation	present	crates/eq-quest-lua		method
@@ -2048,14 +2048,14 @@ NPC:GetSpawnPointZ	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetSpellFocusDMG	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetSpellFocusHeal	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetSpellScale	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
-NPC:GetSwarmOwner	present	crates/eq-quest-lua		method
-NPC:GetSwarmTarget	present	crates/eq-quest-lua		method
-NPC:GetWaypointMax	present	crates/eq-quest-lua		method
-NPC:HasAISpellEffect	present	crates/eq-quest-lua		method
+NPC:GetSwarmOwner	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
+NPC:GetSwarmTarget	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
+NPC:GetWaypointMax	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
+NPC:HasAISpellEffect	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:HasItem	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_inventory.rs tests/g7c/lua_script_kill.rs	method
-NPC:HasSpecialAbilities	present	crates/eq-quest-lua		method
+NPC:HasSpecialAbilities	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:IsAnimal	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
-NPC:IsGuarding	present	crates/eq-quest-lua		method
+NPC:IsGuarding	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:IsLDoNLocked	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:IsLDoNTrapDetected	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:IsLDoNTrapped	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
@@ -2077,12 +2077,12 @@ NPC:PickPocket	present	crates/eq-quest-lua		method
 NPC:RecalculateSkills	present	crates/eq-quest-lua		method
 NPC:ReloadSpells	present	crates/eq-quest-lua		method
 NPC:RemoveAISpell	present	crates/eq-quest-lua		method
-NPC:RemoveAISpellEffect	present	crates/eq-quest-lua		method
+NPC:RemoveAISpellEffect	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:RemoveCash	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 NPC:RemoveItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 3 overloads
 NPC:ResumeWandering	present	crates/eq-quest-lua		method
 NPC:ReturnHandinItems	present	crates/eq-quest-lua		method
-NPC:SaveGuardSpot	present	crates/eq-quest-lua		method, 3 overloads
+NPC:SaveGuardSpot	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method, 3 overloads
 NPC:ScaleNPC	present	crates/eq-quest-lua		method, 2 overloads
 NPC:SendPayload	present	crates/eq-quest-lua	tests/gm_events_points.rs	method, 2 overloads
 NPC:SetBucket	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
@@ -2112,7 +2112,7 @@ NPC:SetSimpleRoamBox	present	crates/eq-quest-lua		method, 3 overloads
 NPC:SetSp2	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:SetSpellFocusDMG	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:SetSpellFocusHeal	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
-NPC:SetSwarmTarget	present	crates/eq-quest-lua		method
+NPC:SetSwarmTarget	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:SetTaunting	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:SetWaypointPause	present	crates/eq-quest-lua		method
 NPC:Signal	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs	method

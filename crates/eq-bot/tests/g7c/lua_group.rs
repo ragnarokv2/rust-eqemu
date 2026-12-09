@@ -67,6 +67,7 @@ function event_command(e)
     rec('levels', function() return g:GetHighestLevel() .. ',' .. g:GetLowestLevel() .. ',' .. g:GetAverageLevel() end)
     rec('roles', function() return g:GetMemberRole(a) .. ',' .. g:GetMemberRole(b) end)
     rec('lockout', function() return tostring(g:DoesAnyMemberHaveExpeditionLockout('g7c-expedition', 'g7c-event')) end)
+    rec('lookup', function() return el:GetGroupByClient(b):GetLeaderName() .. ',' .. el:GetGroupByMob(b):GetLeaderName() .. ',' .. el:GetGroupByLeaderName('Grpone'):GroupCount() .. ',' .. el:GetGroupByID(g:GetID()):GroupCount() end)
   elseif e.command == 'g7cg2' then
     rec('roles', function() return g:GetMemberRole(a) .. ',' .. g:GetMemberRole(b) end)
   elseif e.command == 'g7cgm0' or e.command == 'g7cgm1' then
@@ -142,6 +143,8 @@ end
             // the leader has the leader role (8), the other member none
             ("roles", "8,0"),
             ("lockout", "false"),
+            // the entity list finds the group by member, mob, leader name and id
+            ("lookup", "Grpone,Grpone,2,2"),
         ] {
             check(&mut bad, &have, "Grpone", k, w);
         }

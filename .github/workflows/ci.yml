@@ -9,6 +9,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
+      # .cargo/config.toml links aarch64 with lld
+      - run: command -v ld.lld || { sudo apt-get update && sudo apt-get install -y lld; }
       # the vendored LuaJIT (mlua) builds with cc and make, both on the runner
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings

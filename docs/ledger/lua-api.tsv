@@ -638,7 +638,7 @@ Corpse:GetFirstSlotByItemID	present	crates/eq-quest-lua	tests/g7c/lua_entity_lis
 Corpse:GetGold	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_npc_state.rs	method
 Corpse:GetItemIDBySlot	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 Corpse:GetLootList	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
-Corpse:GetOwnerName	present	crates/eq-quest-lua		method
+Corpse:GetOwnerName	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 Corpse:GetPlatinum	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_npc_state.rs	method
 Corpse:GetSilver	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_npc_state.rs	method
 Corpse:GetWornItem	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
@@ -655,7 +655,7 @@ Corpse:ResetLooter	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 Corpse:Save	present	crates/eq-quest-lua	tests/g7c/lua_object.rs	method
 Corpse:SetCash	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 Corpse:SetDecayTimer	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
-Corpse:Summon	present	crates/eq-quest-lua		method
+Corpse:Summon	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 Corpse:UnLock	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 Corpse.null (property)	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs	property
 Corpse.valid (property)	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs	property

@@ -40,3 +40,5 @@ mod task_sets;
 mod timers;
 #[path = "ops_eq/zone_opcodes.rs"]
 mod zone_opcodes;
+#[path = "ops_eq/zone_state.rs"]
+mod zone_state;

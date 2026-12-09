@@ -1550,7 +1550,7 @@ Mob:BuffFadeDetrimental	present	crates/eq-quest-lua		method
 Mob:BuffFadeDetrimentalByCaster	present	crates/eq-quest-lua		method
 Mob:BuffFadeNonPersistDeath	present	crates/eq-quest-lua		method
 Mob:BuffFadeSongs	present	crates/eq-quest-lua		method
-Mob:CalculateDistance	present	crates/eq-quest-lua		method, 2 overloads
+Mob:CalculateDistance	present	crates/eq-quest-lua	tests/g7c/lua_group_npc.rs	method, 2 overloads
 Mob:CalculateHeadingToTarget	present	crates/eq-quest-lua		method
 Mob:CameraEffect	present	crates/eq-quest-lua		method, 3 overloads
 Mob:CanBuffStack	present	crates/eq-quest-lua		method, 2 overloads
@@ -1693,7 +1693,7 @@ Mob:GetFcDamageAmtIncoming	present	crates/eq-quest-lua		method
 Mob:GetFlurryChance	present	crates/eq-quest-lua		method
 Mob:GetGender	present	crates/eq-quest-lua		method
 Mob:GetGlobal	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
-Mob:GetHP	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs	method
+Mob:GetHP	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs tests/g7c/lua_group_npc.rs	method
 Mob:GetHPRatio	present	crates/eq-quest-lua		method
 Mob:GetHairColor	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Mob:GetHairStyle	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
@@ -1744,7 +1744,7 @@ Mob:GetManaRatio	present	crates/eq-quest-lua		method
 Mob:GetMaxAGI	present	crates/eq-quest-lua		method
 Mob:GetMaxCHA	present	crates/eq-quest-lua		method
 Mob:GetMaxDEX	present	crates/eq-quest-lua		method
-Mob:GetMaxHP	present	crates/eq-quest-lua	tests/common/mod.rs	method
+Mob:GetMaxHP	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_group_npc.rs	method
 Mob:GetMaxINT	present	crates/eq-quest-lua		method
 Mob:GetMaxMana	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetMaxSTA	present	crates/eq-quest-lua		method
@@ -1790,7 +1790,7 @@ Mob:GetSpecialAbilityParam	present	crates/eq-quest-lua		method
 Mob:GetSpecializeSkillValue	present	crates/eq-quest-lua		method
 Mob:GetSpellBonuses	present	crates/eq-quest-lua		method
 Mob:GetSpellHPBonuses	present	crates/eq-quest-lua		method
-Mob:GetTarget	present	crates/eq-quest-lua		method
+Mob:GetTarget	present	crates/eq-quest-lua	tests/g7c/lua_group_npc.rs	method
 Mob:GetTexture	present	crates/eq-quest-lua		method
 Mob:GetTimerDurationMS	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Mob:GetTimers	present	crates/eq-quest-lua		method

@@ -300,12 +300,19 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
                 .mob_info(entity_id)
                 .filter(|t| matches!(t.kind, Some(EntKind::Npc | EntKind::Client)));
             match target {
-                Some(t) if entity_id != owner.id => {
+                // IsAttackAllowed (true for itself), then AddToHateList (which ignores the owner itself)
+                Some(t)
+                    if i.host
+                        .mob_get(owner.id, "IsAttackAllowed", [f64::from(entity_id), 0.0])
+                        .is_some_and(|v| v != 0.0) =>
+                {
+                    if entity_id != owner.id {
+                        i.host.act(HostAction::Attack {
+                            npc: owner.id,
+                            target: entity_id,
+                        });
+                    }
                     let _ = t;
-                    i.host.act(HostAction::Attack {
-                        npc: owner.id,
-                        target: entity_id,
-                    });
                 }
                 Some(t) => i.host.mob_say(
                     owner.id,
@@ -364,10 +371,18 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
                 .into_iter()
                 .find(|r| i.host.npc_type_id(r.id) == npc_type);
             match target {
-                Some(t) if t.id != owner.id => i.host.act(HostAction::Attack {
-                    npc: owner.id,
-                    target: t.id,
-                }),
+                Some(t)
+                    if i.host
+                        .mob_get(owner.id, "IsAttackAllowed", [f64::from(t.id), 0.0])
+                        .is_some_and(|v| v != 0.0) =>
+                {
+                    if t.id != owner.id {
+                        i.host.act(HostAction::Attack {
+                            npc: owner.id,
+                            target: t.id,
+                        });
+                    }
+                }
                 Some(t) => {
                     let name = i.host.mob_name(t.id);
                     i.host

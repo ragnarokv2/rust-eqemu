@@ -10328,7 +10328,7 @@ zone/questmgr.cpp QuestManager::addloot	excluded	only Perl calls it (the port ru
 zone/questmgr.cpp QuestManager::addskill	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::aretaskscompleted	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::assigntask	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::attack	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::attack	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/questmgr.cpp QuestManager::attacknpc	present	crates/eq-quest-lua/src/eq_misc.rs	-	
 zone/questmgr.cpp QuestManager::attacknpctype	present	crates/eq-quest-lua/src/eq_misc.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::botquest	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv

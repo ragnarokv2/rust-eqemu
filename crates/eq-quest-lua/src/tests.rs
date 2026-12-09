@@ -11959,3 +11959,23 @@ end"#,
         host.calls()
     );
 }
+
+/// WriteFixedLengthString padded to the script's length with no limit: a huge length aborted the zone on the allocation.
+#[test]
+fn a_huge_fixed_string_length_is_capped_not_allocated() {
+    let d = Dir::new();
+    d.put(
+        "testzone/player.lua",
+        r#"function event_unhandled_opcode(e)
+  local q = Packet(Opcode.Marquee, 8)
+  q:WriteFixedLengthString(0, "ab", 2^40)
+  q:WriteFixedLengthString(0, "ab", 0x7fffffffffffffff)
+  q:WriteFixedLengthString(0, "ab", -5)
+  e.self:Message(15, "done " .. q:GetSize())
+end"#,
+    );
+    let (q, h) = engine(&d);
+    q.event_player(Event::UnhandledOpcode, CLIENT, "1 77 1 00", 1);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(h.calls().iter().any(|c| c.ends_with("done 8")));
+}

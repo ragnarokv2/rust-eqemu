@@ -366,7 +366,7 @@ pub(crate) fn install_popup(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Res
                 .filter(|_| !color.is_empty())
                 .and_then(|i| {
                     i.host.data_call(DataCall::NameLookup {
-                        what: "hex_color",
+                        what: "hex_color_exact",
                         id: 0,
                         name: color,
                     })

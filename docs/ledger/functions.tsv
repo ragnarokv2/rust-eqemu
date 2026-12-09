@@ -1308,8 +1308,8 @@ zone/client.cpp Client::WhoAll	present	crates/zone/src/chat.rs	-
 zone/client.cpp Client::WorldKick	present	crates/zone/src/client.rs	-	
 zone/client.cpp Client::~Client	present	crates/eq-bot/src/soak.rs	-	
 zone/client.cpp GetZoneModeString	present	crates/zone/src/zoning.rs	-	
-zone/client_bot.cpp Client::CampAllBots	excluded	S1 bots	-	evidence.tsv
-zone/client_bot.cpp Client::GetBotCreationLimit	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::CampAllBots	present	crates/eq-quest-lua/src/bot_api.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/client_bot.cpp Client::GetBotCreationLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client_bot.cpp Client::GetBotOption	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::GetBotRequiredLevel	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::GetBotSetting	excluded	S1 bots	-	evidence.tsv
@@ -2786,7 +2786,7 @@ zone/entity.cpp BulkZoneSpawnPacket::BulkZoneSpawnPacket	present	crates/zone/src
 zone/entity.cpp BulkZoneSpawnPacket::SendBuffer	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/entity.cpp BulkZoneSpawnPacket::~BulkZoneSpawnPacket	excluded	a destructor	-	evidence.tsv
 zone/entity.cpp Entity::CastToBeacon	excluded	a C++ downcast; the Rust entity kinds live in separate typed maps	-	evidence.tsv
-zone/entity.cpp Entity::CastToBot	excluded	S1 bots	-	evidence.tsv
+zone/entity.cpp Entity::CastToBot	present	crates/eq-quest-lua/src/bot_api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/entity.cpp Entity::CastToClient	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp Entity::CastToCorpse	present	crates/eq-quest-lua/src/mob_api.rs	-	2 definitions
 zone/entity.cpp Entity::CastToDoors	present	crates/zone/src/entity.rs	-	evidence.tsv
@@ -12507,7 +12507,7 @@ common/data_bucket.cpp DataBucket::CanCache	excluded	no data bucket cache: the b
 common/data_bucket.cpp DataBucket::CheckBucketMatch	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
 common/data_bucket.cpp DataBucket::ClearCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
 common/data_bucket.cpp DataBucket::DeleteCachedBuckets	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
-common/data_bucket.cpp DataBucket::DeleteData	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+common/data_bucket.cpp DataBucket::DeleteData	present	crates/zone/src/data_bucket.rs	-	evidence.tsv entry not needed (the scan says present)
 common/data_bucket.cpp DataBucket::DeleteFromCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
 common/data_bucket.cpp DataBucket::DeleteFromMissesCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
 common/data_bucket.cpp DataBucket::DeleteZoneFromCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv

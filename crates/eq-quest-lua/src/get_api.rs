@@ -126,8 +126,9 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetWaypointMax", Npc, Int),
     ("GetMaxDamage", Npc, Int),
     ("GetNPCHate", Npc, Int),
-    ("GetSwarmOwner", Npc, Ent),
-    ("GetSwarmTarget", Npc, Ent),
+    // lua_npc.cpp: both return the entity id (an int), 0 without a swarm
+    ("GetSwarmOwner", Npc, Int),
+    ("GetSwarmTarget", Npc, Int),
     ("IsLDoNTrapped", Npc, Bool),
     ("GetLDoNTrapType", Npc, Int),
     ("GetLDoNTrapSpellID", Npc, Int),

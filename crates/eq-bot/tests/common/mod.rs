@@ -47,6 +47,8 @@ const FULL: &[&str] = &[
     "command_subsettings",
     "base_data",
     "damageshieldtypes",
+    // Lua Zones:GetGraveyardX... read the graveyard row the zone row names
+    "graveyard",
     // Zone::LoadLevelEXPMods: read at zone boot with Zone:LevelBasedEXPMods (on in the PEQ rule set); an
     // empty copy would zero every experience gain
     "level_exp_mods",
@@ -96,6 +98,8 @@ const EMPTY: &[&str] = &[
     "raid_members",
     "raid_leaders",
     "tasks",
+    // TaskManager::LoadTaskSets (eq.first_task_in_set and the like)
+    "tasksets",
     "task_activities",
     "character_tasks",
     "character_activities",

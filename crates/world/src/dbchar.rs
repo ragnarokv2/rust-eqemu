@@ -498,30 +498,6 @@ impl Db {
         .await;
     }
 
-    /// AccountAltCurrencyRepository::FindByAccountAndCurrency(...).amount
-    pub async fn account_alt_currency(&self, account_id: u32, currency: u32) -> u32 {
-        self.rows(&format!(
-            "SELECT amount FROM {} WHERE account_id = {} AND currency_id = {}",
-            self.t("account_alt_currency"),
-            account_id,
-            currency
-        ))
-        .await
-        .first()
-        .map_or(0, |r| Cells(r).u32(0, 0))
-    }
-
-    pub async fn set_account_alt_currency(&self, account_id: u32, currency: u32, amount: u32) {
-        self.exec(&format!(
-            "UPDATE {} SET amount = {} WHERE account_id = {} AND currency_id = {}",
-            self.t("account_alt_currency"),
-            amount,
-            account_id,
-            currency
-        ))
-        .await;
-    }
-
     /// The EnterWorld character lookup (`name` = '...' LIMIT 1)
     pub async fn character_by_name(&self, name: &str) -> Option<CharacterData> {
         let l: Vec<CharacterData> = self
@@ -556,7 +532,6 @@ impl Db {
 pub const CHARACTER_TABLES: &[(&str, &str)] = &[
     ("adventure_stats", "player_id"),
     ("char_recipe_list", "char_id"),
-    ("character_aa_disabled", "character_id"),
     ("character_activities", "charid"),
     ("character_alt_currency", "char_id"),
     ("character_alternate_abilities", "id"),
@@ -568,7 +543,6 @@ pub const CHARACTER_TABLES: &[(&str, &str)] = &[
     ("character_currency", "id"),
     ("character_data", "id"),
     ("character_disciplines", "id"),
-    ("character_dynamic_aa_timers", "character_id"),
     ("character_enabledtasks", "charid"),
     ("character_expedition_lockouts", "character_id"),
     ("character_exp_modifiers", "character_id"),
@@ -583,7 +557,6 @@ pub const CHARACTER_TABLES: &[(&str, &str)] = &[
     ("character_parcels", "char_id"),
     ("character_parcels_containers", "id"),
     ("character_pet_buffs", "char_id"),
-    ("character_pet_command_states", "character_id"),
     ("character_pet_info", "char_id"),
     ("character_pet_inventory", "char_id"),
     ("character_pet_name", "character_id"),
@@ -621,5 +594,13 @@ mod delete_tables_tests {
         // a character delete must not remove a guild or another player's instance rows
         assert!(!CHARACTER_TABLES.iter().any(|(t, _)| *t == "guilds"));
         assert!(CHARACTER_TABLES.contains(&("instance_list_player", "charid")));
+        // upstream's GetCharacterTables has none of these
+        for t in [
+            "character_aa_disabled",
+            "character_dynamic_aa_timers",
+            "character_pet_command_states",
+        ] {
+            assert!(!CHARACTER_TABLES.iter().any(|(n, _)| *n == t), "{t}");
+        }
     }
 }

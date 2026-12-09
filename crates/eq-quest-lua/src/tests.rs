@@ -6961,7 +6961,7 @@ end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
-    let expect = "<br>|<br><br>|48|<a href=\"a\">a</a>|<a href=\"a\">b</a>|<table>x</table>||<td></td>|<td>y</td>|<tr>z</tr>|m|<c \"hex_color-0\">m</c>||51";
+    let expect = "<br>|<br><br>|48|<a href=\"a\">a</a>|<a href=\"a\">b</a>|<table>x</table>||<td></td>|<td>y</td>|<tr>z</tr>|m|<c \"hex_color_exact-0\">m</c>||51";
     assert!(
         host.calls()
             .iter()
@@ -8664,7 +8664,7 @@ fn table_getters_and_setters_are_bound_for_npcs_and_error_on_other_kinds() {
     for s in setters {
         script += &format!("  e.self:{s}(5)\n");
     }
-    script += "  e.self:AddCash(1, 2, 3, 4)\n  local m = e.self:GetSwarmOwner()\n  e.self:Say(tostring(m.null))\nend";
+    script += "  e.self:AddCash(1, 2, 3, 4)\n  local m = e.self:GetSwarmOwner() + e.self:GetSwarmTarget()\n  e.self:Say(tostring(m))\nend";
     let (q, host, _d) = setup(&script);
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
@@ -11855,4 +11855,127 @@ end"#,
         .collect();
     assert_eq!(disabled.len(), 40);
     assert_eq!((disabled[0], disabled[39]), (101, 140));
+}
+
+#[test]
+fn bot_calls_answer_as_the_cpp_does_with_no_bots() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local l = eq.get_entity_list()
+  e.self:Say(table.concat({
+    eq.get_bot_class_by_id(1), eq.get_bot_gender_by_id(1), eq.get_bot_level_by_id(1), eq.get_bot_race_by_id(1),
+    "[" .. eq.get_bot_name_by_id(1) .. "]", #eq.get_bot_ids_by_character_id(5), #eq.get_bot_ids_by_character_id(5, 3),
+    tostring(l:GetBotByID(1).null), tostring(l:GetBotByName("x").null), #l:GetBotList().entries,
+    #l:GetBotListByCharacterID(1, 2).entries, tostring(l:GetBotOwnerByBotID(1).valid), tostring(l:GetRandomBot().null),
+    tostring(e.other:CastToBot().null), tostring(e.self:CastToMerc().null),
+    e.other:GetBotCreationLimit(), e.other:GetBotRequiredLevel(), e.other:GetBotSpawnLimit(),
+    e.other:GetBotCreationLimit(2), e.other:GetBotSpawnLimit(2),
+    Event.bot_create, Event.equip_item_bot, Event.unequip_item_bot,
+  }, ","))
+  l:SignalBotByBotID(1, 2); l:SignalAllBotsByOwnerName("x", 2); e.other:CampAllBots(); e.other:SetBotSpawnLimit(3, 2)
+end"#,
+    );
+    host.rules.borrow_mut().extend(
+        [("Bots:CreationLimit", "150"), ("Bots:SpawnLimit", "71")]
+            .map(|(k, v)| (k.into(), v.into())),
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            character_id: 55,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let said = host.calls().join("\n");
+    assert!(said.contains(",150,0,71,150,71,113,"), "{said}");
+    assert!(
+        said.contains(
+            "0,2,0,0,[],0,0,true,true,0,0,false,true,true,true,150,0,71,150,71,113,116,117"
+        ),
+        "{said}"
+    );
+}
+
+#[test]
+fn is_focus_limit_is_the_whole_cpp_switch() {
+    // IsFocusLimit of spdat.cpp: the limit effects 134..=144 and the ones after them
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local t = {}
+  for _, id in ipairs({133, 134, 144, 145, 311, 348, 385, 403, 414, 460, 511, 512}) do t[#t + 1] = tostring(eq.is_focus_limit(id)) end
+  e.self:Say(table.concat(t, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("false,true,true,false,true,true,true,true,true,true,true,false"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn name_lookups_take_a_negative_id_as_the_unsigned_wrap() {
+    // lua_get_faction_name / lua_get_guild_name_by_id: luabind casts the number, so -4 asks for an id no row has
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say("[" .. eq.get_faction_name(-4) .. "][" .. eq.get_guild_name_by_id(-1) .. "]")
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // the fake host echoes what it was asked: the unsigned wrap of the number
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("[faction_name-4294967292][guild_name-4294967295]"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn get_item_stat_reads_the_augment_slots_of_the_c_item_table() {
+    // GetItemStatValue's augslotNtype / augslotNvisible are AugSlotType[N-1] / AugSlotVisible[N-1] (six slots);
+    // Lua_Item has no property of those names
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(table.concat({eq.get_item_stat(500, "augslot1type"), eq.get_item_stat(503, "AugSlot1Type"),
+    eq.get_item_stat(500, "augslot2type"), eq.get_item_stat(500, "augslot7type"), eq.get_item_stat(500, "augslot0type")}, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().join("|").contains("7,3,0,0,0"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+/// WriteFixedLengthString padded to the script's length with no limit: a huge length aborted the zone on the allocation.
+#[test]
+fn a_huge_fixed_string_length_is_capped_not_allocated() {
+    let d = Dir::new();
+    d.put(
+        "testzone/player.lua",
+        r#"function event_unhandled_opcode(e)
+  local q = Packet(Opcode.Marquee, 8)
+  q:WriteFixedLengthString(0, "ab", 2^40)
+  q:WriteFixedLengthString(0, "ab", 0x7fffffffffffffff)
+  q:WriteFixedLengthString(0, "ab", -5)
+  e.self:Message(15, "done " .. q:GetSize())
+end"#,
+    );
+    let (q, h) = engine(&d);
+    q.event_player(Event::UnhandledOpcode, CLIENT, "1 77 1 00", 1);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(h.calls().iter().any(|c| c.ends_with("done 8")));
 }

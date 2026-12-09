@@ -104,6 +104,7 @@ function event_command(e)
     rec('members', function() return names(function(i) return r:GetMember(i) end, 4) end)
     rec('clients', function() return names(function(i) return r:GetClientByIndex(i) end, 4) .. ',' .. tostring(r:GetClientByIndex(99).null) end)
     rec('lockout', function() return tostring(r:DoesAnyMemberHaveExpeditionLockout('g7c-expedition', 'g7c-event')) end)
+    rec('lookup', function() return el:GetRaidByClient(me):RaidCount() .. ',' .. el:GetRaidByID(r:GetID()):RaidCount() .. ',' .. tostring(el:GetRaidByID(r:GetID()):GetLeaderName()) end)
     rec('balance', function() r:BalanceHP(10, 0) return 'ok' end)
   elseif e.command == 'g7crm0' or e.command == 'g7crm1' then
     rec('money' .. e.command, function() return me:GetMoney(3, 0) end)
@@ -227,6 +228,8 @@ end
             ("members", "Raidfou,Raidone,Raidthr,Raidtwo".into()),
             ("clients", "Raidfou,Raidone,Raidthr,Raidtwo,true".into()),
             ("lockout", "false".into()),
+            // the entity list finds the raid by client and by id
+            ("lookup", "4,4,Raidone".into()),
             ("balance", "ok".into()),
         ] {
             check(&mut bad, &have, "Raidone", k, &w);

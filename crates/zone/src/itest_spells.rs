@@ -123,7 +123,7 @@ async fn seed(db: &Db, id: u32) {
     ] {
         let formula = if duration == 0 { 0 } else { 3 };
         conn.query_drop(format!(
-            "INSERT INTO {spells} (id,name,player_1,`range`,cast_time,recovery_time,recast_time,mana,goodEffect,targettype,buffdurationformula,buffduration,classes6,skill,resisttype,effectid1,effect_base_value1,formula1{slots}) VALUES ({spell},'Spell test','PLAYER_1',50,100,0,0,1,{good},{target},{formula},{duration},1,24,0,{effect},{power},100{blank})"
+            "INSERT INTO {spells} (id,name,player_1,`range`,cast_time,recovery_time,recast_time,mana,goodEffect,targettype,buffdurationformula,buffduration,classes6,skill,resisttype,effectid1,effect_base_value1,formula1,short_buff_box{slots}) VALUES ({spell},'Spell test','PLAYER_1',50,100,0,0,1,{good},{target},{formula},{duration},1,24,0,{effect},{power},100,0{blank})"
         )).await.unwrap();
     }
 }

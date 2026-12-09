@@ -19,6 +19,7 @@ const ALIVE: &[(&str, &str)] = &[
     ("tostring(el:IsMobSpawnedByNpcTypeID(1900042))", "false"),
     ("el:GetNPCByID(n:GetID()):GetNPCTypeID()", "1900041"),
     ("el:GetMob(n:GetID()):GetCleanName()", "Ent Npc"),
+    ("el:GetMobID(n:GetID()):GetNPCTypeID()", "1900041"),
     ("el:GetClientByName('Entgm'):GetName()", "Entgm"),
     ("el:GetClientByID(me:GetID()):GetName()", "Entgm"),
     ("el:GetClientByCharID(me:CharacterID()):GetName()", "Entgm"),
@@ -60,6 +61,10 @@ const CORPSE: &[(&str, &str)] = &[
         "el:GetCorpseByID(c:GetID()):GetID() == c:GetID() and 'same' or 'other'",
         "same",
     ),
+    (
+        "el:GetCorpseByName(c:GetName()):GetID() == c:GetID() and 'same' or 'other'",
+        "same",
+    ),
 ];
 
 #[test]
@@ -86,12 +91,20 @@ fn group7c_entity_list_and_corpse() {
         for (i, (expr, _)) in ALIVE.iter().enumerate() {
             script += &format!("    g('a{i}', function() return {expr} end)\n");
         }
-        script += "    eq.set_data('g7c:donea', '1')\n  elseif e.command == 'g7clc' then\n    local c = el:GetCorpseList().entries[1]\n";
+        script += "    el:SignalMobsByNPCID(1900041, 9)\n    el:SignalAllClients(7)\n    eq.set_data('g7c:donea', '1')\n  elseif e.command == 'g7cld' then\n    eq.set_data('g7c:deleted', tostring(el:DeleteNPCCorpses()))\n  elseif e.command == 'g7cle' then\n    eq.set_data('g7c:gone', tostring(el:GetCorpseByID(tonumber(eq.get_data('g7c_npc'))).null))\n  elseif e.command == 'g7clc' then\n    local c = el:GetCorpseList().entries[1]\n";
         for (i, (expr, _)) in CORPSE.iter().enumerate() {
             script += &format!("    g('c{i}', function() return {expr} end)\n");
         }
         script += "    eq.set_data('g7c:donec', '1')\n  elseif e.command == 'g7clid' then\n    eq.set_data('g7c_npc', tostring(n:GetID()))\n  end\nend\n";
+        script = format!(
+            "function event_signal(e)\n  eq.set_data('g7c:sig', tostring(e.signal))\nend\n{script}"
+        );
         std::fs::write(global.join("global_player.lua"), script).unwrap();
+        std::fs::write(
+            global.join("global_npc.lua"),
+            "function event_signal(e)\n  eq.set_data('g7c:nsig', tostring(e.signal))\nend\n",
+        )
+        .unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;
         let mut gm = st.new_gm("entgm", "Entgm").await;
         st.enter(&mut gm, "Entgm").await;
@@ -168,7 +181,39 @@ fn group7c_entity_list_and_corpse() {
             have.contains_key(":donec"),
             "the corpse round never answered"
         );
+        // the corpse list drops the NPC corpses: DeleteNPCCorpses counts the one, and it is gone a round later
+        gm.say("#g7cld");
+        tokio::time::sleep(Duration::from_millis(3000)).await;
+        gm.say("#g7cle");
+        for _ in 0..100 {
+            let rows: Vec<(String, String)> = c
+                .query(format!(
+                    "SELECT `key`, `value` FROM {p}data_buckets WHERE `key` LIKE '%g7c%'"
+                ))
+                .await
+                .unwrap();
+            have.extend(
+                rows.into_iter()
+                    .map(|(k, v)| (k.rsplit("g7c").next().unwrap().to_string(), v)),
+            );
+            if have.contains_key(":gone") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
         let mut bad = Vec::new();
+        // SignalAllClients reached the client's event_signal, SignalMobsByNPCID the NPC's
+        for (k, want) in [
+            (":sig", "7"),
+            (":nsig", "9"),
+            (":deleted", "1"),
+            (":gone", "true"),
+        ] {
+            let got = have.get(k).cloned().unwrap_or_default();
+            if got != want {
+                bad.push(format!("{k}: want {want:?} got {got:?}"));
+            }
+        }
         for (i, (expr, want)) in ALIVE.iter().enumerate() {
             let got = have.get(&format!(":la{i}")).cloned().unwrap_or_default();
             if got != *want {
@@ -183,5 +228,6 @@ fn group7c_entity_list_and_corpse() {
         }
         assert!(bad.is_empty(), "{} wrong: {:#?}", bad.len(), bad);
         let _ = std::fs::remove_file(global.join("global_player.lua"));
+        let _ = std::fs::remove_file(global.join("global_npc.lua"));
     });
 }

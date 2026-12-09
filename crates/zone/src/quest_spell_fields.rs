@@ -57,7 +57,7 @@ pub(crate) fn spell_field(s: &SpellData, name: &str, index: usize) -> Option<Ite
         "TeleportZone" => Str(s.teleport_zone.clone()),
         "DirectionalStart" => Int(i64::from(s.cone_start)),
         "DirectionalEnd" => Int(i64::from(s.cone_stop)),
-        "ShortBuffBox" => Bool(s.short_buff),
+        "ShortBuffBox" => Int(i64::from(s.extra.ints.short_buff_box)),
         "AEDuration" => Int(i64::from(s.extra.ints.ae_duration)),
         "Activated" => Int(i64::from(s.extra.ints.activated)),
         "AllowRest" => Bool(s.extra.ints.allow_rest != 0),

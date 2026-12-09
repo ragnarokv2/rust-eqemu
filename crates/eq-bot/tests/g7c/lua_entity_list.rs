@@ -91,7 +91,7 @@ fn group7c_entity_list_and_corpse() {
         for (i, (expr, _)) in ALIVE.iter().enumerate() {
             script += &format!("    g('a{i}', function() return {expr} end)\n");
         }
-        script += "    el:SignalMobsByNPCID(1900041, 9)\n    el:SignalAllClients(7)\n    eq.set_data('g7c:donea', '1')\n  elseif e.command == 'g7cld' then\n    eq.set_data('g7c:deleted', tostring(el:DeleteNPCCorpses()))\n  elseif e.command == 'g7cle' then\n    eq.set_data('g7c:gone', tostring(el:GetCorpseByID(tonumber(eq.get_data('g7c_npc'))).null))\n  elseif e.command == 'g7clc' then\n    local c = el:GetCorpseList().entries[1]\n";
+        script += "    el:SignalMobsByNPCID(1900041, 9)\n    el:SignalAllClients(7)\n    el:MessageClose(me, false, 100000, 15, 'g7c-close')\n    el:MessageStatus(0, 0, 15, 'g7c-status')\n    eq.set_data('g7c:donea', '1')\n  elseif e.command == 'g7cld' then\n    eq.set_data('g7c:deleted', tostring(el:DeleteNPCCorpses()))\n  elseif e.command == 'g7cle' then\n    eq.set_data('g7c:gone', tostring(el:GetCorpseByID(tonumber(eq.get_data('g7c_npc'))).null))\n  elseif e.command == 'g7clc' then\n    local c = el:GetCorpseList().entries[1]\n";
         for (i, (expr, _)) in CORPSE.iter().enumerate() {
             script += &format!("    g('c{i}', function() return {expr} end)\n");
         }
@@ -212,6 +212,13 @@ fn group7c_entity_list_and_corpse() {
             let got = have.get(k).cloned().unwrap_or_default();
             if got != want {
                 bad.push(format!("{k}: want {want:?} got {got:?}"));
+            }
+        }
+        // MessageClose reached the sender (skip_sender false) and MessageStatus every client of status 0 and up: both are
+        // special messages (colour 15), not channel chat
+        for line in ["g7c-close", "g7c-status"] {
+            if !gm.with_model(|m| m.texts.iter().any(|x| x.contains(line))) {
+                bad.push(format!("the client never got the line {line:?}"));
             }
         }
         for (i, (expr, want)) in ALIVE.iter().enumerate() {

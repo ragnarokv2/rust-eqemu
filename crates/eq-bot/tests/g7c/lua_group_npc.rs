@@ -146,14 +146,30 @@ end
             bot.target_id(npc);
         }
         tokio::time::sleep(Duration::from_millis(1000)).await;
-        // the bots hit it for 36 seconds; the target and the attack are asked for again every 3 seconds, so a
-        // swing that fell off (the target changed, the attack switched off) does not end the fight
-        for _ in 0..12 {
+        // the bots hit until their swings show in the damage packets (at most 90 seconds), then three more rounds; the
+        // target and the attack are asked for again every 3 seconds, so a swing that fell off does not end the fight
+        // hits on the dummy the bot's damage packets show
+        let hits = |bot: &eq_bot::Bot| {
+            bot.with_model(|m| {
+                m.damage_seen
+                    .iter()
+                    .filter(|d| d.0 == npc && d.3 > 0)
+                    .count()
+            })
+        };
+        let mut after = 0;
+        for _ in 0..30 {
             for bot in [&a, &b] {
                 bot.target_id(npc);
                 bot.auto_attack(true);
             }
             tokio::time::sleep(Duration::from_millis(3000)).await;
+            if hits(&a) >= 6 {
+                after += 1;
+                if after >= 3 {
+                    break;
+                }
+            }
         }
         for bot in [&a, &b] {
             bot.auto_attack(false);

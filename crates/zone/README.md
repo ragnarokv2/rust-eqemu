@@ -11,30 +11,40 @@ saved to `inventory`/`sharedbank` as zone.exe saves it. It also populates the zo
 spawn and despawn packets) and moves them when idle (roambox, grids/waypoints, MobMovementManager
 updates, the navmesh and FindBestZ from `crates/eq-map`).
 
-Since then the zone has gained, each from upstream: NPC AI (aggro, hate, flee, faction); melee, special
-attacks and the player skills with experience and skill-ups; spells, buffs, bard songs, NPC spellcasting
-and pets, with spell effects, focus effects, procs, criticals, damage shields and runes; NPC loot, global
-loot and corpses, player death, corpses and resurrection; HP, mana, endurance and levels; NPC merchants,
-guildmaster training, fishing, foraging and mounts; alternate advancement (purchases and activation);
-groups, raids and XTargets; guilds, guild tribute and personal tribute; the bazaar (trader mode and the
-search window) and parcels; doors, objects and ground spawns; tradeskills; tasks and shared tasks;
-instances, dynamic zones and expeditions; LDoN chests and adventures (with world); cross-zone and
-world-wide quest packets; GM commands, the GM client opcodes and petitions; the NPC give window; and a Lua
-quest engine (`crates/eq-quest-lua`, Lua only, no Perl).
+Since then the zone has gained, each from upstream: NPC AI (aggro, hate, flee, faction, assist, emotes);
+melee, special attacks and the player skills with experience and skill-ups; spells, buffs, blocked spells,
+bard songs, NPC spellcasting and pets (summoned, charmed, swarm, suspended), with spell effects, focus
+effects, procs, criticals, damage shields and runes; NPC loot, global loot and corpses, player death,
+corpses and resurrection; HP, mana, endurance, hunger/thirst and levels; NPC merchants, guildmaster
+training, fishing, foraging, mounts and controllable boats; alternate advancement (purchases, activation
+and leadership AAs); groups, raids and XTargets; guilds, guild halls, guild bank, guild tribute and
+personal tribute; the bazaar (trader mode and the search window), barter, parcels and LFG/LFP; doors,
+objects, ground spawns, traps and the key ring; tradeskills and evolving items; tasks and shared tasks;
+instances, dynamic zones, zone sharding and expeditions; LDoN chests and adventures (with world); PvP and
+duels; auras; cross-zone and world-wide quest packets; the cheat manager, item discovery, player event
+logs, the server event scheduler and zone state saving; GM commands, the GM client opcodes and petitions;
+the NPC give window and player-to-player trades; the zone websocket API and sidecar HTTP mode; and a Lua
+quest engine (`crates/eq-quest-lua`, Lua only, no Perl). Rust-only additions include live hot reload
+(`#reload`) and Prometheus metrics (`server.metrics.port`, `#perf`).
 
-Not ported: player to player trades, barter (buyers), LFG and LFP, a short list of client opcodes, the
-spell and focus effect types PORTING_STATUS lists as not ported, the GM commands that still say "not
-ported", guild halls, bots and mercenaries.
+Out of scope / not ported: bots and mercenaries (the eight mercenary client opcodes), Perl quests,
+non-RoF2 clients, and the runtime GitHub SQL downloads of `#gearup`, `#door` and `#object`. Live
+inventory counts are tracked in [docs/ledger/README.md](../../docs/ledger/README.md).
 
-Live-tested with a real RoF2 client on 2026-11-29 (core, NPCs, inventory, character delete) and 2026-11-30
+Live-tested with a real RoF2 client on 2026-11-29 (core, NPCs, inventory, character delete), 2026-11-30
 (combat, loot, merchant selling, the AA window, GM commands, a Lua quest hail, zoning, camp and relog
-persistence). Other subsystems have fake-client (eq-bot) tests and C++ oracle tests only.
-What is and is not ported, function by function, is in [PORTING_STATUS.md](../../PORTING_STATUS.md).
+persistence), and 2026-12-03 (trades, duels, charm, healer NPCs, key ring, auras, bind/gate, tasks, raids,
+instances, NPC emotes, hunger, blocked spells). Other subsystems have fake-client (`eq-bot`) tests and C++
+oracle tests only. What is and is not ported, subsystem by subsystem, is in
+[PORTING_STATUS.md](../../PORTING_STATUS.md).
 
-The zone loop runs on its own large-stack thread; most saves go through a write-behind queue, and the
-quest engine has its own thread. Options in `eqemu_config.json`: `server.zones.bind_address` (default all
-interfaces) and the usual `server.zones.ports` range. Lua quests are read from
-`server.directories.quests` (default `quests/`).
+It can also run as a thread of `rust-server` (the whole server in one process; `run_hosted` in `src/lib.rs`):
+see [crates/server/README.md](../server/README.md). The zone loop runs on its own large-stack thread; most
+saves go through a write-behind queue, and the quest engine has its own thread. Options in
+`eqemu_config.json`: `server.zones.bind_address` (default all interfaces), `server.zones.ports`,
+`server.zones.quest_watch` (auto-reload changed quest scripts), `server.metrics.port`,
+`server.auto_database_updates`, and `server.database.pool_min` / `pool_max` / `pool_idle_seconds`
+(defaults 10 / 100 / 120 s). Lua quests are read from `server.directories.quests` (default `quests/`).
 
 ## Run
 
@@ -46,6 +56,8 @@ rust-zone.exe                      sleep until world boots a zone (like zone.exe
 rust-zone.exe dynamic_rust         the same, with a launched name world shows in #zonestatus
 rust-zone.exe qeynos2              static: boot North Qeynos now
 rust-zone.exe qeynos2:7095         static, on UDP port 7095 (otherwise world assigns one)
+rust-zone.exe sidecar:serve-http [--port N] [--key SECRET]   sidecar HTTP API (test controller, loot simulator)
+rust-zone.exe tests:zone-state     test zone-state save/restore cycle on soldungb (test servers only)
 ```
 
 World assigns the UDP port from `server.zones.ports` when none is given (ServerOP_SetConnectInfo).
@@ -77,8 +89,8 @@ python gen.py > build\scenarios.txt
 build\oracle.exe build\scenarios.txt > ..\..\tests\vectors\inventory.txt
 ```
 
-A server fork changes item behaviour through `item_data::register_hooks` (see PORTING_STATUS.md,
-"Hooks for forks").
+A server fork changes item behaviour through `item_data::register_hooks` (see
+[docs/forking.md](../../docs/forking.md)).
 
 ## NPCs
 
@@ -88,8 +100,9 @@ spawn points; each point spawns on its timer from then on. The map, water map an
 from `server.directories.maps` (default `Maps/`): `base/<map>.map`, `water/<map>.wtr`,
 `nav/<map>.nav`. Without them NPCs walk in straight lines, as in the C++.
 
-A server fork that spawns differently (instance template versions, extra NPCs after the load)
-sets `Server::npc_hooks` to its own `npc_hooks::NpcHooks`; the default is `npc_hooks::Vanilla`.
+A server fork that spawns differently (instance template versions, extra NPCs after the load, loot
+substitutions, extra spell lists) passes its own `npc_hooks::NpcHooks` through `rust_zone::Hooks` (see
+[docs/forking.md](../../docs/forking.md)); the default is `npc_hooks::Vanilla`.
 
 ### Oracles
 

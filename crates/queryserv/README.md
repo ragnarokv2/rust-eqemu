@@ -52,9 +52,10 @@ The SQL is built as text, exactly as the C++ repositories build it (`Strings::Es
 
 ## Skipped
 
-- Discord webhooks for player events (`DiscordManager::QueuePlayerEventMessage`, plus 1,400 lines of formatter).
-- The legacy (pre-servertalk) world protocol detection on the zone port, and the database ping timer
-  (the pool reconnects instead).
+- Discord webhooks for player events in queryserv itself (in upstream 1d9cb5c and this workspace, Discord
+  player-event webhooks run in UCS: see [crates/ucs/README.md](../ucs/README.md)).
+- The legacy (pre-servertalk) world protocol detection on the zone port and the database ping timer
+  (neither is in upstream 1d9cb5c; the pool reconnects on its own).
 - The batch queue is not flushed on Ctrl-C (the C++ doesn't flush it either).
 
 ## Tests

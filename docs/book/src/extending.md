@@ -1,6 +1,6 @@
 # Extending and forking
 
-Use the [forking guide](https://github.com/ragnarokv2/rust-eqemu/blob/main/docs/forking.md) when building a custom server. It shows how to supply implementations from another Cargo workspace. Extension points include `WorldHooks`, zone `Hooks` with `ZoneHooks` and `NpcHooks`, item hooks, game formulas, shared-memory layouts and RoF2 packet extensions.
+Use the [forking guide](https://github.com/ragnarokv2/rust-eqemu/blob/main/docs/forking.md) when building a custom server. It shows how to supply implementations from another Cargo workspace. Extension points include `WorldHooks`, zone `Hooks` with `ZoneHooks` and `NpcHooks` (plus `rust_server::Hooks` for single-process builds), `LuaExtension`, `ItemHooks`, game formulas, shared-memory layouts and RoF2 packet extensions.
 
 ## Add a Lua binding
 

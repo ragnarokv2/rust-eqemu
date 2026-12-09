@@ -133,6 +133,46 @@ Left after the masks, per run: the fight (which NPC, how many: `OP_MobRename`, `
 `OP_XTargetResponse` and the combat counts), and the zone controller's z (C++ -9999.875, Rust -10000). Four runs in a
 row passed.
 
+## Scenarios (2026-12-09)
+
+`diff_cpp.rs` runs one scenario per test (`agree(kind)`): `basic` (the original), `merchant`, `inventory`, `group`, `trade`,
+`quest`, `spells`, `kill`. Each has its own scratch database and prefix. The non-basic ones copy the full `items` table
+(basic keeps the starting items only), the Rust side also gets `merchantlist` and the loot tables of the scenario's own
+NPC, and no NPC casts (`npc_spells_id = 0`: the Rust copy has no `npc_spells`). `seed_sql` writes rows between character
+creation and zone-in (money, a bag and a stack, a tradeable item, the spells in the book and gems); `make_npc` adds a
+harmless level 1 NPC (id 99990001, a clone of a zone NPC) near the start point. `watched(kind)` lists the opcodes whose
+counts and bodies must be equal after the masks; the other differences of a run are printed to the log (`diff_cpp <kind>: ...`,
+`PKT` / `ALL` lines carry the packets). The job is "differential, C++ vs Rust" in acceptance.yml (own job, same ccache key as
+the comparison job, C++ built with Lua on): about 25 minutes.
+
+| scenario | what it does | found |
+|---|---|---|
+| merchant | walk to the nearest merchant, open, sell the first carried item, buy list slot 1, close | **Rust bug, fixed**: a purchase sent `OP_MoneyUpdate`; upstream `TakeMoneyFromPP(price)` (client_packet.cpp:14261) does not update the client (default `update_client = false`). |
+| inventory | equip attempts (slots 13, 17, 2) through the cursor, stack split and merge, an item into a bag and out | equal on every watched opcode and in the database. |
+| group | invite, accept, group say, disband (two bots) | **Rust bug, fixed**: the disband `OP_GroupUpdate` named the receiver twice; `Group::DisbandGroup` (groups.cpp:920-945) leaves `membername` empty. Mask: see below. |
+| trade | two players, an item in the window, both accept | equal (needed a tradeable item: the starting items are no-drop). |
+| quest | a Lua `Questgiver.lua` (say trigger, `event_trade`, money and experience) installed in both stacks' `quests/<zone>/` | equal: the Lua runs on both and the packets match. |
+| spells | a caster class with a level 1 self buff and a detrimental spell, memorised through the database, cast both | the fizzle roll is random (see mask). |
+| kill | kill the 3 HP dummy and loot its corpse (guaranteed item) | not working yet: see "Open". |
+
+### Masks added (with the reason)
+- `OP_GroupUpdate` bytes 64..128: `Group::SendLeadershipAAUpdate` (groups.cpp:1085) rewrites one packet's names for every member
+  and queues it each time; the RoF2 encoder runs later, so the first member's copy goes out with the last member's name. The
+  Rust zone sends each its own name. (This also hides the member name of join/leave packets: narrow it if one of those matters.)
+- `OP_InterruptCast` bytes 4..8 (message id): a fizzle is a random roll on both stacks.
+- `character_data[1].endurance`: regen tics, the second character of the two-player scenarios.
+- Rows are compared sorted by the `name` column first (two characters).
+
+### Open
+- **Fizzle**: Rust reports a fizzle as `OP_InterruptCast` (message 173, `send_cast_interrupt`); upstream (spells.cpp:321-352)
+  sends the fizzle line (`MessageString`), the "fizzles" line to the others and `StopCasting` (an `OP_ManaChange`), no
+  `OP_InterruptCast`. Not fixed: a fixed-seed run (see Next) is needed to compare it.
+- **kill**: with the dummy next to the bot the bot never swings (`swings seen 0`, the NPC stays at 100 %) on *either* stack, so it is a
+  scenario problem (what the clone NPC is), not a difference. The basic scenario's fights work.
+- Known extras the C++ sends and Rust does not (not watched): `OP_AltCurrency`, `OP_ChangeSize`, `OP_SetGroupTarget`,
+  `OP_XTargetResponse`, `OP_RestState`, more `OP_WearChange`; Rust sends `OP_DzExpeditionInfo` / `OP_DzMemberList` at zone-in.
+- Not done: zoning through a zone line (needs a second zone process on both stacks), bind / death / respawn.
+
 ## Next
 
 Seed the C++ and Rust RNG identically (the C++ `Random` is an mt19937 seeded from `std::random_device`, so a second small

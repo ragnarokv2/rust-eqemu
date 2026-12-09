@@ -221,7 +221,7 @@ impl UserData for Packet {
                 (Some(d), [offset, value, length, ..]) => {
                     // the C++ copies all of the text, past `length` when it is longer
                     let mut s = bytes(value);
-                    s.resize(usize::try_from(int(length)).unwrap_or(0), 0);
+                    s.resize(usize::try_from(int(length).min(MAX_SIZE)).unwrap_or(0), 0);
                     d.put(int(offset), &s);
                 }
             }

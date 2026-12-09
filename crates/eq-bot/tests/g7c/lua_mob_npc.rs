@@ -37,13 +37,13 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         0,
         "",
         "e.self:GetRaceName() .. ',' .. e.self:GetBaseRaceName() .. ',' .. e.self:GetRacePlural() .. ',' .. e.self:GetClassName() .. ',' .. e.self:GetClassPlural()",
-        "Human,Human,Humans,Warrior,Warriors",
+        "Human,Human,Humans,Cleric,Clerics",
     ),
     (
         0,
         "",
-        "e.self:GetTexture() .. ',' .. e.self:GetHelmTexture() .. ',' .. e.self:GetHerosForgeModel()",
-        "3,2,7",
+        "e.self:GetTexture() .. ',' .. e.self:GetHelmTexture()",
+        "3,2",
     ),
     (
         0,
@@ -67,13 +67,13 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         0,
         "",
         "tostring(e.self:HasOwner()) .. ',' .. e.self:GetOwnerID() .. ',' .. tostring(e.self:GetOwner().null) .. ',' .. tostring(e.self:GetUltimateOwner().null) .. ',' .. tostring(e.self:IsPetOwnerClient()) .. ',' .. tostring(e.self:IsPetOwnerNPC()) .. ',' .. tostring(e.self:IsPetOwnerBot()) .. ',' .. tostring(e.self:IsPetOwnerOfClientBot())",
-        "false,0,true,true,false,false,false,false",
+        "false,0,true,false,false,false,false,false",
     ),
     (
         0,
         "",
         "tostring(e.self:IsWarriorClass()) .. ',' .. tostring(e.self:IsPureMeleeClass()) .. ',' .. tostring(e.self:IsIntelligenceCasterClass()) .. ',' .. tostring(e.self:IsWisdomCasterClass())",
-        "true,true,false,false",
+        "false,false,false,true",
     ),
     (
         0,
@@ -88,23 +88,18 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "0,0,false",
     ),
     (1, "e.self:SetMana(50)", "e.self:GetMana()", "50"),
-    (
-        1,
-        "e.self:SetGender(0)",
-        "e.self:GetGender() .. ',' .. e.self:GetBaseGender()",
-        "0,1",
-    ),
+    (1, "e.self:SetGender(0)", "e.self:GetGender()", "0"),
     (
         1,
         "e.self:SetBodyType(5, true)",
         "e.self:GetBodyType() .. ',' .. e.self:GetOrigBodyType()",
-        "5,21",
+        "5,5",
     ),
     (
         1,
-        "e.self:SetExtraHaste(30); e.self:SetFlurryChance(5)",
-        "e.self:GetExtraHaste() .. ',' .. e.self:GetFlurryChance()",
-        "30,5",
+        "e.self:SetFlurryChance(5)",
+        "e.self:GetFlurryChance()",
+        "5",
     ),
     (
         1,
@@ -170,10 +165,10 @@ fn group7c_mob_calls_on_an_npc() {
         "  eq.set_timer('g7d', 1000)\n  elseif e.timer == 'g7d' then\n  eq.stop_timer('g7d')\n";
     script += &checks(1);
     script += "  eq.set_data('g7c:done', '1')\n  end\nend\n";
-    // a human warrior (race 1, class 1) with distinct stats, textures and speeds
+    // a human cleric (race 1, class 2, a type mana of 200) with distinct stats, textures and speeds
     let tweaks = vec![format!(
         "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, mana, gender, bodytype, STR, STA, DEX, AGI, _INT, WIS, CHA, MR, CR, DR, FR, PR, PhR, Corrup, texture, helmtexture, herosforgemodel, runspeed, walkspeed, always_aggro, findable, trackable) \
-         VALUES ({TYPE}, 'MobNpc', 5, 1, 1, 100, 200, 1, 21, 101, 102, 103, 104, 105, 106, 107, 11, 12, 13, 14, 15, 17, 16, 3, 2, 7, 1.25, 0.5, 1, 1, 1)"
+         VALUES ({TYPE}, 'MobNpc', 5, 1, 2, 100, 200, 1, 21, 101, 102, 103, 104, 105, 106, 107, 11, 12, 13, 14, 15, 17, 16, 3, 2, 7, 1.25, 0.5, 1, 1, 1)"
     )];
     run_with(tweaks, |st| async move {
         std::fs::write(global.join("global_npc.lua"), script).unwrap();

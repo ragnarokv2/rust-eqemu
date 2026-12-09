@@ -135,6 +135,76 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "25,33",
     ),
     (
+        0,
+        "",
+        "e.self:GetArchetypeName() .. ',' .. e.self:GetDeityName() .. ',' .. e.self:GetPetType() .. ',' .. e.self:GetPetTypeName() .. ',' .. e.self:GetPetOrder()",
+        "Caster,UNKNOWN DEITY,255,None,0",
+    ),
+    // hand to hand of a non monk: damage 2, delay 35
+    (
+        0,
+        "",
+        "e.self:GetHandToHandDamage() .. ',' .. e.self:GetHandToHandDelay() .. ',' .. e.self:GetHaste()",
+        "2,35,100",
+    ),
+    // con at level 5 (the new con system): level 1 dark blue 4, 5 white 10, 10 and 20 red 13
+    (
+        0,
+        "",
+        "e.self:GetLevelCon(1) .. ',' .. e.self:GetLevelCon(5) .. ',' .. e.self:GetLevelCon(10) .. ',' .. e.self:GetLevelCon(20)",
+        "4,10,13,13",
+    ),
+    (
+        0,
+        "",
+        "e.self:GetConsiderColor(1) .. ',' .. e.self:GetConsiderColor(5) .. ',' .. e.self:GetConsiderColor(10) .. ',' .. e.self:GetConsiderColor(20)",
+        "Dark Blue,White,Red,Red",
+    ),
+    // the type id of an NPC
+    (0, "", "e.self:GetMobTypeIdentifier()", "1900101"),
+    // an NPC may attack a client, and may not cast a beneficial spell on one
+    (
+        0,
+        "",
+        "tostring(e.self:IsAttackAllowed(gm)) .. ',' .. tostring(e.self:IsBeneficialAllowed(gm)) .. ',' .. tostring(e.self:IsAttackAllowed(e.self))",
+        "true,false,true",
+    ),
+    (
+        0,
+        "",
+        "e.self:GetSkillDmgAmt(1) .. ',' .. e.self:GetSkillDmgTaken(1)",
+        "0,0",
+    ),
+    // the row's levels 100 and 200 are 2 and 3 exactly (v % 100 == 0 needs no roll)
+    (
+        0,
+        "",
+        "e.self:SeeInvisible() .. ',' .. e.self:SeeInvisibleUndead() .. ',' .. tostring(e.self:SeeHide()) .. ',' .. tostring(e.self:SeeImprovedHide())",
+        "2,3,true,true",
+    ),
+    // GetResist(type): 1 magic, 2 fire, 3 cold, 4 poison, 5 disease, 6 chromatic (the lowest of the five),
+    // 7 prismatic (their average), 8 physical, 9 corruption, anything else 0
+    (
+        0,
+        "",
+        "e.self:GetResist(1) .. ',' .. e.self:GetResist(2) .. ',' .. e.self:GetResist(3) .. ',' .. e.self:GetResist(4) .. ',' .. e.self:GetResist(5) .. ',' .. e.self:GetResist(6) .. ',' .. e.self:GetResist(7) .. ',' .. e.self:GetResist(8) .. ',' .. e.self:GetResist(9) .. ',' .. e.self:GetResist(10)",
+        "11,14,12,15,13,11,13,17,16,0",
+    ),
+    (
+        0,
+        "",
+        "tostring(e.self:IsRooted()) .. ',' .. tostring(e.self:IsSilenced()) .. ',' .. tostring(e.self:IsAmnesiad()) .. ',' .. tostring(e.self:IsEnraged()) .. ',' .. tostring(e.self:IsBerserk()) .. ',' .. tostring(e.self:IsRoamer())",
+        "false,false,false,false,false,false",
+    ),
+    // SetSeeInvisibleLevel is the best of the bonuses and this innate level, the undead level is set as it is
+    (
+        1,
+        "e.self:SetSeeInvisibleLevel(5); e.self:SetSeeInvisibleUndeadLevel(7); e.self:SetPseudoRoot(true)",
+        "e.self:SeeInvisible() .. ',' .. e.self:SeeInvisibleUndead() .. ',' .. tostring(e.self:IsRooted())",
+        // a pseudo root only makes the NPC stand its ground: IsRooted is the rooted and permarooted flags
+        "5,7,false",
+    ),
+    (
         1,
         "e.self:SetRunning(true)",
         "tostring(e.self:IsRunning())",
@@ -148,7 +218,7 @@ fn group7c_mob_calls_on_an_npc() {
     let global = qdir.join("quests").join("global");
     std::fs::create_dir_all(&global).unwrap();
     let mut script = format!(
-        "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_spawn(e)\n  if e.self:GetNPCTypeID() ~= {TYPE} then return end\n"
+        "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_spawn(e)\n  if e.self:GetNPCTypeID() ~= {TYPE} then return end\n  local gm = eq.get_entity_list():GetClientByName('Mobnpcgm')\n"
     );
     let setups = |phase: u8| {
         CASES
@@ -167,7 +237,7 @@ fn group7c_mob_calls_on_an_npc() {
             .collect::<String>()
     };
     script += &setups(0);
-    script += "  eq.set_timer('g7c', 1000)\nend\nfunction event_timer(e)\n  if e.timer == 'g7c' then\n  eq.stop_timer('g7c')\n";
+    script += "  eq.set_timer('g7c', 1000)\nend\nfunction event_timer(e)\n  local gm = eq.get_entity_list():GetClientByName('Mobnpcgm')\n  if e.timer == 'g7c' then\n  eq.stop_timer('g7c')\n";
     script += &checks(0);
     script += &setups(1);
     script +=
@@ -176,8 +246,8 @@ fn group7c_mob_calls_on_an_npc() {
     script += "  eq.set_data('g7c:done', '1')\n  end\nend\n";
     // a human cleric (race 1, class 2, a type mana of 200) with distinct stats, textures and speeds
     let tweaks = vec![format!(
-        "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, mana, gender, bodytype, STR, STA, DEX, AGI, _INT, WIS, CHA, MR, CR, DR, FR, PR, PhR, Corrup, texture, helmtexture, herosforgemodel, runspeed, walkspeed, always_aggro, findable, trackable) \
-         VALUES ({TYPE}, 'MobNpc', 5, 1, 2, 100, 200, 1, 21, 101, 102, 103, 104, 105, 106, 107, 11, 12, 13, 14, 15, 17, 16, 3, 2, 7, 1.25, 0.5, 1, 1, 1)"
+        "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, mana, gender, bodytype, STR, STA, DEX, AGI, _INT, WIS, CHA, MR, CR, DR, FR, PR, PhR, Corrup, texture, helmtexture, herosforgemodel, runspeed, walkspeed, always_aggro, findable, trackable, see_invis, see_invis_undead, see_hide, see_improved_hide) \
+         VALUES ({TYPE}, 'MobNpc', 5, 1, 2, 100, 200, 1, 21, 101, 102, 103, 104, 105, 106, 107, 11, 12, 13, 14, 15, 17, 16, 3, 2, 7, 1.25, 0.5, 1, 1, 1, 100, 200, 1, 1)"
     )];
     run_with(tweaks, |st| async move {
         std::fs::write(global.join("global_npc.lua"), script).unwrap();

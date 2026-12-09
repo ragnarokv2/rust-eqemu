@@ -70,6 +70,43 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "tostring(e.self:GetSpawn().null) .. ',' .. e.self:GetSpawnKillCount() .. ',' .. e.self:CountLoot()",
         "true,0,0",
     ),
+    // the row's attack_delay 30 is 3000 (tenths of a second times 100), the attack speed stays the raw 0; the max damage
+    // of level 5 is 5 * 2 + 2 whatever the row says; the primary faction is the npc_faction row's
+    (
+        0,
+        "",
+        "e.self:GetAttackDelay() .. ',' .. string.format('%.0f', e.self:GetAttackSpeed()) .. ',' .. e.self:GetMaxDamage(5) .. ',' .. e.self:GetPrimaryFaction() .. ',' .. tostring(e.self:HasSpecialAbilities())",
+        "3000,0,12,4242,false",
+    ),
+    // the score of a level 5 NPC of 100 hp and 22 max damage: 4 (level) + 2 (hp over the level's 75) + 3 (damage over
+    // the level's 8) + 1 (a spell list id above 12 below level 16)
+    (0, "", "string.format('%.0f', e.self:GetScore())", "10"),
+    // AI_Start saves the guard spot at spawn; a plain NPC has no swarm owner or target and no waypoints
+    (
+        0,
+        "",
+        "tostring(e.self:IsGuarding()) .. ',' .. e.self:GetSwarmOwner() .. ',' .. e.self:GetSwarmTarget() .. ',' .. e.self:GetMaxWp() .. ',' .. e.self:GetWaypointMax()",
+        "true,0,0,0,0",
+    ),
+    (
+        0,
+        "e.self:AddAISpellEffect(1, 5, 0, 0)",
+        "tostring(e.self:HasAISpellEffect(1))",
+        "true",
+    ),
+    (
+        1,
+        "e.self:RemoveAISpellEffect(1)",
+        "tostring(e.self:HasAISpellEffect(1))",
+        "false",
+    ),
+    // no swarm info: SetSwarmTarget changes nothing; SaveGuardSpot(true) clears the guard spot
+    (
+        1,
+        "e.self:SetSwarmTarget(5); e.self:SaveGuardSpot(true)",
+        "e.self:GetSwarmTarget() .. ',' .. tostring(e.self:IsGuarding()) .. ',' .. e.self:GetGuardPointX() .. ',' .. e.self:GetGuardPointY() .. ',' .. e.self:GetGuardPointZ()",
+        "0,false,0,0,0",
+    ),
     (
         1,
         "e.self:SetNPCFactionID(901)",
@@ -181,9 +218,9 @@ fn group7c_npc_row_getters_and_setters() {
     script += "  eq.set_data('g7c:done', '1')\n  end\nend\n";
     // bodytype 21 is an animal; the row holds known values for the getters
     let tweaks = vec![format!(
-        "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, loottable_id, npc_faction_id, npc_spells_id, npc_spells_effects_id, prim_melee_type, sec_melee_type, mindmg, maxdmg, Accuracy, Avoidance, AC, healscale, spellscale, npc_tint_id, rare_spawn, underwater, keeps_sold_items, multiquest_enabled) \
-         VALUES ({TYPE}, 'More_Npc', 5, 1, 1, 100, 0, 21, 777, 888, 999, 555, 1, 3, 11, 22, 123, 77, 45, 120, 130, 9, 1, 1, 1, 0)"
-    )];
+        "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, loottable_id, npc_faction_id, npc_spells_id, npc_spells_effects_id, prim_melee_type, sec_melee_type, mindmg, maxdmg, Accuracy, Avoidance, AC, healscale, spellscale, npc_tint_id, rare_spawn, underwater, keeps_sold_items, multiquest_enabled, attack_delay) \
+         VALUES ({TYPE}, 'More_Npc', 5, 1, 1, 100, 0, 21, 777, 888, 999, 555, 1, 3, 11, 22, 123, 77, 45, 120, 130, 9, 1, 1, 1, 0, 30)"
+    ), "REPLACE INTO {p}npc_faction (id, name, primaryfaction, ignore_primary_assist) VALUES (888, 'g7c', 4242, 0)".to_string()];
     run_with(tweaks, |st| async move {
         std::fs::write(global.join("global_npc.lua"), script).unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;

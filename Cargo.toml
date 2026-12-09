@@ -3,3 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 # pdbdump and pdbgen are their own workspaces (they only regenerate layout.rs / eq-rof2 structs.rs from zone.pdb)
 exclude = ["crates/tools/tools/pdbdump", "crates/eq-rof2/tools/pdbgen"]
+
+# file:line backtraces without the full DWARF (the eq-bot test binaries were 560 MB each)
+[profile.dev]
+debug = "line-tables-only"

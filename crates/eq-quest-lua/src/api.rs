@@ -3183,6 +3183,32 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             ))
         },
     );
+    // ScribeSpells(min_level, max_level): Client::ScribeSpells, the count it scribes: the scribeable spells
+    // (gates included) that fit the free spell book slots, read before the scribing runs. The levels are uint8
+    m.add_method("ScribeSpells", |_, e, (min, max): (i64, i64)| {
+        client_only(e, "ScribeSpells")?;
+        let (min, max) = (min as u8, max as u8);
+        let packed = f64::from(u32::from(min) * 256 + u32::from(max));
+        let n = e
+            .host
+            .mob_get(e.r.id, "LearnListCount", [packed, 0.0])
+            .unwrap_or(0.0) as usize;
+        let free = e
+            .host
+            .client_spells(e.r.id)
+            .book
+            .iter()
+            .filter(|s| !valid_spell(**s))
+            .count();
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::Set {
+                key: "ScribeSpells",
+                args: [f64::from(min), f64::from(max), 0.0, 0.0],
+            },
+        });
+        Ok(n.min(free))
+    });
     // GetLearnableDisciplines / GetScribeableSpells([min_level[, max_level]]): the spell ids, ascending
     for (name, kind) in [
         ("GetLearnableDisciplines", 1u32),

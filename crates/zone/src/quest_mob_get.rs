@@ -200,7 +200,7 @@ impl Server {
             let vals = { c.pp.disciplines.values };
             let free = vals.iter().filter(|&&v| !self.spells.is_valid(v)).count();
             let n = self
-                .learnable_disciplines(id, args[0] as u8, args[1] as u8)
+                .learnable_disciplines(id, args[0] as i64 as u8, args[1] as i64 as u8)
                 .len();
             return Some(n.min(free) as f64);
         }
@@ -1550,10 +1550,10 @@ impl Server {
                     self.grant_aa(id, aa_id, points + 1, true).await;
                 }
             }
-            // Client::ScribeSpells(min_level, max_level) (the count it returns is not given back)
+            // Client::ScribeSpells(min_level, max_level) (the Lua method counts before it runs)
             "ScribeSpells" => {
                 if self.entity.clients.contains_key(&id) {
-                    let lv = |v: f64| v.clamp(0.0, 255.0) as u8;
+                    let lv = |v: f64| v as i64 as u8;
                     self.client_scribe_spells(id, lv(a[0]), lv(a[1])).await;
                 }
             }

@@ -145,6 +145,16 @@ fn masks() -> Vec<Mask> {
         why,
     };
     vec![
+        // Group::SendLeadershipAAUpdate (zone/groups.cpp:1085) rewrites yourname / membername of ONE packet for every
+        // member and queues it each time; the RoF2 encoder runs later, so the first member's copy goes out with the
+        // last member's name. The client takes the ranks from it, not the name. The Rust zone sends each its own name.
+        m(
+            "OP_GroupUpdate",
+            64,
+            64,
+            false,
+            "the leadership AA update: the C++ shares one buffer between the members (the last name wins)",
+        ),
         m(
             "login:0x0018",
             10,
@@ -1912,7 +1922,7 @@ async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name:
         "INSERT INTO spawngroup SELECT * FROM t_sg".to_string(),
         "INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES (99990001, 99990001, 100)".to_string(),
         format!("CREATE TEMPORARY TABLE t_sp SELECT * FROM spawn2 WHERE zone = '{short}' AND version = 0 LIMIT 1"),
-        format!("UPDATE t_sp SET id = 99990001, spawngroupID = 99990001, x = {x}, y = {}, z = {z}, heading = {h}, respawntime = 6400, variance = 0, pathgrid = 0, enabled = 1", y + 15.0),
+        format!("UPDATE t_sp SET id = 99990001, spawngroupID = 99990001, x = {x}, y = {}, z = {z}, heading = {h}, respawntime = 6400, variance = 0, pathgrid = 0", y + 15.0),
         "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
     ];
     if loot {

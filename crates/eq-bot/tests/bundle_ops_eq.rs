@@ -30,6 +30,8 @@ mod names;
 mod popup_strings;
 #[path = "ops_eq/recipes.rs"]
 mod recipes;
+#[path = "ops_eq/spawn_depop.rs"]
+mod spawn_depop;
 #[path = "ops_eq/spell_lists.rs"]
 mod spell_lists;
 #[path = "ops_eq/spell_preds.rs"]

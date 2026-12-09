@@ -208,6 +208,41 @@ fn group7c_client_profile_getters() {
             .unwrap();
         cases.push(("e.self:AccountName()".into(), account_name));
         cases.push(("e.self:Admin()".into(), account_status.to_string()));
+        // skills come from the skill_caps rows of the class: warrior (1), level 20; MaxSkill is the cap at the level,
+        // CanHaveSkill asks for any cap, the train level is the first level with a cap
+        for skill in [0u32, 40] {
+            let at_level: Option<u32> = c
+                .query_first(format!(
+                    "SELECT cap FROM skill_caps WHERE class_id = 1 AND skill_id = {skill} AND level <= 20 ORDER BY level DESC LIMIT 1"
+                ))
+                .await
+                .unwrap();
+            let top: Option<u32> = c
+                .query_first(format!(
+                    "SELECT cap FROM skill_caps WHERE class_id = 1 AND skill_id = {skill} ORDER BY level DESC LIMIT 1"
+                ))
+                .await
+                .unwrap();
+            let train: Option<u32> = c
+                .query_first(format!(
+                    "SELECT MIN(level) FROM skill_caps WHERE class_id = 1 AND skill_id = {skill} AND cap > 0"
+                ))
+                .await
+                .unwrap()
+                .flatten();
+            cases.push((
+                format!("e.self:MaxSkill({skill})"),
+                at_level.unwrap_or(0).to_string(),
+            ));
+            cases.push((
+                format!("tostring(e.self:CanHaveSkill({skill}))"),
+                (top.unwrap_or(0) > 0).to_string(),
+            ));
+            cases.push((
+                format!("e.self:GetSkillTrainLevel({skill}, 1)"),
+                train.unwrap_or(0).to_string(),
+            ));
+        }
         // the bind point's heading is not scaled
         cases.push(("e.self:GetBindHeading()".into(), "77".into()));
 

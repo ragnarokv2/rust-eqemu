@@ -2023,7 +2023,7 @@ NPC:GetMaxWp	present	crates/eq-quest-lua		method
 NPC:GetMinDMG	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetNPCAggro	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetNPCFactionID	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
-NPC:GetNPCHate	present	crates/eq-quest-lua		method
+NPC:GetNPCHate	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method
 NPC:GetNPCSpellsEffectsID	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetNPCSpellsID	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:GetNPCStat	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
@@ -2060,7 +2060,7 @@ NPC:IsLDoNLocked	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:IsLDoNTrapDetected	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:IsLDoNTrapped	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:IsMultiQuestEnabled	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
-NPC:IsOnHatelist	present	crates/eq-quest-lua		method
+NPC:IsOnHatelist	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method
 NPC:IsRaidTarget	present	crates/eq-quest-lua		method
 NPC:IsRareSpawn	present	crates/eq-quest-lua	tests/g7c/lua_npc_more.rs	method
 NPC:IsResumedFromZoneSuspend	present	crates/eq-quest-lua		method

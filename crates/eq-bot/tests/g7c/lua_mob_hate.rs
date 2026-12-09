@@ -46,16 +46,29 @@ const CASES: &[(u8, &str, &str, &str)] = &[
     ),
     (0, "", "tostring(e.self:CheckAggro(gm))", "true"),
     (
+        0,
+        "",
+        "tostring(e.self:IsOnHatelist(gm)) .. ',' .. e.self:GetNPCHate(gm)",
+        "true,100",
+    ),
+    (
         1,
         "e.self:SetHate(gm, 300, 50)",
         "e.self:GetHateAmount(gm) .. ',' .. e.self:GetHateAmount(gm, true) .. ',' .. e.self:GetDamageAmount(gm)",
         "300,50,50",
     ),
+    (1, "", "e.self:GetNPCHate(gm)", "300"),
     (
         2,
         "e.self:WipeHateList()",
         "e.self:GetHateListCount() .. ',' .. tostring(e.self:CheckAggro(gm)) .. ',' .. e.self:GetHateAmount(gm)",
         "0,false,0",
+    ),
+    (
+        2,
+        "",
+        "tostring(e.self:IsOnHatelist(gm)) .. ',' .. e.self:GetNPCHate(gm)",
+        "false,0",
     ),
 ];
 

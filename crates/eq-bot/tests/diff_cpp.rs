@@ -1012,6 +1012,11 @@ fn cpp_and_rust_agree_on_spells() {
 }
 
 #[test]
+fn cpp_and_rust_agree_on_a_kill_and_its_loot() {
+    agree("kill");
+}
+
+#[test]
 fn cpp_and_rust_agree_on_a_trade() {
     agree("trade");
 }
@@ -1114,18 +1119,13 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     .await
     .unwrap();
 
-    if matches!(kind, "quest" | "spells") {
-        make_npc(
-            &mut conn,
-            &short,
-            &spec,
-            if kind == "quest" {
-                "Questgiver"
-            } else {
-                "Dummy"
-            },
-        )
-        .await;
+    if matches!(kind, "quest" | "spells" | "kill") {
+        let name = if kind == "quest" {
+            "Questgiver"
+        } else {
+            "Dummy"
+        };
+        make_npc(&mut conn, &short, &spec, name, kind == "kill").await;
     }
 
     // ---- C++ stack
@@ -1266,6 +1266,17 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     ] {
         tables.push(t.into());
     }
+    if kind != "basic" {
+        for t in [
+            "merchantlist",
+            "loottable",
+            "loottable_entries",
+            "lootdrop",
+            "lootdrop_entries",
+        ] {
+            tables.push(t.into());
+        }
+    }
     let content = [
         "spawn2",
         "spawngroup",
@@ -1314,6 +1325,10 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
                 Some("id = (SELECT m FROM (SELECT MAX(id) AS m FROM spells_new) t)".to_string())
             }
             "spawn2_disabled" | "respawn_times" => None,
+            // the loot of the scenario's own NPC only
+            "loottable" | "lootdrop" => Some("id = 999000".to_string()),
+            "loottable_entries" => Some("loottable_id = 999000".to_string()),
+            "lootdrop_entries" => Some("lootdrop_id = 999000".to_string()),
             "npc_types_tint" => Some("1=1".into()),
             _ if !content.contains(&t.as_str())
                 && !EMPTY_PREFIX.iter().any(|p| t.starts_with(p)) =>
@@ -1755,6 +1770,17 @@ fn watched(kind: &str) -> &'static [&'static str] {
             "OP_FormattedMessage",
             "OP_SimpleMessage",
         ],
+        "kill" => &[
+            "OP_LootRequest",
+            "OP_MoneyOnCorpse",
+            "OP_LootItem",
+            "OP_LootComplete",
+            "OP_EndLootRequest",
+            "OP_ItemPacket",
+            "OP_ExpUpdate",
+            "OP_Death",
+            "OP_DeleteSpawn",
+        ],
         "trade" => &[
             "OP_TradeRequest",
             "OP_TradeRequestAck",
@@ -1796,11 +1822,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
             ),
         ],
         // the item to hand in
-        "quest" => vec![give(
-            30,
-            1,
-            "itemclass = 0 AND stackable = 0 AND nodrop = 1 AND price > 0 AND norent = 1 AND weight <= 10",
-        )],
+        "quest" => vec![give(30, 1, LOOT_ITEM)],
         // the two spells in the book and memorised in gems 1 and 2 (picked by the caller)
         "spells" => {
             let ids = SPELLS.get().cloned().unwrap_or_default();
@@ -1850,7 +1872,7 @@ end
 }
 
 /// A harmless stationary NPC of level 1 (no damage, no aggro, no resists) 15 units from where the character starts.
-async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name: &str) {
+async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name: &str, loot: bool) {
     let (x, y, z, h): (f32, f32, f32, f32) = c
         .query_first(format!(
             "SELECT x, y, z, heading FROM start_zones WHERE zone_id = {} AND player_race = {} AND player_class = {} AND player_deity = {} LIMIT 1",
@@ -1859,11 +1881,11 @@ async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name:
         .await
         .unwrap()
         .expect("the start point");
-    for q in [
+    let mut qs: Vec<String> = vec![
         "CREATE TEMPORARY TABLE t_npc SELECT * FROM npc_types WHERE id = (SELECT MIN(npcID) FROM spawnentry WHERE spawngroupID IN (SELECT spawngroupID FROM spawn2 WHERE zone = 'SHORT' AND version = 0))".to_string(),
-        format!("UPDATE t_npc SET id = 999000, name = '{name}', lastname = '', level = 1, maxlevel = 1, hp = 1000, race = 1, class = 1, \
-                 special_abilities = '', npc_aggro = 0, aggroradius = 0, assistradius = 0, runspeed = 0, loottable_id = 0, merchant_id = 0, \
-                 npc_faction_id = 0, mindmg = 0, maxdmg = 0, MR = 0, CR = 0, DR = 0, FR = 0, PR = 0"),
+        format!("UPDATE t_npc SET id = 999000, name = '{name}', lastname = '', level = 1, maxlevel = 1, hp = {}, race = 1, class = 1, \
+                 special_abilities = '', npc_aggro = 0, aggroradius = 0, assistradius = 0, runspeed = 0, loottable_id = {}, merchant_id = 0, \
+                 npc_faction_id = 0, mindmg = 0, maxdmg = 0, MR = 0, CR = 0, DR = 0, FR = 0, PR = 0", if loot { 20 } else { 1000 }, if loot { 999000 } else { 0 }),
         "INSERT INTO npc_types SELECT * FROM t_npc".to_string(),
         format!("CREATE TEMPORARY TABLE t_sg SELECT * FROM spawngroup WHERE id = (SELECT MIN(spawngroupID) FROM spawn2 WHERE zone = '{short}' AND version = 0)"),
         "UPDATE t_sg SET id = 999000, name = 'questdiff'".to_string(),
@@ -1872,11 +1894,26 @@ async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name:
         format!("CREATE TEMPORARY TABLE t_sp SELECT * FROM spawn2 WHERE zone = '{short}' AND version = 0 LIMIT 1"),
         format!("UPDATE t_sp SET id = 999000, spawngroupID = 999000, x = {x}, y = {}, z = {z}, heading = {h}, respawntime = 6400, variance = 0, pathgrid = 0, enabled = 1", y + 15.0),
         "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
-    ] {
+    ];
+    if loot {
+        qs.extend([
+            "INSERT INTO loottable (id, name) VALUES (999000, 'diff')".to_string(),
+            "INSERT INTO lootdrop (id, name) VALUES (999000, 'diff')".to_string(),
+            format!("INSERT INTO lootdrop_entries (lootdrop_id, item_id, chance) SELECT 999000, MIN(id), 100 FROM items WHERE {LOOT_ITEM}"),
+            "INSERT INTO loottable_entries (loottable_id, lootdrop_id, multiplier, probability) VALUES (999000, 999000, 1, 100)".to_string(),
+        ]);
+    }
+    for q in qs {
         let q = q.replace("SHORT", short);
-        c.query_drop(&q).await.unwrap_or_else(|e| panic!("{q}: {e}"));
+        c.query_drop(&q)
+            .await
+            .unwrap_or_else(|e| panic!("{q}: {e}"));
     }
 }
+
+/// Which item the quest hands in and the kill's corpse holds: the lowest id of a plain tradeable thing.
+const LOOT_ITEM: &str =
+    "itemclass = 0 AND stackable = 0 AND nodrop = 1 AND price > 0 AND norent = 1 AND weight <= 10";
 
 fn scenario_asserts(
     kind: &str,
@@ -1952,6 +1989,7 @@ async fn scenario_steps(
         "merchant" => steps.push(("merchant", merchant_step(bot).await.err())),
         "inventory" => steps.push(("inventory", inventory_step(bot).await.err())),
         "quest" => steps.push(("quest", quest_step(bot).await.err())),
+        "kill" => steps.push(("kill", kill_step(bot).await.err())),
         "spells" => steps.push(("spells", spells_step(bot).await.err())),
         "group" | "trade" => {
             let r = async {
@@ -2246,5 +2284,42 @@ async fn spells_step(bot: &mut Bot) -> Result<(), String> {
     tokio::time::sleep(Duration::from_secs(6)).await;
     // one buff tic (6 seconds) and the buff window
     tokio::time::sleep(Duration::from_secs(7)).await;
+    Ok(())
+}
+
+/// Kill the dummy (20 hit points) and take what its corpse holds.
+async fn kill_step(bot: &mut Bot) -> Result<(), String> {
+    let id = walk_to_npc(bot, "Dummy", 2.0).await?;
+    bot.auto_attack(true);
+    let dead = bot
+        .wait_until(|m| !m.spawns.contains_key(&id), Duration::from_secs(60))
+        .await;
+    bot.auto_attack(false);
+    dead.map_err(|e| format!("the dummy did not die: {e}"))?;
+    bot.wait_until(
+        |m| m.spawns.values().any(|s| s.info.name.contains("corpse")),
+        Duration::from_secs(5),
+    )
+    .await
+    .map_err(|e| format!("no corpse: {e}"))?;
+    let (cid, cx, cy) = bot
+        .with_model(|m| {
+            m.spawns
+                .values()
+                .find(|s| s.info.name.contains("corpse"))
+                .map(|s| (s.info.id, s.info.x, s.info.y))
+        })
+        .ok_or("no corpse")?;
+    let (sx, sy) = bot.with_model(|m| stand_before((m.me.x, m.me.y), (cx, cy), 3.0));
+    let z = bot.with_model(|m| m.me.z);
+    bot.move_to_and_wait(sx, sy, z, Duration::from_secs(10))
+        .await
+        .map_err(|e| format!("walk to the corpse: {e}"))?;
+    bot.loot_request(cid);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    bot.loot_item(cid, 23);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    bot.end_loot(cid);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
     Ok(())
 }

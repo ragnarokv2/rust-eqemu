@@ -163,6 +163,31 @@ fn group7c_door_methods() {
                 }
             }
         }
+        // the entity list's door lookups: the whole list, by door id (FindDoor, GetDoorsByDoorID)
+        let doorid: u32 = c
+            .query_first(format!(
+                "SELECT doorid FROM {p}doors WHERE id = {changed_a}"
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        let first_with_doorid: u32 = c
+            .query_first(format!(
+                "SELECT MIN(id) FROM {p}doors WHERE zone = '{short}' AND doorid = {doorid} AND version IN (0, -1)"
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        let door_count: u32 = c
+            .query_first(format!(
+                "SELECT COUNT(*) FROM {p}doors WHERE zone = '{short}' AND version IN (0, -1)"
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        script += &format!(
+            "    g('xl', function() return #el:GetDoorsList().entries end)\n    g('xf', function() return el:FindDoor({doorid}):GetDoorDBID() end)\n    g('xd', function() return el:GetDoorsByDoorID({doorid}):GetDoorDBID() end)\n"
+        );
         script += "    eq.set_data('g7c:done1', '1')\n";
         // ForceOpen / ForceClose send the door's movement to the client they are given (plain and alt forms);
         // CreateDatabaseEntry saves the door's row: two changed columns are read back from the table
@@ -233,6 +258,18 @@ fn group7c_door_methods() {
             }
         };
         let mut bad = Vec::new();
+        for (k, want) in [
+            ("dxl", door_count),
+            ("dxf", first_with_doorid),
+            ("dxd", first_with_doorid),
+        ] {
+            let got = have.get(k).cloned().unwrap_or_default();
+            if got != want.to_string() {
+                bad.push(format!(
+                    "entity list door lookup {k}: want {want} got {got:?}"
+                ));
+            }
+        }
         for (i, (id, call, want)) in cases.iter().enumerate() {
             let got = have.get(&format!("dc{i}")).cloned().unwrap_or_default();
             if norm(&got) != norm(want) {

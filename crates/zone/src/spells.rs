@@ -2398,7 +2398,8 @@ mod knight_tests {
         // after 4300 s it works again
         let now = crate::unix_now() as u32;
         let c = s.entity.clients.get_mut(&client).unwrap();
-        assert_eq!(c.ptimers.remaining(crate::ptimer::HARM_TOUCH, now), 4300);
+        // the cast read the clock first: a second may have passed since
+        assert!((4299..=4300).contains(&c.ptimers.remaining(crate::ptimer::HARM_TOUCH, now)));
         // the next zone shows the ability with the time that is left
         c.pp.class_ = 5;
         c.restore_spell_recasts(now + 300);

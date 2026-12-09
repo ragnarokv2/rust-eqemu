@@ -45,7 +45,7 @@ fn group7c_group_calls_with_an_npc() {
     );
     let tweaks = vec![
         format!(
-            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype) VALUES ({TYPE}, 'Grpdummy', 10, 1, 1, 1000000, 0, 1)"
+            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) VALUES ({TYPE}, 'Grpdummy', 1, 1, 1, 1000000, 0, 1, 0, 1)"
         ),
         format!(
             "INSERT IGNORE INTO {{p}}spells_new SELECT * FROM spells_new WHERE id = (SELECT MIN(id) FROM (SELECT id FROM spells_new WHERE id < 30000 AND {pick}) t)"
@@ -86,7 +86,7 @@ function event_command(e)
       return sum
     end)
     rec('none', function() return g:GetTotalGroupDamage(me) end)
-    rec('diag', function() return 'hp ' .. n:GetHP() .. '/' .. n:GetMaxHP() .. ' haters ' .. #n:GetHateList().entries .. ' dist ' .. string.format('%.1f', me:CalculateDistance(n:GetX(), n:GetY(), n:GetZ())) .. ' target ' .. tostring(me:GetTarget():GetCleanName()) end)
+    rec('diag', function() return 'hp ' .. n:GetHP() .. '/' .. n:GetMaxHP() .. ' haters ' .. #n:GetHateList().entries .. ' myhp ' .. me:GetHP() .. ' dist ' .. string.format('%.1f', me:CalculateDistance(n:GetX(), n:GetY(), n:GetZ())) .. ' target ' .. tostring(me:GetTarget():GetCleanName()) end)
   elseif e.command == 'g7cn3' or e.command == 'g7cn5' then
     rec('exp' .. e.command, function() return me:GetEXP() end)
   elseif e.command == 'g7cn4' then

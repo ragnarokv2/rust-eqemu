@@ -1897,9 +1897,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         // the two spells in the book and memorised in gems 1 and 2 (picked by the caller)
         "spells" => {
             let ids = SPELLS.get().cloned().unwrap_or_default();
-            let mut v = vec![format!(
-                "UPDATE {p}character_data SET gm = 1 WHERE name = '{name}'"
-            )];
+            let mut v = vec![];
             for (i, id) in ids.iter().enumerate() {
                 v.push(format!(
                     "REPLACE INTO {p}character_spells (id, slot_id, spell_id) SELECT id, {i}, {id} FROM {p}character_data WHERE name = '{name}'"
@@ -1958,7 +1956,7 @@ async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name:
         "CREATE TEMPORARY TABLE t_npc SELECT * FROM npc_types WHERE id = (SELECT MIN(npcID) FROM spawnentry WHERE spawngroupID IN (SELECT spawngroupID FROM spawn2 WHERE zone = 'SHORT' AND version = 0))".to_string(),
         format!("UPDATE t_npc SET id = 99990001, name = '{name}', lastname = '', level = 1, maxlevel = 1, hp = {}, race = 1, class = 1, \
                  special_abilities = '', bodytype = 1, ac = 0, npc_aggro = 0, aggroradius = 0, assistradius = 0, runspeed = 0, loottable_id = {}, merchant_id = 0, \
-                 {} mindmg = 0, maxdmg = 0, MR = 0, CR = 0, DR = 0, FR = 0, PR = 0", if loot { 20 } else { 1000 }, if loot { 99990001 } else { 0 }, if name == "Questgiver" { "npc_faction_id = 0," } else { "" }),
+                 {} mindmg = 0, maxdmg = 0, MR = 0, CR = 0, DR = 0, FR = 0, PR = 0", if loot { 3 } else { 1000 }, if loot { 99990001 } else { 0 }, if name == "Questgiver" { "npc_faction_id = 0," } else { "" }),
         "INSERT INTO npc_types SELECT * FROM t_npc".to_string(),
         format!("CREATE TEMPORARY TABLE t_sg SELECT * FROM spawngroup WHERE id = (SELECT MIN(spawngroupID) FROM spawn2 WHERE zone = '{short}' AND version = 0)"),
         "UPDATE t_sg SET id = 99990001, name = 'questdiff'".to_string(),

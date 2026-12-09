@@ -23,6 +23,8 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: Swatinem/rust-cache@v2
+      # .cargo/config.toml links aarch64 with lld
+      - run: command -v ld.lld || { sudo apt-get update && sudo apt-get install -y lld; }
       # same package set as the Dockerfile; the vendored LuaJIT (mlua) builds with the runner's cc and make
       - run: cargo build --release --locked -p rust-world -p rust-zone -p rust-login -p rust-queryserv -p rust-ucs -p eqemu-tools
       - name: Package

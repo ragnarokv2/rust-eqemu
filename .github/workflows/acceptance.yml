@@ -43,6 +43,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
+      # .cargo/config.toml links aarch64 with lld
+      - run: command -v ld.lld || { sudo apt-get update && sudo apt-get install -y lld; }
       # the dump upstream's own dev container loads (.devcontainer/Makefile, inject-mariadb); kept for a
       # week so that a run does not depend on the download
       - id: week
@@ -108,6 +110,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
+      # .cargo/config.toml links aarch64 with lld
+      - run: command -v ld.lld || { sudo apt-get update && sudo apt-get install -y lld; }
       - id: week
         run: echo "key=peq-dump-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
@@ -174,6 +178,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
+      # .cargo/config.toml links aarch64 with lld
+      - run: command -v ld.lld || { sudo apt-get update && sudo apt-get install -y lld; }
       - id: week
         run: echo "key=peq-dump-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4

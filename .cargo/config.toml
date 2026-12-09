@@ -1,0 +1,4 @@
+# aarch64 Linux still links with the system ld by default (x86_64 uses rust-lld); lld is much faster on the
+# eq-bot test binaries. CI installs it with apt (lld package); the clang-free form needs only `ld.lld` on PATH.
+[target.aarch64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-fuse-ld=lld"]

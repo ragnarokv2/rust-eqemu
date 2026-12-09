@@ -2349,9 +2349,28 @@ async fn spells_step(bot: &mut Bot) -> Result<(), String> {
 async fn kill_step(bot: &mut Bot) -> Result<(), String> {
     let id = walk_to_npc(bot, "Dummy", 2.0).await?;
     bot.auto_attack(true);
-    let dead = bot
-        .wait_until(|m| !m.spawns.contains_key(&id), Duration::from_secs(60))
-        .await;
+    // like the basic fight: look at it again every two seconds (the melee needs the target in front)
+    let mut dead = Err(BotError::from("not started"));
+    for _ in 0..25 {
+        dead = bot
+            .wait_until(|m| !m.spawns.contains_key(&id), Duration::from_secs(2))
+            .await;
+        if dead.is_ok() {
+            break;
+        }
+        if let Some((x, y, z)) =
+            bot.with_model(|m| m.spawns.get(&id).map(|s| (s.info.x, s.info.y, s.info.z)))
+        {
+            let (sx, sy) = bot.with_model(|m| stand_before((m.me.x, m.me.y), (x, y), 1.5));
+            let me = bot.with_model(|m| (m.me.x, m.me.y));
+            if (sx - me.0).hypot(sy - me.1) > 0.1 {
+                bot.move_to(sx, sy, z);
+            } else {
+                bot.stop();
+                bot.face(x, y);
+            }
+        }
+    }
     bot.auto_attack(false);
     dead.map_err(|e| format!("the dummy did not die: {e}"))?;
     bot.wait_until(

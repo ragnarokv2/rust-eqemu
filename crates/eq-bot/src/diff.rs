@@ -346,7 +346,7 @@ pub fn compare_rows(a: &Rows, b: &Rows, volatile: &[&str]) -> Vec<String> {
                     .collect()
             })
             .collect();
-        v.sort_by_key(|r| format!("{r:?}"));
+        v.sort_by_key(|r| (r.get("name").cloned(), format!("{r:?}")));
         v
     };
     let mut out = vec![];

@@ -525,7 +525,7 @@ impl Server {
             "CanThisClassDodge" => b(f.can_this_class_dodge(&*fm()?)),
             "CanThisClassRiposte" => b(f.can_this_class_riposte(&*fm()?)),
             "CanThisClassBlock" => b(f.can_this_class_block(&*fm()?)),
-            "IsAttackAllowed" => b(self.attack_allowed(id, args[0] as i64 as u16)),
+            "IsAttackAllowed" => b(self.is_attack_allowed(id, args[0] as i64 as u16)),
             "HasOwner" => b(self.owner_of(id).is_some()),
             "HasPet" => b(self.pet_of(id).is_some()),
             "GetPetType" => b(npc.and_then(|n| n.pet.as_ref()).map_or(255, |p| p.pet_type)),

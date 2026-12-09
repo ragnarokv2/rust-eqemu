@@ -8664,7 +8664,7 @@ fn table_getters_and_setters_are_bound_for_npcs_and_error_on_other_kinds() {
     for s in setters {
         script += &format!("  e.self:{s}(5)\n");
     }
-    script += "  e.self:AddCash(1, 2, 3, 4)\n  local m = e.self:GetSwarmOwner()\n  e.self:Say(tostring(m.null))\nend";
+    script += "  e.self:AddCash(1, 2, 3, 4)\n  local m = e.self:GetSwarmOwner() + e.self:GetSwarmTarget()\n  e.self:Say(tostring(m))\nend";
     let (q, host, _d) = setup(&script);
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());

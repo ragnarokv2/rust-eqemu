@@ -188,8 +188,9 @@ jobs:
           command -v mysql || { sudo apt-get update && sudo apt-get install -y mariadb-client; }
           unzip -q -o .acceptance/peq-dump.zip -d .acceptance/db
           cd .acceptance/db/peq-dump
-          ls create_tables_*.sql | grep -v queryserv |
-            xargs -P 4 -I {} mysql -h127.0.0.1 -uroot peq -e "source {}"
+          # 'buyer' is created by two of the files: loaded in parallel they race, so one more try on a failure
+          load() { ls create_tables_*.sql | grep -v queryserv | xargs -P 4 -I {} mysql -h127.0.0.1 -uroot peq -e "source {}"; }
+          load || load
       - name: Server folder
         run: |
           mkdir -p .acceptance/server

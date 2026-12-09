@@ -1856,6 +1856,7 @@ impl Server {
             }
             DamageKind::Dot => {
                 let shielding = item.as_ref().map_or(0, |b| i64::from(b.dot_shielding))
+                    + self.worn_effect_sum(target, MITIGATE_DOT)
                     + self.aa_effect_sum(target, MITIGATE_DOT);
                 damage -= damage * shielding / 100;
                 if let Some(m) = self.mitigation_buff(target, MITIGATE_DOT, false) {
@@ -1865,6 +1866,7 @@ impl Server {
             DamageKind::Spell => {
                 // spell shielding first, so that the runes do not take the raw damage
                 let shielding = item.as_ref().map_or(0, |b| i64::from(b.spell_shield))
+                    + self.worn_effect_sum(target, MITIGATE_SPELL)
                     + self.aa_effect_sum(target, MITIGATE_SPELL);
                 damage -= damage * shielding / 100;
                 let mut disable_rune = false;
@@ -1938,6 +1940,19 @@ impl Server {
             }
         }
         (total, last)
+    }
+
+    /// `itembonuses.MitigateSpellRune / MitigateDotRune [PERCENT]`: worn effects of that SPA add up
+    /// (`ApplySpellsBonuses` with a WornType).
+    fn worn_effect_sum(&self, id: u16, effect: i32) -> i64 {
+        self.entity.clients.get(&id).map_or(0, |c| {
+            c.vitals
+                .worn_fx
+                .iter()
+                .filter(|f| f.id == effect)
+                .map(|f| i64::from(f.value))
+                .sum()
+        })
     }
 
     /// The sum of the base values of effect `effect` over the AA ranks of a client (`aabonuses.*`).
@@ -2949,6 +2964,27 @@ mod tests {
                 .magic_rune,
             90
         );
+        // a worn SPA 161 / 450 is shielding too (AffectMagicalDamage's itembonuses.Mitigate*Rune). Before, it was ignored.
+        s.entity.clients.get_mut(&client).unwrap().vitals.worn_fx = vec![
+            crate::spell_bonuses::Fx {
+                id: MITIGATE_SPELL,
+                value: 20,
+                ..Default::default()
+            },
+            crate::spell_bonuses::Fx {
+                id: MITIGATE_DOT,
+                value: 10,
+                ..Default::default()
+            },
+        ];
+        assert_eq!(s.reduce_damage(client, 100, DamageKind::Spell), 60);
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .vitals
+            .worn_fx
+            .clear();
         // DoTs
         s.spells
             .insert_for_test(rune_spell(922, MITIGATE_DOT, 50, 0, 100));

@@ -83,7 +83,7 @@ fn group7c_client_profile_getters() {
             "UPDATE {p}character_data SET last_name = 'Testlast', level = 20, face = 5, hair_color = 6, \
              hair_style = 7, beard = 2, beard_color = 3, eye_color_1 = 4, eye_color_2 = 9, \
              drakkin_heritage = 1, drakkin_tattoo = 2, drakkin_details = 3, str = 101, sta = 102, cha = 103, \
-             dex = 104, `int` = 105, agi = 106, wis = 107, exp = 4321, aa_exp = 77, aa_points = 7, \
+             dex = 104, `int` = 105, agi = 106, wis = 107, exp = 6973100, aa_exp = 77, aa_points = 7, \
              aa_points_spent = 3, points = 11, anon = 0, intoxication = 0 WHERE name = 'Profbot'"
         ))
         .await
@@ -97,6 +97,17 @@ fn group7c_client_profile_getters() {
             "REPLACE INTO {p}character_currency (id, platinum, gold, silver, copper, platinum_bank, gold_bank, \
              ebon_crystals, radiant_crystals) SELECT id, 12, 3, 4, 5, 6, 7, 11, 12 FROM {p}character_data \
              WHERE name = 'Profbot'"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "INSERT IGNORE INTO {p}character_bind (id, slot, zone_id, instance_id, x, y, z, heading) \
+             VALUES ({me}, 0, 45, 0, 0, 0, 0, 77)"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "UPDATE {p}character_bind SET heading = 77 WHERE id = {me} AND slot = 0"
         ))
         .await
         .unwrap();
@@ -152,6 +163,53 @@ fn group7c_client_profile_getters() {
         cases.push(("e.self:HasPet()".into(), "false".into()));
         cases.push(("e.self:IsInAGuild()".into(), "false".into()));
         cases.push(("e.self:GetPVP()".into(), "false".into()));
+        // money: the carried coins and the bank, in copper (12345 + 6700); the carried platinum is 12
+        cases.push(("e.self:GetAllMoney()".into(), "19045".into()));
+        cases.push(("e.self:GetCarriedPlatinum()".into(), "12".into()));
+        // no guild: GUILD_NONE, rank 0, no note
+        cases.push(("e.self:GuildID()".into(), "4294967295".into()));
+        cases.push(("e.self:GuildRank()".into(), "0".into()));
+        cases.push(("e.self:GetGuildPublicNote()".into(), "".into()));
+        cases.push(("e.self:GetClassAbbreviation()".into(), "WAR".into()));
+        cases.push(("e.self:GetRaceAbbreviation()".into(), "HUM".into()));
+        cases.push(("e.self:GetRaceBitmask()".into(), "1".into()));
+        // deity 201 is the second bit
+        cases.push(("e.self:GetDeityBitmask()".into(), "2".into()));
+        // coins weigh nothing for RoF2, the inventory is empty
+        cases.push(("e.self:CalcCurrentWeight()".into(), "0".into()));
+        cases.push(("e.self:GetWeight()".into(), "0".into()));
+        // (21 - 1) ^ 3 * 1000; exp 6973100 is 114100 into the level 20 band of 1141000: a tenth
+        cases.push(("e.self:GetEXPForLevel(21)".into(), "8000000".into()));
+        cases.push(("e.self:GetEXPPercentage()".into(), "10".into()));
+        cases.push(("e.self:GetAAEXPPercentage()".into(), "0".into()));
+        cases.push(("e.self:GetAAPercent()".into(), "0".into()));
+        cases.push((
+            "tostring(e.self:GetMaxEndurance() > 0)".into(),
+            "true".into(),
+        ));
+        cases.push(("e.self:GetIP()".into(), "16777343".into()));
+        cases.push(("e.self:GetIPString()".into(), "127.0.0.1".into()));
+        cases.push((
+            "tostring(e.self:GetTotalSecondsPlayed() < 120)".into(),
+            "true".into(),
+        ));
+        cases.push(("tostring(e.self:AutoSplitEnabled())".into(), "false".into()));
+        cases.push((
+            "e.self:GetRecipeMadeCount(1) .. ',' .. tostring(e.self:HasRecipeLearned(1))".into(),
+            "0,false".into(),
+        ));
+        // the account row's name and status
+        let (account_name, account_status): (String, i64) = c
+            .query_first(format!(
+                "SELECT name, status FROM {p}account WHERE id = (SELECT account_id FROM {p}character_data WHERE name = 'Profbot')"
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        cases.push(("e.self:AccountName()".into(), account_name));
+        cases.push(("e.self:Admin()".into(), account_status.to_string()));
+        // the bind point's heading is not scaled
+        cases.push(("e.self:GetBindHeading()".into(), "77".into()));
 
         let mut script = String::from(
             "local function r(i, f)\n  local ok, v = pcall(f)\n  eq.set_data(\"g7c:p\" .. i, ok and tostring(v) or (\"ERR \" .. tostring(v)))\nend\nfunction event_connect(e)\n",

@@ -59,8 +59,8 @@ eq-bot-run --world HOST:PORT --ls-id 4242 --key SESSIONKEY            # no login
           [--timeout SECS] [--allow-live-ports]
 ```
 
-Runs `login, zone_in, sees_spawns, say, move, target, camp` in order (a failure skips the rest) and prints
-a JSON report: `{"server": "...", "ok": true, "scenarios": [{"name", "ok", "ms", "detail"}]}`. Exit code
+Runs `login, zone_in, sees_spawns, sees_doors, click_door, pickup, say, move, target, find, camp` in order
+(a failure skips the rest) and prints a JSON report: `{"server": "...", "ok": true, "scenarios": [{"name", "ok", "ms", "detail"}]}`. Exit code
 0 all passed, 1 a scenario failed, 2 usage. Add a scenario in `src/scenario.rs`.
 
 `tests/full_flow.rs` has a level 20 wizard cast a direct damage spell
@@ -103,7 +103,7 @@ slot only). Login server: handshake, `OP_LoginAccepted` (DES), `OP_ServerListRes
 - Zone changes: the packet flow (`OP_RequestClientZoneChange` -> `OP_ZoneChange` -> world with the
   zoning flag -> `OP_ZoneServerInfo` -> new zone-in) is exercised by the soak harness (neighbour zone and back).
 - No mail. A two-bot player trade runs in `tests/full_flow.rs`.
-- Only RoF2, only against a server that talks the login opcodes of `sod_opcodes.conf`.
+- Only RoF2, only against a server that talks the login opcodes of `login_opcodes_sod.conf`.
 
 ## Tests
 
@@ -116,8 +116,9 @@ creation, zone-in with NPC spawns, say, move, target and camp, then runs the sce
 `EQEMU_SERVER_DIR` is a folder with an `eqemu_config.json` whose `server.database` names a PEQ database. The variables the tests read are listed in the [main README](../../README.md#build-and-test).
 Without it the tests that need a database skip themselves; with `EQEMU_REQUIRE_SERVER` set as well, a
 test that would skip fails instead. The Acceptance workflow (`.github/workflows/acceptance.yml`) runs
-`tests/full_flow.rs`, `tests/coverage.rs` and two soak runs this way on every push, on a MariaDB with the
-PEQ dump. On Linux, `crates/eq-bot/acceptance-db.sh` sets up the same database and server folder on your
+all `eq-bot` test scenarios (`cargo test -p eq-bot --tests`), two soak runs, the crate database tests and
+the C++/Rust comparison against a MariaDB with the PEQ dump on Linux arm64 on every push. On Linux,
+`crates/eq-bot/acceptance-db.sh` sets up the same database and server folder on your
 own machine (it needs `mariadb-server` and `unzip`) and prints the command to run:
 
 ```

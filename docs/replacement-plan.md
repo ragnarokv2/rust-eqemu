@@ -129,7 +129,7 @@ Not in the ledger yet:
 
 | Inventory | Why |
 |---|---|
-| Calls Spire makes to the server | needs the Spire source. The zone's websocket API (`zone/api_service.cpp`: login, subscribe, the eleven methods and the log event) is ported in `crates/zone/src/api_service.rs`, on the zone port over TCP. The zone sidecar HTTP mode (`zone/sidecar_api/`, `rust-zone sidecar:serve-http [--port] [--key]`: test controller and loot simulator) is ported in `crates/zone/src/sidecar_api.rs`. World's `api` console command (`world/eqemu_api_world_data_service.cpp`) is ported in `crates/world/src/console_cmds2.rs`. Known not ported in world: the world command line commands |
+| Calls Spire makes to the server | needs the Spire source. The zone's websocket API (`zone/api_service.cpp`: login, subscribe, the eleven methods and the log event) is ported in `crates/zone/src/api_service.rs`, on the zone port over TCP. The zone sidecar HTTP mode (`zone/sidecar_api/`, `rust-zone sidecar:serve-http [--port] [--key]`: test controller and loot simulator) is ported in `crates/zone/src/sidecar_api.rs`. World's `api` console command (`world/eqemu_api_world_data_service.cpp`) is ported in `crates/world/src/console_cmds2.rs`, and the world CLI commands (`world/cli/`) are ported in `crates/world/src/cli.rs` |
 | Perl quest files | 4,106 in the reference quest set, which is not in this repository; each needs a Lua file that loads and passes G5 |
 | Server-to-server opcodes a program sends | only the handling side is counted |
 | Statements in `PORTING_STATUS.md` | the ledger README prints the number of lines with "not ported" and "not live-tested" (69 and 20 on 2026-12-03); they are not rows |
@@ -230,6 +230,12 @@ After this, in-game time is spent only on step 4 recordings and on findings the 
 which becomes a scenario (section 6).
 
 ### 7.1 Step 1 as of 2026-12-03
+
+*(Later updates: `.github/workflows/ci.yml` and `.github/workflows/acceptance.yml` were trimmed to Linux arm64
+(`ubuntu-24.04-arm`, the target server platform) to save CI time, and `acceptance.yml` gained two more jobs:
+`database-tests` running the database tests of `rust-zone`, `rust-world`, `rust-login`, `rust-ucs`,
+`rust-queryserv` and `eq-db-repos`, and `compare` building upstream C++ `1d9cb5c` and running interleaved
+`compare_cpp` rounds against the Rust release binaries. The notes below record the initial 2026-12-03 rollout.)*
 
 The workflow `.github/workflows/acceptance.yml` ("Acceptance") runs on every push, as three jobs: Linux
 x64, Linux arm64 and Windows x64. Each has a MariaDB 10.11 (a service container on Linux, a Windows

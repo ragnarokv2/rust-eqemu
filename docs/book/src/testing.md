@@ -18,10 +18,11 @@ cargo test -p eq-bot --test full_flow --test coverage
 cargo test -p eq-bot --test soak -- --ignored test_soak_5_bots_2_min --nocapture
 ```
 
-The differential oracle runs a scenario against both the pinned C++ server and Rust, comparing packets and database effects. Set `EQBOT_CPP_BIN` to the upstream build and follow the differential guide for the required assets and output. [Bot test guide](https://github.com/ragnarokv2/rust-eqemu/blob/main/crates/eq-bot/README.md#tests) · [C++ differential guide](https://github.com/ragnarokv2/rust-eqemu/blob/main/crates/eq-bot/DIFF.md)
+The differential oracle runs a scenario against both the pinned C++ server and Rust, comparing packets and database effects. Set `EQBOT_CPP_BIN` and `EQBOT_CPP_SRC` to the upstream build and source tree and follow the differential guide for the required assets and output. For side-by-side latency, CPU and memory measurements under load, run the ignored `compare_cpp` harness. [Bot test guide](https://github.com/ragnarokv2/rust-eqemu/blob/main/crates/eq-bot/README.md#tests) · [C++ differential guide](https://github.com/ragnarokv2/rust-eqemu/blob/main/crates/eq-bot/DIFF.md) · [C++ load comparison](https://github.com/ragnarokv2/rust-eqemu/blob/main/crates/eq-bot/COMPARE.md)
 
 ```sh
 cargo test -p eq-bot --test diff_cpp
+cargo test -p eq-bot --test compare_cpp -- --ignored --nocapture
 ```
 
 ## Fuzz tests

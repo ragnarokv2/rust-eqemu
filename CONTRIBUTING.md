@@ -5,8 +5,8 @@ behave exactly like the program it replaces, so it can be swapped in on a real s
 
 ## Before you start
 
-- Read [PORTING_STATUS.md](PORTING_STATUS.md): what is ported, what is not, and the known limits.
-- Pick an item from its "Not ported yet" list (bots and mercenaries are open; Perl quests are not planned), or open an issue describing what you want to port or fix, so work is not done twice.
+- Read [PORTING_STATUS.md](PORTING_STATUS.md) and [docs/ledger/README.md](docs/ledger/README.md): what is ported, what is not, and the known limits.
+- Pick an open item from `PORTING_STATUS.md` or `docs/ledger/` (bots, mercenaries, Perl quests and non-RoF2 clients are out of scope), or open an issue describing what you want to port or fix, so work is not done twice.
 - The upstream C++ is at https://github.com/EQEmu/EQEmu. Name the commit or tree you ported from in
   your pull request; servers built from forks (with their own item or servertalk changes) can differ.
 
@@ -25,7 +25,7 @@ behave exactly like the program it replaces, so it can be swapped in on a real s
    use them, and drop them even when the test fails. Table-name overrides are test-only.
 5. **Tests must pass without a server.** A test that needs `EQEMU_SERVER_DIR` or a database skips
    itself with a message when they are missing, so CI and contributors without a server stay green.
-6. **Never bind the ports a server uses** in tests (5998, 5999, 6000, 7778, 9000, 9500, 15900): use
+6. **Never bind the ports a server uses** in tests (5998, 5999, 6000, 7778, 9000, 9001, 9500, 15900, 7000-7100): use
    ephemeral ports.
 7. **Update PORTING_STATUS.md** in the same pull request: what you ported, what you skipped, where it
    differs from the C++, and what is not live-tested yet. If it changes what the README says is ported
@@ -33,8 +33,8 @@ behave exactly like the program it replaces, so it can be swapped in on a real s
 
 ## Checks
 
-Run the `fmt`, `clippy` and `test` commands from [Build and test](README.md#build-and-test) before opening a
-pull request; CI runs the same.
+Run the `fmt`, `clippy`, `test` and `eq-ledger -- check` commands from [Build and test](README.md#build-and-test) before opening a
+pull request; CI runs the same (see [CLAUDE.md](CLAUDE.md) for ledger rules).
 
 Building the zone needs the MSVC build tools (its Lua engine compiles a vendored LuaJIT); see "Build and
 test" in the README.
@@ -59,7 +59,8 @@ EQEMU_SERVER_DIR=<server folder> SWEEP_OUT=sweep.md   cargo test --release -p ru
 ```
 
 `SWEEP_ONLY=zone1,zone2` runs those zones only, `SWEEP_LIMIT=n` the first n, `SWEEP_TRACE=1` prints
-the zone log as it arrives (to find where a zone hangs). A Lua error that names a function the
+the zone log as it arrives (to find where a zone hangs), and `SWEEP_EXERCISE=1` exercises NPC hail,
+hand-in, attack and signal events on spawned NPCs. A Lua error that names a function the
 script itself never defines, or one that is not in upstream's `lua_*.cpp`, is a quest script bug,
 not a missing binding.
 

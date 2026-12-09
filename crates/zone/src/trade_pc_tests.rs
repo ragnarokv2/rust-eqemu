@@ -533,27 +533,24 @@ async fn fuzz_conserves_coin_and_items() {
 #[tokio::test(flavor = "current_thread")]
 async fn a_cancel_by_the_tradee_closes_both_windows_and_the_next_trade_works() {
     let (mut s, v) = world(2);
-    let (hawtin, testt) = (v[0], v[1]);
-    put(&mut s, hawtin, 23, inst(SWORD, 0));
+    let (pc_a, testt) = (v[0], v[1]);
+    put(&mut s, pc_a, 23, inst(SWORD, 0));
     let before = totals(&s, &v);
     for round in 0..3 {
         // trade 1 completes, trades 2.. are cancelled by the tradee
-        begin(&mut s, hawtin, testt).await;
-        assert_eq!(s.pc_partner(hawtin), Some(testt), "round {round}");
-        assert_eq!(s.pc_partner(testt), Some(hawtin));
+        begin(&mut s, pc_a, testt).await;
+        assert_eq!(s.pc_partner(pc_a), Some(testt), "round {round}");
+        assert_eq!(s.pc_partner(testt), Some(pc_a));
         let item_slot = 23;
-        assert!(
-            offer(&mut s, hawtin, item_slot, 3000).await,
-            "round {round}"
-        );
+        assert!(offer(&mut s, pc_a, item_slot, 3000).await, "round {round}");
         if round == 0 {
-            s.handle_trade_accept_click(hawtin, &[0; 8]).await;
+            s.handle_trade_accept_click(pc_a, &[0; 8]).await;
             s.handle_trade_accept_click(testt, &[0; 8]).await;
-            assert_eq!(s.cl(hawtin).unwrap().trade, TradeState::default());
+            assert_eq!(s.cl(pc_a).unwrap().trade, TradeState::default());
             assert_eq!(s.cl(testt).unwrap().trade, TradeState::default());
             // and the item goes back the other way for the next rounds
             let it = s.cl(testt).unwrap().items.inv.pop_item(23).unwrap();
-            put(&mut s, hawtin, 23, it);
+            put(&mut s, pc_a, 23, it);
             continue;
         }
         let (fw1, fw2) = (
@@ -561,35 +558,35 @@ async fn a_cancel_by_the_tradee_closes_both_windows_and_the_next_trade_works() {
             count(&mut s, testt, OP_FinishWindow2),
         );
         // the tradee presses Cancel
-        s.handle_cancel_trade(testt, &pair(hawtin, 0)).await;
-        assert_eq!(s.cl(hawtin).unwrap().trade, TradeState::default());
+        s.handle_cancel_trade(testt, &pair(pc_a, 0)).await;
+        assert_eq!(s.cl(pc_a).unwrap().trade, TradeState::default());
         assert_eq!(s.cl(testt).unwrap().trade, TradeState::default());
-        assert_eq!(count(&mut s, hawtin, OP_CancelTrade), round, "partner told");
+        assert_eq!(count(&mut s, pc_a, OP_CancelTrade), round, "partner told");
         assert_eq!(count(&mut s, testt, OP_FinishWindow), fw1 + 1);
         assert_eq!(count(&mut s, testt, OP_FinishWindow2), fw2 + 1);
         // the cancel reached the asker as it was sent (the asker's own id, the sender's action)
         let (can_h, can_t) = (
-            count(&mut s, hawtin, OP_CancelTrade),
+            count(&mut s, pc_a, OP_CancelTrade),
             count(&mut s, testt, OP_CancelTrade),
         );
         // the initiator's client answers with its own cancel: it gets its windows closed too
         let (h1, h2) = (
-            count(&mut s, hawtin, OP_FinishWindow),
-            count(&mut s, hawtin, OP_FinishWindow2),
+            count(&mut s, pc_a, OP_FinishWindow),
+            count(&mut s, pc_a, OP_FinishWindow2),
         );
-        s.handle_cancel_trade(hawtin, &pair(testt, 0)).await;
+        s.handle_cancel_trade(pc_a, &pair(testt, 0)).await;
         // and the canceller is told of the answer once more, as the C++ does
         assert_eq!(count(&mut s, testt, OP_CancelTrade), can_t + 1, "the echo");
         assert_eq!(
-            count(&mut s, hawtin, OP_CancelTrade),
+            count(&mut s, pc_a, OP_CancelTrade),
             can_h,
             "not to the asker again"
         );
-        assert_eq!(count(&mut s, hawtin, OP_FinishWindow), h1 + 1);
-        assert_eq!(count(&mut s, hawtin, OP_FinishWindow2), h2 + 1);
-        assert_eq!(slot_item(&mut s, hawtin, 23), Some((SWORD, 0)));
+        assert_eq!(count(&mut s, pc_a, OP_FinishWindow), h1 + 1);
+        assert_eq!(count(&mut s, pc_a, OP_FinishWindow2), h2 + 1);
+        assert_eq!(slot_item(&mut s, pc_a, 23), Some((SWORD, 0)));
     }
-    assert_eq!(count(&mut s, hawtin, OP_TradeBusy), 0, "nobody was busy");
+    assert_eq!(count(&mut s, pc_a, OP_TradeBusy), 0, "nobody was busy");
     assert_eq!(totals(&s, &v), before);
 }
 

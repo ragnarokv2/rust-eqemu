@@ -25,7 +25,8 @@ An `Extension` is written `Extension { names, conf, ..Extension::NONE }` and can
 - an encoder and a decoder (return `None` to fall through). `encode_stock`, `decode_stock` and
   `decode_emu_stock` skip the extensions, for an extension that wraps a stock handler;
 - `item_fixup`, called at the end of the `ItemBodyStruct` fill in `SerializeItem`;
-- `say_link_body_size` (stock 56), `placeable` (the item `Placeable` flag; stock sends 0).
+- `say_link_body_size` (stock 56), `saylink_item_id` (stock `0xFFFFF`), `placeable` (the item
+  `Placeable` flag; stock sends 0).
 
 `Context::extra_aa` carries PlayerProfile AA entries `ec::MAX_PP_AA_ARRAY..rc::MAX_PP_AA_ARRAY` for a
 server whose emu struct holds fewer than RoF2's 300 (the stock server sends zeros there).

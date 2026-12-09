@@ -509,7 +509,7 @@ fn a_shields_augments_add_to_its_armor_class() {
 
 #[test]
 fn a_virtual_shield_sets_the_shield_flag_but_not_the_shield_item() {
-    // a fork's stand-in shield for the empty secondary slot (NMS Proc Locker: SetShieldEquipped)
+    // a fork's stand-in shield for the empty secondary slot (SetShieldEquipped)
     let (mut c, s) = client(60, 1);
     c.bonus_items.push((
         14,

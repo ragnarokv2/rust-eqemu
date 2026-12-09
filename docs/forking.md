@@ -82,7 +82,8 @@ Some extension points are process-global and must be configured before the serve
    lookup.
 3. `rust_zone::item_data::register_hooks(Box::new(...))` (if customizing item loading or swapping in zone) —
    before any item is loaded.
-4. Construct `Hooks` and call `rust_world::run`, `rust_zone::run`, or `eqemu_tools::shared_memory::main`.
+4. Construct `Hooks` and call `rust_world::run`, `rust_zone::run`, `rust_server::run` (for single-process
+   world + zones with `rust_server::Hooks { world, zone }`), or `eqemu_tools::shared_memory::main`.
 
 Both `world` and `zone` have large async handler futures (especially in debug builds) that can overflow the
 default OS thread stack:
@@ -153,18 +154,39 @@ per-client state inside the hook keyed by the entity ID (`client: u16`) and remo
 
 | Method | When it runs / what it controls | Upstream default |
 |---|---|---|
+| `player_trade` | After a player-to-player trade completes (`Client::PlayerTradeEventLog`), receiving `PlayerTradeLog`. | no-op |
 | `client_packet` | Connected client packet before stock dispatch; return `true` if handled. | `false` |
 | `character_loaded` | Right after `LoadCharacterData` (`OP_ZoneEntry`), before the profile is finalized. | no-op |
 | `class_mask` | Bitmask (`1 << class`) of classes whose AA ranks the client may use (called after `character_loaded` and in AA checks). | `1u32 << class` |
+| `extra_skills` | Additional `(skill_id, name)` pairs past `HIGHEST_SKILL` accepted by training, caps, skill-ups, and GM skill commands. | `&[]` |
+| `ranged_skill` | Overrides the skill used for to-hit, skill-up, and cap on a ranged shot with `range_item` (`None` uses Archery). | `None` |
 | `send_extra_aa` | Whether usable AA ranks past the emu profile's `MAX_PP_AA_ARRAY` are placed in RoF2 `extra_aa`. | `false` |
 | `before_profile_send` | Right before `OP_PlayerProfile` is queued; receives `&mut PlayerProfile_Struct` and `&mut Vec<AA_Array>` (`extra_aa`). | no-op |
 | `complete_connect` | Start of `Client::CompleteConnect`. | no-op |
 | `client_tick` | Client 6-second tic (`tic_timer`), after stock autosave. | no-op |
+| `self_stats_sent` | After the client was sent its own HP (`STATS_HP`) and/or mana/endurance (`STATS_MANA_END`) updates. | no-op |
+| `kill_exp` | After a solo or group kill pays the client experience (`consider`, `xp_rate`). | no-op |
+| `kill_exp_mods` | Returns `KillExpMods { multiplier, aa_cap }` adjusting solo, group, or raid kill experience and AA cap. | `{ multiplier: 1.0, aa_cap: None }` |
 | `client_dropped` | Client removed (`~Client`). | no-op |
+| `tracking_base_skill` | Extra base tracking skill added on top of the character's Tracking skill. | `0` |
 | `camp_delay_ms` | `Some(ms)` sets the camp timer delay before the GM fast-camp rule is checked; `None` uses stock (GM rule, else 29000 ms). | `None` |
 | `zone_version` | Remaps the instance version passed to `ZoneStore::zone` and `ZoneStore::zone_with_fallback`. | `version` |
 | `leave_group_on_disconnect` | Whether a hard disconnect calls `LeaveGroup()`. | `true` |
 | `shutdown` | Runs at `Zone::Shutdown` before the stock save and kick of all clients. | no-op |
+| `aa_instant_cast` | Returns `true` to cast an AA rank spell immediately without a cast bar (stock only does this for bard 0-cast-time AAs while casting). | `false` |
+| `exp_bonus_percent` | Extra percentage of experience (and AA experience) paid on top of a kill's stock gain. | `0` |
+| `aa_timer_slots` | Overrides the AA timer slot map (`ability_id -> timer_slot`) sent in the AA table and used for cooldowns/resets. | empty map |
+| `aa_activate` | Runs during `ActivateAlternateAdvancementAbility` before cooldown; return `true` if the fork handled activation. | `false` |
+| `weapon_proc` | Runs after a client swing when neither weapon nor augments procced, allowing an extra proc roll. | no-op |
+| `can_group_with` | Group or raid invite gate; `Some(message)` refuses the invite and sends `message` in red. | `None` |
+| `can_loot_corpse` | Synchronous `OP_LootRequest` gate; `Some(message)` refuses the loot request. | `None` |
+| `corpse_loot_check` | Async `OP_LootRequest` gate with zone state and database access; `Some(message)` refuses the request. | `None` |
+| `npc_corpse_created` | Runs after an NPC corpse and its loot list are created (`corpse`, `killer`), allowing loot list edits. | no-op |
+| `lua_extension` | Returns an `Option<eq_quest_lua::LuaExtension>` registered on every fresh Lua quest state. | `None` |
+| `quest_custom_action` | Handles a `HostAction::Custom` queued by a `lua_extension` function when event actions flush. | no-op |
+| `client_died` | Runs in `Client::Death` before XP loss and corpse creation; returning `true` skips stock XP loss, buff fade, corpse, and respawn. | `false` |
+| `transfer_check` | Gates item or currency transfers (`Transfer`: ground drop/pickup, alt-currency merchants, parcels, trader/bazaar, barter, guild bank/tribute); `Some(reason)` refuses. | `None` |
+| `tradeskill_supply` / `tradeskill_take_supply` | Lets `HandleAutoCombine` satisfy missing recipe components from an external source and deduct them when the combine runs. | none / `true` |
 | `world_message` | Servertalk message from world before stock `HandleMessage`; return `true` if handled. | `false` |
 
 #### `NpcHooks` (`crates/zone/src/npc_hooks.rs`)
@@ -173,6 +195,10 @@ per-client state inside the hook keyed by the entity ID (`client: u16`) and remo
 |---|---|---|
 | `content_version` | Instance version used when loading `spawn2`, spawn groups, and bulk `npc_types`. | `version` |
 | `spawn2_row` | Mutates each `spawn2` row and its `enabled` flag before the spawn point is built. | no-op |
+| `before_populate` | Runs at the start of `PopulateZoneSpawnList` before any NPC spawns. | no-op |
+| `npc_type` | Optionally returns a replacement `NpcType` for a `spawn2` NPC about to spawn (without altering the cached type). | `None` |
+| `loot_item` / `loot_item_candidates` | Optionally substitutes an item dropped during `AddLootDrop`, plus candidate item IDs preloaded before the roll. | `None` / empty |
+| `extra_spell_lists` | Returns `Vec<ExtraSpellList>` of additional `npc_spells` lists merged into an NPC's spell list for its level. | empty |
 | `after_populate` | Runs after `PopulateZoneSpawnList` finishes loading spawn points. | no-op |
 
 #### `ItemHooks` (`crates/zone/src/item_data.rs`)
@@ -183,7 +209,7 @@ Item loading and inventory checks use a separate global hook registered once at 
 | Method | When it runs / what it controls | Upstream default |
 |---|---|---|
 | `on_item_loaded` | Runs after stock `fill_item` populates an `ItemData` from an `items` row. | no-op |
-| `is_equipable` | Race/class check used when swapping an item into an equipment slot. | `item.is_equipable(race, class)` |
+| `is_equipable` | Race/class check `(item, race, class, class_mask)` used when swapping an item into an equipment slot. | `item.is_equipable_mask(race, class, class_mask)` |
 | `equip_slots` | Slot bitmask for an `ItemInstance`. | `inst.item.Slots` |
 | `on_swap` | Custom move rules in `Client::SwapItem` after slot/stack/no-drop checks; `Some(result)` short-circuits the stock move. | `None` |
 
@@ -291,7 +317,8 @@ Call `eq_rof2::register(&MY_EXT)` once per extension at startup before the first
 - **Item and say-link hooks**: `item_fixup` runs at the end of `SerializeItem` on
   `structs::rof2::ItemBodyStruct` for every registered extension in order; `placeable` sets the item
   `Placeable` flag (any extension returning `true` wins); `say_link_body_size` overrides the stock 56-byte
-  say-link body size (first `Some` wins).
+  say-link body size (first `Some` wins); `saylink_item_id` overrides the stock `0xFFFFF` quest say-link
+  item ID (first `Some` wins).
 - **Extra PlayerProfile AA slots**: `eq_rof2::Context::extra_aa` carries AA entries past the emu struct's
   `MAX_PP_AA_ARRAY` into RoF2's 300-entry wire array. Zone populates this when `ZoneHooks::send_extra_aa`
   returns `true` or when `ZoneHooks::before_profile_send` appends to `extra_aa`.

@@ -13,11 +13,24 @@ interfaces) sets the address of the servertalk TCP listener and the client UDP s
 
 ## Run
 
+It can also run as a thread of `rust-server` (the whole server in one process; `run_hosted` in `src/lib.rs`):
+see [crates/server/README.md](../server/README.md).
+
 Stop `world.exe` first, then from the server folder:
 
 ```
 rust-world.exe [server folder]
 ```
+
+One-shot CLI commands run in the current folder and exit (`rust-world --help` lists them):
+`world:version`, `database:version`, `database:schema`, `database:set-account-status`, `database:dump`,
+`database:updates [--skip-backup]`, `character:copy-character`, `etl:settings` and `db_version`. At normal
+startup, with `server.auto_database_updates` enabled (the default), world checks and applies pending
+upstream schema updates via `crates/eq-db-update` (with a `mysqldump` backup first).
+
+Optional Rust-only config keys in `eqemu_config.json`: `server.world.bind_address` (default `0.0.0.0`),
+`server.metrics.port` (Prometheus `/metrics`, 127.0.0.1 only) and `server.api.port` (live event feed
+and read-only bazaar JSON pages, 127.0.0.1 only; see the [main README](../../README.md)).
 
 It reads `eqemu_config.json` there and uses the same ports as world.exe:
 

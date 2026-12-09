@@ -1,5 +1,5 @@
 //! Generates Rust #[repr(C, packed)] mirrors of C++ structs from an MSVC PDB, or from the JSON
-//! layout dump of rust-eqemu-nms-plan tools/layoutdump (header-only MSVC sizeof/offsetof).
+//! layout dump of the layoutdump tool (header-only MSVC sizeof/offsetof).
 //! Usage: pdbgen <zone.pdb> <out.rs> emu:Name rof2:Name ...
 //!        pdbgen --json <dump.json> <out.rs> emu:Name rof2:Name ...
 //! Every struct gets explicit padding so the Rust layout is byte-identical, and

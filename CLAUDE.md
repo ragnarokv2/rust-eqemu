@@ -51,5 +51,11 @@ The same workflow has a job "database tests (linux-arm64)": the tests of `crates
 the CI workflow do not run them) against the PEQ dump with the two characters of
 `.github/acceptance-characters.sql`. Such a test sets what it needs in its scratch copy (class, GM, bind
 point, rows of its own): what it reads from the real tables is the stock PEQ data, not a live server's.
+A third job, "comparison, C++ and Rust (linux-arm64)", builds upstream C++ 1d9cb5c and runs interleaved
+`compare_cpp` rounds against the Rust release binaries.
+
+When editing `docs/**`, `.github/workflows/book.yml` runs `python3 docs/book/generate_status.py`,
+`mdbook build docs/book` and `lychee --offline --include-fragments 'docs/book/book/**/*.html'` (see
+`docs/book/README.md`).
 
 The plan these belong to is `docs/replacement-plan.md`.

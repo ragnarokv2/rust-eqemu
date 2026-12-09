@@ -8,9 +8,10 @@ drives the engine on its own thread.
 
 ## Building
 
-`mlua` builds LuaJIT with MSVC's `msvcbuild.bat`: install the Visual Studio C++ build tools and build from
-a shell where they are found (an "x64 Native Tools" prompt, or after `vcvars64.bat`). If the LuaJIT step
-fails with `'minilua' is not recognized`, unset `NoDefaultCurrentDirectoryInExePath` for the cargo command.
+On Windows, `mlua` builds LuaJIT with MSVC's `msvcbuild.bat`: install the Visual Studio C++ build tools and
+build from a shell where they are found (an "x64 Native Tools" prompt, or after `vcvars64.bat`). If the
+LuaJIT step fails with `'minilua' is not recognized`, unset `NoDefaultCurrentDirectoryInExePath` for the
+cargo command. On Linux, it builds with a C compiler and `make`.
 
 ```
 cargo test -p eq-quest-lua
@@ -31,8 +32,10 @@ What is in it (details and limits in [PORTING_STATUS.md](../../PORTING_STATUS.md
   bindings (`src/bindings.rs`, `src/api.rs`, `src/eq_misc.rs`), the `eq.*` functions, the constant tables
   (`src/constants.rs`), data buckets (`src/data_api.rs`), instances and dynamic zones
   (`src/instance_api.rs`, `src/expedition_api.rs`), and the cross-zone and world-wide calls (`src/cz_api.rs`);
-- timers, proximities, and errors logged and kept (`#questerrors`), never propagated into the zone.
+- timers, proximities, and errors logged and kept (`#questerrors`), never propagated into the zone;
+- `LuaExtension` (wired through `ZoneHooks::lua_extension` and `quest_custom_action`) for server forks that
+  register additional Lua bindings on every fresh state.
 
-Weighted by how often a server's quest scripts call each function (the gap audit's method over a large
-quest set), the bound API covers every name the 3,998 quest files call (re-measured 2026-12-04; 4,186 of the 4,577 in-scope upstream names are bound, see `docs/ledger/lua-api.tsv`). Not bound: bots and mercenaries, a few rarely
-used functions listed in the gap list, and whatever a script reaches that the zone itself has not ported.
+The bound API covers every name called by a large server quest set; live binding counts and any remaining
+missing names (bot and mercenary calls) are tracked in `docs/ledger/lua-api.tsv`. Bots and mercenaries are
+not bound.

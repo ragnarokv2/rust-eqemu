@@ -91,18 +91,21 @@ the writes:
   - LSStatus and LSAccountUpdate
 
   The non-legacy C++ path has no encryption, so there is none here.
+- **LSPX / external loginserver** (`lspx.rs`, enabled when the `LSPX` environment variable is set;
+  address from `general.eqemu_loginserver_address`, default `login.eqemulator.net:5999`): validates external
+  `eqemu` credentials over UDP, auto-creates/updates accounts on success, and backs
+  `/v1/account/credentials/validate/external`.
+- **Default opcode files** (`default_opcodes.rs`): writes missing `login_opcodes*.conf` files with
+  upstream's defaults at startup.
 - **Web API** (`web.rs`, from `loginserver_webserver.cpp`): the same 8 routes, bearer tokens loaded
   from `login_api_tokens` at start, the same read/write checks, messages and status codes.
-  `/probes/healthcheck` logs in over UDP as `healthcheckuser` and exits the process if that fails.
+  `/probes/healthcheck` logs in over UDP as `healthcheckuser` and exits the process if that fails
+  (in `rust-server` hosted mode it reports without ending the process).
 
 ## Skipped (and why)
 
-- **LSPX / external loginserver**: `CheckExternalLoginserverUserCredentials`.
-  `/v1/account/credentials/validate/external` always answers "Credentials invalid!".
-- **Legacy servertalk protocol** (`legacy: 1` worlds). Your world uses `legacy: 0`.
+- **Legacy servertalk protocol** (`legacy: 1` worlds): removed in upstream 1d9cb5c.
 - **XOR and compression encode passes**: the loginserver does not use them.
-- **Writing default opcode files** when one is missing: this port refuses to start instead of
-  writing into the server folder.
 - The `database.ping()` keepalive (the mysql_async pool reconnects on its own). The EQEmu log system
   is ported (`crates/eq-log`: categories, levels and `logs/` files).
 
@@ -143,7 +146,7 @@ the writes:
 
 ## Tests
 
-`cargo test -p rust-login` runs 22 unit tests and 1 e2e test. The 15 reliable-UDP tests and the 2 servertalk
+`cargo test -p rust-login` runs the unit tests and the e2e test. The reliable-UDP tests and servertalk
 framing tests that used to be here moved with their code to `eq-stream` and `eq-servertalk`.
 `cargo clippy --workspace --all-targets` is clean.
 

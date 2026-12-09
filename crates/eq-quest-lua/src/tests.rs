@@ -3987,6 +3987,7 @@ end"#,
             kind: Some(EntKind::Npc),
             owner: 77,
             gender: 2,
+            base_gender: 2,
             ..Default::default()
         },
     );

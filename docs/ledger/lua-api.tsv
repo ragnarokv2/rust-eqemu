@@ -1685,7 +1685,7 @@ Mob:GetDrakkinHeritage	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs
 Mob:GetDrakkinTattoo	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Mob:GetEntityVariable	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Mob:GetEntityVariables	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
-Mob:GetExtraHaste	present	crates/eq-quest-lua		method
+Mob:GetExtraHaste	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetEyeColor1	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Mob:GetEyeColor2	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Mob:GetFR	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
@@ -1726,7 +1726,7 @@ Mob:GetHateTopNPC	present	crates/eq-quest-lua		method
 Mob:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	method
 Mob:GetHelmTexture	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetHeroicStrikethrough	present	crates/eq-quest-lua		method
-Mob:GetHerosForgeModel	present	crates/eq-quest-lua		method
+Mob:GetHerosForgeModel	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetINT	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetInvisibleLevel	present	crates/eq-quest-lua		method
 Mob:GetInvisibleUndeadLevel	present	crates/eq-quest-lua		method
@@ -1915,7 +1915,7 @@ Mob:SetCurrentWP	present	crates/eq-quest-lua		method
 Mob:SetDestructibleObject	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:SetDisableMelee	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Mob:SetEntityVariable	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/gm_events_more.rs	method
-Mob:SetExtraHaste	present	crates/eq-quest-lua		method, 2 overloads
+Mob:SetExtraHaste	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 2 overloads
 Mob:SetFlurryChance	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:SetFlyMode	present	crates/eq-quest-lua		method
 Mob:SetGender	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method

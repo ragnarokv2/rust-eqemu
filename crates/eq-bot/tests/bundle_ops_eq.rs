@@ -2,6 +2,8 @@
 //! of its own; each module says what it checks. Runs a real stack (scratch tables); skips without
 //! `EQEMU_SERVER_DIR`.
 
+#[path = "ops_eq/aa_and_exp.rs"]
+mod aa_and_exp;
 #[allow(dead_code, unused_imports)]
 mod common;
 #[path = "ops_eq/cross_zone.rs"]
@@ -40,6 +42,8 @@ mod spell_preds;
 mod spell_stats;
 #[path = "ops_eq/task_sets.rs"]
 mod task_sets;
+#[path = "ops_eq/tasks_more.rs"]
+mod tasks_more;
 #[path = "ops_eq/timers.rs"]
 mod timers;
 #[path = "ops_eq/world_effects.rs"]

@@ -1011,7 +1011,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     read!("GetY", 0.0f32, |i| i.pos[1]);
     read!("GetZ", 0.0f32, |i| i.pos[2]);
     read!("GetHeading", 0.0f32, |i| i.pos[3]);
-    // GetSTR .. GetCHA: a client's base plus item bonuses (the host), an NPC's type values (STA, WIS and CHA are not kept: 0)
+    // GetSTR .. GetCHA: a client's base plus item bonuses (the host), an NPC's type values
     for (name, idx, key) in [
         ("GetSTR", 0usize, "str"),
         ("GetSTA", 1, "sta"),

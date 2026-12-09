@@ -702,9 +702,11 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         ai_controlled: true,
         bodytype: n.bodytype,
         str: t.strength,
+        sta: t.stamina,
         agi: t.agility,
         dex: t.dexterity,
         int: t.intelligence,
+        wis: t.wisdom,
         // GetCHA() of an NPC is npc_types.cha: the charisma check of its charm, mez and fear (`ResistSpell`) reads it
         cha: t.charisma,
         atk: t.atk,

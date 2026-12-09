@@ -415,5 +415,12 @@ mod tests {
         let l = run(&mut s, a, "#reload veteran_rewards").await;
         assert_eq!(l[1], "Veteran Rewards reloaded");
         assert!(s.vet_rewards.is_none());
+        // the Rust-only `npctypes` reloads the NPC types, it does not queue the items load
+        let l = run(&mut s, a, "#reload items").await;
+        assert_eq!(l.len(), 2, "{l:?}");
+        assert_eq!(s.reload_jobs.len(), 1);
+        let l = run(&mut s, a, "#reload npctypes").await;
+        assert_eq!(l[0], "Attempting to reload [npctypes] locally");
+        assert_eq!(s.reload_jobs.len(), 1, "no second items job: {l:?}");
     }
 }

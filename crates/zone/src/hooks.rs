@@ -118,8 +118,8 @@ pub trait ZoneHooks: Send + Sync {
         Box::pin(async {})
     }
 
-    /// Tracking skill every class of the client has on top of its Tracking skill (NMS: 5 per rank
-    /// of Situational Awareness); a class that does not track tracks with it alone. Stock: 0.
+    /// Tracking skill every class of the client has on top of its Tracking skill (a server may grant extra tracking, e.g. from an
+    /// AA); a class that does not track tracks with it alone. Stock: 0.
     fn tracking_base_skill(&self, z: &Server, client: u16) -> i32 {
         0
     }

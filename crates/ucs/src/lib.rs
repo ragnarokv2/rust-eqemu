@@ -601,7 +601,7 @@ mod tests {
             opts: proto::Opts::default(),
             ops: Opcodes::parse("OP_MailLogin=0x01\nOP_Mail=0x02\n"),
         };
-        let mut ucs = Ucs::new(Rules::default(), crate::db::Db::none(), b"nmsdev");
+        let mut ucs = Ucs::new(Rules::default(), crate::db::Db::none(), b"devsrv");
         // OP_SessionRequest: protocol version 2, connect code, max packet size 512
         let request = [
             0,

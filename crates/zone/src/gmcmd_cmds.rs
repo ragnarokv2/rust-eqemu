@@ -982,10 +982,10 @@ impl Server {
             }
             "spells" | "items" | "npctypes" => {
                 use crate::hot_reload::kind;
-                let k = if what == "spells" {
-                    kind::SPELLS
-                } else {
-                    kind::ITEMS
+                let k = match what.as_str() {
+                    "spells" => kind::SPELLS,
+                    "npctypes" => kind::NPC_TYPES,
+                    _ => kind::ITEMS,
                 };
                 self.gm_msg(
                     id,

@@ -251,7 +251,7 @@ async fn body(pool: Pool) {
         max_permanent_player_channels: 1,
         ..Rules::default()
     };
-    let mut u = Ucs::new(rules, Db::scratch(pool.clone()), b"nmsdev");
+    let mut u = Ucs::new(rules, Db::scratch(pool.clone()), b"devsrv");
     assert!(load_chat_channels(&mut u).await);
     assert_eq!(u.blocked, [b"Gm".to_vec()]);
     tokio::spawn(serve(
@@ -268,30 +268,30 @@ async fn body(pool: Pool) {
 
     // login: friends and ignores (combined connection), then the mailbox list (deleted alts left out)
     let mut alice = Fake::connect(server, 11).await;
-    alice.login("SOE.EQ.nmsdev.Alice", "AAAA1111").await;
+    alice.login("SOE.EQ.devsrv.Alice", "AAAA1111").await;
     alice.expect(BUDDY, |p| p == b"\x01Bob\0").await;
     alice
-        .expect(IGNORE, |p| p == b"\0SOE.EQ.nmsdev.Spammer\0")
+        .expect(IGNORE, |p| p == b"\0SOE.EQ.devsrv.Spammer\0")
         .await;
     let mb = alice.expect(LOGIN, |_| true).await;
     assert_eq!(
         mb,
         [
             &[1u8, 2, 0, 0, 0, 0, 0, 0, 0][..],
-            b"SOE.EQ.nmsdev.Alice,SOE.EQ.nmsdev.Altalice\0\0"
+            b"SOE.EQ.devsrv.Alice,SOE.EQ.devsrv.Altalice\0\0"
         ]
         .concat()
     );
     let mut bob = Fake::connect(server, 12).await;
-    bob.login("SOE.EQ.nmsdev.Bob", "BBBB2222").await;
+    bob.login("SOE.EQ.devsrv.Bob", "BBBB2222").await;
     bob.expect(LOGIN, |p| {
-        p == [&[1u8, 1, 0, 0, 0, 0, 0, 0, 0][..], b"SOE.EQ.nmsdev.Bob\0\0"].concat()
+        p == [&[1u8, 1, 0, 0, 0, 0, 0, 0, 0][..], b"SOE.EQ.devsrv.Bob\0\0"].concat()
     })
     .await;
 
     // bad key: the server drops the session
     let mut mallory = Fake::connect(server, 13).await;
-    mallory.login("SOE.EQ.nmsdev.Bob", "BADBAD00").await;
+    mallory.login("SOE.EQ.devsrv.Bob", "BADBAD00").await;
     mallory.expect_closed().await;
 
     // channels: the DB channel Lobby is joinable, a reserved name is not, and chat reaches members
@@ -303,11 +303,11 @@ async fn body(pool: Pool) {
     alice.cmd("join gm").await;
     alice.expect_text("Failed to create new channel with provided name. Possible blocked or reserved channel name.").await;
     alice.cmd("#fun hello bob").await;
-    bob.expect(CHANMSG, |p| p == b"Fun\0nmsdev.Alice\0hello bob\0SPAM:0:\0")
+    bob.expect(CHANMSG, |p| p == b"Fun\0devsrv.Alice\0hello bob\0SPAM:0:\0")
         .await;
 
     // mail: send, notify, headers, body, status changes
-    bob.cmd(r#"mailto "SOE.EQ.nmsdev.Alice" "Hi there" body text here"#)
+    bob.cmd(r#"mailto "SOE.EQ.devsrv.Alice" "Hi there" body text here"#)
         .await;
     bob.expect(DELIVERY, |p| p == b"1\0\0test\x001\0").await;
     let n = alice.expect(MAIL_NEW, |_| true).await;
@@ -317,7 +317,7 @@ async fn body(pool: Pool) {
         (
             &b"0"[..],
             &b"1"[..],
-            &b"SOE.EQ.nmsdev.Bob"[..],
+            &b"SOE.EQ.devsrv.Bob"[..],
             &b"Hi there"[..]
         )
     );
@@ -335,11 +335,11 @@ async fn body(pool: Pool) {
             "Bob",
             "Hi there",
             "body text here",
-            "SOE.EQ.nmsdev.Alice",
+            "SOE.EQ.devsrv.Alice",
             "1"
         ]
     );
-    bob.cmd(r#"mailto "SOE.EQ.nmsdev.Nosuchguy" subj b"#).await;
+    bob.cmd(r#"mailto "SOE.EQ.devsrv.Nosuchguy" subj b"#).await;
     bob.expect(DELIVERY, |p| {
         p == b"1\0\x20Nosuchguy\0subj\x000\0\x37\x32\0"
     })
@@ -355,7 +355,7 @@ async fn body(pool: Pool) {
         (
             id.as_bytes(),
             &b"1"[..],
-            &b"SOE.EQ.nmsdev.Bob"[..],
+            &b"SOE.EQ.devsrv.Bob"[..],
             &b"Hi there"[..]
         )
     );
@@ -364,7 +364,7 @@ async fn body(pool: Pool) {
         .expect(BODY, |p| {
             p == [
                 &z(&["0", &id, "body text here", "1"])[..],
-                b"\0\x0aTO:SOE.EQ.nmsdev.Alice\x0a",
+                b"\0\x0aTO:SOE.EQ.devsrv.Alice\x0a",
             ]
             .concat()
         })
@@ -385,7 +385,7 @@ async fn body(pool: Pool) {
         .await
         .expect("world write");
     bob.expect(MAIL_NEW, |p| {
-        p.ends_with(b"\0SOE.EQ.nmsdev.GM System\0World mail\0")
+        p.ends_with(b"\0SOE.EQ.devsrv.GM System\0World mail\0")
     })
     .await;
     let r = rows_eventually(
@@ -405,7 +405,7 @@ async fn body(pool: Pool) {
         ))
         .await
         .expect("world write");
-    bob.expect(CHANMSG, |p| p == b"Fun\0nmsdev.Alice\0via world\0SPAM:0:\0")
+    bob.expect(CHANMSG, |p| p == b"Fun\0devsrv.Alice\0via world\0SPAM:0:\0")
         .await;
     world
         .write_all(&servertalk::message(
@@ -449,9 +449,9 @@ async fn body(pool: Pool) {
         1,
     )
     .await;
-    alice.cmd("ignoreplayer -SOE.EQ.nmsdev.Spammer").await;
+    alice.cmd("ignoreplayer -SOE.EQ.devsrv.Spammer").await;
     alice
-        .expect(IGNORE, |p| p == b"\x01SOE.EQ.nmsdev.Spammer\0")
+        .expect(IGNORE, |p| p == b"\x01SOE.EQ.devsrv.Spammer\0")
         .await;
     rows_eventually(&pool, "SELECT 1 FROM zz_rustucs_friends WHERE type = 0", 0).await;
 
@@ -480,7 +480,7 @@ async fn body(pool: Pool) {
 
     // a second login for Bob replaces the first connection (CheckForStaleConnections)
     let mut bob2 = Fake::connect(server, 14).await;
-    bob2.login("SOE.EQ.nmsdev.Bob", "BBBB2222").await;
+    bob2.login("SOE.EQ.devsrv.Bob", "BBBB2222").await;
     bob2.expect(LOGIN, |_| true).await;
     bob.expect_closed().await;
     // and Bob's old session left Fun, so Alice is alone there again

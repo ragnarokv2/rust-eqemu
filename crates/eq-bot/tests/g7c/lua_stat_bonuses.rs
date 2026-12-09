@@ -329,11 +329,11 @@ fn group7c_stat_bonuses() {
         script += &format!("    e.self:AddItem({{item_id = {item}, slot_id = {slot}}})\n");
         script += "  elseif e.command == 'g7cbg' then\n";
         for (kind, getter) in [
-            ("i", "GetItemBonuses"),
-            ("s", "GetSpellBonuses"),
-            ("a", "GetAABonuses"),
+            ("i", ":GetItemBonuses"),
+            ("s", ":GetSpellBonuses"),
+            ("a", ":GetAABonuses"),
         ] {
-            script += &format!("    local {kind}b = e.self:{getter}()\n");
+            script += &format!("    local {kind}b = e.self{getter}()\n");
             for (i, n) in GETTERS.iter().enumerate() {
                 script += &format!("    g('{kind}{i}', function() return {kind}b{n}() end)\n");
             }

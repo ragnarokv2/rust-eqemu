@@ -2364,10 +2364,12 @@ async fn spells_step(bot: &mut Bot) -> Result<(), String> {
     tokio::time::sleep(Duration::from_secs(1)).await;
     bot.cast_spell(ids[0], me, 0);
     tokio::time::sleep(Duration::from_secs(6)).await;
+    spell_note(bot, "after the buff");
     bot.target_id(id);
     nap().await;
     bot.cast_spell(ids[1], u32::from(id), 1);
     tokio::time::sleep(Duration::from_secs(6)).await;
+    spell_note(bot, "after the detrimental");
     // one buff tic (6 seconds) and the buff window
     tokio::time::sleep(Duration::from_secs(7)).await;
     Ok(())
@@ -2403,25 +2405,9 @@ async fn kill_step(bot: &mut Bot) -> Result<(), String> {
         });
         return Err(format!("the dummy did not die: {e}: {d}"));
     }
-    bot.wait_until(
-        |m| m.spawns.values().any(|s| s.info.name.contains("corpse")),
-        Duration::from_secs(5),
-    )
-    .await
-    .map_err(|e| format!("no corpse: {e}"))?;
-    let (cid, cx, cy) = bot
-        .with_model(|m| {
-            m.spawns
-                .values()
-                .find(|s| s.info.name.contains("corpse"))
-                .map(|s| (s.info.id, s.info.x, s.info.y))
-        })
-        .ok_or("no corpse")?;
-    let (sx, sy) = bot.with_model(|m| stand_before((m.me.x, m.me.y), (cx, cy), 3.0));
-    let z = bot.with_model(|m| m.me.z);
-    bot.move_to_and_wait(sx, sy, z, Duration::from_secs(10))
-        .await
-        .map_err(|e| format!("walk to the corpse: {e}"))?;
+    // the corpse keeps the entity id of the NPC that died (upstream AddCorpse(corpse, GetID()))
+    let cid = u32::from(id);
+    tokio::time::sleep(Duration::from_millis(500)).await;
     bot.loot_request(cid);
     tokio::time::sleep(Duration::from_millis(1500)).await;
     bot.loot_item(cid, 23);
@@ -2429,4 +2415,18 @@ async fn kill_step(bot: &mut Bot) -> Result<(), String> {
     bot.end_loot(cid);
     tokio::time::sleep(Duration::from_millis(1500)).await;
     Ok(())
+}
+
+/// What the bot heard so far (log only): string ids and the interrupts.
+fn spell_note(bot: &Bot, when: &str) {
+    let (msgs, ints) = bot.with_model(|m| {
+        (
+            m.messages.clone(),
+            m.op_counts
+                .get(&eq_rof2::ops::OP_InterruptCast.0)
+                .copied()
+                .unwrap_or(0),
+        )
+    });
+    eprintln!("diff_cpp spells note {when}: interrupts {ints}, string ids {msgs:?}");
 }

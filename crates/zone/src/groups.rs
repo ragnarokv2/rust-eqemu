@@ -401,7 +401,6 @@ pub fn send_group_disband_packet(client: &mut crate::client::Client) {
     let mut gj: GroupJoin_Struct = pod::zeroed();
     gj.action = GROUP_ACT_DISBAND;
     strcpy(&mut gj.yourname, &client.name);
-    strcpy(&mut gj.membername, &client.name);
     client.queue(OP_GroupUpdate, to_vec(&gj));
 }
 
@@ -1849,5 +1848,20 @@ mod log_tests {
             "history lost: assume stale"
         );
         assert!(!log.touched_since(log.seq(), 3, 0, ""));
+    }
+
+    /// Group::DisbandGroup (zone/groups.cpp:920) names only the receiver: the other name stays empty, so the
+    /// RoF2 OP_GroupDisbandYou it becomes carries no second name.
+    #[test]
+    fn the_disband_packet_has_no_member_name() {
+        let rules = Default::default();
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &rules);
+        c.name = b"Alice".to_vec();
+        send_group_disband_packet(&mut c);
+        let (op, d) = c.outbox.pop().unwrap();
+        assert_eq!(op, OP_GroupUpdate);
+        let gj: GroupJoin_Struct = pod::read(&d).unwrap();
+        assert_eq!(gj.yourname[0], b'A' as i8);
+        assert!(gj.membername.iter().all(|b| *b == 0));
     }
 }

@@ -134,6 +134,47 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetModSkillDmgTaken(1) .. ',' .. e.self:GetModVulnerability(2)",
         "25,33",
     ),
+    (
+        0,
+        "",
+        "e.self:GetArchetypeName() .. ',' .. e.self:GetDeityName() .. ',' .. e.self:GetPetType() .. ',' .. e.self:GetPetTypeName() .. ',' .. e.self:GetPetOrder()",
+        "Caster,UNKNOWN DEITY,255,None,0",
+    ),
+    // hand to hand of a non monk: damage 2, delay 35
+    (
+        0,
+        "",
+        "e.self:GetHandToHandDamage() .. ',' .. e.self:GetHandToHandDelay() .. ',' .. e.self:GetHaste()",
+        "2,35,100",
+    ),
+    // con at level 5 (the new con system): level 1 dark blue 4, 5 white 10, 10 and 20 red 13
+    (
+        0,
+        "",
+        "e.self:GetLevelCon(1) .. ',' .. e.self:GetLevelCon(5) .. ',' .. e.self:GetLevelCon(10) .. ',' .. e.self:GetLevelCon(20)",
+        "4,10,13,13",
+    ),
+    (
+        0,
+        "",
+        "e.self:GetConsiderColor(1) .. ',' .. e.self:GetConsiderColor(5) .. ',' .. e.self:GetConsiderColor(10) .. ',' .. e.self:GetConsiderColor(20)",
+        "Dark Blue,White,Red,Red",
+    ),
+    // the type id of an NPC
+    (0, "", "e.self:GetMobTypeIdentifier()", "1900101"),
+    // an NPC may attack a client, and may not cast a beneficial spell on one
+    (
+        0,
+        "",
+        "tostring(e.self:IsAttackAllowed(gm)) .. ',' .. tostring(e.self:IsBeneficialAllowed(gm)) .. ',' .. tostring(e.self:IsAttackAllowed(e.self))",
+        "true,false,true",
+    ),
+    (
+        0,
+        "",
+        "e.self:GetSkillDmgAmt(1) .. ',' .. e.self:GetSkillDmgTaken(1)",
+        "0,0",
+    ),
     // the row's levels 100 and 200 are 2 and 3 exactly (v % 100 == 0 needs no roll)
     (
         0,
@@ -176,7 +217,7 @@ fn group7c_mob_calls_on_an_npc() {
     let global = qdir.join("quests").join("global");
     std::fs::create_dir_all(&global).unwrap();
     let mut script = format!(
-        "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_spawn(e)\n  if e.self:GetNPCTypeID() ~= {TYPE} then return end\n"
+        "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_spawn(e)\n  if e.self:GetNPCTypeID() ~= {TYPE} then return end\n  local gm = eq.get_entity_list():GetClientByName('Mobnpcgm')\n"
     );
     let setups = |phase: u8| {
         CASES
@@ -195,7 +236,7 @@ fn group7c_mob_calls_on_an_npc() {
             .collect::<String>()
     };
     script += &setups(0);
-    script += "  eq.set_timer('g7c', 1000)\nend\nfunction event_timer(e)\n  if e.timer == 'g7c' then\n  eq.stop_timer('g7c')\n";
+    script += "  eq.set_timer('g7c', 1000)\nend\nfunction event_timer(e)\n  local gm = eq.get_entity_list():GetClientByName('Mobnpcgm')\n  if e.timer == 'g7c' then\n  eq.stop_timer('g7c')\n";
     script += &checks(0);
     script += &setups(1);
     script +=

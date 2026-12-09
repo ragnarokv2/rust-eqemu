@@ -47,6 +47,8 @@ mod lua_item_inst_g7c;
 mod lua_mob_buffs_g7c;
 #[path = "g7c/lua_mob_hate.rs"]
 mod lua_mob_hate_g7c;
+#[path = "g7c/lua_mob_look.rs"]
+mod lua_mob_look_g7c;
 #[path = "g7c/lua_mob_npc.rs"]
 mod lua_mob_npc_g7c;
 #[path = "g7c/lua_npc_more.rs"]

@@ -4379,7 +4379,7 @@ eq.is_ae_duration_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	
 eq.is_ae_nuke_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_ae_rain_nuke_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_alliance_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
-eq.is_bard_only_stack_effect	present	crates/eq-quest-lua		function
+eq.is_bard_only_stack_effect	present	crates/eq-quest-lua	tests/ops_eq/spell_lists.rs	function
 eq.is_bard_song	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_beneficial_spell	present	crates/eq-quest-lua	tests/g7c/lua_eq_spell_preds.rs tests/ops_eq/spell_preds.rs	function
 eq.is_blank_spell_effect	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
@@ -4388,7 +4388,7 @@ eq.is_buff_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	functio
 eq.is_call_of_the_forsaken_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_cast_not_standing_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_cast_on_fade_duration_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
-eq.is_cast_restricted_spell	present	crates/eq-quest-lua		function
+eq.is_cast_restricted_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_lists.rs	function
 eq.is_cast_time_reduction_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_cast_while_invisible_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_charm_spell	present	crates/eq-quest-lua	tests/g7c/lua_eq_spell_preds.rs	function
@@ -4460,7 +4460,7 @@ eq.is_improved_damage_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds
 eq.is_improved_healing_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_increase_duration_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_increase_range_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
-eq.is_instrument_modifier_applied_to_spell_effect	present	crates/eq-quest-lua		function
+eq.is_instrument_modifier_applied_to_spell_effect	present	crates/eq-quest-lua	tests/ops_eq/spell_lists.rs	function
 eq.is_invisible_spell	present	crates/eq-quest-lua	tests/g7c/lua_eq_spell_preds.rs	function
 eq.is_invulnerability_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_ldon_object_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function

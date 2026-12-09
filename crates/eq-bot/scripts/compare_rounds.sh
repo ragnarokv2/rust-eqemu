@@ -20,7 +20,13 @@ quiet() { # load under $QUIET for 6 samples 10 s apart; gives up after 3 minutes
 one() { # name stack secs
   quiet; b=$(load)
   EQBOT_COMPARE_ONLY=$2 EQBOT_COMPARE_SECS=$3 EQBOT_COMPARE_OUT="$OUT/$1_$2" \
-    cargo test -p eq-bot --test compare_cpp -- --ignored --nocapture > "$OUT/$1_$2.log" 2>&1
+    cargo test -p eq-bot --test compare_cpp -- --ignored --nocapture > "$OUT/$1_$2.log" 2>&1 || {
+      # the log is in the artifact, but the step's own output must show why a run died
+      echo "compare_cpp failed ($1, $2); panics and the end of its log:"
+      grep -a -A12 "panicked at" "$OUT/$1_$2.log" | head -60
+      tail -n 30 "$OUT/$1_$2.log"
+      exit 1
+    }
   printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$b" "$(load)" >> "$OUT/loads.tsv"
 }
 for s in cpp rust; do one warmup $s "${WARMUP_SECS:-30}"; rm -rf "$OUT/warmup_$s"; done

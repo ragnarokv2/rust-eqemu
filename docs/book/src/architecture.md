@@ -10,7 +10,7 @@
 | `eq-stream`, `eq-servertalk` and [`eq-rof2`](https://github.com/ragnarokv2/rust-eqemu/blob/main/crates/eq-rof2/README.md) | Reliable client UDP streams, server-to-server frames, and RoF2 packet translation. |
 | `eq-db-repos`, `eqdb-gen` and `eq-db-update` | Database repositories, their generator and the schema-update runner. |
 | `eq-map`, `eq-formulas`, `eq-log` and `eq-metrics` | Geometry and navigation, game calculations, logging and instrumentation. |
-| `eq-events` and `eq-devtools` | Player event records and developer utilities. |
+| `eq-events` and `eq-devtools` | Live HTTP/SSE player event feed and developer utilities. |
 | [`eq-quest-lua`](https://github.com/ragnarokv2/rust-eqemu/blob/main/crates/eq-quest-lua/README.md), [`eq-bot`](https://github.com/ragnarokv2/rust-eqemu/blob/main/crates/eq-bot/README.md) and [`eq-ledger`](https://github.com/ragnarokv2/rust-eqemu/blob/main/docs/ledger/README.md) | Lua quests, a headless test client, and the replacement ledger. |
 
 For crate APIs, generate and open [rustdoc with Cargo](https://doc.rust-lang.org/cargo/commands/cargo-doc.html). For example, `cargo doc -p rust-zone --no-deps --open` opens the zone API from your checkout. The [repository documentation index](https://github.com/ragnarokv2/rust-eqemu/blob/main/docs/README.md) links to more crate guides.
@@ -25,4 +25,4 @@ World accepts zone registrations, assigns boot requests and relays messages betw
 
 ## Quests
 
-The zone drives an mlua engine with vendored LuaJIT on its own thread through `QuestHost`. Scripts are found under `server.directories.quests` (default `quests/`). NPC scripts can match an ID or name, with instance-version and zone paths searched before global matches. Player, item, spell and encounter scripts each have their own lookup rules. The engine dispatches events to local, global and encounter handlers. [Lua engine and script discovery](https://github.com/ragnarokv2/rust-eqemu/blob/main/crates/eq-quest-lua/README.md#details)
+The zone drives an mlua engine with vendored LuaJIT on its own thread through `QuestHost`. Scripts are found under `server.directories.quests` (default `quests/`). NPC scripts can match an ID or name, with instance-version and zone paths searched before global matches. Player, zone, item, spell and encounter scripts each have their own lookup rules. The engine dispatches events to local, global and encounter handlers. [Lua engine and script discovery](https://github.com/ragnarokv2/rust-eqemu/blob/main/crates/eq-quest-lua/README.md#details)

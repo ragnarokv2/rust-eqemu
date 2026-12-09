@@ -516,16 +516,16 @@ fn stand_before(me: (f32, f32), npc: (f32, f32), gap: f32) -> (f32, f32) {
 }
 
 /// The character to create on both stacks: the first start zone (in a fixed order) that has NPCs.
-async fn pick_spec(c: &mut mysql_async::Conn) -> (CharSpec, String) {
+async fn pick_spec(c: &mut mysql_async::Conn, class: u32) -> (CharSpec, String) {
     let r: (u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, String) = c
         .query_first(
-            "SELECT c.race, c.class, c.deity, c.start_zone, a.base_str, a.base_dex, a.base_agi, a.base_sta, \
+            format!("SELECT c.race, c.class, c.deity, c.start_zone, a.base_str, a.base_dex, a.base_agi, a.base_sta, \
              a.base_int, a.base_wis, a.base_cha, z.short_name \
              FROM char_create_combinations c \
              JOIN char_create_point_allocations a ON a.id = c.allocation_id \
              JOIN zone z ON z.zoneidnumber = c.start_zone AND z.version = 0 \
              WHERE (SELECT COUNT(*) FROM spawn2 s WHERE s.zone = z.short_name AND s.version = 0) > 5 \
-             ORDER BY c.race, c.class, c.deity, c.start_zone LIMIT 1",
+             ORDER BY (c.class = {class}) DESC, c.race, c.class, c.deity, c.start_zone LIMIT 1"),
         )
         .await
         .unwrap()
@@ -1002,6 +1002,16 @@ fn cpp_and_rust_agree_on_a_group() {
 }
 
 #[test]
+fn cpp_and_rust_agree_on_a_quest() {
+    agree("quest");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_spells() {
+    agree("spells");
+}
+
+#[test]
 fn cpp_and_rust_agree_on_a_trade() {
     agree("trade");
 }
@@ -1050,7 +1060,35 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     seed_database(&admin, &src, &scratch, kind != "basic").await;
     let sp = pool(&c, &scratch);
     let mut conn = sp.get_conn().await.unwrap();
-    let (spec, short) = pick_spec(&mut conn).await;
+    // spells: the first caster class that has both a self buff and a detrimental spell at level 1
+    let mut class = 0;
+    if kind == "spells" {
+        'classes: for c in [13u32, 12, 11, 6, 2, 5, 3, 4] {
+            let mut ids = vec![];
+            for (target, good, dur) in [(6, 1, ">"), (5, 0, ">=")] {
+                let id: Option<u32> = conn
+                    .query_first(format!(
+                        "SELECT id FROM spells_new WHERE classes{c} = 1 AND targettype = {target} AND goodEffect = {good} \
+                         AND buffduration {dur} 0 AND mana > 0 AND cast_time > 0 AND cast_time <= 4000 \
+                         AND resisttype IN (0, 1, 2, 3, 4, 5) AND recovery_time <= 3000 ORDER BY id LIMIT 1"
+                    ))
+                    .await
+                    .unwrap();
+                match id {
+                    Some(id) => ids.push(id),
+                    None => continue 'classes,
+                }
+            }
+            class = c;
+            SPELLS.set(ids).ok();
+            break;
+        }
+        assert!(
+            class != 0,
+            "no caster class with both a self buff and a detrimental spell"
+        );
+    }
+    let (spec, short) = pick_spec(&mut conn, class).await;
     eprintln!(
         "start zone {short}, race {} class {}",
         spec.race, spec.class
@@ -1076,12 +1114,27 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     .await
     .unwrap();
 
+    if matches!(kind, "quest" | "spells") {
+        make_npc(
+            &mut conn,
+            &short,
+            &spec,
+            if kind == "quest" {
+                "Questgiver"
+            } else {
+                "Dummy"
+            },
+        )
+        .await;
+    }
+
     // ---- C++ stack
     let tmp = std::env::temp_dir().join(format!("eqbot-cpp-{}-{kind}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
     let src = std::env::var("EQBOT_CPP_SRC").expect("checked by the caller");
     let patches = Path::new(&src).join("utils/patches");
+    write_quests(kind, &tmp, &short);
     let cpp = start_cpp(Path::new(&bin), &tmp, &c, &scratch, &patches);
     let (cpp_cap, cpp_err, cpp_steps) =
         run_bot(cpp.cfg.clone(), &spec, kind, (sp.clone(), String::new())).await;
@@ -1256,6 +1309,7 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
                 "id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))"
             )),
             "grid" | "grid_entries" => Some(format!("zoneid = {zid}")),
+            "spells_new" if kind == "spells" => Some("1=1".to_string()),
             "spells_new" => {
                 Some("id = (SELECT m FROM (SELECT MAX(id) AS m FROM spells_new) t)".to_string())
             }
@@ -1343,7 +1397,10 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     tokio::spawn(world::ls_client(0, "127.0.0.1".into(), ltcp, tx.clone()));
     let world_task = tokio::spawn(world::run(w, rx));
     assert!(wait_log_async(&ztmp.join("rust-login.log"), "world registered", 20).await);
+    write_quests(kind, &ztmp, &short);
     let zcfg = rust_zone::config::Config {
+        dir: ztmp.clone(),
+        quest_dir: "quests/".into(),
         shared_key: KEY.into(),
         world_ip: "127.0.0.1".into(),
         world_tcp_port: world_tcp,
@@ -1675,6 +1732,29 @@ fn watched(kind: &str) -> &'static [&'static str] {
             "OP_GroupLeaderChange",
             "OP_ChannelMessage",
         ],
+        "quest" => &[
+            "OP_ChannelMessage",
+            "OP_SpecialMesg",
+            "OP_FormattedMessage",
+            "OP_TradeRequestAck",
+            "OP_FinishTrade",
+            "OP_MoneyUpdate",
+            "OP_ExpUpdate",
+            "OP_DeleteItem",
+        ],
+        "spells" => &[
+            "OP_MemorizeSpell",
+            "OP_BeginCast",
+            "OP_CastSpell",
+            "OP_InterruptCast",
+            "OP_Action",
+            "OP_Buff",
+            "OP_BuffCreate",
+            "OP_ManaChange",
+            "OP_ColoredText",
+            "OP_FormattedMessage",
+            "OP_SimpleMessage",
+        ],
         "trade" => &[
             "OP_TradeRequest",
             "OP_TradeRequestAck",
@@ -1715,7 +1795,86 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
                 "stackable = 1 AND stacksize >= 20 AND nodrop = 1 AND itemclass = 0",
             ),
         ],
+        // the item to hand in
+        "quest" => vec![give(
+            30,
+            1,
+            "itemclass = 0 AND stackable = 0 AND nodrop = 1 AND price > 0 AND norent = 1 AND weight <= 10",
+        )],
+        // the two spells in the book and memorised in gems 1 and 2 (picked by the caller)
+        "spells" => {
+            let ids = SPELLS.get().cloned().unwrap_or_default();
+            let mut v = vec![];
+            for (i, id) in ids.iter().enumerate() {
+                v.push(format!(
+                    "REPLACE INTO {p}character_spells (id, slot_id, spell_id) SELECT id, {i}, {id} FROM {p}character_data WHERE name = '{name}'"
+                ));
+                v.push(format!(
+                    "REPLACE INTO {p}character_memmed_spells (id, slot_id, spell_id) SELECT id, {i}, {id} FROM {p}character_data WHERE name = '{name}'"
+                ));
+            }
+            v
+        }
         _ => vec![],
+    }
+}
+
+/// The spells the spells scenario casts: [self buff, detrimental].
+static SPELLS: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
+
+/// The quest files of the scenario, in `<dir>/quests/<zone>/`: both stacks run the same Lua.
+fn write_quests(kind: &str, dir: &Path, short: &str) {
+    if kind != "quest" {
+        return;
+    }
+    let q = dir.join("quests").join(short);
+    std::fs::create_dir_all(&q).unwrap();
+    std::fs::write(
+        q.join("Questgiver.lua"),
+        r#"function event_say(e)
+  if e.message:findi("hail") then
+    e.self:Say("Greetings, " .. e.other:GetCleanName() .. ". Bring me something and I shall pay.")
+  end
+end
+function event_trade(e)
+  if e.trade.item1.valid then
+    e.self:Say("Thank you for the " .. e.trade.item1:GetName())
+    e.other:Message(15, "handin " .. e.trade.item1:GetID())
+    e.other:AddMoneyToPP(0, 0, 0, 1, true)
+    e.other:AddEXP(50)
+  end
+end
+"#,
+    )
+    .unwrap();
+}
+
+/// A harmless stationary NPC of level 1 (no damage, no aggro, no resists) 15 units from where the character starts.
+async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name: &str) {
+    let (x, y, z, h): (f32, f32, f32, f32) = c
+        .query_first(format!(
+            "SELECT x, y, z, heading FROM start_zones WHERE zone_id = {} AND player_race = {} AND player_class = {} AND player_deity = {} LIMIT 1",
+            spec.start_zone, spec.race, spec.class, spec.deity
+        ))
+        .await
+        .unwrap()
+        .expect("the start point");
+    for q in [
+        "CREATE TEMPORARY TABLE t_npc SELECT * FROM npc_types WHERE id = (SELECT MIN(npcID) FROM spawnentry WHERE spawngroupID IN (SELECT spawngroupID FROM spawn2 WHERE zone = 'SHORT' AND version = 0))".to_string(),
+        format!("UPDATE t_npc SET id = 999000, name = '{name}', lastname = '', level = 1, maxlevel = 1, hp = 1000, race = 1, class = 1, \
+                 special_abilities = '', npc_aggro = 0, aggroradius = 0, assistradius = 0, runspeed = 0, loottable_id = 0, merchant_id = 0, \
+                 npc_faction_id = 0, mindmg = 0, maxdmg = 0, MR = 0, CR = 0, DR = 0, FR = 0, PR = 0"),
+        "INSERT INTO npc_types SELECT * FROM t_npc".to_string(),
+        format!("CREATE TEMPORARY TABLE t_sg SELECT * FROM spawngroup WHERE id = (SELECT MIN(spawngroupID) FROM spawn2 WHERE zone = '{short}' AND version = 0)"),
+        "UPDATE t_sg SET id = 999000, name = 'questdiff'".to_string(),
+        "INSERT INTO spawngroup SELECT * FROM t_sg".to_string(),
+        "INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES (999000, 999000, 100)".to_string(),
+        format!("CREATE TEMPORARY TABLE t_sp SELECT * FROM spawn2 WHERE zone = '{short}' AND version = 0 LIMIT 1"),
+        format!("UPDATE t_sp SET id = 999000, spawngroupID = 999000, x = {x}, y = {}, z = {z}, heading = {h}, respawntime = 6400, variance = 0, pathgrid = 0, enabled = 1", y + 15.0),
+        "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
+    ] {
+        let q = q.replace("SHORT", short);
+        c.query_drop(&q).await.unwrap_or_else(|e| panic!("{q}: {e}"));
     }
 }
 
@@ -1792,6 +1951,8 @@ async fn scenario_steps(
     match kind {
         "merchant" => steps.push(("merchant", merchant_step(bot).await.err())),
         "inventory" => steps.push(("inventory", inventory_step(bot).await.err())),
+        "quest" => steps.push(("quest", quest_step(bot).await.err())),
+        "spells" => steps.push(("spells", spells_step(bot).await.err())),
         "group" | "trade" => {
             let r = async {
                 let (mut b, name_b) = second_bot(cfg_b, spec).await?;
@@ -2013,5 +2174,77 @@ async fn trade_step(bot: &mut Bot, b: &mut Bot, name_b: &str) -> Result<(), Stri
         return Err("the trade did not finish".into());
     }
     nap().await;
+    Ok(())
+}
+
+/// Walk up to the NPC called `name` and target it.
+async fn walk_to_npc(bot: &mut Bot, name: &str, gap: f32) -> Result<u16, String> {
+    bot.wait_until(|m| m.spawn_by_name(name).is_some(), Duration::from_secs(10))
+        .await
+        .map_err(|e| format!("{name} did not spawn: {e}"))?;
+    let (id, x, y, z) = bot
+        .with_model(|m| {
+            m.spawn_by_name(name)
+                .map(|s| (s.info.id as u16, s.info.x, s.info.y, s.info.z))
+        })
+        .ok_or("no spawn")?;
+    let dist = bot.with_model(|m| ((x - m.me.x).powi(2) + (y - m.me.y).powi(2)).sqrt());
+    let (sx, sy) = bot.with_model(|m| stand_before((m.me.x, m.me.y), (x, y), gap));
+    bot.move_to_and_wait(sx, sy, z, Duration::from_secs_f32(dist / 28.0 + 15.0))
+        .await
+        .map_err(|e| format!("walk to {name}: {e}"))?;
+    bot.face(x, y);
+    bot.target_id(id);
+    nap().await;
+    Ok(id)
+}
+
+/// Hail the quest NPC, hand it the seeded item.
+async fn quest_step(bot: &mut Bot) -> Result<(), String> {
+    let id = walk_to_npc(bot, "Questgiver", 5.0).await?;
+    bot.say("Hail, Questgiver");
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let acks = bot.op_count(eq_rof2::ops::OP_TradeRequestAck);
+    bot.trade_request(u32::from(id));
+    if !bot
+        .wait_op(
+            eq_rof2::ops::OP_TradeRequestAck,
+            acks,
+            Duration::from_secs(5),
+        )
+        .await
+    {
+        return Err("the NPC did not ack the trade".into());
+    }
+    bot.move_item_slot(30, 33, 0);
+    nap().await;
+    bot.move_item_slot(33, 3000, 0);
+    nap().await;
+    let done = bot.op_count(eq_rof2::ops::OP_FinishTrade);
+    bot.trade_accept(u32::from(id));
+    if !bot
+        .wait_op(eq_rof2::ops::OP_FinishTrade, done, Duration::from_secs(5))
+        .await
+    {
+        return Err("the trade did not finish".into());
+    }
+    tokio::time::sleep(Duration::from_millis(2000)).await;
+    Ok(())
+}
+
+/// Cast the self buff, then the detrimental spell at the dummy NPC, and wait for the buff tic.
+async fn spells_step(bot: &mut Bot) -> Result<(), String> {
+    let ids = SPELLS.get().cloned().unwrap_or_default();
+    let me = u32::from(bot.with_model(|m| m.me.id));
+    let id = walk_to_npc(bot, "Dummy", 10.0).await?;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    bot.cast_spell(ids[0], me, 0);
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    bot.target_id(id);
+    nap().await;
+    bot.cast_spell(ids[1], u32::from(id), 1);
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    // one buff tic (6 seconds) and the buff window
+    tokio::time::sleep(Duration::from_secs(7)).await;
     Ok(())
 }

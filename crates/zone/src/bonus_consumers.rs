@@ -495,6 +495,12 @@ pub(crate) mod tests {
         s.refresh_pet_owner_bonuses();
         let m = crate::combat::npc_mob(&s.entity.npcs[&swarm], &s.combat_data, &s.rules);
         assert_eq!((m.swarm_owner, m.pet_crit_chance), (c, 15));
+        // Mob::GetPetACBonusFromOwner / GetPetAvoidanceBonusFromOwner / GetPetATKBonusFromOwner read the swarm
+        // owner too. Before, a swarm pet got none of the owner's pet AC, avoidance and attack.
+        assert_eq!(
+            (m.pet_ac_bonus, m.pet_avoidance_bonus, m.pet_atk_bonus),
+            (20, 7, 9)
+        );
     }
 
     /// RaiseSkillCap (247) reads the entry of the asked skill, the best of the buffs; SecondaryForte is

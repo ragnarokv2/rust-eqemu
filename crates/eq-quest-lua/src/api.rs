@@ -3183,6 +3183,32 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             ))
         },
     );
+    // ScribeSpells(min_level, max_level): Client::ScribeSpells, the count it scribes: the scribeable spells
+    // (gates included) that fit the free spell book slots, read before the scribing runs. The levels are uint8
+    m.add_method("ScribeSpells", |_, e, (min, max): (i64, i64)| {
+        client_only(e, "ScribeSpells")?;
+        let (min, max) = (min as u8, max as u8);
+        let packed = f64::from(u32::from(min) * 256 + u32::from(max));
+        let n = e
+            .host
+            .mob_get(e.r.id, "LearnListCount", [packed, 0.0])
+            .unwrap_or(0.0) as usize;
+        let free = e
+            .host
+            .client_spells(e.r.id)
+            .book
+            .iter()
+            .filter(|s| !valid_spell(**s))
+            .count();
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::Set {
+                key: "ScribeSpells",
+                args: [f64::from(min), f64::from(max), 0.0, 0.0],
+            },
+        });
+        Ok(n.min(free))
+    });
     // GetLearnableDisciplines / GetScribeableSpells([min_level[, max_level]]): the spell ids, ascending
     for (name, kind) in [
         ("GetLearnableDisciplines", 1u32),
@@ -6169,19 +6195,37 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
                 && matches!((&t.owner, owner), (crate::TimerOwner::Mob(m), Some(o)) if m.id == o.id)
         }))
     });
-    // attack(client_name): the running NPC attacks that player
+    // attack(client_name): QuestManager::attack, the running NPC takes that player (any case) on its hate list
+    // when IsAttackAllowed says so, else it says "I am unable to attack NAME." with the name as given
     def!("attack", |_l, inn, a: String| {
-        let owner = inn.st.borrow().running.last().and_then(|r| r.owner);
+        let Some(o) = inn
+            .st
+            .borrow()
+            .running
+            .last()
+            .and_then(|r| r.owner)
+            .filter(|o| o.kind == EntKind::Npc)
+        else {
+            return Ok(());
+        };
         let target = inn.host.entities(EntKind::Client).into_iter().find(|r| {
             inn.host
                 .mob(r.id)
                 .is_some_and(|i| i.name.eq_ignore_ascii_case(&a))
         });
-        if let (Some(o), Some(t)) = (owner, target) {
-            inn.host.act(HostAction::Attack {
+        let allowed = target.is_some_and(|t| {
+            inn.host
+                .mob_get(o.id, "IsAttackAllowed", [f64::from(t.id), 0.0])
+                .is_some_and(|v| v != 0.0)
+        });
+        match target {
+            Some(t) if allowed => inn.host.act(HostAction::Attack {
                 npc: o.id,
                 target: t.id,
-            });
+            }),
+            _ => inn
+                .host
+                .mob_say(o.id, &format!("I am unable to attack {a}."), None),
         }
         Ok(())
     });

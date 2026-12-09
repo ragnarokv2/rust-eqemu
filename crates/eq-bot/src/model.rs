@@ -407,6 +407,17 @@ impl Model {
                     ev.push(Event::Text(typ, text));
                 }
             }
+            // OP_ColoredText: a colour and the text up to its NUL (Client::SendColoredText)
+            ops::OP_ColoredText if d.len() > 4 => {
+                let end = d[4..]
+                    .iter()
+                    .position(|&c| c == 0)
+                    .map_or(d.len(), |i| 4 + i);
+                let text = String::from_utf8_lossy(&d[4..end]).into_owned();
+                let color = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+                self.texts.push(text.clone());
+                ev.push(Event::Text(color, text));
+            }
             ops::OP_OnLevelMessage => {
                 if let Some((title, text)) = wire::popup_window(d) {
                     ev.push(Event::Window(title, text));

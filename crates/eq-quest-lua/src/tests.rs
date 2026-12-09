@@ -567,6 +567,10 @@ Two	X	5	"
                 _ => None,
             };
         }
+        // an NPC may attack any other mob
+        if key == "IsAttackAllowed" {
+            return Some(1.0);
+        }
         // the NPC has Summon (1) and Enrage (2) only
         if id == NPC && key == "GetSpecialAbility" {
             return Some(f64::from(u8::from(matches!(args[0] as u32, 1 | 2))));

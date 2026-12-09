@@ -1165,7 +1165,7 @@ zone/client.cpp Client::Save	present	crates/zone/src/client_process.rs	-
 zone/client.cpp Client::SaveAA	present	crates/zone/src/aa.rs	-	
 zone/client.cpp Client::SaveDisciplines	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::SaveSpells	present	crates/zone/src/gmcmd_cmds.rs	-	
-zone/client.cpp Client::ScribeSpells	present	crates/zone/src/gmcmd_cmds.rs	-	
+zone/client.cpp Client::ScribeSpells	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::SendAdventureCount	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::SendAdventureDetails	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::SendAdventureError	present	crates/zone/src/adventure.rs	-	evidence.tsv
@@ -1176,7 +1176,7 @@ zone/client.cpp Client::SendAlternateCurrencyValues	present	crates/zone/src/alt_
 zone/client.cpp Client::SendBotCommandHelpWindow	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::SendChatLineBreak	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/client.cpp Client::SendClearMercInfo	excluded	S2 mercenaries	-	evidence.tsv
-zone/client.cpp Client::SendColoredText	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/client.cpp Client::SendColoredText	present	crates/eq-bot/src/model.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client.cpp Client::SendCrossZoneMessage	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SendCrossZoneMessageString	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SendCrystalCounts	present	crates/zone/src/augments.rs	-	evidence.tsv
@@ -10328,7 +10328,7 @@ zone/questmgr.cpp QuestManager::addloot	excluded	only Perl calls it (the port ru
 zone/questmgr.cpp QuestManager::addskill	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::aretaskscompleted	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::assigntask	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::attack	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::attack	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/questmgr.cpp QuestManager::attacknpc	present	crates/eq-quest-lua/src/eq_misc.rs	-	
 zone/questmgr.cpp QuestManager::attacknpctype	present	crates/eq-quest-lua/src/eq_misc.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::botquest	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv

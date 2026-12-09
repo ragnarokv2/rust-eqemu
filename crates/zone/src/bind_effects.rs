@@ -429,6 +429,24 @@ mod tests {
         assert_eq!(bind(&mut s, a, 0).1, [10.0, 20.0, 30.0, 40.0]);
     }
 
+    /// SpellOnTarget (zone/spells.cpp:4002 and 4647): the action goes out with effect_flag 0 and, when the spell
+    /// succeeds, again with effect_flag 4 to the target and the caster.
+    #[tokio::test]
+    async fn a_landed_spell_sends_the_action_twice_the_second_with_the_success_flag() {
+        let (mut s, a, _) = fixture();
+        zone(&mut s, true, false);
+        land(&mut s, a, a, spell(2051, 1, 5)).await;
+        let flags: Vec<u8> = s
+            .cl(a)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_Action)
+            .map(|(_, b)| b[30]) // effect_flag of the emu struct (38 in the RoF2 one)
+            .collect();
+        assert_eq!(flags, [0, 4]);
+    }
+
     #[tokio::test]
     async fn bind_affinity_outside_a_city_needs_the_caster_to_be_the_target() {
         let (mut s, a, b) = fixture();

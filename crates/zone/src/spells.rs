@@ -45,6 +45,9 @@ pub struct CastingState {
     pub(crate) song: Option<crate::bard::Song>,
     /// the inventory slot of the item click whose cast is finishing (`casting_spell_inventory_slot`)
     pub(crate) item_cast_slot: Option<i16>,
+    /// the spell whose cast is finishing: upstream's `casting_spell_id` stays set until `ZeroCastingVars` at the end
+    /// of `CastedSpellFinished` (the mana the cast costs is taken, and reported, while it is)
+    pub(crate) finishing_spell: u16,
     /// `m_TargetRing`: the ground location the client sent with its last `OP_CastSpell` (a ring spell
     /// lands there); an NPC keeps the zero vector
     pub(crate) target_ring: [f32; 3],
@@ -1346,8 +1349,12 @@ impl Server {
         {
             c.casting.item_cast_slot = Some(cast.item_slot);
         }
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.casting.finishing_spell = cast.spell.id;
+        }
         let ok = self.finish_client_spell_inner(id, &cast, true).await;
         if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.casting.finishing_spell = 0;
             c.casting.item_cast_slot = None;
             // SpellFinished: "handles AA and Discipline recast timers" (the AA one is below)
             if ok
@@ -2451,6 +2458,34 @@ mod knight_tests {
         r.inventoryslot = 0xFFFF;
         r.target_id = u32::from(target);
         eq_rof2::pod::to_vec(&r)
+    }
+
+    /// Client::CheckManaEndUpdate (zone/client.cpp:2433): the OP_ManaChange carries `casting_spell_id`, which is still
+    /// set while the cast that costs the mana finishes.
+    #[tokio::test]
+    async fn the_mana_report_names_the_spell_being_finished() {
+        let (mut s, client, _npc) = world(5);
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.outbox.clear();
+        c.casting.finishing_spell = 702;
+        c.mana -= 3;
+        c.check_mana_end_update();
+        let (_, mc) = c
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == eq_rof2::ops::OP_ManaChange)
+            .expect("a mana change");
+        assert_eq!(mc[8..12], 702u32.to_le_bytes());
+        c.casting.finishing_spell = 0;
+        c.outbox.clear();
+        c.mana -= 1;
+        c.check_mana_end_update();
+        let (_, mc) = c
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == eq_rof2::ops::OP_ManaChange)
+            .unwrap();
+        assert_eq!(mc[8..12], 0u32.to_le_bytes());
     }
 
     /// Mob::CastSpell's fizzle (zone/spells.cpp:321-352): the fizzle line and an OP_ManaChange for the caster, the

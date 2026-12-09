@@ -1113,6 +1113,14 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
                 }
             }
             class = c;
+            let info: Vec<(u32, String, i32, i32, i32, i32)> = conn
+                .query(format!(
+                    "SELECT id, name, buffdurationformula, buffduration, mana, cast_time FROM spells_new WHERE id IN ({}, {})",
+                    ids[0], ids[1]
+                ))
+                .await
+                .unwrap();
+            eprintln!("diff_cpp spells: class {c}, spells {info:?}");
             SPELLS.set(ids).ok();
             break;
         }

@@ -589,9 +589,16 @@ mod tests {
         let sent: Vec<_> = s.entity.clients[&id]
             .outbox
             .iter()
-            .filter(|(op, _)| *op == eq_rof2::ops::OP_Buff)
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_BuffCreate)
             .collect();
         assert!(!sent.is_empty(), "the client is told about the song buff");
+        assert!(
+            !s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_Buff),
+            "no OP_Buff duration packet for a RoF2 client (spell_effects.cpp:3869)"
+        );
         // the next pulse refreshes the buff in its slot without a fade (the from_bard_song_pulse case of AddBuff); the
         // zone already did, this keeps it so
         s.entity.clients.get_mut(&id).unwrap().outbox.clear();

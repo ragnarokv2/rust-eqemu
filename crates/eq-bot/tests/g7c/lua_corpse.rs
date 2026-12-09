@@ -127,6 +127,13 @@ function event_command(e)
     rec('coin2', function() return coin(c) end)
     rec('locked2', function() return tostring(c:IsLocked()) end)
     rec('canloot2', function() return tostring(c:CanMobLoot(99999)) end)
+    -- AllowMobLoot gives a second client the loot right (slot 1)
+    local o = el:GetClientByName('Corbotb')
+    rec('allow', function()
+      local before = tostring(c:CanMobLoot(o:CharacterID()))
+      c:AllowMobLoot(o, 1)
+      return before .. ',' .. tostring(c:CanMobLoot(o:CharacterID()))
+    end)
     rec('decay2', function() return c:GetDecayTime() end)
     c:Bury()
   elseif e.command == 'g7cc6' then
@@ -141,6 +148,8 @@ end
         // a GM spawns the NPC and kills it (the path the EntityList scenario proved), the script works on its corpse
         let mut bot = st.new_gm("corgm", "Corgm").await;
         st.enter(&mut bot, "Corgm").await;
+        let mut second = st.new_character("corbotb", "Corbotb").await;
+        st.enter(&mut second, "Corbotb").await;
         let known: std::collections::HashSet<u16> =
             bot.with_model(|m| m.spawns.keys().copied().collect());
         bot.say(&format!("#npctypespawn {TYPE}"));
@@ -192,6 +201,7 @@ end
             ("locked2", "false".into()),
             // ResetLooter clears who is looting now, not who may loot
             ("canloot2", "false".into()),
+            ("allow", "false,true".into()),
             ("buried", "true".into()),
         ];
         for (k, w) in want {

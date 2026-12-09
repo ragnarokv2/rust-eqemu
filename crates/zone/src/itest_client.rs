@@ -110,7 +110,7 @@ impl FakeClient {
         read().await
     }
 
-    /// Cast with `send` and wait for one of `want`. A fizzle (OP_InterruptCast) is answered by casting again, as a
+    /// Cast with `send` and wait for one of `want`. A fizzle (the SPELL_FIZZLE line) is answered by casting again, as a
     /// player does: the fizzle roll is random and which draw a cast gets shifts with the timing of the run.
     pub async fn cast_until(
         &mut self,
@@ -118,14 +118,20 @@ impl FakeClient {
         want: &[EmuOp],
     ) -> (Vec<EmuOp>, (EmuOp, Vec<u8>)) {
         let mut ops = want.to_vec();
-        ops.push(ops::OP_InterruptCast);
+        // the fizzle line (SPELL_FIZZLE, 173): upstream sends no OP_InterruptCast for a fizzle
+        ops.push(ops::OP_SimpleMessage);
         for attempt in 1..=8 {
             send(self);
-            let (before, (op, body)) = self.wait_for_any(&ops).await;
-            if op != ops::OP_InterruptCast {
-                return (before, (op, body));
+            loop {
+                let (before, (op, body)) = self.wait_for_any(&ops).await;
+                if op != ops::OP_SimpleMessage {
+                    return (before, (op, body));
+                }
+                if body.get(..4) == Some(&173u32.to_le_bytes()[..]) {
+                    eprintln!("the cast fizzled (attempt {attempt}): casting again");
+                    break;
+                }
             }
-            eprintln!("the cast was interrupted (attempt {attempt}): casting again");
         }
         panic!("the cast was interrupted 8 times in a row");
     }

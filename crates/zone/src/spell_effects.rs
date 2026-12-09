@@ -606,6 +606,34 @@ impl Server {
             true,
         ))
         .await;
+        // SpellOnTarget (zone/spells.cpp:4647): "send the action packet again now that the spell is successful":
+        // `effect_flag = 0x04`, to the target (a client other than the caster) and to a client caster, not to those
+        // around, and not for a bind affinity (that sends its own)
+        if !entry.formula.effect_id.contains(&25) // SE_BIND_AFFINITY
+            && let Some(from) = self.combat_body(caster)
+        {
+            let mut action: Action_Struct = pod::zeroed();
+            action.target = target;
+            action.source = caster;
+            action.level = u16::from(m.level);
+            action.instrument_mod = imod as _;
+            action.hit_heading = from.pos[3];
+            action.force = entry.push_back;
+            action.hit_pitch = entry.push_up;
+            action.r#type = 0xe7;
+            action.spell = entry.id;
+            action.spell_level = m.level;
+            action.effect_flag = 4;
+            let packet = pod::bytes(&action).to_vec();
+            for id in [Some(target), (caster != target).then_some(caster)]
+                .into_iter()
+                .flatten()
+            {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.queue_connected(OP_Action, packet.clone());
+                }
+            }
+        }
     }
 
     /// `Mob::SpellEffect` on `target`: the buff (of a timed spell), the spell effect event, the effects with
@@ -698,7 +726,7 @@ impl Server {
             action.r#type = 0xe7;
             action.spell = entry.id;
             action.spell_level = m.level;
-            action.effect_flag = if timed { 4 } else { 0 };
+            action.effect_flag = 0; // the success flag goes out with the second action (SpellOnTarget)
             let area = self.combat_body(target).unwrap_or(from);
             let squared_range = (self.rules.i("Range:SpellMessages") as f32).powi(2);
             let packet = pod::bytes(&action);

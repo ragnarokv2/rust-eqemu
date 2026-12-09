@@ -1063,8 +1063,10 @@ mod tests {
         bonus_buff(&mut s, npc, 297, 7, 0);
         assert_eq!(s.act_spell_damage(client, &nuke, -100, npc), -217);
         // a DoT tick gets the same terms
+        // (the extra damage of the DoT is split over its duration: formula 7 of a level 10 caster, 10 ticks; the
+        // field the formulas read was left at level 1 before, which made it one tick)
         let dot = spell(20, true, 10);
-        assert_eq!(s.act_dot_damage(client, &dot, -100, npc), -217);
+        assert_eq!(s.act_dot_damage(client, &dot, -100, npc), -165);
         // a critical applies the ratio to the percent and the crit flat terms only
         s.rules.set("Spells:BaseCritChance", "100");
         s.rules.set("Spells:BaseCritRatio", "200");

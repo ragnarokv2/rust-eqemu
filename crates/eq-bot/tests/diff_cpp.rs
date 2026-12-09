@@ -1040,7 +1040,6 @@ fn cpp_and_rust_agree_on_spells() {
 }
 
 #[test]
-#[ignore = "the bot lands no hits on the cloned dummy on either stack (DIFF.md, Open); run with --ignored"]
 fn cpp_and_rust_agree_on_a_kill_and_its_loot() {
     agree("kill");
 }
@@ -1114,6 +1113,14 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
                 }
             }
             class = c;
+            let info: Vec<(u32, String, i32, i32, i32, i32)> = conn
+                .query(format!(
+                    "SELECT id, name, buffdurationformula, buffduration, mana, cast_time FROM spells_new WHERE id IN ({}, {})",
+                    ids[0], ids[1]
+                ))
+                .await
+                .unwrap();
+            eprintln!("diff_cpp spells: class {c}, spells {info:?}");
             SPELLS.set(ids).ok();
             break;
         }
@@ -1901,8 +1908,14 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
             // level 30: a level 1 spell almost never fizzles (the roll is random and Rust reports a fizzle as an
             // OP_InterruptCast the C++ does not send, DIFF.md)
             let mut v = vec![format!(
-                "UPDATE {p}character_data SET level = 30 WHERE name = '{name}'"
+                "UPDATE {p}character_data SET level = 30, mana = 9999 WHERE name = '{name}'"
             )];
+            // trained casting (4, 5, 13, 14, 18, 25) and the evocation specialization (47; upstream resets all of them to 1 when more than one is above 50, Client::GetMaxSkillAfterSpecializationRules, which the Rust zone does not have yet): the fizzle chance falls with them (2 % is the floor)
+            for skill in [4, 5, 13, 14, 18, 25, 47] {
+                v.push(format!(
+                    "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {skill}, 200 FROM {p}character_data WHERE name = '{name}'"
+                ));
+            }
             for (i, id) in ids.iter().enumerate() {
                 v.push(format!(
                     "REPLACE INTO {p}character_spells (id, slot_id, spell_id) SELECT id, {i}, {id} FROM {p}character_data WHERE name = '{name}'"
@@ -1957,20 +1970,32 @@ async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name:
         .await
         .unwrap()
         .expect("the start point");
-    let mut qs: Vec<String> = vec![
+    // the kill's dummy is a plain row (as the Lua scenarios do) with a gentle 1 point of damage, standing on the bot;
+    // the others clone a zone NPC
+    let npc_rows: Vec<String> = if loot {
+        vec![format!(
+            "INSERT INTO npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg, loottable_id) \
+                      VALUES (99990001, '{name}', 1, 1, 1, 3, 0, 1, 0, 1, 99990001)"
+        )]
+    } else {
+        vec![
         "CREATE TEMPORARY TABLE t_npc SELECT * FROM npc_types WHERE id = (SELECT MIN(npcID) FROM spawnentry WHERE spawngroupID IN (SELECT spawngroupID FROM spawn2 WHERE zone = 'SHORT' AND version = 0))".to_string(),
-        format!("UPDATE t_npc SET id = 99990001, name = '{name}', lastname = '', level = 1, maxlevel = 1, hp = {}, \
-                 special_abilities = '', ac = 0, {} loottable_id = {}, merchant_id = 0, \
-                 {} mindmg = 0, maxdmg = 0, MR = 0, CR = 0, DR = 0, FR = 0, PR = 0", if loot { 3 } else { 1000 }, if loot { "" } else { "npc_aggro = 0, aggroradius = 0, assistradius = 0, runspeed = 0," }, if loot { 99990001 } else { 0 }, if name == "Questgiver" { "npc_faction_id = 0," } else { "" }),
+        format!("UPDATE t_npc SET id = 99990001, name = '{name}', lastname = '', level = 1, maxlevel = 1, hp = 1000, \
+                 special_abilities = '', ac = 0, npc_aggro = 0, aggroradius = 0, assistradius = 0, runspeed = 0, loottable_id = 0, merchant_id = 0, \
+                 {} mindmg = 0, maxdmg = 0, MR = 0, CR = 0, DR = 0, FR = 0, PR = 0", if name == "Questgiver" { "npc_faction_id = 0," } else { "" }),
         "INSERT INTO npc_types SELECT * FROM t_npc".to_string(),
+        ]
+    };
+    let mut qs: Vec<String> = npc_rows;
+    qs.extend([
         format!("CREATE TEMPORARY TABLE t_sg SELECT * FROM spawngroup WHERE id = (SELECT MIN(spawngroupID) FROM spawn2 WHERE zone = '{short}' AND version = 0)"),
         "UPDATE t_sg SET id = 99990001, name = 'questdiff'".to_string(),
         "INSERT INTO spawngroup SELECT * FROM t_sg".to_string(),
         "INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES (99990001, 99990001, 100)".to_string(),
         format!("CREATE TEMPORARY TABLE t_sp SELECT * FROM spawn2 WHERE zone = '{short}' AND version = 0 LIMIT 1"),
-        format!("UPDATE t_sp SET id = 99990001, spawngroupID = 99990001, x = {x}, y = {}, z = {z}, heading = {h}, respawntime = 6400, variance = 0, pathgrid = 0", y + 15.0),
+        format!("UPDATE t_sp SET id = 99990001, spawngroupID = 99990001, x = {x}, y = {}, z = {z}, heading = {h}, respawntime = 6400, variance = 0, pathgrid = 0", if loot { y } else { y + 15.0 }),
         "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
-    ];
+    ]);
     if loot {
         qs.extend([
             "INSERT INTO loottable (id, name) VALUES (99990001, 'diff')".to_string(),
@@ -2353,10 +2378,12 @@ async fn spells_step(bot: &mut Bot) -> Result<(), String> {
     tokio::time::sleep(Duration::from_secs(1)).await;
     bot.cast_spell(ids[0], me, 0);
     tokio::time::sleep(Duration::from_secs(6)).await;
+    spell_note(bot, "after the buff");
     bot.target_id(id);
     nap().await;
     bot.cast_spell(ids[1], u32::from(id), 1);
     tokio::time::sleep(Duration::from_secs(6)).await;
+    spell_note(bot, "after the detrimental");
     // one buff tic (6 seconds) and the buff window
     tokio::time::sleep(Duration::from_secs(7)).await;
     Ok(())
@@ -2365,29 +2392,17 @@ async fn spells_step(bot: &mut Bot) -> Result<(), String> {
 /// Kill the dummy (20 hit points) and take what its corpse holds.
 async fn kill_step(bot: &mut Bot) -> Result<(), String> {
     let id = walk_to_npc(bot, "Dummy", 2.0).await?;
+    // the dummy stands on the bot: target it and attack once (every OP_AutoAttack restarts the attack timer, so
+    // sending it again and again keeps the first swing from ever coming); wait up to 90 s for it to die
+    bot.target_id(id);
+    nap().await;
     bot.auto_attack(true);
-    // like the basic fight: look at it again every two seconds (the melee needs the target in front)
-    let mut dead = Err(BotError::from("not started"));
-    for _ in 0..25 {
-        dead = bot
-            .wait_until(|m| !m.spawns.contains_key(&id), Duration::from_secs(2))
-            .await;
-        if dead.is_ok() {
-            break;
-        }
-        if let Some((x, y, z)) =
-            bot.with_model(|m| m.spawns.get(&id).map(|s| (s.info.x, s.info.y, s.info.z)))
-        {
-            let (sx, sy) = bot.with_model(|m| stand_before((m.me.x, m.me.y), (x, y), 1.5));
-            let me = bot.with_model(|m| (m.me.x, m.me.y));
-            if (sx - me.0).hypot(sy - me.1) > 0.1 {
-                bot.move_to(sx, sy, z);
-            } else {
-                bot.stop();
-                bot.face(x, y);
-            }
-        }
-    }
+    let dead = bot
+        .wait_until(
+            |m| m.dead.contains_key(&id) || m.spawns.get(&id).is_none_or(|s| s.info.hp_pct == 0),
+            Duration::from_secs(90),
+        )
+        .await;
     bot.auto_attack(false);
     if let Err(e) = dead {
         let d = bot.with_model(|m| {
@@ -2404,25 +2419,9 @@ async fn kill_step(bot: &mut Bot) -> Result<(), String> {
         });
         return Err(format!("the dummy did not die: {e}: {d}"));
     }
-    bot.wait_until(
-        |m| m.spawns.values().any(|s| s.info.name.contains("corpse")),
-        Duration::from_secs(5),
-    )
-    .await
-    .map_err(|e| format!("no corpse: {e}"))?;
-    let (cid, cx, cy) = bot
-        .with_model(|m| {
-            m.spawns
-                .values()
-                .find(|s| s.info.name.contains("corpse"))
-                .map(|s| (s.info.id, s.info.x, s.info.y))
-        })
-        .ok_or("no corpse")?;
-    let (sx, sy) = bot.with_model(|m| stand_before((m.me.x, m.me.y), (cx, cy), 3.0));
-    let z = bot.with_model(|m| m.me.z);
-    bot.move_to_and_wait(sx, sy, z, Duration::from_secs(10))
-        .await
-        .map_err(|e| format!("walk to the corpse: {e}"))?;
+    // the corpse keeps the entity id of the NPC that died (upstream AddCorpse(corpse, GetID()))
+    let cid = u32::from(id);
+    tokio::time::sleep(Duration::from_millis(500)).await;
     bot.loot_request(cid);
     tokio::time::sleep(Duration::from_millis(1500)).await;
     bot.loot_item(cid, 23);
@@ -2430,4 +2429,18 @@ async fn kill_step(bot: &mut Bot) -> Result<(), String> {
     bot.end_loot(cid);
     tokio::time::sleep(Duration::from_millis(1500)).await;
     Ok(())
+}
+
+/// What the bot heard so far (log only): string ids and the interrupts.
+fn spell_note(bot: &Bot, when: &str) {
+    let (msgs, ints) = bot.with_model(|m| {
+        (
+            m.messages.clone(),
+            m.op_counts
+                .get(&eq_rof2::ops::OP_InterruptCast.0)
+                .copied()
+                .unwrap_or(0),
+        )
+    });
+    eprintln!("diff_cpp spells note {when}: interrupts {ints}, string ids {msgs:?}");
 }

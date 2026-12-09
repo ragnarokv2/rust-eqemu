@@ -265,10 +265,14 @@ end
             b.target_id(npc);
         }
         tokio::time::sleep(Duration::from_millis(1000)).await;
-        for b in &bots {
-            b.auto_attack(true);
+        // 18 seconds of hits; the target and the attack are asked for again every 3 seconds
+        for _ in 0..6 {
+            for b in &bots {
+                b.target_id(npc);
+                b.auto_attack(true);
+            }
+            tokio::time::sleep(Duration::from_millis(3000)).await;
         }
-        tokio::time::sleep(Duration::from_millis(12000)).await;
         for b in &bots {
             b.auto_attack(false);
         }

@@ -24,9 +24,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # `tests` are the test binaries of crates/eq-bot/tests run by that shard (each file there is a binary);
+        # .github/check-bot-shards.sh fails when a binary is in none of them (or in two)
         include:
-          - name: linux-arm64
+          - name: linux-arm64-1
             os: ubuntu-24.04-arm
+            tests: coverage soak
+          - name: linux-arm64-2
+            os: ubuntu-24.04-arm
+            tests: bundle_gm_events
+          - name: linux-arm64-3
+            os: ubuntu-24.04-arm
+            tests: bundle_misc full_flow compare_cpp diff_cpp
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     services:
@@ -42,6 +51,7 @@ jobs:
           --health-interval=5s --health-timeout=5s --health-retries=30
     steps:
       - uses: actions/checkout@v5
+      - run: .github/check-bot-shards.sh
       - uses: Swatinem/rust-cache@v2
       # .cargo/config.toml links aarch64 with lld
       - run: command -v ld.lld || { sudo apt-get update && sudo apt-get install -y lld; }
@@ -81,11 +91,13 @@ jobs:
       - name: Developer tools
         run: cargo test -p eq-devtools --test peq -- --nocapture
       - name: Bot scenarios
-        # every scenario file (soak and compare_cpp are #[ignore]d and run below); --no-fail-fast: one failing file does not hide the others
-        run: cargo test -p eq-bot --tests --no-fail-fast -- --nocapture
+        # this shard's test binaries (soak and compare_cpp are #[ignore]d and run below); --no-fail-fast: one failing binary does not hide the others
+        run: cargo test -p eq-bot $(for t in ${{ matrix.tests }}; do echo --test $t; done) --no-fail-fast -- --nocapture
       - name: One bot through the whole soak loop
+        if: contains(matrix.tests, 'soak')
         run: cargo test -p eq-bot --test soak -- --ignored --nocapture test_soak_1_bot_1_loop
       - name: Five bots for two minutes
+        if: contains(matrix.tests, 'soak')
         run: cargo test -p eq-bot --test soak -- --ignored --nocapture test_soak_5_bots_2_min
 
   # The tests of zone, world, login, UCS, queryserv and the repositories that read a database: they skip

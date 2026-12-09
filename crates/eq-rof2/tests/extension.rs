@@ -17,7 +17,7 @@ static FIRST: Extension = Extension {
         (op.name() == "OP_TestA").then(|| Ok(vec![(op, d.iter().rev().copied().collect())]))
     },
     decode: |op, d| (op.name() == "OP_TestA").then(|| Ok((op, d.to_vec()))),
-    // the NMS-style Races/Deity override
+    // a server-style Races/Deity override
     item_fixup: |_, ibs| {
         ibs.Races = 0xBEEF;
         ibs.Deity = 0x77;

@@ -1824,7 +1824,7 @@ impl Server {
     }
 
     /// Refunds every purchased rank the client can no longer use (its `class_mask` changed: a fork's
-    /// class removal; NMS `Client::RefundUnusuableAA`). Grant-only abilities and charged abilities
+    /// class removal; a fork's refund of unusable AAs). Grant-only abilities and charged abilities
     /// with no charge left stay. The refunded rows leave the database too (the C++ SaveAA only
     /// replaces rows, so they came back at the next login). Returns the points refunded.
     pub async fn refund_unusable_aa(&mut self, id: u16) -> i32 {

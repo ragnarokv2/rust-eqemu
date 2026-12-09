@@ -24,7 +24,7 @@ fn spawn_circle_and_grid_shapes() {
         let [c, g5, g7, g4, g9] = TYPES;
         let setup = [
             "local x, y, z = e.self:GetX() + 40, e.self:GetY() + 40, e.self:GetZ()".to_string(),
-            format!("eq.set_data('oe:cx', tostring(x)) eq.set_data('oe:cy', tostring(y))"),
+            "eq.set_data('oe:cx', tostring(x)) eq.set_data('oe:cy', tostring(y))".to_string(),
             format!("eq.spawn_circle({c}, x, y, z, 0, 20, 5)"),
             format!("eq.spawn_grid({g5}, x, y, z, 0, 10, 5)"),
             format!("eq.spawn_grid({g7}, x, y, z, 0, 10, 7)"),

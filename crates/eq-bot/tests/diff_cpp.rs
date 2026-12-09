@@ -846,7 +846,14 @@ async fn dump(pool: &mysql_async::Pool, db: &str, prefix: &str) -> Rows {
     let mut out = Rows::new();
     for t in DUMP {
         let rows: Vec<mysql_async::Row> = c
-            .query(format!("SELECT * FROM {db}.`{prefix}{t}`"))
+            .query(format!(
+                "SELECT * FROM {db}.`{prefix}{t}`{}",
+                if *t == "character_data" {
+                    " ORDER BY name"
+                } else {
+                    ""
+                }
+            ))
             .await
             .unwrap_or_default();
         let v = rows
@@ -1129,6 +1136,12 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     .await
     .unwrap();
 
+    if kind != "basic" {
+        // NPC spell casting is random and the Rust copy has no npc_spells: no NPC casts in these scenarios
+        conn.query_drop("UPDATE npc_types SET npc_spells_id = 0")
+            .await
+            .unwrap();
+    }
     if matches!(kind, "quest" | "spells" | "kill") {
         let name = if kind == "quest" {
             "Questgiver"
@@ -1578,6 +1591,23 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     }
     // the whole first differing packet of each op, both sides (CI has no other way to show it)
     for (k, od) in &report.ops {
+        // a count that differs: every packet of the few there are
+        if od.unexplained.is_empty() && od.count_a != od.count_b && od.count_a.max(od.count_b) <= 6
+        {
+            for (side, t) in [("C++", &ta), ("Rust", &tb)] {
+                for e in t.iter().filter(|e| {
+                    format!("{} {} {}", e.link, if e.sent { ">" } else { "<" }, e.op) == *k
+                }) {
+                    let hex: String = e
+                        .body
+                        .iter()
+                        .take(120)
+                        .map(|b| format!("{b:02x}"))
+                        .collect();
+                    eprintln!("diff_cpp {kind}: ALL {k} {side} {hex}");
+                }
+            }
+        }
         let Some((n, ..)) = od.unexplained.first() else {
             continue;
         };
@@ -1915,7 +1945,7 @@ async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name:
         "CREATE TEMPORARY TABLE t_npc SELECT * FROM npc_types WHERE id = (SELECT MIN(npcID) FROM spawnentry WHERE spawngroupID IN (SELECT spawngroupID FROM spawn2 WHERE zone = 'SHORT' AND version = 0))".to_string(),
         format!("UPDATE t_npc SET id = 99990001, name = '{name}', lastname = '', level = 1, maxlevel = 1, hp = {}, race = 1, class = 1, \
                  special_abilities = '', npc_aggro = 0, aggroradius = 0, assistradius = 0, runspeed = 0, loottable_id = {}, merchant_id = 0, \
-                 npc_faction_id = 0, mindmg = 0, maxdmg = 0, MR = 0, CR = 0, DR = 0, FR = 0, PR = 0", if loot { 20 } else { 1000 }, if loot { 99990001 } else { 0 }),
+                 {} mindmg = 0, maxdmg = 0, MR = 0, CR = 0, DR = 0, FR = 0, PR = 0", if loot { 20 } else { 1000 }, if loot { 99990001 } else { 0 }, if name == "Questgiver" { "npc_faction_id = 0," } else { "" }),
         "INSERT INTO npc_types SELECT * FROM t_npc".to_string(),
         format!("CREATE TEMPORARY TABLE t_sg SELECT * FROM spawngroup WHERE id = (SELECT MIN(spawngroupID) FROM spawn2 WHERE zone = '{short}' AND version = 0)"),
         "UPDATE t_sg SET id = 99990001, name = 'questdiff'".to_string(),

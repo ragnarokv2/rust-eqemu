@@ -550,7 +550,11 @@ type Steps = Vec<(&'static str, Option<String>)>;
 /// The scenario: log in, create the character, zone in, wait for NPCs, say, move, then (soft steps,
 /// recorded and not fatal) pick the first inventory item up and put it back, fight the nearest weak
 /// NPC to its death, and camp.
-async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<String>, Steps) {
+async fn run_bot(
+    mut cfg: Config,
+    spec: &CharSpec,
+    kind: &str,
+) -> (Vec<Captured>, Option<String>, Steps) {
     let cap = Capture::default();
     cfg.capture = Some(cap.clone());
     cfg.timeout = Duration::from_secs(30);
@@ -583,6 +587,9 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
             .map_err(|e| format!("move: {e}"))?;
         tokio::time::sleep(Duration::from_millis(300)).await;
 
+        if kind != "basic" {
+            scenario_steps(&mut bot, kind, &mut steps).await;
+        } else {
         // inventory: the first item to the cursor and back
         let first = bot.with_model(|m| m.inventory.and_then(|i| i.1));
         steps.push((
@@ -771,6 +778,7 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
         }
         .await;
         steps.push(("ground_spawn", r.err()));
+        }
         tokio::time::sleep(Duration::from_millis(300)).await;
         tokio::time::sleep(Duration::from_secs(1)).await;
         bot.camp(Duration::from_millis(300))
@@ -966,7 +974,16 @@ fn start_cpp(bin: &Path, tmp: &Path, c: &Creds, scratch: &str, patches: &Path) -
 
 #[test]
 fn cpp_and_rust_servers_agree_on_the_scenario() {
-    rust_world::run_big_stack(async {
+    agree("basic");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_a_merchant() {
+    agree("merchant");
+}
+
+fn agree(kind: &'static str) {
+    rust_world::run_big_stack(async move {
         let (Ok(dir), Ok(bin), Ok(_)) = (
             std::env::var("EQEMU_SERVER_DIR"),
             std::env::var("EQBOT_CPP_BIN"),
@@ -978,14 +995,14 @@ fn cpp_and_rust_servers_agree_on_the_scenario() {
             return;
         };
         let c = creds(&dir);
-        let scratch = format!("test_eqbot_diff_{}", std::process::id());
+        let scratch = format!("test_eqbot_diff_{}_{kind}", std::process::id());
         let admin = pool(&c, &c.db);
         if admin.get_conn().await.is_err() {
             eprintln!("database not reachable, skipping");
             return;
         }
         let res = tokio::spawn(run(
-            dir,
+            kind,
             bin,
             c.db.clone(),
             scratch.clone(),
@@ -1004,7 +1021,7 @@ fn cpp_and_rust_servers_agree_on_the_scenario() {
     });
 }
 
-async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) {
+async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: Creds) {
     let admin = pool(&c, &src);
     seed_database(&admin, &src, &scratch).await;
     let sp = pool(&c, &scratch);
@@ -1036,13 +1053,13 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     .unwrap();
 
     // ---- C++ stack
-    let tmp = std::env::temp_dir().join(format!("eqbot-cpp-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("eqbot-cpp-{}-{kind}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
     let src = std::env::var("EQBOT_CPP_SRC").expect("checked by the caller");
     let patches = Path::new(&src).join("utils/patches");
     let cpp = start_cpp(Path::new(&bin), &tmp, &c, &scratch, &patches);
-    let (cpp_cap, cpp_err, cpp_steps) = run_bot(cpp.cfg.clone(), &spec).await;
+    let (cpp_cap, cpp_err, cpp_steps) = run_bot(cpp.cfg.clone(), &spec, kind).await;
     eprintln!("C++: {} packets, error {cpp_err:?}", cpp_cap.len());
     dump_order("cpp", &cpp_cap);
     let cpp_rows = dump(&sp, &scratch, "").await;
@@ -1058,7 +1075,7 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     drop(cpp);
 
     // ---- Rust stack (tables with the zz_rustzone_ prefix inside the same scratch database)
-    let prefix = format!("zz_rustzone_eqbot{}_", std::process::id());
+    let prefix = format!("zz_rustzone_eqbot{}{kind}_", std::process::id());
     let mut tables: Vec<String> = vec![];
     for t in [
         "zone",
@@ -1234,7 +1251,7 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     }
     let ltcp = free_tcp();
     let sod = free_udp();
-    let ztmp = std::env::temp_dir().join(format!("eqbot-rustlogin-{}", std::process::id()));
+    let ztmp = std::env::temp_dir().join(format!("eqbot-rustlogin-{}-{kind}", std::process::id()));
     std::fs::create_dir_all(&ztmp).unwrap();
     let login = serde_json::json!({
         "database": {"host": c.host, "port": c.port, "db": scratch, "user": c.user, "password": c.pass},
@@ -1336,7 +1353,7 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     tokio::time::sleep(Duration::from_millis(500)).await;
     let mut rcfg = Config::new(world_udp);
     rcfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
-    let (rust_cap, rust_err, rust_steps) = run_bot(rcfg, &spec).await;
+    let (rust_cap, rust_err, rust_steps) = run_bot(rcfg, &spec, kind).await;
     eprintln!("Rust: {} packets, error {rust_err:?}", rust_cap.len());
     dump_order("rust", &rust_cap);
     let rust_rows = dump(&sp, &scratch, &prefix).await;
@@ -1442,6 +1459,19 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
         report.unexplained() + spawns.unexplained.len(),
         rows.len()
     );
+    if kind != "basic" {
+        scenario_asserts(
+            kind,
+            &report,
+            &rows,
+            &cpp_steps,
+            &rust_steps,
+            &cpp_err,
+            &rust_err,
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
     // the vitals must agree: the profile, and the first HP / mana / endurance reports (what the zone
     // sends at zone-in, before any damage roll)
     let first = |t: &[diff::Entry], op: &str| {
@@ -1570,4 +1600,142 @@ fn stand_before_ends_short_of_the_npc_on_the_line() {
     // already close, or on top of it: it stays where it is, never onto the NPC
     assert_eq!(stand_before((9.0, 0.0), (10.0, 0.0), 2.0), (9.0, 0.0));
     assert_eq!(stand_before((10.0, 0.0), (10.0, 0.0), 2.0), (10.0, 0.0));
+}
+
+/// The ops each scenario is about: their counts and bodies must be equal after the masks.
+fn watched(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "merchant" => &[
+            "OP_ShopRequest",
+            "OP_ShopPlayerBuy",
+            "OP_ShopPlayerSell",
+            "OP_ShopEndConfirm",
+            "OP_MoneyUpdate",
+            "OP_DeleteItem",
+        ],
+        _ => &[],
+    }
+}
+
+fn scenario_asserts(
+    kind: &str,
+    report: &diff::Report,
+    rows: &[String],
+    cpp_steps: &Steps,
+    rust_steps: &Steps,
+    cpp_err: &Option<String>,
+    rust_err: &Option<String>,
+) {
+    for (side, steps, err) in [("C++", cpp_steps, cpp_err), ("Rust", rust_steps, rust_err)] {
+        assert!(
+            steps.iter().all(|(_, e)| e.is_none()),
+            "{kind}: {side} steps: {steps:?}"
+        );
+        assert!(err.is_none(), "{kind}: {side} scenario failed: {err:?}");
+    }
+    let mut bad = vec![];
+    for (k, d) in &report.ops {
+        if watched(kind).iter().any(|o| k.contains(o))
+            && (d.count_a != d.count_b || !d.unexplained.is_empty())
+        {
+            bad.push(format!(
+                "{k}: C++ {} Rust {} {:?}",
+                d.count_a, d.count_b, d.unexplained
+            ));
+        }
+    }
+    assert!(bad.is_empty(), "{kind}: packet differences: {bad:#?}");
+    let seen = |o: &str| {
+        report
+            .ops
+            .iter()
+            .any(|(k, d)| k.contains(o) && d.count_a > 0)
+    };
+    for o in watched(kind) {
+        eprintln!("diff_cpp {kind}: {o} seen by the C++ bot: {}", seen(o));
+    }
+    let unexpected: Vec<_> = rows
+        .iter()
+        .filter(|r| {
+            !KNOWN_DB_DIFFS
+                .iter()
+                .any(|(col, _)| r.starts_with(&format!("{col}:")))
+        })
+        .collect();
+    assert!(
+        unexpected.is_empty(),
+        "{kind}: database differences: {unexpected:?}"
+    );
+}
+
+/// The steps of a scenario after zone-in, say and the first move; each is recorded, not fatal.
+async fn scenario_steps(bot: &mut Bot, kind: &str, steps: &mut Steps) {
+    match kind {
+        "merchant" => steps.push(("merchant", merchant_step(bot).await.err())),
+        _ => steps.push(("unknown scenario", Some(kind.to_string()))),
+    }
+}
+
+/// Walk to the nearest merchant (class 41), open the window, sell the first carried item, buy the first
+/// thing on the merchant's list, close.
+async fn merchant_step(bot: &mut Bot) -> Result<(), String> {
+    let (id, mx, my, mz) = bot
+        .with_model(|m| {
+            let me = m.me.clone();
+            m.spawns
+                .values()
+                .filter(|s| s.info.is_npc && s.info.class == 41)
+                .min_by(|a, b| {
+                    let d = |s: &eq_bot::model::Spawn| {
+                        (s.info.x - me.x).powi(2) + (s.info.y - me.y).powi(2)
+                    };
+                    d(a).total_cmp(&d(b))
+                })
+                .map(|s| (s.info.id as u16, s.info.x, s.info.y, s.info.z))
+        })
+        .ok_or("no merchant in the zone")?;
+    let dist = bot.with_model(|m| ((mx - m.me.x).powi(2) + (my - m.me.y).powi(2)).sqrt());
+    let (sx, sy) = bot.with_model(|m| stand_before((m.me.x, m.me.y), (mx, my), 5.0));
+    bot.move_to_and_wait(sx, sy, mz, Duration::from_secs_f32(dist / 28.0 + 15.0))
+        .await
+        .map_err(|e| format!("walk to the merchant {id}: {e}"))?;
+    bot.target_id(id);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let since = bot.op_count(eq_rof2::ops::OP_ShopRequest);
+    bot.open_shop(u32::from(id));
+    if !bot
+        .wait_op(eq_rof2::ops::OP_ShopRequest, since, Duration::from_secs(5))
+        .await
+    {
+        return Err("the merchant window did not open".into());
+    }
+    let item = bot
+        .with_model(|m| {
+            m.inv
+                .iter()
+                .find(|(s, _)| (23..=32).contains(*s))
+                .map(|(s, _)| *s)
+        })
+        .ok_or("nothing carried to sell")?;
+    let since = bot.op_count(eq_rof2::ops::OP_ShopPlayerSell);
+    bot.sell_item(u32::from(id), item as u32);
+    bot.wait_op(
+        eq_rof2::ops::OP_ShopPlayerSell,
+        since,
+        Duration::from_secs(5),
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let since = bot.op_count(eq_rof2::ops::OP_ShopPlayerBuy);
+    bot.buy_item(u32::from(id), 1);
+    bot.wait_op(
+        eq_rof2::ops::OP_ShopPlayerBuy,
+        since,
+        Duration::from_secs(5),
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    bot.close_shop();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    Ok(())
 }

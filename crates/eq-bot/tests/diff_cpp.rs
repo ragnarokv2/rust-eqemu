@@ -1902,8 +1902,8 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
             let mut v = vec![format!(
                 "UPDATE {p}character_data SET level = 30, mana = 9999 WHERE name = '{name}'"
             )];
-            // trained specialization skills (43-47): the fizzle chance falls with them
-            for skill in 43..=47 {
+            // trained casting (14-18) and specialization skills (43-47): the fizzle chance falls with them (2 % is the floor)
+            for skill in (14..=18).chain(43..=47) {
                 v.push(format!(
                     "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {skill}, 200 FROM {p}character_data WHERE name = '{name}'"
                 ));

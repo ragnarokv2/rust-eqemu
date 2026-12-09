@@ -665,9 +665,9 @@ Database.Content	present	crates/eq-quest-lua		constant
 Database.Default	present	crates/eq-quest-lua		constant
 Database:close	present	crates/eq-quest-lua		method
 Database:prepare	present	crates/eq-quest-lua		method
-Door:CreateDatabaseEntry	present	crates/eq-quest-lua		method
-Door:ForceClose	present	crates/eq-quest-lua		method, 2 overloads
-Door:ForceOpen	present	crates/eq-quest-lua		method, 2 overloads
+Door:CreateDatabaseEntry	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
+Door:ForceClose	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method, 2 overloads
+Door:ForceOpen	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method, 2 overloads
 Door:GetClientVersionMask	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetDestinationHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetDestinationInstanceID	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method

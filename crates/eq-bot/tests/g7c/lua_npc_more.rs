@@ -107,6 +107,14 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetSwarmTarget() .. ',' .. tostring(e.self:IsGuarding()) .. ',' .. e.self:GetGuardPointX() .. ',' .. e.self:GetGuardPointY() .. ',' .. e.self:GetGuardPointZ()",
         "0,false,0,0,0",
     ),
+    // AddLootTable puts a loot table's items on the NPC, ClearItemList takes them all off
+    (
+        1,
+        "e.self:AddLootTable(778)",
+        "e.self:CountLoot() .. ',' .. tostring(e.self:HasItem(1425))",
+        "1,true",
+    ),
+    (2, "e.self:ClearItemList()", "e.self:CountLoot()", "0"),
     (
         1,
         "e.self:SetNPCFactionID(901)",
@@ -208,19 +216,32 @@ fn group7c_npc_row_getters_and_setters() {
             .map(|(i, (_, _, expr, _))| format!("  g({i}, function() return {expr} end)\n"))
             .collect::<String>()
     };
+    let last = CASES.iter().map(|c| c.0).max().unwrap();
     script += &setups(0);
-    script += "  eq.set_timer('g7c', 1000)\nend\nfunction event_timer(e)\n  if e.timer == 'g7c' then\n  eq.stop_timer('g7c')\n";
-    script += &checks(0);
-    script += &setups(1);
-    script +=
-        "  eq.set_timer('g7d', 1000)\n  elseif e.timer == 'g7d' then\n  eq.stop_timer('g7d')\n";
-    script += &checks(1);
-    script += "  eq.set_data('g7c:done', '1')\n  end\nend\n";
+    script += "  eq.set_timer('t0', 1000)\nend\nfunction event_timer(e)\n";
+    for p in 0..=last {
+        script += &format!("  if e.timer == 't{p}' then\n  eq.stop_timer('t{p}')\n");
+        script += &checks(p);
+        if p < last {
+            script += &setups(p + 1);
+            script += &format!("  eq.set_timer('t{}', 1000)\n", p + 1);
+        } else {
+            script += "  eq.set_data('g7c:done', '1')\n";
+        }
+        script += "  end\n";
+    }
+    script += "end\n";
     // bodytype 21 is an animal; the row holds known values for the getters
     let tweaks = vec![format!(
         "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, loottable_id, npc_faction_id, npc_spells_id, npc_spells_effects_id, prim_melee_type, sec_melee_type, mindmg, maxdmg, Accuracy, Avoidance, AC, healscale, spellscale, npc_tint_id, rare_spawn, underwater, keeps_sold_items, multiquest_enabled, attack_delay) \
          VALUES ({TYPE}, 'More_Npc', 5, 1, 1, 100, 0, 21, 777, 888, 999, 555, 1, 3, 11, 22, 123, 77, 45, 120, 130, 9, 1, 1, 1, 0, 30)"
-    ), "REPLACE INTO {p}npc_faction (id, name, primaryfaction, ignore_primary_assist) VALUES (888, 'g7c', 4242, 0)".to_string()];
+    ), "REPLACE INTO {p}npc_faction (id, name, primaryfaction, ignore_primary_assist) VALUES (888, 'g7c', 4242, 0)".to_string(),
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = 1425".to_string(),
+        "INSERT INTO {p}loottable (id, name, mincash, maxcash, avgcoin) VALUES (778, 'g7c more loot', 0, 0, 0)".to_string(),
+        "INSERT INTO {p}loottable_entries (loottable_id, lootdrop_id, multiplier, droplimit, mindrop, probability) VALUES (778, 778, 1, 0, 0, 100)".to_string(),
+        "INSERT INTO {p}lootdrop (id, name) VALUES (778, 'g7c more drop')".to_string(),
+        "INSERT INTO {p}lootdrop_entries (lootdrop_id, item_id, item_charges, equip_item, chance, multiplier) VALUES (778, 1425, 1, 0, 100, 1)".to_string(),
+    ];
     run_with(tweaks, |st| async move {
         std::fs::write(global.join("global_npc.lua"), script).unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;

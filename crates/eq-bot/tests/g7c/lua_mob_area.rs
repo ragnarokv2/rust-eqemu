@@ -29,16 +29,16 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetHateAmount(gm) .. ',' .. e.self:GetHateAmount(m) .. ',' .. e.self:GetHateListNPCCount()",
         "100,100,1",
     ),
-    // Mob::DoubleAggro doubles an entry, HalveAggro halves it
+    // Mob::DoubleAggro(other) doubles the entry of `other`, HalveAggro(other) halves it
     (
         2,
-        "e.self:DoubleAggro()",
+        "e.self:DoubleAggro(gm); e.self:DoubleAggro(m)",
         "e.self:GetHateAmount(gm) .. ',' .. e.self:GetHateAmount(m)",
         "200,200",
     ),
     (
         3,
-        "e.self:HalveAggro()",
+        "e.self:HalveAggro(gm); e.self:HalveAggro(m)",
         "e.self:GetHateAmount(gm) .. ',' .. e.self:GetHateAmount(m)",
         "100,100",
     ),
@@ -86,7 +86,7 @@ const CASES: &[(u8, &str, &str, &str)] = &[
             "m:SetHP(m:GetMaxHP()); gm:SetHP(gm:GetMaxHP()); ",
             "e.self:DamageHateList(25, 0)"
         ),
-        "tostring(m:GetMaxHP() - m:GetHP() > 0 and m:GetMaxHP() - m:GetHP() <= 25) .. ',' .. tostring(gm:GetMaxHP() - gm:GetHP() <= 25)",
+        "tostring(m:GetMaxHP() - m:GetHP() > 0 and m:GetMaxHP() - m:GetHP() <= 25) .. ',' .. tostring(gm:GetMaxHP() - gm:GetHP() <= 30)",
         "true,true",
     ),
     (

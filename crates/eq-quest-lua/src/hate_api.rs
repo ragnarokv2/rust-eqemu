@@ -47,13 +47,23 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             && t.kind != EntKind::Null
             && info(e).is_some_and(|i| i.hate_list.contains(&t.id)))
     });
-    m.add_method("GetHateAmount", |_, e, o: Option<AnyUserData>| {
-        let t = target(o);
-        Ok(entries(e, None)
-            .into_iter()
-            .find(|(id, _, _)| *id == t.id && t.kind != EntKind::Null)
-            .map_or(0, |(_, _, hate)| hate))
-    });
+    // GetHateAmount(other[, is_damage]): HateList::GetEntHateAmount, the damage of the entry for `true`
+    m.add_method(
+        "GetHateAmount",
+        |_, e, (o, is_damage): (Option<AnyUserData>, Option<bool>)| {
+            let t = target(o);
+            Ok(entries(e, None)
+                .into_iter()
+                .find(|(id, _, _)| *id == t.id && t.kind != EntKind::Null)
+                .map_or(0, |(_, damage, hate)| {
+                    if is_damage.unwrap_or(false) {
+                        damage
+                    } else {
+                        hate
+                    }
+                }))
+        },
+    );
     // GetDamageAmount(other): HateList::GetEntHateAmount(other, true)
     m.add_method("GetDamageAmount", |_, e, o: Option<AnyUserData>| {
         let t = target(o);

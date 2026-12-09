@@ -1,0 +1,145 @@
+//! The hate list calls of `Mob` on an NPC (gate G7): a GM bot spawns a harmless NPC; a global NPC script puts the GM
+//! on its hate list (`AddToHateList`), reads the list back (amounts, counts, the top, random and closest picks, the
+//! filtered lists), sets the amounts (`SetHate`), wipes the list (`WipeHateList`) and reads again, one step per
+//! second (an action applies after the event that asked for it). Runs a real stack (scratch tables); skips without
+//! `EQEMU_SERVER_DIR`.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use crate::common::*;
+use mysql_async::prelude::Queryable;
+
+const TYPE: u32 = 1900111;
+
+/// (phase, statements, check expression, expected text): a phase sets (the statements) and a second later reads
+const CASES: &[(u8, &str, &str, &str)] = &[
+    (
+        0,
+        "e.self:AddToHateList(gm, 100)",
+        "e.self:GetHateAmount(gm) .. ',' .. e.self:GetHateListCount() .. ',' .. e.self:GetHateListClientCount() .. ',' .. e.self:GetHateListNPCCount()",
+        "100,1,1,0",
+    ),
+    (
+        0,
+        "",
+        "e.self:GetHateTop():GetName() .. ',' .. e.self:GetHateTopClient():GetName() .. ',' .. e.self:GetHateRandom():GetName() .. ',' .. e.self:GetHateRandomClient():GetName()",
+        "Hategm,Hategm,Hategm,Hategm",
+    ),
+    (
+        0,
+        "",
+        "e.self:GetHateClosest():GetName() .. ',' .. e.self:GetHateClosestClient():GetName()",
+        "Hategm,Hategm",
+    ),
+    (
+        0,
+        "",
+        "tostring(e.self:GetHateTopNPC().null) .. ',' .. tostring(e.self:GetHateRandomNPC().null) .. ',' .. tostring(e.self:GetHateClosestNPC().null)",
+        "true,true,true",
+    ),
+    (
+        0,
+        "",
+        "#e.self:GetHateListClients().entries .. ',' .. #e.self:GetHateListNPCs().entries .. ',' .. #e.self:GetShuffledHateList().entries .. ',' .. #e.self:GetHateListByDistance().entries",
+        "1,0,1,1",
+    ),
+    (0, "", "tostring(e.self:CheckAggro(gm))", "true"),
+    (
+        1,
+        "e.self:SetHate(gm, 300, 50)",
+        "e.self:GetHateAmount(gm) .. ',' .. e.self:GetHateAmount(gm, true) .. ',' .. e.self:GetDamageAmount(gm)",
+        "300,50,50",
+    ),
+    (
+        2,
+        "e.self:WipeHateList()",
+        "e.self:GetHateListCount() .. ',' .. tostring(e.self:CheckAggro(gm)) .. ',' .. e.self:GetHateAmount(gm)",
+        "0,false,0",
+    ),
+];
+
+#[test]
+fn group7c_mob_hate_list_calls() {
+    let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
+    let global = qdir.join("quests").join("global");
+    std::fs::create_dir_all(&global).unwrap();
+    let mut script = format!(
+        "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_spawn(e)\n  if e.self:GetNPCTypeID() ~= {TYPE} then return end\n  local gm = eq.get_entity_list():GetClientByName('Hategm')\n"
+    );
+    let setups = |phase: u8| {
+        CASES
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.0 == phase && !c.1.is_empty())
+            .map(|(i, (_, setup, _, _))| format!("  r({i}, function() {setup} end)\n"))
+            .collect::<String>()
+    };
+    let checks = |phase: u8| {
+        CASES
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.0 == phase)
+            .map(|(i, (_, _, expr, _))| format!("  g({i}, function() return {expr} end)\n"))
+            .collect::<String>()
+    };
+    let last = CASES.iter().map(|c| c.0).max().unwrap();
+    script += &setups(0);
+    script += "  eq.set_timer('t0', 1000)\nend\nfunction event_timer(e)\n  local gm = eq.get_entity_list():GetClientByName('Hategm')\n";
+    for p in 0..=last {
+        script += &format!("  if e.timer == 't{p}' then\n  eq.stop_timer('t{p}')\n");
+        script += &checks(p);
+        if p < last {
+            script += &setups(p + 1);
+            script += &format!("  eq.set_timer('t{}', 1000)\n", p + 1);
+        } else {
+            script += "  eq.set_data('g7c:done', '1')\n";
+        }
+        script += "  end\n";
+    }
+    script += "end\n";
+    // a level 1 NPC that hits for at most 1 and does not aggro on its own
+    let tweaks = vec![format!(
+        "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) \
+         VALUES ({TYPE}, 'HateNpc', 1, 1, 1, 100000, 0, 1, 0, 1)"
+    )];
+    run_with(tweaks, |st| async move {
+        std::fs::write(global.join("global_npc.lua"), script).unwrap();
+        tokio::time::sleep(Duration::from_millis(3000)).await;
+        let p = st.prefix.clone();
+        let mut gm = st.new_gm("hategm", "Hategm").await;
+        st.enter(&mut gm, "Hategm").await;
+        gm.say(&format!("#npctypespawn {TYPE}"));
+        let mut c = st.conn().await;
+        let mut have: HashMap<String, String> = HashMap::new();
+        for _ in 0..100 {
+            let rows: Vec<(String, String)> = c
+                .query(format!(
+                    "SELECT `key`, `value` FROM {p}data_buckets WHERE `key` LIKE '%g7c:%'"
+                ))
+                .await
+                .unwrap();
+            have = rows
+                .into_iter()
+                .map(|(k, v)| (k.rsplit("g7c:").next().unwrap().to_string(), v))
+                .collect();
+            if have.contains_key("done") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        assert!(have.contains_key("done"), "the NPC script never answered");
+        let mut bad = Vec::new();
+        for (i, (_, setup, expr, want)) in CASES.iter().enumerate() {
+            let got = have.get(&format!("v{i}")).cloned().unwrap_or_default();
+            if got != *want {
+                let err = have.get(&format!("e{i}")).cloned().unwrap_or_default();
+                bad.push(format!(
+                    "{setup} => {expr}: want {want:?} got {got:?} {err}"
+                ));
+            }
+        }
+        assert!(bad.is_empty(), "{} wrong: {:#?}", bad.len(), bad);
+        let _ = std::fs::remove_file(global.join("global_npc.lua"));
+    });
+}

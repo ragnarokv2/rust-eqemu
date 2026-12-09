@@ -6,10 +6,12 @@ jobs:
   linux:
     # the server's platform (Ubuntu 24.04 arm64); the Windows and x64 jobs were dropped to save time
     runs-on: ubuntu-24.04-arm
+    env:
+      # lld is installed by the step below; kept out of .cargo/config.toml so that a plain arm64 build needs no lld
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
-      # .cargo/config.toml links aarch64 with lld
       - run: command -v ld.lld || { sudo apt-get update && sudo apt-get install -y lld; }
       # the vendored LuaJIT (mlua) builds with cc and make, both on the runner
       - run: cargo fmt --all -- --check

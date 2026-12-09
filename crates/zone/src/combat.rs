@@ -728,9 +728,9 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         enraged: n.combat.enraged,
         is_pet: n.pet.is_some(),
         pet_owner_client: n.pet.as_ref().is_some_and(|p| !p.owner_npc),
-        pet_ac_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.ac),
-        pet_atk_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.atk),
-        pet_avoidance_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.avoidance),
+        pet_ac_bonus: owner_bonus(n).map_or(0, |b| b.ac),
+        pet_atk_bonus: owner_bonus(n).map_or(0, |b| b.atk),
+        pet_avoidance_bonus: owner_bonus(n).map_or(0, |b| b.avoidance),
         // a pet's (or a swarm pet's: `NPC::GetSwarmOwner`) owner bonuses for `TryPetCriticalHit`
         swarm_owner: n.swarm.as_ref().map_or(0, |s| s.owner),
         pet_crit_chance: owner_bonus(n).map_or(0, |b| b.crit_chance),

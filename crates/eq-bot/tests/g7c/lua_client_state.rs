@@ -185,14 +185,16 @@ const ROUND1: &[(&str, &str, &str)] = &[
     ),
     (
         "",
-        "tostring(e.self:IsAutoAttackEnabled()) .. ',' .. tostring(e.self:IsAutoFireEnabled()) .. ',' .. tostring(e.self:IsMedding())",
-        "false,false,false",
+        "tostring(e.self:IsAutoAttackEnabled()) .. ',' .. tostring(e.self:IsAutoFireEnabled())",
+        "false,false",
     ),
 ];
 
 /// Round 2: what undoes round 1
 const ROUND2: &[(&str, &str, &str)] = &[
     ("e.self:Stand()", "tostring(e.self:IsStanding())", "true"),
+    // standing is not meditating
+    ("", "tostring(e.self:IsMedding())", "false"),
     (
         "e.self:ClearAccountFlag('g7c')",
         "e.self:GetAccountFlag('g7c')",

@@ -33,6 +33,10 @@ impl Npc {
             "special_abilities" => {
                 Arc::make_mut(&mut self.npc_type).special_abilities = value.to_string()
             }
+            "see_invis" => Arc::make_mut(&mut self.npc_type).see_invis = i as i16,
+            "see_invis_undead" => Arc::make_mut(&mut self.npc_type).see_invis_undead = i as i16,
+            "see_hide" => Arc::make_mut(&mut self.npc_type).see_hide = i as i8,
+            "see_improved_hide" => Arc::make_mut(&mut self.npc_type).see_improved_hide = i as i8,
             "trackable" => Arc::make_mut(&mut self.npc_type).trackable = i != 0,
             "aggro" => Arc::make_mut(&mut self.npc_type).aggroradius = f as i32,
             "assist" => Arc::make_mut(&mut self.npc_type).assistradius = f as i32,
@@ -75,6 +79,15 @@ impl Npc {
                     "wis" => c.wisdom = i,
                     "cha" => c.charisma = i,
                     "slow_mitigation" => c.slow_mitigation = i,
+                    "max_mana" => c.mana = i64::from(i.max(0)),
+                    "mana_regen" => c.mana_regen = i64::from(i),
+                    "charm_ac" => c.charm_ac = i,
+                    "charm_min_dmg" => c.charm_min_dmg = i.max(0) as u32,
+                    "charm_max_dmg" => c.charm_max_dmg = i.max(0) as u32,
+                    "charm_attack_delay" => c.charm_attack_delay = i.max(0) as u32,
+                    "charm_accuracy_rating" => c.charm_accuracy_rating = i,
+                    "charm_avoidance_rating" => c.charm_avoidance_rating = i,
+                    "charm_atk" => c.charm_atk = i,
                     "hp_regen" => c.hp_regen = i64::from(i),
                     "hp_regen_per_second" => c.hp_regen_per_second = i64::from(i),
                     "spellscale" => c.spell_scale = f,

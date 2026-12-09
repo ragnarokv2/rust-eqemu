@@ -34,6 +34,14 @@ mod lookups;
 mod lua_bots_off;
 #[path = "ops_eq/names.rs"]
 mod names;
+#[path = "ops_eq/npc_harness.rs"]
+mod npc_harness;
+#[path = "ops_eq/npc_modify_stat.rs"]
+mod npc_modify_stat;
+#[path = "ops_eq/npc_owner_combat.rs"]
+mod npc_owner_combat;
+#[path = "ops_eq/npc_owner_walk.rs"]
+mod npc_owner_walk;
 #[path = "ops_eq/parcels_mail.rs"]
 mod parcels_mail;
 #[path = "ops_eq/popup_strings.rs"]

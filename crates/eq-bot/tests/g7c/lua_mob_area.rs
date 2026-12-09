@@ -230,11 +230,12 @@ fn group7c_mob_area_damage_calls() {
         script += "  end\n";
     }
     script += "end\n";
-    // two level 1 NPCs that hit for at most 1 and do not aggro on their own
+    // two level 1 NPCs that hit for at most 1; the first is an npc_aggro one, which keeps NPCs on its hate list (the
+    // others lose them to the AI's target check)
     let tweaks = vec![
         format!(
-            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) \
-             VALUES ({TYPE}, 'AreaNpc', 1, 1, 1, 1000000, 0, 1, 0, 1)"
+            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg, npc_aggro) \
+             VALUES ({TYPE}, 'AreaNpc', 1, 1, 1, 1000000, 0, 1, 0, 1, 1)"
         ),
         format!(
             "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) \

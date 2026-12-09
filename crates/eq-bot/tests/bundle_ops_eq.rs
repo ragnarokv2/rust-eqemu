@@ -40,6 +40,8 @@ mod spell_stats;
 mod task_sets;
 #[path = "ops_eq/timers.rs"]
 mod timers;
+#[path = "ops_eq/world_effects.rs"]
+mod world_effects;
 #[path = "ops_eq/zone_opcodes.rs"]
 mod zone_opcodes;
 #[path = "ops_eq/zone_state.rs"]

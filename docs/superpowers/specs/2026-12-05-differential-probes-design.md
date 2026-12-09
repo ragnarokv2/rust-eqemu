@@ -76,7 +76,7 @@ The work fails, even if it runs, if:
 | | Approach | Trade-off | Decision |
 |---|---|---|---|
 | A | C++ in CI and probes generated from the ledger | up-front work on the C++ build and the generator; then each new row costs nearly nothing to prove | **picked** by the owner |
-| B | record real client sessions and replay them against both | proves what players do, grows with play time; the owner's server is customized (NMS), so its sessions do not replay against vanilla C++, and timing makes replays noisy | later, as ongoing checking after the switch |
+| B | record real client sessions and replay them against both | proves what players do, grows with play time; the owner's server is customized, so its sessions do not replay against vanilla C++, and timing makes replays noisy | later, as ongoing checking after the switch |
 | C | compile the C++ calculation functions and compare on random inputs | exact and fast, but only for pure math; says nothing about packets or the database | runs alongside, not part of this batch |
 
 The owner also chose the order of batches: first what a client and a GM can send (this design), then what the

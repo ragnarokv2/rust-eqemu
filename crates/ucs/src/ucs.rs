@@ -2289,7 +2289,7 @@ mod tests {
     use super::*;
 
     fn ucs() -> Ucs {
-        Ucs::new(Rules::default(), Db::none(), b"nmsdev")
+        Ucs::new(Rules::default(), Db::none(), b"devsrv")
     }
 
     fn login(u: &mut Ucs, name: &str, status: i32) -> u64 {
@@ -2328,9 +2328,9 @@ mod tests {
     #[test]
     fn packet_sizes_match_cpp_allocations() {
         assert_eq!(pkt_general(b"hi"), b"\0\0hi\0");
-        let m = pkt_channel_message(b"Chan", b"nmsdev.Bob", b"yo", true);
+        let m = pkt_channel_message(b"Chan", b"devsrv.Bob", b"yo", true);
         assert_eq!(m.len(), 4 + 2 + 10 + 3 + 8);
-        assert_eq!(m, b"Chan\0nmsdev.Bob\0yo\0SPAM:0:\0");
+        assert_eq!(m, b"Chan\0devsrv.Bob\0yo\0SPAM:0:\0");
         assert_eq!(pkt_channel_message(b"C", b"S", b"M", false), b"C\0S\0M\0");
         assert_eq!(pkt_announce(b"C", b"Bob"), b"C\0Bob\0");
         let mb = pkt_mailboxes(b"SOE.EQ.x.A,SOE.EQ.x.B", 2);
@@ -2584,7 +2584,7 @@ mod tests {
             got,
             vec![(
                 OP_CHANNEL_MESSAGE,
-                b"Club\0nmsdev.Bob\0hello all\0SPAM:0:\0".to_vec()
+                b"Club\0devsrv.Bob\0hello all\0SPAM:0:\0".to_vec()
             )]
         );
         clear(&mut u, &[a, b]);
@@ -2734,12 +2734,12 @@ mod tests {
         assert_eq!(out[1], (OP_BUDDY, b"\0O_Neil\0\0".to_vec()));
         u.process_command(a, b"ignoreplayer zed", false).await;
         let out = drain(&mut u, a);
-        assert_eq!(out[1], (OP_IGNORE, b"\0SOE.EQ.nmsdev.zed\0".to_vec()));
-        u.process_command(a, b"ignoreplayer -SOE.EQ.nmsdev.zed", false)
+        assert_eq!(out[1], (OP_IGNORE, b"\0SOE.EQ.devsrv.zed\0".to_vec()));
+        u.process_command(a, b"ignoreplayer -SOE.EQ.devsrv.zed", false)
             .await;
         assert_eq!(
             drain(&mut u, a)[1],
-            (OP_IGNORE, b"\x01SOE.EQ.nmsdev.zed\0".to_vec())
+            (OP_IGNORE, b"\x01SOE.EQ.devsrv.zed\0".to_vec())
         );
         u.now = 90061000;
         u.process_command(a, b"uptime", false).await;
@@ -2761,8 +2761,8 @@ mod tests {
             b"Bob",
             b"Ann",
             b"Gm",
-            b"nmsdev.Bob",
-            b"SOE.EQ.nmsdev.Ann",
+            b"devsrv.Bob",
+            b"SOE.EQ.devsrv.Ann",
             b"-Bob",
             b"--Ann",
             b"Bob, Ann, Gm",
@@ -2918,7 +2918,7 @@ mod tests {
             drain(&mut u, b),
             vec![(
                 OP_CHANNEL_MESSAGE,
-                b"Hall\0nmsdev.Bob\0from world\0SPAM:0:\0".to_vec()
+                b"Hall\0devsrv.Bob\0from world\0SPAM:0:\0".to_vec()
             )]
         );
         u.world_ucs_message(b"Bob\0[leave hall\0").await;

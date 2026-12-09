@@ -1910,8 +1910,8 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
             let mut v = vec![format!(
                 "UPDATE {p}character_data SET level = 30, mana = 9999 WHERE name = '{name}'"
             )];
-            // trained casting (4, 5, 14, 18, 24) and the evocation specialization (47; upstream resets all of them to 1 when more than one is above 50, Client::GetMaxSkillAfterSpecializationRules, which the Rust zone does not have yet): the fizzle chance falls with them (2 % is the floor)
-            for skill in [4, 5, 14, 18, 24, 47] {
+            // trained casting (4, 5, 13, 14, 18, 25) and the evocation specialization (47; upstream resets all of them to 1 when more than one is above 50, Client::GetMaxSkillAfterSpecializationRules, which the Rust zone does not have yet): the fizzle chance falls with them (2 % is the floor)
+            for skill in [4, 5, 13, 14, 18, 25, 47] {
                 v.push(format!(
                     "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {skill}, 200 FROM {p}character_data WHERE name = '{name}'"
                 ));

@@ -172,7 +172,7 @@ the comparison job, C++ built with Lua on): about 25 minutes.
 - **Specialization reset**: upstream's `Client::GetMaxSkillAfterSpecializationRules` (client.cpp:3215-3295) resets all five
   specialization skills to 1 when more than one is above 50 (and tells the player); the Rust zone has no such rule. The spells
   scenario therefore seeds a single specialization (47).
-- **Fizzle chance**: still random; the scenario seeds the casting skills (4, 5, 14, 18, 24) and one specialization so the roll
+- **Fizzle chance**: still random; the scenario seeds the casting skills (4, 5, 13, 14, 18, 25) and one specialization so the roll
   is at its floor, but a fizzle on one stack only would fail a run (the first runs of this scenario did see them).
 - **kill (works now)**: the dummy is a plain `npc_types` row (level 1, 3 HP, damage 0-1) on the bot's start point and the bot attacks every 3 s
   until it is gone (the pattern of lua_raid.rs); the earlier clone of a zone NPC was never hit on either stack.

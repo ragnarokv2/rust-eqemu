@@ -224,7 +224,13 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     client
         .cast_until(|c| cast(c, 2, HOT, myself), &[ops::OP_ManaChange])
         .await;
-    client.wait_for(ops::OP_BuffCreate).await;
+    // the buff list that holds the HoT (earlier buff lists may still be on their way)
+    loop {
+        let (_, list) = client.wait_for(ops::OP_BuffCreate).await;
+        if list.windows(4).any(|w| w == u32::from(HOT).to_le_bytes()) {
+            break;
+        }
+    }
     client.send(ops::OP_Logout, &[]);
     client.wait_for(ops::OP_CancelTrade).await;
     let mut conn = db.conn().await.unwrap();

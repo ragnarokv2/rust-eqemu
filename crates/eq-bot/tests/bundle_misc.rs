@@ -1,0 +1,23 @@
+//! The GM command, opcode and quest-event scenarios in one test binary; serialised by common::SERIAL.
+//! Run them with `cargo test -p eq-bot --test bundle_misc -- --nocapture`.
+
+#[allow(dead_code, unused_imports)]
+mod common;
+#[path = "scenarios/gm_commands.rs"]
+mod gm_commands;
+#[path = "scenarios/gm_destructive.rs"]
+mod gm_destructive;
+#[path = "scenarios/gm_sub_commands.rs"]
+mod gm_sub_commands;
+#[path = "scenarios/opcodes.rs"]
+mod opcodes;
+#[path = "scenarios/quest_events_g7b.rs"]
+mod quest_events_g7b;
+#[path = "scenarios/quest_events_more_g7b.rs"]
+mod quest_events_more_g7b;
+#[path = "scenarios/uncovered.rs"]
+mod uncovered;
+#[path = "scenarios/zone_opcodes_g7b.rs"]
+mod zone_opcodes_g7b;
+#[path = "scenarios/zone_opcodes_happy_g7b.rs"]
+mod zone_opcodes_happy_g7b;

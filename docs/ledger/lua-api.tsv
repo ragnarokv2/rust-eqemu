@@ -430,7 +430,7 @@ Client:IsEXPEnabled	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	me
 Client:IsGrouped	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:IsInAGuild	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:IsLD	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
-Client:IsMedding	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
+Client:IsMedding	present	crates/eq-quest-lua		method
 Client:IsNameChangeAllowed	present	crates/eq-quest-lua		method
 Client:IsRaidGrouped	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:IsSitting	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs	method

@@ -34,6 +34,10 @@ mod parcels_mail;
 mod popup_strings;
 #[path = "ops_eq/recipes.rs"]
 mod recipes;
+#[path = "ops_eq/rules_header.rs"]
+mod rules_header;
+#[path = "ops_eq/say_links.rs"]
+mod say_links;
 #[path = "ops_eq/spawn_conditions.rs"]
 mod spawn_conditions;
 #[path = "ops_eq/spawn_depop.rs"]

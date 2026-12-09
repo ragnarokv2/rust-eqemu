@@ -413,14 +413,20 @@ impl Server {
         }
     }
     pub(crate) fn spell_mob(&self, id: u16) -> Option<Mob> {
-        if let Some(c) = self.entity.clients.get(&id).filter(|c| !c.combat.dead) {
-            return Some(crate::combat::client_mob(c, &self.combat_data, &self.rules));
+        let mut m = if let Some(c) = self.entity.clients.get(&id).filter(|c| !c.combat.dead) {
+            Some(crate::combat::client_mob(c, &self.combat_data, &self.rules))
+        } else {
+            self.entity
+                .npcs
+                .get(&id)
+                .filter(|n| !n.p_depop && n.current_hp > 0)
+                .map(|n| crate::combat::npc_mob(n, &self.combat_data, &self.rules))
+        };
+        // the formulas read `GetCasterLevel(spell)` from this field (CalcBuffDuration, spells.cpp:2968); it was left at 1
+        if let Some(m) = m.as_mut() {
+            m.caster_level = m.caster_level();
         }
-        self.entity
-            .npcs
-            .get(&id)
-            .filter(|n| !n.p_depop && n.current_hp > 0)
-            .map(|n| crate::combat::npc_mob(n, &self.combat_data, &self.rules))
+        m
     }
 
     /// Mob::SpellFinished(spell_id, target) with no mana: the spell lands on whoever it touches.
@@ -2486,6 +2492,24 @@ mod knight_tests {
             .find(|(o, _)| *o == eq_rof2::ops::OP_ManaChange)
             .unwrap();
         assert_eq!(mc[8..12], 0u32.to_le_bytes());
+    }
+
+    /// CalcBuffDuration (zone/spells.cpp:2968) goes by the caster's level, not by 1: formula 11 (30 * (level + 3), capped
+    /// by the spell's duration) of a level 30 caster is the cap.
+    #[tokio::test]
+    async fn a_buff_lasts_by_the_level_of_its_caster() {
+        let (mut s, client, _npc) = world(5);
+        s.entity.clients.get_mut(&client).unwrap().level = 30;
+        let m = s.spell_mob(client).unwrap();
+        assert_eq!(m.caster_level, 30);
+        let mut sp = spell(703, -100, 5, false);
+        sp.formula.buff_duration_formula = 11;
+        sp.formula.buff_duration = 270;
+        let d = s
+            .rules
+            .f()
+            .calc_buff_duration(&s.rules.formula, 703, &sp.formula, &m, &m, 0);
+        assert_eq!(d, 270);
     }
 
     /// Mob::CastSpell's fizzle (zone/spells.cpp:321-352): the fizzle line and an OP_ManaChange for the caster, the

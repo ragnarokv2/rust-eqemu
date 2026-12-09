@@ -6,6 +6,8 @@
 mod aa_and_exp;
 #[allow(dead_code, unused_imports)]
 mod common;
+#[path = "ops_eq/corpses.rs"]
+mod corpses;
 #[path = "ops_eq/cross_zone.rs"]
 mod cross_zone;
 #[path = "ops_eq/data_buckets.rs"]
@@ -42,6 +44,8 @@ mod say_links;
 mod spawn_conditions;
 #[path = "ops_eq/spawn_depop.rs"]
 mod spawn_depop;
+#[path = "ops_eq/spawn_shapes.rs"]
+mod spawn_shapes;
 #[path = "ops_eq/spell_lists.rs"]
 mod spell_lists;
 #[path = "ops_eq/spell_preds.rs"]

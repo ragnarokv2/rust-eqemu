@@ -496,7 +496,6 @@ impl Table {
                 valid && [35, 36, 116, 369].iter().any(|e| self.has(id, *e)) && self.beneficial(id)
             }
             "eq.is_debuff_spell" => {
-                let s = s;
                 valid
                     && !(self.beneficial(id)
                         || self.has(id, 0)
@@ -613,12 +612,7 @@ fn spell_predicates_that_read_other_spells() {
             ))
             .await
             .unwrap();
-        let table = Table(
-            rows.iter()
-                .map(|r| sp_from_row(r))
-                .map(|s| (s.id, s))
-                .collect(),
-        );
+        let table = Table(rows.iter().map(sp_from_row).map(|s| (s.id, s)).collect());
         // a sample of 1 in 23 spells, plus the heals of the C++ constants (13 Complete Heal, 200 Minor Healing)
         let mut ids: Vec<i64> = table
             .0

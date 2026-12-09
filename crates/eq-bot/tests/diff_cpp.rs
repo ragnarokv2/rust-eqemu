@@ -1900,8 +1900,14 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
             // level 30: a level 1 spell almost never fizzles (the roll is random and Rust reports a fizzle as an
             // OP_InterruptCast the C++ does not send, DIFF.md)
             let mut v = vec![format!(
-                "UPDATE {p}character_data SET level = 30 WHERE name = '{name}'"
+                "UPDATE {p}character_data SET level = 30, mana = 9999 WHERE name = '{name}'"
             )];
+            // trained specialization skills (43-47): the fizzle chance falls with them
+            for skill in 43..=47 {
+                v.push(format!(
+                    "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, {skill}, 200 FROM {p}character_data WHERE name = '{name}'"
+                ));
+            }
             for (i, id) in ids.iter().enumerate() {
                 v.push(format!(
                     "REPLACE INTO {p}character_spells (id, slot_id, spell_id) SELECT id, {i}, {id} FROM {p}character_data WHERE name = '{name}'"

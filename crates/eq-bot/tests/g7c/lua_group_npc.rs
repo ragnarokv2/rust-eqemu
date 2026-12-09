@@ -146,10 +146,15 @@ end
             bot.target_id(npc);
         }
         tokio::time::sleep(Duration::from_millis(1000)).await;
-        for bot in [&a, &b] {
-            bot.auto_attack(true);
+        // the bots hit it for 18 seconds; the target and the attack are asked for again every 3 seconds, so a
+        // swing that fell off (the target changed, the attack switched off) does not end the fight
+        for _ in 0..6 {
+            for bot in [&a, &b] {
+                bot.target_id(npc);
+                bot.auto_attack(true);
+            }
+            tokio::time::sleep(Duration::from_millis(3000)).await;
         }
-        tokio::time::sleep(Duration::from_millis(12000)).await;
         for bot in [&a, &b] {
             bot.auto_attack(false);
         }

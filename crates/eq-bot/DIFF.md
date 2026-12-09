@@ -169,11 +169,11 @@ the comparison job, C++ built with Lua on): about 25 minutes.
   `Server::send_cast_fizzle` does that now (unit test `a_fizzle_says_so_and_frees_the_spell_bar_without_an_interrupt`); the
   itests (`cast_until`, `summon_pet`) and the soak bot recognise a fizzle by the 173 line. The spells scenario still uses a level 30
   caster (the roll is random, so a fizzle would differ in count), and the `OP_InterruptCast` message mask stays for real interrupts.
-- **Specialization reset**: upstream's `Client::GetMaxSkillAfterSpecializationRules` (client.cpp:3215-3295) resets all five
-  specialization skills to 1 when more than one is above 50 (and tells the player); the Rust zone has no such rule. The spells
-  scenario therefore seeds a single specialization (47).
+- **Specialization reset (ported)**: `Client::CheckIncreaseSkill` now asks `GetMaxSkillAfterSpecializationRules` (client.cpp:3056) like upstream, so
+  checking a specialization skill resets all five to 1 when more than one is above 50 (unit test in bonus_consumers.rs).
+  The spells scenario still seeds a single specialization (47) so nothing is reset on either side.
 - **Fizzle chance**: still random; the scenario seeds the casting skills (4, 5, 13, 14, 18, 25) and one specialization so the roll
-  is at its floor, but a fizzle on one stack only would fail a run (the first runs of this scenario did see them).
+  is at its floor, a fizzle on one stack only would fail a run, so the spells test is tried a second time when the first differs (a real difference shows in both).
 - **kill (works now)**: the dummy is a plain `npc_types` row (level 1, 3 HP, damage 0-1) on the bot's start point and the bot attacks every 3 s
   until it is gone (the pattern of lua_raid.rs); the earlier clone of a zone NPC was never hit on either stack.
 - **OP_GroupUpdate mask**: not narrowed: the RoF2 packet (`GroupJoin_Struct`, 148 bytes) has no action field, so a byte test cannot

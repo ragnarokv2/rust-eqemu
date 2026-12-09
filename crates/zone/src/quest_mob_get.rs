@@ -1332,9 +1332,7 @@ impl Server {
                 }
                 let value = c.pp.skills[skill] + a[1] as i64 as u32;
                 let (_, cap) = self.skill_caps_of(id, skill);
-                let max = self
-                    .max_skill_after_specialization(id, skill, cap as u16)
-                    .await;
+                let max = self.max_skill_after_specialization(id, skill, cap as u16);
                 self.set_skill(id, skill, value.min(u32::from(max)) as u16)
                     .await;
             }

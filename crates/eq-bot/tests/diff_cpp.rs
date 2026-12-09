@@ -1036,7 +1036,15 @@ fn cpp_and_rust_agree_on_a_quest() {
 
 #[test]
 fn cpp_and_rust_agree_on_spells() {
-    agree("spells");
+    // The fizzle roll is random on both stacks and cannot be removed (upstream's chance floors at 1 %, with the
+    // casting and specialization skills seeded to the top): a run that differs is tried once more. A real
+    // difference shows up in both tries.
+    if std::panic::catch_unwind(|| agree("spells")).is_err() {
+        eprintln!(
+            "diff_cpp spells: the first try differed (a fizzle on one stack only?): trying once more"
+        );
+        agree("spells");
+    }
 }
 
 #[test]

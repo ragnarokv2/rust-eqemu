@@ -53,7 +53,7 @@ impl Server {
     }
 
     /// Client::GetMaxSkillAfterSpecializationRules
-    pub(crate) async fn max_skill_after_specialization(
+    pub(crate) fn max_skill_after_specialization(
         &mut self,
         id: u16,
         skill: usize,
@@ -133,8 +133,15 @@ impl Server {
                         ),
                     );
                 }
+                // SetSkill(i, 1) for each, saved with the other skill changes (`flush_skill_saves`)
                 for i in SKILL_SPECIALIZE_ABJURE..=SKILL_SPECIALIZE_EVOCATION {
-                    self.set_skill(id, i, 1).await;
+                    if let Some(c) = self.entity.clients.get_mut(&id) {
+                        c.pp.skills[i] = 1;
+                        let mut b = (i as u32).to_le_bytes().to_vec();
+                        b.extend(1u32.to_le_bytes());
+                        c.queue(eq_rof2::ops::OP_SkillUpdate, b);
+                        self.skill_saves.push((c.character_id, i, 1));
+                    }
                 }
                 log!(
                     Info,
@@ -239,7 +246,7 @@ impl Server {
             } else {
                 let cap = self.combat_data.client_cap(class, mask, max_level, sk);
                 // the highest level the trainer can train to; the client enforces it
-                self.max_skill_after_specialization(id, sk, cap).await
+                self.max_skill_after_specialization(id, sk, cap)
             };
             out[8 + sk * 4..12 + sk * 4].copy_from_slice(&u32::from(v).to_le_bytes());
         }
@@ -413,9 +420,7 @@ impl Server {
                     return;
                 }
                 if (SKILL_SPECIALIZE_ABJURE..=SKILL_SPECIALIZE_EVOCATION).contains(&skill) {
-                    let max_spec = self
-                        .max_skill_after_specialization(id, skill, max_skill)
-                        .await;
+                    let max_spec = self.max_skill_after_specialization(id, skill, max_skill);
                     if have >= max_spec {
                         self.more_skilled_than_i(id, npc_id);
                         self.set_skill(id, skill, have).await;

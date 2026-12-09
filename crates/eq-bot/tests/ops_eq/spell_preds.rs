@@ -314,7 +314,7 @@ fn spell_predicates_against_spdat() {
         let slot = |s: &Sp, e: i64| (0..12).find(|i| s.eff[*i] == e);
         let list = |f: &str, a: &str| {
             format!(
-                "(function() local t = {{}} for i, id in ipairs(IDS) do t[i] = tostring(eq.{f}(id{a})) end return table.concat(t, ',') end)()"
+                "(function() local t = {{}} for i, id in ipairs(IDS) do t[i] = tostring({f}(id{a})) end return table.concat(t, ',') end)()"
             )
         };
         cases.push((list("eq.get_spell_nimbus_effect", ""), nums(&|s| s.nimbus)));

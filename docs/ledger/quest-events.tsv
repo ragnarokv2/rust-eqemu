@@ -12,7 +12,7 @@ EVENT_NPC_SLAY	present	crates/zone/src/death.rs	tests/gm_events_npc_life.rs	even
 EVENT_WAYPOINT_ARRIVE	present	crates/zone/src/zone_npcs.rs	tests/quest_events_g7b.rs	event_waypoint_arrive
 EVENT_WAYPOINT_DEPART	present	crates/zone/src/zone_npcs.rs	tests/quest_events_g7b.rs	event_waypoint_depart
 EVENT_TIMER	present	crates/zone/src/quest_group.rs	tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/soak.rs	event_timer
-EVENT_SIGNAL	present	crates/zone/src/czww.rs	tests/g7c/lua_actions.rs tests/quest_events_g7b.rs	event_signal
+EVENT_SIGNAL	present	crates/zone/src/czww.rs	tests/g7c/lua_actions.rs tests/ops_eq/cross_zone.rs tests/quest_events_g7b.rs	event_signal
 EVENT_HP	present	crates/zone/src/quest_api.rs	tests/quest_events_g7b.rs	event_hp
 EVENT_ENTER	present	crates/zone/src/quest_prox.rs	tests/quest_events_more_g7b.rs	event_enter
 EVENT_EXIT	present	crates/zone/src/quest_prox.rs	tests/quest_events_more_g7b.rs	event_exit

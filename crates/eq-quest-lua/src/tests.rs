@@ -11940,3 +11940,22 @@ end"#,
         host.calls()
     );
 }
+
+#[test]
+fn get_item_stat_reads_the_augment_slots_of_the_c_item_table() {
+    // GetItemStatValue's augslotNtype / augslotNvisible are AugSlotType[N-1] / AugSlotVisible[N-1] (six slots);
+    // Lua_Item has no property of those names
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(table.concat({eq.get_item_stat(500, "augslot1type"), eq.get_item_stat(503, "AugSlot1Type"),
+    eq.get_item_stat(500, "augslot2type"), eq.get_item_stat(500, "augslot7type"), eq.get_item_stat(500, "augslot0type")}, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().join("|").contains("7,3,0,0,0"),
+        "{:?}",
+        host.calls()
+    );
+}

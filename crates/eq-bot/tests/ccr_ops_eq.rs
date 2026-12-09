@@ -4,6 +4,8 @@
 
 #[allow(dead_code, unused_imports)]
 mod common;
+#[path = "ops_eq/cross_zone.rs"]
+mod cross_zone;
 #[path = "ops_eq/data_buckets.rs"]
 mod data_buckets;
 #[path = "ops_eq/harness.rs"]
@@ -12,6 +14,8 @@ mod harness;
 mod initiator_state;
 #[path = "ops_eq/instances.rs"]
 mod instances;
+#[path = "ops_eq/item_stats.rs"]
+mod item_stats;
 #[path = "ops_eq/ldon.rs"]
 mod ldon;
 #[path = "ops_eq/lookups.rs"]

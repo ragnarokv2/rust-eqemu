@@ -42,6 +42,22 @@ fn mob_angle(pos: [f32; 4], ourx: f32, oury: f32) -> f32 {
 /// lower-case name, 0 for none
 pub(crate) fn item_stat(host: &dyn crate::host::QuestHost, item: u32, name: &str) -> i32 {
     let want = name.to_ascii_lowercase();
+    // augslot1type .. augslot6visible: AugSlotType[0..5] / AugSlotVisible[0..5], not properties of Lua_Item
+    if let Some(rest) = want.strip_prefix("augslot")
+        && let Some((n, kind)) = rest.split_at_checked(1)
+        && let Some(slot) = n.parse::<usize>().ok().filter(|n| (1..=6).contains(n))
+        && matches!(kind, "type" | "visible")
+    {
+        let field = format!(
+            "AugSlot{}:{}",
+            if kind == "type" { "Type" } else { "Visible" },
+            slot - 1
+        );
+        return match host.item_field(item, &field) {
+            Some(ItemVal::Int(n)) => n as i32,
+            _ => 0,
+        };
+    }
     let Some(field) = ITEM_FIELDS.iter().find(|f| stat_name(f) == want) else {
         return 0;
     };

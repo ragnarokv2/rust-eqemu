@@ -10,31 +10,31 @@ use mysql_async::prelude::Queryable;
 
 /// `IsX` of spdat.cpp that is `IsEffectInSpell` of one or more effects: (function, effect ids)
 const BY_EFFECT: &[(&str, &[i64])] = &[
-    ("is_sacrifice_spell", &[95]),
-    ("is_harmony_spell", &[30, 86, 18]),
-    ("is_percental_heal_spell", &[147]),
-    ("is_invulnerability_spell", &[40]),
-    ("is_complete_heal_duration_spell", &[101]),
-    ("is_summon_skeleton_spell", &[71]),
-    ("is_summon_pet_spell", &[33, 106, 108, 71]),
-    ("is_pet_spell", &[33, 106, 108, 71]),
-    ("is_summon_pc_spell", &[82]),
-    ("is_health_spell", &[0]),
-    ("is_cast_time_reduction_spell", &[127]),
-    ("is_increase_duration_spell", &[128]),
-    ("is_mana_cost_reduction_spell", &[132]),
-    ("is_increase_range_spell", &[129]),
-    ("is_improved_healing_spell", &[125]),
-    ("is_improved_damage_spell", &[124]),
-    ("is_rune_spell", &[55]),
-    ("is_magic_rune_spell", &[78]),
-    ("is_alliance_spell", &[19]),
-    ("is_death_save_spell", &[150]),
-    ("is_shadow_step_spell", &[42]),
-    ("is_succor_spell", &[88]),
-    ("is_teleport_spell", &[83]),
-    ("is_translocate_spell", &[104]),
-    ("is_ldon_object_spell", &[164, 165, 166]),
+    ("eq.is_sacrifice_spell", &[95]),
+    ("eq.is_harmony_spell", &[30, 86, 18]),
+    ("eq.is_percental_heal_spell", &[147]),
+    ("eq.is_invulnerability_spell", &[40]),
+    ("eq.is_complete_heal_duration_spell", &[101]),
+    ("eq.is_summon_skeleton_spell", &[71]),
+    ("eq.is_summon_pet_spell", &[33, 106, 108, 71]),
+    ("eq.is_pet_spell", &[33, 106, 108, 71]),
+    ("eq.is_summon_pc_spell", &[82]),
+    ("eq.is_health_spell", &[0]),
+    ("eq.is_cast_time_reduction_spell", &[127]),
+    ("eq.is_increase_duration_spell", &[128]),
+    ("eq.is_mana_cost_reduction_spell", &[132]),
+    ("eq.is_increase_range_spell", &[129]),
+    ("eq.is_improved_healing_spell", &[125]),
+    ("eq.is_improved_damage_spell", &[124]),
+    ("eq.is_rune_spell", &[55]),
+    ("eq.is_magic_rune_spell", &[78]),
+    ("eq.is_alliance_spell", &[19]),
+    ("eq.is_death_save_spell", &[150]),
+    ("eq.is_shadow_step_spell", &[42]),
+    ("eq.is_succor_spell", &[88]),
+    ("eq.is_teleport_spell", &[83]),
+    ("eq.is_translocate_spell", &[104]),
+    ("eq.is_ldon_object_spell", &[164, 165, 166]),
 ];
 
 /// `IsFocusLimit` of spdat.cpp
@@ -131,79 +131,81 @@ fn oracle(name: &str, s: &Sp) -> bool {
         return effs.iter().any(|e| s.has(*e));
     }
     match name {
-        "is_group_spell" => s.group(),
-        "is_group_only_spell" => s.good == 2,
-        "is_lifetap_spell" => s.lifetap(),
-        "is_targetable_ae_spell" => [8, 20, 32, 50, 24, 25].contains(&s.tt),
-        "is_ae_duration_spell" => s.aoe_dur >= 2500 && [8, 24, 4, 45].contains(&s.tt),
-        "is_bard_song" => s.class8 < 255 && s.disc == 0,
-        "is_pulsing_bard_song" => {
+        "eq.is_group_spell" => s.group(),
+        "eq.is_group_only_spell" => s.good == 2,
+        "eq.is_lifetap_spell" => s.lifetap(),
+        "eq.is_targetable_ae_spell" => [8, 20, 32, 50, 24, 25].contains(&s.tt),
+        "eq.is_ae_duration_spell" => s.aoe_dur >= 2500 && [8, 24, 4, 45].contains(&s.tt),
+        "eq.is_bard_song" => s.class8 < 255 && s.disc == 0,
+        "eq.is_pulsing_bard_song" => {
             !(s.bdur == 0xFFFF || s.recast > 0 || s.mana > 0 || s.has(152) || s.has(108))
         }
-        "is_discipline_buff" => s.disc != 0 && s.tt == 6,
-        "is_discipline" | "is_combat_skill" => s.mana == 0 && (s.ecost != 0 || s.eupkeep != 0),
-        "is_mana_tap_spell" => s.has(15) && s.tt == 13,
-        "is_partial_death_save_spell" => (0..12).any(|i| s.eff[i] == 150 && s.base[i] == 1),
-        "is_full_death_save_spell" => (0..12).any(|i| s.eff[i] == 150 && s.base[i] == 2),
-        "is_buff_spell" => s.bdur != 0 || s.bform != 0,
-        "is_persist_death_spell" => s.persist != 0,
-        "is_suspendable_spell" => s.susp != 0,
-        "is_rest_allowed_spell" => s.rest != 0,
-        "is_no_detrimental_spell_aggro_spell" => s.nodetr != 0,
-        "is_short_duration_buff" => s.sbb != 0,
-        "is_target_required_for_spell" => s.target_required(),
-        "is_cast_while_invisible_spell" => s.cns != 0 || s.sneak != 0,
-        "is_cast_not_standing_spell" => s.cns != 0,
-        "is_stackable_dot" => {
+        "eq.is_discipline_buff" => s.disc != 0 && s.tt == 6,
+        "eq.is_discipline" | "eq.is_combat_skill" => {
+            s.mana == 0 && (s.ecost != 0 || s.eupkeep != 0)
+        }
+        "eq.is_mana_tap_spell" => s.has(15) && s.tt == 13,
+        "eq.is_partial_death_save_spell" => (0..12).any(|i| s.eff[i] == 150 && s.base[i] == 1),
+        "eq.is_full_death_save_spell" => (0..12).any(|i| s.eff[i] == 150 && s.base[i] == 2),
+        "eq.is_buff_spell" => s.bdur != 0 || s.bform != 0,
+        "eq.is_persist_death_spell" => s.persist != 0,
+        "eq.is_suspendable_spell" => s.susp != 0,
+        "eq.is_rest_allowed_spell" => s.rest != 0,
+        "eq.is_no_detrimental_spell_aggro_spell" => s.nodetr != 0,
+        "eq.is_short_duration_buff" => s.sbb != 0,
+        "eq.is_target_required_for_spell" => s.target_required(),
+        "eq.is_cast_while_invisible_spell" => s.cns != 0 || s.sneak != 0,
+        "eq.is_cast_not_standing_spell" => s.cns != 0,
+        "eq.is_stackable_dot" => {
             !(s.unst != 0 || s.good != 0 || s.bform == 0) && (s.has(0) || s.has(424))
         }
-        "is_distance_modifier_spell" => s.maxd > s.mind && (s.maxdm != 0.0 || s.mindm != 0.0),
-        "is_cast_on_fade_duration_spell" => s.has(85) || s.has(374) || s.has(419) && false,
-        "is_damage_spell" => s.damage(),
-        "is_pure_nuke_spell" => s.pure_nuke(),
-        "is_ae_nuke_spell" => s.pure_nuke() && s.aoe_range > 0,
-        "is_pbae_nuke_spell" => s.pure_nuke() && !s.target_required(),
-        "is_ae_rain_nuke_spell" => s.pure_nuke() && s.aoe_range > 0 && s.aoe_dur > 1000,
-        "is_haste_spell" => (0..12)
+        "eq.is_distance_modifier_spell" => s.maxd > s.mind && (s.maxdm != 0.0 || s.mindm != 0.0),
+        "eq.is_cast_on_fade_duration_spell" => s.has(85) || s.has(374) || s.has(419) && false,
+        "eq.is_damage_spell" => s.damage(),
+        "eq.is_pure_nuke_spell" => s.pure_nuke(),
+        "eq.is_ae_nuke_spell" => s.pure_nuke() && s.aoe_range > 0,
+        "eq.is_pbae_nuke_spell" => s.pure_nuke() && !s.target_required(),
+        "eq.is_ae_rain_nuke_spell" => s.pure_nuke() && s.aoe_range > 0 && s.aoe_dur > 1000,
+        "eq.is_haste_spell" => (0..12)
             .find(|i| s.eff[*i] == 11)
             .is_some_and(|i| s.base[i] < 100),
-        "is_ae_spell" => s.ae_effect_free_target() && s.aoe_range > 0,
+        "eq.is_ae_spell" => s.ae_effect_free_target() && s.aoe_range > 0,
         _ => panic!("no oracle for {name}"),
     }
 }
 
 /// The predicates compared one bit per spell
 const BY_ROW: &[&str] = &[
-    "is_group_spell",
-    "is_group_only_spell",
-    "is_lifetap_spell",
-    "is_targetable_ae_spell",
-    "is_ae_duration_spell",
-    "is_bard_song",
-    "is_pulsing_bard_song",
-    "is_discipline_buff",
-    "is_discipline",
-    "is_combat_skill",
-    "is_mana_tap_spell",
-    "is_partial_death_save_spell",
-    "is_full_death_save_spell",
-    "is_buff_spell",
-    "is_persist_death_spell",
-    "is_suspendable_spell",
-    "is_rest_allowed_spell",
-    "is_no_detrimental_spell_aggro_spell",
-    "is_short_duration_buff",
-    "is_target_required_for_spell",
-    "is_cast_while_invisible_spell",
-    "is_cast_not_standing_spell",
-    "is_stackable_dot",
-    "is_distance_modifier_spell",
-    "is_damage_spell",
-    "is_pure_nuke_spell",
-    "is_ae_nuke_spell",
-    "is_pbae_nuke_spell",
-    "is_ae_rain_nuke_spell",
-    "is_haste_spell",
+    "eq.is_group_spell",
+    "eq.is_group_only_spell",
+    "eq.is_lifetap_spell",
+    "eq.is_targetable_ae_spell",
+    "eq.is_ae_duration_spell",
+    "eq.is_bard_song",
+    "eq.is_pulsing_bard_song",
+    "eq.is_discipline_buff",
+    "eq.is_discipline",
+    "eq.is_combat_skill",
+    "eq.is_mana_tap_spell",
+    "eq.is_partial_death_save_spell",
+    "eq.is_full_death_save_spell",
+    "eq.is_buff_spell",
+    "eq.is_persist_death_spell",
+    "eq.is_suspendable_spell",
+    "eq.is_rest_allowed_spell",
+    "eq.is_no_detrimental_spell_aggro_spell",
+    "eq.is_short_duration_buff",
+    "eq.is_target_required_for_spell",
+    "eq.is_cast_while_invisible_spell",
+    "eq.is_cast_not_standing_spell",
+    "eq.is_stackable_dot",
+    "eq.is_distance_modifier_spell",
+    "eq.is_damage_spell",
+    "eq.is_pure_nuke_spell",
+    "eq.is_ae_nuke_spell",
+    "eq.is_pbae_nuke_spell",
+    "eq.is_ae_rain_nuke_spell",
+    "eq.is_haste_spell",
 ];
 
 fn col(r: &mysql_async::Row, n: &str) -> i64 {
@@ -291,7 +293,7 @@ fn spell_predicates_against_spdat() {
                 .iter()
                 .map(|s| if oracle(n, s) { '1' } else { '0' })
                 .collect();
-            cases.push((format!("bits(eq.{n})"), want));
+            cases.push((format!("bits({n})"), want));
         }
         // eq.is_blank_spell_effect(id, slot): the slot is 0-based in the C++
         for slot in [0usize, 1, 2, 5, 11] {
@@ -315,43 +317,43 @@ fn spell_predicates_against_spdat() {
                 "(function() local t = {{}} for i, id in ipairs(IDS) do t[i] = tostring(eq.{f}(id{a})) end return table.concat(t, ',') end)()"
             )
         };
-        cases.push((list("get_spell_nimbus_effect", ""), nums(&|s| s.nimbus)));
+        cases.push((list("eq.get_spell_nimbus_effect", ""), nums(&|s| s.nimbus)));
         cases.push((
-            list("get_spell_effect_description_number", ""),
+            list("eq.get_spell_effect_description_number", ""),
             nums(&|s| s.descnum),
         ));
         cases.push((
-            list("get_spell_viral_minimum_spread_time", ""),
+            list("eq.get_spell_viral_minimum_spread_time", ""),
             nums(&|s| s.vtargets),
         ));
         cases.push((
-            list("get_spell_viral_maximum_spread_time", ""),
+            list("eq.get_spell_viral_maximum_spread_time", ""),
             nums(&|s| s.vtimer),
         ));
         cases.push((
-            list("get_spell_viral_spread_range", ""),
+            list("eq.get_spell_viral_spread_range", ""),
             nums(&|s| s.vrange),
         ));
         // MitigateMeleeDamage 162 / MitigateSpellDamage 161: the base value is the reduction, max is the amount
         cases.push((
-            list("get_spell_partial_melee_rune_reduction", ""),
+            list("eq.get_spell_partial_melee_rune_reduction", ""),
             nums(&|s| slot(s, 162).map_or(0, |i| s.base[i])),
         ));
         cases.push((
-            list("get_spell_partial_melee_rune_amount", ""),
+            list("eq.get_spell_partial_melee_rune_amount", ""),
             nums(&|s| slot(s, 162).map_or(0, |i| s.max[i])),
         ));
         cases.push((
-            list("get_spell_partial_magic_rune_reduction", ""),
+            list("eq.get_spell_partial_magic_rune_reduction", ""),
             nums(&|s| slot(s, 161).map_or(0, |i| s.base[i])),
         ));
         cases.push((
-            list("get_spell_partial_magic_rune_amount", ""),
+            list("eq.get_spell_partial_magic_rune_amount", ""),
             nums(&|s| slot(s, 161).map_or(0, |i| s.max[i])),
         ));
         for e in [0i64, 11, 58, 254] {
             cases.push((
-                list("get_spell_effect_index", &format!(", {e}")),
+                list("eq.get_spell_effect_index", &format!(", {e}")),
                 nums(&|s| slot(s, e).map_or(-1, |i| i as i64)),
             ));
         }
@@ -382,13 +384,13 @@ fn spell_predicates_against_spdat() {
             cases.push((format!("bits(eq.is_effect_in_spell, {e})"), want));
         }
         for (n, list) in [
-            ("is_focus_limit", FOCUS_LIMIT),
-            ("is_effect_ignored_in_stacking", IGNORED_IN_STACKING),
+            ("eq.is_focus_limit", FOCUS_LIMIT),
+            ("eq.is_effect_ignored_in_stacking", IGNORED_IN_STACKING),
         ] {
             let want: String = (0..=540)
                 .map(|i| if list.contains(&i) { '1' } else { '0' })
                 .collect();
-            cases.push((format!("ebits(eq.{n})"), want));
+            cases.push((format!("ebits({n})"), want));
         }
         run_cases(&st, "Predtwo", &prelude, &cases).await;
     });

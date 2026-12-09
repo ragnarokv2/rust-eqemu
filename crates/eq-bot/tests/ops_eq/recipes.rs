@@ -20,16 +20,16 @@ fn recipes_lookups_and_enable() {
     ];
     run_with(tweaks, |st| async move {
         let p = st.prefix.clone();
-        let list = |f: &str| format!("table.concat(eq.{f}(91001), ',')");
+        let list = |f: &str| format!("table.concat({f}(91001), ',')");
         let cases: Vec<(String, String)> = [
             ("eq.get_recipe_name(91001)", "Seeded Recipe"),
             ("eq.get_recipe_name(91999)", ""),
             ("eq.get_recipe_name(0)", ""),
-            (&list("get_recipe_component_item_ids"), "1002,1003"),
-            (&list("get_recipe_container_item_ids"), "1004"),
-            (&list("get_recipe_fail_item_ids"), "1003"),
-            (&list("get_recipe_salvage_item_ids"), "1003"),
-            (&list("get_recipe_success_item_ids"), "1001,1005"),
+            (&list("eq.get_recipe_component_item_ids"), "1002,1003"),
+            (&list("eq.get_recipe_container_item_ids"), "1004"),
+            (&list("eq.get_recipe_fail_item_ids"), "1003"),
+            (&list("eq.get_recipe_salvage_item_ids"), "1003"),
+            (&list("eq.get_recipe_success_item_ids"), "1001,1005"),
             ("#eq.get_recipe_component_item_ids(91999)", "0"),
             ("eq.get_recipe_component_count(91001, 1002)", "2"),
             ("eq.get_recipe_component_count(91001, 1003)", "3"),

@@ -24,6 +24,18 @@ pub async fn run_phased(
     setup: &[&str],
     cases: &[(String, String)],
 ) {
+    run_phased_texts(st, name, prelude, setup, cases, &[]).await;
+}
+
+/// `run_phased`, and each of `texts` must have reached the player as a message by the time the reads ran.
+pub async fn run_phased_texts(
+    st: &Stack,
+    name: &str,
+    prelude: &str,
+    setup: &[&str],
+    cases: &[(String, String)],
+    texts: &[&str],
+) {
     let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
     let global = qdir.join("quests").join("global");
     std::fs::create_dir_all(&global).unwrap();
@@ -86,6 +98,13 @@ pub async fn run_phased(
     }
     let _ = std::fs::remove_file(global.join("global_player.lua"));
     assert!(have.contains_key("done"), "the script never finished");
+    let seen = bot.model().texts;
+    for t in texts {
+        assert!(
+            seen.iter().any(|s| s.contains(t)),
+            "no message with {t:?} reached the player: {seen:?}"
+        );
+    }
     let bad: Vec<String> = cases
         .iter()
         .enumerate()

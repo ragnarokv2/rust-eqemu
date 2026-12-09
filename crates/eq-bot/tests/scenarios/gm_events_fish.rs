@@ -23,6 +23,8 @@ fn tweaks() -> Vec<String> {
     vec![
         // the pole, the bait and the common fish of Client::GoFish; no zone fishing table roll
         "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1755, 12562, 1038, 13019, 13076, 7007)".to_string(),
+        // no skill bonus from the pole or the bait: GetSkill adds it, and the failure test needs `rint(0, 175) < skill` to be false
+        "UPDATE {p}items SET skillmodvalue = 0, skillmodtype = 0 WHERE id IN (1755, 12562)".to_string(),
         "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Zone:FishingChance', '100000000')".to_string(),
     ]
 }

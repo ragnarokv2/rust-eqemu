@@ -321,8 +321,9 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
             Ok(())
         })?,
     )?;
-    // rain(weather) / snow(weather) / set_sky(sky)
-    for (name, key) in [("rain", "rain"), ("snow", "snow"), ("set_sky", "sky")] {
+    // rain(weather) / snow(weather) / set_sky(sky); upstream's lua_snow calls quest_manager.rain (lua_general.cpp:464),
+    // so eq.snow(1) sets the weather to 1, which is rain
+    for (name, key) in [("rain", "rain"), ("snow", "rain"), ("set_sky", "sky")] {
         let m = me.clone();
         eq.set(
             name,

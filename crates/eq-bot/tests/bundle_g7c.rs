@@ -21,6 +21,8 @@ mod lua_mob_npc_g7c;
 mod lua_npc_more_g7c;
 #[path = "g7c/lua_npc_state.rs"]
 mod lua_npc_state_g7c;
+#[path = "g7c/lua_npc_wander.rs"]
+mod lua_npc_wander_g7c;
 #[path = "g7c/lua_object.rs"]
 mod lua_object_g7c;
 #[path = "g7c/lua_packet.rs"]

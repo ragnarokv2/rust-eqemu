@@ -4518,7 +4518,7 @@ end"#,
             _ => None,
         })
         .collect();
-    assert_eq!(zone_sets, vec![("rain", 2), ("snow", 1), ("sky", 7)]);
+    assert_eq!(zone_sets, vec![("rain", 2), ("rain", 1), ("sky", 7)]);
     assert!(
         host.calls()
             .iter()

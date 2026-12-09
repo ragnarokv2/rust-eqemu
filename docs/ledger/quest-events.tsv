@@ -3,7 +3,7 @@ unit	state	rust	eq-bot	note
 EVENT_SAY	present	crates/zone/src/chat.rs	tests/common/mod.rs tests/full_flow.rs tests/ops_eq/harness.rs tests/scenarios/gm_events_points.rs tests/scenarios/uncovered.rs tests/soak.rs	event_say
 EVENT_TRADE	present	crates/zone/src/quest.rs	tests/common/mod.rs	event_trade
 EVENT_DEATH	present	crates/zone/src/death.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_g7b.rs	event_death
-EVENT_SPAWN	present	crates/zone/src/zone_npcs.rs	tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/quest_events_more_g7b.rs tests/soak.rs	event_spawn
+EVENT_SPAWN	present	crates/zone/src/zone_npcs.rs	tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/quest_events_more_g7b.rs tests/soak.rs	event_spawn
 EVENT_ATTACK	present	crates/zone/src/death.rs	tests/scenarios/gm_events_npc_life.rs	event_attack
 EVENT_COMBAT	present	crates/zone/src/ai.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_g7b.rs	event_combat
 EVENT_AGGRO	present	crates/zone/src/ai.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_g7b.rs	event_aggro
@@ -11,7 +11,7 @@ EVENT_SLAY	present	crates/zone/src/death.rs	tests/scenarios/gm_events_npc_life.r
 EVENT_NPC_SLAY	present	crates/zone/src/death.rs	tests/scenarios/gm_events_npc_life.rs	event_npc_slay
 EVENT_WAYPOINT_ARRIVE	present	crates/zone/src/zone_npcs.rs	tests/scenarios/quest_events_g7b.rs	event_waypoint_arrive
 EVENT_WAYPOINT_DEPART	present	crates/zone/src/zone_npcs.rs	tests/scenarios/quest_events_g7b.rs	event_waypoint_depart
-EVENT_TIMER	present	crates/zone/src/quest_group.rs	tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/soak.rs	event_timer
+EVENT_TIMER	present	crates/zone/src/quest_group.rs	tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/soak.rs	event_timer
 EVENT_SIGNAL	present	crates/zone/src/czww.rs	tests/g7c/lua_actions.rs tests/g7c/lua_entity_list.rs tests/ops_eq/cross_zone.rs tests/scenarios/quest_events_g7b.rs	event_signal
 EVENT_HP	present	crates/zone/src/quest_api.rs	tests/scenarios/quest_events_g7b.rs	event_hp
 EVENT_ENTER	present	crates/zone/src/quest_prox.rs	tests/scenarios/quest_events_more_g7b.rs	event_enter

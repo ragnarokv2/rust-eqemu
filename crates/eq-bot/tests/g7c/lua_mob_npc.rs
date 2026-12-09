@@ -42,9 +42,11 @@ const CASES: &[(u8, &str, &str, &str)] = &[
     (
         0,
         "",
-        "e.self:GetTexture() .. ',' .. e.self:GetHelmTexture()",
-        "3,2",
+        "e.self:GetTexture() .. ',' .. e.self:GetHelmTexture() .. ',' .. e.self:GetHerosForgeModel(0) .. ',' .. e.self:GetHerosForgeModel(7)",
+        // the hero's forge model 7 of the row is 7 * 100 + the material slot
+        "3,2,700,707",
     ),
+    (0, "", "e.self:GetExtraHaste()", "0"),
     (
         0,
         "",
@@ -88,7 +90,13 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "0,0,false",
     ),
     (1, "e.self:SetMana(50)", "e.self:GetMana()", "50"),
-    (1, "e.self:SetGender(0)", "e.self:GetGender()", "0"),
+    // SetGender is an illusion: the base gender stays
+    (
+        1,
+        "e.self:SetGender(0)",
+        "e.self:GetGender() .. ',' .. e.self:GetBaseGender()",
+        "0,1",
+    ),
     (
         1,
         "e.self:SetBodyType(5, true)",
@@ -97,9 +105,9 @@ const CASES: &[(u8, &str, &str, &str)] = &[
     ),
     (
         1,
-        "e.self:SetFlurryChance(5)",
-        "e.self:GetFlurryChance()",
-        "5",
+        "e.self:SetExtraHaste(30); e.self:SetFlurryChance(5)",
+        "e.self:GetExtraHaste() .. ',' .. e.self:GetFlurryChance()",
+        "30,5",
     ),
     (
         1,

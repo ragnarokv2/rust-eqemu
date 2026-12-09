@@ -271,6 +271,8 @@ pub struct Npc {
     pub follow_can_run: bool,
     /// NPC::pet_spell_id: a script's `SetPetSpellID` on any NPC (a pet's own state keeps the spell it was made with)
     pub pet_spell_id: u16,
+    /// Mob::extra_haste: what `SetExtraHaste` gave (0 at spawn); the NPC's `attack_speed` is not part of it
+    pub extra_haste: i32,
     /// Mob::orig_name: the name before a `TempName` (empty until one)
     pub orig_name: Vec<u8>,
     pub ignore_despawn: bool,
@@ -588,6 +590,7 @@ impl Npc {
             follow_distance: 100,
             follow_can_run: true,
             pet_spell_id: 0,
+            extra_haste: 0,
             ignore_despawn: t.ignore_despawn,
             p_depop: false,
             spawned: false,

@@ -2303,9 +2303,9 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
-    // shortcut: the snapshot has the current gender only (the base gender differs after ChangeGender)
+    // GetBaseGender: Mob::base_gender, which an illusion (ChangeGender, SetGender) does not change
     m.add_method("GetBaseGender", |_, e, ()| {
-        Ok(info(e).map_or(0, |i| i.gender))
+        Ok(info(e).map_or(0, |i| i.base_gender))
     });
     m.add_method("GetLastName", |_, e, ()| {
         Ok(info(e).map(|i| i.lastname.clone()).unwrap_or_default())

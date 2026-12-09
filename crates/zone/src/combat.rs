@@ -721,7 +721,8 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         corrup: t.resists[5] + n.mob.buffs.stats.corrup,
         phr: t.resists[6],
         heroic_strikethrough: t.heroic_strikethrough,
-        extra_haste: t.attack_speed as i32,
+        // the NPC's attack speed counts in the haste formula as it did; Mob::extra_haste itself is `n.extra_haste`
+        extra_haste: n.extra_haste + t.attack_speed as i32,
         hp_ratio: n.current_hp as f32 * 100.0 / n.max_hp.max(1) as f32,
         merchant_type: n.npc_type.merchanttype,
         enraged: n.combat.enraged,

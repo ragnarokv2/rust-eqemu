@@ -87,6 +87,9 @@ impl Server {
                             .await;
                     }
                     self.refresh_client_attack_timers(id);
+                } else if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    // any mob: extra_haste = haste (only a client or bot saves it)
+                    n.extra_haste = haste;
                 }
             }
             // Mob::SetPetOrder(order): a sit or feign remembers a follow or guard order before it
@@ -505,6 +508,11 @@ mod tests {
         s.quest_mob_more_set(cid, "SetExtraHaste", [40.0, 0.0, 0.0, 0.0])
             .await;
         assert_eq!(s.entity.clients[&cid].extra_haste, 40);
+        // an NPC reads 0 at spawn (its attack speed is not extra haste) and keeps what a script sets
+        assert_eq!(s.quest_mob_get(id, "GetExtraHaste", [0.0; 2]), Some(0.0));
+        s.quest_mob_more_set(id, "SetExtraHaste", [30.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!(s.quest_mob_get(id, "GetExtraHaste", [0.0; 2]), Some(30.0));
         // the pet state of an NPC pet
         s.quest_mob_more_set(id, "SetPetOrder", [1.0, 0.0, 0.0, 0.0])
             .await;

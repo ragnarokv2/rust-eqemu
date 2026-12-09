@@ -453,7 +453,11 @@ impl Server {
                     / 847) as f64
             }
             "GetHaste" => b(f.haste(&*fm()?, r, None)),
-            "GetExtraHaste" => b(fm()?.extra_haste),
+            // Mob::GetExtraHaste: an NPC's own value (its attack speed is not in it)
+            "GetExtraHaste" => match npc {
+                Some(n) => f64::from(n.extra_haste),
+                None => b(fm()?.extra_haste),
+            },
             "GetMana" => ms?.mana as f64,
             "GetManaRatio" => {
                 let m = ms?;

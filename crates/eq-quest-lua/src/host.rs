@@ -77,6 +77,8 @@ pub struct MobInfo {
     pub race: u16,
     pub class: u8,
     pub gender: u8,
+    /// `Mob::base_gender`: the gender the mob was made with (an illusion changes `gender`, not this)
+    pub base_gender: u8,
     pub deity: u32,
     /// the race before an illusion (Mob::GetBaseRace)
     pub base_race: u16,

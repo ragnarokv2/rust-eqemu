@@ -153,7 +153,7 @@ the comparison job, C++ built with Lua on): about 25 minutes.
 | trade | two players, an item in the window, both accept | equal (needed a tradeable item: the starting items are no-drop). |
 | quest | a Lua `Questgiver.lua` (say trigger, `event_trade`, money and experience) installed in both stacks' `quests/<zone>/` | equal: the Lua runs on both and the packets match. |
 | spells | a caster class with a level 1 self buff and a detrimental spell, memorised through the database, cast both | the fizzle roll is random (see mask). |
-| kill | kill the 3 HP dummy and loot its corpse (guaranteed item) | not working yet: see "Open". |
+| kill | kill the 3 HP dummy and loot its corpse (guaranteed item) | `#[ignore]`d: see "Open". |
 
 ### Masks added (with the reason)
 - `OP_GroupUpdate` bytes 64..128: `Group::SendLeadershipAAUpdate` (groups.cpp:1085) rewrites one packet's names for every member

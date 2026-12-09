@@ -1049,7 +1049,7 @@ impl Server {
         // SPA 255 ShieldDuration extends the (12 s) ability, at least 1 ms
         let duration_ms = if use_aa {
             duration_ms
-                .wrapping_add((self.bonus_sum(id, 255) as i32).wrapping_mul(1000))
+                .wrapping_add(self.bonus_max(id, 255).wrapping_mul(1000))
                 .max(1)
         } else {
             duration_ms.max(1)
@@ -2082,6 +2082,20 @@ mod tests {
             skill: 1,
             ..Default::default()
         }
+    }
+
+    /// Mob::ApplyAABonuses / ApplySpellsBonuses keep the highest SE_ShieldDuration (255) of the buffs, not their sum.
+    /// Before, two buffs of 3 and 5 gave 8 extra seconds.
+    #[tokio::test]
+    async fn shield_duration_takes_the_best_buff_not_the_sum() {
+        let (mut s, a, b) = warrior_and_friend();
+        for (i, (id, v)) in [(9501u16, 3), (9502, 5)].into_iter().enumerate() {
+            s.spells
+                .insert_for_test(crate::spell_effects::tests::spell(id, 255, v, 100, false));
+            crate::bonus_consumers::tests::put(&mut s, a, i, id);
+        }
+        s.handle_shielding(a, &u32::from(b).to_le_bytes());
+        assert_eq!(s.cl(a).unwrap().combat.shield.timer.duration(), 17_000);
     }
 
     #[tokio::test]

@@ -35,6 +35,8 @@ pub struct SpellExtra {
 /// The plain number columns of `SpellExtra`
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SpellInts {
+    /// `int8 short_buff_box`: -1, 0 or 1 (Lua `ShortBuffBox` and `eq.get_spell_stat` give the number)
+    pub short_buff_box: i32,
     pub ae_duration: i32,
     pub activated: i32,
     pub zone_type: i32,
@@ -231,6 +233,7 @@ impl SpellData {
             cast_on_other: r.cast_on_other.clone(),
             spell_fades: r.spell_fades.clone(),
             ints: SpellInts {
+                short_buff_box: i32::from(r.short_buff_box as i8),
                 ae_duration: r.AEDuration,
                 activated: r.Activated,
                 zone_type: r.zonetype,
@@ -582,7 +585,10 @@ mod short_buff_tests {
                 short_buff_box: v,
                 ..Default::default()
             };
-            assert_eq!(SpellData::from_row(row, 5).short_buff, want, "{v}");
+            let d = SpellData::from_row(row, 5);
+            assert_eq!(d.short_buff, want, "{v}");
+            // Lua ShortBuffBox / eq.get_spell_stat answer the int8 itself
+            assert_eq!(d.extra.ints.short_buff_box, v, "{v}");
         }
     }
 }

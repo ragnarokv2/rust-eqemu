@@ -30,6 +30,8 @@ mod popup_strings;
 mod recipes;
 #[path = "ops_eq/spell_preds.rs"]
 mod spell_preds;
+#[path = "ops_eq/spell_stats.rs"]
+mod spell_stats;
 #[path = "ops_eq/task_sets.rs"]
 mod task_sets;
 #[path = "ops_eq/zone_opcodes.rs"]

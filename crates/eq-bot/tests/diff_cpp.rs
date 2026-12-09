@@ -1040,7 +1040,6 @@ fn cpp_and_rust_agree_on_spells() {
 }
 
 #[test]
-#[ignore = "the bot lands no hits on the cloned dummy on either stack (DIFF.md, Open); run with --ignored"]
 fn cpp_and_rust_agree_on_a_kill_and_its_loot() {
     agree("kill");
 }
@@ -1957,20 +1956,32 @@ async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name:
         .await
         .unwrap()
         .expect("the start point");
-    let mut qs: Vec<String> = vec![
+    // the kill's dummy is a plain row (as the Lua scenarios do) with a gentle 1 point of damage, standing on the bot;
+    // the others clone a zone NPC
+    let npc_rows: Vec<String> = if loot {
+        vec![format!(
+            "INSERT INTO npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg, loottable_id) \
+                      VALUES (99990001, '{name}', 1, 1, 1, 3, 0, 1, 0, 1, 99990001)"
+        )]
+    } else {
+        vec![
         "CREATE TEMPORARY TABLE t_npc SELECT * FROM npc_types WHERE id = (SELECT MIN(npcID) FROM spawnentry WHERE spawngroupID IN (SELECT spawngroupID FROM spawn2 WHERE zone = 'SHORT' AND version = 0))".to_string(),
-        format!("UPDATE t_npc SET id = 99990001, name = '{name}', lastname = '', level = 1, maxlevel = 1, hp = {}, \
-                 special_abilities = '', ac = 0, {} loottable_id = {}, merchant_id = 0, \
-                 {} mindmg = 0, maxdmg = 0, MR = 0, CR = 0, DR = 0, FR = 0, PR = 0", if loot { 3 } else { 1000 }, if loot { "" } else { "npc_aggro = 0, aggroradius = 0, assistradius = 0, runspeed = 0," }, if loot { 99990001 } else { 0 }, if name == "Questgiver" { "npc_faction_id = 0," } else { "" }),
+        format!("UPDATE t_npc SET id = 99990001, name = '{name}', lastname = '', level = 1, maxlevel = 1, hp = 1000, \
+                 special_abilities = '', ac = 0, npc_aggro = 0, aggroradius = 0, assistradius = 0, runspeed = 0, loottable_id = 0, merchant_id = 0, \
+                 {} mindmg = 0, maxdmg = 0, MR = 0, CR = 0, DR = 0, FR = 0, PR = 0", if name == "Questgiver" { "npc_faction_id = 0," } else { "" }),
         "INSERT INTO npc_types SELECT * FROM t_npc".to_string(),
+        ]
+    };
+    let mut qs: Vec<String> = npc_rows;
+    qs.extend([
         format!("CREATE TEMPORARY TABLE t_sg SELECT * FROM spawngroup WHERE id = (SELECT MIN(spawngroupID) FROM spawn2 WHERE zone = '{short}' AND version = 0)"),
         "UPDATE t_sg SET id = 99990001, name = 'questdiff'".to_string(),
         "INSERT INTO spawngroup SELECT * FROM t_sg".to_string(),
         "INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES (99990001, 99990001, 100)".to_string(),
         format!("CREATE TEMPORARY TABLE t_sp SELECT * FROM spawn2 WHERE zone = '{short}' AND version = 0 LIMIT 1"),
-        format!("UPDATE t_sp SET id = 99990001, spawngroupID = 99990001, x = {x}, y = {}, z = {z}, heading = {h}, respawntime = 6400, variance = 0, pathgrid = 0", y + 15.0),
+        format!("UPDATE t_sp SET id = 99990001, spawngroupID = 99990001, x = {x}, y = {}, z = {z}, heading = {h}, respawntime = 6400, variance = 0, pathgrid = 0", if loot { y } else { y + 15.0 }),
         "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
-    ];
+    ]);
     if loot {
         qs.extend([
             "INSERT INTO loottable (id, name) VALUES (99990001, 'diff')".to_string(),
@@ -2365,27 +2376,16 @@ async fn spells_step(bot: &mut Bot) -> Result<(), String> {
 /// Kill the dummy (20 hit points) and take what its corpse holds.
 async fn kill_step(bot: &mut Bot) -> Result<(), String> {
     let id = walk_to_npc(bot, "Dummy", 2.0).await?;
-    bot.auto_attack(true);
-    // like the basic fight: look at it again every two seconds (the melee needs the target in front)
+    // the dummy stands on the bot: target it and attack again every 3 seconds until it is gone (90 s at most)
     let mut dead = Err(BotError::from("not started"));
-    for _ in 0..25 {
+    for _ in 0..30 {
+        bot.target_id(id);
+        bot.auto_attack(true);
         dead = bot
-            .wait_until(|m| !m.spawns.contains_key(&id), Duration::from_secs(2))
+            .wait_until(|m| !m.spawns.contains_key(&id), Duration::from_secs(3))
             .await;
         if dead.is_ok() {
             break;
-        }
-        if let Some((x, y, z)) =
-            bot.with_model(|m| m.spawns.get(&id).map(|s| (s.info.x, s.info.y, s.info.z)))
-        {
-            let (sx, sy) = bot.with_model(|m| stand_before((m.me.x, m.me.y), (x, y), 1.5));
-            let me = bot.with_model(|m| (m.me.x, m.me.y));
-            if (sx - me.0).hypot(sy - me.1) > 0.1 {
-                bot.move_to(sx, sy, z);
-            } else {
-                bot.stop();
-                bot.face(x, y);
-            }
         }
     }
     bot.auto_attack(false);

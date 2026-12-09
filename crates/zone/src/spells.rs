@@ -992,7 +992,7 @@ impl Server {
             } else {
                 FIZZLE
             };
-            self.send_cast_interrupt(id, spell_id, slot, msg);
+            self.send_cast_fizzle(id, spell_id, slot, msg);
             return;
         }
         // DoCastSpell, after the fizzle roll: too little mana is INSUFFICIENT_MANA, then the interrupt
@@ -2037,6 +2037,35 @@ impl Server {
         self.send_spell_mana(id, spell_id, slot as i32, false);
     }
 
+    /// The fizzle of `Mob::CastSpell` (zone/spells.cpp:321-352): the fizzle line to the caster, the "fizzles" line to
+    /// those near (`FilteredMessageCloseString`, spell filter), then `StopCasting` frees the spell bar with an
+    /// `OP_ManaChange`. Unlike `InterruptSpell` it sends no `OP_InterruptCast`.
+    fn send_cast_fizzle(&mut self, id: u16, spell_id: u16, slot: u32, message: u32) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        c.casting.song = None;
+        c.message_string(289, message); // Chat::SpellFailure
+        let name = c.name.clone();
+        let other = if message == crate::bard::MISS_NOTE {
+            1219
+        } else {
+            1218
+        };
+        let range = self.rules.i("Range:SpellMessages") as f32;
+        self.filtered_message_close_string(
+            id,
+            true,
+            range,
+            289,
+            crate::filtered_msgs::F_PC_SPELLS,
+            other,
+            None,
+            &[&name],
+        );
+        self.send_spell_mana(id, spell_id, slot as i32, false);
+    }
+
     pub(crate) fn interrupt_active_spell(&mut self, id: u16) {
         self.interrupt_active_spell_msg(id, INTERRUPTED);
     }
@@ -2422,6 +2451,38 @@ mod knight_tests {
         r.inventoryslot = 0xFFFF;
         r.target_id = u32::from(target);
         eq_rof2::pod::to_vec(&r)
+    }
+
+    /// Mob::CastSpell's fizzle (zone/spells.cpp:321-352): the fizzle line and an OP_ManaChange for the caster, the
+    /// "fizzles" line for those near, and no OP_InterruptCast.
+    #[tokio::test]
+    async fn a_fizzle_says_so_and_frees_the_spell_bar_without_an_interrupt() {
+        let (mut s, client, _npc) = world(5);
+        let mut c = Client::new("127.0.0.1:9".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let other = s.entity.add_client(c);
+        s.send_cast_fizzle(client, 702, 0, FIZZLE);
+        let ops_of = |s: &Server, id: u16| -> Vec<(eq_rof2::EmuOp, Vec<u8>)> {
+            s.entity.clients[&id].outbox.clone()
+        };
+        let mine = ops_of(&s, client);
+        assert!(
+            mine.iter().any(
+                |(o, b)| *o == eq_rof2::ops::OP_SimpleMessage && b[..4] == 173u32.to_le_bytes()
+            )
+        );
+        assert!(mine.iter().any(|(o, _)| *o == eq_rof2::ops::OP_ManaChange));
+        assert!(
+            !mine
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_InterruptCast)
+        );
+        assert!(
+            !ops_of(&s, other)
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_InterruptCast)
+        );
     }
 
     /// Client::CheckFizzle: a GM's gem cast says why it cannot fizzle. InterruptSpell: the players near a bard who

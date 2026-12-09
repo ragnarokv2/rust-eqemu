@@ -146,6 +146,23 @@ fn masks() -> Vec<Mask> {
     };
     vec![
         m(
+            "OP_InterruptCast",
+            4,
+            4,
+            false,
+            "the message: a fizzle is a random roll (the Rust zone also reports it as an interrupt, see DIFF.md)",
+        ),
+        // Group::SendLeadershipAAUpdate (zone/groups.cpp:1085) rewrites yourname / membername of ONE packet for every
+        // member and queues it each time; the RoF2 encoder runs later, so the first member's copy goes out with the
+        // last member's name. The client takes the ranks from it, not the name. The Rust zone sends each its own name.
+        m(
+            "OP_GroupUpdate",
+            64,
+            64,
+            false,
+            "the leadership AA update: the C++ shares one buffer between the members (the last name wins)",
+        ),
+        m(
             "login:0x0018",
             10,
             64,
@@ -288,6 +305,10 @@ const KNOWN_DB_DIFFS: &[(&str, &str)] = &[
     (
         "character_data[0].endurance",
         "regen is per 6 second tic: the number of tics in a run is timing (the zone-in value matches: OP_EnduranceUpdate)",
+    ),
+    (
+        "character_data[1].endurance",
+        "the second character of the two-player scenarios: regen tics (timing)",
     ),
     (
         "character_data[0].mana",
@@ -462,7 +483,7 @@ fn pool(c: &Creds, db: &str) -> mysql_async::Pool {
 }
 
 /// Create the scratch database and copy the schema and content of the source one into it.
-async fn seed_database(admin: &mysql_async::Pool, src: &str, scratch: &str) {
+async fn seed_database(admin: &mysql_async::Pool, src: &str, scratch: &str, all_items: bool) {
     assert!(scratch.starts_with("test_eqbot_diff_"));
     let mut c = admin.get_conn().await.unwrap();
     c.query_drop(format!("DROP DATABASE IF EXISTS {scratch}"))
@@ -488,7 +509,7 @@ async fn seed_database(admin: &mysql_async::Pool, src: &str, scratch: &str) {
         if empty {
             continue;
         }
-        let filter = if t == "items" {
+        let filter = if t == "items" && !all_items {
             format!(
                 " WHERE id IN (SELECT item_id FROM {src}.starting_items) OR id IN (SELECT item FROM {src}.ground_spawns) OR id IN (SELECT itemid FROM {src}.object)"
             )
@@ -516,16 +537,16 @@ fn stand_before(me: (f32, f32), npc: (f32, f32), gap: f32) -> (f32, f32) {
 }
 
 /// The character to create on both stacks: the first start zone (in a fixed order) that has NPCs.
-async fn pick_spec(c: &mut mysql_async::Conn) -> (CharSpec, String) {
+async fn pick_spec(c: &mut mysql_async::Conn, class: u32) -> (CharSpec, String) {
     let r: (u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, String) = c
         .query_first(
-            "SELECT c.race, c.class, c.deity, c.start_zone, a.base_str, a.base_dex, a.base_agi, a.base_sta, \
+            format!("SELECT c.race, c.class, c.deity, c.start_zone, a.base_str, a.base_dex, a.base_agi, a.base_sta, \
              a.base_int, a.base_wis, a.base_cha, z.short_name \
              FROM char_create_combinations c \
              JOIN char_create_point_allocations a ON a.id = c.allocation_id \
              JOIN zone z ON z.zoneidnumber = c.start_zone AND z.version = 0 \
              WHERE (SELECT COUNT(*) FROM spawn2 s WHERE s.zone = z.short_name AND s.version = 0) > 5 \
-             ORDER BY c.race, c.class, c.deity, c.start_zone LIMIT 1",
+             ORDER BY (c.class = {class}) DESC, c.race, c.class, c.deity, c.start_zone LIMIT 1"),
         )
         .await
         .unwrap()
@@ -550,7 +571,13 @@ type Steps = Vec<(&'static str, Option<String>)>;
 /// The scenario: log in, create the character, zone in, wait for NPCs, say, move, then (soft steps,
 /// recorded and not fatal) pick the first inventory item up and put it back, fight the nearest weak
 /// NPC to its death, and camp.
-async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<String>, Steps) {
+async fn run_bot(
+    mut cfg: Config,
+    spec: &CharSpec,
+    kind: &str,
+    db: (mysql_async::Pool, String),
+) -> (Vec<Captured>, Option<String>, Steps) {
+    let cfg_b = cfg.clone();
     let cap = Capture::default();
     cfg.capture = Some(cap.clone());
     cfg.timeout = Duration::from_secs(30);
@@ -565,6 +592,13 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
         bot.create_character(spec)
             .await
             .map_err(|e| format!("create: {e}"))?;
+        // rows the scenario needs, before the character enters the world
+        {
+            let mut c = db.0.get_conn().await.map_err(|e| format!("db: {e}"))?;
+            for q in seed_sql(kind, &db.1, &spec.name) {
+                c.query_drop(q).await.map_err(|e| format!("seed: {e}"))?;
+            }
+        }
         bot.enter_world(&spec.name)
             .await
             .map_err(|e| format!("enter_world: {e}"))?;
@@ -583,6 +617,9 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
             .map_err(|e| format!("move: {e}"))?;
         tokio::time::sleep(Duration::from_millis(300)).await;
 
+        if kind != "basic" {
+            scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec).await;
+        } else {
         // inventory: the first item to the cursor and back
         let first = bot.with_model(|m| m.inventory.and_then(|i| i.1));
         steps.push((
@@ -771,6 +808,7 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
         }
         .await;
         steps.push(("ground_spawn", r.err()));
+        }
         tokio::time::sleep(Duration::from_millis(300)).await;
         tokio::time::sleep(Duration::from_secs(1)).await;
         bot.camp(Duration::from_millis(300))
@@ -819,7 +857,14 @@ async fn dump(pool: &mysql_async::Pool, db: &str, prefix: &str) -> Rows {
     let mut out = Rows::new();
     for t in DUMP {
         let rows: Vec<mysql_async::Row> = c
-            .query(format!("SELECT * FROM {db}.`{prefix}{t}`"))
+            .query(format!(
+                "SELECT * FROM {db}.`{prefix}{t}`{}",
+                if *t == "character_data" {
+                    " ORDER BY name"
+                } else {
+                    ""
+                }
+            ))
             .await
             .unwrap_or_default();
         let v = rows
@@ -966,7 +1011,47 @@ fn start_cpp(bin: &Path, tmp: &Path, c: &Creds, scratch: &str, patches: &Path) -
 
 #[test]
 fn cpp_and_rust_servers_agree_on_the_scenario() {
-    rust_world::run_big_stack(async {
+    agree("basic");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_a_merchant() {
+    agree("merchant");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_the_inventory() {
+    agree("inventory");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_a_group() {
+    agree("group");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_a_quest() {
+    agree("quest");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_spells() {
+    agree("spells");
+}
+
+#[test]
+#[ignore = "the bot lands no hits on the cloned dummy on either stack (DIFF.md, Open); run with --ignored"]
+fn cpp_and_rust_agree_on_a_kill_and_its_loot() {
+    agree("kill");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_a_trade() {
+    agree("trade");
+}
+
+fn agree(kind: &'static str) {
+    rust_world::run_big_stack(async move {
         let (Ok(dir), Ok(bin), Ok(_)) = (
             std::env::var("EQEMU_SERVER_DIR"),
             std::env::var("EQBOT_CPP_BIN"),
@@ -978,14 +1063,14 @@ fn cpp_and_rust_servers_agree_on_the_scenario() {
             return;
         };
         let c = creds(&dir);
-        let scratch = format!("test_eqbot_diff_{}", std::process::id());
+        let scratch = format!("test_eqbot_diff_{}_{kind}", std::process::id());
         let admin = pool(&c, &c.db);
         if admin.get_conn().await.is_err() {
             eprintln!("database not reachable, skipping");
             return;
         }
         let res = tokio::spawn(run(
-            dir,
+            kind,
             bin,
             c.db.clone(),
             scratch.clone(),
@@ -1004,12 +1089,40 @@ fn cpp_and_rust_servers_agree_on_the_scenario() {
     });
 }
 
-async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) {
+async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: Creds) {
     let admin = pool(&c, &src);
-    seed_database(&admin, &src, &scratch).await;
+    seed_database(&admin, &src, &scratch, kind != "basic").await;
     let sp = pool(&c, &scratch);
     let mut conn = sp.get_conn().await.unwrap();
-    let (spec, short) = pick_spec(&mut conn).await;
+    // spells: the first caster class that has both a self buff and a detrimental spell at level 1
+    let mut class = 0;
+    if kind == "spells" {
+        'classes: for c in [13u32, 12, 11, 6, 2, 5, 3, 4] {
+            let mut ids = vec![];
+            for (target, good, dur) in [(6, 1, ">"), (5, 0, ">=")] {
+                let id: Option<u32> = conn
+                    .query_first(format!(
+                        "SELECT id FROM spells_new WHERE classes{c} = 1 AND targettype = {target} AND goodEffect = {good} \
+                         AND buffduration {dur} 0 AND mana > 0 AND cast_time > 0 AND cast_time <= 4000 \
+                         AND resisttype IN (0, 1, 2, 3, 4, 5) AND recovery_time <= 3000 ORDER BY id LIMIT 1"
+                    ))
+                    .await
+                    .unwrap();
+                match id {
+                    Some(id) => ids.push(id),
+                    None => continue 'classes,
+                }
+            }
+            class = c;
+            SPELLS.set(ids).ok();
+            break;
+        }
+        assert!(
+            class != 0,
+            "no caster class with both a self buff and a detrimental spell"
+        );
+    }
+    let (spec, short) = pick_spec(&mut conn, class).await;
     eprintln!(
         "start zone {short}, race {} class {}",
         spec.race, spec.class
@@ -1035,14 +1148,31 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     .await
     .unwrap();
 
+    if kind != "basic" {
+        // NPC spell casting is random and the Rust copy has no npc_spells: no NPC casts in these scenarios
+        conn.query_drop("UPDATE npc_types SET npc_spells_id = 0")
+            .await
+            .unwrap();
+    }
+    if matches!(kind, "quest" | "spells" | "kill") {
+        let name = if kind == "quest" {
+            "Questgiver"
+        } else {
+            "Dummy"
+        };
+        make_npc(&mut conn, &short, &spec, name, kind == "kill").await;
+    }
+
     // ---- C++ stack
-    let tmp = std::env::temp_dir().join(format!("eqbot-cpp-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("eqbot-cpp-{}-{kind}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
     let src = std::env::var("EQBOT_CPP_SRC").expect("checked by the caller");
     let patches = Path::new(&src).join("utils/patches");
+    write_quests(kind, &tmp, &short);
     let cpp = start_cpp(Path::new(&bin), &tmp, &c, &scratch, &patches);
-    let (cpp_cap, cpp_err, cpp_steps) = run_bot(cpp.cfg.clone(), &spec).await;
+    let (cpp_cap, cpp_err, cpp_steps) =
+        run_bot(cpp.cfg.clone(), &spec, kind, (sp.clone(), String::new())).await;
     eprintln!("C++: {} packets, error {cpp_err:?}", cpp_cap.len());
     dump_order("cpp", &cpp_cap);
     let cpp_rows = dump(&sp, &scratch, "").await;
@@ -1058,7 +1188,7 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     drop(cpp);
 
     // ---- Rust stack (tables with the zz_rustzone_ prefix inside the same scratch database)
-    let prefix = format!("zz_rustzone_eqbot{}_", std::process::id());
+    let prefix = format!("zz_rustzone_eqbot{}{kind}_", std::process::id());
     let mut tables: Vec<String> = vec![];
     for t in [
         "zone",
@@ -1171,6 +1301,17 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     ] {
         tables.push(t.into());
     }
+    if kind != "basic" {
+        for t in [
+            "merchantlist",
+            "loottable",
+            "loottable_entries",
+            "lootdrop",
+            "lootdrop_entries",
+        ] {
+            tables.push(t.into());
+        }
+    }
     let content = [
         "spawn2",
         "spawngroup",
@@ -1214,10 +1355,15 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
                 "id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))"
             )),
             "grid" | "grid_entries" => Some(format!("zoneid = {zid}")),
+            "spells_new" if kind == "spells" => Some("1=1".to_string()),
             "spells_new" => {
                 Some("id = (SELECT m FROM (SELECT MAX(id) AS m FROM spells_new) t)".to_string())
             }
             "spawn2_disabled" | "respawn_times" => None,
+            // the loot of the scenario's own NPC only
+            "loottable" | "lootdrop" => Some("id = 99990001".to_string()),
+            "loottable_entries" => Some("loottable_id = 99990001".to_string()),
+            "lootdrop_entries" => Some("lootdrop_id = 99990001".to_string()),
             "npc_types_tint" => Some("1=1".into()),
             _ if !content.contains(&t.as_str())
                 && !EMPTY_PREFIX.iter().any(|p| t.starts_with(p)) =>
@@ -1234,7 +1380,7 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     }
     let ltcp = free_tcp();
     let sod = free_udp();
-    let ztmp = std::env::temp_dir().join(format!("eqbot-rustlogin-{}", std::process::id()));
+    let ztmp = std::env::temp_dir().join(format!("eqbot-rustlogin-{}-{kind}", std::process::id()));
     std::fs::create_dir_all(&ztmp).unwrap();
     let login = serde_json::json!({
         "database": {"host": c.host, "port": c.port, "db": scratch, "user": c.user, "password": c.pass},
@@ -1301,7 +1447,10 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     tokio::spawn(world::ls_client(0, "127.0.0.1".into(), ltcp, tx.clone()));
     let world_task = tokio::spawn(world::run(w, rx));
     assert!(wait_log_async(&ztmp.join("rust-login.log"), "world registered", 20).await);
+    write_quests(kind, &ztmp, &short);
     let zcfg = rust_zone::config::Config {
+        dir: ztmp.clone(),
+        quest_dir: "quests/".into(),
         shared_key: KEY.into(),
         world_ip: "127.0.0.1".into(),
         world_tcp_port: world_tcp,
@@ -1336,7 +1485,8 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     tokio::time::sleep(Duration::from_millis(500)).await;
     let mut rcfg = Config::new(world_udp);
     rcfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
-    let (rust_cap, rust_err, rust_steps) = run_bot(rcfg, &spec).await;
+    let (rust_cap, rust_err, rust_steps) =
+        run_bot(rcfg, &spec, kind, (sp.clone(), prefix.clone())).await;
     eprintln!("Rust: {} packets, error {rust_err:?}", rust_cap.len());
     dump_order("rust", &rust_cap);
     let rust_rows = dump(&sp, &scratch, &prefix).await;
@@ -1432,9 +1582,66 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
                    "only_rust": spawns.only_rust, "unexplained": spawns.unexplained},
         "db_unexplained": rows,
     });
+    // the run's log is all CI shows: every op that differs, one line each
+    for (k, d) in &report.ops {
+        if d.count_a != d.count_b || !d.unexplained.is_empty() {
+            eprintln!(
+                "diff_cpp {kind}: {k}: C++ {} Rust {} identical {} explained {} unexplained {:?}",
+                d.count_a,
+                d.count_b,
+                d.identical,
+                d.explained,
+                d.unexplained
+                    .iter()
+                    .take(2)
+                    .map(|(n, off, la, lb, ha, hb)| format!(
+                        "#{n} at {off:?} len {la}/{lb} C++ {ha} Rust {hb}"
+                    ))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+    // the whole first differing packet of each op, both sides (CI has no other way to show it)
+    for (k, od) in &report.ops {
+        // a count that differs: every packet of the few there are
+        if od.unexplained.is_empty() && od.count_a != od.count_b && od.count_a.max(od.count_b) <= 6
+        {
+            for (side, t) in [("C++", &ta), ("Rust", &tb)] {
+                for e in t.iter().filter(|e| {
+                    format!("{} {} {}", e.link, if e.sent { ">" } else { "<" }, e.op) == *k
+                }) {
+                    let hex: String = e
+                        .body
+                        .iter()
+                        .take(120)
+                        .map(|b| format!("{b:02x}"))
+                        .collect();
+                    eprintln!("diff_cpp {kind}: ALL {k} {side} {hex}");
+                }
+            }
+        }
+        let Some((n, ..)) = od.unexplained.first() else {
+            continue;
+        };
+        for (side, t) in [("C++", &ta), ("Rust", &tb)] {
+            let want = |e: &&diff::Entry| {
+                format!("{} {} {}", e.link, if e.sent { ">" } else { "<" }, e.op) == *k
+            };
+            if let Some(e) = t.iter().filter(want).nth(*n) {
+                let hex: String = e
+                    .body
+                    .iter()
+                    .take(400)
+                    .map(|b| format!("{b:02x}"))
+                    .collect();
+                eprintln!("diff_cpp {kind}: PKT {k} #{n} {side} {hex}");
+            }
+        }
+    }
     let path = std::env::var("EQBOT_DIFF_OUT")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| std::env::temp_dir().join("eqbot-diff-report.json"));
+        .unwrap_or_else(|_| std::env::temp_dir().join("eqbot-diff-report.json"))
+        .with_file_name(format!("report-{kind}.json"));
     std::fs::write(&path, serde_json::to_string_pretty(&out).unwrap()).unwrap();
     eprintln!(
         "diff report: {} (unexplained packets {}, db {})",
@@ -1442,6 +1649,19 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
         report.unexplained() + spawns.unexplained.len(),
         rows.len()
     );
+    if kind != "basic" {
+        scenario_asserts(
+            kind,
+            &report,
+            &rows,
+            &cpp_steps,
+            &rust_steps,
+            &cpp_err,
+            &rust_err,
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
     // the vitals must agree: the profile, and the first HP / mana / endurance reports (what the zone
     // sends at zone-in, before any damage roll)
     let first = |t: &[diff::Entry], op: &str| {
@@ -1570,4 +1790,644 @@ fn stand_before_ends_short_of_the_npc_on_the_line() {
     // already close, or on top of it: it stays where it is, never onto the NPC
     assert_eq!(stand_before((9.0, 0.0), (10.0, 0.0), 2.0), (9.0, 0.0));
     assert_eq!(stand_before((10.0, 0.0), (10.0, 0.0), 2.0), (10.0, 0.0));
+}
+
+/// The ops each scenario is about: their counts and bodies must be equal after the masks.
+fn watched(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "merchant" => &[
+            "OP_ShopRequest",
+            "OP_ShopPlayerBuy",
+            "OP_ShopPlayerSell",
+            "OP_ShopEndConfirm",
+            "OP_MoneyUpdate",
+            "OP_DeleteItem",
+        ],
+        "inventory" => &[
+            "OP_MoveItem",
+            "OP_ItemPacket",
+            "OP_DeleteItem",
+            "OP_DeleteCharge",
+            "OP_SimpleMessage",
+        ],
+        "group" => &[
+            "OP_GroupInvite",
+            "OP_GroupFollow",
+            "OP_GroupUpdate",
+            "OP_GroupDisband",
+            "OP_GroupAcknowledge",
+            "OP_GroupLeaderChange",
+            "OP_ChannelMessage",
+        ],
+        "quest" => &[
+            "OP_ChannelMessage",
+            "OP_SpecialMesg",
+            "OP_FormattedMessage",
+            "OP_TradeRequestAck",
+            "OP_FinishTrade",
+            "OP_MoneyUpdate",
+            "OP_ExpUpdate",
+            "OP_DeleteItem",
+        ],
+        "spells" => &[
+            "OP_MemorizeSpell",
+            "OP_BeginCast",
+            "OP_CastSpell",
+            "OP_InterruptCast",
+            "OP_Action",
+            "OP_Buff",
+            "OP_BuffCreate",
+            "OP_ManaChange",
+            "OP_ColoredText",
+            "OP_FormattedMessage",
+            "OP_SimpleMessage",
+        ],
+        "kill" => &[
+            "OP_LootRequest",
+            "OP_MoneyOnCorpse",
+            "OP_LootItem",
+            "OP_LootComplete",
+            "OP_EndLootRequest",
+            "OP_ItemPacket",
+            "OP_ExpUpdate",
+            "OP_Death",
+            "OP_DeleteSpawn",
+        ],
+        "trade" => &[
+            "OP_TradeRequest",
+            "OP_TradeRequestAck",
+            "OP_TradeAcceptClick",
+            "OP_FinishTrade",
+            "OP_CancelTrade",
+            "OP_MoveItem",
+            "OP_TradeCoins",
+        ],
+        _ => &[],
+    }
+}
+
+/// SQL run on the scratch tables (prefix `p`) after the character is created and before it enters the world.
+fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
+    let give = |slot: u32, charges: u32, pick: &str| {
+        format!(
+            "REPLACE INTO {p}inventory (character_id, slot_id, item_id, charges) \
+             SELECT c.id, {slot}, i.id, {charges} FROM {p}character_data c \
+             JOIN (SELECT MIN(id) AS id FROM {p}items WHERE {pick}) i ON i.id IS NOT NULL WHERE c.name = '{name}'"
+        )
+    };
+    match kind {
+        // money to buy with
+        "merchant" => vec![format!(
+            "REPLACE INTO {p}character_currency (id, platinum) SELECT id, 10 FROM {p}character_data WHERE name = '{name}'"
+        )],
+        // a bag in slot 31 and a stack of 20 in slot 30
+        "inventory" => vec![
+            give(
+                31,
+                1,
+                "itemclass = 1 AND bagslots >= 4 AND bagtype = 0 AND bagsize >= 3 AND nodrop = 1",
+            ),
+            give(
+                30,
+                20,
+                "stackable = 1 AND stacksize >= 20 AND nodrop = 1 AND itemclass = 0",
+            ),
+        ],
+        // the item to hand in
+        "quest" | "trade" => vec![give(30, 1, LOOT_ITEM)],
+        // the two spells in the book and memorised in gems 1 and 2 (picked by the caller)
+        "spells" => {
+            let ids = SPELLS.get().cloned().unwrap_or_default();
+            // level 30: a level 1 spell almost never fizzles (the roll is random and Rust reports a fizzle as an
+            // OP_InterruptCast the C++ does not send, DIFF.md)
+            let mut v = vec![format!(
+                "UPDATE {p}character_data SET level = 30 WHERE name = '{name}'"
+            )];
+            for (i, id) in ids.iter().enumerate() {
+                v.push(format!(
+                    "REPLACE INTO {p}character_spells (id, slot_id, spell_id) SELECT id, {i}, {id} FROM {p}character_data WHERE name = '{name}'"
+                ));
+                v.push(format!(
+                    "REPLACE INTO {p}character_memmed_spells (id, slot_id, spell_id) SELECT id, {i}, {id} FROM {p}character_data WHERE name = '{name}'"
+                ));
+            }
+            v
+        }
+        _ => vec![],
+    }
+}
+
+/// The spells the spells scenario casts: [self buff, detrimental].
+static SPELLS: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
+
+/// The quest files of the scenario, in `<dir>/quests/<zone>/`: both stacks run the same Lua.
+fn write_quests(kind: &str, dir: &Path, short: &str) {
+    if kind != "quest" {
+        return;
+    }
+    let q = dir.join("quests").join(short);
+    std::fs::create_dir_all(&q).unwrap();
+    std::fs::write(
+        q.join("Questgiver.lua"),
+        r#"function event_say(e)
+  if e.message:findi("hail") then
+    e.self:Say("Greetings, " .. e.other:GetCleanName() .. ". Bring me something and I shall pay.")
+  end
+end
+function event_trade(e)
+  if e.trade.item1.valid then
+    e.self:Say("Thank you for the " .. e.trade.item1:GetName())
+    e.other:Message(15, "handin " .. e.trade.item1:GetID())
+    e.other:AddMoneyToPP(0, 0, 0, 1, true)
+    e.other:AddEXP(50)
+  end
+end
+"#,
+    )
+    .unwrap();
+}
+
+/// A harmless stationary NPC of level 1 (no damage, no aggro, no resists) 15 units from where the character starts.
+async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name: &str, loot: bool) {
+    let (x, y, z, h): (f32, f32, f32, f32) = c
+        .query_first(format!(
+            "SELECT x, y, z, heading FROM start_zones WHERE zone_id = {} AND player_race = {} AND player_class = {} AND player_deity = {} LIMIT 1",
+            spec.start_zone, spec.race, spec.class, spec.deity
+        ))
+        .await
+        .unwrap()
+        .expect("the start point");
+    let mut qs: Vec<String> = vec![
+        "CREATE TEMPORARY TABLE t_npc SELECT * FROM npc_types WHERE id = (SELECT MIN(npcID) FROM spawnentry WHERE spawngroupID IN (SELECT spawngroupID FROM spawn2 WHERE zone = 'SHORT' AND version = 0))".to_string(),
+        format!("UPDATE t_npc SET id = 99990001, name = '{name}', lastname = '', level = 1, maxlevel = 1, hp = {}, \
+                 special_abilities = '', ac = 0, {} loottable_id = {}, merchant_id = 0, \
+                 {} mindmg = 0, maxdmg = 0, MR = 0, CR = 0, DR = 0, FR = 0, PR = 0", if loot { 3 } else { 1000 }, if loot { "" } else { "npc_aggro = 0, aggroradius = 0, assistradius = 0, runspeed = 0," }, if loot { 99990001 } else { 0 }, if name == "Questgiver" { "npc_faction_id = 0," } else { "" }),
+        "INSERT INTO npc_types SELECT * FROM t_npc".to_string(),
+        format!("CREATE TEMPORARY TABLE t_sg SELECT * FROM spawngroup WHERE id = (SELECT MIN(spawngroupID) FROM spawn2 WHERE zone = '{short}' AND version = 0)"),
+        "UPDATE t_sg SET id = 99990001, name = 'questdiff'".to_string(),
+        "INSERT INTO spawngroup SELECT * FROM t_sg".to_string(),
+        "INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES (99990001, 99990001, 100)".to_string(),
+        format!("CREATE TEMPORARY TABLE t_sp SELECT * FROM spawn2 WHERE zone = '{short}' AND version = 0 LIMIT 1"),
+        format!("UPDATE t_sp SET id = 99990001, spawngroupID = 99990001, x = {x}, y = {}, z = {z}, heading = {h}, respawntime = 6400, variance = 0, pathgrid = 0", y + 15.0),
+        "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
+    ];
+    if loot {
+        qs.extend([
+            "INSERT INTO loottable (id, name) VALUES (99990001, 'diff')".to_string(),
+            "INSERT INTO lootdrop (id, name) VALUES (99990001, 'diff')".to_string(),
+            format!("INSERT INTO lootdrop_entries (lootdrop_id, item_id, chance) SELECT 99990001, MIN(id), 100 FROM items WHERE {LOOT_ITEM}"),
+            "INSERT INTO loottable_entries (loottable_id, lootdrop_id, multiplier, probability) VALUES (99990001, 99990001, 1, 100)".to_string(),
+        ]);
+    }
+    for q in qs {
+        let q = q.replace("SHORT", short);
+        c.query_drop(&q)
+            .await
+            .unwrap_or_else(|e| panic!("{q}: {e}"));
+    }
+}
+
+/// Which item the quest hands in and the kill's corpse holds: the lowest id of a plain tradeable thing.
+const LOOT_ITEM: &str =
+    "itemclass = 0 AND stackable = 0 AND nodrop = 1 AND price > 0 AND norent = 1 AND weight <= 10";
+
+fn scenario_asserts(
+    kind: &str,
+    report: &diff::Report,
+    rows: &[String],
+    cpp_steps: &Steps,
+    rust_steps: &Steps,
+    cpp_err: &Option<String>,
+    rust_err: &Option<String>,
+) {
+    eprintln!("diff_cpp {kind}: steps C++ {cpp_steps:?} Rust {rust_steps:?}");
+    for (side, steps, err) in [("C++", cpp_steps, cpp_err), ("Rust", rust_steps, rust_err)] {
+        assert!(
+            steps.iter().all(|(_, e)| e.is_none()),
+            "{kind}: {side} steps: {steps:?}"
+        );
+        assert!(err.is_none(), "{kind}: {side} scenario failed: {err:?}");
+    }
+    let mut bad = vec![];
+    for (k, d) in &report.ops {
+        if watched(kind).iter().any(|o| k.contains(o))
+            && (d.count_a != d.count_b || !d.unexplained.is_empty())
+        {
+            bad.push(format!(
+                "{k}: C++ {} Rust {} {:?}",
+                d.count_a, d.count_b, d.unexplained
+            ));
+        }
+    }
+    assert!(bad.is_empty(), "{kind}: packet differences: {bad:#?}");
+    let seen = |o: &str| {
+        report
+            .ops
+            .iter()
+            .any(|(k, d)| k.contains(o) && d.count_a > 0)
+    };
+    for o in watched(kind) {
+        let n: Vec<_> = report
+            .ops
+            .iter()
+            .filter(|(k, _)| k.contains(o))
+            .map(|(k, d)| format!("{k}: C++ {} Rust {}", d.count_a, d.count_b))
+            .collect();
+        eprintln!("diff_cpp {kind}: {o}: {n:?}");
+    }
+    assert!(
+        watched(kind).iter().any(|o| seen(o)),
+        "{kind}: the C++ bot saw none of {:?}",
+        watched(kind)
+    );
+    let unexpected: Vec<_> = rows
+        .iter()
+        .filter(|r| {
+            !KNOWN_DB_DIFFS
+                .iter()
+                .any(|(col, _)| r.starts_with(&format!("{col}:")))
+        })
+        .collect();
+    assert!(
+        unexpected.is_empty(),
+        "{kind}: database differences: {unexpected:?}"
+    );
+}
+
+/// The steps of a scenario after zone-in, say and the first move; each is recorded, not fatal.
+async fn scenario_steps(
+    bot: &mut Bot,
+    kind: &str,
+    steps: &mut Steps,
+    cfg_b: Config,
+    spec: &CharSpec,
+) {
+    match kind {
+        "merchant" => steps.push(("merchant", merchant_step(bot).await.err())),
+        "inventory" => steps.push(("inventory", inventory_step(bot).await.err())),
+        "quest" => steps.push(("quest", quest_step(bot).await.err())),
+        "kill" => steps.push(("kill", kill_step(bot).await.err())),
+        "spells" => steps.push(("spells", spells_step(bot).await.err())),
+        "group" | "trade" => {
+            let r = async {
+                let (mut b, name_b) = second_bot(cfg_b, spec).await?;
+                let r = if kind == "group" {
+                    group_step(bot, &mut b, &name_b).await
+                } else {
+                    trade_step(bot, &mut b, &name_b).await
+                };
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                let _ = b.camp(Duration::from_millis(300)).await;
+                r
+            }
+            .await;
+            steps.push((if kind == "group" { "group" } else { "trade" }, r.err()));
+        }
+        _ => steps.push(("unknown scenario", Some(kind.to_string()))),
+    }
+}
+
+/// Walk to the nearest merchant (class 41), open the window, sell the first carried item, buy the first
+/// thing on the merchant's list, close.
+async fn merchant_step(bot: &mut Bot) -> Result<(), String> {
+    let (id, mx, my, mz) = bot
+        .with_model(|m| {
+            let me = m.me.clone();
+            m.spawns
+                .values()
+                .filter(|s| s.info.is_npc && s.info.class == 41)
+                .min_by(|a, b| {
+                    let d = |s: &eq_bot::model::Spawn| {
+                        (s.info.x - me.x).powi(2) + (s.info.y - me.y).powi(2)
+                    };
+                    d(a).total_cmp(&d(b))
+                })
+                .map(|s| (s.info.id as u16, s.info.x, s.info.y, s.info.z))
+        })
+        .ok_or("no merchant in the zone")?;
+    let dist = bot.with_model(|m| ((mx - m.me.x).powi(2) + (my - m.me.y).powi(2)).sqrt());
+    let (sx, sy) = bot.with_model(|m| stand_before((m.me.x, m.me.y), (mx, my), 5.0));
+    bot.move_to_and_wait(sx, sy, mz, Duration::from_secs_f32(dist / 28.0 + 15.0))
+        .await
+        .map_err(|e| format!("walk to the merchant {id}: {e}"))?;
+    bot.target_id(id);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let since = bot.op_count(eq_rof2::ops::OP_ShopRequest);
+    bot.open_shop(u32::from(id));
+    if !bot
+        .wait_op(eq_rof2::ops::OP_ShopRequest, since, Duration::from_secs(5))
+        .await
+    {
+        return Err("the merchant window did not open".into());
+    }
+    let item = bot
+        .with_model(|m| {
+            m.inv
+                .iter()
+                .find(|(s, _)| (23..=32).contains(*s))
+                .map(|(s, _)| *s)
+        })
+        .ok_or("nothing carried to sell")?;
+    let since = bot.op_count(eq_rof2::ops::OP_ShopPlayerSell);
+    bot.sell_item(u32::from(id), item as u32);
+    bot.wait_op(
+        eq_rof2::ops::OP_ShopPlayerSell,
+        since,
+        Duration::from_secs(5),
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let since = bot.op_count(eq_rof2::ops::OP_ShopPlayerBuy);
+    bot.buy_item(u32::from(id), 1);
+    bot.wait_op(
+        eq_rof2::ops::OP_ShopPlayerBuy,
+        since,
+        Duration::from_secs(5),
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    bot.close_shop();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    Ok(())
+}
+
+/// A second player on its own account, in the same zone (its packets are not captured).
+async fn second_bot(mut cfg: Config, spec: &CharSpec) -> Result<(Bot, String), String> {
+    cfg.capture = None;
+    let mut spec = spec.clone();
+    spec.name = format!("{}b", spec.name);
+    let mut b = Bot::connect(cfg)
+        .await
+        .map_err(|e| format!("b connect: {e}"))?;
+    b.login("botuser2", "botpass")
+        .await
+        .map_err(|e| format!("b login: {e}"))?;
+    b.create_character(&spec)
+        .await
+        .map_err(|e| format!("b create: {e}"))?;
+    b.enter_world(&spec.name)
+        .await
+        .map_err(|e| format!("b enter: {e}"))?;
+    b.wait_until(
+        |m| m.spawns.values().any(|s| s.info.is_npc),
+        Duration::from_secs(15),
+    )
+    .await
+    .map_err(|e| format!("b npcs: {e}"))?;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    Ok((b, spec.name))
+}
+
+async fn nap() {
+    tokio::time::sleep(Duration::from_millis(400)).await;
+}
+
+/// Equip attempts, a stack split and merge, an item into a bag and out again, all through the cursor like the client.
+async fn inventory_step(bot: &mut Bot) -> Result<(), String> {
+    let held: Vec<i16> = bot.with_model(|m| {
+        m.inv
+            .keys()
+            .copied()
+            .filter(|s| (22..=29).contains(s))
+            .collect()
+    });
+    if held.is_empty() {
+        return Err("nothing carried".into());
+    }
+    for &s in held.iter().take(3) {
+        for eq in [13u32, 17, 2] {
+            bot.move_item_slot(s as u32, 33, 0);
+            nap().await;
+            bot.move_item_slot(33, eq, 0);
+            nap().await;
+            bot.move_item_slot(eq, 33, 0);
+            nap().await;
+            bot.move_item_slot(33, s as u32, 0);
+            nap().await;
+        }
+    }
+    // the stack of 20 in slot 30: five to the cursor and back on it (a merge), five to slot 28 and the whole of that back
+    bot.move_item_slot(30, 33, 5);
+    nap().await;
+    bot.move_item_slot(33, 30, 0);
+    nap().await;
+    bot.move_item_slot(30, 33, 5);
+    nap().await;
+    bot.move_item_slot(33, 28, 0);
+    nap().await;
+    bot.move_item_slot(28, 33, 0);
+    nap().await;
+    bot.move_item_slot(33, 30, 0);
+    nap().await;
+    // into the bag in slot 31 (its first sub slot is server slot 4090) and out again
+    bot.move_item_to_bag(held[0], 31, 0);
+    nap().await;
+    bot.move_item_slot(4090, 33, 0);
+    nap().await;
+    bot.move_item_slot(33, held[0] as u32, 0);
+    nap().await;
+    Ok(())
+}
+
+/// Invite, accept, say something to the group, disband.
+async fn group_step(bot: &mut Bot, b: &mut Bot, name_b: &str) -> Result<(), String> {
+    let name_a = bot.with_model(|m| m.me.name.clone());
+    let mut ev_b = b.events();
+    bot.group_invite(name_b);
+    ev_b.wait_for(
+        |e| matches!(e, Event::GroupInvite { .. }),
+        Duration::from_secs(5),
+    )
+    .await
+    .map_err(|e| format!("no invite: {e}"))?;
+    b.group_accept(&name_a);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    bot.group_say("hello group");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    bot.group_disband();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    Ok(())
+}
+
+/// Ask, accept, put the first carried item in the window, both click Accept.
+async fn trade_step(bot: &mut Bot, b: &mut Bot, name_b: &str) -> Result<(), String> {
+    bot.wait_until(
+        |m| m.spawn_by_name(name_b).is_some(),
+        Duration::from_secs(10),
+    )
+    .await
+    .map_err(|e| format!("the other player is not in sight: {e}"))?;
+    let id_b = bot
+        .with_model(|m| m.spawn_by_name(name_b).map(|s| s.info.id))
+        .ok_or("no spawn")?;
+    let id_a = u32::from(bot.with_model(|m| m.me.id));
+    let slot = 30i16; // the seeded tradeable item
+    let asked = b.op_count(eq_rof2::ops::OP_TradeRequest);
+    bot.trade_request(id_b);
+    if !b
+        .wait_op(eq_rof2::ops::OP_TradeRequest, asked, Duration::from_secs(5))
+        .await
+    {
+        return Err("the other player was not asked".into());
+    }
+    b.trade_request_ack(id_a);
+    nap().await;
+    bot.move_item_slot(slot as u32, 33, 0);
+    nap().await;
+    bot.move_item_slot(33, 3000, 0);
+    nap().await;
+    let done = bot.op_count(eq_rof2::ops::OP_FinishTrade);
+    bot.trade_accept(id_b);
+    nap().await;
+    b.trade_accept(id_a);
+    if !bot
+        .wait_op(eq_rof2::ops::OP_FinishTrade, done, Duration::from_secs(5))
+        .await
+    {
+        return Err("the trade did not finish".into());
+    }
+    nap().await;
+    Ok(())
+}
+
+/// Walk up to the NPC called `name` and target it.
+async fn walk_to_npc(bot: &mut Bot, name: &str, gap: f32) -> Result<u16, String> {
+    bot.wait_until(|m| m.spawn_by_name(name).is_some(), Duration::from_secs(10))
+        .await
+        .map_err(|e| format!("{name} did not spawn: {e}"))?;
+    let (id, x, y, z) = bot
+        .with_model(|m| {
+            m.spawn_by_name(name)
+                .map(|s| (s.info.id as u16, s.info.x, s.info.y, s.info.z))
+        })
+        .ok_or("no spawn")?;
+    let dist = bot.with_model(|m| ((x - m.me.x).powi(2) + (y - m.me.y).powi(2)).sqrt());
+    let (sx, sy) = bot.with_model(|m| stand_before((m.me.x, m.me.y), (x, y), gap));
+    bot.move_to_and_wait(sx, sy, z, Duration::from_secs_f32(dist / 28.0 + 15.0))
+        .await
+        .map_err(|e| format!("walk to {name}: {e}"))?;
+    bot.face(x, y);
+    bot.target_id(id);
+    nap().await;
+    Ok(id)
+}
+
+/// Hail the quest NPC, hand it the seeded item.
+async fn quest_step(bot: &mut Bot) -> Result<(), String> {
+    let id = walk_to_npc(bot, "Questgiver", 5.0).await?;
+    bot.say("Hail, Questgiver");
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let acks = bot.op_count(eq_rof2::ops::OP_TradeRequestAck);
+    bot.trade_request(u32::from(id));
+    if !bot
+        .wait_op(
+            eq_rof2::ops::OP_TradeRequestAck,
+            acks,
+            Duration::from_secs(5),
+        )
+        .await
+    {
+        return Err("the NPC did not ack the trade".into());
+    }
+    bot.move_item_slot(30, 33, 0);
+    nap().await;
+    bot.move_item_slot(33, 3000, 0);
+    nap().await;
+    let done = bot.op_count(eq_rof2::ops::OP_FinishTrade);
+    bot.trade_accept(u32::from(id));
+    if !bot
+        .wait_op(eq_rof2::ops::OP_FinishTrade, done, Duration::from_secs(5))
+        .await
+    {
+        return Err("the trade did not finish".into());
+    }
+    tokio::time::sleep(Duration::from_millis(2000)).await;
+    Ok(())
+}
+
+/// Cast the self buff, then the detrimental spell at the dummy NPC, and wait for the buff tic.
+async fn spells_step(bot: &mut Bot) -> Result<(), String> {
+    let ids = SPELLS.get().cloned().unwrap_or_default();
+    let me = u32::from(bot.with_model(|m| m.me.id));
+    let id = walk_to_npc(bot, "Dummy", 10.0).await?;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    bot.cast_spell(ids[0], me, 0);
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    bot.target_id(id);
+    nap().await;
+    bot.cast_spell(ids[1], u32::from(id), 1);
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    // one buff tic (6 seconds) and the buff window
+    tokio::time::sleep(Duration::from_secs(7)).await;
+    Ok(())
+}
+
+/// Kill the dummy (20 hit points) and take what its corpse holds.
+async fn kill_step(bot: &mut Bot) -> Result<(), String> {
+    let id = walk_to_npc(bot, "Dummy", 2.0).await?;
+    bot.auto_attack(true);
+    // like the basic fight: look at it again every two seconds (the melee needs the target in front)
+    let mut dead = Err(BotError::from("not started"));
+    for _ in 0..25 {
+        dead = bot
+            .wait_until(|m| !m.spawns.contains_key(&id), Duration::from_secs(2))
+            .await;
+        if dead.is_ok() {
+            break;
+        }
+        if let Some((x, y, z)) =
+            bot.with_model(|m| m.spawns.get(&id).map(|s| (s.info.x, s.info.y, s.info.z)))
+        {
+            let (sx, sy) = bot.with_model(|m| stand_before((m.me.x, m.me.y), (x, y), 1.5));
+            let me = bot.with_model(|m| (m.me.x, m.me.y));
+            if (sx - me.0).hypot(sy - me.1) > 0.1 {
+                bot.move_to(sx, sy, z);
+            } else {
+                bot.stop();
+                bot.face(x, y);
+            }
+        }
+    }
+    bot.auto_attack(false);
+    if let Err(e) = dead {
+        let d = bot.with_model(|m| {
+            format!(
+                "dummy {:?}, me ({:.1}, {:.1}), swings seen {}, texts {:?}",
+                m.spawns
+                    .get(&id)
+                    .map(|s| (s.info.hp_pct, s.info.x, s.info.y)),
+                m.me.x,
+                m.me.y,
+                m.damage_seen.len(),
+                m.texts.iter().rev().take(3).collect::<Vec<_>>()
+            )
+        });
+        return Err(format!("the dummy did not die: {e}: {d}"));
+    }
+    bot.wait_until(
+        |m| m.spawns.values().any(|s| s.info.name.contains("corpse")),
+        Duration::from_secs(5),
+    )
+    .await
+    .map_err(|e| format!("no corpse: {e}"))?;
+    let (cid, cx, cy) = bot
+        .with_model(|m| {
+            m.spawns
+                .values()
+                .find(|s| s.info.name.contains("corpse"))
+                .map(|s| (s.info.id, s.info.x, s.info.y))
+        })
+        .ok_or("no corpse")?;
+    let (sx, sy) = bot.with_model(|m| stand_before((m.me.x, m.me.y), (cx, cy), 3.0));
+    let z = bot.with_model(|m| m.me.z);
+    bot.move_to_and_wait(sx, sy, z, Duration::from_secs(10))
+        .await
+        .map_err(|e| format!("walk to the corpse: {e}"))?;
+    bot.loot_request(cid);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    bot.loot_item(cid, 23);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    bot.end_loot(cid);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    Ok(())
 }

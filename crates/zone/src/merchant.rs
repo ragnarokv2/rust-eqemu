@@ -1266,7 +1266,7 @@ impl Server {
         }
 
         let took_money = match self.entity.clients.get_mut(&id) {
-            Some(cl) => cl.take_money_from_pp(total_price as u64, true),
+            Some(cl) => cl.take_money_from_pp(total_price as u64, false),
             None => return,
         };
         if !took_money {

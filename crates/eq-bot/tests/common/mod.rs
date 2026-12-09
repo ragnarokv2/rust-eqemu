@@ -102,6 +102,8 @@ const EMPTY: &[&str] = &[
     "tasks",
     // TaskManager::LoadTaskSets (eq.first_task_in_set and the like)
     "tasksets",
+    // Saylink::GetOrSaveSaylink (eq.say_link)
+    "saylink",
     "task_activities",
     "character_tasks",
     "character_activities",

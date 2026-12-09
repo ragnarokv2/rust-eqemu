@@ -1,0 +1,217 @@
+//! `Mob` methods on an NPC (gate G7): a GM bot spawns an NPC type whose `npc_types` row holds known values; a global
+//! NPC script reads the stats, names, flags and ownership the C++ answers from that row when the NPC spawns and,
+//! after setting state (extra haste, special abilities, nimbus effects, damage modifiers ...), a second later. The
+//! answers go to data buckets and the scenario compares them with what the C++ gives. Runs a real stack (scratch
+//! tables); skips without `EQEMU_SERVER_DIR`.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use crate::common::*;
+use mysql_async::prelude::Queryable;
+
+const TYPE: u32 = 1900101;
+
+/// (phase, statements, check expression, expected text): phase 0 is read when the NPC spawns plus a second, phase 1 is
+/// set after that and read a second later
+const CASES: &[(u8, &str, &str, &str)] = &[
+    (
+        0,
+        "",
+        "e.self:GetSTR() .. ',' .. e.self:GetSTA() .. ',' .. e.self:GetDEX() .. ',' .. e.self:GetINT() .. ',' .. e.self:GetWIS() .. ',' .. e.self:GetCHA()",
+        "101,102,103,105,106,107",
+    ),
+    (
+        0,
+        "",
+        "e.self:GetMR() .. ',' .. e.self:GetCR() .. ',' .. e.self:GetDR() .. ',' .. e.self:GetFR() .. ',' .. e.self:GetPR() .. ',' .. e.self:GetPhR() .. ',' .. e.self:GetCorruption()",
+        "11,12,13,14,15,17,16",
+    ),
+    (
+        0,
+        "",
+        "e.self:GetGender() .. ',' .. e.self:GetBaseGender() .. ',' .. e.self:GetBaseRace() .. ',' .. e.self:GetBodyType() .. ',' .. e.self:GetOrigBodyType()",
+        "1,1,1,21,21",
+    ),
+    (
+        0,
+        "",
+        "e.self:GetRaceName() .. ',' .. e.self:GetBaseRaceName() .. ',' .. e.self:GetRacePlural() .. ',' .. e.self:GetClassName() .. ',' .. e.self:GetClassPlural()",
+        "Human,Human,Humans,Warrior,Warriors",
+    ),
+    (
+        0,
+        "",
+        "e.self:GetTexture() .. ',' .. e.self:GetHelmTexture() .. ',' .. e.self:GetHerosForgeModel()",
+        "3,2,7",
+    ),
+    (
+        0,
+        "",
+        "string.format('%.2f,%.2f', e.self:GetRunspeed(), e.self:GetWalkspeed())",
+        "1.25,0.50",
+    ),
+    (
+        0,
+        "",
+        "tostring(e.self:IsAlwaysAggro()) .. ',' .. tostring(e.self:IsFindable()) .. ',' .. tostring(e.self:IsTrackable()) .. ',' .. tostring(e.self:IsAIControlled())",
+        "true,true,true,true",
+    ),
+    (
+        0,
+        "",
+        "tostring(e.self:IsHorse()) .. ',' .. tostring(e.self:IsBoat()) .. ',' .. tostring(e.self:IsControllableBoat()) .. ',' .. tostring(e.self:IsMoving()) .. ',' .. tostring(e.self:IsFamiliar()) .. ',' .. tostring(e.self:IsTemporaryPet()) .. ',' .. tostring(e.self:IsTargetLockPet())",
+        "false,false,false,false,false,false,false",
+    ),
+    (
+        0,
+        "",
+        "tostring(e.self:HasOwner()) .. ',' .. e.self:GetOwnerID() .. ',' .. tostring(e.self:GetOwner().null) .. ',' .. tostring(e.self:GetUltimateOwner().null) .. ',' .. tostring(e.self:IsPetOwnerClient()) .. ',' .. tostring(e.self:IsPetOwnerNPC()) .. ',' .. tostring(e.self:IsPetOwnerBot()) .. ',' .. tostring(e.self:IsPetOwnerOfClientBot())",
+        "false,0,true,true,false,false,false,false",
+    ),
+    (
+        0,
+        "",
+        "tostring(e.self:IsWarriorClass()) .. ',' .. tostring(e.self:IsPureMeleeClass()) .. ',' .. tostring(e.self:IsIntelligenceCasterClass()) .. ',' .. tostring(e.self:IsWisdomCasterClass())",
+        "true,true,false,false",
+    ),
+    (
+        0,
+        "",
+        "e.self:GetHPRatio() .. ',' .. e.self:GetMana() .. ',' .. e.self:GetManaRatio()",
+        "100,200,100",
+    ),
+    (
+        0,
+        "",
+        "e.self:BuffCount() .. ',' .. #e.self:GetBuffSpellIDs() .. ',' .. tostring(e.self:HasSpellEffect(1))",
+        "0,0,false",
+    ),
+    (1, "e.self:SetMana(50)", "e.self:GetMana()", "50"),
+    (
+        1,
+        "e.self:SetGender(0)",
+        "e.self:GetGender() .. ',' .. e.self:GetBaseGender()",
+        "0,1",
+    ),
+    (
+        1,
+        "e.self:SetBodyType(5, true)",
+        "e.self:GetBodyType() .. ',' .. e.self:GetOrigBodyType()",
+        "5,21",
+    ),
+    (
+        1,
+        "e.self:SetExtraHaste(30); e.self:SetFlurryChance(5)",
+        "e.self:GetExtraHaste() .. ',' .. e.self:GetFlurryChance()",
+        "30,5",
+    ),
+    (
+        1,
+        "e.self:SetAllowBeneficial(true); e.self:SetDestructibleObject(true)",
+        "tostring(e.self:GetAllowBeneficial()) .. ',' .. tostring(e.self:IsDestructibleObject())",
+        "true,true",
+    ),
+    (
+        1,
+        "e.self:SetSpecialAbility(1, 1); e.self:SetSpecialAbilityParam(1, 0, 77)",
+        "e.self:GetSpecialAbility(1) .. ',' .. e.self:GetSpecialAbilityParam(1, 0)",
+        "1,77",
+    ),
+    (
+        1,
+        "e.self:AddNimbusEffect(5); e.self:AddNimbusEffect(8)",
+        "e.self:GetNimbusEffect1() .. ',' .. e.self:GetNimbusEffect2() .. ',' .. e.self:GetNimbusEffect3()",
+        "5,8,0",
+    ),
+    (
+        1,
+        "e.self:ModSkillDmgTaken(1, 25); e.self:ModVulnerability(2, 33)",
+        "e.self:GetModSkillDmgTaken(1) .. ',' .. e.self:GetModVulnerability(2)",
+        "25,33",
+    ),
+    (
+        1,
+        "e.self:SetRunning(true)",
+        "tostring(e.self:IsRunning())",
+        "true",
+    ),
+];
+
+#[test]
+fn group7c_mob_calls_on_an_npc() {
+    let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
+    let global = qdir.join("quests").join("global");
+    std::fs::create_dir_all(&global).unwrap();
+    let mut script = format!(
+        "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_spawn(e)\n  if e.self:GetNPCTypeID() ~= {TYPE} then return end\n"
+    );
+    let setups = |phase: u8| {
+        CASES
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.0 == phase && !c.1.is_empty())
+            .map(|(i, (_, setup, _, _))| format!("  r({i}, function() {setup} end)\n"))
+            .collect::<String>()
+    };
+    let checks = |phase: u8| {
+        CASES
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.0 == phase)
+            .map(|(i, (_, _, expr, _))| format!("  g({i}, function() return {expr} end)\n"))
+            .collect::<String>()
+    };
+    script += &setups(0);
+    script += "  eq.set_timer('g7c', 1000)\nend\nfunction event_timer(e)\n  if e.timer == 'g7c' then\n  eq.stop_timer('g7c')\n";
+    script += &checks(0);
+    script += &setups(1);
+    script +=
+        "  eq.set_timer('g7d', 1000)\n  elseif e.timer == 'g7d' then\n  eq.stop_timer('g7d')\n";
+    script += &checks(1);
+    script += "  eq.set_data('g7c:done', '1')\n  end\nend\n";
+    // a human warrior (race 1, class 1) with distinct stats, textures and speeds
+    let tweaks = vec![format!(
+        "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, mana, gender, bodytype, STR, STA, DEX, AGI, _INT, WIS, CHA, MR, CR, DR, FR, PR, PhR, Corrup, texture, helmtexture, herosforgemodel, runspeed, walkspeed, always_aggro, findable, trackable) \
+         VALUES ({TYPE}, 'MobNpc', 5, 1, 1, 100, 200, 1, 21, 101, 102, 103, 104, 105, 106, 107, 11, 12, 13, 14, 15, 17, 16, 3, 2, 7, 1.25, 0.5, 1, 1, 1)"
+    )];
+    run_with(tweaks, |st| async move {
+        std::fs::write(global.join("global_npc.lua"), script).unwrap();
+        tokio::time::sleep(Duration::from_millis(3000)).await;
+        let p = st.prefix.clone();
+        let mut gm = st.new_gm("mobnpcgm", "Mobnpcgm").await;
+        st.enter(&mut gm, "Mobnpcgm").await;
+        gm.say(&format!("#npctypespawn {TYPE}"));
+        let mut c = st.conn().await;
+        let mut have: HashMap<String, String> = HashMap::new();
+        for _ in 0..100 {
+            let rows: Vec<(String, String)> = c
+                .query(format!(
+                    "SELECT `key`, `value` FROM {p}data_buckets WHERE `key` LIKE '%g7c:%'"
+                ))
+                .await
+                .unwrap();
+            have = rows
+                .into_iter()
+                .map(|(k, v)| (k.rsplit("g7c:").next().unwrap().to_string(), v))
+                .collect();
+            if have.contains_key("done") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        assert!(have.contains_key("done"), "the NPC script never answered");
+        let mut bad = Vec::new();
+        for (i, (_, setup, expr, want)) in CASES.iter().enumerate() {
+            let got = have.get(&format!("v{i}")).cloned().unwrap_or_default();
+            if got != *want {
+                let err = have.get(&format!("e{i}")).cloned().unwrap_or_default();
+                bad.push(format!(
+                    "{setup} => {expr}: want {want:?} got {got:?} {err}"
+                ));
+            }
+        }
+        assert!(bad.is_empty(), "{} wrong: {:#?}", bad.len(), bad);
+        let _ = std::fs::remove_file(global.join("global_npc.lua"));
+    });
+}

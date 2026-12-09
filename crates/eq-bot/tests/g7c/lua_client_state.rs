@@ -40,6 +40,8 @@ const ROUND1: &[(&str, &str, &str)] = &[
         "e.self:GetRadiantCrystals()",
         "23",
     ),
+    // a warrior can have one handed slashing: with a value above 0 it has the skill
+    ("", "tostring(e.self:HasSkill(0))", "true"),
     (
         "e.self:SetSkill(0, 33); e.self:SetSkill(15, 44)",
         "e.self:GetRawSkill(0) .. ',' .. e.self:GetSkill(0) .. ',' .. e.self:GetSkill(15)",

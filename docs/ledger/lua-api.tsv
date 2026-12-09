@@ -213,7 +213,7 @@ Client:CalcEXP	present	crates/eq-quest-lua		method, 2 overloads
 Client:CalcPriceMod	present	crates/eq-quest-lua		method
 Client:CampAllBots	present	crates/eq-quest-lua	tests/ops_eq/lua_bots_off.rs	method, 2 overloads
 Client:CanEnterZone	present	crates/eq-quest-lua		method, 2 overloads
-Client:CanHaveSkill	present	crates/eq-quest-lua		method
+Client:CanHaveSkill	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:CashReward	present	crates/eq-quest-lua		method
 Client:ChangeLastName	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_state.rs	method
 Client:CharacterID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_zone_class.rs tests/ops_eq/aa_and_exp.rs tests/ops_eq/corpses.rs tests/ops_eq/cross_zone.rs tests/ops_eq/expedition_lockouts.rs tests/ops_eq/initiator_state.rs tests/ops_eq/instances.rs tests/ops_eq/parcels_mail.rs	method
@@ -386,7 +386,7 @@ Client:GetRecipeMadeCount	present	crates/eq-quest-lua	tests/g7c/lua_client_profi
 Client:GetScribeableSpells	present	crates/eq-quest-lua		method, 3 overloads
 Client:GetScribedSpells	present	crates/eq-quest-lua		method
 Client:GetSkillPoints	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs	method
-Client:GetSkillTrainLevel	present	crates/eq-quest-lua		method
+Client:GetSkillTrainLevel	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:GetSpellDamage	present	crates/eq-quest-lua		method
 Client:GetSpellIDByBookSlot	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:GetSpentAA	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
@@ -412,7 +412,7 @@ Client:HasItemEquippedByID	present	crates/eq-quest-lua	tests/g7c/lua_inventory.r
 Client:HasItemOnCorpse	present	crates/eq-quest-lua		method
 Client:HasPEQZoneFlag	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:HasRecipeLearned	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
-Client:HasSkill	present	crates/eq-quest-lua		method
+Client:HasSkill	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:HasSpellScribed	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:HasZoneFlag	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:Hungry	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
@@ -452,7 +452,7 @@ Client:LoadZoneFlags	present	crates/eq-quest-lua		method
 Client:LockSharedTask	present	crates/eq-quest-lua		method
 Client:MarkSingleCompassLoc	present	crates/eq-quest-lua		method, 2 overloads
 Client:Marquee	present	crates/eq-quest-lua		method, 3 overloads
-Client:MaxSkill	present	crates/eq-quest-lua		method
+Client:MaxSkill	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:MaxSkills	present	crates/eq-quest-lua		method
 Client:MemSpell	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
 Client:MemmedCount	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method

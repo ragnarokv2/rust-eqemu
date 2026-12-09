@@ -123,6 +123,10 @@ function event_command(e)
     c:UnLock()
     c:ResetLooter()
     c:ResetDecayTimer()
+    -- Summon without a spell: an NPC corpse has no owner (char id 0), so a client is refused
+    rec('pos0', function() return c:GetX() .. ',' .. c:GetY() end)
+    rec('owner', function() return c:GetOwnerName() end)
+    c:Summon(me, false, false)
   elseif e.command == 'g7cc5' then
     rec('coin2', function() return coin(c) end)
     rec('locked2', function() return tostring(c:IsLocked()) end)
@@ -135,8 +139,13 @@ function event_command(e)
       return before .. ',' .. tostring(c:CanMobLoot(o:CharacterID()))
     end)
     rec('decay2', function() return c:GetDecayTime() end)
-    c:Bury()
+    rec('pos1', function() return c:GetX() .. ',' .. c:GetY() end)
+    rec('me', function() return me:GetX() .. ',' .. me:GetY() end)
+    c:Summon(me, true, false)
   elseif e.command == 'g7cc6' then
+    rec('pos2', function() return c:GetX() .. ',' .. c:GetY() end)
+    c:Bury()
+  elseif e.command == 'g7cc7' then
     rec('buried', function() return tostring(find(el).null) end)
   end
   eq.set_data('g7c:done' .. e.command, '1')
@@ -177,7 +186,7 @@ end
         );
         tokio::time::sleep(Duration::from_millis(1500)).await;
         let mut have = HashMap::new();
-        for r in 3..=6 {
+        for r in 3..=7 {
             bot.say(&format!("#g7cc{r}"));
             have.extend(wait_key(&mut c, &p, &format!("doneg7cc{r}")).await);
             tokio::time::sleep(Duration::from_millis(3000)).await;
@@ -208,6 +217,26 @@ end
             if a(k) != w {
                 bad.push(format!("{k}: want {w:?} got {:?}", a(k)));
             }
+        }
+        // Summon: refused for a client without a spell (pos stays), a spell moves the corpse to the client
+        if a("pos0") != a("pos1") {
+            bad.push(format!(
+                "Summon(false) moved the corpse: {} -> {}",
+                a("pos0"),
+                a("pos1")
+            ));
+        }
+        if a("pos2") != a("me") {
+            bad.push(format!(
+                "Summon(spell): corpse {} client {}",
+                a("pos2"),
+                a("me")
+            ));
+        }
+        // the NPC's own name with the instance number, not the clean name
+        let owner = a("owner");
+        if !owner.starts_with("Corpse_Npc") || owner.contains(' ') {
+            bad.push(format!("GetOwnerName: {owner:?}"));
         }
         // SetCash(9, 8, 7, 6) is copper 9, silver 8, gold 7, platinum 6; the NPC carried 1234 copper
         // the decay timer was set to 30 seconds, then reset to the corpse's own

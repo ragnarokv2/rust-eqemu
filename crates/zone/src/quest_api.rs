@@ -178,6 +178,8 @@ impl Server {
             spawn_point_id: n.spawn2_id,
             guard_point: n.guard_point,
             taunting: n.taunting,
+            // NPC::GetPrimaryFaction: the npc_faction row's primary faction (a non-positive id is its own)
+            primary_faction: self.combat_data.primary_faction(n.npc_type.combat.faction),
             ..Default::default()
         }
     }

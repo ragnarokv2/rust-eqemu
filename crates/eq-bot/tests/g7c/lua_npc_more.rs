@@ -78,14 +78,15 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetAttackDelay() .. ',' .. string.format('%.0f', e.self:GetAttackSpeed()) .. ',' .. e.self:GetMaxDamage(5) .. ',' .. e.self:GetPrimaryFaction() .. ',' .. tostring(e.self:HasSpecialAbilities())",
         "3000,0,12,4242,false",
     ),
-    // a score of a 100 hp NPC: 4 + min(5, int(100 / 75 * 1.5)) + 3
-    (0, "", "string.format('%.0f', e.self:GetScore())", "9"),
+    // the score of a level 5 NPC of 100 hp and 22 max damage: 4 (level) + 2 (hp over the level's 75) + 3 (damage over
+    // the level's 8) + 1 (a spell list id above 12 below level 16)
+    (0, "", "string.format('%.0f', e.self:GetScore())", "10"),
     // AI_Start saves the guard spot at spawn; a plain NPC has no swarm owner or target and no waypoints
     (
         0,
         "",
-        "tostring(e.self:IsGuarding()) .. ',' .. e.self:GetSwarmOwner() .. ',' .. e.self:GetSwarmTarget() .. ',' .. e.self:GetMaxWp() .. ',' .. e.self:GetWaypointMax()",
-        "true,0,0,0,0",
+        "tostring(e.self:IsGuarding()) .. ',' .. tostring(e.self:GetSwarmOwner().null) .. ',' .. tostring(e.self:GetSwarmTarget().null) .. ',' .. e.self:GetMaxWp() .. ',' .. e.self:GetWaypointMax()",
+        "true,true,true,0,0",
     ),
     (
         0,
@@ -103,8 +104,8 @@ const CASES: &[(u8, &str, &str, &str)] = &[
     (
         1,
         "e.self:SetSwarmTarget(5); e.self:SaveGuardSpot(true)",
-        "e.self:GetSwarmTarget() .. ',' .. tostring(e.self:IsGuarding()) .. ',' .. e.self:GetGuardPointX() .. ',' .. e.self:GetGuardPointY() .. ',' .. e.self:GetGuardPointZ()",
-        "0,false,0,0,0",
+        "tostring(e.self:GetSwarmTarget().null) .. ',' .. tostring(e.self:IsGuarding()) .. ',' .. e.self:GetGuardPointX() .. ',' .. e.self:GetGuardPointY() .. ',' .. e.self:GetGuardPointZ()",
+        "true,false,0,0,0",
     ),
     (
         1,

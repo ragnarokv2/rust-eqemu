@@ -45,7 +45,7 @@ fn group7c_group_calls_with_an_npc() {
     );
     let tweaks = vec![
         format!(
-            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) VALUES ({TYPE}, 'Grpdummy', 1, 1, 1, 1000000, 0, 1, 0, 1)"
+            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) VALUES ({TYPE}, 'Grpdummy', 10, 1, 1, 1000000, 0, 1, 0, 1)"
         ),
         format!(
             "INSERT IGNORE INTO {{p}}spells_new SELECT * FROM spells_new WHERE id = (SELECT MIN(id) FROM (SELECT id FROM spells_new WHERE id < 30000 AND {pick}) t)"

@@ -92,8 +92,9 @@ fn group7c_door_methods() {
             ))
             .await
             .unwrap();
-        assert!(ids.len() >= 3, "the zone has too few doors: {ids:?}");
-        let (changed_a, changed_b, saved) = (ids[0], ids[1], ids[2]);
+        assert!(ids.len() >= 2, "the zone has too few doors: {ids:?}");
+        // the zone has two plain doors only: the second one is the door that is saved too
+        let (changed_a, changed_b, saved) = (ids[0], ids[1], ids[1]);
         let extra: Vec<u32> = c
             .query(format!(
                 "(SELECT id FROM {p}doors WHERE zone = '{short}' AND version = 0 AND dest_zone NOT IN ('NONE', '') ORDER BY id LIMIT 2) \

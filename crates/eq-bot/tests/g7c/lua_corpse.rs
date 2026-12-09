@@ -133,17 +133,16 @@ function event_command(e)
     rec('canloot2', function() return tostring(c:CanMobLoot(99999)) end)
     -- AllowMobLoot gives a second client the loot right (slot 1)
     local o = el:GetClientByName('Corbotb')
-    rec('allow', function()
-      local before = tostring(c:CanMobLoot(o:CharacterID()))
-      c:AllowMobLoot(o, 1)
-      return before .. ',' .. tostring(c:CanMobLoot(o:CharacterID()))
-    end)
+    rec('allow0', function() return tostring(c:CanMobLoot(o:CharacterID())) end)
+    c:AllowMobLoot(o, 1)
     rec('decay2', function() return c:GetDecayTime() end)
     rec('pos1', function() return c:GetX() .. ',' .. c:GetY() end)
     rec('me', function() return me:GetX() .. ',' .. me:GetY() end)
     c:Summon(me, true, false)
   elseif e.command == 'g7cc6' then
     rec('pos2', function() return c:GetX() .. ',' .. c:GetY() end)
+    local o = el:GetClientByName('Corbotb')
+    rec('allow1', function() return tostring(c:CanMobLoot(o:CharacterID())) end)
     c:Bury()
   elseif e.command == 'g7cc7' then
     rec('buried', function() return tostring(find(el).null) end)
@@ -210,7 +209,8 @@ end
             ("locked2", "false".into()),
             // ResetLooter clears who is looting now, not who may loot
             ("canloot2", "false".into()),
-            ("allow", "false,true".into()),
+            ("allow0", "false".into()),
+            ("allow1", "true".into()),
             ("buried", "true".into()),
         ];
         for (k, w) in want {

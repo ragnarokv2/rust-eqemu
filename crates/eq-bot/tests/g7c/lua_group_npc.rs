@@ -86,6 +86,7 @@ function event_command(e)
       return sum
     end)
     rec('none', function() return g:GetTotalGroupDamage(me) end)
+    rec('diag', function() return 'hp ' .. n:GetHP() .. '/' .. n:GetMaxHP() .. ' haters ' .. #n:GetHateList().entries .. ' dist ' .. string.format('%.1f', me:CalculateDistance(n:GetX(), n:GetY(), n:GetZ())) .. ' target ' .. tostring(me:GetTarget():GetCleanName()) end)
   elseif e.command == 'g7cn3' or e.command == 'g7cn5' then
     rec('exp' .. e.command, function() return me:GetEXP() end)
   elseif e.command == 'g7cn4' then
@@ -164,11 +165,16 @@ end
         };
         // the damage of the two members on the hate list is what the group call answers
         if num("total") <= 0 || num("total") != num("hate") {
+            let positions: Vec<(f32, f32, f32, Option<u16>)> = [&a, &b]
+                .iter()
+                .map(|x| x.with_model(|m| (m.me.x, m.me.y, m.me.z, m.target)))
+                .collect();
             bad.push(format!(
-                "GetTotalGroupDamage {} against the hate list's {} ({:?})",
+                "GetTotalGroupDamage {} against the hate list's {} ({:?}); bots (x, y, z, target) {:?}, NPC entity {npc}",
                 num("total"),
                 num("hate"),
-                have
+                have,
+                positions
             ));
         }
         // a mob that is not an NPC has no hate list: 0

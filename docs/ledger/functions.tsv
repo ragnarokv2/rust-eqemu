@@ -1165,7 +1165,7 @@ zone/client.cpp Client::Save	present	crates/zone/src/client_process.rs	-
 zone/client.cpp Client::SaveAA	present	crates/zone/src/aa.rs	-	
 zone/client.cpp Client::SaveDisciplines	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::SaveSpells	present	crates/zone/src/gmcmd_cmds.rs	-	
-zone/client.cpp Client::ScribeSpells	present	crates/zone/src/gmcmd_cmds.rs	-	
+zone/client.cpp Client::ScribeSpells	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::SendAdventureCount	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::SendAdventureDetails	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::SendAdventureError	present	crates/zone/src/adventure.rs	-	evidence.tsv

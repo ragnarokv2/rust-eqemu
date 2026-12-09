@@ -1775,7 +1775,7 @@ Mob:GetRace	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_mob_lo
 Mob:GetRaceName	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetRacePlural	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetRemainingTimeMS	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
-Mob:GetResist	present	crates/eq-quest-lua		method
+Mob:GetResist	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetReverseFactionCon	present	crates/eq-quest-lua		method
 Mob:GetRunspeed	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetSTA	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
@@ -1824,11 +1824,11 @@ Mob:HealDamage	present	crates/eq-quest-lua		method, 2 overloads
 Mob:InterruptSpell	present	crates/eq-quest-lua		method, 2 overloads
 Mob:IsAIControlled	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:IsAlwaysAggro	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
-Mob:IsAmnesiad	present	crates/eq-quest-lua		method
+Mob:IsAmnesiad	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:IsAnimation	present	crates/eq-quest-lua		method
 Mob:IsAttackAllowed	present	crates/eq-quest-lua		method, 2 overloads
 Mob:IsBeneficialAllowed	present	crates/eq-quest-lua		method
-Mob:IsBerserk	present	crates/eq-quest-lua		method
+Mob:IsBerserk	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:IsBlind	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 Mob:IsBoat	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:IsCasting	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
@@ -1837,7 +1837,7 @@ Mob:IsControllableBoat	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	meth
 Mob:IsDestructibleObject	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:IsEliteMaterialItem	present	crates/eq-quest-lua		method
 Mob:IsEngaged	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
-Mob:IsEnraged	present	crates/eq-quest-lua		method
+Mob:IsEnraged	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:IsFamiliar	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:IsFeared	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsFindable	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
@@ -1855,10 +1855,10 @@ Mob:IsPetOwnerClient	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:IsPetOwnerNPC	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:IsPetOwnerOfClientBot	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:IsPureMeleeClass	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
-Mob:IsRoamer	present	crates/eq-quest-lua		method
-Mob:IsRooted	present	crates/eq-quest-lua		method
+Mob:IsRoamer	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
+Mob:IsRooted	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:IsRunning	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
-Mob:IsSilenced	present	crates/eq-quest-lua		method
+Mob:IsSilenced	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:IsStunned	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Mob:IsTargetLockPet	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:IsTargetable	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_state.rs	method
@@ -1893,10 +1893,10 @@ Mob:RestoreMana	present	crates/eq-quest-lua		method
 Mob:ResumeTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:RunTo	present	crates/eq-quest-lua		method
 Mob:Say	present	crates/eq-quest-lua	tests/full_flow.rs tests/g7c/lua_actions.rs tests/soak.rs	method, 2 overloads
-Mob:SeeHide	present	crates/eq-quest-lua		method
-Mob:SeeImprovedHide	present	crates/eq-quest-lua		method
-Mob:SeeInvisible	present	crates/eq-quest-lua		method
-Mob:SeeInvisibleUndead	present	crates/eq-quest-lua		method
+Mob:SeeHide	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
+Mob:SeeImprovedHide	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
+Mob:SeeInvisible	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
+Mob:SeeInvisibleUndead	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:SendAppearanceEffect	present	crates/eq-quest-lua		method, 2 overloads
 Mob:SendBeginCast	present	crates/eq-quest-lua		method
 Mob:SendIllusionPacket	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs	method
@@ -1931,11 +1931,11 @@ Mob:SetOOCRegen	present	crates/eq-quest-lua		method
 Mob:SetPet	present	crates/eq-quest-lua		method
 Mob:SetPetOrder	present	crates/eq-quest-lua		method
 Mob:SetPetType	present	crates/eq-quest-lua		method
-Mob:SetPseudoRoot	present	crates/eq-quest-lua		method
+Mob:SetPseudoRoot	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:SetRace	present	crates/eq-quest-lua		method
 Mob:SetRunning	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
-Mob:SetSeeInvisibleLevel	present	crates/eq-quest-lua		method
-Mob:SetSeeInvisibleUndeadLevel	present	crates/eq-quest-lua		method
+Mob:SetSeeInvisibleLevel	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
+Mob:SetSeeInvisibleUndeadLevel	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:SetSlotTint	present	crates/eq-quest-lua		method
 Mob:SetSpecialAbility	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:SetSpecialAbilityParam	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method

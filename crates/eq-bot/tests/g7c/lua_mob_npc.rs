@@ -134,6 +134,34 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetModSkillDmgTaken(1) .. ',' .. e.self:GetModVulnerability(2)",
         "25,33",
     ),
+    // the row's levels 100 and 200 are 2 and 3 exactly (v % 100 == 0 needs no roll)
+    (
+        0,
+        "",
+        "e.self:SeeInvisible() .. ',' .. e.self:SeeInvisibleUndead() .. ',' .. tostring(e.self:SeeHide()) .. ',' .. tostring(e.self:SeeImprovedHide())",
+        "2,3,true,true",
+    ),
+    // GetResist(type): 1 magic, 2 fire, 3 cold, 4 poison, 5 disease, 6 chromatic (the lowest of the five),
+    // 7 prismatic (their average), 8 physical, 9 corruption, anything else 0
+    (
+        0,
+        "",
+        "e.self:GetResist(1) .. ',' .. e.self:GetResist(2) .. ',' .. e.self:GetResist(3) .. ',' .. e.self:GetResist(4) .. ',' .. e.self:GetResist(5) .. ',' .. e.self:GetResist(6) .. ',' .. e.self:GetResist(7) .. ',' .. e.self:GetResist(8) .. ',' .. e.self:GetResist(9) .. ',' .. e.self:GetResist(10)",
+        "11,14,12,15,13,11,13,17,16,0",
+    ),
+    (
+        0,
+        "",
+        "tostring(e.self:IsRooted()) .. ',' .. tostring(e.self:IsSilenced()) .. ',' .. tostring(e.self:IsAmnesiad()) .. ',' .. tostring(e.self:IsEnraged()) .. ',' .. tostring(e.self:IsBerserk()) .. ',' .. tostring(e.self:IsRoamer())",
+        "false,false,false,false,false,false",
+    ),
+    // SetSeeInvisibleLevel is the best of the bonuses and this innate level, the undead level is set as it is
+    (
+        1,
+        "e.self:SetSeeInvisibleLevel(5); e.self:SetSeeInvisibleUndeadLevel(7); e.self:SetPseudoRoot(true)",
+        "e.self:SeeInvisible() .. ',' .. e.self:SeeInvisibleUndead() .. ',' .. tostring(e.self:IsRooted())",
+        "5,7,true",
+    ),
     (
         1,
         "e.self:SetRunning(true)",
@@ -176,8 +204,8 @@ fn group7c_mob_calls_on_an_npc() {
     script += "  eq.set_data('g7c:done', '1')\n  end\nend\n";
     // a human cleric (race 1, class 2, a type mana of 200) with distinct stats, textures and speeds
     let tweaks = vec![format!(
-        "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, mana, gender, bodytype, STR, STA, DEX, AGI, _INT, WIS, CHA, MR, CR, DR, FR, PR, PhR, Corrup, texture, helmtexture, herosforgemodel, runspeed, walkspeed, always_aggro, findable, trackable) \
-         VALUES ({TYPE}, 'MobNpc', 5, 1, 2, 100, 200, 1, 21, 101, 102, 103, 104, 105, 106, 107, 11, 12, 13, 14, 15, 17, 16, 3, 2, 7, 1.25, 0.5, 1, 1, 1)"
+        "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, mana, gender, bodytype, STR, STA, DEX, AGI, _INT, WIS, CHA, MR, CR, DR, FR, PR, PhR, Corrup, texture, helmtexture, herosforgemodel, runspeed, walkspeed, always_aggro, findable, trackable, see_invis, see_invis_undead, see_hide, see_improved_hide) \
+         VALUES ({TYPE}, 'MobNpc', 5, 1, 2, 100, 200, 1, 21, 101, 102, 103, 104, 105, 106, 107, 11, 12, 13, 14, 15, 17, 16, 3, 2, 7, 1.25, 0.5, 1, 1, 1, 100, 200, 1, 1)"
     )];
     run_with(tweaks, |st| async move {
         std::fs::write(global.join("global_npc.lua"), script).unwrap();

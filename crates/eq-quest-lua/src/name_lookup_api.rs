@@ -28,7 +28,9 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
         let m = me.clone();
         eq.set(
             name,
-            lua.create_function(move |lua, id: u32| {
+            // luabind casts a negative number to the unsigned id: -4 is an id no row has, not an error
+            lua.create_function(move |lua, id: i64| {
+                let id = id as u32;
                 let v = m
                     .upgrade()
                     .and_then(|i| {

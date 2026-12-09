@@ -207,6 +207,8 @@ fn now() -> i64 {
 async fn bucket_delete(db: &Db, scope: &BucketScope, key: &str) -> bool {
     let parts: Vec<&str> = key.split(NESTED).collect();
     if parts.len() == 1 {
+        // DataBucket::DeleteData returns DeleteWhere's rows affected as a bool: false when no row went
+        let had_row = find(db, scope, key).await.is_some();
         return db
             .raw_ok(&format!(
                 "DELETE FROM {} WHERE {} AND `key` = '{}'",
@@ -215,7 +217,8 @@ async fn bucket_delete(db: &Db, scope: &BucketScope, key: &str) -> bool {
                 esc(key)
             ))
             .await
-            .is_some();
+            .is_some()
+            && had_row;
     }
     let Some(r) = find(db, scope, parts[0]).await else {
         return false;
@@ -1100,11 +1103,13 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                     return Some(crate::strings::seconds_to_time(i64::from(id as i32)));
                 }
                 "time_to_seconds" => return Some((time_to_seconds(&name) as u32).to_string()),
-                "hex_color" => {
+                // get_hex_color_code (strcasecmp) and popup_color_message (a std::map find: exact case)
+                "hex_color" | "hex_color_exact" => {
+                    let exact = what == "hex_color_exact";
                     return Some(
                         crate::dialogue_tables::HTML_COLORS
                             .iter()
-                            .find(|(n, _)| n.eq_ignore_ascii_case(&name))
+                            .find(|(n, _)| if exact { *n == name } else { n.eq_ignore_ascii_case(&name) })
                             .map_or("", |(_, c)| c)
                             .to_string(),
                     );
@@ -1496,6 +1501,15 @@ mod name_table_tests {
             Some("#000000")
         );
         assert_eq!(get("hex_color", 0, "nope").await.as_deref(), Some(""));
+        // popup_color_message looks the name up with a std::map find: exact case
+        assert_eq!(
+            get("hex_color_exact", 0, "black").await.as_deref(),
+            Some("#000000")
+        );
+        assert_eq!(
+            get("hex_color_exact", 0, "BLACK").await.as_deref(),
+            Some("")
+        );
         assert_eq!(
             get("seconds_to_time", 3723, "").await.as_deref(),
             Some("1 Hour, 2 Minutes, and 3 Seconds")
@@ -1595,6 +1609,16 @@ mod db_tests {
                 )
                 .await;
                 assert_eq!(del.as_deref(), Some("1"));
+                // a second delete finds no row: DeleteWhere's rows affected, 0, is false
+                let again = run(
+                    &db,
+                    DataCall::BucketDelete {
+                        scope: pc.clone(),
+                        key: "k".into(),
+                    },
+                )
+                .await;
+                assert_eq!(again.as_deref(), Some("0"));
                 assert_eq!(get(pc, "k").await.as_deref(), Some(""));
 
                 // quest globals: the char's own, the npc's, a global one

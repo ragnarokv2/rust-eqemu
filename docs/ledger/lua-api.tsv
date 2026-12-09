@@ -623,7 +623,7 @@ ClientVersion.Underfoot	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	cons
 ClientVersion.Unknown	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Corpse:AddItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_stat_bonuses.rs	method, 3 overloads
 Corpse:AddLooter	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
-Corpse:AllowMobLoot	present	crates/eq-quest-lua		method
+Corpse:AllowMobLoot	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 Corpse:Bury	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 Corpse:CanMobLoot	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 Corpse:CountItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
@@ -767,7 +767,7 @@ EntityList:GetBotOwnerByBotID	missing			method
 EntityList:GetClientByAccID	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList:GetClientByCharID	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList:GetClientByID	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
-EntityList:GetClientByName	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
+EntityList:GetClientByName	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
 EntityList:GetClientByWID	present	crates/eq-quest-lua		method
 EntityList:GetClientList	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList:GetCloseMobList	present	crates/eq-quest-lua		method, 2 overloads

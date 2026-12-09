@@ -152,7 +152,7 @@ the comparison job, C++ built with Lua on): about 25 minutes.
 | group | invite, accept, group say, disband (two bots) | **Rust bug, fixed**: the disband `OP_GroupUpdate` named the receiver twice; `Group::DisbandGroup` (groups.cpp:920-945) leaves `membername` empty. Mask: see below. |
 | trade | two players, an item in the window, both accept | equal (needed a tradeable item: the starting items are no-drop). |
 | quest | a Lua `Questgiver.lua` (say trigger, `event_trade`, money and experience) installed in both stacks' `quests/<zone>/` | equal: the Lua runs on both and the packets match. |
-| spells | a caster class with a level 1 self buff and a detrimental spell, memorised through the database, cast both | the fizzle roll is random (see mask). |
+| spells | a level 30 magician (class 13) with Minor Shielding (self buff) and Burst of Flame (on the dummy), memorised through the database, cast both | **Rust bugs, fixed**: (1) `OP_ManaChange` carried spell id 0; upstream sends `casting_spell_id` (client.cpp:2433), still set while the cast that costs the mana finishes. (2) the success `OP_Action` (effect_flag 4, to the target and a client caster) after the first one with flag 0 was missing (spells.cpp:4002, 4647). (3) an `OP_Buff` duration packet went out when a buff was added; RoF2 gets none (spell_effects.cpp:3869-3880). (4) a buff lasted by caster level 1: the formulas read `Mob.caster_level`, which the zone never set (spells.cpp:2968); a level 30 caster's formula 11 buff got 120 ticks, upstream 270. (5) a fizzle sent `OP_InterruptCast` (see below). |
 | kill | kill the 3 HP dummy and loot its corpse (guaranteed item) | see "Open". |
 
 ### Masks added (with the reason)
@@ -169,7 +169,12 @@ the comparison job, C++ built with Lua on): about 25 minutes.
   `Server::send_cast_fizzle` does that now (unit test `a_fizzle_says_so_and_frees_the_spell_bar_without_an_interrupt`); the
   itests (`cast_until`, `summon_pet`) and the soak bot recognise a fizzle by the 173 line. The spells scenario still uses a level 30
   caster (the roll is random, so a fizzle would differ in count), and the `OP_InterruptCast` message mask stays for real interrupts.
-- **kill**: the dummy is a plain `npc_types` row (level 1, 3 HP, damage 0-1) on the bot's start point and the bot attacks every 3 s
+- **Specialization reset**: upstream's `Client::GetMaxSkillAfterSpecializationRules` (client.cpp:3215-3295) resets all five
+  specialization skills to 1 when more than one is above 50 (and tells the player); the Rust zone has no such rule. The spells
+  scenario therefore seeds a single specialization (47).
+- **Fizzle chance**: still random; the scenario seeds the casting skills (4, 5, 14, 18, 24) and one specialization so the roll
+  is at its floor, but a fizzle on one stack only would fail a run (the first runs of this scenario did see them).
+- **kill (works now)**: the dummy is a plain `npc_types` row (level 1, 3 HP, damage 0-1) on the bot's start point and the bot attacks every 3 s
   until it is gone (the pattern of lua_raid.rs); the earlier clone of a zone NPC was never hit on either stack.
 - **OP_GroupUpdate mask**: not narrowed: the RoF2 packet (`GroupJoin_Struct`, 148 bytes) has no action field, so a byte test cannot
   tell the leadership AA update from a join or a leave.

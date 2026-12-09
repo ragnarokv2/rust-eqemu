@@ -51,7 +51,8 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         0,
         "",
         "string.format('%.2f,%.2f', e.self:GetRunspeed(), e.self:GetWalkspeed())",
-        "1.25,0.50",
+        // the NPC ctor scales the row (run 1.25 -> 50, walk 0.5 -> 18), as upstream does
+        "50.00,18.00",
     ),
     (
         0,

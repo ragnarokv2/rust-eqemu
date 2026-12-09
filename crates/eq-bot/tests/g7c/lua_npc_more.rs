@@ -85,8 +85,8 @@ const CASES: &[(u8, &str, &str, &str)] = &[
     (
         0,
         "",
-        "tostring(e.self:IsGuarding()) .. ',' .. tostring(e.self:GetSwarmOwner().null) .. ',' .. tostring(e.self:GetSwarmTarget().null) .. ',' .. e.self:GetMaxWp() .. ',' .. e.self:GetWaypointMax()",
-        "true,true,true,0,0",
+        "tostring(e.self:IsGuarding()) .. ',' .. e.self:GetSwarmOwner() .. ',' .. e.self:GetSwarmTarget() .. ',' .. e.self:GetMaxWp() .. ',' .. e.self:GetWaypointMax()",
+        "true,0,0,0,0",
     ),
     (
         0,
@@ -104,8 +104,8 @@ const CASES: &[(u8, &str, &str, &str)] = &[
     (
         1,
         "e.self:SetSwarmTarget(5); e.self:SaveGuardSpot(true)",
-        "tostring(e.self:GetSwarmTarget().null) .. ',' .. tostring(e.self:IsGuarding()) .. ',' .. e.self:GetGuardPointX() .. ',' .. e.self:GetGuardPointY() .. ',' .. e.self:GetGuardPointZ()",
-        "true,false,0,0,0",
+        "e.self:GetSwarmTarget() .. ',' .. tostring(e.self:IsGuarding()) .. ',' .. e.self:GetGuardPointX() .. ',' .. e.self:GetGuardPointY() .. ',' .. e.self:GetGuardPointZ()",
+        "0,false,0,0,0",
     ),
     (
         1,

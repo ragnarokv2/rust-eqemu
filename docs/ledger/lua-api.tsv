@@ -238,8 +238,8 @@ Client:DeleteAccountBucket	present	crates/eq-quest-lua	tests/g7c/lua_client_stat
 Client:DeleteBucket	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:DeleteItemInInventory	present	crates/eq-quest-lua		method, 2 overloads
 Client:DescribeSpecialAbilities	present	crates/eq-quest-lua		method
-Client:DiaWind	present	crates/eq-quest-lua		method
-Client:DialogueWindow	present	crates/eq-quest-lua		method
+Client:DiaWind	present	crates/eq-quest-lua	tests/g7c/lua_client_msgs.rs	method
+Client:DialogueWindow	present	crates/eq-quest-lua	tests/g7c/lua_client_msgs.rs	method
 Client:DisableAreaEndRegen	present	crates/eq-quest-lua		method
 Client:DisableAreaHPRegen	present	crates/eq-quest-lua		method
 Client:DisableAreaManaRegen	present	crates/eq-quest-lua		method
@@ -501,7 +501,7 @@ Client:RewardFaction	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs	method
 Client:Save	present	crates/eq-quest-lua	tests/g7c/lua_object.rs	method, 2 overloads
 Client:ScribeSpell	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
 Client:ScribeSpells	present	crates/eq-quest-lua		method
-Client:SendColoredText	present	crates/eq-quest-lua		method
+Client:SendColoredText	present	crates/eq-quest-lua	tests/g7c/lua_client_msgs.rs	method
 Client:SendGMCommand	present	crates/eq-quest-lua		method, 2 overloads
 Client:SendItemScale	present	crates/eq-quest-lua		method
 Client:SendMarqueeMessage	present	crates/eq-quest-lua		method, 3 overloads
@@ -1871,8 +1871,8 @@ Mob:Kill	present	crates/eq-quest-lua		method
 Mob:MassGroupBuff	present	crates/eq-quest-lua		method, 2 overloads
 Mob:Mesmerize	present	crates/eq-quest-lua		method
 Mob:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/full_flow.rs tests/scenarios/gm_events.rs tests/scenarios/gm_events_more.rs tests/scenarios/gm_events_npc.rs tests/scenarios/uncovered.rs tests/soak.rs	method
-Mob:MessageString	present	crates/eq-quest-lua		method
-Mob:Message_StringID	present	crates/eq-quest-lua		method
+Mob:MessageString	present	crates/eq-quest-lua	tests/g7c/lua_client_msgs.rs	method
+Mob:Message_StringID	present	crates/eq-quest-lua	tests/g7c/lua_client_msgs.rs	method
 Mob:ModSkillDmgTaken	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:ModVulnerability	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:NPCSpecialAttacks	present	crates/eq-quest-lua		method, 3 overloads

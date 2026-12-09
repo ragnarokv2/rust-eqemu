@@ -2376,18 +2376,17 @@ async fn spells_step(bot: &mut Bot) -> Result<(), String> {
 /// Kill the dummy (20 hit points) and take what its corpse holds.
 async fn kill_step(bot: &mut Bot) -> Result<(), String> {
     let id = walk_to_npc(bot, "Dummy", 2.0).await?;
-    // the dummy stands on the bot: target it and attack again every 3 seconds until it is gone (90 s at most)
-    let mut dead = Err(BotError::from("not started"));
-    for _ in 0..30 {
-        bot.target_id(id);
-        bot.auto_attack(true);
-        dead = bot
-            .wait_until(|m| !m.spawns.contains_key(&id), Duration::from_secs(3))
-            .await;
-        if dead.is_ok() {
-            break;
-        }
-    }
+    // the dummy stands on the bot: target it and attack once (every OP_AutoAttack restarts the attack timer, so
+    // sending it again and again keeps the first swing from ever coming); wait up to 90 s for it to die
+    bot.target_id(id);
+    nap().await;
+    bot.auto_attack(true);
+    let dead = bot
+        .wait_until(
+            |m| m.dead.contains_key(&id) || m.spawns.get(&id).is_none_or(|s| s.info.hp_pct == 0),
+            Duration::from_secs(90),
+        )
+        .await;
     bot.auto_attack(false);
     if let Err(e) = dead {
         let d = bot.with_model(|m| {

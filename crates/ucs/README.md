@@ -1,21 +1,21 @@
 # rust-ucs
 
 A port of EQEmu's UCS (Universal Chat Service: chat channels and mail for EverQuest clients)
-to Rust, a drop-in for `ucs.exe`. Live-tested with a real RoF2 client (chat login, channel join and message; mail is not live-tested). The C++ under `ucs/` (EQEmu main, 2026-11-17) is the spec.
+to Rust, a drop-in for `ucs.exe`. Live-tested with a real RoF2 client (chat login, channel join and message; mail compose, send, live arrival and read). The C++ under `ucs/` (EQEmu main, 2026-11-17) is the spec.
 
 ## Run it in place of ucs.exe
 
 It can also run as a thread of `rust-server` (the whole server in one process; `run_hosted` in `src/lib.rs`):
 see [crates/server/README.md](../server/README.md). `src/main.rs` only starts the library.
 
-Stop `ucs.exe` first (both bind UDP `server.ucs.port`, 7778 here), then:
+Stop `ucs.exe` first (both bind UDP `server.ucs.port`, default 7778), then:
 
 ```
 target\release\rust-ucs.exe --config <server folder>\eqemu_config.json
 ```
 
-Optional: `--opcodes <file>`. By default the C++ path `<server dir>/<files.mail_opcodes>` is used; this
-server leaves `files.mail_opcodes` empty, so it falls back to `<server dir>/<directories.opcodes>/mail_opcodes.conf`
+Optional: `--opcodes <file>`. By default the C++ path `<server dir>/<files.mail_opcodes>` is used; when
+`files.mail_opcodes` is empty, it falls back to `<server dir>/<directories.opcodes>/mail_opcodes.conf`
 (`assets/opcodes/mail_opcodes.conf`, identical to `utils/patches/mail_opcodes.conf`).
 
 It reads the database, world TCP address, shared key and short name from `eqemu_config.json`, connects to
@@ -57,14 +57,11 @@ with the revoked/karma/level gates and anti-spam limiter (rate limit message, ki
 player channels (`Chat:MaxPermanentPlayerChannels`), password channel delete timer, account status refresh
 every minute, keepalive every minute, `ChatChannelList::Process` every minute, mail expiry at startup.
 World messages: `ServerOP_UCSMessage` (`;` channel chat, `[` directed command), `ServerOP_UCSMailMessage`,
-`ServerOP_KeepAlive`. ucs sends nothing to world (neither does the C++).
+`ServerOP_KeepAlive`, `ServerOP_PlayerEvent`, `ServerOP_DiscordWebhookMessage` (`src/discord.rs` formats
+player events and delivers queued webhook messages through the system `curl`), and
+`ServerOP_ServerReloadRequest` (type Logs reloads `crates/eq-log`). ucs sends nothing to world (neither
+does the C++).
 
-## Not ported
-
-`ServerOP_PlayerEvent` and `ServerOP_DiscordWebhookMessage` are handled: `src/discord.rs` formats the player
-events and sends the queued webhook messages (through the system `curl`).
-
-- The EQEmu log system is ported (`crates/eq-log`); `ServerOP_ServerReloadRequest` (type Logs) reloads it.
 - "Tells": the C++ ucs has no tell path (tells go through world and zone), so there is nothing to port.
 
 ## Where it differs from the C++, on purpose
@@ -95,9 +92,8 @@ events and sends the queued webhook messages (through the system `curl`).
 `cargo test`: unit tests pin packet bytes and sizes to the C++ `EQApplicationPacket` allocations and
 `VARSTRUCT_*` writes, channel rules (passwords, invites, moderation, voice, kick, block list, name filter,
 min status, the 10-channel cap, delete timer), anti-spam, `ParseRecipients` (the example in the C++ comment),
-mailto splitting with the npos arithmetic, `Strings::ToInt`, saylinks, timer semantics, the servertalk
-handshake/framing, and the copied stream tests (CRC vectors from a g++ build of `crc32.cpp`, fragments,
-acks, resends, a 20k-case malformed-input fuzz).
+mailto splitting with the npos arithmetic, `Strings::ToInt`, saylinks, timer semantics, and Discord webhook
+formatting; the shared stream and servertalk framing tests live in `eq-stream` and `eq-servertalk`.
 
 `itest.rs` runs the real `serve` loop on ephemeral localhost ports with fake RoF2 clients (our stream in
 client mode) and a fake world on TCP, against `zz_rustucs_*` tables created `LIKE` the real ones, seeded,

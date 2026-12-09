@@ -28,10 +28,14 @@ mod lookups;
 mod lua_bots_off;
 #[path = "ops_eq/names.rs"]
 mod names;
+#[path = "ops_eq/parcels_mail.rs"]
+mod parcels_mail;
 #[path = "ops_eq/popup_strings.rs"]
 mod popup_strings;
 #[path = "ops_eq/recipes.rs"]
 mod recipes;
+#[path = "ops_eq/spawn_conditions.rs"]
+mod spawn_conditions;
 #[path = "ops_eq/spawn_depop.rs"]
 mod spawn_depop;
 #[path = "ops_eq/spell_lists.rs"]

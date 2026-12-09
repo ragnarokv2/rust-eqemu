@@ -1326,9 +1326,9 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
             }
             "spawn2_disabled" | "respawn_times" => None,
             // the loot of the scenario's own NPC only
-            "loottable" | "lootdrop" => Some("id = 999000".to_string()),
-            "loottable_entries" => Some("loottable_id = 999000".to_string()),
-            "lootdrop_entries" => Some("lootdrop_id = 999000".to_string()),
+            "loottable" | "lootdrop" => Some("id = 99990001".to_string()),
+            "loottable_entries" => Some("loottable_id = 99990001".to_string()),
+            "lootdrop_entries" => Some("lootdrop_id = 99990001".to_string()),
             "npc_types_tint" => Some("1=1".into()),
             _ if !content.contains(&t.as_str())
                 && !EMPTY_PREFIX.iter().any(|p| t.starts_with(p)) =>
@@ -1564,6 +1564,26 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
                     ))
                     .collect::<Vec<_>>()
             );
+        }
+    }
+    // the whole first differing packet of each op, both sides (CI has no other way to show it)
+    for (k, od) in &report.ops {
+        let Some((n, ..)) = od.unexplained.first() else {
+            continue;
+        };
+        for (side, t) in [("C++", &ta), ("Rust", &tb)] {
+            let want = |e: &&diff::Entry| {
+                format!("{} {} {}", e.link, if e.sent { ">" } else { "<" }, e.op) == *k
+            };
+            if let Some(e) = t.iter().filter(want).nth(*n) {
+                let hex: String = e
+                    .body
+                    .iter()
+                    .take(400)
+                    .map(|b| format!("{b:02x}"))
+                    .collect();
+                eprintln!("diff_cpp {kind}: PKT {k} #{n} {side} {hex}");
+            }
         }
     }
     let path = std::env::var("EQBOT_DIFF_OUT")
@@ -1822,7 +1842,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
             ),
         ],
         // the item to hand in
-        "quest" => vec![give(30, 1, LOOT_ITEM)],
+        "quest" | "trade" => vec![give(30, 1, LOOT_ITEM)],
         // the two spells in the book and memorised in gems 1 and 2 (picked by the caller)
         "spells" => {
             let ids = SPELLS.get().cloned().unwrap_or_default();
@@ -1883,24 +1903,24 @@ async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name:
         .expect("the start point");
     let mut qs: Vec<String> = vec![
         "CREATE TEMPORARY TABLE t_npc SELECT * FROM npc_types WHERE id = (SELECT MIN(npcID) FROM spawnentry WHERE spawngroupID IN (SELECT spawngroupID FROM spawn2 WHERE zone = 'SHORT' AND version = 0))".to_string(),
-        format!("UPDATE t_npc SET id = 999000, name = '{name}', lastname = '', level = 1, maxlevel = 1, hp = {}, race = 1, class = 1, \
+        format!("UPDATE t_npc SET id = 99990001, name = '{name}', lastname = '', level = 1, maxlevel = 1, hp = {}, race = 1, class = 1, \
                  special_abilities = '', npc_aggro = 0, aggroradius = 0, assistradius = 0, runspeed = 0, loottable_id = {}, merchant_id = 0, \
-                 npc_faction_id = 0, mindmg = 0, maxdmg = 0, MR = 0, CR = 0, DR = 0, FR = 0, PR = 0", if loot { 20 } else { 1000 }, if loot { 999000 } else { 0 }),
+                 npc_faction_id = 0, mindmg = 0, maxdmg = 0, MR = 0, CR = 0, DR = 0, FR = 0, PR = 0", if loot { 20 } else { 1000 }, if loot { 99990001 } else { 0 }),
         "INSERT INTO npc_types SELECT * FROM t_npc".to_string(),
         format!("CREATE TEMPORARY TABLE t_sg SELECT * FROM spawngroup WHERE id = (SELECT MIN(spawngroupID) FROM spawn2 WHERE zone = '{short}' AND version = 0)"),
-        "UPDATE t_sg SET id = 999000, name = 'questdiff'".to_string(),
+        "UPDATE t_sg SET id = 99990001, name = 'questdiff'".to_string(),
         "INSERT INTO spawngroup SELECT * FROM t_sg".to_string(),
-        "INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES (999000, 999000, 100)".to_string(),
+        "INSERT INTO spawnentry (spawngroupID, npcID, chance) VALUES (99990001, 99990001, 100)".to_string(),
         format!("CREATE TEMPORARY TABLE t_sp SELECT * FROM spawn2 WHERE zone = '{short}' AND version = 0 LIMIT 1"),
-        format!("UPDATE t_sp SET id = 999000, spawngroupID = 999000, x = {x}, y = {}, z = {z}, heading = {h}, respawntime = 6400, variance = 0, pathgrid = 0, enabled = 1", y + 15.0),
+        format!("UPDATE t_sp SET id = 99990001, spawngroupID = 99990001, x = {x}, y = {}, z = {z}, heading = {h}, respawntime = 6400, variance = 0, pathgrid = 0, enabled = 1", y + 15.0),
         "INSERT INTO spawn2 SELECT * FROM t_sp".to_string(),
     ];
     if loot {
         qs.extend([
-            "INSERT INTO loottable (id, name) VALUES (999000, 'diff')".to_string(),
-            "INSERT INTO lootdrop (id, name) VALUES (999000, 'diff')".to_string(),
-            format!("INSERT INTO lootdrop_entries (lootdrop_id, item_id, chance) SELECT 999000, MIN(id), 100 FROM items WHERE {LOOT_ITEM}"),
-            "INSERT INTO loottable_entries (loottable_id, lootdrop_id, multiplier, probability) VALUES (999000, 999000, 1, 100)".to_string(),
+            "INSERT INTO loottable (id, name) VALUES (99990001, 'diff')".to_string(),
+            "INSERT INTO lootdrop (id, name) VALUES (99990001, 'diff')".to_string(),
+            format!("INSERT INTO lootdrop_entries (lootdrop_id, item_id, chance) SELECT 99990001, MIN(id), 100 FROM items WHERE {LOOT_ITEM}"),
+            "INSERT INTO loottable_entries (loottable_id, lootdrop_id, multiplier, probability) VALUES (99990001, 99990001, 1, 100)".to_string(),
         ]);
     }
     for q in qs {
@@ -2184,9 +2204,7 @@ async fn trade_step(bot: &mut Bot, b: &mut Bot, name_b: &str) -> Result<(), Stri
         .with_model(|m| m.spawn_by_name(name_b).map(|s| s.info.id))
         .ok_or("no spawn")?;
     let id_a = u32::from(bot.with_model(|m| m.me.id));
-    let slot = bot
-        .with_model(|m| m.inv.keys().copied().find(|s| (22..=29).contains(s)))
-        .ok_or("nothing carried")?;
+    let slot = 30i16; // the seeded tradeable item
     let asked = b.op_count(eq_rof2::ops::OP_TradeRequest);
     bot.trade_request(id_b);
     if !b

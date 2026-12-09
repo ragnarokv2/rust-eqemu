@@ -868,7 +868,8 @@ function eq.flag_instance_by_raid_leader(zone_id, version)
 end
 function eq.scribe_spells(max_level, min_level)
     local c = initiator()
-    if c then c:ScribeSpells(min_level or 1, max_level) end
+    if not c then return 0 end
+    return c:ScribeSpells(min_level or 1, max_level)
 end
 -- the initiator's faction with the owner as 1 (ally) .. 9 (scowls), 0 without both
 function eq.faction_value()

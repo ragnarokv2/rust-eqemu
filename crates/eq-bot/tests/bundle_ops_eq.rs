@@ -26,6 +26,8 @@ mod instances;
 mod item_stats;
 #[path = "ops_eq/ldon.rs"]
 mod ldon;
+#[path = "ops_eq/learn_spells.rs"]
+mod learn_spells;
 #[path = "ops_eq/lookups.rs"]
 mod lookups;
 #[path = "ops_eq/lua_bots_off.rs"]

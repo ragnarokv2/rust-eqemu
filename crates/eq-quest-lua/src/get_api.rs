@@ -392,7 +392,6 @@ const SETTERS: &[(&str, Who)] = &[
     ("SetStartZone", Client),
     ("CompleteTask", Client),
     ("FailTask", Client),
-    ("ScribeSpells", Client),
     ("IncrementAA", Client),
     ("SendToGuildHall", Client),
     ("GrantNameChange", Client),

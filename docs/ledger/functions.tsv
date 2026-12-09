@@ -12507,7 +12507,7 @@ common/data_bucket.cpp DataBucket::CanCache	excluded	no data bucket cache: the b
 common/data_bucket.cpp DataBucket::CheckBucketMatch	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
 common/data_bucket.cpp DataBucket::ClearCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
 common/data_bucket.cpp DataBucket::DeleteCachedBuckets	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
-common/data_bucket.cpp DataBucket::DeleteData	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+common/data_bucket.cpp DataBucket::DeleteData	present	crates/zone/src/data_bucket.rs	-	evidence.tsv entry not needed (the scan says present)
 common/data_bucket.cpp DataBucket::DeleteFromCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
 common/data_bucket.cpp DataBucket::DeleteFromMissesCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
 common/data_bucket.cpp DataBucket::DeleteZoneFromCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv

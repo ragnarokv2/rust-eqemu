@@ -6961,7 +6961,7 @@ end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
-    let expect = "<br>|<br><br>|48|<a href=\"a\">a</a>|<a href=\"a\">b</a>|<table>x</table>||<td></td>|<td>y</td>|<tr>z</tr>|m|<c \"hex_color-0\">m</c>||51";
+    let expect = "<br>|<br><br>|48|<a href=\"a\">a</a>|<a href=\"a\">b</a>|<table>x</table>||<td></td>|<td>y</td>|<tr>z</tr>|m|<c \"hex_color_exact-0\">m</c>||51";
     assert!(
         host.calls()
             .iter()
@@ -11897,5 +11897,46 @@ end"#,
             "0,2,0,0,[],0,0,true,true,0,0,false,true,true,true,150,0,71,150,71,113,116,117"
         ),
         "{said}"
+    );
+}
+
+#[test]
+fn is_focus_limit_is_the_whole_cpp_switch() {
+    // IsFocusLimit of spdat.cpp: the limit effects 134..=144 and the ones after them
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local t = {}
+  for _, id in ipairs({133, 134, 144, 145, 311, 348, 385, 403, 414, 460, 511, 512}) do t[#t + 1] = tostring(eq.is_focus_limit(id)) end
+  e.self:Say(table.concat(t, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("false,true,true,false,true,true,true,true,true,true,true,false"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn name_lookups_take_a_negative_id_as_the_unsigned_wrap() {
+    // lua_get_faction_name / lua_get_guild_name_by_id: luabind casts the number, so -4 asks for an id no row has
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say("[" .. eq.get_faction_name(-4) .. "][" .. eq.get_guild_name_by_id(-1) .. "]")
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // the fake host echoes what it was asked: the unsigned wrap of the number
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("[faction_name-4294967292][guild_name-4294967295]"),
+        "{:?}",
+        host.calls()
     );
 }

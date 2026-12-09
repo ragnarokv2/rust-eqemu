@@ -311,7 +311,8 @@ impl SpellData {
             sneak: r.sneaking != 0,
             no_block: r.no_block != 0,
             affect_index: r.SpellAffectIndex,
-            short_buff: r.short_buff_box > 0,
+            // int8 passed as a bool (Mob::GetFirstBuffSlot): -1 counts
+            short_buff: r.short_buff_box != 0,
             dot_exempt: r.dot_stacking_exempt != 0,
             suspendable: r.suspendable != 0,
             persist_death: r.persistdeath != 0,
@@ -564,5 +565,24 @@ impl Spells {
         u16::try_from(id)
             .ok()
             .is_some_and(|id| self.entries.contains_key(&id))
+    }
+}
+
+#[cfg(test)]
+mod short_buff_tests {
+    use super::*;
+    use eq_db_repos::tables::spells_new::SpellsNew;
+
+    /// spdat.h: `int8 short_buff_box; // != 0, goes to short buff box`, and `Mob::GetFirstBuffSlot(bool disc, bool song)`
+    /// is called with it, so -1 (3375 rows of the PEQ table) is a short buff like 1.
+    #[test]
+    fn a_nonzero_short_buff_box_is_a_short_buff() {
+        for (v, want) in [(0, false), (1, true), (-1, true)] {
+            let row = SpellsNew {
+                short_buff_box: v,
+                ..Default::default()
+            };
+            assert_eq!(SpellData::from_row(row, 5).short_buff, want, "{v}");
+        }
     }
 }

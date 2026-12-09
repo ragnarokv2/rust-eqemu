@@ -847,6 +847,8 @@ mod tests {
 
     fn spell(id: u16, effect: i32, strength: i32) -> SpellData {
         let mut result = SpellData::from_row(SpellsNew::default(), id);
+        // the row default short_buff_box (-1) is a short buff since Mob::GetFirstBuffSlot takes it as a bool
+        result.short_buff = false;
         result.formula.effect_id = [254; 12];
         result.formula.effect_id[0] = effect;
         result.formula.base_value[0] = strength;

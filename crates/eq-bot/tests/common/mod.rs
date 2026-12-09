@@ -96,6 +96,8 @@ const EMPTY: &[&str] = &[
     "raid_members",
     "raid_leaders",
     "tasks",
+    // TaskManager::LoadTaskSets (eq.first_task_in_set and the like)
+    "tasksets",
     "task_activities",
     "character_tasks",
     "character_activities",

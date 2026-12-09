@@ -2407,6 +2407,7 @@ pub(crate) mod tests {
         detrimental: bool,
     ) -> SpellData {
         let mut spell = SpellData::from_row(SpellsNew::default(), id);
+        spell.short_buff = false; // the row default (-1) is a short buff
         spell.formula.effect_id = [254; 12];
         spell.formula.effect_id[0] = effect;
         spell.formula.formula[0] = 100;

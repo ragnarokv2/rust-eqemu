@@ -87,6 +87,12 @@ struct Sp {
     vtargets: i64,
     vtimer: i64,
     vrange: i64,
+    limit: [i64; 12],
+    cast_time: i64,
+    resist: i64,
+    skill: i64,
+    sai: i64,
+    nopartial: i64,
 }
 
 impl Sp {
@@ -215,6 +221,53 @@ fn colf(r: &mysql_async::Row, n: &str) -> f64 {
     r.get::<Option<f64>, _>(n).flatten().unwrap_or(0.0)
 }
 
+fn sp_from_row(r: &mysql_async::Row) -> Sp {
+    let arr =
+        |pre: &str| -> [i64; 12] { std::array::from_fn(|i| col(r, &format!("{pre}{}", i + 1))) };
+    Sp {
+        id: col(r, "id"),
+        eff: arr("effectid"),
+        base: arr("effect_base_value"),
+        form: arr("formula"),
+        tt: col(r, "targettype"),
+        good: col(r, "goodEffect"),
+        bdur: col(r, "buffduration"),
+        bform: col(r, "buffdurationformula"),
+        aoe_dur: col(r, "AEDuration"),
+        aoe_range: col(r, "aoerange"),
+        mana: col(r, "mana"),
+        ecost: col(r, "EndurCost"),
+        eupkeep: col(r, "EndurUpkeep"),
+        disc: col(r, "IsDiscipline"),
+        class8: col(r, "classes8"),
+        susp: col(r, "suspendable"),
+        persist: col(r, "persistdeath"),
+        rest: col(r, "allowrest"),
+        nodetr: col(r, "field198"),
+        sbb: col(r, "short_buff_box"),
+        cns: col(r, "cast_not_standing"),
+        sneak: col(r, "sneaking"),
+        unst: col(r, "dot_stacking_exempt"),
+        mind: col(r, "min_dist"),
+        maxd: col(r, "max_dist"),
+        mindm: colf(r, "min_dist_mod"),
+        maxdm: colf(r, "max_dist_mod"),
+        recast: col(r, "recast_time"),
+        max: arr("max"),
+        descnum: col(r, "effectdescnum"),
+        nimbus: col(r, "nimbuseffect"),
+        vtargets: col(r, "viral_targets"),
+        vtimer: col(r, "viral_timer"),
+        vrange: col(r, "viral_range"),
+        limit: arr("effect_limit_value"),
+        cast_time: col(r, "cast_time"),
+        resist: col(r, "resisttype"),
+        skill: col(r, "skill"),
+        sai: col(r, "SpellAffectIndex"),
+        nopartial: col(r, "no_partial_resist"),
+    }
+}
+
 #[test]
 fn spell_predicates_against_spdat() {
     let tweaks = vec![
@@ -230,50 +283,7 @@ fn spell_predicates_against_spdat() {
             ))
             .await
             .unwrap();
-        let spells: Vec<Sp> = rows
-            .iter()
-            .map(|r| {
-                let arr = |pre: &str| -> [i64; 12] {
-                    std::array::from_fn(|i| col(r, &format!("{pre}{}", i + 1)))
-                };
-                Sp {
-                    id: col(r, "id"),
-                    eff: arr("effectid"),
-                    base: arr("effect_base_value"),
-                    form: arr("formula"),
-                    tt: col(r, "targettype"),
-                    good: col(r, "goodEffect"),
-                    bdur: col(r, "buffduration"),
-                    bform: col(r, "buffdurationformula"),
-                    aoe_dur: col(r, "AEDuration"),
-                    aoe_range: col(r, "aoerange"),
-                    mana: col(r, "mana"),
-                    ecost: col(r, "EndurCost"),
-                    eupkeep: col(r, "EndurUpkeep"),
-                    disc: col(r, "IsDiscipline"),
-                    class8: col(r, "classes8"),
-                    susp: col(r, "suspendable"),
-                    persist: col(r, "persistdeath"),
-                    rest: col(r, "allowrest"),
-                    nodetr: col(r, "field198"),
-                    sbb: col(r, "short_buff_box"),
-                    cns: col(r, "cast_not_standing"),
-                    sneak: col(r, "sneaking"),
-                    unst: col(r, "dot_stacking_exempt"),
-                    mind: col(r, "min_dist"),
-                    maxd: col(r, "max_dist"),
-                    mindm: colf(r, "min_dist_mod"),
-                    maxdm: colf(r, "max_dist_mod"),
-                    recast: col(r, "recast_time"),
-                    max: arr("max"),
-                    descnum: col(r, "effectdescnum"),
-                    nimbus: col(r, "nimbuseffect"),
-                    vtargets: col(r, "viral_targets"),
-                    vtimer: col(r, "viral_timer"),
-                    vrange: col(r, "viral_range"),
-                }
-            })
-            .collect();
+        let spells: Vec<Sp> = rows.iter().map(sp_from_row).collect();
         assert!(spells.len() > 200, "{} spells", spells.len());
         let ids = spells
             .iter()
@@ -393,5 +403,244 @@ fn spell_predicates_against_spdat() {
             cases.push((format!("ebits({n})"), want));
         }
         run_cases(&st, "Predtwo", &prelude, &cases).await;
+    });
+}
+
+/// The spells of the table by id, for the predicates that read a second spell
+struct Table(std::collections::HashMap<i64, Sp>);
+
+impl Table {
+    fn valid(&self, id: i64) -> bool {
+        self.0.contains_key(&id)
+    }
+    fn has(&self, id: i64, e: i64) -> bool {
+        self.0.get(&id).is_some_and(|s| s.has(e))
+    }
+    /// GetSpellTriggerSpellID
+    fn trigger(&self, id: i64, effect: i64) -> i64 {
+        let Some(s) = self.0.get(&id) else { return 0 };
+        for i in 0..12 {
+            if [339, 340, 374, 475].contains(&s.eff[i]) {
+                let t = s.limit[i];
+                if self.valid(t) && self.has(t, effect) {
+                    return t;
+                }
+            }
+        }
+        0
+    }
+    fn group(&self, id: i64) -> bool {
+        self.0.get(&id).is_some_and(Sp::group)
+    }
+    /// IsBeneficialSpell
+    fn beneficial(&self, id: i64) -> bool {
+        let Some(s) = self.0.get(&id) else {
+            return false;
+        };
+        if s.good == 1 {
+            let tt = s.tt;
+            if tt != 6 && tt != 14 && s.has(27) {
+                return false;
+            }
+            if [5, 8, 9, 10, 14].contains(&tt) {
+                if s.resist == 1 {
+                    if s.eff[0] != 323 && [12, 14, 27, 43].contains(&s.sai) {
+                        return false;
+                    }
+                } else if (s.sai == 12 && s.has(86))
+                    || (s.sai == 43 && s.has(73))
+                    || (s.sai == 14 && s.skill == 18 && !s.has(75))
+                {
+                    return false;
+                }
+            }
+        }
+        s.good != 0 || s.group()
+    }
+    fn slow(&self, s: &Sp) -> bool {
+        (0..12).any(|i| s.eff[i] == 371 || (s.eff[i] == 11 && s.base[i] < 100))
+    }
+    fn complete_heal_effects(&self, id: i64) -> bool {
+        id == 13 || self.has(id, 101) || self.has(id, 147) || self.trigger(id, 101) != 0
+    }
+    fn hot_effects(&self, id: i64) -> bool {
+        self.has(id, 100) || self.trigger(id, 100) != 0
+    }
+    fn complete_heal(&self, id: i64) -> bool {
+        self.complete_heal_effects(id) && !self.group(id)
+    }
+    fn hot(&self, id: i64) -> bool {
+        self.hot_effects(id) && !self.group(id)
+    }
+    /// the spell the heal predicates look at: itself when it has CurrentHP, else its trigger (the C++ second
+    /// step asks about spell id 0 and so never finds anything)
+    fn heal_target(&self, id: i64) -> i64 {
+        if self.has(id, 0) {
+            id
+        } else {
+            self.trigger(id, 0)
+        }
+    }
+    fn heals(&self, s: &Sp, need_no_duration: bool) -> bool {
+        (0..12).any(|i| {
+            s.base[i] > 0 && (!need_no_duration || s.bdur == 0) && (s.eff[i] == 0 || s.eff[i] == 79)
+        })
+    }
+    fn predicate(&self, name: &str, id: i64) -> bool {
+        let valid = self.valid(id);
+        let s = self.0.get(&id);
+        match name {
+            "eq.is_beneficial_spell" => self.beneficial(id),
+            "eq.is_resistable_spell" => !self.beneficial(id),
+            "eq.is_cure_spell" => {
+                valid && [35, 36, 116, 369].iter().any(|e| self.has(id, *e)) && self.beneficial(id)
+            }
+            "eq.is_debuff_spell" => {
+                let s = s;
+                valid
+                    && !(self.beneficial(id)
+                        || self.has(id, 0)
+                        || self.has(id, 21)
+                        || self.has(id, 64)
+                        || self.has(id, 31)
+                        || self.has(id, 22)
+                        || s.is_some_and(|s| self.slow(s))
+                        || self.has(id, 99)
+                        || self.has(id, 27)
+                        || self.has(id, 3)
+                        || self.has(id, 23)
+                        || self.has(id, 92)
+                        || self.has(id, 84))
+            }
+            "eq.is_resist_debuff_spell" => {
+                valid
+                    && !self.beneficial(id)
+                    && [46, 47, 48, 49, 50, 111, 370].iter().any(|e| self.has(id, *e))
+            }
+            "eq.is_self_conversion_spell" => s.is_some_and(|s| {
+                let at = |e: i64| (0..12).find(|i| s.eff[*i] == e);
+                s.tt == 6
+                    && matches!((at(15), at(0)), (Some(m), Some(h)) if s.base[m] > 0 && s.base[h] < 0)
+            }),
+            "eq.is_summon_spell" => valid && [33, 32, 82].iter().any(|e| self.has(id, *e)),
+            "eq.is_tgb_compatible_spell" => s.is_some_and(|s| {
+                !(!self.beneficial(id)) && s.bdur != 0 && !oracle("eq.is_bard_song", s) && !s.has(58)
+            }),
+            "eq.is_partial_resistable_spell" => s.is_some_and(|s| {
+                if s.nopartial != 0 {
+                    return false;
+                }
+                match (0..12).find(|i| !s.blank(*i)) {
+                    Some(i) => s.base[i] < 0 && (s.eff[i] == 79 || s.eff[i] == 0),
+                    None => false,
+                }
+            }),
+            "eq.is_heal_over_time_spell" => self.hot(id),
+            "eq.is_complete_heal_spell" => self.complete_heal(id),
+            "eq.is_group_complete_heal_spell" => {
+                valid && self.complete_heal_effects(id) && self.group(id)
+            }
+            "eq.is_group_heal_over_time_spell" => {
+                valid && self.hot_effects(id) && self.group(id)
+            }
+            "eq.is_fast_heal_spell" | "eq.is_very_fast_heal_spell" => {
+                let t = self.heal_target(id);
+                self.0.get(&t).is_some_and(|x| {
+                    let in_window = if name == "eq.is_fast_heal_spell" {
+                        x.cast_time > 1000 && x.cast_time <= 2000
+                    } else {
+                        x.cast_time <= 1000
+                    };
+                    t != 200 && in_window && x.good != 0 && !x.group() && self.heals(x, false)
+                })
+            }
+            "eq.is_regular_single_target_heal_spell" => {
+                let t = self.heal_target(id);
+                self.0.get(&t).is_some_and(|x| {
+                    t == 200
+                        || (x.cast_time > 2000
+                            && x.tt == 5
+                            && !self.complete_heal(t)
+                            && !self.hot(t)
+                            && !x.group()
+                            && self.heals(x, true))
+                })
+            }
+            "eq.is_regular_group_heal_spell" => {
+                let t = self.heal_target(id);
+                self.0.get(&t).is_some_and(|x| {
+                    x.group() && !self.complete_heal(t) && !self.hot(t) && self.heals(x, true)
+                })
+            }
+            _ => panic!("no oracle for {name}"),
+        }
+    }
+}
+
+const BY_TABLE: &[&str] = &[
+    "eq.is_beneficial_spell",
+    "eq.is_resistable_spell",
+    "eq.is_cure_spell",
+    "eq.is_debuff_spell",
+    "eq.is_resist_debuff_spell",
+    "eq.is_self_conversion_spell",
+    "eq.is_summon_spell",
+    "eq.is_tgb_compatible_spell",
+    "eq.is_partial_resistable_spell",
+    "eq.is_heal_over_time_spell",
+    "eq.is_complete_heal_spell",
+    "eq.is_group_complete_heal_spell",
+    "eq.is_group_heal_over_time_spell",
+    "eq.is_fast_heal_spell",
+    "eq.is_very_fast_heal_spell",
+    "eq.is_regular_single_target_heal_spell",
+    "eq.is_regular_group_heal_spell",
+];
+
+#[test]
+fn spell_predicates_that_read_other_spells() {
+    // every spell, so that the spells a trigger names are in the zone's table
+    let tweaks = vec![
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id < 30000 AND player_1 <> ''"
+            .to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        let p = st.prefix.clone();
+        let mut c = st.conn().await;
+        let rows: Vec<mysql_async::Row> = c
+            .query(format!(
+                "SELECT * FROM {p}spells_new WHERE player_1 <> '' AND id >= 2 AND id < 65535 ORDER BY id"
+            ))
+            .await
+            .unwrap();
+        let table = Table(
+            rows.iter()
+                .map(|r| sp_from_row(r))
+                .map(|s| (s.id, s))
+                .collect(),
+        );
+        // a sample of 1 in 23 spells, plus the heals of the C++ constants (13 Complete Heal, 200 Minor Healing)
+        let mut ids: Vec<i64> = table
+            .0
+            .keys()
+            .copied()
+            .filter(|i| i % 23 == 0 || *i == 13 || *i == 200)
+            .collect();
+        ids.sort_unstable();
+        let prelude = format!(
+            "local IDS = {{{}}}\nlocal function bits(f)\n  local t = {{}}\n  for i, id in ipairs(IDS) do t[i] = f(id) and '1' or '0' end\n  return table.concat(t)\nend\n",
+            ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",")
+        );
+        let cases: Vec<(String, String)> = BY_TABLE
+            .iter()
+            .map(|n| {
+                let want: String = ids
+                    .iter()
+                    .map(|i| if table.predicate(n, *i) { '1' } else { '0' })
+                    .collect();
+                (format!("bits({n})"), want)
+            })
+            .collect();
+        run_cases(&st, "Healpredone", &prelude, &cases).await;
     });
 }

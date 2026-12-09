@@ -216,7 +216,7 @@ Client:CanEnterZone	present	crates/eq-quest-lua		method, 2 overloads
 Client:CanHaveSkill	present	crates/eq-quest-lua		method
 Client:CashReward	present	crates/eq-quest-lua		method
 Client:ChangeLastName	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_state.rs	method
-Client:CharacterID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_zone_class.rs tests/ops_eq/cross_zone.rs tests/ops_eq/initiator_state.rs tests/ops_eq/instances.rs	method
+Client:CharacterID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_zone_class.rs tests/ops_eq/cross_zone.rs tests/ops_eq/expedition_lockouts.rs tests/ops_eq/initiator_state.rs tests/ops_eq/instances.rs	method
 Client:CheckIncreaseSkill	present	crates/eq-quest-lua		method, 2 overloads
 Client:CheckSpecializeIncrease	present	crates/eq-quest-lua		method
 Client:ClearAccountFlag	present	crates/eq-quest-lua		method
@@ -3985,8 +3985,8 @@ eq.active_speak_activity	present	crates/eq-quest-lua		function
 eq.active_speak_task	present	crates/eq-quest-lua		function
 eq.active_tasks_in_set	present	crates/eq-quest-lua	tests/ops_eq/task_sets.rs	function
 eq.add_area	present	crates/eq-quest-lua	tests/scenarios/quest_events_more_g7b.rs	function
-eq.add_expedition_lockout_all_clients	present	crates/eq-quest-lua		function, 2 overloads
-eq.add_expedition_lockout_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
+eq.add_expedition_lockout_all_clients	present	crates/eq-quest-lua	tests/ops_eq/expedition_lockouts.rs	function, 2 overloads
+eq.add_expedition_lockout_by_char_id	present	crates/eq-quest-lua	tests/ops_eq/expedition_lockouts.rs	function, 2 overloads
 eq.add_ldon_loss	present	crates/eq-quest-lua	tests/ops_eq/ldon.rs	function
 eq.add_ldon_points	present	crates/eq-quest-lua	tests/ops_eq/ldon.rs	function
 eq.add_ldon_win	present	crates/eq-quest-lua	tests/ops_eq/ldon.rs	function
@@ -4220,8 +4220,8 @@ eq.get_expedition	present	crates/eq-quest-lua		function
 eq.get_expedition_by_char_id	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	function
 eq.get_expedition_by_dz_id	present	crates/eq-quest-lua		function
 eq.get_expedition_by_zone_instance	present	crates/eq-quest-lua		function
-eq.get_expedition_lockout_by_char_id	present	crates/eq-quest-lua		function
-eq.get_expedition_lockouts_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
+eq.get_expedition_lockout_by_char_id	present	crates/eq-quest-lua	tests/ops_eq/expedition_lockouts.rs	function
+eq.get_expedition_lockouts_by_char_id	present	crates/eq-quest-lua	tests/ops_eq/expedition_lockouts.rs	function, 2 overloads
 eq.get_faction_name	present	crates/eq-quest-lua	tests/ops_eq/lookups.rs	function
 eq.get_gender_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_group_id_by_char_id	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
@@ -4247,7 +4247,7 @@ eq.get_ldon_theme_name	present	crates/eq-quest-lua	tests/ops_eq/names.rs	functio
 eq.get_level	present	crates/eq-quest-lua	tests/ops_eq/initiator_state.rs	function
 eq.get_npc_name_by_id	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_owner	present	crates/eq-quest-lua	tests/ops_eq/initiator_state.rs	function
-eq.get_paused_timers	present	crates/eq-quest-lua		function
+eq.get_paused_timers	present	crates/eq-quest-lua	tests/ops_eq/timers.rs	function
 eq.get_pet_command_name	present	crates/eq-quest-lua	tests/ops_eq/names.rs	function
 eq.get_pet_type_name	present	crates/eq-quest-lua	tests/ops_eq/names.rs	function
 eq.get_player_buried_corpse_count	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
@@ -4270,7 +4270,7 @@ eq.get_recipe_salvage_count	present	crates/eq-quest-lua	tests/ops_eq/recipes.rs	
 eq.get_recipe_salvage_item_ids	present	crates/eq-quest-lua	tests/ops_eq/recipes.rs	function
 eq.get_recipe_success_count	present	crates/eq-quest-lua	tests/ops_eq/recipes.rs	function
 eq.get_recipe_success_item_ids	present	crates/eq-quest-lua	tests/ops_eq/recipes.rs	function
-eq.get_remaining_time	present	crates/eq-quest-lua		function
+eq.get_remaining_time	present	crates/eq-quest-lua	tests/ops_eq/timers.rs	function
 eq.get_rule	present	crates/eq-quest-lua	tests/full_flow.rs	function
 eq.get_skill_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_spawn_condition	present	crates/eq-quest-lua		function
@@ -4297,8 +4297,8 @@ eq.get_spell_viral_minimum_spread_time	present	crates/eq-quest-lua	tests/ops_eq/
 eq.get_spell_viral_spread_range	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.get_task_activity_done_count	present	crates/eq-quest-lua	tests/g7c/lua_eq_tasks.rs	function
 eq.get_task_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_tasks.rs	function
-eq.get_timer_duration	present	crates/eq-quest-lua		function
-eq.get_timers	present	crates/eq-quest-lua		function
+eq.get_timer_duration	present	crates/eq-quest-lua	tests/ops_eq/timers.rs	function
+eq.get_timers	present	crates/eq-quest-lua	tests/ops_eq/timers.rs	function
 eq.get_zone	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	function
 eq.get_zone_bypass_expansion_check	present	crates/eq-quest-lua	tests/g7c/lua_eq_zone.rs	function, 2 overloads
 eq.get_zone_can_bind	present	crates/eq-quest-lua	tests/g7c/lua_eq_zone.rs	function, 2 overloads
@@ -4374,14 +4374,14 @@ eq.get_zone_weather	present	crates/eq-quest-lua	tests/g7c/lua_eq_zone.rs	functio
 eq.get_zone_ztype	present	crates/eq-quest-lua	tests/g7c/lua_eq_zone.rs	function, 2 overloads
 eq.handin	present	crates/eq-quest-lua		function
 eq.has_recipe_learned	present	crates/eq-quest-lua	tests/ops_eq/recipes.rs	function
-eq.has_timer	present	crates/eq-quest-lua		function
+eq.has_timer	present	crates/eq-quest-lua	tests/ops_eq/timers.rs	function
 eq.is_ae_duration_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_ae_nuke_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_ae_rain_nuke_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_alliance_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_bard_only_stack_effect	present	crates/eq-quest-lua		function
 eq.is_bard_song	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
-eq.is_beneficial_spell	present	crates/eq-quest-lua	tests/g7c/lua_eq_spell_preds.rs	function
+eq.is_beneficial_spell	present	crates/eq-quest-lua	tests/g7c/lua_eq_spell_preds.rs tests/ops_eq/spell_preds.rs	function
 eq.is_blank_spell_effect	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_blind_spell	present	crates/eq-quest-lua	tests/g7c/lua_eq_spell_preds.rs	function
 eq.is_buff_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
@@ -4395,9 +4395,9 @@ eq.is_charm_spell	present	crates/eq-quest-lua	tests/g7c/lua_eq_spell_preds.rs	fu
 eq.is_classic_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_combat_skill	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_complete_heal_duration_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
-eq.is_complete_heal_spell	present	crates/eq-quest-lua		function
+eq.is_complete_heal_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_content_flag_enabled	present	crates/eq-quest-lua		function
-eq.is_cure_spell	present	crates/eq-quest-lua		function
+eq.is_cure_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_current_expansion_call_of_the_forsaken	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_current_expansion_classic	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_current_expansion_depths_of_darkhollow	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
@@ -4427,7 +4427,7 @@ eq.is_current_expansion_underfoot	present	crates/eq-quest-lua	tests/g7c/lua_eq_l
 eq.is_current_expansion_veil_of_alaris	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_damage_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_death_save_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
-eq.is_debuff_spell	present	crates/eq-quest-lua		function
+eq.is_debuff_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_depths_of_darkhollow_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_detrimental_spell	present	crates/eq-quest-lua	tests/g7c/lua_eq_spell_preds.rs	function
 eq.is_disc_tome	present	crates/eq-quest-lua		function
@@ -4439,19 +4439,19 @@ eq.is_dragons_of_norrath_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lo
 eq.is_effect_ignored_in_stacking	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_effect_in_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_empires_of_kunark_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
-eq.is_fast_heal_spell	present	crates/eq-quest-lua		function
+eq.is_fast_heal_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_fear_spell	present	crates/eq-quest-lua	tests/g7c/lua_eq_spell_preds.rs	function
 eq.is_focus_limit	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_full_death_save_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_gate_spell	present	crates/eq-quest-lua	tests/g7c/lua_eq_spell_preds.rs	function
 eq.is_gates_of_discord_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
-eq.is_group_complete_heal_spell	present	crates/eq-quest-lua		function
-eq.is_group_heal_over_time_spell	present	crates/eq-quest-lua		function
+eq.is_group_complete_heal_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
+eq.is_group_heal_over_time_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_group_only_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_group_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_harmony_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_haste_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
-eq.is_heal_over_time_spell	present	crates/eq-quest-lua		function
+eq.is_heal_over_time_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_health_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_hotzone	present	crates/eq-quest-lua		function
 eq.is_house_of_thule_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
@@ -4474,8 +4474,8 @@ eq.is_no_detrimental_spell_aggro_spell	present	crates/eq-quest-lua	tests/ops_eq/
 eq.is_npc_spawned	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_omens_of_war_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_partial_death_save_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
-eq.is_partial_resistable_spell	present	crates/eq-quest-lua		function
-eq.is_paused_timer	present	crates/eq-quest-lua		function
+eq.is_partial_resistable_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
+eq.is_paused_timer	present	crates/eq-quest-lua	tests/ops_eq/timers.rs	function
 eq.is_pbae_nuke_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_percental_heal_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_persist_death_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
@@ -4486,10 +4486,10 @@ eq.is_pulsing_bard_song	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	
 eq.is_pure_nuke_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_rain_of_fear_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_raining	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
-eq.is_regular_group_heal_spell	present	crates/eq-quest-lua		function
-eq.is_regular_single_target_heal_spell	present	crates/eq-quest-lua		function
-eq.is_resist_debuff_spell	present	crates/eq-quest-lua		function
-eq.is_resistable_spell	present	crates/eq-quest-lua		function
+eq.is_regular_group_heal_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
+eq.is_regular_single_target_heal_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
+eq.is_resist_debuff_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
+eq.is_resistable_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_rest_allowed_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_resurrection_effects	present	crates/eq-quest-lua		function
 eq.is_ring_of_scale_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
@@ -4497,7 +4497,7 @@ eq.is_rune_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	functio
 eq.is_sacrifice_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_secrets_of_faydwer_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_seeds_of_destruction_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
-eq.is_self_conversion_spell	present	crates/eq-quest-lua		function
+eq.is_self_conversion_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_shadow_step_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_short_duration_buff	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_snowing	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
@@ -4509,7 +4509,7 @@ eq.is_summon_item_spell	present	crates/eq-quest-lua	tests/g7c/lua_eq_spell_preds
 eq.is_summon_pc_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_summon_pet_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_summon_skeleton_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
-eq.is_summon_spell	present	crates/eq-quest-lua		function
+eq.is_summon_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_suspendable_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_target_required_for_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_targetable_ae_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
@@ -4519,7 +4519,7 @@ eq.is_task_appropriate	present	crates/eq-quest-lua	tests/g7c/lua_eq_tasks.rs	fun
 eq.is_task_completed	present	crates/eq-quest-lua	tests/g7c/lua_eq_tasks.rs	function
 eq.is_task_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_tasks.rs	function
 eq.is_teleport_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
-eq.is_tgb_compatible_spell	present	crates/eq-quest-lua		function
+eq.is_tgb_compatible_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_the_broken_mirror_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_the_buried_sea_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_the_burning_lands_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
@@ -4535,7 +4535,7 @@ eq.is_translocate_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	
 eq.is_underfoot_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.is_valid_spell	present	crates/eq-quest-lua	tests/g7c/lua_eq_spell_preds.rs	function
 eq.is_veil_of_alaris_enabled	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
-eq.is_very_fast_heal_spell	present	crates/eq-quest-lua		function
+eq.is_very_fast_heal_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_virus_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.item_link	present	crates/eq-quest-lua		function, 10 overloads
 eq.last_task_in_set	present	crates/eq-quest-lua	tests/ops_eq/task_sets.rs	function
@@ -4553,7 +4553,7 @@ eq.modify_npc_stat	present	crates/eq-quest-lua		function
 eq.move_to	present	crates/eq-quest-lua		function, 3 overloads
 eq.next_task_in_set	present	crates/eq-quest-lua	tests/ops_eq/task_sets.rs	function
 eq.pause	present	crates/eq-quest-lua		function
-eq.pause_timer	present	crates/eq-quest-lua		function
+eq.pause_timer	present	crates/eq-quest-lua	tests/ops_eq/timers.rs	function
 eq.popup	present	crates/eq-quest-lua		function, 4 overloads
 eq.popup_break	present	crates/eq-quest-lua	tests/ops_eq/popup_strings.rs	function, 2 overloads
 eq.popup_center_message	present	crates/eq-quest-lua	tests/ops_eq/popup_strings.rs	function
@@ -4570,10 +4570,10 @@ eq.register_npc_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.register_player_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.register_spell_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.reloadzonestaticdata	present	crates/eq-quest-lua		function
-eq.remove_all_expedition_lockouts_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
+eq.remove_all_expedition_lockouts_by_char_id	present	crates/eq-quest-lua	tests/ops_eq/expedition_lockouts.rs	function, 2 overloads
 eq.remove_all_from_instance	present	crates/eq-quest-lua	tests/ops_eq/instances.rs	function
 eq.remove_area	present	crates/eq-quest-lua		function
-eq.remove_expedition_lockout_by_char_id	present	crates/eq-quest-lua		function
+eq.remove_expedition_lockout_by_char_id	present	crates/eq-quest-lua	tests/ops_eq/expedition_lockouts.rs	function
 eq.remove_from_instance	present	crates/eq-quest-lua	tests/ops_eq/instances.rs	function
 eq.remove_from_instance_by_char_id	present	crates/eq-quest-lua	tests/ops_eq/instances.rs	function
 eq.remove_item	present	crates/eq-quest-lua		function, 2 overloads
@@ -4586,7 +4586,7 @@ eq.repop_zone	present	crates/eq-quest-lua		function, 2 overloads
 eq.reset_task_activity	present	crates/eq-quest-lua		function
 eq.respawn	present	crates/eq-quest-lua		function
 eq.resume	present	crates/eq-quest-lua		function
-eq.resume_timer	present	crates/eq-quest-lua		function
+eq.resume_timer	present	crates/eq-quest-lua	tests/ops_eq/timers.rs	function
 eq.safe_move	present	crates/eq-quest-lua		function
 eq.say_link	present	crates/eq-quest-lua		function, 3 overloads
 eq.scribe_spells	present	crates/eq-quest-lua		function, 2 overloads
@@ -4612,7 +4612,7 @@ eq.set_proximity_range	present	crates/eq-quest-lua		function, 3 overloads
 eq.set_rule	present	crates/eq-quest-lua		function
 eq.set_sky	present	crates/eq-quest-lua		function
 eq.set_time	present	crates/eq-quest-lua		function, 2 overloads
-eq.set_timer	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/soak.rs	function, 4 overloads
+eq.set_timer	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/ops_eq/timers.rs tests/soak.rs	function, 4 overloads
 eq.signal	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs tests/scenarios/quest_events_g7b.rs	function, 2 overloads
 eq.silent_say_link	present	crates/eq-quest-lua		function, 2 overloads
 eq.snow	present	crates/eq-quest-lua		function
@@ -4623,9 +4623,9 @@ eq.spawn_from_spawn2	present	crates/eq-quest-lua		function
 eq.spawn_grid	present	crates/eq-quest-lua		function
 eq.start	present	crates/eq-quest-lua		function
 eq.stop	present	crates/eq-quest-lua		function
-eq.stop_all_timers	present	crates/eq-quest-lua		function, 4 overloads
+eq.stop_all_timers	present	crates/eq-quest-lua	tests/ops_eq/timers.rs	function, 4 overloads
 eq.stop_follow	present	crates/eq-quest-lua		function
-eq.stop_timer	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/soak.rs	function, 4 overloads
+eq.stop_timer	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/ops_eq/timers.rs tests/soak.rs	function, 4 overloads
 eq.summon_all_player_corpses	present	crates/eq-quest-lua		function
 eq.summon_buried_player_corpse	present	crates/eq-quest-lua		function
 eq.target_global	present	crates/eq-quest-lua		function

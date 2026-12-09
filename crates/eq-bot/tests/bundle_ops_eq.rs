@@ -8,6 +8,8 @@ mod common;
 mod cross_zone;
 #[path = "ops_eq/data_buckets.rs"]
 mod data_buckets;
+#[path = "ops_eq/expedition_lockouts.rs"]
+mod expedition_lockouts;
 #[path = "ops_eq/harness.rs"]
 mod harness;
 #[path = "ops_eq/initiator_state.rs"]
@@ -34,5 +36,7 @@ mod spell_preds;
 mod spell_stats;
 #[path = "ops_eq/task_sets.rs"]
 mod task_sets;
+#[path = "ops_eq/timers.rs"]
+mod timers;
 #[path = "ops_eq/zone_opcodes.rs"]
 mod zone_opcodes;

@@ -41,6 +41,12 @@ pub async fn run_phased_texts(
     std::fs::create_dir_all(&global).unwrap();
     let p = st.prefix.clone();
     let mut c = st.conn().await;
+    // a stack can run several of these: forget the answers of the one before
+    c.query_drop(format!(
+        "DELETE FROM {p}data_buckets WHERE `key` LIKE '%oe:%'"
+    ))
+    .await
+    .unwrap();
     let phased = !setup.is_empty();
     let mut script = format!(
         "{prelude}\nlocal function r(i, f)\n  local ok, v = pcall(f)\n  eq.set_data(\"oe:q\" .. i, ok and tostring(v) or (\"ERR \" .. tostring(v)))\nend\nlocal function check(e)\n"

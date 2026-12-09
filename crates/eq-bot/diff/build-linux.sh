@@ -19,6 +19,6 @@ trap 'git -C "$SRC" apply -R "$HERE/eqbot-world-udp-port.patch"' EXIT
 # copy, and upstream (written for another compiler) lacks some standard includes that GCC 13 wants
 cmake -S "$SRC" -B "$OUT" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_TOOLCHAIN_FILE="$HERE/linux-shims/toolchain.cmake" -DCMAKE_CXX_FLAGS="-I$HERE/linux-shims/include -DCEREAL_RAPIDJSON_ASSERT=RAPIDJSON_ASSERT -include string -include cstdint -include cstring -include cstdlib -include algorithm" -DCMAKE_PREFIX_PATH="$HERE/linux-shims" \
   -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-  -DEQEMU_BUILD_PERL=OFF -DEQEMU_BUILD_LUA=OFF -DEQEMU_BUILD_LOGIN=ON -DEQEMU_BUILD_CLIENT_FILES=OFF \
+  -DEQEMU_BUILD_PERL=OFF -DEQEMU_BUILD_LUA=ON -DEQEMU_BUILD_LOGIN=ON -DEQEMU_BUILD_CLIENT_FILES=OFF \
   -DEQEMU_BUILD_PCH=ON -DEQEMU_BUILD_TESTS=OFF
 cmake --build "$OUT" --target world zone loginserver shared_memory -- -k 0

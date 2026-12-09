@@ -145,6 +145,94 @@ jobs:
           fi
 
 
+  # crates/eq-bot/tests/diff_cpp.rs: the same scripted bot sessions against the vanilla C++ servers (same pinned
+  # build and ccache as the job above, Lua on) and the Rust servers; the packets per opcode and the database rows
+  # are compared after the masks. Its own job so that the performance comparison keeps its time.
+  diff-cpp:
+    name: differential, C++ vs Rust (linux-arm64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      CPP_SHA: 1d9cb5c7cc56febe2134bb25bc0a29d09072556d
+      CCACHE_DIR: ${{ github.workspace }}/.acceptance/ccache
+      CCACHE_MAXSIZE: 1500M
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: eqemu
+          MARIADB_DATABASE: peq
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      - id: week
+        run: echo "key=peq-dump-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: dump
+        with:
+          path: .acceptance/peq-dump.zip
+          key: ${{ steps.week.outputs.key }}
+      - name: Download the PEQ database dump
+        if: steps.dump.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .acceptance
+          curl -fsSL --retry 3 https://db.eqemu.dev/latest -o .acceptance/peq-dump.zip
+          ls -la .acceptance/peq-dump.zip
+      - name: Load the database
+        run: |
+          command -v mysql || { sudo apt-get update && sudo apt-get install -y mariadb-client; }
+          unzip -q -o .acceptance/peq-dump.zip -d .acceptance/db
+          cd .acceptance/db/peq-dump
+          ls create_tables_*.sql | grep -v queryserv |
+            xargs -P 4 -I {} mysql -h127.0.0.1 -uroot peq -e "source {}"
+      - name: Server folder
+        run: |
+          mkdir -p .acceptance/server
+          echo '{"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}' > .acceptance/server/eqemu_config.json
+      - name: C++ build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build ccache g++ libboost-dev libcereal-dev rapidjson-dev libfmt-dev \
+            libglm-dev libmariadb-dev libuv1-dev librecast-dev libluajit-5.1-dev libsodium-dev libssl-dev zlib1g-dev uuid-dev
+      - name: Upstream source at the pinned commit
+        run: |
+          mkdir -p .acceptance/eqemu && cd .acceptance/eqemu
+          git init -q
+          git fetch -q --depth 1 https://github.com/EQEmu/Server.git "$CPP_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: actions/cache/restore@v4
+        id: ccache
+        with:
+          path: .acceptance/ccache
+          key: ccache-${{ env.CPP_SHA }}-${{ hashFiles('crates/eq-bot/diff/build-linux.sh', 'crates/eq-bot/diff/linux-shims/**', 'crates/eq-bot/diff/eqbot-world-udp-port.patch') }}
+          restore-keys: ccache-${{ env.CPP_SHA }}-
+      - name: Build the C++ servers
+        run: crates/eq-bot/diff/build-linux.sh "$PWD/.acceptance/eqemu" "$PWD/.acceptance/cpp-build"
+      - uses: actions/cache/save@v4
+        if: steps.ccache.outputs.cache-hit != 'true'
+        with:
+          path: .acceptance/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Differential scenarios, C++ vs Rust
+        env:
+          EQBOT_CPP_BIN: ${{ github.workspace }}/.acceptance/cpp-build/bin
+          EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
+          EQBOT_DIFF_OUT: ${{ github.workspace }}/.acceptance/diff/report.json
+          EQBOT_DIFF_DUMP: ${{ github.workspace }}/.acceptance/diff/packets
+        run: |
+          mkdir -p .acceptance/diff/packets
+          cargo test -p eq-bot --test diff_cpp -- --nocapture --test-threads 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diff-cpp-linux-arm64
+          path: .acceptance/diff
+
   # crates/eq-bot/tests/compare_cpp.rs: the vanilla upstream C++ servers (EQEmu/Server at CPP_SHA, with the test
   # patch of crates/eq-bot/DIFF.md, built by crates/eq-bot/diff/build-linux.sh, ccache kept in actions/cache) and
   # the Rust release build under the same five bots, on this runner and this database. scripts/compare_rounds.sh

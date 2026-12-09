@@ -214,9 +214,10 @@ fn group7c_entity_list_and_corpse() {
                 bad.push(format!("{k}: want {want:?} got {got:?}"));
             }
         }
-        // MessageClose reached the sender (skip_sender false) and MessageStatus every client of status 0 and up
+        // MessageClose reached the sender (skip_sender false) and MessageStatus every client of status 0 and up: both are
+        // special messages (colour 15), not channel chat
         for line in ["g7c-close", "g7c-status"] {
-            if !gm.with_model(|m| m.chat.iter().any(|x| x.text == line)) {
+            if !gm.with_model(|m| m.texts.iter().any(|x| x.contains(line))) {
                 bad.push(format!("the client never got the line {line:?}"));
             }
         }

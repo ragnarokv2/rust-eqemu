@@ -38,7 +38,7 @@ impl Zone {
     }
 }
 
-fn get(host: &Rc<dyn QuestHost>, scope: BucketScope, key: String) -> String {
+pub(crate) fn get(host: &Rc<dyn QuestHost>, scope: BucketScope, key: String) -> String {
     host.data_call(DataCall::BucketGet { scope, key })
         .unwrap_or_default()
 }
@@ -59,7 +59,13 @@ fn expiry(host: &Rc<dyn QuestHost>, scope: BucketScope, key: String, remaining: 
     })
 }
 
-fn set(host: &Rc<dyn QuestHost>, scope: BucketScope, key: String, value: String, expires: String) {
+pub(crate) fn set(
+    host: &Rc<dyn QuestHost>,
+    scope: BucketScope,
+    key: String,
+    value: String,
+    expires: String,
+) {
     host.data_call(DataCall::BucketSet {
         scope,
         key,
@@ -511,7 +517,7 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
 
 /// (Mob::GetScopedBucketKeys)
 /// What a mob's scope is for its own buckets and globals: a client's character, an NPC's type.
-fn mob_scope(e: &Ent) -> Option<BucketScope> {
+pub(crate) fn mob_scope(e: &Ent) -> Option<BucketScope> {
     let i = e.host.mob(e.r.id)?;
     match e.r.kind {
         EntKind::Client => Some(BucketScope {

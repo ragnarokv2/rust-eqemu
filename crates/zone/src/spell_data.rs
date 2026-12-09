@@ -35,6 +35,8 @@ pub struct SpellExtra {
 /// The plain number columns of `SpellExtra`
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SpellInts {
+    /// `int8 short_buff_box`: -1, 0 or 1 (Lua `ShortBuffBox` and `eq.get_spell_stat` give the number)
+    pub short_buff_box: i32,
     pub ae_duration: i32,
     pub activated: i32,
     pub zone_type: i32,
@@ -231,6 +233,7 @@ impl SpellData {
             cast_on_other: r.cast_on_other.clone(),
             spell_fades: r.spell_fades.clone(),
             ints: SpellInts {
+                short_buff_box: i32::from(r.short_buff_box as i8),
                 ae_duration: r.AEDuration,
                 activated: r.Activated,
                 zone_type: r.zonetype,
@@ -311,7 +314,8 @@ impl SpellData {
             sneak: r.sneaking != 0,
             no_block: r.no_block != 0,
             affect_index: r.SpellAffectIndex,
-            short_buff: r.short_buff_box > 0,
+            // int8 passed as a bool (Mob::GetFirstBuffSlot): -1 counts
+            short_buff: r.short_buff_box != 0,
             dot_exempt: r.dot_stacking_exempt != 0,
             suspendable: r.suspendable != 0,
             persist_death: r.persistdeath != 0,
@@ -564,5 +568,27 @@ impl Spells {
         u16::try_from(id)
             .ok()
             .is_some_and(|id| self.entries.contains_key(&id))
+    }
+}
+
+#[cfg(test)]
+mod short_buff_tests {
+    use super::*;
+    use eq_db_repos::tables::spells_new::SpellsNew;
+
+    /// spdat.h: `int8 short_buff_box; // != 0, goes to short buff box`, and `Mob::GetFirstBuffSlot(bool disc, bool song)`
+    /// is called with it, so -1 (3375 rows of the PEQ table) is a short buff like 1.
+    #[test]
+    fn a_nonzero_short_buff_box_is_a_short_buff() {
+        for (v, want) in [(0, false), (1, true), (-1, true)] {
+            let row = SpellsNew {
+                short_buff_box: v,
+                ..Default::default()
+            };
+            let d = SpellData::from_row(row, 5);
+            assert_eq!(d.short_buff, want, "{v}");
+            // Lua ShortBuffBox / eq.get_spell_stat answer the int8 itself
+            assert_eq!(d.extra.ints.short_buff_box, v, "{v}");
+        }
     }
 }

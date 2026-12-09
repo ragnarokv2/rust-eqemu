@@ -1,0 +1,38 @@
+//! Scenarios for the zone client opcodes and `eq.*` functions that no other scenario names. One test binary
+//! of its own; each module says what it checks. Runs a real stack (scratch tables); skips without
+//! `EQEMU_SERVER_DIR`.
+
+#[allow(dead_code, unused_imports)]
+mod common;
+#[path = "ops_eq/cross_zone.rs"]
+mod cross_zone;
+#[path = "ops_eq/data_buckets.rs"]
+mod data_buckets;
+#[path = "ops_eq/harness.rs"]
+mod harness;
+#[path = "ops_eq/initiator_state.rs"]
+mod initiator_state;
+#[path = "ops_eq/instances.rs"]
+mod instances;
+#[path = "ops_eq/item_stats.rs"]
+mod item_stats;
+#[path = "ops_eq/ldon.rs"]
+mod ldon;
+#[path = "ops_eq/lookups.rs"]
+mod lookups;
+#[path = "ops_eq/lua_bots_off.rs"]
+mod lua_bots_off;
+#[path = "ops_eq/names.rs"]
+mod names;
+#[path = "ops_eq/popup_strings.rs"]
+mod popup_strings;
+#[path = "ops_eq/recipes.rs"]
+mod recipes;
+#[path = "ops_eq/spell_preds.rs"]
+mod spell_preds;
+#[path = "ops_eq/spell_stats.rs"]
+mod spell_stats;
+#[path = "ops_eq/task_sets.rs"]
+mod task_sets;
+#[path = "ops_eq/zone_opcodes.rs"]
+mod zone_opcodes;

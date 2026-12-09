@@ -4288,7 +4288,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
 }
 
 /// GetClassIDName(class_id) for the player classes (level 1 titles).
-fn class_name(class: u8) -> &'static str {
+pub(crate) fn class_name(class: u8) -> &'static str {
     match class {
         1 => "Warrior",
         2 => "Cleric",
@@ -4349,6 +4349,7 @@ impl UserData for EntityList {
             crate::bindings::class_lookup(lua, &["EntityList"], key)
         });
         crate::entity_list_api::add_methods(m);
+        crate::bot_api::add_entity_list_methods(m);
         let by_type = |h: &Rc<dyn QuestHost>, id: u32| {
             h.entities(EntKind::Npc)
                 .into_iter()
@@ -4780,6 +4781,7 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     crate::name_lookup_api::install(lua, eq, me.clone())?;
     crate::recipe_api::install(lua, eq, me.clone())?;
     crate::eq_lookup_api::install(lua, eq, me.clone())?;
+    crate::bot_api::install(lua, eq, me.clone())?;
     crate::mail_api::install(lua, eq, me.clone())?;
     crate::create_npc_api::install(lua, eq, me.clone())?;
     crate::eq_lookup_api::install_popup(lua, eq, me.clone())?;

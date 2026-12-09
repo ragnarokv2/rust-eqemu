@@ -233,6 +233,7 @@ impl UserData for Ent {
         crate::api::add_ent_methods(m);
         crate::handin::add_ent_methods(m);
         crate::data_api::add_ent_methods(m);
+        crate::bot_api::add_ent_methods(m);
         crate::mob_api::add_ent_methods(m);
         crate::act_api::add_ent_methods(m);
         crate::get_api::add_ent_methods(m);
@@ -364,6 +365,10 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
         ev.set("aa_gained", Event::AaGain.id())?;
         ev.set("aa_exp_gained", Event::AaExpGain.id())?;
         ev.set("read", Event::ReadItem.id())?;
+        // bot events: ids of lua_general.cpp; with bots out of scope none is raised
+        ev.set("bot_create", 113)?;
+        ev.set("equip_item_bot", 116)?;
+        ev.set("unequip_item_bot", 117)?;
         g.set("Event", ev)?;
         crate::packet_api::install(lua)?;
         // MT, Class, Faction, Slot, Zone, ... (lua_register_message_types and the other constant tables)

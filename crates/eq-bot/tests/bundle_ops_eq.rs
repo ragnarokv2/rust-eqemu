@@ -6,10 +6,14 @@
 mod aa_and_exp;
 #[allow(dead_code, unused_imports)]
 mod common;
+#[path = "ops_eq/corpses.rs"]
+mod corpses;
 #[path = "ops_eq/cross_zone.rs"]
 mod cross_zone;
 #[path = "ops_eq/data_buckets.rs"]
 mod data_buckets;
+#[path = "ops_eq/doors_and_npcs.rs"]
+mod doors_and_npcs;
 #[path = "ops_eq/expedition_lockouts.rs"]
 mod expedition_lockouts;
 #[path = "ops_eq/harness.rs"]
@@ -28,12 +32,22 @@ mod lookups;
 mod lua_bots_off;
 #[path = "ops_eq/names.rs"]
 mod names;
+#[path = "ops_eq/parcels_mail.rs"]
+mod parcels_mail;
 #[path = "ops_eq/popup_strings.rs"]
 mod popup_strings;
 #[path = "ops_eq/recipes.rs"]
 mod recipes;
+#[path = "ops_eq/rules_header.rs"]
+mod rules_header;
+#[path = "ops_eq/say_links.rs"]
+mod say_links;
+#[path = "ops_eq/spawn_conditions.rs"]
+mod spawn_conditions;
 #[path = "ops_eq/spawn_depop.rs"]
 mod spawn_depop;
+#[path = "ops_eq/spawn_shapes.rs"]
+mod spawn_shapes;
 #[path = "ops_eq/spell_lists.rs"]
 mod spell_lists;
 #[path = "ops_eq/spell_preds.rs"]

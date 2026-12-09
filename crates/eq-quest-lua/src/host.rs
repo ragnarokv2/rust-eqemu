@@ -1156,6 +1156,8 @@ pub enum HostAction {
 /// What a script reads about a door (`Lua_Door`): a snapshot of `Doors`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DoorInfo {
+    /// the entity id (`EntityList::GetDoorsByID`, what `eq.create_door` returns)
+    pub entity_id: u32,
     /// `GetDoorID` (the in-zone number the clients use)
     pub door_id: u32,
     /// `GetDoorDBID`

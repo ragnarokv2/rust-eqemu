@@ -56,6 +56,8 @@ const FULL: &[&str] = &[
 /// empty copies: what the flows write or look up
 const EMPTY: &[&str] = &[
     "account",
+    // Client:SetAccountFlag / GetAccountFlag
+    "account_flags",
     "character_data",
     "character_bind",
     // `#show peqzone_flags` and `#show quest_globals` read these
@@ -100,6 +102,8 @@ const EMPTY: &[&str] = &[
     "tasks",
     // TaskManager::LoadTaskSets (eq.first_task_in_set and the like)
     "tasksets",
+    // Saylink::GetOrSaveSaylink (eq.say_link)
+    "saylink",
     "task_activities",
     "character_tasks",
     "character_activities",

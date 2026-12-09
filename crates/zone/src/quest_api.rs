@@ -429,6 +429,7 @@ impl Server {
             let r = &d.row;
             g.entry(u32::from(d.door_id))
                 .or_insert_with(|| eq_quest_lua::DoorInfo {
+                    entity_id: u32::from(d.entity_id),
                     door_id: u32::from(d.door_id),
                     db_id: r.id as u32,
                     name: r.name.clone(),

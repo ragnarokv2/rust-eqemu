@@ -514,6 +514,10 @@ impl Server {
             close_timer_ms: 5000,
             ..DoorRow::default()
         };
+        // RemoveAllDoors + LoadZoneDoors before the add: a door an earlier call made (it is in no table) is gone,
+        // and the doors of the table are fresh
+        self.entity.doors.clear();
+        self.load_zone_doors().await;
         let eid = match entity_id {
             Some(id) => {
                 self.entity.take_reserved(id);

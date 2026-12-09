@@ -153,10 +153,51 @@ const ROUND1: &[(&str, &str, &str)] = &[
         "e.self:IsEXPEnabled()",
         "false",
     ),
+    ("e.self:Sit()", "tostring(e.self:IsSitting())", "true"),
+    ("e.self:SetEndurance(1)", "e.self:GetEndurance()", "1"),
+    ("e.self:AddPVPPoints(9)", "e.self:GetPVPPoints()", "9"),
+    (
+        "e.self:SetClientMaxLevel(40)",
+        "e.self:GetClientMaxLevel()",
+        "40",
+    ),
+    ("e.self:SetDuelTarget(7)", "e.self:GetDuelTarget()", "7"),
+    (
+        "e.self:SetEnvironmentDamageModifier(5); e.self:SetInvulnerableEnvironmentDamage(true)",
+        "e.self:GetEnvironmentDamageModifier() .. ',' .. tostring(e.self:GetInvulnerableEnvironmentDamage())",
+        "5,true",
+    ),
+    (
+        "e.self:SetAccountFlag('g7c', 'val')",
+        "e.self:GetAccountFlag('g7c')",
+        "val",
+    ),
+    // SetHunger(1234) and SetThirst(1235) above leave the character hungry and thirsty
+    (
+        "",
+        "tostring(e.self:Hungry()) .. ',' .. tostring(e.self:Thirsty())",
+        "true,true",
+    ),
+    (
+        "",
+        "tostring(e.self:Connected()) .. ',' .. tostring(e.self:InZone()) .. ',' .. tostring(e.self:IsLD()) .. ',' .. e.self:GetCorpseCount()",
+        "true,true,false,0",
+    ),
+    (
+        "",
+        "tostring(e.self:IsAutoAttackEnabled()) .. ',' .. tostring(e.self:IsAutoFireEnabled())",
+        "false,false",
+    ),
 ];
 
 /// Round 2: what undoes round 1
 const ROUND2: &[(&str, &str, &str)] = &[
+    ("e.self:Stand()", "tostring(e.self:IsStanding())", "true"),
+    (
+        "e.self:ClearAccountFlag('g7c')",
+        "e.self:GetAccountFlag('g7c')",
+        "",
+    ),
     ("e.self:SetLevel(25)", "e.self:GetLevel()", "25"),
     (
         "e.self:DeleteBucket('g7c_k'); e.self:DeleteAccountBucket('g7c_a')",

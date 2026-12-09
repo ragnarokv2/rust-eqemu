@@ -47,7 +47,7 @@ fn group7c_raid_methods() {
     );
     let tweaks = vec![
         format!(
-            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype) VALUES ({TYPE}, 'Raiddummy', 10, 1, 1, 1000000, 0, 1)"
+            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) VALUES ({TYPE}, 'Raiddummy', 10, 1, 1, 1000000, 0, 1, 0, 1)"
         ),
         format!(
             "INSERT IGNORE INTO {{p}}spells_new SELECT * FROM spells_new WHERE id = (SELECT MIN(id) FROM (SELECT id FROM spells_new WHERE id < 30000 AND {pick}) t)"
@@ -268,13 +268,31 @@ end
             b.target_id(npc);
         }
         tokio::time::sleep(Duration::from_millis(1000)).await;
-        // 18 seconds of hits; the target and the attack are asked for again every 3 seconds
-        for _ in 0..6 {
+        // the bots hit until their swings show up in the damage packets (at most 90 seconds), then three more rounds;
+        // the target and the attack are asked for again every 3 seconds, and the dummy hits for at most 1 so the
+        // bots live through it
+        // hits on the dummy the bot's damage packets show
+        let hits = |bot: &eq_bot::Bot| {
+            bot.with_model(|m| {
+                m.damage_seen
+                    .iter()
+                    .filter(|d| d.0 == npc && d.3 > 0)
+                    .count()
+            })
+        };
+        let mut after = 0;
+        for _ in 0..30 {
             for b in &bots {
                 b.target_id(npc);
                 b.auto_attack(true);
             }
             tokio::time::sleep(Duration::from_millis(3000)).await;
+            if hits(&bots[0]) >= 6 {
+                after += 1;
+                if after >= 3 {
+                    break;
+                }
+            }
         }
         for b in &bots {
             b.auto_attack(false);

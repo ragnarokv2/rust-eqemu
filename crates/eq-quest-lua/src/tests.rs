@@ -300,6 +300,7 @@ impl QuestHost for Fake {
     }
     fn door_info(&self, door_id: u32) -> Option<crate::DoorInfo> {
         (door_id == 15 || door_id == 12).then(|| crate::DoorInfo {
+            entity_id: door_id,
             door_id,
             open_type: 58,
             lockpick: 100,

@@ -183,6 +183,8 @@ jobs:
       CPP_SHA: 1d9cb5c7cc56febe2134bb25bc0a29d09072556d
       CCACHE_DIR: ${{ github.workspace }}/.acceptance/ccache
       CCACHE_MAXSIZE: 1500M
+      # lld is installed by the step below; kept out of .cargo/config.toml so that a plain arm64 build needs no lld
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
     services:
       mariadb:
         image: mariadb:10.11
@@ -194,9 +196,6 @@ jobs:
         options: >-
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s --health-timeout=5s --health-retries=30
-    env:
-      # lld is installed by the step below; kept out of .cargo/config.toml so that a plain arm64 build needs no lld
-      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2

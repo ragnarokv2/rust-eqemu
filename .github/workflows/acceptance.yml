@@ -29,13 +29,16 @@ jobs:
         include:
           - name: linux-arm64-1
             os: ubuntu-24.04-arm
-            tests: coverage soak
+            tests: coverage
           - name: linux-arm64-2
             os: ubuntu-24.04-arm
-            tests: bundle_gm_events
+            tests: bundle_gm_events soak
           - name: linux-arm64-3
             os: ubuntu-24.04-arm
             tests: bundle_misc full_flow compare_cpp diff_cpp
+          - name: linux-arm64-4
+            os: ubuntu-24.04-arm
+            tests: bundle_g7c
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     services:
@@ -49,11 +52,13 @@ jobs:
         options: >-
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      # lld is installed by the step below; kept out of .cargo/config.toml so that a plain arm64 build needs no lld
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
     steps:
       - uses: actions/checkout@v5
       - run: .github/check-bot-shards.sh
       - uses: Swatinem/rust-cache@v2
-      # .cargo/config.toml links aarch64 with lld
       - run: command -v ld.lld || { sudo apt-get update && sudo apt-get install -y lld; }
       # the dump upstream's own dev container loads (.devcontainer/Makefile, inject-mariadb); kept for a
       # week so that a run does not depend on the download
@@ -119,10 +124,12 @@ jobs:
         options: >-
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      # lld is installed by the step below; kept out of .cargo/config.toml so that a plain arm64 build needs no lld
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
-      # .cargo/config.toml links aarch64 with lld
       - run: command -v ld.lld || { sudo apt-get update && sudo apt-get install -y lld; }
       - id: week
         run: echo "key=peq-dump-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
@@ -187,10 +194,12 @@ jobs:
         options: >-
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      # lld is installed by the step below; kept out of .cargo/config.toml so that a plain arm64 build needs no lld
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
-      # .cargo/config.toml links aarch64 with lld
       - run: command -v ld.lld || { sudo apt-get update && sudo apt-get install -y lld; }
       - id: week
         run: echo "key=peq-dump-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"

@@ -87,6 +87,10 @@ const FIXED: &[(&str, &str)] = &[
     ("z:IsUCSServerAvailable()", "false"),
     ("z:GetInstanceVersion()", "0"),
     ("z:VariableExists('g7c_none')", "false"),
+    // hardcoded: only Kedge and the Plane of Water below zero are water zones; a few zones have a special bind
+    ("z:IsWaterZone(0)", "false"),
+    ("z:IsSpecialBindLocation(0, 0, 0, 0)", "false"),
+    ("z:IsSpellBlocked(9999999, 0, 0, 0)", "false"),
 ];
 
 /// (round, statements, check, expected): the statements of a round run on `#g7czsN`, its checks on `#g7czgN`
@@ -110,6 +114,39 @@ const ROUND: &[(u8, &str, &str, &str)] = &[
         "z:SetEXPModifierByCharacterID(e.self:CharacterID(), 3.5); z:SetAAEXPModifierByCharacterID(e.self:CharacterID(), 4.5)",
         "z:GetEXPModifierByCharacterID(e.self:CharacterID()) .. ',' .. z:GetAAEXPModifierByCharacterID(e.self:CharacterID())",
         "1,4.5",
+    ),
+    // DeleteVariable leaves "" for a name (never nil); GetVariables lists the names, sorted
+    (
+        2,
+        "z:DeleteVariable('g7c_v'); z:SetVariable('g7c_w', 'w'); z:SetVariable('g7c_a', 'a')",
+        "tostring(z:VariableExists('g7c_v')) .. ',' .. z:GetVariable('g7c_v') .. ',' .. table.concat(z:GetVariables(), ',')",
+        "false,,g7c_a,g7c_w",
+    ),
+    (
+        3,
+        "z:ClearVariables()",
+        "tostring(z:VariableExists('g7c_w')) .. ',' .. #z:GetVariables()",
+        "false,0",
+    ),
+    // a zone timer: its name, duration, and what is left; a hotzone flag; the instance time in zone 0
+    (
+        3,
+        "z:SetTimer('g7ct', 5000)",
+        "table.concat(z:GetTimers(), ',') .. '|' .. z:GetTimerDuration('g7ct') .. '|' .. tostring(z:IsPausedTimer('g7ct')) .. '|' .. tostring(z:HasTimer('g7ct')) .. '|' .. tostring(z:GetTimerRemainingTime('g7ct') > 0 and z:GetTimerRemainingTime('g7ct') <= 5000)",
+        "g7ct|5000|false|true|true",
+    ),
+    (
+        3,
+        "z:SetIsHotzone(true); z:SetInstanceTimer(10); z:SetInstanceTimeRemaining(77)",
+        "tostring(z:IsHotzone()) .. ',' .. z:GetInstanceTimeRemaining() .. ',' .. tostring(z:IsInstancePersistent())",
+        "true,77,false",
+    ),
+    // PauseTimer moves it to the paused list
+    (
+        4,
+        "z:PauseTimer('g7ct')",
+        "table.concat(z:GetPausedTimers(), ',') .. '|' .. #z:GetTimers() .. '|' .. z:GetTimerDuration('g7ct') .. '|' .. tostring(z:HasTimer('g7ct')) .. '|' .. tostring(z:IsPausedTimer('g7ct'))",
+        "g7ct|0|0|false|true",
     ),
 ];
 
@@ -158,6 +195,57 @@ fn group7c_zone_class_getters() {
             }
             cases.push((call.to_string(), v));
         }
+        // the graveyard of the zone row (zone.graveyard_id, then the graveyard row); none gives zeros and false
+        let gid: u32 = c
+            .query_first(format!(
+                "SELECT graveyard_id FROM zone WHERE zoneidnumber = {zid} AND version = 0"
+            ))
+            .await
+            .unwrap()
+            .unwrap_or(0);
+        let grave: (u32, String, String, String, String) = if gid > 0 {
+            c.query_first(format!(
+                "SELECT zone_id, CAST(x AS CHAR), CAST(y AS CHAR), CAST(z AS CHAR), CAST(heading AS CHAR) FROM {p}graveyard WHERE id = {gid}"
+            ))
+            .await
+            .unwrap()
+            .unwrap_or((0, "0".into(), "0".into(), "0".into(), "0".into()))
+        } else {
+            (0, "0".into(), "0".into(), "0".into(), "0".into())
+        };
+        for (call, want) in [
+            ("z:GetGraveyardID()", gid.to_string()),
+            ("z:GetGraveyardZoneID()", grave.0.to_string()),
+            ("z:GetGraveyardX()", grave.1.clone()),
+            ("z:GetGraveyardY()", grave.2.clone()),
+            ("z:GetGraveyardZ()", grave.3.clone()),
+            ("z:GetGraveyardHeading()", grave.4.clone()),
+            ("z:HasGraveyard()", (grave.0 > 0).to_string()),
+        ] {
+            cases.push((call.to_string(), want));
+        }
+        // IsCity is canbind == 2; HasWeather is false only with no rain and no snow chance at all
+        let (canbind, weather): (u32, u32) = c
+            .query_first(format!(
+                "SELECT canbind, (rain_chance1 + rain_chance2 + rain_chance3 + rain_chance4 + snow_chance1 + snow_chance2 + snow_chance3 + snow_chance4) FROM zone WHERE zoneidnumber = {zid} AND version = 0"
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        cases.push(("z:IsCity()".into(), (canbind == 2).to_string()));
+        cases.push(("z:HasWeather()".into(), (weather > 0).to_string()));
+        // "PID (<pid>) <long name> (<zone id>)"
+        let long: String = c
+            .query_first(format!(
+                "SELECT long_name FROM zone WHERE zoneidnumber = {zid} AND version = 0"
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        cases.push((
+            "(z:GetZoneDescription():gsub('^PID %(%d+%)', 'PID'))".into(),
+            format!("PID {long} ({zid})"),
+        ));
         for (call, want) in FIXED {
             cases.push((call.to_string(), want.to_string()));
         }
@@ -173,7 +261,7 @@ fn group7c_zone_class_getters() {
         let mut script = String::from(
             "local function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:z' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nlocal function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:ze' .. k, tostring(v)) end\nend\nfunction event_command(e)\n  local z = eq.get_zone()\n",
         );
-        for n in 1..=2u8 {
+        for n in 1..=4u8 {
             script += &format!("  if e.command == 'g7czs{n}' then\n");
             for (i, (round, setup, _, _)) in ROUND.iter().enumerate() {
                 if *round == n {
@@ -198,7 +286,7 @@ fn group7c_zone_class_getters() {
         tokio::time::sleep(Duration::from_millis(3000)).await;
         st.enter(&mut bot, "Zonebot").await;
         let mut have: HashMap<String, String> = HashMap::new();
-        for n in 1..=2 {
+        for n in 1..=4 {
             bot.say(&format!("#g7czs{n}"));
             tokio::time::sleep(Duration::from_millis(3000)).await;
             bot.say(&format!("#g7czg{n}"));

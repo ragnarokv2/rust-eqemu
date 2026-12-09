@@ -47,6 +47,8 @@ const FULL: &[&str] = &[
     "command_subsettings",
     "base_data",
     "damageshieldtypes",
+    // Lua Zones:GetGraveyardX... read the graveyard row the zone row names
+    "graveyard",
     // Zone::LoadLevelEXPMods: read at zone boot with Zone:LevelBasedEXPMods (on in the PEQ rule set); an
     // empty copy would zero every experience gain
     "level_exp_mods",

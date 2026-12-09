@@ -644,3 +644,106 @@ fn spell_predicates_that_read_other_spells() {
         run_cases(&st, "Healpredone", &prelude, &cases).await;
     });
 }
+
+#[test]
+fn spell_counters_triggers_and_zone_types() {
+    // every spell, so that the spells a trigger names are in the zone's table
+    let tweaks = vec![
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id < 30000 AND player_1 <> ''"
+            .to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        let p = st.prefix.clone();
+        let mut c = st.conn().await;
+        let rows: Vec<mysql_async::Row> = c
+            .query(format!(
+                "SELECT * FROM {p}spells_new WHERE player_1 <> '' AND id >= 2 AND id < 65535 ORDER BY id"
+            ))
+            .await
+            .unwrap();
+        let zone_types: std::collections::HashMap<i64, i64> = rows
+            .iter()
+            .map(|r| (col(r, "id"), col(r, "zonetype")))
+            .collect();
+        let table = Table(rows.iter().map(sp_from_row).map(|s| (s.id, s)).collect());
+        let mut ids: Vec<i64> = table.0.keys().copied().filter(|i| i % 41 == 0).collect();
+        ids.sort_unstable();
+        let prelude = format!(
+            "local IDS = {{{}}}\nlocal function nums(f, ...)\n  local t = {{}}\n  for i, id in ipairs(IDS) do t[i] = tostring(f(id, ...)) end\n  return table.concat(t, ',')\nend\n",
+            ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",")
+        );
+        let join =
+            |f: &dyn Fn(i64) -> String| ids.iter().map(|i| f(*i)).collect::<Vec<_>>().join(",");
+        // CalculateXCounters: the sum of the positive base values of one effect; CalculateCounters: the first non-zero
+        let counters = |id: i64, e: i64| -> i64 {
+            let s = &table.0[&id];
+            (0..12)
+                .filter(|i| s.eff[*i] == e && s.base[*i] > 0)
+                .map(|i| s.base[i])
+                .sum()
+        };
+        let mut cases: Vec<(String, String)> = Vec::new();
+        for (name, e) in [
+            ("eq.calculate_poison_counters", 36),
+            ("eq.calculate_disease_counters", 35),
+            ("eq.calculate_curse_counters", 116),
+            ("eq.calculate_corruption_counters", 369),
+        ] {
+            cases.push((
+                format!("nums({name})"),
+                join(&|id| counters(id, e).to_string()),
+            ));
+        }
+        cases.push((
+            "nums(eq.calculate_counters)".into(),
+            join(&|id| {
+                [36, 35, 116, 369]
+                    .iter()
+                    .map(|e| counters(id, *e))
+                    .find(|n| *n != 0)
+                    .unwrap_or(0)
+                    .to_string()
+            }),
+        ));
+        // GetSpellFuriousBash: the SpellHateMod (130) value when a LimitEffect (137) slot has the value 999
+        cases.push((
+            "nums(eq.get_spell_furious_bash)".into(),
+            join(&|id| {
+                let s = &table.0[&id];
+                let mut m = 0;
+                let mut found = false;
+                for i in 0..12 {
+                    if s.eff[i] == 130 {
+                        m = s.base[i];
+                    } else if s.eff[i] == 137 && s.base[i] == 999 {
+                        found = true;
+                    }
+                }
+                (if found { m } else { 0 }).to_string()
+            }),
+        ));
+        for e in [0i64, 100, 101] {
+            cases.push((
+                format!("nums(eq.get_spell_trigger_spell_id, {e})"),
+                join(&|id| table.trigger(id, e).to_string()),
+            ));
+        }
+        // zonetype is an int8 in the C++ (255 is -1, every zone type)
+        for zt in [0i64, 1, 4] {
+            cases.push((
+                format!("nums(eq.is_spell_usable_in_this_zone_type, {zt})"),
+                join(&|id| {
+                    let z = i64::from(zone_types[&id] as i8);
+                    (z == -1 || z == zt).to_string()
+                }),
+            ));
+        }
+        cases.push((
+            "eq.is_spell_usable_in_this_zone_type(1, 0)".into(),
+            "false".into(),
+        ));
+        cases.push(("eq.calculate_counters(1)".into(), "0".into()));
+        cases.push(("eq.get_spell_furious_bash(1)".into(), "0".into()));
+        run_cases(&st, "Counterone", &prelude, &cases).await;
+    });
+}

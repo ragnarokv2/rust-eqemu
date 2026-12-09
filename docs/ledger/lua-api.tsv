@@ -4001,11 +4001,11 @@ eq.attack	present	crates/eq-quest-lua		function
 eq.attack_npc	present	crates/eq-quest-lua		function
 eq.attack_npc_type	present	crates/eq-quest-lua		function
 eq.bury_player_corpse	present	crates/eq-quest-lua		function
-eq.calculate_corruption_counters	present	crates/eq-quest-lua		function
-eq.calculate_counters	present	crates/eq-quest-lua		function
-eq.calculate_curse_counters	present	crates/eq-quest-lua		function
-eq.calculate_disease_counters	present	crates/eq-quest-lua		function
-eq.calculate_poison_counters	present	crates/eq-quest-lua		function
+eq.calculate_corruption_counters	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
+eq.calculate_counters	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
+eq.calculate_curse_counters	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
+eq.calculate_disease_counters	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
+eq.calculate_poison_counters	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.cast_spell	present	crates/eq-quest-lua		function
 eq.check_instance_by_char_id	present	crates/eq-quest-lua	tests/ops_eq/instances.rs	function
 eq.check_name_filter	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
@@ -4277,7 +4277,7 @@ eq.get_spawn_condition	present	crates/eq-quest-lua		function
 eq.get_spell	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	function
 eq.get_spell_effect_description_number	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.get_spell_effect_index	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
-eq.get_spell_furious_bash	present	crates/eq-quest-lua		function
+eq.get_spell_furious_bash	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.get_spell_level	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_spell_minimum_level	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_spell_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
@@ -4291,7 +4291,7 @@ eq.get_spell_resist_type	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs
 eq.get_spell_resurrection_sickness_check	present	crates/eq-quest-lua		function
 eq.get_spell_stat	present	crates/eq-quest-lua	tests/ops_eq/spell_stats.rs	function, 2 overloads
 eq.get_spell_target_type	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
-eq.get_spell_trigger_spell_id	present	crates/eq-quest-lua		function
+eq.get_spell_trigger_spell_id	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.get_spell_viral_maximum_spread_time	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.get_spell_viral_minimum_spread_time	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.get_spell_viral_spread_range	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
@@ -4501,7 +4501,7 @@ eq.is_self_conversion_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds
 eq.is_shadow_step_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_short_duration_buff	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_snowing	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
-eq.is_spell_usable_in_this_zone_type	present	crates/eq-quest-lua		function, 2 overloads
+eq.is_spell_usable_in_this_zone_type	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function, 2 overloads
 eq.is_stackable_dot	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function
 eq.is_stun_spell	present	crates/eq-quest-lua	tests/g7c/lua_eq_spell_preds.rs	function
 eq.is_succor_spell	present	crates/eq-quest-lua	tests/ops_eq/spell_preds.rs	function

@@ -561,7 +561,8 @@ impl Server {
                     .map(|n| n.combat.hate.entries().collect())
                     .unwrap_or_default();
                 if let Some(t) = self.entity.npcs.get_mut(&to) {
-                    for (who, hate, damage) in entries {
+                    // the list yields (id, damage, hate)
+                    for (who, damage, hate) in entries {
                         t.combat.add_hate(who, hate, damage, false);
                     }
                 }
@@ -1583,7 +1584,8 @@ mod tests {
             .add(901, 5, 0);
         s.quest_mob_op(a, MobOp::CopyHateList(u32::from(b)));
         let got: Vec<_> = s.entity.npcs[&b].combat.hate.entries().collect();
-        assert_eq!(got, [(900, 50, 7), (901, 5, 0)]);
+        // (id, damage, hate): the hate 50 and the damage 7 of the first entry arrive as they were
+        assert_eq!(got, [(900, 7, 50), (901, 0, 5)]);
     }
 
     /// Mob:HealDamage heals up to the maximum, SetDisableMelee flags the mob, the nimbus effects fill the three

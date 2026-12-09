@@ -3,12 +3,16 @@
 
 #[allow(dead_code, unused_imports)]
 mod common;
+#[path = "g7c/lua_client_msgs.rs"]
+mod lua_client_msgs_g7c;
 #[path = "g7c/lua_inventory.rs"]
 mod lua_inventory_g7c;
 #[path = "g7c/lua_item.rs"]
 mod lua_item_g7c;
 #[path = "g7c/lua_item_inst.rs"]
 mod lua_item_inst_g7c;
+#[path = "g7c/lua_mob_area.rs"]
+mod lua_mob_area_g7c;
 #[path = "g7c/lua_mob_buffs.rs"]
 mod lua_mob_buffs_g7c;
 #[path = "g7c/lua_mob_hate.rs"]

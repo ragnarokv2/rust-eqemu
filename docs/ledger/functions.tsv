@@ -1176,7 +1176,7 @@ zone/client.cpp Client::SendAlternateCurrencyValues	present	crates/zone/src/alt_
 zone/client.cpp Client::SendBotCommandHelpWindow	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::SendChatLineBreak	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/client.cpp Client::SendClearMercInfo	excluded	S2 mercenaries	-	evidence.tsv
-zone/client.cpp Client::SendColoredText	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/client.cpp Client::SendColoredText	present	crates/eq-bot/src/model.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client.cpp Client::SendCrossZoneMessage	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SendCrossZoneMessageString	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SendCrystalCounts	present	crates/zone/src/augments.rs	-	evidence.tsv

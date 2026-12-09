@@ -4702,12 +4702,16 @@ mod tests {
         s.op_combat_ability(c, u32::from(n), RANGED, sk::ARCHERY)
             .await;
         // Mob::SendItemAnimation: the arrow's picture flies with the hit
-        assert!(
-            s.entity.clients[&c]
-                .outbox
-                .iter()
-                .any(|(op, _)| *op == eq_rof2::ops::OP_SomeItemPacketMaybe),
-            "the arrow animation"
+        let (_, b) = s.entity.clients[&c]
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_SomeItemPacketMaybe)
+            .expect("the arrow animation");
+        let p: eq_rof2::structs::emu::Arrow_Struct = eq_rof2::pod::read(b).unwrap();
+        assert_eq!(
+            ({ p.skill }, { p.item_type }),
+            (7, 27),
+            "Archery on the wire"
         );
         let hits = damage_packets(&mut s, c);
         assert_eq!(

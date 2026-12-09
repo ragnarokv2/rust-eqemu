@@ -195,6 +195,13 @@ impl Server {
         } else {
             angle
         };
+        // upstream's `skillInUse` defaults to Archery; a skill past the stock ids (a fork's own ranged skill, as
+        // a gun's) is no animation of the client's, so it flies as Archery
+        let skill = if skill == 0 || skill > eq_formulas::mob::HIGHEST_SKILL {
+            eq_formulas::mob::skill::ARCHERY
+        } else {
+            skill
+        };
         let mut p: Arrow_Struct = eq_rof2::pod::zeroed();
         p.r#type = 1;
         // the packet carries y before x
@@ -514,6 +521,31 @@ mod tests {
                 (wire, ty, item)
             );
             assert_eq!(crate::pod::cstr(&{ p.model_name }), model.as_bytes());
+        }
+    }
+
+    /// A spell bolt or a quest's ProjectileAnimation flies as Archery (upstream's default skillInUse), and a skill
+    /// past the stock ids (a fork's own gun skill) never reaches the wire.
+    #[tokio::test]
+    async fn a_bolt_and_a_fork_skill_send_the_archery_animation() {
+        let (mut s, client, npc) = zone_fixture();
+        let mut src = crate::item_data::DbItems::default();
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = ARROW_ITEM;
+        d.ItemType = 27;
+        src.insert(d);
+        s.items.source = Box::new(src);
+        s.entity.clients.get_mut(&client).unwrap().position = [0.0; 4];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [10.0, 0.0, 0.0, 0.0];
+        for skill in [0usize, 78] {
+            s.projectile_animation_skill(client, npc, 0, true, 0.0, 0.0, 0.0, 0.0, None, skill)
+                .await;
+            let (_, b) = std::mem::take(&mut s.entity.clients.get_mut(&client).unwrap().outbox)
+                .into_iter()
+                .rfind(|(op, _)| *op == OP_SomeItemPacketMaybe)
+                .unwrap();
+            let p: Arrow_Struct = eq_rof2::pod::read(&b).unwrap();
+            assert_eq!({ p.skill }, 7, "skill {skill}");
         }
     }
 

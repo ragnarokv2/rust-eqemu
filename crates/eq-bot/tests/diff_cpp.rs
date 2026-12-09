@@ -145,6 +145,13 @@ fn masks() -> Vec<Mask> {
         why,
     };
     vec![
+        m(
+            "OP_InterruptCast",
+            4,
+            4,
+            false,
+            "the message: a fizzle is a random roll (the Rust zone also reports it as an interrupt, see DIFF.md)",
+        ),
         // Group::SendLeadershipAAUpdate (zone/groups.cpp:1085) rewrites yourname / membername of ONE packet for every
         // member and queues it each time; the RoF2 encoder runs later, so the first member's copy goes out with the
         // last member's name. The client takes the ranks from it, not the name. The Rust zone sends each its own name.
@@ -1887,8 +1894,7 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
         ],
         // the item to hand in
         "quest" | "trade" => vec![give(30, 1, LOOT_ITEM)],
-        // the two spells in the book and memorised in gems 1 and 2 (picked by the caller); a GM does not fizzle
-        // (the fizzle roll is random on both stacks)
+        // the two spells in the book and memorised in gems 1 and 2 (picked by the caller)
         "spells" => {
             let ids = SPELLS.get().cloned().unwrap_or_default();
             let mut v = vec![format!(
@@ -1991,6 +1997,7 @@ fn scenario_asserts(
     cpp_err: &Option<String>,
     rust_err: &Option<String>,
 ) {
+    eprintln!("diff_cpp {kind}: steps C++ {cpp_steps:?} Rust {rust_steps:?}");
     for (side, steps, err) in [("C++", cpp_steps, cpp_err), ("Rust", rust_steps, rust_err)] {
         assert!(
             steps.iter().all(|(_, e)| e.is_none()),
@@ -2379,7 +2386,21 @@ async fn kill_step(bot: &mut Bot) -> Result<(), String> {
         }
     }
     bot.auto_attack(false);
-    dead.map_err(|e| format!("the dummy did not die: {e}"))?;
+    if let Err(e) = dead {
+        let d = bot.with_model(|m| {
+            format!(
+                "dummy {:?}, me ({:.1}, {:.1}), swings seen {}, texts {:?}",
+                m.spawns
+                    .get(&id)
+                    .map(|s| (s.info.hp_pct, s.info.x, s.info.y)),
+                m.me.x,
+                m.me.y,
+                m.damage_seen.len(),
+                m.texts.iter().rev().take(3).collect::<Vec<_>>()
+            )
+        });
+        return Err(format!("the dummy did not die: {e}: {d}"));
+    }
     bot.wait_until(
         |m| m.spawns.values().any(|s| s.info.name.contains("corpse")),
         Duration::from_secs(5),

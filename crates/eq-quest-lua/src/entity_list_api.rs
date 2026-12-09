@@ -323,9 +323,12 @@ pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
     }
     // GetDoorsByID(entity_id): the door with that entity id (a null door when there is none)
     m.add_method("GetDoorsByID", |lua, l, id: i32| {
-        let found = u32::try_from(id)
-            .ok()
-            .filter(|&d| l.host.door_info(d).is_some());
+        let found = u32::try_from(id).ok().and_then(|e| {
+            l.host
+                .door_ids()
+                .into_iter()
+                .find(|d| l.host.door_info(*d).is_some_and(|i| i.entity_id == e))
+        });
         crate::data_api::door_object(lua, &l.host, found.unwrap_or(0))
     });
     // GetGroupByLeaderName(name): the group whose leader has that name (case sensitive, as strcmp)

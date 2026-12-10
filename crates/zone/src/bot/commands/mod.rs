@@ -1,0 +1,415 @@
+//! The bot command parser and the commands of `zone/bot_command.cpp` and `zone/bot_commands/`.
+//!
+//! `^name args` is chat: `Client::ChannelMessageReceived` hands it to `bot_command_dispatch` when
+//! `Bots:Enabled` is on (and answers "Bots are disabled on this server." when it is not). The names of the
+//! commands are the `bot_command_add` names (`botcreate`); the short forms players type (`^create`) are the
+//! aliases of the `bot_command_settings` table (`bot_command_init`).
+//!
+//! Layout: `table.rs` the command table, `actionable.rs` `MyBots` / `ActionableBots`, `manage.rs` the commands
+//! of bot_bot.cpp (create, spawn, camp, list, delete, stance), `orders.rs` follow, guard, hold, attack,
+//! `inventory.rs` the inventory commands. A command that is registered but not ported yet answers
+//! [`UNPORTED`] (the table is complete so `^help` counts as upstream does).
+
+use std::collections::BTreeMap;
+
+use crate::Server;
+use crate::gmcmd::Sep;
+
+pub mod actionable;
+pub mod db;
+pub mod inventory;
+pub mod manage;
+pub mod orders;
+pub mod table;
+
+#[cfg(test)]
+mod tests;
+
+/// `Chat::` colours the bot commands use
+pub mod chat {
+    pub const WHITE: u32 = 0;
+    pub const GREEN: u32 = 2;
+    pub const RED: u32 = 13;
+    pub const YELLOW: u32 = 15;
+    /// `Chat::Tell`
+    pub const TELL: u32 = 257;
+    /// `Chat::PetResponse`
+    pub const PET_RESPONSE: u32 = 337;
+}
+
+/// The answer of a command that is in the table but whose port is still to come (not a C++ message).
+pub const UNPORTED: &str = "This bot command is not ported yet.";
+
+/// `BOT_COMMAND_CHAR`
+pub const BOT_COMMAND_CHAR: u8 = b'^';
+
+/// `BotCommandRecord`
+#[derive(Clone, Debug)]
+struct Rec {
+    desc: &'static str,
+    access: i16,
+    func: &'static str,
+}
+
+/// `bot_command_list` and `bot_command_aliases` (zone/bot_command.cpp:56-57).
+#[derive(Default)]
+pub struct BotCommands {
+    /// `bot_command_init` has run (it runs at the first `^`, the C++ runs it at boot)
+    pub loaded: bool,
+    /// false: no `bot_command_settings` table, `bot_command_dispatch` is `bot_command_not_avail`
+    pub available: bool,
+    /// `Mob::bot_attack_flags` by target entity id: the characters that ordered an attack on it and when
+    /// the first order was given (`bot_attack_flag_timer`, 10 s). TODO(B5): the AI reads and clears them.
+    pub attack_flags: std::collections::HashMap<u16, (Vec<u32>, u32)>,
+    recs: Vec<Rec>,
+    /// name or alias to the record
+    list: BTreeMap<String, usize>,
+    /// alias to the name of its command
+    aliases: BTreeMap<String, String>,
+}
+
+impl BotCommands {
+    /// The table of `bot_command_add` calls (bot_command.cpp:73-242), every command under its own name with
+    /// its default access, no aliases; what `bot_command_init` starts from.
+    pub fn built_in() -> BotCommands {
+        let mut cmds = BotCommands {
+            available: true,
+            ..Default::default()
+        };
+        for (n, d, a, f) in table::BOT_COMMANDS {
+            if cmds.list.contains_key(*n) {
+                continue;
+            }
+            cmds.list.insert((*n).to_string(), cmds.recs.len());
+            cmds.aliases.insert((*n).to_string(), (*n).to_string());
+            cmds.recs.push(Rec {
+                desc: d,
+                access: *a,
+                func: f,
+            });
+        }
+        cmds
+    }
+
+    /// The access level of a command by name (tests).
+    pub fn access_of(&self, name: &str) -> Option<i16> {
+        self.list.get(name).map(|&i| self.recs[i].access)
+    }
+}
+
+impl Server {
+    /// `bot_command_init` (bot_command.cpp:65-304): the table, then the access levels and aliases of
+    /// `bot_command_settings`; commands without a row are inserted, rows without a command deleted.
+    /// Not yet: `Bots:RunSpellTypeChecksOnBoot` and `MapCommandedSpellTypeMinLevels` (B6).
+    pub async fn bot_command_init(&mut self) {
+        let mut cmds = BotCommands::built_in();
+        cmds.loaded = true;
+        let table = self.db.t("bot_command_settings");
+        // main.cpp:401: `database.DoesTableExist("bot_command_settings")`
+        let Some(rows) = self
+            .db
+            .raw_ok(&format!(
+                "SELECT `bot_command`, `access`, `aliases` FROM `{table}`"
+            ))
+            .await
+        else {
+            cmds.available = false;
+            self.bot_commands = cmds;
+            return;
+        };
+        let text =
+            |c: &Option<Vec<u8>>| eq_db_repos::latin1_decode(c.as_deref().unwrap_or_default());
+        let mut settings: BTreeMap<String, (u8, Vec<String>)> = BTreeMap::new();
+        for r in &rows {
+            if r.len() < 3 {
+                continue;
+            }
+            let e = settings.entry(text(&r[0])).or_default();
+            e.0 = crate::gmcmd::to_int(&text(&r[1])) as u8;
+            e.1 = text(&r[2])
+                .split('|')
+                .filter(|a| !a.is_empty())
+                .map(str::to_string)
+                .collect();
+        }
+        let orphaned: Vec<&String> = settings
+            .keys()
+            .filter(|k| !cmds.list.contains_key(*k))
+            .collect();
+        if !orphaned.is_empty() {
+            let list: Vec<String> = orphaned
+                .iter()
+                .map(|k| format!("'{}'", k.replace('\'', "''")))
+                .collect();
+            self.db
+                .raw_ok(&format!(
+                    "DELETE FROM `{table}` WHERE `bot_command` IN ({})",
+                    list.join(",")
+                ))
+                .await;
+        }
+        // the C++ walks a copy of the list, in name order: an alias added below is not walked
+        let names: Vec<(String, usize)> = cmds.list.iter().map(|(k, v)| (k.clone(), *v)).collect();
+        let mut injected: Vec<String> = vec![];
+        for (name, idx) in names {
+            let Some((access, aliases)) = settings.get(&name) else {
+                injected.push(format!("('{}',{})", name, cmds.recs[idx].access));
+                continue;
+            };
+            cmds.recs[idx].access = i16::from(*access);
+            for a in aliases {
+                if cmds.list.contains_key(a) {
+                    continue;
+                }
+                cmds.list.insert(a.clone(), idx);
+                cmds.aliases.insert(a.clone(), name.clone());
+            }
+        }
+        if !injected.is_empty() {
+            self.db
+                .raw_ok(&format!(
+                    "REPLACE INTO `{table}`(`bot_command`, `access`) VALUES {}",
+                    injected.join(",")
+                ))
+                .await;
+        }
+        self.bot_commands = cmds;
+    }
+
+    /// `bot_command_real_dispatch` (bot_command.cpp:349): 0 = ran, -1 = refused, -2 = not a bot command.
+    pub async fn bot_command_dispatch(&mut self, id: u16, message: &[u8]) -> i32 {
+        if !self.bot_commands.loaded {
+            self.bot_command_init().await;
+        }
+        if !self.bot_commands.available {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::YELLOW, "Bot commands not available.");
+            }
+            return -1;
+        }
+        let sep = Sep::new(message);
+        let name: String = sep.a(0).chars().skip(1).collect();
+        let Some(&idx) = self.bot_commands.list.get(&name) else {
+            return -2;
+        };
+        let (access, func) = {
+            let r = &self.bot_commands.recs[idx];
+            (r.access, r.func)
+        };
+        let Some(admin) = self.cl(id).map(|c| c.admin) else {
+            return -1;
+        };
+        if admin < access {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::YELLOW,
+                    "Your access level is not high enough to use this bot command.",
+                );
+            }
+            return -1;
+        }
+        Box::pin(self.run_bot_command(id, func, &sep)).await;
+        0
+    }
+
+    /// The handler `func` names (the C++ function pointer).
+    async fn run_bot_command(&mut self, id: u16, func: &str, sep: &Sep) {
+        match func {
+            "bot_command_help" => self.bot_command_help(id, sep),
+            "bot_command_bot" => self.bot_command_bot(id, sep).await,
+            "bot_command_camp" => self.bot_command_camp(id, sep).await,
+            "bot_command_create" => self.bot_command_create(id, sep).await,
+            "bot_command_delete" => self.bot_command_delete(id, sep).await,
+            "bot_command_list_bots" => self.bot_command_list_bots(id, sep).await,
+            "bot_command_spawn" => self.bot_command_spawn(id, sep).await,
+            "bot_command_stance" => self.bot_command_stance(id, sep).await,
+            "bot_command_follow" => self.bot_command_follow(id, sep),
+            "bot_command_guard" => self.bot_command_guard(id, sep),
+            "bot_command_hold" => self.bot_command_hold(id, sep),
+            "bot_command_attack" => self.bot_command_attack(id, sep),
+            "bot_command_inventory" => self.bot_command_inventory(id, sep).await,
+            "bot_command_inventory_list" => self.bot_command_inventory_list(id, sep).await,
+            "bot_command_inventory_remove" => self.bot_command_inventory_remove(id, sep).await,
+            // TODO(B3): the rest of the table
+            _ => {
+                if let Some(c) = self.cl(id) {
+                    c.message(chat::YELLOW, UNPORTED);
+                }
+            }
+        }
+    }
+
+    /// The `^` branch of `Client::ChannelMessageReceived` (client.cpp:1232 and 1565): the dispatch when
+    /// `Bots:Enabled`, then a script's EVENT_SAY, else "Bot command '..' not recognized."; without the
+    /// rule "Bots are disabled on this server.". Not yet: EVENT_BOT_COMMAND (B8).
+    pub(crate) async fn bot_chat_command(&mut self, id: u16, message: &[u8]) {
+        if !self.rules.b("Bots:Enabled") {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "Bots are disabled on this server.");
+            }
+            return;
+        }
+        if self.bot_command_dispatch(id, message).await != -2 {
+            return;
+        }
+        let text = eq_db_repos::latin1_decode(message);
+        let handled = if self
+            .quests
+            .as_ref()
+            .is_some_and(|q| q.event_mentioned("say"))
+        {
+            self.quest_event_player(crate::quest::Event::Say, id, &text)
+        } else {
+            0
+        };
+        if handled == 0
+            && !self.rules.b("Chat:SuppressCommandErrors")
+            && let Some(c) = self.cl(id)
+        {
+            c.message(chat::RED, &format!("Bot command '{text}' not recognized."));
+        }
+    }
+
+    /// `helper_command_alias_fail` (bot_command.cpp:711): true (and the message) when `alias`
+    /// (`^create`) is not an alias of `command`.
+    pub(crate) fn bot_alias_fail(
+        &mut self,
+        id: u16,
+        handler: &str,
+        alias: &str,
+        command: &str,
+    ) -> bool {
+        let key: String = alias.chars().skip(1).collect();
+        let ok = self
+            .bot_commands
+            .aliases
+            .get(&key)
+            .is_some_and(|c| c == command);
+        if !ok && let Some(c) = self.cl(id) {
+            c.message(
+                chat::YELLOW,
+                &format!("Undefined linker usage in {handler} ({key})"),
+            );
+        }
+        !ok
+    }
+
+    /// `Client::Message(Chat::..)`
+    pub(crate) fn bot_msg(&mut self, id: u16, color: u32, text: &str) {
+        if let Some(c) = self.cl(id) {
+            c.message(color, text);
+        }
+    }
+
+    /// `helper_send_available_subcommands` (bot_command.cpp:766)
+    pub(crate) async fn bot_send_subcommands(&mut self, id: u16, simile: &str, list: &[&str]) {
+        self.bot_msg(
+            id,
+            chat::WHITE,
+            &format!("Available {simile} management subcommands:"),
+        );
+        let admin = self.cl(id).map_or(0, |c| c.admin);
+        let mut shown = 0;
+        for sub in list {
+            let Some(&i) = self.bot_commands.list.get(*sub) else {
+                continue;
+            };
+            let (access, desc) = (
+                self.bot_commands.recs[i].access,
+                self.bot_commands.recs[i].desc,
+            );
+            if admin < access {
+                continue;
+            }
+            let link = crate::data_bucket::saylink_text(
+                &self.db,
+                &format!("^{sub} help"),
+                true,
+                &format!("^{sub}"),
+            )
+            .await;
+            self.bot_msg(id, chat::WHITE, &format!("{link} - {desc}"));
+            shown += 1;
+        }
+        self.bot_msg(
+            id,
+            chat::WHITE,
+            &format!(
+                "{shown} bot subcommand{} listed.",
+                if shown != 1 { "s" } else { "" }
+            ),
+        );
+    }
+
+    /// `bot_command_help` (bot_help.cpp:20)
+    fn bot_command_help(&mut self, id: u16, sep: &Sep) {
+        if self.bot_alias_fail(id, "bot_command_help", &sep.a(0), "help") {
+            return;
+        }
+        self.bot_msg(id, chat::WHITE, "Available EQEMu bot commands:");
+        let admin = self.cl(id).map_or(0, |c| c.admin);
+        let filter = sep.a(1);
+        let mut lines = vec![];
+        for (name, &i) in &self.bot_commands.list {
+            // `command_iter.first.find(arg) == npos`
+            if !filter.is_empty() && !name.contains(&filter) {
+                continue;
+            }
+            let r = &self.bot_commands.recs[i];
+            if admin < r.access {
+                continue;
+            }
+            lines.push(format!("^{name} - {}", r.desc));
+        }
+        let shown = lines.len();
+        for l in lines {
+            self.bot_msg(id, chat::WHITE, &l);
+        }
+        // TODO(B8): EVENT_BOT_COMMAND adds the commands a script lists
+        self.bot_msg(
+            id,
+            chat::WHITE,
+            &format!(
+                "{shown} bot command{} listed.",
+                if shown != 1 { "s" } else { "" }
+            ),
+        );
+        self.bot_msg(
+            id,
+            chat::WHITE,
+            "type ^command [help | usage] for more information",
+        );
+    }
+
+    /// `bot_command_bot` (bot_bot.cpp:20)
+    async fn bot_command_bot(&mut self, id: u16, sep: &Sep) {
+        const SUB: &[&str] = &[
+            "botappearance",
+            "botcamp",
+            "botclone",
+            "botcreate",
+            "botdelete",
+            "botfollowdistance",
+            "botinspectmessage",
+            "botlist",
+            "botoutofcombat",
+            "botreport",
+            "botspawn",
+            "botstance",
+            "botstopmeleelevel",
+            "botsummon",
+            "bottoggleranged",
+            "bottogglehelm",
+            "botupdate",
+        ];
+        if self.bot_alias_fail(id, "bot_command_bot", &sep.a(0), "bot") {
+            return;
+        }
+        self.bot_send_subcommands(id, "bot", SUB).await;
+    }
+}
+
+/// `helper_is_help_or_usage` (bot_command.cpp:733)
+pub fn is_help_or_usage(arg: &str) -> bool {
+    arg.eq_ignore_ascii_case("help") || arg.eq_ignore_ascii_case("usage")
+}

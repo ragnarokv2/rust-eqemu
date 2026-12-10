@@ -133,6 +133,7 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
         show_helm: true,
         spawn_status: false,
         expansion_bitmask: e.expansion_bitmask,
+        orders: Default::default(),
     }));
     n
 }

@@ -271,6 +271,10 @@ pub enum Effect {
     /// `if (!mypet->UseBardSpellLogic()) mypet->InterruptSpell()` (an NPC's cast is never a bard's
     /// gem song, so it always stops)
     Interrupt,
+    /// PET_FEIGN's `SetSpecialAbility(AggroImmunity, 1)` and, when the owner has none of its own,
+    /// `SetSpecialAbility(AggroImmunity, 0)` (`has_aggro_immunity` is read off the client, not the pet): the
+    /// pet is left without an AggroImmunity of its own
+    FeignAggroImmunity,
 }
 
 /// The inputs of the command state machine that are not the pet's own state.
@@ -565,6 +569,7 @@ impl PetState {
                         self.feigned = false;
                         e.push(Effect::FeignFailed);
                     } else {
+                        e.push(Effect::FeignAggroImmunity);
                         e.push(Effect::WipeHate);
                         self.set_order(PetOrder::Feign);
                         e.push(Effect::StopNavigation);
@@ -1583,6 +1588,16 @@ impl Server {
                     }
                 }
                 Effect::Interrupt => self.interrupt_active_spell(pet),
+                Effect::FeignAggroImmunity => {
+                    let owner_has = self.spell_mob(owner).is_some_and(|m| {
+                        m.special[crate::special_attacks::spec::AGGRO_IMMUNITY] != 0
+                    });
+                    if let Some(n) = self.entity.npcs.get_mut(&pet) {
+                        n.ai.special[crate::special_attacks::spec::AGGRO_IMMUNITY] =
+                            i32::from(owner_has);
+                        n.sync_special_abilities();
+                    }
+                }
                 Effect::FeignFailed => {
                     let name = self.clean_name(pet);
                     self.pet_say_close_plain(pet, sid::STRING_FEIGNFAILED, &name);
@@ -2968,6 +2983,29 @@ mod tests {
 
     /// `Mob::MakePoweredPet` (pets.cpp:119) scales `-1` rows for a client owner only. Before, an NPC owner's
     /// pet was scaled too.
+    /// PET_FEIGN (client_packet.cpp:11705) reads `has_aggro_immunity` off the client and then clears the pet's
+    /// AggroImmunity when the client has none. Before, the pet kept the one it had.
+    #[test]
+    fn a_pets_feign_clears_its_own_aggro_immunity_like_upstream() {
+        let (mut s, owner, _other, pet) = fixture();
+        let imm = crate::special_attacks::spec::AGGRO_IMMUNITY;
+        s.entity.npcs.get_mut(&pet).unwrap().ai.special[imm] = 1;
+        s.run_pet_effects(owner, pet, vec![Effect::FeignAggroImmunity]);
+        assert_eq!(s.entity.npcs[&pet].ai.special[imm], 0);
+        let mut st = PetState::new(owner, b"Owner".to_vec(), pet_type::NORMAL, 5, 0);
+        let cx = CmdCtx {
+            feared: false,
+            aa: &|_| true,
+            feign_chance: 100,
+            feign_roll: 0,
+        };
+        assert!(
+            st.command(cmd::FEIGN, &cx)
+                .iter()
+                .any(|e| matches!(e, Effect::FeignAggroImmunity))
+        );
+    }
+
     #[test]
     fn an_npc_owners_pet_is_not_stat_scaled() {
         assert!(pet_stats_scale(true, -1));

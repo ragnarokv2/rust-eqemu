@@ -622,6 +622,49 @@ async fn parcel_insert(
     (out.id != 0).then(|| format!("{slot}	{name}"))
 }
 
+/// `Saylink::Silent` / `Saylink::Create` (`GetOrSaveSaylink`): the link text of `phrase` shown as `link_name`.
+pub(crate) async fn saylink_text(db: &Db, phrase: &str, silent: bool, link_name: &str) -> String {
+    // GetOrSaveSaylink: the phrase's row, inserted when there is none (id 0 when that fails)
+    let find = || async {
+        db.raw(&format!(
+            "SELECT id FROM {} WHERE phrase = '{}' LIMIT 1",
+            db.t("saylink"),
+            esc(phrase)
+        ))
+        .await
+        .first()
+        .and_then(|r| cell(r, 0))
+        .and_then(|v| v.parse::<u32>().ok())
+    };
+    // g_cached_saylinks: a phrase's row is looked up once (rows are only ever added)
+    let key = (db.t("saylink"), phrase.to_string());
+    let cached = saylink_cache()
+        .lock()
+        .ok()
+        .and_then(|c| c.get(&key).copied());
+    let id = match cached {
+        Some(id) => id,
+        None => match find().await {
+            Some(id) => id,
+            None => {
+                db.raw(&format!(
+                    "INSERT INTO {} (phrase) VALUES ('{}')",
+                    db.t("saylink"),
+                    esc(phrase)
+                ))
+                .await;
+                find().await.unwrap_or(0)
+            }
+        },
+    };
+    if id > 0
+        && let Ok(mut c) = saylink_cache().lock()
+    {
+        c.insert(key, id);
+    }
+    crate::inventory::quest_saylink(id, silent, link_name)
+}
+
 pub async fn run(db: &Db, call: DataCall) -> Option<String> {
     match call {
         DataCall::ParcelInsert {
@@ -876,45 +919,7 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             silent,
             link_name,
         } => {
-            // GetOrSaveSaylink: the phrase's row, inserted when there is none (id 0 when that fails)
-            let find = || async {
-                db.raw(&format!(
-                    "SELECT id FROM {} WHERE phrase = '{}' LIMIT 1",
-                    db.t("saylink"),
-                    esc(&phrase)
-                ))
-                .await
-                .first()
-                .and_then(|r| cell(r, 0))
-                .and_then(|v| v.parse::<u32>().ok())
-            };
-            // g_cached_saylinks: a phrase's row is looked up once (rows are only ever added)
-            let key = (db.t("saylink"), phrase.clone());
-            let cached = saylink_cache()
-                .lock()
-                .ok()
-                .and_then(|c| c.get(&key).copied());
-            let id = match cached {
-                Some(id) => id,
-                None => match find().await {
-                    Some(id) => id,
-                    None => {
-                        db.raw(&format!(
-                            "INSERT INTO {} (phrase) VALUES ('{}')",
-                            db.t("saylink"),
-                            esc(&phrase)
-                        ))
-                        .await;
-                        find().await.unwrap_or(0)
-                    }
-                },
-            };
-            if id > 0
-                && let Ok(mut c) = saylink_cache().lock()
-            {
-                c.insert(key, id);
-            }
-            Some(crate::inventory::quest_saylink(id, silent, &link_name))
+            Some(saylink_text(db, &phrase, silent, &link_name).await)
         }
         DataCall::NameLookup { what, id, name } => {
             if what.starts_with("recipe_") {

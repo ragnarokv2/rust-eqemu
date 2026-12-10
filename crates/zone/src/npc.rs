@@ -16,6 +16,7 @@ use crate::timer::Timer;
 
 /// EmuAppearance
 pub const EA_STANDING: u8 = 0;
+pub const EA_DEAD: u8 = 3;
 
 /// GravityBehavior
 pub const GRAVITY_GROUND: i8 = 0;
@@ -240,6 +241,9 @@ pub struct Npc {
     /// read where upstream calls NPC::GetMeleeTexture1 and NPC::GetMeleeTexture2
     pub d_melee_texture1: u32,
     pub d_melee_texture2: u32,
+    /// `NPC::ModifyStatsOnCharm`'s (base_damage, min_damage) of a charm whose min damage is above its max: the
+    /// C++ does not swap them there as the constructor does (None: derived from the type's min and max)
+    pub charm_damage: Option<(i64, i64)>,
     pub armor_tint: [u32; 9],
     pub light: u8,
     /// m_Light.Type[LightEquipment] (NPC::UpdateEquipmentLight)
@@ -572,6 +576,7 @@ impl Npc {
             herosforgemodel: t.herosforgemodel,
             d_melee_texture1: t.d_melee_texture1,
             d_melee_texture2: t.d_melee_texture2,
+            charm_damage: None,
             armor_tint: t.armor_tint,
             light: t.light,
             equipment_light: 0,

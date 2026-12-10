@@ -11,6 +11,7 @@
 //! text columns map byte for byte to `String` chars U+0000..=U+00FF ([`latin1_decode`]/[`latin1_encode`]),
 //! so any byte string, cp1252 included, round-trips unchanged. Blob columns are `Vec<u8>`.
 
+pub mod bot_scratch;
 pub mod conn;
 pub mod copy_character;
 pub mod cparse;

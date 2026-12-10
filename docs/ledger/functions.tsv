@@ -3466,10 +3466,10 @@ zone/groups.cpp Group::QueueClients	present	crates/zone/src/client_process.rs	-
 zone/groups.cpp Group::QueueHPPacketsForNPCHealthAA	present	crates/zone/src/leadership.rs	-	
 zone/groups.cpp Group::QueuePacket	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::RemoveClientsBots	excluded	S1 bots	-	evidence.tsv
-zone/groups.cpp Group::RemoveFromGroup	present	crates/zone/src/groups.rs	-	evidence.tsv
+zone/groups.cpp Group::RemoveFromGroup	present	crates/zone/src/groups.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/groups.cpp Group::SaveGroupLeaderAA	present	crates/zone/src/groups.rs	-	
 zone/groups.cpp Group::SendEndurancePacketFrom	present	crates/zone/src/party_health.rs	-	
-zone/groups.cpp Group::SendGroupJoinOOZ	present	crates/zone/src/groups.rs	-	evidence.tsv
+zone/groups.cpp Group::SendGroupJoinOOZ	present	crates/zone/src/group_npc.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/groups.cpp Group::SendHPManaEndPacketsTo	present	crates/zone/src/party_health.rs	-	
 zone/groups.cpp Group::SendHPPacketsFrom	present	crates/zone/src/group_npc.rs	-	
 zone/groups.cpp Group::SendLeadershipAAUpdate	present	crates/zone/src/leadership.rs	-	
@@ -7027,14 +7027,14 @@ zone/map.cpp Map::Load	present	crates/eq-map/src/map.rs	-
 zone/map.cpp Map::LoadMapFile	present	crates/eq-map/src/map.rs	-	
 zone/map.cpp Map::Map	present	crates/eq-map/src/map.rs	-	evidence.tsv
 zone/map.cpp Map::~Map	excluded	a destructor	-	evidence.tsv
-zone/merc.cpp Client::CheckCanHireMerc	unknown		-	
+zone/merc.cpp Client::CheckCanHireMerc	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Client::CheckCanRetainMerc	unknown		-	
-zone/merc.cpp Client::CheckCanSpawnMerc	unknown		-	
-zone/merc.cpp Client::CheckCanUnsuspendMerc	unknown		-	
-zone/merc.cpp Client::CheckMercSuspendTimer	unknown		-	
+zone/merc.cpp Client::CheckCanSpawnMerc	present	crates/zone/src/merc_mob.rs	-	
+zone/merc.cpp Client::CheckCanUnsuspendMerc	present	crates/zone/src/merc_mob.rs	-	
+zone/merc.cpp Client::CheckMercSuspendTimer	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Client::DismissMerc	present	crates/zone/src/merc.rs	-	
-zone/merc.cpp Client::GetFirstFreeMercSlot	unknown		-	
-zone/merc.cpp Client::GetMerc	unknown		-	
+zone/merc.cpp Client::GetFirstFreeMercSlot	present	crates/zone/src/merc_mob.rs	-	
+zone/merc.cpp Client::GetMerc	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Client::GetNumberOfMercenaries	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Client::InitializeMercInfo	unknown		-	
 zone/merc.cpp Client::MercOnlyOrNoGroup	unknown		-	
@@ -7046,12 +7046,12 @@ zone/merc.cpp Client::SendMercTimer	present	crates/zone/src/merc.rs	-
 zone/merc.cpp Client::SendMercTimerPacket	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Client::SendMercenaryUnknownPacket	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Client::SendMercenaryUnsuspendPacket	present	crates/zone/src/merc.rs	-	
-zone/merc.cpp Client::SetMerc	unknown		-	
-zone/merc.cpp Client::SpawnMerc	unknown		-	
-zone/merc.cpp Client::SpawnMercOnZone	unknown		-	
-zone/merc.cpp Client::SuspendMercCommand	unknown		-	
+zone/merc.cpp Client::SetMerc	present	crates/zone/src/merc_mob.rs	-	
+zone/merc.cpp Client::SpawnMerc	present	crates/zone/src/merc_mob.rs	-	
+zone/merc.cpp Client::SpawnMercOnZone	present	crates/zone/src/merc_mob.rs	-	
+zone/merc.cpp Client::SuspendMercCommand	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Client::UpdateMercLevel	unknown		-	
-zone/merc.cpp Client::UpdateMercTimer	unknown		-	
+zone/merc.cpp Client::UpdateMercTimer	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp EntityList::Merc_AICheckCloseBeneficialSpells	unknown		-	
 zone/merc.cpp Merc::AICastSpell	unknown		-	
 zone/merc.cpp Merc::AIDoSpellCast	unknown		-	
@@ -7106,10 +7106,10 @@ zone/merc.cpp Merc::CheckStance	unknown		-
 zone/merc.cpp Merc::CheckTaunt	unknown		-	
 zone/merc.cpp Merc::Damage	unknown		-	
 zone/merc.cpp Merc::Death	unknown		-	
-zone/merc.cpp Merc::Depop	unknown		-	
+zone/merc.cpp Merc::Depop	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::DoClassAttacks	unknown		-	
 zone/merc.cpp Merc::DoEnduranceUpkeep	unknown		-	
-zone/merc.cpp Merc::FillSpawnStruct	unknown		-	
+zone/merc.cpp Merc::FillSpawnStruct	present	crates/zone/src/npc.rs	-	
 zone/merc.cpp Merc::FindTarget	unknown		-	
 zone/merc.cpp Merc::GetBestMercSpellForAENuke	unknown		-	
 zone/merc.cpp Merc::GetBestMercSpellForAERainNuke	unknown		-	
@@ -7147,7 +7147,7 @@ zone/merc.cpp Merc::GetMercenaryOwner	unknown		-
 zone/merc.cpp Merc::GetNeedsCured	unknown		-	
 zone/merc.cpp Merc::GetOwner	unknown		-	
 zone/merc.cpp Merc::GetOwnerOrSelf	unknown		-	
-zone/merc.cpp Merc::GetRandomName	unknown		-	
+zone/merc.cpp Merc::GetRandomName	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::GetSpellRecastTimer	unknown		-	
 zone/merc.cpp Merc::GroupLeadershipAAHealthEnhancement	unknown		-	
 zone/merc.cpp Merc::GroupLeadershipAAHealthRegeneration	unknown		-	
@@ -7158,18 +7158,18 @@ zone/merc.cpp Merc::HasSkill	unknown		-
 zone/merc.cpp Merc::IsMercCasterCombatRange	unknown		-	
 zone/merc.cpp Merc::IsSitting	unknown		-	
 zone/merc.cpp Merc::IsStanding	unknown		-	
-zone/merc.cpp Merc::LoadMercenary	unknown		-	
+zone/merc.cpp Merc::LoadMercenary	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::LoadMercenarySpells	unknown		-	
 zone/merc.cpp Merc::MaxSkill	unknown		-	
 zone/merc.cpp Merc::Merc	unknown		-	
 zone/merc.cpp Merc::MercGroupSay	unknown		-	
-zone/merc.cpp Merc::MercJoinClientGroup	unknown		-	
+zone/merc.cpp Merc::MercJoinClientGroup	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::MercMeditate	unknown		-	
 zone/merc.cpp Merc::Process	unknown		-	
 zone/merc.cpp Merc::ProcessClientZoneChange	unknown		-	
-zone/merc.cpp Merc::RemoveMercFromGroup	unknown		-	
-zone/merc.cpp Merc::Save	unknown		-	
-zone/merc.cpp Merc::ScaleStats	unknown		-	
+zone/merc.cpp Merc::RemoveMercFromGroup	present	crates/zone/src/merc_mob.rs	-	
+zone/merc.cpp Merc::Save	present	crates/zone/src/merc_mob.rs	-	
+zone/merc.cpp Merc::ScaleStats	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::SendPayload	unknown		-	
 zone/merc.cpp Merc::SetDisciplineRecastTimer	unknown		-	
 zone/merc.cpp Merc::SetEndurance	unknown		-	
@@ -7179,14 +7179,14 @@ zone/merc.cpp Merc::SetSpellTimeCanCast	unknown		-
 zone/merc.cpp Merc::SetTarget	unknown		-	
 zone/merc.cpp Merc::Signal	unknown		-	
 zone/merc.cpp Merc::Sit	unknown		-	
-zone/merc.cpp Merc::Spawn	unknown		-	
+zone/merc.cpp Merc::Spawn	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::Stand	unknown		-	
-zone/merc.cpp Merc::Suspend	unknown		-	
+zone/merc.cpp Merc::Suspend	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::TryHide	unknown		-	
-zone/merc.cpp Merc::Unsuspend	unknown		-	
+zone/merc.cpp Merc::Unsuspend	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::UpdateEquipmentLight	unknown		-	
 zone/merc.cpp Merc::UpdateMercAppearance	unknown		-	
-zone/merc.cpp Merc::UpdateMercInfo	unknown		-	
+zone/merc.cpp Merc::UpdateMercInfo	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::UpdateMercStats	unknown		-	
 zone/merc.cpp Merc::UseDiscipline	unknown		-	
 zone/merc.cpp Merc::Zone	unknown		-	
@@ -11518,7 +11518,7 @@ zone/zonedb.cpp ZoneDatabase::GetFactionIDsForNPC	present	crates/zone/src/combat
 zone/zonedb.cpp ZoneDatabase::GetFactionName	present	crates/zone/src/combat_data.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::GetFirstCorpseID	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetKarma	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::GetMercenaryType	excluded	S2 mercenaries	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::GetMercenaryType	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zonedb.cpp ZoneDatabase::GetSpawnTimeLeft	present	crates/zone/src/zone_npcs.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetZoneTimezone	present	crates/zone/src/zone_boot.rs	-	
 zone/zonedb.cpp ZoneDatabase::ListAllInstances	present	crates/zone/src/gmcmd_dz.rs	-	
@@ -11545,11 +11545,11 @@ zone/zonedb.cpp ZoneDatabase::LoadCharacterSkills	present	crates/zone/src/zonedb
 zone/zonedb.cpp ZoneDatabase::LoadCharacterSpellBook	present	crates/zone/src/zonedb.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadCharacterTitleSets	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadCharacterTribute	present	crates/zone/src/zonedb.rs	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::LoadCurrentMercenary	excluded	S2 mercenaries	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::LoadCurrentMercenary	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zonedb.cpp ZoneDatabase::LoadFactionData	present	crates/zone/src/combat_data.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadMercenaryBuffs	excluded	S2 mercenaries	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadMercenaryEquipment	excluded	S2 mercenaries	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::LoadMercenaryInfo	excluded	S2 mercenaries	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::LoadMercenaryInfo	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zonedb.cpp ZoneDatabase::LoadNPCTypesData	present	crates/zone/src/npc_types.rs	-	
 zone/zonedb.cpp ZoneDatabase::LoadPetInfo	present	crates/zone/src/pets.rs	-	
 zone/zonedb.cpp ZoneDatabase::LoadSingleTraderItem	present	crates/zone/src/trader.rs	-	
@@ -11580,7 +11580,7 @@ zone/zonedb.cpp ZoneDatabase::SaveCharacterPotionBelt	present	crates/zone/src/ba
 zone/zonedb.cpp ZoneDatabase::SaveCharacterSkill	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SaveCharacterSpell	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterTribute	present	crates/zone/src/zonedb.rs	-	
-zone/zonedb.cpp ZoneDatabase::SaveMercenary	excluded	S2 mercenaries	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::SaveMercenary	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zonedb.cpp ZoneDatabase::SaveMercenaryBuffs	excluded	S2 mercenaries	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SaveMerchantTemp	present	crates/zone/src/merchant.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SavePetInfo	present	crates/zone/src/pets.rs	-	

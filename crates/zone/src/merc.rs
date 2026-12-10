@@ -92,6 +92,28 @@ pub struct MercInfo {
     pub drakkin_details: u32,
 }
 
+/// What a `Merc` has beyond an `NPC` (zone/merc.h): an `Npc` whose `merc` is `Some`.
+#[derive(Clone, Debug, Default)]
+pub struct MercState {
+    /// `_MercID`: the `mercs` row, 0 before the first save
+    pub merc_id: u32,
+    /// `_MercTemplateID`, `_MercType`, `_MercSubType`, `_ProficiencyID`, `_TierID`, `_CostFormula`
+    pub template_id: u32,
+    pub merc_type: u32,
+    pub merc_sub_type: u32,
+    pub proficiency_id: u8,
+    pub tier_id: u8,
+    pub cost_formula: u8,
+    /// `GetOwnerID()`: the owner's entity id, 0 for none
+    pub owner: u16,
+    /// `owner_char_id`
+    pub owner_character_id: u32,
+    /// `_suspended`
+    pub suspended: bool,
+    /// `GetStance()`
+    pub stance: u32,
+}
+
 impl MercTemplates {
     /// `Zone::GetMercTemplate` (zone/merc.cpp:5638) is `&merc_templates[template_id]`: a template id the
     /// zone does not know is inserted zeroed and returned, so upstream's "no such template" tests
@@ -499,11 +521,14 @@ impl Server {
             );
             false
         };
-        // (the spawned Merc is depopped here once M3 has one)
+        if let Some(m) = self.get_merc(id) {
+            self.merc_depop(m).await;
+        }
         if let Some(c) = self.cl(id) {
             let slot = c.merc_slot as usize;
             c.merc_info[slot] = MercInfo::default();
         }
+        self.client_set_merc(id, None);
         if self.number_of_mercenaries(id) > 0 {
             self.send_merc_personal_info(id);
         } else {
@@ -779,9 +804,8 @@ impl Server {
         }
     }
 
-    /// Handle_OP_MercenaryHire (zone/client_packet.cpp:10650): the target and its target are cleared;
-    /// the hire itself (rule on) is M2's next step.
-    pub(crate) fn handle_mercenary_hire(&mut self, id: u16, d: &[u8]) {
+    /// Handle_OP_MercenaryHire (zone/client_packet.cpp:10650)
+    pub(crate) async fn handle_mercenary_hire(&mut self, id: u16, d: &[u8]) {
         if d.len() != 16 {
             log!(
                 Debug,
@@ -790,33 +814,73 @@ impl Server {
             );
             return;
         }
+        let word = |i: usize| u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);
+        let (template_id, merchant_id) = (word(0), word(4));
+        log!(
+            Mercenaries,
+            "Template ID ({}), Merchant ID ({}), Unknown1 ({}), Unknown2 ({}), Client: {}",
+            template_id,
+            merchant_id,
+            word(8),
+            word(12),
+            self.name_of(id)
+        );
         self.set_hott(id, None);
         if let Some(c) = self.cl(id) {
             c.queue(OP_TargetCommand, 0u32.to_le_bytes().to_vec());
         }
+        if !self.rules.b("Mercs:AllowMercs") {
+            return;
+        }
+        self.merc_hire(id, template_id, merchant_id).await;
     }
 
-    /// Handle_OP_MercenarySuspendRequest and Handle_OP_MercenarySwitch: with the rule off a size check
-    /// and nothing else.
-    pub(crate) fn handle_mercenary_suspend_or_switch(&mut self, id: u16, suspend: bool, d: &[u8]) {
-        let (name, size) = if suspend {
-            ("OP_MercenarySuspendRequest", 4)
-        } else {
-            ("OP_MercenarySwitch", 4)
-        };
-        if d.len() != size {
-            if suspend && let Some(c) = self.cl(id) {
+    /// Handle_OP_MercenarySuspendRequest (zone/client_packet.cpp:10744)
+    pub(crate) async fn handle_mercenary_suspend_request(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 4 {
+            if let Some(c) = self.cl(id) {
                 c.message(
                     chat::RED,
-                    &format!("Size mismatch in {name} expected {size} got {}", d.len()),
+                    &format!(
+                        "Size mismatch in OP_MercenarySuspendRequest expected 4 got {}",
+                        d.len()
+                    ),
                 );
             }
             log!(
                 Debug,
-                "Size mismatch in {name} expected [{size}] got [{}]",
+                "Size mismatch in OP_MercenarySuspendRequest expected [4] got [{}]",
                 d.len()
             );
+            return;
         }
+        log!(
+            Mercenaries,
+            "Suspend ( {} ) received for {}.",
+            u32::from_le_bytes([d[0], d[1], d[2], d[3]]),
+            self.name_of(id)
+        );
+        if !self.rules.b("Mercs:AllowMercs") {
+            return;
+        }
+        self.suspend_merc_command(id).await;
+    }
+
+    /// Handle_OP_MercenarySwitch (zone/client_packet.cpp:10763)
+    pub(crate) async fn handle_mercenary_switch(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 4 {
+            log!(
+                Debug,
+                "Size mismatch in OP_MercenarySwitch expected [4] got [{}]",
+                d.len()
+            );
+            return;
+        }
+        if !self.rules.b("Mercs:AllowMercs") {
+            return;
+        }
+        self.merc_switch(id, u32::from_le_bytes([d[0], d[1], d[2], d[3]]))
+            .await;
     }
 }
 

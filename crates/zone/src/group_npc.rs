@@ -8,6 +8,7 @@ use eq_rof2::structs::emu::GroupJoin_Struct;
 use crate::Server;
 use crate::groups::{GROUP_ACT_JOIN, MAX_GROUP_MEMBERS};
 use crate::pod::{self, strcpy, to_vec};
+use crate::servertalk::OP_GROUP_JOIN;
 
 /// What `AddToGroup` writes to `group_id` besides the name: a merc's `mercs.MercID`, a bot's
 /// `bot_data.bot_id`; a client's `character_id`.
@@ -75,11 +76,30 @@ impl Server {
         if let GroupNpcKind::Merc { merc_id, .. } = kind
             && character_id != 0
         {
-            self.group_add_to_group_row(gid, &name, character_id, 0, merc_id)
-                .await;
+            // AddToGroup(Mob*) leaves character_id 0 for a merc
+            self.group_add_to_group_row(gid, &name, 0, 0, merc_id).await;
         }
         self.group_send_npc_hp_packets_from(gid, npc);
         true
+    }
+
+    /// `database.SetGroupLeaderName(gid, name)`
+    pub async fn group_set_leader_row(&mut self, gid: u32, leader: &str) {
+        self.q_set_leader(gid, leader).await;
+    }
+
+    /// `Group::SendGroupJoinOOZ(member)` (zone/groups.cpp): world tells the zones of the other members.
+    pub fn group_send_join_ooz(&mut self, gid: u32, member_name: &[u8]) {
+        let (zid, inst) = self
+            .zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id as u16));
+        let mut sj: crate::groups::ServerGroupJoin_Struct = pod::zeroed();
+        sj.zoneid = zid;
+        sj.instance_id = inst;
+        sj.gid = gid;
+        strcpy(&mut sj.member_name, member_name);
+        self.world.send(OP_GROUP_JOIN, pod::bytes(&sj));
     }
 
     /// `Group::AddToGroup(AddToGroupRequest)` (zone/groups.cpp:2631): the `group_id` row of a member.

@@ -337,6 +337,8 @@ pub struct Npc {
     pub pet: Option<crate::pets::PetState>,
     /// `Some` when this NPC is a `Bot` (bot/mod.rs); None for every NPC with `Bots:Enabled` false
     pub bot: Option<Box<crate::bot::BotState>>,
+    /// `Some` when this NPC is a `Merc` (merc.rs); None for every NPC with `Mercs:AllowMercs` false
+    pub merc: Option<Box<crate::merc::MercState>>,
     /// `Mob::SetPetType` / `SetPetOrder` on an NPC that is no pet (the C++ keeps both on every mob)
     pub loose_pet_type: Option<u8>,
     pub loose_pet_order: Option<crate::pets::PetOrder>,
@@ -642,6 +644,7 @@ impl Npc {
             innate_procs: Default::default(),
             pet: None,
             bot: None,
+            merc: None,
             loose_pet_type: None,
             loose_pet_order: None,
             ai: crate::ai::AiState::new(&t.special_abilities),
@@ -891,7 +894,30 @@ impl Npc {
         if let Some(b) = self.bot.as_deref() {
             self.bot_fill_spawn_struct(b, &mut ns);
         }
+        if self.merc.is_some() {
+            self.merc_fill_spawn_struct(&mut ns);
+        }
         ns
+    }
+
+    /// Merc::FillSpawnStruct (zone/merc.cpp:801): what a merc sets after Mob::FillSpawnStruct (the wear slots
+    /// are not set up for mercs upstream).
+    fn merc_fill_spawn_struct(&self, ns: &mut NewSpawn_Struct) {
+        let s = &mut ns.spawn;
+        s.afk = 0;
+        s.lfg = 0;
+        s.anon = 0;
+        s.gm = 0;
+        s.guildID = 0xFFFF_FFFF;
+        s.is_npc = 1;
+        s.is_pet = 0;
+        s.guildrank = 0;
+        s.showhelm = 1;
+        s.flymode = 0;
+        s.NPC = 1;
+        s.IsMercenary = 1;
+        s.show_name = 1;
+        s.light = self.active_light();
     }
 
     /// Bot::FillSpawnStruct (bot.cpp:3816): what a bot sets after Mob::FillSpawnStruct (the worn items'

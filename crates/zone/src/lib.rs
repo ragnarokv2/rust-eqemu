@@ -185,6 +185,7 @@ pub mod log_relay;
 pub mod loop_stats;
 pub mod loot;
 pub mod merc;
+pub mod merc_mob;
 pub mod merchant;
 pub mod metrics;
 pub mod misc_ops;

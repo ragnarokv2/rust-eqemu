@@ -201,16 +201,16 @@ Character:SecondsBeforeIdleNonCombatZone	present	crates/zone/src/afk.rs	-	int
 Character:SecondsBeforeAFKCombatZone	present	crates/zone/src/afk.rs	-	int
 Character:SecondsBeforeAFKNonCombatZone	present	crates/zone/src/afk.rs	-	int
 Mercs:SuspendIntervalMS	present	crates/zone/src/merc.rs	-	int
-Mercs:UpkeepIntervalMS	missing		-	int
-Mercs:SuspendIntervalS	missing		-	int
-Mercs:AllowMercs	present	crates/zone/src/merc.rs	-	bool
+Mercs:UpkeepIntervalMS	present	crates/zone/src/client_process.rs	-	int
+Mercs:SuspendIntervalS	present	crates/zone/src/merc_mob.rs	-	int
+Mercs:AllowMercs	present	crates/zone/src/client_packet.rs	-	bool
 Mercs:ChargeMercPurchaseCost	present	crates/zone/src/merc.rs	-	bool
 Mercs:ChargeMercUpkeepCost	present	crates/zone/src/merc.rs	-	bool
-Mercs:AggroRadius	missing		-	int
+Mercs:AggroRadius	present	crates/zone/src/merc_mob.rs	-	int
 Mercs:AggroRadiusPuller	missing		-	int
 Mercs:ResurrectRadius	missing		-	int
-Mercs:ScaleRate	missing		-	int
-Mercs:AllowMercSuspendInCombat	missing		-	bool
+Mercs:ScaleRate	present	crates/zone/src/merc_mob.rs	-	int
+Mercs:AllowMercSuspendInCombat	present	crates/zone/src/merc_mob.rs	-	bool
 Mercs:MercsIgnoreLevelBasedHasteCaps	present	crates/eq-formulas/src/rules.rs	-	bool
 Mercs:MercsHasteCap	present	crates/eq-formulas/src/rules.rs	-	int
 Mercs:MercsHastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int

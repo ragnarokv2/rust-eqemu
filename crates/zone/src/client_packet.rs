@@ -252,6 +252,9 @@ impl Server {
                     c.queue(OP_WorldObjectsSent, vec![]);
                 }
                 self.send_zone_in_packets(id);
+                if self.rules.b("Mercs:AllowMercs") {
+                    heap(|| self.spawn_merc_on_zone(id)).await;
+                }
             }
             OP_ZoneComplete => {
                 if let Some(c) = self.cl(id) {
@@ -510,10 +513,11 @@ impl Server {
             OP_MercenaryDataRequest => heap(|| self.handle_mercenary_data_request(id, d)).await,
             OP_MercenaryDataUpdateRequest => self.handle_mercenary_data_update_request(id, d),
             OP_MercenaryDismiss => heap(|| self.handle_mercenary_dismiss(id, d)).await,
-            OP_MercenaryHire => self.handle_mercenary_hire(id, d),
-            OP_MercenarySuspendRequest | OP_MercenarySwitch => {
-                self.handle_mercenary_suspend_or_switch(id, op == OP_MercenarySuspendRequest, d)
+            OP_MercenaryHire => heap(|| self.handle_mercenary_hire(id, d)).await,
+            OP_MercenarySuspendRequest => {
+                heap(|| self.handle_mercenary_suspend_request(id, d)).await
             }
+            OP_MercenarySwitch => heap(|| self.handle_mercenary_switch(id, d)).await,
             OP_QueryUCSServerStatus => self.handle_query_ucs_server_status(id),
             OP_ItemVerifyRequest => heap(|| self.handle_item_verify_request(id, d)).await,
             OP_ConfirmDelete => self.handle_confirm_delete(id, d),

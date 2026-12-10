@@ -191,6 +191,13 @@ impl Server {
                     Some(caster)
                 }
             }
+            // ST_Corpse: only a player's corpse (the refusal strings are `no_target_string`)
+            CORPSE => self
+                .entity
+                .corpses
+                .get(&requested)
+                .is_some_and(|c| c.is_player())
+                .then_some(requested),
             PET => self.pet_of(caster),
             PET_MASTER => self
                 .entity
@@ -220,6 +227,19 @@ impl Server {
                     (requested != 0).then_some(requested)
                 }
             }
+        }
+    }
+
+    /// The string DetermineSpellTargets tells the caster when it finds no target: NO_PET (255) for a pet spell
+    /// without a pet; for ST_Corpse SPELL_NEED_TAR (214) with no target, ONLY_ON_CORPSES (221) for a living one,
+    /// CORPSE_NOT_VALID (230) for an NPC's corpse; else 0 (no message of its own).
+    pub(crate) fn no_target_string(&self, requested: u16, spell: &SpellData) -> u32 {
+        match spell.formula.target_type {
+            st::PET => 255,
+            st::CORPSE if self.entity.corpses.contains_key(&requested) => 230,
+            st::CORPSE if requested == 0 || self.mob_pos(requested).is_none() => 214,
+            st::CORPSE => 221,
+            _ => 0,
         }
     }
 

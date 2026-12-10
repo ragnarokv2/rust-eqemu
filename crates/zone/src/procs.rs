@@ -569,7 +569,9 @@ impl Server {
         if hand == SLOT_SECONDARY {
             chance /= 2.0;
         }
-        // 10 percent a level (the modifier) beyond the level gap the attacker is above the defender
+        // Mob::TryDefensiveProc (attack.cpp:4917) runs on the defender (`this`) with the attacker as `on`:
+        // `level_diff = GetLevel() - on->GetLevel()` is the defender's level minus the attacker's, whatever
+        // its comment says. 10 percent a level (the modifier) beyond the gap.
         let level = |s: &Server, id: u16| {
             s.entity
                 .clients
@@ -579,7 +581,7 @@ impl Server {
                 .unwrap_or(0)
         };
         let gap = self.rules.i("Spells:DefensiveProcPenaltyLevelGap");
-        let diff = level(self, attacker) - level(self, defender);
+        let diff = level(self, defender) - level(self, attacker);
         let mut penalty = 0.0f32;
         if gap >= 0 && diff > gap {
             penalty = ((diff - gap) as f32
@@ -1292,10 +1294,15 @@ mod tests {
             s.entity.npcs[&npc].current_hp, 967,
             "the defender proc hit the attacker"
         );
-        // an attacker far above the defender: the penalty (10 percent per level over 6) takes it all
+        // `Mob::TryDefensiveProc` (attack.cpp:4917) takes the defender's level minus the attacker's: an
+        // attacker far above the defender is not penalised. Before, it was.
         s.entity.npcs.get_mut(&npc).unwrap().level = 60;
         s.trigger_defensive_procs(npc, client, SLOT_PRIMARY).await;
-        assert_eq!(s.entity.npcs[&npc].current_hp, 967);
+        assert_eq!(s.entity.npcs[&npc].current_hp, 934);
+        // a defender far above the attacker: the penalty (10 percent per level over 6) takes it all
+        s.entity.npcs.get_mut(&npc).unwrap().level = 1;
+        s.trigger_defensive_procs(npc, client, SLOT_PRIMARY).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 934);
         // a defender with no proc buff does nothing
         let (mut s, client, npc) = world();
         s.trigger_defensive_procs(npc, client, SLOT_PRIMARY).await;

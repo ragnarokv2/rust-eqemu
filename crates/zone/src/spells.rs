@@ -1094,11 +1094,10 @@ impl Server {
         // Mob::HasDiscBuff
         // HasDiscBuff: a discipline that is a buff on oneself (`IsDisciplineBuff`) runs already
         let has_disc_buff = self.entity.clients.get(&id).is_some_and(|c| {
-            c.buffs.slots.iter().flatten().any(|b| {
-                self.spells.get(b.row.spell_id).is_some_and(|s| {
-                    s.extra.ints.is_discipline != 0 && s.formula.target_type == ST_SELF
-                })
-            })
+            c.buffs
+                .slots
+                .get(crate::buffs::DISC_SLOT)
+                .is_some_and(Option::is_some)
         });
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return Err(());

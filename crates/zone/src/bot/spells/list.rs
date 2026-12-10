@@ -140,7 +140,7 @@ impl BotSpellLists {
 pub async fn load_bot_spell_list(
     db: &Db,
     bot_spell_id: u32,
-    resist_difficulty: &dyn Fn(u16) -> Option<i32>,
+    resist_difficulty: &(dyn Fn(u16) -> Option<i32> + Sync),
 ) -> Option<BotSpellList> {
     if bot_spell_id == 0 {
         return None;

@@ -251,6 +251,40 @@ async fn bucket_get(db: &Db, scope: &BucketScope, key: &str) -> String {
     r.value
 }
 
+/// `DataBucket::GetData` for the scope of a bot (`GetScopedBucketKeys` of a `Bot`: only `bot_id`): the value ("" for no
+/// bucket); an expired bucket is deleted, a nested key (`a.b`) reads inside the JSON of the parent.
+pub(crate) async fn bot_bucket_get(db: &Db, bot_id: u32, key: &str) -> String {
+    let parts: Vec<&str> = key.split(NESTED).collect();
+    let filter = format!(
+        "character_id = 0 AND account_id = 0 AND npc_id = 0 AND bot_id = {bot_id} AND zone_id = 0 AND instance_id = 0"
+    );
+    let rows = db
+        .raw(&format!(
+            "SELECT id, `value`, expires FROM {} WHERE {filter} AND `key` = '{}' LIMIT 1",
+            db.t("data_buckets"),
+            esc(parts[0])
+        ))
+        .await;
+    let Some(r) = rows.first() else {
+        return String::new();
+    };
+    let value = cell(r, 1).unwrap_or_default();
+    let expires: i64 = cell(r, 2).and_then(|v| v.parse().ok()).unwrap_or(0);
+    if expires > 0 && expires < now() {
+        db.raw_ok(&format!(
+            "DELETE FROM {} WHERE {filter} AND `key` = '{}'",
+            db.t("data_buckets"),
+            esc(parts[0])
+        ))
+        .await;
+        return String::new();
+    }
+    if parts.len() > 1 {
+        return nested_get(&value, &parts[1..]).unwrap_or_default();
+    }
+    value
+}
+
 /// `DataBucket::GetDataExpires` (the unix time as text, "" for no bucket) and `GetDataRemaining` (the seconds
 /// left, "0" for no bucket; a bucket that never expires reads as `0 - now`, as upstream does)
 async fn bucket_expiry(db: &Db, scope: &BucketScope, key: &str, remaining: bool) -> String {

@@ -135,6 +135,7 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
         spawn_status: false,
         expansion_bitmask: e.expansion_bitmask,
         orders: Default::default(),
+        spell_ai: Default::default(),
     }));
     n
 }
@@ -313,6 +314,29 @@ impl Server {
         if let Some(c) = self.entity.clients.get_mut(&owner) {
             c.message(CHAT_WHITE, &text);
         }
+        // Bot::Spawn: LoadDefaultBotSettings / LoadBotSettings (spell types), LoadBotSpellSettings, AI_AddBotSpells;
+        // the owner is told when the bot has no spells (bot.cpp:3666)
+        self.bot_load_spell_settings(id).await;
+        if !self.bot_load_spell_lists(id).await {
+            let text = format!(
+                "Failed to load spells for '{}' (ID {}).",
+                {
+                    String::from_utf8_lossy(
+                        &self
+                            .entity
+                            .npcs
+                            .get(&id)
+                            .map(|n| n.name.clone())
+                            .unwrap_or_default(),
+                    )
+                    .into_owned()
+                },
+                bot_id
+            );
+            if let Some(c) = self.entity.clients.get_mut(&owner) {
+                c.message(CHAT_WHITE, &text);
+            }
+        }
         if let Some(b) = self
             .entity
             .npcs
@@ -467,6 +491,13 @@ mod tests {
         let n = &s.entity.npcs[&id];
         assert_eq!(&n.position[..3], &[10.0, 20.0, 30.0]);
         assert_eq!(n.bot.as_deref().unwrap().owner, Some(owner));
+        // LoadDefaultBotSettings: the spell type settings of the class and stance; no database, no spell list
+        let ai = &n.bot.as_deref().unwrap().spell_ai;
+        assert_eq!(ai.type_settings.len(), 58);
+        assert!(ai.lists.is_none() && !ai.has_spells());
+        assert!(s.entity.clients[&owner].outbox.iter().any(|(_, b)| {
+            String::from_utf8_lossy(b).contains("Failed to load spells for 'Warbot' (ID")
+        }));
         assert!(n.bot.as_deref().unwrap().spawn_status);
         let ns = n.fill_spawn_struct(None, false);
         let sp = &ns.spawn;
@@ -476,6 +507,19 @@ mod tests {
         );
         assert_eq!((sp.showhelm, sp.show_name, sp.guildrank), (1, 1, 0));
         assert_eq!(crate::pod::cstr(&sp.lastName), b"of Tests");
+        // bot.cpp:8249 CheckDataBucket: with no bucket on the bot or its owner the check fails; without an owner it
+        // compares the empty value (so "not equal" passes: kept)
+        assert!(!s.bot_check_data_bucket(id, "k", "v", 1).await);
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .owner = None;
+        assert!(s.bot_check_data_bucket(id, "k", "v", 1).await);
+        assert!(!s.bot_check_data_bucket(id, "k", "v", 0).await);
         // no database in the test: the save fails and says so
         s.bot_camp(id, false).await;
         let b = s.entity.npcs[&id].bot.as_deref().unwrap();

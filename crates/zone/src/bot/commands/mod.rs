@@ -289,6 +289,7 @@ impl Server {
                     .await
             }
             "bot_command_woad" => self.bot_command_look(id, sep, appearance::Look::Woad).await,
+            "bot_command_stop_melee_level" => self.bot_command_stop_melee_level(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,
             "bot_command_release" => self.bot_release_or_suspend(id, sep, false),
             "bot_command_suspend" => self.bot_release_or_suspend(id, sep, true),

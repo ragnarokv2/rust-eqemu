@@ -635,7 +635,7 @@ zone/bot_commands/bot_bot.cpp bot_command_list_bots	present	crates/zone/src/bot/
 zone/bot_commands/bot_bot.cpp bot_command_report	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_spawn	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_stance	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot_commands/bot_bot.cpp bot_command_stop_melee_level	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_stop_melee_level	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_summon	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_toggle_helm	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_toggle_ranged	present	crates/zone/src/bot/commands/table.rs	-	

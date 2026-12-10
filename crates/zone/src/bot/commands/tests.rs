@@ -1176,3 +1176,50 @@ async fn appearance_commands_check_race_gender_and_value() {
     run(&mut s, id, "^botface 1").await;
     assert_eq!(s.entity.npcs[&bar].npc_type.luclinface, 51);
 }
+
+/// bot_bot.cpp:1304 `bot_command_stop_melee_level`: a value (0 refused), `sync` (the bot's level), `reset` (the
+/// class default: a warrior 255, a caster `Bots:CasterStopMeleeLevel`), `current`.
+#[tokio::test]
+async fn stopmeleelevel_sets_syncs_resets_and_reports() {
+    let (mut s, id) = server();
+    let w = spawned(&mut s, id, 1, "Warbot", 1);
+    assert_eq!(
+        run(&mut s, id, "^botstopmeleelevel 0 spawned").await.1,
+        vec!["You must provide a value between 0-255."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^botstopmeleelevel 30 spawned").await.1,
+        vec!["Warbot says, 'My stop melee level was set to 30.'"]
+    );
+    assert_eq!(
+        run(&mut s, id, "^botstopmeleelevel current spawned")
+            .await
+            .1,
+        vec!["Warbot says, 'My current stop melee level is 30.'"]
+    );
+    run(&mut s, id, "^botstopmeleelevel sync spawned").await;
+    assert_eq!(
+        s.entity.npcs[&w]
+            .bot
+            .as_deref()
+            .unwrap()
+            .base_settings
+            .stop_melee_level,
+        10
+    );
+    run(&mut s, id, "^botstopmeleelevel reset spawned").await;
+    assert_eq!(
+        s.entity.npcs[&w]
+            .bot
+            .as_deref()
+            .unwrap()
+            .base_settings
+            .stop_melee_level,
+        255
+    );
+    let _c = spawned(&mut s, id, 2, "Clerbot", 2);
+    assert_eq!(
+        run(&mut s, id, "^botstopmeleelevel 12 spawned").await.1,
+        vec!["2 of your bots set their stop melee level to 12.'"]
+    );
+}

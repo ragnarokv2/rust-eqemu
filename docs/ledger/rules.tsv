@@ -694,7 +694,7 @@ Bots:QuestableSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:SpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:BotLevelsWithOwner	missing		-	bool
 Bots:BotCharacterLevel	present	crates/eq-quest-lua/src/bot_api.rs	-	int
-Bots:CasterStopMeleeLevel	present	crates/zone/src/bot/spells/settings.rs	-	int
+Bots:CasterStopMeleeLevel	present	crates/zone/src/bot/commands/settings.rs	-	int
 Bots:AllowOwnerOptionAutoDefend	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:LeashDistance	missing		-	real
 Bots:AllowApplyPoisonCommand	missing		-	bool

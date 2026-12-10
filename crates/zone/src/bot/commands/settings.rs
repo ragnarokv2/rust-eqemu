@@ -463,6 +463,9 @@ impl Server {
             } else {
                 if let Some(n) = self.entity.npcs.get_mut(&b) {
                     n.follow_distance = bfd.wrapping_mul(bfd) as i32;
+                    if let Some(s) = n.bot.as_deref_mut() {
+                        s.base_settings.follow_distance_squared = bfd.wrapping_mul(bfd);
+                    }
                 }
                 count += 1;
             }
@@ -508,5 +511,154 @@ impl Server {
                     .get(&id)
                     .map(|n| eq_db_repos::latin1_decode(&n.name))
             })
+    }
+}
+
+impl Server {
+    /// `bot_command_stop_melee_level` (bot_bot.cpp:1304), on `BotState::base_settings`.
+    pub(crate) async fn bot_command_stop_melee_level(&mut self, id: u16, sep: &Sep) {
+        use crate::bot::spells::settings::{Defaults, base};
+        if self.bot_alias_fail(
+            id,
+            "bot_command_stop_melee_level",
+            &sep.a(0),
+            "botstopmeleelevel",
+        ) {
+            return;
+        }
+        let arg0 = sep.a(0);
+        if is_help_or_usage(&sep.a(1)) {
+            self.bot_msg(id, chat::WHITE, &format!("usage: {arg0} [current | reset | sync | value: 0-255] ([actionable: target | byname | ownergroup | ownerraid | targetgroup | namesgroup | mmr | byclass | byrace | spawned] ([actionable_name]))"));
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                "note: Use [reset] to set stop melee level to server rule",
+            );
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                "note: Use [sync] to set stop melee level to current bot level",
+            );
+            return;
+        }
+        let arg1 = sep.a(1);
+        // `uint8 sml`: the rule, narrowed
+        let mut sml = self.rules.i("Bots:CasterStopMeleeLevel") as u8;
+        let (mut sync, mut reset, mut current) = (false, false, false);
+        let ab_arg;
+        if sep.is_number(1) {
+            ab_arg = 2;
+            // Strings::ToInt into the uint8: `sml <= 0 || sml > 255` only refuses 0 (and 256, which wraps to 0)
+            sml = to_int(&arg1) as u8;
+            if sml == 0 {
+                self.bot_msg(id, chat::WHITE, "You must provide a value between 0-255.");
+                return;
+            }
+        } else if arg1.eq_ignore_ascii_case("sync") {
+            ab_arg = 2;
+            sync = true;
+        } else if arg1 == "current" {
+            ab_arg = 2;
+            current = true;
+        } else if arg1.eq_ignore_ascii_case("reset") {
+            ab_arg = 2;
+            reset = true;
+        } else {
+            let link = crate::data_bucket::saylink_text(
+                &self.db,
+                &format!("{arg0} help"),
+                true,
+                &format!("{arg0} help"),
+            )
+            .await;
+            self.bot_msg(
+                id,
+                chat::YELLOW,
+                &format!("Incorrect argument, use {link} for information regarding this command."),
+            );
+            return;
+        }
+        let a = sep.a(ab_arg);
+        let class_race = a == "byclass" || a == "byrace";
+        let next = sep.a(ab_arg + 1);
+        let (t, sbl) = self.bot_populate_sbl(
+            id,
+            &a,
+            abm::TYPE1,
+            (!class_race).then_some(next.as_str()),
+            if class_race { to_int(&next) as u16 } else { 0 },
+        );
+        if t == AbType::None {
+            return;
+        }
+        let (mut first, mut ok) = (None, 0);
+        for &b in &sbl {
+            if self.bot_passive_check(b) {
+                continue;
+            }
+            first.get_or_insert(b);
+            if sync {
+                sml = self.entity.npcs[&b].level;
+            }
+            if reset {
+                let (class, stance) = {
+                    let n = &self.entity.npcs[&b];
+                    (n.class_, n.bot.as_deref().map_or(0, |s| s.stance))
+                };
+                let d = Defaults {
+                    class,
+                    rules: &self.rules,
+                    in_combat_buff_held: false,
+                };
+                sml = d.base_setting(base::STOP_MELEE_LEVEL, stance) as u8;
+            }
+            let name = self.bot_name_of(b);
+            if current {
+                let cur = self.entity.npcs[&b]
+                    .bot
+                    .as_deref()
+                    .map_or(0, |s| s.base_settings.stop_melee_level);
+                self.bot_msg(
+                    id,
+                    chat::WHITE,
+                    &format!("{name} says, 'My current stop melee level is {cur}.'"),
+                );
+                continue;
+            }
+            if let Some(s) = self
+                .entity
+                .npcs
+                .get_mut(&b)
+                .and_then(|n| n.bot.as_deref_mut())
+            {
+                s.base_settings.stop_melee_level = sml;
+            }
+            ok += 1;
+        }
+        if current {
+            return;
+        }
+        let word = if reset { "reset" } else { "set" };
+        if ok == 1
+            && let Some(f) = first
+        {
+            let name = self.bot_name_of(f);
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!("{name} says, 'My stop melee level was {word} to {sml}.'"),
+            );
+        } else {
+            let tail = if reset {
+                ".".to_string()
+            } else {
+                format!(" level to {sml}.")
+            };
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!("{ok} of your bots {word} their stop melee{tail}'"),
+            );
+        }
     }
 }

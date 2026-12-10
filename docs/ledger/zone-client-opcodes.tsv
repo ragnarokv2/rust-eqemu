@@ -251,7 +251,7 @@ OP_RequestDuel	present	crates/zone/src/client_packet.rs	src/soak.rs tests/full_f
 OP_RequestGuildTributes	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connecting; RoF2 0x4d5e; upstream's handler reads nothing
 OP_RequestTitles	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs tests/scenarios/zone_opcodes_happy_g7b.rs	connected; RoF2 0x6344; upstream's handler reads nothing
 OP_ResetAA	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1669; upstream's handler reads nothing
-OP_RespawnWindow	present	crates/zone/src/client_packet.rs	tests/scenarios/gm_events_respawn.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0ecb; upstream's handler tests app->size!=4
+OP_RespawnWindow	present	crates/zone/src/client_packet.rs	tests/diff_cpp.rs tests/scenarios/gm_events_respawn.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0ecb; upstream's handler tests app->size!=4
 OP_Rewind	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1745; upstream's handler reads nothing
 OP_RezzAnswer	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x701c; decoded by the RoF2 patch; upstream's handler tests VERIFY_PACKET_LENGTH(OP_RezzAnswer,app,Resurrect_Struct)
 OP_Sacrifice	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1821; upstream's handler tests app->size!=sizeof(Sacrifice_Struct)
@@ -264,7 +264,7 @@ OP_SendAAStats	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connec
 OP_SendAATable	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connecting; RoF2 0x66b5; upstream's handler reads nothing
 OP_SendExpZonein	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connecting; RoF2 0x5f8e; upstream's handler reads nothing
 OP_SendTributes	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connecting; RoF2 0x729b; upstream's handler reads nothing
-OP_SenseHeading	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x260a; upstream's handler reads nothing
+OP_SenseHeading	present	crates/zone/src/client_packet.rs	tests/diff_cpp.rs tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x260a; upstream's handler reads nothing
 OP_SenseTraps	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x02af; upstream's handler reads nothing
 OP_SetGuildMOTD	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x0b0b; upstream's handler tests app->size!=sizeof(GuildMOTD_Struct)
 OP_SetRunMode	present	crates/zone/src/ops_ad.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x009f; upstream's handler tests app->size<sizeof(SetRunMode_Struct)

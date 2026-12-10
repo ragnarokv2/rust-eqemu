@@ -102,6 +102,7 @@ function event_command(e)
   elseif e.command == 'g7cc3' then
     rec('alive', function() return tostring(n.valid) .. ',' .. #el:GetCorpseList().entries end)
     rec('valid', function() return tostring(c.valid) end)
+    rec('kind', function() return tostring(c:IsCorpse()) .. ',' .. tostring(c:IsNPCCorpse()) .. ',' .. tostring(c:IsPlayerCorpse()) .. ',' .. tostring(c:IsNPC()) .. ',' .. tostring(c:IsClient()) .. ',' .. tostring(c:CastToCorpse().valid) end)
     rec('items', function() return items(c) end)
     rec('count', function() return c:CountItems() end)
     rec('worn', function() return c:GetWornItem(0) end)
@@ -194,6 +195,8 @@ end
         let mut bad: Vec<String> = Vec::new();
         let want: Vec<(&str, String)> = vec![
             ("valid", "true".into()),
+            // an NPC's corpse: a corpse, not a player's, no NPC or client any more
+            ("kind", "true,true,false,false,false,true".into()),
             ("items", format!("1425,{other}")),
             ("count", "2".into()),
             ("worn", "0".into()),

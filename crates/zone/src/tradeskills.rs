@@ -338,6 +338,12 @@ pub fn skill_gate(
     }
 }
 
+/// The race `Object::HandleCombine` checks the tinkering gate with: `user_pp.race`, the base race (an illusion
+/// does not count; `HandleAutoCombine` reads `GetRace()`, which does).
+fn combine_race(c: &crate::client::Client) -> u16 {
+    c.pp.race as u16
+}
+
 /// ItemInstance::CanTransform
 pub fn can_transform(to_try: &ItemData, container: &ItemData, allow_all: bool) -> bool {
     let charm = String::from_utf8_lossy(&pod::cstr(&container.CharmFile)).to_lowercase();
@@ -1265,7 +1271,7 @@ impl Server {
         if let Some(m) = skill_gate(
             spec.tradeskill as usize,
             &|k| c.has_class(k),
-            c.race,
+            combine_race(c),
             c.level,
         ) {
             c.message(RED, &m);
@@ -2004,6 +2010,20 @@ mod tests {
         assert_eq!(max_skill(&caps, 1, 60, 1), 10);
         assert_eq!(max_skill(&caps, 1, 60, 20), 0); // no entry at level 20
         assert_eq!(max_skill(&caps, 20, 60, 50), 0); // not a player class
+    }
+
+    /// `Object::HandleCombine` (tradeskills.cpp:463): only a gnome by `user_pp.race` can tinker. Before, the
+    /// illusion's race counted: a gnome-illusioned human tinkered and an illusioned gnome could not.
+    #[test]
+    fn combine_tinkering_gate_reads_the_base_race() {
+        let r = Rules::default();
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &r);
+        c.race = 12;
+        c.pp.race = 1;
+        assert!(skill_gate(skill::TINKERING, &|_| false, combine_race(&c), 60).is_some());
+        c.race = 1;
+        c.pp.race = 12;
+        assert!(skill_gate(skill::TINKERING, &|_| false, combine_race(&c), 60).is_none());
     }
 
     #[test]

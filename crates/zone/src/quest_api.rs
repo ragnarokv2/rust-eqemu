@@ -1316,6 +1316,9 @@ impl Server {
                 if let Some(merchant_id) = m
                     && self.get_item(item_id).is_some()
                 {
+                    if !self.merchants.temporary.contains_key(&npc_type_id) {
+                        self.load_new_temp_merchant_data(npc_type_id).await;
+                    }
                     self.save_temp_item(merchant_id, npc_type_id, item_id, quantity, false)
                         .await;
                 }

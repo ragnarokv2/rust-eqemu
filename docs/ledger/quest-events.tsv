@@ -1,9 +1,9 @@
 # Quest events. Written by `eq-ledger write`; do not edit. See README.md.
 unit	state	rust	eq-bot	note
-EVENT_SAY	present	crates/zone/src/chat.rs	tests/common/mod.rs tests/diff_cpp.rs tests/full_flow.rs tests/ops_eq/depop_timer.rs tests/ops_eq/harness.rs tests/scenarios/gm_events_points.rs tests/scenarios/uncovered.rs tests/soak.rs	event_say
+EVENT_SAY	present	crates/zone/src/chat.rs	tests/common/mod.rs tests/diff_cpp.rs tests/full_flow.rs tests/ops_eq/chat_calls.rs tests/ops_eq/depop_timer.rs tests/ops_eq/harness.rs tests/ops_eq/proximity.rs tests/scenarios/gm_events_points.rs tests/scenarios/uncovered.rs tests/soak.rs	event_say
 EVENT_TRADE	present	crates/zone/src/quest.rs	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_npc_handin.rs	event_trade
 EVENT_DEATH	present	crates/zone/src/death.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_g7b.rs	event_death
-EVENT_SPAWN	present	crates/zone/src/zone_npcs.rs	tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_harness.rs tests/ops_eq/npc_owner_misc.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/quest_events_more_g7b.rs tests/soak.rs	event_spawn
+EVENT_SPAWN	present	crates/zone/src/zone_npcs.rs	tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_harness.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/proximity.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/quest_events_more_g7b.rs tests/soak.rs	event_spawn
 EVENT_ATTACK	present	crates/zone/src/death.rs	tests/scenarios/gm_events_npc_life.rs	event_attack
 EVENT_COMBAT	present	crates/zone/src/ai.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_g7b.rs	event_combat
 EVENT_AGGRO	present	crates/zone/src/ai.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_g7b.rs	event_aggro
@@ -12,10 +12,10 @@ EVENT_NPC_SLAY	present	crates/zone/src/death.rs	tests/scenarios/gm_events_npc_li
 EVENT_WAYPOINT_ARRIVE	present	crates/zone/src/zone_npcs.rs	tests/scenarios/quest_events_g7b.rs	event_waypoint_arrive
 EVENT_WAYPOINT_DEPART	present	crates/zone/src/zone_npcs.rs	tests/scenarios/quest_events_g7b.rs	event_waypoint_depart
 EVENT_TIMER	present	crates/zone/src/quest_group.rs	tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_harness.rs tests/ops_eq/npc_owner_misc.rs tests/soak.rs	event_timer
-EVENT_SIGNAL	present	crates/zone/src/czww.rs	tests/g7c/lua_actions.rs tests/g7c/lua_entity_list.rs tests/ops_eq/cross_zone.rs tests/scenarios/quest_events_g7b.rs	event_signal
+EVENT_SIGNAL	present	crates/zone/src/czww.rs	tests/g7c/lua_actions.rs tests/g7c/lua_entity_list.rs tests/ops_eq/cross_zone.rs tests/ops_eq/proximity.rs tests/scenarios/quest_events_g7b.rs	event_signal
 EVENT_HP	present	crates/zone/src/quest_api.rs	tests/scenarios/quest_events_g7b.rs	event_hp
-EVENT_ENTER	present	crates/zone/src/quest_prox.rs	tests/scenarios/quest_events_more_g7b.rs	event_enter
-EVENT_EXIT	present	crates/zone/src/quest_prox.rs	tests/scenarios/quest_events_more_g7b.rs	event_exit
+EVENT_ENTER	present	crates/zone/src/quest_prox.rs	tests/ops_eq/proximity.rs tests/scenarios/quest_events_more_g7b.rs	event_enter
+EVENT_EXIT	present	crates/zone/src/quest_prox.rs	tests/ops_eq/proximity.rs tests/scenarios/quest_events_more_g7b.rs	event_exit
 EVENT_ENTER_ZONE	present	crates/zone/src/client_packet.rs	tests/soak.rs	event_enter_zone
 EVENT_CLICK_DOOR	present	crates/zone/src/doors.rs	tests/scenarios/gm_events_door_zone.rs	event_click_door
 EVENT_LOOT	present	crates/zone/src/corpse.rs	tests/scenarios/gm_events_loot.rs tests/scenarios/quest_events_more_g7b.rs	event_loot
@@ -32,7 +32,7 @@ EVENT_AGGRO_SAY	present	crates/zone/src/quest.rs	tests/scenarios/gm_events_say_b
 EVENT_PLAYER_PICKUP	present	crates/zone/src/doors.rs	tests/scenarios/gm_events_item_script.rs	event_player_pickup
 EVENT_POPUP_RESPONSE	present	crates/zone/src/ops_b.rs	tests/scenarios/quest_events_more_g7b.rs	event_popup_response
 EVENT_ENVIRONMENTAL_DAMAGE	present	crates/zone/src/env_emote.rs	tests/scenarios/gm_events_env_inspect.rs	event_environmental_damage
-EVENT_PROXIMITY_SAY	present	crates/zone/src/quest_prox.rs	tests/scenarios/gm_events_say_buff.rs	event_proximity_say
+EVENT_PROXIMITY_SAY	present	crates/zone/src/quest_prox.rs	tests/ops_eq/proximity.rs tests/scenarios/gm_events_say_buff.rs	event_proximity_say
 EVENT_CAST	present	crates/zone/src/spells.rs	tests/scenarios/quest_events_g7b.rs	event_cast
 EVENT_CAST_BEGIN	present	crates/zone/src/quest_act.rs	tests/scenarios/gm_events_cast_begin.rs	event_cast_begin
 EVENT_SCALE_CALC	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_item_script.rs	event_scale_calc
@@ -75,8 +75,8 @@ EVENT_AUGMENT_ITEM	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_ev
 EVENT_UNAUGMENT_ITEM	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_augment.rs	event_unaugment_item
 EVENT_AUGMENT_INSERT	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_augment.rs	event_augment_insert
 EVENT_AUGMENT_REMOVE	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_augment.rs	event_augment_remove
-EVENT_ENTER_AREA	present	crates/zone/src/quest_prox.rs	tests/scenarios/quest_events_more_g7b.rs	event_enter_area
-EVENT_LEAVE_AREA	present	crates/zone/src/quest_prox.rs	tests/scenarios/quest_events_more_g7b.rs	event_leave_area
+EVENT_ENTER_AREA	present	crates/zone/src/quest_prox.rs	tests/ops_eq/proximity.rs tests/scenarios/quest_events_more_g7b.rs	event_enter_area
+EVENT_LEAVE_AREA	present	crates/zone/src/quest_prox.rs	tests/ops_eq/proximity.rs tests/scenarios/quest_events_more_g7b.rs	event_leave_area
 EVENT_RESPAWN	present	crates/zone/src/respawn.rs	tests/scenarios/gm_events_respawn.rs	event_respawn
 EVENT_DEATH_COMPLETE	present	crates/zone/src/death.rs	tests/soak.rs	event_death_complete
 EVENT_UNHANDLED_OPCODE	present	crates/zone/src/client_packet.rs	tests/common/mod.rs	event_unhandled_opcode

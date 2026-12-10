@@ -1848,7 +1848,7 @@ mod tests {
         );
     }
 
-    /// Client:Fling sends the throw; without a map the spot is out of sight unless ignore_los.
+    /// Client:Fling sends the throw; without a map every spot is in sight (CheckLosFN), so both calls throw.
     /// Before, the method was missing.
     #[test]
     fn a_script_flings_a_client() {
@@ -1873,7 +1873,7 @@ mod tests {
             .filter(|(op, _)| *op == eq_rof2::ops::OP_Fling)
             .map(|(_, d)| d.clone())
             .collect();
-        assert_eq!(sent.len(), 1);
+        assert_eq!(sent.len(), 2);
         let p = &sent[0];
         assert_eq!(p.len(), 28);
         assert_eq!(&p[0..4], &u32::MAX.to_le_bytes());

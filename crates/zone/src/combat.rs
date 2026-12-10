@@ -462,6 +462,16 @@ pub(crate) fn skill_by_item_type(itemtype: u8) -> usize {
 
 /// `NPC::Attack`'s weapon: None without one, Some(None) when the off hand holds no one-handed weapon (the
 /// swing is cancelled), else the skill its item type gives (a bow archery, a throwing item throwing).
+/// The gate of `Mob::DoOffHandAttackRounds` for an NPC: the DualWield ability, the QuadrupleAttack ability under
+/// `Combat:UseLiveCombatRounds`, or a weapon in the secondary slot (`GetEquippedItemFromTextureSlot`).
+pub(crate) fn npc_dual_wields(n: &Npc, m: &Mob, live: bool) -> bool {
+    m.special[8] != 0
+        || (live && m.special[7] != 0)
+        || n.equipment
+            .get(SLOT_SECONDARY as usize)
+            .is_some_and(Option::is_some)
+}
+
 fn npc_swing_weapon_skill(n: &Npc, hand: i32) -> Option<Option<usize>> {
     let slot = |h: i32| {
         usize::try_from(h)
@@ -804,6 +814,9 @@ pub(crate) fn fist_damage(c: &Client, rules: &Rules) -> i64 {
 /// The NPC's `GetBaseDamage()`, `GetMinDamage()` and its configured (min, max) damage.
 pub(crate) fn npc_damage_values(n: &Npc) -> (i64, i64, (u32, u32)) {
     let t = &n.npc_type.combat;
+    if let Some((base, min)) = n.charm_damage {
+        return (base, min, (t.min_damage, t.max_damage));
+    }
     let low = t.min_damage.min(t.max_damage);
     let high = t.min_damage.max(t.max_damage);
     let base = (f64::from(high - low) / 1.9).round() as i64;
@@ -1715,14 +1728,15 @@ impl Server {
             n.combat.timers.primary.trigger();
         }
         let live = self.rules.b("Combat:UseLiveCombatRounds");
-        let dual = m.get_skill(skill::DUAL_WIELD) > 0
-            && (m.special[8] != 0 || (live && m.special[7] != 0));
+        // NPC::SetAttackTimer: the off hand timer runs for an NPC with the skill (`CanThisClassDualWield`; an NPC
+        // never has a two hander equipped, `has_two_hander_equipped`)
+        let dual = m.get_skill(skill::DUAL_WIELD) > 0;
         if dual && !n.combat.timers.secondary.enabled() {
             n.combat.timers.secondary.start(delay);
             n.combat.timers.secondary.trigger();
         }
         let primary = n.combat.timers.primary.check();
-        let secondary = dual && n.combat.timers.secondary.check();
+        let secondary = dual && n.combat.timers.secondary.check() && npc_dual_wields(n, &m, live);
         let doubles = self.rules.f().can_this_class_double_attack(&m);
         self.npc_engaged_start(id);
         if primary {
@@ -2867,6 +2881,17 @@ mod tests {
 
     /// `Mob::GetSkillByItemType` (the skill limit of a spell proc): a bow is Archery, a thrown item Throwing,
     /// martial and unknown types Hand to Hand. Before, a ranged weapon's proc was limited as Hand to Hand.
+    /// `Mob::DoOffHandAttackRounds` (attack.cpp:6945): an NPC with a weapon in its secondary slot dual wields without
+    /// the DualWield ability. Before, only the ability (or live quad) did.
+    #[test]
+    fn an_npc_with_a_secondary_weapon_dual_wields() {
+        let mut n = Npc::new(std::sync::Arc::new(Default::default()), 0, [0.0; 4], None);
+        let m = npc_mob(&n, &CombatData::default(), &Rules::default());
+        assert!(!npc_dual_wields(&n, &m, true));
+        n.equipment[SLOT_SECONDARY as usize] = Some(std::sync::Arc::new(eq_rof2::pod::zeroed()));
+        assert!(npc_dual_wields(&n, &m, false));
+    }
+
     #[test]
     fn skill_by_item_type_knows_the_ranged_weapons() {
         assert_eq!(skill_by_item_type(5), skill::ARCHERY);

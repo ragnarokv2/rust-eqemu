@@ -1857,6 +1857,40 @@ impl Server {
         true
     }
 
+    /// Mob::DoCastingChecksOnCaster for an AA's spell: stun, mez, Divine Aura, fear, silence (and the mute
+    /// focus), amnesia, the caster requirement. The caster hears why.
+    fn aa_caster_checks_fail(&mut self, id: u16, entry: &Arc<SpellData>) -> bool {
+        // Mob::DoCastingChecksOnCaster
+        let disc = self.rules.f().is_discipline(entry.id, &entry.formula);
+        let muted = !disc && {
+            let chance = self.focus_effect(id, crate::spell_mods::FocusKind::Mute, entry);
+            chance != 0 && self.roll_percent(i64::from(chance))
+        };
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return true;
+        };
+        if ((c.combat.stun.active() || c.buffs.mezzed || c.buffs.divine_aura)
+            && !entry.cast_not_standing)
+            || c.buffs.feared
+        {
+            return true;
+        }
+        // SILENCED_STRING (also the mute focus, SE 357), MELEE_SILENCE
+        if (c.buffs.silenced || muted) && !disc {
+            c.message_string(13, 207);
+            return true;
+        }
+        if c.buffs.amnesiac && disc {
+            c.message_string(13, 5806);
+            return true;
+        }
+        // the caster requirement and the in/out of combat fields (the linked timers are the gems' only)
+        if self.caster_requirement_stops(id, entry) {
+            return true;
+        }
+        false
+    }
+
     /// The instant AA of Client::ActivateAlternateAdvancementAbility (a bard's 0 cast time AA while
     /// casting, or any AA the `aa_instant_cast` hook names): DoCastingChecksOnCaster, then
     /// SpellFinished(.., CastingSlot::AltAbility, mana, .., timer, duration, false, rank) at once:
@@ -1870,32 +1904,7 @@ impl Server {
         rank: i32,
         timer: (u32, u32),
     ) -> bool {
-        // Mob::DoCastingChecksOnCaster
-        let disc = self.rules.f().is_discipline(entry.id, &entry.formula);
-        let muted = !disc && {
-            let chance = self.focus_effect(id, crate::spell_mods::FocusKind::Mute, &entry);
-            chance != 0 && self.roll_percent(i64::from(chance))
-        };
-        let Some(c) = self.entity.clients.get_mut(&id) else {
-            return false;
-        };
-        if ((c.combat.stun.active() || c.buffs.mezzed || c.buffs.divine_aura)
-            && !entry.cast_not_standing)
-            || c.buffs.feared
-        {
-            return false;
-        }
-        // SILENCED_STRING (also the mute focus, SE 357), MELEE_SILENCE
-        if (c.buffs.silenced || muted) && !disc {
-            c.message_string(13, 207);
-            return false;
-        }
-        if c.buffs.amnesiac && disc {
-            c.message_string(13, 5806);
-            return false;
-        }
-        // the caster requirement and the in/out of combat fields (the linked timers are the gems' only)
-        if self.caster_requirement_stops(id, &entry) {
+        if self.aa_caster_checks_fail(id, &entry) {
             return false;
         }
         let Some(c) = self.entity.clients.get_mut(&id) else {
@@ -1949,6 +1958,9 @@ impl Server {
         {
             return false;
         }
+        if self.aa_caster_checks_fail(id, &entry) {
+            return false;
+        }
         let f = &entry.formula;
         let slot = 0xFF;
         let target = match self.cast_center_why(id, requested, &entry, &mob, false) {
@@ -1959,6 +1971,10 @@ impl Server {
                 return false;
             }
         };
+        // DoCastingChecksOnTarget
+        if self.target_restriction_fails(id, target, &entry) {
+            return false;
+        }
         let mana = f.mana.max(0) as u32;
         let c = &self.entity.clients[&id];
         if i64::from(mana) > c.mana {
@@ -2631,6 +2647,22 @@ mod knight_tests {
             .unwrap();
         s.finish_client_spell(client, cast).await;
         assert!(s.entity.clients[&client].casting.song.is_some());
+    }
+
+    /// Client::ActivateAlternateAdvancementAbility -> CastSpell (aa.cpp:1348): a spell AA with a cast time runs
+    /// DoCastingChecksOnCaster, so a silenced caster cannot start it.
+    #[tokio::test]
+    async fn a_silenced_caster_cannot_start_a_spell_aa() {
+        let (mut s, client, npc) = world(5);
+        let mut sp = spell(705, -100, 5, true);
+        sp.formula.cast_time = 3000;
+        let entry = Arc::new(sp);
+        s.spells.insert_for_test((*entry).clone());
+        s.entity.clients.get_mut(&client).unwrap().buffs.silenced = true;
+        assert!(!s.begin_aa_cast(client, entry.clone(), npc, 1, (0, 0)).await);
+        assert!(s.entity.clients[&client].casting.active.is_none());
+        s.entity.clients.get_mut(&client).unwrap().buffs.silenced = false;
+        assert!(s.begin_aa_cast(client, entry, npc, 1, (0, 0)).await);
     }
 
     /// Client::CheckFizzle: a GM's gem cast says why it cannot fizzle. InterruptSpell: the players near a bard who

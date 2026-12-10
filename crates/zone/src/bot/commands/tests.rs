@@ -1274,3 +1274,54 @@ async fn botupdate_brings_bots_to_the_owners_level() {
     );
     assert_eq!((s.entity.npcs[&a].level, s.entity.npcs[&b].level), (10, 10));
 }
+
+/// bot_cast.cpp:20-644: the argument checks and refusals, in the C++ order, and the closing line when no bot casts.
+#[tokio::test]
+async fn cast_checks_its_arguments_and_reports_when_no_bot_can() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 2);
+    let (_, m) = run(&mut s, id, "^cast bogus").await;
+    assert!(m[0].starts_with("Incorrect argument, use "), "{m:?}");
+    let (_, m) = run(&mut s, id, "^cast 999").await;
+    assert!(
+        m[0].starts_with("You must choose a valid spell type. Use "),
+        "{m:?}"
+    );
+    assert_eq!(
+        run(&mut s, id, "^cast spellid 0").await.1,
+        vec!["You must enter a valid spell ID."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^cast nukes").await.1,
+        vec!["You need a target for that."]
+    );
+    s.rules.set("Bots:AllowCommandedMez", "false");
+    assert_eq!(
+        run(&mut s, id, "^cast mez").await.1,
+        vec!["This commanded type is currently disabled."]
+    );
+    assert_eq!(run(&mut s, id, "^cast movementspeed help").await.1.len(), 2);
+    assert_eq!(
+        run(&mut s, id, "^cast shrink help").await.1,
+        vec![
+            "You can also use [single], [group], [ae]. Ex: ^cast movementspeed group.",
+            "There are no additional options for ^cast."
+        ]
+    );
+    // a heal on the owner: the bot has no spell list, so nobody can cast it
+    target(&mut s, id, id);
+    let (_, m) = run(&mut s, id, "^cast regularheals spawned").await;
+    assert_eq!(
+        m,
+        vec![
+            "No bots are capable of casting [Regular Heal] on Owner. This could be due to this to any number of things: range, mana, immune, target type, etc.",
+            "No bots are capable of casting this spell type."
+        ]
+    );
+    let _ = a;
+    // a nuke on another player (no PvP): "You cannot attack"
+    let other = client(&mut s, "Other", 43, 0);
+    target(&mut s, id, other);
+    let (_, m) = run(&mut s, id, "^cast nukes").await;
+    assert_eq!(m, vec!["You cannot attack [Other]."]);
+}

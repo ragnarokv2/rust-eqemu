@@ -1730,6 +1730,15 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
                     .map(|b| format!("{b:02x}"))
                     .collect();
                 eprintln!("diff_cpp {kind}: PKT {k} #{n} {side} {hex}");
+                // a window around the first differing byte (a long body is cut above)
+                if let Some((_, Some(off), ..)) = od.unexplained.first() {
+                    let (from, to) = (off.saturating_sub(24), (off + 40).min(e.body.len()));
+                    let win: String = e.body[from..to]
+                        .iter()
+                        .map(|b| format!("{b:02x}"))
+                        .collect();
+                    eprintln!("diff_cpp {kind}: WIN {k} #{n} {side} from {from}: {win}");
+                }
             }
         }
     }

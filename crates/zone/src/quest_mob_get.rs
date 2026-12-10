@@ -420,12 +420,20 @@ impl Server {
                 })
             }
             // m_pet_order: PetOrder::Follow 0, Sit 1, Guard 2, Feign 3
-            "GetPetOrder" => b(match npc?.pet.as_ref()?.order {
-                crate::pets::PetOrder::Follow => 0,
-                crate::pets::PetOrder::Sit => 1,
-                crate::pets::PetOrder::Guard => 2,
-                crate::pets::PetOrder::Feign => 3,
-            }),
+            "GetPetOrder" => b(
+                match npc?
+                    .pet
+                    .as_ref()
+                    .map(|p| p.order)
+                    .or(npc?.loose_pet_order)
+                    .unwrap_or(crate::pets::PetOrder::Follow)
+                {
+                    crate::pets::PetOrder::Follow => 0,
+                    crate::pets::PetOrder::Sit => 1,
+                    crate::pets::PetOrder::Guard => 2,
+                    crate::pets::PetOrder::Feign => 3,
+                },
+            ),
             "IsTargetLockPet" => b(npc?.pet.as_ref()?.pet_type == 5),
             "IsAnimation" => b(npc?.pet.as_ref()?.pet_type == 1),
             // _IsTempPet: set by Mob::TemporaryPets, which also gives the pet its swarm owner
@@ -528,7 +536,13 @@ impl Server {
             "IsAttackAllowed" => b(self.is_attack_allowed(id, args[0] as i64 as u16)),
             "HasOwner" => b(self.owner_of(id).is_some()),
             "HasPet" => b(self.pet_of(id).is_some()),
-            "GetPetType" => b(npc.and_then(|n| n.pet.as_ref()).map_or(255, |p| p.pet_type)),
+            "GetPetType" => b(npc.map_or(255, |n| {
+                n.pet
+                    .as_ref()
+                    .map(|p| p.pet_type)
+                    .or(n.loose_pet_type)
+                    .unwrap_or(255)
+            })),
             "GetPet" => b(self.pet_of(id).unwrap_or(0)),
             "GetUltimateOwner" => b(self.ultimate_owner(id)),
             // Mob::GetMobTypeIdentifier: a client's character id, an NPC's type id

@@ -331,6 +331,9 @@ pub struct Npc {
     pub innate_procs: crate::procs::InnateProcs,
     /// the pet state when a client owns this NPC (pets.rs)
     pub pet: Option<crate::pets::PetState>,
+    /// `Mob::SetPetType` / `SetPetOrder` on an NPC that is no pet (the C++ keeps both on every mob)
+    pub loose_pet_type: Option<u8>,
+    pub loose_pet_order: Option<crate::pets::PetOrder>,
     /// the AI state beyond movement and hate (ai.rs)
     pub ai: crate::ai::AiState,
     /// ldon_trapped ... ldon_trap_detected (ldon.rs)
@@ -631,6 +634,8 @@ impl Npc {
             spell_effects: vec![],
             innate_procs: Default::default(),
             pet: None,
+            loose_pet_type: None,
+            loose_pet_order: None,
             ai: crate::ai::AiState::new(&t.special_abilities),
             ldon: crate::ldon::LdonChest::default(),
             resumed_from_suspend: false,

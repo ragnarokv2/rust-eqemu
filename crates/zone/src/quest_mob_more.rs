@@ -108,6 +108,9 @@ impl Server {
                         p.previous_order = p.order;
                     }
                     p.order = order;
+                } else if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    // a mob that is no pet keeps the order too (a pet's owner, a script's NPC)
+                    n.loose_pet_order = Some(order);
                 }
             }
             // Client::UpdateLDoNWinLoss(theme[, win[, remove]])
@@ -277,6 +280,8 @@ impl Server {
             "SetPetType" => {
                 if let Some(p) = self.entity.npcs.get_mut(&id).and_then(|n| n.pet.as_mut()) {
                     p.pet_type = a[0] as i64 as u8;
+                } else if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.loose_pet_type = Some(a[0] as i64 as u8);
                 }
             }
             _ => {}

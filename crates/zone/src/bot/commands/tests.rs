@@ -1127,3 +1127,52 @@ async fn inspect_message_is_set_and_cleared() {
     })
     .await;
 }
+
+/// bot_appearance.cpp:20-551: the failure messages (gender/race, race, value), the value stored on the bot, the
+/// face and woad digits (a barbarian's face is woad*10 + face), and the save failing without a database.
+#[tokio::test]
+async fn appearance_commands_check_race_gender_and_value() {
+    let (mut s, id) = server();
+    let human = spawned(&mut s, id, 1, "Humbot", 1);
+    target(&mut s, id, human);
+    s.entity.npcs.get_mut(&human).unwrap().gender = 1;
+    assert_eq!(
+        run(&mut s, id, "^botbeardcolor 1").await.1,
+        vec![
+            "Failed to change 'beard color' for Humbot due to invalid bot gender and/or race for this command"
+        ]
+    );
+    assert_eq!(
+        run(&mut s, id, "^botheritage 1").await.1,
+        vec!["Failed to change 'heritage' for Humbot due to invalid bot race for this command"]
+    );
+    assert_eq!(
+        run(&mut s, id, "^bothaircolor 20").await.1,
+        vec!["Failed to change 'hair color' for Humbot due to invalid value for this command"]
+    );
+    assert_eq!(
+        run(&mut s, id, "^bothaircolor x").await.1,
+        vec!["A numeric [value] is required to use this command"]
+    );
+    // a valid value is stored; the save needs the database
+    assert_eq!(
+        run(&mut s, id, "^bothaircolor 7").await.1,
+        vec!["Failed to save appearance change for Humbot due to unknown cause..."]
+    );
+    assert_eq!(s.entity.npcs[&human].npc_type.haircolor, 7);
+    assert_eq!(
+        run(&mut s, id, "^boteyes 4").await.1,
+        vec!["This feature will update the next time your bot is spawned"]
+    );
+    assert_eq!(s.entity.npcs[&human].npc_type.eyecolor2, 4);
+
+    // barbarian: woad is the tens digit of the face
+    let bar = spawned(&mut s, id, 2, "Barbot", 1);
+    s.entity.npcs.get_mut(&bar).unwrap().race = 2;
+    target(&mut s, id, bar);
+    run(&mut s, id, "^botface 3").await;
+    run(&mut s, id, "^botwoad 5").await;
+    assert_eq!(s.entity.npcs[&bar].npc_type.luclinface, 53);
+    run(&mut s, id, "^botface 1").await;
+    assert_eq!(s.entity.npcs[&bar].npc_type.luclinface, 51);
+}

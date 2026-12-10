@@ -334,7 +334,7 @@ zone/bot.cpp Bot::DoResistCheck	unknown		-
 zone/bot.cpp Bot::DoResistCheckBySpellType	unknown		-	
 zone/bot.cpp Bot::DoRiposte	unknown		-	
 zone/bot.cpp Bot::DoSpecialAttackDamage	unknown		-	
-zone/bot.cpp Bot::DyeArmor	unknown		-	
+zone/bot.cpp Bot::DyeArmor	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot.cpp Bot::EquipBot	unknown		-	
 zone/bot.cpp Bot::Escape	unknown		-	
 zone/bot.cpp Bot::EvaluateCombatRange	unknown		-	
@@ -594,9 +594,9 @@ zone/bot_command.cpp bot_command_deinit	unknown		-
 zone/bot_command.cpp bot_command_init	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp bot_command_not_avail	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp bot_command_real_dispatch	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_command.cpp helper_bot_appearance_fail	unknown		-	
-zone/bot_command.cpp helper_bot_appearance_form_final	unknown		-	
-zone/bot_command.cpp helper_bot_appearance_form_update	unknown		-	
+zone/bot_command.cpp helper_bot_appearance_fail	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_command.cpp helper_bot_appearance_form_final	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_command.cpp helper_bot_appearance_form_update	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_command.cpp helper_bot_create	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_command.cpp helper_bot_follow_option_chain	unknown		-	
 zone/bot_command.cpp helper_command_alias_fail	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -606,18 +606,18 @@ zone/bot_command.cpp helper_no_available_bots	present	crates/zone/src/bot/comman
 zone/bot_command.cpp helper_send_available_subcommands	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp helper_send_usage_required_bots	unknown		-	
 zone/bot_commands/bot_actionable.cpp bot_command_actionable	present	crates/zone/src/bot/commands/lists.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_appearance	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_beard_color	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_beard_style	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_details	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_appearance	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_beard_color	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_beard_style	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_details	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_dye_armor	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_eyes	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_face	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_hair_color	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_hairstyle	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_heritage	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_tattoo	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_woad	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_eyes	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_face	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_hair_color	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_hairstyle	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_heritage	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_tattoo	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_woad	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_commands/bot_apply_poison.cpp bot_command_apply_poison	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_apply_potion.cpp bot_command_apply_potion	unknown		-	
 zone/bot_commands/bot_attack.cpp bot_command_attack	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -14266,16 +14266,16 @@ common/races.cpp GetRaceGenderDefaultHeight	present	crates/eq-quest-lua/src/host
 common/races.cpp GetRaceIDFromPlayerRaceValue	present	crates/zone/src/bazaar.rs	-	
 common/races.cpp GetRaceIDName	present	crates/eq-quest-lua/src/api.rs	-	
 common/races.cpp IsPlayerRace	present	crates/eq-quest-lua/src/get_api.rs	-	
-common/races.cpp RaceAppearance::IsValidBeard	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidBeardColor	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidDetail	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidEyeColor	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidFace	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidHair	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidHairColor	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidHeritage	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidTattoo	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidWoad	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidBeard	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidBeardColor	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidDetail	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidEyeColor	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidFace	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidHair	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidHairColor	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidHeritage	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidTattoo	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidWoad	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
 common/rdtsc.cpp RDTSC_Collector::RDTSC_Collector	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/rdtsc.cpp RDTSC_Collector::getAverage	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/rdtsc.cpp RDTSC_Collector::getTotalDuration	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv

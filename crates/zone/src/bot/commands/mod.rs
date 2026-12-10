@@ -17,6 +17,7 @@ use crate::gmcmd::Sep;
 
 pub mod actionable;
 pub mod actions;
+pub mod appearance;
 pub mod db;
 pub mod inspect;
 pub mod inventory;
@@ -256,6 +257,38 @@ impl Server {
             "bot_command_follow_distance" => self.bot_command_follow_distance(id, sep).await,
             "bot_command_owner_option" => self.bot_command_owner_option(id, sep).await,
             "bot_command_inspect_message" => self.bot_command_inspect_message(id, sep).await,
+            "bot_command_appearance" => self.bot_command_appearance(id, sep).await,
+            "bot_command_beard_color" => {
+                self.bot_command_look(id, sep, appearance::Look::BeardColor)
+                    .await
+            }
+            "bot_command_beard_style" => {
+                self.bot_command_look(id, sep, appearance::Look::BeardStyle)
+                    .await
+            }
+            "bot_command_details" => {
+                self.bot_command_look(id, sep, appearance::Look::Details)
+                    .await
+            }
+            "bot_command_eyes" => self.bot_command_look(id, sep, appearance::Look::Eyes).await,
+            "bot_command_face" => self.bot_command_look(id, sep, appearance::Look::Face).await,
+            "bot_command_hair_color" => {
+                self.bot_command_look(id, sep, appearance::Look::HairColor)
+                    .await
+            }
+            "bot_command_hairstyle" => {
+                self.bot_command_look(id, sep, appearance::Look::HairStyle)
+                    .await
+            }
+            "bot_command_heritage" => {
+                self.bot_command_look(id, sep, appearance::Look::Heritage)
+                    .await
+            }
+            "bot_command_tattoo" => {
+                self.bot_command_look(id, sep, appearance::Look::Tattoo)
+                    .await
+            }
+            "bot_command_woad" => self.bot_command_look(id, sep, appearance::Look::Woad).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,
             "bot_command_release" => self.bot_release_or_suspend(id, sep, false),
             "bot_command_suspend" => self.bot_release_or_suspend(id, sep, true),

@@ -678,8 +678,8 @@ Range:CriticalDamage	present	crates/eq-formulas/src/rules.rs	-	int
 Range:MobCloseScanDistance	present	crates/eq-quest-lua/src/entity_list_api.rs	-	int
 Range:MaxDistanceToClickDoors	present	crates/zone/src/doors.rs	-	int
 Bots:Enabled	present	crates/world/src/db.rs	-	bool
-Bots:BotExpansionSettings	missing		-	int
-Bots:AllowCamelCaseNames	missing		-	bool
+Bots:BotExpansionSettings	present	crates/zone/src/bot/commands/manage.rs	-	int
+Bots:AllowCamelCaseNames	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:AllowBotEquipAnyRaceGear	missing		-	bool
 Bots:CommandSpellRank	missing		-	int
 Bots:CreationLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
@@ -690,12 +690,12 @@ Bots:HealRotationMaxMembers	missing		-	int
 Bots:HealRotationMaxTargets	missing		-	int
 Bots:ManaRegen	missing		-	real
 Bots:PreferNoManaCommandSpells	missing		-	bool
-Bots:QuestableSpawnLimit	missing		-	bool
+Bots:QuestableSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:SpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:BotLevelsWithOwner	missing		-	bool
 Bots:BotCharacterLevel	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:CasterStopMeleeLevel	missing		-	int
-Bots:AllowOwnerOptionAutoDefend	missing		-	bool
+Bots:AllowOwnerOptionAutoDefend	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:LeashDistance	missing		-	real
 Bots:AllowApplyPoisonCommand	missing		-	bool
 Bots:AllowApplyPotionCommand	missing		-	bool
@@ -779,8 +779,8 @@ Bots:DisableSpecialAbilitiesAtMaxMelee	missing		-	bool
 Bots:MinJitterTimer	missing		-	int
 Bots:MaxJitterTimer	missing		-	int
 Bots:PreventBotCampOnFD	missing		-	bool
-Bots:PreventBotSpawnOnFD	missing		-	bool
-Bots:PreventBotSpawnOnEngaged	missing		-	bool
+Bots:PreventBotSpawnOnFD	present	crates/zone/src/bot/commands/manage.rs	-	bool
+Bots:PreventBotSpawnOnEngaged	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:PreventBotCampOnEngaged	missing		-	bool
 Bots:CopySettingsOwnBotsOnly	missing		-	bool
 Bots:AllowCopySettingsAnon	missing		-	bool
@@ -790,14 +790,14 @@ Bots:AllowCharmedPetCures	missing		-	bool
 Bots:ShowResistMessagesToOwner	missing		-	bool
 Bots:BotBuffLevelRestrictions	missing		-	bool
 Bots:BotsUseLiveBlockedMessage	missing		-	bool
-Bots:BotSoftDeletes	missing		-	bool
+Bots:BotSoftDeletes	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:MinStatusToBypassSpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:MinStatusBypassSpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:MinStatusToBypassCreateLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:MinStatusBypassCreateLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:MinStatusToBypassBotLevelRequirement	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:EnableBotTGB	missing		-	bool
-Bots:DoResponseAnimations	missing		-	bool
+Bots:DoResponseAnimations	present	crates/zone/src/bot/commands/orders.rs	-	bool
 Bots:DefaultFollowDistance	missing		-	int
 Bots:MaxFollowDistance	missing		-	int
 Bots:MaxDistanceRanged	missing		-	int
@@ -817,14 +817,14 @@ Bots:ZonesWithForcedSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	str
 Bots:ZoneForcedSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
 Bots:AICastSpellTypeDelay	missing		-	int
 Bots:AICastSpellTypeHeldDelay	missing		-	int
-Bots:BotsRequireLoS	missing		-	bool
+Bots:BotsRequireLoS	present	crates/zone/src/bot/commands/orders.rs	-	bool
 Bots:BlindMoveChance	missing		-	int
 Chat:ServerWideOOC	present	crates/world/src/console_cmds.rs	-	bool
 Chat:ServerWideAuction	present	crates/world/src/console_cmds.rs	-	bool
 Chat:EnableVoiceMacros	present	crates/world/src/client.rs	-	bool
 Chat:EnableMailKeyIPVerification	present	crates/ucs/src/rules.rs	-	bool
 Chat:EnableAntiSpam	present	crates/ucs/src/rules.rs	-	bool
-Chat:SuppressCommandErrors	present	crates/zone/src/chat.rs	-	bool
+Chat:SuppressCommandErrors	present	crates/zone/src/bot/commands/mod.rs	-	bool
 Chat:ChannelsIgnoreNameFilter	present	crates/ucs/src/rules.rs	-	bool
 Chat:MaxPermanentPlayerChannels	present	crates/ucs/src/rules.rs	-	int
 Chat:MinStatusToBypassAntiSpam	present	crates/ucs/src/rules.rs	-	int

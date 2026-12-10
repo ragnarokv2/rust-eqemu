@@ -1,0 +1,462 @@
+//! `Bot::FillNPCTypeStruct`, `Bot::Bot` (the load constructor), `BotDatabase::LoadBot`, `Bot::Spawn`,
+//! `Bot::Save`, `Bot::Camp` and `Bot::Depop` (zone/bot.cpp, zone/bot_database.cpp).
+
+use std::sync::Arc;
+
+use eq_db_repos::tables::bot_data::BotData;
+
+use super::base_stats::{Stats, generate_base_stats};
+use super::{BotState, db};
+use crate::npc::Npc;
+use crate::npc_types::NpcType;
+use crate::pod::cstr_u8;
+use crate::{Server, unix_now};
+
+/// `Deity::Agnostic1`
+const DEITY_AGNOSTIC1: u32 = 396;
+/// `Chat::White`
+const CHAT_WHITE: u32 = 0;
+
+/// `Bot::CreateDefaultNPCTypeStructForBot` (bot.cpp:762) then `Bot::FillNPCTypeStruct` (bot.cpp:671) with
+/// what `BotDatabase::LoadBot` passes: the saved stats of `bot_data` (`str`, `ac`, the resists ...) are
+/// not read back, the defaults of the first struct are (upstream quirk); `hp` and `mana` are.
+#[allow(clippy::field_reassign_with_default)] // the C++ assigns field by field, in this order
+pub fn npc_type_for_bot(e: &BotData) -> NpcType {
+    let mut t = NpcType::default();
+    // strn0cpy into char[64]
+    t.name = e.name.chars().take(63).collect();
+    t.lastname = e.last_name.chars().take(63).collect();
+    t.current_hp = e.hp;
+    t.max_hp = e.hp;
+    t.size = e.size;
+    t.runspeed = 1.25;
+    t.gender = e.gender as u8;
+    t.race = e.race as u16;
+    t.class_ = e.class_ as u8;
+    t.bodytype = 1;
+    t.deity = DEITY_AGNOSTIC1;
+    t.level = e.level;
+    t.npc_spells_id = e.spells_id;
+    t.haircolor = e.hair_color as u8;
+    t.beardcolor = e.beard_color as u8;
+    t.eyecolor1 = e.eye_color_1 as u8;
+    t.eyecolor2 = e.eye_color_2 as u8;
+    t.hairstyle = e.hair_style as u8;
+    t.luclinface = e.face as u8;
+    t.beard = e.beard as u8;
+    t.drakkin_heritage = e.drakkin_heritage as u32;
+    t.drakkin_tattoo = e.drakkin_tattoo as u32;
+    t.drakkin_details = e.drakkin_details as u32;
+    t.trackable = true;
+    t.maxlevel = e.level;
+    t.show_name = true;
+    t.skip_global_loot = true;
+    // stuck_behavior = Ground (0)
+    let c = &mut t.combat;
+    c.ac = 12;
+    c.atk = 75;
+    c.strength = 75;
+    c.stamina = 75;
+    c.dexterity = 75;
+    c.agility = 75;
+    c.intelligence = 75;
+    c.wisdom = 75;
+    c.charisma = 75;
+    c.mana = e.mana;
+    // MR FR CR PR DR Corrup
+    c.resists = [25, 25, 25, 15, 15, 15, 0];
+    c.hp_regen = 1;
+    c.mana_regen = 1;
+    t
+}
+
+/// The `Bot` that `BotDatabase::LoadBot` builds from a `bot_data` row and its stance row (bot.cpp:139-250,
+/// bot_database.cpp:387-455): not yet in the entity list.
+pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
+    let mut t = npc_type_for_bot(e);
+    // Bot::GenerateBaseStats (called by both constructors): the class and race bonuses on the base stats,
+    // the class spell list (`SetBotSpellID`) and the race's size; no aggro or assist range
+    let base_ac = t.combat.ac;
+    let c = &mut t.combat;
+    let base = Stats {
+        str_: c.strength,
+        sta: c.stamina,
+        dex: c.dexterity,
+        agi: c.agility,
+        wis: c.wisdom,
+        int_: c.intelligence,
+        cha: c.charisma,
+        atk: c.atk,
+        mr: c.resists[0],
+        fr: c.resists[1],
+        dr: c.resists[4],
+        pr: c.resists[3],
+        cr: c.resists[2],
+        corrup: c.resists[5],
+    };
+    let (s, spell_id, size) = generate_base_stats(t.class_, t.race, t.size, base);
+    c.strength = s.str_;
+    c.stamina = s.sta;
+    c.dexterity = s.dex;
+    c.agility = s.agi;
+    c.wisdom = s.wis;
+    c.intelligence = s.int_;
+    c.charisma = s.cha;
+    c.atk = s.atk;
+    c.resists = [s.mr, s.fr, s.cr, s.pr, s.dr, s.corrup, 0];
+    t.npc_spells_id = spell_id;
+    t.size = size;
+    t.aggroradius = 0;
+    t.assistradius = 0;
+    let t = Arc::new(t);
+    let mut n = Npc::new(t, 0, [0.0; 4], None);
+    // Mob::Mob: the clean name (the C++ strcpy(name, GetCleanName()) in the constructor)
+    n.name = eq_db_repos::latin1_encode(&e.name);
+    n.name.truncate(63);
+    n.bot = Some(Box::new(BotState {
+        bot_id: e.bot_id,
+        owner_character_id: e.owner_id,
+        owner: None,
+        spells_id: spell_id,
+        last_zone_id: e.zone_id as u16,
+        last_total_play_time: f64::from(e.time_spawned),
+        start_total_play_time: unix_now(),
+        base_race: e.race as u16,
+        base_gender: e.gender as u8,
+        surname: e.last_name.clone(),
+        title: e.title.clone(),
+        suffix: e.suffix.clone(),
+        // LoadStance: SetDefaultBotStance, then the saved row
+        stance: stance.unwrap_or_else(|| BotState::default_stance(e.class_ as u8)),
+        base,
+        base_ac,
+        show_helm: true,
+        spawn_status: false,
+        expansion_bitmask: e.expansion_bitmask,
+        orders: Default::default(),
+    }));
+    n
+}
+
+impl BotState {
+    /// `Bot::GetTotalPlayTime`
+    pub fn total_play_time(&self, now: i64) -> u32 {
+        ((now - self.start_total_play_time) as f64 + self.last_total_play_time) as u32
+    }
+}
+
+impl Server {
+    /// `Bot::LoadBot(bot_id)`: None for id 0, no row or a failed read.
+    pub async fn bot_load(&self, bot_id: u32) -> Option<Npc> {
+        let e = db::find_bot(&self.db, bot_id).await?;
+        let stance = db::load_stance(&self.db, bot_id).await;
+        Some(bot_from_data(&e, stance))
+    }
+
+    /// `Bot::Save` for a bot that has a `bot_data` row (`SaveBot`, `SaveStance`; buffs, timers and settings
+    /// come with their phases). `bot` is the entity id.
+    pub async fn bot_save(&mut self, bot: u16) -> bool {
+        let Some(n) = self.entity.npcs.get(&bot) else {
+            return false;
+        };
+        let Some(b) = n.bot.as_deref() else {
+            return false;
+        };
+        // no owner: Bot::Save returns false before it writes
+        let (bot_id, stance) = (b.bot_id, b.stance);
+        if b.owner.is_none() {
+            return false;
+        }
+        // SaveBot: the row must exist
+        let Some(mut e) = db::find_bot(&self.db, bot_id).await else {
+            return false;
+        };
+        let Some(n) = self.entity.npcs.get(&bot) else {
+            return false;
+        };
+        let b = n.bot.as_deref().expect("a bot");
+        let t = &n.npc_type;
+        e.owner_id = b.owner_character_id;
+        e.spells_id = b.spells_id;
+        e.name = String::from_utf8_lossy(&cstr_u8(&n.name)).into_owned();
+        e.last_name = String::from_utf8_lossy(&n.lastname).into_owned();
+        e.title = b.title.clone();
+        e.suffix = b.suffix.clone();
+        e.zone_id = b.last_zone_id as i16;
+        e.gender = b.base_gender as i8;
+        e.race = b.base_race as i16;
+        e.class_ = n.class_ as i8;
+        e.level = n.level;
+        e.last_spawn = unix_now() as u32;
+        e.time_spawned = b.total_play_time(unix_now());
+        e.size = n.size;
+        e.face = i32::from(t.luclinface);
+        e.hair_color = i32::from(t.haircolor);
+        e.hair_style = i32::from(t.hairstyle);
+        e.beard = i32::from(t.beard);
+        e.beard_color = i32::from(t.beardcolor);
+        e.eye_color_1 = i32::from(t.eyecolor1);
+        e.eye_color_2 = i32::from(t.eyecolor2);
+        e.drakkin_heritage = t.drakkin_heritage as i32;
+        e.drakkin_tattoo = t.drakkin_tattoo as i32;
+        e.drakkin_details = t.drakkin_details as i32;
+        e.ac = b.base_ac as i16;
+        e.atk = b.base.atk;
+        e.hp = n.current_hp;
+        e.mana = n.mana;
+        e.str = b.base.str_;
+        e.sta = b.base.sta;
+        e.cha = b.base.cha;
+        e.dex = b.base.dex;
+        e.int_ = b.base.int_;
+        e.agi = b.base.agi;
+        e.wis = b.base.wis;
+        e.magic = b.base.mr as i16;
+        e.fire = b.base.fr as i16;
+        e.cold = b.base.cr as i16;
+        e.poison = b.base.pr as i16;
+        e.disease = b.base.dr as i16;
+        e.corruption = b.base.corrup as i16;
+        e.expansion_bitmask = b.expansion_bitmask;
+        // UpdateOne counts matched rows (CLIENT_FOUND_ROWS): false for no row
+        let saved = {
+            let Ok(mut c) = self.db.conn().await else {
+                return false;
+            };
+            use eq_db_repos::tables::bot_data::BotData as D;
+            matches!(self.db.repo::<D>().update_one(&mut c, &e).await, Ok(n) if n > 0)
+        };
+        if !saved {
+            return false;
+        }
+        // "All of these continue to process if any fail"
+        db::save_stance(&self.db, bot_id, stance).await;
+        true
+    }
+
+    /// `Bot::Spawn(botCharacterOwner)` for a loaded, not yet spawned bot `n`: false when the bot has no id
+    /// or owner, or `owner` is not its owner (bot.cpp:3617-3740). Returns the new entity id.
+    ///
+    /// Done so far: the save and its messages, the position and facing of the owner, the entity list and the
+    /// spawn packet. Not yet: spells, pet, wear changes (B4), group and raid links (B7), the timers.
+    pub async fn bot_spawn(&mut self, mut n: Npc, owner: u16) -> Option<u16> {
+        let (bot_id, owner_cid, name) = {
+            let b = n.bot.as_deref()?;
+            (b.bot_id, b.owner_character_id, n.name.clone())
+        };
+        let c = self.entity.clients.get(&owner)?;
+        if bot_id == 0 || owner_cid == 0 || c.character_id != owner_cid {
+            return None;
+        }
+        let pos = c.position;
+        let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id) as u16;
+        n.name = name;
+        {
+            let b = n.bot.as_deref_mut()?;
+            b.owner = Some(owner);
+            // _lastZoneId = GetZoneID()
+            b.last_zone_id = zone_id;
+        }
+        // helmtexture = 0; texture = 0 (propagates to FillSpawnStruct)
+        n.helmtexture = 0;
+        n.texture = 0;
+        n.targetable = true;
+        // m_Position.x/y/z of the owner; FaceTarget(owner): RotateToWalking
+        n.position[0] = pos[0];
+        n.position[1] = pos[1];
+        n.position[2] = pos[2];
+        let to = eq_map::position::calculate_heading_angle_between_positions(
+            n.position[0],
+            n.position[1],
+            pos[0],
+            pos[1],
+        );
+        if n.position[3] != to {
+            crate::movement::rotate_to(&mut n, to, crate::movement::Mode::Walking);
+        }
+        // the Save happens first in the C++, on the bot as loaded; the entity id is not part of it, so
+        // the row is written from the entity after it is in the list (the packets queue nothing before)
+        let id = self.add_bot(n);
+        let saved = self.bot_save(id).await;
+        let text = format!(
+            "{} {}",
+            self.entity
+                .npcs
+                .get(&id)
+                .map(|n| String::from_utf8_lossy(&n.name).into_owned())
+                .unwrap_or_default(),
+            if saved { "saved." } else { "save failed!" }
+        );
+        if let Some(c) = self.entity.clients.get_mut(&owner) {
+            c.message(CHAT_WHITE, &text);
+        }
+        if let Some(b) = self
+            .entity
+            .npcs
+            .get_mut(&id)
+            .and_then(|n| n.bot.as_deref_mut())
+        {
+            b.spawn_status = true;
+        }
+        Some(id)
+    }
+
+    /// `EntityList::AddBot(bot, send_spawn_packet = true, dont_queue = true)` (entity.cpp): an id, no name
+    /// uniqueing and no NPC scaling; the spawn packet goes out with the next spawn queue flush.
+    pub fn add_bot(&mut self, mut n: Npc) -> u16 {
+        let id = self.entity.get_free_id();
+        n.id = id;
+        n.spawned = true;
+        let ns = n.fill_spawn_struct(None, self.rules.b("Character:AllowCrossClassTrainers"));
+        self.npcs.spawn_queue.push(ns);
+        if self.npcs.ts_first_spawn.is_none() {
+            self.npcs.ts_first_spawn = Some(crate::timer::current_time());
+        }
+        self.entity.npcs.insert(id, n);
+        id
+    }
+
+    /// `Bot::Depop` (bot.cpp:3595) for the part that exists so far: the owner link goes and the entity is
+    /// marked for removal (`NPC::Depop(false)`).
+    pub fn bot_depop(&mut self, bot: u16) {
+        if let Some(n) = self.entity.npcs.get_mut(&bot)
+            && let Some(b) = n.bot.as_deref_mut()
+        {
+            b.owner = None;
+            b.owner_character_id = 0;
+            n.p_depop = true;
+        }
+    }
+
+    /// `Bot::Camp(save_to_database)` (bot.cpp:6981): save, then depop (zoning with a group or raid comes
+    /// with B7).
+    pub async fn bot_camp(&mut self, bot: u16, save_to_database: bool) {
+        if save_to_database {
+            self.bot_save(bot).await;
+        }
+        self.bot_depop(bot);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::Client;
+    use crate::itest;
+
+    fn row() -> BotData {
+        BotData {
+            bot_id: 7,
+            owner_id: 42,
+            spells_id: 3001,
+            name: "Warbot".into(),
+            last_name: "of Tests".into(),
+            zone_id: 5,
+            gender: 1,
+            race: 2,
+            class_: 1,
+            level: 20,
+            time_spawned: 100,
+            size: 6.0,
+            face: 3,
+            hp: 500,
+            mana: 80,
+            // the saved stats LoadBot does not read back
+            str: 200,
+            ac: 99,
+            magic: 77,
+            ..Default::default()
+        }
+    }
+
+    /// bot.cpp:671-760 (`FillNPCTypeStruct`) with bot_database.cpp:395-436 (`LoadBot` passes the stats of
+    /// `CreateDefaultNPCTypeStructForBot`, not the row's).
+    #[test]
+    fn the_npc_type_takes_hp_and_mana_from_the_row_and_the_stats_from_the_defaults() {
+        let t = npc_type_for_bot(&row());
+        assert_eq!((t.current_hp, t.max_hp, t.combat.mana), (500, 500, 80));
+        assert_eq!((t.combat.ac, t.combat.strength, t.combat.atk), (12, 75, 75));
+        assert_eq!(t.combat.resists, [25, 25, 25, 15, 15, 15, 0]);
+        assert_eq!((t.bodytype, t.deity, t.runspeed), (1, 396, 1.25));
+        assert_eq!(
+            (t.race, t.class_, t.gender, t.level, t.maxlevel),
+            (2, 1, 1, 20, 20)
+        );
+        assert_eq!(t.npc_spells_id, 3001);
+        assert!(t.trackable && t.show_name && t.skip_global_loot);
+    }
+
+    /// bot.cpp:139-250 and bot_database.cpp:445-452 (`LoadBot`), `LoadStance` (bot_database.cpp).
+    #[test]
+    fn a_loaded_bot_keeps_its_row_and_stance() {
+        let n = bot_from_data(&row(), None);
+        let b = n.bot.as_deref().unwrap();
+        assert_eq!((b.bot_id, b.owner_character_id, b.last_zone_id), (7, 42, 5));
+        assert_eq!(b.stance, crate::bot::stance::AGGRESSIVE); // a warrior without a stance row
+        assert_eq!(b.surname, "of Tests");
+        assert!(!b.spawn_status && b.owner.is_none());
+        assert_eq!(bot_from_data(&row(), Some(7)).bot.unwrap().stance, 7);
+        // GenerateBaseStats: a dwarf warrior: +10 str +15 (race), the class spell list, the dwarf's size
+        assert_eq!(n.npc_type.combat.strength, 75 + 10 + 28); // the row is a barbarian warrior
+        let mut dwarf = row();
+        dwarf.race = 8;
+        let d = bot_from_data(&dwarf, None);
+        assert_eq!(
+            (
+                d.npc_type.combat.strength,
+                d.npc_type.size,
+                d.npc_type.npc_spells_id
+            ),
+            (100, 4.0, 3001)
+        );
+        // Save writes the base stats, not these
+        assert_eq!(
+            (
+                d.bot.as_deref().unwrap().base.str_,
+                d.bot.as_deref().unwrap().base_ac
+            ),
+            (75, 12)
+        );
+        assert_eq!(n.name, b"Warbot");
+    }
+
+    /// bot.cpp:3617-3740 `Spawn`: only the owner spawns it, at the owner's position; bot.cpp:3816-3840
+    /// `FillSpawnStruct`: a player-like spawn (NPC 0, is_npc 0, no guild); bot.cpp:3595 `Depop`.
+    #[tokio::test]
+    async fn spawn_places_the_bot_at_its_owner_and_camp_removes_the_link() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.character_id = 42;
+        c.position = [10.0, 20.0, 30.0, 0.0];
+        let owner = s.entity.add_client(c);
+        let mut other = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        other.character_id = 43;
+        let stranger = s.entity.add_client(other);
+        assert!(
+            s.bot_spawn(bot_from_data(&row(), None), stranger)
+                .await
+                .is_none()
+        );
+        let id = s
+            .bot_spawn(bot_from_data(&row(), None), owner)
+            .await
+            .unwrap();
+        let n = &s.entity.npcs[&id];
+        assert_eq!(&n.position[..3], &[10.0, 20.0, 30.0]);
+        assert_eq!(n.bot.as_deref().unwrap().owner, Some(owner));
+        assert!(n.bot.as_deref().unwrap().spawn_status);
+        let ns = n.fill_spawn_struct(None, false);
+        let sp = &ns.spawn;
+        assert_eq!(
+            (sp.NPC, sp.is_npc, sp.is_pet, { sp.guildID }),
+            (0, 0, 0, 0xFFFF_FFFF)
+        );
+        assert_eq!((sp.showhelm, sp.show_name, sp.guildrank), (1, 1, 0));
+        assert_eq!(crate::pod::cstr(&sp.lastName), b"of Tests");
+        // no database in the test: the save fails and says so
+        s.bot_camp(id, false).await;
+        let b = s.entity.npcs[&id].bot.as_deref().unwrap();
+        assert_eq!((b.owner, b.owner_character_id), (None, 0));
+        assert!(s.entity.npcs[&id].p_depop);
+    }
+}

@@ -967,8 +967,41 @@ where
     F: FnOnce(Stack) -> Fut + Send + 'static,
     Fut: std::future::Future<Output = ()> + Send + 'static,
 {
+    run_with_quests(tweaks, &[], f)
+}
+
+/// `run_with`, with quest files (`quests/<path>`: `global/global_npc.lua`, `global/encounters/x.lua`) in place before
+/// the zone boots and taken away when the scenario is over. They are written once this scenario holds the stack
+/// (another scenario's end would take away a file written before).
+#[allow(dead_code)]
+pub fn run_with_quests<F, Fut>(tweaks: Vec<String>, files: &[(&str, String)], f: F)
+where
+    F: FnOnce(Stack) -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = ()> + Send + 'static,
+{
     // one stack at a time: the scenarios share the machine's ports, memory and the database
     let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let quests = std::env::temp_dir()
+        .join(format!("eq-bot-quests-{}", std::process::id()))
+        .join("quests");
+    let paths: Vec<std::path::PathBuf> = files
+        .iter()
+        .map(|(rel, text)| {
+            let path = quests.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, text).unwrap();
+            path
+        })
+        .collect();
+    struct Remove(Vec<std::path::PathBuf>);
+    impl Drop for Remove {
+        fn drop(&mut self) {
+            for p in &self.0 {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+    }
+    let _remove = Remove(paths);
     rust_world::run_big_stack(async move {
         let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
             eq_bot::skip("EQEMU_SERVER_DIR not set (the eq-bot coverage scenarios)");

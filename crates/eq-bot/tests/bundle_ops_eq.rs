@@ -50,6 +50,8 @@ mod parcels_mail;
 mod popup_strings;
 #[path = "ops_eq/recipes.rs"]
 mod recipes;
+#[path = "ops_eq/register_events.rs"]
+mod register_events;
 #[path = "ops_eq/rules_header.rs"]
 mod rules_header;
 #[path = "ops_eq/say_links.rs"]

@@ -226,11 +226,11 @@ zone/bonuses.cpp Mob::SetHeroicWisBonuses	present	crates/zone/src/bonuses.rs	-
 zone/bonuses.cpp NPC::CalcBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bot.cpp Bot::AI_Bot_Init	unknown		-	
 zone/bot.cpp Bot::AI_Bot_Start	unknown		-	
-zone/bot.cpp Bot::AI_Process	unknown		-	
+zone/bot.cpp Bot::AI_Process	present	crates/zone/src/bot/commands/orders.rs	-	
 zone/bot.cpp Bot::AI_Stop	unknown		-	
 zone/bot.cpp Bot::AddBotItem	unknown		-	
 zone/bot.cpp Bot::AddBotSpellSetting	unknown		-	
-zone/bot.cpp Bot::AddBotStartingItems	unknown		-	
+zone/bot.cpp Bot::AddBotStartingItems	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::AddBotToGroup	unknown		-	
 zone/bot.cpp Bot::AdvanceHealRotation	unknown		-	
 zone/bot.cpp Bot::AmICastingForHealRotation	unknown		-	
@@ -240,7 +240,7 @@ zone/bot.cpp Bot::AttemptAACastSpell	unknown		-
 zone/bot.cpp Bot::AttemptAICastSpell	unknown		-	
 zone/bot.cpp Bot::AttemptCloseBeneficialSpells	unknown		-	
 zone/bot.cpp Bot::AttemptForcedCastSpell	unknown		-	
-zone/bot.cpp Bot::Bot	unknown		-	2 definitions
+zone/bot.cpp Bot::Bot	present	crates/zone/src/bot/commands/manage.rs	-	2 definitions
 zone/bot.cpp Bot::BotAddEquipItem	unknown		-	
 zone/bot.cpp Bot::BotGetSpellsByType	unknown		-	
 zone/bot.cpp Bot::BotHasEnoughMana	unknown		-	
@@ -282,23 +282,23 @@ zone/bot.cpp Bot::CalcSTA	unknown		-
 zone/bot.cpp Bot::CalcSTR	unknown		-	
 zone/bot.cpp Bot::CalcSpellRecastTimer	unknown		-	
 zone/bot.cpp Bot::CalcWIS	unknown		-	
-zone/bot.cpp Bot::Camp	unknown		-	
+zone/bot.cpp Bot::Camp	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::CanCastSpellType	unknown		-	
 zone/bot.cpp Bot::CastChecks	unknown		-	
 zone/bot.cpp Bot::CastSpell	unknown		-	
 zone/bot.cpp Bot::ChangeBotRangedWeapons	unknown		-	
 zone/bot.cpp Bot::CheckBotDoubleAttack	unknown		-	
-zone/bot.cpp Bot::CheckCampSpawnConditions	unknown		-	
-zone/bot.cpp Bot::CheckCreateLimit	unknown		-	
+zone/bot.cpp Bot::CheckCampSpawnConditions	present	crates/zone/src/bot/commands/manage.rs	-	
+zone/bot.cpp Bot::CheckCreateLimit	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::CheckDataBucket	unknown		-	
 zone/bot.cpp Bot::CheckDisciplineReuseTimer	unknown		-	
 zone/bot.cpp Bot::CheckDoubleRangedAttack	unknown		-	
-zone/bot.cpp Bot::CheckHighEnoughLevelForBots	unknown		-	
+zone/bot.cpp Bot::CheckHighEnoughLevelForBots	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::CheckIfCasting	unknown		-	
 zone/bot.cpp Bot::CheckIfIncapacitated	unknown		-	
 zone/bot.cpp Bot::CheckItemReuseTimer	unknown		-	
 zone/bot.cpp Bot::CheckLoreConflict	unknown		-	
-zone/bot.cpp Bot::CheckSpawnLimit	unknown		-	
+zone/bot.cpp Bot::CheckSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::CheckSpellRecastTimer	unknown		-	
 zone/bot.cpp Bot::CheckTripleAttack	unknown		-	
 zone/bot.cpp Bot::CleanBotBlockedBuffs	unknown		-	
@@ -310,14 +310,14 @@ zone/bot.cpp Bot::CopyBotBlockedBuffs	unknown		-
 zone/bot.cpp Bot::CopyBotBlockedPetBuffs	unknown		-	
 zone/bot.cpp Bot::CopyBotSpellSettings	unknown		-	
 zone/bot.cpp Bot::CountBotItem	unknown		-	
-zone/bot.cpp Bot::CreateDefaultNPCTypeStructForBot	unknown		-	
+zone/bot.cpp Bot::CreateDefaultNPCTypeStructForBot	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::CreateHealRotation	unknown		-	
 zone/bot.cpp Bot::Damage	unknown		-	
 zone/bot.cpp Bot::Death	unknown		-	
-zone/bot.cpp Bot::DeleteBot	unknown		-	
+zone/bot.cpp Bot::DeleteBot	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot.cpp Bot::DeleteBotSpellSetting	unknown		-	
 zone/bot.cpp Bot::DeletePet	unknown		-	
-zone/bot.cpp Bot::Depop	unknown		-	
+zone/bot.cpp Bot::Depop	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::DestroyHealRotation	unknown		-	
 zone/bot.cpp Bot::DetermineSpellTargets	unknown		-	
 zone/bot.cpp Bot::DoAttackRounds	unknown		-	
@@ -338,15 +338,15 @@ zone/bot.cpp Bot::DyeArmor	unknown		-
 zone/bot.cpp Bot::EquipBot	unknown		-	
 zone/bot.cpp Bot::Escape	unknown		-	
 zone/bot.cpp Bot::EvaluateCombatRange	unknown		-	
-zone/bot.cpp Bot::FillNPCTypeStruct	unknown		-	
-zone/bot.cpp Bot::FillSpawnStruct	unknown		-	
+zone/bot.cpp Bot::FillNPCTypeStruct	present	crates/zone/src/bot/mod.rs	-	
+zone/bot.cpp Bot::FillSpawnStruct	present	crates/zone/src/npc.rs	-	
 zone/bot.cpp Bot::FinishTrade	unknown		-	
 zone/bot.cpp Bot::Fling	unknown		-	
 zone/bot.cpp Bot::GatherSpellTargets	unknown		-	
-zone/bot.cpp Bot::GenerateAppearance	unknown		-	
+zone/bot.cpp Bot::GenerateAppearance	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::GenerateBaseHitPoints	unknown		-	
 zone/bot.cpp Bot::GenerateBaseManaPoints	unknown		-	
-zone/bot.cpp Bot::GenerateBaseStats	unknown		-	
+zone/bot.cpp Bot::GenerateBaseStats	present	crates/zone/src/bot/base_stats.rs	-	
 zone/bot.cpp Bot::GenerateSpecialAttacks	unknown		-	
 zone/bot.cpp Bot::GetAOERange	unknown		-	
 zone/bot.cpp Bot::GetATKRating	unknown		-	
@@ -356,7 +356,7 @@ zone/bot.cpp Bot::GetBaseSettingIDByShortName	unknown		-
 zone/bot.cpp Bot::GetBaseSkillDamage	unknown		-	
 zone/bot.cpp Bot::GetBotBaseSetting	unknown		-	
 zone/bot.cpp Bot::GetBotByBotClientOwnerAndBotName	unknown		-	
-zone/bot.cpp Bot::GetBotItem	unknown		-	
+zone/bot.cpp Bot::GetBotItem	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot.cpp Bot::GetBotItemBySlot	unknown		-	
 zone/bot.cpp Bot::GetBotItemSlots	unknown		-	
 zone/bot.cpp Bot::GetBotItems	unknown		-	
@@ -437,7 +437,7 @@ zone/bot.cpp Bot::GetSpellTypeShortNameByID	unknown		-
 zone/bot.cpp Bot::GetSpellTypesPrioritized	unknown		-	
 zone/bot.cpp Bot::GetSubTypeNameByID	unknown		-	
 zone/bot.cpp Bot::GetTotalATK	unknown		-	
-zone/bot.cpp Bot::GetTotalPlayTime	unknown		-	
+zone/bot.cpp Bot::GetTotalPlayTime	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::GetUltimateSpellTypeDelay	unknown		-	
 zone/bot.cpp Bot::GetUltimateSpellTypeHold	unknown		-	
 zone/bot.cpp Bot::GetUltimateSpellTypeMaxThreshold	unknown		-	
@@ -474,10 +474,10 @@ zone/bot.cpp Bot::IsTargetAlreadyReceivingSpell	unknown		-
 zone/bot.cpp Bot::IsValidBotBaseSetting	unknown		-	
 zone/bot.cpp Bot::IsValidBotSpellCategory	unknown		-	
 zone/bot.cpp Bot::IsValidBotSpellType	unknown		-	
-zone/bot.cpp Bot::IsValidBotStance	unknown		-	
+zone/bot.cpp Bot::IsValidBotStance	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::IsValidMezTarget	unknown		-	
-zone/bot.cpp Bot::IsValidName	unknown		-	2 definitions
-zone/bot.cpp Bot::IsValidRaceClassCombo	unknown		-	2 definitions
+zone/bot.cpp Bot::IsValidName	present	crates/zone/src/bot/commands/manage.rs	-	2 definitions
+zone/bot.cpp Bot::IsValidRaceClassCombo	present	crates/zone/src/bot/commands/manage.rs	-	2 definitions
 zone/bot.cpp Bot::IsValidSpellTypeBySpellID	unknown		-	
 zone/bot.cpp Bot::IsValidSpellTypeSubType	unknown		-	
 zone/bot.cpp Bot::IsValidSubType	unknown		-	
@@ -491,13 +491,13 @@ zone/bot.cpp Bot::ListBotSpellSettings	unknown		-
 zone/bot.cpp Bot::ListBotSpells	unknown		-	
 zone/bot.cpp Bot::LoadAAs	unknown		-	
 zone/bot.cpp Bot::LoadAndSpawnAllZonedBots	unknown		-	
-zone/bot.cpp Bot::LoadBot	unknown		-	
+zone/bot.cpp Bot::LoadBot	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::LoadBotSpellSettings	unknown		-	
 zone/bot.cpp Bot::LoadDefaultBotSettings	unknown		-	
 zone/bot.cpp Bot::LoadPet	unknown		-	
 zone/bot.cpp Bot::MakePet	unknown		-	
 zone/bot.cpp Bot::MaxSkill	unknown		-	
-zone/bot.cpp Bot::OwnerMessage	unknown		-	
+zone/bot.cpp Bot::OwnerMessage	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::PerformTradeWithClient	unknown		-	
 zone/bot.cpp Bot::PlotBotPositionAroundTarget	unknown		-	
 zone/bot.cpp Bot::PrecastChecks	unknown		-	
@@ -508,7 +508,7 @@ zone/bot.cpp Bot::ProcessBotInspectionRequest	unknown		-
 zone/bot.cpp Bot::ProcessBotOwnerRefDelete	unknown		-	
 zone/bot.cpp Bot::ProcessClientZoneChange	unknown		-	
 zone/bot.cpp Bot::PullingFlagChecks	unknown		-	
-zone/bot.cpp Bot::RaidGroupSay	unknown		-	
+zone/bot.cpp Bot::RaidGroupSay	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::RemoveBotFromGroup	unknown		-	
 zone/bot.cpp Bot::RemoveBotFromRaid	unknown		-	
 zone/bot.cpp Bot::RemoveBotItem	unknown		-	
@@ -517,7 +517,7 @@ zone/bot.cpp Bot::RequiresLoSForPositioning	unknown		-
 zone/bot.cpp Bot::ResetBotSpellSettings	unknown		-	
 zone/bot.cpp Bot::ReturningFlagChecks	unknown		-	
 zone/bot.cpp Bot::RunToGoalWithJitter	unknown		-	
-zone/bot.cpp Bot::Save	unknown		-	
+zone/bot.cpp Bot::Save	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::SavePet	unknown		-	
 zone/bot.cpp Bot::SendPayload	unknown		-	
 zone/bot.cpp Bot::SendSpellAnim	unknown		-	
@@ -533,13 +533,13 @@ zone/bot.cpp Bot::SetBotSpellID	unknown		-
 zone/bot.cpp Bot::SetBotSpellRecastTimer	unknown		-	
 zone/bot.cpp Bot::SetCastedSpellType	unknown		-	
 zone/bot.cpp Bot::SetCombatJitter	unknown		-	
-zone/bot.cpp Bot::SetDefaultBotStance	unknown		-	
+zone/bot.cpp Bot::SetDefaultBotStance	present	crates/zone/src/bot/mod.rs	-	
 zone/bot.cpp Bot::SetDisciplineReuseTimer	unknown		-	
 zone/bot.cpp Bot::SetEndurance	unknown		-	
 zone/bot.cpp Bot::SetExpansionBitmask	unknown		-	
 zone/bot.cpp Bot::SetFollowMob	unknown		-	
-zone/bot.cpp Bot::SetGuardMode	unknown		-	
-zone/bot.cpp Bot::SetHoldMode	unknown		-	
+zone/bot.cpp Bot::SetGuardMode	present	crates/zone/src/bot/commands/orders.rs	-	
+zone/bot.cpp Bot::SetHoldMode	present	crates/zone/src/bot/commands/orders.rs	-	
 zone/bot.cpp Bot::SetItemReuseTimer	unknown		-	
 zone/bot.cpp Bot::SetLeashOwner	unknown		-	
 zone/bot.cpp Bot::SetLevel	unknown		-	
@@ -554,7 +554,7 @@ zone/bot.cpp Bot::SetTarget	unknown		-
 zone/bot.cpp Bot::SetTitle	unknown		-	
 zone/bot.cpp Bot::Signal	unknown		-	
 zone/bot.cpp Bot::Sit	unknown		-	
-zone/bot.cpp Bot::Spawn	unknown		-	
+zone/bot.cpp Bot::Spawn	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot.cpp Bot::SpawnedBotCount	unknown		-	
 zone/bot.cpp Bot::SpellEffect	unknown		-	
 zone/bot.cpp Bot::SpellOnTarget	unknown		-	
@@ -576,173 +576,173 @@ zone/bot.cpp Bot::UpdateGroupCastingRoles	unknown		-
 zone/bot.cpp Bot::UseDiscipline	unknown		-	
 zone/bot.cpp Bot::UseHealRotationAdaptiveTargeting	unknown		-	
 zone/bot.cpp Bot::UseHealRotationFastHeals	unknown		-	
-zone/bot.cpp Bot::ValidStateCheck	unknown		-	
+zone/bot.cpp Bot::ValidStateCheck	present	crates/zone/src/bot/commands/orders.rs	-	
 zone/bot.cpp Bot::Zone	unknown		-	
 zone/bot.cpp Bot::~Bot	unknown		-	
-zone/bot.cpp EntityList::AddBot	unknown		-	
+zone/bot.cpp EntityList::AddBot	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp EntityList::GetBotByBotID	unknown		-	
 zone/bot.cpp EntityList::GetBotByBotName	unknown		-	
 zone/bot.cpp EntityList::GetBotOwnerByBotEntityID	unknown		-	
 zone/bot.cpp EntityList::GetBotOwnerByBotID	unknown		-	
-zone/bot.cpp EntityList::GetBotsByBotOwnerCharacterID	unknown		-	
-zone/bot.cpp EntityList::GetMobByBotID	unknown		-	
+zone/bot.cpp EntityList::GetBotsByBotOwnerCharacterID	present	crates/zone/src/bot/commands/actionable.rs	-	
+zone/bot.cpp EntityList::GetMobByBotID	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp EntityList::RemoveBot	unknown		-	
 zone/bot.cpp EntityList::ShowSpawnWindow	unknown		-	
 zone/bot_command.cpp SendSpellTypeWindow	unknown		-	
-zone/bot_command.cpp bot_command_add	unknown		-	
+zone/bot_command.cpp bot_command_add	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp bot_command_deinit	unknown		-	
-zone/bot_command.cpp bot_command_init	unknown		-	
-zone/bot_command.cpp bot_command_not_avail	unknown		-	
-zone/bot_command.cpp bot_command_real_dispatch	unknown		-	
+zone/bot_command.cpp bot_command_init	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_command.cpp bot_command_not_avail	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_command.cpp bot_command_real_dispatch	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp helper_bot_appearance_fail	unknown		-	
 zone/bot_command.cpp helper_bot_appearance_form_final	unknown		-	
 zone/bot_command.cpp helper_bot_appearance_form_update	unknown		-	
-zone/bot_command.cpp helper_bot_create	unknown		-	
+zone/bot_command.cpp helper_bot_create	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_command.cpp helper_bot_follow_option_chain	unknown		-	
-zone/bot_command.cpp helper_command_alias_fail	unknown		-	
+zone/bot_command.cpp helper_command_alias_fail	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp helper_command_disabled	unknown		-	
-zone/bot_command.cpp helper_is_help_or_usage	unknown		-	
+zone/bot_command.cpp helper_is_help_or_usage	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp helper_no_available_bots	unknown		-	
-zone/bot_command.cpp helper_send_available_subcommands	unknown		-	
+zone/bot_command.cpp helper_send_available_subcommands	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp helper_send_usage_required_bots	unknown		-	
-zone/bot_commands/bot_actionable.cpp bot_command_actionable	unknown		-	
-zone/bot_commands/bot_appearance.cpp bot_command_appearance	unknown		-	
-zone/bot_commands/bot_appearance.cpp bot_command_beard_color	unknown		-	
-zone/bot_commands/bot_appearance.cpp bot_command_beard_style	unknown		-	
-zone/bot_commands/bot_appearance.cpp bot_command_details	unknown		-	
-zone/bot_commands/bot_appearance.cpp bot_command_dye_armor	unknown		-	
-zone/bot_commands/bot_appearance.cpp bot_command_eyes	unknown		-	
-zone/bot_commands/bot_appearance.cpp bot_command_face	unknown		-	
-zone/bot_commands/bot_appearance.cpp bot_command_hair_color	unknown		-	
-zone/bot_commands/bot_appearance.cpp bot_command_hairstyle	unknown		-	
-zone/bot_commands/bot_appearance.cpp bot_command_heritage	unknown		-	
-zone/bot_commands/bot_appearance.cpp bot_command_tattoo	unknown		-	
-zone/bot_commands/bot_appearance.cpp bot_command_woad	unknown		-	
-zone/bot_commands/bot_apply_poison.cpp bot_command_apply_poison	unknown		-	
+zone/bot_commands/bot_actionable.cpp bot_command_actionable	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_appearance	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_beard_color	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_beard_style	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_details	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_dye_armor	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_eyes	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_face	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_hair_color	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_hairstyle	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_heritage	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_tattoo	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_woad	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_apply_poison.cpp bot_command_apply_poison	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_apply_potion.cpp bot_command_apply_potion	unknown		-	
-zone/bot_commands/bot_attack.cpp bot_command_attack	unknown		-	
-zone/bot_commands/bot_behind_mob.cpp bot_command_behind_mob	unknown		-	
-zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_buffs	unknown		-	
-zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_pet_buffs	unknown		-	
-zone/bot_commands/bot_bot.cpp bot_command_bot	unknown		-	
-zone/bot_commands/bot_bot.cpp bot_command_camp	unknown		-	
-zone/bot_commands/bot_bot.cpp bot_command_clone	unknown		-	
-zone/bot_commands/bot_bot.cpp bot_command_create	unknown		-	
-zone/bot_commands/bot_bot.cpp bot_command_delete	unknown		-	
-zone/bot_commands/bot_bot.cpp bot_command_follow_distance	unknown		-	
-zone/bot_commands/bot_bot.cpp bot_command_inspect_message	unknown		-	
-zone/bot_commands/bot_bot.cpp bot_command_list_bots	unknown		-	
-zone/bot_commands/bot_bot.cpp bot_command_report	unknown		-	
-zone/bot_commands/bot_bot.cpp bot_command_spawn	unknown		-	
-zone/bot_commands/bot_bot.cpp bot_command_stance	unknown		-	
-zone/bot_commands/bot_bot.cpp bot_command_stop_melee_level	unknown		-	
-zone/bot_commands/bot_bot.cpp bot_command_summon	unknown		-	
-zone/bot_commands/bot_bot.cpp bot_command_toggle_helm	unknown		-	
-zone/bot_commands/bot_bot.cpp bot_command_toggle_ranged	unknown		-	
-zone/bot_commands/bot_bot.cpp bot_command_update	unknown		-	
-zone/bot_commands/bot_bot_settings.cpp bot_command_bot_settings	unknown		-	
-zone/bot_commands/bot_cast.cpp bot_command_cast	unknown		-	
-zone/bot_commands/bot_class_race_list.cpp bot_command_class_race_list	unknown		-	
-zone/bot_commands/bot_click_item.cpp bot_command_click_item	unknown		-	
-zone/bot_commands/bot_copy_settings.cpp bot_command_copy_settings	unknown		-	
-zone/bot_commands/bot_default_settings.cpp bot_command_default_settings	unknown		-	
-zone/bot_commands/bot_depart.cpp bot_command_depart	unknown		-	
-zone/bot_commands/bot_discipline.cpp bot_command_discipline	unknown		-	
-zone/bot_commands/bot_distance_ranged.cpp bot_command_distance_ranged	unknown		-	
-zone/bot_commands/bot_find_aliases.cpp bot_command_find_aliases	unknown		-	
-zone/bot_commands/bot_follow.cpp bot_command_follow	unknown		-	
-zone/bot_commands/bot_guard.cpp bot_command_guard	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adaptive_targeting	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_add_member	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_add_target	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adjust_critical	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adjust_safe	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_casting_override	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_change_interval	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_clear_hot	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_clear_targets	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_create	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_delete	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_fast_heals	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_list	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_remove_member	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_remove_target	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_reset_limits	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_save	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_set_hot	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_start	unknown		-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_stop	unknown		-	
-zone/bot_commands/bot_help.cpp bot_command_help	unknown		-	
-zone/bot_commands/bot_hold.cpp bot_command_hold	unknown		-	
-zone/bot_commands/bot_illusion_block.cpp bot_command_illusion_block	unknown		-	
-zone/bot_commands/bot_inventory.cpp bot_command_inventory	unknown		-	
-zone/bot_commands/bot_inventory.cpp bot_command_inventory_give	unknown		-	
-zone/bot_commands/bot_inventory.cpp bot_command_inventory_list	unknown		-	
-zone/bot_commands/bot_inventory.cpp bot_command_inventory_remove	unknown		-	
-zone/bot_commands/bot_inventory.cpp bot_command_inventory_window	unknown		-	
-zone/bot_commands/bot_item_use.cpp bot_command_item_use	unknown		-	
-zone/bot_commands/bot_max_melee_range.cpp bot_command_max_melee_range	unknown		-	
-zone/bot_commands/bot_name.cpp bot_command_suffix	unknown		-	
-zone/bot_commands/bot_name.cpp bot_command_surname	unknown		-	
-zone/bot_commands/bot_name.cpp bot_command_title	unknown		-	
-zone/bot_commands/bot_owner_option.cpp bot_command_owner_option	unknown		-	
-zone/bot_commands/bot_pet.cpp bot_command_pet	unknown		-	
-zone/bot_commands/bot_pet.cpp bot_command_pet_get_lost	unknown		-	
-zone/bot_commands/bot_pet.cpp bot_command_pet_remove	unknown		-	
-zone/bot_commands/bot_pet.cpp bot_command_pet_set_type	unknown		-	
-zone/bot_commands/bot_pick_lock.cpp bot_command_pick_lock	unknown		-	
-zone/bot_commands/bot_pickpocket.cpp bot_command_pickpocket	unknown		-	
-zone/bot_commands/bot_precombat.cpp bot_command_precombat	unknown		-	
-zone/bot_commands/bot_pull.cpp bot_command_pull	unknown		-	
-zone/bot_commands/bot_release.cpp bot_command_release	unknown		-	
-zone/bot_commands/bot_set_assistee.cpp bot_command_set_assistee	unknown		-	
-zone/bot_commands/bot_sit_hp_percent.cpp bot_command_sit_hp_percent	unknown		-	
-zone/bot_commands/bot_sit_in_combat.cpp bot_command_sit_in_combat	unknown		-	
-zone/bot_commands/bot_sit_mana_percent.cpp bot_command_sit_mana_percent	unknown		-	
-zone/bot_commands/bot_spell.cpp bot_command_enforce_spell_list	unknown		-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_list	unknown		-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_add	unknown		-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_delete	unknown		-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_list	unknown		-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_toggle	unknown		-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_update	unknown		-	
-zone/bot_commands/bot_spell.cpp bot_spell_info_dialogue_window	unknown		-	
-zone/bot_commands/bot_spell_aggro_checks.cpp bot_command_spell_aggro_checks	unknown		-	
-zone/bot_commands/bot_spell_announce_cast.cpp bot_command_spell_announce_cast	unknown		-	
-zone/bot_commands/bot_spell_delays.cpp bot_command_spell_delays	unknown		-	
-zone/bot_commands/bot_spell_engaged_priority.cpp bot_command_spell_engaged_priority	unknown		-	
-zone/bot_commands/bot_spell_holds.cpp bot_command_spell_holds	unknown		-	
-zone/bot_commands/bot_spell_idle_priority.cpp bot_command_spell_idle_priority	unknown		-	
-zone/bot_commands/bot_spell_max_hp_pct.cpp bot_command_spell_max_hp_pct	unknown		-	
-zone/bot_commands/bot_spell_max_mana_pct.cpp bot_command_spell_max_mana_pct	unknown		-	
-zone/bot_commands/bot_spell_max_thresholds.cpp bot_command_spell_max_thresholds	unknown		-	
-zone/bot_commands/bot_spell_min_hp_pct.cpp bot_command_spell_min_hp_pct	unknown		-	
-zone/bot_commands/bot_spell_min_mana_pct.cpp bot_command_spell_min_mana_pct	unknown		-	
-zone/bot_commands/bot_spell_min_thresholds.cpp bot_command_spell_min_thresholds	unknown		-	
-zone/bot_commands/bot_spell_pursue_priority.cpp bot_command_spell_pursue_priority	unknown		-	
-zone/bot_commands/bot_spell_resist_limits.cpp bot_command_spell_resist_limits	unknown		-	
-zone/bot_commands/bot_spell_target_count.cpp bot_command_spell_target_count	unknown		-	
-zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_ids	unknown		-	
-zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_names	unknown		-	
-zone/bot_commands/bot_suspend.cpp bot_command_suspend	unknown		-	
-zone/bot_commands/bot_taunt.cpp bot_command_taunt	unknown		-	
-zone/bot_commands/bot_timer.cpp bot_command_timer	unknown		-	
-zone/bot_commands/bot_track.cpp bot_command_track	unknown		-	
-zone/bot_commands/bot_view_combos.cpp bot_command_view_combos	unknown		-	
+zone/bot_commands/bot_attack.cpp bot_command_attack	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_behind_mob.cpp bot_command_behind_mob	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_buffs	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_pet_buffs	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_bot	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_camp	present	crates/zone/src/bot/commands/manage.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_clone	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_create	present	crates/zone/src/bot/commands/manage.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_delete	present	crates/zone/src/bot/commands/manage.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_follow_distance	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_inspect_message	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_list_bots	present	crates/zone/src/bot/commands/manage.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_report	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_spawn	present	crates/zone/src/bot/commands/manage.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_stance	present	crates/zone/src/bot/commands/manage.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_stop_melee_level	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_summon	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_toggle_helm	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_toggle_ranged	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_update	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot_settings.cpp bot_command_bot_settings	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_cast.cpp bot_command_cast	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_class_race_list.cpp bot_command_class_race_list	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_click_item.cpp bot_command_click_item	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_copy_settings.cpp bot_command_copy_settings	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_default_settings.cpp bot_command_default_settings	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_depart.cpp bot_command_depart	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_discipline.cpp bot_command_discipline	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_distance_ranged.cpp bot_command_distance_ranged	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_find_aliases.cpp bot_command_find_aliases	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_follow.cpp bot_command_follow	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_guard.cpp bot_command_guard	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adaptive_targeting	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_add_member	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_add_target	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adjust_critical	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adjust_safe	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_casting_override	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_change_interval	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_clear_hot	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_clear_targets	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_create	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_delete	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_fast_heals	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_list	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_remove_member	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_remove_target	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_reset_limits	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_save	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_set_hot	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_start	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_stop	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_help.cpp bot_command_help	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_hold.cpp bot_command_hold	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_illusion_block.cpp bot_command_illusion_block	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_inventory.cpp bot_command_inventory	present	crates/zone/src/bot/commands/inventory.rs	-	
+zone/bot_commands/bot_inventory.cpp bot_command_inventory_give	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_inventory.cpp bot_command_inventory_list	present	crates/zone/src/bot/commands/inventory.rs	-	
+zone/bot_commands/bot_inventory.cpp bot_command_inventory_remove	present	crates/zone/src/bot/commands/inventory.rs	-	
+zone/bot_commands/bot_inventory.cpp bot_command_inventory_window	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_item_use.cpp bot_command_item_use	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_max_melee_range.cpp bot_command_max_melee_range	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_name.cpp bot_command_suffix	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_name.cpp bot_command_surname	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_name.cpp bot_command_title	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_owner_option.cpp bot_command_owner_option	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_pet.cpp bot_command_pet	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_pet.cpp bot_command_pet_get_lost	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_pet.cpp bot_command_pet_remove	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_pet.cpp bot_command_pet_set_type	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_pick_lock.cpp bot_command_pick_lock	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_pickpocket.cpp bot_command_pickpocket	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_precombat.cpp bot_command_precombat	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_pull.cpp bot_command_pull	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_release.cpp bot_command_release	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_set_assistee.cpp bot_command_set_assistee	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_sit_hp_percent.cpp bot_command_sit_hp_percent	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_sit_in_combat.cpp bot_command_sit_in_combat	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_sit_mana_percent.cpp bot_command_sit_mana_percent	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_enforce_spell_list	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_list	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_add	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_delete	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_list	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_toggle	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_update	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell.cpp bot_spell_info_dialogue_window	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell_aggro_checks.cpp bot_command_spell_aggro_checks	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell_announce_cast.cpp bot_command_spell_announce_cast	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell_delays.cpp bot_command_spell_delays	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell_engaged_priority.cpp bot_command_spell_engaged_priority	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell_holds.cpp bot_command_spell_holds	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell_idle_priority.cpp bot_command_spell_idle_priority	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell_max_hp_pct.cpp bot_command_spell_max_hp_pct	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell_max_mana_pct.cpp bot_command_spell_max_mana_pct	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell_max_thresholds.cpp bot_command_spell_max_thresholds	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell_min_hp_pct.cpp bot_command_spell_min_hp_pct	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell_min_mana_pct.cpp bot_command_spell_min_mana_pct	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell_min_thresholds.cpp bot_command_spell_min_thresholds	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell_pursue_priority.cpp bot_command_spell_pursue_priority	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell_resist_limits.cpp bot_command_spell_resist_limits	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell_target_count.cpp bot_command_spell_target_count	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_ids	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_names	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_suspend.cpp bot_command_suspend	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_taunt.cpp bot_command_taunt	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_timer.cpp bot_command_timer	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_track.cpp bot_command_track	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_view_combos.cpp bot_command_view_combos	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_database.cpp BotDatabase::CheckBotSpells	unknown		-	
 zone/bot_database.cpp BotDatabase::CreateCloneBot	unknown		-	
 zone/bot_database.cpp BotDatabase::CreateCloneBotInventory	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteAllHealRotations	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteAllInspectMessages	unknown		-	
-zone/bot_database.cpp BotDatabase::DeleteBot	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteBot	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::DeleteBotBlockedBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteBotSettings	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteHealRotation	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteInspectMessage	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteItemBySlot	unknown		-	
-zone/bot_database.cpp BotDatabase::DeleteItems	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteItems	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::DeletePetBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::DeletePetItems	unknown		-	
 zone/bot_database.cpp BotDatabase::DeletePetStats	unknown		-	
@@ -756,15 +756,15 @@ zone/bot_database.cpp BotDatabase::GetBotLevelByID	unknown		-
 zone/bot_database.cpp BotDatabase::GetBotNameByID	unknown		-	
 zone/bot_database.cpp BotDatabase::GetBotRaceByID	unknown		-	
 zone/bot_database.cpp BotDatabase::GetOwnerID	unknown		-	
-zone/bot_database.cpp BotDatabase::GetRaceClassBitmask	unknown		-	
+zone/bot_database.cpp BotDatabase::GetRaceClassBitmask	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::GetSpellCastingChance	unknown		-	
-zone/bot_database.cpp BotDatabase::LoadBot	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBot	present	crates/zone/src/bot/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotBlockedBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadBotCommandSettings	unknown		-	
-zone/bot_database.cpp BotDatabase::LoadBotID	unknown		-	
-zone/bot_database.cpp BotDatabase::LoadBotSettings	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBotID	present	crates/zone/src/bot/commands/db.rs	-	
+zone/bot_database.cpp BotDatabase::LoadBotSettings	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotSpellCastingChances	unknown		-	
-zone/bot_database.cpp BotDatabase::LoadBotsList	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBotsList	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadGroupedBotsByGroupID	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadHealRotation	unknown		-	
@@ -774,23 +774,23 @@ zone/bot_database.cpp BotDatabase::LoadHealRotationTargets	unknown		-
 zone/bot_database.cpp BotDatabase::LoadInspectMessage	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadItemBySlot	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadItemSlots	unknown		-	
-zone/bot_database.cpp BotDatabase::LoadItems	unknown		-	
-zone/bot_database.cpp BotDatabase::LoadOwnerOptions	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadItems	present	crates/zone/src/bot/commands/inventory.rs	-	
+zone/bot_database.cpp BotDatabase::LoadOwnerOptions	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_database.cpp BotDatabase::LoadPetBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadPetIndex	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadPetItems	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadPetSpellID	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadPetStats	unknown		-	
-zone/bot_database.cpp BotDatabase::LoadStance	unknown		-	2 definitions
+zone/bot_database.cpp BotDatabase::LoadStance	present	crates/zone/src/bot/db.rs	-	2 definitions
 zone/bot_database.cpp BotDatabase::LoadTimers	unknown		-	
 zone/bot_database.cpp BotDatabase::MapCommandedSpellTypeMinLevels	unknown		-	
-zone/bot_database.cpp BotDatabase::QueryBotCount	unknown		-	
-zone/bot_database.cpp BotDatabase::QueryInventoryCount	unknown		-	
-zone/bot_database.cpp BotDatabase::QueryNameAvailability	unknown		-	
+zone/bot_database.cpp BotDatabase::QueryBotCount	present	crates/zone/src/bot/commands/db.rs	-	
+zone/bot_database.cpp BotDatabase::QueryInventoryCount	present	crates/zone/src/bot/commands/inventory.rs	-	
+zone/bot_database.cpp BotDatabase::QueryNameAvailability	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_database.cpp BotDatabase::SaveAllArmorColorBySlot	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveAllArmorColors	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveAllInspectMessages	unknown		-	
-zone/bot_database.cpp BotDatabase::SaveBot	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveBot	present	crates/zone/src/bot/db.rs	-	
 zone/bot_database.cpp BotDatabase::SaveBotBlockedBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveBotSettings	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveBuffs	unknown		-	
@@ -798,12 +798,12 @@ zone/bot_database.cpp BotDatabase::SaveEquipmentColor	unknown		-
 zone/bot_database.cpp BotDatabase::SaveHealRotation	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveInspectMessage	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveItemBySlot	unknown		-	
-zone/bot_database.cpp BotDatabase::SaveNewBot	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveNewBot	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::SaveOwnerOption	unknown		-	2 definitions
 zone/bot_database.cpp BotDatabase::SavePetBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::SavePetItems	unknown		-	
 zone/bot_database.cpp BotDatabase::SavePetStats	unknown		-	
-zone/bot_database.cpp BotDatabase::SaveStance	unknown		-	2 definitions
+zone/bot_database.cpp BotDatabase::SaveStance	present	crates/zone/src/bot/db.rs	-	2 definitions
 zone/bot_database.cpp BotDatabase::SaveTimers	unknown		-	
 zone/bot_database.cpp BotDatabase::UpdateInjectedBotCommandSettings	unknown		-	
 zone/bot_database.cpp BotDatabase::UpdateOrphanedBotCommandSettings	unknown		-	
@@ -959,7 +959,7 @@ zone/client.cpp Client::ClearNameChange	present	crates/zone/src/pet_rename.rs	-
 zone/client.cpp Client::ClearPendingAdventureData	present	crates/zone/src/adventure.rs	-	evidence.tsv
 zone/client.cpp Client::ClearPetNameChange	present	crates/zone/src/pet_rename.rs	-	evidence.tsv
 zone/client.cpp Client::ClearXTargets	present	crates/zone/src/xtargets.rs	-	
-zone/client.cpp Client::Client	present	crates/zone/src/client.rs	-	2 definitions
+zone/client.cpp Client::Client	present	crates/zone/src/bot/commands/manage.rs	-	2 definitions
 zone/client.cpp Client::ClientToNpcAggroProcess	present	crates/zone/src/combat.rs	-	evidence.tsv
 zone/client.cpp Client::ConsentCorpses	present	crates/zone/src/player_corpse.rs	-	
 zone/client.cpp Client::Consume	present	crates/zone/src/item_use.rs	-	
@@ -1310,10 +1310,10 @@ zone/client.cpp Client::~Client	present	crates/eq-bot/src/soak.rs	-
 zone/client.cpp GetZoneModeString	present	crates/zone/src/zoning.rs	-	
 zone/client_bot.cpp Client::CampAllBots	present	crates/eq-quest-lua/src/bot_api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client_bot.cpp Client::GetBotCreationLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/client_bot.cpp Client::GetBotOption	excluded	S1 bots	-	evidence.tsv
-zone/client_bot.cpp Client::GetBotRequiredLevel	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::GetBotOption	present	crates/zone/src/bot/commands/manage.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/client_bot.cpp Client::GetBotRequiredLevel	present	crates/zone/src/bot/commands/manage.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client_bot.cpp Client::GetBotSetting	excluded	S1 bots	-	evidence.tsv
-zone/client_bot.cpp Client::GetBotSpawnLimit	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::GetBotSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client_bot.cpp Client::GetDefaultBotSettings	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::GetDefaultSpellTypeDelay	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::GetDefaultSpellTypeMaxThreshold	excluded	S1 bots	-	evidence.tsv
@@ -1844,7 +1844,7 @@ zone/dialogue_window.cpp DialogueWindow::ColorMessage	present	crates/zone/src/gm
 zone/dialogue_window.cpp DialogueWindow::Indent	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 zone/dialogue_window.cpp DialogueWindow::Link	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 zone/dialogue_window.cpp DialogueWindow::Render	present	crates/eq-quest-lua/src/host.rs	-	
-zone/dialogue_window.cpp DialogueWindow::Table	present	crates/zone/src/gmcmd_more.rs	-	
+zone/dialogue_window.cpp DialogueWindow::Table	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/dialogue_window.cpp DialogueWindow::TableCell	present	crates/zone/src/gmcmd_sub_gap.rs	-	
 zone/dialogue_window.cpp DialogueWindow::TableRow	present	crates/zone/src/gmcmd_sub_gap.rs	-	
 zone/doors.cpp Doors::CreateDatabaseEntry	present	crates/eq-quest-lua/src/host.rs	-	
@@ -7319,7 +7319,7 @@ zone/mob.cpp Mob::GetWeaponSpeedbyHand	present	crates/zone/src/procs.rs	-
 zone/mob.cpp Mob::GetZoneID	excluded	forwards to the zone's id, which the Rust code reads directly	-	evidence.tsv
 zone/mob.cpp Mob::HandleDoorOpen	present	crates/zone/src/doors.rs	-	
 zone/mob.cpp Mob::HasAnInvisibilityEffect	present	crates/zone/src/spell_invis.rs	-	
-zone/mob.cpp Mob::HasBotAttackFlag	excluded	bots only	-	evidence.tsv
+zone/mob.cpp Mob::HasBotAttackFlag	present	crates/zone/src/bot/commands/orders.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::HasSpecialAbilities	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob.cpp Mob::HasSpellEffect	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::HateSummon	present	crates/zone/src/special_attacks.rs	-	
@@ -7335,7 +7335,7 @@ zone/mob.cpp Mob::IsControllableBoat	present	crates/zone/src/quest_mob_reads.rs	
 zone/mob.cpp Mob::IsEliteMaterialItem	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::IsFacingMob	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::IsGuildmaster	present	crates/eq-quest-lua/src/handin.rs	-	
-zone/mob.cpp Mob::IsInGroupOrRaid	excluded	bot code and a pet exp path where it is always false; clients use EntityList::IsInSameGroupOrRaidGroup	-	evidence.tsv
+zone/mob.cpp Mob::IsInGroupOrRaid	present	crates/zone/src/bot/commands/actionable.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::IsIntelligenceCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsInvisible	present	crates/eq-quest-lua/src/api.rs	-	
 zone/mob.cpp Mob::IsNimbusEffectActive	present	crates/zone/src/client_packet.rs	-	
@@ -7350,7 +7350,7 @@ zone/mob.cpp Mob::ListAppearanceEffects	present	crates/zone/src/gmcmd_rest26.rs	
 zone/mob.cpp Mob::LoadDataBucketsCache	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::MakeSpawnUpdate	present	crates/zone/src/client.rs	-	
 zone/mob.cpp Mob::MeleeLifeTap	present	crates/zone/src/combat.rs	-	
-zone/mob.cpp Mob::Mob	present	crates/zone/src/client.rs	-	
+zone/mob.cpp Mob::Mob	present	crates/zone/src/bot/spawn.rs	-	
 zone/mob.cpp Mob::MobAngle	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/mob.cpp Mob::ModSkillDmgTaken	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::ModVulnerability	present	crates/zone/src/quest_mob_get.rs	-	
@@ -7432,7 +7432,7 @@ zone/mob.cpp Mob::TrySympatheticProc	present	crates/zone/src/spells.rs	-
 zone/mob.cpp Mob::TryTriggerOnCastRequirement	present	crates/zone/src/spell_restriction.rs	-	
 zone/mob.cpp Mob::TryTwincast	present	crates/zone/src/spells.rs	-	
 zone/mob.cpp Mob::UpdateActiveLight	present	crates/zone/src/client_packet.rs	-	
-zone/mob.cpp Mob::WipeHateList	present	crates/zone/src/quest_api.rs	-	
+zone/mob.cpp Mob::WipeHateList	present	crates/zone/src/bot/commands/orders.rs	-	
 zone/mob.cpp Mob::ZeroInvisibleVars	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::_GetFearSpeed	present	crates/zone/src/ai.rs	-	
 zone/mob.cpp Mob::_GetRunSpeed	present	crates/zone/src/run_speed.rs	-	
@@ -7547,7 +7547,7 @@ zone/npc.cpp NPC::CheckHandin	present	crates/eq-quest-lua/src/handin.rs	-
 zone/npc.cpp NPC::CheckNPCFactionAlly	present	crates/zone/src/faction.rs	-	
 zone/npc.cpp NPC::ClearLastName	present	crates/eq-quest-lua/src/move_api.rs	-	
 zone/npc.cpp NPC::CountLoot	present	crates/eq-quest-lua/src/api.rs	-	
-zone/npc.cpp NPC::Depop	present	crates/zone/src/horse.rs	-	
+zone/npc.cpp NPC::Depop	present	crates/zone/src/bot/spawn.rs	-	
 zone/npc.cpp NPC::DepopSwarmPets	present	crates/zone/src/pet_kinds.rs	-	
 zone/npc.cpp NPC::DescribeSpecialAbilities	present	crates/zone/src/gmcmd_show2.rs	-	
 zone/npc.cpp NPC::Disarm	present	crates/zone/src/disarm.rs	-	
@@ -11735,7 +11735,7 @@ world/client.cpp Client::ChecksumVerificationCRCEQGame	present	crates/world/src/
 world/client.cpp Client::ChecksumVerificationCRCSkillCaps	present	crates/world/src/client.rs	-	evidence.tsv
 world/client.cpp Client::ClearDataBucketsCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
 world/client.cpp Client::Clearance	present	crates/world/src/client.rs	-	
-world/client.cpp Client::Client	present	crates/zone/src/client.rs	-	
+world/client.cpp Client::Client	present	crates/zone/src/bot/commands/manage.rs	-	
 world/client.cpp Client::EnterWorld	present	crates/world/src/client.rs	-	
 world/client.cpp Client::HandleCharacterCreatePacket	present	crates/world/src/client.rs	-	evidence.tsv
 world/client.cpp Client::HandleCharacterCreateRequestPacket	present	crates/world/src/charcreate.rs	-	evidence.tsv
@@ -12151,7 +12151,7 @@ loginserver/account_management.cpp AccountManagement::HealthCheckUserLogin	prese
 loginserver/account_management.cpp AccountManagement::UpdateLoginserverUserCredentials	present	crates/loginserver/src/auth.rs	-	
 loginserver/account_management.cpp AccountManagement::UpdateLoginserverWorldAdminAccountPasswordByName	present	crates/loginserver/src/cli.rs	-	
 loginserver/client.cpp Client::AttemptLoginAccountCreation	present	crates/loginserver/src/auth.rs	-	evidence.tsv
-loginserver/client.cpp Client::Client	present	crates/zone/src/client.rs	-	
+loginserver/client.cpp Client::Client	present	crates/zone/src/bot/commands/manage.rs	-	
 loginserver/client.cpp Client::DoSuccessfulLogin	present	crates/loginserver/src/lib.rs	-	evidence.tsv
 loginserver/client.cpp Client::GenerateRandomLoginKey	present	crates/loginserver/src/login.rs	-	evidence.tsv
 loginserver/client.cpp Client::GetClientLoggingDescription	excluded	a log line helper	-	evidence.tsv
@@ -12280,7 +12280,7 @@ ucs/clientlist.cpp Client::ChannelInvite	present	crates/ucs/src/ucs.rs	-	evidenc
 ucs/clientlist.cpp Client::ChannelKick	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/clientlist.cpp Client::ChannelModerate	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/clientlist.cpp Client::ChannelSlotName	present	crates/ucs/src/ucs.rs	-	evidence.tsv
-ucs/clientlist.cpp Client::Client	present	crates/zone/src/client.rs	-	
+ucs/clientlist.cpp Client::Client	present	crates/zone/src/bot/commands/manage.rs	-	
 ucs/clientlist.cpp Client::CloseConnection	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/clientlist.cpp Client::GeneralChannelMessage	present	crates/ucs/src/ucs.rs	-	evidence.tsv
 ucs/clientlist.cpp Client::GetCharID	present	crates/ucs/src/ucs.rs	-	evidence.tsv
@@ -12558,7 +12558,7 @@ common/database.cpp Database::GetAccountStatus	present	crates/world/src/db.rs	-
 common/database.cpp Database::GetAdventureStats	present	crates/zone/src/adventure.rs	-	
 common/database.cpp Database::GetAgreementFlag	present	crates/zone/src/gmcmd_rest5.rs	-	evidence.tsv
 common/database.cpp Database::GetCharName	present	crates/zone/src/data_bucket.rs	-	
-common/database.cpp Database::GetCharNameByID	present	crates/zone/src/gmcmd_rest4.rs	-	
+common/database.cpp Database::GetCharNameByID	present	crates/zone/src/bot/commands/db.rs	-	
 common/database.cpp Database::GetCharacterID	present	crates/zone/src/gmcmd_dz.rs	-	
 common/database.cpp Database::GetCleanNPCNameByID	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 common/database.cpp Database::GetGroupID	present	crates/zone/src/groups.rs	-	
@@ -12824,7 +12824,7 @@ common/emu_constants.cpp PetType::IsValid	excluded	no caller (grep zone/ world/ 
 common/emu_constants.cpp SpecialAbility::GetName	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_constants.cpp SpecialAbility::IsValid	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_constants.cpp Stance::GetIndex	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
-common/emu_constants.cpp Stance::GetName	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
+common/emu_constants.cpp Stance::GetName	present	crates/zone/src/bot/commands/manage.rs	-	evidence.tsv entry not needed (the scan says present)
 common/emu_constants.cpp Stance::IsValid	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_versions.cpp EQ::expansions::ConvertClientVersionToExpansion	excluded	no caller upstream	-	evidence.tsv
 common/emu_versions.cpp EQ::expansions::ConvertClientVersionToExpansionBit	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
@@ -14258,7 +14258,7 @@ common/ptimer.cpp PersistentTimer::SetTimer	present	crates/zone/src/ptimer.rs	-	
 common/ptimer.cpp PersistentTimer::Start	present	crates/zone/src/ptimer.rs	-	evidence.tsv
 common/ptimer.cpp PersistentTimer::Store	present	crates/zone/src/ptimer.rs	-	evidence.tsv
 common/ptimer.cpp PersistentTimer::get_current_time	excluded	C++ infrastructure: Rust uses std time	-	evidence.tsv
-common/races.cpp GetGenderName	present	crates/zone/src/gmcmd_npcedit.rs	-	evidence.tsv
+common/races.cpp GetGenderName	present	crates/zone/src/bot/commands/manage.rs	-	evidence.tsv entry not needed (the scan says present)
 common/races.cpp GetPlayerRaceAbbreviation	present	crates/zone/src/quest_mob_get.rs	-	
 common/races.cpp GetPlayerRaceBit	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/races.cpp GetPlayerRaceValue	present	crates/zone/src/aa.rs	-	

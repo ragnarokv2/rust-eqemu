@@ -16,6 +16,7 @@ use crate::timer::Timer;
 
 /// EmuAppearance
 pub const EA_STANDING: u8 = 0;
+pub const EA_DEAD: u8 = 3;
 
 /// GravityBehavior
 pub const GRAVITY_GROUND: i8 = 0;
@@ -240,6 +241,9 @@ pub struct Npc {
     /// read where upstream calls NPC::GetMeleeTexture1 and NPC::GetMeleeTexture2
     pub d_melee_texture1: u32,
     pub d_melee_texture2: u32,
+    /// `NPC::ModifyStatsOnCharm`'s (base_damage, min_damage) of a charm whose min damage is above its max: the
+    /// C++ does not swap them there as the constructor does (None: derived from the type's min and max)
+    pub charm_damage: Option<(i64, i64)>,
     pub armor_tint: [u32; 9],
     pub light: u8,
     /// m_Light.Type[LightEquipment] (NPC::UpdateEquipmentLight)
@@ -331,6 +335,8 @@ pub struct Npc {
     pub innate_procs: crate::procs::InnateProcs,
     /// the pet state when a client owns this NPC (pets.rs)
     pub pet: Option<crate::pets::PetState>,
+    /// `Some` when this NPC is a `Bot` (bot/mod.rs); None for every NPC with `Bots:Enabled` false
+    pub bot: Option<Box<crate::bot::BotState>>,
     /// `Mob::SetPetType` / `SetPetOrder` on an NPC that is no pet (the C++ keeps both on every mob)
     pub loose_pet_type: Option<u8>,
     pub loose_pet_order: Option<crate::pets::PetOrder>,
@@ -570,6 +576,7 @@ impl Npc {
             herosforgemodel: t.herosforgemodel,
             d_melee_texture1: t.d_melee_texture1,
             d_melee_texture2: t.d_melee_texture2,
+            charm_damage: None,
             armor_tint: t.armor_tint,
             light: t.light,
             equipment_light: 0,
@@ -634,6 +641,7 @@ impl Npc {
             spell_effects: vec![],
             innate_procs: Default::default(),
             pet: None,
+            bot: None,
             loose_pet_type: None,
             loose_pet_order: None,
             ai: crate::ai::AiState::new(&t.special_abilities),
@@ -880,7 +888,36 @@ impl Npc {
         s.show_name = t.show_name as u8;
         s.trader = 0;
         s.npc_tint_id = t.m_npc_tint_id;
+        if let Some(b) = self.bot.as_deref() {
+            self.bot_fill_spawn_struct(b, &mut ns);
+        }
         ns
+    }
+
+    /// Bot::FillSpawnStruct (bot.cpp:3816): what a bot sets after Mob::FillSpawnStruct (the worn items'
+    /// materials and tints come with B4).
+    fn bot_fill_spawn_struct(&self, b: &crate::bot::BotState, ns: &mut NewSpawn_Struct) {
+        let s = &mut ns.spawn;
+        s.afk = 0;
+        s.lfg = 0;
+        s.anon = 0;
+        s.gm = 0;
+        // no guild: 0xFFFFFFFF
+        s.guildID = 0xFFFF_FFFF;
+        s.is_npc = 0;
+        s.is_pet = 0;
+        s.guildrank = 0;
+        s.showhelm = u8::from(b.show_helm);
+        s.flymode = 0;
+        s.size = 0.0;
+        s.NPC = 0;
+        s.light = self.active_light();
+        s.helm = self.helmtexture;
+        s.mount_color = self.texture; // equip_chest2
+        s.show_name = 1;
+        strcpy(&mut s.lastName, b.surname.as_bytes());
+        strcpy(&mut s.title, b.title.as_bytes());
+        strcpy(&mut s.suffix, b.suffix.as_bytes());
     }
 
     /// NPC::SaveGuardSpot(position): a heading of 0 is stored as 0.0001 (0 means "no guard spot")

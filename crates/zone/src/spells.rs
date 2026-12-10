@@ -1057,7 +1057,10 @@ impl Server {
                 pod::bytes(&begin),
             );
         }
-        self.start_song(id, &entry, slot, target);
+        // CastSpell: ZeroBardPulseVars; the new song starts when the cast finishes (CastedSpellFinished)
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.casting.song = None;
+        }
         let cast = Cast {
             spell: entry,
             target: Some(target),
@@ -1578,6 +1581,15 @@ impl Server {
         if interrupted {
             self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
             return false;
+        }
+        // CastedSpellFinished (spells.cpp:1478): a gem song starts here: its pulses, and its skill ups
+        if casted
+            && cast.slot < MAX_GEMS
+            && cast.item_slot < 0
+            && cast.aa_rank == 0
+            && entry.formula.buff_duration != 0xFFFF
+        {
+            self.start_song(id, &cast.spell, cast.slot, cast.target.unwrap_or(id));
         }
         // "You regain your concentration and continue your casting." and the others' line
         let regain_conc = regain.is_some();
@@ -2594,6 +2606,31 @@ mod knight_tests {
                 .iter()
                 .any(|(o, _)| *o == eq_rof2::ops::OP_InterruptCast)
         );
+    }
+
+    /// CastedSpellFinished (spells.cpp:1478): a bard's pulsing song starts when its cast finishes, not when it begins.
+    #[tokio::test]
+    async fn a_pulsing_song_starts_at_the_finish_of_its_cast() {
+        let (mut s, client, npc) = world(8);
+        let mut song = spell(704, -100, 5, true);
+        song.formula.cast_time = 3000;
+        s.spells.insert_for_test(song);
+        s.entity.clients.get_mut(&client).unwrap().pp.mem_spells[0] = 704;
+        s.handle_cast_spell(client, &gem_cast(0, 704, npc)).await;
+        let c = &s.entity.clients[&client];
+        assert!(c.casting.active.is_some(), "the cast runs");
+        assert!(c.casting.song.is_none(), "no pulses yet");
+        let cast = s
+            .entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .casting
+            .active
+            .take()
+            .unwrap();
+        s.finish_client_spell(client, cast).await;
+        assert!(s.entity.clients[&client].casting.song.is_some());
     }
 
     /// Client::CheckFizzle: a GM's gem cast says why it cannot fizzle. InterruptSpell: the players near a bard who

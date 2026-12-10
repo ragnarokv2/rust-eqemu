@@ -416,11 +416,11 @@ pub fn get_ground_z(map: Option<&Map>, n: &Npc, x: f32, y: f32) -> f32 {
     map.find_best_z(&mut me, Some(&mut hit))
 }
 
-/// Mob::CheckLosFN(x, y, z, size): false without a map (LOS_DEFAULT_CAN_SEE is not defined).
+/// Mob::CheckLosFN(x, y, z, size): true without a map (LOS_DEFAULT_CAN_SEE, common/features.h).
 pub fn check_los_fn(map: Option<&Map>, n: &Npc, x: f32, y: f32, z: f32, size: f32) -> bool {
     match map {
         Some(m) => eq_map::map::check_los_fn(m, v3(&n.position), n.size, Vec3::new(x, y, z), size),
-        None => false,
+        None => true,
     }
 }
 
@@ -1718,6 +1718,12 @@ mod tests {
         g.moved = true;
         ai_do_movement(&mut c, &mut g, &mut Scripted::default(), &mut changes);
         assert!(wiped(&g));
+    }
+
+    /// Mob::CheckLosFN sees everything when the zone has no map (LOS_DEFAULT_CAN_SEE).
+    #[test]
+    fn check_los_fn_is_true_without_a_map() {
+        assert!(check_los_fn(None, &npc(), 100.0, 100.0, 0.0, 6.0));
     }
 
     pub fn npc() -> Npc {

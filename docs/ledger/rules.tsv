@@ -629,7 +629,7 @@ NPC:NPCHasteCap	present	crates/eq-formulas/src/rules.rs	-	int
 NPC:NPCHastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int
 NPC:ExcludedFaceTargetRaces	present	crates/zone/src/quest_mob_ops.rs	-	string
 Aggro:SmartAggroList	present	crates/zone/src/combat.rs	-	bool
-Aggro:SittingAggroMod	present	crates/zone/src/combat.rs	-	int
+Aggro:SittingAggroMod	present	crates/zone/src/bot/spells/casting.rs	-	int
 Aggro:MeleeRangeAggroMod	present	crates/zone/src/combat.rs	-	int
 Aggro:CurrentTargetAggroMod	present	crates/zone/src/combat.rs	-	int
 Aggro:CriticallyWoundedAggroMod	present	crates/zone/src/combat.rs	-	int
@@ -715,9 +715,9 @@ Bots:BotsIgnoreLevelBasedHasteCaps	present	crates/eq-formulas/src/rules.rs	-	boo
 Bots:BotsHasteCap	present	crates/eq-formulas/src/rules.rs	-	int
 Bots:BotsHastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int
 Bots:CrossRaidBuffingAndHealing	missing		-	bool
-Bots:CanCastIllusionsOnPets	missing		-	bool
-Bots:CanCastPetOnlyOnOthersPets	missing		-	bool
-Bots:RequirePetAffinity	missing		-	bool
+Bots:CanCastIllusionsOnPets	present	crates/zone/src/bot/spells/casting.rs	-	bool
+Bots:CanCastPetOnlyOnOthersPets	present	crates/zone/src/bot/spells/casting.rs	-	bool
+Bots:RequirePetAffinity	present	crates/zone/src/bot/spells/casting.rs	-	bool
 Bots:SpellResistLimit	present	crates/zone/src/bot/spells/settings.rs	-	int
 Bots:StunCastChanceIfCasting	missing		-	int
 Bots:StunCastChanceNormal	missing		-	int
@@ -774,7 +774,7 @@ Bots:AllowBotEquipAnyClassGear	present	crates/zone/src/bot/commands/itemuse.rs	-
 Bots:BotArcheryConsumesAmmo	missing		-	bool
 Bots:BotThrowingConsumesAmmo	missing		-	bool
 Bots:StackSizeMin	missing		-	int
-Bots:HasOrMayGetAggroThreshold	missing		-	int
+Bots:HasOrMayGetAggroThreshold	present	crates/zone/src/bot/spells/casting.rs	-	int
 Bots:DisableSpecialAbilitiesAtMaxMelee	missing		-	bool
 Bots:MinJitterTimer	missing		-	int
 Bots:MaxJitterTimer	missing		-	int
@@ -816,7 +816,7 @@ Bots:ZoneSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
 Bots:ZonesWithForcedSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
 Bots:ZoneForcedSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
 Bots:AICastSpellTypeDelay	missing		-	int
-Bots:AICastSpellTypeHeldDelay	missing		-	int
+Bots:AICastSpellTypeHeldDelay	present	crates/zone/src/bot/spells/ultimate.rs	-	int
 Bots:BotsRequireLoS	present	crates/zone/src/bot/commands/actions.rs	-	bool
 Bots:BlindMoveChance	missing		-	int
 Chat:ServerWideOOC	present	crates/world/src/console_cmds.rs	-	bool

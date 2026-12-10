@@ -264,6 +264,7 @@ impl Server {
         db::save_stance(&self.db, bot_id, stance).await;
         // Bot::Save: SaveBotSettings (the spell lists and the settings of the bot)
         self.bot_save_settings(bot).await;
+        self.bot_save_timers(bot).await;
         true
     }
 

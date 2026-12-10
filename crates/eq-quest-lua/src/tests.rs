@@ -7574,6 +7574,7 @@ end"#,
             kind: Some(EntKind::Npc),
             name: "Guard".into(),
             invul: true,
+            spawn_group_id: 77,
             spawn_point_id: 77,
             ..Default::default()
         },

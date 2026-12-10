@@ -715,9 +715,9 @@ Bots:BotsIgnoreLevelBasedHasteCaps	present	crates/eq-formulas/src/rules.rs	-	boo
 Bots:BotsHasteCap	present	crates/eq-formulas/src/rules.rs	-	int
 Bots:BotsHastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int
 Bots:CrossRaidBuffingAndHealing	missing		-	bool
-Bots:CanCastIllusionsOnPets	missing		-	bool
-Bots:CanCastPetOnlyOnOthersPets	missing		-	bool
-Bots:RequirePetAffinity	missing		-	bool
+Bots:CanCastIllusionsOnPets	present	crates/zone/src/bot/spells/casting.rs	-	bool
+Bots:CanCastPetOnlyOnOthersPets	present	crates/zone/src/bot/spells/casting.rs	-	bool
+Bots:RequirePetAffinity	present	crates/zone/src/bot/spells/casting.rs	-	bool
 Bots:SpellResistLimit	present	crates/zone/src/bot/spells/settings.rs	-	int
 Bots:StunCastChanceIfCasting	missing		-	int
 Bots:StunCastChanceNormal	missing		-	int

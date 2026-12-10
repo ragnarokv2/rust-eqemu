@@ -283,7 +283,7 @@ zone/bot.cpp Bot::CalcSTR	unknown		-
 zone/bot.cpp Bot::CalcSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::CalcWIS	unknown		-	
 zone/bot.cpp Bot::Camp	present	crates/zone/src/bot/spawn.rs	-	
-zone/bot.cpp Bot::CanCastSpellType	unknown		-	
+zone/bot.cpp Bot::CanCastSpellType	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::CastChecks	unknown		-	
 zone/bot.cpp Bot::CastSpell	unknown		-	
 zone/bot.cpp Bot::ChangeBotRangedWeapons	unknown		-	
@@ -7258,7 +7258,7 @@ zone/mob.cpp Mob::FindGroundZ	present	crates/eq-quest-lua/src/host.rs	-
 zone/mob.cpp Mob::GMMove	present	crates/zone/src/ai.rs	-	2 definitions
 zone/mob.cpp Mob::GetActSpellCasttime	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::GetAppearanceValue	present	crates/zone/src/npc.rs	-	
-zone/mob.cpp Mob::GetArchetype	present	crates/zone/src/quest_mob_get.rs	-	
+zone/mob.cpp Mob::GetArchetype	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/mob.cpp Mob::GetArchetypeName	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob.cpp Mob::GetBucket	present	crates/zone/src/zonedb.rs	-	
 zone/mob.cpp Mob::GetBucketExpires	present	crates/eq-quest-lua/src/data_api.rs	-	
@@ -14516,7 +14516,7 @@ common/spdat.cpp IsInstrumentModifierAppliedToSpellEffect	present	crates/eq-form
 common/spdat.cpp IsInvisibleSpell	present	crates/zone/src/spell_restriction.rs	-	
 common/spdat.cpp IsInvulnerabilitySpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsLDoNObjectSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
-common/spdat.cpp IsLichSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat.cpp IsLichSpell	present	crates/zone/src/bot/spells/casting.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsLifetapSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsMagicRuneSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsManaCostReductionSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv

@@ -269,8 +269,8 @@ impl Server {
         }
         if success == 0 {
             self.bot_msg(id, chat::YELLOW, "No bots were selected.");
-            return;
         }
+        // TODO(B6): "I will now summon .. pets." / "N of your bots will now summon .. pets."
     }
 
     /// `Bots:SendClassRaceOnHelp`: "Use ^classracelist for information about race/class IDs."
@@ -344,7 +344,6 @@ impl Server {
         if matches!(sep.a(2).as_str(), "single" | "group" | "ae") {
             ab_arg += 1;
         }
-        let list = destination == "list" || destination.is_empty();
         if destination.is_empty() {
             let link = crate::data_bucket::saylink_text(
                 &self.db,

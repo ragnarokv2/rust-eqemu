@@ -156,7 +156,7 @@ the comparison job, C++ built with Lua on): about 25 minutes.
 | quest | a Lua `Questgiver.lua` (say trigger, `event_trade`, money and experience) installed in both stacks' `quests/<zone>/` | equal: the Lua runs on both and the packets match. |
 | spells | a level 30 magician (class 13) with Minor Shielding (self buff) and Burst of Flame (on the dummy), memorised through the database, cast both | **Rust bugs, fixed**: (1) `OP_ManaChange` carried spell id 0; upstream sends `casting_spell_id` (client.cpp:2433), still set while the cast that costs the mana finishes. (2) the success `OP_Action` (effect_flag 4, to the target and a client caster) after the first one with flag 0 was missing (spells.cpp:4002, 4647). (3) an `OP_Buff` duration packet went out when a buff was added; RoF2 gets none (spell_effects.cpp:3869-3880). (4) a buff lasted by caster level 1: the formulas read `Mob.caster_level`, which the zone never set (spells.cpp:2968); a level 30 caster's formula 11 buff got 120 ticks, upstream 270. (5) a fizzle sent `OP_InterruptCast` (see below). |
 | skillup | Sense Heading 5 times with `Skills:TrainSenseHeading` and a certain skill-up roll | **Rust bug, fixed**: the skill-ups were saved only at the next fight (`flush_skill_saves`), so they were lost at camp; upstream's SetSkill saves at once. Now saved after the packet that earned them. |
-| death | see Open | `#[ignore]`d |
+| death | a 500 damage NPC kills the bot, hover window, bind point in the same zone, back in | two **Rust bugs, fixed** (see Open: the auth entry removed on drop, the rewind point). |
 | zoning | back to a zone line on the start point to Qeynos (a row inserted in `zone_points`), `OP_ZoneChange`, world sends the client to a second zone process (C++ `zone dynamic_eqbot2`, a second `rust_zone::Server` thread), zone-in there, say | equal on `OP_ZoneChange`, `OP_NewZone`, `OP_SendZonepoints`, `OP_SpawnDoor`, the second `OP_PlayerProfile` and the rest of the watched ops after one mask (the player's entity id in the profile). |
 | kill | kill the 3 HP dummy and loot its corpse (guaranteed item) | see "Open". |
 
@@ -165,6 +165,7 @@ the comparison job, C++ built with Lua on): about 25 minutes.
   and queues it each time; the RoF2 encoder runs later, so the first member's copy goes out with the last member's name. The
   Rust zone sends each its own name. (This also hides the member name of join/leave packets: narrow it if one of those matters.)
 - `OP_InterruptCast` bytes 4..8 (message id): a fizzle is a random roll on both stacks.
+- `OP_PlayerProfile` bytes 948..952: `cur_hp` of a respawned character (-100 upstream, the maximum in Rust; not traced).
 - `OP_PlayerProfile` bytes 17421..17425: the player's own entity id in the second zone (a zone numbers its mobs in spawn order, and which NPCs a spawn group picks is random).
 - `character_skills[*].value` in the spells scenario: a cast can raise a casting skill by one (random skill-up roll on both stacks).
 - `character_data[1].endurance`: regen tics, the second character of the two-player scenarios.
@@ -185,12 +186,14 @@ the comparison job, C++ built with Lua on): about 25 minutes.
   until it is gone (the pattern of lua_raid.rs); the earlier clone of a zone NPC was never hit on either stack.
 - **OP_GroupUpdate mask**: not narrowed: the RoF2 packet (`GroupJoin_Struct`, 148 bytes) has no action field, so a byte test cannot
   tell the leadership AA update from a join or a leave.
-- **death / respawn (`#[ignore]`d, a finding)**: a level 1 bot hit by a 500 damage NPC dies on both stacks with equal `OP_Death`, hover window and
-  messages. After `OP_RespawnWindow` option 0 (the bind point, same zone) both zones answer the bot's `OP_ZoneChange` and world sends it to
-  the same zone process again, but then: C++ lets the bot in (a second `OP_PlayerProfile`...), the Rust zone logs `New client` and nothing
-  more, so the bot stays dead for 60 s. Also the `OP_ZoneChange` reply differs in x and z (C++ -368.2 / -38.0, the Rust one the bind
-  point -371.0 / -38.22). Not diagnosed: the Rust zone's re-entry (`connect_zone_entry`: `get_auth`, the kicked old client) needs its
-  zone log at debug level for this client. Fix it in the Rust zone, then drop the `#[ignore]`.
+- **death / respawn (fixed, two Rust bugs)**: a level 1 bot hit by a 500 damage NPC dies on both stacks, answers the hover window with the bind
+  point, and gets back in. (1) *the re-entry never completed*: the Rust zone copied the auth entry's login key into the client; upstream's
+  `GetAuth` never fills its `oLSKey` (zone.cpp:1484-1507), so a client's `lskey` stays empty and `~Client`'s `RemoveAuth(name, lskey)`
+  (client.cpp:802) matches nothing. Rust's drop of the kicked old client removed the new auth entry that world had just added for the same
+  character, so `OP_ZoneEntry` found no auth and was ignored (found with a trace of `connect_zone_entry`). (2) *the zone cancel's position*:
+  `SendZoneCancel` sends `m_RewindLocation` (zoning.cpp:415), which upstream leaves at zero until the first `OP_ClientUpdate` moves it to that
+  update's position (client_packet.cpp:4943-4963); Rust set it to the spawn position at zone-in (-371.0 instead of -368.2). Mask: the second
+  profile's `cur_hp` (-100 upstream, the restored maximum in Rust; see the mask comment, not traced).
 - Known extras the C++ sends and Rust does not (not watched): `OP_AltCurrency`, `OP_ChangeSize`, `OP_SetGroupTarget`,
   `OP_XTargetResponse`, `OP_RestState`, more `OP_WearChange`; Rust sends `OP_DzExpeditionInfo` / `OP_DzMemberList` at zone-in.
 - Not done: bind / death / respawn, skill-ups (only the casting skills of the spells scenario are looked at).

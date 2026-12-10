@@ -1010,7 +1010,8 @@ impl Server {
         );
         c.mob.from_pp(&pp);
         c.position = [pp.x, pp.y, pp.z, pp.heading];
-        c.rewind = [pp.x, pp.y, pp.z];
+        // (no rewind point yet: upstream's m_RewindLocation is the zero vector until the first OP_ClientUpdate, which moves
+        // it to that update's position, so a zone cancel before the first step sends the client there, not to the spawn)
         // Client::InitInnates (after the class and race are known)
         let mut innates = [0u32; 25];
         crate::innates::init_innates(&mut innates, c.race, c.class_);

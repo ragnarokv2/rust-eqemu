@@ -239,6 +239,17 @@ fn masks() -> Vec<Mask> {
             false,
             "the player's entity id: NPC count of the zone (random spawn picks)",
         ),
+        // 948 of the profile: cur_hp. After a respawn upstream's profile says -100 (Client::Process holds a dead client at
+        // -100 and the state of the old client is saved with it, client_process.cpp:98), Rust's says the restored maximum.
+        // A respawned player is at full health either way (CompleteConnect lifts hit points <= 0 to the maximum,
+        // client_packet.cpp:1664); only the packet differs. Not traced to its source in the C++.
+        m(
+            "OP_PlayerProfile",
+            948,
+            4,
+            false,
+            "cur_hp of a respawned character (-100 upstream, see the comment)",
+        ),
         m(
             "OP_PlayerProfile",
             14348,

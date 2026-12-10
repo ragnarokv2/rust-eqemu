@@ -257,7 +257,7 @@ Client:EndSharedTask	present	crates/eq-quest-lua		method, 2 overloads
 Client:Escape	present	crates/eq-quest-lua		method
 Client:FailTask	present	crates/eq-quest-lua	tests/scenarios/gm_events_points.rs	method
 Client:FilteredMessage	present	crates/eq-quest-lua		method
-Client:FindEmptyMemSlot	present	crates/eq-quest-lua		method
+Client:FindEmptyMemSlot	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:FindMemmedSpellBySlot	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:FindMemmedSpellBySpellID	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:FindSpellBookSlotBySpellID	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
@@ -363,11 +363,11 @@ Client:GetLearnableDisciplines	present	crates/eq-quest-lua		method, 3 overloads
 Client:GetLearnedDisciplines	present	crates/eq-quest-lua	tests/ops_eq/learn_spells.rs	method
 Client:GetLockoutExpeditionUUID	present	crates/eq-quest-lua		method
 Client:GetMaxEndurance	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
-Client:GetMemmedSpells	present	crates/eq-quest-lua		method
+Client:GetMemmedSpells	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:GetModCharacterFactionLevel	present	crates/eq-quest-lua		method
 Client:GetMoney	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
 Client:GetNextAvailableDisciplineSlot	present	crates/eq-quest-lua		method, 2 overloads
-Client:GetNextAvailableSpellBookSlot	present	crates/eq-quest-lua		method, 2 overloads
+Client:GetNextAvailableSpellBookSlot	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
 Client:GetPEQZoneFlags	present	crates/eq-quest-lua		method
 Client:GetPVP	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs	method
 Client:GetPVPPoints	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
@@ -384,7 +384,7 @@ Client:GetRawItemAC	present	crates/eq-quest-lua		method
 Client:GetRawSkill	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:GetRecipeMadeCount	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:GetScribeableSpells	present	crates/eq-quest-lua		method, 3 overloads
-Client:GetScribedSpells	present	crates/eq-quest-lua	tests/ops_eq/learn_spells.rs	method
+Client:GetScribedSpells	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/ops_eq/learn_spells.rs	method
 Client:GetSkillPoints	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs	method
 Client:GetSkillTrainLevel	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:GetSpellDamage	present	crates/eq-quest-lua		method
@@ -597,11 +597,11 @@ Client:UnFreeze	present	crates/eq-quest-lua		method
 Client:UncompleteTask	present	crates/eq-quest-lua		method
 Client:Undye	present	crates/eq-quest-lua		method
 Client:UnmemSpell	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
-Client:UnmemSpellAll	present	crates/eq-quest-lua		method, 2 overloads
-Client:UnmemSpellBySpellID	present	crates/eq-quest-lua		method
+Client:UnmemSpellAll	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
+Client:UnmemSpellBySpellID	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:UnscribeSpell	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
-Client:UnscribeSpellAll	present	crates/eq-quest-lua		method, 2 overloads
-Client:UnscribeSpellBySpellID	present	crates/eq-quest-lua		method, 2 overloads
+Client:UnscribeSpellAll	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
+Client:UnscribeSpellBySpellID	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
 Client:UntrainDisc	present	crates/eq-quest-lua		method, 2 overloads
 Client:UntrainDiscAll	present	crates/eq-quest-lua		method, 2 overloads
 Client:UntrainDiscBySpellID	present	crates/eq-quest-lua		method, 2 overloads

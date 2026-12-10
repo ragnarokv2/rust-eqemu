@@ -608,6 +608,10 @@ impl Server {
         if self.caster_requirement_fails(caster, entry) {
             return;
         }
+        // DoCastingChecksOnTarget (cast restriction, level restriction, charm ...)
+        if self.target_restriction_fails(caster, target, entry) {
+            return;
+        }
         // CastSpell: a click's cast time goes through GetActSpellCasttime (spells.cpp:385); BeginCast says the item's
         let run_time = match self.spell_mob(caster) {
             Some(mob) if cast_time != 0 && item_slot != -1 => self
@@ -1292,7 +1296,7 @@ impl Server {
             {
                 NO_CAST_ON_PET
             } else {
-                0
+                self.no_target_string(requested, spell)
             },
         )?;
         // a revive spell aimed at a player corpse in range
@@ -2663,6 +2667,22 @@ mod knight_tests {
         assert!(s.entity.clients[&client].casting.active.is_none());
         s.entity.clients.get_mut(&client).unwrap().buffs.silenced = false;
         assert!(s.begin_aa_cast(client, entry, npc, 1, (0, 0)).await);
+    }
+
+    /// DetermineSpellTargets: a pet spell with no pet says NO_PET (255); a corpse spell aimed at a living mob says
+    /// ONLY_ON_CORPSES (221) and at nothing SPELL_NEED_TAR (214) (spells.cpp:2048, 2076).
+    #[tokio::test]
+    async fn a_pet_or_corpse_spell_without_its_target_says_why() {
+        let (s, client, npc) = world(5);
+        let mob = s.spell_mob(client).unwrap();
+        let pet = spell(706, -100, 14, false);
+        assert_eq!(s.cast_center_why(client, 0, &pet, &mob, false), Err(255));
+        let corpse = spell(707, -100, 15, false);
+        assert_eq!(
+            s.cast_center_why(client, npc, &corpse, &mob, false),
+            Err(221)
+        );
+        assert_eq!(s.cast_center_why(client, 0, &corpse, &mob, false), Err(214));
     }
 
     /// Client::CheckFizzle: a GM's gem cast says why it cannot fizzle. InterruptSpell: the players near a bard who

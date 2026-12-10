@@ -392,6 +392,12 @@ impl Server {
             c.min_damage = min as u32;
             c.max_damage = max as u32;
         }
+        // base_damage = round((new_max_dmg - new_min_dmg) / 1.9); min_damage = new_min_dmg - round(base_damage / 10.0):
+        // no swap of a min above the max here (the constructor swaps; the default_* values it keeps are swapped)
+        n.charm_damage = (!remove && (min != 0 || max != 0) && min > max).then(|| {
+            let base = ((max - min) as f64 / 1.9).round();
+            (base as i64, min - (base / 10.0).round() as i64)
+        });
         std::sync::Arc::make_mut(&mut n.npc_type).combat = c;
         if clear {
             if remove {

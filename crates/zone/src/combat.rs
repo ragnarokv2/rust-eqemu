@@ -814,6 +814,9 @@ pub(crate) fn fist_damage(c: &Client, rules: &Rules) -> i64 {
 /// The NPC's `GetBaseDamage()`, `GetMinDamage()` and its configured (min, max) damage.
 pub(crate) fn npc_damage_values(n: &Npc) -> (i64, i64, (u32, u32)) {
     let t = &n.npc_type.combat;
+    if let Some((base, min)) = n.charm_damage {
+        return (base, min, (t.min_damage, t.max_damage));
+    }
     let low = t.min_damage.min(t.max_damage);
     let high = t.min_damage.max(t.max_damage);
     let base = (f64::from(high - low) / 1.9).round() as i64;

@@ -412,7 +412,7 @@ zone/bot.cpp Bot::GetMaxSTA	unknown		-
 zone/bot.cpp Bot::GetMaxSTR	unknown		-	
 zone/bot.cpp Bot::GetMaxStat	unknown		-	
 zone/bot.cpp Bot::GetMaxWIS	unknown		-	
-zone/bot.cpp Bot::GetNeedsCured	unknown		-	
+zone/bot.cpp Bot::GetNeedsCured	present	crates/zone/src/bot/spells/cure.rs	-	
 zone/bot.cpp Bot::GetNeedsHateRedux	present	crates/zone/src/bot/spells/ai_cast.rs	-	
 zone/bot.cpp Bot::GetNumberNeedingHealedInGroup	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/bot.cpp Bot::GetOwner	unknown		-	
@@ -466,7 +466,7 @@ zone/bot.cpp Bot::IsHealRotationCaster	unknown		-
 zone/bot.cpp Bot::IsHealRotationReady	unknown		-	
 zone/bot.cpp Bot::IsImmuneToBotSpell	present	crates/zone/src/bot/spells/immunity.rs	-	
 zone/bot.cpp Bot::IsImmuneToSpell	unknown		-	
-zone/bot.cpp Bot::IsMobEngagedByAnyone	unknown		-	
+zone/bot.cpp Bot::IsMobEngagedByAnyone	present	crates/zone/src/bot/spells/mez.rs	-	
 zone/bot.cpp Bot::IsMyHealRotationSet	unknown		-	
 zone/bot.cpp Bot::IsSitting	unknown		-	
 zone/bot.cpp Bot::IsStanding	unknown		-	
@@ -475,7 +475,7 @@ zone/bot.cpp Bot::IsValidBotBaseSetting	present	crates/zone/src/bot/spells/names
 zone/bot.cpp Bot::IsValidBotSpellCategory	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::IsValidBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	
 zone/bot.cpp Bot::IsValidBotStance	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot.cpp Bot::IsValidMezTarget	unknown		-	
+zone/bot.cpp Bot::IsValidMezTarget	present	crates/zone/src/bot/spells/mez.rs	-	
 zone/bot.cpp Bot::IsValidName	present	crates/zone/src/bot/commands/manage.rs	-	2 definitions
 zone/bot.cpp Bot::IsValidRaceClassCombo	present	crates/zone/src/bot/commands/manage.rs	-	2 definitions
 zone/bot.cpp Bot::IsValidSpellTypeBySpellID	present	crates/zone/src/bot/spells/mod.rs	-	
@@ -828,15 +828,15 @@ zone/botspellsai.cpp Bot::AI_IdleCastCheck	present	crates/zone/src/bot/spells/ai
 zone/botspellsai.cpp Bot::AI_PursueCastCheck	present	crates/zone/src/bot/spells/ai_check.rs	-	
 zone/botspellsai.cpp Bot::AddSpellToBotEnforceList	unknown		-	
 zone/botspellsai.cpp Bot::AddSpellToBotList	present	crates/zone/src/bot/spells/list.rs	-	
-zone/botspellsai.cpp Bot::BotCastCure	unknown		-	
+zone/botspellsai.cpp Bot::BotCastCure	present	crates/zone/src/bot/spells/cure.rs	-	
 zone/botspellsai.cpp Bot::BotCastHeal	present	crates/zone/src/bot/spells/ai_cast.rs	-	
-zone/botspellsai.cpp Bot::BotCastMez	unknown		-	
+zone/botspellsai.cpp Bot::BotCastMez	present	crates/zone/src/bot/spells/mez.rs	-	
 zone/botspellsai.cpp Bot::BotCastNuke	present	crates/zone/src/bot/spells/nukes.rs	-	
 zone/botspellsai.cpp Bot::BotCastPet	unknown		-	
 zone/botspellsai.cpp Bot::CanUseBotSpell	unknown		-	
 zone/botspellsai.cpp Bot::GetBestBotMagicianPetSpell	unknown		-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForCharm	unknown		-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForCure	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForCure	present	crates/zone/src/bot/spells/cure.rs	-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForFastHeal	unknown		-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForGroupCompleteHeal	unknown		-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHeal	unknown		-	
@@ -855,12 +855,12 @@ zone/botspellsai.cpp Bot::GetBestBotWizardNukeSpellByTargetResists	present	crate
 zone/botspellsai.cpp Bot::GetBotMagicianPetType	unknown		-	
 zone/botspellsai.cpp Bot::GetBotSpellsBySpellType	unknown		-	
 zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffect	present	crates/zone/src/bot/spells/selectors.rs	-	
-zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffectAndTargetType	unknown		-	
+zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffectAndTargetType	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/botspellsai.cpp Bot::GetChanceToCastBySpellType	present	crates/zone/src/bot/spells/list.rs	-	
 zone/botspellsai.cpp Bot::GetDebuffBotSpell	unknown		-	
 zone/botspellsai.cpp Bot::GetFirstBotSpellBySpellType	unknown		-	
 zone/botspellsai.cpp Bot::GetFirstBotSpellForSingleTargetHeal	unknown		-	
-zone/botspellsai.cpp Bot::GetFirstIncomingMobToMez	unknown		-	
+zone/botspellsai.cpp Bot::GetFirstIncomingMobToMez	present	crates/zone/src/bot/spells/mez.rs	-	
 zone/botspellsai.cpp Bot::GetPrioritizedBotSpellsBySpellType	present	crates/zone/src/bot/spells/prioritized.rs	-	
 zone/botspellsai.cpp Bot::HasBotSpellEntry	unknown		-	
 zone/botspellsai.cpp Bot::IsValidSpellRange	present	crates/zone/src/bot/spells/immunity.rs	-	

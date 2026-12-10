@@ -12,6 +12,8 @@ mod corpses;
 mod cross_zone;
 #[path = "ops_eq/data_buckets.rs"]
 mod data_buckets;
+#[path = "ops_eq/depop_timer.rs"]
+mod depop_timer;
 #[path = "ops_eq/doors_and_npcs.rs"]
 mod doors_and_npcs;
 #[path = "ops_eq/expedition_lockouts.rs"]
@@ -50,6 +52,8 @@ mod parcels_mail;
 mod popup_strings;
 #[path = "ops_eq/recipes.rs"]
 mod recipes;
+#[path = "ops_eq/register_events.rs"]
+mod register_events;
 #[path = "ops_eq/rules_header.rs"]
 mod rules_header;
 #[path = "ops_eq/say_links.rs"]

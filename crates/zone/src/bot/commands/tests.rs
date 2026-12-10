@@ -686,3 +686,295 @@ async fn pull_needs_an_attackable_target() {
         vec!["Your current target is not attackable!"]
     );
 }
+
+/// bot_pet.cpp:63 `bot_command_pet_remove`: only Druid, Necromancer and Enchanter bots (the ones that charm) are
+/// taken; a bot toggles between "Available for Charming" and "Using a summoned pet".
+#[tokio::test]
+async fn petremove_toggles_the_charmer_flag_of_charming_classes() {
+    let (mut s, id) = server();
+    let w = spawned(&mut s, id, 1, "Warbot", 1);
+    // `spawned` is no type of this command's mask
+    assert_eq!(
+        run(&mut s, id, "^petremove spawned").await.1,
+        vec!["You have no spawned bots meeting this criteria - type: 'spawned', name: ''"]
+    );
+    target(&mut s, id, w);
+    assert_eq!(
+        run(&mut s, id, "^petremove").await.1,
+        vec!["You have no spawned bots capable of charming"]
+    );
+    let e = spawned(&mut s, id, 2, "Encbot", 14);
+    target(&mut s, id, e);
+    run(&mut s, id, "^petremove").await;
+    assert!(s.entity.npcs[&e].bot.as_deref().unwrap().orders.charmer);
+    assert_eq!(formatted(&mut s, id)[0].2[1], "Available for Charming");
+    run(&mut s, id, "^petremove").await;
+    assert!(!s.entity.npcs[&e].bot.as_deref().unwrap().orders.charmer);
+    assert_eq!(formatted(&mut s, id)[0].2[1], "Using a summoned pet");
+}
+
+/// bot_pet.cpp:104 `bot_command_pet_set_type`, :63 `bot_command_pet_get_lost`: an unknown type names the help;
+/// epic is refused with `Bots:AllowMagicianEpicPet` off; no pets are released (B7).
+#[tokio::test]
+async fn petsettype_checks_the_type_and_petgetlost_counts() {
+    let (mut s, id) = server();
+    let _m = spawned(&mut s, id, 1, "Magebot", 13);
+    let (_, m) = run(&mut s, id, "^petsettype lava spawned").await;
+    assert!(
+        m[0].starts_with("You must specify a pet [type: auto | water"),
+        "{m:?}"
+    );
+    assert_eq!(
+        run(&mut s, id, "^petsettype epic spawned").await.1,
+        vec!["Epic pets are currently disabled for bots."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^petgetlost spawned").await.1,
+        vec!["0 of your bots released their summoned pets"]
+    );
+}
+
+/// bot_depart.cpp:20: no destination names the help (and lists); with no bot able to port, "No bots are capable of
+/// that on <target>" (the owner when nothing is targeted).
+#[tokio::test]
+async fn depart_without_port_spells_says_no_bot_is_capable() {
+    let (mut s, id) = server();
+    let _a = spawned(&mut s, id, 1, "Alpha", 2);
+    let (_, m) = run(&mut s, id, "^depart nexus spawned").await;
+    assert_eq!(
+        m,
+        vec![
+            "No bots are capable of that on Owner. Be sure they are in the same group, raid or raid group if necessary."
+        ]
+    );
+    let (_, m) = run(&mut s, id, "^depart").await;
+    assert!(
+        m[0].starts_with("Use ") && m[0].ends_with(" for information regarding this command."),
+        "{m:?}"
+    );
+    assert!(m[1].starts_with("No bots are capable of that on Owner."));
+}
+
+/// The (title, text) of the popup windows the client got.
+fn popups(s: &mut Server, id: u16) -> Vec<(String, String)> {
+    let c = s.entity.clients.get_mut(&id).unwrap();
+    let (mine, rest): (Vec<_>, Vec<_>) = c
+        .outbox
+        .drain(..)
+        .partition(|(op, _)| *op == OP_OnLevelMessage);
+    c.outbox.extend(rest);
+    let text = |b: &[u8]| {
+        String::from_utf8_lossy(b.split(|&c| c == 0).next().unwrap_or_default()).into_owned()
+    };
+    mine.into_iter()
+        .map(|(_, d)| (text(&d[..128]), text(&d[128..128 + 4096])))
+        .collect()
+}
+
+/// bot_class_race_list.cpp:20 and bot_actionable.cpp:20: the popups, the class and race lists four to a line.
+#[tokio::test]
+async fn class_race_list_and_actionable_open_popups() {
+    let (mut s, id) = server();
+    run(&mut s, id, "^classracelist").await;
+    let p = popups(&mut s, id);
+    assert_eq!(p[0].0, "Bot Creation Options");
+    assert!(
+        p[0].1
+            .starts_with("<c \"#EDDA74\">Classes<br><c \"#357EC7\"><c \"#D4A017\">-----"),
+        "{}",
+        p[0].1
+    );
+    assert!(
+        p[0].1
+            .contains(" WAR (1), CLR (2), PAL (3), RNG (4), <br>SHD (5)"),
+        "{}",
+        p[0].1
+    );
+    assert!(
+        p[0].1
+            .contains("IKS (128), VAH (130), FRG (330), DRK (522)")
+    );
+    run(&mut s, id, "^actionable").await;
+    let p = popups(&mut s, id);
+    assert_eq!(p[0].0, "^actionable");
+    assert!(p[0].1.contains("[spawned] - selects all spawned bots."));
+}
+
+/// bot_view_combos.cpp:20: a non-number is "Invalid Race!", a race bots cannot be is refused with its name and id.
+#[tokio::test]
+async fn viewcombos_checks_the_race() {
+    let (mut s, id) = server();
+    assert_eq!(
+        run(&mut s, id, "^viewcombos").await.1,
+        vec!["Invalid Race!"]
+    );
+    assert_eq!(
+        run(&mut s, id, "^viewcombos 15").await.1,
+        vec!["Brownie (15) is not a race bots can use."]
+    );
+    let (_, m) = run(&mut s, id, "^viewcombos help").await;
+    assert_eq!(m, vec!["Usage: ^viewcombos [Race]"]);
+    assert_eq!(popups(&mut s, id)[0].0, "Bot Races");
+}
+
+/// bot_click_item.cpp:20: the rule, the slot argument and the closing message.
+#[tokio::test]
+async fn clickitem_checks_rule_and_slot() {
+    let (mut s, id) = server();
+    let _a = spawned(&mut s, id, 1, "Alpha", 1);
+    assert_eq!(
+        run(&mut s, id, "^clickitem x").await.1,
+        vec!["You must specify a slot ID. Use ^clickitem help for more information."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^clickitem 23 spawned").await.1,
+        vec![
+            "You must specify a valid inventory slot from 0 to 22. Use ^clickitem help for more information"
+        ]
+    );
+    // the bot is in no group of the owner: not capable (B7)
+    assert_eq!(
+        run(&mut s, id, "^clickitem 5 spawned").await.1,
+        vec!["None of your bots are capable of doing that currently."]
+    );
+    s.rules.set("Bots:BotsCanClickItems", "false");
+    assert_eq!(
+        run(&mut s, id, "^clickitem 5").await.1,
+        vec!["The ability for bots to click equipped items is currently disabled."]
+    );
+}
+
+/// bot_item_use.cpp:20: no cursor item, a bad subtype; with a Primary-slot item a warrior bot (level 10) says it
+/// can use it for its empty slot, a cleric bot (class bits) does not when the item is warrior-only.
+#[tokio::test]
+async fn itemuse_lists_the_bots_that_can_use_the_cursor_item() {
+    let (mut s, id) = server();
+    let _w = spawned(&mut s, id, 1, "Warbot", 1);
+    let _c = spawned(&mut s, id, 2, "Clerbot", 2);
+    assert_eq!(
+        run(&mut s, id, "^itemuse bogus").await.1,
+        vec!["Please choose the correct subtype. For help use ^itemuse help."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^itemuse").await.1,
+        vec!["No item found on cursor! For help use ^itemuse help."]
+    );
+    let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    d.ID = 1001;
+    d.ItemClass = 0;
+    d.Slots = 1 << 13;
+    d.Races = 0xFFFF;
+    d.Classes = 1; // warriors
+    let inst = crate::item_instance::ItemInstance::new(
+        std::sync::Arc::new(d),
+        1,
+        &mut crate::item_instance::Serials::default(),
+    );
+    s.entity
+        .clients
+        .get_mut(&id)
+        .unwrap()
+        .items
+        .inv
+        .push_cursor(inst);
+    let (_, m) = run(&mut s, id, "^itemuse").await;
+    assert_eq!(m.len(), 1, "{m:?}");
+    assert!(m[0].contains("Warbot") && !m[0].contains("Clerbot"));
+    assert!(
+        m[0].contains("says, 'I can use that for my Primary! Would you like to "),
+        "{m:?}"
+    );
+}
+
+/// bot_name.cpp:20-93: the argument checks of ^botsurname, ^bottitle and ^botsuffix, and the new text on the
+/// bot (`_` is a space, `-remove` clears). The "saved" line needs the database (not here: SaveBot fails).
+#[tokio::test]
+async fn surname_title_and_suffix_validate_and_set() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    assert_eq!(
+        run(&mut s, id, "^botsurname").await.1,
+        vec![
+            "You must specify a [surname] to use this command (use _ to define spaces or -remove to clear.)"
+        ]
+    );
+    assert_eq!(
+        run(&mut s, id, "^bottitle Sir").await.1,
+        vec!["You must <target> a bot that you own to use this command"]
+    );
+    target(&mut s, id, a);
+    assert_eq!(
+        run(&mut s, id, &format!("^botsuffix {}", "x".repeat(32)))
+            .await
+            .1,
+        vec!["Suffix must be 31 characters or less."]
+    );
+    run(&mut s, id, "^bottitle Lord_of_Tests").await;
+    run(&mut s, id, "^botsurname Smith").await;
+    let b = s.entity.npcs[&a].bot.as_deref().unwrap();
+    assert_eq!(
+        (b.title.as_str(), b.surname.as_str()),
+        ("Lord of Tests", "Smith")
+    );
+    assert_eq!(s.entity.npcs[&a].lastname, b"Smith");
+    run(&mut s, id, "^botsurname -remove").await;
+    assert_eq!(s.entity.npcs[&a].bot.as_deref().unwrap().surname, "");
+}
+
+/// bot_bot.cpp:872 `bot_command_report`: "<Class> <name> reports: 100.0% health" and mana for a class that casts.
+#[tokio::test]
+async fn report_lists_health_and_mana() {
+    let (mut s, id) = server();
+    let w = spawned(&mut s, id, 1, "Warbot", 1);
+    let c = spawned(&mut s, id, 2, "Clerbot", 2);
+    for (b, hp, mana, maxmana) in [(w, 50, 0, 0), (c, 100, 25, 100)] {
+        let n = s.entity.npcs.get_mut(&b).unwrap();
+        n.current_hp = hp;
+        n.max_hp = 100;
+        n.mana = mana;
+        n.max_mana = maxmana;
+    }
+    assert_eq!(
+        run(&mut s, id, "^botreport spawned").await.1,
+        vec![
+            "Warrior Warbot reports: 50.0% health",
+            "Cleric Clerbot reports: 100.0% health: 25.0% mana"
+        ]
+    );
+}
+
+/// bot_bot.cpp:1674 `bot_command_toggle_helm`: value 0 or 1, `current` reports, a passive bot refuses
+/// (bot.cpp `BotPassiveCheck`).
+#[tokio::test]
+async fn togglehelm_sets_and_reports() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    assert_eq!(
+        run(&mut s, id, "^bottogglehelm 2 spawned").await.1,
+        vec!["You must enter either 0 for disabled or 1 for enabled."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^bottogglehelm 0 spawned").await.1,
+        vec!["Alpha says, 'I will no longer show my helm.'"]
+    );
+    assert!(!s.entity.npcs[&a].bot.as_deref().unwrap().show_helm);
+    assert_eq!(
+        run(&mut s, id, "^bottogglehelm current spawned").await.1,
+        vec!["Alpha says, 'I will not show my helm.'"]
+    );
+    s.entity
+        .npcs
+        .get_mut(&a)
+        .unwrap()
+        .bot
+        .as_deref_mut()
+        .unwrap()
+        .stance = 1;
+    assert_eq!(
+        run(&mut s, id, "^bottogglehelm 1 spawned").await.1,
+        vec![
+            "Alpha says, 'I am currently set to stance Passive [#1]. I cannot do commands and my settings cannot be modified.'",
+            "0 of your bots will now show their helm."
+        ]
+    );
+}

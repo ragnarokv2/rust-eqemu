@@ -1480,7 +1480,13 @@ impl Server {
     }
 
     /// Raid::SplitExp
-    pub async fn split_raid_exp(&mut self, rid: u32, npc: &crate::npc::Npc, raw_exp: u64) {
+    pub async fn split_raid_exp(
+        &mut self,
+        rid: u32,
+        npc: &crate::npc::Npc,
+        raw_exp: u64,
+        source: u8,
+    ) {
         let Some(r) = self.raids.raids.get(&rid) else {
             return;
         };
@@ -1556,7 +1562,7 @@ impl Server {
                         .as_ref()
                         .map_or(z.clone(), |zz| zz.exp_zone(&z, c.level)),
                     cap.min(share),
-                    consider as u8,
+                    (source, consider as u8),
                     bonus.iter().find(|b| b.0 == cid).map_or(0, |b| b.1),
                     mods.iter()
                         .find(|b| b.0 == cid)

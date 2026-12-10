@@ -152,7 +152,8 @@ fn leadership_exp_rolls_over_into_points() {
 async fn a_kill_gives_the_leader_leadership_exp_and_costs_20_percent() {
     let (mut s, [lead, bee, _], _) = fixture();
     let base = s.entity.clients[&bee].pp.exp;
-    s.split_group_exp(1, &orc(), 3000).await;
+    s.split_group_exp(1, &orc(), 3000, crate::death::EXP_SOURCE_KILL)
+        .await;
     let plain = s.entity.clients[&bee].pp.exp - base;
     assert!(plain > 100, "a member takes exp: {plain}");
     // the leader has leadership exp off
@@ -160,7 +161,8 @@ async fn a_kill_gives_the_leader_leadership_exp_and_costs_20_percent() {
     assert_eq!({ s.entity.clients[&lead].pp.exp } - base, plain);
     s.cl(lead).unwrap().pp.leadAAActive = 1;
     s.cl(lead).unwrap().pp.exp = base;
-    s.split_group_exp(1, &orc(), 3000).await;
+    s.split_group_exp(1, &orc(), 3000, crate::death::EXP_SOURCE_KILL)
+        .await;
     let c = &s.entity.clients[&lead];
     // 1000 per point / 250 kills per point
     assert_eq!({ c.pp.group_leadership_exp }, 4);
@@ -179,7 +181,8 @@ async fn a_full_bank_stops_the_leadership_exp() {
     let n = orc();
     s.cl(lead).unwrap().pp.leadAAActive = 1;
     s.cl(lead).unwrap().pp.group_leadership_points = 4; // level 20: 4 banked at most
-    s.split_group_exp(1, &n, 3000).await;
+    s.split_group_exp(1, &n, 3000, crate::death::EXP_SOURCE_KILL)
+        .await;
     assert_eq!({ s.entity.clients[&lead].pp.group_leadership_exp }, 0);
     assert!(sent(&s, lead, OP_LeadershipExpUpdate).is_empty());
 }
@@ -194,7 +197,8 @@ async fn the_mentoree_gets_its_share() {
     d[4..7].copy_from_slice(b"Bee");
     s.handle_group_mentor(lead, &d).await;
     assert_eq!(s.groups.get_group(1).unwrap().mentor_percent, 50);
-    s.split_group_exp(1, &n, 3000).await;
+    s.split_group_exp(1, &n, 3000, crate::death::EXP_SOURCE_KILL)
+        .await;
     assert_eq!({ s.entity.clients[&lead].pp.group_leadership_exp }, 2);
     assert_eq!({ s.entity.clients[&bee].pp.group_leadership_exp }, 2);
     // an empty name clears it
@@ -489,7 +493,8 @@ async fn raid_leaders_and_raid_group_leaders_earn_leadership_exp() {
     d[4..7].copy_from_slice(b"Cee");
     s.handle_group_mentor(bee, &d).await;
     assert_eq!(s.raids.raids[&7].group_mentor[0], ("Cee".to_string(), 50));
-    s.split_raid_exp(7, &orc(), 6000).await;
+    s.split_raid_exp(7, &orc(), 6000, crate::death::EXP_SOURCE_KILL)
+        .await;
     // the raid leader gets raid exp only: 2000 per point / 250 kills
     assert_eq!(
         ({ s.entity.clients[&lead].pp.raid_leadership_exp }, {
@@ -503,7 +508,8 @@ async fn raid_leaders_and_raid_group_leaders_earn_leadership_exp() {
     // a raid under eighteen: the leader earns nothing
     let (mut s, [lead, ..]) = raid_fixture(0);
     s.cl(lead).unwrap().pp.leadAAActive = 1;
-    s.split_raid_exp(7, &orc(), 6000).await;
+    s.split_raid_exp(7, &orc(), 6000, crate::death::EXP_SOURCE_KILL)
+        .await;
     assert_eq!({ s.entity.clients[&lead].pp.raid_leadership_exp }, 0);
 }
 

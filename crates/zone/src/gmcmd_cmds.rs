@@ -1391,7 +1391,7 @@ impl Server {
                 c.pp.expAA = amount;
             }
         } else {
-            self.client_set_exp(t, amount);
+            self.client_set_exp(t, amount, crate::death::EXP_SOURCE_GM);
         }
         let d = self.target_desc(id, Tgt::Client(t), true);
         self.gm_msg(
@@ -1406,7 +1406,7 @@ impl Server {
     }
 
     /// Client::SetEXP(set_exp, same AA): the level the experience is worth
-    pub(crate) fn client_set_exp(&mut self, t: u16, set_exp: u32) {
+    pub(crate) fn client_set_exp(&mut self, t: u16, set_exp: u32, source: u8) {
         let Some(c) = self.entity.clients.get_mut(&t) else {
             return;
         };
@@ -1416,7 +1416,7 @@ impl Server {
         let (xp, _) = crate::death::mod_set_exp(
             &self.rules,
             &m,
-            crate::death::EXP_SOURCE_GM,
+            source,
             (u64::from(c.pp.exp), u64::from(set_exp)),
             (aa, aa),
             false,

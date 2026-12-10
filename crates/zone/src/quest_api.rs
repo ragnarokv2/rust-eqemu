@@ -1349,8 +1349,14 @@ impl Server {
                 max_level,
                 ignore_mods,
             } => {
-                self.client_add_level_based_exp(client as u16, percent, max_level, ignore_mods)
-                    .await;
+                self.client_add_level_based_exp(
+                    client as u16,
+                    percent,
+                    max_level,
+                    ignore_mods,
+                    crate::death::EXP_SOURCE_QUEST,
+                )
+                .await;
             }
             HostAction::TaskActivity {
                 client,

@@ -750,11 +750,12 @@ impl Server {
             return false;
         }
         let skillval = c.pp.skills[s] as i32;
-        let maxskill = i32::from(
-            self.combat_data
-                .client_cap(c.class_, c.class_mask, c.level, s),
-        );
+        let cap = self
+            .combat_data
+            .client_cap(c.class_, c.class_mask, c.level, s);
         let level = c.level;
+        // GetMaxSkillAfterSpecializationRules(skillid, MaxSkill(skillid)): at most one specialization above 50
+        let maxskill = i32::from(self.max_skill_after_specialization(id, s, cap));
         // EVENT_USE_SKILL: "skill, value", before any check of the target
         if self
             .quests

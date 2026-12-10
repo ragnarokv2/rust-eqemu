@@ -167,6 +167,11 @@ impl Server {
             }
             _ => {}
         }
+        // the skill-ups this packet earned are saved at once (SetSkill -> SaveCharacterSkill upstream), not at the
+        // next fight: a skill raised by Sense Heading, a cast or a tradeskill reaches the database before camping
+        if !self.skill_saves.is_empty() {
+            self.flush_skill_saves().await;
+        }
         true
     }
 
@@ -724,7 +729,9 @@ impl Server {
             c.account_id = auth.accid;
             c.character_id = cid;
             c.admin = auth.admin;
-            c.lskey = auth.lskey.clone();
+            // (no `c.lskey`: upstream's GetAuth takes an oLSKey it never fills in, so a client's lskey stays empty and
+            // ~Client's RemoveAuth(name, lskey) never matches an auth entry (zone.cpp:1484-1507): the new entry of a
+            // client that zones into this same zone survives the drop of the old one)
             c.tellsoff = auth.tellsoff;
         }
         // the saves of this character's last session must be in the tables before they are read;
@@ -1003,7 +1010,8 @@ impl Server {
         );
         c.mob.from_pp(&pp);
         c.position = [pp.x, pp.y, pp.z, pp.heading];
-        c.rewind = [pp.x, pp.y, pp.z];
+        // (no rewind point yet: upstream's m_RewindLocation is the zero vector until the first OP_ClientUpdate, which moves
+        // it to that update's position, so a zone cancel before the first step sends the client there, not to the spawn)
         // Client::InitInnates (after the class and race are known)
         let mut innates = [0u32; 25];
         crate::innates::init_innates(&mut innates, c.race, c.class_);

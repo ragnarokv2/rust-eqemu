@@ -571,16 +571,16 @@ pub(crate) fn spell_pred(s: &SpellData, c: &Ctx, name: &str, a: usize) -> Option
             0
         }),
         "get_spell_proc_limit_timer" => {
-            // proc_type: 0 = melee, 1 = ranged, 2 = defensive (ProcType)
+            // proc_type of ProcType (spdat.h): 1 = melee, 2 = ranged, 3 = defensive; any other kind finds no proc effect
             let mut next = false;
             let mut out = 0;
             if valid(s) {
                 for i in 0..12 {
                     let e = s.formula.effect_id[i];
                     next |= match a {
-                        0 => e == se::WEAPON_PROC || e == se::ADD_MELEE_PROC,
-                        1 => e == se::RANGED_PROC,
-                        2 => e == se::DEFENSIVE_PROC,
+                        1 => e == se::WEAPON_PROC || e == se::ADD_MELEE_PROC,
+                        2 => e == se::RANGED_PROC,
+                        3 => e == se::DEFENSIVE_PROC,
                         _ => false,
                     };
                     if next && e == se::PROC_TIMER_MODIFIER {

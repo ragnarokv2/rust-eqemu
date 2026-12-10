@@ -1014,8 +1014,9 @@ impl Server {
                 let inv_group = self.groups.get_group_by_client_name(&player).cloned();
                 if let Some(g) = &inv_group {
                     if g.has_member(&me) {
+                        // ALREADY_IN_PARTY
                         if let Some(c) = self.cl(id) {
-                            c.message(chat::RED, "You are already in that group.");
+                            c.message_string(chat::RED, 12272);
                         }
                         return;
                     }
@@ -1171,23 +1172,26 @@ impl Server {
             return;
         };
         if self.raid_id_of(invitee).is_some() {
+            // ALREADY_IN_RAID, Chat::White: "%1 is already in a raid."
             if let Some(c) = self.cl(inviter_id) {
-                // Chat::Red
-                c.message(13, &format!("{invitee} is already in a raid."));
+                c.message_string_args(0, 5060, &[invitee.as_bytes()]);
             }
             return;
         }
         let g_invitee = self.groups.get_group_by_client_name(invitee).cloned();
         let g_inviter = self.groups.get_group_by_client_name(inviter).cloned();
-        if let (Some(a), Some(b)) = (&g_invitee, &g_inviter) {
-            if a.id == b.id {
-                if let Some(c) = self.cl(inviter_id) {
-                    c.message(chat::RED, "You must be the group leader to invite a group.");
-                }
-                return;
-            }
-        }
         let existing = self.raid_id_of(inviter);
+        // a group that was joined before the raid invite was taken: INVITE_GROUP_LEADER (only when the inviter has no
+        // raid yet)
+        if existing.is_none()
+            && let (Some(a), Some(b)) = (&g_invitee, &g_inviter)
+            && a.id == b.id
+        {
+            if let Some(c) = self.cl(inviter_id) {
+                c.message_string(chat::RED, 679);
+            }
+            return;
+        }
         let join_count = g_invitee.as_ref().map_or(1, |g| g.count());
         let have = existing.map_or(g_inviter.as_ref().map_or(1, |g| g.count()), |r| {
             self.raids.raids[&r].count()
@@ -1196,7 +1200,11 @@ impl Server {
             if let Some(c) = self.cl(inviter_id) {
                 c.message(
                     chat::RED,
-                    "Invite failed, the invite would create a raid larger than the maximum number of members allowed.",
+                    if g_invitee.is_some() {
+                        "Invite failed, group invite would create a raid larger than the maximum number of members allowed."
+                    } else {
+                        "Invite failed, member invite would create a raid larger than the maximum number of members allowed."
+                    },
                 );
             }
             return;
@@ -1480,7 +1488,13 @@ impl Server {
     }
 
     /// Raid::SplitExp
-    pub async fn split_raid_exp(&mut self, rid: u32, npc: &crate::npc::Npc, raw_exp: u64) {
+    pub async fn split_raid_exp(
+        &mut self,
+        rid: u32,
+        npc: &crate::npc::Npc,
+        raw_exp: u64,
+        source: u8,
+    ) {
         let Some(r) = self.raids.raids.get(&rid) else {
             return;
         };
@@ -1556,7 +1570,7 @@ impl Server {
                         .as_ref()
                         .map_or(z.clone(), |zz| zz.exp_zone(&z, c.level)),
                     cap.min(share),
-                    consider as u8,
+                    (source, consider as u8),
                     bonus.iter().find(|b| b.0 == cid).map_or(0, |b| b.1),
                     mods.iter()
                         .find(|b| b.0 == cid)
@@ -1764,6 +1778,44 @@ mod tests {
 
     fn drain(s: &mut Server, id: u16) -> Vec<(EmuOp, Vec<u8>)> {
         std::mem::take(&mut s.entity.clients.get_mut(&id).unwrap().outbox)
+    }
+
+    /// `Client::Handle_OP_RaidCommand` (client_packet.cpp:12430-12480): a raid invite to a raid member answers
+    /// "%1 is already in a raid." (ALREADY_IN_RAID) to the inviter when accepted, and "That person is already in
+    /// your party." (ALREADY_IN_PARTY, 12272) when the invitee is in the inviter's group. Before, the texts were
+    /// other words.
+    #[tokio::test]
+    async fn raid_invite_refusals_use_the_cpp_strings() {
+        let (mut s, ids) = fixture(3);
+        // Raider1 is in Raider0's group
+        let mut g = crate::groups::Group::new(1, "Raider0".into());
+        for (i, n) in ["Raider0", "Raider1"].iter().enumerate() {
+            g.members.push(crate::groups::GroupMember {
+                name: (*n).into(),
+                character_id: 100 + i as u32,
+                is_merc: false,
+                roles: 0,
+            });
+        }
+        s.groups.groups.insert(1, g);
+        let told = |s: &mut Server, id: u16, sid: u32| {
+            drain(s, id)
+                .iter()
+                .any(|(_, b)| b.windows(4).any(|w| w == sid.to_le_bytes()))
+        };
+        s.handle_raid_command(ids[0], &cmd(CMD_INVITE, "Raider1", "Raider0", 0))
+            .await;
+        assert!(told(&mut s, ids[0], 12272), "ALREADY_IN_PARTY");
+        // Raider2 is in a raid already: accepting a second invite tells the inviter
+        let mut r = Raid::new(9, "Raider2");
+        r.members.push(RaidMember {
+            name: "Raider2".into(),
+            ..Default::default()
+        });
+        s.raids.raids.insert(9, r);
+        s.handle_raid_command(ids[2], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
+            .await;
+        assert!(told(&mut s, ids[0], 5060), "ALREADY_IN_RAID");
     }
 
     #[tokio::test]

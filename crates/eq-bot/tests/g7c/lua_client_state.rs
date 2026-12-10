@@ -162,6 +162,14 @@ const ROUND1: &[(&str, &str, &str)] = &[
         "false",
     ),
     ("e.self:Sit()", "tostring(e.self:IsSitting())", "true"),
+    // the base race and gender in the middle of other statements: a save in between does not undo them
+    (
+        "e.self:SetBaseRace(3); e.self:SetBaseGender(1)",
+        "e.self:GetBaseRace() .. ',' .. e.self:GetBaseGender()",
+        "3,1",
+    ),
+    // the start zone must be a zone of the zone table: 2 is South Qeynos
+    ("e.self:SetStartZone(2)", "e.self:GetStartZone()", "2"),
     ("e.self:SetEndurance(1)", "e.self:GetEndurance()", "1"),
     ("e.self:AddPVPPoints(9)", "e.self:GetPVPPoints()", "9"),
     (
@@ -200,7 +208,15 @@ const ROUND1: &[(&str, &str, &str)] = &[
 
 /// Round 2: what undoes round 1
 const ROUND2: &[(&str, &str, &str)] = &[
+    // AA points: 10 from round 1, plus 5, minus 2; the spent points stay; the AA experience bar is not the percentage
+    // the player sets; ResetAA with no ranks bought refunds nothing
+    (
+        "e.self:AddAAPoints(5); e.self:RemoveAAPoints(2); e.self:SetAAEXPPercentage(50); e.self:ResetAA()",
+        "e.self:GetAAPoints() .. ',' .. e.self:GetSpentAA() .. ',' .. e.self:GetAAEXPPercentage()",
+        "13,0,0",
+    ),
     ("e.self:Stand()", "tostring(e.self:IsStanding())", "true"),
+    ("e.self:SetStartZone(0)", "e.self:GetStartZone()", "0"),
     (
         "e.self:ClearAccountFlag('g7c')",
         "e.self:GetAccountFlag('g7c')",
@@ -288,6 +304,53 @@ const ROUND7: &[(&str, &str, &str)] = &[(
     "0,false",
 )];
 
+/// Rounds 8 to 14: the disciplines. `DISC_X` is a discipline of the warrior (a spell with no mana and an endurance
+/// cost) the test picks from the spell table.
+const ROUND8: &[(&str, &str, &str)] = &[(
+    "e.self:TrainDiscBySpellID(DISC_X)",
+    "tostring(e.self:HasDisciplineLearned(DISC_X)) .. ',' .. e.self:GetDiscSlotBySpellID(DISC_X) .. ',' .. e.self:GetNextAvailableDisciplineSlot() .. ',' .. e.self:GetNextAvailableDisciplineSlot(0) .. ',' .. table.concat(e.self:GetLearnedDisciplines(), ',')",
+    "true,0,1,1,DISC_X",
+)];
+const ROUND9: &[(&str, &str, &str)] = &[(
+    "e.self:UntrainDiscBySpellID(DISC_X)",
+    "tostring(e.self:HasDisciplineLearned(DISC_X)) .. ',' .. e.self:GetDiscSlotBySpellID(DISC_X) .. ',' .. e.self:GetNextAvailableDisciplineSlot()",
+    "false,-1,0",
+)];
+// no check for a double: a discipline trained twice fills two slots
+const ROUND10: &[(&str, &str, &str)] = &[(
+    "e.self:TrainDiscBySpellID(DISC_X); e.self:TrainDiscBySpellID(DISC_X)",
+    "#e.self:GetLearnedDisciplines()",
+    "2",
+)];
+const ROUND11: &[(&str, &str, &str)] = &[(
+    "e.self:UntrainDisc(0)",
+    "#e.self:GetLearnedDisciplines() .. ',' .. e.self:GetNextAvailableDisciplineSlot()",
+    "1,0",
+)];
+const ROUND12: &[(&str, &str, &str)] = &[(
+    "e.self:UntrainDiscAll()",
+    "#e.self:GetLearnedDisciplines() .. ',' .. tostring(#e.self:GetLearnableDisciplines(1, 20) > 0)",
+    "0,true",
+)];
+const ROUND13: &[(&str, &str, &str)] = &[(
+    "e.self:LearnDisciplines(1, 20)",
+    "tostring(#e.self:GetLearnedDisciplines() > 0) .. ',' .. #e.self:GetLearnableDisciplines(1, 20)",
+    "true,0",
+)];
+const ROUND14: &[(&str, &str, &str)] = &[(
+    "e.self:UntrainDiscAll(); e.self:ResetDisciplineTimer(1); e.self:ResetAllDisciplineTimers()",
+    "#e.self:GetLearnedDisciplines() .. ',' .. e.self:GetDisciplineTimer(1)",
+    "0,0",
+)];
+
+/// Round 15 (alone, so no other statement touches the profile): the base race and gender change what the getters of
+/// the base answer; the mob's own race stays
+const ROUND15: &[(&str, &str, &str)] = &[(
+    "e.self:SetBaseRace(2); e.self:SetBaseGender(1)",
+    "e.self:GetBaseRace() .. ',' .. e.self:GetBaseGender() .. ',' .. e.self:GetRace()",
+    "2,1,1",
+)];
+
 fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     let mut s = String::from(
         "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_command(e)\n",
@@ -310,6 +373,11 @@ fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     s
 }
 
+const ALL_ROUNDS: [&[(&str, &str, &str)]; 15] = [
+    ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6, ROUND7, ROUND8, ROUND9, ROUND10, ROUND11,
+    ROUND12, ROUND13, ROUND14, ROUND15,
+];
+
 #[test]
 fn group7c_client_state_round_trips() {
     let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
@@ -319,11 +387,23 @@ fn group7c_client_state_round_trips() {
         "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1425, 3646)".to_string(),
         "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 200".to_string(),
         "INSERT INTO {p}alternate_currency (id, item_id) VALUES (1, 1425)".to_string(),
+        // the disciplines of the warrior (and every other class) up to level 20
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id < 30000 AND mana = 0 AND (EndurCost > 0 OR EndurUpkeep > 0) AND classes1 BETWEEN 1 AND 20".to_string(),
     ];
     run_with(tweaks, |st| async move {
+        let disc: u32 = st
+            .conn()
+            .await
+            .query_first(format!(
+                "SELECT MIN(id) FROM {}spells_new WHERE id < 30000 AND mana = 0 AND (EndurCost > 0 OR EndurUpkeep > 0) AND classes1 BETWEEN 1 AND 20",
+                st.prefix
+            ))
+            .await
+            .unwrap()
+            .expect("a warrior discipline in the spell table");
         std::fs::write(
             global.join("global_player.lua"),
-            round_script(&[ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6, ROUND7]),
+            round_script(&ALL_ROUNDS).replace("DISC_X", &disc.to_string()),
         )
         .unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;
@@ -346,10 +426,7 @@ fn group7c_client_state_round_trips() {
         st.enter(&mut bot, "Statebot").await;
         let mut c = st.conn().await;
         let mut have: HashMap<String, String> = HashMap::new();
-        for (n, round) in [ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6, ROUND7]
-            .iter()
-            .enumerate()
-        {
+        for (n, round) in ALL_ROUNDS.iter().enumerate() {
             let n = n + 1;
             bot.say(&format!("#g7cs{n}"));
             tokio::time::sleep(Duration::from_millis(2500)).await;
@@ -377,6 +454,7 @@ fn group7c_client_state_round_trips() {
             let mut bad = Vec::new();
             for (i, (setup, expr, want)) in round.iter().enumerate() {
                 let got = have.get(&format!("v{n}_{i}")).cloned().unwrap_or_default();
+                let want = &want.replace("DISC_X", &disc.to_string());
                 if got != *want {
                     let err = have.get(&format!("e{n}_{i}")).cloned().unwrap_or_default();
                     bad.push(format!(

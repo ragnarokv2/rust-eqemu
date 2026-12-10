@@ -596,20 +596,9 @@ impl Server {
             return;
         }
         if invitee_name.eq_ignore_ascii_case(&sender_name) {
+            // GROUP_INVITEE_SELF, Chat::LightGray
             if let Some(c) = self.cl(id) {
-                c.message(chat::DEFAULT_TEXT, "You cannot invite yourself to a group.");
-            }
-            return;
-        }
-        // only the leader of a group invites, and not into a full group
-        if let Some(g) = self.groups.get_group_by_client_name(&sender_name)
-            && (!g.is_leader(&sender_name) || g.count() >= 6)
-        {
-            if let Some(c) = self.cl(id) {
-                c.message(
-                    chat::DEFAULT_TEXT,
-                    "Only the group leader can invite, and a group holds six.",
-                );
+                c.message_string(7, 12270);
             }
             return;
         }
@@ -622,20 +611,43 @@ impl Server {
                 }
                 return;
             }
-            if self
+            // Client::Handle_OP_GroupInvite2: a raid member is refused (ALREADY_IN_GRP_RAID when the inviter is not in
+            // that raid or the invitee leads a raid group, else TARGET_ALREADY_IN_GROUP), a grouped player is refused
+            // with TARGET_ALREADY_IN_GROUP when the rule asks for the message
+            let invitee_raid = self.raids.by_member(&invitee_name).map(|r| {
+                (
+                    r.id,
+                    r.member(&invitee_name).is_some_and(|m| m.is_group_leader),
+                )
+            });
+            let message = if let Some((raid, leader)) = invitee_raid {
+                let inviter_raid = self.raids.by_member(&sender_name).map(|r| r.id);
+                Some(if inviter_raid != Some(raid) || leader {
+                    5088
+                } else {
+                    12265
+                })
+            } else if self
                 .groups
                 .get_group_by_client_name(&invitee_name)
                 .is_some()
             {
-                if self
-                    .rules
+                self.rules
                     .b("Character:OnInviteReceiveAlreadyinGroupMessage")
+                    .then_some(12265)
+            } else {
+                None
+            };
+            let refused = invitee_raid.is_some()
+                || self
+                    .groups
+                    .get_group_by_client_name(&invitee_name)
+                    .is_some();
+            if refused {
+                if let Some(m) = message
                     && let Some(c) = self.cl(id)
                 {
-                    c.message(
-                        chat::DEFAULT_TEXT,
-                        &format!("{invitee_name} is already in a group or raid."),
-                    );
+                    c.message_string_args(1, m, &[invitee_name.as_bytes()]);
                 }
                 return;
             }
@@ -1177,7 +1189,13 @@ impl Server {
         }
     }
 
-    pub async fn split_group_exp(&mut self, gid: u32, npc: &crate::npc::Npc, raw_exp: u64) {
+    pub async fn split_group_exp(
+        &mut self,
+        gid: u32,
+        npc: &crate::npc::Npc,
+        raw_exp: u64,
+        source: u8,
+    ) {
         let Some(group) = self.groups.get_group(gid) else {
             return;
         };
@@ -1285,7 +1303,7 @@ impl Server {
                         .as_ref()
                         .map_or(z.clone(), |zz| zz.exp_zone(&z, c.level)),
                     award,
-                    consider as u8,
+                    (source, consider as u8),
                     bonus.iter().find(|b| b.0 == cid).map_or(0, |b| b.1),
                     mods.iter()
                         .find(|b| b.0 == cid)
@@ -1750,9 +1768,35 @@ mod invite_tests {
         assert_eq!(&create[13..18], b"Host\0");
     }
 
-    /// F-GRP-2: a member who is not the leader cannot invite.
+    /// `Client::Handle_OP_GroupInvite2` (client_packet.cpp:7471): a player in a raid cannot be invited to a group:
+    /// ALREADY_IN_GRP_RAID (5088) when the inviter is not in that raid. Before, a raid member (in no group) got
+    /// the invite.
     #[tokio::test]
-    async fn only_the_group_leader_invites() {
+    async fn a_raid_member_cannot_be_invited_to_a_group() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let host = add(&mut s, b"Host");
+        let guest = add(&mut s, b"Guest");
+        let mut r = crate::raids::Raid::new(3, "Guest");
+        r.members.push(crate::raids::RaidMember {
+            name: "Guest".into(),
+            ..Default::default()
+        });
+        s.raids.raids.insert(3, r);
+        s.handle_group_invite(host, eq_rof2::EmuOp(0), &packet(b"Guest", b"Host"))
+            .await;
+        assert!(s.entity.clients[&guest].pending_group_invite.is_none());
+        let told = s.entity.clients[&host]
+            .outbox
+            .iter()
+            .any(|(_, b)| b.windows(4).any(|w| w == 5088u32.to_le_bytes()));
+        assert!(told, "ALREADY_IN_GRP_RAID");
+    }
+
+    /// `Client::Handle_OP_GroupInvite2` has no leader check: a member who is not the leader invites, the invitee
+    /// accepts and joins the group (`Client::GroupFollow` takes the inviter's group). Before, the invite was refused
+    /// with a message.
+    #[tokio::test]
+    async fn a_member_who_is_not_the_leader_can_invite() {
         let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
         let host = add(&mut s, b"Host");
         let guest = add(&mut s, b"Guest");
@@ -1763,10 +1807,15 @@ mod invite_tests {
             .await;
         s.handle_group_invite(guest, eq_rof2::EmuOp(0), &packet(b"Third", b"Guest"))
             .await;
-        assert!(s.entity.clients[&third].pending_group_invite.is_none());
-        s.handle_group_invite(host, eq_rof2::EmuOp(0), &packet(b"Third", b"Host"))
-            .await;
         assert!(s.entity.clients[&third].pending_group_invite.is_some());
+        s.handle_group_follow(third, &packet(b"Guest", b"Third"))
+            .await;
+        assert_eq!(
+            s.groups
+                .get_group_by_client_name("Third")
+                .map(|g| g.count()),
+            Some(3)
+        );
     }
 
     /// `Character:GroupInvitesRequireTarget`: the invite goes to the target, whatever the packet names.

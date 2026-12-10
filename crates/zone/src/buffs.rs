@@ -541,7 +541,10 @@ impl Server {
                     blocked = Some(old.row.spell_id);
                     break;
                 }
-                Stack::Replace => replace.push(i),
+                // AddBuff: only the first buff it would overwrite is queued (`ret == 1 && !will_overwrite`); the
+                // others stay
+                Stack::Replace if replace.is_empty() => replace.push(i),
+                Stack::Replace => {}
             }
         }
         if let Some(blocking) = blocked {
@@ -595,10 +598,10 @@ impl Server {
             self.quest_spell_blocked(id, buff.caster, blocking, spell.id);
             return None;
         }
+        // the slot of the buff it overwrites (whatever window it is in), else the first free one of the window
         let slot = replace
-            .iter()
+            .first()
             .copied()
-            .find(|i| (start..end).contains(i))
             .or_else(|| (start..end).find(|&i| buffs.slots[i].is_none()));
         let slot = match slot {
             Some(s) => s,
@@ -1130,6 +1133,49 @@ mod slot_tests {
         assert_eq!(s.add_spell_buff(c, &dot, row(701)), Some(0));
         let b = s.buffs_mut(c).unwrap();
         assert_eq!(b.slots[0].as_ref().map(|b| b.row.spell_id), Some(701));
+    }
+
+    /// AddBuff: a spell that would overwrite two buffs fades only the first (`ret == 1 && !will_overwrite`,
+    /// spells.cpp:3633) and takes its slot, whatever the window (spells.cpp:3644).
+    #[tokio::test]
+    async fn only_the_first_overwritable_buff_is_replaced_in_its_own_slot() {
+        use crate::spell_effects::tests::{spell, zone_fixture};
+        let (mut s, c, _) = zone_fixture();
+        for (slot, id, eff) in [(3usize, 800u16, 1), (7, 801, 4)] {
+            let mut old = spell(id, eff, 5, 100, false);
+            old.formula.good_effect = 1;
+            s.spells.insert_for_test(old);
+            let b = s.buffs_mut(c).unwrap();
+            b.slots.resize_with(slot + 1, || None);
+            b.slots[slot] = Some(Buff {
+                row: CharacterBuffs {
+                    spell_id: id,
+                    caster_level: 10,
+                    ticsremaining: 50,
+                    ..Default::default()
+                },
+                caster: 0,
+            });
+        }
+        let mut new = spell(802, 1, 100, 100, false);
+        new.formula.effect_id[1] = 4;
+        new.formula.formula[1] = 100;
+        new.formula.base_value[1] = 100;
+        new.formula.good_effect = 1;
+        s.spells.insert_for_test(new.clone());
+        let row = Buff {
+            row: CharacterBuffs {
+                spell_id: 802,
+                caster_level: 10,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        };
+        assert_eq!(s.add_spell_buff(c, &new, row), Some(3));
+        let b = s.buffs_mut(c).unwrap();
+        assert_eq!(b.slots[3].as_ref().map(|b| b.row.spell_id), Some(802));
+        assert_eq!(b.slots[7].as_ref().map(|b| b.row.spell_id), Some(801));
     }
 
     /// CheckStackConflict's Eye of Zomm: cast again while it is on, it does not take hold, and the mob is told

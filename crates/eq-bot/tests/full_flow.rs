@@ -1340,25 +1340,20 @@ end
                 bots[3].with_model(|m| m.messages.clone())
             );
         }
-        // a raid group leader /invites a raider of the other group (OP_GroupInvite, then OP_GroupFollow): in a
-        // raid that is a move into the inviter's raid group (Client::GroupFollow), and every member sees it
+        // a raid group leader /invites a raider of the other group (OP_GroupInvite): a player in a raid cannot be
+        // invited to a group (Client::Handle_OP_GroupInvite2: ALREADY_IN_GRP_RAID or TARGET_ALREADY_IN_GROUP), so the
+        // raider is never offered the invite and stays where it is
         let mut ev3 = bots[3].events();
         bots[0].group_invite(names[3]);
-        ev3.wait_for(
-            |e| matches!(e, Event::GroupInvite { .. }),
-            Duration::from_secs(5),
-        )
-        .await
-        .expect("the raider of the other group is invited");
-        bots[3].group_accept(names[0]);
-        for (i, bot) in bots.iter().enumerate() {
-            bot.wait_until(
-                |m| m.raid.contains_key(names[3]) && m.raid.get(names[3]) == m.raid.get(names[0]),
-                Duration::from_secs(10),
+        assert!(
+            ev3.wait_for(
+                |e| matches!(e, Event::GroupInvite { .. }),
+                Duration::from_secs(3),
             )
             .await
-            .unwrap_or_else(|_| panic!("{} sees d moved into a's raid group", names[i]));
-        }
+            .is_err(),
+            "a raider is not offered a group invite"
+        );
     }
 
     // ---- a duel: two bots in melee reach; the first hits the second for nothing until the duel is asked

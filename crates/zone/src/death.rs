@@ -737,9 +737,17 @@ impl Server {
         // merchant too); the merit rule moves the hits to the credited client instead
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
             if self.rules.b("NPC:EnableMeritBasedFaction") {
-                self.set_faction_level(winner, n.npc_type.combat.faction, false)
-                    .await;
-            } else {
+                // the killer's raid (not its bots), else its group, else the killer alone
+                for id in self.raid_group_or_self_clients(winner) {
+                    self.set_faction_level(id, n.npc_type.combat.faction, false)
+                        .await;
+                }
+            } else if !n
+                .pet
+                .as_ref()
+                .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED)
+            {
+                // NPC::Death: `!IsCharmed()`
                 Box::pin(self.do_faction_hits(&n)).await;
             }
         }
@@ -884,7 +892,7 @@ impl Server {
                 &self.combat_data,
                 &self.rules,
             )));
-            self.split_raid_exp(rid, n, raw).await;
+            self.split_raid_exp(rid, n, raw, EXP_SOURCE_KILL).await;
             return;
         }
         let group_id = self.groups.get_group_by_client_name(&cname).map(|g| g.id);
@@ -894,7 +902,7 @@ impl Server {
                 &self.combat_data,
                 &self.rules,
             )));
-            Box::pin(self.split_group_exp(gid, n, raw)).await;
+            Box::pin(self.split_group_exp(gid, n, raw, EXP_SOURCE_KILL)).await;
             return;
         }
         let npc = npc_mob(n, &self.combat_data, &self.rules);
@@ -1284,10 +1292,19 @@ fn apply_kill_exp(
         Some(o) => o.ret.unwrap_or(0.0) as u64,
         None => rules.f().experience_for_kill(Some(npc)),
     };
-    apply_exp(c, data, rules, z, raw, consider as u8, bonus_pct, mods)
+    apply_exp(
+        c,
+        data,
+        rules,
+        z,
+        raw,
+        (EXP_SOURCE_KILL, consider as u8),
+        bonus_pct,
+        mods,
+    )
 }
 
-/// The body of Client::AddEXP (ExpSource::Kill and ExpSource::Quest both come here): `raw` is
+/// The body of Client::AddEXP (every `ExpSource` comes here: `source`, with the con level `consider`): `raw` is
 /// the experience to add and `consider` the con level (0xFF = none, a quest's default).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn apply_exp(
@@ -1296,7 +1313,7 @@ pub(crate) fn apply_exp(
     rules: &crate::rules::Rules,
     z: &ExpZone,
     raw: u64,
-    consider: u8,
+    (source, consider): (u8, u8),
     bonus_pct: u32,
     mods: crate::hooks::KillExpMods,
 ) -> bool {
@@ -1380,12 +1397,7 @@ pub(crate) fn apply_exp(
         aa += (aa as f64 * (f64::from(bonus_pct) / 100.0)) as u64;
     }
     let aa = aa.saturating_add(u64::from(c.pp.expAA));
-    // Client::SetEXP from AddEXP: a kill (ExpSource::Kill) or a quest's AddEXP without a con level (Quest)
-    let source = if consider == 0xFF {
-        EXP_SOURCE_QUEST
-    } else {
-        EXP_SOURCE_KILL
-    };
+    // Client::SetEXP from AddEXP: the `ExpSource` the caller gave (Kill, Quest, LDoNChest, Task)
     let (xp, mut aa) = mod_set_exp(
         rules,
         &m,
@@ -1467,6 +1479,8 @@ pub(crate) const EXP_SOURCE_GM: u8 = 1;
 pub(crate) const EXP_SOURCE_KILL: u8 = 2;
 pub(crate) const EXP_SOURCE_DEATH: u8 = 3;
 pub(crate) const EXP_SOURCE_RESURRECTION: u8 = 4;
+pub(crate) const EXP_SOURCE_LDON_CHEST: u8 = 5;
+pub(crate) const EXP_SOURCE_TASK: u8 = 6;
 pub(crate) const EXP_SOURCE_SACRIFICE: u8 = 7;
 
 /// `LuaParser::SetEXP` and `SetAAEXP` at the start of `Client::SetEXP` (`LuaMod::SetEXP`, `LuaMod::SetAAEXP`): a
@@ -1549,22 +1563,14 @@ pub(crate) fn finish_set_exp(
 ) {
     let r = &rules.formula;
     let required = rules.f().required_aa_experience(m, r);
-    let cap_level = rules.i("Character:MaxExpLevel");
-    let cap_level = if cap_level > 0 {
-        cap_level
-    } else {
-        rules.i("Character:MaxLevel")
-    };
-    let cap = rules
-        .f()
-        .exp_for_level(m, r, cap_level.clamp(1, 254) as u16 + 1);
-    let mut set_exp = xp.min(u64::from(cap)) as u32;
+    // Client::SetEXP has no cap of its own: the max level logic below clamps (uint64 set_exp, stored as uint32)
+    let mut set_exp = xp;
     // Client::SetEXP: the level the experience is worth (gained and lost levels), capped at the
     // maximum level, then SetLevel
     let exp_for = |l: u16| rules.f().exp_for_level(m, r, l);
     let mut check_level = u16::from(c.level) + 1;
     let (mut level_count, mut level_increase) = (0, true);
-    while set_exp >= exp_for(check_level) {
+    while set_exp >= u64::from(exp_for(check_level)) {
         check_level += 1;
         if check_level > 127 {
             check_level = 127;
@@ -1572,7 +1578,7 @@ pub(crate) fn finish_set_exp(
         }
         level_count += 1;
     }
-    while set_exp < exp_for(check_level - 1) {
+    while set_exp < u64::from(exp_for(check_level - 1)) {
         check_level -= 1;
         if check_level < 2 {
             check_level = 2;
@@ -1581,21 +1587,24 @@ pub(crate) fn finish_set_exp(
         level_increase = false;
     }
     check_level -= 1;
-    let mut max_level = rules.i("Character:MaxExpLevel") as u8 as u16 + 1;
+    // `uint8 max_level = RuleI(Character, MaxExpLevel) + 1;` wraps at 256
+    let mut max_level = (rules.i("Character:MaxExpLevel") + 1) as u8;
     if max_level <= 1 {
-        max_level = rules.i("Character:MaxLevel") as u8 as u16 + 1;
+        max_level = (rules.i("Character:MaxLevel") + 1) as u8;
     }
     if c.client_max_level != 0 {
-        max_level = u16::from(c.client_max_level) + 1;
+        max_level = c.client_max_level.wrapping_add(1);
     }
+    let max_level = u16::from(max_level);
     if check_level > max_level {
         check_level = max_level;
-        set_exp = if rules.b("Character:KeepLevelOverMax") {
+        set_exp = u64::from(if rules.b("Character:KeepLevelOverMax") {
             exp_for(u16::from(c.level) + 1)
         } else {
             exp_for(max_level)
-        };
+        });
     }
+    let set_exp = set_exp as u32;
     c.pp.exp = set_exp;
     if c.level as u16 != check_level && check_level < max_level {
         if level_increase {
@@ -1621,6 +1630,9 @@ pub(crate) fn finish_set_exp(
     }
     if c.level >= 51 {
         c.send_aa_stats(required);
+    } else {
+        // turn off AA exp if they drop below 51
+        c.epp.perAA = 0;
     }
     send_exp_bar(c, m, rules);
     // [GM] You have gained %1 AXP and %2 EXP (%3).
@@ -1921,6 +1933,157 @@ mod tests {
         hate.add(lone, 0, -21);
         hate.add(dee, 1, 22);
         assert_eq!(s.hate_damage_top(&hate), Some(dee));
+    }
+
+    /// `NPC::Death` with `NPC:EnableMeritBasedFaction`: `SetFactionLevel` for every member of the killer's group
+    /// (attack.cpp:2735), not only the killer. Before, only the killer got the faction hits.
+    #[tokio::test]
+    async fn merit_based_faction_reaches_the_killers_group() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::groups::{Group, GroupMember};
+        use crate::itest::{dead_db, server, test_zone_row};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+        s.rules.set("NPC:EnableMeritBasedFaction", "true");
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut ids = vec![];
+        for (i, name) in ["Kil", "Mate"].iter().enumerate() {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = name.as_bytes().to_vec();
+            c.character_id = i as u32 + 1;
+            ids.push(s.entity.add_client(c));
+        }
+        let mut g = Group::new(1, "Kil".into());
+        for (i, n) in ["Kil", "Mate"].iter().enumerate() {
+            g.members.push(GroupMember {
+                name: (*n).into(),
+                character_id: i as u32 + 1,
+                is_merc: false,
+                roles: 0,
+            });
+        }
+        s.groups.groups.insert(1, g);
+        let cd = Arc::make_mut(&mut s.combat_data);
+        cd.factions.insert(
+            291,
+            eq_formulas::faction::Faction {
+                base: 0,
+                min: -2000,
+                max: 2000,
+                mods: Default::default(),
+            },
+        );
+        cd.npc_faction_entries.insert(
+            5,
+            vec![
+                eq_db_repos::tables::npc_faction_entries::NpcFactionEntries {
+                    npc_faction_id: 5,
+                    faction_id: 291,
+                    value: -10,
+                    npc_value: 0,
+                    temp: 0,
+                },
+            ],
+        );
+        let mut t = NpcType::default();
+        t.combat.faction = 5;
+        let mut npc = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        npc.id = 2000;
+        npc.combat.hate.add(ids[0], 10, 10);
+        s.entity.npcs.insert(2000, npc);
+        let hit = DamageHitInfo {
+            damage_done: 1_000_000,
+            ..Default::default()
+        };
+        s.apply_melee_damage(ids[0], 2000, &hit).await;
+        let mate = &s.entity.clients[&ids[1]];
+        let name = b"Faction291";
+        assert!(
+            mate.outbox
+                .iter()
+                .any(|(_, b)| b.windows(name.len()).any(|w| w == name)),
+            "the group mate hears of the faction hit"
+        );
+    }
+
+    /// `NPC::Death` (attack.cpp:2657): the faction hits of a kill are skipped for a charmed NPC (`!IsCharmed()`).
+    /// Before, killing a charmed NPC gave the faction hits of its kind.
+    #[tokio::test]
+    async fn a_charmed_npc_gives_no_faction_hits() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::itest::{dead_db, server, test_zone_row};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let mut heard = vec![];
+        for charmed in [false, true] {
+            let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = b"Kil".to_vec();
+            c.character_id = 1;
+            let id = s.entity.add_client(c);
+            let cd = Arc::make_mut(&mut s.combat_data);
+            cd.factions.insert(
+                291,
+                eq_formulas::faction::Faction {
+                    base: 0,
+                    min: -2000,
+                    max: 2000,
+                    mods: Default::default(),
+                },
+            );
+            cd.npc_faction_entries.insert(
+                5,
+                vec![
+                    eq_db_repos::tables::npc_faction_entries::NpcFactionEntries {
+                        npc_faction_id: 5,
+                        faction_id: 291,
+                        value: -10,
+                        npc_value: 0,
+                        temp: 0,
+                    },
+                ],
+            );
+            let mut t = NpcType::default();
+            t.combat.faction = 5;
+            let mut npc = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+            npc.id = 2000;
+            npc.combat.hate.add(id, 10, 10);
+            if charmed {
+                npc.pet = Some(crate::pets::PetState::new(
+                    id,
+                    "Kil".into(),
+                    crate::pets::pet_type::CHARMED,
+                    0,
+                    0,
+                ));
+            }
+            s.entity.npcs.insert(2000, npc);
+            let hit = DamageHitInfo {
+                damage_done: 1_000_000,
+                ..Default::default()
+            };
+            s.apply_melee_damage(id, 2000, &hit).await;
+            let name = b"Faction291";
+            heard.push(
+                s.entity.clients[&id]
+                    .outbox
+                    .iter()
+                    .any(|(_, b)| b.windows(name.len()).any(|w| w == name)),
+            );
+        }
+        assert_eq!(heard, [true, false]);
     }
 
     #[tokio::test]
@@ -2268,6 +2431,50 @@ mod tests {
         assert_eq!((c.pp.exp, c.level), (14_242, 14));
     }
 
+    /// `Client::AddEXP(source, ..)`: Lua mods see the `ExpSource` the caller gave: Quest (0), LDoNChest (5), Task (6),
+    /// not one derived from the con level. Before, a chest and a task read as Quest or Kill.
+    #[tokio::test]
+    async fn lua_mods_see_the_exp_source_of_the_caller() {
+        use crate::client::Client;
+        use crate::itest::{dead_db, server, test_zone_row};
+
+        let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let dir = crate::quest::tests::mods_dir(
+            "expsource",
+            "function GetEXPForLevel(e) return { IgnoreDefault = true, ReturnValue = e.level * 1000 } end
+             function SetEXP(e)
+               return { ignore_default = true, return_value = 10000 + e.exp_source * 100 }
+             end",
+        );
+        crate::quest::tests::start_with_mods(&mut s, &dir);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.level = 10;
+        c.class_ = 1;
+        c.race = 1;
+        c.pp.race = 1;
+        c.pp.level = 10;
+        c.pp.level2 = 10;
+        c.exp_enabled = true;
+        c.data_loaded = true;
+        let client = s.entity.add_client(c);
+        for (source, con) in [
+            (EXP_SOURCE_QUEST, 0xFF),
+            (EXP_SOURCE_LDON_CHEST, 3),
+            (EXP_SOURCE_TASK, 0xFF),
+        ] {
+            s.entity.clients.get_mut(&client).unwrap().pp.exp = 10_000;
+            s.client_add_exp_con(client, 1, con, source).await;
+            assert_eq!(
+                { s.entity.clients[&client].pp.exp },
+                10_000 + u32::from(source) * 100,
+                "source {source}"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn npc_death_clears_limit_and_position_without_freeing_corpse_id() {
         use crate::client::Client;
@@ -2367,6 +2574,89 @@ mod tests {
         // the bar is re-based on the new level
         let packet = c.outbox.iter().find(|(op, _)| *op == OP_ExpUpdate).unwrap();
         assert!(u32::from_le_bytes(packet.1[..4].try_into().unwrap()) < 330);
+    }
+
+    /// `Client::SetEXP` (exp.cpp:~850): a player who ends below level 51 has the AA exp percentage turned off.
+    /// Before, a death that dropped a level 51 player to 50 left the slider on.
+    #[test]
+    fn dropping_below_level_51_turns_the_aa_slider_off() {
+        use crate::client::Client;
+        let (s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.race = 1;
+        c.pp.race = 1;
+        c.level = 51;
+        c.pp.level = 51;
+        c.epp.perAA = 50;
+        let m = client_mob(&c, &s.combat_data, &s.rules);
+        let base = Vanilla.exp_for_level(&m, &s.rules.formula, 51);
+        c.pp.exp = base;
+        set_exp(
+            &mut c,
+            &s.combat_data,
+            &s.rules,
+            u64::from(base) - 1,
+            EXP_SOURCE_DEATH,
+        );
+        assert_eq!(c.level, 50);
+        assert_eq!({ c.epp.perAA }, 0);
+    }
+
+    fn level_client(s: &crate::Server, level: u8) -> crate::client::Client {
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.race = 1;
+        c.pp.race = 1;
+        c.level = level;
+        c.pp.level = u32::from(level);
+        c
+    }
+
+    /// `Client::SetEXP` (exp.cpp:~800): a player over the max level with `Character:KeepLevelOverMax` keeps the
+    /// level and the experience goes to the start of the next level. Before, the experience was first cut to the
+    /// start of the level after the max level.
+    #[test]
+    fn keep_level_over_max_keeps_the_next_levels_exp() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules.set("Character:MaxLevel", "60");
+        s.rules.set("Character:MaxExpLevel", "0");
+        s.rules.set("Character:KeepLevelOverMax", "true");
+        let mut c = level_client(&s, 65);
+        let m = client_mob(&c, &s.combat_data, &s.rules);
+        let f = |l| Vanilla.exp_for_level(&m, &s.rules.formula, l);
+        c.pp.exp = f(65);
+        set_exp(
+            &mut c,
+            &s.combat_data,
+            &s.rules,
+            u64::from(f(65)) + 10,
+            EXP_SOURCE_KILL,
+        );
+        assert_eq!(c.level, 65);
+        assert_eq!({ c.pp.exp }, f(66));
+    }
+
+    /// `Client::SetEXP`: `uint8 max_level = RuleI(Character, MaxExpLevel) + 1` wraps, so MaxExpLevel 255 means
+    /// "unset" and the MaxLevel rule applies. Before, the max level was 256 and the player kept levelling.
+    #[test]
+    fn max_exp_level_255_wraps_to_the_max_level_rule() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules.set("Character:MaxLevel", "60");
+        s.rules.set("Character:MaxExpLevel", "255");
+        let mut c = level_client(&s, 59);
+        let m = client_mob(&c, &s.combat_data, &s.rules);
+        let f = |l| Vanilla.exp_for_level(&m, &s.rules.formula, l);
+        c.pp.exp = f(59);
+        set_exp(
+            &mut c,
+            &s.combat_data,
+            &s.rules,
+            u64::from(f(65)),
+            EXP_SOURCE_KILL,
+        );
+        assert_eq!(c.level, 59);
+        assert_eq!({ c.pp.exp }, f(61));
     }
 
     #[test]

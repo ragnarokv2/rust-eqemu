@@ -42,9 +42,6 @@ pub async fn run_npc(
     owner_type: u32,
     phases: &[Phase],
 ) -> Vec<u32> {
-    let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
-    let global = qdir.join("quests").join("global");
-    std::fs::create_dir_all(&global).unwrap();
     let mut script = format!(
         "local function r(i, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('oe:e' .. i, tostring(v)) end\nend\nlocal function g(i, f)\n  local ok, v = pcall(f)\n  eq.set_data('oe:q' .. i, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_spawn(e)\n  if e.self:GetNPCTypeID() ~= {owner_type} then return end\n  eq.set_timer('t0', 1500)\nend\nfunction event_timer(e)\n"
     );
@@ -76,6 +73,46 @@ pub async fn run_npc(
         script += "  end\n";
     }
     script += "end\n";
+    let mut cases_flat: Vec<(String, String)> = Vec::new();
+    for ph in phases {
+        cases_flat.extend(ph.cases.iter().cloned());
+    }
+    let setups: Vec<(usize, String)> = phases
+        .iter()
+        .enumerate()
+        .flat_map(|(k, ph)| {
+            ph.setup
+                .iter()
+                .enumerate()
+                .map(move |(j, l)| (k * 1000 + j, l.clone()))
+        })
+        .collect();
+    drive(st, gm_name, spawn, &script, &cases_flat, &setups).await
+}
+
+/// `run_npc` with a global NPC script of the caller's: it leaves `oe:q<i>` for the i-th of `cases` (whose texts are
+/// the labels and the wanted values) and `oe:done` when it is through.
+pub async fn run_npc_script(
+    st: &Stack,
+    gm_name: &str,
+    spawn: &[u32],
+    script: &str,
+    cases: &[(String, String)],
+) -> Vec<u32> {
+    drive(st, gm_name, spawn, script, cases, &[]).await
+}
+
+async fn drive(
+    st: &Stack,
+    gm_name: &str,
+    spawn: &[u32],
+    script: &str,
+    cases: &[(String, String)],
+    setups: &[(usize, String)],
+) -> Vec<u32> {
+    let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
+    let global = qdir.join("quests").join("global");
+    std::fs::create_dir_all(&global).unwrap();
     let p = st.prefix.clone();
     let mut c = st.conn().await;
     c.query_drop(format!(
@@ -115,20 +152,15 @@ pub async fn run_npc(
         "the NPC script never finished: {have:?}"
     );
     let mut bad = Vec::new();
-    for (k, ph) in phases.iter().enumerate() {
-        for (j, (expr, want)) in ph.cases.iter().enumerate() {
-            let got = have
-                .get(&format!("q{}", first_of[k] + j))
-                .cloned()
-                .unwrap_or_default();
-            if got != *want {
-                bad.push(format!("{expr}: want {want:?} got {got:?}"));
-            }
+    for (i, (expr, want)) in cases.iter().enumerate() {
+        let got = have.get(&format!("q{i}")).cloned().unwrap_or_default();
+        if got != *want {
+            bad.push(format!("{expr}: want {want:?} got {got:?}"));
         }
-        for (j, line) in ph.setup.iter().enumerate() {
-            if let Some(e) = have.get(&format!("e{}", k * 1000 + j)) {
-                bad.push(format!("setup {line:?} failed: {e}"));
-            }
+    }
+    for (n, line) in setups {
+        if let Some(e) = have.get(&format!("e{n}")) {
+            bad.push(format!("setup {line:?} failed: {e}"));
         }
     }
     assert!(

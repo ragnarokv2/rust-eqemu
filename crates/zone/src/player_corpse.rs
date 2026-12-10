@@ -367,6 +367,8 @@ impl Server {
         };
         let c = self.entity.clients.get_mut(&id)?;
         let mut spawn: NewSpawn_Struct = c.fill_spawn_struct(false);
+        // Corpse::Corpse(Client*) takes `c->GetSize()` (corpse.cpp:205): the race's size, not the 0 a player's own spawn carries
+        spawn.spawn.size = c.size;
         let owner = c.name.clone();
         let mut loot = crate::corpse::CorpseLoot::empty(c.level, unlock);
         let mut p = PlayerCorpseData::new(c.character_id, c.account_id, owner.clone(), owner_check);
@@ -739,6 +741,12 @@ impl Server {
                 .await;
                 crate::db::ok(r.map(|_| ()), "SaveCharacterCurrency");
             }
+            // ZoneDatabase::SaveCharacterCorpse inserts a NewEntity with the entry's fields but not its entity variables
+            // (zonedb.cpp:3730-3790): the column stays empty until the next Corpse::Save writes "{}" or the variables
+            let row = CharacterCorpses {
+                entity_variables: String::new(),
+                ..row
+            };
             let r = crate::db::ok(
                 corpses.insert_one(&mut conn, row).await,
                 "SaveCharacterCorpse",
@@ -1361,6 +1369,10 @@ impl Server {
             .groups
             .get_group_by_client_name(&String::from_utf8_lossy(&name))
             .map_or(0, |g| g.id);
+        let raid = self
+            .raids
+            .by_member(&String::from_utf8_lossy(&name))
+            .map_or(0, |r| r.id);
         let Some(c) = self.entity.corpses.get_mut(&corpse) else {
             return false;
         };
@@ -1378,7 +1390,7 @@ impl Server {
             }
             false
         } else {
-            !p.is_consented(&name, guild, group, 0)
+            !p.is_consented(&name, guild, group, raid)
         };
         if denied {
             if let Some(cl) = self.cl(id) {
@@ -1714,7 +1726,29 @@ impl Server {
         let mut r: Resurrect_Struct = eq_rof2::pod::zeroed();
         pod::strn0cpy(&mut r.your_name, &p.owner);
         pod::strn0cpy(&mut r.corpse_name, &pod::cstr(&c.spawn.spawn.name));
-        (r.x, r.y, r.z) = (c.position[0], c.position[1], c.position[2]);
+        // `GetFixedZ(m_Position)`: the corpse's z on the map's ground, by its own z offset
+        let sp = c.spawn.spawn;
+        let size = if sp.size > 0.0 {
+            sp.size
+        } else {
+            crate::npc::race_gender_default_height(sp.race as i32, i32::from(sp.gender))
+        };
+        let z_offset =
+            (0.2 * f64::from(size) * f64::from(crate::npc::z_offset_factor(sp.race as u16))) as f32;
+        let own = eq_map::Vec3::new(c.position[0], c.position[1], c.position[2]);
+        r.z = match self.zone.as_ref() {
+            Some(z) => crate::movement::fixed_z(
+                z.spawns.map.as_ref(),
+                z.spawns.water.as_ref(),
+                own,
+                sp.flymode == crate::npc::GRAVITY_FLYING as u8,
+                z_offset,
+                own,
+                5,
+            ),
+            None => own.z,
+        };
+        (r.x, r.y) = (c.position[0], c.position[1]);
         if let Some(cl) = self.entity.clients.get(&caster) {
             pod::strn0cpy(&mut r.rezzer_name, &cl.name);
         } else if let Some(n) = self.entity.npcs.get(&caster) {

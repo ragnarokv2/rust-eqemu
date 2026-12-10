@@ -107,6 +107,13 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetSwarmTarget() .. ',' .. tostring(e.self:IsGuarding()) .. ',' .. e.self:GetGuardPointX() .. ',' .. e.self:GetGuardPointY() .. ',' .. e.self:GetGuardPointZ()",
         "0,false,0,0,0",
     ),
+    // an NPC is a mob and an NPC, not a client or a corpse; the cast to NPC is itself, the others are null
+    (
+        0,
+        "",
+        "tostring(e.self:IsNPC()) .. ',' .. tostring(e.self:IsMob()) .. ',' .. tostring(e.self:IsClient()) .. ',' .. tostring(e.self:IsCorpse()) .. ',' .. tostring(e.self:IsOfClientBot()) .. ',' .. e.self:CastToNPC():GetNPCTypeID() .. ',' .. tostring(e.self:CastToClient().null)",
+        "true,true,false,false,false,1900091,true",
+    ),
     // AddLootTable puts a loot table's items on the NPC, ClearItemList takes them all off
     (
         1,

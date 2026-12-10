@@ -1316,6 +1316,9 @@ impl Server {
                 if let Some(merchant_id) = m
                     && self.get_item(item_id).is_some()
                 {
+                    if !self.merchants.temporary.contains_key(&npc_type_id) {
+                        self.load_new_temp_merchant_data(npc_type_id).await;
+                    }
                     self.save_temp_item(merchant_id, npc_type_id, item_id, quantity, false)
                         .await;
                 }
@@ -1346,8 +1349,14 @@ impl Server {
                 max_level,
                 ignore_mods,
             } => {
-                self.client_add_level_based_exp(client as u16, percent, max_level, ignore_mods)
-                    .await;
+                self.client_add_level_based_exp(
+                    client as u16,
+                    percent,
+                    max_level,
+                    ignore_mods,
+                    crate::death::EXP_SOURCE_QUEST,
+                )
+                .await;
             }
             HostAction::TaskActivity {
                 client,

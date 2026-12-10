@@ -4,6 +4,10 @@
 
 #[path = "ops_eq/aa_and_exp.rs"]
 mod aa_and_exp;
+#[path = "ops_eq/augments.rs"]
+mod augments;
+#[path = "ops_eq/chat_calls.rs"]
+mod chat_calls;
 #[allow(dead_code, unused_imports)]
 mod common;
 #[path = "ops_eq/corpses.rs"]
@@ -12,6 +16,10 @@ mod corpses;
 mod cross_zone;
 #[path = "ops_eq/data_buckets.rs"]
 mod data_buckets;
+#[path = "ops_eq/depop_timer.rs"]
+mod depop_timer;
+#[path = "ops_eq/disc_tome.rs"]
+mod disc_tome;
 #[path = "ops_eq/doors_and_npcs.rs"]
 mod doors_and_npcs;
 #[path = "ops_eq/expedition_lockouts.rs"]
@@ -22,6 +30,8 @@ mod harness;
 mod initiator_state;
 #[path = "ops_eq/instances.rs"]
 mod instances;
+#[path = "ops_eq/item_counts.rs"]
+mod item_counts;
 #[path = "ops_eq/item_stats.rs"]
 mod item_stats;
 #[path = "ops_eq/ldon.rs"]
@@ -32,6 +42,8 @@ mod learn_spells;
 mod lookups;
 #[path = "ops_eq/lua_bots_off.rs"]
 mod lua_bots_off;
+#[path = "ops_eq/merchant_temp.rs"]
+mod merchant_temp;
 #[path = "ops_eq/names.rs"]
 mod names;
 #[path = "ops_eq/npc_harness.rs"]
@@ -40,14 +52,20 @@ mod npc_harness;
 mod npc_modify_stat;
 #[path = "ops_eq/npc_owner_combat.rs"]
 mod npc_owner_combat;
+#[path = "ops_eq/npc_owner_misc.rs"]
+mod npc_owner_misc;
 #[path = "ops_eq/npc_owner_walk.rs"]
 mod npc_owner_walk;
 #[path = "ops_eq/parcels_mail.rs"]
 mod parcels_mail;
 #[path = "ops_eq/popup_strings.rs"]
 mod popup_strings;
+#[path = "ops_eq/proximity.rs"]
+mod proximity;
 #[path = "ops_eq/recipes.rs"]
 mod recipes;
+#[path = "ops_eq/register_events.rs"]
+mod register_events;
 #[path = "ops_eq/rules_header.rs"]
 mod rules_header;
 #[path = "ops_eq/say_links.rs"]
@@ -62,12 +80,16 @@ mod spawn_shapes;
 mod spell_lists;
 #[path = "ops_eq/spell_preds.rs"]
 mod spell_preds;
+#[path = "ops_eq/spell_procs.rs"]
+mod spell_procs;
 #[path = "ops_eq/spell_stats.rs"]
 mod spell_stats;
 #[path = "ops_eq/task_sets.rs"]
 mod task_sets;
 #[path = "ops_eq/tasks_more.rs"]
 mod tasks_more;
+#[path = "ops_eq/time_weather.rs"]
+mod time_weather;
 #[path = "ops_eq/timers.rs"]
 mod timers;
 #[path = "ops_eq/world_effects.rs"]

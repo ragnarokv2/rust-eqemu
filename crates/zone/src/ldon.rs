@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use eq_rof2::ops::*;
 
 use crate::Server;
+use crate::death::EXP_SOURCE_LDON_CHEST;
 use crate::inventory::chat_color;
 
 /// `Class::LDoNTreasure`
@@ -329,9 +330,50 @@ impl Server {
             n.combat.hate.add(id, 0, 500_000);
         }
         if trapped_kind {
-            self.client_add_exp(id, level * level * 2625 / 10).await;
+            self.ldon_chest_exp(id, chest, level * level * 2625 / 10)
+                .await;
         }
         self.kill_ldon_chest(chest, id).await;
+    }
+
+    /// `Client::HandleLDoNOpen`: a trapped chest pays its experience to the opener's raid or group (the split), else
+    /// to the opener alone at the con level of the chest (`GetLevelCon`). Before, always to the opener, with no con
+    /// level.
+    async fn ldon_chest_exp(&mut self, id: u16, chest: u16, exp: u32) {
+        let Some(cname) = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| String::from_utf8_lossy(&c.name).to_string())
+        else {
+            return;
+        };
+        let raid = self.raids.by_member(&cname).map(|r| r.id);
+        let group = self.groups.get_group_by_client_name(&cname).map(|g| g.id);
+        if raid.is_none() && group.is_none() {
+            let (Some(c), Some(n)) = (self.entity.clients.get(&id), self.entity.npcs.get(&chest))
+            else {
+                return;
+            };
+            let consider = self
+                .rules
+                .f()
+                .level_con(&self.rules.formula, c.level, n.level) as u8;
+            self.client_add_exp_con(id, exp, consider, EXP_SOURCE_LDON_CHEST)
+                .await;
+            return;
+        }
+        // the split reads the chest as an NPC that is out of the list, as it is when a kill pays
+        let Some(n) = self.entity.npcs.remove(&chest) else {
+            return;
+        };
+        if let Some(rid) = raid {
+            self.split_raid_exp(rid, &n, u64::from(exp), EXP_SOURCE_LDON_CHEST)
+                .await;
+        } else if let Some(gid) = group {
+            Box::pin(self.split_group_exp(gid, &n, u64::from(exp), EXP_SOURCE_LDON_CHEST)).await;
+        }
+        self.entity.npcs.insert(chest, n);
     }
 
     /// `NPC::Death(client, 0, SPELL_UNKNOWN, HandtoHand)`, with the chest's opening animation
@@ -934,6 +976,32 @@ mod tests {
         chest(&mut s, npc, false, false, 1);
         s.handle_ldon_open(id).await;
         assert!(!s.entity.npcs.contains_key(&npc), "opened");
+    }
+
+    /// `Client::HandleLDoNOpen` (client.cpp:5703): a trapped chest pays the opener with the chest's con level, so a
+    /// gray chest pays nothing. Before, the con level was left out and every chest paid in full.
+    #[tokio::test]
+    async fn a_gray_trapped_chest_pays_no_experience() {
+        let (mut s, id, npc) = world();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.rules.set("Character:ExperiencePercentCapPerKill", "-1");
+        s.zone.as_mut().unwrap().newzone_data.zone_exp_multiplier = 1.0;
+        let c = s.cl(id).unwrap();
+        c.class_ = 1;
+        c.race = 1;
+        c.pp.race = 1;
+        c.pp.level = 30;
+        c.exp_enabled = true;
+        c.data_loaded = true;
+        let m = crate::combat::client_mob(&s.entity.clients[&id], &s.combat_data, &s.rules);
+        let base = s.rules.f().exp_for_level(&m, &s.rules.formula, 30);
+        s.cl(id).unwrap().pp.exp = base;
+        chest(&mut s, npc, true, false, 1);
+        s.handle_ldon_open(id).await;
+        assert!(!s.entity.npcs.contains_key(&npc), "opened");
+        assert_eq!({ s.cl(id).unwrap().pp.exp }, base);
     }
 
     /// A chest out of range does not open.

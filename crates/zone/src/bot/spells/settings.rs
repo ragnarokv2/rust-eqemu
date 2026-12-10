@@ -140,6 +140,71 @@ const SHAMAN: u8 = 10;
 const NECROMANCER: u8 = 11;
 const BERSERKER: u8 = 16;
 
+/// The base settings a bot keeps besides `show_helm` (BotState) and the enforce flag (BotState.spell_ai):
+/// `_stopMeleeLevel`, `follow_dist`, `_botRangedSetting`, `_petChooserID` ... (bot.h:646-663, 786-909).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BaseSettings {
+    /// `follow_dist`: the square of the distance (`Mob::SetFollowDistance`)
+    pub follow_distance_squared: u32,
+    pub stop_melee_level: u8,
+    pub ranged: bool,
+    pub pet_chooser_id: u8,
+    pub behind_mob: bool,
+    pub distance_ranged: u32,
+    pub illusion_block: bool,
+    pub max_melee_range: bool,
+    pub med_in_combat: bool,
+    pub sit_hp_pct: u8,
+    pub sit_mana_pct: u8,
+}
+
+impl BaseSettings {
+    /// `Bot::GetBotBaseSetting` (bot.cpp:10468) for the settings held here: None for `ShowHelm` and
+    /// `EnforceSpellSettings` (the caller's). An unknown id reads as 1 (`return true`).
+    pub fn get(&self, setting: u16) -> Option<i32> {
+        Some(match setting {
+            base::SHOW_HELM | base::ENFORCE_SPELL_SETTINGS => return None,
+            base::FOLLOW_DISTANCE => f64::from(self.follow_distance_squared).sqrt() as i32,
+            base::STOP_MELEE_LEVEL => i32::from(self.stop_melee_level),
+            base::RANGED_SETTING => i32::from(self.ranged),
+            base::PET_SET_TYPE_SETTING => i32::from(self.pet_chooser_id),
+            base::BEHIND_MOB => i32::from(self.behind_mob),
+            base::DISTANCE_RANGED => self.distance_ranged as i32,
+            base::ILLUSION_BLOCK => i32::from(self.illusion_block),
+            base::MAX_MELEE_RANGE => i32::from(self.max_melee_range),
+            base::MED_IN_COMBAT => i32::from(self.med_in_combat),
+            base::SIT_HP_PCT => i32::from(self.sit_hp_pct),
+            base::SIT_MANA_PCT => i32::from(self.sit_mana_pct),
+            _ => 1,
+        })
+    }
+
+    /// `Bot::SetBotBaseSetting` (bot.cpp:10422) for the settings held here; the value narrows as the C++ setter's
+    /// parameter does. The follow distance is stored squared and clamped to 1..`Bots:MaxFollowDistance` squared.
+    /// False for `ShowHelm`, `EnforceSpellSettings` and unknown ids.
+    pub fn set(&mut self, setting: u16, value: i32, rules: &Rules) -> bool {
+        match setting {
+            base::FOLLOW_DISTANCE => {
+                let max = rules.i("Bots:MaxFollowDistance") as u32;
+                let square = (value.wrapping_mul(value)) as u32;
+                self.follow_distance_squared = square.clamp(1, max.wrapping_mul(max).max(1));
+            }
+            base::STOP_MELEE_LEVEL => self.stop_melee_level = value as u8,
+            base::RANGED_SETTING => self.ranged = value != 0,
+            base::PET_SET_TYPE_SETTING => self.pet_chooser_id = value as u8,
+            base::BEHIND_MOB => self.behind_mob = value != 0,
+            base::DISTANCE_RANGED => self.distance_ranged = value as u32,
+            base::ILLUSION_BLOCK => self.illusion_block = value != 0,
+            base::MAX_MELEE_RANGE => self.max_melee_range = value != 0,
+            base::MED_IN_COMBAT => self.med_in_combat = value != 0,
+            base::SIT_HP_PCT => self.sit_hp_pct = value as u8,
+            base::SIT_MANA_PCT => self.sit_mana_pct = value as u8,
+            _ => return false,
+        }
+        true
+    }
+}
+
 /// `IsCasterClass`
 pub fn is_caster_class(class: u8) -> bool {
     matches!(class, 2 | 6 | SHAMAN | NECROMANCER | 12 | 13 | 14)

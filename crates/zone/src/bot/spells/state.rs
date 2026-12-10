@@ -11,7 +11,8 @@ use super::list::{
     assign_spells_to_types, build_lists, load_bot_spell_list, load_bot_spell_settings,
     spells_by_type,
 };
-use super::settings::{Defaults, SpellSettings, category};
+use super::names;
+use super::settings::{Defaults, SpellSettings, base, category};
 use crate::Server;
 use crate::bot::stance;
 use crate::db::Db;
@@ -53,15 +54,112 @@ impl BotSpellAi {
             .get_mut(usize::from(spell_type))
             .is_some_and(|s| s.set(category, value))
     }
+}
 
-    /// The rows of `bot_settings` for the bot's stance applied (`BotDatabase::LoadBotSettings`): the spell type
-    /// categories only here (the base settings belong to the bot's other fields).
-    pub fn apply_settings_rows(&mut self, rows: &[BotSettings]) {
+impl crate::bot::BotState {
+    /// `Bot::GetBotBaseSetting` (bot.cpp:10468): any base setting by id.
+    pub fn get_base_setting(&self, setting: u16) -> i32 {
+        match setting {
+            base::SHOW_HELM => i32::from(self.show_helm),
+            base::ENFORCE_SPELL_SETTINGS => i32::from(self.spell_ai.enforce),
+            _ => self.base_settings.get(setting).unwrap_or(1),
+        }
+    }
+
+    /// `Bot::SetBotBaseSetting` (bot.cpp:10422): the value is stored (an enforce change needs the Server to reload the
+    /// spell lists: `Server::bot_set_base_setting`).
+    pub fn set_base_setting(
+        &mut self,
+        setting: u16,
+        value: i32,
+        rules: &crate::rules::Rules,
+    ) -> bool {
+        match setting {
+            base::SHOW_HELM => self.show_helm = value != 0,
+            base::ENFORCE_SPELL_SETTINGS => self.spell_ai.enforce = value != 0,
+            _ => return self.base_settings.set(setting, value, rules),
+        }
+        true
+    }
+
+    /// `Bot::SetBotSetting(category, setting, value)` (bot.cpp:10369) for any category.
+    pub fn set_setting(
+        &mut self,
+        category: u8,
+        setting: u16,
+        value: i32,
+        rules: &crate::rules::Rules,
+    ) -> bool {
+        if category == category::BASE_SETTING {
+            self.set_base_setting(setting, value, rules)
+        } else {
+            self.spell_ai.set_type_setting(category, setting, value)
+        }
+    }
+
+    /// `Bot::GetSetting(category, setting)` (bot.cpp:10741); 0 for an unknown category or spell type.
+    pub fn get_setting(&self, category: u8, setting: u16) -> i32 {
+        if category == category::BASE_SETTING {
+            return self.get_base_setting(setting);
+        }
+        self.spell_ai
+            .type_setting(setting)
+            .and_then(|s| s.get(category))
+            .unwrap_or(0)
+    }
+
+    /// The rows of `bot_settings` for the bot's stance applied (`BotDatabase::LoadBotSettings`).
+    pub fn apply_settings_rows(&mut self, rows: &[BotSettings], rules: &crate::rules::Rules) {
         for e in rows {
-            if e.setting_type != category::BASE_SETTING {
-                self.set_type_setting(e.setting_type, e.setting_id, e.value);
+            self.set_setting(e.setting_type, e.setting_id, e.value, rules);
+        }
+    }
+
+    /// The rows `BotDatabase::SaveBotSettings` writes (bot_database.cpp:2319): every setting that differs from its
+    /// default for the bot's class and stance.
+    pub fn settings_rows(&self, class: u8, rules: &crate::rules::Rules) -> Vec<BotSettings> {
+        let defaults = Defaults {
+            class,
+            rules,
+            in_combat_buff_held: self
+                .spell_ai
+                .type_setting(super::types::IN_COMBAT_BUFF)
+                .is_some_and(|s| s.hold),
+        };
+        let mut rows = Vec::new();
+        for i in base::START..=base::END {
+            let value = self.get_base_setting(i);
+            if value != defaults.base_setting(i, self.stance) {
+                rows.push(BotSettings {
+                    character_id: 0,
+                    bot_id: self.bot_id,
+                    stance: self.stance,
+                    setting_id: i,
+                    setting_type: category::BASE_SETTING,
+                    value,
+                    category_name: names::category_short_name(category::BASE_SETTING).to_string(),
+                    setting_name: names::base_setting_name(i).to_string(),
+                });
             }
         }
+        for c in category::SPELL_HOLD..=category::SPELL_TYPE_ANNOUNCE_CAST {
+            for x in super::types::START..=super::types::END {
+                let value = self.get_setting(c, x);
+                if value != defaults.setting(c, x, self.stance) {
+                    rows.push(BotSettings {
+                        character_id: 0,
+                        bot_id: self.bot_id,
+                        stance: self.stance,
+                        setting_id: x,
+                        setting_type: c,
+                        value,
+                        category_name: names::category_short_name(c).to_string(),
+                        setting_name: names::spell_type_name(x).to_string(),
+                    });
+                }
+            }
+        }
+        rows
     }
 }
 
@@ -95,25 +193,91 @@ impl Server {
         else {
             return;
         };
-        let mut ai = BotSpellAi::default();
+        let rows = load_settings_rows(&self.db, bot_id, stance_id).await;
         let defaults = Defaults {
             class,
             rules: &self.rules,
             in_combat_buff_held: false,
         };
-        ai.type_settings = defaults.spell_settings(stance_id);
-        let rows = load_settings_rows(&self.db, bot_id, stance_id).await;
-        ai.apply_settings_rows(&rows);
+        let type_settings = defaults.spell_settings(stance_id);
+        let rules = self.rules.clone();
         if let Some(b) = self
             .entity
             .npcs
             .get_mut(&bot)
             .and_then(|n| n.bot.as_deref_mut())
         {
+            // LoadDefaultBotSettings: the base settings (Show helm and the enforce flag live on the BotState), then the
+            // spell types; then the saved rows
+            for i in base::START..=base::END {
+                let v = Defaults {
+                    class,
+                    rules: &rules,
+                    in_combat_buff_held: false,
+                }
+                .base_setting(i, stance_id);
+                b.set_base_setting(i, v, &rules);
+            }
             let keep = b.spell_ai.lists.take();
-            b.spell_ai = ai;
+            let enforce = b.spell_ai.enforce;
+            b.spell_ai = BotSpellAi {
+                type_settings,
+                enforce,
+                ..Default::default()
+            };
             b.spell_ai.lists = keep;
+            b.apply_settings_rows(&rows, &rules);
         }
+    }
+
+    /// `Bot::SetBotBaseSetting`'s whole effect: the value, and for `EnforceSpellSettings` the reload of the spell lists
+    /// (`SetBotEnforceSpellSetting`: `LoadBotSpellSettings` and `AI_AddBotSpells`).
+    pub async fn bot_set_base_setting(&mut self, bot: u16, setting: u16, value: i32) -> bool {
+        let rules = self.rules.clone();
+        let Some(b) = self
+            .entity
+            .npcs
+            .get_mut(&bot)
+            .and_then(|n| n.bot.as_deref_mut())
+        else {
+            return false;
+        };
+        if !b.set_base_setting(setting, value, &rules) {
+            return false;
+        }
+        if setting == base::ENFORCE_SPELL_SETTINGS {
+            self.bot_load_spell_lists(bot).await;
+        }
+        true
+    }
+
+    /// `BotDatabase::SaveBotSettings` for a bot (bot_database.cpp:2319): the rows of the bot and stance are deleted and
+    /// the settings that differ from their defaults written; nothing for the passive stance.
+    pub async fn bot_save_settings(&mut self, bot: u16) -> bool {
+        let Some((bot_id, stance_id, rows)) = self.entity.npcs.get(&bot).and_then(|n| {
+            n.bot
+                .as_deref()
+                .map(|b| (b.bot_id, b.stance, b.settings_rows(n.class_, &self.rules)))
+        }) else {
+            return false;
+        };
+        if stance_id == stance::PASSIVE {
+            return true;
+        }
+        let Ok(mut c) = self.db.conn().await else {
+            return false;
+        };
+        let repo = self.db.repo::<BotSettings>();
+        let _ = repo
+            .delete_where(
+                &mut c,
+                &format!("`bot_id` = {bot_id} AND `stance` = {stance_id}"),
+            )
+            .await;
+        if rows.is_empty() {
+            return true;
+        }
+        repo.replace_many(&mut c, &rows).await.is_ok_and(|n| n > 0)
     }
 
     /// `Bot::AI_AddBotSpells(spells_id)` after `LoadBotSpellSettings` (bot.cpp:3667): false when the bot has no list
@@ -256,5 +420,127 @@ impl Server {
             b.spell_ai.lists = None;
             b.spell_ai.by_type = SpellsByType::new();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bot::spells::types as t;
+
+    fn bot(class: u8, rules: &crate::rules::Rules) -> crate::bot::BotState {
+        let defaults = Defaults {
+            class,
+            rules,
+            in_combat_buff_held: false,
+        };
+        let mut b = crate::bot::BotState {
+            bot_id: 7,
+            owner_character_id: 1,
+            owner: None,
+            spells_id: 3001,
+            last_zone_id: 0,
+            last_total_play_time: 0.0,
+            start_total_play_time: 0,
+            base_race: 1,
+            base_gender: 0,
+            surname: String::new(),
+            title: String::new(),
+            suffix: String::new(),
+            base: Default::default(),
+            base_ac: 0,
+            stance: stance::BALANCED,
+            show_helm: true,
+            spawn_status: false,
+            expansion_bitmask: 0,
+            orders: Default::default(),
+            spell_ai: Default::default(),
+            base_settings: Default::default(),
+            worn: Default::default(),
+        };
+        for i in base::START..=base::END {
+            b.set_base_setting(i, defaults.base_setting(i, b.stance), rules);
+        }
+        b.spell_ai.type_settings = defaults.spell_settings(b.stance);
+        b
+    }
+
+    /// bot.cpp:10422, 10468: the follow distance is stored squared and read as its root; a distance over
+    /// `Bots:MaxFollowDistance` is clamped; other settings narrow to their field; unknown ids read as 1.
+    #[test]
+    fn base_settings_are_set_and_read_as_the_cpp() {
+        let rules = crate::rules::Rules::default();
+        let mut b = bot(1, &rules);
+        assert_eq!(
+            b.get_base_setting(base::FOLLOW_DISTANCE),
+            rules.i("Bots:DefaultFollowDistance")
+        );
+        assert!(b.set_base_setting(base::FOLLOW_DISTANCE, 50, &rules));
+        assert_eq!(b.base_settings.follow_distance_squared, 2500);
+        assert_eq!(b.get_base_setting(base::FOLLOW_DISTANCE), 50);
+        assert!(b.set_base_setting(base::FOLLOW_DISTANCE, 100_000, &rules));
+        let max = rules.i("Bots:MaxFollowDistance");
+        assert_eq!(b.get_base_setting(base::FOLLOW_DISTANCE), max);
+        assert!(b.set_base_setting(base::STOP_MELEE_LEVEL, 300, &rules));
+        assert_eq!(
+            b.get_base_setting(base::STOP_MELEE_LEVEL),
+            300 % 256,
+            "a uint8"
+        );
+        assert!(b.set_base_setting(base::ENFORCE_SPELL_SETTINGS, 1, &rules) && b.spell_ai.enforce);
+        assert!(b.set_base_setting(base::SHOW_HELM, 0, &rules) && !b.show_helm);
+        assert_eq!(b.get_base_setting(99), 1);
+        assert!(!b.set_base_setting(99, 5, &rules));
+    }
+
+    /// bot_database.cpp:2319: only the settings that differ from their defaults are saved, with the category and
+    /// setting names.
+    #[test]
+    fn only_changed_settings_are_saved() {
+        let rules = crate::rules::Rules::default();
+        let mut b = bot(1, &rules);
+        assert!(
+            b.settings_rows(1, &rules).is_empty(),
+            "the defaults save nothing"
+        );
+        assert!(b.set_setting(category::SPELL_DELAY, t::NUKE, 1234, &rules));
+        assert!(b.set_base_setting(base::SIT_HP_PCT, 50, &rules));
+        let rows = b.settings_rows(1, &rules);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(
+            (
+                rows[0].setting_type,
+                rows[0].setting_id,
+                rows[0].value,
+                rows[0].setting_name.as_str(),
+                rows[0].category_name.as_str()
+            ),
+            (
+                category::BASE_SETTING,
+                base::SIT_HP_PCT,
+                50,
+                "SitHPPct",
+                "BaseSetting"
+            )
+        );
+        assert_eq!(
+            (
+                rows[1].setting_type,
+                rows[1].setting_id,
+                rows[1].value,
+                rows[1].setting_name.as_str(),
+                rows[1].category_name.as_str()
+            ),
+            (category::SPELL_DELAY, t::NUKE, 1234, "Nuke", "SpellDelays")
+        );
+        assert_eq!(
+            (rows[1].bot_id, rows[1].stance, rows[1].character_id),
+            (7, stance::BALANCED, 0)
+        );
+        // and the rows load back
+        let mut other = bot(1, &rules);
+        other.apply_settings_rows(&rows, &rules);
+        assert_eq!(other.get_setting(category::SPELL_DELAY, t::NUKE), 1234);
+        assert_eq!(other.get_base_setting(base::SIT_HP_PCT), 50);
     }
 }

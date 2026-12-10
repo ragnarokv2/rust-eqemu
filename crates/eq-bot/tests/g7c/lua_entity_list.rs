@@ -54,6 +54,13 @@ const ALIVE: &[(&str, &str)] = &[
     ("tostring(el:GetCorpseByOwner(me).null)", "true"),
     ("el:DeletePlayerCorpses()", "0"),
     ("select('#', el:ClearClientPetitionQueue())", "0"),
+    // MakeNameUnique appends %03d of the first unused number (no mob is named Zorp...); a quest spawn has no
+    // spawn group; a client cannot open doors; nobody has the NPC on a hate list to remove or replace
+    ("el:MakeNameUnique('Zorp')", "Zorp000"),
+    ("tostring(el:GetNPCBySpawnID(0).null)", "true"),
+    ("select('#', el:OpenDoorsNear(me))", "0"),
+    ("select('#', el:RemoveFromTargets(n, false))", "0"),
+    ("select('#', el:ReplaceWithTarget(n, me))", "0"),
     (
         "tostring(#el:GetMobList().entries >= #el:GetNPCList().entries + 1)",
         "true",
@@ -108,7 +115,7 @@ fn group7c_entity_list_and_corpse() {
         for (i, (expr, _)) in ALIVE.iter().enumerate() {
             script += &format!("    g('a{i}', function() return {expr} end)\n");
         }
-        script += "    el:SignalMobsByNPCID(1900041, 9)\n    el:SignalAllClients(7)\n    el:MessageClose(me, false, 100000, 15, 'g7c-close')\n    el:MessageStatus(0, 0, 15, 'g7c-status')\n    eq.set_data('g7c:donea', '1')\n  elseif e.command == 'g7cld' then\n    eq.set_data('g7c:deleted', tostring(el:DeleteNPCCorpses()))\n  elseif e.command == 'g7cle' then\n    eq.set_data('g7c:gone', tostring(el:GetCorpseByID(tonumber(eq.get_data('g7c_npc'))).null))\n  elseif e.command == 'g7clc' then\n    local c = el:GetCorpseList().entries[1]\n";
+        script += "    el:SignalMobsByNPCID(1900041, 9)\n    el:SignalAllClients(7)\n    el:MessageClose(me, false, 100000, 15, 'g7c-close')\n    el:MessageStatus(0, 0, 15, 'g7c-status')\n    el:ChannelMessage(me, 5, 0, 'g7c-chan')\n    el:FilteredMessageClose(me, false, 100000, 15, 1, 'g7c-fmc')\n    eq.set_data('g7c:donea', '1')\n  elseif e.command == 'g7cld' then\n    eq.set_data('g7c:deleted', tostring(el:DeleteNPCCorpses()))\n  elseif e.command == 'g7cle' then\n    eq.set_data('g7c:gone', tostring(el:GetCorpseByID(tonumber(eq.get_data('g7c_npc'))).null))\n  elseif e.command == 'g7clc' then\n    local c = el:GetCorpseList().entries[1]\n";
         for (i, (expr, _)) in CORPSE.iter().enumerate() {
             script += &format!("    g('c{i}', function() return {expr} end)\n");
         }
@@ -233,7 +240,15 @@ fn group7c_entity_list_and_corpse() {
         }
         // MessageClose reached the sender (skip_sender false) and MessageStatus every client of status 0 and up: both are
         // special messages (colour 15), not channel chat
-        for line in ["g7c-close", "g7c-status"] {
+        // ChannelMessage (OOC) reaches every client, the sender included; FilteredMessageClose is a special message too
+        if !gm.with_model(|m| {
+            m.chat
+                .iter()
+                .any(|x| x.text == "g7c-chan" && x.sender == "Entgm" && x.channel == 5)
+        }) {
+            bad.push("the client never got the OOC line g7c-chan".to_string());
+        }
+        for line in ["g7c-close", "g7c-status", "g7c-fmc"] {
             if !gm.with_model(|m| m.texts.iter().any(|x| x.contains(line))) {
                 bad.push(format!("the client never got the line {line:?}"));
             }

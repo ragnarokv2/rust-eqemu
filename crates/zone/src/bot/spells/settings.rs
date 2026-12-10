@@ -79,6 +79,57 @@ pub struct SpellSettings {
     pub announce_cast: u16,
 }
 
+impl SpellSettings {
+    /// `Bot::GetSetting(category, spell_type)` for the spell type categories (bot.cpp:10741): None for the base
+    /// settings or an unknown category.
+    pub fn get(&self, category: u8) -> Option<i32> {
+        use crate::bot::spells::settings::category as c;
+        Some(match category {
+            c::SPELL_HOLD => i32::from(self.hold),
+            c::SPELL_DELAY => i32::from(self.delay),
+            c::SPELL_MIN_THRESHOLD => i32::from(self.min_threshold),
+            c::SPELL_MAX_THRESHOLD => i32::from(self.max_threshold),
+            c::SPELL_TYPE_RESIST_LIMIT => i32::from(self.resist_limit),
+            c::SPELL_TYPE_AGGRO_CHECK => i32::from(self.aggro_check),
+            c::SPELL_TYPE_MIN_MANA_PCT => i32::from(self.min_mana_pct),
+            c::SPELL_TYPE_MAX_MANA_PCT => i32::from(self.max_mana_pct),
+            c::SPELL_TYPE_MIN_HP_PCT => i32::from(self.min_hp_pct),
+            c::SPELL_TYPE_MAX_HP_PCT => i32::from(self.max_hp_pct),
+            c::SPELL_TYPE_IDLE_PRIORITY => i32::from(self.idle_priority),
+            c::SPELL_TYPE_ENGAGED_PRIORITY => i32::from(self.engaged_priority),
+            c::SPELL_TYPE_PURSUE_PRIORITY => i32::from(self.pursue_priority),
+            c::SPELL_TYPE_AE_OR_GROUP_TARGET_COUNT => i32::from(self.ae_or_group_target_count),
+            c::SPELL_TYPE_ANNOUNCE_CAST => i32::from(self.announce_cast),
+            _ => return None,
+        })
+    }
+
+    /// `Bot::SetBotSetting` for the spell type categories (bot.cpp:10369): the value is stored with the C++'s
+    /// narrowing (`uint8`, `uint16`, `bool`). False for the base settings or an unknown category.
+    pub fn set(&mut self, category: u8, value: i32) -> bool {
+        use crate::bot::spells::settings::category as c;
+        match category {
+            c::SPELL_HOLD => self.hold = value != 0,
+            c::SPELL_DELAY => self.delay = value as u16,
+            c::SPELL_MIN_THRESHOLD => self.min_threshold = value as u8,
+            c::SPELL_MAX_THRESHOLD => self.max_threshold = value as u8,
+            c::SPELL_TYPE_RESIST_LIMIT => self.resist_limit = value as u16,
+            c::SPELL_TYPE_AGGRO_CHECK => self.aggro_check = value != 0,
+            c::SPELL_TYPE_MIN_MANA_PCT => self.min_mana_pct = value as u8,
+            c::SPELL_TYPE_MAX_MANA_PCT => self.max_mana_pct = value as u8,
+            c::SPELL_TYPE_MIN_HP_PCT => self.min_hp_pct = value as u8,
+            c::SPELL_TYPE_MAX_HP_PCT => self.max_hp_pct = value as u8,
+            c::SPELL_TYPE_IDLE_PRIORITY => self.idle_priority = value as u16,
+            c::SPELL_TYPE_ENGAGED_PRIORITY => self.engaged_priority = value as u16,
+            c::SPELL_TYPE_PURSUE_PRIORITY => self.pursue_priority = value as u16,
+            c::SPELL_TYPE_AE_OR_GROUP_TARGET_COUNT => self.ae_or_group_target_count = value as u16,
+            c::SPELL_TYPE_ANNOUNCE_CAST => self.announce_cast = value as u16,
+            _ => return false,
+        }
+        true
+    }
+}
+
 const WARRIOR: u8 = 1;
 const PALADIN: u8 = 3;
 const SHADOW_KNIGHT: u8 = 5;
@@ -730,5 +781,24 @@ mod tests {
         let all = w.spell_settings(st::BALANCED);
         assert_eq!(all.len(), 58);
         assert_eq!(all[usize::from(t::NUKE)].max_threshold, 99);
+    }
+
+    /// bot.cpp:10369, 10741: a setting is set and read by category, narrowed to the C++ field types.
+    #[test]
+    fn a_setting_is_set_and_read_by_category() {
+        let rules = Rules::default();
+        let mut s = d(WARRIOR, &rules)
+            .spell_settings(st::BALANCED)
+            .remove(usize::from(t::NUKE));
+        assert_eq!(s.get(category::SPELL_DELAY), Some(6000));
+        assert!(s.set(category::SPELL_DELAY, 70_000));
+        assert_eq!(
+            s.get(category::SPELL_DELAY),
+            Some(70_000 % 65_536),
+            "a uint16"
+        );
+        assert!(s.set(category::SPELL_HOLD, 2) && s.hold);
+        assert!(!s.set(category::BASE_SETTING, 1));
+        assert_eq!(s.get(category::BASE_SETTING), None);
     }
 }

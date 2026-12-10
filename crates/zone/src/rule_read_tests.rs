@@ -870,7 +870,7 @@ fn the_task_request_cooldown_follows_the_rule() {
     let refused = s.entity.clients[&id]
         .outbox
         .iter()
-        .any(|(o, _)| *o == eq_rof2::ops::OP_FormattedMessage);
+        .any(|(o, b)| *o == eq_rof2::ops::OP_FormattedMessage && b[4..8] == 6011u32.to_le_bytes());
     assert!(refused);
     s.entity.clients.get_mut(&id).unwrap().outbox.clear();
     s.handle_task_quest_set_selector(id, 1, &[], true);
@@ -878,7 +878,8 @@ fn the_task_request_cooldown_follows_the_rule() {
         !s.entity.clients[&id]
             .outbox
             .iter()
-            .any(|(o, _)| *o == eq_rof2::ops::OP_FormattedMessage)
+            .any(|(o, b)| *o == eq_rof2::ops::OP_FormattedMessage
+                && b[4..8] == 6011u32.to_le_bytes())
     );
     crate::timer::set_for_test(20_001);
     assert!(!s.has_task_request_cooldown(id));

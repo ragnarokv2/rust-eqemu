@@ -129,6 +129,12 @@ const ROUND1: &[(&str, &str, &str)] = &[
         "tostring(e.self:HasSpellScribed(200)) .. ',' .. e.self:FindSpellBookSlotBySpellID(200) .. ',' .. e.self:GetSpellIDByBookSlot(0) .. ',' .. e.self:FindMemmedSpellBySlot(1) .. ',' .. e.self:FindMemmedSpellBySpellID(200) .. ',' .. e.self:MemmedCount()",
         "true,0,200,200,1,1",
     ),
+    // the lists of the book and of the memorised spells, the next free book slot (0 is taken) and memory slot (1 is)
+    (
+        "",
+        "table.concat(e.self:GetMemmedSpells(), ',') .. '|' .. table.concat(e.self:GetScribedSpells(), ',') .. '|' .. e.self:GetNextAvailableSpellBookSlot() .. ',' .. e.self:GetNextAvailableSpellBookSlot(2) .. '|' .. e.self:FindEmptyMemSlot()",
+        "200|200|1,2|0",
+    ),
     (
         "e.self:SetTimerMS('g7c_t', 600000)",
         "tostring(e.self:HasTimer('g7c_t')) .. ',' .. e.self:GetTimerDurationMS('g7c_t') .. ',' .. tostring(e.self:GetRemainingTimeMS('g7c_t') > 590000 and e.self:GetRemainingTimeMS('g7c_t') <= 600000)",
@@ -254,6 +260,34 @@ const ROUND2: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// Rounds 3 to 7: the spell calls that take spells away, one at a time (each round reads what the last one did);
+/// round 2 left no spell scribed
+const ROUND3: &[(&str, &str, &str)] = &[(
+    "e.self:ScribeSpell(200, 0); e.self:MemSpell(200, 1)",
+    "tostring(e.self:HasSpellScribed(200)) .. ',' .. e.self:MemmedCount()",
+    "true,1",
+)];
+const ROUND4: &[(&str, &str, &str)] = &[(
+    "e.self:UnmemSpellBySpellID(200)",
+    "e.self:MemmedCount() .. ',' .. tostring(e.self:HasSpellScribed(200))",
+    "0,true",
+)];
+const ROUND5: &[(&str, &str, &str)] = &[(
+    "e.self:UnscribeSpellBySpellID(200)",
+    "tostring(e.self:HasSpellScribed(200)) .. ',' .. e.self:FindSpellBookSlotBySpellID(200)",
+    "false,-1",
+)];
+const ROUND6: &[(&str, &str, &str)] = &[(
+    "e.self:ScribeSpell(200, 3); e.self:MemSpell(200, 0)",
+    "tostring(e.self:HasSpellScribed(200)) .. ',' .. e.self:MemmedCount()",
+    "true,1",
+)];
+const ROUND7: &[(&str, &str, &str)] = &[(
+    "e.self:UnmemSpellAll(); e.self:UnscribeSpellAll()",
+    "e.self:MemmedCount() .. ',' .. tostring(e.self:HasSpellScribed(200))",
+    "0,false",
+)];
+
 fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     let mut s = String::from(
         "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_command(e)\n",
@@ -289,7 +323,7 @@ fn group7c_client_state_round_trips() {
     run_with(tweaks, |st| async move {
         std::fs::write(
             global.join("global_player.lua"),
-            round_script(&[ROUND1, ROUND2]),
+            round_script(&[ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6, ROUND7]),
         )
         .unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;
@@ -312,7 +346,10 @@ fn group7c_client_state_round_trips() {
         st.enter(&mut bot, "Statebot").await;
         let mut c = st.conn().await;
         let mut have: HashMap<String, String> = HashMap::new();
-        for (n, round) in [ROUND1, ROUND2].iter().enumerate() {
+        for (n, round) in [ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6, ROUND7]
+            .iter()
+            .enumerate()
+        {
             let n = n + 1;
             bot.say(&format!("#g7cs{n}"));
             tokio::time::sleep(Duration::from_millis(2500)).await;

@@ -53,7 +53,7 @@ const ALIVE: &[(&str, &str)] = &[
     ),
     ("tostring(el:GetCorpseByOwner(me).null)", "true"),
     ("el:DeletePlayerCorpses()", "0"),
-    ("tostring(el:ClearClientPetitionQueue())", "nil"),
+    ("select('#', el:ClearClientPetitionQueue())", "0"),
     (
         "tostring(#el:GetMobList().entries >= #el:GetNPCList().entries + 1)",
         "true",

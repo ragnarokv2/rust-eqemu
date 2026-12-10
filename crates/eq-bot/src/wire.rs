@@ -1029,6 +1029,35 @@ pub fn group_invite_names(d: &[u8]) -> (String, String) {
     }
 }
 
+/// OP_GroupUpdateB as the RoF2 encoder writes it (eq-rof2 enc_var.rs `group_update`): a zero, the member
+/// count, the leader's name, then per member (the receiver first) an index, the name and 18 more bytes.
+/// The names in member order; empty for a packet that is too short.
+pub fn group_update_b_names(d: &[u8]) -> Vec<String> {
+    let cstr = |at: usize| -> Option<(String, usize)> {
+        let end = d.get(at..)?.iter().position(|&b| b == 0)? + at;
+        Some((String::from_utf8_lossy(&d[at..end]).into_owned(), end + 1))
+    };
+    let mut names = vec![];
+    let Some(count) = d
+        .get(4..8)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    else {
+        return names;
+    };
+    let Some((_leader, mut at)) = cstr(8) else {
+        return names;
+    };
+    for _ in 0..count {
+        // index (4), name, then u16 + u8 + level u32 + 3 bytes + 2 u32 = 18
+        let Some((name, next)) = cstr(at + 4) else {
+            break;
+        };
+        names.push(name);
+        at = next + 18;
+    }
+    names
+}
+
 /// TradeRequest_Struct / CancelTrade_Struct: two entity ids.
 pub fn trade_pair(a: u32, b: u32) -> Vec<u8> {
     let mut v = a.to_le_bytes().to_vec();
@@ -1058,6 +1087,22 @@ pub fn move_coin(from: i32, to: i32, coin_type: i32, amount: i32) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    /// eq-rof2 enc_var.rs `group_update`: leader "Lead", the receiver "You" and one member "Botone".
+    #[test]
+    fn group_update_b_lists_the_members() {
+        let mut d = vec![0u8; 4];
+        d.extend(2u32.to_le_bytes());
+        d.extend(b"Lead\0");
+        for (i, n) in ["You", "Botone"].iter().enumerate() {
+            d.extend((i as u32).to_le_bytes());
+            d.extend(n.as_bytes());
+            d.push(0);
+            d.extend([0u8; 18]);
+        }
+        assert_eq!(group_update_b_names(&d), ["You", "Botone"]);
+        assert!(group_update_b_names(&d[..6]).is_empty());
+    }
+
     use super::*;
 
     #[test]

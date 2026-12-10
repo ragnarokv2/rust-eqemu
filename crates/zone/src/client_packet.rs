@@ -1658,6 +1658,10 @@ impl Server {
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.client_connect_group(id).await;
         self.phase("cc: group", t);
+        // client_packet.cpp:1643: the owner's grouped bots zone in with it
+        if self.rules.b("Bots:Enabled") {
+            self.bot_load_and_spawn_zoned(id).await;
+        }
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.client_connect_raid(id).await;
         self.phase("cc: raid", t);

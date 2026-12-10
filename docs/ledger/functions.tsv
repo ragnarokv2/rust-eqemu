@@ -254,7 +254,7 @@ zone/bot.cpp Bot::BotRemoveEquipItem	unknown		-
 zone/bot.cpp Bot::BotTradeAddItem	unknown		-	
 zone/bot.cpp Bot::CalcAGI	unknown		-	
 zone/bot.cpp Bot::CalcATK	unknown		-	
-zone/bot.cpp Bot::CalcBaseEndurance	unknown		-	
+zone/bot.cpp Bot::CalcBaseEndurance	present	crates/zone/src/bot/vitals.rs	-	
 zone/bot.cpp Bot::CalcBonuses	unknown		-	
 zone/bot.cpp Bot::CalcBotStats	unknown		-	
 zone/bot.cpp Bot::CalcCHA	unknown		-	
@@ -273,7 +273,7 @@ zone/bot.cpp Bot::CalcItemATKCap	unknown		-
 zone/bot.cpp Bot::CalcMR	unknown		-	
 zone/bot.cpp Bot::CalcManaRegen	unknown		-	
 zone/bot.cpp Bot::CalcManaRegenCap	unknown		-	
-zone/bot.cpp Bot::CalcMaxEndurance	unknown		-	
+zone/bot.cpp Bot::CalcMaxEndurance	present	crates/zone/src/bot/vitals.rs	-	
 zone/bot.cpp Bot::CalcMaxHP	present	crates/zone/src/bot/vitals.rs	-	
 zone/bot.cpp Bot::CalcMaxMana	present	crates/zone/src/bot/vitals.rs	-	
 zone/bot.cpp Bot::CalcPR	unknown		-	
@@ -490,7 +490,7 @@ zone/bot.cpp Bot::LevelRegen	unknown		-
 zone/bot.cpp Bot::ListBotSpellSettings	unknown		-	
 zone/bot.cpp Bot::ListBotSpells	unknown		-	
 zone/bot.cpp Bot::LoadAAs	unknown		-	
-zone/bot.cpp Bot::LoadAndSpawnAllZonedBots	unknown		-	
+zone/bot.cpp Bot::LoadAndSpawnAllZonedBots	present	crates/zone/src/bot/zoned.rs	-	
 zone/bot.cpp Bot::LoadBot	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::LoadBotSpellSettings	present	crates/zone/src/bot/spells/list.rs	-	
 zone/bot.cpp Bot::LoadDefaultBotSettings	present	crates/zone/src/bot/spells/settings.rs	-	
@@ -766,7 +766,7 @@ zone/bot_database.cpp BotDatabase::LoadBotSettings	present	crates/zone/src/bot/c
 zone/bot_database.cpp BotDatabase::LoadBotSpellCastingChances	present	crates/zone/src/bot/spells/chances.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotsList	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBuffs	unknown		-	
-zone/bot_database.cpp BotDatabase::LoadGroupedBotsByGroupID	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadGroupedBotsByGroupID	present	crates/zone/src/bot/zoned.rs	-	
 zone/bot_database.cpp BotDatabase::LoadHealRotation	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadHealRotationIDByBotID	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadHealRotationMembers	unknown		-	
@@ -3493,7 +3493,7 @@ zone/groups.cpp Group::UnDelegateMarkNPC	present	crates/zone/src/group_roles.rs	
 zone/groups.cpp Group::UnDelegatePuller	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::UnMarkNPC	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::UpdateGroupAAs	present	crates/zone/src/leadership.rs	-	
-zone/groups.cpp Group::UpdatePlayer	present	crates/zone/src/groups.rs	-	evidence.tsv
+zone/groups.cpp Group::UpdatePlayer	present	crates/zone/src/bot/zoned.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/groups.cpp Group::UpdateXTargetMarkedNPC	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::VerifyGroup	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::~Group	present	crates/zone/src/groups.rs	-	evidence.tsv

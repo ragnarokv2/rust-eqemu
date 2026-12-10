@@ -2779,6 +2779,19 @@ mod knight_tests {
         );
     }
 
+    /// SpellFinished starts a spell reuse timer only for a recast_time over 1000 ms (spells.cpp:2812).
+    #[tokio::test]
+    async fn a_spell_with_a_short_recast_starts_no_reuse_timer() {
+        let (mut s, client, npc) = world(5);
+        let mut sp = spell(710, -100, 5, true);
+        sp.formula.recast_time = 500;
+        s.spells.insert_for_test(sp);
+        s.entity.clients.get_mut(&client).unwrap().pp.mem_spells[0] = 710;
+        s.handle_cast_spell(client, &gem_cast(0, 710, npc)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100, "it landed");
+        assert!(!s.entity.clients[&client].casting.recast.contains_key(&710));
+    }
+
     /// Client::CheckFizzle: a GM's gem cast says why it cannot fizzle. InterruptSpell: the players near a bard who
     /// misses a note read MISSED_NOTE_OTHER (1219), not the plain interrupt line.
     #[tokio::test]

@@ -354,7 +354,7 @@ impl Server {
 }
 
 /// `Bot::IsValidTargetType` (bot.cpp:10215): the body types a target type wants (any other target type takes all).
-fn valid_target_type(target_type: i32, body: u8) -> bool {
+pub(crate) fn valid_target_type(target_type: i32, body: u8) -> bool {
     const ST_ANIMAL: i32 = 9;
     const ST_UNDEAD: i32 = 10;
     const ST_SUMMONED: i32 = 11;

@@ -19,6 +19,7 @@ pub mod casting;
 pub mod chances;
 pub mod immunity;
 pub mod list;
+pub mod mez;
 pub mod names;
 pub mod nukes;
 pub mod prioritized;

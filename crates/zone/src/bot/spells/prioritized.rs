@@ -37,7 +37,7 @@ fn has(s: &SpellData, e: i32) -> bool {
 }
 
 /// `IsAnyDamageSpell` (spdat.cpp:189)
-fn is_any_damage_spell(s: &SpellData) -> bool {
+pub(crate) fn is_any_damage_spell(s: &SpellData) -> bool {
     let f = &s.formula;
     if matches!(f.target_type, 13 | 20) || s.id == SPELL_ANCIENT_LIFEBANE {
         return false;

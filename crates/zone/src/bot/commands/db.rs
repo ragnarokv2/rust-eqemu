@@ -136,9 +136,9 @@ pub async fn load_bots_list(
 /// The `bot_heal_rotation_*`, pet, buff, timer, setting and blocked buff rows of a bot go in `Bot::DeleteBot`
 /// (bot.cpp:1425) and `BotDatabase::Delete*`; `BotDatabase::DeleteBot` takes the `bot_data` row.
 ///
-/// Not copied: `BotDatabase::DeleteItems` calls `BotInventoriesRepository::DeleteOne(bot_id)`, which deletes
-/// the inventory row whose own index is the bot's id (another bot's item). The items of a deleted bot stay.
-/// TODO(B4): delete the bot's `bot_inventories` rows by `bot_id`.
+/// Not copied: `BotDatabase::DeleteItems` (bot_database.cpp) calls `BotInventoriesRepository::DeleteOne(bot_id)`,
+/// which deletes the inventory row whose own index is the bot's id, another bot's item. The rows of this bot
+/// are deleted by `bot_id` (`Bots:BotSoftDeletes` off, as upstream intends).
 pub async fn delete_bot(db: &Db, bot_id: u32, name: &str, soft_deletes: bool) -> bool {
     if bot_id == 0 {
         return false;
@@ -216,6 +216,7 @@ pub async fn delete_bot(db: &Db, bot_id: u32, name: &str, soft_deletes: bool) ->
     }
     if !soft_deletes {
         for t in [
+            "bot_inventories",
             "bot_timers",
             "bot_buffs",
             "bot_stances",

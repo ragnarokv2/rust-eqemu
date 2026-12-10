@@ -531,6 +531,17 @@ async fn a_bot_is_created_spawned_listed_camped_and_deleted() {
         assert_eq!(left.len(), 1);
         assert_eq!(run(&mut s, id, "^list").await.1, vec!["You have no bots."]);
 
+        // bot_database.cpp `DeleteItems` calls `DeleteOne(bot_id)`, which deletes the inventory row whose index
+        // is the bot's id (another bot's item); here the rows go by bot_id, and only with soft deletes off
+        db.raw(&format!(
+            "INSERT INTO `{prefix}bot_inventories` (`inventories_index`, `bot_id`, `slot_id`, `item_id`) VALUES (1, 77, 0, 1001), (2, 1, 0, 1002)"
+        ))
+        .await;
+        assert!(super::db::delete_bot(&db, 1, "Alpha", false).await);
+        let left = db.raw(&format!("SELECT `bot_id` FROM `{prefix}bot_inventories`")).await;
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0][0].as_deref(), Some(&b"77"[..]));
+
         for t in eq_db_repos::bot_scratch::tables() {
             db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
         }

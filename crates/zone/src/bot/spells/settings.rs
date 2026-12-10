@@ -140,6 +140,7 @@ const SHAMAN: u8 = 10;
 const NECROMANCER: u8 = 11;
 const BERSERKER: u8 = 16;
 
+<<<<<<< HEAD
 /// The base settings a bot keeps besides `show_helm` (BotState) and the enforce flag (BotState.spell_ai):
 /// `_stopMeleeLevel`, `follow_dist`, `_botRangedSetting`, `_petChooserID` ... (bot.h:646-663, 786-909).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -205,6 +206,8 @@ impl BaseSettings {
     }
 }
 
+=======
+>>>>>>> origin/main
 /// `IsCasterClass`
 pub fn is_caster_class(class: u8) -> bool {
     matches!(class, 2 | 6 | SHAMAN | NECROMANCER | 12 | 13 | 14)

@@ -49,7 +49,7 @@ fn le(d: &[u8], at: usize) -> u32 {
 
 impl Server {
     /// the character's inspect message, from the database the first time it is asked for
-    async fn inspect_message_of(&mut self, id: u16) -> Vec<u8> {
+    pub(crate) async fn inspect_message_of(&mut self, id: u16) -> Vec<u8> {
         let Some(c) = self.entity.clients.get(&id) else {
             return vec![];
         };

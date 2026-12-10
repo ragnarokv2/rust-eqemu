@@ -334,7 +334,7 @@ zone/bot.cpp Bot::DoResistCheck	present	crates/zone/src/bot/spells/casting.rs	-
 zone/bot.cpp Bot::DoResistCheckBySpellType	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::DoRiposte	unknown		-	
 zone/bot.cpp Bot::DoSpecialAttackDamage	unknown		-	
-zone/bot.cpp Bot::DyeArmor	unknown		-	
+zone/bot.cpp Bot::DyeArmor	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot.cpp Bot::EquipBot	unknown		-	
 zone/bot.cpp Bot::Escape	unknown		-	
 zone/bot.cpp Bot::EvaluateCombatRange	unknown		-	
@@ -594,9 +594,9 @@ zone/bot_command.cpp bot_command_deinit	unknown		-
 zone/bot_command.cpp bot_command_init	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp bot_command_not_avail	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp bot_command_real_dispatch	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_command.cpp helper_bot_appearance_fail	unknown		-	
-zone/bot_command.cpp helper_bot_appearance_form_final	unknown		-	
-zone/bot_command.cpp helper_bot_appearance_form_update	unknown		-	
+zone/bot_command.cpp helper_bot_appearance_fail	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_command.cpp helper_bot_appearance_form_final	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_command.cpp helper_bot_appearance_form_update	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_command.cpp helper_bot_create	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_command.cpp helper_bot_follow_option_chain	unknown		-	
 zone/bot_command.cpp helper_command_alias_fail	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -606,18 +606,18 @@ zone/bot_command.cpp helper_no_available_bots	present	crates/zone/src/bot/comman
 zone/bot_command.cpp helper_send_available_subcommands	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp helper_send_usage_required_bots	unknown		-	
 zone/bot_commands/bot_actionable.cpp bot_command_actionable	present	crates/zone/src/bot/commands/lists.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_appearance	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_beard_color	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_beard_style	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_details	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_appearance	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_beard_color	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_beard_style	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_details	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_dye_armor	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_eyes	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_face	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_hair_color	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_hairstyle	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_heritage	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_tattoo	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_woad	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_eyes	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_face	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_hair_color	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_hairstyle	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_heritage	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_tattoo	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_woad	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_commands/bot_apply_poison.cpp bot_command_apply_poison	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_apply_potion.cpp bot_command_apply_potion	unknown		-	
 zone/bot_commands/bot_attack.cpp bot_command_attack	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -629,13 +629,13 @@ zone/bot_commands/bot_bot.cpp bot_command_camp	present	crates/zone/src/bot/comma
 zone/bot_commands/bot_bot.cpp bot_command_clone	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_create	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_delete	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot_commands/bot_bot.cpp bot_command_follow_distance	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_bot.cpp bot_command_inspect_message	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_follow_distance	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_inspect_message	present	crates/zone/src/bot/commands/inspect.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_list_bots	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_report	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_spawn	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_stance	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot_commands/bot_bot.cpp bot_command_stop_melee_level	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_stop_melee_level	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_summon	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_toggle_helm	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_toggle_ranged	present	crates/zone/src/bot/commands/table.rs	-	
@@ -686,7 +686,7 @@ zone/bot_commands/bot_max_melee_range.cpp bot_command_max_melee_range	present	cr
 zone/bot_commands/bot_name.cpp bot_command_suffix	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_name.cpp bot_command_surname	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_name.cpp bot_command_title	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_commands/bot_owner_option.cpp bot_command_owner_option	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_owner_option.cpp bot_command_owner_option	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_pet.cpp bot_command_pet	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_pet.cpp bot_command_pet_get_lost	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_pet.cpp bot_command_pet_remove	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -796,10 +796,10 @@ zone/bot_database.cpp BotDatabase::SaveBotSettings	present	crates/zone/src/bot/s
 zone/bot_database.cpp BotDatabase::SaveBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveEquipmentColor	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveHealRotation	unknown		-	
-zone/bot_database.cpp BotDatabase::SaveInspectMessage	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveInspectMessage	present	crates/zone/src/bot/commands/inspect.rs	-	
 zone/bot_database.cpp BotDatabase::SaveItemBySlot	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveNewBot	present	crates/zone/src/bot/commands/db.rs	-	
-zone/bot_database.cpp BotDatabase::SaveOwnerOption	unknown		-	2 definitions
+zone/bot_database.cpp BotDatabase::SaveOwnerOption	present	crates/zone/src/bot/commands/owner.rs	-	2 definitions
 zone/bot_database.cpp BotDatabase::SavePetBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::SavePetItems	unknown		-	
 zone/bot_database.cpp BotDatabase::SavePetStats	unknown		-	
@@ -1321,7 +1321,7 @@ zone/client_bot.cpp Client::GetDefaultSpellTypeMinThreshold	excluded	S1 bots	-	e
 zone/client_bot.cpp Client::LoadDefaultBotSettings	present	crates/zone/src/bot/spells/ultimate.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client_bot.cpp Client::SendSpellTypePrompts	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::SetBotCreationLimit	excluded	S1 bots	-	evidence.tsv
-zone/client_bot.cpp Client::SetBotOption	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::SetBotOption	present	crates/zone/src/bot/commands/owner.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client_bot.cpp Client::SetBotRequiredLevel	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::SetBotSetting	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::SetBotSpawnLimit	excluded	S1 bots	-	evidence.tsv
@@ -14266,16 +14266,16 @@ common/races.cpp GetRaceGenderDefaultHeight	present	crates/eq-quest-lua/src/host
 common/races.cpp GetRaceIDFromPlayerRaceValue	present	crates/zone/src/bazaar.rs	-	
 common/races.cpp GetRaceIDName	present	crates/eq-quest-lua/src/api.rs	-	
 common/races.cpp IsPlayerRace	present	crates/eq-quest-lua/src/get_api.rs	-	
-common/races.cpp RaceAppearance::IsValidBeard	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidBeardColor	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidDetail	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidEyeColor	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidFace	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidHair	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidHairColor	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidHeritage	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidTattoo	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/races.cpp RaceAppearance::IsValidWoad	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidBeard	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidBeardColor	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidDetail	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidEyeColor	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidFace	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidHair	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidHairColor	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidHeritage	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidTattoo	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
+common/races.cpp RaceAppearance::IsValidWoad	present	crates/zone/src/race_appearance.rs	-	evidence.tsv entry not needed (the scan says present)
 common/rdtsc.cpp RDTSC_Collector::RDTSC_Collector	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/rdtsc.cpp RDTSC_Collector::getAverage	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/rdtsc.cpp RDTSC_Collector::getTotalDuration	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv

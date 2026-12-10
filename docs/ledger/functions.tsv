@@ -7037,7 +7037,7 @@ zone/merc.cpp Client::GetFirstFreeMercSlot	present	crates/zone/src/merc_mob.rs	-
 zone/merc.cpp Client::GetMerc	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Client::GetNumberOfMercenaries	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Client::InitializeMercInfo	unknown		-	
-zone/merc.cpp Client::MercOnlyOrNoGroup	unknown		-	
+zone/merc.cpp Client::MercOnlyOrNoGroup	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Client::SendMercAssignPacket	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Client::SendMercMerchantResponsePacket	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Client::SendMercResponsePackets	present	crates/zone/src/merc.rs	-	

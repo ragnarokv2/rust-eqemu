@@ -11,7 +11,7 @@
 //!   eqdb-gen --update-manifest <EQEmu tree> [--out crates/eq-db-update/src/manifest.rs]
 //!
 //! `--update-manifest` writes the database update entries of `common/database/database_update_manifest.h`
-//! and `database_update_manifest_custom.h` as Rust (see `manifest.rs`).
+//! `database_update_manifest_custom.h` and `database_update_manifest_bots.h` as Rust (see `manifest.rs`).
 //!
 //! `--extern` writes modules for another crate: they use `eq_db_repos::` paths, so a crate of
 //! extra tables can implement the public `Entity` and use `Repo<T>`.

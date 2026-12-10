@@ -522,7 +522,7 @@ impl Server {
 
     /// `DoCastingChecksOnTarget`, the same two fields for a detrimental spell: the state of the target
     /// counts. "Your target looks unaffected." (SPELL_NO_EFFECT 268)
-    fn target_combat_state_stops(
+    pub(crate) fn target_combat_state_stops(
         &mut self,
         caster: u16,
         target: u16,
@@ -617,6 +617,23 @@ impl Server {
             }
             return true;
         }
+        // DoCastingChecksOnTarget: no life tap (CANT_DRAIN_SELF 224) and no sacrifice (CANNOT_SAC_SELF 205) on oneself
+        if caster == target {
+            let line = if self.rules.f().is_lifetap_spell(entry.id, &entry.formula) {
+                Some(224)
+            } else if entry.formula.effect_id.contains(&95) {
+                Some(205)
+            } else {
+                None
+            };
+            if let Some(string_id) = line {
+                if let Some(c) = self.entity.clients.get_mut(&caster) {
+                    // Chat::SpellFailure
+                    c.message_string(289, string_id);
+                }
+                return true;
+            }
+        }
         // a client's Harmony spell stops at the cast when the target is too high a level or immune to pacify
         if !ae && self.harmony_blocks(caster, target, entry) {
             return true;
@@ -625,9 +642,22 @@ impl Server {
         if Self::is_charm_spell(entry) && !self.pass_charm_target_restriction(caster, target) {
             return true;
         }
+        if self.cast_restriction_stops(caster, target, entry) {
+            return true;
+        }
+        self.target_combat_state_stops(caster, target, entry)
+    }
+
+    /// `PassCastRestriction` of the target for the spell's `cast_restriction`; the caster is told when it fails.
+    pub(crate) fn cast_restriction_stops(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &crate::spell_data::SpellData,
+    ) -> bool {
         if entry.cast_restriction == 0 || self.pass_cast_restriction(target, entry.cast_restriction)
         {
-            return self.target_combat_state_stops(caster, target, entry);
+            return false;
         }
         let disc = self.rules.f().is_discipline(entry.id, &entry.formula);
         if let Some(c) = self.entity.clients.get_mut(&caster) {
@@ -1891,6 +1921,29 @@ mod tests {
         s.spells.insert_for_test(charm.clone());
         assert!(s.target_restriction_fails(client, client, &charm));
         assert!(!s.target_restriction_fails(client, npc_id, &charm));
+        // CANNOT_SAC_SELF: a sacrifice aimed at oneself is refused with its line
+        let sac = spell(977, 95, 0, 0, true);
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        assert!(s.target_restriction_fails(client, client, &sac));
+        assert!(!s.entity.clients[&client].outbox.is_empty());
+        assert!(!s.target_restriction_fails(client, npc_id, &sac));
+    }
+
+    /// SpellOnTarget runs DoCastingChecksOnTarget again (spells.cpp:4038): a spell with a cast restriction does not
+    /// land on a target that fails it, whatever started the landing (an area wave, a proc).
+    #[tokio::test]
+    async fn landing_on_a_target_obeys_the_cast_restriction() {
+        let (mut s, client, npc_id) = zone_fixture();
+        let mut sp = spell(978, 0, -20, 0, true);
+        let mob = s.spell_mob(client).unwrap();
+        let hp = s.entity.npcs[&npc_id].current_hp;
+        s.land_spell_with(client, npc_id, &mob, &sp, None).await;
+        assert!(s.entity.npcs[&npc_id].current_hp < hp, "control");
+        let hp = s.entity.npcs[&npc_id].current_hp;
+        // 502: the target is below 10 percent of its hit points
+        sp.cast_restriction = 502;
+        s.land_spell_with(client, npc_id, &mob, &sp, None).await;
+        assert_eq!(s.entity.npcs[&npc_id].current_hp, hp);
     }
 
     /// A cast from a script by an NPC is stopped by the spell's caster requirement and by the restriction

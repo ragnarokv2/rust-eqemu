@@ -1,4 +1,4 @@
-# ManifestEntry of common/database/database_update_manifest.h and database_update_manifest_custom.h. Upstream EQEmu 1d9cb5c7cc56febe2134bb25bc0a29d09072556d. Written by `eq-ledger extract`; do not edit.
+# ManifestEntry of common/database/database_update_manifest.h, database_update_manifest_custom.h and database_update_manifest_bots.h. Upstream EQEmu 1d9cb5c7cc56febe2134bb25bc0a29d09072556d. Written by `eq-ledger extract`; do not edit.
 manifest	version	description
 main	9000	2013_02_18_merc_rules_and_tables.sql
 main	9001	2013_02_25_impr_ht_lt.sql
@@ -299,3 +299,24 @@ main	9326	2025_07_27_add_indexes_npc_spawns_loot.sql
 main	9327	2025_08_13_character_stats_record_heal_amount.sql
 main	9328	2025_08_22_character_parcel_updates.sql
 custom	1	2025_05_16_new_database_check_test
+bots	9035	2022_12_04_bot_archery.sql
+bots	9036	2023_01_19_drop_bot_views.sql
+bots	9037	2023_01_22_add_name_index.sql
+bots	9038	2023_02_16_add_caster_range.sql
+bots	9039	2023_03_31_remove_bot_groups.sql
+bots	9040	2023_11_16_bot_starting_items.sql
+bots	9041	2023_12_04_bot_timers.sql
+bots	9042	2024_01_27_delete_bot_foreign_keys.sql
+bots	9043	2024_02_18_bot_starting_items_augments.sql
+bots	9044	2024_04_23_bot_extra_haste.sql
+bots	9045	2024_08_05_bot_spells_entries_unsigned_spell_id.sql
+bots	9046	2024_05_18_bot_settings.sql
+bots	9047	2024_05_18_bot_update_spell_types.sql
+bots	9048	2024_05_18_bot_fear_spell_type.sql
+bots	9049	2024_05_18_correct_bot_spell_entries_types.sql
+bots	9050	2024_11_26_add_commanded_spelltypes.sql
+bots	9051	2024_11_26_remove_sk_icb.sql
+bots	9052	2024_12_15_bot_blocked_buffs.sql
+bots	9053	2024_12_26_discipline_inserts.sql
+bots	9054	2024_12_29_discipline_subtypes_inserts.sql
+bots	9055	2026_02_8_move_expansion_bitmask.sql

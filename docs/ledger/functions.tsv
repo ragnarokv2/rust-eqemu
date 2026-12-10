@@ -224,648 +224,648 @@ zone/bonuses.cpp Mob::SetHeroicStaBonuses	present	crates/zone/src/bonuses.rs	-
 zone/bonuses.cpp Mob::SetHeroicStrBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bonuses.cpp Mob::SetHeroicWisBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bonuses.cpp NPC::CalcBonuses	present	crates/zone/src/bonuses.rs	-	
-zone/bot.cpp Bot::AI_Bot_Init	excluded	S1 bots	-	
-zone/bot.cpp Bot::AI_Bot_Start	excluded	S1 bots	-	
-zone/bot.cpp Bot::AI_Process	excluded	S1 bots	-	
-zone/bot.cpp Bot::AI_Stop	excluded	S1 bots	-	
-zone/bot.cpp Bot::AddBotItem	excluded	S1 bots	-	
-zone/bot.cpp Bot::AddBotSpellSetting	excluded	S1 bots	-	
-zone/bot.cpp Bot::AddBotStartingItems	excluded	S1 bots	-	
-zone/bot.cpp Bot::AddBotToGroup	excluded	S1 bots	-	
-zone/bot.cpp Bot::AdvanceHealRotation	excluded	S1 bots	-	
-zone/bot.cpp Bot::AmICastingForHealRotation	excluded	S1 bots	-	
-zone/bot.cpp Bot::ApplySpell	excluded	S1 bots	-	
-zone/bot.cpp Bot::AssignBotSpellsToTypes	excluded	S1 bots	-	
-zone/bot.cpp Bot::AttemptAACastSpell	excluded	S1 bots	-	
-zone/bot.cpp Bot::AttemptAICastSpell	excluded	S1 bots	-	
-zone/bot.cpp Bot::AttemptCloseBeneficialSpells	excluded	S1 bots	-	
-zone/bot.cpp Bot::AttemptForcedCastSpell	excluded	S1 bots	-	
-zone/bot.cpp Bot::Bot	excluded	S1 bots	-	2 definitions
-zone/bot.cpp Bot::BotAddEquipItem	excluded	S1 bots	-	
-zone/bot.cpp Bot::BotGetSpellsByType	excluded	S1 bots	-	
-zone/bot.cpp Bot::BotHasEnoughMana	excluded	S1 bots	-	
-zone/bot.cpp Bot::BotMeditate	excluded	S1 bots	-	
-zone/bot.cpp Bot::BotOrderCampAll	excluded	S1 bots	-	
-zone/bot.cpp Bot::BotPassiveCheck	excluded	S1 bots	-	
-zone/bot.cpp Bot::BotProcessBlind	excluded	S1 bots	-	
-zone/bot.cpp Bot::BotPullerProcess	excluded	S1 bots	-	
-zone/bot.cpp Bot::BotRangedAttack	excluded	S1 bots	-	
-zone/bot.cpp Bot::BotRemoveEquipItem	excluded	S1 bots	-	
-zone/bot.cpp Bot::BotTradeAddItem	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcAGI	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcATK	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcBaseEndurance	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcBonuses	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcBotStats	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcCHA	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcCR	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcCorrup	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcCurrentWeight	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcDEX	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcDR	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcEnduranceRegen	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcEnduranceRegenCap	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcFR	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcHPRegen	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcHPRegenCap	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcINT	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcItemATKCap	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcMR	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcManaRegen	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcManaRegenCap	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcMaxEndurance	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcMaxHP	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcMaxMana	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcPR	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcRestState	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcSTA	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcSTR	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcSpellRecastTimer	excluded	S1 bots	-	
-zone/bot.cpp Bot::CalcWIS	excluded	S1 bots	-	
-zone/bot.cpp Bot::Camp	excluded	S1 bots	-	
-zone/bot.cpp Bot::CanCastSpellType	excluded	S1 bots	-	
-zone/bot.cpp Bot::CastChecks	excluded	S1 bots	-	
-zone/bot.cpp Bot::CastSpell	excluded	S1 bots	-	
-zone/bot.cpp Bot::ChangeBotRangedWeapons	excluded	S1 bots	-	
-zone/bot.cpp Bot::CheckBotDoubleAttack	excluded	S1 bots	-	
-zone/bot.cpp Bot::CheckCampSpawnConditions	excluded	S1 bots	-	
-zone/bot.cpp Bot::CheckCreateLimit	excluded	S1 bots	-	
-zone/bot.cpp Bot::CheckDataBucket	excluded	S1 bots	-	
-zone/bot.cpp Bot::CheckDisciplineReuseTimer	excluded	S1 bots	-	
-zone/bot.cpp Bot::CheckDoubleRangedAttack	excluded	S1 bots	-	
-zone/bot.cpp Bot::CheckHighEnoughLevelForBots	excluded	S1 bots	-	
-zone/bot.cpp Bot::CheckIfCasting	excluded	S1 bots	-	
-zone/bot.cpp Bot::CheckIfIncapacitated	excluded	S1 bots	-	
-zone/bot.cpp Bot::CheckItemReuseTimer	excluded	S1 bots	-	
-zone/bot.cpp Bot::CheckLoreConflict	excluded	S1 bots	-	
-zone/bot.cpp Bot::CheckSpawnLimit	excluded	S1 bots	-	
-zone/bot.cpp Bot::CheckSpellRecastTimer	excluded	S1 bots	-	
-zone/bot.cpp Bot::CheckTripleAttack	excluded	S1 bots	-	
-zone/bot.cpp Bot::CleanBotBlockedBuffs	excluded	S1 bots	-	
-zone/bot.cpp Bot::ClearDisciplineReuseTimer	excluded	S1 bots	-	
-zone/bot.cpp Bot::ClearExpiredTimers	excluded	S1 bots	-	
-zone/bot.cpp Bot::ClearItemReuseTimer	excluded	S1 bots	-	
-zone/bot.cpp Bot::ClearSpellRecastTimer	excluded	S1 bots	-	
-zone/bot.cpp Bot::CopyBotBlockedBuffs	excluded	S1 bots	-	
-zone/bot.cpp Bot::CopyBotBlockedPetBuffs	excluded	S1 bots	-	
-zone/bot.cpp Bot::CopyBotSpellSettings	excluded	S1 bots	-	
-zone/bot.cpp Bot::CountBotItem	excluded	S1 bots	-	
-zone/bot.cpp Bot::CreateDefaultNPCTypeStructForBot	excluded	S1 bots	-	
-zone/bot.cpp Bot::CreateHealRotation	excluded	S1 bots	-	
-zone/bot.cpp Bot::Damage	excluded	S1 bots	-	
-zone/bot.cpp Bot::Death	excluded	S1 bots	-	
-zone/bot.cpp Bot::DeleteBot	excluded	S1 bots	-	
-zone/bot.cpp Bot::DeleteBotSpellSetting	excluded	S1 bots	-	
-zone/bot.cpp Bot::DeletePet	excluded	S1 bots	-	
-zone/bot.cpp Bot::Depop	excluded	S1 bots	-	
-zone/bot.cpp Bot::DestroyHealRotation	excluded	S1 bots	-	
-zone/bot.cpp Bot::DetermineSpellTargets	excluded	S1 bots	-	
-zone/bot.cpp Bot::DoAttackRounds	excluded	S1 bots	-	
-zone/bot.cpp Bot::DoBuffTic	excluded	S1 bots	-	
-zone/bot.cpp Bot::DoCastSpell	excluded	S1 bots	-	
-zone/bot.cpp Bot::DoClassAttacks	excluded	S1 bots	-	
-zone/bot.cpp Bot::DoCombatPositioning	excluded	S1 bots	-	
-zone/bot.cpp Bot::DoEnduranceUpkeep	excluded	S1 bots	-	
-zone/bot.cpp Bot::DoFinishedSpellGroupTarget	excluded	S1 bots	-	
-zone/bot.cpp Bot::DoFinishedSpellSingleTarget	excluded	S1 bots	-	
-zone/bot.cpp Bot::DoItemClick	excluded	S1 bots	-	
-zone/bot.cpp Bot::DoOutOfCombatChecks	excluded	S1 bots	-	
-zone/bot.cpp Bot::DoResistCheck	excluded	S1 bots	-	
-zone/bot.cpp Bot::DoResistCheckBySpellType	excluded	S1 bots	-	
-zone/bot.cpp Bot::DoRiposte	excluded	S1 bots	-	
-zone/bot.cpp Bot::DoSpecialAttackDamage	excluded	S1 bots	-	
-zone/bot.cpp Bot::DyeArmor	excluded	S1 bots	-	
-zone/bot.cpp Bot::EquipBot	excluded	S1 bots	-	
-zone/bot.cpp Bot::Escape	excluded	S1 bots	-	
-zone/bot.cpp Bot::EvaluateCombatRange	excluded	S1 bots	-	
-zone/bot.cpp Bot::FillNPCTypeStruct	excluded	S1 bots	-	
-zone/bot.cpp Bot::FillSpawnStruct	excluded	S1 bots	-	
-zone/bot.cpp Bot::FinishTrade	excluded	S1 bots	-	
-zone/bot.cpp Bot::Fling	excluded	S1 bots	-	
-zone/bot.cpp Bot::GatherSpellTargets	excluded	S1 bots	-	
-zone/bot.cpp Bot::GenerateAppearance	excluded	S1 bots	-	
-zone/bot.cpp Bot::GenerateBaseHitPoints	excluded	S1 bots	-	
-zone/bot.cpp Bot::GenerateBaseManaPoints	excluded	S1 bots	-	
-zone/bot.cpp Bot::GenerateBaseStats	excluded	S1 bots	-	
-zone/bot.cpp Bot::GenerateSpecialAttacks	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetAOERange	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetATKRating	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetActSpellDuration	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetApplySpellList	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetBaseSettingIDByShortName	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetBaseSkillDamage	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetBotBaseSetting	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetBotByBotClientOwnerAndBotName	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetBotItem	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetBotItemBySlot	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetBotItemSlots	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetBotItems	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetBotRangedValue	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetBotSettingCategoryName	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetBotSpellCategoryIDByShortName	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetBotSpellCategoryName	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetBotSpellCategoryShortName	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetBotSpellSetting	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetBotTarget	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetBuffTargets	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetClassHPFactor	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetClickItem	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultBotBaseSetting	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSetting	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSpellTypeAEOrGroupTargetCount	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSpellTypeAggroCheck	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSpellTypeAnnounceCast	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSpellTypeDelay	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSpellTypeEngagedPriority	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSpellTypeHold	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSpellTypeIdlePriority	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSpellTypeMaxHPLimit	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSpellTypeMaxManaLimit	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSpellTypeMaxThreshold	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSpellTypeMinHPLimit	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSpellTypeMinManaLimit	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSpellTypeMinThreshold	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSpellTypePriority	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSpellTypePursuePriority	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDefaultSpellTypeResistLimit	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDisciplineReuseRemainingTime	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetDisciplineReuseTimer	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetExpansionBitmask	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetFirstBotInGroup	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetHPRatioForSpellType	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetHPString	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetHandToHandDamage	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetItemReuseRemainingTime	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetItemReuseTimer	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetMaxAGI	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetMaxCHA	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetMaxCR	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetMaxCorrup	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetMaxDEX	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetMaxDR	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetMaxFR	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetMaxINT	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetMaxMR	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetMaxPR	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetMaxResist	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetMaxSTA	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetMaxSTR	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetMaxStat	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetMaxWIS	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetNeedsCured	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetNeedsHateRedux	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetNumberNeedingHealedInGroup	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetOwner	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetOwnerOrSelf	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetParentSpellType	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetPetBotSpellType	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetPrimarySkillValue	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetProcChances	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetRawACNoShield	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetRawItemAC	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetReverseFactionCon	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetSetting	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetSpellByAA	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetSpellByHealType	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetSpellRecastRemainingTime	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetSpellRecastTimer	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetSpellTargetList	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetSpellTypeIDByShortName	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetSpellTypeNameByID	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetSpellTypePriority	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetSpellTypeShortNameByID	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetSpellTypesPrioritized	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetSubTypeNameByID	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetTotalATK	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetTotalPlayTime	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetUltimateSpellTypeDelay	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetUltimateSpellTypeHold	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetUltimateSpellTypeMaxThreshold	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetUltimateSpellTypeMinThreshold	excluded	S1 bots	-	
-zone/bot.cpp Bot::GetUltimateSpellTypeRecastCheck	excluded	S1 bots	-	
-zone/bot.cpp Bot::GroupHasBot	excluded	S1 bots	-	
-zone/bot.cpp Bot::GroupLeadershipAAHealthEnhancement	excluded	S1 bots	-	
-zone/bot.cpp Bot::GroupLeadershipAAHealthRegeneration	excluded	S1 bots	-	
-zone/bot.cpp Bot::GroupLeadershipAAManaEnhancement	excluded	S1 bots	-	
-zone/bot.cpp Bot::GroupLeadershipAAOffenseEnhancement	excluded	S1 bots	-	
-zone/bot.cpp Bot::HasBotItem	excluded	S1 bots	-	
-zone/bot.cpp Bot::HasControllablePet	excluded	S1 bots	-	
-zone/bot.cpp Bot::HasOrMayGetAggro	excluded	S1 bots	-	
-zone/bot.cpp Bot::HasRequiredLoSForPositioning	excluded	S1 bots	-	
-zone/bot.cpp Bot::HasValidAETarget	excluded	S1 bots	-	
-zone/bot.cpp Bot::HealRotationChecks	excluded	S1 bots	-	
-zone/bot.cpp Bot::HealRotationPokeTarget	excluded	S1 bots	-	
-zone/bot.cpp Bot::HealRotationTarget	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsAIProcessValid	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsAtRange	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsBlockedBuff	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsBlockedPetBuff	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsBotAttackAllowed	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsHealRotationActive	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsHealRotationCaster	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsHealRotationReady	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsImmuneToBotSpell	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsImmuneToSpell	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsMobEngagedByAnyone	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsMyHealRotationSet	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsSitting	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsStanding	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsTargetAlreadyReceivingSpell	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsValidBotBaseSetting	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsValidBotSpellCategory	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsValidBotSpellType	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsValidBotStance	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsValidMezTarget	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsValidName	excluded	S1 bots	-	2 definitions
-zone/bot.cpp Bot::IsValidRaceClassCombo	excluded	S1 bots	-	2 definitions
-zone/bot.cpp Bot::IsValidSpellTypeBySpellID	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsValidSpellTypeSubType	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsValidSubType	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsValidTarget	excluded	S1 bots	-	
-zone/bot.cpp Bot::IsValidTargetType	excluded	S1 bots	-	
-zone/bot.cpp Bot::JoinHealRotationMemberPool	excluded	S1 bots	-	
-zone/bot.cpp Bot::LeaveHealRotationMemberPool	excluded	S1 bots	-	
-zone/bot.cpp Bot::LevelBotWithClient	excluded	S1 bots	-	
-zone/bot.cpp Bot::LevelRegen	excluded	S1 bots	-	
-zone/bot.cpp Bot::ListBotSpellSettings	excluded	S1 bots	-	
-zone/bot.cpp Bot::ListBotSpells	excluded	S1 bots	-	
-zone/bot.cpp Bot::LoadAAs	excluded	S1 bots	-	
-zone/bot.cpp Bot::LoadAndSpawnAllZonedBots	excluded	S1 bots	-	
-zone/bot.cpp Bot::LoadBot	excluded	S1 bots	-	
-zone/bot.cpp Bot::LoadBotSpellSettings	excluded	S1 bots	-	
-zone/bot.cpp Bot::LoadDefaultBotSettings	excluded	S1 bots	-	
-zone/bot.cpp Bot::LoadPet	excluded	S1 bots	-	
-zone/bot.cpp Bot::MakePet	excluded	S1 bots	-	
-zone/bot.cpp Bot::MaxSkill	excluded	S1 bots	-	
-zone/bot.cpp Bot::OwnerMessage	excluded	S1 bots	-	
-zone/bot.cpp Bot::PerformTradeWithClient	excluded	S1 bots	-	
-zone/bot.cpp Bot::PlotBotPositionAroundTarget	excluded	S1 bots	-	
-zone/bot.cpp Bot::PrecastChecks	excluded	S1 bots	-	
-zone/bot.cpp Bot::Process	excluded	S1 bots	-	
-zone/bot.cpp Bot::ProcessBotGroupDisband	excluded	S1 bots	-	
-zone/bot.cpp Bot::ProcessBotGroupInvite	excluded	S1 bots	-	
-zone/bot.cpp Bot::ProcessBotInspectionRequest	excluded	S1 bots	-	
-zone/bot.cpp Bot::ProcessBotOwnerRefDelete	excluded	S1 bots	-	
-zone/bot.cpp Bot::ProcessClientZoneChange	excluded	S1 bots	-	
-zone/bot.cpp Bot::PullingFlagChecks	excluded	S1 bots	-	
-zone/bot.cpp Bot::RaidGroupSay	excluded	S1 bots	-	
-zone/bot.cpp Bot::RemoveBotFromGroup	excluded	S1 bots	-	
-zone/bot.cpp Bot::RemoveBotFromRaid	excluded	S1 bots	-	
-zone/bot.cpp Bot::RemoveBotItem	excluded	S1 bots	-	
-zone/bot.cpp Bot::RemoveBotItemBySlot	excluded	S1 bots	-	
-zone/bot.cpp Bot::RequiresLoSForPositioning	excluded	S1 bots	-	
-zone/bot.cpp Bot::ResetBotSpellSettings	excluded	S1 bots	-	
-zone/bot.cpp Bot::ReturningFlagChecks	excluded	S1 bots	-	
-zone/bot.cpp Bot::RunToGoalWithJitter	excluded	S1 bots	-	
-zone/bot.cpp Bot::Save	excluded	S1 bots	-	
-zone/bot.cpp Bot::SavePet	excluded	S1 bots	-	
-zone/bot.cpp Bot::SendPayload	excluded	S1 bots	-	
-zone/bot.cpp Bot::SendSpellAnim	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetAttackTimer	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetBerserkState	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetBotBaseSetting	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetBotBlockedBuff	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetBotBlockedPetBuff	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetBotEnforceSpellSetting	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetBotID	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetBotSetting	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetBotSpellID	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetBotSpellRecastTimer	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetCastedSpellType	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetCombatJitter	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetDefaultBotStance	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetDisciplineReuseTimer	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetEndurance	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetExpansionBitmask	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetFollowMob	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetGuardMode	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetHoldMode	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetItemReuseTimer	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetLeashOwner	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetLevel	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetMyCastingForHealRotation	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetOwnerTarget	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetSpellDuration	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetSpellRecastTimer	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetSpellTypePriority	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetSuffix	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetSurname	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetTarget	excluded	S1 bots	-	
-zone/bot.cpp Bot::SetTitle	excluded	S1 bots	-	
-zone/bot.cpp Bot::Signal	excluded	S1 bots	-	
-zone/bot.cpp Bot::Sit	excluded	S1 bots	-	
-zone/bot.cpp Bot::Spawn	excluded	S1 bots	-	
-zone/bot.cpp Bot::SpawnedBotCount	excluded	S1 bots	-	
-zone/bot.cpp Bot::SpellEffect	excluded	S1 bots	-	
-zone/bot.cpp Bot::SpellOnTarget	excluded	S1 bots	-	
-zone/bot.cpp Bot::SpellProcess	excluded	S1 bots	-	
-zone/bot.cpp Bot::Stand	excluded	S1 bots	-	
-zone/bot.cpp Bot::TargetValidation	excluded	S1 bots	-	
-zone/bot.cpp Bot::TryAutoDefend	excluded	S1 bots	-	
-zone/bot.cpp Bot::TryBardMovementCasts	excluded	S1 bots	-	
-zone/bot.cpp Bot::TryEvade	excluded	S1 bots	-	
-zone/bot.cpp Bot::TryFacingTarget	excluded	S1 bots	-	
-zone/bot.cpp Bot::TryFinishingBlow	excluded	S1 bots	-	
-zone/bot.cpp Bot::TryIdleChecks	excluded	S1 bots	-	
-zone/bot.cpp Bot::TryItemClick	excluded	S1 bots	-	
-zone/bot.cpp Bot::TryMeditate	excluded	S1 bots	-	
-zone/bot.cpp Bot::TryNonCombatMovementChecks	excluded	S1 bots	-	
-zone/bot.cpp Bot::TryPursueTarget	excluded	S1 bots	-	
-zone/bot.cpp Bot::UpdateBotSpellSetting	excluded	S1 bots	-	
-zone/bot.cpp Bot::UpdateGroupCastingRoles	excluded	S1 bots	-	
-zone/bot.cpp Bot::UseDiscipline	excluded	S1 bots	-	
-zone/bot.cpp Bot::UseHealRotationAdaptiveTargeting	excluded	S1 bots	-	
-zone/bot.cpp Bot::UseHealRotationFastHeals	excluded	S1 bots	-	
-zone/bot.cpp Bot::ValidStateCheck	excluded	S1 bots	-	
-zone/bot.cpp Bot::Zone	excluded	S1 bots	-	
-zone/bot.cpp Bot::~Bot	excluded	S1 bots	-	
-zone/bot.cpp EntityList::AddBot	excluded	S1 bots	-	
-zone/bot.cpp EntityList::GetBotByBotID	excluded	S1 bots	-	
-zone/bot.cpp EntityList::GetBotByBotName	excluded	S1 bots	-	
-zone/bot.cpp EntityList::GetBotOwnerByBotEntityID	excluded	S1 bots	-	
-zone/bot.cpp EntityList::GetBotOwnerByBotID	excluded	S1 bots	-	
-zone/bot.cpp EntityList::GetBotsByBotOwnerCharacterID	excluded	S1 bots	-	
-zone/bot.cpp EntityList::GetMobByBotID	excluded	S1 bots	-	
-zone/bot.cpp EntityList::RemoveBot	excluded	S1 bots	-	
-zone/bot.cpp EntityList::ShowSpawnWindow	excluded	S1 bots	-	
-zone/bot_command.cpp SendSpellTypeWindow	excluded	S1 bots	-	
-zone/bot_command.cpp bot_command_add	excluded	S1 bots	-	
-zone/bot_command.cpp bot_command_deinit	excluded	S1 bots	-	
-zone/bot_command.cpp bot_command_init	excluded	S1 bots	-	
-zone/bot_command.cpp bot_command_not_avail	excluded	S1 bots	-	
-zone/bot_command.cpp bot_command_real_dispatch	excluded	S1 bots	-	
-zone/bot_command.cpp helper_bot_appearance_fail	excluded	S1 bots	-	
-zone/bot_command.cpp helper_bot_appearance_form_final	excluded	S1 bots	-	
-zone/bot_command.cpp helper_bot_appearance_form_update	excluded	S1 bots	-	
-zone/bot_command.cpp helper_bot_create	excluded	S1 bots	-	
-zone/bot_command.cpp helper_bot_follow_option_chain	excluded	S1 bots	-	
-zone/bot_command.cpp helper_command_alias_fail	excluded	S1 bots	-	
-zone/bot_command.cpp helper_command_disabled	excluded	S1 bots	-	
-zone/bot_command.cpp helper_is_help_or_usage	excluded	S1 bots	-	
-zone/bot_command.cpp helper_no_available_bots	excluded	S1 bots	-	
-zone/bot_command.cpp helper_send_available_subcommands	excluded	S1 bots	-	
-zone/bot_command.cpp helper_send_usage_required_bots	excluded	S1 bots	-	
-zone/bot_commands/bot_actionable.cpp bot_command_actionable	excluded	S1 bots	-	
-zone/bot_commands/bot_appearance.cpp bot_command_appearance	excluded	S1 bots	-	
-zone/bot_commands/bot_appearance.cpp bot_command_beard_color	excluded	S1 bots	-	
-zone/bot_commands/bot_appearance.cpp bot_command_beard_style	excluded	S1 bots	-	
-zone/bot_commands/bot_appearance.cpp bot_command_details	excluded	S1 bots	-	
-zone/bot_commands/bot_appearance.cpp bot_command_dye_armor	excluded	S1 bots	-	
-zone/bot_commands/bot_appearance.cpp bot_command_eyes	excluded	S1 bots	-	
-zone/bot_commands/bot_appearance.cpp bot_command_face	excluded	S1 bots	-	
-zone/bot_commands/bot_appearance.cpp bot_command_hair_color	excluded	S1 bots	-	
-zone/bot_commands/bot_appearance.cpp bot_command_hairstyle	excluded	S1 bots	-	
-zone/bot_commands/bot_appearance.cpp bot_command_heritage	excluded	S1 bots	-	
-zone/bot_commands/bot_appearance.cpp bot_command_tattoo	excluded	S1 bots	-	
-zone/bot_commands/bot_appearance.cpp bot_command_woad	excluded	S1 bots	-	
-zone/bot_commands/bot_apply_poison.cpp bot_command_apply_poison	excluded	S1 bots	-	
-zone/bot_commands/bot_apply_potion.cpp bot_command_apply_potion	excluded	S1 bots	-	
-zone/bot_commands/bot_attack.cpp bot_command_attack	excluded	S1 bots	-	
-zone/bot_commands/bot_behind_mob.cpp bot_command_behind_mob	excluded	S1 bots	-	
-zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_buffs	excluded	S1 bots	-	
-zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_pet_buffs	excluded	S1 bots	-	
-zone/bot_commands/bot_bot.cpp bot_command_bot	excluded	S1 bots	-	
-zone/bot_commands/bot_bot.cpp bot_command_camp	excluded	S1 bots	-	
-zone/bot_commands/bot_bot.cpp bot_command_clone	excluded	S1 bots	-	
-zone/bot_commands/bot_bot.cpp bot_command_create	excluded	S1 bots	-	
-zone/bot_commands/bot_bot.cpp bot_command_delete	excluded	S1 bots	-	
-zone/bot_commands/bot_bot.cpp bot_command_follow_distance	excluded	S1 bots	-	
-zone/bot_commands/bot_bot.cpp bot_command_inspect_message	excluded	S1 bots	-	
-zone/bot_commands/bot_bot.cpp bot_command_list_bots	excluded	S1 bots	-	
-zone/bot_commands/bot_bot.cpp bot_command_report	excluded	S1 bots	-	
-zone/bot_commands/bot_bot.cpp bot_command_spawn	excluded	S1 bots	-	
-zone/bot_commands/bot_bot.cpp bot_command_stance	excluded	S1 bots	-	
-zone/bot_commands/bot_bot.cpp bot_command_stop_melee_level	excluded	S1 bots	-	
-zone/bot_commands/bot_bot.cpp bot_command_summon	excluded	S1 bots	-	
-zone/bot_commands/bot_bot.cpp bot_command_toggle_helm	excluded	S1 bots	-	
-zone/bot_commands/bot_bot.cpp bot_command_toggle_ranged	excluded	S1 bots	-	
-zone/bot_commands/bot_bot.cpp bot_command_update	excluded	S1 bots	-	
-zone/bot_commands/bot_bot_settings.cpp bot_command_bot_settings	excluded	S1 bots	-	
-zone/bot_commands/bot_cast.cpp bot_command_cast	excluded	S1 bots	-	
-zone/bot_commands/bot_class_race_list.cpp bot_command_class_race_list	excluded	S1 bots	-	
-zone/bot_commands/bot_click_item.cpp bot_command_click_item	excluded	S1 bots	-	
-zone/bot_commands/bot_copy_settings.cpp bot_command_copy_settings	excluded	S1 bots	-	
-zone/bot_commands/bot_default_settings.cpp bot_command_default_settings	excluded	S1 bots	-	
-zone/bot_commands/bot_depart.cpp bot_command_depart	excluded	S1 bots	-	
-zone/bot_commands/bot_discipline.cpp bot_command_discipline	excluded	S1 bots	-	
-zone/bot_commands/bot_distance_ranged.cpp bot_command_distance_ranged	excluded	S1 bots	-	
-zone/bot_commands/bot_find_aliases.cpp bot_command_find_aliases	excluded	S1 bots	-	
-zone/bot_commands/bot_follow.cpp bot_command_follow	excluded	S1 bots	-	
-zone/bot_commands/bot_guard.cpp bot_command_guard	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adaptive_targeting	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_add_member	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_add_target	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adjust_critical	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adjust_safe	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_casting_override	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_change_interval	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_clear_hot	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_clear_targets	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_create	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_delete	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_fast_heals	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_list	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_remove_member	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_remove_target	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_reset_limits	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_save	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_set_hot	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_start	excluded	S1 bots	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_stop	excluded	S1 bots	-	
-zone/bot_commands/bot_help.cpp bot_command_help	excluded	S1 bots	-	
-zone/bot_commands/bot_hold.cpp bot_command_hold	excluded	S1 bots	-	
-zone/bot_commands/bot_illusion_block.cpp bot_command_illusion_block	excluded	S1 bots	-	
-zone/bot_commands/bot_inventory.cpp bot_command_inventory	excluded	S1 bots	-	
-zone/bot_commands/bot_inventory.cpp bot_command_inventory_give	excluded	S1 bots	-	
-zone/bot_commands/bot_inventory.cpp bot_command_inventory_list	excluded	S1 bots	-	
-zone/bot_commands/bot_inventory.cpp bot_command_inventory_remove	excluded	S1 bots	-	
-zone/bot_commands/bot_inventory.cpp bot_command_inventory_window	excluded	S1 bots	-	
-zone/bot_commands/bot_item_use.cpp bot_command_item_use	excluded	S1 bots	-	
-zone/bot_commands/bot_max_melee_range.cpp bot_command_max_melee_range	excluded	S1 bots	-	
-zone/bot_commands/bot_name.cpp bot_command_suffix	excluded	S1 bots	-	
-zone/bot_commands/bot_name.cpp bot_command_surname	excluded	S1 bots	-	
-zone/bot_commands/bot_name.cpp bot_command_title	excluded	S1 bots	-	
-zone/bot_commands/bot_owner_option.cpp bot_command_owner_option	excluded	S1 bots	-	
-zone/bot_commands/bot_pet.cpp bot_command_pet	excluded	S1 bots	-	
-zone/bot_commands/bot_pet.cpp bot_command_pet_get_lost	excluded	S1 bots	-	
-zone/bot_commands/bot_pet.cpp bot_command_pet_remove	excluded	S1 bots	-	
-zone/bot_commands/bot_pet.cpp bot_command_pet_set_type	excluded	S1 bots	-	
-zone/bot_commands/bot_pick_lock.cpp bot_command_pick_lock	excluded	S1 bots	-	
-zone/bot_commands/bot_pickpocket.cpp bot_command_pickpocket	excluded	S1 bots	-	
-zone/bot_commands/bot_precombat.cpp bot_command_precombat	excluded	S1 bots	-	
-zone/bot_commands/bot_pull.cpp bot_command_pull	excluded	S1 bots	-	
-zone/bot_commands/bot_release.cpp bot_command_release	excluded	S1 bots	-	
-zone/bot_commands/bot_set_assistee.cpp bot_command_set_assistee	excluded	S1 bots	-	
-zone/bot_commands/bot_sit_hp_percent.cpp bot_command_sit_hp_percent	excluded	S1 bots	-	
-zone/bot_commands/bot_sit_in_combat.cpp bot_command_sit_in_combat	excluded	S1 bots	-	
-zone/bot_commands/bot_sit_mana_percent.cpp bot_command_sit_mana_percent	excluded	S1 bots	-	
-zone/bot_commands/bot_spell.cpp bot_command_enforce_spell_list	excluded	S1 bots	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_list	excluded	S1 bots	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_add	excluded	S1 bots	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_delete	excluded	S1 bots	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_list	excluded	S1 bots	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_toggle	excluded	S1 bots	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_update	excluded	S1 bots	-	
-zone/bot_commands/bot_spell.cpp bot_spell_info_dialogue_window	excluded	S1 bots	-	
-zone/bot_commands/bot_spell_aggro_checks.cpp bot_command_spell_aggro_checks	excluded	S1 bots	-	
-zone/bot_commands/bot_spell_announce_cast.cpp bot_command_spell_announce_cast	excluded	S1 bots	-	
-zone/bot_commands/bot_spell_delays.cpp bot_command_spell_delays	excluded	S1 bots	-	
-zone/bot_commands/bot_spell_engaged_priority.cpp bot_command_spell_engaged_priority	excluded	S1 bots	-	
-zone/bot_commands/bot_spell_holds.cpp bot_command_spell_holds	excluded	S1 bots	-	
-zone/bot_commands/bot_spell_idle_priority.cpp bot_command_spell_idle_priority	excluded	S1 bots	-	
-zone/bot_commands/bot_spell_max_hp_pct.cpp bot_command_spell_max_hp_pct	excluded	S1 bots	-	
-zone/bot_commands/bot_spell_max_mana_pct.cpp bot_command_spell_max_mana_pct	excluded	S1 bots	-	
-zone/bot_commands/bot_spell_max_thresholds.cpp bot_command_spell_max_thresholds	excluded	S1 bots	-	
-zone/bot_commands/bot_spell_min_hp_pct.cpp bot_command_spell_min_hp_pct	excluded	S1 bots	-	
-zone/bot_commands/bot_spell_min_mana_pct.cpp bot_command_spell_min_mana_pct	excluded	S1 bots	-	
-zone/bot_commands/bot_spell_min_thresholds.cpp bot_command_spell_min_thresholds	excluded	S1 bots	-	
-zone/bot_commands/bot_spell_pursue_priority.cpp bot_command_spell_pursue_priority	excluded	S1 bots	-	
-zone/bot_commands/bot_spell_resist_limits.cpp bot_command_spell_resist_limits	excluded	S1 bots	-	
-zone/bot_commands/bot_spell_target_count.cpp bot_command_spell_target_count	excluded	S1 bots	-	
-zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_ids	excluded	S1 bots	-	
-zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_names	excluded	S1 bots	-	
-zone/bot_commands/bot_suspend.cpp bot_command_suspend	excluded	S1 bots	-	
-zone/bot_commands/bot_taunt.cpp bot_command_taunt	excluded	S1 bots	-	
-zone/bot_commands/bot_timer.cpp bot_command_timer	excluded	S1 bots	-	
-zone/bot_commands/bot_track.cpp bot_command_track	excluded	S1 bots	-	
-zone/bot_commands/bot_view_combos.cpp bot_command_view_combos	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::CheckBotSpells	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::CreateCloneBot	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::CreateCloneBotInventory	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::DeleteAllHealRotations	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::DeleteAllInspectMessages	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::DeleteBot	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::DeleteBotBlockedBuffs	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::DeleteBotSettings	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::DeleteBuffs	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::DeleteHealRotation	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::DeleteInspectMessage	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::DeleteItemBySlot	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::DeleteItems	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::DeletePetBuffs	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::DeletePetItems	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::DeletePetStats	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::DeleteStance	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::DeleteTimers	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::GetBotClassByID	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::GetBotExtraHasteByID	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::GetBotGenderByID	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::GetBotIDsByCharacterID	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::GetBotLevelByID	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::GetBotNameByID	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::GetBotRaceByID	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::GetOwnerID	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::GetRaceClassBitmask	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::GetSpellCastingChance	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadBot	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadBotBlockedBuffs	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadBotCommandSettings	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadBotID	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadBotSettings	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadBotSpellCastingChances	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadBotsList	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadBuffs	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadGroupedBotsByGroupID	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadHealRotation	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadHealRotationIDByBotID	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadHealRotationMembers	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadHealRotationTargets	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadInspectMessage	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadItemBySlot	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadItemSlots	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadItems	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadOwnerOptions	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadPetBuffs	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadPetIndex	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadPetItems	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadPetSpellID	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadPetStats	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::LoadStance	excluded	S1 bots	-	2 definitions
-zone/bot_database.cpp BotDatabase::LoadTimers	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::MapCommandedSpellTypeMinLevels	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::QueryBotCount	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::QueryInventoryCount	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::QueryNameAvailability	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::SaveAllArmorColorBySlot	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::SaveAllArmorColors	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::SaveAllInspectMessages	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::SaveBot	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::SaveBotBlockedBuffs	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::SaveBotSettings	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::SaveBuffs	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::SaveEquipmentColor	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::SaveHealRotation	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::SaveInspectMessage	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::SaveItemBySlot	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::SaveNewBot	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::SaveOwnerOption	excluded	S1 bots	-	2 definitions
-zone/bot_database.cpp BotDatabase::SavePetBuffs	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::SavePetItems	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::SavePetStats	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::SaveStance	excluded	S1 bots	-	2 definitions
-zone/bot_database.cpp BotDatabase::SaveTimers	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::UpdateInjectedBotCommandSettings	excluded	S1 bots	-	
-zone/bot_database.cpp BotDatabase::UpdateOrphanedBotCommandSettings	excluded	S1 bots	-	
-zone/bot_database.cpp ImplodePair	excluded	S1 bots	-	
-zone/bot_database.cpp join_pair	excluded	S1 bots	-	
-zone/bot_raid.cpp Bot::CreateBotRaid	excluded	S1 bots	-	
-zone/bot_raid.cpp Bot::ProcessBotGroupAdd	excluded	S1 bots	-	
-zone/bot_raid.cpp Bot::ProcessRaidInvite	excluded	S1 bots	-	
-zone/bot_raid.cpp Client::SpawnRaidBotsOnConnect	excluded	S1 bots	-	
-zone/bot_raid.cpp Raid::GetRaidBotMembers	excluded	S1 bots	-	
-zone/bot_raid.cpp Raid::GetRaidGroupBotMembers	excluded	S1 bots	-	
-zone/bot_raid.cpp Raid::GetRaidGroupMembers	excluded	S1 bots	-	
-zone/bot_raid.cpp Raid::HandleBotGroupDisband	excluded	S1 bots	-	
-zone/bot_raid.cpp Raid::HandleOfflineBots	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::AICastSpell	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::AIDoSpellCast	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::AIHealRotation	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::AI_AddBotSpells	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::AI_Bot_Event_SpellCastFinished	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::AI_EngagedCastCheck	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::AI_IdleCastCheck	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::AI_PursueCastCheck	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::AddSpellToBotEnforceList	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::AddSpellToBotList	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::BotCastCure	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::BotCastHeal	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::BotCastMez	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::BotCastNuke	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::BotCastPet	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::CanUseBotSpell	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotMagicianPetSpell	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForCharm	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForCure	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForFastHeal	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForGroupCompleteHeal	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHeal	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHealOverTime	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForHealOverTime	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForMez	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForNukeByBodyType	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForNukeByTargetType	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForPercentageHeal	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForRegularSingleTargetHeal	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForResistDebuff	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForRez	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForStunByTargetType	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForVeryFastHeal	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBestBotWizardNukeSpellByTargetResists	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBotMagicianPetType	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBotSpellsBySpellType	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffect	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffectAndTargetType	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetChanceToCastBySpellType	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetDebuffBotSpell	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetFirstBotSpellBySpellType	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetFirstBotSpellForSingleTargetHeal	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetFirstIncomingMobToMez	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::GetPrioritizedBotSpellsBySpellType	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::HasBotSpellEntry	excluded	S1 bots	-	
-zone/botspellsai.cpp Bot::IsValidSpellRange	excluded	S1 bots	-	
-zone/botspellsai.cpp IsSpellInBotList	excluded	S1 bots	-	
-zone/botspellsai.cpp ZoneDatabase::GetBotSpells	excluded	S1 bots	-	
+zone/bot.cpp Bot::AI_Bot_Init	unknown		-	
+zone/bot.cpp Bot::AI_Bot_Start	unknown		-	
+zone/bot.cpp Bot::AI_Process	unknown		-	
+zone/bot.cpp Bot::AI_Stop	unknown		-	
+zone/bot.cpp Bot::AddBotItem	unknown		-	
+zone/bot.cpp Bot::AddBotSpellSetting	unknown		-	
+zone/bot.cpp Bot::AddBotStartingItems	unknown		-	
+zone/bot.cpp Bot::AddBotToGroup	unknown		-	
+zone/bot.cpp Bot::AdvanceHealRotation	unknown		-	
+zone/bot.cpp Bot::AmICastingForHealRotation	unknown		-	
+zone/bot.cpp Bot::ApplySpell	unknown		-	
+zone/bot.cpp Bot::AssignBotSpellsToTypes	unknown		-	
+zone/bot.cpp Bot::AttemptAACastSpell	unknown		-	
+zone/bot.cpp Bot::AttemptAICastSpell	unknown		-	
+zone/bot.cpp Bot::AttemptCloseBeneficialSpells	unknown		-	
+zone/bot.cpp Bot::AttemptForcedCastSpell	unknown		-	
+zone/bot.cpp Bot::Bot	unknown		-	2 definitions
+zone/bot.cpp Bot::BotAddEquipItem	unknown		-	
+zone/bot.cpp Bot::BotGetSpellsByType	unknown		-	
+zone/bot.cpp Bot::BotHasEnoughMana	unknown		-	
+zone/bot.cpp Bot::BotMeditate	unknown		-	
+zone/bot.cpp Bot::BotOrderCampAll	present	crates/eq-quest-lua/src/bot_api.rs	-	
+zone/bot.cpp Bot::BotPassiveCheck	unknown		-	
+zone/bot.cpp Bot::BotProcessBlind	unknown		-	
+zone/bot.cpp Bot::BotPullerProcess	unknown		-	
+zone/bot.cpp Bot::BotRangedAttack	unknown		-	
+zone/bot.cpp Bot::BotRemoveEquipItem	unknown		-	
+zone/bot.cpp Bot::BotTradeAddItem	unknown		-	
+zone/bot.cpp Bot::CalcAGI	unknown		-	
+zone/bot.cpp Bot::CalcATK	unknown		-	
+zone/bot.cpp Bot::CalcBaseEndurance	unknown		-	
+zone/bot.cpp Bot::CalcBonuses	unknown		-	
+zone/bot.cpp Bot::CalcBotStats	unknown		-	
+zone/bot.cpp Bot::CalcCHA	unknown		-	
+zone/bot.cpp Bot::CalcCR	unknown		-	
+zone/bot.cpp Bot::CalcCorrup	unknown		-	
+zone/bot.cpp Bot::CalcCurrentWeight	unknown		-	
+zone/bot.cpp Bot::CalcDEX	unknown		-	
+zone/bot.cpp Bot::CalcDR	unknown		-	
+zone/bot.cpp Bot::CalcEnduranceRegen	unknown		-	
+zone/bot.cpp Bot::CalcEnduranceRegenCap	unknown		-	
+zone/bot.cpp Bot::CalcFR	unknown		-	
+zone/bot.cpp Bot::CalcHPRegen	unknown		-	
+zone/bot.cpp Bot::CalcHPRegenCap	unknown		-	
+zone/bot.cpp Bot::CalcINT	unknown		-	
+zone/bot.cpp Bot::CalcItemATKCap	unknown		-	
+zone/bot.cpp Bot::CalcMR	unknown		-	
+zone/bot.cpp Bot::CalcManaRegen	unknown		-	
+zone/bot.cpp Bot::CalcManaRegenCap	unknown		-	
+zone/bot.cpp Bot::CalcMaxEndurance	unknown		-	
+zone/bot.cpp Bot::CalcMaxHP	unknown		-	
+zone/bot.cpp Bot::CalcMaxMana	unknown		-	
+zone/bot.cpp Bot::CalcPR	unknown		-	
+zone/bot.cpp Bot::CalcRestState	unknown		-	
+zone/bot.cpp Bot::CalcSTA	unknown		-	
+zone/bot.cpp Bot::CalcSTR	unknown		-	
+zone/bot.cpp Bot::CalcSpellRecastTimer	unknown		-	
+zone/bot.cpp Bot::CalcWIS	unknown		-	
+zone/bot.cpp Bot::Camp	unknown		-	
+zone/bot.cpp Bot::CanCastSpellType	unknown		-	
+zone/bot.cpp Bot::CastChecks	unknown		-	
+zone/bot.cpp Bot::CastSpell	unknown		-	
+zone/bot.cpp Bot::ChangeBotRangedWeapons	unknown		-	
+zone/bot.cpp Bot::CheckBotDoubleAttack	unknown		-	
+zone/bot.cpp Bot::CheckCampSpawnConditions	unknown		-	
+zone/bot.cpp Bot::CheckCreateLimit	unknown		-	
+zone/bot.cpp Bot::CheckDataBucket	unknown		-	
+zone/bot.cpp Bot::CheckDisciplineReuseTimer	unknown		-	
+zone/bot.cpp Bot::CheckDoubleRangedAttack	unknown		-	
+zone/bot.cpp Bot::CheckHighEnoughLevelForBots	unknown		-	
+zone/bot.cpp Bot::CheckIfCasting	unknown		-	
+zone/bot.cpp Bot::CheckIfIncapacitated	unknown		-	
+zone/bot.cpp Bot::CheckItemReuseTimer	unknown		-	
+zone/bot.cpp Bot::CheckLoreConflict	unknown		-	
+zone/bot.cpp Bot::CheckSpawnLimit	unknown		-	
+zone/bot.cpp Bot::CheckSpellRecastTimer	unknown		-	
+zone/bot.cpp Bot::CheckTripleAttack	unknown		-	
+zone/bot.cpp Bot::CleanBotBlockedBuffs	unknown		-	
+zone/bot.cpp Bot::ClearDisciplineReuseTimer	unknown		-	
+zone/bot.cpp Bot::ClearExpiredTimers	unknown		-	
+zone/bot.cpp Bot::ClearItemReuseTimer	unknown		-	
+zone/bot.cpp Bot::ClearSpellRecastTimer	unknown		-	
+zone/bot.cpp Bot::CopyBotBlockedBuffs	unknown		-	
+zone/bot.cpp Bot::CopyBotBlockedPetBuffs	unknown		-	
+zone/bot.cpp Bot::CopyBotSpellSettings	unknown		-	
+zone/bot.cpp Bot::CountBotItem	unknown		-	
+zone/bot.cpp Bot::CreateDefaultNPCTypeStructForBot	unknown		-	
+zone/bot.cpp Bot::CreateHealRotation	unknown		-	
+zone/bot.cpp Bot::Damage	unknown		-	
+zone/bot.cpp Bot::Death	unknown		-	
+zone/bot.cpp Bot::DeleteBot	unknown		-	
+zone/bot.cpp Bot::DeleteBotSpellSetting	unknown		-	
+zone/bot.cpp Bot::DeletePet	unknown		-	
+zone/bot.cpp Bot::Depop	unknown		-	
+zone/bot.cpp Bot::DestroyHealRotation	unknown		-	
+zone/bot.cpp Bot::DetermineSpellTargets	unknown		-	
+zone/bot.cpp Bot::DoAttackRounds	unknown		-	
+zone/bot.cpp Bot::DoBuffTic	unknown		-	
+zone/bot.cpp Bot::DoCastSpell	unknown		-	
+zone/bot.cpp Bot::DoClassAttacks	unknown		-	
+zone/bot.cpp Bot::DoCombatPositioning	unknown		-	
+zone/bot.cpp Bot::DoEnduranceUpkeep	unknown		-	
+zone/bot.cpp Bot::DoFinishedSpellGroupTarget	unknown		-	
+zone/bot.cpp Bot::DoFinishedSpellSingleTarget	unknown		-	
+zone/bot.cpp Bot::DoItemClick	unknown		-	
+zone/bot.cpp Bot::DoOutOfCombatChecks	unknown		-	
+zone/bot.cpp Bot::DoResistCheck	unknown		-	
+zone/bot.cpp Bot::DoResistCheckBySpellType	unknown		-	
+zone/bot.cpp Bot::DoRiposte	unknown		-	
+zone/bot.cpp Bot::DoSpecialAttackDamage	unknown		-	
+zone/bot.cpp Bot::DyeArmor	unknown		-	
+zone/bot.cpp Bot::EquipBot	unknown		-	
+zone/bot.cpp Bot::Escape	unknown		-	
+zone/bot.cpp Bot::EvaluateCombatRange	unknown		-	
+zone/bot.cpp Bot::FillNPCTypeStruct	unknown		-	
+zone/bot.cpp Bot::FillSpawnStruct	unknown		-	
+zone/bot.cpp Bot::FinishTrade	unknown		-	
+zone/bot.cpp Bot::Fling	unknown		-	
+zone/bot.cpp Bot::GatherSpellTargets	unknown		-	
+zone/bot.cpp Bot::GenerateAppearance	unknown		-	
+zone/bot.cpp Bot::GenerateBaseHitPoints	unknown		-	
+zone/bot.cpp Bot::GenerateBaseManaPoints	unknown		-	
+zone/bot.cpp Bot::GenerateBaseStats	unknown		-	
+zone/bot.cpp Bot::GenerateSpecialAttacks	unknown		-	
+zone/bot.cpp Bot::GetAOERange	unknown		-	
+zone/bot.cpp Bot::GetATKRating	unknown		-	
+zone/bot.cpp Bot::GetActSpellDuration	unknown		-	
+zone/bot.cpp Bot::GetApplySpellList	unknown		-	
+zone/bot.cpp Bot::GetBaseSettingIDByShortName	unknown		-	
+zone/bot.cpp Bot::GetBaseSkillDamage	unknown		-	
+zone/bot.cpp Bot::GetBotBaseSetting	unknown		-	
+zone/bot.cpp Bot::GetBotByBotClientOwnerAndBotName	unknown		-	
+zone/bot.cpp Bot::GetBotItem	unknown		-	
+zone/bot.cpp Bot::GetBotItemBySlot	unknown		-	
+zone/bot.cpp Bot::GetBotItemSlots	unknown		-	
+zone/bot.cpp Bot::GetBotItems	unknown		-	
+zone/bot.cpp Bot::GetBotRangedValue	unknown		-	
+zone/bot.cpp Bot::GetBotSettingCategoryName	unknown		-	
+zone/bot.cpp Bot::GetBotSpellCategoryIDByShortName	unknown		-	
+zone/bot.cpp Bot::GetBotSpellCategoryName	unknown		-	
+zone/bot.cpp Bot::GetBotSpellCategoryShortName	unknown		-	
+zone/bot.cpp Bot::GetBotSpellSetting	unknown		-	
+zone/bot.cpp Bot::GetBotTarget	unknown		-	
+zone/bot.cpp Bot::GetBuffTargets	unknown		-	
+zone/bot.cpp Bot::GetClassHPFactor	unknown		-	
+zone/bot.cpp Bot::GetClickItem	unknown		-	
+zone/bot.cpp Bot::GetDefaultBotBaseSetting	unknown		-	
+zone/bot.cpp Bot::GetDefaultSetting	unknown		-	
+zone/bot.cpp Bot::GetDefaultSpellTypeAEOrGroupTargetCount	unknown		-	
+zone/bot.cpp Bot::GetDefaultSpellTypeAggroCheck	unknown		-	
+zone/bot.cpp Bot::GetDefaultSpellTypeAnnounceCast	unknown		-	
+zone/bot.cpp Bot::GetDefaultSpellTypeDelay	unknown		-	
+zone/bot.cpp Bot::GetDefaultSpellTypeEngagedPriority	unknown		-	
+zone/bot.cpp Bot::GetDefaultSpellTypeHold	unknown		-	
+zone/bot.cpp Bot::GetDefaultSpellTypeIdlePriority	unknown		-	
+zone/bot.cpp Bot::GetDefaultSpellTypeMaxHPLimit	unknown		-	
+zone/bot.cpp Bot::GetDefaultSpellTypeMaxManaLimit	unknown		-	
+zone/bot.cpp Bot::GetDefaultSpellTypeMaxThreshold	unknown		-	
+zone/bot.cpp Bot::GetDefaultSpellTypeMinHPLimit	unknown		-	
+zone/bot.cpp Bot::GetDefaultSpellTypeMinManaLimit	unknown		-	
+zone/bot.cpp Bot::GetDefaultSpellTypeMinThreshold	unknown		-	
+zone/bot.cpp Bot::GetDefaultSpellTypePriority	unknown		-	
+zone/bot.cpp Bot::GetDefaultSpellTypePursuePriority	unknown		-	
+zone/bot.cpp Bot::GetDefaultSpellTypeResistLimit	unknown		-	
+zone/bot.cpp Bot::GetDisciplineReuseRemainingTime	unknown		-	
+zone/bot.cpp Bot::GetDisciplineReuseTimer	unknown		-	
+zone/bot.cpp Bot::GetExpansionBitmask	unknown		-	
+zone/bot.cpp Bot::GetFirstBotInGroup	unknown		-	
+zone/bot.cpp Bot::GetHPRatioForSpellType	unknown		-	
+zone/bot.cpp Bot::GetHPString	unknown		-	
+zone/bot.cpp Bot::GetHandToHandDamage	unknown		-	
+zone/bot.cpp Bot::GetItemReuseRemainingTime	unknown		-	
+zone/bot.cpp Bot::GetItemReuseTimer	unknown		-	
+zone/bot.cpp Bot::GetMaxAGI	unknown		-	
+zone/bot.cpp Bot::GetMaxCHA	unknown		-	
+zone/bot.cpp Bot::GetMaxCR	unknown		-	
+zone/bot.cpp Bot::GetMaxCorrup	unknown		-	
+zone/bot.cpp Bot::GetMaxDEX	unknown		-	
+zone/bot.cpp Bot::GetMaxDR	unknown		-	
+zone/bot.cpp Bot::GetMaxFR	unknown		-	
+zone/bot.cpp Bot::GetMaxINT	unknown		-	
+zone/bot.cpp Bot::GetMaxMR	unknown		-	
+zone/bot.cpp Bot::GetMaxPR	unknown		-	
+zone/bot.cpp Bot::GetMaxResist	unknown		-	
+zone/bot.cpp Bot::GetMaxSTA	unknown		-	
+zone/bot.cpp Bot::GetMaxSTR	unknown		-	
+zone/bot.cpp Bot::GetMaxStat	unknown		-	
+zone/bot.cpp Bot::GetMaxWIS	unknown		-	
+zone/bot.cpp Bot::GetNeedsCured	unknown		-	
+zone/bot.cpp Bot::GetNeedsHateRedux	unknown		-	
+zone/bot.cpp Bot::GetNumberNeedingHealedInGroup	unknown		-	
+zone/bot.cpp Bot::GetOwner	unknown		-	
+zone/bot.cpp Bot::GetOwnerOrSelf	unknown		-	
+zone/bot.cpp Bot::GetParentSpellType	unknown		-	
+zone/bot.cpp Bot::GetPetBotSpellType	unknown		-	
+zone/bot.cpp Bot::GetPrimarySkillValue	unknown		-	
+zone/bot.cpp Bot::GetProcChances	unknown		-	
+zone/bot.cpp Bot::GetRawACNoShield	unknown		-	
+zone/bot.cpp Bot::GetRawItemAC	unknown		-	
+zone/bot.cpp Bot::GetReverseFactionCon	unknown		-	
+zone/bot.cpp Bot::GetSetting	unknown		-	
+zone/bot.cpp Bot::GetSpellByAA	unknown		-	
+zone/bot.cpp Bot::GetSpellByHealType	unknown		-	
+zone/bot.cpp Bot::GetSpellRecastRemainingTime	unknown		-	
+zone/bot.cpp Bot::GetSpellRecastTimer	unknown		-	
+zone/bot.cpp Bot::GetSpellTargetList	unknown		-	
+zone/bot.cpp Bot::GetSpellTypeIDByShortName	unknown		-	
+zone/bot.cpp Bot::GetSpellTypeNameByID	unknown		-	
+zone/bot.cpp Bot::GetSpellTypePriority	unknown		-	
+zone/bot.cpp Bot::GetSpellTypeShortNameByID	unknown		-	
+zone/bot.cpp Bot::GetSpellTypesPrioritized	unknown		-	
+zone/bot.cpp Bot::GetSubTypeNameByID	unknown		-	
+zone/bot.cpp Bot::GetTotalATK	unknown		-	
+zone/bot.cpp Bot::GetTotalPlayTime	unknown		-	
+zone/bot.cpp Bot::GetUltimateSpellTypeDelay	unknown		-	
+zone/bot.cpp Bot::GetUltimateSpellTypeHold	unknown		-	
+zone/bot.cpp Bot::GetUltimateSpellTypeMaxThreshold	unknown		-	
+zone/bot.cpp Bot::GetUltimateSpellTypeMinThreshold	unknown		-	
+zone/bot.cpp Bot::GetUltimateSpellTypeRecastCheck	unknown		-	
+zone/bot.cpp Bot::GroupHasBot	unknown		-	
+zone/bot.cpp Bot::GroupLeadershipAAHealthEnhancement	unknown		-	
+zone/bot.cpp Bot::GroupLeadershipAAHealthRegeneration	unknown		-	
+zone/bot.cpp Bot::GroupLeadershipAAManaEnhancement	unknown		-	
+zone/bot.cpp Bot::GroupLeadershipAAOffenseEnhancement	unknown		-	
+zone/bot.cpp Bot::HasBotItem	unknown		-	
+zone/bot.cpp Bot::HasControllablePet	unknown		-	
+zone/bot.cpp Bot::HasOrMayGetAggro	unknown		-	
+zone/bot.cpp Bot::HasRequiredLoSForPositioning	unknown		-	
+zone/bot.cpp Bot::HasValidAETarget	unknown		-	
+zone/bot.cpp Bot::HealRotationChecks	unknown		-	
+zone/bot.cpp Bot::HealRotationPokeTarget	unknown		-	
+zone/bot.cpp Bot::HealRotationTarget	unknown		-	
+zone/bot.cpp Bot::IsAIProcessValid	unknown		-	
+zone/bot.cpp Bot::IsAtRange	unknown		-	
+zone/bot.cpp Bot::IsBlockedBuff	unknown		-	
+zone/bot.cpp Bot::IsBlockedPetBuff	unknown		-	
+zone/bot.cpp Bot::IsBotAttackAllowed	unknown		-	
+zone/bot.cpp Bot::IsHealRotationActive	unknown		-	
+zone/bot.cpp Bot::IsHealRotationCaster	unknown		-	
+zone/bot.cpp Bot::IsHealRotationReady	unknown		-	
+zone/bot.cpp Bot::IsImmuneToBotSpell	unknown		-	
+zone/bot.cpp Bot::IsImmuneToSpell	unknown		-	
+zone/bot.cpp Bot::IsMobEngagedByAnyone	unknown		-	
+zone/bot.cpp Bot::IsMyHealRotationSet	unknown		-	
+zone/bot.cpp Bot::IsSitting	unknown		-	
+zone/bot.cpp Bot::IsStanding	unknown		-	
+zone/bot.cpp Bot::IsTargetAlreadyReceivingSpell	unknown		-	
+zone/bot.cpp Bot::IsValidBotBaseSetting	unknown		-	
+zone/bot.cpp Bot::IsValidBotSpellCategory	unknown		-	
+zone/bot.cpp Bot::IsValidBotSpellType	unknown		-	
+zone/bot.cpp Bot::IsValidBotStance	unknown		-	
+zone/bot.cpp Bot::IsValidMezTarget	unknown		-	
+zone/bot.cpp Bot::IsValidName	unknown		-	2 definitions
+zone/bot.cpp Bot::IsValidRaceClassCombo	unknown		-	2 definitions
+zone/bot.cpp Bot::IsValidSpellTypeBySpellID	unknown		-	
+zone/bot.cpp Bot::IsValidSpellTypeSubType	unknown		-	
+zone/bot.cpp Bot::IsValidSubType	unknown		-	
+zone/bot.cpp Bot::IsValidTarget	unknown		-	
+zone/bot.cpp Bot::IsValidTargetType	unknown		-	
+zone/bot.cpp Bot::JoinHealRotationMemberPool	unknown		-	
+zone/bot.cpp Bot::LeaveHealRotationMemberPool	unknown		-	
+zone/bot.cpp Bot::LevelBotWithClient	unknown		-	
+zone/bot.cpp Bot::LevelRegen	unknown		-	
+zone/bot.cpp Bot::ListBotSpellSettings	unknown		-	
+zone/bot.cpp Bot::ListBotSpells	unknown		-	
+zone/bot.cpp Bot::LoadAAs	unknown		-	
+zone/bot.cpp Bot::LoadAndSpawnAllZonedBots	unknown		-	
+zone/bot.cpp Bot::LoadBot	unknown		-	
+zone/bot.cpp Bot::LoadBotSpellSettings	unknown		-	
+zone/bot.cpp Bot::LoadDefaultBotSettings	unknown		-	
+zone/bot.cpp Bot::LoadPet	unknown		-	
+zone/bot.cpp Bot::MakePet	unknown		-	
+zone/bot.cpp Bot::MaxSkill	unknown		-	
+zone/bot.cpp Bot::OwnerMessage	unknown		-	
+zone/bot.cpp Bot::PerformTradeWithClient	unknown		-	
+zone/bot.cpp Bot::PlotBotPositionAroundTarget	unknown		-	
+zone/bot.cpp Bot::PrecastChecks	unknown		-	
+zone/bot.cpp Bot::Process	unknown		-	
+zone/bot.cpp Bot::ProcessBotGroupDisband	unknown		-	
+zone/bot.cpp Bot::ProcessBotGroupInvite	unknown		-	
+zone/bot.cpp Bot::ProcessBotInspectionRequest	unknown		-	
+zone/bot.cpp Bot::ProcessBotOwnerRefDelete	unknown		-	
+zone/bot.cpp Bot::ProcessClientZoneChange	unknown		-	
+zone/bot.cpp Bot::PullingFlagChecks	unknown		-	
+zone/bot.cpp Bot::RaidGroupSay	unknown		-	
+zone/bot.cpp Bot::RemoveBotFromGroup	unknown		-	
+zone/bot.cpp Bot::RemoveBotFromRaid	unknown		-	
+zone/bot.cpp Bot::RemoveBotItem	unknown		-	
+zone/bot.cpp Bot::RemoveBotItemBySlot	unknown		-	
+zone/bot.cpp Bot::RequiresLoSForPositioning	unknown		-	
+zone/bot.cpp Bot::ResetBotSpellSettings	unknown		-	
+zone/bot.cpp Bot::ReturningFlagChecks	unknown		-	
+zone/bot.cpp Bot::RunToGoalWithJitter	unknown		-	
+zone/bot.cpp Bot::Save	unknown		-	
+zone/bot.cpp Bot::SavePet	unknown		-	
+zone/bot.cpp Bot::SendPayload	unknown		-	
+zone/bot.cpp Bot::SendSpellAnim	unknown		-	
+zone/bot.cpp Bot::SetAttackTimer	unknown		-	
+zone/bot.cpp Bot::SetBerserkState	unknown		-	
+zone/bot.cpp Bot::SetBotBaseSetting	unknown		-	
+zone/bot.cpp Bot::SetBotBlockedBuff	unknown		-	
+zone/bot.cpp Bot::SetBotBlockedPetBuff	unknown		-	
+zone/bot.cpp Bot::SetBotEnforceSpellSetting	unknown		-	
+zone/bot.cpp Bot::SetBotID	unknown		-	
+zone/bot.cpp Bot::SetBotSetting	unknown		-	
+zone/bot.cpp Bot::SetBotSpellID	unknown		-	
+zone/bot.cpp Bot::SetBotSpellRecastTimer	unknown		-	
+zone/bot.cpp Bot::SetCastedSpellType	unknown		-	
+zone/bot.cpp Bot::SetCombatJitter	unknown		-	
+zone/bot.cpp Bot::SetDefaultBotStance	unknown		-	
+zone/bot.cpp Bot::SetDisciplineReuseTimer	unknown		-	
+zone/bot.cpp Bot::SetEndurance	unknown		-	
+zone/bot.cpp Bot::SetExpansionBitmask	unknown		-	
+zone/bot.cpp Bot::SetFollowMob	unknown		-	
+zone/bot.cpp Bot::SetGuardMode	unknown		-	
+zone/bot.cpp Bot::SetHoldMode	unknown		-	
+zone/bot.cpp Bot::SetItemReuseTimer	unknown		-	
+zone/bot.cpp Bot::SetLeashOwner	unknown		-	
+zone/bot.cpp Bot::SetLevel	unknown		-	
+zone/bot.cpp Bot::SetMyCastingForHealRotation	unknown		-	
+zone/bot.cpp Bot::SetOwnerTarget	unknown		-	
+zone/bot.cpp Bot::SetSpellDuration	unknown		-	
+zone/bot.cpp Bot::SetSpellRecastTimer	unknown		-	
+zone/bot.cpp Bot::SetSpellTypePriority	unknown		-	
+zone/bot.cpp Bot::SetSuffix	unknown		-	
+zone/bot.cpp Bot::SetSurname	unknown		-	
+zone/bot.cpp Bot::SetTarget	unknown		-	
+zone/bot.cpp Bot::SetTitle	unknown		-	
+zone/bot.cpp Bot::Signal	unknown		-	
+zone/bot.cpp Bot::Sit	unknown		-	
+zone/bot.cpp Bot::Spawn	unknown		-	
+zone/bot.cpp Bot::SpawnedBotCount	unknown		-	
+zone/bot.cpp Bot::SpellEffect	unknown		-	
+zone/bot.cpp Bot::SpellOnTarget	unknown		-	
+zone/bot.cpp Bot::SpellProcess	unknown		-	
+zone/bot.cpp Bot::Stand	unknown		-	
+zone/bot.cpp Bot::TargetValidation	unknown		-	
+zone/bot.cpp Bot::TryAutoDefend	unknown		-	
+zone/bot.cpp Bot::TryBardMovementCasts	unknown		-	
+zone/bot.cpp Bot::TryEvade	unknown		-	
+zone/bot.cpp Bot::TryFacingTarget	unknown		-	
+zone/bot.cpp Bot::TryFinishingBlow	unknown		-	
+zone/bot.cpp Bot::TryIdleChecks	unknown		-	
+zone/bot.cpp Bot::TryItemClick	unknown		-	
+zone/bot.cpp Bot::TryMeditate	unknown		-	
+zone/bot.cpp Bot::TryNonCombatMovementChecks	unknown		-	
+zone/bot.cpp Bot::TryPursueTarget	unknown		-	
+zone/bot.cpp Bot::UpdateBotSpellSetting	unknown		-	
+zone/bot.cpp Bot::UpdateGroupCastingRoles	unknown		-	
+zone/bot.cpp Bot::UseDiscipline	unknown		-	
+zone/bot.cpp Bot::UseHealRotationAdaptiveTargeting	unknown		-	
+zone/bot.cpp Bot::UseHealRotationFastHeals	unknown		-	
+zone/bot.cpp Bot::ValidStateCheck	unknown		-	
+zone/bot.cpp Bot::Zone	unknown		-	
+zone/bot.cpp Bot::~Bot	unknown		-	
+zone/bot.cpp EntityList::AddBot	unknown		-	
+zone/bot.cpp EntityList::GetBotByBotID	unknown		-	
+zone/bot.cpp EntityList::GetBotByBotName	unknown		-	
+zone/bot.cpp EntityList::GetBotOwnerByBotEntityID	unknown		-	
+zone/bot.cpp EntityList::GetBotOwnerByBotID	unknown		-	
+zone/bot.cpp EntityList::GetBotsByBotOwnerCharacterID	unknown		-	
+zone/bot.cpp EntityList::GetMobByBotID	unknown		-	
+zone/bot.cpp EntityList::RemoveBot	unknown		-	
+zone/bot.cpp EntityList::ShowSpawnWindow	unknown		-	
+zone/bot_command.cpp SendSpellTypeWindow	unknown		-	
+zone/bot_command.cpp bot_command_add	unknown		-	
+zone/bot_command.cpp bot_command_deinit	unknown		-	
+zone/bot_command.cpp bot_command_init	unknown		-	
+zone/bot_command.cpp bot_command_not_avail	unknown		-	
+zone/bot_command.cpp bot_command_real_dispatch	unknown		-	
+zone/bot_command.cpp helper_bot_appearance_fail	unknown		-	
+zone/bot_command.cpp helper_bot_appearance_form_final	unknown		-	
+zone/bot_command.cpp helper_bot_appearance_form_update	unknown		-	
+zone/bot_command.cpp helper_bot_create	unknown		-	
+zone/bot_command.cpp helper_bot_follow_option_chain	unknown		-	
+zone/bot_command.cpp helper_command_alias_fail	unknown		-	
+zone/bot_command.cpp helper_command_disabled	unknown		-	
+zone/bot_command.cpp helper_is_help_or_usage	unknown		-	
+zone/bot_command.cpp helper_no_available_bots	unknown		-	
+zone/bot_command.cpp helper_send_available_subcommands	unknown		-	
+zone/bot_command.cpp helper_send_usage_required_bots	unknown		-	
+zone/bot_commands/bot_actionable.cpp bot_command_actionable	unknown		-	
+zone/bot_commands/bot_appearance.cpp bot_command_appearance	unknown		-	
+zone/bot_commands/bot_appearance.cpp bot_command_beard_color	unknown		-	
+zone/bot_commands/bot_appearance.cpp bot_command_beard_style	unknown		-	
+zone/bot_commands/bot_appearance.cpp bot_command_details	unknown		-	
+zone/bot_commands/bot_appearance.cpp bot_command_dye_armor	unknown		-	
+zone/bot_commands/bot_appearance.cpp bot_command_eyes	unknown		-	
+zone/bot_commands/bot_appearance.cpp bot_command_face	unknown		-	
+zone/bot_commands/bot_appearance.cpp bot_command_hair_color	unknown		-	
+zone/bot_commands/bot_appearance.cpp bot_command_hairstyle	unknown		-	
+zone/bot_commands/bot_appearance.cpp bot_command_heritage	unknown		-	
+zone/bot_commands/bot_appearance.cpp bot_command_tattoo	unknown		-	
+zone/bot_commands/bot_appearance.cpp bot_command_woad	unknown		-	
+zone/bot_commands/bot_apply_poison.cpp bot_command_apply_poison	unknown		-	
+zone/bot_commands/bot_apply_potion.cpp bot_command_apply_potion	unknown		-	
+zone/bot_commands/bot_attack.cpp bot_command_attack	unknown		-	
+zone/bot_commands/bot_behind_mob.cpp bot_command_behind_mob	unknown		-	
+zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_buffs	unknown		-	
+zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_pet_buffs	unknown		-	
+zone/bot_commands/bot_bot.cpp bot_command_bot	unknown		-	
+zone/bot_commands/bot_bot.cpp bot_command_camp	unknown		-	
+zone/bot_commands/bot_bot.cpp bot_command_clone	unknown		-	
+zone/bot_commands/bot_bot.cpp bot_command_create	unknown		-	
+zone/bot_commands/bot_bot.cpp bot_command_delete	unknown		-	
+zone/bot_commands/bot_bot.cpp bot_command_follow_distance	unknown		-	
+zone/bot_commands/bot_bot.cpp bot_command_inspect_message	unknown		-	
+zone/bot_commands/bot_bot.cpp bot_command_list_bots	unknown		-	
+zone/bot_commands/bot_bot.cpp bot_command_report	unknown		-	
+zone/bot_commands/bot_bot.cpp bot_command_spawn	unknown		-	
+zone/bot_commands/bot_bot.cpp bot_command_stance	unknown		-	
+zone/bot_commands/bot_bot.cpp bot_command_stop_melee_level	unknown		-	
+zone/bot_commands/bot_bot.cpp bot_command_summon	unknown		-	
+zone/bot_commands/bot_bot.cpp bot_command_toggle_helm	unknown		-	
+zone/bot_commands/bot_bot.cpp bot_command_toggle_ranged	unknown		-	
+zone/bot_commands/bot_bot.cpp bot_command_update	unknown		-	
+zone/bot_commands/bot_bot_settings.cpp bot_command_bot_settings	unknown		-	
+zone/bot_commands/bot_cast.cpp bot_command_cast	unknown		-	
+zone/bot_commands/bot_class_race_list.cpp bot_command_class_race_list	unknown		-	
+zone/bot_commands/bot_click_item.cpp bot_command_click_item	unknown		-	
+zone/bot_commands/bot_copy_settings.cpp bot_command_copy_settings	unknown		-	
+zone/bot_commands/bot_default_settings.cpp bot_command_default_settings	unknown		-	
+zone/bot_commands/bot_depart.cpp bot_command_depart	unknown		-	
+zone/bot_commands/bot_discipline.cpp bot_command_discipline	unknown		-	
+zone/bot_commands/bot_distance_ranged.cpp bot_command_distance_ranged	unknown		-	
+zone/bot_commands/bot_find_aliases.cpp bot_command_find_aliases	unknown		-	
+zone/bot_commands/bot_follow.cpp bot_command_follow	unknown		-	
+zone/bot_commands/bot_guard.cpp bot_command_guard	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adaptive_targeting	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_add_member	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_add_target	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adjust_critical	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adjust_safe	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_casting_override	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_change_interval	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_clear_hot	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_clear_targets	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_create	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_delete	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_fast_heals	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_list	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_remove_member	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_remove_target	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_reset_limits	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_save	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_set_hot	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_start	unknown		-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_stop	unknown		-	
+zone/bot_commands/bot_help.cpp bot_command_help	unknown		-	
+zone/bot_commands/bot_hold.cpp bot_command_hold	unknown		-	
+zone/bot_commands/bot_illusion_block.cpp bot_command_illusion_block	unknown		-	
+zone/bot_commands/bot_inventory.cpp bot_command_inventory	unknown		-	
+zone/bot_commands/bot_inventory.cpp bot_command_inventory_give	unknown		-	
+zone/bot_commands/bot_inventory.cpp bot_command_inventory_list	unknown		-	
+zone/bot_commands/bot_inventory.cpp bot_command_inventory_remove	unknown		-	
+zone/bot_commands/bot_inventory.cpp bot_command_inventory_window	unknown		-	
+zone/bot_commands/bot_item_use.cpp bot_command_item_use	unknown		-	
+zone/bot_commands/bot_max_melee_range.cpp bot_command_max_melee_range	unknown		-	
+zone/bot_commands/bot_name.cpp bot_command_suffix	unknown		-	
+zone/bot_commands/bot_name.cpp bot_command_surname	unknown		-	
+zone/bot_commands/bot_name.cpp bot_command_title	unknown		-	
+zone/bot_commands/bot_owner_option.cpp bot_command_owner_option	unknown		-	
+zone/bot_commands/bot_pet.cpp bot_command_pet	unknown		-	
+zone/bot_commands/bot_pet.cpp bot_command_pet_get_lost	unknown		-	
+zone/bot_commands/bot_pet.cpp bot_command_pet_remove	unknown		-	
+zone/bot_commands/bot_pet.cpp bot_command_pet_set_type	unknown		-	
+zone/bot_commands/bot_pick_lock.cpp bot_command_pick_lock	unknown		-	
+zone/bot_commands/bot_pickpocket.cpp bot_command_pickpocket	unknown		-	
+zone/bot_commands/bot_precombat.cpp bot_command_precombat	unknown		-	
+zone/bot_commands/bot_pull.cpp bot_command_pull	unknown		-	
+zone/bot_commands/bot_release.cpp bot_command_release	unknown		-	
+zone/bot_commands/bot_set_assistee.cpp bot_command_set_assistee	unknown		-	
+zone/bot_commands/bot_sit_hp_percent.cpp bot_command_sit_hp_percent	unknown		-	
+zone/bot_commands/bot_sit_in_combat.cpp bot_command_sit_in_combat	unknown		-	
+zone/bot_commands/bot_sit_mana_percent.cpp bot_command_sit_mana_percent	unknown		-	
+zone/bot_commands/bot_spell.cpp bot_command_enforce_spell_list	unknown		-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_list	unknown		-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_add	unknown		-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_delete	unknown		-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_list	unknown		-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_toggle	unknown		-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_update	unknown		-	
+zone/bot_commands/bot_spell.cpp bot_spell_info_dialogue_window	unknown		-	
+zone/bot_commands/bot_spell_aggro_checks.cpp bot_command_spell_aggro_checks	unknown		-	
+zone/bot_commands/bot_spell_announce_cast.cpp bot_command_spell_announce_cast	unknown		-	
+zone/bot_commands/bot_spell_delays.cpp bot_command_spell_delays	unknown		-	
+zone/bot_commands/bot_spell_engaged_priority.cpp bot_command_spell_engaged_priority	unknown		-	
+zone/bot_commands/bot_spell_holds.cpp bot_command_spell_holds	unknown		-	
+zone/bot_commands/bot_spell_idle_priority.cpp bot_command_spell_idle_priority	unknown		-	
+zone/bot_commands/bot_spell_max_hp_pct.cpp bot_command_spell_max_hp_pct	unknown		-	
+zone/bot_commands/bot_spell_max_mana_pct.cpp bot_command_spell_max_mana_pct	unknown		-	
+zone/bot_commands/bot_spell_max_thresholds.cpp bot_command_spell_max_thresholds	unknown		-	
+zone/bot_commands/bot_spell_min_hp_pct.cpp bot_command_spell_min_hp_pct	unknown		-	
+zone/bot_commands/bot_spell_min_mana_pct.cpp bot_command_spell_min_mana_pct	unknown		-	
+zone/bot_commands/bot_spell_min_thresholds.cpp bot_command_spell_min_thresholds	unknown		-	
+zone/bot_commands/bot_spell_pursue_priority.cpp bot_command_spell_pursue_priority	unknown		-	
+zone/bot_commands/bot_spell_resist_limits.cpp bot_command_spell_resist_limits	unknown		-	
+zone/bot_commands/bot_spell_target_count.cpp bot_command_spell_target_count	unknown		-	
+zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_ids	unknown		-	
+zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_names	unknown		-	
+zone/bot_commands/bot_suspend.cpp bot_command_suspend	unknown		-	
+zone/bot_commands/bot_taunt.cpp bot_command_taunt	unknown		-	
+zone/bot_commands/bot_timer.cpp bot_command_timer	unknown		-	
+zone/bot_commands/bot_track.cpp bot_command_track	unknown		-	
+zone/bot_commands/bot_view_combos.cpp bot_command_view_combos	unknown		-	
+zone/bot_database.cpp BotDatabase::CheckBotSpells	unknown		-	
+zone/bot_database.cpp BotDatabase::CreateCloneBot	unknown		-	
+zone/bot_database.cpp BotDatabase::CreateCloneBotInventory	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteAllHealRotations	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteAllInspectMessages	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteBot	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteBotBlockedBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteBotSettings	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteHealRotation	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteInspectMessage	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteItemBySlot	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteItems	unknown		-	
+zone/bot_database.cpp BotDatabase::DeletePetBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::DeletePetItems	unknown		-	
+zone/bot_database.cpp BotDatabase::DeletePetStats	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteStance	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteTimers	unknown		-	
+zone/bot_database.cpp BotDatabase::GetBotClassByID	unknown		-	
+zone/bot_database.cpp BotDatabase::GetBotExtraHasteByID	unknown		-	
+zone/bot_database.cpp BotDatabase::GetBotGenderByID	unknown		-	
+zone/bot_database.cpp BotDatabase::GetBotIDsByCharacterID	unknown		-	
+zone/bot_database.cpp BotDatabase::GetBotLevelByID	unknown		-	
+zone/bot_database.cpp BotDatabase::GetBotNameByID	unknown		-	
+zone/bot_database.cpp BotDatabase::GetBotRaceByID	unknown		-	
+zone/bot_database.cpp BotDatabase::GetOwnerID	unknown		-	
+zone/bot_database.cpp BotDatabase::GetRaceClassBitmask	unknown		-	
+zone/bot_database.cpp BotDatabase::GetSpellCastingChance	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBot	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBotBlockedBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBotCommandSettings	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBotID	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBotSettings	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBotSpellCastingChances	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBotsList	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadGroupedBotsByGroupID	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadHealRotation	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadHealRotationIDByBotID	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadHealRotationMembers	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadHealRotationTargets	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadInspectMessage	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadItemBySlot	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadItemSlots	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadItems	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadOwnerOptions	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadPetBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadPetIndex	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadPetItems	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadPetSpellID	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadPetStats	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadStance	unknown		-	2 definitions
+zone/bot_database.cpp BotDatabase::LoadTimers	unknown		-	
+zone/bot_database.cpp BotDatabase::MapCommandedSpellTypeMinLevels	unknown		-	
+zone/bot_database.cpp BotDatabase::QueryBotCount	unknown		-	
+zone/bot_database.cpp BotDatabase::QueryInventoryCount	unknown		-	
+zone/bot_database.cpp BotDatabase::QueryNameAvailability	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveAllArmorColorBySlot	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveAllArmorColors	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveAllInspectMessages	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveBot	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveBotBlockedBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveBotSettings	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveEquipmentColor	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveHealRotation	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveInspectMessage	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveItemBySlot	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveNewBot	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveOwnerOption	unknown		-	2 definitions
+zone/bot_database.cpp BotDatabase::SavePetBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::SavePetItems	unknown		-	
+zone/bot_database.cpp BotDatabase::SavePetStats	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveStance	unknown		-	2 definitions
+zone/bot_database.cpp BotDatabase::SaveTimers	unknown		-	
+zone/bot_database.cpp BotDatabase::UpdateInjectedBotCommandSettings	unknown		-	
+zone/bot_database.cpp BotDatabase::UpdateOrphanedBotCommandSettings	unknown		-	
+zone/bot_database.cpp ImplodePair	present	crates/eq-db-repos/src/ext/rules.rs	-	
+zone/bot_database.cpp join_pair	unknown		-	
+zone/bot_raid.cpp Bot::CreateBotRaid	unknown		-	
+zone/bot_raid.cpp Bot::ProcessBotGroupAdd	unknown		-	
+zone/bot_raid.cpp Bot::ProcessRaidInvite	unknown		-	
+zone/bot_raid.cpp Client::SpawnRaidBotsOnConnect	unknown		-	
+zone/bot_raid.cpp Raid::GetRaidBotMembers	unknown		-	
+zone/bot_raid.cpp Raid::GetRaidGroupBotMembers	unknown		-	
+zone/bot_raid.cpp Raid::GetRaidGroupMembers	unknown		-	
+zone/bot_raid.cpp Raid::HandleBotGroupDisband	unknown		-	
+zone/bot_raid.cpp Raid::HandleOfflineBots	unknown		-	
+zone/botspellsai.cpp Bot::AICastSpell	unknown		-	
+zone/botspellsai.cpp Bot::AIDoSpellCast	unknown		-	
+zone/botspellsai.cpp Bot::AIHealRotation	unknown		-	
+zone/botspellsai.cpp Bot::AI_AddBotSpells	unknown		-	
+zone/botspellsai.cpp Bot::AI_Bot_Event_SpellCastFinished	unknown		-	
+zone/botspellsai.cpp Bot::AI_EngagedCastCheck	unknown		-	
+zone/botspellsai.cpp Bot::AI_IdleCastCheck	unknown		-	
+zone/botspellsai.cpp Bot::AI_PursueCastCheck	unknown		-	
+zone/botspellsai.cpp Bot::AddSpellToBotEnforceList	unknown		-	
+zone/botspellsai.cpp Bot::AddSpellToBotList	unknown		-	
+zone/botspellsai.cpp Bot::BotCastCure	unknown		-	
+zone/botspellsai.cpp Bot::BotCastHeal	unknown		-	
+zone/botspellsai.cpp Bot::BotCastMez	unknown		-	
+zone/botspellsai.cpp Bot::BotCastNuke	unknown		-	
+zone/botspellsai.cpp Bot::BotCastPet	unknown		-	
+zone/botspellsai.cpp Bot::CanUseBotSpell	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotMagicianPetSpell	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForCharm	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForCure	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForFastHeal	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForGroupCompleteHeal	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHeal	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHealOverTime	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForHealOverTime	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForMez	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForNukeByBodyType	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForNukeByTargetType	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForPercentageHeal	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForRegularSingleTargetHeal	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForResistDebuff	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForRez	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForStunByTargetType	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForVeryFastHeal	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotWizardNukeSpellByTargetResists	unknown		-	
+zone/botspellsai.cpp Bot::GetBotMagicianPetType	unknown		-	
+zone/botspellsai.cpp Bot::GetBotSpellsBySpellType	unknown		-	
+zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffect	unknown		-	
+zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffectAndTargetType	unknown		-	
+zone/botspellsai.cpp Bot::GetChanceToCastBySpellType	unknown		-	
+zone/botspellsai.cpp Bot::GetDebuffBotSpell	unknown		-	
+zone/botspellsai.cpp Bot::GetFirstBotSpellBySpellType	unknown		-	
+zone/botspellsai.cpp Bot::GetFirstBotSpellForSingleTargetHeal	unknown		-	
+zone/botspellsai.cpp Bot::GetFirstIncomingMobToMez	unknown		-	
+zone/botspellsai.cpp Bot::GetPrioritizedBotSpellsBySpellType	unknown		-	
+zone/botspellsai.cpp Bot::HasBotSpellEntry	unknown		-	
+zone/botspellsai.cpp Bot::IsValidSpellRange	unknown		-	
+zone/botspellsai.cpp IsSpellInBotList	unknown		-	
+zone/botspellsai.cpp ZoneDatabase::GetBotSpells	unknown		-	
 zone/cheat_manager.cpp CheatManager::CheatDetected	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cheat_manager.cpp CheatManager::CheckMemTimer	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cheat_manager.cpp CheatManager::ClientProcess	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
@@ -3209,7 +3209,7 @@ zone/gm_commands/logs.cpp command_logs	excluded	counted in gm-commands and gm-su
 zone/gm_commands/lootsim.cpp command_lootsim	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/gm_commands/makepet.cpp command_makepet	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/gm_commands/memspell.cpp command_memspell	excluded	counted in gm-commands and gm-sub-commands	-	
-zone/gm_commands/merchantshop.cpp command_merchantshop	excluded	S2 mercenaries	-	
+zone/gm_commands/merchantshop.cpp command_merchantshop	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/gm_commands/modifynpcstat.cpp GetModifyNPCStatDescription	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/gm_commands/modifynpcstat.cpp GetModifyNPCStatMap	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/gm_commands/modifynpcstat.cpp ListModifyNPCStatMap	excluded	counted in gm-commands and gm-sub-commands	-	
@@ -3739,80 +3739,80 @@ zone/lua_bit.cpp bit_bnot	excluded	counted in lua-api	-
 zone/lua_bit.cpp bit_tobit	excluded	counted in lua-api	-	
 zone/lua_bit.cpp bit_tohex	excluded	counted in lua-api	-	
 zone/lua_bit.cpp luaopen_bit_embed	excluded	counted in lua-api	-	
-zone/lua_bot.cpp Lua_Bot::AddBotItem	excluded	S1 bots	-	9 definitions
-zone/lua_bot.cpp Lua_Bot::AddItem	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::ApplySpell	excluded	S1 bots	-	4 definitions
-zone/lua_bot.cpp Lua_Bot::ApplySpellGroup	excluded	S1 bots	-	4 definitions
-zone/lua_bot.cpp Lua_Bot::ApplySpellRaid	excluded	S1 bots	-	5 definitions
-zone/lua_bot.cpp Lua_Bot::Camp	excluded	S1 bots	-	2 definitions
-zone/lua_bot.cpp Lua_Bot::ClearDisciplineReuseTimer	excluded	S1 bots	-	2 definitions
-zone/lua_bot.cpp Lua_Bot::ClearItemReuseTimer	excluded	S1 bots	-	2 definitions
-zone/lua_bot.cpp Lua_Bot::ClearSpellRecastTimer	excluded	S1 bots	-	2 definitions
-zone/lua_bot.cpp Lua_Bot::CountAugmentEquippedByID	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::CountBotItem	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::CountItemEquippedByID	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::DeleteBot	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::DeleteBucket	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::Escape	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::Fling	excluded	S1 bots	-	6 definitions
-zone/lua_bot.cpp Lua_Bot::GetAugmentAt	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetAugmentIDAt	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetAugmentIDsBySlotID	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetBaseAGI	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetBaseCHA	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetBaseDEX	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetBaseINT	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetBaseSTA	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetBaseSTR	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetBaseWIS	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetBotID	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetBotItem	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetBotItemIDBySlot	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetBucket	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetBucketExpires	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetBucketRemaining	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetClassAbbreviation	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetDisciplineReuseTimer	excluded	S1 bots	-	2 definitions
-zone/lua_bot.cpp Lua_Bot::GetExpansionBitmask	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetGroup	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetHealAmount	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetInstrumentMod	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetItemAt	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetItemIDAt	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetItemReuseTimer	excluded	S1 bots	-	2 definitions
-zone/lua_bot.cpp Lua_Bot::GetOwner	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetRaceAbbreviation	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetRawItemAC	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetSpellDamage	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::GetSpellRecastTimer	excluded	S1 bots	-	2 definitions
-zone/lua_bot.cpp Lua_Bot::HasAugmentEquippedByID	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::HasBotItem	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::HasBotSpellEntry	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::HasItemEquippedByID	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::IsGrouped	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::IsSitting	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::IsStanding	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::OwnerMessage	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::RaidGroupSay	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::ReloadBotDataBuckets	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::ReloadBotOwnerDataBuckets	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::ReloadBotSpellSettings	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::ReloadBotSpells	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::RemoveBotItem	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::SendPayload	excluded	S1 bots	-	2 definitions
-zone/lua_bot.cpp Lua_Bot::SendSpellAnim	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::SetBucket	excluded	S1 bots	-	2 definitions
-zone/lua_bot.cpp Lua_Bot::SetDisciplineReuseTimer	excluded	S1 bots	-	2 definitions
-zone/lua_bot.cpp Lua_Bot::SetExpansionBitmask	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::SetItemReuseTimer	excluded	S1 bots	-	2 definitions
-zone/lua_bot.cpp Lua_Bot::SetSpellDuration	excluded	S1 bots	-	4 definitions
-zone/lua_bot.cpp Lua_Bot::SetSpellDurationGroup	excluded	S1 bots	-	4 definitions
-zone/lua_bot.cpp Lua_Bot::SetSpellDurationRaid	excluded	S1 bots	-	5 definitions
-zone/lua_bot.cpp Lua_Bot::SetSpellRecastTimer	excluded	S1 bots	-	2 definitions
-zone/lua_bot.cpp Lua_Bot::Signal	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::Sit	excluded	S1 bots	-	
-zone/lua_bot.cpp Lua_Bot::Stand	excluded	S1 bots	-	
-zone/lua_bot.cpp lua_register_bot	excluded	S1 bots	-	
+zone/lua_bot.cpp Lua_Bot::AddBotItem	excluded	counted in lua-api	-	9 definitions
+zone/lua_bot.cpp Lua_Bot::AddItem	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::ApplySpell	excluded	counted in lua-api	-	4 definitions
+zone/lua_bot.cpp Lua_Bot::ApplySpellGroup	excluded	counted in lua-api	-	4 definitions
+zone/lua_bot.cpp Lua_Bot::ApplySpellRaid	excluded	counted in lua-api	-	5 definitions
+zone/lua_bot.cpp Lua_Bot::Camp	excluded	counted in lua-api	-	2 definitions
+zone/lua_bot.cpp Lua_Bot::ClearDisciplineReuseTimer	excluded	counted in lua-api	-	2 definitions
+zone/lua_bot.cpp Lua_Bot::ClearItemReuseTimer	excluded	counted in lua-api	-	2 definitions
+zone/lua_bot.cpp Lua_Bot::ClearSpellRecastTimer	excluded	counted in lua-api	-	2 definitions
+zone/lua_bot.cpp Lua_Bot::CountAugmentEquippedByID	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::CountBotItem	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::CountItemEquippedByID	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::DeleteBot	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::DeleteBucket	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::Escape	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::Fling	excluded	counted in lua-api	-	6 definitions
+zone/lua_bot.cpp Lua_Bot::GetAugmentAt	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetAugmentIDAt	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetAugmentIDsBySlotID	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetBaseAGI	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetBaseCHA	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetBaseDEX	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetBaseINT	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetBaseSTA	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetBaseSTR	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetBaseWIS	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetBotID	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetBotItem	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetBotItemIDBySlot	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetBucket	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetBucketExpires	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetBucketRemaining	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetClassAbbreviation	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetDisciplineReuseTimer	excluded	counted in lua-api	-	2 definitions
+zone/lua_bot.cpp Lua_Bot::GetExpansionBitmask	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetGroup	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetHealAmount	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetInstrumentMod	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetItemAt	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetItemIDAt	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetItemReuseTimer	excluded	counted in lua-api	-	2 definitions
+zone/lua_bot.cpp Lua_Bot::GetOwner	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetRaceAbbreviation	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetRawItemAC	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetSpellDamage	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::GetSpellRecastTimer	excluded	counted in lua-api	-	2 definitions
+zone/lua_bot.cpp Lua_Bot::HasAugmentEquippedByID	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::HasBotItem	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::HasBotSpellEntry	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::HasItemEquippedByID	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::IsGrouped	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::IsSitting	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::IsStanding	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::OwnerMessage	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::RaidGroupSay	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::ReloadBotDataBuckets	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::ReloadBotOwnerDataBuckets	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::ReloadBotSpellSettings	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::ReloadBotSpells	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::RemoveBotItem	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::SendPayload	excluded	counted in lua-api	-	2 definitions
+zone/lua_bot.cpp Lua_Bot::SendSpellAnim	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::SetBucket	excluded	counted in lua-api	-	2 definitions
+zone/lua_bot.cpp Lua_Bot::SetDisciplineReuseTimer	excluded	counted in lua-api	-	2 definitions
+zone/lua_bot.cpp Lua_Bot::SetExpansionBitmask	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::SetItemReuseTimer	excluded	counted in lua-api	-	2 definitions
+zone/lua_bot.cpp Lua_Bot::SetSpellDuration	excluded	counted in lua-api	-	4 definitions
+zone/lua_bot.cpp Lua_Bot::SetSpellDurationGroup	excluded	counted in lua-api	-	4 definitions
+zone/lua_bot.cpp Lua_Bot::SetSpellDurationRaid	excluded	counted in lua-api	-	5 definitions
+zone/lua_bot.cpp Lua_Bot::SetSpellRecastTimer	excluded	counted in lua-api	-	2 definitions
+zone/lua_bot.cpp Lua_Bot::Signal	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::Sit	excluded	counted in lua-api	-	
+zone/lua_bot.cpp Lua_Bot::Stand	excluded	counted in lua-api	-	
+zone/lua_bot.cpp lua_register_bot	excluded	counted in lua-api	-	
 zone/lua_buff.cpp Lua_Buff::GetCastOnX	excluded	counted in lua-api	-	
 zone/lua_buff.cpp Lua_Buff::GetCastOnY	excluded	counted in lua-api	-	
 zone/lua_buff.cpp Lua_Buff::GetCastOnZ	excluded	counted in lua-api	-	
@@ -5557,36 +5557,36 @@ zone/lua_iteminst.cpp Lua_ItemInst::StopTimer	excluded	counted in lua-api	-
 zone/lua_iteminst.cpp Lua_ItemInst::operator=	excluded	counted in lua-api	-	
 zone/lua_iteminst.cpp Lua_ItemInst::~Lua_ItemInst	excluded	counted in lua-api	-	
 zone/lua_iteminst.cpp lua_register_iteminst	excluded	counted in lua-api	-	
-zone/lua_merc.cpp Lua_Merc::GetCostFormula	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetGroup	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetHatedCount	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetMaxMeleeRangeToTarget	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetMercenaryCharacterID	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetMercenaryID	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetMercenaryNameType	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetMercenaryOwner	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetMercenarySubtype	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetMercenaryTemplateID	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetMercenaryType	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetOwner	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetOwnerOrSelf	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetProficiencyID	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetStance	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetTierID	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::HasOrMayGetAggro	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::IsMercenaryCaster	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::IsMercenaryCasterCombatRange	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::IsSitting	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::IsStanding	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::ScaleStats	excluded	S2 mercenaries	-	2 definitions
-zone/lua_merc.cpp Lua_Merc::SendPayload	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::SetTarget	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::Signal	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::Sit	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::Stand	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::Suspend	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::UseDiscipline	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp lua_register_merc	excluded	S2 mercenaries	-	
+zone/lua_merc.cpp Lua_Merc::GetCostFormula	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetGroup	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetHatedCount	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetMaxMeleeRangeToTarget	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetMercenaryCharacterID	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetMercenaryID	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetMercenaryNameType	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetMercenaryOwner	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetMercenarySubtype	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetMercenaryTemplateID	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetMercenaryType	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetOwner	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetOwnerOrSelf	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetProficiencyID	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetStance	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetTierID	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::HasOrMayGetAggro	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::IsMercenaryCaster	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::IsMercenaryCasterCombatRange	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::IsSitting	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::IsStanding	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::ScaleStats	excluded	counted in lua-api	-	2 definitions
+zone/lua_merc.cpp Lua_Merc::SendPayload	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::SetTarget	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::Signal	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::Sit	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::Stand	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::Suspend	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::UseDiscipline	excluded	counted in lua-api	-	
+zone/lua_merc.cpp lua_register_merc	excluded	counted in lua-api	-	
 zone/lua_mob.cpp Lua_Mob::AddNimbusEffect	excluded	counted in lua-api	-	
 zone/lua_mob.cpp Lua_Mob::AddToHateList	excluded	counted in lua-api	-	6 definitions
 zone/lua_mob.cpp Lua_Mob::ApplySpellBuff	excluded	counted in lua-api	-	3 definitions
@@ -7027,177 +7027,177 @@ zone/map.cpp Map::Load	present	crates/eq-map/src/map.rs	-
 zone/map.cpp Map::LoadMapFile	present	crates/eq-map/src/map.rs	-	
 zone/map.cpp Map::Map	present	crates/eq-map/src/map.rs	-	evidence.tsv
 zone/map.cpp Map::~Map	excluded	a destructor	-	evidence.tsv
-zone/merc.cpp Client::CheckCanHireMerc	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::CheckCanRetainMerc	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::CheckCanSpawnMerc	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::CheckCanUnsuspendMerc	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::CheckMercSuspendTimer	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::DismissMerc	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::GetFirstFreeMercSlot	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::GetMerc	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::GetNumberOfMercenaries	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::InitializeMercInfo	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::MercOnlyOrNoGroup	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SendMercAssignPacket	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SendMercMerchantResponsePacket	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SendMercResponsePackets	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SendMercSuspendResponsePacket	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SendMercTimer	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SendMercTimerPacket	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SendMercenaryUnknownPacket	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SendMercenaryUnsuspendPacket	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SetMerc	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SpawnMerc	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SpawnMercOnZone	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SuspendMercCommand	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::UpdateMercLevel	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::UpdateMercTimer	excluded	S2 mercenaries	-	
-zone/merc.cpp EntityList::Merc_AICheckCloseBeneficialSpells	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AICastSpell	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AIDoSpellCast	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AI_EngagedCastCheck	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AI_IdleCastCheck	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AI_Process	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AI_Start	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AI_Stop	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AddItem	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AddMercToGroup	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Attack	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcAC	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcAGI	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcATK	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcBaseEndurance	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcBaseHP	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcBaseMana	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcBaseManaRegen	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcBonuses	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcCHA	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcCR	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcCorrup	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcDEX	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcDR	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcEnduranceRegen	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcEnduranceRegenCap	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcFR	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcHPRegen	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcHPRegenCap	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcINT	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcMR	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcManaRegen	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcManaRegenCap	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcMaxEndurance	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcMaxHP	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcMaxMana	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcPR	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcPurchaseCost	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcRestState	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcSTA	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcSTR	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcUpkeepCost	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcWIS	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CanHaveSkill	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CheckAENuke	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CheckAETaunt	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CheckConfidence	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CheckDisciplineRecastTimers	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CheckHateList	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CheckSpellRecastTimers	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CheckStance	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CheckTaunt	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Damage	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Death	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Depop	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::DoClassAttacks	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::DoEnduranceUpkeep	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::FillSpawnStruct	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::FindTarget	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForAENuke	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForAERainNuke	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForAETaunt	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForCure	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForFastHeal	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupCompleteHeal	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupHeal	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupHealOverTime	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForHate	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForHealOverTime	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForNuke	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForNukeByTargetResists	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForPBAENuke	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForPercentageHeal	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForRegularSingleTargetHeal	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForStun	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForTargetedAENuke	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForTaunt	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForVeryFastHeal	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetChanceToCastBySpellType	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetDefaultSize	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetDisciplineRecastTimer	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetDisciplineRemainingTime	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetFirstMercSpellBySpellType	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetFirstMercSpellForSingleTargetHeal	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetFocusEffect	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetGroupMemberCorpse	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetMaxMeleeRangeToTarget	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetMercSpellBySpellID	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetMercSpellsBySpellType	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetMercSpellsForSpellEffect	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetMercSpellsForSpellEffectAndTargetType	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetMercenaryOwner	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetNeedsCured	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetOwner	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetOwnerOrSelf	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetRandomName	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetSpellRecastTimer	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GroupLeadershipAAHealthEnhancement	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GroupLeadershipAAHealthRegeneration	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GroupLeadershipAAManaEnhancement	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GroupLeadershipAAOffenseEnhancement	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::HasOrMayGetAggro	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::HasSkill	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::IsMercCasterCombatRange	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::IsSitting	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::IsStanding	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::LoadMercenary	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::LoadMercenarySpells	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::MaxSkill	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Merc	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::MercGroupSay	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::MercJoinClientGroup	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::MercMeditate	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Process	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::ProcessClientZoneChange	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::RemoveMercFromGroup	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Save	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::ScaleStats	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::SendPayload	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::SetDisciplineRecastTimer	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::SetEndurance	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::SetMercData	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::SetSpellRecastTimer	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::SetSpellTimeCanCast	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::SetTarget	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Signal	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Sit	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Spawn	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Stand	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Suspend	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::TryHide	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Unsuspend	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::UpdateEquipmentLight	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::UpdateMercAppearance	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::UpdateMercInfo	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::UpdateMercStats	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::UseDiscipline	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Zone	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::~Merc	excluded	S2 mercenaries	-	
-zone/merc.cpp NPC::GetMercenariesList	excluded	S2 mercenaries	-	
-zone/merc.cpp NPC::GetMercenaryTypesList	excluded	S2 mercenaries	-	
-zone/merc.cpp NPC::GetNumMercenaryTypes	excluded	S2 mercenaries	-	
-zone/merc.cpp NPC::GetNumberOfMercenaries	excluded	S2 mercenaries	-	
-zone/merc.cpp NPC::LoadMercenaries	excluded	S2 mercenaries	-	
-zone/merc.cpp NPC::LoadMercenaryTypes	excluded	S2 mercenaries	-	
-zone/merc.cpp Zone::GetMercTemplate	excluded	S2 mercenaries	-	
+zone/merc.cpp Client::CheckCanHireMerc	unknown		-	
+zone/merc.cpp Client::CheckCanRetainMerc	unknown		-	
+zone/merc.cpp Client::CheckCanSpawnMerc	unknown		-	
+zone/merc.cpp Client::CheckCanUnsuspendMerc	unknown		-	
+zone/merc.cpp Client::CheckMercSuspendTimer	unknown		-	
+zone/merc.cpp Client::DismissMerc	unknown		-	
+zone/merc.cpp Client::GetFirstFreeMercSlot	unknown		-	
+zone/merc.cpp Client::GetMerc	unknown		-	
+zone/merc.cpp Client::GetNumberOfMercenaries	unknown		-	
+zone/merc.cpp Client::InitializeMercInfo	unknown		-	
+zone/merc.cpp Client::MercOnlyOrNoGroup	unknown		-	
+zone/merc.cpp Client::SendMercAssignPacket	unknown		-	
+zone/merc.cpp Client::SendMercMerchantResponsePacket	unknown		-	
+zone/merc.cpp Client::SendMercResponsePackets	unknown		-	
+zone/merc.cpp Client::SendMercSuspendResponsePacket	unknown		-	
+zone/merc.cpp Client::SendMercTimer	unknown		-	
+zone/merc.cpp Client::SendMercTimerPacket	unknown		-	
+zone/merc.cpp Client::SendMercenaryUnknownPacket	unknown		-	
+zone/merc.cpp Client::SendMercenaryUnsuspendPacket	unknown		-	
+zone/merc.cpp Client::SetMerc	unknown		-	
+zone/merc.cpp Client::SpawnMerc	unknown		-	
+zone/merc.cpp Client::SpawnMercOnZone	unknown		-	
+zone/merc.cpp Client::SuspendMercCommand	unknown		-	
+zone/merc.cpp Client::UpdateMercLevel	unknown		-	
+zone/merc.cpp Client::UpdateMercTimer	unknown		-	
+zone/merc.cpp EntityList::Merc_AICheckCloseBeneficialSpells	unknown		-	
+zone/merc.cpp Merc::AICastSpell	unknown		-	
+zone/merc.cpp Merc::AIDoSpellCast	unknown		-	
+zone/merc.cpp Merc::AI_EngagedCastCheck	unknown		-	
+zone/merc.cpp Merc::AI_IdleCastCheck	unknown		-	
+zone/merc.cpp Merc::AI_Process	unknown		-	
+zone/merc.cpp Merc::AI_Start	unknown		-	
+zone/merc.cpp Merc::AI_Stop	unknown		-	
+zone/merc.cpp Merc::AddItem	unknown		-	
+zone/merc.cpp Merc::AddMercToGroup	unknown		-	
+zone/merc.cpp Merc::Attack	unknown		-	
+zone/merc.cpp Merc::CalcAC	unknown		-	
+zone/merc.cpp Merc::CalcAGI	unknown		-	
+zone/merc.cpp Merc::CalcATK	unknown		-	
+zone/merc.cpp Merc::CalcBaseEndurance	unknown		-	
+zone/merc.cpp Merc::CalcBaseHP	unknown		-	
+zone/merc.cpp Merc::CalcBaseMana	unknown		-	
+zone/merc.cpp Merc::CalcBaseManaRegen	unknown		-	
+zone/merc.cpp Merc::CalcBonuses	unknown		-	
+zone/merc.cpp Merc::CalcCHA	unknown		-	
+zone/merc.cpp Merc::CalcCR	unknown		-	
+zone/merc.cpp Merc::CalcCorrup	unknown		-	
+zone/merc.cpp Merc::CalcDEX	unknown		-	
+zone/merc.cpp Merc::CalcDR	unknown		-	
+zone/merc.cpp Merc::CalcEnduranceRegen	unknown		-	
+zone/merc.cpp Merc::CalcEnduranceRegenCap	unknown		-	
+zone/merc.cpp Merc::CalcFR	unknown		-	
+zone/merc.cpp Merc::CalcHPRegen	unknown		-	
+zone/merc.cpp Merc::CalcHPRegenCap	unknown		-	
+zone/merc.cpp Merc::CalcINT	unknown		-	
+zone/merc.cpp Merc::CalcMR	unknown		-	
+zone/merc.cpp Merc::CalcManaRegen	unknown		-	
+zone/merc.cpp Merc::CalcManaRegenCap	unknown		-	
+zone/merc.cpp Merc::CalcMaxEndurance	unknown		-	
+zone/merc.cpp Merc::CalcMaxHP	unknown		-	
+zone/merc.cpp Merc::CalcMaxMana	unknown		-	
+zone/merc.cpp Merc::CalcPR	unknown		-	
+zone/merc.cpp Merc::CalcPurchaseCost	unknown		-	
+zone/merc.cpp Merc::CalcRestState	unknown		-	
+zone/merc.cpp Merc::CalcSTA	unknown		-	
+zone/merc.cpp Merc::CalcSTR	unknown		-	
+zone/merc.cpp Merc::CalcUpkeepCost	unknown		-	
+zone/merc.cpp Merc::CalcWIS	unknown		-	
+zone/merc.cpp Merc::CanHaveSkill	unknown		-	
+zone/merc.cpp Merc::CheckAENuke	unknown		-	
+zone/merc.cpp Merc::CheckAETaunt	unknown		-	
+zone/merc.cpp Merc::CheckConfidence	unknown		-	
+zone/merc.cpp Merc::CheckDisciplineRecastTimers	unknown		-	
+zone/merc.cpp Merc::CheckHateList	unknown		-	
+zone/merc.cpp Merc::CheckSpellRecastTimers	unknown		-	
+zone/merc.cpp Merc::CheckStance	unknown		-	
+zone/merc.cpp Merc::CheckTaunt	unknown		-	
+zone/merc.cpp Merc::Damage	unknown		-	
+zone/merc.cpp Merc::Death	unknown		-	
+zone/merc.cpp Merc::Depop	unknown		-	
+zone/merc.cpp Merc::DoClassAttacks	unknown		-	
+zone/merc.cpp Merc::DoEnduranceUpkeep	unknown		-	
+zone/merc.cpp Merc::FillSpawnStruct	unknown		-	
+zone/merc.cpp Merc::FindTarget	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForAENuke	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForAERainNuke	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForAETaunt	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForCure	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForFastHeal	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupCompleteHeal	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupHeal	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupHealOverTime	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForHate	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForHealOverTime	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForNuke	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForNukeByTargetResists	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForPBAENuke	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForPercentageHeal	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForRegularSingleTargetHeal	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForStun	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForTargetedAENuke	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForTaunt	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForVeryFastHeal	unknown		-	
+zone/merc.cpp Merc::GetChanceToCastBySpellType	unknown		-	
+zone/merc.cpp Merc::GetDefaultSize	unknown		-	
+zone/merc.cpp Merc::GetDisciplineRecastTimer	unknown		-	
+zone/merc.cpp Merc::GetDisciplineRemainingTime	unknown		-	
+zone/merc.cpp Merc::GetFirstMercSpellBySpellType	unknown		-	
+zone/merc.cpp Merc::GetFirstMercSpellForSingleTargetHeal	unknown		-	
+zone/merc.cpp Merc::GetFocusEffect	unknown		-	
+zone/merc.cpp Merc::GetGroupMemberCorpse	unknown		-	
+zone/merc.cpp Merc::GetMaxMeleeRangeToTarget	unknown		-	
+zone/merc.cpp Merc::GetMercSpellBySpellID	unknown		-	
+zone/merc.cpp Merc::GetMercSpellsBySpellType	unknown		-	
+zone/merc.cpp Merc::GetMercSpellsForSpellEffect	unknown		-	
+zone/merc.cpp Merc::GetMercSpellsForSpellEffectAndTargetType	unknown		-	
+zone/merc.cpp Merc::GetMercenaryOwner	unknown		-	
+zone/merc.cpp Merc::GetNeedsCured	unknown		-	
+zone/merc.cpp Merc::GetOwner	unknown		-	
+zone/merc.cpp Merc::GetOwnerOrSelf	unknown		-	
+zone/merc.cpp Merc::GetRandomName	unknown		-	
+zone/merc.cpp Merc::GetSpellRecastTimer	unknown		-	
+zone/merc.cpp Merc::GroupLeadershipAAHealthEnhancement	unknown		-	
+zone/merc.cpp Merc::GroupLeadershipAAHealthRegeneration	unknown		-	
+zone/merc.cpp Merc::GroupLeadershipAAManaEnhancement	unknown		-	
+zone/merc.cpp Merc::GroupLeadershipAAOffenseEnhancement	unknown		-	
+zone/merc.cpp Merc::HasOrMayGetAggro	unknown		-	
+zone/merc.cpp Merc::HasSkill	unknown		-	
+zone/merc.cpp Merc::IsMercCasterCombatRange	unknown		-	
+zone/merc.cpp Merc::IsSitting	unknown		-	
+zone/merc.cpp Merc::IsStanding	unknown		-	
+zone/merc.cpp Merc::LoadMercenary	unknown		-	
+zone/merc.cpp Merc::LoadMercenarySpells	unknown		-	
+zone/merc.cpp Merc::MaxSkill	unknown		-	
+zone/merc.cpp Merc::Merc	unknown		-	
+zone/merc.cpp Merc::MercGroupSay	unknown		-	
+zone/merc.cpp Merc::MercJoinClientGroup	unknown		-	
+zone/merc.cpp Merc::MercMeditate	unknown		-	
+zone/merc.cpp Merc::Process	unknown		-	
+zone/merc.cpp Merc::ProcessClientZoneChange	unknown		-	
+zone/merc.cpp Merc::RemoveMercFromGroup	unknown		-	
+zone/merc.cpp Merc::Save	unknown		-	
+zone/merc.cpp Merc::ScaleStats	unknown		-	
+zone/merc.cpp Merc::SendPayload	unknown		-	
+zone/merc.cpp Merc::SetDisciplineRecastTimer	unknown		-	
+zone/merc.cpp Merc::SetEndurance	unknown		-	
+zone/merc.cpp Merc::SetMercData	unknown		-	
+zone/merc.cpp Merc::SetSpellRecastTimer	unknown		-	
+zone/merc.cpp Merc::SetSpellTimeCanCast	unknown		-	
+zone/merc.cpp Merc::SetTarget	unknown		-	
+zone/merc.cpp Merc::Signal	unknown		-	
+zone/merc.cpp Merc::Sit	unknown		-	
+zone/merc.cpp Merc::Spawn	unknown		-	
+zone/merc.cpp Merc::Stand	unknown		-	
+zone/merc.cpp Merc::Suspend	unknown		-	
+zone/merc.cpp Merc::TryHide	unknown		-	
+zone/merc.cpp Merc::Unsuspend	unknown		-	
+zone/merc.cpp Merc::UpdateEquipmentLight	unknown		-	
+zone/merc.cpp Merc::UpdateMercAppearance	unknown		-	
+zone/merc.cpp Merc::UpdateMercInfo	unknown		-	
+zone/merc.cpp Merc::UpdateMercStats	unknown		-	
+zone/merc.cpp Merc::UseDiscipline	unknown		-	
+zone/merc.cpp Merc::Zone	unknown		-	
+zone/merc.cpp Merc::~Merc	unknown		-	
+zone/merc.cpp NPC::GetMercenariesList	unknown		-	
+zone/merc.cpp NPC::GetMercenaryTypesList	unknown		-	
+zone/merc.cpp NPC::GetNumMercenaryTypes	unknown		-	
+zone/merc.cpp NPC::GetNumberOfMercenaries	unknown		-	
+zone/merc.cpp NPC::LoadMercenaries	unknown		-	
+zone/merc.cpp NPC::LoadMercenaryTypes	unknown		-	
+zone/merc.cpp Zone::GetMercTemplate	unknown		-	
 zone/mob.cpp Mob::AddFactionBonus	present	crates/zone/src/spell_melee.rs	-	
 zone/mob.cpp Mob::AddItemFactionBonus	present	crates/zone/src/bonuses.rs	-	
 zone/mob.cpp Mob::AddNimbusEffect	present	crates/zone/src/quest_mob_ops.rs	-	
@@ -7758,75 +7758,75 @@ zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowPath	excluded	pathfinder_wa
 zone/pathfinder_waypoint.cpp PathfinderWaypoint::~PathfinderWaypoint	excluded	a destructor	-	evidence.tsv
 zone/pathing.cpp Client::SendPathPacket	present	crates/zone/src/find_person.rs	-	
 zone/pathing.cpp CullPoints	present	crates/zone/src/find_person.rs	-	
-zone/perl_bot.cpp Perl_Bot_AddBotItem	excluded	S1 bots	-	9 definitions
-zone/perl_bot.cpp Perl_Bot_AddItem	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_ApplySpell	excluded	S1 bots	-	4 definitions
-zone/perl_bot.cpp Perl_Bot_ApplySpellGroup	excluded	S1 bots	-	4 definitions
-zone/perl_bot.cpp Perl_Bot_ApplySpellRaid	excluded	S1 bots	-	5 definitions
-zone/perl_bot.cpp Perl_Bot_Camp	excluded	S1 bots	-	2 definitions
-zone/perl_bot.cpp Perl_Bot_ClearDisciplineReuseTimer	excluded	S1 bots	-	2 definitions
-zone/perl_bot.cpp Perl_Bot_ClearItemReuseTimer	excluded	S1 bots	-	2 definitions
-zone/perl_bot.cpp Perl_Bot_ClearSpellRecastTimer	excluded	S1 bots	-	2 definitions
-zone/perl_bot.cpp Perl_Bot_CountAugmentEquippedByID	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_CountBotItem	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_CountItemEquippedByID	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_DeleteBot	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_Escape	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_Fling	excluded	S1 bots	-	6 definitions
-zone/perl_bot.cpp Perl_Bot_GetAugmentAt	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetAugmentIDAt	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetAugmentIDsBySlotID	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetBaseAGI	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetBaseCHA	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetBaseDEX	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetBaseINT	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetBaseSTA	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetBaseSTR	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetBaseWIS	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetBotID	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetBotItem	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetBotItemIDBySlot	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetClassAbbreviation	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetDisciplineReuseTimer	excluded	S1 bots	-	2 definitions
-zone/perl_bot.cpp Perl_Bot_GetExpansionBitmask	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetGroup	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetHealAmount	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetInstrumentMod	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetItemAt	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetItemIDAt	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetItemReuseTimer	excluded	S1 bots	-	2 definitions
-zone/perl_bot.cpp Perl_Bot_GetOwner	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetRaceAbbreviation	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetRawItemAC	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetSpellDamage	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_GetSpellRecastTimer	excluded	S1 bots	-	2 definitions
-zone/perl_bot.cpp Perl_Bot_HasAugmentEquippedByID	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_HasBotItem	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_HasBotSpellEntry	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_HasItemEquippedByID	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_IsGrouped	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_IsSitting	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_IsStanding	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_OwnerMessage	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_RaidGroupSay	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_ReloadBotDataBuckets	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_ReloadBotOwnerDataBuckets	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_ReloadBotSpellSettings	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_ReloadBotSpells	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_RemoveBotItem	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_SendPayload	excluded	S1 bots	-	2 definitions
-zone/perl_bot.cpp Perl_Bot_SendSpellAnim	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_SetDisciplineReuseTimer	excluded	S1 bots	-	2 definitions
-zone/perl_bot.cpp Perl_Bot_SetExpansionBitmask	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_SetItemReuseTimer	excluded	S1 bots	-	2 definitions
-zone/perl_bot.cpp Perl_Bot_SetSpellDuration	excluded	S1 bots	-	4 definitions
-zone/perl_bot.cpp Perl_Bot_SetSpellDurationGroup	excluded	S1 bots	-	4 definitions
-zone/perl_bot.cpp Perl_Bot_SetSpellDurationRaid	excluded	S1 bots	-	5 definitions
-zone/perl_bot.cpp Perl_Bot_SetSpellRecastTimer	excluded	S1 bots	-	2 definitions
-zone/perl_bot.cpp Perl_Bot_Signal	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_Sit	excluded	S1 bots	-	
-zone/perl_bot.cpp Perl_Bot_Stand	excluded	S1 bots	-	
-zone/perl_bot.cpp perl_register_bot	excluded	S1 bots	-	
+zone/perl_bot.cpp Perl_Bot_AddBotItem	excluded	S3 Perl	-	9 definitions
+zone/perl_bot.cpp Perl_Bot_AddItem	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_ApplySpell	excluded	S3 Perl	-	4 definitions
+zone/perl_bot.cpp Perl_Bot_ApplySpellGroup	excluded	S3 Perl	-	4 definitions
+zone/perl_bot.cpp Perl_Bot_ApplySpellRaid	excluded	S3 Perl	-	5 definitions
+zone/perl_bot.cpp Perl_Bot_Camp	excluded	S3 Perl	-	2 definitions
+zone/perl_bot.cpp Perl_Bot_ClearDisciplineReuseTimer	excluded	S3 Perl	-	2 definitions
+zone/perl_bot.cpp Perl_Bot_ClearItemReuseTimer	excluded	S3 Perl	-	2 definitions
+zone/perl_bot.cpp Perl_Bot_ClearSpellRecastTimer	excluded	S3 Perl	-	2 definitions
+zone/perl_bot.cpp Perl_Bot_CountAugmentEquippedByID	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_CountBotItem	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_CountItemEquippedByID	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_DeleteBot	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_Escape	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_Fling	excluded	S3 Perl	-	6 definitions
+zone/perl_bot.cpp Perl_Bot_GetAugmentAt	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetAugmentIDAt	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetAugmentIDsBySlotID	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetBaseAGI	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetBaseCHA	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetBaseDEX	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetBaseINT	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetBaseSTA	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetBaseSTR	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetBaseWIS	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetBotID	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetBotItem	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetBotItemIDBySlot	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetClassAbbreviation	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetDisciplineReuseTimer	excluded	S3 Perl	-	2 definitions
+zone/perl_bot.cpp Perl_Bot_GetExpansionBitmask	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetGroup	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetHealAmount	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetInstrumentMod	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetItemAt	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetItemIDAt	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetItemReuseTimer	excluded	S3 Perl	-	2 definitions
+zone/perl_bot.cpp Perl_Bot_GetOwner	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetRaceAbbreviation	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetRawItemAC	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetSpellDamage	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_GetSpellRecastTimer	excluded	S3 Perl	-	2 definitions
+zone/perl_bot.cpp Perl_Bot_HasAugmentEquippedByID	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_HasBotItem	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_HasBotSpellEntry	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_HasItemEquippedByID	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_IsGrouped	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_IsSitting	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_IsStanding	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_OwnerMessage	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_RaidGroupSay	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_ReloadBotDataBuckets	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_ReloadBotOwnerDataBuckets	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_ReloadBotSpellSettings	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_ReloadBotSpells	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_RemoveBotItem	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_SendPayload	excluded	S3 Perl	-	2 definitions
+zone/perl_bot.cpp Perl_Bot_SendSpellAnim	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_SetDisciplineReuseTimer	excluded	S3 Perl	-	2 definitions
+zone/perl_bot.cpp Perl_Bot_SetExpansionBitmask	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_SetItemReuseTimer	excluded	S3 Perl	-	2 definitions
+zone/perl_bot.cpp Perl_Bot_SetSpellDuration	excluded	S3 Perl	-	4 definitions
+zone/perl_bot.cpp Perl_Bot_SetSpellDurationGroup	excluded	S3 Perl	-	4 definitions
+zone/perl_bot.cpp Perl_Bot_SetSpellDurationRaid	excluded	S3 Perl	-	5 definitions
+zone/perl_bot.cpp Perl_Bot_SetSpellRecastTimer	excluded	S3 Perl	-	2 definitions
+zone/perl_bot.cpp Perl_Bot_Signal	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_Sit	excluded	S3 Perl	-	
+zone/perl_bot.cpp Perl_Bot_Stand	excluded	S3 Perl	-	
+zone/perl_bot.cpp perl_register_bot	excluded	S3 Perl	-	
 zone/perl_buff.cpp Perl_Buff_GetCastOnX	excluded	S3 Perl	-	
 zone/perl_buff.cpp Perl_Buff_GetCastOnY	excluded	S3 Perl	-	
 zone/perl_buff.cpp Perl_Buff_GetCastOnZ	excluded	S3 Perl	-	
@@ -8540,36 +8540,36 @@ zone/perl_inventory.cpp Perl_Inventory_PutItem	excluded	S3 Perl	-
 zone/perl_inventory.cpp Perl_Inventory_SupportsContainers	excluded	S3 Perl	-	
 zone/perl_inventory.cpp Perl_Inventory_SwapItem	excluded	S3 Perl	-	
 zone/perl_inventory.cpp perl_register_inventory	excluded	S3 Perl	-	
-zone/perl_merc.cpp Perl_Merc_GetCostFormula	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetGroup	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetHatedCount	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetMaxMeleeRangeToTarget	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetMercenaryCharacterID	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetMercenaryID	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetMercenaryNameType	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetMercenaryOwner	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetMercenarySubtype	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetMercenaryTemplateID	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetMercenaryType	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetOwner	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetOwnerOrSelf	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetProficiencyID	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetStance	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetTierID	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_HasOrMayGetAggro	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_IsMercenaryCaster	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_IsMercenaryCasterCombatRange	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_IsSitting	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_IsStanding	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_ScaleStats	excluded	S2 mercenaries	-	2 definitions
-zone/perl_merc.cpp Perl_Merc_SendPayload	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_SetTarget	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_Signal	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_Sit	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_Stand	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_Suspend	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_UseDiscipline	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp perl_register_merc	excluded	S2 mercenaries	-	
+zone/perl_merc.cpp Perl_Merc_GetCostFormula	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetGroup	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetHatedCount	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetMaxMeleeRangeToTarget	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetMercenaryCharacterID	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetMercenaryID	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetMercenaryNameType	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetMercenaryOwner	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetMercenarySubtype	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetMercenaryTemplateID	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetMercenaryType	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetOwner	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetOwnerOrSelf	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetProficiencyID	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetStance	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetTierID	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_HasOrMayGetAggro	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_IsMercenaryCaster	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_IsMercenaryCasterCombatRange	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_IsSitting	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_IsStanding	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_ScaleStats	excluded	S3 Perl	-	2 definitions
+zone/perl_merc.cpp Perl_Merc_SendPayload	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_SetTarget	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_Signal	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_Sit	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_Stand	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_Suspend	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_UseDiscipline	excluded	S3 Perl	-	
+zone/perl_merc.cpp perl_register_merc	excluded	S3 Perl	-	
 zone/perl_mob.cpp Perl_Mob_AddFeignMemory	excluded	S3 Perl	-	
 zone/perl_mob.cpp Perl_Mob_AddNimbusEffect	excluded	S3 Perl	-	
 zone/perl_mob.cpp Perl_Mob_AddToHateList	excluded	S3 Perl	-	6 definitions

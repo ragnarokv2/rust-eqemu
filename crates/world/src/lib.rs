@@ -117,13 +117,14 @@ fn die(msg: &str) -> ! {
 
 /// The `DatabaseUpdate` of this server folder: the updates run against `server.database` (content is read
 /// from the same database in this port) and the backup before them is a dump of it under `backups/`.
-fn database_update(
+/// The binary's bot version follows `Bots:Enabled` of the default ruleset.
+async fn database_update(
     dir: &std::path::Path,
     cfg: &config::Config,
     pool: mysql_async::Pool,
 ) -> eq_db_update::DatabaseUpdate {
     use eq_db_update::dump::{Connection, DatabaseDumpService};
-    eq_db_update::DatabaseUpdate::new(pool).set_backup(DatabaseDumpService::new(
+    let u = eq_db_update::DatabaseUpdate::new(pool).set_backup(DatabaseDumpService::new(
         dir.to_path_buf(),
         Connection {
             host: cfg.db_host.clone(),
@@ -132,7 +133,55 @@ fn database_update(
             password: cfg.db_pass.clone(),
             db: cfg.db_name.clone(),
         },
-    ))
+    ));
+    let bots = u.bots_enabled_in_database().await;
+    u.set_bots_enabled(bots)
+}
+
+/// world_boot.cpp:255-260: with `server.auto_database_updates` on, world loads the `default` ruleset and,
+/// when `Bots:Enabled` is false and a `bot_data` table exists, logs it and saves `Bots:Enabled` = true in
+/// `rule_values` of the active ruleset (`RuleManager::SetRule(..., db_save, reload)` -> `_SaveRule`:
+/// update the row's value and notes, or insert it).
+async fn enable_bots_when_tables_exist(pool: &mysql_async::Pool, table: rules::RuleTable) {
+    use mysql_async::prelude::Queryable;
+    let Ok(mut c) = pool.get_conn().await else {
+        return;
+    };
+    let mut r = rules::Rules::with_defaults(table);
+    r.load(&mut c, "default", false).await;
+    if r.b("Bots:Enabled") {
+        return;
+    }
+    let found: Vec<mysql_async::Row> = c
+        .query("SHOW TABLES LIKE 'bot_data'")
+        .await
+        .unwrap_or_default();
+    if found.is_empty() {
+        return;
+    }
+    eq_log::info!("[main] Bot tables found but rule not enabled, enabling");
+    if !r.set("Bots:Enabled", "true", true) {
+        return;
+    }
+    // ruletypes.h:770 is the rule's note
+    let note = "Enable of disable bot functionality, default is false";
+    let id = r.active_ruleset;
+    let exists: Vec<mysql_async::Row> = c
+        .query(format!(
+            "SELECT 1 FROM rule_values WHERE ruleset_id = {id} AND rule_name = 'Bots:Enabled' LIMIT 1"
+        ))
+        .await
+        .unwrap_or_default();
+    let sql = if exists.is_empty() {
+        format!(
+            "INSERT INTO rule_values (ruleset_id, rule_name, rule_value, notes) VALUES ({id}, 'Bots:Enabled', 'true', '{note}')"
+        )
+    } else {
+        format!(
+            "UPDATE rule_values SET rule_value = 'true', notes = '{note}' WHERE ruleset_id = {id} AND rule_name = 'Bots:Enabled'"
+        )
+    };
+    let _ = c.query_drop(sql).await;
 }
 
 /// `world database:updates [--skip-backup]` (`WorldserverCLI::DatabaseUpdates`): "Runs database updates
@@ -154,7 +203,9 @@ pub async fn database_updates(
         eq_log::error!("[main] Cannot continue without a database connection");
         return 1;
     }
-    let update = database_update(dir, cfg, pool.clone()).set_skip_backup(skip_backup);
+    let update = database_update(dir, cfg, pool.clone())
+        .await
+        .set_skip_backup(skip_backup);
     let code = match update.check_db_updates().await {
         Ok(()) => 0,
         Err(_) => 1,
@@ -223,11 +274,12 @@ async fn run_with(dir: std::path::PathBuf, hooks: Hooks, hosted: Option<Hosted>)
         let logs = eq_log::resolve_log_path(&dir, &cfg.logs_dir);
         eq_log::start(eq_log::Platform::World, &logs, &mut c, false).await;
     }
-    // WorldBoot::DatabaseLoadRoutines (the C++ also turns the Bots:Enabled rule on when it finds bot
-    // tables; bots are out of scope here)
+    // WorldBoot::DatabaseLoadRoutines
     if cfg.auto_database_updates {
         eq_log::info!("[main] Checking Database Conversions");
+        enable_bots_when_tables_exist(&pool, hooks.rules).await;
         if database_update(&dir, &cfg, pool)
+            .await
             .check_db_updates()
             .await
             .is_err()

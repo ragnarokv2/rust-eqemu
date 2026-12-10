@@ -3209,7 +3209,7 @@ zone/gm_commands/logs.cpp command_logs	excluded	counted in gm-commands and gm-su
 zone/gm_commands/lootsim.cpp command_lootsim	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/gm_commands/makepet.cpp command_makepet	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/gm_commands/memspell.cpp command_memspell	excluded	counted in gm-commands and gm-sub-commands	-	
-zone/gm_commands/merchantshop.cpp command_merchantshop	excluded	S2 mercenaries	-	
+zone/gm_commands/merchantshop.cpp command_merchantshop	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/gm_commands/modifynpcstat.cpp GetModifyNPCStatDescription	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/gm_commands/modifynpcstat.cpp GetModifyNPCStatMap	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/gm_commands/modifynpcstat.cpp ListModifyNPCStatMap	excluded	counted in gm-commands and gm-sub-commands	-	
@@ -5557,36 +5557,36 @@ zone/lua_iteminst.cpp Lua_ItemInst::StopTimer	excluded	counted in lua-api	-
 zone/lua_iteminst.cpp Lua_ItemInst::operator=	excluded	counted in lua-api	-	
 zone/lua_iteminst.cpp Lua_ItemInst::~Lua_ItemInst	excluded	counted in lua-api	-	
 zone/lua_iteminst.cpp lua_register_iteminst	excluded	counted in lua-api	-	
-zone/lua_merc.cpp Lua_Merc::GetCostFormula	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetGroup	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetHatedCount	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetMaxMeleeRangeToTarget	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetMercenaryCharacterID	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetMercenaryID	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetMercenaryNameType	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetMercenaryOwner	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetMercenarySubtype	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetMercenaryTemplateID	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetMercenaryType	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetOwner	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetOwnerOrSelf	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetProficiencyID	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetStance	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::GetTierID	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::HasOrMayGetAggro	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::IsMercenaryCaster	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::IsMercenaryCasterCombatRange	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::IsSitting	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::IsStanding	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::ScaleStats	excluded	S2 mercenaries	-	2 definitions
-zone/lua_merc.cpp Lua_Merc::SendPayload	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::SetTarget	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::Signal	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::Sit	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::Stand	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::Suspend	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp Lua_Merc::UseDiscipline	excluded	S2 mercenaries	-	
-zone/lua_merc.cpp lua_register_merc	excluded	S2 mercenaries	-	
+zone/lua_merc.cpp Lua_Merc::GetCostFormula	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetGroup	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetHatedCount	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetMaxMeleeRangeToTarget	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetMercenaryCharacterID	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetMercenaryID	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetMercenaryNameType	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetMercenaryOwner	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetMercenarySubtype	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetMercenaryTemplateID	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetMercenaryType	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetOwner	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetOwnerOrSelf	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetProficiencyID	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetStance	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::GetTierID	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::HasOrMayGetAggro	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::IsMercenaryCaster	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::IsMercenaryCasterCombatRange	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::IsSitting	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::IsStanding	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::ScaleStats	excluded	counted in lua-api	-	2 definitions
+zone/lua_merc.cpp Lua_Merc::SendPayload	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::SetTarget	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::Signal	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::Sit	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::Stand	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::Suspend	excluded	counted in lua-api	-	
+zone/lua_merc.cpp Lua_Merc::UseDiscipline	excluded	counted in lua-api	-	
+zone/lua_merc.cpp lua_register_merc	excluded	counted in lua-api	-	
 zone/lua_mob.cpp Lua_Mob::AddNimbusEffect	excluded	counted in lua-api	-	
 zone/lua_mob.cpp Lua_Mob::AddToHateList	excluded	counted in lua-api	-	6 definitions
 zone/lua_mob.cpp Lua_Mob::ApplySpellBuff	excluded	counted in lua-api	-	3 definitions
@@ -7027,177 +7027,177 @@ zone/map.cpp Map::Load	present	crates/eq-map/src/map.rs	-
 zone/map.cpp Map::LoadMapFile	present	crates/eq-map/src/map.rs	-	
 zone/map.cpp Map::Map	present	crates/eq-map/src/map.rs	-	evidence.tsv
 zone/map.cpp Map::~Map	excluded	a destructor	-	evidence.tsv
-zone/merc.cpp Client::CheckCanHireMerc	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::CheckCanRetainMerc	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::CheckCanSpawnMerc	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::CheckCanUnsuspendMerc	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::CheckMercSuspendTimer	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::DismissMerc	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::GetFirstFreeMercSlot	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::GetMerc	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::GetNumberOfMercenaries	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::InitializeMercInfo	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::MercOnlyOrNoGroup	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SendMercAssignPacket	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SendMercMerchantResponsePacket	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SendMercResponsePackets	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SendMercSuspendResponsePacket	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SendMercTimer	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SendMercTimerPacket	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SendMercenaryUnknownPacket	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SendMercenaryUnsuspendPacket	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SetMerc	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SpawnMerc	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SpawnMercOnZone	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::SuspendMercCommand	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::UpdateMercLevel	excluded	S2 mercenaries	-	
-zone/merc.cpp Client::UpdateMercTimer	excluded	S2 mercenaries	-	
-zone/merc.cpp EntityList::Merc_AICheckCloseBeneficialSpells	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AICastSpell	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AIDoSpellCast	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AI_EngagedCastCheck	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AI_IdleCastCheck	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AI_Process	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AI_Start	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AI_Stop	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AddItem	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::AddMercToGroup	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Attack	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcAC	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcAGI	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcATK	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcBaseEndurance	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcBaseHP	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcBaseMana	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcBaseManaRegen	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcBonuses	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcCHA	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcCR	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcCorrup	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcDEX	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcDR	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcEnduranceRegen	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcEnduranceRegenCap	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcFR	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcHPRegen	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcHPRegenCap	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcINT	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcMR	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcManaRegen	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcManaRegenCap	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcMaxEndurance	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcMaxHP	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcMaxMana	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcPR	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcPurchaseCost	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcRestState	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcSTA	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcSTR	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcUpkeepCost	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CalcWIS	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CanHaveSkill	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CheckAENuke	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CheckAETaunt	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CheckConfidence	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CheckDisciplineRecastTimers	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CheckHateList	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CheckSpellRecastTimers	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CheckStance	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::CheckTaunt	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Damage	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Death	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Depop	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::DoClassAttacks	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::DoEnduranceUpkeep	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::FillSpawnStruct	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::FindTarget	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForAENuke	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForAERainNuke	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForAETaunt	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForCure	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForFastHeal	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupCompleteHeal	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupHeal	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupHealOverTime	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForHate	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForHealOverTime	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForNuke	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForNukeByTargetResists	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForPBAENuke	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForPercentageHeal	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForRegularSingleTargetHeal	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForStun	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForTargetedAENuke	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForTaunt	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetBestMercSpellForVeryFastHeal	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetChanceToCastBySpellType	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetDefaultSize	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetDisciplineRecastTimer	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetDisciplineRemainingTime	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetFirstMercSpellBySpellType	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetFirstMercSpellForSingleTargetHeal	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetFocusEffect	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetGroupMemberCorpse	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetMaxMeleeRangeToTarget	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetMercSpellBySpellID	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetMercSpellsBySpellType	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetMercSpellsForSpellEffect	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetMercSpellsForSpellEffectAndTargetType	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetMercenaryOwner	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetNeedsCured	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetOwner	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetOwnerOrSelf	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetRandomName	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GetSpellRecastTimer	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GroupLeadershipAAHealthEnhancement	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GroupLeadershipAAHealthRegeneration	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GroupLeadershipAAManaEnhancement	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::GroupLeadershipAAOffenseEnhancement	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::HasOrMayGetAggro	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::HasSkill	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::IsMercCasterCombatRange	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::IsSitting	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::IsStanding	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::LoadMercenary	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::LoadMercenarySpells	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::MaxSkill	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Merc	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::MercGroupSay	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::MercJoinClientGroup	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::MercMeditate	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Process	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::ProcessClientZoneChange	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::RemoveMercFromGroup	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Save	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::ScaleStats	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::SendPayload	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::SetDisciplineRecastTimer	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::SetEndurance	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::SetMercData	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::SetSpellRecastTimer	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::SetSpellTimeCanCast	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::SetTarget	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Signal	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Sit	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Spawn	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Stand	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Suspend	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::TryHide	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Unsuspend	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::UpdateEquipmentLight	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::UpdateMercAppearance	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::UpdateMercInfo	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::UpdateMercStats	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::UseDiscipline	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::Zone	excluded	S2 mercenaries	-	
-zone/merc.cpp Merc::~Merc	excluded	S2 mercenaries	-	
-zone/merc.cpp NPC::GetMercenariesList	excluded	S2 mercenaries	-	
-zone/merc.cpp NPC::GetMercenaryTypesList	excluded	S2 mercenaries	-	
-zone/merc.cpp NPC::GetNumMercenaryTypes	excluded	S2 mercenaries	-	
-zone/merc.cpp NPC::GetNumberOfMercenaries	excluded	S2 mercenaries	-	
-zone/merc.cpp NPC::LoadMercenaries	excluded	S2 mercenaries	-	
-zone/merc.cpp NPC::LoadMercenaryTypes	excluded	S2 mercenaries	-	
-zone/merc.cpp Zone::GetMercTemplate	excluded	S2 mercenaries	-	
+zone/merc.cpp Client::CheckCanHireMerc	unknown		-	
+zone/merc.cpp Client::CheckCanRetainMerc	unknown		-	
+zone/merc.cpp Client::CheckCanSpawnMerc	unknown		-	
+zone/merc.cpp Client::CheckCanUnsuspendMerc	unknown		-	
+zone/merc.cpp Client::CheckMercSuspendTimer	unknown		-	
+zone/merc.cpp Client::DismissMerc	unknown		-	
+zone/merc.cpp Client::GetFirstFreeMercSlot	unknown		-	
+zone/merc.cpp Client::GetMerc	unknown		-	
+zone/merc.cpp Client::GetNumberOfMercenaries	unknown		-	
+zone/merc.cpp Client::InitializeMercInfo	unknown		-	
+zone/merc.cpp Client::MercOnlyOrNoGroup	unknown		-	
+zone/merc.cpp Client::SendMercAssignPacket	unknown		-	
+zone/merc.cpp Client::SendMercMerchantResponsePacket	unknown		-	
+zone/merc.cpp Client::SendMercResponsePackets	unknown		-	
+zone/merc.cpp Client::SendMercSuspendResponsePacket	unknown		-	
+zone/merc.cpp Client::SendMercTimer	unknown		-	
+zone/merc.cpp Client::SendMercTimerPacket	unknown		-	
+zone/merc.cpp Client::SendMercenaryUnknownPacket	unknown		-	
+zone/merc.cpp Client::SendMercenaryUnsuspendPacket	unknown		-	
+zone/merc.cpp Client::SetMerc	unknown		-	
+zone/merc.cpp Client::SpawnMerc	unknown		-	
+zone/merc.cpp Client::SpawnMercOnZone	unknown		-	
+zone/merc.cpp Client::SuspendMercCommand	unknown		-	
+zone/merc.cpp Client::UpdateMercLevel	unknown		-	
+zone/merc.cpp Client::UpdateMercTimer	unknown		-	
+zone/merc.cpp EntityList::Merc_AICheckCloseBeneficialSpells	unknown		-	
+zone/merc.cpp Merc::AICastSpell	unknown		-	
+zone/merc.cpp Merc::AIDoSpellCast	unknown		-	
+zone/merc.cpp Merc::AI_EngagedCastCheck	unknown		-	
+zone/merc.cpp Merc::AI_IdleCastCheck	unknown		-	
+zone/merc.cpp Merc::AI_Process	unknown		-	
+zone/merc.cpp Merc::AI_Start	unknown		-	
+zone/merc.cpp Merc::AI_Stop	unknown		-	
+zone/merc.cpp Merc::AddItem	unknown		-	
+zone/merc.cpp Merc::AddMercToGroup	unknown		-	
+zone/merc.cpp Merc::Attack	unknown		-	
+zone/merc.cpp Merc::CalcAC	unknown		-	
+zone/merc.cpp Merc::CalcAGI	unknown		-	
+zone/merc.cpp Merc::CalcATK	unknown		-	
+zone/merc.cpp Merc::CalcBaseEndurance	unknown		-	
+zone/merc.cpp Merc::CalcBaseHP	unknown		-	
+zone/merc.cpp Merc::CalcBaseMana	unknown		-	
+zone/merc.cpp Merc::CalcBaseManaRegen	unknown		-	
+zone/merc.cpp Merc::CalcBonuses	unknown		-	
+zone/merc.cpp Merc::CalcCHA	unknown		-	
+zone/merc.cpp Merc::CalcCR	unknown		-	
+zone/merc.cpp Merc::CalcCorrup	unknown		-	
+zone/merc.cpp Merc::CalcDEX	unknown		-	
+zone/merc.cpp Merc::CalcDR	unknown		-	
+zone/merc.cpp Merc::CalcEnduranceRegen	unknown		-	
+zone/merc.cpp Merc::CalcEnduranceRegenCap	unknown		-	
+zone/merc.cpp Merc::CalcFR	unknown		-	
+zone/merc.cpp Merc::CalcHPRegen	unknown		-	
+zone/merc.cpp Merc::CalcHPRegenCap	unknown		-	
+zone/merc.cpp Merc::CalcINT	unknown		-	
+zone/merc.cpp Merc::CalcMR	unknown		-	
+zone/merc.cpp Merc::CalcManaRegen	unknown		-	
+zone/merc.cpp Merc::CalcManaRegenCap	unknown		-	
+zone/merc.cpp Merc::CalcMaxEndurance	unknown		-	
+zone/merc.cpp Merc::CalcMaxHP	unknown		-	
+zone/merc.cpp Merc::CalcMaxMana	unknown		-	
+zone/merc.cpp Merc::CalcPR	unknown		-	
+zone/merc.cpp Merc::CalcPurchaseCost	unknown		-	
+zone/merc.cpp Merc::CalcRestState	unknown		-	
+zone/merc.cpp Merc::CalcSTA	unknown		-	
+zone/merc.cpp Merc::CalcSTR	unknown		-	
+zone/merc.cpp Merc::CalcUpkeepCost	unknown		-	
+zone/merc.cpp Merc::CalcWIS	unknown		-	
+zone/merc.cpp Merc::CanHaveSkill	unknown		-	
+zone/merc.cpp Merc::CheckAENuke	unknown		-	
+zone/merc.cpp Merc::CheckAETaunt	unknown		-	
+zone/merc.cpp Merc::CheckConfidence	unknown		-	
+zone/merc.cpp Merc::CheckDisciplineRecastTimers	unknown		-	
+zone/merc.cpp Merc::CheckHateList	unknown		-	
+zone/merc.cpp Merc::CheckSpellRecastTimers	unknown		-	
+zone/merc.cpp Merc::CheckStance	unknown		-	
+zone/merc.cpp Merc::CheckTaunt	unknown		-	
+zone/merc.cpp Merc::Damage	unknown		-	
+zone/merc.cpp Merc::Death	unknown		-	
+zone/merc.cpp Merc::Depop	unknown		-	
+zone/merc.cpp Merc::DoClassAttacks	unknown		-	
+zone/merc.cpp Merc::DoEnduranceUpkeep	unknown		-	
+zone/merc.cpp Merc::FillSpawnStruct	unknown		-	
+zone/merc.cpp Merc::FindTarget	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForAENuke	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForAERainNuke	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForAETaunt	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForCure	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForFastHeal	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupCompleteHeal	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupHeal	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupHealOverTime	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForHate	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForHealOverTime	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForNuke	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForNukeByTargetResists	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForPBAENuke	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForPercentageHeal	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForRegularSingleTargetHeal	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForStun	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForTargetedAENuke	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForTaunt	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForVeryFastHeal	unknown		-	
+zone/merc.cpp Merc::GetChanceToCastBySpellType	unknown		-	
+zone/merc.cpp Merc::GetDefaultSize	unknown		-	
+zone/merc.cpp Merc::GetDisciplineRecastTimer	unknown		-	
+zone/merc.cpp Merc::GetDisciplineRemainingTime	unknown		-	
+zone/merc.cpp Merc::GetFirstMercSpellBySpellType	unknown		-	
+zone/merc.cpp Merc::GetFirstMercSpellForSingleTargetHeal	unknown		-	
+zone/merc.cpp Merc::GetFocusEffect	unknown		-	
+zone/merc.cpp Merc::GetGroupMemberCorpse	unknown		-	
+zone/merc.cpp Merc::GetMaxMeleeRangeToTarget	unknown		-	
+zone/merc.cpp Merc::GetMercSpellBySpellID	unknown		-	
+zone/merc.cpp Merc::GetMercSpellsBySpellType	unknown		-	
+zone/merc.cpp Merc::GetMercSpellsForSpellEffect	unknown		-	
+zone/merc.cpp Merc::GetMercSpellsForSpellEffectAndTargetType	unknown		-	
+zone/merc.cpp Merc::GetMercenaryOwner	unknown		-	
+zone/merc.cpp Merc::GetNeedsCured	unknown		-	
+zone/merc.cpp Merc::GetOwner	unknown		-	
+zone/merc.cpp Merc::GetOwnerOrSelf	unknown		-	
+zone/merc.cpp Merc::GetRandomName	unknown		-	
+zone/merc.cpp Merc::GetSpellRecastTimer	unknown		-	
+zone/merc.cpp Merc::GroupLeadershipAAHealthEnhancement	unknown		-	
+zone/merc.cpp Merc::GroupLeadershipAAHealthRegeneration	unknown		-	
+zone/merc.cpp Merc::GroupLeadershipAAManaEnhancement	unknown		-	
+zone/merc.cpp Merc::GroupLeadershipAAOffenseEnhancement	unknown		-	
+zone/merc.cpp Merc::HasOrMayGetAggro	unknown		-	
+zone/merc.cpp Merc::HasSkill	unknown		-	
+zone/merc.cpp Merc::IsMercCasterCombatRange	unknown		-	
+zone/merc.cpp Merc::IsSitting	unknown		-	
+zone/merc.cpp Merc::IsStanding	unknown		-	
+zone/merc.cpp Merc::LoadMercenary	unknown		-	
+zone/merc.cpp Merc::LoadMercenarySpells	unknown		-	
+zone/merc.cpp Merc::MaxSkill	unknown		-	
+zone/merc.cpp Merc::Merc	unknown		-	
+zone/merc.cpp Merc::MercGroupSay	unknown		-	
+zone/merc.cpp Merc::MercJoinClientGroup	unknown		-	
+zone/merc.cpp Merc::MercMeditate	unknown		-	
+zone/merc.cpp Merc::Process	unknown		-	
+zone/merc.cpp Merc::ProcessClientZoneChange	unknown		-	
+zone/merc.cpp Merc::RemoveMercFromGroup	unknown		-	
+zone/merc.cpp Merc::Save	unknown		-	
+zone/merc.cpp Merc::ScaleStats	unknown		-	
+zone/merc.cpp Merc::SendPayload	unknown		-	
+zone/merc.cpp Merc::SetDisciplineRecastTimer	unknown		-	
+zone/merc.cpp Merc::SetEndurance	unknown		-	
+zone/merc.cpp Merc::SetMercData	unknown		-	
+zone/merc.cpp Merc::SetSpellRecastTimer	unknown		-	
+zone/merc.cpp Merc::SetSpellTimeCanCast	unknown		-	
+zone/merc.cpp Merc::SetTarget	unknown		-	
+zone/merc.cpp Merc::Signal	unknown		-	
+zone/merc.cpp Merc::Sit	unknown		-	
+zone/merc.cpp Merc::Spawn	unknown		-	
+zone/merc.cpp Merc::Stand	unknown		-	
+zone/merc.cpp Merc::Suspend	unknown		-	
+zone/merc.cpp Merc::TryHide	unknown		-	
+zone/merc.cpp Merc::Unsuspend	unknown		-	
+zone/merc.cpp Merc::UpdateEquipmentLight	unknown		-	
+zone/merc.cpp Merc::UpdateMercAppearance	unknown		-	
+zone/merc.cpp Merc::UpdateMercInfo	unknown		-	
+zone/merc.cpp Merc::UpdateMercStats	unknown		-	
+zone/merc.cpp Merc::UseDiscipline	unknown		-	
+zone/merc.cpp Merc::Zone	unknown		-	
+zone/merc.cpp Merc::~Merc	unknown		-	
+zone/merc.cpp NPC::GetMercenariesList	unknown		-	
+zone/merc.cpp NPC::GetMercenaryTypesList	unknown		-	
+zone/merc.cpp NPC::GetNumMercenaryTypes	unknown		-	
+zone/merc.cpp NPC::GetNumberOfMercenaries	unknown		-	
+zone/merc.cpp NPC::LoadMercenaries	unknown		-	
+zone/merc.cpp NPC::LoadMercenaryTypes	unknown		-	
+zone/merc.cpp Zone::GetMercTemplate	unknown		-	
 zone/mob.cpp Mob::AddFactionBonus	present	crates/zone/src/spell_melee.rs	-	
 zone/mob.cpp Mob::AddItemFactionBonus	present	crates/zone/src/bonuses.rs	-	
 zone/mob.cpp Mob::AddNimbusEffect	present	crates/zone/src/quest_mob_ops.rs	-	
@@ -8540,36 +8540,36 @@ zone/perl_inventory.cpp Perl_Inventory_PutItem	excluded	S3 Perl	-
 zone/perl_inventory.cpp Perl_Inventory_SupportsContainers	excluded	S3 Perl	-	
 zone/perl_inventory.cpp Perl_Inventory_SwapItem	excluded	S3 Perl	-	
 zone/perl_inventory.cpp perl_register_inventory	excluded	S3 Perl	-	
-zone/perl_merc.cpp Perl_Merc_GetCostFormula	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetGroup	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetHatedCount	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetMaxMeleeRangeToTarget	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetMercenaryCharacterID	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetMercenaryID	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetMercenaryNameType	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetMercenaryOwner	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetMercenarySubtype	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetMercenaryTemplateID	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetMercenaryType	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetOwner	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetOwnerOrSelf	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetProficiencyID	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetStance	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_GetTierID	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_HasOrMayGetAggro	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_IsMercenaryCaster	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_IsMercenaryCasterCombatRange	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_IsSitting	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_IsStanding	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_ScaleStats	excluded	S2 mercenaries	-	2 definitions
-zone/perl_merc.cpp Perl_Merc_SendPayload	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_SetTarget	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_Signal	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_Sit	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_Stand	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_Suspend	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp Perl_Merc_UseDiscipline	excluded	S2 mercenaries	-	
-zone/perl_merc.cpp perl_register_merc	excluded	S2 mercenaries	-	
+zone/perl_merc.cpp Perl_Merc_GetCostFormula	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetGroup	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetHatedCount	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetMaxMeleeRangeToTarget	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetMercenaryCharacterID	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetMercenaryID	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetMercenaryNameType	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetMercenaryOwner	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetMercenarySubtype	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetMercenaryTemplateID	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetMercenaryType	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetOwner	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetOwnerOrSelf	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetProficiencyID	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetStance	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_GetTierID	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_HasOrMayGetAggro	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_IsMercenaryCaster	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_IsMercenaryCasterCombatRange	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_IsSitting	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_IsStanding	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_ScaleStats	excluded	S3 Perl	-	2 definitions
+zone/perl_merc.cpp Perl_Merc_SendPayload	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_SetTarget	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_Signal	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_Sit	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_Stand	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_Suspend	excluded	S3 Perl	-	
+zone/perl_merc.cpp Perl_Merc_UseDiscipline	excluded	S3 Perl	-	
+zone/perl_merc.cpp perl_register_merc	excluded	S3 Perl	-	
 zone/perl_mob.cpp Perl_Mob_AddFeignMemory	excluded	S3 Perl	-	
 zone/perl_mob.cpp Perl_Mob_AddNimbusEffect	excluded	S3 Perl	-	
 zone/perl_mob.cpp Perl_Mob_AddToHateList	excluded	S3 Perl	-	6 definitions

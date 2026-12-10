@@ -20,6 +20,13 @@ const ALIVE: &[(&str, &str)] = &[
     ("el:GetNPCByID(n:GetID()):GetNPCTypeID()", "1900041"),
     ("el:GetMob(n:GetID()):GetCleanName()", "Ent Npc"),
     ("el:GetMobID(n:GetID()):GetNPCTypeID()", "1900041"),
+    // no client has the world id 99999
+    ("tostring(el:GetClientByWID(99999).null)", "true"),
+    ("el:RemoveNumbers('a_rat00')", "a_rat"),
+    (
+        "tostring(el:GetRandomNPC().valid) .. ',' .. tostring(el:GetRandomMob().valid)",
+        "true,true",
+    ),
     ("el:GetClientByName('Entgm'):GetName()", "Entgm"),
     ("el:GetClientByID(me:GetID()):GetName()", "Entgm"),
     ("el:GetClientByCharID(me:CharacterID()):GetName()", "Entgm"),

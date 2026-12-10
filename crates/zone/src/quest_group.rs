@@ -15,9 +15,10 @@ impl Server {
             return;
         };
         if raid {
-            self.split_raid_exp(id, &npc, exp).await;
+            self.split_raid_exp(id, &npc, exp, crate::death::EXP_SOURCE_QUEST)
+                .await;
         } else {
-            Box::pin(self.split_group_exp(id, &npc, exp)).await;
+            Box::pin(self.split_group_exp(id, &npc, exp, crate::death::EXP_SOURCE_QUEST)).await;
         }
         self.entity.npcs.insert(mob, npc);
     }

@@ -1177,7 +1177,13 @@ impl Server {
         }
     }
 
-    pub async fn split_group_exp(&mut self, gid: u32, npc: &crate::npc::Npc, raw_exp: u64) {
+    pub async fn split_group_exp(
+        &mut self,
+        gid: u32,
+        npc: &crate::npc::Npc,
+        raw_exp: u64,
+        source: u8,
+    ) {
         let Some(group) = self.groups.get_group(gid) else {
             return;
         };
@@ -1285,7 +1291,7 @@ impl Server {
                         .as_ref()
                         .map_or(z.clone(), |zz| zz.exp_zone(&z, c.level)),
                     award,
-                    consider as u8,
+                    (source, consider as u8),
                     bonus.iter().find(|b| b.0 == cid).map_or(0, |b| b.1),
                     mods.iter()
                         .find(|b| b.0 == cid)

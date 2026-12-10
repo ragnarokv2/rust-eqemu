@@ -2076,9 +2076,11 @@ fn scenario_asserts(
     let unexpected: Vec<_> = rows
         .iter()
         .filter(|r| {
-            !KNOWN_DB_DIFFS
-                .iter()
-                .any(|(col, _)| r.starts_with(&format!("{col}:")))
+            // a cast can raise a casting skill by one: the skill-up roll is random on both stacks
+            !(kind == "spells" && r.starts_with("character_skills[") && r.contains("].value:"))
+                && !KNOWN_DB_DIFFS
+                    .iter()
+                    .any(|(col, _)| r.starts_with(&format!("{col}:")))
         })
         .collect();
     assert!(

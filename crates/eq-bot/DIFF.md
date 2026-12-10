@@ -160,6 +160,7 @@ the comparison job, C++ built with Lua on): about 25 minutes.
   and queues it each time; the RoF2 encoder runs later, so the first member's copy goes out with the last member's name. The
   Rust zone sends each its own name. (This also hides the member name of join/leave packets: narrow it if one of those matters.)
 - `OP_InterruptCast` bytes 4..8 (message id): a fizzle is a random roll on both stacks.
+- `character_skills[*].value` in the spells scenario: a cast can raise a casting skill by one (random skill-up roll on both stacks).
 - `character_data[1].endurance`: regen tics, the second character of the two-player scenarios.
 - Rows are compared sorted by the `name` column first (two characters).
 

@@ -640,9 +640,16 @@ impl Server {
             }
             caster_first = center == caster && !detrimental;
         }
-        // a single target cast keeps the caster as its own target (a self buff, a self damage spell)
+        // a single target cast keeps the caster as its own target (a self buff, a self damage spell), and a
+        // script's NPC (eq.cast_spell) any target: `Mob::SpellFinished` hands a single target to `SpellOnTarget`
+        // as it is ("let NPCs do beneficial spells on anybody", spells.cpp:4170), a plain NPC may hurt another NPC
+        let plain_npc = self
+            .entity
+            .npcs
+            .get(&caster)
+            .is_some_and(|n| n.pet.is_none());
         out.retain(|&m| {
-            (action == CastAction::Single && m == caster)
+            (action == CastAction::Single && (m == caster || plain_npc))
                 || self.spell_affects(caster, m, detrimental)
         });
         let max = if matches!(action, CastAction::AeCaster | CastAction::AeTarget) {

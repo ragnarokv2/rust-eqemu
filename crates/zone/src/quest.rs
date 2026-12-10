@@ -2890,6 +2890,11 @@ impl Server {
     /// Client::AddEXP(ExpSource::Quest, exp): the same path as kill experience (con 0xFF = none),
     /// then SetEXP's GAIN_XP message, the level-ups (`apply_exp`) and the evolving items (`process_evolve_exp`).
     pub(crate) async fn client_add_exp(&mut self, id: u16, exp: u32) {
+        self.client_add_exp_con(id, exp, 0xFF).await;
+    }
+
+    /// `Client::AddEXP(source, exp, conlevel)`: `consider` is the con level of the kill (0xFF: none).
+    pub(crate) async fn client_add_exp_con(&mut self, id: u16, exp: u32, consider: u8) {
         let Some(zone) = &self.zone else { return };
         let z = eq_formulas::exp::ExpZone {
             zone_exp_multiplier: zone.newzone_data.zone_exp_multiplier,
@@ -2916,7 +2921,7 @@ impl Server {
             &self.rules,
             &zone.exp_zone(&z, c.level),
             exp as u64,
-            0xFF,
+            consider,
             0,
             Default::default(),
         ) {

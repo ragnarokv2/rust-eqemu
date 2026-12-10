@@ -1778,14 +1778,8 @@ impl Server {
             // Items
             if task.reward_method != TaskMethodType::Quest && !task.reward_id_list.is_empty() {
                 for item_entry in task.reward_id_list.split('|') {
-                    let mut parts = item_entry.split(',');
-                    if let Some(id_str) = parts.next()
-                        && let Ok(item_id) = id_str.trim().parse::<u32>()
-                    {
-                        let charges = parts
-                            .next()
-                            .and_then(|c| c.trim().parse::<i16>().ok())
-                            .unwrap_or(-1);
+                    let (item_id, charges) = reward_entry(item_entry);
+                    if item_id > 0 {
                         self.load_items(vec![item_id]).await;
                         // upstream gives an item only when it exists: stacked onto what the player has, else
                         // into a free slot (the cursor when there is none)
@@ -2442,6 +2436,37 @@ impl Server {
     }
 }
 
+/// `Strings::IsNumber`: digits only, a leading '-' (and any other '-' equal to the first character) allowed; empty is a number
+fn is_number(s: &str) -> bool {
+    let first = s.chars().next();
+    s.chars()
+        .all(|c| c.is_ascii_digit() || (first == Some('-') && c == '-'))
+}
+
+/// `Strings::ToInt` (0 when it does not parse)
+fn to_int(s: &str) -> i32 {
+    s.parse::<i32>().unwrap_or(0)
+}
+
+/// One entry of `ClientTaskState::RewardTask`'s `reward_id_list` ("item" or "item,charges"): a non-number is item 0, a
+/// non-number charge count is 0, an entry with more than one comma is no item; charges are -1 by default.
+pub(crate) fn reward_entry(entry: &str) -> (u32, i16) {
+    let mut item_id = if is_number(entry) { to_int(entry) } else { 0 };
+    let mut charges: i16 = -1;
+    if entry.contains(',') {
+        let s: Vec<&str> = entry.split(',').collect();
+        if s.len() == 2 {
+            item_id = if is_number(s[0]) { to_int(s[0]) } else { 0 };
+            charges = if is_number(s[1]) {
+                to_int(s[1]) as i16
+            } else {
+                0
+            };
+        }
+    }
+    (item_id as u32, charges)
+}
+
 #[cfg(test)]
 mod unread_tests {
     use super::*;
@@ -2928,5 +2953,23 @@ mod enabled_tasks_tests {
             },
         )
         .await;
+    }
+}
+
+#[cfg(test)]
+mod reward_entry_tests {
+    use super::reward_entry;
+
+    /// `ClientTaskState::RewardTask` (task_client_state.cpp:1030): the entries of `reward_id_list` as `Strings::IsNumber`
+    /// reads them. Before, a bad charge count was -1 (the item's own) and "id,a,b" gave item id.
+    #[test]
+    fn reward_entries_follow_strings_is_number() {
+        assert_eq!(reward_entry("77"), (77, -1));
+        assert_eq!(reward_entry("1234,5"), (1234, 5));
+        assert_eq!(reward_entry("1234,abc"), (1234, 0));
+        assert_eq!(reward_entry("abc,5"), (0, 5));
+        assert_eq!(reward_entry("12,3,4"), (0, -1));
+        assert_eq!(reward_entry(" 12"), (0, -1));
+        assert_eq!(reward_entry(""), (0, -1));
     }
 }

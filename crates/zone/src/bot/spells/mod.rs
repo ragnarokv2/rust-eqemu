@@ -20,6 +20,7 @@ pub mod immunity;
 pub mod list;
 pub mod names;
 pub mod prioritized;
+pub mod selectors;
 pub mod settings;
 pub mod spdat;
 pub mod state;

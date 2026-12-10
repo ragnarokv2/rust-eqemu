@@ -1,9 +1,9 @@
 //! `Bot::AICastSpell` (botspellsai.cpp:24) and `Bot::SetBotSpellRecastTimer` (bot.cpp:10621): the spell AI casts a spell
 //! type at a target.
 //
-// shortcut: the types that have a selector of their own upstream (Mez, nukes and stuns, heals, cures, the pet) go
-// through `BotCastMez` / `BotCastNuke` / `BotCastHeal` / `BotCastCure` / `BotCastPet` and their `GetBestBotSpellFor*`
-// pickers; those are ported next (see `bot_ai_cast_selector`), until then such a type casts nothing.
+// shortcut: Mez, nukes and stuns, cures and the pet have selectors of their own upstream (`BotCastMez`, `BotCastNuke`,
+// `BotCastCure`, `BotCastPet` and their `GetBestBotSpellFor*` pickers); those are ported next (see
+// `bot_ai_cast_selector`), until then such a type casts nothing. Heals are ported (`selectors.rs`).
 
 use super::types as t;
 use crate::Server;
@@ -202,6 +202,26 @@ impl Server {
                     return false;
                 }
             }
+            t::REGULAR_HEAL
+            | t::GROUP_COMPLETE_HEALS
+            | t::COMPLETE_HEAL
+            | t::FAST_HEALS
+            | t::VERY_FAST_HEALS
+            | t::GROUP_HEALS
+            | t::GROUP_HOT_HEALS
+            | t::HOT_HEALS
+            | t::PET_REGULAR_HEALS
+            | t::PET_COMPLETE_HEALS
+            | t::PET_FAST_HEALS
+            | t::PET_VERY_FAST_HEALS
+            | t::PET_HOT_HEALS
+            | t::GROUP_CURES
+            | t::CURE
+            | t::PET_CURES => {
+                if !of_client_bot(self, tar) && !owner.is_some_and(|o| of_client_bot(self, o)) {
+                    return false;
+                }
+            }
             t::RESURRECT => {
                 if !self
                     .entity
@@ -220,7 +240,7 @@ impl Server {
             }
             _ => {}
         }
-        if let Some(r) = self.bot_ai_cast_selector(bot, tar, spell_type) {
+        if let Some(r) = self.bot_ai_cast_selector(bot, tar, class, spell_type) {
             return r;
         }
         let ae = t::is_ae(spell_type) || sub_target_type == super::prioritized::sub_type::AE_TARGET;
@@ -286,7 +306,13 @@ impl Server {
 
     /// The per-type selectors of `AICastSpell` (BotCastMez, BotCastNuke, BotCastHeal, BotCastCure, BotCastPet):
     /// `Some(result)` for a type that has one. Not ported yet: such a type casts nothing (see the module comment).
-    fn bot_ai_cast_selector(&mut self, _bot: u16, _tar: u16, spell_type: u16) -> Option<bool> {
+    fn bot_ai_cast_selector(
+        &mut self,
+        bot: u16,
+        tar: u16,
+        class: u8,
+        spell_type: u16,
+    ) -> Option<bool> {
         match spell_type {
             t::AE_MEZ | t::MEZ => Some(false),
             t::AE_NUKES | t::AE_RAINS | t::PBAE_NUKE | t::NUKE | t::AE_STUN | t::STUN => {
@@ -304,13 +330,54 @@ impl Server {
             | t::PET_COMPLETE_HEALS
             | t::PET_FAST_HEALS
             | t::PET_VERY_FAST_HEALS
-            | t::PET_HOT_HEALS
-            | t::GROUP_CURES
-            | t::CURE
-            | t::PET_CURES
-            | t::PET => Some(false),
+            | t::PET_HOT_HEALS => Some(self.bot_cast_heal(bot, tar, class, spell_type)),
+            t::GROUP_CURES | t::CURE | t::PET_CURES | t::PET => Some(false),
             _ => None,
         }
+    }
+
+    /// `Bot::BotCastHeal` (botspellsai.cpp:495): the heal of the type that suits the target, and the recast timers.
+    fn bot_cast_heal(&mut self, bot: u16, tar: u16, class: u8, spell_type: u16) -> bool {
+        if !self.bot_target_validation(bot, Some(tar)) {
+            return false;
+        }
+        let pick = self.bot_spell_by_heal_type(bot, spell_type, tar);
+        if pick.spell_id == 0 {
+            return false;
+        }
+        if self
+            .bot_ai_do_spell_cast(
+                bot,
+                pick.spell_index as usize,
+                tar,
+                i32::from(pick.mana_cost),
+            )
+            .is_none()
+        {
+            return false;
+        }
+        let commanded = self
+            .entity
+            .npcs
+            .get(&bot)
+            .and_then(|n| n.bot.as_deref())
+            .is_some_and(|b| b.spell_ai.commanded_spell);
+        let group = self
+            .spells
+            .get(pick.spell_id)
+            .is_some_and(|s| crate::quest_spell_preds::is_group(s));
+        // Class::Bard
+        if class != 8 && !commanded {
+            let targets = if group {
+                self.bot_gather_spell_targets(bot, false, Some(tar), false, false)
+            } else {
+                vec![tar]
+            };
+            for m in targets {
+                self.bot_set_spell_recast_timer(bot, spell_type, m, true);
+            }
+        }
+        true
     }
 
     /// `Bot::GetNeedsHateRedux(tar)` (bot.cpp:7883): only a bot target that is engaged, targets an NPC and is not
@@ -502,5 +569,94 @@ mod tests {
         let delay = 3000 + s.rules.i("Bots:MezSuccessDelay") as u32;
         assert!(!ai.spell_type_recast_check(t::MEZ, 5_000 + delay - 1));
         assert!(ai.spell_type_recast_check(t::MEZ, 5_000 + delay));
+    }
+
+    /// botspellsai.cpp:495 and bot.cpp:10663: a wounded bot heals itself with the regular heal of its list; the type's
+    /// recast timer is set; a full group heal is not asked for here.
+    #[tokio::test]
+    async fn a_bot_heals_with_its_regular_heal() {
+        let (mut s, bot, _npc, _) = world().await;
+        crate::timer::set_for_test(11_000);
+        {
+            let n = s.entity.npcs.get_mut(&bot).unwrap();
+            n.max_hp = 500;
+            n.current_hp = 250;
+            n.mob.mana = 100;
+        }
+        let mut heal = spell(961, 0, 400, 0, false);
+        heal.range = 100.0;
+        heal.formula.mana = 10;
+        heal.formula.target_type = 5;
+        heal.formula.cast_time = 3000;
+        heal.formula.good_effect = 1;
+        s.spells.insert_for_test(heal);
+        let entry = BotSpell {
+            spellid: 961,
+            r#type: u32::from(t::REGULAR_HEAL),
+            manacost: -1,
+            priority: 1,
+            recast_delay: -1,
+            minlevel: 1,
+            maxlevel: 255,
+            ..Default::default()
+        };
+        let lists = BotSpellLists {
+            spells: vec![entry],
+            ..Default::default()
+        };
+        {
+            use crate::bot::spells::settings::category as c;
+            let b = s
+                .entity
+                .npcs
+                .get_mut(&bot)
+                .unwrap()
+                .bot
+                .as_deref_mut()
+                .unwrap();
+            b.spell_ai.by_type = assign_spells_to_types(&lists.spells);
+            b.spell_ai.lists = Some(lists);
+            // the fixture bot's stance holds every type by default
+            b.spell_ai
+                .set_type_setting(c::SPELL_HOLD, t::REGULAR_HEAL, 0);
+            b.spell_ai
+                .set_type_setting(c::SPELL_MIN_THRESHOLD, t::REGULAR_HEAL, 0);
+            b.spell_ai
+                .set_type_setting(c::SPELL_MAX_THRESHOLD, t::REGULAR_HEAL, 100);
+            b.spell_ai
+                .set_type_setting(c::SPELL_TYPE_MIN_HP_PCT, t::REGULAR_HEAL, 0);
+            b.spell_ai
+                .set_type_setting(c::SPELL_TYPE_MAX_HP_PCT, t::REGULAR_HEAL, 100);
+            b.spell_ai
+                .set_type_setting(c::SPELL_TYPE_MIN_MANA_PCT, t::REGULAR_HEAL, 0);
+            b.spell_ai
+                .set_type_setting(c::SPELL_TYPE_MAX_MANA_PCT, t::REGULAR_HEAL, 100);
+        }
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .spell_ai
+            .has_los = true;
+        let pick = s.bot_spell_by_heal_type(bot, t::REGULAR_HEAL, bot);
+        assert_eq!(pick.spell_id, 961);
+        assert!(s.bot_ai_cast_spell(bot, bot, 100, t::REGULAR_HEAL, u16::MAX, u16::MAX));
+        assert_eq!(
+            s.entity.npcs[&bot]
+                .mob
+                .casting
+                .active
+                .as_ref()
+                .map(|c| c.spell.id),
+            Some(961)
+        );
+        let ai = &s.entity.npcs[&bot].bot.as_deref().unwrap().spell_ai;
+        let delay = u32::from(ai.type_setting(t::REGULAR_HEAL).unwrap().delay);
+        let now = crate::timer::current_time();
+        assert!(!ai.spell_type_recast_check(t::REGULAR_HEAL, now + delay - 1));
+        assert!(ai.spell_type_recast_check(t::REGULAR_HEAL, now + delay));
     }
 }

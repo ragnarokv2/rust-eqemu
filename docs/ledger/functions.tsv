@@ -290,7 +290,7 @@ zone/bot.cpp Bot::ChangeBotRangedWeapons	unknown		-
 zone/bot.cpp Bot::CheckBotDoubleAttack	unknown		-	
 zone/bot.cpp Bot::CheckCampSpawnConditions	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::CheckCreateLimit	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot.cpp Bot::CheckDataBucket	unknown		-	
+zone/bot.cpp Bot::CheckDataBucket	present	crates/zone/src/bot/spells/state.rs	-	
 zone/bot.cpp Bot::CheckDisciplineReuseTimer	unknown		-	
 zone/bot.cpp Bot::CheckDoubleRangedAttack	unknown		-	
 zone/bot.cpp Bot::CheckHighEnoughLevelForBots	present	crates/zone/src/bot/commands/manage.rs	-	
@@ -424,7 +424,7 @@ zone/bot.cpp Bot::GetProcChances	unknown		-
 zone/bot.cpp Bot::GetRawACNoShield	unknown		-	
 zone/bot.cpp Bot::GetRawItemAC	unknown		-	
 zone/bot.cpp Bot::GetReverseFactionCon	unknown		-	
-zone/bot.cpp Bot::GetSetting	unknown		-	
+zone/bot.cpp Bot::GetSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::GetSpellByAA	unknown		-	
 zone/bot.cpp Bot::GetSpellByHealType	unknown		-	
 zone/bot.cpp Bot::GetSpellRecastRemainingTime	unknown		-	
@@ -528,7 +528,7 @@ zone/bot.cpp Bot::SetBotBlockedBuff	unknown		-
 zone/bot.cpp Bot::SetBotBlockedPetBuff	unknown		-	
 zone/bot.cpp Bot::SetBotEnforceSpellSetting	unknown		-	
 zone/bot.cpp Bot::SetBotID	unknown		-	
-zone/bot.cpp Bot::SetBotSetting	unknown		-	
+zone/bot.cpp Bot::SetBotSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::SetBotSpellID	unknown		-	
 zone/bot.cpp Bot::SetBotSpellRecastTimer	unknown		-	
 zone/bot.cpp Bot::SetCastedSpellType	unknown		-	
@@ -11320,7 +11320,7 @@ zone/zone.cpp Zone::ClearEXPModifierByCharacterID	excluded	never called upstream
 zone/zone.cpp Zone::ClearNPCTypeCache	present	crates/zone/src/quest_api.rs	-	
 zone/zone.cpp Zone::ClearSpawnTimers	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/zone.cpp Zone::ClearVariables	present	crates/eq-quest-lua/src/host.rs	-	
-zone/zone.cpp Zone::CompareDataBucket	present	crates/zone/src/spell_gates.rs	-	
+zone/zone.cpp Zone::CompareDataBucket	present	crates/zone/src/bot/spells/state.rs	-	
 zone/zone.cpp Zone::CountAuth	excluded	only the zone's web API (api_service.cpp) calls it	-	evidence.tsv
 zone/zone.cpp Zone::DeleteBucket	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::DeleteQGlobal	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
@@ -12513,7 +12513,7 @@ common/data_bucket.cpp DataBucket::DeleteFromMissesCache	excluded	no data bucket
 common/data_bucket.cpp DataBucket::DeleteZoneFromCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
 common/data_bucket.cpp DataBucket::ExistsInCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
 common/data_bucket.cpp DataBucket::ExtractNestedValue	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
-common/data_bucket.cpp DataBucket::GetData	present	crates/zone/src/zonedb.rs	-	2 definitions
+common/data_bucket.cpp DataBucket::GetData	present	crates/zone/src/data_bucket.rs	-	2 definitions
 common/data_bucket.cpp DataBucket::GetDataExpires	present	crates/eq-quest-lua/src/data_api.rs	-	2 definitions
 common/data_bucket.cpp DataBucket::GetDataRemaining	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 common/data_bucket.cpp DataBucket::GetScopedDbFilters	present	crates/zone/src/data_bucket.rs	-	

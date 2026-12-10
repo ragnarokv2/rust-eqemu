@@ -484,6 +484,19 @@ mod tests {
         );
         assert_eq!((sp.showhelm, sp.show_name, sp.guildrank), (1, 1, 0));
         assert_eq!(crate::pod::cstr(&sp.lastName), b"of Tests");
+        // bot.cpp:8249 CheckDataBucket: with no bucket on the bot or its owner the check fails; without an owner it
+        // compares the empty value (so "not equal" passes: kept)
+        assert!(!s.bot_check_data_bucket(id, "k", "v", 1).await);
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .owner = None;
+        assert!(s.bot_check_data_bucket(id, "k", "v", 1).await);
+        assert!(!s.bot_check_data_bucket(id, "k", "v", 0).await);
         // no database in the test: the save fails and says so
         s.bot_camp(id, false).await;
         let b = s.entity.npcs[&id].bot.as_deref().unwrap();

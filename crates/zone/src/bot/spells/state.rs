@@ -144,14 +144,37 @@ impl Server {
             return false;
         };
         let parent = load_bot_spell_list(&self.db, list.parent_list, &resist).await;
-        let bucket = |_: &str, _: &str, _: u8| true;
+        // CheckDataBucket of every bucketed entry, answered before the (synchronous) list building
+        let mut buckets = HashMap::new();
+        for e in list
+            .entries
+            .iter()
+            .chain(parent.iter().flat_map(|p| p.entries.iter()))
+        {
+            if !e.bucket_name.is_empty() && !e.bucket_value.is_empty() {
+                let key = (
+                    e.bucket_name.clone(),
+                    e.bucket_value.clone(),
+                    e.bucket_comparison,
+                );
+                if !buckets.contains_key(&key) {
+                    let ok = self.bot_check_data_bucket(bot, &key.0, &key.1, key.2).await;
+                    buckets.insert(key, ok);
+                }
+            }
+        }
+        let bucket = |n: &str, v: &str, c: u8| {
+            buckets
+                .get(&(n.to_string(), v.to_string(), c))
+                .copied()
+                .unwrap_or(false)
+        };
         let valid = |id: u16| self.spells.is_valid(u32::from(id));
         let input = BuildInput {
             level,
             mob_maxlevel: maxlevel,
             enforce,
             settings: &settings,
-            // shortcut: CheckDataBucket is not ported yet, every bucket passes; replace when data buckets exist
             check_bucket: &bucket,
             is_valid_spell: &valid,
             rules: &self.rules,
@@ -173,6 +196,52 @@ impl Server {
             b.spell_ai.lists = Some(lists);
         }
         true
+    }
+
+    /// `Bot::CheckDataBucket` (bot.cpp:8249): the bucket `name` of the bot, else of its owner, compared with `value`
+    /// by `comparison` (`Zone::CompareDataBucket`); false for a bucket neither has when the bot has an owner.
+    pub async fn bot_check_data_bucket(
+        &self,
+        bot: u16,
+        name: &str,
+        value: &str,
+        comparison: u8,
+    ) -> bool {
+        if name.is_empty() || value.is_empty() {
+            return false;
+        }
+        let Some((bot_id, owner)) = self
+            .entity
+            .npcs
+            .get(&bot)
+            .and_then(|n| n.bot.as_deref().map(|b| (b.bot_id, b.owner)))
+        else {
+            return false;
+        };
+        let mut found = crate::data_bucket::bot_bucket_get(&self.db, bot_id, name).await;
+        let owner_character = owner
+            .and_then(|o| self.entity.clients.get(&o))
+            .map(|c| c.character_id);
+        if found.is_empty()
+            && let Some(character_id) = owner_character
+        {
+            found = crate::data_bucket::run(
+                &self.db,
+                eq_quest_lua::DataCall::BucketGet {
+                    scope: eq_quest_lua::BucketScope {
+                        character_id,
+                        ..Default::default()
+                    },
+                    key: name.to_string(),
+                },
+            )
+            .await
+            .unwrap_or_default();
+            if found.is_empty() {
+                return false;
+            }
+        }
+        crate::spell_gates::compare_data_bucket(comparison, value, &found)
     }
 
     /// The state `AI_AddBotSpells` leaves when there is no list: empty lists (`AIBot_spells.clear()`).

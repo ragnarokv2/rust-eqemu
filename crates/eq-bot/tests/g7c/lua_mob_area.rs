@@ -16,8 +16,8 @@ const TYPE: u32 = 1900141;
 const OTHER: u32 = 1900142;
 const THIRD: u32 = 1900143;
 /// a detrimental and a beneficial area spell row of the scenario's own
-const HURT: u32 = 1900150;
-const BOON: u32 = 1900151;
+const HURT: u32 = 59990;
+const BOON: u32 = 59991;
 
 /// (phase, statements, check expression, expected text): a phase sets (the statements) and a second later reads
 const CASES: &[(u8, &str, &str, &str)] = &[
@@ -216,15 +216,15 @@ const CASES: &[(u8, &str, &str, &str)] = &[
     // AreaSpell(caster, center, spell, affect_caster): a detrimental area spell hurts the NPCs around the center
     (
         23,
-        "t:SetHP(t:GetMaxHP()); eq.get_entity_list():AreaSpell(gm, m, 1900150, false)",
+        "t:SetHP(t:GetMaxHP()); eq.get_entity_list():AreaSpell(gm, m, 59990, false)",
         "tostring(t:GetHP() < t:GetMaxHP())",
         "true",
     ),
     // MassGroupBuff skips the center and gives plain NPCs nothing (only client and bot pets get the buff)
     (
         24,
-        "eq.get_entity_list():MassGroupBuff(gm, m, 1900151, true)",
-        "tostring(t:FindBuff(1900151)) .. ',' .. tostring(m:FindBuff(1900151))",
+        "eq.get_entity_list():MassGroupBuff(gm, m, 59991, true)",
+        "tostring(t:FindBuff(59991)) .. ',' .. tostring(m:FindBuff(59991))",
         "false,false",
     ),
     // Marquee goes to every client (the bot counts the OP_Marquee); MessageGroup never reaches its sender

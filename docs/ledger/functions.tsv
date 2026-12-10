@@ -763,7 +763,7 @@ zone/bot_database.cpp BotDatabase::LoadBotBlockedBuffs	unknown		-
 zone/bot_database.cpp BotDatabase::LoadBotCommandSettings	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadBotID	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotSettings	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot_database.cpp BotDatabase::LoadBotSpellCastingChances	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBotSpellCastingChances	present	crates/zone/src/bot/spells/chances.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotsList	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadGroupedBotsByGroupID	unknown		-	

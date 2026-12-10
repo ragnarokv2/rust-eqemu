@@ -34,7 +34,7 @@ which every row is closed. Nothing in this plan is decided by impression.
 
 | # | Item | Size upstream | State in Rust today | Decision |
 |---|---|---|---|---|
-| S1 | Bots | `bot*.cpp` and `bot_commands/`: 36,240 lines; 121 Lua registrations, 142 rules, 6 quest events, `#find bot` | not ported | **out of scope** (decided 2026-12-03) |
+| S1 | Bots | `bot*.cpp` and `bot_commands/`: 36,240 lines; 121 Lua registrations, 142 rules, 6 quest events, `#find bot` | not ported | in scope (decided 2026-12-10) |
 | S2 | Mercenaries | `merc*.cpp`: 5,982 lines; 8 client opcodes, 30 Lua registrations, 15 rules | not ported; one opcode (`OP_MercenaryTimerRequest`) has a handler | **in scope** (decided 2026-12-10) |
 | S3 | Perl quests | 30k lines of engine, 4,106 quest files in the reference quest set | no Perl engine; conversion of the quest files not counted | **Lua only** (decided 2026-12-03): no Perl engine, and every Perl quest is converted to Lua and runs |
 | S4 | Client versions other than RoF2 | Titanium, SoF, SoD, UF, RoF patches | not ported | **RoF2 only** (decided 2026-12-03) |
@@ -44,12 +44,6 @@ which every row is closed. Nothing in this plan is decided by impression.
 | S7 | Automatic database updates | on start, C++ world compares the database version with its manifest (`database_update_manifest.h`, 298 entries; a custom manifest with 1; a bot manifest, excluded with S1) and applies the missing schema changes | not ported: Rust world expects a database already at the 1d9cb5c schema | **in scope** (decided 2026-12-03): Rust world upgrades an older database itself |
 | S8 | Which C++ version | upstream changes every week | the port follows commit 1d9cb5c of 2026-11-17 | **1d9cb5c (2026-11-17)** (decided 2026-12-03); later upstream commits are not part of "100%" |
 | S9 | Operating systems | - | CI tests Windows x64 and Linux x64; the release build is Linux arm64, which is built and not tested; macOS never built | **cross-OS** (decided 2026-12-03): Windows x64, Linux x64 and Linux arm64, each with the full test run. macOS is out of scope |
-
-What "out of scope" means for bots and mercenaries, so that the exclusion is itself testable: the Rust
-server must behave as upstream does with `Bots:Enabled` and `Mercs:AllowMercs` both false, which are
-the upstream defaults. A client that opens the mercenary window, or a quest that calls a bot method,
-gets what the C++ server gives with those rules off. Those rows stay in the ledger as `excluded`.
-Proposed, not decided: the server reports an error at start-up when the database sets either rule to true.
 
 ## 3. The ledger
 

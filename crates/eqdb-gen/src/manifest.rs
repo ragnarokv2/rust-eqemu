@@ -1,6 +1,6 @@
 //! `eqdb-gen --update-manifest <EQEmu tree>`: writes `crates/eq-db-update/src/manifest.rs` from
 //! `common/database/database_update_manifest.h`, `database_update_manifest_custom.h` and the version
-//! numbers of `common/version.h`. The bot manifest is not read (bots are out of scope).
+//! numbers of `common/version.h`.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -231,20 +231,26 @@ pub fn generate(tree: &Path) -> Result<String, String> {
     let version = read("common/version.h")?;
     let main = entries(&read("common/database/database_update_manifest.h")?)?;
     let custom = entries(&read("common/database/database_update_manifest_custom.h")?)?;
+    let bots = entries(&read("common/database/database_update_manifest_bots.h")?)?;
     let mut o = String::new();
     o.push_str(
         "//! Written by `eqdb-gen --update-manifest <EQEmu tree>` from upstream's\n\
-         //! `common/database/database_update_manifest.h`, `database_update_manifest_custom.h` and\n\
-         //! `common/version.h`. Do not edit: run the generator again.\n\n\
+         //! `common/database/database_update_manifest.h`, `database_update_manifest_custom.h`,\n\
+         //! `database_update_manifest_bots.h` and `common/version.h`. Do not edit: run the generator again.\n\n\
          use crate::Entry;\n\n",
     );
     for name in [
         "CURRENT_BINARY_DATABASE_VERSION",
         "CUSTOM_BINARY_DATABASE_VERSION",
+        "CURRENT_BINARY_BOTS_DATABASE_VERSION",
     ] {
         writeln!(o, "pub const {name}: i32 = {};", define(&version, name)?).unwrap();
     }
-    for (name, list) in [("MANIFEST", &main), ("MANIFEST_CUSTOM", &custom)] {
+    for (name, list) in [
+        ("MANIFEST", &main),
+        ("MANIFEST_CUSTOM", &custom),
+        ("MANIFEST_BOTS", &bots),
+    ] {
         writeln!(o, "\npub static {name}: &[Entry] = &[").unwrap();
         for e in list {
             writeln!(o, "    Entry {{").unwrap();

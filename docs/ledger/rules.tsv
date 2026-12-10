@@ -200,21 +200,21 @@ Character:SecondsBeforeIdleCombatZone	present	crates/zone/src/afk.rs	-	int
 Character:SecondsBeforeIdleNonCombatZone	present	crates/zone/src/afk.rs	-	int
 Character:SecondsBeforeAFKCombatZone	present	crates/zone/src/afk.rs	-	int
 Character:SecondsBeforeAFKNonCombatZone	present	crates/zone/src/afk.rs	-	int
-Mercs:SuspendIntervalMS	excluded	S2 mercenaries	-	int
-Mercs:UpkeepIntervalMS	excluded	S2 mercenaries	-	int
-Mercs:SuspendIntervalS	excluded	S2 mercenaries	-	int
-Mercs:AllowMercs	excluded	S2 mercenaries	-	bool
-Mercs:ChargeMercPurchaseCost	excluded	S2 mercenaries	-	bool
-Mercs:ChargeMercUpkeepCost	excluded	S2 mercenaries	-	bool
-Mercs:AggroRadius	excluded	S2 mercenaries	-	int
-Mercs:AggroRadiusPuller	excluded	S2 mercenaries	-	int
-Mercs:ResurrectRadius	excluded	S2 mercenaries	-	int
-Mercs:ScaleRate	excluded	S2 mercenaries	-	int
-Mercs:AllowMercSuspendInCombat	excluded	S2 mercenaries	-	bool
-Mercs:MercsIgnoreLevelBasedHasteCaps	excluded	S2 mercenaries	-	bool
-Mercs:MercsHasteCap	excluded	S2 mercenaries	-	int
-Mercs:MercsHastev3Cap	excluded	S2 mercenaries	-	int
-Mercs:MaxMercSlots	excluded	S2 mercenaries	-	int
+Mercs:SuspendIntervalMS	missing		-	int
+Mercs:UpkeepIntervalMS	missing		-	int
+Mercs:SuspendIntervalS	missing		-	int
+Mercs:AllowMercs	missing		-	bool
+Mercs:ChargeMercPurchaseCost	missing		-	bool
+Mercs:ChargeMercUpkeepCost	missing		-	bool
+Mercs:AggroRadius	missing		-	int
+Mercs:AggroRadiusPuller	missing		-	int
+Mercs:ResurrectRadius	missing		-	int
+Mercs:ScaleRate	missing		-	int
+Mercs:AllowMercSuspendInCombat	missing		-	bool
+Mercs:MercsIgnoreLevelBasedHasteCaps	present	crates/eq-formulas/src/rules.rs	-	bool
+Mercs:MercsHasteCap	present	crates/eq-formulas/src/rules.rs	-	int
+Mercs:MercsHastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int
+Mercs:MaxMercSlots	missing		-	int
 Guild:PlayerCreationAllowed	present	crates/zone/src/client_packet.rs	-	bool
 Guild:PlayerCreationLimit	present	crates/zone/src/client_packet.rs	-	int
 Guild:PlayerCreationRequiredStatus	present	crates/zone/src/client_packet.rs	-	int
@@ -677,148 +677,148 @@ Range:ClientPositionUpdates	present	crates/zone/src/afk.rs	-	int
 Range:CriticalDamage	present	crates/eq-formulas/src/rules.rs	-	int
 Range:MobCloseScanDistance	present	crates/eq-quest-lua/src/entity_list_api.rs	-	int
 Range:MaxDistanceToClickDoors	present	crates/zone/src/doors.rs	-	int
-Bots:Enabled	excluded	S1 bots	-	bool
-Bots:BotExpansionSettings	excluded	S1 bots	-	int
-Bots:AllowCamelCaseNames	excluded	S1 bots	-	bool
-Bots:AllowBotEquipAnyRaceGear	excluded	S1 bots	-	bool
-Bots:CommandSpellRank	excluded	S1 bots	-	int
-Bots:CreationLimit	excluded	S1 bots	-	int
-Bots:FinishBuffing	excluded	S1 bots	-	bool
-Bots:GroupBuffing	excluded	S1 bots	-	bool
-Bots:RaidBuffing	excluded	S1 bots	-	bool
-Bots:HealRotationMaxMembers	excluded	S1 bots	-	int
-Bots:HealRotationMaxTargets	excluded	S1 bots	-	int
-Bots:ManaRegen	excluded	S1 bots	-	real
-Bots:PreferNoManaCommandSpells	excluded	S1 bots	-	bool
-Bots:QuestableSpawnLimit	excluded	S1 bots	-	bool
-Bots:SpawnLimit	excluded	S1 bots	-	int
-Bots:BotLevelsWithOwner	excluded	S1 bots	-	bool
-Bots:BotCharacterLevel	excluded	S1 bots	-	int
-Bots:CasterStopMeleeLevel	excluded	S1 bots	-	int
-Bots:AllowOwnerOptionAutoDefend	excluded	S1 bots	-	bool
-Bots:LeashDistance	excluded	S1 bots	-	real
-Bots:AllowApplyPoisonCommand	excluded	S1 bots	-	bool
-Bots:AllowApplyPotionCommand	excluded	S1 bots	-	bool
-Bots:RestrictApplyPotionToRogue	excluded	S1 bots	-	bool
-Bots:OldRaceRezEffects	excluded	S1 bots	-	bool
-Bots:ResurrectionSickness	excluded	S1 bots	-	bool
-Bots:OldResurrectionSicknessSpell	excluded	S1 bots	-	int
-Bots:ResurrectionSicknessSpell	excluded	S1 bots	-	int
-Bots:AllowPickpocketCommand	excluded	S1 bots	-	bool
-Bots:BotHealOnLevel	excluded	S1 bots	-	bool
-Bots:AutosaveIntervalSeconds	excluded	S1 bots	-	int
-Bots:CazicTouchBotsOwner	excluded	S1 bots	-	bool
-Bots:BotsClickItemsMinLvl	excluded	S1 bots	-	int
-Bots:BotsCanClickItems	excluded	S1 bots	-	bool
-Bots:CanClickMageEpicV1	excluded	S1 bots	-	bool
-Bots:BotsIgnoreLevelBasedHasteCaps	excluded	S1 bots	-	bool
-Bots:BotsHasteCap	excluded	S1 bots	-	int
-Bots:BotsHastev3Cap	excluded	S1 bots	-	int
-Bots:CrossRaidBuffingAndHealing	excluded	S1 bots	-	bool
-Bots:CanCastIllusionsOnPets	excluded	S1 bots	-	bool
-Bots:CanCastPetOnlyOnOthersPets	excluded	S1 bots	-	bool
-Bots:RequirePetAffinity	excluded	S1 bots	-	bool
-Bots:SpellResistLimit	excluded	S1 bots	-	int
-Bots:StunCastChanceIfCasting	excluded	S1 bots	-	int
-Bots:StunCastChanceNormal	excluded	S1 bots	-	int
-Bots:StunCastChancePaladins	excluded	S1 bots	-	int
-Bots:PercentChanceToCastAEs	excluded	S1 bots	-	int
-Bots:PercentChanceToCastNuke	excluded	S1 bots	-	int
-Bots:PercentChanceToCastGroupHeal	excluded	S1 bots	-	int
-Bots:PercentChanceToCastHeal	excluded	S1 bots	-	int
-Bots:PercentChanceToCastRoot	excluded	S1 bots	-	int
-Bots:PercentChanceToCastBuff	excluded	S1 bots	-	int
-Bots:PercentChanceToCastEscape	excluded	S1 bots	-	int
-Bots:PercentChanceToCastLifetap	excluded	S1 bots	-	int
-Bots:PercentChanceToCastSnare	excluded	S1 bots	-	int
-Bots:PercentChanceToCastDOT	excluded	S1 bots	-	int
-Bots:PercentChanceToCastDispel	excluded	S1 bots	-	int
-Bots:PercentChanceToCastInCombatBuff	excluded	S1 bots	-	int
-Bots:PercentChanceToCastHateLine	excluded	S1 bots	-	int
-Bots:PercentChanceToCastMez	excluded	S1 bots	-	int
-Bots:PercentChanceToCastAEMez	excluded	S1 bots	-	int
-Bots:PercentChanceToCastSlow	excluded	S1 bots	-	int
-Bots:PercentChanceToCastDebuff	excluded	S1 bots	-	int
-Bots:PercentChanceToCastCure	excluded	S1 bots	-	int
-Bots:PercentChanceToCastGroupCure	excluded	S1 bots	-	int
-Bots:PercentChanceToCastHateRedux	excluded	S1 bots	-	int
-Bots:PercentChanceToCastFear	excluded	S1 bots	-	int
-Bots:PercentChanceToCastOtherType	excluded	S1 bots	-	int
-Bots:MinDelayBetweenInCombatCastAttempts	excluded	S1 bots	-	int
-Bots:MaxDelayBetweenInCombatCastAttempts	excluded	S1 bots	-	int
-Bots:MinDelayBetweenOutCombatCastAttempts	excluded	S1 bots	-	int
-Bots:MaxDelayBetweenOutCombatCastAttempts	excluded	S1 bots	-	int
-Bots:MezSuccessDelay	excluded	S1 bots	-	int
-Bots:AEMezSuccessDelay	excluded	S1 bots	-	int
-Bots:MezFailDelay	excluded	S1 bots	-	int
-Bots:MezAEFailDelay	excluded	S1 bots	-	int
-Bots:MinGroupHealTargets	excluded	S1 bots	-	int
-Bots:MinGroupCureTargets	excluded	S1 bots	-	int
-Bots:MinTargetsForAESpell	excluded	S1 bots	-	int
-Bots:MinTargetsForGroupSpell	excluded	S1 bots	-	int
-Bots:AllowBuffingHealingFamiliars	excluded	S1 bots	-	bool
-Bots:RunSpellTypeChecksOnBoot	excluded	S1 bots	-	bool
-Bots:UseParentSpellTypeForChecks	excluded	S1 bots	-	bool
-Bots:AllowForcedCastsBySpellID	excluded	S1 bots	-	bool
-Bots:AllowCastAAs	excluded	S1 bots	-	bool
-Bots:AllowMagicianEpicPet	excluded	S1 bots	-	bool
-Bots:AllowMagicianEpicPetLevel	excluded	S1 bots	-	int
-Bots:RequiredMagicianEpicPetItemID	excluded	S1 bots	-	int
-Bots:EpicPetSpellName	excluded	S1 bots	-	string
-Bots:ReclaimEnergySpellID	excluded	S1 bots	-	int
-Bots:UseSpellPulling	excluded	S1 bots	-	bool
-Bots:PullSpellID	excluded	S1 bots	-	int
-Bots:AllowRangedPulling	excluded	S1 bots	-	bool
-Bots:AllowAISpellPulling	excluded	S1 bots	-	bool
-Bots:AllowBotEquipAnyClassGear	excluded	S1 bots	-	bool
-Bots:BotArcheryConsumesAmmo	excluded	S1 bots	-	bool
-Bots:BotThrowingConsumesAmmo	excluded	S1 bots	-	bool
-Bots:StackSizeMin	excluded	S1 bots	-	int
-Bots:HasOrMayGetAggroThreshold	excluded	S1 bots	-	int
-Bots:DisableSpecialAbilitiesAtMaxMelee	excluded	S1 bots	-	bool
-Bots:MinJitterTimer	excluded	S1 bots	-	int
-Bots:MaxJitterTimer	excluded	S1 bots	-	int
-Bots:PreventBotCampOnFD	excluded	S1 bots	-	bool
-Bots:PreventBotSpawnOnFD	excluded	S1 bots	-	bool
-Bots:PreventBotSpawnOnEngaged	excluded	S1 bots	-	bool
-Bots:PreventBotCampOnEngaged	excluded	S1 bots	-	bool
-Bots:CopySettingsOwnBotsOnly	excluded	S1 bots	-	bool
-Bots:AllowCopySettingsAnon	excluded	S1 bots	-	bool
-Bots:AllowCharmedPetBuffs	excluded	S1 bots	-	bool
-Bots:AllowCharmedPetHeals	excluded	S1 bots	-	bool
-Bots:AllowCharmedPetCures	excluded	S1 bots	-	bool
-Bots:ShowResistMessagesToOwner	excluded	S1 bots	-	bool
-Bots:BotBuffLevelRestrictions	excluded	S1 bots	-	bool
-Bots:BotsUseLiveBlockedMessage	excluded	S1 bots	-	bool
-Bots:BotSoftDeletes	excluded	S1 bots	-	bool
-Bots:MinStatusToBypassSpawnLimit	excluded	S1 bots	-	int
-Bots:MinStatusBypassSpawnLimit	excluded	S1 bots	-	int
-Bots:MinStatusToBypassCreateLimit	excluded	S1 bots	-	int
-Bots:MinStatusBypassCreateLimit	excluded	S1 bots	-	int
-Bots:MinStatusToBypassBotLevelRequirement	excluded	S1 bots	-	int
-Bots:EnableBotTGB	excluded	S1 bots	-	bool
-Bots:DoResponseAnimations	excluded	S1 bots	-	bool
-Bots:DefaultFollowDistance	excluded	S1 bots	-	int
-Bots:MaxFollowDistance	excluded	S1 bots	-	int
-Bots:MaxDistanceRanged	excluded	S1 bots	-	int
-Bots:AllowAIMez	excluded	S1 bots	-	bool
-Bots:AllowCommandedCharm	excluded	S1 bots	-	bool
-Bots:AllowCommandedMez	excluded	S1 bots	-	bool
-Bots:AllowCommandedResurrect	excluded	S1 bots	-	bool
-Bots:AllowCommandedSummonCorpse	excluded	S1 bots	-	bool
-Bots:AllowCommandedLull	excluded	S1 bots	-	bool
-Bots:CampTimer	excluded	S1 bots	-	int
-Bots:SendClassRaceOnHelp	excluded	S1 bots	-	bool
-Bots:AllowCrossGroupRaidAssist	excluded	S1 bots	-	bool
-Bots:AllowBotBlockedBuffs	excluded	S1 bots	-	bool
-Bots:ZonesWithSpawnLimits	excluded	S1 bots	-	string
-Bots:ZoneSpawnLimits	excluded	S1 bots	-	string
-Bots:ZonesWithForcedSpawnLimits	excluded	S1 bots	-	string
-Bots:ZoneForcedSpawnLimits	excluded	S1 bots	-	string
-Bots:AICastSpellTypeDelay	excluded	S1 bots	-	int
-Bots:AICastSpellTypeHeldDelay	excluded	S1 bots	-	int
-Bots:BotsRequireLoS	excluded	S1 bots	-	bool
-Bots:BlindMoveChance	excluded	S1 bots	-	int
+Bots:Enabled	present	crates/world/src/db.rs	-	bool
+Bots:BotExpansionSettings	missing		-	int
+Bots:AllowCamelCaseNames	missing		-	bool
+Bots:AllowBotEquipAnyRaceGear	missing		-	bool
+Bots:CommandSpellRank	missing		-	int
+Bots:CreationLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
+Bots:FinishBuffing	missing		-	bool
+Bots:GroupBuffing	missing		-	bool
+Bots:RaidBuffing	missing		-	bool
+Bots:HealRotationMaxMembers	missing		-	int
+Bots:HealRotationMaxTargets	missing		-	int
+Bots:ManaRegen	missing		-	real
+Bots:PreferNoManaCommandSpells	missing		-	bool
+Bots:QuestableSpawnLimit	missing		-	bool
+Bots:SpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
+Bots:BotLevelsWithOwner	missing		-	bool
+Bots:BotCharacterLevel	present	crates/eq-quest-lua/src/bot_api.rs	-	int
+Bots:CasterStopMeleeLevel	missing		-	int
+Bots:AllowOwnerOptionAutoDefend	missing		-	bool
+Bots:LeashDistance	missing		-	real
+Bots:AllowApplyPoisonCommand	missing		-	bool
+Bots:AllowApplyPotionCommand	missing		-	bool
+Bots:RestrictApplyPotionToRogue	missing		-	bool
+Bots:OldRaceRezEffects	missing		-	bool
+Bots:ResurrectionSickness	missing		-	bool
+Bots:OldResurrectionSicknessSpell	missing		-	int
+Bots:ResurrectionSicknessSpell	missing		-	int
+Bots:AllowPickpocketCommand	missing		-	bool
+Bots:BotHealOnLevel	missing		-	bool
+Bots:AutosaveIntervalSeconds	missing		-	int
+Bots:CazicTouchBotsOwner	missing		-	bool
+Bots:BotsClickItemsMinLvl	missing		-	int
+Bots:BotsCanClickItems	missing		-	bool
+Bots:CanClickMageEpicV1	missing		-	bool
+Bots:BotsIgnoreLevelBasedHasteCaps	present	crates/eq-formulas/src/rules.rs	-	bool
+Bots:BotsHasteCap	present	crates/eq-formulas/src/rules.rs	-	int
+Bots:BotsHastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int
+Bots:CrossRaidBuffingAndHealing	missing		-	bool
+Bots:CanCastIllusionsOnPets	missing		-	bool
+Bots:CanCastPetOnlyOnOthersPets	missing		-	bool
+Bots:RequirePetAffinity	missing		-	bool
+Bots:SpellResistLimit	missing		-	int
+Bots:StunCastChanceIfCasting	missing		-	int
+Bots:StunCastChanceNormal	missing		-	int
+Bots:StunCastChancePaladins	missing		-	int
+Bots:PercentChanceToCastAEs	missing		-	int
+Bots:PercentChanceToCastNuke	missing		-	int
+Bots:PercentChanceToCastGroupHeal	missing		-	int
+Bots:PercentChanceToCastHeal	missing		-	int
+Bots:PercentChanceToCastRoot	missing		-	int
+Bots:PercentChanceToCastBuff	missing		-	int
+Bots:PercentChanceToCastEscape	missing		-	int
+Bots:PercentChanceToCastLifetap	missing		-	int
+Bots:PercentChanceToCastSnare	missing		-	int
+Bots:PercentChanceToCastDOT	missing		-	int
+Bots:PercentChanceToCastDispel	missing		-	int
+Bots:PercentChanceToCastInCombatBuff	missing		-	int
+Bots:PercentChanceToCastHateLine	missing		-	int
+Bots:PercentChanceToCastMez	missing		-	int
+Bots:PercentChanceToCastAEMez	missing		-	int
+Bots:PercentChanceToCastSlow	missing		-	int
+Bots:PercentChanceToCastDebuff	missing		-	int
+Bots:PercentChanceToCastCure	missing		-	int
+Bots:PercentChanceToCastGroupCure	missing		-	int
+Bots:PercentChanceToCastHateRedux	missing		-	int
+Bots:PercentChanceToCastFear	missing		-	int
+Bots:PercentChanceToCastOtherType	missing		-	int
+Bots:MinDelayBetweenInCombatCastAttempts	missing		-	int
+Bots:MaxDelayBetweenInCombatCastAttempts	missing		-	int
+Bots:MinDelayBetweenOutCombatCastAttempts	missing		-	int
+Bots:MaxDelayBetweenOutCombatCastAttempts	missing		-	int
+Bots:MezSuccessDelay	missing		-	int
+Bots:AEMezSuccessDelay	missing		-	int
+Bots:MezFailDelay	missing		-	int
+Bots:MezAEFailDelay	missing		-	int
+Bots:MinGroupHealTargets	missing		-	int
+Bots:MinGroupCureTargets	missing		-	int
+Bots:MinTargetsForAESpell	missing		-	int
+Bots:MinTargetsForGroupSpell	missing		-	int
+Bots:AllowBuffingHealingFamiliars	missing		-	bool
+Bots:RunSpellTypeChecksOnBoot	missing		-	bool
+Bots:UseParentSpellTypeForChecks	missing		-	bool
+Bots:AllowForcedCastsBySpellID	missing		-	bool
+Bots:AllowCastAAs	missing		-	bool
+Bots:AllowMagicianEpicPet	missing		-	bool
+Bots:AllowMagicianEpicPetLevel	missing		-	int
+Bots:RequiredMagicianEpicPetItemID	missing		-	int
+Bots:EpicPetSpellName	missing		-	string
+Bots:ReclaimEnergySpellID	missing		-	int
+Bots:UseSpellPulling	missing		-	bool
+Bots:PullSpellID	missing		-	int
+Bots:AllowRangedPulling	missing		-	bool
+Bots:AllowAISpellPulling	missing		-	bool
+Bots:AllowBotEquipAnyClassGear	missing		-	bool
+Bots:BotArcheryConsumesAmmo	missing		-	bool
+Bots:BotThrowingConsumesAmmo	missing		-	bool
+Bots:StackSizeMin	missing		-	int
+Bots:HasOrMayGetAggroThreshold	missing		-	int
+Bots:DisableSpecialAbilitiesAtMaxMelee	missing		-	bool
+Bots:MinJitterTimer	missing		-	int
+Bots:MaxJitterTimer	missing		-	int
+Bots:PreventBotCampOnFD	missing		-	bool
+Bots:PreventBotSpawnOnFD	missing		-	bool
+Bots:PreventBotSpawnOnEngaged	missing		-	bool
+Bots:PreventBotCampOnEngaged	missing		-	bool
+Bots:CopySettingsOwnBotsOnly	missing		-	bool
+Bots:AllowCopySettingsAnon	missing		-	bool
+Bots:AllowCharmedPetBuffs	missing		-	bool
+Bots:AllowCharmedPetHeals	missing		-	bool
+Bots:AllowCharmedPetCures	missing		-	bool
+Bots:ShowResistMessagesToOwner	missing		-	bool
+Bots:BotBuffLevelRestrictions	missing		-	bool
+Bots:BotsUseLiveBlockedMessage	missing		-	bool
+Bots:BotSoftDeletes	missing		-	bool
+Bots:MinStatusToBypassSpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
+Bots:MinStatusBypassSpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
+Bots:MinStatusToBypassCreateLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
+Bots:MinStatusBypassCreateLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
+Bots:MinStatusToBypassBotLevelRequirement	present	crates/eq-quest-lua/src/bot_api.rs	-	int
+Bots:EnableBotTGB	missing		-	bool
+Bots:DoResponseAnimations	missing		-	bool
+Bots:DefaultFollowDistance	missing		-	int
+Bots:MaxFollowDistance	missing		-	int
+Bots:MaxDistanceRanged	missing		-	int
+Bots:AllowAIMez	missing		-	bool
+Bots:AllowCommandedCharm	missing		-	bool
+Bots:AllowCommandedMez	missing		-	bool
+Bots:AllowCommandedResurrect	missing		-	bool
+Bots:AllowCommandedSummonCorpse	missing		-	bool
+Bots:AllowCommandedLull	missing		-	bool
+Bots:CampTimer	missing		-	int
+Bots:SendClassRaceOnHelp	missing		-	bool
+Bots:AllowCrossGroupRaidAssist	missing		-	bool
+Bots:AllowBotBlockedBuffs	missing		-	bool
+Bots:ZonesWithSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
+Bots:ZoneSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
+Bots:ZonesWithForcedSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
+Bots:ZoneForcedSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
+Bots:AICastSpellTypeDelay	missing		-	int
+Bots:AICastSpellTypeHeldDelay	missing		-	int
+Bots:BotsRequireLoS	missing		-	bool
+Bots:BlindMoveChance	missing		-	int
 Chat:ServerWideOOC	present	crates/world/src/console_cmds.rs	-	bool
 Chat:ServerWideAuction	present	crates/world/src/console_cmds.rs	-	bool
 Chat:EnableVoiceMacros	present	crates/world/src/client.rs	-	bool

@@ -16,6 +16,7 @@ pub mod base_stats;
 pub mod buffs;
 pub mod commands;
 pub mod db;
+pub mod pet_db;
 pub mod spawn;
 pub mod spells;
 pub mod vitals;

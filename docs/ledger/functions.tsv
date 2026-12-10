@@ -494,7 +494,7 @@ zone/bot.cpp Bot::LoadAndSpawnAllZonedBots	present	crates/zone/src/bot/zoned.rs	
 zone/bot.cpp Bot::LoadBot	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::LoadBotSpellSettings	present	crates/zone/src/bot/spells/list.rs	-	
 zone/bot.cpp Bot::LoadDefaultBotSettings	present	crates/zone/src/bot/spells/settings.rs	-	
-zone/bot.cpp Bot::LoadPet	unknown		-	
+zone/bot.cpp Bot::LoadPet	present	crates/zone/src/bot/pet_db.rs	-	
 zone/bot.cpp Bot::MakePet	unknown		-	
 zone/bot.cpp Bot::MaxSkill	unknown		-	
 zone/bot.cpp Bot::OwnerMessage	present	crates/zone/src/bot/commands/manage.rs	-	
@@ -518,7 +518,7 @@ zone/bot.cpp Bot::ResetBotSpellSettings	unknown		-
 zone/bot.cpp Bot::ReturningFlagChecks	unknown		-	
 zone/bot.cpp Bot::RunToGoalWithJitter	unknown		-	
 zone/bot.cpp Bot::Save	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot.cpp Bot::SavePet	unknown		-	
+zone/bot.cpp Bot::SavePet	present	crates/zone/src/bot/pet_db.rs	-	
 zone/bot.cpp Bot::SendPayload	unknown		-	
 zone/bot.cpp Bot::SendSpellAnim	unknown		-	
 zone/bot.cpp Bot::SetAttackTimer	unknown		-	
@@ -777,7 +777,7 @@ zone/bot_database.cpp BotDatabase::LoadItemSlots	unknown		-
 zone/bot_database.cpp BotDatabase::LoadItems	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot_database.cpp BotDatabase::LoadOwnerOptions	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_database.cpp BotDatabase::LoadPetBuffs	unknown		-	
-zone/bot_database.cpp BotDatabase::LoadPetIndex	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadPetIndex	present	crates/zone/src/bot/pet_db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadPetItems	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadPetSpellID	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadPetStats	unknown		-	
@@ -802,7 +802,7 @@ zone/bot_database.cpp BotDatabase::SaveNewBot	present	crates/zone/src/bot/comman
 zone/bot_database.cpp BotDatabase::SaveOwnerOption	unknown		-	2 definitions
 zone/bot_database.cpp BotDatabase::SavePetBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::SavePetItems	unknown		-	
-zone/bot_database.cpp BotDatabase::SavePetStats	unknown		-	
+zone/bot_database.cpp BotDatabase::SavePetStats	present	crates/zone/src/bot/pet_db.rs	-	
 zone/bot_database.cpp BotDatabase::SaveStance	present	crates/zone/src/bot/db.rs	-	2 definitions
 zone/bot_database.cpp BotDatabase::SaveTimers	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot_database.cpp BotDatabase::UpdateInjectedBotCommandSettings	unknown		-	

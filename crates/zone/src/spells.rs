@@ -3641,6 +3641,7 @@ mod cast_check_tests {
         // /tgb only applies to a beneficial spell with a duration (IsTGBCompatibleSpell)
         let mut heal = spell(511, 0, 1, 10, false);
         heal.formula.good_effect = 1;
+        heal.aoe_range = 1000.0;
         heal.formula.target_type = crate::spell_targets::st::GROUP_NO_PETS;
         let mob = s.spell_mob(caster).unwrap();
         assert_eq!(

@@ -95,6 +95,8 @@ const DUMP: &[&str] = &[
     "character_memmed_spells",
     "inventory",
     "guild_members",
+    "character_corpses",
+    "character_corpse_items",
 ];
 
 /// Columns that legitimately differ between two runs: ids, timestamps, the session key.
@@ -132,6 +134,9 @@ const VOLATILE_COLS: &[&str] = &[
     "account_creation",
     "created_at",
     "updated_at",
+    // a corpse: when it died, and which corpse an item belongs to
+    "time_of_death",
+    "corpse_id",
 ];
 
 /// Packet bytes that legitimately differ. Every entry says why; anything else is an unexplained diff.
@@ -1094,6 +1099,16 @@ fn cpp_and_rust_agree_on_a_kill_and_its_loot() {
 }
 
 #[test]
+fn cpp_and_rust_agree_on_skill_ups() {
+    agree("skillup");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_a_death_and_respawn() {
+    agree("death");
+}
+
+#[test]
 fn cpp_and_rust_agree_on_zoning() {
     agree("zoning");
 }
@@ -1209,6 +1224,24 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     .await
     .unwrap();
 
+    if kind == "death" {
+        conn.query_drop("REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Character:RespawnFromHover', 'true')")
+            .await
+            .unwrap();
+    }
+    if kind == "skillup" {
+        // Sense Heading trains on every use with these rules, and a skill-up is certain: no roll to differ on
+        for (rule, value) in [
+            ("Skills:TrainSenseHeading", "true"),
+            ("Character:SkillUpModifier", "100000"),
+        ] {
+            conn.query_drop(format!(
+                "REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, '{rule}', '{value}')"
+            ))
+            .await
+            .unwrap();
+        }
+    }
     if kind == "zoning" {
         let dest: (u32, String) = conn
             .query_first(
@@ -1235,11 +1268,11 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
             .await
             .unwrap();
     }
-    if matches!(kind, "quest" | "spells" | "kill") {
-        let name = if kind == "quest" {
-            "Questgiver"
-        } else {
-            "Dummy"
+    if matches!(kind, "quest" | "spells" | "kill" | "death") {
+        let name = match kind {
+            "quest" => "Questgiver",
+            "death" => "Killer",
+            _ => "Dummy",
         };
         make_npc(&mut conn, &short, &spec, name, kind == "kill").await;
     }
@@ -1377,6 +1410,7 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
         "raid_leaders",
         "raid_members",
         "character_corpses",
+        "character_corpse_items",
         "character_expedition_lockouts",
         "character_task_timers",
         "launcher",
@@ -1956,6 +1990,18 @@ fn watched(kind: &str) -> &'static [&'static str] {
             "OP_FormattedMessage",
             "OP_SimpleMessage",
         ],
+        "death" => &[
+            "OP_Death",
+            "OP_RespawnWindow",
+            "OP_RequestClientZoneChange",
+            "OP_ZoneChange",
+            "OP_NewZone",
+            "OP_PlayerProfile",
+            "OP_ExpUpdate",
+            "OP_FormattedMessage",
+            "OP_SimpleMessage",
+        ],
+        "skillup" => &["OP_SkillUpdate", "OP_SimpleMessage", "OP_FormattedMessage"],
         "zoning" => &[
             "OP_ZoneChange",
             "OP_RequestClientZoneChange",
@@ -2018,6 +2064,10 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
                 "stackable = 1 AND stacksize >= 20 AND nodrop = 1 AND itemclass = 0",
             ),
         ],
+        // Sense Heading (skill 40) low enough to go up
+        "skillup" => vec![format!(
+            "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, 40, 10 FROM {p}character_data WHERE name = '{name}'"
+        )],
         // the item to hand in
         "quest" | "trade" => vec![give(30, 1, LOOT_ITEM)],
         // the two spells in the book and memorised in gems 1 and 2 (picked by the caller)
@@ -2090,7 +2140,13 @@ async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name:
         .expect("the start point");
     // the kill's dummy is a plain row (as the Lua scenarios do) with a gentle 1 point of damage, standing on the bot;
     // the others clone a zone NPC
-    let npc_rows: Vec<String> = if loot {
+    let npc_rows: Vec<String> = if name == "Killer" {
+        // hits for 500 once it is attacked: the level 1 bot dies
+        vec![format!(
+            "INSERT INTO npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) \\
+                      VALUES (99990001, '{name}', 5, 1, 1, 100000, 0, 1, 500, 500)"
+        )]
+    } else if loot {
         vec![format!(
             "INSERT INTO npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg, loottable_id) \
                       VALUES (99990001, '{name}', 1, 1, 1, 3, 0, 1, 0, 1, 99990001)"
@@ -2213,6 +2269,8 @@ async fn scenario_steps(
         "quest" => steps.push(("quest", quest_step(bot).await.err())),
         "kill" => steps.push(("kill", kill_step(bot).await.err())),
         "zoning" => steps.push(("zoning", zoning_step(bot).await.err())),
+        "skillup" => steps.push(("skillup", skillup_step(bot).await.err())),
+        "death" => steps.push(("death", death_step(bot).await.err())),
         "spells" => steps.push(("spells", spells_step(bot).await.err())),
         "group" | "trade" => {
             let r = async {
@@ -2596,5 +2654,44 @@ async fn zoning_step(bot: &mut Bot) -> Result<(), String> {
     tokio::time::sleep(Duration::from_secs(3)).await;
     bot.say("hello again");
     tokio::time::sleep(Duration::from_secs(1)).await;
+    Ok(())
+}
+
+/// Use Sense Heading five times; each raises the skill by one.
+async fn skillup_step(bot: &mut Bot) -> Result<(), String> {
+    for _ in 0..5 {
+        bot.send_raw(eq_rof2::ops::OP_SenseHeading, vec![]);
+        tokio::time::sleep(Duration::from_millis(600)).await;
+    }
+    Ok(())
+}
+
+/// Attack the killer standing on the bot until it dies, answer the hover window with the bind point, wait to live.
+async fn death_step(bot: &mut Bot) -> Result<(), String> {
+    let id = walk_to_npc(bot, "Killer", 2.0).await?;
+    let window = bot.op_count(eq_rof2::ops::OP_RespawnWindow);
+    bot.target_id(id);
+    nap().await;
+    bot.auto_attack(true);
+    if !bot
+        .wait_op(
+            eq_rof2::ops::OP_RespawnWindow,
+            window,
+            Duration::from_secs(60),
+        )
+        .await
+    {
+        return Err("the bot did not die: no respawn window".into());
+    }
+    bot.auto_attack(false);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    bot.send_raw(eq_rof2::ops::OP_RespawnWindow, 0u32.to_le_bytes().to_vec());
+    bot.wait_until(
+        |m| !m.dead.contains_key(&m.me.id) && m.zoned_in(),
+        Duration::from_secs(60),
+    )
+    .await
+    .map_err(|e| format!("still dead after the respawn: {e}"))?;
+    tokio::time::sleep(Duration::from_secs(3)).await;
     Ok(())
 }

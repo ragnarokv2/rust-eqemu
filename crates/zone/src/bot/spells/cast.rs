@@ -249,7 +249,6 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::bot::spells::casting::tests::world;
     use crate::bot::spells::list::{BotSpell, BotSpellLists};
     use crate::spell_effects::tests::spell;

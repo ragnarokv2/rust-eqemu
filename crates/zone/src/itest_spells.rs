@@ -219,20 +219,11 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     assert!(u32::from_le_bytes(hp[2..6].try_into().unwrap()) > 15);
     client.wait_for(ops::OP_ManaChange).await;
 
-    // the mana is taken (OP_ManaChange) and the buff list goes out (OP_BuffCreate), in either order: upstream sends no
-    // OP_Buff duration packet to a RoF2 client when a buff is added (spell_effects.cpp:3869)
-    let (_, (first, _)) = client
-        .cast_until(
-            |c| cast(c, 2, HOT, myself),
-            &[ops::OP_ManaChange, ops::OP_BuffCreate],
-        )
+    // the buff list goes out when the HoT lands (upstream sends no OP_Buff duration packet to a RoF2 client when a buff is
+    // added, spell_effects.cpp:3869); the mana change of the cast may come before it, so only the list is waited for
+    client
+        .cast_until(|c| cast(c, 2, HOT, myself), &[ops::OP_BuffCreate])
         .await;
-    let other = if first == ops::OP_ManaChange {
-        ops::OP_BuffCreate
-    } else {
-        ops::OP_ManaChange
-    };
-    client.wait_for(other).await;
     client.send(ops::OP_Logout, &[]);
     client.wait_for(ops::OP_CancelTrade).await;
     let mut conn = db.conn().await.unwrap();

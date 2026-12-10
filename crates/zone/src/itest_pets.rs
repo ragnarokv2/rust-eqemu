@@ -375,9 +375,16 @@ async fn summon_pet(client: &mut FakeClient, myself: u32, pet_name: &str) -> u32
     cast(client, 0, PET_SPELL, myself);
     for _ in 0..64 {
         let (_, (op, body)) = client
-            .wait_for_any(&[ops::OP_ZoneEntry, ops::OP_SimpleMessage])
+            .wait_for_any(&[
+                ops::OP_ZoneEntry,
+                ops::OP_SimpleMessage,
+                ops::OP_InterruptCast,
+            ])
             .await;
-        if op == ops::OP_SimpleMessage {
+        if op == ops::OP_InterruptCast {
+            eprintln!("the pet cast was interrupted: casting again");
+            cast(client, 0, PET_SPELL, myself);
+        } else if op == ops::OP_SimpleMessage {
             // only the fizzle line (SPELL_FIZZLE, 173) means the cast failed
             if body.get(..4) == Some(&173u32.to_le_bytes()[..]) {
                 eprintln!("the pet cast fizzled: casting again");

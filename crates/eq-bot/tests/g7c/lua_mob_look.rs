@@ -81,20 +81,26 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "false",
     ),
     // RestoreHealth fills the hit points
-    (11, "e.self:SetHP(10)", "e.self:GetHP()", "10"),
+    // the NPC regenerates a little in the second before the read: it is far from full
+    (
+        11,
+        "e.self:SetHP(10)",
+        "tostring(e.self:GetHP() < e.self:GetMaxHP() / 2)",
+        "true",
+    ),
     (
         12,
         "e.self:RestoreHealth()",
         "tostring(e.self:GetHP() == e.self:GetMaxHP())",
         "true",
     ),
-    // the heading to a point: 256 * (360 - angle) / 360 with the angle of the C++ (north 256, south 128, east 64,
-    // west 192 for the NPC's own x and y)
+    // the heading to a point: 512 * (360 - angle) / 360 with the angle of the C++ (north 512, south 256, east 128,
+    // west 384 for the NPC's own x and y; a heading has 512 steps)
     (
         13,
         "",
         "string.format('%.0f,%.0f,%.0f,%.0f', e.self:CalculateHeadingToTarget(e.self:GetX(), e.self:GetY() + 10), e.self:CalculateHeadingToTarget(e.self:GetX(), e.self:GetY() - 10), e.self:CalculateHeadingToTarget(e.self:GetX() + 10, e.self:GetY()), e.self:CalculateHeadingToTarget(e.self:GetX() - 10, e.self:GetY()))",
-        "256,128,64,192",
+        "512,256,128,384",
     ),
 ];
 

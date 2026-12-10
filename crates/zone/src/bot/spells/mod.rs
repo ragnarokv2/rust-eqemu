@@ -17,6 +17,7 @@ pub mod ai_check;
 pub mod cast;
 pub mod casting;
 pub mod chances;
+pub mod cure;
 pub mod immunity;
 pub mod list;
 pub mod mez;

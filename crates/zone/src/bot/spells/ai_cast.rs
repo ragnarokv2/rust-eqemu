@@ -331,7 +331,10 @@ impl Server {
             | t::PET_FAST_HEALS
             | t::PET_VERY_FAST_HEALS
             | t::PET_HOT_HEALS => Some(self.bot_cast_heal(bot, tar, class, spell_type)),
-            t::GROUP_CURES | t::CURE | t::PET_CURES | t::PET => Some(false),
+            t::GROUP_CURES | t::CURE | t::PET_CURES => {
+                Some(self.bot_cast_cure(bot, tar, spell_type))
+            }
+            t::PET => Some(false),
             _ => None,
         }
     }

@@ -54,6 +54,48 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "string.format('%.0f,%.0f,%.0f', e.self:GetX(), e.self:GetY(), e.self:GetZ())",
         "110,210,31",
     ),
+    // SetInvisible(3) is an invisibility of level 3 (not against the undead), 0 takes it off
+    (
+        7,
+        "e.self:SetInvisible(3)",
+        "e.self:GetInvisibleLevel() .. ',' .. e.self:GetInvisibleUndeadLevel()",
+        "3,0",
+    ),
+    (
+        8,
+        "e.self:SetInvisible(0)",
+        "e.self:GetInvisibleLevel()",
+        "0",
+    ),
+    // a stun holds, UnStun lets go
+    (
+        9,
+        "e.self:Stun(30000)",
+        "tostring(e.self:IsStunned())",
+        "true",
+    ),
+    (
+        10,
+        "e.self:UnStun()",
+        "tostring(e.self:IsStunned())",
+        "false",
+    ),
+    // RestoreHealth fills the hit points
+    (11, "e.self:SetHP(10)", "e.self:GetHP()", "10"),
+    (
+        12,
+        "e.self:RestoreHealth()",
+        "tostring(e.self:GetHP() == e.self:GetMaxHP())",
+        "true",
+    ),
+    // the heading to a point: 256 * (360 - angle) / 360 with the angle of the C++ (north 256, south 128, east 64,
+    // west 192 for the NPC's own x and y)
+    (
+        13,
+        "",
+        "string.format('%.0f,%.0f,%.0f,%.0f', e.self:CalculateHeadingToTarget(e.self:GetX(), e.self:GetY() + 10), e.self:CalculateHeadingToTarget(e.self:GetX(), e.self:GetY() - 10), e.self:CalculateHeadingToTarget(e.self:GetX() + 10, e.self:GetY()), e.self:CalculateHeadingToTarget(e.self:GetX() - 10, e.self:GetY()))",
+        "256,128,64,192",
+    ),
 ];
 
 #[test]

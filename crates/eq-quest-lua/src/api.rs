@@ -4555,12 +4555,13 @@ impl UserData for EntityList {
                 crate::data_api::door_object(lua, &l.host, id)
             });
         }
-        // GetNPCBySpawnID(spawn2_id): the NPC the spawn point has out (a null NPC without one)
+        // GetNPCBySpawnID(id): EntityList::GetNPCBySpawnID matches the NPC's spawn GROUP id, and 0 finds none
         m.add_method("GetNPCBySpawnID", |lua, l, spawn_id: u32| {
             let found = l.host.entities(EntKind::Npc).into_iter().find(|r| {
-                l.host
-                    .mob_info(r.id)
-                    .is_some_and(|i| i.spawn_point_id == spawn_id)
+                spawn_id != 0
+                    && l.host
+                        .mob_info(r.id)
+                        .is_some_and(|i| i.spawn_group_id == spawn_id)
             });
             mk(lua, &l.host, found.unwrap_or_else(null))
         });

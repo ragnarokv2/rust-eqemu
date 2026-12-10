@@ -337,7 +337,7 @@ zone/bot.cpp Bot::DoSpecialAttackDamage	unknown		-
 zone/bot.cpp Bot::DyeArmor	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot.cpp Bot::EquipBot	unknown		-	
 zone/bot.cpp Bot::Escape	unknown		-	
-zone/bot.cpp Bot::EvaluateCombatRange	unknown		-	
+zone/bot.cpp Bot::EvaluateCombatRange	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::FillNPCTypeStruct	present	crates/zone/src/bot/mod.rs	-	
 zone/bot.cpp Bot::FillSpawnStruct	present	crates/zone/src/npc.rs	-	
 zone/bot.cpp Bot::FinishTrade	unknown		-	
@@ -544,7 +544,7 @@ zone/bot.cpp Bot::SetItemReuseTimer	present	crates/zone/src/bot/spells/timers.rs
 zone/bot.cpp Bot::SetLeashOwner	unknown		-	
 zone/bot.cpp Bot::SetLevel	unknown		-	
 zone/bot.cpp Bot::SetMyCastingForHealRotation	unknown		-	
-zone/bot.cpp Bot::SetOwnerTarget	unknown		-	
+zone/bot.cpp Bot::SetOwnerTarget	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::SetSpellDuration	unknown		-	
 zone/bot.cpp Bot::SetSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::SetSpellTypePriority	unknown		-	
@@ -7319,7 +7319,7 @@ zone/mob.cpp Mob::GetWeaponSpeedbyHand	present	crates/zone/src/procs.rs	-
 zone/mob.cpp Mob::GetZoneID	excluded	forwards to the zone's id, which the Rust code reads directly	-	evidence.tsv
 zone/mob.cpp Mob::HandleDoorOpen	present	crates/zone/src/doors.rs	-	
 zone/mob.cpp Mob::HasAnInvisibilityEffect	present	crates/zone/src/spell_invis.rs	-	
-zone/mob.cpp Mob::HasBotAttackFlag	present	crates/zone/src/bot/commands/orders.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/mob.cpp Mob::HasBotAttackFlag	present	crates/zone/src/bot/ai.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::HasSpecialAbilities	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob.cpp Mob::HasSpellEffect	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::HateSummon	present	crates/zone/src/special_attacks.rs	-	

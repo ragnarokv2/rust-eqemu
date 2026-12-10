@@ -499,7 +499,7 @@ Combat:AvgProcsPerMinute	present	crates/zone/src/procs.rs	-	real
 Combat:ProcPerMinDexContrib	present	crates/zone/src/procs.rs	-	real
 Combat:BaseProcChance	present	crates/zone/src/procs.rs	-	real
 Combat:ProcDexDivideBy	present	crates/zone/src/procs.rs	-	real
-Combat:MinRangedAttackDist	present	crates/zone/src/special_attacks.rs	-	int
+Combat:MinRangedAttackDist	present	crates/zone/src/bot/ai.rs	-	int
 Combat:ArcheryBonusRequiresStationary	present	crates/eq-formulas/src/rules.rs	-	bool
 Combat:ArcheryBonusLevelRequirement	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:ArcheryNPCMultiplier	present	crates/zone/src/special_attacks.rs	-	real
@@ -696,7 +696,7 @@ Bots:BotLevelsWithOwner	missing		-	bool
 Bots:BotCharacterLevel	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:CasterStopMeleeLevel	present	crates/zone/src/bot/commands/settings.rs	-	int
 Bots:AllowOwnerOptionAutoDefend	present	crates/zone/src/bot/commands/manage.rs	-	bool
-Bots:LeashDistance	missing		-	real
+Bots:LeashDistance	present	crates/zone/src/bot/ai.rs	-	real
 Bots:AllowApplyPoisonCommand	missing		-	bool
 Bots:AllowApplyPotionCommand	missing		-	bool
 Bots:RestrictApplyPotionToRogue	missing		-	bool

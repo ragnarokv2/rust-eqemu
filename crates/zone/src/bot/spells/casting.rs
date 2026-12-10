@@ -4,6 +4,7 @@
 
 use super::types as t;
 use crate::Server;
+use crate::spell_data::SpellData;
 
 impl Server {
     /// Whether the mob is dead as the bot code reads it: `GetAppearance() == eaDead || GetHP() < 0`.
@@ -159,6 +160,204 @@ impl Server {
     }
 }
 
+/// `Mob::GetArchetype` (the class switch; a GM class counts as its player class).
+fn archetype(class: u8) -> Archetype {
+    match if class >= 20 { class - 19 } else { class } {
+        2 | 6 | 10..=14 => Archetype::Caster,
+        1 | 7 | 9 | 16 => Archetype::Melee,
+        _ => Archetype::Hybrid,
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Archetype {
+    Caster,
+    Melee,
+    Hybrid,
+}
+
+mod se {
+    pub const CURRENT_HP: i32 = 0;
+    pub const ATK: i32 = 2;
+    pub const STR: i32 = 4;
+    pub const ATTACK_SPEED: i32 = 11;
+    pub const CURRENT_MANA: i32 = 15;
+    pub const RUNE: i32 = 55;
+    pub const ILLUSION: i32 = 58;
+    pub const ABSORB_MAGIC_ATT: i32 = 78;
+    pub const TELEPORT: i32 = 83;
+    pub const SUCCOR: i32 = 88;
+    pub const MANA_POOL: i32 = 97;
+    pub const CASTING_LEVEL: i32 = 112;
+    pub const REVERSE_DS: i32 = 121;
+    pub const INCREASE_SPELL_HASTE: i32 = 127;
+    pub const MANA_REGEN_V2: i32 = 417;
+}
+const ST_SELF: i32 = 6;
+const ST_PET: i32 = 14;
+const ST_SUMMONED_PET: i32 = 38;
+const ST_TARGETS_TARGET: i32 = 46;
+
+fn has(s: &SpellData, e: i32) -> bool {
+    s.id >= 2 && s.formula.effect_id.contains(&e)
+}
+
+/// `IsLichSpell` (spdat.cpp:2792).
+fn is_lich_spell(s: &SpellData) -> bool {
+    let f = &s.formula;
+    let at = |e| f.effect_id.iter().position(|&x| x == e);
+    s.id >= 2
+        && f.target_type == ST_SELF
+        && matches!((at(se::CURRENT_MANA), at(se::CURRENT_HP)), (Some(m), Some(h))
+            if f.base_value[m] > 0 && f.base_value[h] < 0)
+        && f.buff_duration > 0
+}
+
+impl Server {
+    /// `Bot::CanCastSpellType` (bot.cpp:9895): the spell-type specific vetoes of a spell on a target.
+    pub fn bot_can_cast_spell_type(
+        &self,
+        bot: u16,
+        spell_type: u16,
+        spell_id: u16,
+        tar: u16,
+    ) -> bool {
+        let Some(spell) = self.spells.get(spell_id).filter(|_| spell_id != 0) else {
+            return false;
+        };
+        let (Some(target), Some(b)) = (
+            self.entity
+                .npcs
+                .get(&tar)
+                .map(|n| (n.bot.as_deref(), n.pet.is_some()))
+                .or_else(|| {
+                    self.entity
+                        .clients
+                        .contains_key(&tar)
+                        .then_some((None, false))
+                }),
+            self.entity.npcs.get(&bot),
+        ) else {
+            return false;
+        };
+        let Some(tm) = self.spell_mob(tar) else {
+            return false;
+        };
+        let commanded = b.bot.as_deref().is_some_and(|x| x.spell_ai.commanded_spell);
+        let f = &spell.formula;
+        let owner = self.pet_owner_of(tar);
+        let is_pet = owner.is_some();
+        let count = (0..f.effect_id.len())
+            .filter(|&i| !crate::quest_spell_preds::is_blank(&spell, i))
+            .count();
+        // the archetype veto shared by the buff and the song types
+        let archetype_veto = || {
+            if commanded {
+                return false;
+            }
+            match archetype(tm.class) {
+                Archetype::Caster => {
+                    (target
+                        .0
+                        .is_some_and(|tb| tm.level >= tb.base_settings.stop_melee_level)
+                        && (has(&spell, se::ATTACK_SPEED) || has(&spell, se::REVERSE_DS)))
+                        || (count == 1 && (has(&spell, se::ATK) || has(&spell, se::STR)))
+                }
+                Archetype::Melee => [
+                    se::INCREASE_SPELL_HASTE,
+                    se::MANA_POOL,
+                    se::CASTING_LEVEL,
+                    se::MANA_REGEN_V2,
+                    se::CURRENT_MANA,
+                ]
+                .iter()
+                .any(|&e| has(&spell, e)),
+                Archetype::Hybrid => false,
+            }
+        };
+        match spell_type {
+            t::BUFF
+            | t::PET_BUFFS
+            | t::PRE_COMBAT_BUFF
+            | t::IN_COMBAT_BUFF
+            | t::DAMAGE_SHIELDS
+            | t::PET_DAMAGE_SHIELDS
+            | t::RESIST_BUFFS
+            | t::PET_RESIST_BUFFS
+            | t::TELEPORT
+            | t::SUCCOR
+            | t::BIND_AFFINITY
+            | t::IDENTIFY
+            | t::LEVITATE
+            | t::RUNE
+            | t::WATER_BREATHING
+            | t::SIZE
+            | t::INVISIBILITY
+            | t::MOVEMENT_SPEED
+            | t::SEND_HOME => {
+                if tar == bot && f.target_type == ST_TARGETS_TARGET {
+                    return false;
+                }
+                if spell_type != t::TELEPORT
+                    && spell_type != t::SUCCOR
+                    && (has(&spell, se::TELEPORT) || has(&spell, se::SUCCOR))
+                {
+                    return false;
+                }
+                if is_pet
+                    && !self.rules.b("Bots:CanCastIllusionsOnPets")
+                    && has(&spell, se::ILLUSION)
+                {
+                    return false;
+                }
+                if matches!(f.target_type, ST_PET | ST_SUMMONED_PET)
+                    && (!is_pet
+                        || (owner != Some(bot) && !self.rules.b("Bots:CanCastPetOnlyOnOthersPets")))
+                {
+                    return false;
+                }
+                if crate::quest_spell_preds::is_group(&spell) && is_pet {
+                    let affinity = |o: u16| {
+                        self.spell_mob(o).is_some_and(|m| {
+                            m.aabonuses.more.give_pet_group_target
+                                || m.spellbonuses.more.give_pet_group_target
+                                || m.itembonuses.more.give_pet_group_target
+                        })
+                    };
+                    if owner.is_none_or(|o| self.rules.b("Bots:RequirePetAffinity") && !affinity(o))
+                    {
+                        return false;
+                    }
+                }
+                if archetype_veto() {
+                    return false;
+                }
+                if spell_type != t::IN_COMBAT_BUFF
+                    && (has(&spell, se::ABSORB_MAGIC_ATT) || has(&spell, se::RUNE))
+                    && self.entity.mob_ref(tar).is_some_and(|m| {
+                        m.buffs.slots.iter().flatten().any(|bf| {
+                            self.spells
+                                .get(bf.row.spell_id)
+                                .is_some_and(|s| is_lich_spell(&s))
+                        })
+                    })
+                {
+                    return false;
+                }
+                true
+            }
+            t::PRE_COMBAT_BUFF_SONG | t::IN_COMBAT_BUFF_SONG | t::OUT_OF_COMBAT_BUFF_SONG => {
+                !archetype_veto()
+            }
+            t::AE_LULL | t::LULL => {
+                !(crate::spell_hate::is_harmony_spell(&spell)
+                    && !self.harmony_level_check(&spell, tar))
+            }
+            _ => true,
+        }
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -260,5 +459,35 @@ pub(crate) mod tests {
                 0,
             );
         assert!(s.bot_do_resist_check_by_spell_type(bot, npc, 902, t::NUKE));
+    }
+
+    /// bot.cpp:9895-10090: a melee target gets no mana buff unless the cast is commanded; a teleport spell is only
+    /// for the teleport types.
+    #[tokio::test]
+    async fn can_cast_spell_type() {
+        let (mut s, bot, npc, _) = world().await;
+        let mut mana = spell(910, 0, -20, 0, true);
+        mana.formula.effect_id[0] = se::CURRENT_MANA;
+        mana.formula.base_value[0] = 10;
+        s.spells.insert_for_test(mana);
+        let mut tele = spell(911, 0, -20, 0, true);
+        tele.formula.effect_id[0] = se::TELEPORT;
+        tele.formula.base_value[0] = 10;
+        s.spells.insert_for_test(tele);
+        assert!(!s.bot_can_cast_spell_type(bot, t::BUFF, 910, bot));
+        assert!(s.bot_can_cast_spell_type(bot, t::NUKE, 910, npc));
+        assert!(!s.bot_can_cast_spell_type(bot, t::BUFF, 911, bot));
+        assert!(s.bot_can_cast_spell_type(bot, t::TELEPORT, 911, bot));
+        assert!(!s.bot_can_cast_spell_type(bot, t::BUFF, 0, bot));
+        let b = s
+            .entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap();
+        b.spell_ai.commanded_spell = true;
+        assert!(s.bot_can_cast_spell_type(bot, t::BUFF, 910, bot));
     }
 }

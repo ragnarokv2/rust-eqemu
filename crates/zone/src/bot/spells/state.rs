@@ -20,6 +20,8 @@ use crate::db::Db;
 /// The spell AI data of a `Bot`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BotSpellAi {
+    /// `Bot::_commandedSpell` (`IsCommandedSpell`): set while a `^cast` command casts
+    pub commanded_spell: bool,
     /// `AIBot_spells`, `AIBot_spells_enforced`, `AISpellVar` and the procs (`AI_AddBotSpells`)
     pub lists: Option<BotSpellLists>,
     /// `AIBot_spells_by_type`

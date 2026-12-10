@@ -600,56 +600,46 @@ impl Client {
 // -------------------------------------------------------------------------
 
 impl Server {
-    /// Computes effective price modifier for given charisma and faction.
-    #[allow(clippy::too_many_arguments)]
-    pub fn client_price_mod(
-        &self,
-        cha: i32,
-        class_: u8,
-        race: u16,
-        deity: u32,
-        client_faction_standing: Option<i32>,
-        npc_faction_id: i32,
-        reverse: bool,
-    ) -> f32 {
-        let primary_faction = self
-            .combat_data
-            .npc_factions
-            .get(&npc_faction_id)
-            .copied()
-            .unwrap_or(0);
-        let faction_level = if primary_faction > 0 {
-            let r = &self.rules.formula;
-            let faction = self.combat_data.factions.get(&primary_faction);
-            let mods =
-                self.rules
-                    .f()
-                    .faction_data(faction, u32::from(class_), u32::from(race), deity);
-            let standing = client_faction_standing.unwrap_or(0);
-            self.rules.f().calculate_faction(r, mods.as_ref(), standing)
-        } else {
-            eq_formulas::faction::value::INDIFFERENTLY
-        };
-        calc_price_mod(cha, faction_level, 0, reverse, &self.rules)
-    }
-
-    /// Helper to get client price mod by client id.
-    pub fn get_client_price_mod(&self, id: u16, npc_faction_id: i32, reverse: bool) -> f32 {
+    /// `Client::CalcPriceMod(other, reverse)` for the merchant NPC `npc` (an entity id): `GetFactionLevel` of the
+    /// NPC's primary faction (the alliance and item faction bonuses, feign, invisibility, pets), `GetCHA()` and the
+    /// NPC's greed (`CalcClassicPriceMod`). Before, the base charisma, the personal faction alone and no greed.
+    pub fn get_client_price_mod(&self, id: u16, npc: u16, reverse: bool) -> f32 {
         let Some(cl) = self.entity.clients.get(&id) else {
             return 1.0;
         };
-        let cha = cl.pp.CHA as i32;
-        let class_ = cl.class_;
-        let race = cl.race;
-        let deity = cl.deity;
+        let Some(n) = self.entity.npcs.get(&npc) else {
+            // other == nullptr: CalcNewPriceMod gives 1.0, CalcClassicPriceMod its 0.8 start
+            return if self.rules.b("Merchant:UseClassicPriceMod") {
+                0.8
+            } else {
+                1.0
+            };
+        };
         let primary_faction = self
             .combat_data
             .npc_factions
-            .get(&npc_faction_id)
+            .get(&n.npc_type.combat.faction)
             .copied()
             .unwrap_or(0);
-        let standing = cl.combat.factions.get(&primary_faction).copied();
-        self.client_price_mod(cha, class_, race, deity, standing, npc_faction_id, reverse)
+        // CalcNewPriceMod looks at GetFactionRace(), CalcClassicPriceMod at GetRace()
+        let race = if self.rules.b("Merchant:UseClassicPriceMod") {
+            u32::from(cl.race)
+        } else {
+            crate::faction::faction_race(cl)
+        };
+        let faction_level = self.lua_faction_level(
+            id,
+            eq_quest_lua::FactionArgs {
+                char_id: cl.character_id,
+                race,
+                class: u32::from(cl.class_),
+                deity: cl.deity,
+                faction: primary_faction,
+                npc: Some(u32::from(npc)),
+            },
+        );
+        let cha = self.lua_client_stat(id, 6);
+        calc_price_mod(cha, faction_level, n.npc_type.greed, reverse, &self.rules)
     }
 
     /// Client::SendMerchantEnd (zone/client.cpp:13276).
@@ -893,7 +883,7 @@ impl Server {
         } else {
             1.0
         };
-        let price_mod = self.get_client_price_mod(id, npc_faction, true);
+        let price_mod = self.get_client_price_mod(id, mc.npc_id as u16, true);
         let rate = if self.rules.b("Merchant:UsePriceMod") {
             1.0 / (buy_cost_mod * price_mod)
         } else {
@@ -1000,14 +990,13 @@ impl Server {
         item_ids.extend(temp_list.iter().map(|t| t.item));
         self.load_items(item_ids).await;
 
-        let npc_faction = self
+        let npc_entity = self
             .entity
             .npcs
             .values()
             .find(|n| n.npc_type.npc_id == npcid)
-            .map(|n| n.npc_type.combat.faction)
-            .unwrap_or(0);
-        let price_mod = self.get_client_price_mod(id, npc_faction, false);
+            .map_or(0, |n| n.id);
+        let price_mod = self.get_client_price_mod(id, npc_entity, false);
 
         let (level, class_, admin) = match self.entity.clients.get(&id) {
             Some(cl) => (cl.level, cl.class_, cl.admin),
@@ -1102,7 +1091,7 @@ impl Server {
             return;
         };
 
-        let (npc_class, merchant_id, npc_pos, npc_type_id, npc_faction, npc_name) = {
+        let (npc_class, merchant_id, npc_pos, npc_type_id, npc_name) = {
             let Some(npc) = self.entity.npcs.get(&(mp.npcid as u16)) else {
                 self.send_merchant_end(id).await;
                 return;
@@ -1112,7 +1101,6 @@ impl Server {
                 npc.npc_type.merchanttype,
                 npc.position,
                 npc.npc_type.npc_id,
-                npc.npc_type.combat.faction,
                 npc.name.clone(),
             )
         };
@@ -1215,7 +1203,7 @@ impl Server {
             quantity = item.StackSize as u32;
         }
 
-        let price_mod = self.get_client_price_mod(id, npc_faction, false);
+        let price_mod = self.get_client_price_mod(id, mp.npcid as u16, false);
         let total_price = calc_buy_price(
             item.Price,
             item.SellRate,
@@ -1351,7 +1339,7 @@ impl Server {
             return;
         };
 
-        let (npc_id, npc_class, merchant_id, npc_pos, npc_type_id, npc_faction, keeps_sold_items) = {
+        let (npc_id, npc_class, merchant_id, npc_pos, npc_type_id, keeps_sold_items) = {
             let Some(npc) = self.entity.npcs.get(&(mp.npcid as u16)) else {
                 return;
             };
@@ -1361,7 +1349,6 @@ impl Server {
                 npc.npc_type.merchanttype,
                 npc.position,
                 npc.npc_type.npc_id,
-                npc.npc_type.combat.faction,
                 npc.npc_type.keeps_sold_items,
             )
         };
@@ -1417,7 +1404,7 @@ impl Server {
         }
 
         let cost_quantity = if inst.is_charged() { 1 } else { mp.quantity };
-        let price_mod = self.get_client_price_mod(id, npc_faction, true);
+        let price_mod = self.get_client_price_mod(id, npc_id, true);
         let price = calc_sell_price(inst.item.Price, cost_quantity, price_mod, &self.rules);
 
         let char_id = match self.entity.clients.get_mut(&id) {
@@ -1448,7 +1435,7 @@ impl Server {
                 .await;
             if freeslot > 0 {
                 let mut inst2 = inst.clone();
-                let buy_price_mod = self.get_client_price_mod(id, npc_faction, false);
+                let buy_price_mod = self.get_client_price_mod(id, npc_id, false);
                 let item_price = calc_buy_price(
                     inst2.item.Price,
                     inst2.item.SellRate,
@@ -2002,6 +1989,19 @@ mod tests {
         s.merchant_reject_message(id, npc, 0);
         let (sid, _) = said_string_id(&mut s, id).expect("a speech");
         assert!((1166..=1171).contains(&sid), "{sid}");
+    }
+
+    /// `Client::CalcClassicPriceMod`: a greedy merchant (`npc_types.greed`, `NPC::GetGreedPercent`) charges more
+    /// than a plain one. Before, the greed was never loaded and every merchant priced as greed 0.
+    #[tokio::test]
+    async fn a_greedy_merchant_charges_more_in_classic_pricing() {
+        let (mut s, id, npc) = reject_fixture(&[]);
+        s.rules.set("Merchant:UseClassicPriceMod", "true");
+        s.entity.clients.get_mut(&id).unwrap().pp.CHA = 100;
+        let plain = s.get_client_price_mod(id, npc, false);
+        std::sync::Arc::make_mut(&mut s.entity.npcs.get_mut(&npc).unwrap().npc_type).greed = 30;
+        let greedy = s.get_client_price_mod(id, npc, false);
+        assert!(greedy > plain, "{greedy} {plain}");
     }
 
     /// The merchant's answer to an OP_ShopRequest of `id`: the command of the OP_ShopRequest it got back.

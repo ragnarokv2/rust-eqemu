@@ -737,8 +737,11 @@ impl Server {
         // merchant too); the merit rule moves the hits to the credited client instead
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
             if self.rules.b("NPC:EnableMeritBasedFaction") {
-                self.set_faction_level(winner, n.npc_type.combat.faction, false)
-                    .await;
+                // the killer's raid (not its bots), else its group, else the killer alone
+                for id in self.raid_group_or_self_clients(winner) {
+                    self.set_faction_level(id, n.npc_type.combat.faction, false)
+                        .await;
+                }
             } else {
                 Box::pin(self.do_faction_hits(&n)).await;
             }
@@ -1921,6 +1924,83 @@ mod tests {
         hate.add(lone, 0, -21);
         hate.add(dee, 1, 22);
         assert_eq!(s.hate_damage_top(&hate), Some(dee));
+    }
+
+    /// `NPC::Death` with `NPC:EnableMeritBasedFaction`: `SetFactionLevel` for every member of the killer's group
+    /// (attack.cpp:2735), not only the killer. Before, only the killer got the faction hits.
+    #[tokio::test]
+    async fn merit_based_faction_reaches_the_killers_group() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::groups::{Group, GroupMember};
+        use crate::itest::{dead_db, server, test_zone_row};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+        s.rules.set("NPC:EnableMeritBasedFaction", "true");
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut ids = vec![];
+        for (i, name) in ["Kil", "Mate"].iter().enumerate() {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = name.as_bytes().to_vec();
+            c.character_id = i as u32 + 1;
+            ids.push(s.entity.add_client(c));
+        }
+        let mut g = Group::new(1, "Kil".into());
+        for (i, n) in ["Kil", "Mate"].iter().enumerate() {
+            g.members.push(GroupMember {
+                name: (*n).into(),
+                character_id: i as u32 + 1,
+                is_merc: false,
+                roles: 0,
+            });
+        }
+        s.groups.groups.insert(1, g);
+        let cd = Arc::make_mut(&mut s.combat_data);
+        cd.factions.insert(
+            291,
+            eq_formulas::faction::Faction {
+                base: 0,
+                min: -2000,
+                max: 2000,
+                mods: Default::default(),
+            },
+        );
+        cd.npc_faction_entries.insert(
+            5,
+            vec![
+                eq_db_repos::tables::npc_faction_entries::NpcFactionEntries {
+                    npc_faction_id: 5,
+                    faction_id: 291,
+                    value: -10,
+                    npc_value: 0,
+                    temp: 0,
+                },
+            ],
+        );
+        let mut t = NpcType::default();
+        t.combat.faction = 5;
+        let mut npc = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        npc.id = 2000;
+        npc.combat.hate.add(ids[0], 10, 10);
+        s.entity.npcs.insert(2000, npc);
+        let hit = DamageHitInfo {
+            damage_done: 1_000_000,
+            ..Default::default()
+        };
+        s.apply_melee_damage(ids[0], 2000, &hit).await;
+        let mate = &s.entity.clients[&ids[1]];
+        let name = b"Faction291";
+        assert!(
+            mate.outbox
+                .iter()
+                .any(|(_, b)| b.windows(name.len()).any(|w| w == name)),
+            "the group mate hears of the faction hit"
+        );
     }
 
     #[tokio::test]

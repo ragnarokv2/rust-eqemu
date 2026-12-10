@@ -82,6 +82,8 @@ pub struct NpcType {
     pub npc_aggro: bool,
     pub is_quest_npc: bool,
     pub merchanttype: u32,
+    /// `greed`: the merchant's markup for `CalcClassicPriceMod`
+    pub greed: u8,
     /// `alt_currency_id`: what an alternate currency merchant takes
     pub alt_currency_type: u32,
     /// npc_types.emoteid: the npc_emotes group (#show emotes)
@@ -196,6 +198,7 @@ impl NpcType {
             herosforgemodel: n.herosforgemodel as u32,
             size: n.size,
             merchanttype: n.merchant_id,
+            greed: n.greed,
             alt_currency_type: n.alt_currency_id,
             emoteid: n.emoteid,
             trap_template: n.trap_template,

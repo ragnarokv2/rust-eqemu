@@ -1,7 +1,7 @@
 //! `Bot::AICastSpell` (botspellsai.cpp:24) and `Bot::SetBotSpellRecastTimer` (bot.cpp:10621): the spell AI casts a spell
 //! type at a target.
 //
-// shortcut: Mez, nukes and stuns, cures and the pet have selectors of their own upstream (`BotCastMez`, `BotCastNuke`,
+// shortcut: Mez, cures and the pet have selectors of their own upstream (`BotCastMez`,
 // `BotCastCure`, `BotCastPet` and their `GetBestBotSpellFor*` pickers); those are ported next (see
 // `bot_ai_cast_selector`), until then such a type casts nothing. Heals are ported (`selectors.rs`).
 
@@ -316,7 +316,7 @@ impl Server {
         match spell_type {
             t::AE_MEZ | t::MEZ => Some(false),
             t::AE_NUKES | t::AE_RAINS | t::PBAE_NUKE | t::NUKE | t::AE_STUN | t::STUN => {
-                Some(false)
+                Some(self.bot_cast_nuke(bot, tar, class, spell_type))
             }
             t::REGULAR_HEAL
             | t::GROUP_COMPLETE_HEALS

@@ -20,7 +20,7 @@ const SE_HEAL_OVER_TIME: i32 = 100;
 const SE_COMPLETE_HEAL: i32 = 101;
 
 impl Server {
-    fn bot_spell_is(&self, name: &str, id: u16) -> bool {
+    pub(crate) fn bot_spell_is(&self, name: &str, id: u16) -> bool {
         self.spells.get(id).is_some_and(|s| {
             self.with_spell_ctx(|c| {
                 matches!(
@@ -66,6 +66,18 @@ impl Server {
         spell_type: u16,
         effect: i32,
     ) -> Vec<BotSpellPick> {
+        self.bot_spells_for_effect_and_target_type(bot, spell_type, effect, None)
+    }
+
+    /// `Bot::GetBotSpellsForSpellEffectAndTargetType` (botspellsai.cpp:959): as above, only the spells of the target
+    /// type (`None`: `ST_TargetOptional`, any).
+    pub fn bot_spells_for_effect_and_target_type(
+        &mut self,
+        bot: u16,
+        spell_type: u16,
+        effect: i32,
+        target_type: Option<i32>,
+    ) -> Vec<BotSpellPick> {
         let mut result = Vec::new();
         let Some((list, has_owner, has_los)) = self
             .entity
@@ -104,6 +116,7 @@ impl Server {
                 && valid_type
                 && (spell.formula.effect_id.contains(&effect)
                     || self.bot_spell_triggers(id, effect))
+                && target_type.is_none_or(|tt| tt == 1 || spell.formula.target_type == tt)
             {
                 result.push(BotSpellPick {
                     spell_id: id,

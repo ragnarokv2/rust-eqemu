@@ -20,6 +20,7 @@ pub mod chances;
 pub mod immunity;
 pub mod list;
 pub mod names;
+pub mod nukes;
 pub mod prioritized;
 pub mod selectors;
 pub mod settings;

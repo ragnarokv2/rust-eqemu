@@ -1718,7 +1718,29 @@ impl Server {
         let mut r: Resurrect_Struct = eq_rof2::pod::zeroed();
         pod::strn0cpy(&mut r.your_name, &p.owner);
         pod::strn0cpy(&mut r.corpse_name, &pod::cstr(&c.spawn.spawn.name));
-        (r.x, r.y, r.z) = (c.position[0], c.position[1], c.position[2]);
+        // `GetFixedZ(m_Position)`: the corpse's z on the map's ground, by its own z offset
+        let sp = c.spawn.spawn;
+        let size = if sp.size > 0.0 {
+            sp.size
+        } else {
+            crate::npc::race_gender_default_height(sp.race as i32, i32::from(sp.gender))
+        };
+        let z_offset =
+            (0.2 * f64::from(size) * f64::from(crate::npc::z_offset_factor(sp.race as u16))) as f32;
+        let own = eq_map::Vec3::new(c.position[0], c.position[1], c.position[2]);
+        r.z = match self.zone.as_ref() {
+            Some(z) => crate::movement::fixed_z(
+                z.spawns.map.as_ref(),
+                z.spawns.water.as_ref(),
+                own,
+                sp.flymode == crate::npc::GRAVITY_FLYING as u8,
+                z_offset,
+                own,
+                5,
+            ),
+            None => own.z,
+        };
+        (r.x, r.y) = (c.position[0], c.position[1]);
         if let Some(cl) = self.entity.clients.get(&caster) {
             pod::strn0cpy(&mut r.rezzer_name, &cl.name);
         } else if let Some(n) = self.entity.npcs.get(&caster) {

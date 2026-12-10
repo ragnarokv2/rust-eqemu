@@ -7,6 +7,7 @@
 //! - `db.rs`: `bot_data` / `bot_stances` reads and writes (`BotDatabase`).
 //! - `base_stats.rs`: `Bot::GenerateBaseStats`.
 //! - `spawn.rs`: `Bot::FillNPCTypeStruct`, `LoadBot`, `Spawn`, `Camp`, `Depop`, `Save` on `Server`.
+//! - `spells/`: the bot spell AI (`botspellsai.cpp`).
 //! - `commands/` (the `^` parser and the bot commands) is added by the commands worker.
 //!
 //! With `Bots:Enabled` false nothing here runs: no `Npc` ever gets a `BotState`.
@@ -14,6 +15,7 @@
 pub mod base_stats;
 pub mod db;
 pub mod spawn;
+pub mod spells;
 
 /// `namespace Stance` (common/emu_constants.h:722).
 pub mod stance {

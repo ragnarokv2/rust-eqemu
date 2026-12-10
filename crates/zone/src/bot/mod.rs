@@ -17,6 +17,7 @@ pub mod commands;
 pub mod db;
 pub mod spawn;
 pub mod spells;
+pub mod vitals;
 
 /// `namespace Stance` (common/emu_constants.h:722).
 pub mod stance {
@@ -84,6 +85,8 @@ pub struct BotState {
     pub orders: commands::orders::Orders,
     /// the spell AI data: `AIBot_spells`, the spell type settings (spells/state.rs)
     pub spell_ai: spells::state::BotSpellAi,
+    /// the base settings besides `show_helm` and the enforce flag (spells/settings.rs)
+    pub base_settings: spells::settings::BaseSettings,
 }
 
 impl BotState {

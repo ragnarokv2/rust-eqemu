@@ -136,6 +136,7 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
         expansion_bitmask: e.expansion_bitmask,
         orders: Default::default(),
         spell_ai: Default::default(),
+        base_settings: Default::default(),
     }));
     n
 }
@@ -160,11 +161,17 @@ impl Server {
         let b = n.bot.as_deref_mut()?;
         for r in rows {
             match self.get_item(r.item_id) {
-                Some(item) => b.worn.push(super::WornItem {
-                    slot: r.slot_id as i16,
-                    item,
-                    color: r.inst_color,
-                }),
+                Some(item) => {
+                    // the NPC's equipment[] feeds NPC::CalcBonuses (item bonuses)
+                    if let Some(e) = n.equipment.get_mut(r.slot_id as usize) {
+                        *e = Some(item.clone());
+                    }
+                    b.worn.push(super::WornItem {
+                        slot: r.slot_id as i16,
+                        item,
+                        color: r.inst_color,
+                    });
+                }
                 None => crate::log!(
                     Error,
                     "Warning: bot_id [{}] has an invalid item_id [{}] in slot_id [{}]",
@@ -255,6 +262,8 @@ impl Server {
         }
         // "All of these continue to process if any fail"
         db::save_stance(&self.db, bot_id, stance).await;
+        // Bot::Save: SaveBotSettings (the spell lists and the settings of the bot)
+        self.bot_save_settings(bot).await;
         true
     }
 

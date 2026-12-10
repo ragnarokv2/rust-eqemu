@@ -138,10 +138,10 @@ fn has(s: &SpellData, e: i32) -> bool {
 fn t(s: &SpellData) -> i32 {
     s.formula.target_type
 }
-fn is_group(s: &SpellData) -> bool {
+pub(crate) fn is_group(s: &SpellData) -> bool {
     valid(s) && matches!(t(s), ST_AE_BARD | ST_GROUP | ST_GROUP_TELEPORT)
 }
-fn is_blank(s: &SpellData, i: usize) -> bool {
+pub(crate) fn is_blank(s: &SpellData, i: usize) -> bool {
     let (e, f) = (s.formula.effect_id[i], &s.formula);
     valid(s)
         && (e == 254

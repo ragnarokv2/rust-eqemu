@@ -20,6 +20,10 @@ use crate::db::Db;
 /// The spell AI data of a `Bot`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BotSpellAi {
+    /// `Bot::_commandedSpell` (`IsCommandedSpell`): set while a `^cast` command casts
+    pub commanded_spell: bool,
+    /// `Bot::_pullingSpell` (`IsPullingSpell`)
+    pub pulling_spell: bool,
     /// `AIBot_spells`, `AIBot_spells_enforced`, `AISpellVar` and the procs (`AI_AddBotSpells`)
     pub lists: Option<BotSpellLists>,
     /// `AIBot_spells_by_type`
@@ -30,6 +34,12 @@ pub struct BotSpellAi {
     pub enforce: bool,
     /// `m_bot_spell_settings`: one entry per spell type, index = type (`LoadDefaultBotSettings`)
     pub type_settings: Vec<SpellSettings>,
+    /// `bot_timers`
+    pub timers: super::timers::BotTimers,
+    /// `m_bot_spell_settings[type].recast_timer`: the time (ms) each spell type may be cast again
+    pub type_recast_ready: Vec<u32>,
+    /// `m_bot_spell_settings[type].ai_delay`: the time (ms) the AI may try the type again
+    pub type_ai_ready: Vec<u32>,
 }
 
 impl BotSpellAi {
@@ -46,6 +56,34 @@ impl BotSpellAi {
     /// `m_bot_spell_settings[spell_type]` (None outside `Nuke..PetResistBuffs`)
     pub fn type_setting(&self, spell_type: u16) -> Option<&SpellSettings> {
         self.type_settings.get(usize::from(spell_type))
+    }
+
+    /// `Bot::SetSpellTypeRecastTimer` (bot.h:635): the type may be cast again `ms` from `now`.
+    pub fn set_spell_type_recast_timer(&mut self, spell_type: u16, ms: u32, now: u32) {
+        set_ready(
+            &mut self.type_recast_ready,
+            spell_type,
+            now.wrapping_add(ms),
+        );
+    }
+
+    /// `Bot::SpellTypeRecastCheck` (bot.h:634): no time left on the type's recast timer.
+    pub fn spell_type_recast_check(&self, spell_type: u16, now: u32) -> bool {
+        self.type_recast_ready
+            .get(usize::from(spell_type))
+            .is_none_or(|&ready| ready <= now)
+    }
+
+    /// `Bot::SetSpellTypeAITimer` (bot.h:637)
+    pub fn set_spell_type_ai_timer(&mut self, spell_type: u16, ms: u32, now: u32) {
+        set_ready(&mut self.type_ai_ready, spell_type, now.wrapping_add(ms));
+    }
+
+    /// `Bot::SpellTypeAIDelayCheck` (bot.h:636)
+    pub fn spell_type_ai_delay_check(&self, spell_type: u16, now: u32) -> bool {
+        self.type_ai_ready
+            .get(usize::from(spell_type))
+            .is_none_or(|&ready| ready <= now)
     }
 
     /// `Bot::SetBotSetting(category, type, value)` for the spell type categories.
@@ -163,6 +201,14 @@ impl crate::bot::BotState {
     }
 }
 
+fn set_ready(v: &mut Vec<u32>, spell_type: u16, at: u32) {
+    let i = usize::from(spell_type);
+    if v.len() <= i {
+        v.resize(i + 1, 0);
+    }
+    v[i] = at;
+}
+
 /// `BotDatabase::LoadBotSettings`'s read (bot_database.cpp:2255): the rows of the bot for its stance; none for the
 /// passive stance ("No saving or loading required").
 pub async fn load_settings_rows(db: &Db, bot_id: u32, stance_id: u8) -> Vec<BotSettings> {
@@ -194,6 +240,9 @@ impl Server {
             return;
         };
         let rows = load_settings_rows(&self.db, bot_id, stance_id).await;
+        // Bot::Bot: LoadTimers (kept while the timers table has rows)
+        let loaded_timers =
+            super::timers::load_timers(&self.db, bot_id, crate::timer::current_time()).await;
         let defaults = Defaults {
             class,
             rules: &self.rules,
@@ -219,10 +268,15 @@ impl Server {
                 b.set_base_setting(i, v, &rules);
             }
             let keep = b.spell_ai.lists.take();
+            let mut timers = std::mem::take(&mut b.spell_ai.timers);
+            if !loaded_timers.is_empty() {
+                timers = super::timers::BotTimers(loaded_timers);
+            }
             let enforce = b.spell_ai.enforce;
             b.spell_ai = BotSpellAi {
                 type_settings,
                 enforce,
+                timers,
                 ..Default::default()
             };
             b.spell_ai.lists = keep;
@@ -542,5 +596,24 @@ mod tests {
         other.apply_settings_rows(&rows, &rules);
         assert_eq!(other.get_setting(category::SPELL_DELAY, t::NUKE), 1234);
         assert_eq!(other.get_base_setting(base::SIT_HP_PCT), 50);
+    }
+
+    /// bot.h:634-637: a spell type has its own recast and AI delay timers.
+    #[test]
+    fn spell_types_have_recast_and_ai_timers() {
+        let mut ai = BotSpellAi::default();
+        assert!(ai.spell_type_recast_check(t::NUKE, 100));
+        ai.set_spell_type_recast_timer(t::NUKE, 6000, 1000);
+        assert!(!ai.spell_type_recast_check(t::NUKE, 5000));
+        assert!(ai.spell_type_recast_check(t::NUKE, 7000));
+        assert!(
+            ai.spell_type_recast_check(t::DOT, 5000),
+            "another type is free"
+        );
+        ai.set_spell_type_ai_timer(t::DOT, 500, 1000);
+        assert!(
+            !ai.spell_type_ai_delay_check(t::DOT, 1200)
+                && ai.spell_type_ai_delay_check(t::DOT, 1500)
+        );
     }
 }

@@ -13,7 +13,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | GM commands | `gm-commands.tsv` | 164 | 0 | 164 | 163 | 1 | 0 | 1 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 0 | 134 | 133 | 1 | 0 | 1 |
 | Quest events | `quest-events.tsv` | 150 | 2 | 148 | 142 | 6 | 0 | 6 |
-| Lua API | `lua-api.tsv` | 4680 | 9 | 4671 | 4568 | 103 | 0 | 447 |
+| Lua API | `lua-api.tsv` | 4680 | 9 | 4671 | 4568 | 103 | 0 | 440 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 59 | 468 | 468 | 0 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 38 | 965 | 859 | 106 | 0 | not counted |
 | Upstream functions | `functions.tsv` | 14760 | 8332 | 6428 | 5809 | 0 | 619 | not counted |

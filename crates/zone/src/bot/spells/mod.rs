@@ -3,17 +3,22 @@
 //!
 //! - `types.rs`: `namespace BotSpellTypes` and the predicates of `common/spdat_bot.cpp`.
 //! - `settings.rs`: the spell type settings of a bot and their defaults.
+//! - `timers.rs`: a bot's spell recast timers (`bot_timers`).
 //! - `state.rs`: what a bot holds of its spell AI, and loading it.
 //! - `spdat.rs`: the `common/spdat.cpp` predicates the bot AI uses and `Bot::IsValidSpellTypeBySpellID`.
 //! - `chances.rs`: `LoadBotSpellCastingChances`.
 //! - `names.rs`: the names of the spell types, setting categories and base settings.
+//! - `casting.rs`: the casting checks of a bot (`CastChecks` and what it calls).
 //! - `list.rs`: the list a bot casts from (`GetBotSpells`, `AI_AddBotSpells`), the `bot_spell_settings` of a
 //!   bot and `GetChanceToCastBySpellType`.
 
+pub mod casting;
 pub mod chances;
 pub mod list;
 pub mod names;
 pub mod settings;
 pub mod spdat;
 pub mod state;
+pub mod timers;
 pub mod types;
+pub mod ultimate;

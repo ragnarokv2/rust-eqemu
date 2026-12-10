@@ -749,12 +749,12 @@ EntityList:AreaSpell	present	crates/eq-quest-lua		method, 4 overloads
 EntityList:AreaTaunt	present	crates/eq-quest-lua		method, 3 overloads
 EntityList:CanAddHateForMob	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method
 EntityList:ChannelMessage	present	crates/eq-quest-lua		method
-EntityList:ClearClientPetitionQueue	present	crates/eq-quest-lua		method
+EntityList:ClearClientPetitionQueue	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList:ClearFeignAggro	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method
 EntityList:DeleteNPCCorpses	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
-EntityList:DeletePlayerCorpses	present	crates/eq-quest-lua		method
+EntityList:DeletePlayerCorpses	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList:DoubleAggro	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method
-EntityList:Fighting	present	crates/eq-quest-lua		method
+EntityList:Fighting	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList:FilteredMessageClose	present	crates/eq-quest-lua		method
 EntityList:FindDoor	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 EntityList:GetBotByID	present	crates/eq-quest-lua	tests/ops_eq/lua_bots_off.rs	method
@@ -770,10 +770,10 @@ EntityList:GetClientByID	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.r
 EntityList:GetClientByName	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_raid.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/register_events.rs	method
 EntityList:GetClientByWID	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList:GetClientList	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
-EntityList:GetCloseMobList	present	crates/eq-quest-lua		method, 2 overloads
+EntityList:GetCloseMobList	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method, 2 overloads
 EntityList:GetCorpseByID	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs	method
 EntityList:GetCorpseByName	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
-EntityList:GetCorpseByOwner	present	crates/eq-quest-lua		method
+EntityList:GetCorpseByOwner	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList:GetCorpseList	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_script_kill.rs tests/ops_eq/corpses.rs	method
 EntityList:GetDoorsByDBID	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 EntityList:GetDoorsByDoorID	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
@@ -1670,7 +1670,7 @@ Mob:GetClass	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_clien
 Mob:GetClassName	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetClassPlural	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetCleanName	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_raid.rs tests/ops_eq/chat_calls.rs tests/ops_eq/cross_zone.rs tests/ops_eq/doors_and_npcs.rs tests/ops_eq/initiator_state.rs tests/ops_eq/parcels_mail.rs tests/scenarios/gm_events_loot.rs	method
-Mob:GetCloseMobList	present	crates/eq-quest-lua		method, 3 overloads
+Mob:GetCloseMobList	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method, 3 overloads
 Mob:GetConsiderColor	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 2 overloads
 Mob:GetCorruption	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetDEX	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_mob_npc.rs	method

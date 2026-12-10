@@ -30,6 +30,9 @@ pub struct BotSpellAi {
     pub autocast_at: u32,
     pub autocast_enabled: bool,
     pub autocast_trigger: u32,
+    /// `SetCastedSpellType` / `SetTempSpellType` (u16::MAX: none)
+    pub casted_spell_type: u16,
+    pub temp_spell_type: u16,
     /// `Bot::_hasLoS` (`HasLoS`): set by the AI loop from its line of sight to the target
     pub has_los: bool,
     /// `AIBot_spells`, `AIBot_spells_enforced`, `AISpellVar` and the procs (`AI_AddBotSpells`)

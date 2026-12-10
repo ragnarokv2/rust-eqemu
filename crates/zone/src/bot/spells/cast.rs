@@ -231,7 +231,7 @@ impl Server {
             // InterruptSpell(SPELL_FIZZLE)
             return false;
         }
-        // shortcut: the gem fizzle roll (`CheckFizzle`) of a bot's cast is not ported with the bot casting skills
+        // CheckFizzle (bot.cpp:5956): `Mob::CheckFizzle` is true and Bot does not override it, so a bot never fizzles
         let ms = if class == 8 {
             0
         } else if cast_time < 0 {

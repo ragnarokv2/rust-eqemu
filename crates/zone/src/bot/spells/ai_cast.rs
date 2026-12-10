@@ -460,9 +460,9 @@ impl Server {
             return false;
         }
         let _ = b;
-        let hp = self.bot_hp_ratio(tar);
-        hp > self.bot_ultimate_min_threshold(bot, t::HATE_REDUX, Some(tar))
-            && hp < self.bot_ultimate_max_threshold(bot, t::HATE_REDUX, Some(tar))
+        let hp = self.bot_hp_ratio_f32(tar);
+        hp > f32::from(self.bot_ultimate_min_threshold(bot, t::HATE_REDUX, Some(tar)))
+            && hp < f32::from(self.bot_ultimate_max_threshold(bot, t::HATE_REDUX, Some(tar)))
     }
 }
 

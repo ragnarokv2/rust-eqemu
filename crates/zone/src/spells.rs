@@ -608,6 +608,15 @@ impl Server {
         if self.caster_requirement_fails(caster, entry) {
             return;
         }
+        // CastSpell: a click's cast time goes through GetActSpellCasttime (spells.cpp:385); BeginCast says the item's
+        let run_time = match self.spell_mob(caster) {
+            Some(mob) if cast_time != 0 && item_slot != -1 => self
+                .rules
+                .f()
+                .act_spell_casttime(&mob, &self.rules.formula, &entry.formula, cast_time as i32)
+                .max(0) as u32,
+            _ => cast_time,
+        };
         let Some(c) = self.entity.clients.get_mut(&caster) else {
             return;
         };
@@ -620,7 +629,7 @@ impl Server {
             origin: c.position,
             attacks: 0,
             mana: 0,
-            timer: Timer::new(cast_time),
+            timer: Timer::new(run_time),
             ai_index: 0,
             resist_adjust: 0,
             item_slot,
@@ -651,7 +660,7 @@ impl Server {
             OP_BeginCast,
             pod::bytes(&begin),
         );
-        if cast_time == 0 {
+        if run_time == 0 {
             self.finish_client_spell(caster, cast).await;
         } else if let Some(c) = self.entity.clients.get_mut(&caster) {
             c.casting.active = Some(cast);
@@ -1094,11 +1103,10 @@ impl Server {
         // Mob::HasDiscBuff
         // HasDiscBuff: a discipline that is a buff on oneself (`IsDisciplineBuff`) runs already
         let has_disc_buff = self.entity.clients.get(&id).is_some_and(|c| {
-            c.buffs.slots.iter().flatten().any(|b| {
-                self.spells.get(b.row.spell_id).is_some_and(|s| {
-                    s.extra.ints.is_discipline != 0 && s.formula.target_type == ST_SELF
-                })
-            })
+            c.buffs
+                .slots
+                .get(crate::buffs::DISC_SLOT)
+                .is_some_and(Option::is_some)
         });
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return Err(());
@@ -1560,7 +1568,8 @@ impl Server {
         };
         let interrupted = casted
             // (no mana check: SpellFinished takes what is left when the cost is more)
-            && ((c.combat.stun.active() || c.buffs.mezzed)
+            // (a stun interrupted the cast when it landed, Mob::Stun; CastedSpellFinished does not look at it)
+            && (c.buffs.mezzed
                 || (!entry.uninterruptible
                     && regain.is_some_and(|chance| {
                         self.zone.as_mut().unwrap().spawns.random.real(0.0, 100.0)
@@ -1594,20 +1603,27 @@ impl Server {
         let Some(mob) = self.spell_mob_for(id, entry) else {
             return false;
         };
+        // CastedSpellFinished: the components go before SpellFinished's range, sight and target checks
+        if casted && !self.spell_components(id, cast, &mob).await {
+            return false;
+        }
         let center = match cast
             .target
             .map(|target| self.cast_center_why(id, target, entry, &mob, cast.slot == 22))
         {
             Some(Ok(t)) => Some(t),
             Some(Err(why)) => {
-                self.tell_cast_refused(id, why);
+                // DetermineSpellTargets: a target that is gone is SPELL_NEED_TAR (214)
+                let gone = why == 0 && cast.target.is_some_and(|t| self.combat_body(t).is_none());
+                self.tell_cast_refused(id, if gone { 214 } else { why });
                 None
             }
             None => None,
         };
         let Some(center) = center else {
+            // SpellFinished false: CastedSpellFinished's StopCasting (OP_ManaChange only, no interrupt)
             if casted {
-                self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
+                self.send_spell_mana(id, entry.id, cast.slot as i32, false);
             }
             return false;
         };
@@ -1631,11 +1647,8 @@ impl Server {
         };
         if targets.is_empty() && !ae {
             if casted {
-                self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
+                self.send_spell_mana(id, entry.id, cast.slot as i32, false);
             }
-            return false;
-        }
-        if casted && !self.spell_components(id, cast, &mob).await {
             return false;
         }
         // SE_ReduceReuseTimer: a long recast of a spell (not an item click, whose focus needs SE 415) is shorter
@@ -1661,6 +1674,49 @@ impl Server {
                 &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
             )
             .max(0) as u32;
+        self.note_distance_mods(id, center, entry, &targets);
+        // SpellOnTarget(.., use_resist_adjust = true, resist_adjust): a single target, an area, a beam or a cone
+        // lands with the cast's resist adjust (CastSpell: the spell's resist_difficulty unless given); a group,
+        // an MGB and a hate list cast land without one
+        let resist = match crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+        {
+            crate::spell_targets::CastAction::Group
+            | crate::spell_targets::CastAction::HateList => None,
+            _ if mgb => None,
+            _ => Some(if cast.resist_adjust != 0 {
+                cast.resist_adjust
+            } else {
+                i32::from(entry.formula.resist_difficulty)
+            }),
+        };
+        for &target in &targets {
+            crate::client_packet::heap(|| self.land_spell_with(id, target, &mob, entry, resist))
+                .await;
+        }
+        // SpellFinished: a single target beneficial buff that does not take hold (invulnerable, immune, stacking,
+        // restrictions) ends the cast with no mana, timer or charge taken (spells.cpp:2590)
+        if crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+            == crate::spell_targets::CastAction::Single
+            && self.is_buff_spell(entry.id)
+            && entry.is_beneficial()
+            && let [target] = targets[..]
+            && !self.entity.mob_ref(target).is_some_and(|m| {
+                m.buffs
+                    .slots
+                    .iter()
+                    .flatten()
+                    .any(|b| b.row.spell_id == entry.id)
+            })
+        {
+            if casted {
+                self.send_spell_mana(id, entry.id, cast.slot as i32, false);
+            }
+            return false;
+        }
+        // the landing may have killed the caster (a damage shield, a reflect): nothing more to take from it
+        if !self.entity.clients.contains_key(&id) {
+            return false;
+        }
         // an MGB costs twice the mana (never more than there is) and is used up
         let mgb_cost = entry.can_mgb && self.entity.clients[&id].combat.mgb;
         let cost = if mgb_cost { cost * 2 } else { cost };
@@ -1699,25 +1755,6 @@ impl Server {
         }
         if (cost > 0 && !paid_in_hp) || end_cost > 0 {
             crate::client_packet::heap(|| self.try_trigger_on_cast_requirement(id)).await;
-        }
-        self.note_distance_mods(id, center, entry, &targets);
-        // SpellOnTarget(.., use_resist_adjust = true, resist_adjust): a single target, an area, a beam or a cone
-        // lands with the cast's resist adjust (CastSpell: the spell's resist_difficulty unless given); a group,
-        // an MGB and a hate list cast land without one
-        let resist = match crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
-        {
-            crate::spell_targets::CastAction::Group
-            | crate::spell_targets::CastAction::HateList => None,
-            _ if mgb => None,
-            _ => Some(if cast.resist_adjust != 0 {
-                cast.resist_adjust
-            } else {
-                i32::from(entry.formula.resist_difficulty)
-            }),
-        };
-        for &target in &targets {
-            crate::client_packet::heap(|| self.land_spell_with(id, target, &mob, entry, resist))
-                .await;
         }
         if ae_duration {
             // the beacon sits at the target (a point blank spell: at the caster); the heading

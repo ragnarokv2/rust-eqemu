@@ -136,6 +136,17 @@ fn group7c_npc_handin_and_merchant() {
                 ));
             }
         }
+        // the NPC says it (GENERIC_SAY, string 1032: its name and the line) to the clients near it
+        if !bot.with_model(|m| {
+            m.formatted.iter().any(|(id, args)| {
+                *id == 1032 && args.iter().any(|a| a.contains("I have no need for this"))
+            })
+        }) {
+            bad.push(format!(
+                "ReturnHandinItems: no \"I have no need for this\" line ({:?})",
+                bot.with_model(|m| m.formatted.clone())
+            ));
+        }
         // the flask the script had no use for is on the cursor again (slot 33)
         if bot.with_model(|m| m.inv.get(&33).copied()) != Some(3646) {
             bad.push(format!(

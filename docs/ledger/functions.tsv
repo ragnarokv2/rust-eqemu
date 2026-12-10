@@ -572,7 +572,7 @@ zone/bot.cpp Bot::TryMeditate	unknown		-
 zone/bot.cpp Bot::TryNonCombatMovementChecks	unknown		-	
 zone/bot.cpp Bot::TryPursueTarget	unknown		-	
 zone/bot.cpp Bot::UpdateBotSpellSetting	unknown		-	
-zone/bot.cpp Bot::UpdateGroupCastingRoles	unknown		-	
+zone/bot.cpp Bot::UpdateGroupCastingRoles	present	crates/zone/src/group_npc.rs	-	
 zone/bot.cpp Bot::UseDiscipline	unknown		-	
 zone/bot.cpp Bot::UseHealRotationAdaptiveTargeting	unknown		-	
 zone/bot.cpp Bot::UseHealRotationFastHeals	unknown		-	
@@ -3410,8 +3410,8 @@ zone/gm_commands/zoneshutdown.cpp command_zoneshutdown	excluded	counted in gm-co
 zone/gm_commands/zonevariable.cpp command_zonevariable	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/gm_commands/zsave.cpp command_zsave	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/groups.cpp Client::LeaveGroup	present	crates/zone/src/quest_mob_get.rs	-	
-zone/groups.cpp Group::AddMember	present	crates/zone/src/group_roles.rs	-	2 definitions
-zone/groups.cpp Group::AddToGroup	present	crates/zone/src/groups.rs	-	evidence.tsv
+zone/groups.cpp Group::AddMember	present	crates/zone/src/group_npc.rs	-	2 definitions
+zone/groups.cpp Group::AddToGroup	present	crates/zone/src/group_npc.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/groups.cpp Group::AmIMainAssist	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::AmIMainTank	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::AmIPuller	excluded	no caller: grep of AmIPuller over zone/ world/ common/ finds only the declaration in zone/groups.h	-	evidence.tsv
@@ -3471,7 +3471,7 @@ zone/groups.cpp Group::SaveGroupLeaderAA	present	crates/zone/src/groups.rs	-
 zone/groups.cpp Group::SendEndurancePacketFrom	present	crates/zone/src/party_health.rs	-	
 zone/groups.cpp Group::SendGroupJoinOOZ	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::SendHPManaEndPacketsTo	present	crates/zone/src/party_health.rs	-	
-zone/groups.cpp Group::SendHPPacketsFrom	present	crates/zone/src/party_health.rs	-	
+zone/groups.cpp Group::SendHPPacketsFrom	present	crates/zone/src/group_npc.rs	-	
 zone/groups.cpp Group::SendLeadershipAAUpdate	present	crates/zone/src/leadership.rs	-	
 zone/groups.cpp Group::SendManaPacketFrom	present	crates/zone/src/party_health.rs	-	
 zone/groups.cpp Group::SendMarkedNPCsToMember	present	crates/zone/src/group_roles.rs	-	

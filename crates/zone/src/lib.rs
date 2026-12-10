@@ -124,6 +124,7 @@ mod gmcmd_show2;
 mod gmcmd_sub_gap;
 mod gmcmd_table;
 mod gravity;
+pub mod group_npc;
 pub mod group_roles;
 pub mod groups;
 pub mod guild_hall;

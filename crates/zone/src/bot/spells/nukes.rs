@@ -39,6 +39,7 @@ impl Server {
 
     /// The shared body of `GetBestBotSpellFor{Nuke,Stun}ByTargetType`: the first spell with the effect and target type
     /// (any `preds` true) that suits AE or single use and passes the checks.
+    #[allow(clippy::too_many_arguments)]
     fn bot_best_by_target_type(
         &mut self,
         bot: u16,
@@ -213,33 +214,12 @@ impl Server {
             if lure && difficulty < LURE_RESIST_VALUE {
                 pick = self.bot_cast_checks(bot, s.spell_id, Some(target), spell_type, true, false);
             } else if !lure && self.bot_spell_is("is_pure_nuke_spell", s.spell_id) {
-                // RESIST_MAGIC 1, FIRE 2, COLD 3
+                // RESIST_MAGIC 1, FIRE 2, COLD 3: the element the target resists least
                 let weakest = |a: i32, b: i32, c: i32| a < b || a < c;
-                if weakest(tm.mr, tm.cr, tm.fr) && resist == 1 && difficulty > LURE_RESIST_VALUE {
-                    pick = self.bot_cast_checks(
-                        bot,
-                        s.spell_id,
-                        Some(target),
-                        spell_type,
-                        true,
-                        false,
-                    );
-                } else if weakest(tm.cr, tm.mr, tm.fr)
-                    && resist == 3
-                    && difficulty > LURE_RESIST_VALUE
-                {
-                    pick = self.bot_cast_checks(
-                        bot,
-                        s.spell_id,
-                        Some(target),
-                        spell_type,
-                        true,
-                        false,
-                    );
-                } else if weakest(tm.fr, tm.cr, tm.mr)
-                    && resist == 2
-                    && difficulty > LURE_RESIST_VALUE
-                {
+                let least_resisted = (weakest(tm.mr, tm.cr, tm.fr) && resist == 1)
+                    || (weakest(tm.cr, tm.mr, tm.fr) && resist == 3)
+                    || (weakest(tm.fr, tm.cr, tm.mr) && resist == 2);
+                if least_resisted && difficulty > LURE_RESIST_VALUE {
                     pick = self.bot_cast_checks(
                         bot,
                         s.spell_id,

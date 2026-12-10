@@ -118,12 +118,18 @@ impl FakeClient {
         want: &[EmuOp],
     ) -> (Vec<EmuOp>, (EmuOp, Vec<u8>)) {
         let mut ops = want.to_vec();
-        // the fizzle line (SPELL_FIZZLE, 173): upstream sends no OP_InterruptCast for a fizzle
+        // the fizzle line (SPELL_FIZZLE, 173): upstream sends no OP_InterruptCast for a fizzle; a cast that is
+        // interrupted (a hit from the mob it fights, say) does
         ops.push(ops::OP_SimpleMessage);
+        ops.push(ops::OP_InterruptCast);
         for attempt in 1..=8 {
             send(self);
             loop {
                 let (before, (op, body)) = self.wait_for_any(&ops).await;
+                if op == ops::OP_InterruptCast {
+                    eprintln!("the cast was interrupted (attempt {attempt}): casting again");
+                    break;
+                }
                 if op != ops::OP_SimpleMessage {
                     return (before, (op, body));
                 }

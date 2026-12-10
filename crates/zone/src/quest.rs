@@ -711,8 +711,12 @@ impl QuestHost for ThreadHost {
         .unwrap_or(0)
     }
     fn check_los(&self, id: u32, to: eq_quest_lua::LosTarget) -> bool {
-        self.ask(move |s| s.quest_check_los(id as u16, to))
-            .unwrap_or(false)
+        // no map: everything is in sight for a script (LOS_DEFAULT_CAN_SEE, Mob::CheckLosFN)
+        self.ask(move |s| {
+            s.zone.as_ref().is_none_or(|z| z.spawns.map.is_none())
+                || s.quest_check_los(id as u16, to)
+        })
+        .unwrap_or(false)
     }
     fn client_count_item(&self, client: u32, item_id: u32) -> u32 {
         self.ask(move |s| s.count_item(client as u16, item_id))

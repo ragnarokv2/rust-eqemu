@@ -1703,11 +1703,11 @@ end"#,
                 &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
             ));
         }
-        // no map: nothing is seen (LOS_DEFAULT_CAN_SEE is not defined)
+        // no map: everything is seen (LOS_DEFAULT_CAN_SEE)
         s.zone.as_mut().unwrap().spawns.map = None;
         say(&mut s);
         s.quest_flush().await;
-        assert!(texts(&mut s, cid).contains("los false false false"));
+        assert!(texts(&mut s, cid).contains("los true true true"));
         s.cl(cid).unwrap().outbox.clear();
         // a v1 map with one wall at x = 5 (two triangles across y and z)
         let mut b = 0x0100_0000u32.to_le_bytes().to_vec();

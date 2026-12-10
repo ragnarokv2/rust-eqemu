@@ -694,7 +694,7 @@ Bots:QuestableSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:SpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:BotLevelsWithOwner	missing		-	bool
 Bots:BotCharacterLevel	present	crates/eq-quest-lua/src/bot_api.rs	-	int
-Bots:CasterStopMeleeLevel	missing		-	int
+Bots:CasterStopMeleeLevel	present	crates/zone/src/bot/spells/settings.rs	-	int
 Bots:AllowOwnerOptionAutoDefend	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:LeashDistance	missing		-	real
 Bots:AllowApplyPoisonCommand	missing		-	bool
@@ -718,7 +718,7 @@ Bots:CrossRaidBuffingAndHealing	missing		-	bool
 Bots:CanCastIllusionsOnPets	missing		-	bool
 Bots:CanCastPetOnlyOnOthersPets	missing		-	bool
 Bots:RequirePetAffinity	missing		-	bool
-Bots:SpellResistLimit	missing		-	int
+Bots:SpellResistLimit	present	crates/zone/src/bot/spells/settings.rs	-	int
 Bots:StunCastChanceIfCasting	missing		-	int
 Bots:StunCastChanceNormal	missing		-	int
 Bots:StunCastChancePaladins	missing		-	int
@@ -754,8 +754,8 @@ Bots:MezFailDelay	missing		-	int
 Bots:MezAEFailDelay	missing		-	int
 Bots:MinGroupHealTargets	missing		-	int
 Bots:MinGroupCureTargets	missing		-	int
-Bots:MinTargetsForAESpell	missing		-	int
-Bots:MinTargetsForGroupSpell	missing		-	int
+Bots:MinTargetsForAESpell	present	crates/zone/src/bot/spells/settings.rs	-	int
+Bots:MinTargetsForGroupSpell	present	crates/zone/src/bot/spells/settings.rs	-	int
 Bots:AllowBuffingHealingFamiliars	missing		-	bool
 Bots:RunSpellTypeChecksOnBoot	missing		-	bool
 Bots:UseParentSpellTypeForChecks	missing		-	bool

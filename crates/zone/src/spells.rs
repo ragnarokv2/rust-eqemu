@@ -2578,6 +2578,8 @@ mod knight_tests {
         c.restore_spell_recasts(now + 300);
         assert_eq!({ c.pp.abilitySlotRefresh }, 4_000_000);
         c.ptimers.start(crate::ptimer::HARM_TOUCH, 4300, now - 4301);
+        // past the 10 ms rapid recast delay of the first cast
+        crate::timer::set_for_test(11_000);
         s.handle_cast_spell(client, &p).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 200);
         // not the class's ability
@@ -3279,6 +3281,7 @@ mod knight_tests {
             .aa
             .ranks
             .insert(189, (1, 0));
+        crate::timer::set_for_test(11_000);
         s.handle_cast_spell(client, &p).await;
         assert!(s.entity.clients[&client].combat_hp() >= 1000, "all of it");
     }

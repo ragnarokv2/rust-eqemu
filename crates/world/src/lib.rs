@@ -138,6 +138,52 @@ async fn database_update(
     u.set_bots_enabled(bots)
 }
 
+/// world_boot.cpp:255-260: with `server.auto_database_updates` on, world loads the `default` ruleset and,
+/// when `Bots:Enabled` is false and a `bot_data` table exists, logs it and saves `Bots:Enabled` = true in
+/// `rule_values` of the active ruleset (`RuleManager::SetRule(..., db_save, reload)` -> `_SaveRule`:
+/// update the row's value and notes, or insert it).
+async fn enable_bots_when_tables_exist(pool: &mysql_async::Pool, table: rules::RuleTable) {
+    use mysql_async::prelude::Queryable;
+    let Ok(mut c) = pool.get_conn().await else {
+        return;
+    };
+    let mut r = rules::Rules::with_defaults(table);
+    r.load(&mut c, "default", false).await;
+    if r.b("Bots:Enabled") {
+        return;
+    }
+    let found: Vec<mysql_async::Row> = c
+        .query("SHOW TABLES LIKE 'bot_data'")
+        .await
+        .unwrap_or_default();
+    if found.is_empty() {
+        return;
+    }
+    eq_log::info!("[main] Bot tables found but rule not enabled, enabling");
+    if !r.set("Bots:Enabled", "true", true) {
+        return;
+    }
+    // ruletypes.h:770 is the rule's note
+    let note = "Enable of disable bot functionality, default is false";
+    let id = r.active_ruleset;
+    let exists: Vec<mysql_async::Row> = c
+        .query(format!(
+            "SELECT 1 FROM rule_values WHERE ruleset_id = {id} AND rule_name = 'Bots:Enabled' LIMIT 1"
+        ))
+        .await
+        .unwrap_or_default();
+    let sql = if exists.is_empty() {
+        format!(
+            "INSERT INTO rule_values (ruleset_id, rule_name, rule_value, notes) VALUES ({id}, 'Bots:Enabled', 'true', '{note}')"
+        )
+    } else {
+        format!(
+            "UPDATE rule_values SET rule_value = 'true', notes = '{note}' WHERE ruleset_id = {id} AND rule_name = 'Bots:Enabled'"
+        )
+    };
+    let _ = c.query_drop(sql).await;
+}
+
 /// `world database:updates [--skip-backup]` (`WorldserverCLI::DatabaseUpdates`): "Runs database updates
 /// manually", whatever `server.auto_database_updates` says. The process's exit code.
 pub async fn database_updates(
@@ -228,10 +274,10 @@ async fn run_with(dir: std::path::PathBuf, hooks: Hooks, hosted: Option<Hosted>)
         let logs = eq_log::resolve_log_path(&dir, &cfg.logs_dir);
         eq_log::start(eq_log::Platform::World, &logs, &mut c, false).await;
     }
-    // WorldBoot::DatabaseLoadRoutines (the C++ also turns the Bots:Enabled rule on when it finds a
-    // bot_data table; this port leaves the rule as the database has it, see docs/plans/b1-bot-tables.md)
+    // WorldBoot::DatabaseLoadRoutines
     if cfg.auto_database_updates {
         eq_log::info!("[main] Checking Database Conversions");
+        enable_bots_when_tables_exist(&pool, hooks.rules).await;
         if database_update(&dir, &cfg, pool)
             .await
             .check_db_updates()

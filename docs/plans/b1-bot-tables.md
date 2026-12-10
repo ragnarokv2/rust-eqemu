@@ -12,6 +12,9 @@ Done:
   table logs the `Bots` line. World and zone read `Bots:Enabled` of the default ruleset
   (`bots_enabled_in_database`).
 
-Not done, on purpose: `world_boot.cpp:257-260` turns `Bots:Enabled` on (saved in `rule_values`) when a
-`bot_data` table exists. The Rust world does not. The PEQ dump of the acceptance jobs has `bot_data`, so
-doing it would turn bots on in every existing scenario; it needs the coordinator's decision.
+`world_boot.cpp:255-260` (coordinator decision 2026-12-10, ported in its own commit): with
+`server.auto_database_updates` on, world loads the `default` ruleset and, when `Bots:Enabled` is false and a
+`bot_data` table exists, logs "Bot tables found but rule not enabled, enabling" and saves
+`Bots:Enabled` = true in `rule_values` (`enable_bots_when_tables_exist` in `crates/world/src/lib.rs`).
+The in-process eq-bot scenarios build `World` directly and do not run it; the scenarios that start the
+real binaries (full_flow, soak, diff_cpp, compare_cpp) boot Rust and C++ the same way.

@@ -1552,22 +1552,14 @@ pub(crate) fn finish_set_exp(
 ) {
     let r = &rules.formula;
     let required = rules.f().required_aa_experience(m, r);
-    let cap_level = rules.i("Character:MaxExpLevel");
-    let cap_level = if cap_level > 0 {
-        cap_level
-    } else {
-        rules.i("Character:MaxLevel")
-    };
-    let cap = rules
-        .f()
-        .exp_for_level(m, r, cap_level.clamp(1, 254) as u16 + 1);
-    let mut set_exp = xp.min(u64::from(cap)) as u32;
+    // Client::SetEXP has no cap of its own: the max level logic below clamps (uint64 set_exp, stored as uint32)
+    let mut set_exp = xp;
     // Client::SetEXP: the level the experience is worth (gained and lost levels), capped at the
     // maximum level, then SetLevel
     let exp_for = |l: u16| rules.f().exp_for_level(m, r, l);
     let mut check_level = u16::from(c.level) + 1;
     let (mut level_count, mut level_increase) = (0, true);
-    while set_exp >= exp_for(check_level) {
+    while set_exp >= u64::from(exp_for(check_level)) {
         check_level += 1;
         if check_level > 127 {
             check_level = 127;
@@ -1575,7 +1567,7 @@ pub(crate) fn finish_set_exp(
         }
         level_count += 1;
     }
-    while set_exp < exp_for(check_level - 1) {
+    while set_exp < u64::from(exp_for(check_level - 1)) {
         check_level -= 1;
         if check_level < 2 {
             check_level = 2;
@@ -1584,21 +1576,24 @@ pub(crate) fn finish_set_exp(
         level_increase = false;
     }
     check_level -= 1;
-    let mut max_level = rules.i("Character:MaxExpLevel") as u8 as u16 + 1;
+    // `uint8 max_level = RuleI(Character, MaxExpLevel) + 1;` wraps at 256
+    let mut max_level = (rules.i("Character:MaxExpLevel") + 1) as u8;
     if max_level <= 1 {
-        max_level = rules.i("Character:MaxLevel") as u8 as u16 + 1;
+        max_level = (rules.i("Character:MaxLevel") + 1) as u8;
     }
     if c.client_max_level != 0 {
-        max_level = u16::from(c.client_max_level) + 1;
+        max_level = c.client_max_level.wrapping_add(1);
     }
+    let max_level = u16::from(max_level);
     if check_level > max_level {
         check_level = max_level;
-        set_exp = if rules.b("Character:KeepLevelOverMax") {
+        set_exp = u64::from(if rules.b("Character:KeepLevelOverMax") {
             exp_for(u16::from(c.level) + 1)
         } else {
             exp_for(max_level)
-        };
+        });
     }
+    let set_exp = set_exp as u32;
     c.pp.exp = set_exp;
     if c.level as u16 != check_level && check_level < max_level {
         if level_increase {
@@ -2477,6 +2472,62 @@ mod tests {
         );
         assert_eq!(c.level, 50);
         assert_eq!({ c.epp.perAA }, 0);
+    }
+
+    fn level_client(s: &crate::Server, level: u8) -> crate::client::Client {
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.race = 1;
+        c.pp.race = 1;
+        c.level = level;
+        c.pp.level = u32::from(level);
+        c
+    }
+
+    /// `Client::SetEXP` (exp.cpp:~800): a player over the max level with `Character:KeepLevelOverMax` keeps the
+    /// level and the experience goes to the start of the next level. Before, the experience was first cut to the
+    /// start of the level after the max level.
+    #[test]
+    fn keep_level_over_max_keeps_the_next_levels_exp() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules.set("Character:MaxLevel", "60");
+        s.rules.set("Character:MaxExpLevel", "0");
+        s.rules.set("Character:KeepLevelOverMax", "true");
+        let mut c = level_client(&s, 65);
+        let m = client_mob(&c, &s.combat_data, &s.rules);
+        let f = |l| Vanilla.exp_for_level(&m, &s.rules.formula, l);
+        c.pp.exp = f(65);
+        set_exp(
+            &mut c,
+            &s.combat_data,
+            &s.rules,
+            u64::from(f(65)) + 10,
+            EXP_SOURCE_KILL,
+        );
+        assert_eq!(c.level, 65);
+        assert_eq!({ c.pp.exp }, f(66));
+    }
+
+    /// `Client::SetEXP`: `uint8 max_level = RuleI(Character, MaxExpLevel) + 1` wraps, so MaxExpLevel 255 means
+    /// "unset" and the MaxLevel rule applies. Before, the max level was 256 and the player kept levelling.
+    #[test]
+    fn max_exp_level_255_wraps_to_the_max_level_rule() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules.set("Character:MaxLevel", "60");
+        s.rules.set("Character:MaxExpLevel", "255");
+        let mut c = level_client(&s, 59);
+        let m = client_mob(&c, &s.combat_data, &s.rules);
+        let f = |l| Vanilla.exp_for_level(&m, &s.rules.formula, l);
+        c.pp.exp = f(59);
+        set_exp(
+            &mut c,
+            &s.combat_data,
+            &s.rules,
+            u64::from(f(65)),
+            EXP_SOURCE_KILL,
+        );
+        assert_eq!(c.level, 59);
+        assert_eq!({ c.pp.exp }, f(61));
     }
 
     #[test]

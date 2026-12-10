@@ -352,19 +352,19 @@ zone/bot.cpp Bot::GetAOERange	unknown		-
 zone/bot.cpp Bot::GetATKRating	unknown		-	
 zone/bot.cpp Bot::GetActSpellDuration	unknown		-	
 zone/bot.cpp Bot::GetApplySpellList	unknown		-	
-zone/bot.cpp Bot::GetBaseSettingIDByShortName	unknown		-	
+zone/bot.cpp Bot::GetBaseSettingIDByShortName	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetBaseSkillDamage	unknown		-	
-zone/bot.cpp Bot::GetBotBaseSetting	unknown		-	
+zone/bot.cpp Bot::GetBotBaseSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::GetBotByBotClientOwnerAndBotName	unknown		-	
 zone/bot.cpp Bot::GetBotItem	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot.cpp Bot::GetBotItemBySlot	unknown		-	
 zone/bot.cpp Bot::GetBotItemSlots	unknown		-	
 zone/bot.cpp Bot::GetBotItems	unknown		-	
 zone/bot.cpp Bot::GetBotRangedValue	unknown		-	
-zone/bot.cpp Bot::GetBotSettingCategoryName	unknown		-	
-zone/bot.cpp Bot::GetBotSpellCategoryIDByShortName	unknown		-	
-zone/bot.cpp Bot::GetBotSpellCategoryName	unknown		-	
-zone/bot.cpp Bot::GetBotSpellCategoryShortName	unknown		-	
+zone/bot.cpp Bot::GetBotSettingCategoryName	present	crates/zone/src/bot/spells/names.rs	-	
+zone/bot.cpp Bot::GetBotSpellCategoryIDByShortName	present	crates/zone/src/bot/spells/names.rs	-	
+zone/bot.cpp Bot::GetBotSpellCategoryName	present	crates/zone/src/bot/spells/names.rs	-	
+zone/bot.cpp Bot::GetBotSpellCategoryShortName	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetBotSpellSetting	unknown		-	
 zone/bot.cpp Bot::GetBotTarget	unknown		-	
 zone/bot.cpp Bot::GetBuffTargets	unknown		-	
@@ -430,10 +430,10 @@ zone/bot.cpp Bot::GetSpellByHealType	unknown		-
 zone/bot.cpp Bot::GetSpellRecastRemainingTime	unknown		-	
 zone/bot.cpp Bot::GetSpellRecastTimer	unknown		-	
 zone/bot.cpp Bot::GetSpellTargetList	unknown		-	
-zone/bot.cpp Bot::GetSpellTypeIDByShortName	unknown		-	
-zone/bot.cpp Bot::GetSpellTypeNameByID	unknown		-	
+zone/bot.cpp Bot::GetSpellTypeIDByShortName	present	crates/zone/src/bot/spells/names.rs	-	
+zone/bot.cpp Bot::GetSpellTypeNameByID	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetSpellTypePriority	unknown		-	
-zone/bot.cpp Bot::GetSpellTypeShortNameByID	unknown		-	
+zone/bot.cpp Bot::GetSpellTypeShortNameByID	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetSpellTypesPrioritized	unknown		-	
 zone/bot.cpp Bot::GetSubTypeNameByID	unknown		-	
 zone/bot.cpp Bot::GetTotalATK	unknown		-	
@@ -471,8 +471,8 @@ zone/bot.cpp Bot::IsMyHealRotationSet	unknown		-
 zone/bot.cpp Bot::IsSitting	unknown		-	
 zone/bot.cpp Bot::IsStanding	unknown		-	
 zone/bot.cpp Bot::IsTargetAlreadyReceivingSpell	unknown		-	
-zone/bot.cpp Bot::IsValidBotBaseSetting	unknown		-	
-zone/bot.cpp Bot::IsValidBotSpellCategory	unknown		-	
+zone/bot.cpp Bot::IsValidBotBaseSetting	present	crates/zone/src/bot/spells/names.rs	-	
+zone/bot.cpp Bot::IsValidBotSpellCategory	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::IsValidBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	
 zone/bot.cpp Bot::IsValidBotStance	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::IsValidMezTarget	unknown		-	
@@ -523,7 +523,7 @@ zone/bot.cpp Bot::SendPayload	unknown		-
 zone/bot.cpp Bot::SendSpellAnim	unknown		-	
 zone/bot.cpp Bot::SetAttackTimer	unknown		-	
 zone/bot.cpp Bot::SetBerserkState	unknown		-	
-zone/bot.cpp Bot::SetBotBaseSetting	unknown		-	
+zone/bot.cpp Bot::SetBotBaseSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::SetBotBlockedBuff	unknown		-	
 zone/bot.cpp Bot::SetBotBlockedPetBuff	unknown		-	
 zone/bot.cpp Bot::SetBotEnforceSpellSetting	unknown		-	
@@ -792,7 +792,7 @@ zone/bot_database.cpp BotDatabase::SaveAllArmorColors	unknown		-
 zone/bot_database.cpp BotDatabase::SaveAllInspectMessages	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveBot	present	crates/zone/src/bot/db.rs	-	
 zone/bot_database.cpp BotDatabase::SaveBotBlockedBuffs	unknown		-	
-zone/bot_database.cpp BotDatabase::SaveBotSettings	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveBotSettings	present	crates/zone/src/bot/spells/state.rs	-	
 zone/bot_database.cpp BotDatabase::SaveBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveEquipmentColor	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveHealRotation	unknown		-	

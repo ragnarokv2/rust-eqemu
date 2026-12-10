@@ -294,18 +294,29 @@ fn free_tcp() -> u16 {
         .port()
 }
 
+pub async fn try_wait_for(
+    rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>,
+    needle: &str,
+    secs: u64,
+) -> bool {
+    let end = tokio::time::Instant::now() + Duration::from_secs(secs);
+    while let Ok(Some(l)) = tokio::time::timeout_at(end, rx.recv()).await {
+        if l.contains(needle) {
+            return true;
+        }
+    }
+    false
+}
+
 pub async fn wait_for(
     rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>,
     needle: &str,
     secs: u64,
 ) {
-    let end = tokio::time::Instant::now() + Duration::from_secs(secs);
-    while let Ok(Some(l)) = tokio::time::timeout_at(end, rx.recv()).await {
-        if l.contains(needle) {
-            return;
-        }
-    }
-    panic!("rust-login never logged {needle:?}");
+    assert!(
+        try_wait_for(rx, needle, secs).await,
+        "rust-login never logged {needle:?}"
+    );
 }
 
 /// The rust-login executable: `cargo build -p rust-login` (a no-op when current) and its reported path.
@@ -531,43 +542,55 @@ pub async fn boot(
         serde_json::from_str(&std::fs::read_to_string(format!("{dir}/eqemu_config.json")).unwrap())
             .unwrap();
     let d = &ec["server"]["database"];
-    let sod = free_udp();
-    let login_cfg = serde_json::json!({
-        "database": {"host": d["host"], "port": d["port"].as_str().and_then(|p| p.parse::<u16>().ok()).unwrap_or(3306),
-                     "db": d["db"], "user": d["username"], "password": d["password"]},
-        "account": {"auto_create_accounts": true},
-        "worldservers": {"unregistered_allowed": true, "show_player_count": true},
-        "web_api": {"enabled": false},
-        "security": {"mode": 14},
-        "general": {"listen_port": wcfg_ls_port, "bind_address": "127.0.0.1"},
-        "client_configuration": {"titanium_port": free_udp(), "sod_port": sod, "larion_port": free_udp(),
-                                 "display_expansions": true, "max_expansions_mask": 524287}
-    });
-    std::fs::write(tmp.join("login.json"), login_cfg.to_string()).unwrap();
-    std::fs::write(
-        tmp.join("login_opcodes.conf"),
-        "OP_SessionReady=0x0001\nOP_Login=0x0002\nOP_ServerListRequest=0x0004\nOP_PlayEverquestRequest=0x000d\nOP_PlayEverquestResponse=0x0021\nOP_ChatMessage=0x0016\nOP_LoginAccepted=0x0017\nOP_ServerListResponse=0x0018\n",
-    )
-    .unwrap();
-    let sodconf = include_str!("../../../loginserver/tests/sod_opcodes.conf");
-    std::fs::write(tmp.join("login_opcodes_sod.conf"), sodconf).unwrap();
-    std::fs::write(tmp.join("login_opcodes_larion.conf"), sodconf).unwrap();
-    let mut child = Command::new(login_binary())
-        .arg(&tmp)
-        .env("RUST_LOGIN_TABLE_PREFIX", &prefix)
-        .stdout(Stdio::piped())
-        .spawn()
+    let mut attempt = 0;
+    let (sod, _login, mut lrx) = loop {
+        let sod = free_udp();
+        let login_cfg = serde_json::json!({
+            "database": {"host": d["host"], "port": d["port"].as_str().and_then(|p| p.parse::<u16>().ok()).unwrap_or(3306),
+                         "db": d["db"], "user": d["username"], "password": d["password"]},
+            "account": {"auto_create_accounts": true},
+            "worldservers": {"unregistered_allowed": true, "show_player_count": true},
+            "web_api": {"enabled": false},
+            "security": {"mode": 14},
+            "general": {"listen_port": wcfg_ls_port, "bind_address": "127.0.0.1"},
+            "client_configuration": {"titanium_port": free_udp(), "sod_port": sod, "larion_port": free_udp(),
+                                     "display_expansions": true, "max_expansions_mask": 524287}
+        });
+        std::fs::write(tmp.join("login.json"), login_cfg.to_string()).unwrap();
+        std::fs::write(
+            tmp.join("login_opcodes.conf"),
+            "OP_SessionReady=0x0001\nOP_Login=0x0002\nOP_ServerListRequest=0x0004\nOP_PlayEverquestRequest=0x000d\nOP_PlayEverquestResponse=0x0021\nOP_ChatMessage=0x0016\nOP_LoginAccepted=0x0017\nOP_ServerListResponse=0x0018\n",
+        )
         .unwrap();
-    let out = child.stdout.take().unwrap();
-    let _login = Child_(child);
-    let (ltx, mut lrx) = tokio::sync::mpsc::unbounded_channel();
-    std::thread::spawn(move || {
-        for l in BufReader::new(out).lines().map_while(Result::ok) {
-            eprintln!("login: {l}");
-            let _ = ltx.send(l);
+        let sodconf = include_str!("../../../loginserver/tests/sod_opcodes.conf");
+        std::fs::write(tmp.join("login_opcodes_sod.conf"), sodconf).unwrap();
+        std::fs::write(tmp.join("login_opcodes_larion.conf"), sodconf).unwrap();
+        let mut child = Command::new(login_binary())
+            .arg(&tmp)
+            .env("RUST_LOGIN_TABLE_PREFIX", &prefix)
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let out = child.stdout.take().unwrap();
+        let _login = Child_(child);
+        let (ltx, mut lrx) = tokio::sync::mpsc::unbounded_channel();
+        std::thread::spawn(move || {
+            for l in BufReader::new(out).lines().map_while(Result::ok) {
+                eprintln!("login: {l}");
+                let _ = ltx.send(l);
+            }
+        });
+        if try_wait_for(&mut lrx, "[main] server started", 20).await {
+            break (sod, _login, lrx);
         }
-    });
-    wait_for(&mut lrx, "[main] server started", 20).await;
+        // the ports were free when picked but another scenario of this process or shard may have taken one since
+        // ("cannot bind UDP ... Address already in use"): the login exits, so try again with fresh ones
+        attempt += 1;
+        assert!(
+            attempt < 4,
+            "rust-login never logged \"[main] server started\" in {attempt} tries"
+        );
+    };
     let _ = std::fs::remove_dir_all(&tmp);
 
     // ---- world

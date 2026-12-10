@@ -396,18 +396,18 @@ Spells:FRProjectileItem_NPC	present	crates/zone/src/spell_projectile.rs	-	int
 Spells:UseLiveSpellProjectileGFX	present	crates/zone/src/spell_projectile.rs	-	bool
 Spells:FocusCombatProcs	present	crates/zone/src/procs.rs	-	bool
 Spells:PreNerfBardAEDoT	present	crates/zone/src/spell_effects.rs	-	bool
-Spells:AI_SpellCastFinishedFailRecast	present	crates/zone/src/npc_spells.rs	-	int
-Spells:AI_EngagedNoSpellMinRecast	present	crates/zone/src/npc_spells.rs	-	int
-Spells:AI_EngagedNoSpellMaxRecast	present	crates/zone/src/npc_spells.rs	-	int
-Spells:AI_EngagedBeneficialSelfChance	present	crates/zone/src/npc_spells.rs	-	int
-Spells:AI_EngagedBeneficialOtherChance	present	crates/zone/src/npc_spells.rs	-	int
-Spells:AI_EngagedDetrimentalChance	present	crates/zone/src/npc_spells.rs	-	int
-Spells:AI_PursueNoSpellMinRecast	present	crates/zone/src/npc_spells.rs	-	int
-Spells:AI_PursueNoSpellMaxRecast	present	crates/zone/src/npc_spells.rs	-	int
-Spells:AI_PursueDetrimentalChance	present	crates/zone/src/npc_spells.rs	-	int
-Spells:AI_IdleNoSpellMinRecast	present	crates/zone/src/npc_spells.rs	-	int
-Spells:AI_IdleNoSpellMaxRecast	present	crates/zone/src/npc_spells.rs	-	int
-Spells:AI_IdleBeneficialChance	present	crates/zone/src/npc_spells.rs	-	int
+Spells:AI_SpellCastFinishedFailRecast	present	crates/zone/src/bot/spells/list.rs	-	int
+Spells:AI_EngagedNoSpellMinRecast	present	crates/zone/src/bot/spells/list.rs	-	int
+Spells:AI_EngagedNoSpellMaxRecast	present	crates/zone/src/bot/spells/list.rs	-	int
+Spells:AI_EngagedBeneficialSelfChance	present	crates/zone/src/bot/spells/list.rs	-	int
+Spells:AI_EngagedBeneficialOtherChance	present	crates/zone/src/bot/spells/list.rs	-	int
+Spells:AI_EngagedDetrimentalChance	present	crates/zone/src/bot/spells/list.rs	-	int
+Spells:AI_PursueNoSpellMinRecast	present	crates/zone/src/bot/spells/list.rs	-	int
+Spells:AI_PursueNoSpellMaxRecast	present	crates/zone/src/bot/spells/list.rs	-	int
+Spells:AI_PursueDetrimentalChance	present	crates/zone/src/bot/spells/list.rs	-	int
+Spells:AI_IdleNoSpellMinRecast	present	crates/zone/src/bot/spells/list.rs	-	int
+Spells:AI_IdleNoSpellMaxRecast	present	crates/zone/src/bot/spells/list.rs	-	int
+Spells:AI_IdleBeneficialChance	present	crates/zone/src/bot/spells/list.rs	-	int
 Spells:AI_HealHPPct	present	crates/zone/src/npc_spells.rs	-	int
 Spells:SHDProcIDOffByOne	present	crates/zone/src/procs.rs	-	bool
 Spells:Jun182014HundredHandsRevamp	present	crates/zone/src/combat.rs	-	bool
@@ -722,28 +722,28 @@ Bots:SpellResistLimit	missing		-	int
 Bots:StunCastChanceIfCasting	missing		-	int
 Bots:StunCastChanceNormal	missing		-	int
 Bots:StunCastChancePaladins	missing		-	int
-Bots:PercentChanceToCastAEs	missing		-	int
-Bots:PercentChanceToCastNuke	missing		-	int
-Bots:PercentChanceToCastGroupHeal	missing		-	int
-Bots:PercentChanceToCastHeal	missing		-	int
-Bots:PercentChanceToCastRoot	missing		-	int
-Bots:PercentChanceToCastBuff	missing		-	int
-Bots:PercentChanceToCastEscape	missing		-	int
-Bots:PercentChanceToCastLifetap	missing		-	int
-Bots:PercentChanceToCastSnare	missing		-	int
-Bots:PercentChanceToCastDOT	missing		-	int
-Bots:PercentChanceToCastDispel	missing		-	int
-Bots:PercentChanceToCastInCombatBuff	missing		-	int
-Bots:PercentChanceToCastHateLine	missing		-	int
-Bots:PercentChanceToCastMez	missing		-	int
-Bots:PercentChanceToCastAEMez	missing		-	int
-Bots:PercentChanceToCastSlow	missing		-	int
-Bots:PercentChanceToCastDebuff	missing		-	int
-Bots:PercentChanceToCastCure	missing		-	int
-Bots:PercentChanceToCastGroupCure	missing		-	int
-Bots:PercentChanceToCastHateRedux	missing		-	int
-Bots:PercentChanceToCastFear	missing		-	int
-Bots:PercentChanceToCastOtherType	missing		-	int
+Bots:PercentChanceToCastAEs	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastNuke	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastGroupHeal	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastHeal	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastRoot	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastBuff	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastEscape	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastLifetap	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastSnare	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastDOT	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastDispel	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastInCombatBuff	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastHateLine	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastMez	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastAEMez	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastSlow	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastDebuff	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastCure	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastGroupCure	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastHateRedux	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastFear	present	crates/zone/src/bot/spells/list.rs	-	int
+Bots:PercentChanceToCastOtherType	present	crates/zone/src/bot/spells/list.rs	-	int
 Bots:MinDelayBetweenInCombatCastAttempts	missing		-	int
 Bots:MaxDelayBetweenInCombatCastAttempts	missing		-	int
 Bots:MinDelayBetweenOutCombatCastAttempts	missing		-	int

@@ -1537,7 +1537,7 @@ zone/client_packet.cpp Client::Handle_OP_GroupDisband	present	crates/zone/src/cl
 zone/client_packet.cpp Client::Handle_OP_GroupFollow	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_GroupFollow2	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_GroupInvite	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/client_packet.cpp Client::Handle_OP_GroupInvite2	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_GroupInvite2	present	crates/zone/src/groups.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client_packet.cpp Client::Handle_OP_GroupMakeLeader	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_GroupMentor	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_GroupRoles	present	crates/zone/src/client_packet.rs	-	evidence.tsv

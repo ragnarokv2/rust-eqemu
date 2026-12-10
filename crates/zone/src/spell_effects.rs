@@ -3081,6 +3081,26 @@ pub(crate) mod tests {
         assert_eq!(n.ai.special[1], 1);
     }
 
+    /// `NPC::ModifyStatsOnCharm` (npc.cpp:3310) does not swap a charm min damage above its max as the constructor
+    /// does: `base_damage` goes negative. Before, the swap hid it.
+    #[tokio::test]
+    async fn a_charm_with_min_above_max_damage_is_not_swapped() {
+        let (mut s, _caster, npc) = zone_fixture();
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            let mut t = (*n.npc_type).clone();
+            t.combat.charm_min_dmg = 90;
+            t.combat.charm_max_dmg = 40;
+            n.npc_type = Arc::new(t);
+        }
+        s.modify_stats_on_charm(npc, false);
+        let (base, min, _) = crate::combat::npc_damage_values(&s.entity.npcs[&npc]);
+        // round((40 - 90) / 1.9) = -26; 90 - round(-2.6) = 93
+        assert_eq!((base, min), (-26, 93));
+        s.modify_stats_on_charm(npc, true);
+        assert!(s.entity.npcs[&npc].charm_damage.is_none());
+    }
+
     /// `NPC::ModifyStatsOnCharm` puts back the `default_*` stats of the constructor: a change made to the NPC after it
     /// spawned (here its AC) does not come back when the charm ends.
     #[tokio::test]

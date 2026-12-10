@@ -330,8 +330,9 @@ impl Server {
             },
             eq_quest_lua::LosTarget::Loc { pos, size } => (pos, size),
         };
+        // no map: everything is in sight (LOS_DEFAULT_CAN_SEE, Mob::CheckLosFN)
         let Some(map) = self.zone.as_ref().and_then(|zn| zn.spawns.map.as_ref()) else {
-            return false;
+            return true;
         };
         eq_map::map::check_los_fn(
             map,

@@ -160,9 +160,9 @@ mod tests {
     }
 
     /// A gravity buff on an NPC names its caster's place and the base value; one the mob cast on itself
-    /// pulls nothing. Without a map no spot is in sight, so the mob stays where it is (as upstream).
+    /// pulls nothing. Without a map every spot is in sight (CheckLosFN), so the mob moves.
     #[tokio::test]
-    async fn a_gravity_buff_pulls_toward_its_caster_and_needs_a_map_to_move() {
+    async fn a_gravity_buff_pulls_toward_its_caster() {
         let (mut s, caster, npc) = crate::spell_effects::tests::zone_fixture();
         s.entity.clients.get_mut(&caster).unwrap().mob.position = [10.0, 20.0, 0.0, 0.0];
         s.entity.npcs.get_mut(&npc).unwrap().mob.position = [110.0, 20.0, 0.0, 0.0];
@@ -183,9 +183,9 @@ mod tests {
         // the caster's own buff does not pull the caster
         s.spell_finished(caster, caster, &pull).await;
         assert!(s.gravity_effects(caster).is_empty());
-        // the second's step: no map, no line of sight, no move
+        // the second's step: no map means everything is in sight, so the mob is pulled
         crate::timer::set_for_test(1001);
         s.process_gravity();
-        assert_eq!(s.entity.npcs[&npc].mob.position[0], 110.0);
+        assert!(s.entity.npcs[&npc].mob.position[0] < 110.0);
     }
 }

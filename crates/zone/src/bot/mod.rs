@@ -13,6 +13,7 @@
 //! With `Bots:Enabled` false nothing here runs: no `Npc` ever gets a `BotState`.
 
 pub mod base_stats;
+pub mod commands;
 pub mod db;
 pub mod spawn;
 pub mod spells;
@@ -67,6 +68,9 @@ pub struct BotState {
     pub spawn_status: bool,
     /// `SetExpansionBitmask`
     pub expansion_bitmask: i32,
+    /// `m_guard_flag`, `m_hold_flag`, `m_attack_flag`, `m_manual_follow` (the `^guard`, `^hold`, `^attack` and
+    /// `^follow` orders; commands/orders.rs)
+    pub orders: commands::orders::Orders,
 }
 
 impl BotState {

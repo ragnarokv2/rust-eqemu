@@ -784,6 +784,20 @@ impl Server {
 
     /// Database::IsNameUsed
     pub(crate) async fn is_name_used(&self, name: &str) -> bool {
+        // with Bots:Enabled a bot's name is a used name
+        if self.rules.b("Bots:Enabled")
+            && !self
+                .db
+                .raw(&format!(
+                    "SELECT `bot_id` FROM `{}` WHERE `name` = '{}' LIMIT 1",
+                    self.db.t("bot_data"),
+                    eq_db_repos::escape(name)
+                ))
+                .await
+                .is_empty()
+        {
+            return true;
+        }
         !self
             .db
             .raw(&format!(

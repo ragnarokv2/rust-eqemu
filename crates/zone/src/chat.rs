@@ -226,9 +226,8 @@ impl Server {
             self.command_not_found(id, &message, suppress).await;
             return;
         }
-        let Some(c) = self.cl(id) else { return };
         if capture && message.first() == Some(&b'^') {
-            c.message(chat::RED, "Bots are disabled on this server.");
+            self.bot_chat_command(id, &message).await;
             return;
         }
         // anti-spam (Chat:EnableAntiSpam) for shout/auction/ooc/tell
@@ -405,6 +404,10 @@ impl Server {
             }
             CHAN_SAY if message.first() == Some(&b'#') => {
                 self.command_not_found(id, &message, suppress).await;
+            }
+            // client.cpp:1565: `^` is a bot command, or "Bots are disabled on this server."
+            CHAN_SAY if message.first() == Some(&b'^') => {
+                self.bot_chat_command(id, &message).await;
             }
             CHAN_SAY => {
                 self.pe_say(id, &message);

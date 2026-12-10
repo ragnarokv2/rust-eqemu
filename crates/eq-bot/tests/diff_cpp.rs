@@ -224,6 +224,16 @@ fn masks() -> Vec<Mask> {
             false,
             "profile checksum (covers the fields below)",
         ),
+        // 17421 of the profile after the first zone: the player's own entity id (the log window shows it between the
+        // zeros that follow 0x400 and a 1). A zone hands ids out in spawn order, and which NPCs a spawn group picks is
+        // random (a different count of NPCs in Qeynos moves it by one)
+        m(
+            "OP_PlayerProfile",
+            17421,
+            4,
+            false,
+            "the player's entity id: NPC count of the zone (random spawn picks)",
+        ),
         m(
             "OP_PlayerProfile",
             14348,

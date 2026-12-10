@@ -153,6 +153,7 @@ the comparison job, C++ built with Lua on): about 25 minutes.
 | trade | two players, an item in the window, both accept | equal (needed a tradeable item: the starting items are no-drop). |
 | quest | a Lua `Questgiver.lua` (say trigger, `event_trade`, money and experience) installed in both stacks' `quests/<zone>/` | equal: the Lua runs on both and the packets match. |
 | spells | a level 30 magician (class 13) with Minor Shielding (self buff) and Burst of Flame (on the dummy), memorised through the database, cast both | **Rust bugs, fixed**: (1) `OP_ManaChange` carried spell id 0; upstream sends `casting_spell_id` (client.cpp:2433), still set while the cast that costs the mana finishes. (2) the success `OP_Action` (effect_flag 4, to the target and a client caster) after the first one with flag 0 was missing (spells.cpp:4002, 4647). (3) an `OP_Buff` duration packet went out when a buff was added; RoF2 gets none (spell_effects.cpp:3869-3880). (4) a buff lasted by caster level 1: the formulas read `Mob.caster_level`, which the zone never set (spells.cpp:2968); a level 30 caster's formula 11 buff got 120 ticks, upstream 270. (5) a fizzle sent `OP_InterruptCast` (see below). |
+| zoning | back to a zone line on the start point to Qeynos (a row inserted in `zone_points`), `OP_ZoneChange`, world sends the client to a second zone process (C++ `zone dynamic_eqbot2`, a second `rust_zone::Server` thread), zone-in there, say | equal on `OP_ZoneChange`, `OP_NewZone`, `OP_SendZonepoints`, `OP_SpawnDoor`, the second `OP_PlayerProfile` and the rest of the watched ops after one mask (the player's entity id in the profile). |
 | kill | kill the 3 HP dummy and loot its corpse (guaranteed item) | see "Open". |
 
 ### Masks added (with the reason)
@@ -160,6 +161,7 @@ the comparison job, C++ built with Lua on): about 25 minutes.
   and queues it each time; the RoF2 encoder runs later, so the first member's copy goes out with the last member's name. The
   Rust zone sends each its own name. (This also hides the member name of join/leave packets: narrow it if one of those matters.)
 - `OP_InterruptCast` bytes 4..8 (message id): a fizzle is a random roll on both stacks.
+- `OP_PlayerProfile` bytes 17421..17425: the player's own entity id in the second zone (a zone numbers its mobs in spawn order, and which NPCs a spawn group picks is random).
 - `character_skills[*].value` in the spells scenario: a cast can raise a casting skill by one (random skill-up roll on both stacks).
 - `character_data[1].endurance`: regen tics, the second character of the two-player scenarios.
 - Rows are compared sorted by the `name` column first (two characters).
@@ -181,7 +183,7 @@ the comparison job, C++ built with Lua on): about 25 minutes.
   tell the leadership AA update from a join or a leave.
 - Known extras the C++ sends and Rust does not (not watched): `OP_AltCurrency`, `OP_ChangeSize`, `OP_SetGroupTarget`,
   `OP_XTargetResponse`, `OP_RestState`, more `OP_WearChange`; Rust sends `OP_DzExpeditionInfo` / `OP_DzMemberList` at zone-in.
-- Not done: zoning through a zone line (needs a second zone process on both stacks), bind / death / respawn.
+- Not done: bind / death / respawn, skill-ups (only the casting skills of the spells scenario are looked at).
 
 ## Next
 

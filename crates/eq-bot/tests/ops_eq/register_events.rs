@@ -114,18 +114,11 @@ fn spell_effect_events_can_be_registered_and_unregistered() {
 /// unload events (`handle_encounter_load` / `_unload`: `e.data` is the text the call gave).
 #[test]
 fn encounter_data_reaches_the_load_and_unload_events() {
-    let dir = std::env::temp_dir()
-        .join(format!("eq-bot-quests-{}", std::process::id()))
-        .join("quests")
-        .join("global")
-        .join("encounters");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(
-        dir.join("oe_data.lua"),
-        "function event_encounter_load(e)\n  eq.set_data('oe:encl', eq.get_encounter() .. '|' .. tostring(e.data))\nend\nfunction event_encounter_unload(e)\n  eq.set_data('oe:encu', eq.get_encounter() .. '|' .. tostring(e.data))\nend\n",
-    )
-    .unwrap();
-    run_with(vec![], |st| async move {
+    let files = [(
+        "global/encounters/oe_data.lua",
+        "function event_encounter_load(e)\n  eq.set_data('oe:encl', eq.get_encounter() .. '|' .. tostring(e.data))\nend\nfunction event_encounter_unload(e)\n  eq.set_data('oe:encu', eq.get_encounter() .. '|' .. tostring(e.data))\nend\n".to_string(),
+    )];
+    run_with_quests(vec![], &files, |st| async move {
         let setup = [
             "eq.load_encounter_with_data('oe_data', 'hello')",
             "eq.unload_encounter_with_data('oe_data', 'bye')",

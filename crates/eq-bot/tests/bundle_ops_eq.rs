@@ -12,6 +12,8 @@ mod corpses;
 mod cross_zone;
 #[path = "ops_eq/data_buckets.rs"]
 mod data_buckets;
+#[path = "ops_eq/depop_timer.rs"]
+mod depop_timer;
 #[path = "ops_eq/doors_and_npcs.rs"]
 mod doors_and_npcs;
 #[path = "ops_eq/expedition_lockouts.rs"]

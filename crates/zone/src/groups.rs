@@ -602,18 +602,6 @@ impl Server {
             }
             return;
         }
-        // only the leader of a group invites, and not into a full group
-        if let Some(g) = self.groups.get_group_by_client_name(&sender_name)
-            && (!g.is_leader(&sender_name) || g.count() >= 6)
-        {
-            if let Some(c) = self.cl(id) {
-                c.message(
-                    chat::DEFAULT_TEXT,
-                    "Only the group leader can invite, and a group holds six.",
-                );
-            }
-            return;
-        }
         if let Some(invitee_id) = self.entity.by_name(invitee_name.as_bytes()) {
             if let Some(m) = self.hooks.clone().can_group_with(self, id, invitee_id) {
                 for who in [id, invitee_id] {
@@ -1804,9 +1792,11 @@ mod invite_tests {
         assert!(told, "ALREADY_IN_GRP_RAID");
     }
 
-    /// F-GRP-2: a member who is not the leader cannot invite.
+    /// `Client::Handle_OP_GroupInvite2` has no leader check: a member who is not the leader invites, the invitee
+    /// accepts and joins the group (`Client::GroupFollow` takes the inviter's group). Before, the invite was refused
+    /// with a message.
     #[tokio::test]
-    async fn only_the_group_leader_invites() {
+    async fn a_member_who_is_not_the_leader_can_invite() {
         let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
         let host = add(&mut s, b"Host");
         let guest = add(&mut s, b"Guest");
@@ -1817,10 +1807,15 @@ mod invite_tests {
             .await;
         s.handle_group_invite(guest, eq_rof2::EmuOp(0), &packet(b"Third", b"Guest"))
             .await;
-        assert!(s.entity.clients[&third].pending_group_invite.is_none());
-        s.handle_group_invite(host, eq_rof2::EmuOp(0), &packet(b"Third", b"Host"))
-            .await;
         assert!(s.entity.clients[&third].pending_group_invite.is_some());
+        s.handle_group_follow(third, &packet(b"Guest", b"Third"))
+            .await;
+        assert_eq!(
+            s.groups
+                .get_group_by_client_name("Third")
+                .map(|g| g.count()),
+            Some(3)
+        );
     }
 
     /// `Character:GroupInvitesRequireTarget`: the invite goes to the target, whatever the packet names.

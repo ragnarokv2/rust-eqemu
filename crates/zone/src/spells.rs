@@ -822,7 +822,9 @@ impl Server {
         }
         // DoCastingChecksOnCaster: no cast while stunned or mezzed (a spell that needs no standing aside)
         // or feared. StopCastSpell frees the client's spell bar.
-        if ((c.combat.stun.active() || c.buffs.mezzed) && !entry.cast_not_standing)
+        // (and Divine Aura, spells.cpp:566)
+        if ((c.combat.stun.active() || c.buffs.mezzed || c.buffs.divine_aura)
+            && !entry.cast_not_standing)
             || c.buffs.feared
         {
             self.send_spell_bar_enable(id, i32::from(spell_id));
@@ -879,12 +881,25 @@ impl Server {
             return;
         }
         let gem = !ability && !discipline;
+        // Handle_OP_CastSpell (client_packet.cpp:4388): gems 9 to 12 need that many ranks of Mnemonic Retention (AA 1071)
+        if gem
+            && (8..=11).contains(&slot)
+            && self.rules.b("Spells:RequireMnemonicRetention")
+            && self.aa_ranks_of(id, 1071) < i64::from(slot) - 7
+        {
+            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message(
+                    13,
+                    "You do not have the required AA to use this spell slot.",
+                );
+            }
+            return;
+        }
         if (gem && gems.get(slot as usize) != Some(&u32::from(spell_id)))
-            || (gem && slot >= 8 && self.rules.b("Spells:RequireMnemonicRetention"))
             || level.is_none_or(|level| level == 255 || mob.level < level)
             || (!discipline && f.endurance_cost != 0)
             || (self.rules.f().is_bard_instrument_skill(f.skill) && mob.class != crate::bard::BARD)
-            || (f.detrimental && !self.zone.as_ref().is_some_and(|z| z.can_combat))
         {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
@@ -3284,6 +3299,42 @@ mod knight_tests {
         crate::timer::set_for_test(13_200);
         s.npc_knight_attack(npc, client).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 1500);
+    }
+
+    /// Handle_OP_CastSpell (client_packet.cpp:4388): gem 9 needs a rank of Mnemonic Retention (AA 1071); without it the
+    /// cast is refused with a red line, with it the line is not sent.
+    #[tokio::test]
+    async fn gems_nine_to_twelve_need_mnemonic_retention() {
+        let said = |s: &Server, c: u16| {
+            s.entity.clients[&c]
+                .outbox
+                .iter()
+                .any(|(_, b)| String::from_utf8_lossy(b).contains("required AA"))
+        };
+        let (mut s, client, npc) = world(5);
+        s.spells.insert_for_test(spell(88, -100, 5, true));
+        s.handle_cast_spell(client, &gem_cast(8, 88, npc)).await;
+        assert!(said(&s, client));
+        let (mut s, client, npc) = world(5);
+        s.spells.insert_for_test(spell(88, -100, 5, true));
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .aa
+            .ranks
+            .insert(1071, Default::default());
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .aa
+            .ranks
+            .get_mut(&1071)
+            .unwrap()
+            .0 = 1;
+        s.handle_cast_spell(client, &gem_cast(8, 88, npc)).await;
+        assert!(!said(&s, client));
     }
 }
 

@@ -40,6 +40,8 @@ mod npc_harness;
 mod npc_modify_stat;
 #[path = "ops_eq/npc_owner_combat.rs"]
 mod npc_owner_combat;
+#[path = "ops_eq/npc_owner_misc.rs"]
+mod npc_owner_misc;
 #[path = "ops_eq/npc_owner_walk.rs"]
 mod npc_owner_walk;
 #[path = "ops_eq/parcels_mail.rs"]

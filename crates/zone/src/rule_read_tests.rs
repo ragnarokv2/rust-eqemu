@@ -1322,7 +1322,7 @@ fn the_aa_cap_and_the_low_level_aa_percent_tell_the_player() {
             &rules,
             &Default::default(),
             1000,
-            0xFF,
+            (crate::death::EXP_SOURCE_QUEST, 0xFF),
             0,
             Default::default(),
         );

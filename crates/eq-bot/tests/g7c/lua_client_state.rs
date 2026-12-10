@@ -162,6 +162,14 @@ const ROUND1: &[(&str, &str, &str)] = &[
         "false",
     ),
     ("e.self:Sit()", "tostring(e.self:IsSitting())", "true"),
+    // the base race and gender change what the getters of the base answer; the mob's own race stays
+    (
+        "e.self:SetBaseRace(2); e.self:SetBaseGender(1)",
+        "e.self:GetBaseRace() .. ',' .. e.self:GetBaseGender() .. ',' .. e.self:GetRace()",
+        "2,1,1",
+    ),
+    // the start zone must be a zone of the zone table: 2 is South Qeynos
+    ("e.self:SetStartZone(2)", "e.self:GetStartZone()", "2"),
     ("e.self:SetEndurance(1)", "e.self:GetEndurance()", "1"),
     ("e.self:AddPVPPoints(9)", "e.self:GetPVPPoints()", "9"),
     (
@@ -208,6 +216,7 @@ const ROUND2: &[(&str, &str, &str)] = &[
         "13,0,0",
     ),
     ("e.self:Stand()", "tostring(e.self:IsStanding())", "true"),
+    ("e.self:SetStartZone(0)", "e.self:GetStartZone()", "0"),
     (
         "e.self:ClearAccountFlag('g7c')",
         "e.self:GetAccountFlag('g7c')",

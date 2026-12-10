@@ -453,7 +453,8 @@ impl Server {
                     .map_or(0, |z| i64::from(z.spawns.random.int(lo, hi)));
                 critical = true;
             }
-            if wizard {
+            // IsOfClientBot() && Wizard: any level, not only from WizCritLevel
+            if client_class.is_some_and(|(is_wizard, _)| is_wizard) {
                 ratio += i64::from(self.rules.i("Spells:WizCritRatio"));
             }
             if client_class.is_some() && is_harm_touch(spell.id) {
@@ -922,6 +923,18 @@ mod tests {
         assert!(seen.len() > 5, "it varies");
         s.rules.set("Spells:WizCritChance", "0");
         assert_eq!(s.act_spell_damage(client, &nuke, -1000, client), -1000);
+    }
+
+    /// `Mob::GetActSpellDamage` (effects.cpp:~116): `Spells:WizCritRatio` is added for every Wizard that crits, also
+    /// one below `Spells:WizCritLevel` (a critical from a spell effect). Before, only from the level.
+    #[test]
+    fn wizard_crit_ratio_counts_below_the_wizard_crit_level() {
+        let (mut s, client, _npc) = world(12);
+        s.entity.clients.get_mut(&client).unwrap().level = 10;
+        s.rules.set("Spells:BaseCritChance", "100");
+        s.rules.set("Spells:WizCritRatio", "50");
+        let nuke = spell(10, true, 0);
+        assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -150);
     }
 
     /// A DoT tick crits for twice (SE_CriticalDoTChance) plus SE_DotCritDmgIncrease, detrimental only.

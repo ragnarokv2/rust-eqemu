@@ -14,11 +14,13 @@
 
 pub mod casting;
 pub mod chances;
+pub mod immunity;
 pub mod list;
 pub mod names;
 pub mod settings;
 pub mod spdat;
 pub mod state;
+pub mod targets;
 pub mod timers;
 pub mod types;
 pub mod ultimate;

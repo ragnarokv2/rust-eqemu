@@ -629,7 +629,7 @@ NPC:NPCHasteCap	present	crates/eq-formulas/src/rules.rs	-	int
 NPC:NPCHastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int
 NPC:ExcludedFaceTargetRaces	present	crates/zone/src/quest_mob_ops.rs	-	string
 Aggro:SmartAggroList	present	crates/zone/src/combat.rs	-	bool
-Aggro:SittingAggroMod	present	crates/zone/src/combat.rs	-	int
+Aggro:SittingAggroMod	present	crates/zone/src/bot/spells/casting.rs	-	int
 Aggro:MeleeRangeAggroMod	present	crates/zone/src/combat.rs	-	int
 Aggro:CurrentTargetAggroMod	present	crates/zone/src/combat.rs	-	int
 Aggro:CriticallyWoundedAggroMod	present	crates/zone/src/combat.rs	-	int
@@ -774,7 +774,7 @@ Bots:AllowBotEquipAnyClassGear	present	crates/zone/src/bot/commands/itemuse.rs	-
 Bots:BotArcheryConsumesAmmo	missing		-	bool
 Bots:BotThrowingConsumesAmmo	missing		-	bool
 Bots:StackSizeMin	missing		-	int
-Bots:HasOrMayGetAggroThreshold	missing		-	int
+Bots:HasOrMayGetAggroThreshold	present	crates/zone/src/bot/spells/casting.rs	-	int
 Bots:DisableSpecialAbilitiesAtMaxMelee	missing		-	bool
 Bots:MinJitterTimer	missing		-	int
 Bots:MaxJitterTimer	missing		-	int

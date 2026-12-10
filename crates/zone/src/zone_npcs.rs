@@ -1233,13 +1233,16 @@ impl Server {
     /// `NPC:UseItemBonusesForNonPets`, takes its items' bonuses.
     pub(crate) fn refresh_npc_item_bonuses(&mut self) {
         let non_pets = self.rules.b("NPC:UseItemBonusesForNonPets");
+        let mut bot_ids = vec![];
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for id in ids {
             let Some(n) = self.entity.npcs.get(&id) else {
                 continue;
             };
             let is_pet = n.pet.is_some();
-            let mut key = (u64::from(n.level) ^ (u64::from(is_pet || non_pets) << 8)) | (1 << 9);
+            let mut key = (u64::from(n.level)
+                ^ (u64::from(is_pet || non_pets || n.bot.is_some()) << 8))
+                | (1 << 9);
             for (i, it) in n.equipment.iter().enumerate() {
                 if let Some(it) = it {
                     key = key.rotate_left(7) ^ (u64::from(it.ID) + (i as u64 + 1) * 0x9E37_79B9);
@@ -1251,7 +1254,8 @@ impl Server {
             let wears = n.equipment.iter().any(Option::is_some);
             let level = n.level;
             let equipment = n.equipment.clone();
-            let bonuses = if wears && (is_pet || non_pets) {
+            let is_bot = n.bot.is_some();
+            let bonuses = if wears && (is_pet || non_pets || is_bot) {
                 let ib = crate::bonuses::ItemBonuses::calc_npc(level, &equipment, &self.rules);
                 let mut stat = ib.to_stat_bonuses();
                 let mut worn = ib.worn_effects.clone();
@@ -1275,8 +1279,16 @@ impl Server {
             if let Some(n) = self.entity.npcs.get_mut(&id) {
                 n.item_key = key;
                 n.item_bonuses = bonuses;
-                crate::spell_effects::npc_calc_max_hp(n);
+                if n.bot.is_some() {
+                    // Bot::CalcMaxHP / CalcMaxMana instead of the NPC's
+                    bot_ids.push(id);
+                } else {
+                    crate::spell_effects::npc_calc_max_hp(n);
+                }
             }
+        }
+        for id in bot_ids {
+            self.bot_calc_vitals(id);
         }
     }
 

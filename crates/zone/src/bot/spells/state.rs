@@ -583,6 +583,7 @@ mod tests {
             spell_ai: Default::default(),
             base_settings: Default::default(),
             worn: Default::default(),
+            process: Default::default(),
         };
         for i in base::START..=base::END {
             b.set_base_setting(i, defaults.base_setting(i, b.stance), rules);

@@ -1793,11 +1793,12 @@ impl Server {
             let end = c.endurance;
             c.set_endurance(end - end_cost.min(end));
         }
-        if entry.formula.recovery_time != 0 {
-            c.casting.recovery = Some(Timer::new(entry.formula.recovery_time));
-        }
+        // CastedSpellFinished: the rapid recast timer, `delaytimer` with a 10 ms `spellend_timer` (spells.cpp:1847).
+        // The spell's own recovery_time is not read here: upstream never enforces it as a lockout.
+        c.casting.recovery = Some(Timer::new(10));
         // a discipline's reuse is its persistent timer, not the gem's
-        if recast_ms != 0 && cast.slot != DISCIPLINE_SLOT {
+        // (`recast_time > 1000`: a spell with a shorter recast starts no timer, spells.cpp:2812)
+        if recast_ms != 0 && entry.formula.recast_time > 1000 && cast.slot != DISCIPLINE_SLOT {
             // SpellFinished: "Setting long reuse timer", kept through a zone change
             let persist = entry.formula.recast_time > 1000 && entry.extra.ints.is_discipline == 0;
             c.start_spell_recast(entry.id, recast_ms, persist);
@@ -2969,6 +2970,7 @@ mod knight_tests {
             c.casting.recovery.is_some(),
             "the cast finished and recovers"
         );
+
         // the recast timer would answer first: take it away to reach the recovery refusal
         c.casting.recast.clear();
         c.outbox.clear();
@@ -2992,6 +2994,11 @@ mod knight_tests {
                 2i32.to_le_bytes().to_vec()
             )]
         );
+        // it holds for the 10 ms of CastedSpellFinished's delaytimer (spells.cpp:1847), not for the spell's
+        // recovery_time of 1500 ms, which upstream never enforces
+        crate::timer::set_for_test(10_020);
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert!(c.casting.recovery.as_mut().unwrap().check());
     }
 
     fn discipline_cast(spell: u16, target: u16) -> Vec<u8> {

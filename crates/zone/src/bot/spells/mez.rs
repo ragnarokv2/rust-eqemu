@@ -258,6 +258,7 @@ impl Server {
                     spell_type
                 };
                 self.bot_set_casted_spell_type(bot, casted);
+                self.bot_say_casting(bot, s.spell_id, spell_type, tar);
                 return true;
             }
         }

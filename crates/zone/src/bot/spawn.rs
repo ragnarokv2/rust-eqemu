@@ -136,7 +136,12 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
         spawn_status: false,
         expansion_bitmask: e.expansion_bitmask,
         orders: Default::default(),
-        spell_ai: Default::default(),
+        // Bot::Bot: `_castedSpellType` and `_tempSpellType` start at UINT16_MAX
+        spell_ai: crate::bot::spells::state::BotSpellAi {
+            casted_spell_type: u16::MAX,
+            temp_spell_type: u16::MAX,
+            ..Default::default()
+        },
         base_settings: Default::default(),
     }));
     n

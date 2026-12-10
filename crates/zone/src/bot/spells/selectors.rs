@@ -140,7 +140,7 @@ impl Server {
     ) -> BotSpellPick {
         for s in self.bot_spells_for_spell_effect(bot, spell_type, effect) {
             if self.bot_spell_is(pred, s.spell_id)
-                && self.bot_cast_checks(bot, s.spell_id, Some(tar), spell_type, true, false)
+                && self.bot_cast_checks(bot, s.spell_id, Some(tar), spell_type, false, false)
             {
                 return s;
             }
@@ -174,7 +174,7 @@ impl Server {
             if type_ok
                 && valid_type
                 && self.bot_spell_is("is_complete_heal_spell", id)
-                && self.bot_cast_checks(bot, id, Some(tar), spell_type, true, false)
+                && self.bot_cast_checks(bot, id, Some(tar), spell_type, false, false)
             {
                 return BotSpellPick {
                     spell_id: id,

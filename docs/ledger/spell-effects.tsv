@@ -81,7 +81,7 @@ unit	state	rust	eq-bot	note
 78 AbsorbMagicAtt	present	crates/zone/src/bot/spells/casting.rs	-	named constant
 79 CurrentHPOnce	present	crates/zone/src/bot/spells/prioritized.rs	-	comparison
 80 EnchantLight	excluded	no upstream code names it	-	
-81 Revive	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
+81 Revive	present	crates/zone/src/bot/spells/cast.rs	-	SE_ constant
 82 SummonPC	present	crates/zone/src/quest_spell_preds.rs	-	match arm
 83 Teleport	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
 84 TossUp	present	crates/zone/src/quest_spell_preds.rs	-	named constant

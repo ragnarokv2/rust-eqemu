@@ -458,6 +458,12 @@ impl Server {
             .as_mut()
             .map_or(0, |z| z.spawns.random.int(0, 300) as u32);
         let now = crate::timer::current_time();
+        // AI_AddBotSpells: AddProcToWeapon, AddRangedProc (+100) and AddDefensiveProc (+100) for a valid spell
+        let procs = innate_procs(&lists.procs, &|id| self.spells.is_valid(id));
+        if let Some(n) = self.entity.npcs.get_mut(&bot) {
+            // (`Spells:NPCInnateProcOverride` makes the attack proc the innate one: the same slot here)
+            n.innate_procs = procs;
+        }
         if let Some(b) = self
             .entity
             .npcs
@@ -682,5 +688,44 @@ mod tests {
             !ai.spell_type_ai_delay_check(t::DOT, 1200)
                 && ai.spell_type_ai_delay_check(t::DOT, 1500)
         );
+    }
+}
+
+/// The procs `AI_AddBotSpells` puts on the bot: the attack proc, and the ranged and defensive ones with their 100 added,
+/// each only for a valid spell.
+pub fn innate_procs(
+    p: &super::list::BotProcs,
+    is_valid: &dyn Fn(u32) -> bool,
+) -> crate::procs::InnateProcs {
+    let valid = |id: i32| u16::try_from(id).ok().filter(|&i| is_valid(u32::from(i)));
+    crate::procs::InnateProcs {
+        melee: valid(p.attack_proc).map(|i| (i, p.proc_chance)),
+        ranged: valid(p.range_proc).map(|i| (i, p.rproc_chance + 100)),
+        defensive: valid(p.defensive_proc).map(|i| (i, p.dproc_chance + 100)),
+    }
+}
+
+#[cfg(test)]
+mod proc_tests {
+    use super::*;
+
+    /// botspellsai.cpp:2432-2447: only a valid spell is a proc; ranged and defensive chances have 100 added.
+    #[test]
+    fn the_list_procs_become_innate_procs() {
+        let p = super::super::list::BotProcs {
+            attack_proc: 5,
+            proc_chance: 20,
+            range_proc: 6,
+            rproc_chance: 10,
+            defensive_proc: -1,
+            dproc_chance: 30,
+        };
+        let r = innate_procs(&p, &|id| id != 6);
+        assert_eq!(
+            (r.melee, r.ranged, r.defensive),
+            (Some((5, 20)), None, None)
+        );
+        let r = innate_procs(&p, &|_| true);
+        assert_eq!(r.ranged, Some((6, 110)));
     }
 }

@@ -16,6 +16,7 @@ impl Server {
     /// Starts the cast of `spell_id` on `target` as `Mob::CastSpell` does for an NPC: the begin cast to those near, the
     /// cast timer (`cast_ms`), the mana it will use (-1 the spell's own), the `slot` and the list entry. False when the
     /// bot is casting already or the spell or target is not valid.
+    #[allow(clippy::too_many_arguments)]
     fn bot_begin_cast(
         &mut self,
         bot: u16,

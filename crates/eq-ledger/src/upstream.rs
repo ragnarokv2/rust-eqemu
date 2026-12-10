@@ -129,7 +129,7 @@ pub fn extract(up: &Path) -> Result<Vec<File>, String> {
         },
         File {
             name: "db_updates",
-            what: "ManifestEntry of common/database/database_update_manifest.h and database_update_manifest_custom.h",
+            what: "ManifestEntry of common/database/database_update_manifest.h, database_update_manifest_custom.h and database_update_manifest_bots.h",
             columns: &["manifest", "version", "description"],
             rows: db_updates(up)?,
         },
@@ -437,6 +437,7 @@ fn db_updates(up: &Path) -> Result<Rows, String> {
             "custom",
             "common/database/database_update_manifest_custom.h",
         ),
+        ("bots", "common/database/database_update_manifest_bots.h"),
     ] {
         // the manifests end with commented-out example entries
         let src = strip_comments(&read(&up.join(f))?);

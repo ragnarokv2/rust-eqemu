@@ -702,6 +702,12 @@ pub fn pet_name(
     }
 }
 
+/// `Mob::MakePoweredPet` (pets.cpp:119): only a client's or bot's pet is stat scaled, and only for a pets
+/// row with petpower -1; an NPC owner's pet keeps the row's stats and the -1.
+pub(crate) fn pet_stats_scale(owner_is_client: bool, row_petpower: i32) -> bool {
+    owner_is_client && row_petpower == -1
+}
+
 /// Pet::Pet's "- (base) pet power" stat scaling for a pets row with petpower -1 (stat
 /// scaling): returns the scaled (max_hp, ac, level, min_dmg, max_dmg, size).
 #[allow(clippy::too_many_arguments)]
@@ -1080,8 +1086,8 @@ impl Server {
         };
         // we copy the npc_type data because we need to edit it a bit
         let mut t = (*base).clone();
-        // If pet power is set to -1 in the DB, use stat scaling
-        if record.petpower == -1 {
+        // If pet power is set to -1 in the DB, use stat scaling (a client's or bot's pet only)
+        if pet_stats_scale(self.entity.clients.contains_key(&owner), record.petpower) {
             let cap = self.rules.r("Pets:PetPowerLevelCap");
             let (hp, ac, level, min, max, size) = scale_pet_stats(
                 act_power,
@@ -2958,6 +2964,15 @@ mod tests {
         let mut rng = Scripted::default();
         rng.values.extend([3.0, 3.0, 0.0, 0.0, 1.0]);
         assert_eq!(rand_pet_name(&mut rng), "Lasab");
+    }
+
+    /// `Mob::MakePoweredPet` (pets.cpp:119) scales `-1` rows for a client owner only. Before, an NPC owner's
+    /// pet was scaled too.
+    #[test]
+    fn an_npc_owners_pet_is_not_stat_scaled() {
+        assert!(pet_stats_scale(true, -1));
+        assert!(!pet_stats_scale(false, -1));
+        assert!(!pet_stats_scale(true, 0));
     }
 
     #[test]

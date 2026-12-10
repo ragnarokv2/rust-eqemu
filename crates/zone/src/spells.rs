@@ -1345,6 +1345,23 @@ impl Server {
                     Ok(aim)
                 }
             }
+            // a group spell aimed at another's group (/tgb): that target must be within the spell's AE range
+            // (spells.cpp:2508)
+            CastAction::Group if aim != caster => {
+                let (a, b) = self
+                    .combat_body(caster)
+                    .zip(self.combat_body(aim))
+                    .ok_or(0u32)?;
+                let range = self.rules.f().act_spell_range(mob, spell.aoe_range);
+                let d = distance(a, b);
+                if d > range * range {
+                    Err(TARGET_OUT_OF_RANGE)
+                } else if d < spell.min_range * spell.min_range {
+                    Err(TARGET_TOO_CLOSE)
+                } else {
+                    Ok(aim)
+                }
+            }
             _ => Ok(aim),
         }
     }
@@ -2683,6 +2700,30 @@ mod knight_tests {
             Err(221)
         );
         assert_eq!(s.cast_center_why(client, 0, &corpse, &mob, false), Err(214));
+    }
+
+    /// SpellFinished (spells.cpp:2508): a group buff aimed with /tgb at a player past its AE range is refused.
+    #[tokio::test]
+    async fn a_group_buff_with_tgb_on_a_distant_player_is_out_of_range() {
+        let (mut s, client, _npc) = world(5);
+        s.rules.set("Character:EnableTGB", "true");
+        s.entity.clients.get_mut(&client).unwrap().tgb = true;
+        let mut c = Client::new("127.0.0.1:9".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [500.0, 0.0, 0.0, 0.0];
+        let far = s.entity.add_client(c);
+        let mut buff = spell(708, 4, 41, false);
+        buff.formula.good_effect = 1;
+        buff.formula.buff_duration = 100;
+        buff.formula.buff_duration_formula = 3;
+        buff.aoe_range = 40.0;
+        buff.formula.classes[7] = 255;
+        let mob = s.spell_mob(client).unwrap();
+        assert_eq!(
+            s.cast_center_why(client, far, &buff, &mob, false),
+            Err(TARGET_OUT_OF_RANGE)
+        );
     }
 
     /// Client::CheckFizzle: a GM's gem cast says why it cannot fizzle. InterruptSpell: the players near a bard who

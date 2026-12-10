@@ -72,6 +72,8 @@ pub struct Model {
     pub marks: Vec<(u32, u32)>,
     /// the last OP_SetGroupTarget: (target id, number)
     pub group_target: Option<(u32, u32)>,
+    /// the names of the last OP_GroupUpdateB, the receiver first (empty before one)
+    pub group_members: Vec<String>,
     /// the group leader's leadership AA ranks of the last OP_GroupLeadershipAAUpdate
     pub leader_aas: [u32; 16],
     /// OP_UpdateLeadershipAA the server sent: (ability, new rank, points left)
@@ -599,6 +601,7 @@ impl Model {
                 ev.push(Event::GroupAcknowledge);
             }
             ops::OP_GroupUpdateB => {
+                self.group_members = wire::group_update_b_names(d);
                 ev.push(Event::GroupUpdateB);
             }
             ops::OP_GroupDisbandYou | ops::OP_GroupDisbandOther => {

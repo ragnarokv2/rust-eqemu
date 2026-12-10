@@ -104,13 +104,56 @@ impl crate::Server {
         }
         let lm = self.rules.f().class_level_factor(&n.as_formula_mob());
         let (hp, mana) = calc(n, lm, sod);
+        let end = calc_end(n, sod);
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.mob.max_hp = hp;
             n.mob.current_hp = n.mob.current_hp.min(hp);
             n.mob.max_mana = mana;
             n.mob.mana = n.mob.mana.min(mana);
+            n.mob.max_end = end;
+            n.mob.endurance = n.mob.endurance.min(end);
         }
     }
+}
+
+/// `Bot::CalcBaseEndurance` (bot.cpp:6874): `stats` are STR, STA, DEX, AGI.
+pub fn base_endurance(level: i32, stats: [i32; 4], heroic_max_end: i32, sod: bool) -> i32 {
+    if sod {
+        let st = stats.iter().sum::<i32>() / 4;
+        let conv = if st > 100 {
+            let mut c = (st - 100) * 5 / 2 + 100;
+            if st > 201 {
+                c -= (st - 201) * 5 / 4;
+            }
+            c
+        } else {
+            st
+        };
+        let (sta_end, base) = if level < 41 {
+            (level * 75 * conv / 1000, level * 15)
+        } else if level < 81 {
+            (
+                3 * conv + (level - 40) * 15 * conv / 100,
+                600 + (level - 40) * 30,
+            )
+        } else {
+            (9 * conv, 1800 + (level - 80) * 18)
+        };
+        return base + sta_end + heroic_max_end;
+    }
+    let total: i32 = stats.iter().sum();
+    let upto800 = total.min(800);
+    let (mut b400, mut h400, mut b800, mut h800) = (0, 0, 0, 0);
+    if total > 400 {
+        b400 = (upto800 - 400) / 4;
+        h400 = (upto800 - 400).max(0) / 8;
+        if total > 800 {
+            b800 = (total - 800) / 8 * 2;
+            h800 = (total - 800) / 16;
+        }
+    }
+    let sum = upto800 / 4 + b400 + h400 + b800 + h800;
+    level * 15 + sum * 3 * level / 40
 }
 
 /// (max HP, max mana) of a bot: `CalcMaxHP` and `CalcMaxMana`.
@@ -138,6 +181,25 @@ fn calc(n: &Npc, lm: u32, sod: bool) -> (i64, i64) {
         0
     };
     (hp, mana.max(0))
+}
+
+/// `Bot::CalcMaxEndurance` (bot.cpp:6857) without the `EndPercCap`.
+fn calc_end(n: &Npc, sod: bool) -> i64 {
+    let item = n.item_bonuses.as_deref();
+    let spell = &n.mob.buffs.stats;
+    let c = &n.npc_type.combat;
+    let st = |base: i32, i: fn(&eq_formulas::StatBonuses) -> i32| -> i32 {
+        base + item.map_or(0, i) + i(spell)
+    };
+    let stats = [
+        st(c.strength, |b| b.str),
+        st(c.stamina, |b| b.sta),
+        st(c.dexterity, |b| b.dex),
+        st(c.agility, |b| b.agi),
+    ];
+    let heroic = item.map_or(0, |b| b.heroic_max_end) as i32;
+    let base = i64::from(base_endurance(i32::from(n.level), stats, heroic, sod));
+    (base + spell.endurance + item.map_or(0, |b| b.endurance)).max(0)
 }
 
 #[cfg(test)]
@@ -179,6 +241,19 @@ mod tests {
         assert_eq!(
             base_mana(20, 2, 0, 150, true),
             20 * 15 + 20 * 75 * conv / 1000
+        );
+    }
+
+    /// bot.cpp:6905-6937 (old formula): 4 stats of 100, level 20: bonus 100 -> 20*15 + 100*3*20/40; and the
+    /// SoD branch (:6879-6903): average 100 stays 100, level 20: 20*15 + 20*75*100/1000.
+    #[test]
+    fn endurance_formulas() {
+        assert_eq!(base_endurance(20, [100; 4], 0, false), 300 + 150);
+        assert_eq!(base_endurance(20, [100; 4], 7, true), 300 + 150 + 7);
+        // over 400: 500 total stats: 125 + (500-400)/4 + 100/8
+        assert_eq!(
+            base_endurance(40, [125; 4], 0, false),
+            600 + (125 + 25 + 12) * 3 * 40 / 40
         );
     }
 

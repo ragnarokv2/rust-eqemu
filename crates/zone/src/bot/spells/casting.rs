@@ -248,7 +248,7 @@ impl Server {
         let owner = self.pet_owner_of(tar);
         let is_pet = owner.is_some();
         let count = (0..f.effect_id.len())
-            .filter(|&i| !crate::quest_spell_preds::is_blank(&spell, i))
+            .filter(|&i| !crate::quest_spell_preds::is_blank(spell, i))
             .count();
         // the archetype veto shared by the buff and the song types
         let archetype_veto = || {
@@ -260,8 +260,8 @@ impl Server {
                     (target
                         .0
                         .is_some_and(|tb| tm.level >= tb.base_settings.stop_melee_level)
-                        && (has(&spell, se::ATTACK_SPEED) || has(&spell, se::REVERSE_DS)))
-                        || (count == 1 && (has(&spell, se::ATK) || has(&spell, se::STR)))
+                        && (has(spell, se::ATTACK_SPEED) || has(spell, se::REVERSE_DS)))
+                        || (count == 1 && (has(spell, se::ATK) || has(spell, se::STR)))
                 }
                 Archetype::Melee => [
                     se::INCREASE_SPELL_HASTE,
@@ -271,7 +271,7 @@ impl Server {
                     se::CURRENT_MANA,
                 ]
                 .iter()
-                .any(|&e| has(&spell, e)),
+                .any(|&e| has(spell, e)),
                 Archetype::Hybrid => false,
             }
         };
@@ -300,13 +300,13 @@ impl Server {
                 }
                 if spell_type != t::TELEPORT
                     && spell_type != t::SUCCOR
-                    && (has(&spell, se::TELEPORT) || has(&spell, se::SUCCOR))
+                    && (has(spell, se::TELEPORT) || has(spell, se::SUCCOR))
                 {
                     return false;
                 }
                 if is_pet
                     && !self.rules.b("Bots:CanCastIllusionsOnPets")
-                    && has(&spell, se::ILLUSION)
+                    && has(spell, se::ILLUSION)
                 {
                     return false;
                 }
@@ -316,7 +316,7 @@ impl Server {
                 {
                     return false;
                 }
-                if crate::quest_spell_preds::is_group(&spell) && is_pet {
+                if crate::quest_spell_preds::is_group(spell) && is_pet {
                     let affinity = |o: u16| {
                         self.spell_mob(o).is_some_and(|m| {
                             m.aabonuses.more.give_pet_group_target
@@ -333,12 +333,12 @@ impl Server {
                     return false;
                 }
                 if spell_type != t::IN_COMBAT_BUFF
-                    && (has(&spell, se::ABSORB_MAGIC_ATT) || has(&spell, se::RUNE))
+                    && (has(spell, se::ABSORB_MAGIC_ATT) || has(spell, se::RUNE))
                     && self.entity.mob_ref(tar).is_some_and(|m| {
                         m.buffs.slots.iter().flatten().any(|bf| {
                             self.spells
                                 .get(bf.row.spell_id)
-                                .is_some_and(|s| is_lich_spell(&s))
+                                .is_some_and(|s| is_lich_spell(s))
                         })
                     })
                 {
@@ -350,8 +350,8 @@ impl Server {
                 !archetype_veto()
             }
             t::AE_LULL | t::LULL => {
-                !(crate::spell_hate::is_harmony_spell(&spell)
-                    && !self.harmony_level_check(&spell, tar))
+                !(crate::spell_hate::is_harmony_spell(spell)
+                    && !self.harmony_level_check(spell, tar))
             }
             _ => true,
         }

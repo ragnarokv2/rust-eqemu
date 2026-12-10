@@ -32,9 +32,18 @@ pub mod stance {
     pub const AE_BURN: u8 = 9;
 }
 
+/// One item of a bot's `m_inv`: what the spawn packet and the stats read.
+#[derive(Clone)]
+pub struct WornItem {
+    pub slot: i16,
+    pub item: std::sync::Arc<eq_rof2::structs::emu::ItemData>,
+    /// `inst_color`, 0 for none (then the item's own color)
+    pub color: u32,
+}
+
 /// What a `Bot` has beyond an `NPC` (zone/bot.h). Grows with the phases; the fields are the C++ names
 /// without the underscore.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone)]
 pub struct BotState {
     /// `_botID`
     pub bot_id: u32,
@@ -60,6 +69,8 @@ pub struct BotState {
     pub base: base_stats::Stats,
     /// `_baseAC`
     pub base_ac: i32,
+    /// `m_inv`: the worn items (`BotDatabase::LoadItems`, slots 0..=22 only), by slot
+    pub worn: Vec<WornItem>,
     /// `_botStance`
     pub stance: u8,
     /// `_showHelm`: true by default (`GetDefaultBotBaseSetting`)

@@ -1640,6 +1640,29 @@ impl Server {
         if casted && !self.spell_components(id, cast, &mob).await {
             return false;
         }
+        // GetItemSlotToConsumeCharge (spells.cpp:1734, 7399): the item of a click is gone from its slot. The C++
+        // says so, interrupts and still lands the spell; here the cast stops, or the clicky would cost no charge
+        // (a guard kept beyond the C++).
+        if cast.item_slot >= 0 {
+            let present = self
+                .entity
+                .clients
+                .get(&id)
+                .is_some_and(|c| c.items.inv.get(cast.item_slot).is_some());
+            if !present {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.message(
+                        13,
+                        &format!(
+                            "Casting Error: Active casting item not found in inventory slot {}",
+                            cast.item_slot
+                        ),
+                    );
+                }
+                self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
+                return false;
+            }
+        }
         let center = match cast
             .target
             .map(|target| self.cast_center_why(id, target, entry, &mob, cast.slot == 22))
@@ -2720,6 +2743,38 @@ mod knight_tests {
         assert_eq!(
             s.cast_center_why(client, far, &buff, &mob, false),
             Err(TARGET_OUT_OF_RANGE)
+        );
+    }
+
+    /// An item click whose item left its slot while the cast ran says so and stops: the C++ (spells.cpp:1734 with
+    /// GetItemSlotToConsumeCharge, 7399) interrupts but still lands the spell, which would give a clicky for free;
+    /// the cast stops here instead (a guard kept beyond the C++).
+    #[tokio::test]
+    async fn a_click_whose_item_is_gone_does_not_land() {
+        let (mut s, client, npc) = world(5);
+        let sp = Arc::new(spell(709, -100, 5, true));
+        s.spells.insert_for_test((*sp).clone());
+        let cast = Cast {
+            spell: sp,
+            target: Some(npc),
+            slot: 22,
+            origin: s.entity.clients[&client].position,
+            attacks: 0,
+            mana: 0,
+            timer: Timer::new(0),
+            ai_index: 0,
+            resist_adjust: 0,
+            item_slot: 23,
+            aa_rank: 0,
+            recast: None,
+        };
+        assert!(!s.finish_client_spell_inner(client, &cast, true).await);
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000);
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(_, b)| String::from_utf8_lossy(b).contains("Active casting item not found"))
         );
     }
 

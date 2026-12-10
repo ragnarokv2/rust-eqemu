@@ -212,7 +212,8 @@ impl Server {
             );
             let mut pick = false;
             if lure && difficulty < LURE_RESIST_VALUE {
-                pick = self.bot_cast_checks(bot, s.spell_id, Some(target), spell_type, true, false);
+                pick =
+                    self.bot_cast_checks(bot, s.spell_id, Some(target), spell_type, false, false);
             } else if !lure && self.bot_spell_is("is_pure_nuke_spell", s.spell_id) {
                 // RESIST_MAGIC 1, FIRE 2, COLD 3: the element the target resists least
                 let weakest = |a: i32, b: i32, c: i32| a < b || a < c;
@@ -230,7 +231,7 @@ impl Server {
                     );
                 } else if resist == 1
                     && difficulty > LURE_RESIST_VALUE
-                    && self.bot_cast_checks(bot, s.spell_id, Some(target), spell_type, true, false)
+                    && self.bot_cast_checks(bot, s.spell_id, Some(target), spell_type, false, false)
                 {
                     first_magic = *s;
                 }
@@ -243,7 +244,7 @@ impl Server {
         if selected.is_none() {
             for s in &list {
                 if self.bot_check_spell_recast_timer(bot, s.spell_id)
-                    && self.bot_cast_checks(bot, s.spell_id, Some(target), spell_type, true, false)
+                    && self.bot_cast_checks(bot, s.spell_id, Some(target), spell_type, false, false)
                 {
                     selected = Some(*s);
                     break;

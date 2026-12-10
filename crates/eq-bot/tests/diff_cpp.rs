@@ -2558,9 +2558,15 @@ async fn zoning_step(bot: &mut Bot) -> Result<(), String> {
     let line = bot
         .with_model(|m| m.zone_points.iter().find(|z| z.zone_id == dest).copied())
         .ok_or("the zone line was not sent")?;
-    bot.move_to_and_wait(line.x, line.y, line.z, Duration::from_secs(15))
-        .await
-        .map_err(|e| format!("walk to the line: {e}"))?;
+    bot.move_to(line.x, line.y, line.z);
+    // (the height the bot settles at is not the line's: close in the plane is enough)
+    bot.wait_until(
+        |m| (m.me.x - line.x).hypot(m.me.y - line.y) < 3.0,
+        Duration::from_secs(20),
+    )
+    .await
+    .map_err(|e| format!("walk to the line: {e}"))?;
+    bot.stop();
     bot.zone_to(dest, 0);
     bot.wait_until(
         |m| m.me.zone_id == dest && m.zoned_in(),

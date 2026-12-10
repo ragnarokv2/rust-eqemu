@@ -236,6 +236,9 @@ impl Server {
             return;
         };
         let rows = load_settings_rows(&self.db, bot_id, stance_id).await;
+        // Bot::Bot: LoadTimers (kept while the timers table has rows)
+        let loaded_timers =
+            super::timers::load_timers(&self.db, bot_id, crate::timer::current_time()).await;
         let defaults = Defaults {
             class,
             rules: &self.rules,
@@ -261,7 +264,10 @@ impl Server {
                 b.set_base_setting(i, v, &rules);
             }
             let keep = b.spell_ai.lists.take();
-            let timers = std::mem::take(&mut b.spell_ai.timers);
+            let mut timers = std::mem::take(&mut b.spell_ai.timers);
+            if !loaded_timers.is_empty() {
+                timers = super::timers::BotTimers(loaded_timers);
+            }
             let enforce = b.spell_ai.enforce;
             b.spell_ai = BotSpellAi {
                 type_settings,

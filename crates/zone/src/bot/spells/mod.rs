@@ -8,9 +8,11 @@
 //! - `spdat.rs`: the `common/spdat.cpp` predicates the bot AI uses and `Bot::IsValidSpellTypeBySpellID`.
 //! - `chances.rs`: `LoadBotSpellCastingChances`.
 //! - `names.rs`: the names of the spell types, setting categories and base settings.
+//! - `casting.rs`: the casting checks of a bot (`CastChecks` and what it calls).
 //! - `list.rs`: the list a bot casts from (`GetBotSpells`, `AI_AddBotSpells`), the `bot_spell_settings` of a
 //!   bot and `GetChanceToCastBySpellType`.
 
+pub mod casting;
 pub mod chances;
 pub mod list;
 pub mod names;

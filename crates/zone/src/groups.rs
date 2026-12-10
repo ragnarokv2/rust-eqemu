@@ -596,8 +596,9 @@ impl Server {
             return;
         }
         if invitee_name.eq_ignore_ascii_case(&sender_name) {
+            // GROUP_INVITEE_SELF, Chat::LightGray
             if let Some(c) = self.cl(id) {
-                c.message(chat::DEFAULT_TEXT, "You cannot invite yourself to a group.");
+                c.message_string(7, 12270);
             }
             return;
         }
@@ -622,20 +623,43 @@ impl Server {
                 }
                 return;
             }
-            if self
+            // Client::Handle_OP_GroupInvite2: a raid member is refused (ALREADY_IN_GRP_RAID when the inviter is not in
+            // that raid or the invitee leads a raid group, else TARGET_ALREADY_IN_GROUP), a grouped player is refused
+            // with TARGET_ALREADY_IN_GROUP when the rule asks for the message
+            let invitee_raid = self.raids.by_member(&invitee_name).map(|r| {
+                (
+                    r.id,
+                    r.member(&invitee_name).is_some_and(|m| m.is_group_leader),
+                )
+            });
+            let message = if let Some((raid, leader)) = invitee_raid {
+                let inviter_raid = self.raids.by_member(&sender_name).map(|r| r.id);
+                Some(if inviter_raid != Some(raid) || leader {
+                    5088
+                } else {
+                    12265
+                })
+            } else if self
                 .groups
                 .get_group_by_client_name(&invitee_name)
                 .is_some()
             {
-                if self
-                    .rules
+                self.rules
                     .b("Character:OnInviteReceiveAlreadyinGroupMessage")
+                    .then_some(12265)
+            } else {
+                None
+            };
+            let refused = invitee_raid.is_some()
+                || self
+                    .groups
+                    .get_group_by_client_name(&invitee_name)
+                    .is_some();
+            if refused {
+                if let Some(m) = message
                     && let Some(c) = self.cl(id)
                 {
-                    c.message(
-                        chat::DEFAULT_TEXT,
-                        &format!("{invitee_name} is already in a group or raid."),
-                    );
+                    c.message_string_args(1, m, &[invitee_name.as_bytes()]);
                 }
                 return;
             }
@@ -1754,6 +1778,30 @@ mod invite_tests {
             .expect("the create packet");
         assert_eq!(create.len(), 32 + 4);
         assert_eq!(&create[13..18], b"Host\0");
+    }
+
+    /// `Client::Handle_OP_GroupInvite2` (client_packet.cpp:7471): a player in a raid cannot be invited to a group:
+    /// ALREADY_IN_GRP_RAID (5088) when the inviter is not in that raid. Before, a raid member (in no group) got
+    /// the invite.
+    #[tokio::test]
+    async fn a_raid_member_cannot_be_invited_to_a_group() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let host = add(&mut s, b"Host");
+        let guest = add(&mut s, b"Guest");
+        let mut r = crate::raids::Raid::new(3, "Guest");
+        r.members.push(crate::raids::RaidMember {
+            name: "Guest".into(),
+            ..Default::default()
+        });
+        s.raids.raids.insert(3, r);
+        s.handle_group_invite(host, eq_rof2::EmuOp(0), &packet(b"Guest", b"Host"))
+            .await;
+        assert!(s.entity.clients[&guest].pending_group_invite.is_none());
+        let told = s.entity.clients[&host]
+            .outbox
+            .iter()
+            .any(|(_, b)| b.windows(4).any(|w| w == 5088u32.to_le_bytes()));
+        assert!(told, "ALREADY_IN_GRP_RAID");
     }
 
     /// F-GRP-2: a member who is not the leader cannot invite.

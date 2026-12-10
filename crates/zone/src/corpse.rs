@@ -102,9 +102,6 @@ pub struct CorpseLoot {
     pub items: Vec<LootItem>,
     pub coin: Coin,
     pub allowed_looters: [u32; MAX_LOOTERS],
-    /// The characters that held loot rights on the kill before the corpse unlocked for everyone
-    /// (`allowed_looters` is cleared then); a fork may ask who had rights
-    pub kill_looters: [u32; MAX_LOOTERS],
     /// m_being_looted_by_entity_id
     pub being_looted_by: Option<u16>,
     pub request_type: LootRequestType,
@@ -148,7 +145,6 @@ impl CorpseLoot {
             items: Vec::new(),
             coin: Coin::default(),
             allowed_looters: [0; MAX_LOOTERS],
-            kill_looters: [0; MAX_LOOTERS],
             being_looted_by: None,
             request_type: LootRequestType::Forbidden,
             player_kill_item: 0,
@@ -179,7 +175,6 @@ impl CorpseLoot {
             items,
             coin,
             allowed_looters: [0; MAX_LOOTERS],
-            kill_looters: [0; MAX_LOOTERS],
             being_looted_by: None,
             request_type: LootRequestType::Forbidden,
             player_kill_item: 0,
@@ -224,13 +219,6 @@ impl CorpseLoot {
         self.allowed_looters.contains(&character_id) || listed == 0
     }
 
-    /// Whether the character held loot rights on this kill, now or before it unlocked
-    pub fn had_kill_loot_rights(&self, character_id: u32) -> bool {
-        character_id != 0
-            && (self.allowed_looters.contains(&character_id)
-                || self.kill_looters.contains(&character_id))
-    }
-
     /// Corpse::AllowPlayerLoot
     pub fn allow_player_loot(&mut self, slot: usize, character_id: u32) {
         if slot < MAX_LOOTERS {
@@ -254,11 +242,6 @@ impl CorpseLoot {
             return false;
         }
         if self.delay.check() {
-            for (kill, allowed) in self.kill_looters.iter_mut().zip(self.allowed_looters) {
-                if allowed != 0 {
-                    *kill = allowed;
-                }
-            }
             self.allowed_looters = [0; MAX_LOOTERS];
             self.delay.disable();
         }
@@ -1370,13 +1353,13 @@ mod tests {
         assert!(!c.can_player_loot(5), "slot out of range is ignored");
         c.allowed_looters = [0; MAX_LOOTERS];
         assert!(c.can_player_loot(5));
-        // the rights before an unlock are remembered
+        // the unlock timer lets everyone loot (the rights list is cleared)
         c.allow_player_loot(1, 88);
+        assert!(!c.can_player_loot(5));
         c.delay.start(1);
         crate::timer::set_for_test(10_000);
         assert!(c.process());
-        assert!(c.had_kill_loot_rights(88) && !c.had_kill_loot_rights(5));
-        assert!(!c.had_kill_loot_rights(0));
+        assert!(c.can_player_loot(5));
     }
 
     #[test]

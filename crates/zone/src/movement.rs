@@ -312,25 +312,46 @@ fn current_time_s(ctx: &Ctx) -> f64 {
 
 /// Mob::GetFixedZ
 pub fn get_fixed_z(ctx: &Ctx, n: &Npc, dest: Vec3, z_find_offset: i32) -> f32 {
+    fixed_z(
+        ctx.map,
+        ctx.water,
+        v3(&n.position),
+        n.flymode == GRAVITY_FLYING,
+        n.z_offset(),
+        dest,
+        z_find_offset,
+    )
+}
+
+/// `Mob::GetFixedZ(destination, z_find_offset)` of a mob at `own` with `z_offset` (`GetZOffset()`), flying or not.
+pub fn fixed_z(
+    map: Option<&Map>,
+    water: Option<&WaterMap>,
+    own: Vec3,
+    flying: bool,
+    z_offset: f32,
+    dest: Vec3,
+    z_find_offset: i32,
+) -> f32 {
     let mut new_z = dest.z;
-    let Some(map) = ctx.map else {
+    let Some(map) = map else {
         return new_z;
     };
-    if n.flymode == GRAVITY_FLYING {
+    if flying {
         return new_z;
     }
-    if ctx.in_liquid(v3(&n.position)) {
+    if water.is_some_and(|w| w.in_liquid(&own)) {
         return new_z;
     }
     // Mob::FindDestGroundZ: the map's best z at the destination raised by the offset
     // FindDestGroundZ(destination, (-GetZOffset() / 2) + z_find_offset)
     let mut d = dest;
-    d.z += (-n.z_offset() / 2.0) + z_find_offset as f32;
+    d.z += (-z_offset / 2.0) + z_find_offset as f32;
     new_z = map.find_best_z(&mut d, None);
     if new_z != BEST_Z_INVALID {
-        new_z += n.z_offset();
+        new_z += z_offset;
         if new_z < -2000.0 {
-            new_z = n.position[2];
+            new_z = own.z;
         }
     }
     new_z
@@ -1570,6 +1591,33 @@ mod tests {
     use crate::random::Scripted;
     use eq_map::pathfinder::PathfinderNull;
     use std::sync::Arc;
+
+    /// `Mob::GetFixedZ` (waypoints.cpp:781) for a mob that is no `Npc` (a corpse): the map's ground under the
+    /// destination plus the mob's z offset; a flying mob keeps its z. `CastRezz` sends a corpse's z this way
+    /// (corpse.cpp:2368). Before, the corpse's own z went out unfixed.
+    #[test]
+    fn fixed_z_puts_a_mob_on_the_ground() {
+        // a V1 map: a 100 x 100 floor at z = 0
+        let mut b = vec![];
+        b.extend(0x0100_0000u32.to_le_bytes());
+        b.extend(2u32.to_le_bytes());
+        b.extend(0u16.to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        let faces: [[f32; 9]; 2] = [
+            [0., 0., 0., 100., 0., 0., 100., 100., 0.],
+            [0., 0., 0., 100., 100., 0., 0., 100., 0.],
+        ];
+        for f in faces {
+            for v in f.iter().chain(&[0., 0., 1., 0.]) {
+                b.extend(v.to_le_bytes());
+            }
+        }
+        let map = Map::from_bytes(&b).unwrap();
+        let here = Vec3::new(50.0, 50.0, 3.0);
+        assert_eq!(fixed_z(Some(&map), None, here, false, 2.0, here, 5), 2.0);
+        assert_eq!(fixed_z(Some(&map), None, here, true, 2.0, here, 5), 3.0);
+        assert_eq!(fixed_z(None, None, here, false, 2.0, here, 5), 3.0);
+    }
 
     /// The departure of a waypoint is noted for EVENT_WAYPOINT_DEPART (the zone fires it), and a
     /// distracted NPC does not report one.

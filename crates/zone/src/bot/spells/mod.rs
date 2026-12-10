@@ -12,13 +12,23 @@
 //! - `list.rs`: the list a bot casts from (`GetBotSpells`, `AI_AddBotSpells`), the `bot_spell_settings` of a
 //!   bot and `GetChanceToCastBySpellType`.
 
+pub mod ai_cast;
+pub mod ai_check;
+pub mod cast;
 pub mod casting;
 pub mod chances;
+pub mod cure;
+pub mod immunity;
 pub mod list;
+pub mod mez;
 pub mod names;
+pub mod nukes;
+pub mod prioritized;
+pub mod selectors;
 pub mod settings;
 pub mod spdat;
 pub mod state;
+pub mod targets;
 pub mod timers;
 pub mod types;
 pub mod ultimate;

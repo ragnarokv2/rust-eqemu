@@ -59,7 +59,7 @@ pub struct BotSpellList {
 }
 
 /// `BotSpells`: one spell of the list a bot casts from (`AIBot_spells`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BotSpell {
     pub priority: i16,
     pub spellid: u16,
@@ -106,7 +106,7 @@ pub struct AiSpellVar {
 
 /// The procs of the list (`attack_proc_spell` ...), for the caller to put on the bot (`AddProcToWeapon`,
 /// `AddRangedProc`, `AddDefensiveProc`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BotProcs {
     pub attack_proc: i32,
     pub proc_chance: i32,
@@ -117,7 +117,7 @@ pub struct BotProcs {
 }
 
 /// What `AI_AddBotSpells` leaves on the bot.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BotSpellLists {
     /// `AIBot_spells`, sorted by priority, highest first
     pub spells: Vec<BotSpell>,

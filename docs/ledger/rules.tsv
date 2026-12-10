@@ -1,6 +1,6 @@
 # Rules. Written by `eq-ledger write`; do not edit. See README.md.
 unit	state	rust	eq-bot	note
-Character:MaxLevel	present	crates/zone/src/death.rs	-	int
+Character:MaxLevel	present	crates/zone/src/bot/spells/immunity.rs	-	int
 Character:PerCharacterQglobalMaxLevel	present	crates/zone/src/client_packet.rs	-	bool
 Character:PerCharacterBucketMaxLevel	present	crates/zone/src/zone_entry.rs	-	bool
 Character:MaxExpLevel	present	crates/zone/src/death.rs	-	int
@@ -147,8 +147,8 @@ Character:PVPEnableGuardFactionAssist	present	crates/zone/src/pvp.rs	-	bool
 Character:SkillUpFromItems	present	crates/zone/src/spells.rs	-	bool
 Character:EnableTestBuff	present	crates/zone/src/spell_client_ops.rs	-	bool
 Character:UseResurrectionSickness	present	crates/zone/src/player_corpse.rs	-	bool
-Character:OldResurrectionSicknessSpellID	present	crates/zone/src/buffs.rs	-	int
-Character:ResurrectionSicknessSpellID	present	crates/zone/src/buffs.rs	-	int
+Character:OldResurrectionSicknessSpellID	present	crates/zone/src/bot/spells/immunity.rs	-	int
+Character:ResurrectionSicknessSpellID	present	crates/zone/src/bot/spells/immunity.rs	-	int
 Character:EnableBardMelody	present	crates/zone/src/spells.rs	-	evidence.tsv entry not needed (the scan says present)
 Character:EnableRangerAutoFire	present	crates/zone/src/ops_skills.rs	-	bool
 Character:EnableTGB	present	crates/zone/src/live_opcodes.rs	-	bool
@@ -373,7 +373,7 @@ Spells:ReflectType	present	crates/zone/src/spell_rest.rs	-	int
 Spells:ReflectMessagesClose	present	crates/zone/src/spell_rest.rs	-	bool
 Spells:LiveLikeFocusEffects	present	crates/zone/src/spell_mods.rs	-	bool
 Spells:BaseImmunityLevel	present	crates/zone/src/spell_effects.rs	-	int
-Spells:NPCIgnoreBaseImmunity	present	crates/zone/src/spell_immunity.rs	-	bool
+Spells:NPCIgnoreBaseImmunity	present	crates/zone/src/bot/spells/immunity.rs	-	bool
 Spells:AvgSpellProcsPerMinute	present	crates/zone/src/spell_mods.rs	-	evidence.tsv entry not needed (the scan says present)
 Spells:ResistFalloff	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:CharismaEffectiveness	present	crates/eq-formulas/src/rules.rs	-	int
@@ -666,7 +666,7 @@ TaskSystem:UpdateOneElementPerTask	present	crates/zone/src/task_manager.rs	-	boo
 TaskSystem:MaxUpdateMessages	present	crates/zone/src/task_manager.rs	-	int
 Range:Say	present	crates/zone/src/adventure.rs	-	int
 Range:Emote	present	crates/eq-formulas/src/rules.rs	-	int
-Range:BeginCast	present	crates/zone/src/npc_spells.rs	-	int
+Range:BeginCast	present	crates/zone/src/bot/spells/cast.rs	-	int
 Range:Anims	present	crates/zone/src/combat.rs	-	int
 Range:SpellParticles	excluded	read by Client::SendSpellAnim, which no client code calls (only Bot::SendSpellAnim does: S1 bots)	-	evidence.tsv
 Range:DamageMessages	present	crates/zone/src/combat.rs	-	int
@@ -683,9 +683,9 @@ Bots:AllowCamelCaseNames	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:AllowBotEquipAnyRaceGear	present	crates/zone/src/bot/commands/itemuse.rs	-	bool
 Bots:CommandSpellRank	missing		-	int
 Bots:CreationLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
-Bots:FinishBuffing	missing		-	bool
+Bots:FinishBuffing	present	crates/zone/src/bot/spells/cast.rs	-	bool
 Bots:GroupBuffing	missing		-	bool
-Bots:RaidBuffing	missing		-	bool
+Bots:RaidBuffing	present	crates/zone/src/bot/spells/targets.rs	-	bool
 Bots:HealRotationMaxMembers	missing		-	int
 Bots:HealRotationMaxTargets	missing		-	int
 Bots:ManaRegen	missing		-	real
@@ -714,14 +714,14 @@ Bots:CanClickMageEpicV1	missing		-	bool
 Bots:BotsIgnoreLevelBasedHasteCaps	present	crates/eq-formulas/src/rules.rs	-	bool
 Bots:BotsHasteCap	present	crates/eq-formulas/src/rules.rs	-	int
 Bots:BotsHastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int
-Bots:CrossRaidBuffingAndHealing	missing		-	bool
+Bots:CrossRaidBuffingAndHealing	present	crates/zone/src/bot/spells/ai_check.rs	-	bool
 Bots:CanCastIllusionsOnPets	present	crates/zone/src/bot/spells/casting.rs	-	bool
 Bots:CanCastPetOnlyOnOthersPets	present	crates/zone/src/bot/spells/casting.rs	-	bool
 Bots:RequirePetAffinity	present	crates/zone/src/bot/spells/casting.rs	-	bool
 Bots:SpellResistLimit	present	crates/zone/src/bot/spells/settings.rs	-	int
-Bots:StunCastChanceIfCasting	missing		-	int
-Bots:StunCastChanceNormal	missing		-	int
-Bots:StunCastChancePaladins	missing		-	int
+Bots:StunCastChanceIfCasting	present	crates/zone/src/bot/spells/nukes.rs	-	int
+Bots:StunCastChanceNormal	present	crates/zone/src/bot/spells/nukes.rs	-	int
+Bots:StunCastChancePaladins	present	crates/zone/src/bot/spells/nukes.rs	-	int
 Bots:PercentChanceToCastAEs	present	crates/zone/src/bot/spells/list.rs	-	int
 Bots:PercentChanceToCastNuke	present	crates/zone/src/bot/spells/list.rs	-	int
 Bots:PercentChanceToCastGroupHeal	present	crates/zone/src/bot/spells/list.rs	-	int
@@ -744,19 +744,19 @@ Bots:PercentChanceToCastGroupCure	present	crates/zone/src/bot/spells/list.rs	-	i
 Bots:PercentChanceToCastHateRedux	present	crates/zone/src/bot/spells/list.rs	-	int
 Bots:PercentChanceToCastFear	present	crates/zone/src/bot/spells/list.rs	-	int
 Bots:PercentChanceToCastOtherType	present	crates/zone/src/bot/spells/list.rs	-	int
-Bots:MinDelayBetweenInCombatCastAttempts	missing		-	int
-Bots:MaxDelayBetweenInCombatCastAttempts	missing		-	int
-Bots:MinDelayBetweenOutCombatCastAttempts	missing		-	int
-Bots:MaxDelayBetweenOutCombatCastAttempts	missing		-	int
-Bots:MezSuccessDelay	missing		-	int
-Bots:AEMezSuccessDelay	missing		-	int
+Bots:MinDelayBetweenInCombatCastAttempts	present	crates/zone/src/bot/spells/ai_check.rs	-	int
+Bots:MaxDelayBetweenInCombatCastAttempts	present	crates/zone/src/bot/spells/ai_check.rs	-	int
+Bots:MinDelayBetweenOutCombatCastAttempts	present	crates/zone/src/bot/spells/ai_check.rs	-	int
+Bots:MaxDelayBetweenOutCombatCastAttempts	present	crates/zone/src/bot/spells/ai_check.rs	-	int
+Bots:MezSuccessDelay	present	crates/zone/src/bot/spells/ai_cast.rs	-	int
+Bots:AEMezSuccessDelay	present	crates/zone/src/bot/spells/ai_cast.rs	-	int
 Bots:MezFailDelay	missing		-	int
 Bots:MezAEFailDelay	missing		-	int
 Bots:MinGroupHealTargets	missing		-	int
 Bots:MinGroupCureTargets	missing		-	int
 Bots:MinTargetsForAESpell	present	crates/zone/src/bot/spells/settings.rs	-	int
 Bots:MinTargetsForGroupSpell	present	crates/zone/src/bot/spells/settings.rs	-	int
-Bots:AllowBuffingHealingFamiliars	missing		-	bool
+Bots:AllowBuffingHealingFamiliars	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
 Bots:RunSpellTypeChecksOnBoot	missing		-	bool
 Bots:UseParentSpellTypeForChecks	missing		-	bool
 Bots:AllowForcedCastsBySpellID	missing		-	bool
@@ -784,9 +784,9 @@ Bots:PreventBotSpawnOnEngaged	present	crates/zone/src/bot/commands/manage.rs	-	b
 Bots:PreventBotCampOnEngaged	missing		-	bool
 Bots:CopySettingsOwnBotsOnly	missing		-	bool
 Bots:AllowCopySettingsAnon	missing		-	bool
-Bots:AllowCharmedPetBuffs	missing		-	bool
-Bots:AllowCharmedPetHeals	missing		-	bool
-Bots:AllowCharmedPetCures	missing		-	bool
+Bots:AllowCharmedPetBuffs	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
+Bots:AllowCharmedPetHeals	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
+Bots:AllowCharmedPetCures	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
 Bots:ShowResistMessagesToOwner	missing		-	bool
 Bots:BotBuffLevelRestrictions	missing		-	bool
 Bots:BotsUseLiveBlockedMessage	missing		-	bool
@@ -796,26 +796,26 @@ Bots:MinStatusBypassSpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:MinStatusToBypassCreateLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:MinStatusBypassCreateLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:MinStatusToBypassBotLevelRequirement	present	crates/eq-quest-lua/src/bot_api.rs	-	int
-Bots:EnableBotTGB	missing		-	bool
+Bots:EnableBotTGB	present	crates/zone/src/bot/spells/immunity.rs	-	bool
 Bots:DoResponseAnimations	present	crates/zone/src/bot/commands/itemuse.rs	-	bool
 Bots:DefaultFollowDistance	present	crates/zone/src/bot/commands/settings.rs	-	int
 Bots:MaxFollowDistance	present	crates/zone/src/bot/commands/settings.rs	-	int
 Bots:MaxDistanceRanged	missing		-	int
-Bots:AllowAIMez	missing		-	bool
+Bots:AllowAIMez	present	crates/zone/src/bot/spells/ai_check.rs	-	bool
 Bots:AllowCommandedCharm	missing		-	bool
 Bots:AllowCommandedMez	missing		-	bool
 Bots:AllowCommandedResurrect	missing		-	bool
-Bots:AllowCommandedSummonCorpse	missing		-	bool
+Bots:AllowCommandedSummonCorpse	present	crates/zone/src/bot/spells/casting.rs	-	bool
 Bots:AllowCommandedLull	missing		-	bool
 Bots:CampTimer	missing		-	int
 Bots:SendClassRaceOnHelp	present	crates/zone/src/bot/commands/actions.rs	-	bool
 Bots:AllowCrossGroupRaidAssist	missing		-	bool
-Bots:AllowBotBlockedBuffs	missing		-	bool
+Bots:AllowBotBlockedBuffs	present	crates/zone/src/bot/spells/casting.rs	-	bool
 Bots:ZonesWithSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
 Bots:ZoneSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
 Bots:ZonesWithForcedSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
 Bots:ZoneForcedSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
-Bots:AICastSpellTypeDelay	missing		-	int
+Bots:AICastSpellTypeDelay	present	crates/zone/src/bot/spells/ai_check.rs	-	int
 Bots:AICastSpellTypeHeldDelay	present	crates/zone/src/bot/spells/ultimate.rs	-	int
 Bots:BotsRequireLoS	present	crates/zone/src/bot/commands/actions.rs	-	bool
 Bots:BlindMoveChance	missing		-	int

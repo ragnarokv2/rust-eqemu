@@ -64,7 +64,6 @@ impl Server {
     /// EVENT_UNHANDLED_OPCODE; its PacketClientServer category is off by default, so this uses
     /// Info to reach a default log), counted for the summary at shutdown.
     fn note_unhandled_opcode(&mut self, op: EmuOp, len: usize, connecting: bool) {
-        log!(Info, "DIAG unhandled opcode {op:?} ({len} bytes, connecting {connecting})"); // DIAG
         if let Some(m) = &self.metrics {
             m.opcode_unhandled(op.name());
         }
@@ -687,7 +686,6 @@ impl Server {
             return;
         }
         let char_name = pod::cstr(&cze.char_name);
-        log!(Info, "DIAG zone entry of [{}] (client {id})", String::from_utf8_lossy(&char_name)); // DIAG
         if let Some(c) = self.cl(id) {
             c.conn_state = ConnState::ReceivedZoneEntry;
             c.pp.m_player_profile_version = CLIENT_VERSION_ROF2 as u32;
@@ -696,7 +694,6 @@ impl Server {
         let ghost = self.entity.by_name(&char_name).filter(|&g| g != id);
         let auth = self.zone.as_mut().and_then(|z| z.get_auth(&char_name));
         tm.step("auth");
-        log!(Info, "DIAG auth found: {}, ghost {:?}", auth.is_some(), ghost); // DIAG
         let Some(auth) = auth else {
             log!(
                 ClientLogin,
@@ -732,7 +729,9 @@ impl Server {
             c.account_id = auth.accid;
             c.character_id = cid;
             c.admin = auth.admin;
-            c.lskey = auth.lskey.clone();
+            // (no `c.lskey`: upstream's GetAuth takes an oLSKey it never fills in, so a client's lskey stays empty and
+            // ~Client's RemoveAuth(name, lskey) never matches an auth entry (zone.cpp:1484-1507): the new entry of a
+            // client that zones into this same zone survives the drop of the old one)
             c.tellsoff = auth.tellsoff;
         }
         // the saves of this character's last session must be in the tables before they are read;
@@ -750,7 +749,6 @@ impl Server {
         tm.step("job clones");
         heap(|| self.start_zone_entry_reads(id, job, unflushed)).await;
         tm.step("start reads");
-        log!(Info, "DIAG reads started for client {id}"); // DIAG
     }
 
     /// The rest of Handle_Connect_OP_ZoneEntry, from the reads on.
@@ -759,7 +757,6 @@ impl Server {
         id: u16,
         r: crate::zone_entry::ZoneEntryReads,
     ) {
-        log!(Info, "DIAG finish_zone_entry for client {id}"); // DIAG
         let mut tm = crate::zone_entry::StepTimer::new("finish_zone_entry");
         heap(|| self.finish_zone_entry_timed(id, r, &mut tm)).await;
         tm.finish();

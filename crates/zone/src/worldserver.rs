@@ -235,7 +235,6 @@ impl Server {
                     );
                     return;
                 };
-                log!(Info, "DIAG ZoneIncClient lsid {} zone {} ({})", { szic.lsid }, { szic.zoneid }, self.zone.is_some()); // DIAG
                 if let Some(z) = &self.zone {
                     let (id, inst) = (z.zone_id, z.instance_id);
                     self.set_zone_data(id, inst);

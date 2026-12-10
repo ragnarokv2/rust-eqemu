@@ -251,7 +251,7 @@ jobs:
           EQBOT_DEBUG_SKILLS: "1"
         run: |
           mkdir -p .acceptance/diff/packets
-          cargo test -p eq-bot --test diff_cpp -- --nocapture --test-threads 1 --ignored death # DIAG
+          cargo test -p eq-bot --test diff_cpp -- --nocapture --test-threads 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

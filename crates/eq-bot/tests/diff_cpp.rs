@@ -1104,7 +1104,6 @@ fn cpp_and_rust_agree_on_skill_ups() {
 }
 
 #[test]
-#[ignore = "the Rust zone never completes the re-entry after a same-zone bind respawn (DIFF.md, Open); run with --ignored"]
 fn cpp_and_rust_agree_on_a_death_and_respawn() {
     agree("death");
 }

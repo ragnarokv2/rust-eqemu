@@ -13,6 +13,7 @@
 //! With `Bots:Enabled` false nothing here runs: no `Npc` ever gets a `BotState`.
 
 pub mod base_stats;
+pub mod buffs;
 pub mod commands;
 pub mod db;
 pub mod spawn;

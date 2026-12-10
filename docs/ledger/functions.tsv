@@ -738,7 +738,7 @@ zone/bot_database.cpp BotDatabase::DeleteAllInspectMessages	unknown		-
 zone/bot_database.cpp BotDatabase::DeleteBot	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::DeleteBotBlockedBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteBotSettings	unknown		-	
-zone/bot_database.cpp BotDatabase::DeleteBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteBuffs	present	crates/zone/src/bot/buffs.rs	-	
 zone/bot_database.cpp BotDatabase::DeleteHealRotation	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteInspectMessage	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteItemBySlot	unknown		-	
@@ -765,7 +765,7 @@ zone/bot_database.cpp BotDatabase::LoadBotID	present	crates/zone/src/bot/command
 zone/bot_database.cpp BotDatabase::LoadBotSettings	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotSpellCastingChances	present	crates/zone/src/bot/spells/chances.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotsList	present	crates/zone/src/bot/commands/db.rs	-	
-zone/bot_database.cpp BotDatabase::LoadBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBuffs	present	crates/zone/src/bot/buffs.rs	-	
 zone/bot_database.cpp BotDatabase::LoadGroupedBotsByGroupID	present	crates/zone/src/bot/zoned.rs	-	
 zone/bot_database.cpp BotDatabase::LoadHealRotation	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadHealRotationIDByBotID	unknown		-	
@@ -793,7 +793,7 @@ zone/bot_database.cpp BotDatabase::SaveAllInspectMessages	unknown		-
 zone/bot_database.cpp BotDatabase::SaveBot	present	crates/zone/src/bot/commands/settings.rs	-	
 zone/bot_database.cpp BotDatabase::SaveBotBlockedBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveBotSettings	present	crates/zone/src/bot/spells/state.rs	-	
-zone/bot_database.cpp BotDatabase::SaveBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveBuffs	present	crates/zone/src/bot/buffs.rs	-	
 zone/bot_database.cpp BotDatabase::SaveEquipmentColor	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveHealRotation	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveInspectMessage	unknown		-	

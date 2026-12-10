@@ -503,6 +503,16 @@ pub(crate) mod tests {
         );
     }
 
+    /// A skill-up is saved when the packet that earned it has been handled (upstream's SetSkill saves at once), not at
+    /// the next fight.
+    #[tokio::test]
+    async fn a_skill_up_is_saved_after_the_packet_that_earned_it() {
+        let (mut s, c, _) = zone_fixture();
+        s.skill_saves.push((1, 40, 11));
+        s.handle_packet(c, eq_rof2::ops::OP_SenseHeading, &[]).await;
+        assert!(s.skill_saves.is_empty());
+    }
+
     /// Client::CheckIncreaseSkill asks GetMaxSkillAfterSpecializationRules (client.cpp:3056), which resets the five
     /// specialization skills to 1 when more than one is above 50 (client.cpp:3215-3295), and leaves one alone.
     #[tokio::test]

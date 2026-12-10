@@ -130,6 +130,7 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
         stance: stance.unwrap_or_else(|| BotState::default_stance(e.class_ as u8)),
         base,
         base_ac,
+        worn: vec![],
         show_helm: true,
         spawn_status: false,
         expansion_bitmask: e.expansion_bitmask,
@@ -148,10 +149,32 @@ impl BotState {
 
 impl Server {
     /// `Bot::LoadBot(bot_id)`: None for id 0, no row or a failed read.
-    pub async fn bot_load(&self, bot_id: u32) -> Option<Npc> {
+    pub async fn bot_load(&mut self, bot_id: u32) -> Option<Npc> {
         let e = db::find_bot(&self.db, bot_id).await?;
         let stance = db::load_stance(&self.db, bot_id).await;
-        Some(bot_from_data(&e, stance))
+        let mut n = bot_from_data(&e, stance);
+        // EquipBot / LoadItems: the worn items; an unknown item id is logged and skipped
+        let rows = db::load_item_rows(&self.db, bot_id).await;
+        self.load_items(rows.iter().map(|r| r.item_id).collect())
+            .await;
+        let b = n.bot.as_deref_mut()?;
+        for r in rows {
+            match self.get_item(r.item_id) {
+                Some(item) => b.worn.push(super::WornItem {
+                    slot: r.slot_id as i16,
+                    item,
+                    color: r.inst_color,
+                }),
+                None => crate::log!(
+                    Error,
+                    "Warning: bot_id [{}] has an invalid item_id [{}] in slot_id [{}]",
+                    bot_id,
+                    r.item_id,
+                    r.slot_id
+                ),
+            }
+        }
+        Some(n)
     }
 
     /// `Bot::Save` for a bot that has a `bot_data` row (`SaveBot`, `SaveStance`; buffs, timers and settings
@@ -502,5 +525,34 @@ mod tests {
         let b = s.entity.npcs[&id].bot.as_deref().unwrap();
         assert_eq!((b.owner, b.owner_character_id), (None, 0));
         assert!(s.entity.npcs[&id].p_depop);
+    }
+
+    /// bot.cpp:3842-3886 `FillSpawnStruct`: materials of slots 0..6 are read by inventory slot number (a
+    /// charm in slot 0 shows as texture 0: upstream quirk); the weapons take the digits of their IDFile.
+    #[test]
+    fn worn_items_fill_the_equipment_of_the_spawn_packet() {
+        let mut n = bot_from_data(&row(), None);
+        let mut charm: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        charm.Material = 9;
+        charm.Color = 0x00ff00;
+        let mut sword: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        crate::pod::strcpy(&mut sword.IDFile, b"IT63");
+        let b = n.bot.as_deref_mut().unwrap();
+        b.worn.push(crate::bot::WornItem {
+            slot: 0,
+            item: Arc::new(charm),
+            color: 0,
+        });
+        b.worn.push(crate::bot::WornItem {
+            slot: 13,
+            item: Arc::new(sword),
+            color: 5,
+        });
+        let ns = n.fill_spawn_struct(None, false);
+        let e = &ns.spawn.equipment;
+        assert_eq!({ e.Slot[0].Material }, 9);
+        assert_eq!({ ns.spawn.equipment_tint.Slot[0].Color }, 0x00ff00);
+        assert_eq!({ e.Slot[7].Material }, 63);
+        assert_eq!({ ns.spawn.equipment_tint.Slot[7].Color }, 5);
     }
 }

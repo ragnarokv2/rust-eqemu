@@ -338,6 +338,8 @@ pub struct FocusEff {
     pub id: i32,
     pub base: i32,
     pub limit: i32,
+    /// the effect's max value (SE 415 reads it as the item slot mask)
+    pub max: i32,
 }
 
 /// The effects of a spell as focus effects.
@@ -347,6 +349,7 @@ pub fn spell_effs(s: &SpellData) -> Vec<FocusEff> {
             id: s.formula.effect_id[i],
             base: s.formula.base_value[i],
             limit: s.limit_value[i],
+            max: s.formula.max_value[i],
         })
         .collect()
 }
@@ -361,8 +364,10 @@ pub struct FocusWho {
     /// `spell_level <= Character:MaxLevel || !Character:ItemCastsUseFocus`: a level over the focus's
     /// cap reduces it
     pub level_cap_applies: bool,
-    /// the focus is read for a cast from an item click: the item's (ItemType, SubType) when it is found
-    pub item_click: Option<Option<(i32, i32)>>,
+    /// the focus is read for a cast from an item click: the item's (ItemType, SubType, Slots) when it is found
+    pub item_click: Option<Option<(i32, i32, i32)>>,
+    /// `GetLevel()` of the caster (SE 140 `LimitMinDur` works out the spell's duration for it)
+    pub caster_level: i32,
     /// who cast the spell the focus is read for (id, class), when the call names them (the target-side foci)
     pub spell_caster: Option<(u16, u8)>,
     /// who cast the buff the focus comes from (0 for an item or an AA)
@@ -404,6 +409,7 @@ fn pass_limit_class(classes: i32, class: u8) -> bool {
 /// (or one AA rank); the include limits (resist, target, effect, spell, group, skill) pass when any of
 /// one kind matches, the exclude limits (a negative value) fail on a match.
 pub fn focus_limits(effs: &[FocusEff], target: &SpellData, who: &FocusWho) -> Option<i32> {
+    use eq_formulas::Formulas as _;
     let t = &target.formula;
     // include limits of one kind: (exists, found)
     let mut inc = [(false, false); 9];
@@ -455,8 +461,8 @@ pub fn focus_limits(effs: &[FocusEff], target: &SpellData, who: &FocusWho) -> Op
                 }
             }
             138 => {
-                // 0 = detrimental only, 1 = beneficial only
-                if (base == 0) != t.detrimental {
+                // 0 = detrimental only, 1 = beneficial only (another value limits nothing)
+                if (base == 0 && !t.detrimental) || (base == 1 && t.detrimental) {
                     return None;
                 }
             }
@@ -467,16 +473,26 @@ pub fn focus_limits(effs: &[FocusEff], target: &SpellData, who: &FocusWho) -> Op
                     return None;
                 }
             }
-            140 if i64::from(t.buff_duration) < i64::from(base) => return None,
+            // SE_LimitMinDur: the duration the spell has at the caster's level (`CalcBuffDuration_formula(GetLevel(), ..)`)
+            140 if base
+                > eq_formulas::Vanilla.calc_buff_duration_formula(
+                    who.caster_level,
+                    t.buff_duration_formula as i32,
+                    t.buff_duration as i32,
+                ) =>
+            {
+                return None;
+            }
             141 => {
                 // 0 = not on instant spells, 1 = only on instant spells
-                if (base == 1) != instant {
+                if (base == 1 && !instant) || (base == 0 && instant) {
                     return None;
                 }
             }
             142 if who.level.is_some_and(|level| level < base) => return None,
-            143 if i64::from(t.cast_time) < i64::from(base) => return None,
-            144 if i64::from(t.cast_time) > i64::from(base) => return None,
+            // the C++ compares with `(uint16) base`
+            143 if i64::from(t.cast_time) < i64::from(base as u16) => return None,
+            144 if i64::from(t.cast_time) > i64::from(base as u16) => return None,
             LIMIT_MANA_MIN if t.mana < base => return None,
             LIMIT_MANA_MAX if t.mana > base => return None,
             LIMIT_SPELL_GROUP => {
@@ -524,16 +540,19 @@ pub fn focus_limits(effs: &[FocusEff], target: &SpellData, who: &FocusWho) -> Op
                     include(7, base == target.spell_subclass);
                 }
             }
-            // SE 415 FFItemClass: includes / excludes item clicks by ItemType and SubType (the slot mask is not read)
+            // SE 415 FFItemClass: includes / excludes item clicks by ItemType and SubType
             415 => {
                 match who.item_click {
-                    Some(Some((item_type, sub_type))) => {
+                    Some(Some((item_type, sub_type, slots))) => {
                         if base < -1 {
                             let mut exclude = true;
                             if base != -1000 && base != -(item_type + 100) {
                                 exclude = false;
                             }
                             if e.limit >= 0 && e.limit != sub_type {
+                                exclude = false;
+                            }
+                            if e.max >= 0 && e.max != slots {
                                 exclude = false;
                             }
                             if exclude {
@@ -545,6 +564,9 @@ pub fn focus_limits(effs: &[FocusEff], target: &SpellData, who: &FocusWho) -> Op
                                 include = false;
                             }
                             if e.limit >= 0 && e.limit != sub_type {
+                                include = false;
+                            }
+                            if e.max >= 0 && e.max != slots {
                                 include = false;
                             }
                             inc[8].0 = true;
@@ -607,6 +629,7 @@ pub fn focus_allows(focus: &SpellData, target: &SpellData, level: i32) -> bool {
         race: 0,
         level_cap_applies: true,
         item_click: None,
+        caster_level: 0,
         spell_caster: None,
         buff_caster: 0,
         timer: None,
@@ -975,6 +998,7 @@ impl Server {
                                         id: e.effect_id,
                                         base: e.base_value,
                                         limit: e.limit_value,
+                                        max: -1,
                                     })
                                     .collect(),
                             )
@@ -1155,9 +1179,13 @@ impl Server {
         });
         // `casting_spell_inventory_slot`: the spell is an item click
         let item_click = client.and_then(|c| c.casting.item_cast_slot).map(|slot| {
-            client
-                .and_then(|c| c.items.inv.get(slot))
-                .map(|i| (i32::from(i.item.ItemType), i.item.SubType))
+            client.and_then(|c| c.items.inv.get(slot)).map(|i| {
+                (
+                    i32::from(i.item.ItemType),
+                    i.item.SubType,
+                    i.item.Slots as i32,
+                )
+            })
         });
         Some(FocusWho {
             level,
@@ -1166,6 +1194,7 @@ impl Server {
             level_cap_applies: level.is_some_and(|l| l <= self.rules.i("Character:MaxLevel"))
                 || !self.rules.b("Character:ItemCastsUseFocus"),
             item_click,
+            caster_level: i32::from(m.level),
             spell_caster: None,
             buff_caster: 0,
             timer: None,
@@ -3366,12 +3395,18 @@ mod tests {
             race: 1,
             level_cap_applies: false,
             item_click: None,
+            caster_level: 0,
             spell_caster: None,
             buff_caster: 0,
             timer: None,
             combat: (false, false),
         };
-        let eff = |id, base| FocusEff { id, base, limit: 0 };
+        let eff = |id, base| FocusEff {
+            id,
+            base,
+            limit: 0,
+            max: -1,
+        };
         assert!(focus_limits(&[eff(422, 4)], &spell, &who).is_some());
         assert!(focus_limits(&[eff(422, 5)], &spell, &who).is_none());
         assert!(focus_limits(&[eff(423, 3)], &spell, &who).is_some());
@@ -3499,6 +3534,54 @@ mod tests {
         assert!(s.trigger_on_cast_spells(client, &nuke()).is_empty());
     }
 
+    /// `CalcFocusEffect` limits (spell_effects.cpp:5457): SE 140 `LimitMinDur` compares with the duration the spell has
+    /// at the caster's level (not its maximum), SE 138 / 141 with another base limit nothing, SE 143 / 144 take
+    /// `(uint16)base`, SE 415 reads the item's slot mask. Before, each of them read otherwise.
+    #[test]
+    fn focus_limit_quirks_follow_calc_focus_effect() {
+        let eff = |id, base, limit, max| FocusEff {
+            id,
+            base,
+            limit,
+            max,
+        };
+        let mut n = sp(10);
+        n.formula.detrimental = true;
+        n.formula.buff_duration = 100;
+        n.formula.buff_duration_formula = 0; // worked out as no duration
+        let who = FocusWho {
+            level: Some(10),
+            class: 5,
+            race: 1,
+            level_cap_applies: true,
+            item_click: None,
+            caster_level: 30,
+            spell_caster: None,
+            buff_caster: 0,
+            timer: None,
+            combat: (false, false),
+        };
+        assert!(focus_limits(&[eff(140, 50, 0, -1)], &n, &who).is_none());
+        assert!(focus_limits(&[eff(140, 0, 0, -1)], &n, &who).is_some());
+        assert!(focus_limits(&[eff(138, 2, 0, -1)], &n, &who).is_some());
+        assert!(focus_limits(&[eff(138, 1, 0, -1)], &n, &who).is_none());
+        n.formula.buff_duration = 0;
+        assert!(focus_limits(&[eff(141, 2, 0, -1)], &n, &who).is_some());
+        // (uint16) -1 is 65535: no cast time is above it
+        n.formula.cast_time = 3000;
+        assert!(focus_limits(&[eff(144, -1, 0, -1)], &n, &who).is_some());
+        // an item click of an item in slot mask 4 only passes a limit that asks for slot 4
+        let click = FocusWho {
+            item_click: Some(Some((10, 0, 4))),
+            ..who
+        };
+        assert!(focus_limits(&[eff(415, -1, -1, 4)], &n, &click).is_some());
+        assert!(focus_limits(&[eff(415, -1, -1, 8)], &n, &click).is_none());
+        // excluding every item click from slot 4
+        assert!(focus_limits(&[eff(415, -1000, -1, 4)], &n, &click).is_none());
+        assert!(focus_limits(&[eff(415, -1000, -1, 8)], &n, &click).is_some());
+    }
+
     #[test]
     fn extra_focus_limits_and_item_click_rules() {
         let mut n = nuke();
@@ -3527,6 +3610,7 @@ mod tests {
             race: 0,
             level_cap_applies: true,
             item_click: None,
+            caster_level: 0,
             spell_caster: None,
             buff_caster: 0,
             timer: None,
@@ -3536,15 +3620,16 @@ mod tests {
             id: 415,
             base: 10,
             limit: -1,
+            max: -1,
         }];
         assert!(focus_limits(&effs, &n, &who).is_none());
         let click = FocusWho {
-            item_click: Some(Some((10, 0))),
+            item_click: Some(Some((10, 0, 0))),
             ..who
         };
         assert!(focus_limits(&effs, &n, &click).is_some());
         let other = FocusWho {
-            item_click: Some(Some((11, 0))),
+            item_click: Some(Some((11, 0, 0))),
             ..who
         };
         assert!(focus_limits(&effs, &n, &other).is_none());
@@ -3553,6 +3638,7 @@ mod tests {
             id: 415,
             base: -1000,
             limit: -1,
+            max: -1,
         }];
         assert!(focus_limits(&ex, &n, &click).is_none());
         assert!(focus_limits(&ex, &n, &who).is_some());
@@ -3562,6 +3648,7 @@ mod tests {
                 id: 311,
                 base,
                 limit: 0,
+                max: -1,
             }]
         };
         let with = |combat: (bool, bool)| FocusWho { combat, ..who };
@@ -3583,12 +3670,14 @@ mod tests {
             id: 486,
             base: 0,
             limit: 0,
+            max: -1,
         }];
         assert!(focus_limits(&e0, &n, &same).is_none());
         let e1 = [FocusEff {
             id: 486,
             base: 1,
             limit: 0,
+            max: -1,
         }];
         assert!(focus_limits(&e1, &n, &same).is_some());
     }

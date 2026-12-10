@@ -668,6 +668,14 @@ impl QuestHost for ThreadHost {
                 _ => f64::from(*list.get(args[1] as usize)?),
             });
         }
+        if key == "IsDiscTome" {
+            // the item by the script thread's loader (an item the zone has not read yet is still an item); the
+            // spell checks by the zone
+            let item = self.item(args[0] as i64 as u32)?;
+            return self
+                .ask(move |s| f64::from(u8::from(s.is_disc_tome_item(&item))))
+                .or(Some(0.0));
+        }
         if key == "GetInstrumentMod" {
             // Mob::GetInstrumentMod may roll the focus effects: it needs the zone mutably
             return self

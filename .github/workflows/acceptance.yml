@@ -248,6 +248,7 @@ jobs:
           EQBOT_CPP_SRC: ${{ github.workspace }}/.acceptance/eqemu
           EQBOT_DIFF_OUT: ${{ github.workspace }}/.acceptance/diff/report.json
           EQBOT_DIFF_DUMP: ${{ github.workspace }}/.acceptance/diff/packets
+          EQBOT_DEBUG_SKILLS: "1"
         run: |
           mkdir -p .acceptance/diff/packets
           cargo test -p eq-bot --test diff_cpp -- --nocapture --test-threads 1

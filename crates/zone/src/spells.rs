@@ -45,6 +45,9 @@ pub struct CastingState {
     pub(crate) song: Option<crate::bard::Song>,
     /// the inventory slot of the item click whose cast is finishing (`casting_spell_inventory_slot`)
     pub(crate) item_cast_slot: Option<i16>,
+    /// the spell whose cast is finishing: upstream's `casting_spell_id` stays set until `ZeroCastingVars` at the end
+    /// of `CastedSpellFinished` (the mana the cast costs is taken, and reported, while it is)
+    pub(crate) finishing_spell: u16,
     /// `m_TargetRing`: the ground location the client sent with its last `OP_CastSpell` (a ring spell
     /// lands there); an NPC keeps the zero vector
     pub(crate) target_ring: [f32; 3],
@@ -410,14 +413,20 @@ impl Server {
         }
     }
     pub(crate) fn spell_mob(&self, id: u16) -> Option<Mob> {
-        if let Some(c) = self.entity.clients.get(&id).filter(|c| !c.combat.dead) {
-            return Some(crate::combat::client_mob(c, &self.combat_data, &self.rules));
+        let mut m = if let Some(c) = self.entity.clients.get(&id).filter(|c| !c.combat.dead) {
+            Some(crate::combat::client_mob(c, &self.combat_data, &self.rules))
+        } else {
+            self.entity
+                .npcs
+                .get(&id)
+                .filter(|n| !n.p_depop && n.current_hp > 0)
+                .map(|n| crate::combat::npc_mob(n, &self.combat_data, &self.rules))
+        };
+        // the formulas read `GetCasterLevel(spell)` from this field (CalcBuffDuration, spells.cpp:2968); it was left at 1
+        if let Some(m) = m.as_mut() {
+            m.caster_level = m.caster_level();
         }
-        self.entity
-            .npcs
-            .get(&id)
-            .filter(|n| !n.p_depop && n.current_hp > 0)
-            .map(|n| crate::combat::npc_mob(n, &self.combat_data, &self.rules))
+        m
     }
 
     /// Mob::SpellFinished(spell_id, target) with no mana: the spell lands on whoever it touches.
@@ -992,7 +1001,7 @@ impl Server {
             } else {
                 FIZZLE
             };
-            self.send_cast_interrupt(id, spell_id, slot, msg);
+            self.send_cast_fizzle(id, spell_id, slot, msg);
             return;
         }
         // DoCastSpell, after the fizzle roll: too little mana is INSUFFICIENT_MANA, then the interrupt
@@ -1346,8 +1355,12 @@ impl Server {
         {
             c.casting.item_cast_slot = Some(cast.item_slot);
         }
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.casting.finishing_spell = cast.spell.id;
+        }
         let ok = self.finish_client_spell_inner(id, &cast, true).await;
         if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.casting.finishing_spell = 0;
             c.casting.item_cast_slot = None;
             // SpellFinished: "handles AA and Discipline recast timers" (the AA one is below)
             if ok
@@ -2037,6 +2050,35 @@ impl Server {
         self.send_spell_mana(id, spell_id, slot as i32, false);
     }
 
+    /// The fizzle of `Mob::CastSpell` (zone/spells.cpp:321-352): the fizzle line to the caster, the "fizzles" line to
+    /// those near (`FilteredMessageCloseString`, spell filter), then `StopCasting` frees the spell bar with an
+    /// `OP_ManaChange`. Unlike `InterruptSpell` it sends no `OP_InterruptCast`.
+    fn send_cast_fizzle(&mut self, id: u16, spell_id: u16, slot: u32, message: u32) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        c.casting.song = None;
+        c.message_string(289, message); // Chat::SpellFailure
+        let name = c.name.clone();
+        let other = if message == crate::bard::MISS_NOTE {
+            1219
+        } else {
+            1218
+        };
+        let range = self.rules.i("Range:SpellMessages") as f32;
+        self.filtered_message_close_string(
+            id,
+            true,
+            range,
+            289,
+            crate::filtered_msgs::F_PC_SPELLS,
+            other,
+            None,
+            &[&name],
+        );
+        self.send_spell_mana(id, spell_id, slot as i32, false);
+    }
+
     pub(crate) fn interrupt_active_spell(&mut self, id: u16) {
         self.interrupt_active_spell_msg(id, INTERRUPTED);
     }
@@ -2422,6 +2464,84 @@ mod knight_tests {
         r.inventoryslot = 0xFFFF;
         r.target_id = u32::from(target);
         eq_rof2::pod::to_vec(&r)
+    }
+
+    /// Client::CheckManaEndUpdate (zone/client.cpp:2433): the OP_ManaChange carries `casting_spell_id`, which is still
+    /// set while the cast that costs the mana finishes.
+    #[tokio::test]
+    async fn the_mana_report_names_the_spell_being_finished() {
+        let (mut s, client, _npc) = world(5);
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.outbox.clear();
+        c.casting.finishing_spell = 702;
+        c.mana -= 3;
+        c.check_mana_end_update();
+        let (_, mc) = c
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == eq_rof2::ops::OP_ManaChange)
+            .expect("a mana change");
+        assert_eq!(mc[8..12], 702u32.to_le_bytes());
+        c.casting.finishing_spell = 0;
+        c.outbox.clear();
+        c.mana -= 1;
+        c.check_mana_end_update();
+        let (_, mc) = c
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == eq_rof2::ops::OP_ManaChange)
+            .unwrap();
+        assert_eq!(mc[8..12], 0u32.to_le_bytes());
+    }
+
+    /// CalcBuffDuration (zone/spells.cpp:2968) goes by the caster's level, not by 1: formula 11 (30 * (level + 3), capped
+    /// by the spell's duration) of a level 30 caster is the cap.
+    #[tokio::test]
+    async fn a_buff_lasts_by_the_level_of_its_caster() {
+        let (mut s, client, _npc) = world(5);
+        s.entity.clients.get_mut(&client).unwrap().level = 30;
+        let m = s.spell_mob(client).unwrap();
+        assert_eq!(m.caster_level, 30);
+        let mut sp = spell(703, -100, 5, false);
+        sp.formula.buff_duration_formula = 11;
+        sp.formula.buff_duration = 270;
+        let d = s
+            .rules
+            .f()
+            .calc_buff_duration(&s.rules.formula, 703, &sp.formula, &m, &m, 0);
+        assert_eq!(d, 270);
+    }
+
+    /// Mob::CastSpell's fizzle (zone/spells.cpp:321-352): the fizzle line and an OP_ManaChange for the caster, the
+    /// "fizzles" line for those near, and no OP_InterruptCast.
+    #[tokio::test]
+    async fn a_fizzle_says_so_and_frees_the_spell_bar_without_an_interrupt() {
+        let (mut s, client, _npc) = world(5);
+        let mut c = Client::new("127.0.0.1:9".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let other = s.entity.add_client(c);
+        s.send_cast_fizzle(client, 702, 0, FIZZLE);
+        let ops_of = |s: &Server, id: u16| -> Vec<(eq_rof2::EmuOp, Vec<u8>)> {
+            s.entity.clients[&id].outbox.clone()
+        };
+        let mine = ops_of(&s, client);
+        assert!(
+            mine.iter().any(
+                |(o, b)| *o == eq_rof2::ops::OP_SimpleMessage && b[..4] == 173u32.to_le_bytes()
+            )
+        );
+        assert!(mine.iter().any(|(o, _)| *o == eq_rof2::ops::OP_ManaChange));
+        assert!(
+            !mine
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_InterruptCast)
+        );
+        assert!(
+            !ops_of(&s, other)
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_InterruptCast)
+        );
     }
 
     /// Client::CheckFizzle: a GM's gem cast says why it cannot fizzle. InterruptSpell: the players near a bard who

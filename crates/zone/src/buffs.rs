@@ -650,7 +650,8 @@ impl Server {
         if spell.formula.endurance_upkeep > 0 {
             buffs.endur_upkeep = true;
         }
-        self.queue_buff_packet(id, slot, &buff, false);
+        // (no OP_Buff duration packet here: DoBuffTic sends SendBuffDurationPacket only where `UpdateClient` is set,
+        // for clients before SoF; this zone serves RoF2 only, spell_effects.cpp:3869-3880)
         self.recalculate_buffs(id);
         // Mob::SpellEffect (UF and later): the whole buff list goes to the client, which is what
         // puts the icon in the buff or song window (OP_Buff only updates a known buff)

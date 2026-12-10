@@ -239,7 +239,13 @@ impl Client {
         // ManaChange_Struct {new_mana, stamina, spell_id, keepcasting, padding[3], slot}
         let mut mc = (mana as u32).to_le_bytes().to_vec();
         mc.extend((end as u32).to_le_bytes());
-        mc.extend(0u32.to_le_bytes());
+        // `mana_change->spell_id = casting_spell_id` (zone/client.cpp:2433)
+        let casting = self
+            .casting
+            .active
+            .as_ref()
+            .map_or(self.casting.finishing_spell, |c| c.spell.id);
+        mc.extend(u32::from(casting).to_le_bytes());
         mc.extend([1, 0, 0, 0]);
         mc.extend((-1i32).to_le_bytes());
         self.queue(OP_ManaChange, mc);

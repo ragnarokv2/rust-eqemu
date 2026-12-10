@@ -1425,23 +1425,19 @@ impl BotWorker {
     async fn step_spell(&self, bot: &Bot) -> Result<(), String> {
         let me = bot.with_model(|m| m.me.id as u32);
         let buff0 = bot.op_count(ops::OP_Buff);
-        let fizzle0 = bot.op_count(ops::OP_InterruptCast);
+        let fizzle0 = bot.with_model(fizzles);
         let mut landed = false;
         for _ in 0..8 {
             bot.cast_spell(SOAK_BUFF_SPELL_ID, me, 2);
             self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
             // the answer to this cast (the buff, or the interrupt of a fizzle), not a fixed 900 ms: on a loaded
             // zone the buff lands later, and a second cast then cancelled the first one in flight
-            let interrupts = bot.op_count(ops::OP_InterruptCast);
+            let before = bot.with_model(fizzles);
             let answered = bot
                 .wait_until(
                     |m| {
                         m.op_counts.get(&ops::OP_Buff.0).copied().unwrap_or(0) > buff0
-                            || m.op_counts
-                                .get(&ops::OP_InterruptCast.0)
-                                .copied()
-                                .unwrap_or(0)
-                                > interrupts
+                            || fizzles(m) > before
                     },
                     Duration::from_secs(6),
                 )
@@ -1454,7 +1450,7 @@ impl BotWorker {
         }
         self.metrics.outcome(
             "spell_interrupts_or_fizzles",
-            bot.op_count(ops::OP_InterruptCast) - fizzle0,
+            (bot.with_model(fizzles) - fizzle0) as u64,
         );
         if !landed {
             return Err("self buff never landed in 8 casts".into());
@@ -1814,23 +1810,16 @@ impl BotWorker {
             self.out("pets_dismissed");
         }
         let me = bot.with_model(|m| m.me.id as u32);
-        // A level 1 caster fizzles most casts (OP_InterruptCast + OP_ManaChange): try again.
+        // A level 1 caster fizzles most casts (the SPELL_FIZZLE line + OP_ManaChange): try again.
         for _ in 0..8 {
             bot.cast_spell(SOAK_PET_SPELL_ID, me, 1);
             self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
             // the pet, or the interrupt of a fizzle: not a fixed 900 ms (a cast that lands after it was
             // cancelled by the next one made a second summon)
-            let interrupts = bot.op_count(ops::OP_InterruptCast);
+            let before = bot.with_model(fizzles);
             if bot
                 .wait_until(
-                    |m| {
-                        has_pet(m)
-                            || m.op_counts
-                                .get(&ops::OP_InterruptCast.0)
-                                .copied()
-                                .unwrap_or(0)
-                                > interrupts
-                    },
+                    |m| has_pet(m) || fizzles(m) > before,
                     Duration::from_secs(6),
                 )
                 .await
@@ -2362,6 +2351,12 @@ impl BotWorker {
             }
         }
     }
+}
+
+/// How many fizzle lines (SPELL_FIZZLE, string 173) the zone has sent: upstream reports a fizzle with that message
+/// and an OP_ManaChange, not an OP_InterruptCast.
+fn fizzles(m: &crate::Model) -> usize {
+    m.messages.iter().filter(|id| **id == 173).count()
 }
 
 #[cfg(test)]

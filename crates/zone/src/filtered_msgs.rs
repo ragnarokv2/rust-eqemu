@@ -16,6 +16,7 @@ use crate::live_opcodes::{HIDE, SHOW_GROUP_ONLY, SHOW_SELF_ONLY};
 /// `eqFilterType`
 pub const F_NONE: usize = 0;
 pub const F_SOCIALS: usize = 2;
+pub const F_PC_SPELLS: usize = 8;
 pub const F_SPELL_CRITS: usize = 11;
 pub const F_MELEE_CRITS: usize = 12;
 pub const F_SPELL_DAMAGE: usize = 13;

@@ -152,8 +152,8 @@ the comparison job, C++ built with Lua on): about 25 minutes.
 | group | invite, accept, group say, disband (two bots) | **Rust bug, fixed**: the disband `OP_GroupUpdate` named the receiver twice; `Group::DisbandGroup` (groups.cpp:920-945) leaves `membername` empty. Mask: see below. |
 | trade | two players, an item in the window, both accept | equal (needed a tradeable item: the starting items are no-drop). |
 | quest | a Lua `Questgiver.lua` (say trigger, `event_trade`, money and experience) installed in both stacks' `quests/<zone>/` | equal: the Lua runs on both and the packets match. |
-| spells | a caster class with a level 1 self buff and a detrimental spell, memorised through the database, cast both | the fizzle roll is random (see mask). |
-| kill | kill the 3 HP dummy and loot its corpse (guaranteed item) | `#[ignore]`d: see "Open". |
+| spells | a level 30 magician (class 13) with Minor Shielding (self buff) and Burst of Flame (on the dummy), memorised through the database, cast both | **Rust bugs, fixed**: (1) `OP_ManaChange` carried spell id 0; upstream sends `casting_spell_id` (client.cpp:2433), still set while the cast that costs the mana finishes. (2) the success `OP_Action` (effect_flag 4, to the target and a client caster) after the first one with flag 0 was missing (spells.cpp:4002, 4647). (3) an `OP_Buff` duration packet went out when a buff was added; RoF2 gets none (spell_effects.cpp:3869-3880). (4) a buff lasted by caster level 1: the formulas read `Mob.caster_level`, which the zone never set (spells.cpp:2968); a level 30 caster's formula 11 buff got 120 ticks, upstream 270. (5) a fizzle sent `OP_InterruptCast` (see below). |
+| kill | kill the 3 HP dummy and loot its corpse (guaranteed item) | see "Open". |
 
 ### Masks added (with the reason)
 - `OP_GroupUpdate` bytes 64..128: `Group::SendLeadershipAAUpdate` (groups.cpp:1085) rewrites one packet's names for every member
@@ -164,11 +164,20 @@ the comparison job, C++ built with Lua on): about 25 minutes.
 - Rows are compared sorted by the `name` column first (two characters).
 
 ### Open
-- **Fizzle**: Rust reports a fizzle as `OP_InterruptCast` (message 173, `send_cast_interrupt`); upstream (spells.cpp:321-352)
-  sends the fizzle line (`MessageString`), the "fizzles" line to the others and `StopCasting` (an `OP_ManaChange`), no
-  `OP_InterruptCast`. Not fixed: a fixed-seed run (see Next) is needed to compare it.
-- **kill**: with the dummy next to the bot the bot never swings (`swings seen 0`, the NPC stays at 100 %) on *either* stack, so it is a
-  scenario problem (what the clone NPC is), not a difference. The basic scenario's fights work.
+- **Fizzle (fixed)**: Rust reported a fizzle as `OP_InterruptCast` (173); upstream (spells.cpp:321-352) sends the fizzle line
+  (`OP_SimpleMessage` 173), the "fizzles" line to those near and `StopCasting` (`OP_ManaChange`), no `OP_InterruptCast`.
+  `Server::send_cast_fizzle` does that now (unit test `a_fizzle_says_so_and_frees_the_spell_bar_without_an_interrupt`); the
+  itests (`cast_until`, `summon_pet`) and the soak bot recognise a fizzle by the 173 line. The spells scenario still uses a level 30
+  caster (the roll is random, so a fizzle would differ in count), and the `OP_InterruptCast` message mask stays for real interrupts.
+- **Specialization reset**: upstream's `Client::GetMaxSkillAfterSpecializationRules` (client.cpp:3215-3295) resets all five
+  specialization skills to 1 when more than one is above 50 (and tells the player); the Rust zone has no such rule. The spells
+  scenario therefore seeds a single specialization (47).
+- **Fizzle chance**: still random; the scenario seeds the casting skills (4, 5, 13, 14, 18, 25) and one specialization so the roll
+  is at its floor, but a fizzle on one stack only would fail a run (the first runs of this scenario did see them).
+- **kill (works now)**: the dummy is a plain `npc_types` row (level 1, 3 HP, damage 0-1) on the bot's start point and the bot attacks every 3 s
+  until it is gone (the pattern of lua_raid.rs); the earlier clone of a zone NPC was never hit on either stack.
+- **OP_GroupUpdate mask**: not narrowed: the RoF2 packet (`GroupJoin_Struct`, 148 bytes) has no action field, so a byte test cannot
+  tell the leadership AA update from a join or a leave.
 - Known extras the C++ sends and Rust does not (not watched): `OP_AltCurrency`, `OP_ChangeSize`, `OP_SetGroupTarget`,
   `OP_XTargetResponse`, `OP_RestState`, more `OP_WearChange`; Rust sends `OP_DzExpeditionInfo` / `OP_DzMemberList` at zone-in.
 - Not done: zoning through a zone line (needs a second zone process on both stacks), bind / death / respawn.

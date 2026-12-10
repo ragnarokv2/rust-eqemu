@@ -35,9 +35,9 @@ Character:WhiteModifier	present	crates/eq-formulas/src/rules.rs	-	int
 Character:YellowModifier	present	crates/eq-formulas/src/rules.rs	-	int
 Character:RedModifier	present	crates/eq-formulas/src/rules.rs	-	int
 Character:AutosaveIntervalS	present	crates/zone/src/client.rs	-	int
-Character:HPRegenMultiplier	present	crates/zone/src/vitals.rs	-	int
-Character:ManaRegenMultiplier	present	crates/zone/src/vitals.rs	-	int
-Character:EnduranceRegenMultiplier	present	crates/zone/src/vitals.rs	-	int
+Character:HPRegenMultiplier	present	crates/zone/src/bot/process.rs	-	int
+Character:ManaRegenMultiplier	present	crates/zone/src/bot/process.rs	-	int
+Character:EnduranceRegenMultiplier	present	crates/zone/src/bot/process.rs	-	int
 Character:OldMinMana	present	crates/zone/src/vitals.rs	-	bool
 Character:HealOnLevel	present	crates/zone/src/vitals.rs	-	bool
 Character:FeignKillsPet	present	crates/zone/src/feign.rs	-	bool
@@ -73,14 +73,14 @@ Character:HeroicIntelligenceMultiplier	present	crates/zone/src/bonuses.rs	-	real
 Character:SkillUpModifier	present	crates/zone/src/gm_training.rs	-	int
 Character:SharedBankPlat	present	crates/zone/src/trade.rs	-	bool
 Character:BindAnywhere	present	crates/zone/src/bind_effects.rs	-	bool
-Character:RestRegenEnabled	present	crates/zone/src/vitals.rs	-	bool
-Character:RestRegenTimeToActivate	present	crates/zone/src/client_packet.rs	-	int
+Character:RestRegenEnabled	present	crates/zone/src/bot/process.rs	-	bool
+Character:RestRegenTimeToActivate	present	crates/zone/src/bot/process.rs	-	int
 Character:RestRegenRaidTimeToActivate	present	crates/zone/src/client_packet.rs	-	int
 Character:KillsPerGroupLeadershipAA	present	crates/zone/src/leadership.rs	-	int
 Character:KillsPerRaidLeadershipAA	present	crates/zone/src/leadership.rs	-	int
 Character:MaxFearDurationForPlayerCharacter	present	crates/zone/src/spell_fear.rs	-	int
 Character:MaxCharmDurationForPlayerCharacter	present	crates/zone/src/pet_kinds.rs	-	int
-Character:BaseHPRegenBonusRaces	present	crates/zone/src/stats_window.rs	-	int
+Character:BaseHPRegenBonusRaces	present	crates/zone/src/bot/process.rs	-	int
 Character:SoDClientUseSoDHPManaEnd	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:UseRaceClassExpBonuses	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:UseOldRaceExpPenalties	present	crates/eq-formulas/src/rules.rs	-	bool
@@ -688,7 +688,7 @@ Bots:GroupBuffing	missing		-	bool
 Bots:RaidBuffing	missing		-	bool
 Bots:HealRotationMaxMembers	missing		-	int
 Bots:HealRotationMaxTargets	missing		-	int
-Bots:ManaRegen	missing		-	real
+Bots:ManaRegen	present	crates/zone/src/bot/process.rs	-	real
 Bots:PreferNoManaCommandSpells	missing		-	bool
 Bots:QuestableSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:SpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
@@ -706,7 +706,7 @@ Bots:OldResurrectionSicknessSpell	missing		-	int
 Bots:ResurrectionSicknessSpell	missing		-	int
 Bots:AllowPickpocketCommand	missing		-	bool
 Bots:BotHealOnLevel	missing		-	bool
-Bots:AutosaveIntervalSeconds	missing		-	int
+Bots:AutosaveIntervalSeconds	present	crates/zone/src/bot/process.rs	-	int
 Bots:CazicTouchBotsOwner	missing		-	bool
 Bots:BotsClickItemsMinLvl	present	crates/zone/src/bot/commands/lists.rs	-	int
 Bots:BotsCanClickItems	present	crates/zone/src/bot/commands/lists.rs	-	bool

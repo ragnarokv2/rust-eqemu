@@ -131,6 +131,7 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
         base,
         base_ac,
         worn: vec![],
+        process: Default::default(),
         show_helm: true,
         spawn_status: false,
         expansion_bitmask: e.expansion_bitmask,
@@ -299,6 +300,10 @@ impl Server {
             b.owner = Some(owner);
             // _lastZoneId = GetZoneID()
             b.last_zone_id = zone_id;
+            // m_auto_save_timer.Start(Bots:AutosaveIntervalSeconds * 1000)
+            b.process
+                .auto_save
+                .start((self.rules.i("Bots:AutosaveIntervalSeconds") as u32).wrapping_mul(1000));
         }
         // helmtexture = 0; texture = 0 (propagates to FillSpawnStruct)
         n.helmtexture = 0;

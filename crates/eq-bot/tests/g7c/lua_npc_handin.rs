@@ -1,6 +1,6 @@
 //! `NPC:CheckHandin`, `NPC:ReturnHandinItems`, `NPC:MerchantCloseShop` and `NPC:MerchantOpenShop` (gate G7): a hand-in
 //! NPC's script takes the ration it is given (`CheckHandin` is true, nothing comes back) and sends back a flask it
-//! has no use for (`CheckHandin` is false, `ReturnHandinItems` puts it on the cursor with the "no need" line); a
+//! has no use for (`CheckHandin` is false, `ReturnHandinItems` puts it on the cursor); a
 //! merchant NPC is closed by a player script (`MerchantCloseShop`): the shop request is then answered with the close
 //! command, and after `MerchantOpenShop` with the open command again. Runs a real stack (scratch tables); skips
 //! without `EQEMU_SERVER_DIR`.
@@ -136,12 +136,12 @@ fn group7c_npc_handin_and_merchant() {
                 ));
             }
         }
-        if !bot.with_model(|m| {
-            m.chat
-                .iter()
-                .any(|x| x.text.contains("I have no need for this"))
-        }) {
-            bad.push("ReturnHandinItems: no \"I have no need for this\" line".into());
+        // the flask the script had no use for is on the cursor again (slot 33)
+        if bot.with_model(|m| m.inv.get(&33).copied()) != Some(3646) {
+            bad.push(format!(
+                "ReturnHandinItems: the flask is not back on the cursor ({:?})",
+                bot.with_model(|m| m.inv.clone())
+            ));
         }
         // the merchant: open, closed, open again
         let last_command = |bot: &eq_bot::Bot| bot.with_model(|m| m.shop_commands.last().copied());

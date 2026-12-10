@@ -44,6 +44,16 @@ const ALIVE: &[(&str, &str)] = &[
         "true",
     ),
     ("tostring(#el:GetNPCList().entries >= 1)", "true"),
+    // nobody is fighting yet, the client has no corpse, and there is nothing to delete or clear
+    ("tostring(el:Fighting(n))", "false"),
+    ("tostring(el:Fighting(me))", "false"),
+    (
+        "tostring(#el:GetCloseMobList(me, 100000).entries >= 1)",
+        "true",
+    ),
+    ("tostring(el:GetCorpseByOwner(me).null)", "true"),
+    ("el:DeletePlayerCorpses()", "0"),
+    ("tostring(el:ClearClientPetitionQueue())", "nil"),
     (
         "tostring(#el:GetMobList().entries >= #el:GetNPCList().entries + 1)",
         "true",

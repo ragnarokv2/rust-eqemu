@@ -11566,7 +11566,7 @@ zone/zonedb.cpp ZoneDatabase::SaveAuras	present	crates/zone/src/aura.rs	-
 zone/zonedb.cpp ZoneDatabase::SaveBuffs	present	crates/zone/src/buffs.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SaveCharacterBandolier	present	crates/zone/src/bandolier.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SaveCharacterBinds	present	crates/zone/src/zonedb.rs	-	
-zone/zonedb.cpp ZoneDatabase::SaveCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::SaveCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zonedb.cpp ZoneDatabase::SaveCharacterCurrency	present	crates/zone/src/zonedb.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterData	present	crates/zone/src/zonedb.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterDiscipline	present	crates/zone/src/gmcmd_rest.rs	-	evidence.tsv

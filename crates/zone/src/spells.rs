@@ -1030,6 +1030,8 @@ impl Server {
                 FIZZLE
             };
             self.send_cast_fizzle(id, spell_id, slot, msg);
+            // DoCastSpell: TryTriggerOnCastRequirement
+            crate::client_packet::heap(|| self.try_trigger_on_cast_requirement(id)).await;
             return;
         }
         // DoCastSpell, after the fizzle roll: too little mana is INSUFFICIENT_MANA, then the interrupt
@@ -1583,7 +1585,11 @@ impl Server {
             interrupt_chance(
                 cast.origin,
                 c.position,
-                c.pp.skills[eq_formulas::mob::skill::CHANNELING],
+                // GetSkill: with the skill modifier of the worn items
+                crate::bonuses::ItemBonuses::calc(c, &self.rules).modded_skill(
+                    eq_formulas::mob::skill::CHANNELING,
+                    u32::from(c.pp.skills[eq_formulas::mob::skill::CHANNELING]),
+                ) as _,
                 cast.attacks,
                 channel_bonus,
             )
@@ -1841,12 +1847,15 @@ impl Server {
         // (MemorizeSpell, memSpellSpellbar = 3). A bard's song gets the gem refresh only with
         // Character:EnableBardMelody (upstream writes `RuleB(Spells, EnableBardMelody)`; the macro ignores
         // the category).
-        let refresh_gem = casted
+        // (Client::MemorizeSpell takes any slot inside the spellbook, 720 in RoF2: an item's or an ability's too;
+        // a bard song from a gem is the one case that skips it)
+        let bard_song_mode = mob.class == crate::bard::BARD
+            && crate::bard::is_bard_song(entry)
             && cast.slot < MAX_GEMS
-            && cast.aa_rank == 0
-            && cast.item_slot < 0
-            && (!(mob.class == crate::bard::BARD && crate::bard::is_bard_song(entry))
-                || self.rules.b("Character:EnableBardMelody"));
+            && entry.formula.buff_duration != 0xFFFF;
+        let refresh_gem = casted
+            && cast.slot < 720
+            && (!bard_song_mode || self.rules.b("Character:EnableBardMelody"));
         if refresh_gem && let Some(c) = self.entity.clients.get_mut(&id) {
             let mut p = cast.slot.to_le_bytes().to_vec();
             p.extend(u32::from(entry.id).to_le_bytes());
@@ -2790,6 +2799,23 @@ mod knight_tests {
         s.handle_cast_spell(client, &gem_cast(0, 710, npc)).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100, "it landed");
         assert!(!s.entity.clients[&client].casting.recast.contains_key(&710));
+    }
+
+    /// CastedSpellFinished: Client::MemorizeSpell takes any slot inside the spellbook (spells.cpp:1824, client.cpp:3346),
+    /// so an item click refreshes its slot too.
+    #[tokio::test]
+    async fn an_item_click_sends_the_memorize_refresh_of_its_slot() {
+        let (mut s, client, _npc) = world(5);
+        let sp = spell(711, 5, 6, false);
+        s.spells.insert_for_test(sp.clone());
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        s.cast_spell_from_item_slot(client, client, &Arc::new(sp), -1, 0)
+            .await;
+        let memorized = s.entity.clients[&client]
+            .outbox
+            .iter()
+            .any(|(op, b)| *op == eq_rof2::ops::OP_MemorizeSpell && b[0..4] == 22u32.to_le_bytes());
+        assert!(memorized);
     }
 
     /// Client::CheckFizzle: a GM's gem cast says why it cannot fizzle. InterruptSpell: the players near a bard who

@@ -619,6 +619,10 @@ impl Server {
             if !c.is_ld() && c.zoneinpacket_timer.check() {
                 c.send_all_packets();
             }
+            // client_process.cpp:98: SetHP(-100) every tick while dead
+            if c.combat.dead {
+                c.current_hp = -100;
+            }
             // RespawnFromHoverTimer: the window ran out, so the bind point
             if c.combat.dead
                 && c.hover_timer

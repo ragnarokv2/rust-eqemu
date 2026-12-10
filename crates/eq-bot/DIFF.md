@@ -165,7 +165,6 @@ the comparison job, C++ built with Lua on): about 25 minutes.
   and queues it each time; the RoF2 encoder runs later, so the first member's copy goes out with the last member's name. The
   Rust zone sends each its own name. (This also hides the member name of join/leave packets: narrow it if one of those matters.)
 - `OP_InterruptCast` bytes 4..8 (message id): a fizzle is a random roll on both stacks.
-- `OP_PlayerProfile` bytes 948..952: `cur_hp` of a respawned character (-100 upstream, the maximum in Rust; not traced).
 - `OP_PlayerProfile` bytes 17421..17425: the player's own entity id in the second zone (a zone numbers its mobs in spawn order, and which NPCs a spawn group picks is random).
 - `character_skills[*].value` in the spells scenario: a cast can raise a casting skill by one (random skill-up roll on both stacks).
 - `character_data[1].endurance`: regen tics, the second character of the two-player scenarios.

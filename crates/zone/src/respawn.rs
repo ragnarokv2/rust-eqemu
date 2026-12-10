@@ -124,8 +124,8 @@ impl Server {
                     p.push(0);
                     c.queue(OP_ZonePlayerToBind, p);
                     c.position = pos;
-                    // RestoreHealth, RestoreMana, RestoreEndurance
-                    c.set_hp(c.max_hp);
+                    // RestoreHealth is a no-op while dead (client.cpp:1823), so HP stays -100
+                    // until the next tick; then RestoreMana, RestoreEndurance
                     c.set_mana(c.max_mana);
                     c.set_endurance(c.max_end);
                 }
@@ -214,7 +214,6 @@ impl Server {
         let z = ns.spawn.z();
         ns.spawn.set_z(z + 6);
         c.combat.dead = false;
-        c.current_hp = i64::from(c.pp.cur_hp);
         self.entity
             .queue_clients(Some(id), true, OP_ZoneEntry, pod::bytes(&ns));
     }

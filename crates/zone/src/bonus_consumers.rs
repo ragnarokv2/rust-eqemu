@@ -503,6 +503,25 @@ pub(crate) mod tests {
         );
     }
 
+    /// Client::CheckIncreaseSkill asks GetMaxSkillAfterSpecializationRules (client.cpp:3056), which resets the five
+    /// specialization skills to 1 when more than one is above 50 (client.cpp:3215-3295), and leaves one alone.
+    #[tokio::test]
+    async fn a_skill_check_resets_too_many_specializations() {
+        let (mut s, c, _) = zone_fixture();
+        for k in 43..=47 {
+            s.cl(c).unwrap().pp.skills[k] = 200;
+        }
+        s.check_increase_skill(c, 47, None, 0);
+        let skills = s.cl(c).unwrap().pp.skills; // (a copy: the profile is packed)
+        assert_eq!(&skills[43..=47], &[1, 1, 1, 1, 1]);
+        // a single specialization stays, the others are held to 50
+        s.cl(c).unwrap().pp.skills[47] = 200;
+        s.check_increase_skill(c, 47, None, 0);
+        let skills = s.cl(c).unwrap().pp.skills;
+        assert_eq!(skills[47], 200);
+        assert_eq!(s.max_skill_after_specialization(c, 43, 200), 50);
+    }
+
     /// RaiseSkillCap (247) reads the entry of the asked skill, the best of the buffs; SecondaryForte is
     /// an AA bonus only; ReduceFallDamage and TrapCircumvention add up.
     #[tokio::test]
@@ -520,8 +539,8 @@ pub(crate) mod tests {
             put(&mut s, c, i, id);
         }
         // skill 10 is no specialization: the cap is only raised by the best buff
-        assert_eq!(s.max_skill_after_specialization(c, 10, 200).await, 208);
-        assert_eq!(s.max_skill_after_specialization(c, 12, 200).await, 200);
+        assert_eq!(s.max_skill_after_specialization(c, 10, 200), 208);
+        assert_eq!(s.max_skill_after_specialization(c, 12, 200), 200);
         s.spells.insert_for_test(spell(923, 228, 40, 100, false));
         s.spells.insert_for_test(spell(924, 245, 20, 100, false));
         put(&mut s, c, 3, 923);

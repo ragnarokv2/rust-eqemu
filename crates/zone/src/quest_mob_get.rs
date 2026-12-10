@@ -657,12 +657,7 @@ impl Server {
             }
             // Client::CalcPriceMod(other, reverse): the merchant price factor against the NPC's faction
             "CalcPriceMod" => {
-                let f = self
-                    .entity
-                    .npcs
-                    .get(&(args[0] as u16))
-                    .map_or(0, |n| n.npc_type.combat.faction);
-                f64::from(self.get_client_price_mod(id, f, args[1] != 0.0))
+                f64::from(self.get_client_price_mod(id, args[0] as u16, args[1] != 0.0))
             }
             // Mob::GetAA(rank_id) / GetAAByAAID(aa_id): the rank value of the ability
             "GetAA" | "GetAAByAAID" => {
@@ -1332,9 +1327,7 @@ impl Server {
                 }
                 let value = c.pp.skills[skill] + a[1] as i64 as u32;
                 let (_, cap) = self.skill_caps_of(id, skill);
-                let max = self
-                    .max_skill_after_specialization(id, skill, cap as u16)
-                    .await;
+                let max = self.max_skill_after_specialization(id, skill, cap as u16);
                 self.set_skill(id, skill, value.min(u32::from(max)) as u16)
                     .await;
             }

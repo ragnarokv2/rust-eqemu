@@ -401,6 +401,8 @@ async fn a_bot_is_created_spawned_listed_camped_and_deleted() {
         ("saylink", ""),
         ("data_buckets", ""),
         ("quest_globals", ""),
+        // AI_AddBotSpells reads the bot's spell list (npc_spells 3001 is the warrior's) at ^spawn
+        ("npc_spells", "id >= 3000 AND id < 3100"),
     ];
     itest::with_scratch(tables, |db| async move {
         let prefix = db.t("");

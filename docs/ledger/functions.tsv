@@ -226,7 +226,7 @@ zone/bonuses.cpp Mob::SetHeroicWisBonuses	present	crates/zone/src/bonuses.rs	-
 zone/bonuses.cpp NPC::CalcBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bot.cpp Bot::AI_Bot_Init	unknown		-	
 zone/bot.cpp Bot::AI_Bot_Start	unknown		-	
-zone/bot.cpp Bot::AI_Process	present	crates/zone/src/bot/commands/orders.rs	-	
+zone/bot.cpp Bot::AI_Process	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::AI_Stop	unknown		-	
 zone/bot.cpp Bot::AddBotItem	unknown		-	
 zone/bot.cpp Bot::AddBotSpellSetting	unknown		-	
@@ -569,7 +569,7 @@ zone/bot.cpp Bot::TryFinishingBlow	unknown		-
 zone/bot.cpp Bot::TryIdleChecks	unknown		-	
 zone/bot.cpp Bot::TryItemClick	present	crates/zone/src/bot/commands/lists.rs	-	
 zone/bot.cpp Bot::TryMeditate	unknown		-	
-zone/bot.cpp Bot::TryNonCombatMovementChecks	unknown		-	
+zone/bot.cpp Bot::TryNonCombatMovementChecks	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::TryPursueTarget	unknown		-	
 zone/bot.cpp Bot::UpdateBotSpellSetting	unknown		-	
 zone/bot.cpp Bot::UpdateGroupCastingRoles	unknown		-	
@@ -10114,7 +10114,7 @@ zone/pets.cpp ZoneDatabase::GetPoweredPetEntry	present	crates/zone/src/pets.rs	-
 zone/position.cpp CalculateHeadingAngleBetweenPositions	present	crates/eq-map/src/position.rs	-	evidence.tsv
 zone/position.cpp Distance	present	crates/zone/src/cheat_manager.rs	-	3 definitions
 zone/position.cpp DistanceNoZ	present	crates/zone/src/quest.rs	-	2 definitions
-zone/position.cpp DistanceSquared	present	crates/zone/src/spell_tail.rs	-	3 definitions
+zone/position.cpp DistanceSquared	present	crates/zone/src/bot/ai.rs	-	3 definitions
 zone/position.cpp DistanceSquaredNoZ	present	crates/zone/src/pets.rs	-	2 definitions
 zone/position.cpp GetReciprocalHeading	present	crates/eq-map/src/position.rs	-	evidence.tsv
 zone/position.cpp IsHeadingEqual	present	crates/eq-map/src/position.rs	-	evidence.tsv

@@ -161,13 +161,10 @@ fn words(name: &str) -> Vec<String> {
     out
 }
 
-/// "S1 bots" or "S2 mercenaries" when a word of the name says so.
+/// "S2 mercenaries" when a word of the name says so (S1 bots is in scope since 2026-12-10).
 fn bot_or_merc(name: &str) -> Option<&'static str> {
     let w = words(name);
-    if w.iter().any(|x| x == "bot" || x == "bots") {
-        Some("S1 bots")
-    } else if w
-        .iter()
+    if w.iter()
         .any(|x| ["merc", "mercs", "mercenary", "mercenaries"].contains(&x.as_str()))
     {
         Some("S2 mercenaries")
@@ -579,7 +576,6 @@ fn lua_api(root: &Path, bot: &Bot) -> Result<Inventory, String> {
         .into_iter()
         .map(|((class, name, kind), regs)| {
             let ex = match class.as_str() {
-                "Bot" | "BotList" => Some("S1 bots"),
                 "Merc" => Some("S2 mercenaries"),
                 // a method of another class with Bot or Merc in its name (`Entity:IsBot`,
                 // `Client:GetBotSpawnLimit`) stays in scope: scripts call it with bots off
@@ -854,12 +850,12 @@ fn spell_effects(root: &Path, repo: &Repo) -> Result<Inventory, String> {
             let is_bot = |u: &&str| {
                 let f = file(u);
                 let base = f.rsplit('/').next().unwrap_or("").to_string();
-                base.starts_with("bot") || base.starts_with("merc")
+                base.starts_with("merc")
             };
             let ex = if uses.is_empty() {
                 Some("no upstream code names it")
             } else if uses.iter().all(is_bot) {
-                Some("S1 bots")
+                Some("S2 mercenaries")
             } else {
                 None
             };
@@ -877,7 +873,7 @@ fn spell_effects(root: &Path, repo: &Repo) -> Result<Inventory, String> {
     Ok(Inventory {
         key: "spell-effects",
         title: "Spell effect ids",
-        how: "Unit: an id of `namespace SpellEffect` in `common/spdat.h`. Excluded: no file of `zone/`, `world/` or `common/` names the id (nothing to port), or only bot and mercenary files do. Present: a file of `crates/zone/src` uses the id's number (a literal, or a constant of the crate with that value) in one of these forms: the pattern of a `match` arm or a `matches!`, `== N` / `!= N`, `[..].contains(..)`, each on an expression that names `effect`, `effect_id`, `effectid` or `spa` (or is `fx.id`, `e.id` or `e` in a file whose name starts with `spell`, or in `aa_bonuses.rs`); an argument passed to a function parameter with one of those four names (`buff_effect_sum(id, 59)`); or any use, outside its definition, of a constant named `SE_x` or of a constant that carries the id's upstream name (`DAMAGE_SHIELD` for `DamageShield`, case and underscores ignored). An id handled in a form the scan does not know reads as missing until `evidence.tsv` names the place. The note of a missing row lists the upstream files that name the id.",
+        how: "Unit: an id of `namespace SpellEffect` in `common/spdat.h`. Excluded: no file of `zone/`, `world/` or `common/` names the id (nothing to port), or only mercenary files do. Present: a file of `crates/zone/src` uses the id's number (a literal, or a constant of the crate with that value) in one of these forms: the pattern of a `match` arm or a `matches!`, `== N` / `!= N`, `[..].contains(..)`, each on an expression that names `effect`, `effect_id`, `effectid` or `spa` (or is `fx.id`, `e.id` or `e` in a file whose name starts with `spell`, or in `aa_bonuses.rs`); an argument passed to a function parameter with one of those four names (`buff_effect_sum(id, 59)`); or any use, outside its definition, of a constant named `SE_x` or of a constant that carries the id's upstream name (`DAMAGE_SHIELD` for `DamageShield`, case and underscores ignored). An id handled in a form the scan does not know reads as missing until `evidence.tsv` names the place. The note of a missing row lists the upstream files that name the id.",
         bot: false,
         rows,
     })
@@ -899,7 +895,6 @@ fn rules(root: &Path, repo: &Repo) -> Result<Inventory, String> {
         .into_iter()
         .map(|r| {
             let ex = match r[0].split(':').next() {
-                Some("Bots") => Some("S1 bots"),
                 Some("Mercs") => Some("S2 mercenaries"),
                 _ => None,
             };
@@ -922,12 +917,7 @@ fn rules(root: &Path, repo: &Repo) -> Result<Inventory, String> {
 fn file_excluded(f: &str) -> Option<&'static str> {
     let base = f.rsplit('/').next().unwrap_or(f);
     let stem = base.trim_end_matches(".cpp");
-    if base.starts_with("bot")
-        || f.contains("/bot_commands/")
-        || ["lua_bot", "perl_bot"].contains(&stem)
-    {
-        Some("S1 bots")
-    } else if base.starts_with("merc") || ["lua_merc", "perl_merc"].contains(&stem) {
+    if base.starts_with("merc") || ["lua_merc", "perl_merc"].contains(&stem) {
         Some("S2 mercenaries")
     } else if base.starts_with("perl_")
         || base.starts_with("embperl")
@@ -1027,9 +1017,7 @@ fn db_tables(root: &Path) -> Result<Inventory, String> {
         .map(|r| {
             let p = format!("crates/eq-db-repos/src/tables/{}.rs", r[0]);
             let found = root.join(&p).exists().then_some(p.as_str());
-            let ex = if r[0].starts_with("bot_") {
-                Some("S1 bots")
-            } else if r[0].starts_with("merc") && !r[0].starts_with("merchant") {
+            let ex = if r[0].starts_with("merc") && !r[0].starts_with("merchant") {
                 Some("S2 mercenaries")
             } else {
                 None
@@ -1073,7 +1061,7 @@ fn db_updates(root: &Path, repo: &Repo) -> Result<Inventory, String> {
     Ok(Inventory {
         key: "db-updates",
         title: "Database update entries",
-        how: "Unit: a `ManifestEntry` of `common/database/database_update_manifest.h` or `database_update_manifest_custom.h` (the bot manifest is out with S1). Present: the entry's description is a string literal in a non-test Rust file, which is how a Rust copy of the manifest would carry it.",
+        how: "Unit: a `ManifestEntry` of `common/database/database_update_manifest.h` or `database_update_manifest_custom.h` (the bot manifest, `database_update_manifest_bots.h`, comes in with phase B1 of `docs/bots-mercs-plan.md`). Present: the entry's description is a string literal in a non-test Rust file, which is how a Rust copy of the manifest would carry it.",
         bot: false,
         rows,
     })
@@ -1142,9 +1130,8 @@ mod tests {
 
     #[test]
     fn bot_and_merc_words() {
-        assert_eq!(bot_or_merc("GetBotByID"), Some("S1 bots"));
-        assert_eq!(bot_or_merc("IsBot"), Some("S1 bots"));
-        assert_eq!(bot_or_merc("EVENT_SPELL_EFFECT_BOT"), Some("S1 bots"));
+        assert_eq!(bot_or_merc("GetBotByID"), None);
+        assert_eq!(bot_or_merc("EVENT_SPELL_EFFECT_BOT"), None);
         assert_eq!(
             bot_or_merc("OP_MercenaryDataRequest"),
             Some("S2 mercenaries")
@@ -1252,7 +1239,7 @@ fn f(effect: i32, sp: &Spell, level: i32) {
         );
         up(
             "quest_events",
-            "0\tEVENT_SAY\tevent_say\n1\tEVENT_DEATH\tevent_death\n2\tEVENT_SLAY\tevent_slay\n3\tEVENT_BOT_X\tevent_bot_x\n",
+            "0\tEVENT_SAY\tevent_say\n1\tEVENT_DEATH\tevent_death\n2\tEVENT_SLAY\tevent_slay\n3\tEVENT_MERC_X\tevent_merc_x\n",
         );
         up(
             "gm_commands",
@@ -1260,7 +1247,7 @@ fn f(effect: i32, sp: &Spell, level: i32) {
         );
         up(
             "rules",
-            "Character:UseXPConScaling\tbool\nCharacter:Other\tint\nBots:Enabled\tbool\n",
+            "Character:UseXPConScaling\tbool\nCharacter:Other\tint\nMercs:AllowMercs\tbool\n",
         );
         up(
             "zone_client_opcodes",
@@ -1309,7 +1296,7 @@ fn f(effect: i32, sp: &Spell, level: i32) {
                 "EVENT_SAY=present",
                 "EVENT_DEATH=missing",
                 "EVENT_SLAY=missing",
-                "EVENT_BOT_X=excluded"
+                "EVENT_MERC_X=excluded"
             ]
         );
         assert_eq!(ev.rows[0].bot, "tests/a.rs");
@@ -1324,7 +1311,7 @@ fn f(effect: i32, sp: &Spell, level: i32) {
             [
                 "Character:UseXPConScaling=present",
                 "Character:Other=missing",
-                "Bots:Enabled=excluded"
+                "Mercs:AllowMercs=excluded"
             ]
         );
         let ops = zone_client_opcodes(&dir, &repo, &bot).unwrap();
@@ -1337,7 +1324,8 @@ fn f(effect: i32, sp: &Spell, level: i32) {
 
     #[test]
     fn excluded_files() {
-        assert_eq!(file_excluded("zone/bot_command.cpp"), Some("S1 bots"));
+        assert_eq!(file_excluded("zone/bot_command.cpp"), None);
+        assert_eq!(file_excluded("zone/merc.cpp"), Some("S2 mercenaries"));
         assert_eq!(
             file_excluded("zone/lua_client.cpp"),
             Some("counted in lua-api")

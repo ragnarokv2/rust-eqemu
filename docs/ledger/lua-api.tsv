@@ -39,80 +39,80 @@ BT.Undead	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 BT.Vampire	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 BT.VeliousDragon	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 BT.Zek	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
-Bot:AddBotItem	excluded	S1 bots		method, 9 overloads
-Bot:AddItem	excluded	S1 bots	tests/g7c/lua_client_state.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_stat_bonuses.rs	method
-Bot:ApplySpell	excluded	S1 bots		method, 5 overloads
-Bot:ApplySpellGroup	excluded	S1 bots		method, 5 overloads
-Bot:ApplySpellRaid	excluded	S1 bots		method, 6 overloads
-Bot:Camp	excluded	S1 bots		method, 2 overloads
-Bot:ClearDisciplineReuseTimer	excluded	S1 bots		method, 2 overloads
-Bot:ClearItemReuseTimer	excluded	S1 bots		method, 2 overloads
-Bot:ClearSpellRecastTimer	excluded	S1 bots		method, 2 overloads
-Bot:CountAugmentEquippedByID	excluded	S1 bots	tests/g7c/lua_inventory.rs	method
-Bot:CountBotItem	excluded	S1 bots		method
-Bot:CountItemEquippedByID	excluded	S1 bots	tests/g7c/lua_inventory.rs	method
-Bot:DeleteBot	excluded	S1 bots		method
-Bot:DeleteBucket	excluded	S1 bots	tests/g7c/lua_client_state.rs	method
-Bot:Escape	excluded	S1 bots		method
-Bot:Fling	excluded	S1 bots		method, 6 overloads
-Bot:GetAugmentAt	excluded	S1 bots		method
-Bot:GetAugmentIDAt	excluded	S1 bots		method
-Bot:GetAugmentIDsBySlotID	excluded	S1 bots	tests/g7c/lua_inventory.rs	method
-Bot:GetBaseAGI	excluded	S1 bots	tests/g7c/lua_client_profile.rs	method
-Bot:GetBaseCHA	excluded	S1 bots	tests/g7c/lua_client_profile.rs	method
-Bot:GetBaseDEX	excluded	S1 bots	tests/g7c/lua_client_profile.rs	method
-Bot:GetBaseINT	excluded	S1 bots	tests/g7c/lua_client_profile.rs	method
-Bot:GetBaseSTA	excluded	S1 bots	tests/g7c/lua_client_profile.rs	method
-Bot:GetBaseSTR	excluded	S1 bots	tests/g7c/lua_client_profile.rs	method
-Bot:GetBaseWIS	excluded	S1 bots	tests/g7c/lua_client_profile.rs	method
-Bot:GetBotID	excluded	S1 bots		method
-Bot:GetBotItem	excluded	S1 bots		method
-Bot:GetBotItemIDBySlot	excluded	S1 bots		method
-Bot:GetBucket	excluded	S1 bots	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_wander.rs tests/ops_eq/lua_bots_off.rs	method
-Bot:GetBucketExpires	excluded	S1 bots	tests/g7c/lua_npc_wander.rs	method
-Bot:GetBucketRemaining	excluded	S1 bots	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_wander.rs	method
-Bot:GetClassAbbreviation	excluded	S1 bots	tests/g7c/lua_client_profile.rs	method
-Bot:GetDisciplineReuseTimer	excluded	S1 bots		method, 2 overloads
-Bot:GetExpansionBitmask	excluded	S1 bots		method
-Bot:GetGroup	excluded	S1 bots	tests/g7c/lua_group.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_raid.rs	method
-Bot:GetHealAmount	excluded	S1 bots		method
-Bot:GetInstrumentMod	excluded	S1 bots		method
-Bot:GetItemAt	excluded	S1 bots		method
-Bot:GetItemIDAt	excluded	S1 bots		method
-Bot:GetItemReuseTimer	excluded	S1 bots		method, 2 overloads
-Bot:GetOwner	excluded	S1 bots	tests/g7c/lua_mob_npc.rs	method
-Bot:GetRaceAbbreviation	excluded	S1 bots	tests/g7c/lua_client_profile.rs	method
-Bot:GetRawItemAC	excluded	S1 bots		method
-Bot:GetSpellDamage	excluded	S1 bots		method
-Bot:GetSpellRecastTimer	excluded	S1 bots		method, 2 overloads
-Bot:HasAugmentEquippedByID	excluded	S1 bots	tests/g7c/lua_inventory.rs	method
-Bot:HasBotItem	excluded	S1 bots		method
-Bot:HasBotSpellEntry	excluded	S1 bots		method
-Bot:HasItemEquippedByID	excluded	S1 bots	tests/g7c/lua_inventory.rs	method
-Bot:IsGrouped	excluded	S1 bots	tests/g7c/lua_client_profile.rs	method
-Bot:IsSitting	excluded	S1 bots	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs	method
-Bot:IsStanding	excluded	S1 bots	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs	method
-Bot:OwnerMessage	excluded	S1 bots		method
-Bot:RaidGroupSay	excluded	S1 bots		method
-Bot:ReloadBotDataBuckets	excluded	S1 bots		method
-Bot:ReloadBotOwnerDataBuckets	excluded	S1 bots		method
-Bot:ReloadBotSpellSettings	excluded	S1 bots		method
-Bot:ReloadBotSpells	excluded	S1 bots		method
-Bot:RemoveBotItem	excluded	S1 bots		method
-Bot:SendPayload	excluded	S1 bots	tests/scenarios/gm_events_points.rs	method, 2 overloads
-Bot:SendSpellAnim	excluded	S1 bots		method
-Bot:SetBucket	excluded	S1 bots	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_wander.rs	method, 2 overloads
-Bot:SetDisciplineReuseTimer	excluded	S1 bots		method, 2 overloads
-Bot:SetExpansionBitmask	excluded	S1 bots		method
-Bot:SetItemReuseTimer	excluded	S1 bots		method, 2 overloads
-Bot:SetSpellDuration	excluded	S1 bots		method, 4 overloads
-Bot:SetSpellDurationGroup	excluded	S1 bots		method, 4 overloads
-Bot:SetSpellDurationRaid	excluded	S1 bots		method, 5 overloads
-Bot:SetSpellRecastTimer	excluded	S1 bots		method, 2 overloads
-Bot:Signal	excluded	S1 bots	tests/g7c/lua_actions.rs tests/ops_eq/register_events.rs	method
-Bot:Sit	excluded	S1 bots	tests/g7c/lua_client_state.rs	method
-Bot:Stand	excluded	S1 bots	tests/g7c/lua_client_state.rs	method
-BotList.entries (property)	excluded	S1 bots	tests/g7c/lua_corpse.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/corpses.rs tests/ops_eq/depop_timer.rs tests/ops_eq/doors_and_npcs.rs tests/ops_eq/lua_bots_off.rs tests/ops_eq/spawn_depop.rs tests/ops_eq/spawn_shapes.rs	property
+Bot:AddBotItem	missing			method, 9 overloads
+Bot:AddItem	missing		tests/g7c/lua_client_state.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_stat_bonuses.rs	method
+Bot:ApplySpell	missing			method, 5 overloads
+Bot:ApplySpellGroup	missing			method, 5 overloads
+Bot:ApplySpellRaid	missing			method, 6 overloads
+Bot:Camp	missing			method, 2 overloads
+Bot:ClearDisciplineReuseTimer	missing			method, 2 overloads
+Bot:ClearItemReuseTimer	missing			method, 2 overloads
+Bot:ClearSpellRecastTimer	missing			method, 2 overloads
+Bot:CountAugmentEquippedByID	missing		tests/g7c/lua_inventory.rs	method
+Bot:CountBotItem	missing			method
+Bot:CountItemEquippedByID	missing		tests/g7c/lua_inventory.rs	method
+Bot:DeleteBot	missing			method
+Bot:DeleteBucket	missing		tests/g7c/lua_client_state.rs	method
+Bot:Escape	missing			method
+Bot:Fling	missing			method, 6 overloads
+Bot:GetAugmentAt	missing			method
+Bot:GetAugmentIDAt	missing			method
+Bot:GetAugmentIDsBySlotID	missing		tests/g7c/lua_inventory.rs	method
+Bot:GetBaseAGI	missing		tests/g7c/lua_client_profile.rs	method
+Bot:GetBaseCHA	missing		tests/g7c/lua_client_profile.rs	method
+Bot:GetBaseDEX	missing		tests/g7c/lua_client_profile.rs	method
+Bot:GetBaseINT	missing		tests/g7c/lua_client_profile.rs	method
+Bot:GetBaseSTA	missing		tests/g7c/lua_client_profile.rs	method
+Bot:GetBaseSTR	missing		tests/g7c/lua_client_profile.rs	method
+Bot:GetBaseWIS	missing		tests/g7c/lua_client_profile.rs	method
+Bot:GetBotID	missing			method
+Bot:GetBotItem	missing			method
+Bot:GetBotItemIDBySlot	missing			method
+Bot:GetBucket	missing		tests/g7c/lua_client_state.rs tests/g7c/lua_npc_wander.rs tests/ops_eq/lua_bots_off.rs	method
+Bot:GetBucketExpires	missing		tests/g7c/lua_npc_wander.rs	method
+Bot:GetBucketRemaining	missing		tests/g7c/lua_client_state.rs tests/g7c/lua_npc_wander.rs	method
+Bot:GetClassAbbreviation	missing		tests/g7c/lua_client_profile.rs	method
+Bot:GetDisciplineReuseTimer	missing			method, 2 overloads
+Bot:GetExpansionBitmask	missing			method
+Bot:GetGroup	missing		tests/g7c/lua_group.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_raid.rs	method
+Bot:GetHealAmount	missing			method
+Bot:GetInstrumentMod	missing			method
+Bot:GetItemAt	missing			method
+Bot:GetItemIDAt	missing			method
+Bot:GetItemReuseTimer	missing			method, 2 overloads
+Bot:GetOwner	missing		tests/g7c/lua_mob_npc.rs	method
+Bot:GetRaceAbbreviation	missing		tests/g7c/lua_client_profile.rs	method
+Bot:GetRawItemAC	missing			method
+Bot:GetSpellDamage	missing			method
+Bot:GetSpellRecastTimer	missing			method, 2 overloads
+Bot:HasAugmentEquippedByID	missing		tests/g7c/lua_inventory.rs	method
+Bot:HasBotItem	missing			method
+Bot:HasBotSpellEntry	missing			method
+Bot:HasItemEquippedByID	missing		tests/g7c/lua_inventory.rs	method
+Bot:IsGrouped	missing		tests/g7c/lua_client_profile.rs	method
+Bot:IsSitting	missing		tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs	method
+Bot:IsStanding	missing		tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs	method
+Bot:OwnerMessage	missing			method
+Bot:RaidGroupSay	missing			method
+Bot:ReloadBotDataBuckets	missing			method
+Bot:ReloadBotOwnerDataBuckets	missing			method
+Bot:ReloadBotSpellSettings	missing			method
+Bot:ReloadBotSpells	missing			method
+Bot:RemoveBotItem	missing			method
+Bot:SendPayload	missing		tests/scenarios/gm_events_points.rs	method, 2 overloads
+Bot:SendSpellAnim	missing			method
+Bot:SetBucket	missing		tests/g7c/lua_client_state.rs tests/g7c/lua_npc_wander.rs	method, 2 overloads
+Bot:SetDisciplineReuseTimer	missing			method, 2 overloads
+Bot:SetExpansionBitmask	missing			method
+Bot:SetItemReuseTimer	missing			method, 2 overloads
+Bot:SetSpellDuration	missing			method, 4 overloads
+Bot:SetSpellDurationGroup	missing			method, 4 overloads
+Bot:SetSpellDurationRaid	missing			method, 5 overloads
+Bot:SetSpellRecastTimer	missing			method, 2 overloads
+Bot:Signal	missing		tests/g7c/lua_actions.rs tests/ops_eq/register_events.rs	method
+Bot:Sit	missing		tests/g7c/lua_client_state.rs	method
+Bot:Stand	missing		tests/g7c/lua_client_state.rs	method
+BotList.entries (property)	missing		tests/g7c/lua_corpse.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/corpses.rs tests/ops_eq/depop_timer.rs tests/ops_eq/doors_and_npcs.rs tests/ops_eq/lua_bots_off.rs tests/ops_eq/spawn_depop.rs tests/ops_eq/spawn_shapes.rs	property
 Buff:GetCastOnX	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
 Buff:GetCastOnY	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
 Buff:GetCastOnZ	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method

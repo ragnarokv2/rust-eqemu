@@ -19,29 +19,29 @@ auras	present	crates/eq-db-repos/src/tables/auras.rs	-
 base_data	present	crates/eq-db-repos/src/tables/base_data.rs	-	
 blocked_spells	present	crates/eq-db-repos/src/tables/blocked_spells.rs	-	
 books	present	crates/eq-db-repos/src/tables/books.rs	-	
-bot_blocked_buffs	excluded	S1 bots	-	
-bot_buffs	excluded	S1 bots	-	
-bot_create_combinations	excluded	S1 bots	-	
-bot_data	excluded	S1 bots	-	
-bot_group_members	excluded	S1 bots	-	
-bot_groups	excluded	S1 bots	-	
-bot_guild_members	excluded	S1 bots	-	
-bot_heal_rotation_members	excluded	S1 bots	-	
-bot_heal_rotation_targets	excluded	S1 bots	-	
-bot_heal_rotations	excluded	S1 bots	-	
-bot_inspect_messages	excluded	S1 bots	-	
-bot_inventories	excluded	S1 bots	-	
-bot_owner_options	excluded	S1 bots	-	
-bot_pet_buffs	excluded	S1 bots	-	
-bot_pet_inventories	excluded	S1 bots	-	
-bot_pets	excluded	S1 bots	-	
-bot_settings	excluded	S1 bots	-	
-bot_spell_casting_chances	excluded	S1 bots	-	
-bot_spell_settings	excluded	S1 bots	-	
-bot_spells_entries	excluded	S1 bots	-	
-bot_stances	excluded	S1 bots	-	
-bot_starting_items	excluded	S1 bots	-	
-bot_timers	excluded	S1 bots	-	
+bot_blocked_buffs	present	crates/eq-db-repos/src/tables/bot_blocked_buffs.rs	-	
+bot_buffs	present	crates/eq-db-repos/src/tables/bot_buffs.rs	-	
+bot_create_combinations	present	crates/eq-db-repos/src/tables/bot_create_combinations.rs	-	
+bot_data	present	crates/eq-db-repos/src/tables/bot_data.rs	-	
+bot_group_members	present	crates/eq-db-repos/src/tables/bot_group_members.rs	-	
+bot_groups	present	crates/eq-db-repos/src/tables/bot_groups.rs	-	
+bot_guild_members	present	crates/eq-db-repos/src/tables/bot_guild_members.rs	-	
+bot_heal_rotation_members	present	crates/eq-db-repos/src/tables/bot_heal_rotation_members.rs	-	
+bot_heal_rotation_targets	present	crates/eq-db-repos/src/tables/bot_heal_rotation_targets.rs	-	
+bot_heal_rotations	present	crates/eq-db-repos/src/tables/bot_heal_rotations.rs	-	
+bot_inspect_messages	present	crates/eq-db-repos/src/tables/bot_inspect_messages.rs	-	
+bot_inventories	present	crates/eq-db-repos/src/tables/bot_inventories.rs	-	
+bot_owner_options	present	crates/eq-db-repos/src/tables/bot_owner_options.rs	-	
+bot_pet_buffs	present	crates/eq-db-repos/src/tables/bot_pet_buffs.rs	-	
+bot_pet_inventories	present	crates/eq-db-repos/src/tables/bot_pet_inventories.rs	-	
+bot_pets	present	crates/eq-db-repos/src/tables/bot_pets.rs	-	
+bot_settings	present	crates/eq-db-repos/src/tables/bot_settings.rs	-	
+bot_spell_casting_chances	present	crates/eq-db-repos/src/tables/bot_spell_casting_chances.rs	-	
+bot_spell_settings	present	crates/eq-db-repos/src/tables/bot_spell_settings.rs	-	
+bot_spells_entries	present	crates/eq-db-repos/src/tables/bot_spells_entries.rs	-	
+bot_stances	present	crates/eq-db-repos/src/tables/bot_stances.rs	-	
+bot_starting_items	present	crates/eq-db-repos/src/tables/bot_starting_items.rs	-	
+bot_timers	present	crates/eq-db-repos/src/tables/bot_timers.rs	-	
 bug_reports	present	crates/eq-db-repos/src/tables/bug_reports.rs	-	
 bugs	present	crates/eq-db-repos/src/tables/bugs.rs	-	
 buyer_buy_lines	present	crates/eq-db-repos/src/tables/buyer_buy_lines.rs	-	

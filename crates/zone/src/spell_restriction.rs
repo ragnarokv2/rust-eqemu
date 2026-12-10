@@ -621,6 +621,10 @@ impl Server {
         if !ae && self.harmony_blocks(caster, target, entry) {
             return true;
         }
+        // Various charm related target restrictions
+        if Self::is_charm_spell(entry) && !self.pass_charm_target_restriction(caster, target) {
+            return true;
+        }
         if entry.cast_restriction == 0 || self.pass_cast_restriction(target, entry.cast_restriction)
         {
             return self.target_combat_state_stops(caster, target, entry);
@@ -1875,6 +1879,18 @@ mod tests {
             cast_restriction_message(IS_DRAGON, false, true),
             "Your combat ability is interrupted.  This spell will only work on dragons."
         );
+    }
+
+    /// DoCastingChecksOnTarget (spells.cpp:880): a charm aimed at a client by a client is refused when the cast
+    /// starts (CANNOT_AFFECT_PC), one at a free NPC is not.
+    #[tokio::test]
+    async fn a_charm_on_a_client_is_refused_at_the_cast_start() {
+        let (mut s, client, npc_id) = zone_fixture();
+        let mut charm = spell(975, 22, 0, 0, true);
+        charm.formula.cast_time = 3000;
+        s.spells.insert_for_test(charm.clone());
+        assert!(s.target_restriction_fails(client, client, &charm));
+        assert!(!s.target_restriction_fails(client, npc_id, &charm));
     }
 
     /// A cast from a script by an NPC is stopped by the spell's caster requirement and by the restriction

@@ -58,6 +58,8 @@ pub struct Model {
     pub formatted: Vec<(u32, Vec<String>)>,
     /// OP_SpecialMesg texts seen
     pub texts: Vec<String>,
+    /// OP_TaskSelectWindow: the windows of offered tasks the zone opened
+    pub task_offers: Vec<wire::TaskOffer>,
     /// OP_Damage seen (RoF2 CombatDamage_Struct): (target, source, spell id, damage)
     pub damage_seen: Vec<(u16, u16, u32, i32)>,
     /// the extended target slots the zone sent: (spawn id, name), 0 = empty
@@ -421,6 +423,11 @@ impl Model {
                 let color = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
                 self.texts.push(text.clone());
                 ev.push(Event::Text(color, text));
+            }
+            ops::OP_TaskSelectWindow => {
+                if let Some(o) = wire::task_select_window(d) {
+                    self.task_offers.push(o);
+                }
             }
             ops::OP_OnLevelMessage => {
                 if let Some((title, text)) = wire::popup_window(d) {

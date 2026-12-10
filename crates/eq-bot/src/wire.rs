@@ -315,6 +315,99 @@ pub fn popup_window(d: &[u8]) -> Option<(String, String)> {
     Some((field(d.get(4..132)?), field(d.get(136..4232)?)))
 }
 
+/// One window of OP_TaskSelectWindow (RoF2): the task type (2 quests), the giver's entity id and the offered
+/// tasks (id, title).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TaskOffer {
+    pub kind: u32,
+    pub giver: u32,
+    pub tasks: Vec<(u32, String)>,
+}
+
+/// OP_TaskSelectWindow as `TaskManager::SendTaskSelector` writes it for RoF2: the number of tasks, the type, the
+/// giver, and per task its id, a float, the duration and its code, the title and the description, a byte, and the
+/// elements of the first step (an index and, for each, the activity type, a zero, the target name, the item list
+/// (length and text), the goal count, the skill list and the spell list (length and text), the zones, the description
+/// override and the zones again).
+pub fn task_select_window(d: &[u8]) -> Option<TaskOffer> {
+    let mut c = Cur::new(d);
+    let (count, kind, giver) = (c.u32()?, c.u32()?, c.u32()?);
+    let mut tasks = vec![];
+    for _ in 0..count {
+        let id = c.u32()?;
+        c.skip(4 + 4 + 4)?; // reward multiplier, duration, duration code
+        let title = c.cstr()?;
+        c.cstr()?; // description
+        c.skip(1)?; // reward preview
+        let elements = c.u32()?;
+        for _ in 0..elements {
+            c.skip(4 + 4 + 4)?; // index, activity type, zero
+            c.cstr()?; // target name
+            let n = c.u32()? as usize;
+            c.skip(n)?; // item list
+            c.skip(4)?; // goal count
+            let n = c.u32()? as usize;
+            c.skip(n)?; // skill list
+            let n = c.u32()? as usize;
+            c.skip(n)?; // spell list
+            c.cstr()?; // zones
+            c.cstr()?; // description override
+            c.cstr()?; // zones
+        }
+        tasks.push((id, title));
+    }
+    Some(TaskOffer { kind, giver, tasks })
+}
+
+#[cfg(test)]
+mod task_select_tests {
+    /// A window of two tasks, the first with one element, the second with none.
+    #[test]
+    fn a_task_select_window_is_read_past_its_elements() {
+        let mut d = vec![];
+        for v in [2u32, 2, 77] {
+            d.extend(v.to_le_bytes());
+        }
+        // task 9501, one element
+        d.extend(9501u32.to_le_bytes());
+        d.extend(1.0f32.to_le_bytes());
+        d.extend(0u32.to_le_bytes());
+        d.extend(0u32.to_le_bytes());
+        d.extend(b"First\0A description\0");
+        d.push(0);
+        d.extend(1u32.to_le_bytes());
+        d.extend(0u32.to_le_bytes());
+        d.extend(4u32.to_le_bytes());
+        d.extend(0u32.to_le_bytes());
+        d.extend(b"target\0");
+        d.extend(2u32.to_le_bytes());
+        d.extend(b"12");
+        d.extend(1u32.to_le_bytes());
+        d.extend(0u32.to_le_bytes());
+        d.extend(1u32.to_le_bytes());
+        d.extend(b"0");
+        d.extend(b"\0\0\0");
+        // task 9502, no element
+        d.extend(9502u32.to_le_bytes());
+        d.extend(1.0f32.to_le_bytes());
+        d.extend(0u32.to_le_bytes());
+        d.extend(0u32.to_le_bytes());
+        d.extend(b"Second\0\0");
+        d.push(0);
+        d.extend(0u32.to_le_bytes());
+        let o = super::task_select_window(&d).unwrap();
+        assert_eq!(
+            (o.kind, o.giver, o.tasks),
+            (
+                2,
+                77,
+                vec![(9501, "First".to_string()), (9502, "Second".to_string())]
+            )
+        );
+        assert_eq!(super::task_select_window(&d[..40]), None);
+    }
+}
+
 #[cfg(test)]
 mod popup_tests {
     /// The layout the zone's RoF2 encoder writes: Title_Count, Title[128], Text_Count, Text[4096].

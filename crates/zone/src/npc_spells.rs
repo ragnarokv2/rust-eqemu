@@ -628,13 +628,14 @@ impl Server {
             if old.row.spell_id == spell.id {
                 return -1;
             }
-            match crate::buffs::compare(
+            match crate::buffs::compare_res(
                 self.rules.f(),
                 (entry, old),
                 (spell, &new),
                 mob.is_npc,
                 &mob,
                 &always_stack,
+                self.res_block_rule(old.row.spell_id),
                 rng,
             ) {
                 crate::buffs::Stack::Reject => return -1,

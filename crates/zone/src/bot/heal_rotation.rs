@@ -852,6 +852,10 @@ impl HealRotations {
         self.by_id.get(&id)
     }
 
+    pub fn by_id_mut(&mut self, id: u32) -> Option<&mut HealRotation> {
+        self.by_id.get_mut(&id)
+    }
+
     pub fn member_of(&self, bot: u16) -> Option<u32> {
         self.member_of.get(&bot).copied()
     }
@@ -925,7 +929,7 @@ impl Server {
         self.entity.mob_ref(id).map(|m| m.class_)
     }
 
-    fn hr_rotation(&mut self, id: u32) -> Option<&mut HealRotation> {
+    pub(crate) fn hr_rotation(&mut self, id: u32) -> Option<&mut HealRotation> {
         self.heal_rotations.by_id.get_mut(&id)
     }
 

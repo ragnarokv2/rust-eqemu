@@ -1226,3 +1226,74 @@ async fn stopmeleelevel_sets_syncs_resets_and_reports() {
         vec!["2 of your bots set their stop melee level to 12.'"]
     );
 }
+
+/// bot_heal_rotation.cpp without a database: a cleric creates a rotation, adds its owner as a target, changes its
+/// settings, lists it and starts and stops it; a warrior cannot create one.
+#[tokio::test]
+async fn heal_rotation_commands_create_configure_and_start() {
+    let (mut s, id) = server();
+    let _w = spawned(&mut s, id, 1, "Warbot", 1);
+    let c = spawned(&mut s, id, 2, "Hotty", 2);
+    let (_, m) = run(&mut s, id, "^healrotationcreate Warbot").await;
+    assert_eq!(
+        m,
+        vec!["Failed to add Warbot as a current member to a new Heal Rotation"]
+    );
+    let (_, m) = run(&mut s, id, "^healrotationcreate Hotty 10 on on off").await;
+    assert_eq!(
+        m,
+        vec!["Successfully added Hotty as a current member to a new Heal Rotation"]
+    );
+    let (_, m) = run(&mut s, id, "^healrotationcreate Hotty").await;
+    assert_eq!(
+        m,
+        vec!["Hotty is already a current member of a Heal Rotation"]
+    );
+    let (_, m) = run(&mut s, id, "^healrotationaddtarget Owner Hotty").await;
+    assert_eq!(
+        m,
+        vec!["Successfully added heal target Owner to Hotty's Heal Rotation"]
+    );
+    let (_, m) = run(&mut s, id, "^healrotationfastheals Hotty").await;
+    assert_eq!(
+        m,
+        vec!["Fast heals are currently 'on' for Hotty's Heal Rotation"]
+    );
+    let (_, m) = run(&mut s, id, "^healrotationfastheals Hotty off").await;
+    assert_eq!(
+        m,
+        vec!["Fast heals are now 'off' for Hotty's Heal Rotation"]
+    );
+    let (_, m) = run(&mut s, id, "^healrotationchangeinterval Hotty 99").await;
+    assert_eq!(
+        m,
+        vec!["Casting interval is now '5' seconds for Hotty's Heal Rotation"]
+    );
+    let (_, m) = run(&mut s, id, "^healrotationadjustsafe 1 + Hotty").await;
+    assert_eq!(
+        m,
+        vec!["Class Armor Type 1 safe value 100.0% set for Hotty's Heal Rotation"]
+    );
+    let (_, m) = run(&mut s, id, "^healrotationadjustcritical 1 99 Hotty").await;
+    assert_eq!(
+        m,
+        vec!["Class Armor Type 1 critical value 99.0% set for Hotty's Heal Rotation"]
+    );
+    // adding a target runs valid_state, whose cycle_refresh makes the rotation active (kept)
+    let (_, m) = run(&mut s, id, "^healrotationstart Hotty").await;
+    assert_eq!(m, vec!["Hotty's Heal Rotation is already active"]);
+    let (_, m) = run(&mut s, id, "^healrotationlist Hotty").await;
+    assert_eq!(m[0], "Heal Rotation Settings:");
+    assert_eq!(m[1], "Current state: active");
+    assert!(
+        m.contains(&"(1) Hotty".to_string()) && m.contains(&"(1) Owner".to_string()),
+        "{m:?}"
+    );
+    let (_, m) = run(&mut s, id, "^healrotationstop Hotty").await;
+    assert_eq!(m, vec!["Hotty's Heal Rotation is now inactive"]);
+    let (_, m) = run(&mut s, id, "^healrotationstart Hotty").await;
+    assert_eq!(m, vec!["Hotty's Heal Rotation is now active"]);
+    let (_, m) = run(&mut s, id, "^healrotationremovemember Hotty").await;
+    assert_eq!(m, vec!["Hotty has been removed from their Heal Rotation"]);
+    assert!(s.heal_rotations.member_of(c).is_none());
+}

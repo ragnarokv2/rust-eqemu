@@ -314,12 +314,12 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetMana() .. ',' .. e.self:GetEndurance()",
         "200,0",
     ),
-    // SetCurrentWP reads back through GetWaypointID; Mesmerize mezzes; the rest only sends packets or has no getter
+    // SetCurrentWP reads back through GetWaypointID; the rest only sends packets or has no getter
     (
         3,
-        "e.self:SetCurrentWP(3); e.self:Mesmerize(); e.self:SetFlyMode(1); e.self:SetOOCRegen(5); e.self:InterruptSpell(); e.self:RandomizeFeatures(false, false)",
-        "e.self:GetWaypointID() .. ',' .. tostring(e.self:IsMezzed())",
-        "3,true",
+        "e.self:SetCurrentWP(3); e.self:SetFlyMode(1); e.self:SetOOCRegen(5); e.self:InterruptSpell(); e.self:RandomizeFeatures(false, false)",
+        "e.self:GetWaypointID()",
+        "3",
     ),
     // OP_WearChange and OP_Animation go to the client (the bot counts them below)
     (
@@ -334,6 +334,53 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "m:Kill()",
         "tostring(eq.get_entity_list():GetNPCByNPCTypeID(1900102).valid)",
         "false",
+    ),
+    // RemoveNimbusEffect zeroes the matching slot; SendToFixZ moves at once (no map: z + 0.1); the visual calls only
+    // send packets (the bot counts them below; Opcode checks below)
+    (
+        4,
+        "e.self:RemoveNimbusEffect(5); g7sx, g7sy, g7sz = e.self:GetX(), e.self:GetY(), e.self:GetZ(); e.self:SendToFixZ(g7sx + 2, g7sy, g7sz); e.self:SendAppearanceEffect(1, 0, 0, 0, 0); e.self:SendSpellEffect(2, 1000, 0, false, 0); e.self:CameraEffect(500, 1.0); e.self:SendBeginCast(200, 1000); e.self:ProjectileAnimation(gm, 0, true, 1.0)",
+        "e.self:GetNimbusEffect1() .. ',' .. e.self:GetNimbusEffect2() .. ',' .. e.self:GetNimbusEffect3() .. ',' .. tostring(e.self:GetX() - g7sx > 1)",
+        "0,8,0,true",
+    ),
+    // WalkTo, RunTo and NavigateTo walk the NPC toward the point (the last wins); three seconds later it has moved
+    (
+        5,
+        "g7x0, g7y0 = e.self:GetX(), e.self:GetY(); e.self:WalkTo(g7x0 + 30, g7y0, e.self:GetZ()); e.self:RunTo(g7x0 + 30, g7y0, e.self:GetZ()); e.self:NavigateTo(g7x0 + 30, g7y0, e.self:GetZ())",
+        "'go'",
+        "go",
+    ),
+    (
+        7,
+        "",
+        "tostring(math.abs(e.self:GetX() - g7x0) > 0.5)",
+        "true",
+    ),
+    // StopNavigation: the NPC stands where it was a second later (within a step)
+    (
+        8,
+        "g7x1 = e.self:GetX(); e.self:StopNavigation()",
+        "'stop'",
+        "stop",
+    ),
+    (
+        9,
+        "",
+        "tostring(math.abs(e.self:GetX() - g7x1) < 3)",
+        "true",
+    ),
+    // TryMoveAlong moves the NPC along its heading; RemoveAllNimbusEffects clears the slots; Mesmerize mezzes
+    (
+        10,
+        "g7px, g7py = e.self:GetX(), e.self:GetY(); e.self:TryMoveAlong(10, 0, false)",
+        "math.floor(math.sqrt((e.self:GetX() - g7px) ^ 2 + (e.self:GetY() - g7py) ^ 2)) > 5 and 'moved' or 'stayed'",
+        "moved",
+    ),
+    (
+        11,
+        "e.self:RemoveAllNimbusEffects(); e.self:Mesmerize()",
+        "e.self:GetNimbusEffect1() .. ',' .. e.self:GetNimbusEffect2() .. ',' .. e.self:GetNimbusEffect3() .. ',' .. tostring(e.self:IsMezzed())",
+        "0,0,0,true",
     ),
 ];
 
@@ -431,6 +478,11 @@ fn group7c_mob_calls_on_an_npc() {
             (eq_rof2::ops::OP_WearChange, "OP_WearChange"),
             (eq_rof2::ops::OP_Animation, "OP_Animation"),
             (eq_rof2::ops::OP_Death, "OP_Death"),
+            (eq_rof2::ops::OP_LevelAppearance, "OP_LevelAppearance"),
+            (eq_rof2::ops::OP_SpellEffect, "OP_SpellEffect"),
+            (eq_rof2::ops::OP_CameraEffect, "OP_CameraEffect"),
+            (eq_rof2::ops::OP_BeginCast, "OP_BeginCast"),
+            (eq_rof2::ops::OP_RemoveNimbusEffect, "OP_RemoveNimbusEffect"),
         ] {
             assert!(gm.op_count(op) >= 1, "no {what} arrived");
         }

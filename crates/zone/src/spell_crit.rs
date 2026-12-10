@@ -607,7 +607,18 @@ impl Server {
         target: u16,
         from_tic: bool,
     ) -> i64 {
-        let value = self.npc_heal_scale(caster, value);
+        let mut value = self.npc_heal_scale(caster, value);
+        // Spells:AllowExtraDmgSkill: the skill damage amount (SE 220, 418) also adds to heals
+        let allow_skill_dmg = self.rules.b("Spells:AllowExtraDmgSkill");
+        let skill_as_percent = self.rules.b("Character:ItemExtraSkillDamageCalcAsPercent");
+        let skill_amt = if allow_skill_dmg {
+            self.skill_dmg_amt_of(caster, spell)
+        } else {
+            0
+        };
+        if allow_skill_dmg && skill_as_percent && skill_amt > 0 {
+            value *= (skill_amt / 100).abs();
+        }
         let base = value;
         let instant = spell.formula.buff_duration < 1;
         let chance = if instant {
@@ -625,7 +636,6 @@ impl Server {
         };
         let critical = chance > 0 && self.roll_percent(chance);
         let modifier = if critical { 2 } else { 1 };
-        let mut value = value;
         // `GetClass() == Class::Cleric`: players and NPCs alike
         let class = self
             .entity
@@ -648,6 +658,9 @@ impl Server {
             * i64::from(self.focus_effect_ex(caster, FocusKind::FcAmplifyMod, spell, from_tic))
             / 100;
         if instant {
+            if allow_skill_dmg && !skill_as_percent {
+                value += skill_amt;
+            }
             // SPA 393 / 395 (the target's) are added before the critical
             value +=
                 base * i64::from(self.focus_effect_from(
@@ -689,12 +702,16 @@ impl Server {
                 Some(caster),
             ));
         } else {
-            let mut extra = 0;
+            let mut extra = if allow_skill_dmg && !skill_as_percent {
+                skill_amt
+            } else {
+                0
+            };
             if self.rules.b("Spells:HOTsScaleWithHealAmt")
                 && heal_amt > 0
                 && self.item_amt_applies(caster, spell)
             {
-                extra = self.extra_spell_amt(spell, heal_amt, base);
+                extra += self.extra_spell_amt(spell, heal_amt, base);
             }
             // Spells:HOTBonusHealingSplitOverDuration: the extra healing of the whole HoT is split over its ticks
             if extra != 0 && self.rules.b("Spells:HOTBonusHealingSplitOverDuration") {
@@ -1141,6 +1158,42 @@ mod tests {
         s.rules
             .set("Character:ItemExtraSkillDamageCalcAsPercent", "true");
         assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -200);
+    }
+
+    /// `Mob::GetActSpellHealing` (effects.cpp:~436, ~490, ~532): with `Spells:AllowExtraDmgSkill` the skill damage amount
+    /// adds to an instant heal and to the extra healing of a HoT, or scales the base as a percent. Before, heals ignored it.
+    #[test]
+    fn the_skill_damage_amount_adds_to_a_heal_when_the_rule_allows() {
+        let (mut s, client, _npc) = world(5);
+        let mut heal = spell(12, false, 0);
+        heal.formula.skill = 5;
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .mob
+            .buffs
+            .stats
+            .skill_damage_amount[5] = 30;
+        assert_eq!(s.act_spell_healing(client, &heal, 100, client), 100);
+        s.rules.set("Spells:AllowExtraDmgSkill", "true");
+        assert_eq!(s.act_spell_healing(client, &heal, 100, client), 130);
+        // a HoT tick: the extra healing of the whole HoT is split over the duration (10 ticks here)
+        let mut hot = spell(13, false, 10);
+        hot.formula.skill = 5;
+        assert_eq!(s.act_spell_healing(client, &hot, 100, client), 103);
+        // as a percent: 250 percent is a factor of 2
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .mob
+            .buffs
+            .stats
+            .skill_damage_amount[5] = 250;
+        s.rules
+            .set("Character:ItemExtraSkillDamageCalcAsPercent", "true");
+        assert_eq!(s.act_spell_healing(client, &heal, 100, client), 200);
     }
 
     /// A spell's `override_crit_chance` caps the caster's chance: a sure critical (100) is held to 1 percent.

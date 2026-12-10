@@ -203,3 +203,11 @@ Seed the C++ and Rust RNG identically (the C++ `Random` is an mt19937 seeded fro
 test-only patch like the UDP port one is needed; the Rust `random.rs` already is a port: with both seeded, level, spawn
 chance, damage and spawn picks become comparable), then drop the RNG masks. Add zoning through a zone line and
 bind/death/respawn scenarios.
+
+## basic: "no ground spawn seen" (flake)
+
+Seen on main 61aba62 (Rust side only): the combat chase led the bot over a zone line, so the Rust log shows a bot
+`OP_ZoneChange`, `OP_ZonePlayerToBind` and a second zone-in (every count doubled, and the bot model forgets the
+ground spawn until the new zone-in is done). Not a missing `OP_GroundSpawn`: the zone sent it both times. The scenario
+is tried once more when it differs; a real difference shows up in both tries. Which NPC wandered the bot there is not
+known (NPC movement is random on both stacks).

@@ -253,6 +253,88 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetName() .. ',' .. e.self:GetCleanName()",
         "Tempy000,Tempy",
     ),
+    // an NPC of level 4 to 50 double attacks and dual wields (npc.cpp sets both skills); nothing is equipped, no
+    // procs or specials; the default human size is 6 for either gender; nobody targets it (only a client's
+    // OP_TargetMouse counts); a client without a faction is indifferent (5) to it; no buffs, no items, no bonuses
+    (
+        0,
+        "",
+        "tostring(e.self:CanThisClassDoubleAttack()) .. ',' .. tostring(e.self:CanThisClassDualWield())",
+        "true,true",
+    ),
+    (
+        0,
+        "",
+        "tostring(e.self:HasShieldEquipped()) .. ',' .. tostring(e.self:HasTwoHanderEquipped()) .. ',' .. tostring(e.self:HasTwoHandBluntEquipped()) .. ',' .. tostring(e.self:HasProcs()) .. ',' .. tostring(e.self:HasNPCSpecialAtk('E'))",
+        "false,false,false,false,false",
+    ),
+    (
+        0,
+        "",
+        "math.floor(e.self:GetDefaultRaceSize()) .. ',' .. math.floor(e.self:GetDefaultRaceSize(1)) .. ',' .. math.floor(e.self:GetDefaultRaceSize(1, 1))",
+        "6,6,6",
+    ),
+    (
+        0,
+        "",
+        "tostring(e.self:IsTargeted()) .. ',' .. e.self:GetReverseFactionCon(gm) .. ',' .. tostring(e.self:FindType(0))",
+        "false,5,false",
+    ),
+    (
+        0,
+        "",
+        "e.self:GetItemStat(1425, 'hp') .. ',' .. e.self:GetItemHPBonuses() .. ',' .. e.self:GetSpellHPBonuses() .. ',' .. e.self:GetMeleeMitigation() .. ',' .. e.self:GetHeroicStrikethrough() .. ',' .. e.self:IsEliteMaterialItem(0)",
+        "0,0,0,0,0,0",
+    ),
+    // an item id the database lacks fits no class and no race
+    (
+        0,
+        "",
+        "tostring(e.self:CanClassEquipItem(99999999)) .. ',' .. tostring(e.self:CanRaceEquipItem(99999999))",
+        "false,false",
+    ),
+    // SetRace/SetTexture send an illusion: the race changes (the base race does not), a player race flips the gender
+    // to the default (0) and the helm texture stays
+    (
+        3,
+        "e.self:SetRace(3); e.self:SetTexture(5)",
+        "e.self:GetRace() .. ',' .. e.self:GetBaseRace() .. ',' .. e.self:GetGender() .. ',' .. e.self:GetTexture() .. ',' .. e.self:GetHelmTexture()",
+        "3,1,0,5,2",
+    ),
+    (
+        3,
+        "e.self:SetHP(10); e.self:Heal()",
+        "tostring(e.self:GetHP() == e.self:GetMaxHP())",
+        "true",
+    ),
+    // an NPC has no endurance to restore
+    (
+        3,
+        "e.self:SetMana(0); e.self:RestoreMana(); e.self:RestoreEndurance()",
+        "e.self:GetMana() .. ',' .. e.self:GetEndurance()",
+        "200,0",
+    ),
+    // SetCurrentWP reads back through GetWaypointID; Mesmerize mezzes; the rest only sends packets or has no getter
+    (
+        3,
+        "e.self:SetCurrentWP(3); e.self:Mesmerize(); e.self:SetFlyMode(1); e.self:SetOOCRegen(5); e.self:InterruptSpell(); e.self:RandomizeFeatures(false, false)",
+        "e.self:GetWaypointID() .. ',' .. tostring(e.self:IsMezzed())",
+        "3,true",
+    ),
+    // OP_WearChange and OP_Animation go to the client (the bot counts them below)
+    (
+        3,
+        "e.self:WearChange(7, 1, 0); e.self:SetSlotTint(7, 10, 20, 30); e.self:SendWearChange(7); e.self:DoAnim(1)",
+        "'sent'",
+        "sent",
+    ),
+    // Kill: the second NPC dies (OP_Death) and is a corpse, no longer an NPC
+    (
+        3,
+        "m:Kill()",
+        "tostring(eq.get_entity_list():GetNPCByNPCTypeID(1900102).valid)",
+        "false",
+    ),
 ];
 
 #[test]
@@ -344,6 +426,14 @@ fn group7c_mob_calls_on_an_npc() {
             }
         }
         assert!(bad.is_empty(), "{} wrong: {:#?}", bad.len(), bad);
+        // the packets the appearance calls send, and the death of the killed NPC
+        for (op, what) in [
+            (eq_rof2::ops::OP_WearChange, "OP_WearChange"),
+            (eq_rof2::ops::OP_Animation, "OP_Animation"),
+            (eq_rof2::ops::OP_Death, "OP_Death"),
+        ] {
+            assert!(gm.op_count(op) >= 1, "no {what} arrived");
+        }
         let _ = std::fs::remove_file(global.join("global_npc.lua"));
     });
 }

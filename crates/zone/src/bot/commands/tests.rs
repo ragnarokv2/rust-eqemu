@@ -980,3 +980,249 @@ async fn togglehelm_sets_and_reports() {
         ]
     );
 }
+
+/// bot_bot.cpp:455 `bot_command_follow_distance`: the range check, the squared distance on the bot, `current`
+/// (the square root) and `reset` to `Bots:DefaultFollowDistance` (20).
+#[tokio::test]
+async fn followdistance_sets_resets_and_reports() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    assert_eq!(
+        run(&mut s, id, "^botfollowdistance set 301 spawned")
+            .await
+            .1,
+        vec!["You must enter a value between 1 and 300."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^botfollowdistance set 25 spawned").await.1,
+        vec!["Alpha says, 'Following you at a distance of 25.'"]
+    );
+    assert_eq!(s.entity.npcs[&a].follow_distance, 625);
+    assert_eq!(
+        run(&mut s, id, "^botfollowdistance current spawned")
+            .await
+            .1,
+        vec!["Alpha says, 'I am currently following no one at a distance of 25.'"]
+    );
+    let _b = spawned(&mut s, id, 2, "Beta", 2);
+    assert_eq!(
+        run(&mut s, id, "^botfollowdistance reset spawned").await.1,
+        vec!["2 of your bots are now following at a distance of 20."]
+    );
+    assert_eq!(s.entity.npcs[&a].follow_distance, 400);
+}
+
+/// bot_owner_option.cpp:20: enable, disable and toggle with the "is now" line, the spawn message pair, an unknown
+/// option or argument, and `^spawn` obeying the option (bot_bot.cpp:1043 reads `booSpawnMessage*`).
+#[tokio::test]
+async fn owneroption_sets_the_options() {
+    let (mut s, id) = server();
+    assert_eq!(
+        run(&mut s, id, "^owneroption deathmarquee").await.1,
+        vec!["Bot 'death marquee' is now enabled."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^owneroption deathmarquee").await.1,
+        vec!["Bot 'death marquee' is now disabled."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^owneroption buffcounter enable").await.1,
+        vec!["Bot 'buff counter' is now enabled."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^owneroption spawnmessage loud").await.1,
+        vec!["Owner option 'spawnmessage' argument 'loud' is not recognized."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^owneroption spawnmessage say").await.1,
+        vec!["Bot 'spawn message' is now say."]
+    );
+    assert!(s.owner_option(42, 2).await && !s.owner_option(42, 3).await);
+    assert_eq!(
+        run(&mut s, id, "^owneroption bogus").await.1,
+        vec!["Owner option 'bogus' is not recognized."]
+    );
+    s.rules.set("Bots:AllowOwnerOptionAutoDefend", "false");
+    assert_eq!(
+        run(&mut s, id, "^owneroption autodefend").await.1,
+        vec!["Bot owner option 'autodefend' is not allowed on this server."]
+    );
+    run(&mut s, id, "^owneroption current").await;
+    let p = popups(&mut s, id);
+    assert_eq!(p[0].0, "Current Bot Owner Options Settings");
+    assert!(
+        p[0].1.contains("restricted") && p[0].1.contains(">say<"),
+        "{}",
+        p[0].1
+    );
+}
+
+/// bot_bot.cpp:618 `bot_command_inspect_message`: the argument, `clear` in memory, and `set` copying the owner's
+/// inspect text into bot_inspect_messages (one row per bot; upstream's insert is missing or invalid SQL, see
+/// inspect.rs).
+#[tokio::test]
+async fn inspect_message_is_set_and_cleared() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    assert_eq!(
+        run(&mut s, id, "^botinspectmessage maybe").await.1,
+        vec!["This command requires a [set | clear] argument"]
+    );
+    s.entity
+        .npcs
+        .get_mut(&a)
+        .unwrap()
+        .bot
+        .as_deref_mut()
+        .unwrap()
+        .orders
+        .inspect_message = b"hi".to_vec();
+    assert_eq!(
+        run(&mut s, id, "^botinspectmessage clear spawned").await.1,
+        vec!["Cleared 1 of your spawned bot inspect messages"]
+    );
+    assert!(
+        s.entity.npcs[&a]
+            .bot
+            .as_deref()
+            .unwrap()
+            .orders
+            .inspect_message
+            .is_empty()
+    );
+
+    let tables: &[(&str, &str)] = &[("character_inspect_messages", "")];
+    itest::with_scratch(tables, |db| async move {
+        let prefix = db.t("");
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+        for q in eq_db_repos::bot_scratch::statements(&prefix) {
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+        }
+        let (mut s, _) = itest::server(0, db.clone(), vec![]);
+        s.bot_commands = BotCommands::built_in();
+        s.bot_commands.loaded = true;
+        let id = client(&mut s, "Owner", 9_100_001, 0);
+        // `inspect_message_of` reads the table only until the client's message is loaded
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.inspect_message = b"Hello it's me".to_vec();
+        c.inspect_loaded = true;
+        let a = spawned(&mut s, id, 5, "Alpha", 1);
+        let _ = a;
+        assert_eq!(
+            run(&mut s, id, "^botinspectmessage set spawned").await.1,
+            vec!["Set 1 of your spawned bot inspect messages"]
+        );
+        let r = db.raw(&format!("SELECT `bot_id`, `inspect_message` FROM `{prefix}bot_inspect_messages`")).await;
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0][1].as_deref(), Some(&b"Hello it's me"[..]));
+        db.raw(&format!("INSERT INTO `{prefix}bot_data` (`bot_id`, `owner_id`, `name`) VALUES (5, 9100001, 'Alpha'), (6, 9100001, 'Beta')")).await;
+        assert_eq!(
+            run(&mut s, id, "^botinspectmessage set all").await.1,
+            vec!["Set all of your bot inspect messages"]
+        );
+        let r = db.raw(&format!("SELECT `bot_id` FROM `{prefix}bot_inspect_messages` ORDER BY `bot_id`")).await;
+        assert_eq!(r.len(), 2);
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+    })
+    .await;
+}
+
+/// bot_appearance.cpp:20-551: the failure messages (gender/race, race, value), the value stored on the bot, the
+/// face and woad digits (a barbarian's face is woad*10 + face), and the save failing without a database.
+#[tokio::test]
+async fn appearance_commands_check_race_gender_and_value() {
+    let (mut s, id) = server();
+    let human = spawned(&mut s, id, 1, "Humbot", 1);
+    target(&mut s, id, human);
+    s.entity.npcs.get_mut(&human).unwrap().gender = 1;
+    assert_eq!(
+        run(&mut s, id, "^botbeardcolor 1").await.1,
+        vec![
+            "Failed to change 'beard color' for Humbot due to invalid bot gender and/or race for this command"
+        ]
+    );
+    assert_eq!(
+        run(&mut s, id, "^botheritage 1").await.1,
+        vec!["Failed to change 'heritage' for Humbot due to invalid bot race for this command"]
+    );
+    assert_eq!(
+        run(&mut s, id, "^bothaircolor 20").await.1,
+        vec!["Failed to change 'hair color' for Humbot due to invalid value for this command"]
+    );
+    assert_eq!(
+        run(&mut s, id, "^bothaircolor x").await.1,
+        vec!["A numeric [value] is required to use this command"]
+    );
+    // a valid value is stored; the save needs the database
+    assert_eq!(
+        run(&mut s, id, "^bothaircolor 7").await.1,
+        vec!["Failed to save appearance change for Humbot due to unknown cause..."]
+    );
+    assert_eq!(s.entity.npcs[&human].npc_type.haircolor, 7);
+    assert_eq!(
+        run(&mut s, id, "^boteyes 4").await.1,
+        vec!["This feature will update the next time your bot is spawned"]
+    );
+    assert_eq!(s.entity.npcs[&human].npc_type.eyecolor2, 4);
+
+    // barbarian: woad is the tens digit of the face
+    let bar = spawned(&mut s, id, 2, "Barbot", 1);
+    s.entity.npcs.get_mut(&bar).unwrap().race = 2;
+    target(&mut s, id, bar);
+    run(&mut s, id, "^botface 3").await;
+    run(&mut s, id, "^botwoad 5").await;
+    assert_eq!(s.entity.npcs[&bar].npc_type.luclinface, 53);
+    run(&mut s, id, "^botface 1").await;
+    assert_eq!(s.entity.npcs[&bar].npc_type.luclinface, 51);
+}
+
+/// bot_bot.cpp:1304 `bot_command_stop_melee_level`: a value (0 refused), `sync` (the bot's level), `reset` (the
+/// class default: a warrior 255, a caster `Bots:CasterStopMeleeLevel`), `current`.
+#[tokio::test]
+async fn stopmeleelevel_sets_syncs_resets_and_reports() {
+    let (mut s, id) = server();
+    let w = spawned(&mut s, id, 1, "Warbot", 1);
+    assert_eq!(
+        run(&mut s, id, "^botstopmeleelevel 0 spawned").await.1,
+        vec!["You must provide a value between 0-255."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^botstopmeleelevel 30 spawned").await.1,
+        vec!["Warbot says, 'My stop melee level was set to 30.'"]
+    );
+    assert_eq!(
+        run(&mut s, id, "^botstopmeleelevel current spawned")
+            .await
+            .1,
+        vec!["Warbot says, 'My current stop melee level is 30.'"]
+    );
+    run(&mut s, id, "^botstopmeleelevel sync spawned").await;
+    assert_eq!(
+        s.entity.npcs[&w]
+            .bot
+            .as_deref()
+            .unwrap()
+            .base_settings
+            .stop_melee_level,
+        10
+    );
+    run(&mut s, id, "^botstopmeleelevel reset spawned").await;
+    assert_eq!(
+        s.entity.npcs[&w]
+            .bot
+            .as_deref()
+            .unwrap()
+            .base_settings
+            .stop_melee_level,
+        255
+    );
+    let _c = spawned(&mut s, id, 2, "Clerbot", 2);
+    assert_eq!(
+        run(&mut s, id, "^botstopmeleelevel 12 spawned").await.1,
+        vec!["2 of your bots set their stop melee level to 12.'"]
+    );
+}

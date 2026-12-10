@@ -694,7 +694,7 @@ Bots:QuestableSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:SpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:BotLevelsWithOwner	missing		-	bool
 Bots:BotCharacterLevel	present	crates/eq-quest-lua/src/bot_api.rs	-	int
-Bots:CasterStopMeleeLevel	present	crates/zone/src/bot/spells/settings.rs	-	int
+Bots:CasterStopMeleeLevel	present	crates/zone/src/bot/commands/settings.rs	-	int
 Bots:AllowOwnerOptionAutoDefend	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:LeashDistance	missing		-	real
 Bots:AllowApplyPoisonCommand	missing		-	bool
@@ -798,8 +798,8 @@ Bots:MinStatusBypassCreateLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:MinStatusToBypassBotLevelRequirement	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:EnableBotTGB	present	crates/zone/src/bot/spells/cast.rs	-	bool
 Bots:DoResponseAnimations	present	crates/zone/src/bot/commands/itemuse.rs	-	bool
-Bots:DefaultFollowDistance	present	crates/zone/src/bot/spells/settings.rs	-	int
-Bots:MaxFollowDistance	present	crates/zone/src/bot/spells/settings.rs	-	int
+Bots:DefaultFollowDistance	present	crates/zone/src/bot/commands/settings.rs	-	int
+Bots:MaxFollowDistance	present	crates/zone/src/bot/commands/settings.rs	-	int
 Bots:MaxDistanceRanged	missing		-	int
 Bots:AllowAIMez	present	crates/zone/src/bot/spells/ai_check.rs	-	bool
 Bots:AllowCommandedCharm	missing		-	bool

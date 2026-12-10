@@ -1054,6 +1054,9 @@ impl Server {
     /// `Client::GetBotOption(boo)`: the defaults of `Client::Client` (client.cpp:360), then the owner's
     /// `bot_owner_options` rows (`BotDatabase::LoadOwnerOptions`, read when it is asked).
     pub(crate) async fn owner_option(&self, owner_cid: u32, option: u16) -> bool {
+        if let Some(&v) = self.bot_commands.owner_opts.get(&(owner_cid, option)) {
+            return v;
+        }
         let rows = self
             .db
             .raw(&format!(

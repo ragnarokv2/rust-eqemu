@@ -162,6 +162,8 @@ const ROUND1: &[(&str, &str, &str)] = &[
         "false",
     ),
     ("e.self:Sit()", "tostring(e.self:IsSitting())", "true"),
+    // the start zone must be a zone of the zone table: 2 is South Qeynos
+    ("e.self:SetStartZone(2)", "e.self:GetStartZone()", "2"),
     ("e.self:SetEndurance(1)", "e.self:GetEndurance()", "1"),
     ("e.self:AddPVPPoints(9)", "e.self:GetPVPPoints()", "9"),
     (
@@ -208,6 +210,7 @@ const ROUND2: &[(&str, &str, &str)] = &[
         "13,0,0",
     ),
     ("e.self:Stand()", "tostring(e.self:IsStanding())", "true"),
+    ("e.self:SetStartZone(0)", "e.self:GetStartZone()", "0"),
     (
         "e.self:ClearAccountFlag('g7c')",
         "e.self:GetAccountFlag('g7c')",
@@ -334,6 +337,14 @@ const ROUND14: &[(&str, &str, &str)] = &[(
     "0,0",
 )];
 
+/// Round 15 (alone, so no other statement touches the profile): the base race and gender change what the getters of
+/// the base answer; the mob's own race stays
+const ROUND15: &[(&str, &str, &str)] = &[(
+    "e.self:SetBaseRace(2); e.self:SetBaseGender(1)",
+    "e.self:GetBaseRace() .. ',' .. e.self:GetBaseGender() .. ',' .. e.self:GetRace()",
+    "2,1,1",
+)];
+
 fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     let mut s = String::from(
         "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_command(e)\n",
@@ -356,9 +367,9 @@ fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     s
 }
 
-const ALL_ROUNDS: [&[(&str, &str, &str)]; 14] = [
+const ALL_ROUNDS: [&[(&str, &str, &str)]; 15] = [
     ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6, ROUND7, ROUND8, ROUND9, ROUND10, ROUND11,
-    ROUND12, ROUND13, ROUND14,
+    ROUND12, ROUND13, ROUND14, ROUND15,
 ];
 
 #[test]

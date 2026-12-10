@@ -152,7 +152,7 @@ mod tests {
         // stamina over 255: post255 = (300 - 255) / 2 = 22
         assert_eq!(
             base_hp(10, 300, 1, 220, false),
-            5 + 220 + (300 - 22) * 10 * 220 / 3000 + 22 * 220 / 6000
+            428 // 5 + 220 + 278 * 10 * 220 / 3000, the post-255 term truncates to 0
         );
     }
 

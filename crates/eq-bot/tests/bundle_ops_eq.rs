@@ -42,6 +42,8 @@ mod learn_spells;
 mod lookups;
 #[path = "ops_eq/lua_bots_off.rs"]
 mod lua_bots_off;
+#[path = "ops_eq/merchant_temp.rs"]
+mod merchant_temp;
 #[path = "ops_eq/names.rs"]
 mod names;
 #[path = "ops_eq/npc_harness.rs"]

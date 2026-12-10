@@ -55,9 +55,12 @@ impl Server {
     /// `IsDisciplineTome(item)`: a "Tome of ..." / "Skill: ..." spell scroll, not for the int casters, whose
     /// spell is a discipline only the non-int classes can learn
     pub(crate) fn is_disc_tome(&self, item_id: u32) -> bool {
-        let Some(item) = self.get_item(item_id) else {
-            return false;
-        };
+        self.get_item(item_id)
+            .is_some_and(|item| self.is_disc_tome_item(&item))
+    }
+
+    /// `IsDisciplineTome` of an item
+    pub(crate) fn is_disc_tome_item(&self, item: &crate::item_data::ItemData) -> bool {
         // ItemTypeSpell
         if !item.is_class_common() || item.ItemType != 20 {
             return false;

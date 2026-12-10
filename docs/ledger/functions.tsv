@@ -646,7 +646,7 @@ zone/bot_commands/bot_class_race_list.cpp bot_command_class_race_list	present	cr
 zone/bot_commands/bot_click_item.cpp bot_command_click_item	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_copy_settings.cpp bot_command_copy_settings	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_default_settings.cpp bot_command_default_settings	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_depart.cpp bot_command_depart	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_depart.cpp bot_command_depart	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_discipline.cpp bot_command_discipline	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_distance_ranged.cpp bot_command_distance_ranged	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_find_aliases.cpp bot_command_find_aliases	present	crates/zone/src/bot/commands/table.rs	-	
@@ -687,10 +687,10 @@ zone/bot_commands/bot_name.cpp bot_command_suffix	present	crates/zone/src/bot/co
 zone/bot_commands/bot_name.cpp bot_command_surname	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_name.cpp bot_command_title	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_owner_option.cpp bot_command_owner_option	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_pet.cpp bot_command_pet	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_pet.cpp bot_command_pet_get_lost	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_pet.cpp bot_command_pet_remove	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_pet.cpp bot_command_pet_set_type	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_pet.cpp bot_command_pet	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_pet.cpp bot_command_pet_get_lost	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_pet.cpp bot_command_pet_remove	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_pet.cpp bot_command_pet_set_type	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_pick_lock.cpp bot_command_pick_lock	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_pickpocket.cpp bot_command_pickpocket	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_precombat.cpp bot_command_precombat	present	crates/zone/src/bot/commands/table.rs	-	

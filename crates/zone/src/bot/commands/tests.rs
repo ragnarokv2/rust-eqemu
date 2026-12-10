@@ -686,3 +686,71 @@ async fn pull_needs_an_attackable_target() {
         vec!["Your current target is not attackable!"]
     );
 }
+
+/// bot_pet.cpp:63 `bot_command_pet_remove`: only Druid, Necromancer and Enchanter bots (the ones that charm) are
+/// taken; a bot toggles between "Available for Charming" and "Using a summoned pet".
+#[tokio::test]
+async fn petremove_toggles_the_charmer_flag_of_charming_classes() {
+    let (mut s, id) = server();
+    let w = spawned(&mut s, id, 1, "Warbot", 1);
+    // `spawned` is no type of this command's mask
+    assert_eq!(
+        run(&mut s, id, "^petremove spawned").await.1,
+        vec!["You have no spawned bots meeting this criteria - type: 'spawned', name: ''"]
+    );
+    target(&mut s, id, w);
+    assert_eq!(
+        run(&mut s, id, "^petremove").await.1,
+        vec!["You have no spawned bots capable of charming"]
+    );
+    let e = spawned(&mut s, id, 2, "Encbot", 14);
+    target(&mut s, id, e);
+    run(&mut s, id, "^petremove").await;
+    assert!(s.entity.npcs[&e].bot.as_deref().unwrap().orders.charmer);
+    assert_eq!(formatted(&mut s, id)[0].2[1], "Available for Charming");
+    run(&mut s, id, "^petremove").await;
+    assert!(!s.entity.npcs[&e].bot.as_deref().unwrap().orders.charmer);
+    assert_eq!(formatted(&mut s, id)[0].2[1], "Using a summoned pet");
+}
+
+/// bot_pet.cpp:104 `bot_command_pet_set_type`, :63 `bot_command_pet_get_lost`: an unknown type names the help;
+/// epic is refused with `Bots:AllowMagicianEpicPet` off; no pets are released (B7).
+#[tokio::test]
+async fn petsettype_checks_the_type_and_petgetlost_counts() {
+    let (mut s, id) = server();
+    let _m = spawned(&mut s, id, 1, "Magebot", 13);
+    let (_, m) = run(&mut s, id, "^petsettype lava spawned").await;
+    assert!(
+        m[0].starts_with("You must specify a pet [type: auto | water"),
+        "{m:?}"
+    );
+    assert_eq!(
+        run(&mut s, id, "^petsettype epic spawned").await.1,
+        vec!["Epic pets are currently disabled for bots."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^petgetlost spawned").await.1,
+        vec!["0 of your bots released their summoned pets"]
+    );
+}
+
+/// bot_depart.cpp:20: no destination names the help (and lists); with no bot able to port, "No bots are capable of
+/// that on <target>" (the owner when nothing is targeted).
+#[tokio::test]
+async fn depart_without_port_spells_says_no_bot_is_capable() {
+    let (mut s, id) = server();
+    let _a = spawned(&mut s, id, 1, "Alpha", 2);
+    let (_, m) = run(&mut s, id, "^depart nexus spawned").await;
+    assert_eq!(
+        m,
+        vec![
+            "No bots are capable of that on Owner. Be sure they are in the same group, raid or raid group if necessary."
+        ]
+    );
+    let (_, m) = run(&mut s, id, "^depart").await;
+    assert!(
+        m[0].starts_with("Use ") && m[0].ends_with(" for information regarding this command."),
+        "{m:?}"
+    );
+    assert!(m[1].starts_with("No bots are capable of that on Owner."));
+}

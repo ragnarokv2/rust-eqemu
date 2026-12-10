@@ -20,6 +20,10 @@ pub struct Orders {
     pub pause_ai: bool,
     /// `m_pull_flag` (`^pull`; B5 acts on it)
     pub pull: bool,
+    /// `_botCharmer` (`^petremove`)
+    pub charmer: bool,
+    /// `GetPetChooserID` (`^petsettype`): 0 auto, 1 water .. 6 epic
+    pub pet_chooser: u8,
 }
 
 /// `Mob::bot_attack_flag_timer` (10000)

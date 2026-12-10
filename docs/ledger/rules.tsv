@@ -761,7 +761,7 @@ Bots:RunSpellTypeChecksOnBoot	missing		-	bool
 Bots:UseParentSpellTypeForChecks	missing		-	bool
 Bots:AllowForcedCastsBySpellID	missing		-	bool
 Bots:AllowCastAAs	missing		-	bool
-Bots:AllowMagicianEpicPet	missing		-	bool
+Bots:AllowMagicianEpicPet	present	crates/zone/src/bot/commands/pets.rs	-	bool
 Bots:AllowMagicianEpicPetLevel	missing		-	int
 Bots:RequiredMagicianEpicPetItemID	missing		-	int
 Bots:EpicPetSpellName	missing		-	string

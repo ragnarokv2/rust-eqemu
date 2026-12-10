@@ -658,7 +658,7 @@ Corpse:SetDecayTimer	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 Corpse:Summon	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 Corpse:UnLock	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs	method
 Corpse.null (property)	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/lua_bots_off.rs	property
-Corpse.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
+Corpse.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
 CorpseList.entries (property)	present	crates/eq-quest-lua/src/api.rs	tests/g7c/lua_corpse.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/corpses.rs tests/ops_eq/depop_timer.rs tests/ops_eq/doors_and_npcs.rs tests/ops_eq/lua_bots_off.rs tests/ops_eq/spawn_depop.rs tests/ops_eq/spawn_shapes.rs	evidence.tsv
 CorpseLootList.entries (property)	present	crates/eq-quest-lua/src/mob_api.rs	tests/g7c/lua_corpse.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/corpses.rs tests/ops_eq/depop_timer.rs tests/ops_eq/doors_and_npcs.rs tests/ops_eq/lua_bots_off.rs tests/ops_eq/spawn_depop.rs tests/ops_eq/spawn_shapes.rs	evidence.tsv
 Database.Content	present	crates/eq-quest-lua		constant
@@ -715,7 +715,7 @@ Door:SetX	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:SetY	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:SetZ	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door.null (property)	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/lua_bots_off.rs	property
-Door.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
+Door.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
 DoorList.entries (property)	present	crates/eq-quest-lua/src/api.rs	tests/g7c/lua_corpse.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/corpses.rs tests/ops_eq/depop_timer.rs tests/ops_eq/doors_and_npcs.rs tests/ops_eq/lua_bots_off.rs tests/ops_eq/spawn_depop.rs tests/ops_eq/spawn_shapes.rs	evidence.tsv
 Entity:CastToBot	present	crates/eq-quest-lua	tests/ops_eq/lua_bots_off.rs	method
 Entity:CastToClient	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_npc_more.rs	method
@@ -743,7 +743,7 @@ Entity:IsOfClientBotMerc	present	crates/eq-quest-lua	tests/g7c/lua_client_profil
 Entity:IsPlayerCorpse	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_corpse.rs	method
 Entity:IsTrap	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Entity.null (property)	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/lua_bots_off.rs	property
-Entity.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
+Entity.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
 EntityList:AreaAttack	present	crates/eq-quest-lua		method, 5 overloads
 EntityList:AreaSpell	present	crates/eq-quest-lua		method, 4 overloads
 EntityList:AreaTaunt	present	crates/eq-quest-lua		method, 3 overloads
@@ -768,7 +768,7 @@ EntityList:GetClientByAccID	present	crates/eq-quest-lua	tests/g7c/lua_entity_lis
 EntityList:GetClientByCharID	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList:GetClientByID	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList:GetClientByName	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_raid.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/register_events.rs	method
-EntityList:GetClientByWID	present	crates/eq-quest-lua		method
+EntityList:GetClientByWID	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList:GetClientList	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList:GetCloseMobList	present	crates/eq-quest-lua		method, 2 overloads
 EntityList:GetCorpseByID	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs	method
@@ -800,8 +800,8 @@ EntityList:GetRaidByClient	present	crates/eq-quest-lua	tests/g7c/lua_raid.rs	met
 EntityList:GetRaidByID	present	crates/eq-quest-lua	tests/g7c/lua_raid.rs	method
 EntityList:GetRandomBot	present	crates/eq-quest-lua	tests/ops_eq/lua_bots_off.rs	method, 3 overloads
 EntityList:GetRandomClient	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method, 3 overloads
-EntityList:GetRandomMob	present	crates/eq-quest-lua		method, 3 overloads
-EntityList:GetRandomNPC	present	crates/eq-quest-lua		method, 3 overloads
+EntityList:GetRandomMob	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method, 3 overloads
+EntityList:GetRandomNPC	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method, 3 overloads
 EntityList:GetShuffledClientList	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList:GetSpawnByID	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method
 EntityList:GetSpawnList	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs	method
@@ -817,7 +817,7 @@ EntityList:MessageStatus	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.r
 EntityList:OpenDoorsNear	present	crates/eq-quest-lua		method
 EntityList:RemoveFromHateLists	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 2 overloads
 EntityList:RemoveFromTargets	present	crates/eq-quest-lua		method, 2 overloads
-EntityList:RemoveNumbers	present	crates/eq-quest-lua		method
+EntityList:RemoveNumbers	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList:ReplaceWithTarget	present	crates/eq-quest-lua		method
 EntityList:SignalAllBotsByOwnerCharacterID	present	crates/eq-quest-lua	tests/ops_eq/lua_bots_off.rs	method
 EntityList:SignalAllBotsByOwnerName	present	crates/eq-quest-lua	tests/ops_eq/lua_bots_off.rs	method
@@ -826,7 +826,7 @@ EntityList:SignalBotByBotID	present	crates/eq-quest-lua	tests/ops_eq/lua_bots_of
 EntityList:SignalBotByBotName	present	crates/eq-quest-lua	tests/ops_eq/lua_bots_off.rs	method
 EntityList:SignalMobsByNPCID	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList.null (property)	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/lua_bots_off.rs	property
-EntityList.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
+EntityList.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
 Event.aa_buy	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Event.aa_exp_gained	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 Event.aa_gained	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
@@ -1009,7 +1009,7 @@ Expedition:SetSwitchID	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	m
 Expedition:SetZoneInLocation	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
 Expedition:UpdateLockoutDuration	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method, 2 overloads
 Expedition.null (property)	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/lua_bots_off.rs	property
-Expedition.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
+Expedition.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
 ExpeditionLockMessage.Begin	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 ExpeditionLockMessage.Close	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 ExpeditionLockMessage.None	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
@@ -1072,13 +1072,13 @@ Group:SplitExp	present	crates/eq-quest-lua	tests/g7c/lua_group_npc.rs tests/g7c/
 Group:SplitMoney	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method, 2 overloads
 Group:TeleportGroup	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
 Group.null (property)	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/lua_bots_off.rs	property
-Group.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
+Group.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
 HateEntry.damage (property)	present	crates/eq-quest-lua/src/api.rs	tests/g7c/lua_group_npc.rs tests/g7c/lua_raid.rs	evidence.tsv
 HateEntry.ent (property)	present	crates/eq-quest-lua/src/api.rs	tests/g7c/lua_group_npc.rs tests/g7c/lua_raid.rs	evidence.tsv
 HateEntry.frenzy (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 HateEntry.hate (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 HateEntry.null (property)	present	crates/eq-quest-lua/src/api.rs	tests/g7c/lua_buff.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/lua_bots_off.rs	evidence.tsv
-HateEntry.valid (property)	present	crates/eq-quest-lua/src/api.rs	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	evidence.tsv
+HateEntry.valid (property)	present	crates/eq-quest-lua/src/api.rs	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	evidence.tsv
 HateList.entries (property)	present	crates/eq-quest-lua/src/api.rs	tests/g7c/lua_corpse.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/corpses.rs tests/ops_eq/depop_timer.rs tests/ops_eq/doors_and_npcs.rs tests/ops_eq/lua_bots_off.rs tests/ops_eq/spawn_depop.rs tests/ops_eq/spawn_shapes.rs	evidence.tsv
 Inventory:CalcBagIdx	present	crates/eq-quest-lua	tests/g7c/lua_inventory.rs	method
 Inventory:CalcMaterialFromSlot	present	crates/eq-quest-lua	tests/g7c/lua_inventory.rs	method
@@ -1354,7 +1354,7 @@ ItemInst:SetScaling	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	metho
 ItemInst:SetTimer	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs tests/g7c/lua_zone_class.rs tests/scenarios/gm_events_more.rs	method
 ItemInst:StopTimer	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs tests/scenarios/gm_events_more.rs	method
 ItemInst.null (property)	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/lua_bots_off.rs	property
-ItemInst.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
+ItemInst.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
 JournalMode.Log1	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 JournalMode.Log2	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 JournalMode.None	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
@@ -2158,7 +2158,7 @@ Object:SetZ	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Object:StartDecay	present	crates/eq-quest-lua	tests/g7c/lua_object.rs	method
 Object:VarSave	present	crates/eq-quest-lua	tests/g7c/lua_object.rs	method
 Object.null (property)	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/lua_bots_off.rs	property
-Object.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
+Object.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
 ObjectList.entries (property)	present	crates/eq-quest-lua/src/api.rs	tests/g7c/lua_corpse.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/corpses.rs tests/ops_eq/depop_timer.rs tests/ops_eq/doors_and_npcs.rs tests/ops_eq/lua_bots_off.rs tests/ops_eq/spawn_depop.rs tests/ops_eq/spawn_shapes.rs	evidence.tsv
 Opcode.0x0193	present	crates/eq-quest-lua	tests/g7c/lua_constants.rs	constant
 Opcode.0x0347	present	crates/eq-quest-lua	tests/g7c/lua_constants.rs	constant
@@ -2731,7 +2731,7 @@ Packet:WriteInt64	present	crates/eq-quest-lua	tests/g7c/lua_packet.rs	method, 2 
 Packet:WriteInt8	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_packet.rs	method, 2 overloads
 Packet:WriteString	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_packet.rs	method, 2 overloads
 Packet.null (property)	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/lua_bots_off.rs	property
-Packet.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
+Packet.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
 Raid:BalanceHP	present	crates/eq-quest-lua	tests/g7c/lua_raid.rs	method
 Raid:CastGroupSpell	present	crates/eq-quest-lua	tests/g7c/lua_group_npc.rs tests/g7c/lua_raid.rs	method
 Raid:DoesAnyMemberHaveExpeditionLockout	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method, 2 overloads
@@ -2755,7 +2755,7 @@ Raid:SplitMoney	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua
 Raid:TeleportGroup	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
 Raid:TeleportRaid	present	crates/eq-quest-lua	tests/g7c/lua_raid.rs	method
 Raid.null (property)	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/lua_bots_off.rs	property
-Raid.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
+Raid.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
 Random.Int	present	crates/eq-quest-lua		function
 Random.Real	present	crates/eq-quest-lua		function
 Random.Roll	present	crates/eq-quest-lua		function
@@ -2966,7 +2966,7 @@ Spawn:SetTimer	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs tests/g7c/
 Spawn:SetVariance	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method
 Spawn:SpawnGroupID	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method
 Spawn.null (property)	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/lua_bots_off.rs	property
-Spawn.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
+Spawn.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
 SpawnList.entries (property)	present	crates/eq-quest-lua/src/api.rs	tests/g7c/lua_corpse.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/corpses.rs tests/ops_eq/depop_timer.rs tests/ops_eq/doors_and_npcs.rs tests/ops_eq/lua_bots_off.rs tests/ops_eq/spawn_depop.rs tests/ops_eq/spawn_shapes.rs	evidence.tsv
 SpeakMode.Emote	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
 SpeakMode.EmoteAlt	present	crates/eq-quest-lua	tests/g7c/lua_tables.rs	constant
@@ -3115,7 +3115,7 @@ Spell:ViralTimer	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:YouCast	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:ZoneType	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell.null (property)	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/lua_bots_off.rs	property
-Spell.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
+Spell.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
 StatBonuses:AC	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
 StatBonuses:AGI	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 StatBonuses:AGICapMod	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method

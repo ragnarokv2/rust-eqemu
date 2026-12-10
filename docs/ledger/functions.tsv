@@ -239,7 +239,7 @@ zone/bot.cpp Bot::AssignBotSpellsToTypes	present	crates/zone/src/bot/spells/list
 zone/bot.cpp Bot::AttemptAACastSpell	unknown		-	
 zone/bot.cpp Bot::AttemptAICastSpell	present	crates/zone/src/bot/spells/ai_check.rs	-	
 zone/bot.cpp Bot::AttemptCloseBeneficialSpells	present	crates/zone/src/bot/spells/ai_check.rs	-	
-zone/bot.cpp Bot::AttemptForcedCastSpell	unknown		-	
+zone/bot.cpp Bot::AttemptForcedCastSpell	present	crates/zone/src/bot/spells/cast.rs	-	
 zone/bot.cpp Bot::Bot	present	crates/zone/src/bot/commands/manage.rs	-	2 definitions
 zone/bot.cpp Bot::BotAddEquipItem	unknown		-	
 zone/bot.cpp Bot::BotGetSpellsByType	present	crates/zone/src/bot/spells/list.rs	-	
@@ -291,21 +291,21 @@ zone/bot.cpp Bot::CheckBotDoubleAttack	unknown		-
 zone/bot.cpp Bot::CheckCampSpawnConditions	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::CheckCreateLimit	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::CheckDataBucket	present	crates/zone/src/bot/spells/state.rs	-	
-zone/bot.cpp Bot::CheckDisciplineReuseTimer	unknown		-	
+zone/bot.cpp Bot::CheckDisciplineReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::CheckDoubleRangedAttack	unknown		-	
 zone/bot.cpp Bot::CheckHighEnoughLevelForBots	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::CheckIfCasting	unknown		-	
 zone/bot.cpp Bot::CheckIfIncapacitated	unknown		-	
-zone/bot.cpp Bot::CheckItemReuseTimer	unknown		-	
+zone/bot.cpp Bot::CheckItemReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::CheckLoreConflict	unknown		-	
 zone/bot.cpp Bot::CheckSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::CheckSpellRecastTimer	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/bot.cpp Bot::CheckTripleAttack	unknown		-	
 zone/bot.cpp Bot::CleanBotBlockedBuffs	unknown		-	
-zone/bot.cpp Bot::ClearDisciplineReuseTimer	unknown		-	
+zone/bot.cpp Bot::ClearDisciplineReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::ClearExpiredTimers	present	crates/zone/src/bot/spells/timers.rs	-	
-zone/bot.cpp Bot::ClearItemReuseTimer	unknown		-	
-zone/bot.cpp Bot::ClearSpellRecastTimer	unknown		-	
+zone/bot.cpp Bot::ClearItemReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
+zone/bot.cpp Bot::ClearSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::CopyBotBlockedBuffs	unknown		-	
 zone/bot.cpp Bot::CopyBotBlockedPetBuffs	unknown		-	
 zone/bot.cpp Bot::CopyBotSpellSettings	unknown		-	
@@ -388,15 +388,15 @@ zone/bot.cpp Bot::GetDefaultSpellTypeMinThreshold	present	crates/zone/src/bot/sp
 zone/bot.cpp Bot::GetDefaultSpellTypePriority	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::GetDefaultSpellTypePursuePriority	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::GetDefaultSpellTypeResistLimit	present	crates/zone/src/bot/spells/settings.rs	-	
-zone/bot.cpp Bot::GetDisciplineReuseRemainingTime	unknown		-	
-zone/bot.cpp Bot::GetDisciplineReuseTimer	unknown		-	
+zone/bot.cpp Bot::GetDisciplineReuseRemainingTime	present	crates/zone/src/bot/spells/timers.rs	-	
+zone/bot.cpp Bot::GetDisciplineReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::GetExpansionBitmask	unknown		-	
 zone/bot.cpp Bot::GetFirstBotInGroup	unknown		-	
 zone/bot.cpp Bot::GetHPRatioForSpellType	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::GetHPString	unknown		-	
 zone/bot.cpp Bot::GetHandToHandDamage	unknown		-	
-zone/bot.cpp Bot::GetItemReuseRemainingTime	unknown		-	
-zone/bot.cpp Bot::GetItemReuseTimer	unknown		-	
+zone/bot.cpp Bot::GetItemReuseRemainingTime	present	crates/zone/src/bot/spells/timers.rs	-	
+zone/bot.cpp Bot::GetItemReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::GetMaxAGI	unknown		-	
 zone/bot.cpp Bot::GetMaxCHA	unknown		-	
 zone/bot.cpp Bot::GetMaxCR	unknown		-	
@@ -534,13 +534,13 @@ zone/bot.cpp Bot::SetBotSpellRecastTimer	present	crates/zone/src/bot/spells/ai_c
 zone/bot.cpp Bot::SetCastedSpellType	unknown		-	
 zone/bot.cpp Bot::SetCombatJitter	unknown		-	
 zone/bot.cpp Bot::SetDefaultBotStance	present	crates/zone/src/bot/mod.rs	-	
-zone/bot.cpp Bot::SetDisciplineReuseTimer	unknown		-	
+zone/bot.cpp Bot::SetDisciplineReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::SetEndurance	unknown		-	
 zone/bot.cpp Bot::SetExpansionBitmask	unknown		-	
 zone/bot.cpp Bot::SetFollowMob	unknown		-	
 zone/bot.cpp Bot::SetGuardMode	present	crates/zone/src/bot/commands/orders.rs	-	
 zone/bot.cpp Bot::SetHoldMode	present	crates/zone/src/bot/commands/orders.rs	-	
-zone/bot.cpp Bot::SetItemReuseTimer	unknown		-	
+zone/bot.cpp Bot::SetItemReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::SetLeashOwner	unknown		-	
 zone/bot.cpp Bot::SetLevel	unknown		-	
 zone/bot.cpp Bot::SetMyCastingForHealRotation	unknown		-	

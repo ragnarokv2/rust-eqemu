@@ -28,6 +28,7 @@ pub mod bind_effects;
 pub mod blocked_buffs;
 pub mod bonus_consumers;
 pub mod bonuses;
+pub mod bot;
 pub mod buffs;
 pub mod chat;
 pub mod cheat_manager;

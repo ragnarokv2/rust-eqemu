@@ -1,0 +1,86 @@
+//! Bots (`zone/bot.cpp`, `bot_database.cpp`). The C++ `Bot` derives from `NPC`; here a bot is an
+//! [`Npc`](crate::npc::Npc) whose `bot` field is `Some(BotState)`, so the combat, movement and spell
+//! code of NPCs serves it and the bot code only holds what a bot adds.
+//!
+//! Layout (one place per concern, so two workers do not collide):
+//! - `mod.rs`: [`BotState`], the stance constants.
+//! - `db.rs`: `bot_data` / `bot_stances` reads and writes (`BotDatabase`).
+//! - `spawn.rs`: `Bot::FillNPCTypeStruct`, `LoadBot`, `Spawn`, `Camp`, `Depop`, `Save` on `Server`.
+//! - `commands/` (the `^` parser and the bot commands) is added by the commands worker.
+//!
+//! With `Bots:Enabled` false nothing here runs: no `Npc` ever gets a `BotState`.
+
+pub mod db;
+pub mod spawn;
+
+/// `namespace Stance` (common/emu_constants.h:722).
+pub mod stance {
+    pub const UNKNOWN: u8 = 0;
+    pub const PASSIVE: u8 = 1;
+    pub const BALANCED: u8 = 2;
+    pub const EFFICIENT: u8 = 3;
+    pub const REACTIVE: u8 = 4;
+    pub const AGGRESSIVE: u8 = 5;
+    pub const ASSIST: u8 = 6;
+    pub const BURN: u8 = 7;
+    pub const EFFICIENT2: u8 = 8;
+    pub const AE_BURN: u8 = 9;
+}
+
+/// What a `Bot` has beyond an `NPC` (zone/bot.h). Grows with the phases; the fields are the C++ names
+/// without the underscore.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BotState {
+    /// `_botID`
+    pub bot_id: u32,
+    /// `_botOwnerCharacterID`
+    pub owner_character_id: u32,
+    /// `_botOwner`: the owner's entity id while the owner is in the zone
+    pub owner: Option<u16>,
+    /// `npc_spells_id` (`SetBotSpellID`)
+    pub spells_id: u32,
+    /// `_lastZoneId`
+    pub last_zone_id: u16,
+    /// `_lastTotalPlayTime` (seconds) and `_startTotalPlayTime` (unix time of the load)
+    pub last_total_play_time: f64,
+    pub start_total_play_time: i64,
+    /// `_baseRace`, `_baseGender`: what an illusion does not change
+    pub base_race: u16,
+    pub base_gender: u8,
+    /// `_surname`, `m_suffix`/`m_title` (`SetSurname`, `SetTitle`, `SetSuffix`)
+    pub surname: String,
+    pub title: String,
+    pub suffix: String,
+    /// `_botStance`
+    pub stance: u8,
+    /// `_showHelm`: true by default (`GetDefaultBotBaseSetting`)
+    pub show_helm: bool,
+    /// `_spawnStatus` (`SetSpawnStatus`)
+    pub spawn_status: bool,
+    /// `SetExpansionBitmask`
+    pub expansion_bitmask: i32,
+}
+
+impl BotState {
+    /// `Bot::SetDefaultBotStance`: aggressive for a warrior, else balanced (bot.cpp:7939).
+    pub fn default_stance(class: u8) -> u8 {
+        if class == 1 {
+            stance::AGGRESSIVE
+        } else {
+            stance::BALANCED
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// bot.cpp:7939-7941 `Bot::SetDefaultBotStance`.
+    #[test]
+    fn warriors_default_to_aggressive_everyone_else_balanced() {
+        assert_eq!(BotState::default_stance(1), stance::AGGRESSIVE);
+        assert_eq!(BotState::default_stance(2), stance::BALANCED);
+        assert_eq!(BotState::default_stance(16), stance::BALANCED);
+    }
+}

@@ -680,7 +680,7 @@ Range:MaxDistanceToClickDoors	present	crates/zone/src/doors.rs	-	int
 Bots:Enabled	present	crates/world/src/db.rs	-	bool
 Bots:BotExpansionSettings	present	crates/zone/src/bot/commands/manage.rs	-	int
 Bots:AllowCamelCaseNames	present	crates/zone/src/bot/commands/manage.rs	-	bool
-Bots:AllowBotEquipAnyRaceGear	missing		-	bool
+Bots:AllowBotEquipAnyRaceGear	present	crates/zone/src/bot/commands/itemuse.rs	-	bool
 Bots:CommandSpellRank	missing		-	int
 Bots:CreationLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:FinishBuffing	missing		-	bool
@@ -708,8 +708,8 @@ Bots:AllowPickpocketCommand	missing		-	bool
 Bots:BotHealOnLevel	missing		-	bool
 Bots:AutosaveIntervalSeconds	missing		-	int
 Bots:CazicTouchBotsOwner	missing		-	bool
-Bots:BotsClickItemsMinLvl	missing		-	int
-Bots:BotsCanClickItems	missing		-	bool
+Bots:BotsClickItemsMinLvl	present	crates/zone/src/bot/commands/lists.rs	-	int
+Bots:BotsCanClickItems	present	crates/zone/src/bot/commands/lists.rs	-	bool
 Bots:CanClickMageEpicV1	missing		-	bool
 Bots:BotsIgnoreLevelBasedHasteCaps	present	crates/eq-formulas/src/rules.rs	-	bool
 Bots:BotsHasteCap	present	crates/eq-formulas/src/rules.rs	-	int
@@ -770,7 +770,7 @@ Bots:UseSpellPulling	missing		-	bool
 Bots:PullSpellID	missing		-	int
 Bots:AllowRangedPulling	missing		-	bool
 Bots:AllowAISpellPulling	missing		-	bool
-Bots:AllowBotEquipAnyClassGear	missing		-	bool
+Bots:AllowBotEquipAnyClassGear	present	crates/zone/src/bot/commands/itemuse.rs	-	bool
 Bots:BotArcheryConsumesAmmo	missing		-	bool
 Bots:BotThrowingConsumesAmmo	missing		-	bool
 Bots:StackSizeMin	missing		-	int
@@ -797,7 +797,7 @@ Bots:MinStatusToBypassCreateLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	i
 Bots:MinStatusBypassCreateLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:MinStatusToBypassBotLevelRequirement	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:EnableBotTGB	missing		-	bool
-Bots:DoResponseAnimations	present	crates/zone/src/bot/commands/orders.rs	-	bool
+Bots:DoResponseAnimations	present	crates/zone/src/bot/commands/itemuse.rs	-	bool
 Bots:DefaultFollowDistance	missing		-	int
 Bots:MaxFollowDistance	missing		-	int
 Bots:MaxDistanceRanged	missing		-	int

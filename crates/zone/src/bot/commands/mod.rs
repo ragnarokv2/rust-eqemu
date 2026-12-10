@@ -19,6 +19,8 @@ pub mod actionable;
 pub mod actions;
 pub mod db;
 pub mod inventory;
+pub mod itemuse;
+pub mod lists;
 pub mod manage;
 pub mod orders;
 pub mod pets;
@@ -236,6 +238,11 @@ impl Server {
             "bot_command_pet_remove" => self.bot_command_pet_remove(id, sep),
             "bot_command_pet_set_type" => self.bot_command_pet_set_type(id, sep).await,
             "bot_command_depart" => self.bot_command_depart(id, sep).await,
+            "bot_command_actionable" => self.bot_command_actionable(id, sep),
+            "bot_command_class_race_list" => self.bot_command_class_race_list(id, sep),
+            "bot_command_view_combos" => self.bot_command_view_combos(id, sep).await,
+            "bot_command_click_item" => self.bot_command_click_item(id, sep),
+            "bot_command_item_use" => self.bot_command_item_use(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,
             "bot_command_release" => self.bot_release_or_suspend(id, sep, false),
             "bot_command_suspend" => self.bot_release_or_suspend(id, sep, true),

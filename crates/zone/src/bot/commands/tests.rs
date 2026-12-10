@@ -754,3 +754,134 @@ async fn depart_without_port_spells_says_no_bot_is_capable() {
     );
     assert!(m[1].starts_with("No bots are capable of that on Owner."));
 }
+
+/// The (title, text) of the popup windows the client got.
+fn popups(s: &mut Server, id: u16) -> Vec<(String, String)> {
+    let c = s.entity.clients.get_mut(&id).unwrap();
+    let (mine, rest): (Vec<_>, Vec<_>) = c
+        .outbox
+        .drain(..)
+        .partition(|(op, _)| *op == OP_OnLevelMessage);
+    c.outbox.extend(rest);
+    let text = |b: &[u8]| {
+        String::from_utf8_lossy(b.split(|&c| c == 0).next().unwrap_or_default()).into_owned()
+    };
+    mine.into_iter()
+        .map(|(_, d)| (text(&d[..128]), text(&d[128..128 + 4096])))
+        .collect()
+}
+
+/// bot_class_race_list.cpp:20 and bot_actionable.cpp:20: the popups, the class and race lists four to a line.
+#[tokio::test]
+async fn class_race_list_and_actionable_open_popups() {
+    let (mut s, id) = server();
+    run(&mut s, id, "^classracelist").await;
+    let p = popups(&mut s, id);
+    assert_eq!(p[0].0, "Bot Creation Options");
+    assert!(
+        p[0].1
+            .starts_with("<c \"#EDDA74\">Classes<br><c \"#357EC7\"><c \"#D4A017\">-----"),
+        "{}",
+        p[0].1
+    );
+    assert!(
+        p[0].1
+            .contains(" WAR (1), CLR (2), PAL (3), RNG (4), <br>SHD (5)"),
+        "{}",
+        p[0].1
+    );
+    assert!(
+        p[0].1
+            .contains("IKS (128), VAH (130), FRG (330), DRK (522)")
+    );
+    run(&mut s, id, "^actionable").await;
+    let p = popups(&mut s, id);
+    assert_eq!(p[0].0, "^actionable");
+    assert!(p[0].1.contains("[spawned] - selects all spawned bots."));
+}
+
+/// bot_view_combos.cpp:20: a non-number is "Invalid Race!", a race bots cannot be is refused with its name and id.
+#[tokio::test]
+async fn viewcombos_checks_the_race() {
+    let (mut s, id) = server();
+    assert_eq!(
+        run(&mut s, id, "^viewcombos").await.1,
+        vec!["Invalid Race!"]
+    );
+    assert_eq!(
+        run(&mut s, id, "^viewcombos 15").await.1,
+        vec!["Brownie (15) is not a race bots can use."]
+    );
+    let (_, m) = run(&mut s, id, "^viewcombos help").await;
+    assert_eq!(m, vec!["Usage: ^viewcombos [Race]"]);
+    assert_eq!(popups(&mut s, id)[0].0, "Bot Races");
+}
+
+/// bot_click_item.cpp:20: the rule, the slot argument and the closing message.
+#[tokio::test]
+async fn clickitem_checks_rule_and_slot() {
+    let (mut s, id) = server();
+    let _a = spawned(&mut s, id, 1, "Alpha", 1);
+    assert_eq!(
+        run(&mut s, id, "^clickitem x").await.1,
+        vec!["You must specify a slot ID. Use ^clickitem help for more information."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^clickitem 23 spawned").await.1,
+        vec![
+            "You must specify a valid inventory slot from 0 to 22. Use ^clickitem help for more information"
+        ]
+    );
+    // the bot is in no group of the owner: not capable (B7)
+    assert_eq!(
+        run(&mut s, id, "^clickitem 5 spawned").await.1,
+        vec!["None of your bots are capable of doing that currently."]
+    );
+    s.rules.set("Bots:BotsCanClickItems", "false");
+    assert_eq!(
+        run(&mut s, id, "^clickitem 5").await.1,
+        vec!["The ability for bots to click equipped items is currently disabled."]
+    );
+}
+
+/// bot_item_use.cpp:20: no cursor item, a bad subtype; with a Primary-slot item a warrior bot (level 10) says it
+/// can use it for its empty slot, a cleric bot (class bits) does not when the item is warrior-only.
+#[tokio::test]
+async fn itemuse_lists_the_bots_that_can_use_the_cursor_item() {
+    let (mut s, id) = server();
+    let _w = spawned(&mut s, id, 1, "Warbot", 1);
+    let _c = spawned(&mut s, id, 2, "Clerbot", 2);
+    assert_eq!(
+        run(&mut s, id, "^itemuse bogus").await.1,
+        vec!["Please choose the correct subtype. For help use ^itemuse help."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^itemuse").await.1,
+        vec!["No item found on cursor! For help use ^itemuse help."]
+    );
+    let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    d.ID = 1001;
+    d.ItemClass = 0;
+    d.Slots = 1 << 13;
+    d.Races = 0xFFFF;
+    d.Classes = 1; // warriors
+    let inst = crate::item_instance::ItemInstance::new(
+        std::sync::Arc::new(d),
+        1,
+        &mut crate::item_instance::Serials::default(),
+    );
+    s.entity
+        .clients
+        .get_mut(&id)
+        .unwrap()
+        .items
+        .inv
+        .push_cursor(inst);
+    let (_, m) = run(&mut s, id, "^itemuse").await;
+    assert_eq!(m.len(), 1, "{m:?}");
+    assert!(m[0].contains("Warbot") && !m[0].contains("Clerbot"));
+    assert!(
+        m[0].contains("says, 'I can use that for my Primary! Would you like to "),
+        "{m:?}"
+    );
+}

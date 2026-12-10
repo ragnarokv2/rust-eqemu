@@ -567,7 +567,7 @@ zone/bot.cpp Bot::TryEvade	unknown		-
 zone/bot.cpp Bot::TryFacingTarget	unknown		-	
 zone/bot.cpp Bot::TryFinishingBlow	unknown		-	
 zone/bot.cpp Bot::TryIdleChecks	unknown		-	
-zone/bot.cpp Bot::TryItemClick	unknown		-	
+zone/bot.cpp Bot::TryItemClick	present	crates/zone/src/bot/commands/lists.rs	-	
 zone/bot.cpp Bot::TryMeditate	unknown		-	
 zone/bot.cpp Bot::TryNonCombatMovementChecks	unknown		-	
 zone/bot.cpp Bot::TryPursueTarget	unknown		-	
@@ -605,7 +605,7 @@ zone/bot_command.cpp helper_is_help_or_usage	present	crates/zone/src/bot/command
 zone/bot_command.cpp helper_no_available_bots	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_command.cpp helper_send_available_subcommands	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp helper_send_usage_required_bots	unknown		-	
-zone/bot_commands/bot_actionable.cpp bot_command_actionable	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_actionable.cpp bot_command_actionable	present	crates/zone/src/bot/commands/lists.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_appearance	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_beard_color	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_beard_style	present	crates/zone/src/bot/commands/table.rs	-	
@@ -642,8 +642,8 @@ zone/bot_commands/bot_bot.cpp bot_command_toggle_ranged	present	crates/zone/src/
 zone/bot_commands/bot_bot.cpp bot_command_update	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_bot_settings.cpp bot_command_bot_settings	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_cast.cpp bot_command_cast	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_class_race_list.cpp bot_command_class_race_list	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_click_item.cpp bot_command_click_item	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_class_race_list.cpp bot_command_class_race_list	present	crates/zone/src/bot/commands/lists.rs	-	
+zone/bot_commands/bot_click_item.cpp bot_command_click_item	present	crates/zone/src/bot/commands/lists.rs	-	
 zone/bot_commands/bot_copy_settings.cpp bot_command_copy_settings	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_default_settings.cpp bot_command_default_settings	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_depart.cpp bot_command_depart	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -681,7 +681,7 @@ zone/bot_commands/bot_inventory.cpp bot_command_inventory_give	present	crates/zo
 zone/bot_commands/bot_inventory.cpp bot_command_inventory_list	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot_commands/bot_inventory.cpp bot_command_inventory_remove	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot_commands/bot_inventory.cpp bot_command_inventory_window	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_item_use.cpp bot_command_item_use	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_item_use.cpp bot_command_item_use	present	crates/zone/src/bot/commands/itemuse.rs	-	
 zone/bot_commands/bot_max_melee_range.cpp bot_command_max_melee_range	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_name.cpp bot_command_suffix	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_name.cpp bot_command_surname	present	crates/zone/src/bot/commands/table.rs	-	
@@ -729,7 +729,7 @@ zone/bot_commands/bot_suspend.cpp bot_command_suspend	present	crates/zone/src/bo
 zone/bot_commands/bot_taunt.cpp bot_command_taunt	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_timer.cpp bot_command_timer	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_track.cpp bot_command_track	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_view_combos.cpp bot_command_view_combos	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_view_combos.cpp bot_command_view_combos	present	crates/zone/src/bot/commands/lists.rs	-	
 zone/bot_database.cpp BotDatabase::CheckBotSpells	unknown		-	
 zone/bot_database.cpp BotDatabase::CreateCloneBot	unknown		-	
 zone/bot_database.cpp BotDatabase::CreateCloneBotInventory	unknown		-	
@@ -12450,20 +12450,20 @@ common/classes.cpp GetClassIDName	present	crates/eq-quest-lua/src/api.rs	-
 common/classes.cpp GetPlayerClassAbbreviation	present	crates/zone/src/quest_mob_get.rs	-	
 common/classes.cpp GetPlayerClassBit	present	crates/eq-formulas/src/formulas.rs	-	
 common/classes.cpp GetPlayerClassValue	present	crates/zone/src/item_data.rs	-	
-common/classes.cpp IsCasterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
-common/classes.cpp IsChainClass	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/classes.cpp IsClothClass	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/classes.cpp IsCasterClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
+common/classes.cpp IsChainClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
+common/classes.cpp IsClothClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsFighterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/classes.cpp IsHeroicINTCasterClass	present	crates/zone/src/bonuses.rs	-	evidence.tsv
 common/classes.cpp IsHeroicWISCasterClass	present	crates/zone/src/bonuses.rs	-	evidence.tsv
 common/classes.cpp IsHybridClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
-common/classes.cpp IsINTCasterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
-common/classes.cpp IsLeatherClass	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/classes.cpp IsNonSpellFighterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
-common/classes.cpp IsPlateClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
+common/classes.cpp IsINTCasterClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
+common/classes.cpp IsLeatherClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
+common/classes.cpp IsNonSpellFighterClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
+common/classes.cpp IsPlateClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsPlayerClass	present	crates/eq-formulas/src/formulas.rs	-	
-common/classes.cpp IsSpellFighterClass	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
-common/classes.cpp IsWISCasterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
+common/classes.cpp IsSpellFighterClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
+common/classes.cpp IsWISCasterClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/cli/eqemu_command_handler.cpp DisplayDebug	excluded	prints the parsed command line arguments under -d/--debug; the port's CLI parses its own arguments	-	evidence.tsv
 common/cli/eqemu_command_handler.cpp HandleMenu	present	crates/loginserver/src/cli.rs	-	
 common/cli/eqemu_command_handler.cpp ValidateCmdInput	present	crates/loginserver/src/cli.rs	-	

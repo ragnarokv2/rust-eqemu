@@ -235,14 +235,14 @@ zone/bot.cpp Bot::AddBotToGroup	unknown		-
 zone/bot.cpp Bot::AdvanceHealRotation	unknown		-	
 zone/bot.cpp Bot::AmICastingForHealRotation	unknown		-	
 zone/bot.cpp Bot::ApplySpell	unknown		-	
-zone/bot.cpp Bot::AssignBotSpellsToTypes	unknown		-	
+zone/bot.cpp Bot::AssignBotSpellsToTypes	present	crates/zone/src/bot/spells/list.rs	-	
 zone/bot.cpp Bot::AttemptAACastSpell	unknown		-	
 zone/bot.cpp Bot::AttemptAICastSpell	unknown		-	
 zone/bot.cpp Bot::AttemptCloseBeneficialSpells	unknown		-	
 zone/bot.cpp Bot::AttemptForcedCastSpell	unknown		-	
 zone/bot.cpp Bot::Bot	present	crates/zone/src/bot/commands/manage.rs	-	2 definitions
 zone/bot.cpp Bot::BotAddEquipItem	unknown		-	
-zone/bot.cpp Bot::BotGetSpellsByType	unknown		-	
+zone/bot.cpp Bot::BotGetSpellsByType	present	crates/zone/src/bot/spells/list.rs	-	
 zone/bot.cpp Bot::BotHasEnoughMana	unknown		-	
 zone/bot.cpp Bot::BotMeditate	unknown		-	
 zone/bot.cpp Bot::BotOrderCampAll	present	crates/eq-quest-lua/src/bot_api.rs	-	
@@ -417,7 +417,7 @@ zone/bot.cpp Bot::GetNeedsHateRedux	unknown		-
 zone/bot.cpp Bot::GetNumberNeedingHealedInGroup	unknown		-	
 zone/bot.cpp Bot::GetOwner	unknown		-	
 zone/bot.cpp Bot::GetOwnerOrSelf	unknown		-	
-zone/bot.cpp Bot::GetParentSpellType	unknown		-	
+zone/bot.cpp Bot::GetParentSpellType	present	crates/zone/src/bot/spells/types.rs	-	
 zone/bot.cpp Bot::GetPetBotSpellType	unknown		-	
 zone/bot.cpp Bot::GetPrimarySkillValue	unknown		-	
 zone/bot.cpp Bot::GetProcChances	unknown		-	
@@ -473,12 +473,12 @@ zone/bot.cpp Bot::IsStanding	unknown		-
 zone/bot.cpp Bot::IsTargetAlreadyReceivingSpell	unknown		-	
 zone/bot.cpp Bot::IsValidBotBaseSetting	unknown		-	
 zone/bot.cpp Bot::IsValidBotSpellCategory	unknown		-	
-zone/bot.cpp Bot::IsValidBotSpellType	unknown		-	
+zone/bot.cpp Bot::IsValidBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	
 zone/bot.cpp Bot::IsValidBotStance	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::IsValidMezTarget	unknown		-	
 zone/bot.cpp Bot::IsValidName	present	crates/zone/src/bot/commands/manage.rs	-	2 definitions
 zone/bot.cpp Bot::IsValidRaceClassCombo	present	crates/zone/src/bot/commands/manage.rs	-	2 definitions
-zone/bot.cpp Bot::IsValidSpellTypeBySpellID	unknown		-	
+zone/bot.cpp Bot::IsValidSpellTypeBySpellID	present	crates/zone/src/bot/spells/mod.rs	-	
 zone/bot.cpp Bot::IsValidSpellTypeSubType	unknown		-	
 zone/bot.cpp Bot::IsValidSubType	unknown		-	
 zone/bot.cpp Bot::IsValidTarget	unknown		-	
@@ -492,7 +492,7 @@ zone/bot.cpp Bot::ListBotSpells	unknown		-
 zone/bot.cpp Bot::LoadAAs	unknown		-	
 zone/bot.cpp Bot::LoadAndSpawnAllZonedBots	unknown		-	
 zone/bot.cpp Bot::LoadBot	present	crates/zone/src/bot/spawn.rs	-	
-zone/bot.cpp Bot::LoadBotSpellSettings	unknown		-	
+zone/bot.cpp Bot::LoadBotSpellSettings	present	crates/zone/src/bot/spells/list.rs	-	
 zone/bot.cpp Bot::LoadDefaultBotSettings	unknown		-	
 zone/bot.cpp Bot::LoadPet	unknown		-	
 zone/bot.cpp Bot::MakePet	unknown		-	
@@ -602,7 +602,7 @@ zone/bot_command.cpp helper_bot_follow_option_chain	unknown		-
 zone/bot_command.cpp helper_command_alias_fail	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp helper_command_disabled	unknown		-	
 zone/bot_command.cpp helper_is_help_or_usage	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_command.cpp helper_no_available_bots	unknown		-	
+zone/bot_command.cpp helper_no_available_bots	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_command.cpp helper_send_available_subcommands	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp helper_send_usage_required_bots	unknown		-	
 zone/bot_commands/bot_actionable.cpp bot_command_actionable	present	crates/zone/src/bot/commands/table.rs	-	
@@ -636,7 +636,7 @@ zone/bot_commands/bot_bot.cpp bot_command_report	present	crates/zone/src/bot/com
 zone/bot_commands/bot_bot.cpp bot_command_spawn	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_stance	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_stop_melee_level	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_bot.cpp bot_command_summon	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_summon	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_toggle_helm	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_toggle_ranged	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_update	present	crates/zone/src/bot/commands/table.rs	-	
@@ -694,8 +694,8 @@ zone/bot_commands/bot_pet.cpp bot_command_pet_set_type	present	crates/zone/src/b
 zone/bot_commands/bot_pick_lock.cpp bot_command_pick_lock	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_pickpocket.cpp bot_command_pickpocket	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_precombat.cpp bot_command_precombat	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_pull.cpp bot_command_pull	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_release.cpp bot_command_release	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_pull.cpp bot_command_pull	present	crates/zone/src/bot/commands/actions.rs	-	
+zone/bot_commands/bot_release.cpp bot_command_release	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_set_assistee.cpp bot_command_set_assistee	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_sit_hp_percent.cpp bot_command_sit_hp_percent	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_sit_in_combat.cpp bot_command_sit_in_combat	present	crates/zone/src/bot/commands/table.rs	-	
@@ -725,8 +725,8 @@ zone/bot_commands/bot_spell_resist_limits.cpp bot_command_spell_resist_limits	pr
 zone/bot_commands/bot_spell_target_count.cpp bot_command_spell_target_count	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_ids	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_names	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_suspend.cpp bot_command_suspend	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_taunt.cpp bot_command_taunt	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_suspend.cpp bot_command_suspend	present	crates/zone/src/bot/commands/actions.rs	-	
+zone/bot_commands/bot_taunt.cpp bot_command_taunt	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_timer.cpp bot_command_timer	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_track.cpp bot_command_track	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_view_combos.cpp bot_command_view_combos	present	crates/zone/src/bot/commands/table.rs	-	
@@ -763,7 +763,7 @@ zone/bot_database.cpp BotDatabase::LoadBotBlockedBuffs	unknown		-
 zone/bot_database.cpp BotDatabase::LoadBotCommandSettings	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadBotID	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotSettings	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot_database.cpp BotDatabase::LoadBotSpellCastingChances	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBotSpellCastingChances	present	crates/zone/src/bot/spells/chances.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotsList	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadGroupedBotsByGroupID	unknown		-	
@@ -821,13 +821,13 @@ zone/bot_raid.cpp Raid::HandleOfflineBots	unknown		-
 zone/botspellsai.cpp Bot::AICastSpell	unknown		-	
 zone/botspellsai.cpp Bot::AIDoSpellCast	unknown		-	
 zone/botspellsai.cpp Bot::AIHealRotation	unknown		-	
-zone/botspellsai.cpp Bot::AI_AddBotSpells	unknown		-	
+zone/botspellsai.cpp Bot::AI_AddBotSpells	present	crates/zone/src/bot/spells/list.rs	-	
 zone/botspellsai.cpp Bot::AI_Bot_Event_SpellCastFinished	unknown		-	
 zone/botspellsai.cpp Bot::AI_EngagedCastCheck	unknown		-	
 zone/botspellsai.cpp Bot::AI_IdleCastCheck	unknown		-	
 zone/botspellsai.cpp Bot::AI_PursueCastCheck	unknown		-	
 zone/botspellsai.cpp Bot::AddSpellToBotEnforceList	unknown		-	
-zone/botspellsai.cpp Bot::AddSpellToBotList	unknown		-	
+zone/botspellsai.cpp Bot::AddSpellToBotList	present	crates/zone/src/bot/spells/list.rs	-	
 zone/botspellsai.cpp Bot::BotCastCure	unknown		-	
 zone/botspellsai.cpp Bot::BotCastHeal	unknown		-	
 zone/botspellsai.cpp Bot::BotCastMez	unknown		-	
@@ -856,7 +856,7 @@ zone/botspellsai.cpp Bot::GetBotMagicianPetType	unknown		-
 zone/botspellsai.cpp Bot::GetBotSpellsBySpellType	unknown		-	
 zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffect	unknown		-	
 zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffectAndTargetType	unknown		-	
-zone/botspellsai.cpp Bot::GetChanceToCastBySpellType	unknown		-	
+zone/botspellsai.cpp Bot::GetChanceToCastBySpellType	present	crates/zone/src/bot/spells/list.rs	-	
 zone/botspellsai.cpp Bot::GetDebuffBotSpell	unknown		-	
 zone/botspellsai.cpp Bot::GetFirstBotSpellBySpellType	unknown		-	
 zone/botspellsai.cpp Bot::GetFirstBotSpellForSingleTargetHeal	unknown		-	
@@ -865,7 +865,7 @@ zone/botspellsai.cpp Bot::GetPrioritizedBotSpellsBySpellType	unknown		-
 zone/botspellsai.cpp Bot::HasBotSpellEntry	unknown		-	
 zone/botspellsai.cpp Bot::IsValidSpellRange	unknown		-	
 zone/botspellsai.cpp IsSpellInBotList	unknown		-	
-zone/botspellsai.cpp ZoneDatabase::GetBotSpells	unknown		-	
+zone/botspellsai.cpp ZoneDatabase::GetBotSpells	present	crates/zone/src/bot/spells/list.rs	-	
 zone/cheat_manager.cpp CheatManager::CheatDetected	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cheat_manager.cpp CheatManager::CheckMemTimer	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cheat_manager.cpp CheatManager::ClientProcess	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
@@ -7420,7 +7420,7 @@ zone/mob.cpp Mob::StartSpecialAbilityTimer	present	crates/zone/src/special_attac
 zone/mob.cpp Mob::StopMoving	excluded	only bots call it; NPC stops go through MobMovementManager::StopNavigation	-	evidence.tsv
 zone/mob.cpp Mob::StopSpecialAbilityTimer	present	crates/zone/src/quest_act_npc.rs	-	
 zone/mob.cpp Mob::TarGlobal	present	crates/eq-quest-lua/src/data_api.rs	-	
-zone/mob.cpp Mob::Teleport	present	crates/zone/src/movement.rs	-	2 definitions
+zone/mob.cpp Mob::Teleport	present	crates/zone/src/bot/commands/actions.rs	-	2 definitions
 zone/mob.cpp Mob::TempName	present	crates/zone/src/gmcmd_rest25.rs	-	
 zone/mob.cpp Mob::TriggerDefensiveProcs	present	crates/zone/src/procs.rs	-	
 zone/mob.cpp Mob::TryDoubleMeleeRoundEffect	present	crates/zone/src/combat.rs	-	
@@ -14442,22 +14442,22 @@ common/spdat.cpp GetSpellResistType	present	crates/zone/src/quest_spell_preds.rs
 common/spdat.cpp GetSpellResurrectionSicknessCheck	present	crates/eq-quest-lua/src/api.rs	-	
 common/spdat.cpp GetSpellStatValue	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/spdat.cpp GetSpellTargetType	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
-common/spdat.cpp GetSpellTriggerSpellID	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp GetSpellTriggerSpellID	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp GetSpellViralMaximumSpreadTime	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp GetSpellViralMinimumSpreadTime	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp GetSpellViralSpreadRange	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsAEDurationSpell	present	crates/zone/src/beacons.rs	-	
 common/spdat.cpp IsAENukeSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsAERainNukeSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
-common/spdat.cpp IsAERainSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat.cpp IsAESpell	excluded	only other spell helpers of common/spdat.cpp call it, or nothing does (grep zone/ world/ common/)	-	evidence.tsv
+common/spdat.cpp IsAERainSpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat.cpp IsAESpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsAegolismSpell	present	crates/zone/src/spell_data.rs	-	
 common/spdat.cpp IsAllianceSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
-common/spdat.cpp IsAnyAESpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat.cpp IsAnyBuffSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat.cpp IsAnyAESpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat.cpp IsAnyBuffSpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsAnyDamageSpell	excluded	only other spell helpers of common/spdat.cpp call it, or nothing does (grep zone/ world/ common/)	-	evidence.tsv
-common/spdat.cpp IsAnyHealSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat.cpp IsAnyNukeOrStunSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat.cpp IsAnyHealSpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat.cpp IsAnyNukeOrStunSpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsBardOnlyStackEffect	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/spdat.cpp IsBardSong	present	crates/zone/src/bard.rs	-	
 common/spdat.cpp IsBeneficialSpell	present	crates/eq-formulas/src/spells.rs	-	
@@ -14474,9 +14474,9 @@ common/spdat.cpp IsCombatSkill	present	crates/zone/src/spell_mods.rs	-
 common/spdat.cpp IsCompleteHealDurationSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsCompleteHealSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsCureSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
-common/spdat.cpp IsDamageOverTimeSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat.cpp IsDamageShieldAndResistSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat.cpp IsDamageShieldOnlySpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat.cpp IsDamageOverTimeSpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat.cpp IsDamageShieldAndResistSpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat.cpp IsDamageShieldOnlySpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsDamageSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsDeathSaveSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsDebuffSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
@@ -14489,7 +14489,7 @@ common/spdat.cpp IsDispelSpell	present	crates/eq-formulas/src/formulas.rs	-
 common/spdat.cpp IsDistanceModifierSpell	present	crates/zone/src/spell_effects.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsEffectIgnoredInStacking	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/spdat.cpp IsEffectInSpell	present	crates/eq-formulas/src/formulas.rs	-	
-common/spdat.cpp IsEscapeSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat.cpp IsEscapeSpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsFastHealSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsFearSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsFocusLimit	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
@@ -14502,8 +14502,8 @@ common/spdat.cpp IsGroupSpell	present	crates/zone/src/buffs.rs	-
 common/spdat.cpp IsHarmTouchSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsHarmonySpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsHasteSpell	present	crates/zone/src/quest_spell_preds.rs	-	
-common/spdat.cpp IsHateReduxSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat.cpp IsHateSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat.cpp IsHateReduxSpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat.cpp IsHateSpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsHealOverTimeSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsHealthSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsIllusionSpell	present	crates/zone/src/spells.rs	-	
@@ -14524,7 +14524,7 @@ common/spdat.cpp IsManaTapSpell	present	crates/zone/src/spell_effects.rs	-	evide
 common/spdat.cpp IsMesmerizeSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsNoDetrimentalSpellAggroSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsPBAENukeSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
-common/spdat.cpp IsPBAESpell	present	crates/zone/src/spell_targets.rs	-	
+common/spdat.cpp IsPBAESpell	present	crates/zone/src/bot/spells/spdat.rs	-	
 common/spdat.cpp IsPartialDeathSaveSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsPartialResistableSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsPercentalHealSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
@@ -14534,12 +14534,12 @@ common/spdat.cpp IsPoisonCounterSpell	present	crates/zone/src/quest_spell_preds.
 common/spdat.cpp IsPulsingBardSong	present	crates/zone/src/bard.rs	-	
 common/spdat.cpp IsPureNukeSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsRegularGroupHealSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
-common/spdat.cpp IsRegularPetHealSpell	excluded	only other spell helpers of common/spdat.cpp call it, or nothing does (grep zone/ world/ common/)	-	evidence.tsv
+common/spdat.cpp IsRegularPetHealSpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsRegularSingleTargetHealSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsResistDebuffSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsResistableSpell	present	crates/zone/src/spell_effects.rs	-	
-common/spdat.cpp IsResistanceBuffSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat.cpp IsResistanceOnlySpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat.cpp IsResistanceBuffSpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat.cpp IsResistanceOnlySpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsRestAllowedSpell	present	crates/zone/src/client_process.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsResurrectSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/spdat.cpp IsResurrectionEffects	present	crates/zone/src/buffs.rs	-	
@@ -14549,7 +14549,7 @@ common/spdat.cpp IsSacrificeSpell	present	crates/zone/src/quest_spell_preds.rs	-
 common/spdat.cpp IsSelfConversionSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsShadowStepSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsShortDurationBuff	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
-common/spdat.cpp IsSlowSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat.cpp IsSlowSpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsSpellUsableInThisZoneType	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsStackableDOT	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsStunSpell	present	crates/zone/src/quest_spell_preds.rs	-	
@@ -14571,25 +14571,25 @@ common/spdat.cpp IsVirusSpell	present	crates/zone/src/virus.rs	-	evidence.tsv en
 common/spdat.cpp SpellBreaksMez	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/spdat.cpp SpellEffectsCount	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/spdat_bot.cpp BotRequiresLoSToCast	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp BotSpellTypeRequiresAEChecks	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp BotSpellTypeRequiresLoS	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp BotSpellTypeRequiresTarget	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp BotSpellTypeUsesTargetSettings	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp BotSpellTypeRequiresAEChecks	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp BotSpellTypeRequiresLoS	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp BotSpellTypeRequiresTarget	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp BotSpellTypeUsesTargetSettings	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat_bot.cpp GetCorrectBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp GetPetBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsAEBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsBotBuffSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsBotSpellTypeBeneficial	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsBotSpellTypeDetrimental	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsBotSpellTypeInnate	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsClientBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsCommandedBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsGroupBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsGroupTargetOnlyBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsHealBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsPetBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsPullingBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp RequiresStackCheck	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp GetPetBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsAEBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsBotBuffSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsBotSpellTypeBeneficial	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsBotSpellTypeDetrimental	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsBotSpellTypeInnate	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsClientBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsCommandedBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsGroupBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsGroupTargetOnlyBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsHealBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsPetBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsPullingBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp RequiresStackCheck	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
 common/strings.cpp Strings::BeginsWith	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings.cpp Strings::Commify	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 common/strings.cpp Strings::Contains	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv

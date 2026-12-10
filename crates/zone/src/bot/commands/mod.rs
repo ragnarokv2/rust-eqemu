@@ -16,6 +16,7 @@ use crate::Server;
 use crate::gmcmd::Sep;
 
 pub mod actionable;
+pub mod actions;
 pub mod db;
 pub mod inventory;
 pub mod manage;
@@ -227,6 +228,11 @@ impl Server {
             "bot_command_guard" => self.bot_command_guard(id, sep),
             "bot_command_hold" => self.bot_command_hold(id, sep),
             "bot_command_attack" => self.bot_command_attack(id, sep),
+            "bot_command_summon" => self.bot_command_summon(id, sep),
+            "bot_command_pull" => self.bot_command_pull(id, sep),
+            "bot_command_taunt" => self.bot_command_taunt(id, sep).await,
+            "bot_command_release" => self.bot_release_or_suspend(id, sep, false),
+            "bot_command_suspend" => self.bot_release_or_suspend(id, sep, true),
             "bot_command_inventory" => self.bot_command_inventory(id, sep).await,
             "bot_command_inventory_list" => self.bot_command_inventory_list(id, sep).await,
             "bot_command_inventory_remove" => self.bot_command_inventory_remove(id, sep).await,

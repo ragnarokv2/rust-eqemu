@@ -157,7 +157,7 @@ impl Server {
             let cur = self
                 .heal_rotations
                 .get(id)
-                .map_or(false, |r| r.adaptive_targeting);
+                .is_some_and(|r| r.adaptive_targeting);
             self.say(
                 c,
                 &format!(
@@ -370,7 +370,7 @@ impl Server {
         } else if value_arg == "-" {
             ratio = current - HP_RATIO_DELTA;
         }
-        ratio = ratio.min(SAFE_HP_RATIO_ABS).max(CRITICAL_HP_RATIO_ABS);
+        ratio = ratio.clamp(CRITICAL_HP_RATIO_ABS, SAFE_HP_RATIO_ABS);
         let ok = self.hr_rotation(id).is_some_and(|r| {
             if critical {
                 r.set_armor_type_critical_hp_ratio(armor, ratio)
@@ -451,7 +451,7 @@ impl Server {
             let cur = self
                 .heal_rotations
                 .get(id)
-                .map_or(false, |r| r.casting_override);
+                .is_some_and(|r| r.casting_override);
             self.say(
                 c,
                 &format!(
@@ -681,7 +681,7 @@ impl Server {
         if arg == "on" {
             on = true;
         } else if arg != "off" {
-            let cur = self.heal_rotations.get(id).map_or(false, |r| r.fast_heals);
+            let cur = self.heal_rotations.get(id).is_some_and(|r| r.fast_heals);
             self.say(
                 c,
                 &format!(

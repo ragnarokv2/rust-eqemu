@@ -883,9 +883,14 @@ async fn dump(pool: &mysql_async::Pool, db: &str, prefix: &str) -> Rows {
 }
 
 fn wait_log(path: &Path, needle: &str, secs: u64) -> bool {
+    wait_log_n(path, needle, 1, secs)
+}
+
+/// The log holds `needle` at least `n` times.
+fn wait_log_n(path: &Path, needle: &str, n: usize, secs: u64) -> bool {
     let end = std::time::Instant::now() + Duration::from_secs(secs);
     while std::time::Instant::now() < end {
-        if std::fs::read_to_string(path).is_ok_and(|s| s.contains(needle)) {
+        if std::fs::read_to_string(path).is_ok_and(|s| s.matches(needle).count() >= n) {
             return true;
         }
         std::thread::sleep(Duration::from_millis(200));
@@ -911,7 +916,14 @@ struct CppStack {
 }
 
 /// Start the C++ loginserver, world and a dynamic zone on loopback test ports.
-fn start_cpp(bin: &Path, tmp: &Path, c: &Creds, scratch: &str, patches: &Path) -> CppStack {
+fn start_cpp(
+    bin: &Path,
+    tmp: &Path,
+    c: &Creds,
+    scratch: &str,
+    patches: &Path,
+    zones: usize,
+) -> CppStack {
     std::fs::create_dir_all(tmp.join("logs")).unwrap();
     for f in std::fs::read_dir(patches).unwrap().flatten() {
         let n = f.file_name();
@@ -977,7 +989,13 @@ fn start_cpp(bin: &Path, tmp: &Path, c: &Creds, scratch: &str, patches: &Path) -
         tmp.display()
     );
     let spawn = |exe: &str, args: &[&str], env: Option<u16>| {
-        let log = std::fs::File::create(tmp.join(format!("{exe}.log"))).unwrap();
+        // a second zone process logs to zone2.log
+        let tag = if args.first().is_some_and(|a| a.ends_with('2')) {
+            "2"
+        } else {
+            ""
+        };
+        let log = std::fs::File::create(tmp.join(format!("{exe}{tag}.log"))).unwrap();
         let mut cmd = Command::new(bin.join(format!("{exe}{}", std::env::consts::EXE_SUFFIX)));
         cmd.args(args)
             .current_dir(tmp)
@@ -1003,6 +1021,19 @@ fn start_cpp(bin: &Path, tmp: &Path, c: &Creds, scratch: &str, patches: &Path) -
         "C++ zone did not register with world (see {}/zone.log)",
         tmp.display()
     );
+    if zones > 1 {
+        procs.push(spawn("zone", &["dynamic_eqbot2"], None));
+        assert!(
+            wait_log_n(
+                &tmp.join("world.log"),
+                "Auto zone port configuration",
+                2,
+                90
+            ),
+            "the second C++ zone did not register with world (see {}/zone2.log)",
+            tmp.display()
+        );
+    }
     std::thread::sleep(Duration::from_secs(2));
     let mut cfg = Config::new(SocketAddr::from(([127, 0, 0, 1], udp)));
     cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
@@ -1050,6 +1081,11 @@ fn cpp_and_rust_agree_on_spells() {
 #[test]
 fn cpp_and_rust_agree_on_a_kill_and_its_loot() {
     agree("kill");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_zoning() {
+    agree("zoning");
 }
 
 #[test]
@@ -1163,6 +1199,26 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     .await
     .unwrap();
 
+    if kind == "zoning" {
+        let dest: (u32, String) = conn
+            .query_first(
+                "SELECT zoneidnumber, short_name FROM zone WHERE short_name = 'qeynos' AND version = 0",
+            )
+            .await
+            .unwrap()
+            .expect("the zone qeynos");
+        assert_ne!(dest.0, spec.start_zone, "the destination is the start zone");
+        // a zone line on the start point to the destination
+        conn.query_drop(format!(
+            "INSERT INTO zone_points (zone, number, y, x, z, heading, target_zone_id, target_x, target_y, target_z, target_heading, client_version_mask) \
+             SELECT '{short}', 90, y, x, z, 0, {}, 10, 10, 3, 0, 4294967295 FROM start_zones \
+             WHERE zone_id = {} AND player_race = {} AND player_class = {} AND player_deity = {} LIMIT 1",
+            dest.0, spec.start_zone, spec.race, spec.class, spec.deity
+        ))
+        .await
+        .unwrap();
+        DEST_ZONE.set(dest).ok();
+    }
     if kind != "basic" {
         // NPC spell casting is random and the Rust copy has no npc_spells: no NPC casts in these scenarios
         conn.query_drop("UPDATE npc_types SET npc_spells_id = 0")
@@ -1185,7 +1241,14 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     let src = std::env::var("EQBOT_CPP_SRC").expect("checked by the caller");
     let patches = Path::new(&src).join("utils/patches");
     write_quests(kind, &tmp, &short);
-    let cpp = start_cpp(Path::new(&bin), &tmp, &c, &scratch, &patches);
+    let cpp = start_cpp(
+        Path::new(&bin),
+        &tmp,
+        &c,
+        &scratch,
+        &patches,
+        if kind == "zoning" { 2 } else { 1 },
+    );
     let (cpp_cap, cpp_err, cpp_steps) =
         run_bot(cpp.cfg.clone(), &spec, kind, (sp.clone(), String::new())).await;
     eprintln!("C++: {} packets, error {cpp_err:?}", cpp_cap.len());
@@ -1343,7 +1406,14 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
         "spells_new",
     ];
     let zid = spec.start_zone;
-    let groups = format!("SELECT spawngroupID FROM spawn2 WHERE zone = '{short}'");
+    // zoning: the destination zone's content too
+    let (zones_sql, zids_sql) = match DEST_ZONE.get() {
+        Some((id, dest)) if kind == "zoning" => {
+            (format!("'{short}', '{dest}'"), format!("{zid}, {id}"))
+        }
+        _ => (format!("'{short}'"), zid.to_string()),
+    };
+    let groups = format!("SELECT spawngroupID FROM spawn2 WHERE zone IN ({zones_sql})");
     for t in &tables {
         // a table the port names that this PEQ dump does not have (account_alt_currency): nothing to copy
         let there: Option<String> = conn
@@ -1362,14 +1432,14 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
             .unwrap();
         let filter = match t.as_str() {
             "spawn2" | "spawn_conditions" | "spawn_condition_values" | "spawn_events" => {
-                Some(format!("zone = '{short}'"))
+                Some(format!("zone IN ({zones_sql})"))
             }
             "spawngroup" => Some(format!("id IN ({groups})")),
             "spawnentry" => Some(format!("spawngroupID IN ({groups})")),
             "npc_types" => Some(format!(
                 "id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))"
             )),
-            "grid" | "grid_entries" => Some(format!("zoneid = {zid}")),
+            "grid" | "grid_entries" => Some(format!("zoneid IN ({zids_sql})")),
             "spells_new" if kind == "spells" => Some("1=1".to_string()),
             "spells_new" => {
                 Some("id = (SELECT m FROM (SELECT MAX(id) AS m FROM spells_new) t)".to_string())
@@ -1463,40 +1533,50 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     let world_task = tokio::spawn(world::run(w, rx));
     assert!(wait_log_async(&ztmp.join("rust-login.log"), "world registered", 20).await);
     write_quests(kind, &ztmp, &short);
-    let zcfg = rust_zone::config::Config {
-        dir: ztmp.clone(),
-        quest_dir: "quests/".into(),
-        shared_key: KEY.into(),
-        world_ip: "127.0.0.1".into(),
-        world_tcp_port: world_tcp,
-        qs_host: "127.0.0.1".into(),
-        qs_port: 0,
-        bind_address: "127.0.0.1".into(),
-        ..Default::default()
-    };
-    let (ztx, zrx) = tokio::sync::mpsc::unbounded_channel();
-    let mut s = rust_zone::Server::new(
-        zcfg,
-        rust_zone::db::Db::with_prefix(sp.clone(), &prefix),
-        ztx,
-    );
-    s.launcher_name = "NONE".into();
-    s.launched_name = "dynamic_eqbot".into();
-    s.rules.set("Logging:PlayerEventsQSProcess", "false");
-    s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
-    assert!(s.startup().await, "zone startup");
-    // the zone's timers use a per-thread clock (the server runs on one thread): give it its own
-    // current-thread runtime instead of the shared multi-thread one
-    let _zone_thread = std::thread::Builder::new()
-        .stack_size(64 << 20)
-        .spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(rust_zone::serve(s, zrx, ".".into(), 0))
-        })
-        .unwrap();
+    // zoning needs a second zone process for the destination, on both stacks
+    let mut _zone_threads = vec![];
+    for n in 0..if kind == "zoning" { 2 } else { 1 } {
+        let zcfg = rust_zone::config::Config {
+            dir: ztmp.clone(),
+            quest_dir: "quests/".into(),
+            shared_key: KEY.into(),
+            world_ip: "127.0.0.1".into(),
+            world_tcp_port: world_tcp,
+            qs_host: "127.0.0.1".into(),
+            qs_port: 0,
+            bind_address: "127.0.0.1".into(),
+            ..Default::default()
+        };
+        let (ztx, zrx) = tokio::sync::mpsc::unbounded_channel();
+        let mut s = rust_zone::Server::new(
+            zcfg,
+            rust_zone::db::Db::with_prefix(sp.clone(), &prefix),
+            ztx,
+        );
+        s.launcher_name = "NONE".into();
+        s.launched_name = if n == 0 {
+            "dynamic_eqbot".into()
+        } else {
+            format!("dynamic_eqbot{}", n + 1)
+        };
+        s.rules.set("Logging:PlayerEventsQSProcess", "false");
+        s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
+        assert!(s.startup().await, "zone startup");
+        // the zone's timers use a per-thread clock (the server runs on one thread): give it its own
+        // current-thread runtime instead of the shared multi-thread one
+        _zone_threads.push(
+            std::thread::Builder::new()
+                .stack_size(64 << 20)
+                .spawn(move || {
+                    tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .unwrap()
+                        .block_on(rust_zone::serve(s, zrx, ".".into(), 0))
+                })
+                .unwrap(),
+        );
+    }
     tokio::time::sleep(Duration::from_millis(500)).await;
     let mut rcfg = Config::new(world_udp);
     rcfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
@@ -1857,6 +1937,17 @@ fn watched(kind: &str) -> &'static [&'static str] {
             "OP_FormattedMessage",
             "OP_SimpleMessage",
         ],
+        "zoning" => &[
+            "OP_ZoneChange",
+            "OP_RequestClientZoneChange",
+            "OP_NewZone",
+            "OP_SendZonepoints",
+            "OP_PlayerProfile",
+            "OP_ZoneEntry",
+            "OP_SpawnDoor",
+            "OP_WorldObjectsSent",
+            "OP_ClientReady",
+        ],
         "kill" => &[
             "OP_LootRequest",
             "OP_MoneyOnCorpse",
@@ -2102,6 +2193,7 @@ async fn scenario_steps(
         "inventory" => steps.push(("inventory", inventory_step(bot).await.err())),
         "quest" => steps.push(("quest", quest_step(bot).await.err())),
         "kill" => steps.push(("kill", kill_step(bot).await.err())),
+        "zoning" => steps.push(("zoning", zoning_step(bot).await.err())),
         "spells" => steps.push(("spells", spells_step(bot).await.err())),
         "group" | "trade" => {
             let r = async {
@@ -2453,4 +2545,31 @@ fn spell_note(bot: &Bot, when: &str) {
         )
     });
     eprintln!("diff_cpp spells note {when}: interrupts {ints}, string ids {msgs:?}");
+}
+
+/// The zone the zoning scenario goes to (id, short name): Qeynos, which every PEQ database has.
+static DEST_ZONE: std::sync::OnceLock<(u32, String)> = std::sync::OnceLock::new();
+
+/// Ask to zone through the line on the start point, wait to be in the destination, say something there.
+async fn zoning_step(bot: &mut Bot) -> Result<(), String> {
+    let (dest, _) = DEST_ZONE.get().ok_or("no destination")?;
+    let dest = *dest as u16;
+    // back to the zone line (the common steps moved the bot 12 units): the zone checks the distance to it
+    let line = bot
+        .with_model(|m| m.zone_points.iter().find(|z| z.zone_id == dest).copied())
+        .ok_or("the zone line was not sent")?;
+    bot.move_to_and_wait(line.x, line.y, line.z, Duration::from_secs(15))
+        .await
+        .map_err(|e| format!("walk to the line: {e}"))?;
+    bot.zone_to(dest, 0);
+    bot.wait_until(
+        |m| m.me.zone_id == dest && m.zoned_in(),
+        Duration::from_secs(60),
+    )
+    .await
+    .map_err(|e| format!("not in zone {dest}: {e}"))?;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    bot.say("hello again");
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    Ok(())
 }

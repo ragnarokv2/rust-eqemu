@@ -10,7 +10,7 @@ unit	state	rust	eq-bot	note
 #attack	present	crates/zone/src/gmcmd_more.rs	tests/scenarios/gm_commands.rs	command_attack
 #augmentitem	present	crates/zone/src/gmcmd_rest26.rs	tests/scenarios/gm_commands.rs	command_augmentitem
 #ban	present	crates/zone/src/gmcmd_rest2.rs	tests/scenarios/gm_commands.rs	command_ban
-#bot	excluded	S1 bots		command_bot
+#bot	missing			command_bot
 #bugs	present	crates/zone/src/gmcmd_rest26.rs	tests/scenarios/gm_commands.rs	command_bugs
 #camerashake	present	crates/zone/src/gmcmd_more.rs	tests/scenarios/gm_commands.rs	command_camerashake
 #castspell	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/scenarios/gm_events_charm.rs tests/scenarios/gm_events_npc_life.rs tests/scenarios/gm_events_spell_blocked.rs tests/scenarios/gm_events_spell_script.rs tests/scenarios/gm_events_translocate.rs tests/scenarios/quest_events_g7b.rs tests/scenarios/uncovered.rs	command_castspell

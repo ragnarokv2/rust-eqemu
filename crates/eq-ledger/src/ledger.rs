@@ -133,44 +133,6 @@ fn evidence(root: &Path) -> Result<Evidence, String> {
     Ok(m)
 }
 
-/// The words of a camel case or snake case name: `GetBotByID` -> get, bot, by, id.
-fn words(name: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut cur = String::new();
-    let cs: Vec<char> = name.chars().collect();
-    for (i, &c) in cs.iter().enumerate() {
-        if c == '_' || c == ':' {
-            if !cur.is_empty() {
-                out.push(std::mem::take(&mut cur));
-            }
-            continue;
-        }
-        let new_word = c.is_uppercase()
-            && i > 0
-            && (cs[i - 1].is_lowercase()
-                || cs[i - 1].is_ascii_digit()
-                || (cs[i - 1].is_uppercase() && cs.get(i + 1).is_some_and(|n| n.is_lowercase())));
-        if new_word && !cur.is_empty() {
-            out.push(std::mem::take(&mut cur));
-        }
-        cur.push(c.to_ascii_lowercase());
-    }
-    if !cur.is_empty() {
-        out.push(cur);
-    }
-    out
-}
-
-/// "S1 bots" when a word of the name says so. S2 mercenaries are in scope (decided 2026-12-10).
-fn bot_or_merc(name: &str) -> Option<&'static str> {
-    let w = words(name);
-    if w.iter().any(|x| x == "bot" || x == "bots") {
-        Some("S1 bots")
-    } else {
-        None
-    }
-}
-
 /// identifier in an arm pattern -> the first file of the crate with such an arm.
 fn pattern_idents<'a>(repo: &'a Repo, krate: &'a str) -> BTreeMap<&'a str, &'a str> {
     let mut m = BTreeMap::new();
@@ -332,7 +294,7 @@ fn zone_client_opcodes(root: &Path, repo: &Repo, bot: &Bot) -> Result<Inventory,
     let rows = ops
         .into_iter()
         .map(|(op, (tables, sending))| {
-            let mut r = row(&op, arms.get(op.as_str()).copied(), bot_or_merc(&op));
+            let mut r = row(&op, arms.get(op.as_str()).copied(), None);
             r.bot = bot.ident(&op);
             r.note = format!("{}; {}", tables.join(" "), sending.join("; "));
             r
@@ -352,7 +314,7 @@ fn world_client_opcodes(root: &Path, repo: &Repo, bot: &Bot) -> Result<Inventory
     let rows = upstream(root, "world_client_opcodes")?
         .into_iter()
         .map(|r| {
-            let mut x = row(&r[0], arms.get(r[0].as_str()).copied(), bot_or_merc(&r[0]));
+            let mut x = row(&r[0], arms.get(r[0].as_str()).copied(), None);
             x.bot = bot.ident(&r[0]);
             x.note = match r.get(1).map_or("", String::as_str) {
                 "" => NO_ROF2_NUMBER.to_string(),
@@ -406,11 +368,7 @@ fn server_opcodes(root: &Path, repo: &Repo) -> Result<Inventory, String> {
         .map(|r| {
             let n = num(&r[2]);
             let found = n.and_then(|n| handled.get(crate_of(&r[0]))?.get(&n).copied());
-            let mut x = row(
-                format!("{} {}", r[0], r[1]),
-                found,
-                bot_or_merc(&r[1].replace("ServerOP_", "")),
-            );
+            let mut x = row(format!("{} {}", r[0], r[1]), found, None);
             x.bot = "-".into();
             x.note = format!("{} {}", r[2], r[3]);
             x
@@ -430,11 +388,7 @@ fn gm_commands(root: &Path, repo: &Repo, bot: &Bot) -> Result<Inventory, String>
     let rows = upstream(root, "gm_commands")?
         .into_iter()
         .map(|r| {
-            let mut x = row(
-                format!("#{}", r[0]),
-                arms.get(r[2].as_str()).copied(),
-                bot_or_merc(&r[0]),
-            );
+            let mut x = row(format!("#{}", r[0]), arms.get(r[2].as_str()).copied(), None);
             x.bot = bot.text(&format!("#{}", r[0]));
             x.note = r[2].clone();
             x
@@ -457,7 +411,7 @@ fn gm_sub_commands(root: &Path, repo: &Repo, bot: &Bot) -> Result<Inventory, Str
             let mut x = row(
                 format!("#{} {}", r[0], r[1]),
                 arms.get(r[2].as_str()).copied(),
-                bot_or_merc(&r[2]),
+                None,
             );
             x.bot = bot.text(&format!("#{} {}", r[0], r[1]));
             x.note = r[2].clone();
@@ -535,7 +489,7 @@ fn quest_events(root: &Path, repo: &Repo, bot: &Bot) -> Result<Inventory, String
         .into_iter()
         .map(|r| {
             let lua = r[2].as_str();
-            let ex = bot_or_merc(&r[1]);
+            let ex = None;
             let zone = variant.get(lua).and_then(|v| fired.get(v)).copied();
             let mut x = row(&r[1], zone, ex);
             x.bot = bot.text(&format!("function {lua}"));
@@ -573,13 +527,8 @@ fn lua_api(root: &Path, bot: &Bot) -> Result<Inventory, String> {
     let rows = units
         .into_iter()
         .map(|((class, name, kind), regs)| {
-            let ex = match class.as_str() {
-                "Bot" | "BotList" => Some("S1 bots"),
-                "Merc" => Some("S2 mercenaries"),
-                // a method of another class with Bot or Merc in its name (`Entity:IsBot`,
-                // `Client:GetBotSpawnLimit`) stays in scope: scripts call it with bots off
-                _ => None,
-            };
+            // bots and mercenaries are in scope (decided 2026-12-10): no class is excluded
+            let ex = None;
             let found = reg
                 .contains(&(class.clone(), name.clone()))
                 .then_some("crates/eq-quest-lua");
@@ -846,15 +795,8 @@ fn spell_effects(root: &Path, repo: &Repo) -> Result<Inventory, String> {
             let id: i64 = r[0].parse().unwrap_or(-1);
             let uses: Vec<&str> = r[2].split(' ').filter(|u| !u.is_empty()).collect();
             let file = |u: &str| u.rsplit_once(':').map_or(u, |x| x.0).to_string();
-            let is_bot = |u: &&str| {
-                let f = file(u);
-                let base = f.rsplit('/').next().unwrap_or("").to_string();
-                base.starts_with("bot") || base.starts_with("merc")
-            };
             let ex = if uses.is_empty() {
                 Some("no upstream code names it")
-            } else if uses.iter().all(is_bot) {
-                Some("S1 bots")
             } else {
                 None
             };
@@ -872,7 +814,7 @@ fn spell_effects(root: &Path, repo: &Repo) -> Result<Inventory, String> {
     Ok(Inventory {
         key: "spell-effects",
         title: "Spell effect ids",
-        how: "Unit: an id of `namespace SpellEffect` in `common/spdat.h`. Excluded: no file of `zone/`, `world/` or `common/` names the id (nothing to port), or only bot and mercenary files do. Present: a file of `crates/zone/src` uses the id's number (a literal, or a constant of the crate with that value) in one of these forms: the pattern of a `match` arm or a `matches!`, `== N` / `!= N`, `[..].contains(..)`, each on an expression that names `effect`, `effect_id`, `effectid` or `spa` (or is `fx.id`, `e.id` or `e` in a file whose name starts with `spell`, or in `aa_bonuses.rs`); an argument passed to a function parameter with one of those four names (`buff_effect_sum(id, 59)`); or any use, outside its definition, of a constant named `SE_x` or of a constant that carries the id's upstream name (`DAMAGE_SHIELD` for `DamageShield`, case and underscores ignored). An id handled in a form the scan does not know reads as missing until `evidence.tsv` names the place. The note of a missing row lists the upstream files that name the id.",
+        how: "Unit: an id of `namespace SpellEffect` in `common/spdat.h`. Excluded: no file of `zone/`, `world/` or `common/` names the id (nothing to port). Present: a file of `crates/zone/src` uses the id's number (a literal, or a constant of the crate with that value) in one of these forms: the pattern of a `match` arm or a `matches!`, `== N` / `!= N`, `[..].contains(..)`, each on an expression that names `effect`, `effect_id`, `effectid` or `spa` (or is `fx.id`, `e.id` or `e` in a file whose name starts with `spell`, or in `aa_bonuses.rs`); an argument passed to a function parameter with one of those four names (`buff_effect_sum(id, 59)`); or any use, outside its definition, of a constant named `SE_x` or of a constant that carries the id's upstream name (`DAMAGE_SHIELD` for `DamageShield`, case and underscores ignored). An id handled in a form the scan does not know reads as missing until `evidence.tsv` names the place. The note of a missing row lists the upstream files that name the id.",
         bot: false,
         rows,
     })
@@ -893,11 +835,7 @@ fn rules(root: &Path, repo: &Repo) -> Result<Inventory, String> {
     let rows = upstream(root, "rules")?
         .into_iter()
         .map(|r| {
-            let ex = match r[0].split(':').next() {
-                Some("Bots") => Some("S1 bots"),
-                Some("Mercs") => Some("S2 mercenaries"),
-                _ => None,
-            };
+            let ex = None;
             let mut x = row(&r[0], read.get(r[0].as_str()).copied(), ex);
             x.bot = "-".into();
             x.note = r[1].clone();
@@ -917,12 +855,7 @@ fn rules(root: &Path, repo: &Repo) -> Result<Inventory, String> {
 fn file_excluded(f: &str) -> Option<&'static str> {
     let base = f.rsplit('/').next().unwrap_or(f);
     let stem = base.trim_end_matches(".cpp");
-    if base.starts_with("bot")
-        || f.contains("/bot_commands/")
-        || ["lua_bot", "perl_bot"].contains(&stem)
-    {
-        Some("S1 bots")
-    } else if base.starts_with("perl_")
+    if base.starts_with("perl_")
         || base.starts_with("embperl")
         || base.starts_with("embparser")
         || base.starts_with("embxs")
@@ -1020,14 +953,7 @@ fn db_tables(root: &Path) -> Result<Inventory, String> {
         .map(|r| {
             let p = format!("crates/eq-db-repos/src/tables/{}.rs", r[0]);
             let found = root.join(&p).exists().then_some(p.as_str());
-            let ex = if r[0].starts_with("bot_") {
-                Some("S1 bots")
-            } else if r[0].starts_with("merc") && !r[0].starts_with("merchant") {
-                Some("S2 mercenaries")
-            } else {
-                None
-            };
-            let mut x = row(&r[0], found, ex);
+            let mut x = row(&r[0], found, None);
             x.bot = "-".into();
             x
         })
@@ -1132,19 +1058,6 @@ fn dev_tools(root: &Path) -> Result<Inventory, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn bot_and_merc_words() {
-        assert_eq!(bot_or_merc("GetBotByID"), Some("S1 bots"));
-        assert_eq!(bot_or_merc("IsBot"), Some("S1 bots"));
-        assert_eq!(bot_or_merc("EVENT_SPELL_EFFECT_BOT"), Some("S1 bots"));
-        assert_eq!(bot_or_merc("OP_MercenaryDataRequest"), None);
-        assert_eq!(bot_or_merc("IsMerc"), None);
-        assert_eq!(bot_or_merc("MerchantOpenShop"), None);
-        assert_eq!(bot_or_merc("GetBottomSlot"), None);
-        assert_eq!(bot_or_merc("merchant_set_item"), None);
-        assert_eq!(words("GetNPCTypeID"), ["get", "npc", "type", "id"]);
-    }
 
     /// A small source tree and upstream lists: every form the scans know, and what they must not match.
     #[test]
@@ -1299,7 +1212,7 @@ fn f(effect: i32, sp: &Spell, level: i32) {
                 "EVENT_SAY=present",
                 "EVENT_DEATH=missing",
                 "EVENT_SLAY=missing",
-                "EVENT_BOT_X=excluded"
+                "EVENT_BOT_X=missing"
             ]
         );
         assert_eq!(ev.rows[0].bot, "tests/a.rs");
@@ -1314,7 +1227,7 @@ fn f(effect: i32, sp: &Spell, level: i32) {
             [
                 "Character:UseXPConScaling=present",
                 "Character:Other=missing",
-                "Bots:Enabled=excluded"
+                "Bots:Enabled=missing"
             ]
         );
         let ops = zone_client_opcodes(&dir, &repo, &bot).unwrap();
@@ -1327,7 +1240,7 @@ fn f(effect: i32, sp: &Spell, level: i32) {
 
     #[test]
     fn excluded_files() {
-        assert_eq!(file_excluded("zone/bot_command.cpp"), Some("S1 bots"));
+        assert_eq!(file_excluded("zone/bot_command.cpp"), None);
         assert_eq!(
             file_excluded("zone/lua_client.cpp"),
             Some("counted in lua-api")

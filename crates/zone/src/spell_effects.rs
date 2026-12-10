@@ -368,6 +368,12 @@ impl Server {
         if self.pcnpc_refusal(target, entry).is_some() {
             return;
         }
+        // SpellOnTarget: DoCastingChecksOnTarget again, "to account for AE checks" (spells.cpp:4038)
+        if self.cast_restriction_stops(caster, target, entry)
+            || self.target_combat_state_stops(caster, target, entry)
+        {
+            return;
+        }
         // "cannot hurt untargetable mobs"
         if self.untargetable(target) {
             return;

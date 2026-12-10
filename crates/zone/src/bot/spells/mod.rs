@@ -2,8 +2,10 @@
 //! list, the casting chances, and (later) the choice of a spell per type and the cast itself.
 //!
 //! - `types.rs`: `namespace BotSpellTypes` and the predicates of `common/spdat_bot.cpp`.
+//! - `spdat.rs`: the `common/spdat.cpp` predicates the bot AI uses and `Bot::IsValidSpellTypeBySpellID`.
 //! - `list.rs`: the list a bot casts from (`GetBotSpells`, `AI_AddBotSpells`), the `bot_spell_settings` of a
 //!   bot and `GetChanceToCastBySpellType`.
 
 pub mod list;
+pub mod spdat;
 pub mod types;

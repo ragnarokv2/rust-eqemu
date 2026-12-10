@@ -12,18 +12,18 @@ unit	state	rust	eq-bot	note
 9 WIS	present	crates/zone/src/aa_bonuses.rs	-	match arm
 10 CHA	present	crates/zone/src/aa_bonuses.rs	-	match arm
 11 AttackSpeed	present	crates/zone/src/buffs.rs	-	comparison
-12 Invisibility	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+12 Invisibility	present	crates/zone/src/bot/spells/types.rs	-	named constant
 13 SeeInvis	present	crates/zone/src/aa_bonuses.rs	-	match arm
 14 WaterBreathing	excluded	only a bot reads it (spells.cpp keeps a break)	-	evidence.tsv
 15 CurrentMana	present	crates/zone/src/aa_bonuses.rs	-	match arm
 16 NPCFrenzy	excluded	no upstream code names it	-	
 17 NPCAwareness	excluded	no upstream code names it	-	
-18 Lull	present	crates/zone/src/spell_hate.rs	-	named constant
+18 Lull	present	crates/zone/src/bot/spells/types.rs	-	named constant
 19 AddFaction	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 20 Blind	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-21 Stun	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-22 Charm	present	crates/zone/src/client_charm.rs	-	argument
-23 Fear	present	crates/zone/src/client_charm.rs	-	SE_ constant
+21 Stun	present	crates/zone/src/bot/spells/types.rs	-	named constant
+22 Charm	present	crates/zone/src/bot/spells/types.rs	-	named constant
+23 Fear	present	crates/zone/src/bot/spells/list.rs	-	named constant
 24 Stamina	present	crates/zone/src/spell_bonuses.rs	-	match arm
 25 BindAffinity	present	crates/zone/src/spell_effects.rs	-	match arm
 26 Gate	present	crates/zone/src/quest_spell_preds.rs	-	named constant
@@ -31,7 +31,7 @@ unit	state	rust	eq-bot	note
 28 InvisVsUndead	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 29 InvisVsAnimals	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 30 ChangeFrenzyRad	present	crates/zone/src/spell_bonuses.rs	-	match arm
-31 Mez	present	crates/zone/src/death.rs	-	argument
+31 Mez	present	crates/zone/src/bot/spells/list.rs	-	named constant
 32 SummonItem	present	crates/zone/src/quest_spell_preds.rs	-	match arm
 33 SummonPet	present	crates/zone/src/quest_spell_preds.rs	-	match arm
 34 Confuse	excluded	no upstream code names it	-	
@@ -55,7 +55,7 @@ unit	state	rust	eq-bot	note
 52 SenseDead	present	crates/zone/src/spell_effects.rs	-	match arm
 53 SenseSummoned	present	crates/zone/src/spell_corpse.rs	-	match arm
 54 SenseAnimals	present	crates/zone/src/spell_corpse.rs	-	match arm
-55 Rune	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+55 Rune	present	crates/zone/src/bot/spells/types.rs	-	named constant
 56 TrueNorth	excluded	the SpellEffect switch only breaks (the client does it)	-	evidence.tsv
 57 Levitate	present	crates/zone/src/blocked_spells.rs	-	SE_ constant
 58 Illusion	present	crates/zone/src/appearance_ops.rs	-	argument
@@ -83,7 +83,7 @@ unit	state	rust	eq-bot	note
 80 EnchantLight	excluded	no upstream code names it	-	
 81 Revive	present	crates/zone/src/spell_corpse.rs	-	comparison
 82 SummonPC	present	crates/zone/src/quest_spell_preds.rs	-	match arm
-83 Teleport	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+83 Teleport	present	crates/zone/src/bot/spells/types.rs	-	named constant
 84 TossUp	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 85 WeaponProc	present	crates/zone/src/procs.rs	-	named constant
 86 Harmony	present	crates/zone/src/innates.rs	-	named constant
@@ -99,9 +99,9 @@ unit	state	rust	eq-bot	note
 96 Silence	present	crates/zone/src/spell_effects.rs	-	match arm
 97 ManaPool	present	crates/zone/src/aa_bonuses.rs	-	match arm
 98 AttackSpeed2	present	crates/zone/src/buffs.rs	-	comparison
-99 Root	present	crates/zone/src/npc_spells.rs	-	named constant
+99 Root	present	crates/zone/src/bot/spells/list.rs	-	named constant
 100 HealOverTime	present	crates/zone/src/quest_spell_preds.rs	-	argument
-101 CompleteHeal	present	crates/zone/src/buffs.rs	-	named constant
+101 CompleteHeal	present	crates/zone/src/bot/spells/list.rs	-	named constant
 102 Fearless	present	crates/zone/src/aa_bonuses.rs	-	match arm
 103 CallPet	present	crates/zone/src/spell_effects.rs	-	match arm
 104 Translocate	present	crates/zone/src/quest_spell_preds.rs	-	named constant

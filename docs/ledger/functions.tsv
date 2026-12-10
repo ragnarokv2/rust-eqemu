@@ -492,7 +492,7 @@ zone/bot.cpp Bot::ListBotSpells	unknown		-
 zone/bot.cpp Bot::LoadAAs	unknown		-	
 zone/bot.cpp Bot::LoadAndSpawnAllZonedBots	unknown		-	
 zone/bot.cpp Bot::LoadBot	present	crates/zone/src/bot/spawn.rs	-	
-zone/bot.cpp Bot::LoadBotSpellSettings	unknown		-	
+zone/bot.cpp Bot::LoadBotSpellSettings	present	crates/zone/src/bot/spells/list.rs	-	
 zone/bot.cpp Bot::LoadDefaultBotSettings	unknown		-	
 zone/bot.cpp Bot::LoadPet	unknown		-	
 zone/bot.cpp Bot::MakePet	unknown		-	
@@ -821,13 +821,13 @@ zone/bot_raid.cpp Raid::HandleOfflineBots	unknown		-
 zone/botspellsai.cpp Bot::AICastSpell	unknown		-	
 zone/botspellsai.cpp Bot::AIDoSpellCast	unknown		-	
 zone/botspellsai.cpp Bot::AIHealRotation	unknown		-	
-zone/botspellsai.cpp Bot::AI_AddBotSpells	unknown		-	
+zone/botspellsai.cpp Bot::AI_AddBotSpells	present	crates/zone/src/bot/spells/list.rs	-	
 zone/botspellsai.cpp Bot::AI_Bot_Event_SpellCastFinished	unknown		-	
 zone/botspellsai.cpp Bot::AI_EngagedCastCheck	unknown		-	
 zone/botspellsai.cpp Bot::AI_IdleCastCheck	unknown		-	
 zone/botspellsai.cpp Bot::AI_PursueCastCheck	unknown		-	
 zone/botspellsai.cpp Bot::AddSpellToBotEnforceList	unknown		-	
-zone/botspellsai.cpp Bot::AddSpellToBotList	unknown		-	
+zone/botspellsai.cpp Bot::AddSpellToBotList	present	crates/zone/src/bot/spells/list.rs	-	
 zone/botspellsai.cpp Bot::BotCastCure	unknown		-	
 zone/botspellsai.cpp Bot::BotCastHeal	unknown		-	
 zone/botspellsai.cpp Bot::BotCastMez	unknown		-	
@@ -856,7 +856,7 @@ zone/botspellsai.cpp Bot::GetBotMagicianPetType	unknown		-
 zone/botspellsai.cpp Bot::GetBotSpellsBySpellType	unknown		-	
 zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffect	unknown		-	
 zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffectAndTargetType	unknown		-	
-zone/botspellsai.cpp Bot::GetChanceToCastBySpellType	unknown		-	
+zone/botspellsai.cpp Bot::GetChanceToCastBySpellType	present	crates/zone/src/bot/spells/list.rs	-	
 zone/botspellsai.cpp Bot::GetDebuffBotSpell	unknown		-	
 zone/botspellsai.cpp Bot::GetFirstBotSpellBySpellType	unknown		-	
 zone/botspellsai.cpp Bot::GetFirstBotSpellForSingleTargetHeal	unknown		-	
@@ -865,7 +865,7 @@ zone/botspellsai.cpp Bot::GetPrioritizedBotSpellsBySpellType	unknown		-
 zone/botspellsai.cpp Bot::HasBotSpellEntry	unknown		-	
 zone/botspellsai.cpp Bot::IsValidSpellRange	unknown		-	
 zone/botspellsai.cpp IsSpellInBotList	unknown		-	
-zone/botspellsai.cpp ZoneDatabase::GetBotSpells	unknown		-	
+zone/botspellsai.cpp ZoneDatabase::GetBotSpells	present	crates/zone/src/bot/spells/list.rs	-	
 zone/cheat_manager.cpp CheatManager::CheatDetected	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cheat_manager.cpp CheatManager::CheckMemTimer	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cheat_manager.cpp CheatManager::ClientProcess	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
@@ -14571,25 +14571,25 @@ common/spdat.cpp IsVirusSpell	present	crates/zone/src/virus.rs	-	evidence.tsv en
 common/spdat.cpp SpellBreaksMez	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/spdat.cpp SpellEffectsCount	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/spdat_bot.cpp BotRequiresLoSToCast	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp BotSpellTypeRequiresAEChecks	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp BotSpellTypeRequiresLoS	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp BotSpellTypeRequiresTarget	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp BotSpellTypeUsesTargetSettings	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp BotSpellTypeRequiresAEChecks	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp BotSpellTypeRequiresLoS	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp BotSpellTypeRequiresTarget	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp BotSpellTypeUsesTargetSettings	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat_bot.cpp GetCorrectBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp GetPetBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsAEBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsBotBuffSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsBotSpellTypeBeneficial	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsBotSpellTypeDetrimental	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsBotSpellTypeInnate	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsClientBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsCommandedBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsGroupBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsGroupTargetOnlyBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsHealBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsPetBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp IsPullingBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat_bot.cpp RequiresStackCheck	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp GetPetBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsAEBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsBotBuffSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsBotSpellTypeBeneficial	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsBotSpellTypeDetrimental	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsBotSpellTypeInnate	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsClientBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsCommandedBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsGroupBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsGroupTargetOnlyBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsHealBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsPetBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp IsPullingBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp RequiresStackCheck	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
 common/strings.cpp Strings::BeginsWith	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings.cpp Strings::Commify	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 common/strings.cpp Strings::Contains	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv

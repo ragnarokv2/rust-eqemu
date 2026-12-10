@@ -1972,13 +1972,15 @@ mod tests {
         );
         cd.npc_faction_entries.insert(
             5,
-            vec![eq_db_repos::tables::npc_faction_entries::NpcFactionEntries {
-                npc_faction_id: 5,
-                faction_id: 291,
-                value: -10,
-                npc_value: 0,
-                temp: 0,
-            }],
+            vec![
+                eq_db_repos::tables::npc_faction_entries::NpcFactionEntries {
+                    npc_faction_id: 5,
+                    faction_id: 291,
+                    value: -10,
+                    npc_value: 0,
+                    temp: 0,
+                },
+            ],
         );
         let mut t = NpcType::default();
         t.combat.faction = 5;

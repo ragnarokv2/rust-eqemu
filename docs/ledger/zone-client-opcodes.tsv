@@ -303,7 +303,7 @@ OP_TrackUnknown	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes
 OP_TradeAcceptClick	present	crates/zone/src/client_packet.rs	src/bot.rs src/soak.rs tests/full_flow.rs	connected; RoF2 0x69e2
 OP_TradeBusy	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5505; upstream's handler tests app->size!=sizeof(TradeBusy_Struct)
 OP_TradeRequest	present	crates/zone/src/client_packet.rs	src/bot.rs src/soak.rs tests/diff_cpp.rs tests/full_flow.rs	connected; RoF2 0x77b5; upstream's handler tests app->size!=sizeof(TradeRequest_Struct)
-OP_TradeRequestAck	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs tests/diff_cpp.rs tests/full_flow.rs	connected; RoF2 0x14bf; upstream's handler tests app->size!=sizeof(TradeRequest_Struct)
+OP_TradeRequestAck	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs tests/diff_cpp.rs tests/full_flow.rs tests/g7c/lua_npc_handin.rs	connected; RoF2 0x14bf; upstream's handler tests app->size!=sizeof(TradeRequest_Struct)
 OP_TradeSkillCombine	present	crates/zone/src/client_packet.rs	src/bot.rs tests/coverage.rs tests/scenarios/gm_events_combine.rs	connected; RoF2 0x579a; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(NewCombine_Struct)
 OP_TradeSkillRecipeInspect	present	crates/zone/src/ops_w3.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x4f7e; upstream's handler tests app->size!=sizeof(TradeSkillRecipeInspect_Struct)
 OP_Trader	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x4ef5; decoded by the RoF2 patch

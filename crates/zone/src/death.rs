@@ -1624,6 +1624,9 @@ pub(crate) fn finish_set_exp(
     }
     if c.level >= 51 {
         c.send_aa_stats(required);
+    } else {
+        // turn off AA exp if they drop below 51
+        c.epp.perAA = 0;
     }
     send_exp_bar(c, m, rules);
     // [GM] You have gained %1 AXP and %2 EXP (%3).
@@ -2447,6 +2450,33 @@ mod tests {
         // the bar is re-based on the new level
         let packet = c.outbox.iter().find(|(op, _)| *op == OP_ExpUpdate).unwrap();
         assert!(u32::from_le_bytes(packet.1[..4].try_into().unwrap()) < 330);
+    }
+
+    /// `Client::SetEXP` (exp.cpp:~850): a player who ends below level 51 has the AA exp percentage turned off.
+    /// Before, a death that dropped a level 51 player to 50 left the slider on.
+    #[test]
+    fn dropping_below_level_51_turns_the_aa_slider_off() {
+        use crate::client::Client;
+        let (s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.race = 1;
+        c.pp.race = 1;
+        c.level = 51;
+        c.pp.level = 51;
+        c.epp.perAA = 50;
+        let m = client_mob(&c, &s.combat_data, &s.rules);
+        let base = Vanilla.exp_for_level(&m, &s.rules.formula, 51);
+        c.pp.exp = base;
+        set_exp(
+            &mut c,
+            &s.combat_data,
+            &s.rules,
+            u64::from(base) - 1,
+            EXP_SOURCE_DEATH,
+        );
+        assert_eq!(c.level, 50);
+        assert_eq!({ c.epp.perAA }, 0);
     }
 
     #[test]

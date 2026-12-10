@@ -99,6 +99,8 @@ pub struct Model {
     /// (to_mob_id, from_mob_id) of each OP_TradeRequestAck: a client opens its trade window with the mob
     /// in `from_mob_id`
     pub trade_acks: Vec<(u32, u32)>,
+    /// the command of each OP_ShopRequest the zone sent (MerchantClick_Struct: 1 = open the window, 0 = close)
+    pub shop_commands: Vec<u32>,
 }
 
 /// What happened, for `Bot::events`.
@@ -554,6 +556,9 @@ impl Model {
                 ev.push(Event::LootComplete);
             }
             ops::OP_ShopRequest => {
+                if let Some(cmd) = wire::u32_at(d, 8) {
+                    self.shop_commands.push(cmd);
+                }
                 ev.push(Event::ShopRequest);
             }
             ops::OP_ShopPlayerBuy => {

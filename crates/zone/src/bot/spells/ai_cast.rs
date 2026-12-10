@@ -12,6 +12,38 @@ use crate::Server;
 const SE_DIVINE_AURA: i32 = 40;
 
 impl Server {
+    /// `GetCleanName()` of a mob in the zone ("myself" is the caller's to pick).
+    pub(crate) fn bot_clean_name(&self, id: u16) -> String {
+        self.entity
+            .mob_ref(id)
+            .map(|m| eq_db_repos::latin1_decode(&m.name))
+            .unwrap_or_default()
+    }
+
+    /// `GetSpellName(id)`
+    pub(crate) fn bot_spell_name(&self, id: u16) -> String {
+        self.spells
+            .get(id)
+            .map(|s| s.name.clone())
+            .unwrap_or_default()
+    }
+
+    /// The "Casting {spell} [{type}] on {target}." line of `AICastSpell` and its pickers (`RaidGroupSay`).
+    pub(crate) fn bot_say_casting(&mut self, bot: u16, spell_id: u16, spell_type: u16, tar: u16) {
+        let who = if tar == bot {
+            "myself".to_string()
+        } else {
+            self.bot_clean_name(tar)
+        };
+        let text = format!(
+            "Casting {} [{}] on {}.",
+            self.bot_spell_name(spell_id),
+            super::names::spell_type_name(spell_type),
+            who
+        );
+        self.bot_raid_group_say(bot, &text);
+    }
+
     /// `Bot::SetBotSpellRecastTimer(spell_type, tar, precast)` (bot.cpp:10621): starts the recast timer of the type on
     /// whoever's settings the cast used (a pet's owner, the target for the types with target settings, else the bot).
     /// A client has no timer in the port, so only a bot's is set.
@@ -275,7 +307,20 @@ impl Server {
                 .get(&bot)
                 .is_some_and(|n| n.mob.casting.is_casting());
             if commanded && casting {
-                // RaidGroupSay("Interrupting ...") is the message layer of the commands; the interrupt:
+                let current = self
+                    .entity
+                    .npcs
+                    .get(&bot)
+                    .and_then(|n| n.mob.casting.active.as_ref())
+                    .map(|c| c.spell.name.clone())
+                    .unwrap_or_else(|| "my spell".to_string());
+                let text = format!(
+                    "Interrupting {current}. I have been commanded to try to cast a [{}] spell, {} on {}.",
+                    super::names::spell_type_name(spell_type),
+                    spell.name,
+                    self.bot_clean_name(tar)
+                );
+                self.bot_raid_group_say(bot, &text);
                 self.bot_interrupt_spell(bot);
             }
             if self
@@ -298,6 +343,7 @@ impl Server {
                 {
                     b.spell_ai.casted_spell_type = casted;
                 }
+                self.bot_say_casting(bot, s.spell_id, spell_type, tar);
                 return true;
             }
         }
@@ -380,6 +426,19 @@ impl Server {
                 self.bot_set_spell_recast_timer(bot, spell_type, m, true);
             }
         }
+        let spell = self.bot_spell_name(pick.spell_id);
+        let kind = super::names::spell_type_name(spell_type);
+        let text = if group {
+            format!("Healing the group with {spell} [{kind}].")
+        } else {
+            let who = if tar == bot {
+                "myself".to_string()
+            } else {
+                self.bot_clean_name(tar)
+            };
+            format!("Healing {who} with {spell} [{kind}].")
+        };
+        self.bot_raid_group_say(bot, &text);
         true
     }
 

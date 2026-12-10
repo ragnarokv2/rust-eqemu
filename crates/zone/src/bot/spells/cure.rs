@@ -168,6 +168,18 @@ impl Server {
                 self.bot_set_spell_recast_timer(bot, spell_type, m, true);
             }
         }
+        let name = self.bot_spell_name(pick.spell_id);
+        let text = if crate::quest_spell_preds::is_group(&spell) {
+            format!("Curing the group with {name}.")
+        } else {
+            let who = if tar == bot {
+                "myself".to_string()
+            } else {
+                self.bot_clean_name(tar)
+            };
+            format!("Curing {who} with {name}.")
+        };
+        self.bot_raid_group_say(bot, &text);
         true
     }
 }

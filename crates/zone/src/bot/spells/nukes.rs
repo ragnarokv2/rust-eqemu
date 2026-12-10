@@ -325,6 +325,7 @@ impl Server {
                     .is_some()
                 {
                     self.bot_set_casted_spell_type(bot, spell_type);
+                    self.bot_say_casting(bot, s.spell_id, spell_type, tar);
                     return true;
                 }
             }
@@ -340,6 +341,7 @@ impl Server {
             .is_some()
         {
             self.bot_set_casted_spell_type(bot, spell_type);
+            self.bot_say_casting(bot, pick.spell_id, spell_type, tar);
             return true;
         }
         false

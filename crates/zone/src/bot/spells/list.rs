@@ -507,6 +507,44 @@ pub fn chance_to_cast_by_spell_type(rules: &Rules, spell_type: u16) -> u8 {
     rules.i(name) as u8
 }
 
+/// `BotSpells_wIndex`: a spell of the list with its index in it, for `AIBot_spells_by_type`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BotSpellWIndex {
+    pub index: u32,
+    pub spell: BotSpell,
+}
+
+/// `AIBot_spells_by_type`
+pub type SpellsByType = HashMap<u16, Vec<BotSpellWIndex>>;
+
+/// `Bot::AssignBotSpellsToTypes` (bot.cpp:12771): the spells of the list by their `type`, each with its index.
+pub fn assign_spells_to_types(spells: &[BotSpell]) -> SpellsByType {
+    let mut by_type = SpellsByType::new();
+    for (i, s) in spells.iter().enumerate() {
+        if s.spellid == 0 {
+            continue;
+        }
+        by_type
+            .entry(s.r#type as u16)
+            .or_default()
+            .push(BotSpellWIndex {
+                index: i as u32,
+                spell: s.clone(),
+            });
+    }
+    by_type
+}
+
+/// `Bot::BotGetSpellsByType` (bot.cpp:12755): the spells of the type, else those of its parent type, else none.
+pub fn spells_by_type(by_type: &SpellsByType, spell_type: u16) -> &[BotSpellWIndex] {
+    match by_type.get(&spell_type) {
+        Some(v) if !v.is_empty() => v,
+        _ => by_type
+            .get(&types::parent_type(spell_type))
+            .map_or(&[], Vec::as_slice),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -712,5 +750,34 @@ mod tests {
             chance_to_cast_by_spell_type(&rules, types::AE_MEZ),
             Rules::default().i("Bots:PercentChanceToCastAEMez") as u8
         );
+    }
+
+    /// bot.cpp:12771, 12755: the list is indexed by `type`; a type with no spells reads its parent type's.
+    #[test]
+    fn spells_are_indexed_by_type_with_a_parent_fallback() {
+        let own = bot_spell_list(
+            &NpcSpells::default(),
+            &[
+                entry(10, u32::from(types::NUKE), 5, 1, 255),
+                entry(11, u32::from(types::REGULAR_HEAL), 4, 1, 255),
+                entry(12, u32::from(types::REGULAR_HEAL), 3, 1, 255),
+            ],
+            &|_| None,
+        );
+        let got = lists(10, false, &HashMap::new(), &own, None);
+        let by = assign_spells_to_types(&got.spells);
+        let heals = spells_by_type(&by, types::REGULAR_HEAL);
+        assert_eq!(
+            heals
+                .iter()
+                .map(|s| (s.index, s.spell.spellid))
+                .collect::<Vec<_>>(),
+            vec![(1, 11), (2, 12)]
+        );
+        // no FastHeals entries: the RegularHeal list answers
+        assert_eq!(spells_by_type(&by, types::FAST_HEALS).len(), 2);
+        // a PBAE nuke reads the nukes
+        assert_eq!(spells_by_type(&by, types::PBAE_NUKE)[0].spell.spellid, 10);
+        assert!(spells_by_type(&by, types::PET).is_empty());
     }
 }

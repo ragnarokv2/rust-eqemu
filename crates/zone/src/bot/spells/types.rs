@@ -395,6 +395,37 @@ pub fn is_buff(t: u16) -> bool {
     )
 }
 
+/// `Bot::GetParentSpellType` (bot.cpp:11567): the type a spell list is indexed by for this type.
+pub fn parent_type(t: u16) -> u16 {
+    match t {
+        AE_NUKES | AE_RAINS | AE_STUN | PBAE_NUKE | NUKE | STUN => NUKE,
+        REGULAR_HEAL | COMPLETE_HEAL | GROUP_COMPLETE_HEALS | FAST_HEALS | VERY_FAST_HEALS
+        | GROUP_HEALS | GROUP_HOT_HEALS | HOT_HEALS | PET_REGULAR_HEALS | PET_COMPLETE_HEALS
+        | PET_FAST_HEALS | PET_VERY_FAST_HEALS | PET_HOT_HEALS => REGULAR_HEAL,
+        BUFF | PET_BUFFS | DAMAGE_SHIELDS | PET_DAMAGE_SHIELDS | RESIST_BUFFS
+        | PET_RESIST_BUFFS | BIND_AFFINITY | IDENTIFY | LEVITATE | RUNE | WATER_BREATHING
+        | SIZE | INVISIBILITY | MOVEMENT_SPEED => BUFF,
+        AE_MEZ | MEZ => MEZ,
+        AE_DEBUFF | DEBUFF => DEBUFF,
+        AE_SLOW | SLOW => SLOW,
+        AE_SNARE | SNARE => SNARE,
+        AE_FEAR | FEAR => FEAR,
+        GROUP_CURES | CURE | PET_CURES => CURE,
+        AE_ROOT | ROOT => ROOT,
+        AE_DISPEL | DISPEL => DISPEL,
+        AE_DOT | DOT => DOT,
+        AE_LIFETAP | LIFETAP => LIFETAP,
+        AE_LULL | LULL => LULL,
+        HATE_LINE | AE_HATE_LINE => HATE_LINE,
+        _ => t,
+    }
+}
+
+/// `Bot::IsValidBotSpellType` (bot.cpp:11659)
+pub fn is_valid_bot_spell_type(t: u16) -> bool {
+    (START..=END).contains(&t) || (COMMANDED_START..=COMMANDED_END).contains(&t)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -434,5 +465,12 @@ mod tests {
         );
         assert_eq!(pet_type(CURE), PET_CURES);
         assert_eq!(pet_type(NUKE), NUKE);
+        // bot.cpp:11567: the parent type of a spell list index
+        assert_eq!(parent_type(PBAE_NUKE), NUKE);
+        assert_eq!(parent_type(GROUP_HOT_HEALS), REGULAR_HEAL);
+        assert_eq!(parent_type(AE_LULL), LULL);
+        assert_eq!(parent_type(CHARM), CHARM);
+        assert!(is_valid_bot_spell_type(PET_RESIST_BUFFS) && is_valid_bot_spell_type(LULL));
+        assert!(!is_valid_bot_spell_type(DISCIPLINE) && !is_valid_bot_spell_type(TELEPORT));
     }
 }

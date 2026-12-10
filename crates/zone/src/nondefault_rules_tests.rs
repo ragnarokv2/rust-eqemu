@@ -81,6 +81,47 @@ async fn use_item_cast_message() {
     }
 }
 
+// Mob::CastSpell (spells.cpp:385): an item click's cast time goes through GetActSpellCasttime; a level 60 Paladin's
+// detrimental clicky of 3000 ms (the hybrid reducer 15 * 3 + ... capped) runs shorter, an unslotted cast does not.
+#[tokio::test]
+async fn an_item_click_cast_time_is_reduced_like_a_gems() {
+    let (mut s, id) = setup();
+    {
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.class_ = 3;
+        c.level = 60;
+    }
+    let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+    d.ID = 1;
+    let inst = ItemInstance::new(Arc::new(d), 0, &mut Serials::default());
+    s.entity
+        .clients
+        .get_mut(&id)
+        .unwrap()
+        .items
+        .inv
+        .put_item(23, inst);
+    let mut sp = self_spell(6);
+    sp.formula.good_effect = 0;
+    s.cast_spell_from_item_slot(id, id, &Arc::new(sp.clone()), 23, 3000)
+        .await;
+    let run = s.entity.clients[&id]
+        .casting
+        .active
+        .as_ref()
+        .map(|a| a.timer.duration());
+    assert!(run.is_some_and(|t| t < 3000), "{run:?}");
+    s.entity.clients.get_mut(&id).unwrap().casting.active = None;
+    s.cast_spell_from_item_slot(id, id, &Arc::new(sp), -1, 3000)
+        .await;
+    let run = s.entity.clients[&id]
+        .casting
+        .active
+        .as_ref()
+        .map(|a| a.timer.duration());
+    assert_eq!(run, Some(3000));
+}
+
 fn told_all(s: &mut crate::Server, id: u16) -> String {
     let c = s.entity.clients.get_mut(&id).unwrap();
     c.outbox

@@ -608,6 +608,15 @@ impl Server {
         if self.caster_requirement_fails(caster, entry) {
             return;
         }
+        // CastSpell: a click's cast time goes through GetActSpellCasttime (spells.cpp:385); BeginCast says the item's
+        let run_time = match self.spell_mob(caster) {
+            Some(mob) if cast_time != 0 && item_slot != -1 => self
+                .rules
+                .f()
+                .act_spell_casttime(&mob, &self.rules.formula, &entry.formula, cast_time as i32)
+                .max(0) as u32,
+            _ => cast_time,
+        };
         let Some(c) = self.entity.clients.get_mut(&caster) else {
             return;
         };
@@ -620,7 +629,7 @@ impl Server {
             origin: c.position,
             attacks: 0,
             mana: 0,
-            timer: Timer::new(cast_time),
+            timer: Timer::new(run_time),
             ai_index: 0,
             resist_adjust: 0,
             item_slot,
@@ -651,7 +660,7 @@ impl Server {
             OP_BeginCast,
             pod::bytes(&begin),
         );
-        if cast_time == 0 {
+        if run_time == 0 {
             self.finish_client_spell(caster, cast).await;
         } else if let Some(c) = self.entity.clients.get_mut(&caster) {
             c.casting.active = Some(cast);
@@ -1559,7 +1568,8 @@ impl Server {
         };
         let interrupted = casted
             // (no mana check: SpellFinished takes what is left when the cost is more)
-            && ((c.combat.stun.active() || c.buffs.mezzed)
+            // (a stun interrupted the cast when it landed, Mob::Stun; CastedSpellFinished does not look at it)
+            && (c.buffs.mezzed
                 || (!entry.uninterruptible
                     && regain.is_some_and(|chance| {
                         self.zone.as_mut().unwrap().spawns.random.real(0.0, 100.0)

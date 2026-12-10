@@ -438,11 +438,11 @@ zone/bot.cpp Bot::GetSpellTypesPrioritized	unknown		-
 zone/bot.cpp Bot::GetSubTypeNameByID	unknown		-	
 zone/bot.cpp Bot::GetTotalATK	unknown		-	
 zone/bot.cpp Bot::GetTotalPlayTime	present	crates/zone/src/bot/spawn.rs	-	
-zone/bot.cpp Bot::GetUltimateSpellTypeDelay	unknown		-	
-zone/bot.cpp Bot::GetUltimateSpellTypeHold	unknown		-	
-zone/bot.cpp Bot::GetUltimateSpellTypeMaxThreshold	unknown		-	
-zone/bot.cpp Bot::GetUltimateSpellTypeMinThreshold	unknown		-	
-zone/bot.cpp Bot::GetUltimateSpellTypeRecastCheck	unknown		-	
+zone/bot.cpp Bot::GetUltimateSpellTypeDelay	present	crates/zone/src/bot/spells/ultimate.rs	-	
+zone/bot.cpp Bot::GetUltimateSpellTypeHold	present	crates/zone/src/bot/spells/ultimate.rs	-	
+zone/bot.cpp Bot::GetUltimateSpellTypeMaxThreshold	present	crates/zone/src/bot/spells/ultimate.rs	-	
+zone/bot.cpp Bot::GetUltimateSpellTypeMinThreshold	present	crates/zone/src/bot/spells/ultimate.rs	-	
+zone/bot.cpp Bot::GetUltimateSpellTypeRecastCheck	present	crates/zone/src/bot/spells/ultimate.rs	-	
 zone/bot.cpp Bot::GroupHasBot	unknown		-	
 zone/bot.cpp Bot::GroupLeadershipAAHealthEnhancement	unknown		-	
 zone/bot.cpp Bot::GroupLeadershipAAHealthRegeneration	unknown		-	
@@ -500,7 +500,7 @@ zone/bot.cpp Bot::MaxSkill	unknown		-
 zone/bot.cpp Bot::OwnerMessage	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::PerformTradeWithClient	unknown		-	
 zone/bot.cpp Bot::PlotBotPositionAroundTarget	unknown		-	
-zone/bot.cpp Bot::PrecastChecks	unknown		-	
+zone/bot.cpp Bot::PrecastChecks	present	crates/zone/src/bot/spells/ultimate.rs	-	
 zone/bot.cpp Bot::Process	unknown		-	
 zone/bot.cpp Bot::ProcessBotGroupDisband	unknown		-	
 zone/bot.cpp Bot::ProcessBotGroupInvite	unknown		-	
@@ -1318,7 +1318,7 @@ zone/client_bot.cpp Client::GetDefaultBotSettings	excluded	S1 bots	-	evidence.ts
 zone/client_bot.cpp Client::GetDefaultSpellTypeDelay	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::GetDefaultSpellTypeMaxThreshold	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::GetDefaultSpellTypeMinThreshold	excluded	S1 bots	-	evidence.tsv
-zone/client_bot.cpp Client::LoadDefaultBotSettings	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::LoadDefaultBotSettings	present	crates/zone/src/bot/spells/ultimate.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client_bot.cpp Client::SendSpellTypePrompts	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::SetBotCreationLimit	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::SetBotOption	excluded	S1 bots	-	evidence.tsv

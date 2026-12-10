@@ -161,16 +161,11 @@ fn words(name: &str) -> Vec<String> {
     out
 }
 
-/// "S1 bots" or "S2 mercenaries" when a word of the name says so.
+/// "S1 bots" when a word of the name says so. S2 mercenaries are in scope (decided 2026-12-10).
 fn bot_or_merc(name: &str) -> Option<&'static str> {
     let w = words(name);
     if w.iter().any(|x| x == "bot" || x == "bots") {
         Some("S1 bots")
-    } else if w
-        .iter()
-        .any(|x| ["merc", "mercs", "mercenary", "mercenaries"].contains(&x.as_str()))
-    {
-        Some("S2 mercenaries")
     } else {
         None
     }
@@ -927,8 +922,6 @@ fn file_excluded(f: &str) -> Option<&'static str> {
         || ["lua_bot", "perl_bot"].contains(&stem)
     {
         Some("S1 bots")
-    } else if base.starts_with("merc") || ["lua_merc", "perl_merc"].contains(&stem) {
-        Some("S2 mercenaries")
     } else if base.starts_with("perl_")
         || base.starts_with("embperl")
         || base.starts_with("embparser")
@@ -1145,11 +1138,8 @@ mod tests {
         assert_eq!(bot_or_merc("GetBotByID"), Some("S1 bots"));
         assert_eq!(bot_or_merc("IsBot"), Some("S1 bots"));
         assert_eq!(bot_or_merc("EVENT_SPELL_EFFECT_BOT"), Some("S1 bots"));
-        assert_eq!(
-            bot_or_merc("OP_MercenaryDataRequest"),
-            Some("S2 mercenaries")
-        );
-        assert_eq!(bot_or_merc("IsMerc"), Some("S2 mercenaries"));
+        assert_eq!(bot_or_merc("OP_MercenaryDataRequest"), None);
+        assert_eq!(bot_or_merc("IsMerc"), None);
         assert_eq!(bot_or_merc("MerchantOpenShop"), None);
         assert_eq!(bot_or_merc("GetBottomSlot"), None);
         assert_eq!(bot_or_merc("merchant_set_item"), None);
@@ -1349,5 +1339,10 @@ fn f(effect: i32, sp: &Spell, level: i32) {
             Some("S4 client versions other than RoF2")
         );
         assert_eq!(file_excluded("zone/attack.cpp"), None);
+        assert_eq!(file_excluded("zone/merc.cpp"), None);
+        assert_eq!(
+            file_excluded("zone/lua_merc.cpp"),
+            Some("counted in lua-api")
+        );
     }
 }

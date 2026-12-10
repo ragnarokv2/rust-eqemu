@@ -742,7 +742,12 @@ impl Server {
                     self.set_faction_level(id, n.npc_type.combat.faction, false)
                         .await;
                 }
-            } else {
+            } else if !n
+                .pet
+                .as_ref()
+                .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED)
+            {
+                // NPC::Death: `!IsCharmed()`
                 Box::pin(self.do_faction_hits(&n)).await;
             }
         }
@@ -1999,6 +2004,80 @@ mod tests {
                 .any(|(_, b)| b.windows(name.len()).any(|w| w == name)),
             "the group mate hears of the faction hit"
         );
+    }
+
+    /// `NPC::Death` (attack.cpp:2657): the faction hits of a kill are skipped for a charmed NPC (`!IsCharmed()`).
+    /// Before, killing a charmed NPC gave the faction hits of its kind.
+    #[tokio::test]
+    async fn a_charmed_npc_gives_no_faction_hits() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::itest::{dead_db, server, test_zone_row};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let mut heard = vec![];
+        for charmed in [false, true] {
+            let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = b"Kil".to_vec();
+            c.character_id = 1;
+            let id = s.entity.add_client(c);
+            let cd = Arc::make_mut(&mut s.combat_data);
+            cd.factions.insert(
+                291,
+                eq_formulas::faction::Faction {
+                    base: 0,
+                    min: -2000,
+                    max: 2000,
+                    mods: Default::default(),
+                },
+            );
+            cd.npc_faction_entries.insert(
+                5,
+                vec![
+                    eq_db_repos::tables::npc_faction_entries::NpcFactionEntries {
+                        npc_faction_id: 5,
+                        faction_id: 291,
+                        value: -10,
+                        npc_value: 0,
+                        temp: 0,
+                    },
+                ],
+            );
+            let mut t = NpcType::default();
+            t.combat.faction = 5;
+            let mut npc = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+            npc.id = 2000;
+            npc.combat.hate.add(id, 10, 10);
+            if charmed {
+                npc.pet = Some(crate::pets::PetState::new(
+                    id,
+                    "Kil".into(),
+                    crate::pets::pet_type::CHARMED,
+                    0,
+                    0,
+                ));
+            }
+            s.entity.npcs.insert(2000, npc);
+            let hit = DamageHitInfo {
+                damage_done: 1_000_000,
+                ..Default::default()
+            };
+            s.apply_melee_damage(id, 2000, &hit).await;
+            let name = b"Faction291";
+            heard.push(
+                s.entity.clients[&id]
+                    .outbox
+                    .iter()
+                    .any(|(_, b)| b.windows(name.len()).any(|w| w == name)),
+            );
+        }
+        assert_eq!(heard, [true, false]);
     }
 
     #[tokio::test]

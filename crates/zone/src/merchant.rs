@@ -2,7 +2,7 @@
 //! merchant lists (merchantlist + temporary merchantlist_temp), OP_ShopRequest, OP_ShopPlayerBuy,
 //! OP_ShopPlayerSell, OP_ShopEnd, price math with charisma and faction modifiers, and money helpers.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use eq_db_repos::tables::merchantlist::Merchantlist;
@@ -1585,22 +1585,21 @@ impl Server {
             return mslot;
         }
 
-        if !sold {
-            return 0;
-        }
-
-        // Find unused origslot and mslot
-        let orig_slots: BTreeSet<u32> = list.iter().map(|m| m.origslot).collect();
-        let mut first_empty_slot = temp_slot_index;
-        while orig_slots.contains(&first_empty_slot) {
-            first_empty_slot += 1;
-        }
-
-        let m_slots: BTreeSet<u32> = list.iter().map(|m| m.slot).collect();
-        let mut first_empty_mslot = temp_slot_index;
-        while m_slots.contains(&first_empty_mslot) {
-            first_empty_mslot += 1;
-        }
+        // not in the temp list: a new entry, whether sold to the merchant or set by a script (`MerchantSetItem`)
+        // Find an unused db slot and mslot: the C++ walks the sorted slots from the end of the main list
+        let first_gap = |mut slots: Vec<u32>| {
+            slots.sort_unstable();
+            let mut idx = temp_slot_index;
+            for s in slots {
+                if s > idx {
+                    break;
+                }
+                idx += 1;
+            }
+            idx
+        };
+        let first_empty_slot = first_gap(list.iter().map(|m| m.origslot).collect());
+        let first_empty_mslot = first_gap(list.iter().map(|m| m.slot).collect());
 
         let e = MerchantlistTemp {
             npcid,
@@ -2002,6 +2001,19 @@ mod tests {
         std::sync::Arc::make_mut(&mut s.entity.npcs.get_mut(&npc).unwrap().npc_type).greed = 30;
         let greedy = s.get_client_price_mod(id, npc, false);
         assert!(greedy > plain, "{greedy} {plain}");
+    }
+
+    /// `Zone::SaveTempItem` (zone.cpp:389): an item that is not in the merchant's temp list yet is added whether
+    /// it was sold or not (`quest::MerchantSetItem` saves with `sold` false). Before, only a sale added it.
+    #[tokio::test]
+    async fn a_script_can_add_an_item_to_the_temp_list() {
+        let (mut s, _, _) = reject_fixture(&[]);
+        let slot = s.save_temp_item(7, 900, 123, 5, false).await;
+        assert!(slot >= 1, "{slot}");
+        assert_eq!(s.get_temp_merchant_quantity(900, slot), 5);
+        // the same item again with sold false: the charges are replaced
+        assert_eq!(s.save_temp_item(7, 900, 123, 3, false).await, slot);
+        assert_eq!(s.get_temp_merchant_quantity(900, slot), 3);
     }
 
     /// The merchant's answer to an OP_ShopRequest of `id`: the command of the OP_ShopRequest it got back.

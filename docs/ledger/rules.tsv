@@ -796,7 +796,7 @@ Bots:MinStatusBypassSpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:MinStatusToBypassCreateLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:MinStatusBypassCreateLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:MinStatusToBypassBotLevelRequirement	present	crates/eq-quest-lua/src/bot_api.rs	-	int
-Bots:EnableBotTGB	present	crates/zone/src/bot/spells/immunity.rs	-	bool
+Bots:EnableBotTGB	present	crates/zone/src/bot/spells/cast.rs	-	bool
 Bots:DoResponseAnimations	present	crates/zone/src/bot/commands/itemuse.rs	-	bool
 Bots:DefaultFollowDistance	present	crates/zone/src/bot/spells/settings.rs	-	int
 Bots:MaxFollowDistance	present	crates/zone/src/bot/spells/settings.rs	-	int

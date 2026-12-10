@@ -253,6 +253,46 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetName() .. ',' .. e.self:GetCleanName()",
         "Tempy000,Tempy",
     ),
+    // an NPC of level 4 to 50 double attacks and dual wields (npc.cpp sets both skills); nothing is equipped, no
+    // procs or specials; the default human size is 6 for either gender; nobody targets it (only a client's
+    // OP_TargetMouse counts); a client without a faction is indifferent (5) to it; no buffs, no items, no bonuses
+    (
+        0,
+        "",
+        "tostring(e.self:CanThisClassDoubleAttack()) .. ',' .. tostring(e.self:CanThisClassDualWield())",
+        "true,true",
+    ),
+    (
+        0,
+        "",
+        "tostring(e.self:HasShieldEquipped()) .. ',' .. tostring(e.self:HasTwoHanderEquipped()) .. ',' .. tostring(e.self:HasTwoHandBluntEquipped()) .. ',' .. tostring(e.self:HasProcs()) .. ',' .. tostring(e.self:HasNPCSpecialAtk('E'))",
+        "false,false,false,false,false",
+    ),
+    (
+        0,
+        "",
+        "math.floor(e.self:GetDefaultRaceSize()) .. ',' .. math.floor(e.self:GetDefaultRaceSize(1)) .. ',' .. math.floor(e.self:GetDefaultRaceSize(1, 1))",
+        "6,6,6",
+    ),
+    (
+        0,
+        "",
+        "tostring(e.self:IsTargeted()) .. ',' .. e.self:GetReverseFactionCon(gm) .. ',' .. tostring(e.self:FindType(0))",
+        "false,5,false",
+    ),
+    (
+        0,
+        "",
+        "e.self:GetItemStat(1425, 'hp') .. ',' .. e.self:GetItemHPBonuses() .. ',' .. e.self:GetSpellHPBonuses() .. ',' .. e.self:GetMeleeMitigation() .. ',' .. e.self:GetHeroicStrikethrough() .. ',' .. e.self:IsEliteMaterialItem(0)",
+        "0,0,0,0,0,0",
+    ),
+    // an item id the database lacks fits no class and no race
+    (
+        0,
+        "",
+        "tostring(e.self:CanClassEquipItem(99999999)) .. ',' .. tostring(e.self:CanRaceEquipItem(99999999))",
+        "false,false",
+    ),
 ];
 
 #[test]

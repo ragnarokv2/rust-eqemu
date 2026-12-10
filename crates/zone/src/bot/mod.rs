@@ -83,6 +83,8 @@ pub struct BotState {
     /// `m_guard_flag`, `m_hold_flag`, `m_attack_flag`, `m_manual_follow` (the `^guard`, `^hold`, `^attack` and
     /// `^follow` orders; commands/orders.rs)
     pub orders: commands::orders::Orders,
+    /// the spell AI data: `AIBot_spells`, the spell type settings (spells/state.rs)
+    pub spell_ai: spells::state::BotSpellAi,
 }
 
 impl BotState {

@@ -1,0 +1,351 @@
+//! `^botsurname`, `^bottitle`, `^botsuffix`, `^botreport`, `^bottogglehelm` (zone/bot_commands/bot_name.cpp,
+//! bot_bot.cpp).
+
+use super::actionable::{AbType, abm};
+use super::chat;
+use super::is_help_or_usage;
+use crate::Server;
+use crate::bot::stance;
+use crate::gmcmd::{Sep, to_int};
+use crate::gmcmd_rest::CommandHelp;
+use crate::names::class_name;
+use eq_rof2::ops::{OP_GMLastName, OP_SetTitleReply};
+
+/// `AppearanceType::ShowHelm`
+const SHOW_HELM: u16 = 43;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Name {
+    Surname,
+    Title,
+    Suffix,
+}
+
+impl Server {
+    /// `Bot::BotPassiveCheck` (bot.cpp): a passive bot takes no commands; true (with the message) when it is one.
+    pub(crate) fn bot_passive_check(&mut self, bot: u16) -> bool {
+        let passive = self
+            .entity
+            .npcs
+            .get(&bot)
+            .and_then(|n| n.bot.as_deref())
+            .is_some_and(|b| b.stance == stance::PASSIVE);
+        if passive
+            && let Some(owner) = self
+                .entity
+                .npcs
+                .get(&bot)
+                .and_then(|n| n.bot.as_deref())
+                .and_then(|b| b.owner)
+        {
+            let name = self.bot_name_of(bot);
+            self.bot_msg(
+                owner,
+                chat::YELLOW,
+                &format!(
+                    "{name} says, 'I am currently set to stance {} [#{}]. I cannot do commands and my settings cannot be modified.'",
+                    super::manage::stance_name(stance::PASSIVE),
+                    stance::PASSIVE
+                ),
+            );
+        }
+        passive
+    }
+
+    /// The three commands of bot_name.cpp: one text
+    async fn bot_set_name(&mut self, id: u16, sep: &Sep, what: Name) {
+        let (word, msg) = match what {
+            Name::Surname => (
+                "Surname",
+                "You must specify a [surname] to use this command (use _ to define spaces or -remove to clear.)",
+            ),
+            Name::Title => (
+                "Title",
+                "You must specify a [title] to use this command. (use _ to define spaces or -remove to clear.)",
+            ),
+            Name::Suffix => (
+                "Suffix",
+                "You must specify a [suffix] to use this command. (use _ to define spaces or -remove to clear.)",
+            ),
+        };
+        let arg = sep.a(1);
+        if arg.is_empty() || sep.is_number(1) {
+            self.bot_msg(id, chat::WHITE, msg);
+            return;
+        }
+        let Some(bot) = self.bot_as_target(id) else {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                "You must <target> a bot that you own to use this command",
+            );
+            return;
+        };
+        if arg.len() > 31 {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!("{word} must be 31 characters or less."),
+            );
+            return;
+        }
+        let text = if arg == "-remove" {
+            String::new()
+        } else {
+            arg.replace('_', " ")
+        };
+        let is_suffix = what == Name::Suffix;
+        let name = self.entity.npcs[&bot].name.clone();
+        if let Some(n) = self.entity.npcs.get_mut(&bot) {
+            if what == Name::Surname {
+                n.lastname = text.as_bytes().to_vec();
+            }
+            if let Some(b) = n.bot.as_deref_mut() {
+                match what {
+                    Name::Surname => b.surname = text.clone(),
+                    Name::Title => b.title = text.clone(),
+                    Name::Suffix => b.suffix = text.clone(),
+                }
+            }
+        }
+        // `if (spawned)`: the bot is in the zone, so the clients are told
+        if what == Name::Surname {
+            // GMLastName_Struct {name[64], gmname[64], lastname[64], unknown[4] u16}
+            let mut p = vec![0u8; 200];
+            let n = name.len().min(63);
+            p[0..n].copy_from_slice(&name[..n]);
+            p[64..64 + n].copy_from_slice(&name[..n]);
+            let b = text.as_bytes();
+            let n = b.len().min(63);
+            p[128..128 + n].copy_from_slice(&b[..n]);
+            for i in 0..4 {
+                p[192 + i * 2] = 1;
+            }
+            self.entity
+                .queue_clients(Some(bot), true, OP_GMLastName, &p);
+        } else {
+            // SetTitleReply_Struct {is_suffix, title[32], entity_id}
+            let mut p = vec![0u8; 40];
+            p[0..4].copy_from_slice(&u32::from(is_suffix).to_le_bytes());
+            let b = text.as_bytes();
+            let n = b.len().min(31);
+            p[4..4 + n].copy_from_slice(&b[..n]);
+            p[36..40].copy_from_slice(&u32::from(bot).to_le_bytes());
+            self.entity
+                .queue_clients(Some(bot), false, OP_SetTitleReply, &p);
+        }
+        // BotDatabase::SaveBot
+        if self.bot_save(bot).await {
+            self.bot_msg(id, chat::WHITE, &format!("Bot {word} Saved."));
+        }
+    }
+
+    /// `bot_command_surname` (bot_name.cpp:20)
+    pub(crate) async fn bot_command_surname(&mut self, id: u16, sep: &Sep) {
+        self.bot_set_name(id, sep, Name::Surname).await;
+    }
+
+    /// `bot_command_title` (bot_name.cpp:46)
+    pub(crate) async fn bot_command_title(&mut self, id: u16, sep: &Sep) {
+        self.bot_set_name(id, sep, Name::Title).await;
+    }
+
+    /// `bot_command_suffix` (bot_name.cpp:72)
+    pub(crate) async fn bot_command_suffix(&mut self, id: u16, sep: &Sep) {
+        self.bot_set_name(id, sep, Name::Suffix).await;
+    }
+
+    /// `bot_command_report` (bot_bot.cpp:872)
+    pub(crate) fn bot_command_report(&mut self, id: u16, sep: &Sep) {
+        if self.bot_alias_fail(id, "bot_command_report", &sep.a(0), "botreport") {
+            return;
+        }
+        if is_help_or_usage(&sep.a(1)) {
+            self.bot_msg(id, chat::WHITE, &format!("usage: {} ([actionable: target | byname | ownergroup | ownerraid | targetgroup | namesgroup | healrotationmembers | healrotationtargets | mmr | byclass | byrace | spawned] ([actionable_name]))", sep.a(0)));
+            return;
+        }
+        let a = sep.a(1);
+        let class_race = a == "byclass" || a == "byrace";
+        let next = sep.a(2);
+        let (t, sbl) = self.bot_populate_sbl(
+            id,
+            &a,
+            abm::TYPE1,
+            (!class_race).then_some(next.as_str()),
+            if class_race { to_int(&next) as u16 } else { 0 },
+        );
+        if t == AbType::None {
+            return;
+        }
+        for &b in &sbl {
+            let n = &self.entity.npcs[&b];
+            let ratio = |cur: i64, max: i64| {
+                if max == 0 {
+                    0.0
+                } else {
+                    cur as f32 / max as f32 * 100.0
+                }
+            };
+            let mut text = format!(
+                "{} {} reports: {:3.1}% health",
+                class_name(n.class_),
+                self.bot_name_of(b),
+                ratio(n.current_hp, n.max_hp)
+            );
+            // IsNonSpellFighterClass: Warrior, Monk, Bard, Rogue, Berserker
+            if !matches!(n.class_, 1 | 7 | 8 | 9 | 16) {
+                text.push_str(&format!(": {:3.1}% mana", ratio(n.mana, n.max_mana)));
+            }
+            self.bot_msg(id, chat::WHITE, &text);
+        }
+    }
+
+    /// `bot_command_toggle_helm` (bot_bot.cpp:1674)
+    #[allow(clippy::field_reassign_with_default)]
+    pub(crate) async fn bot_command_toggle_helm(&mut self, id: u16, sep: &Sep) {
+        if self.bot_alias_fail(id, "bot_command_toggle_helm", &sep.a(0), "bottogglehelm") {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                "note: Toggles whether or not bots will show their helm.",
+            );
+            return;
+        }
+        let arg0 = sep.a(0);
+        if is_help_or_usage(&sep.a(1)) {
+            let mut p = CommandHelp::default();
+            p.description = vec!["Toggles whether or not bots will show their helm.".into()];
+            p.example_format = vec![format!("{arg0} [value] [actionable]")];
+            p.examples_one = vec![
+                "To set BotA to show their helm:".into(),
+                format!("{arg0} 1 byname BotA"),
+            ];
+            p.examples_two = vec![
+                "To set all bots to show their helm:".into(),
+                format!("{arg0} 1 spawned"),
+            ];
+            p.examples_three = vec![
+                "To check the toggle helm status of all bots:".into(),
+                format!("{arg0} current spawned"),
+            ];
+            p.actionables = vec!["target, byname, ownergroup, ownerraid, targetgroup, namesgroup, healrotationtargets, mmr, byclass, byrace, spawned".into()];
+            let text = self.command_help_window(&p);
+            self.send_popup(id, &arg0, &format!("<table>{text}</table>"));
+            self.bot_class_race_hint(id).await;
+            return;
+        }
+        let arg1 = sep.a(1);
+        let mut ab_arg = 1;
+        let mut current = false;
+        let mut value = 0;
+        if sep.is_number(1) {
+            value = to_int(&arg1);
+            ab_arg += 1;
+            if !(0..=1).contains(&value) {
+                self.bot_msg(
+                    id,
+                    chat::YELLOW,
+                    "You must enter either 0 for disabled or 1 for enabled.",
+                );
+                return;
+            }
+        } else if arg1 == "current" {
+            ab_arg += 1;
+            current = true;
+        } else {
+            let link = crate::data_bucket::saylink_text(
+                &self.db,
+                &format!("{arg0} help"),
+                true,
+                &format!("{arg0} help"),
+            )
+            .await;
+            self.bot_msg(
+                id,
+                chat::YELLOW,
+                &format!("Incorrect argument, use {link} for information regarding this command."),
+            );
+            return;
+        }
+        let a = sep.a(ab_arg);
+        let class_race = a == "byclass" || a == "byrace";
+        let next = sep.a(ab_arg + 1);
+        let (t, sbl) = self.bot_populate_sbl(
+            id,
+            &a,
+            abm::TYPE1,
+            (!class_race).then_some(next.as_str()),
+            if class_race { to_int(&next) as u16 } else { 0 },
+        );
+        if t == AbType::None {
+            return;
+        }
+        let (mut first, mut ok) = (None, 0);
+        for &b in &sbl {
+            if self.bot_passive_check(b) {
+                continue;
+            }
+            first.get_or_insert(b);
+            let name = self.bot_name_of(b);
+            if current {
+                let shows = self.entity.npcs[&b]
+                    .bot
+                    .as_deref()
+                    .is_some_and(|s| s.show_helm);
+                self.bot_msg(
+                    id,
+                    chat::GREEN,
+                    &format!(
+                        "{name} says, 'I {} show my helm.'",
+                        if shows { "will" } else { "will not" }
+                    ),
+                );
+            } else {
+                if let Some(s) = self
+                    .entity
+                    .npcs
+                    .get_mut(&b)
+                    .and_then(|n| n.bot.as_deref_mut())
+                {
+                    s.show_helm = value != 0;
+                }
+                // OP_SpawnAppearance ShowHelm to every client in range
+                self.send_appearance(b, SHOW_HELM, value as u32, false);
+                ok += 1;
+            }
+        }
+        if current {
+            return;
+        }
+        if ok == 1
+            && let Some(f) = first
+        {
+            let name = self.bot_name_of(f);
+            let shows = self.entity.npcs[&f]
+                .bot
+                .as_deref()
+                .is_some_and(|s| s.show_helm);
+            self.bot_msg(
+                id,
+                chat::GREEN,
+                &format!(
+                    "{name} says, 'I {} show my helm.'",
+                    if shows { "will now" } else { "will no longer" }
+                ),
+            );
+        } else {
+            self.bot_msg(
+                id,
+                chat::GREEN,
+                &format!(
+                    "{ok} of your bots {} show their helm.",
+                    if value != 0 {
+                        "will now"
+                    } else {
+                        "will no longer"
+                    }
+                ),
+            );
+        }
+    }
+}

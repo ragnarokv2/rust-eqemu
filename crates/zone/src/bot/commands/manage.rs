@@ -406,16 +406,6 @@ impl Server {
 
     /// The popup of `^create help` (bot_bot.cpp:253-340)
     fn bot_create_usage(&mut self, id: u16, arg0: &str) {
-        const CLASSES: [&str; 17] = [
-            "", "WAR", "CLR", "PAL", "RNG", "SHD", "DRU", "MNK", "BRD", "ROG", "SHM", "NEC", "WIZ",
-            "MAG", "ENC", "BST", "BER",
-        ];
-        const RACES: [&str; 17] = [
-            "", "HUM", "BAR", "ERU", "ELF", "HIE", "DEF", "HEF", "DWF", "TRL", "OGR", "HFL", "GNM",
-            "IKS", "VAH", "FRG", "DRK",
-        ];
-        const RACE_VALUES: [u16; 17] =
-            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 128, 130, 330, 522];
         self.bot_msg(
             id,
             chat::WHITE,
@@ -437,10 +427,12 @@ impl Server {
             t
         };
         let mut w = String::from("Classes<br><c \"#FFFF\">");
-        w.push_str(&list(&CLASSES, &|i| i as u32));
+        w.push_str(&list(&super::lists::CLASSES, &|i| i as u32));
         w.push_str("<br><br>");
         w.push_str("<c \"#FFFFFF\">Races<br><c \"#FFFF\">");
-        w.push_str(&list(&RACES, &|i| u32::from(RACE_VALUES[i])));
+        w.push_str(&list(&super::lists::RACES, &|i| {
+            u32::from(super::lists::RACE_VALUES[i])
+        }));
         w.push_str("<br><br>");
         w.push_str("<c \"#FFFFFF\">Genders<br><c \"#FFFF\">");
         w.push_str(" Male (0), Female (1)");

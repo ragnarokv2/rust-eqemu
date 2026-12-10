@@ -629,7 +629,7 @@ zone/bot_commands/bot_bot.cpp bot_command_camp	present	crates/zone/src/bot/comma
 zone/bot_commands/bot_bot.cpp bot_command_clone	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_create	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_delete	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot_commands/bot_bot.cpp bot_command_follow_distance	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_follow_distance	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_inspect_message	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_list_bots	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_report	present	crates/zone/src/bot/commands/mod.rs	-	

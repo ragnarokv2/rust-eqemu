@@ -798,8 +798,8 @@ Bots:MinStatusBypassCreateLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:MinStatusToBypassBotLevelRequirement	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:EnableBotTGB	missing		-	bool
 Bots:DoResponseAnimations	present	crates/zone/src/bot/commands/itemuse.rs	-	bool
-Bots:DefaultFollowDistance	missing		-	int
-Bots:MaxFollowDistance	missing		-	int
+Bots:DefaultFollowDistance	present	crates/zone/src/bot/commands/settings.rs	-	int
+Bots:MaxFollowDistance	present	crates/zone/src/bot/commands/settings.rs	-	int
 Bots:MaxDistanceRanged	missing		-	int
 Bots:AllowAIMez	missing		-	bool
 Bots:AllowCommandedCharm	missing		-	bool

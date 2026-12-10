@@ -249,6 +249,7 @@ impl Server {
             "bot_command_suffix" => self.bot_command_suffix(id, sep).await,
             "bot_command_report" => self.bot_command_report(id, sep),
             "bot_command_toggle_helm" => self.bot_command_toggle_helm(id, sep).await,
+            "bot_command_follow_distance" => self.bot_command_follow_distance(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,
             "bot_command_release" => self.bot_release_or_suspend(id, sep, false),
             "bot_command_suspend" => self.bot_release_or_suspend(id, sep, true),

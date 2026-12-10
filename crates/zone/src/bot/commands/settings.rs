@@ -349,3 +349,164 @@ impl Server {
         }
     }
 }
+
+impl Server {
+    /// `bot_command_follow_distance` (bot_bot.cpp:455): the distance is kept squared, as `Mob::follow_distance`.
+    #[allow(clippy::field_reassign_with_default)]
+    pub(crate) async fn bot_command_follow_distance(&mut self, id: u16, sep: &Sep) {
+        if self.bot_alias_fail(
+            id,
+            "bot_command_follow_distance",
+            &sep.a(0),
+            "botfollowdistance",
+        ) {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                "note: Sets or resets the follow distance of the selected bots.",
+            );
+            return;
+        }
+        let arg0 = sep.a(0);
+        let max = self.rules.i("Bots:MaxFollowDistance");
+        if is_help_or_usage(&sep.a(1)) {
+            let mut p = CommandHelp::default();
+            p.description = vec!["Sets or resets the follow distance of the selected bots.".into()];
+            p.notes = vec![
+                format!("[Default]: {}", self.rules.i("Bots:DefaultFollowDistance")),
+                format!("- You must use a value between 1 and {max}."),
+            ];
+            p.example_format = vec![format!("{arg0} [reset]/[set [value]] [actionable]")];
+            p.examples_one = vec![
+                "To set all bots to follow at a distance of 25:".into(),
+                format!("{arg0} set 25 spawned"),
+            ];
+            p.examples_two = vec![
+                "To check the curret following distance of all bots:".into(),
+                format!("{arg0} current spawned"),
+            ];
+            p.examples_three = vec![
+                "To reset the following distance of all Wizards:".into(),
+                format!("{arg0} reset byclass 12"),
+            ];
+            p.actionables = vec!["target, byname, ownergroup, ownerraid, targetgroup, namesgroup, healrotationtargets, mmr, byclass, byrace, spawned".into()];
+            let text = self.command_help_window(&p);
+            self.send_popup(id, &arg0, &format!("<table>{text}</table>"));
+            return;
+        }
+        let mut bfd = self.rules.i("Bots:DefaultFollowDistance") as u32;
+        let mut current = false;
+        let mut ab_arg = 2;
+        let arg1 = sep.a(1);
+        if arg1 == "set" {
+            let bad = format!("You must enter a value between 1 and {max}.");
+            if !sep.is_number(2) {
+                self.bot_msg(id, chat::YELLOW, &bad);
+                return;
+            }
+            bfd = to_int(&sep.a(2)) as u32;
+            if (bfd as i32) < 1 || bfd as i32 > max {
+                self.bot_msg(id, chat::YELLOW, &bad);
+                return;
+            }
+            ab_arg += 1;
+        } else if arg1 == "current" {
+            current = true;
+        } else if arg1 != "reset" {
+            let link = crate::data_bucket::saylink_text(
+                &self.db,
+                &format!("{arg0} help"),
+                true,
+                &format!("{arg0} help"),
+            )
+            .await;
+            self.bot_msg(
+                id,
+                chat::YELLOW,
+                &format!("Incorrect argument, use {link} for information regarding this command."),
+            );
+            return;
+        }
+        let a = sep.a(ab_arg);
+        let class_race = a == "byclass" || a == "byrace";
+        let next = sep.a(ab_arg + 1);
+        let (t, sbl) = self.bot_populate_sbl(
+            id,
+            &a,
+            abm::TYPE2,
+            (!class_race).then_some(next.as_str()),
+            if class_race { to_int(&next) as u16 } else { 0 },
+        );
+        if t == AbType::None {
+            return;
+        }
+        let mut count = 0;
+        for &b in &sbl {
+            let follow = self
+                .entity
+                .npcs
+                .get(&b)
+                .map(|n| n.follow_id)
+                .and_then(|f| self.mob_name_of(f));
+            if current {
+                let n = &self.entity.npcs[&b];
+                let name = self.bot_name_of(b);
+                self.bot_msg(
+                    id,
+                    chat::GREEN,
+                    &format!(
+                        "{name} says, 'I am currently following {} at a distance of {}.'",
+                        follow.as_deref().unwrap_or("no one"),
+                        f64::from(n.follow_distance).sqrt()
+                    ),
+                );
+            } else {
+                if let Some(n) = self.entity.npcs.get_mut(&b) {
+                    n.follow_distance = bfd.wrapping_mul(bfd) as i32;
+                }
+                count += 1;
+            }
+        }
+        if current {
+            return;
+        }
+        if count == 1 {
+            let first = sbl[0];
+            let follow = self
+                .entity
+                .npcs
+                .get(&first)
+                .map(|n| n.follow_id)
+                .and_then(|f| self.mob_name_of(f));
+            let name = self.bot_name_of(first);
+            self.bot_msg(
+                id,
+                chat::GREEN,
+                &format!(
+                    "{name} says, 'Following {} at a distance of {bfd}.'",
+                    follow.as_deref().unwrap_or("you")
+                ),
+            );
+        } else {
+            self.bot_msg(
+                id,
+                chat::GREEN,
+                &format!("{count} of your bots are now following at a distance of {bfd}."),
+            );
+        }
+    }
+
+    /// The name of a client or NPC mob (the follow target)
+    fn mob_name_of(&self, id: u16) -> Option<String> {
+        self.entity
+            .clients
+            .get(&id)
+            .map(|c| eq_db_repos::latin1_decode(&c.name))
+            .or_else(|| {
+                self.entity
+                    .npcs
+                    .get(&id)
+                    .map(|n| eq_db_repos::latin1_decode(&n.name))
+            })
+    }
+}

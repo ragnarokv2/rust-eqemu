@@ -978,3 +978,34 @@ async fn togglehelm_sets_and_reports() {
         ]
     );
 }
+
+/// bot_bot.cpp:455 `bot_command_follow_distance`: the range check, the squared distance on the bot, `current`
+/// (the square root) and `reset` to `Bots:DefaultFollowDistance` (20).
+#[tokio::test]
+async fn followdistance_sets_resets_and_reports() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    assert_eq!(
+        run(&mut s, id, "^botfollowdistance set 301 spawned")
+            .await
+            .1,
+        vec!["You must enter a value between 1 and 300."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^botfollowdistance set 25 spawned").await.1,
+        vec!["Alpha says, 'Following you at a distance of 25.'"]
+    );
+    assert_eq!(s.entity.npcs[&a].follow_distance, 625);
+    assert_eq!(
+        run(&mut s, id, "^botfollowdistance current spawned")
+            .await
+            .1,
+        vec!["Alpha says, 'I am currently following no one at a distance of 25.'"]
+    );
+    let _b = spawned(&mut s, id, 2, "Beta", 2);
+    assert_eq!(
+        run(&mut s, id, "^botfollowdistance reset spawned").await.1,
+        vec!["2 of your bots are now following at a distance of 20."]
+    );
+    assert_eq!(s.entity.npcs[&a].follow_distance, 400);
+}

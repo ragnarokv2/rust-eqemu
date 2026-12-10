@@ -1104,7 +1104,10 @@ async fn inspect_message_is_set_and_cleared() {
         s.bot_commands = BotCommands::built_in();
         s.bot_commands.loaded = true;
         let id = client(&mut s, "Owner", 9_100_001, 0);
-        s.entity.clients.get_mut(&id).unwrap().inspect_message = b"Hello it's me".to_vec();
+        // `inspect_message_of` reads the table only until the client's message is loaded
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.inspect_message = b"Hello it's me".to_vec();
+        c.inspect_loaded = true;
         let a = spawned(&mut s, id, 5, "Alpha", 1);
         let _ = a;
         assert_eq!(

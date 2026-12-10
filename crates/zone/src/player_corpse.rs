@@ -1361,6 +1361,10 @@ impl Server {
             .groups
             .get_group_by_client_name(&String::from_utf8_lossy(&name))
             .map_or(0, |g| g.id);
+        let raid = self
+            .raids
+            .by_member(&String::from_utf8_lossy(&name))
+            .map_or(0, |r| r.id);
         let Some(c) = self.entity.corpses.get_mut(&corpse) else {
             return false;
         };
@@ -1378,7 +1382,7 @@ impl Server {
             }
             false
         } else {
-            !p.is_consented(&name, guild, group, 0)
+            !p.is_consented(&name, guild, group, raid)
         };
         if denied {
             if let Some(cl) = self.cl(id) {

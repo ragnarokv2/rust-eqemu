@@ -60,6 +60,14 @@ pub struct Model {
     pub texts: Vec<String>,
     /// OP_TaskSelectWindow: the windows of offered tasks the zone opened
     pub task_offers: Vec<wire::TaskOffer>,
+    /// OP_Animation seen: (spawn id, action, speed)
+    pub animations: Vec<(u16, u8, u8)>,
+    /// every OP_SpawnAppearance seen: (spawn id, type, parameter)
+    pub appearances: Vec<(u16, u16, u32)>,
+    /// OP_VoiceMacroOut seen
+    pub voice_macros: Vec<wire::VoiceMacro>,
+    /// the sky byte of the last OP_NewZone
+    pub sky: Option<u8>,
     /// OP_Damage seen (RoF2 CombatDamage_Struct): (target, source, spell id, damage)
     pub damage_seen: Vec<(u16, u16, u32, i32)>,
     /// the extended target slots the zone sent: (spawn id, name), 0 = empty
@@ -309,6 +317,9 @@ impl Model {
                 }
             }
             ops::OP_SpawnAppearance => {
+                if let Some(a) = wire::spawn_appearance(d) {
+                    self.appearances.push(a);
+                }
                 // SpawnAppearance_Struct {spawn_id u16, type u16, parameter u32}; type 16 = SpawnID
                 if d.len() >= 8 && u16::from_le_bytes([d[2], d[3]]) == 16 && self.me.id == 0 {
                     self.me.id = wire::u32_at(d, 4).unwrap_or(0) as u16;
@@ -455,7 +466,18 @@ impl Model {
                     ev.push(Event::Message(id));
                 }
             }
+            ops::OP_Animation => {
+                if let Some(a) = wire::animation(d) {
+                    self.animations.push(a);
+                }
+            }
+            ops::OP_VoiceMacroOut => {
+                if let Some(v) = wire::voice_macro(d) {
+                    self.voice_macros.push(v);
+                }
+            }
             ops::OP_NewZone => {
+                self.sky = wire::new_zone_sky(d);
                 if let Some((short, long)) = wire::new_zone(d) {
                     self.zone_short = short.clone();
                     self.zone_long = long.clone();

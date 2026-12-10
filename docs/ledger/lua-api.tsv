@@ -216,7 +216,7 @@ Client:CanEnterZone	present	crates/eq-quest-lua		method, 2 overloads
 Client:CanHaveSkill	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:CashReward	present	crates/eq-quest-lua		method
 Client:ChangeLastName	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_state.rs	method
-Client:CharacterID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_zone_class.rs tests/ops_eq/aa_and_exp.rs tests/ops_eq/corpses.rs tests/ops_eq/cross_zone.rs tests/ops_eq/expedition_lockouts.rs tests/ops_eq/initiator_state.rs tests/ops_eq/instances.rs tests/ops_eq/parcels_mail.rs	method
+Client:CharacterID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_zone_class.rs tests/ops_eq/aa_and_exp.rs tests/ops_eq/corpses.rs tests/ops_eq/cross_zone.rs tests/ops_eq/expedition_getters.rs tests/ops_eq/expedition_lockouts.rs tests/ops_eq/initiator_state.rs tests/ops_eq/instances.rs tests/ops_eq/parcels_mail.rs	method
 Client:CheckIncreaseSkill	present	crates/eq-quest-lua		method, 2 overloads
 Client:CheckSpecializeIncrease	present	crates/eq-quest-lua		method
 Client:ClearAccountFlag	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
@@ -683,7 +683,7 @@ Door:GetDoorParam	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetDzSwitchID	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetGuildID	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	method
-Door:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
+Door:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/expedition_getters.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
 Door:GetIncline	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetInvertState	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetKeyItem	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
@@ -725,7 +725,7 @@ Entity:CastToMerc	present	crates/eq-quest-lua	tests/ops_eq/lua_bots_off.rs	metho
 Entity:CastToMob	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Entity:CastToNPC	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_npc_more.rs	method
 Entity:CastToObject	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
-Entity:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
+Entity:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/expedition_getters.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
 Entity:IsAura	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Entity:IsBeacon	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Entity:IsBot	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
@@ -979,18 +979,18 @@ Expedition:AddLockoutDuration	present	crates/eq-quest-lua	tests/g7c/lua_expediti
 Expedition:AddReplayLockout	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
 Expedition:AddReplayLockoutDuration	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method, 2 overloads
 Expedition:GetDynamicZoneID	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
-Expedition:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
-Expedition:GetInstanceID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/g7c/lua_expedition.rs	method
+Expedition:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/expedition_getters.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
+Expedition:GetInstanceID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/g7c/lua_expedition.rs tests/ops_eq/expedition_getters.rs	method
 Expedition:GetLeaderName	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
 Expedition:GetLockouts	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
 Expedition:GetLootEventByNPCTypeID	present	crates/eq-quest-lua		method
 Expedition:GetLootEventBySpawnID	present	crates/eq-quest-lua		method
 Expedition:GetMemberCount	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
 Expedition:GetMembers	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
-Expedition:GetName	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_mob_hate.rs tests/scenarios/gm_events_charm.rs tests/scenarios/gm_events_door_zone.rs tests/scenarios/gm_events_duel.rs tests/scenarios/gm_events_env_inspect.rs tests/scenarios/gm_events_feign.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs tests/scenarios/gm_events_npc_life.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/gm_events_spell_script.rs tests/scenarios/gm_events_translocate.rs tests/scenarios/gm_events_weapon_proc.rs	method
+Expedition:GetName	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_mob_hate.rs tests/ops_eq/expedition_getters.rs tests/scenarios/gm_events_charm.rs tests/scenarios/gm_events_door_zone.rs tests/scenarios/gm_events_duel.rs tests/scenarios/gm_events_env_inspect.rs tests/scenarios/gm_events_feign.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs tests/scenarios/gm_events_npc_life.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/gm_events_spell_script.rs tests/scenarios/gm_events_translocate.rs tests/scenarios/gm_events_weapon_proc.rs	method
 Expedition:GetSecondsRemaining	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
 Expedition:GetUUID	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
-Expedition:GetZoneID	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs tests/g7c/lua_zone_class.rs	method
+Expedition:GetZoneID	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs tests/g7c/lua_zone_class.rs tests/ops_eq/expedition_getters.rs	method
 Expedition:GetZoneName	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
 Expedition:GetZoneVersion	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
 Expedition:HasLockout	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
@@ -1056,7 +1056,7 @@ Group:DisbandGroup	present	crates/eq-quest-lua	tests/g7c/lua_group.rs	method
 Group:DoesAnyMemberHaveExpeditionLockout	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method, 2 overloads
 Group:GetAverageLevel	present	crates/eq-quest-lua	tests/g7c/lua_group.rs	method
 Group:GetHighestLevel	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
-Group:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
+Group:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/expedition_getters.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
 Group:GetLeader	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
 Group:GetLeaderName	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
 Group:GetLowestLevel	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
@@ -1314,14 +1314,14 @@ ItemInst:GetEvolveLoreID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	
 ItemInst:GetEvolveProgression	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetEvolveUniqueID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetExp	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
-ItemInst:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
+ItemInst:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/expedition_getters.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
 ItemInst:GetItem	present	crates/eq-quest-lua	tests/g7c/lua_inventory.rs tests/g7c/lua_item.rs tests/g7c/lua_item_inst.rs tests/ops_eq/augments.rs	method, 2 overloads
 ItemInst:GetItemID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs	method
 ItemInst:GetItemLink	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetItemScriptID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetItemType	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetMaxEvolveLvl	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
-ItemInst:GetName	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_mob_hate.rs tests/scenarios/gm_events_charm.rs tests/scenarios/gm_events_door_zone.rs tests/scenarios/gm_events_duel.rs tests/scenarios/gm_events_env_inspect.rs tests/scenarios/gm_events_feign.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs tests/scenarios/gm_events_npc_life.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/gm_events_spell_script.rs tests/scenarios/gm_events_translocate.rs tests/scenarios/gm_events_weapon_proc.rs	method
+ItemInst:GetName	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_mob_hate.rs tests/ops_eq/expedition_getters.rs tests/scenarios/gm_events_charm.rs tests/scenarios/gm_events_door_zone.rs tests/scenarios/gm_events_duel.rs tests/scenarios/gm_events_env_inspect.rs tests/scenarios/gm_events_feign.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs tests/scenarios/gm_events_npc_life.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/gm_events_spell_script.rs tests/scenarios/gm_events_translocate.rs tests/scenarios/gm_events_weapon_proc.rs	method
 ItemInst:GetPrice	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetSerialNumber	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
 ItemInst:GetTaskDeliveredCount	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs	method
@@ -1756,8 +1756,8 @@ Mob:GetMeleeMitigation	present	crates/eq-quest-lua		method
 Mob:GetMobTypeIdentifier	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetModSkillDmgTaken	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetModVulnerability	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
-Mob:GetNPCTypeID	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_harness.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/proximity.rs tests/ops_eq/spawn_shapes.rs tests/ops_eq/task_speak.rs	method
-Mob:GetName	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_mob_hate.rs tests/scenarios/gm_events_charm.rs tests/scenarios/gm_events_door_zone.rs tests/scenarios/gm_events_duel.rs tests/scenarios/gm_events_env_inspect.rs tests/scenarios/gm_events_feign.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs tests/scenarios/gm_events_npc_life.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/gm_events_spell_script.rs tests/scenarios/gm_events_translocate.rs tests/scenarios/gm_events_weapon_proc.rs	method
+Mob:GetNPCTypeID	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_harness.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/packet_calls.rs tests/ops_eq/proximity.rs tests/ops_eq/spawn_shapes.rs tests/ops_eq/task_speak.rs	method
+Mob:GetName	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_mob_hate.rs tests/ops_eq/expedition_getters.rs tests/scenarios/gm_events_charm.rs tests/scenarios/gm_events_door_zone.rs tests/scenarios/gm_events_duel.rs tests/scenarios/gm_events_env_inspect.rs tests/scenarios/gm_events_feign.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs tests/scenarios/gm_events_npc_life.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/gm_events_spell_script.rs tests/scenarios/gm_events_translocate.rs tests/scenarios/gm_events_weapon_proc.rs	method
 Mob:GetNimbusEffect1	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetNimbusEffect2	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetNimbusEffect3	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
@@ -1920,7 +1920,7 @@ Mob:SetFlurryChance	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:SetFlyMode	present	crates/eq-quest-lua		method
 Mob:SetGender	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:SetGlobal	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
-Mob:SetHP	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_look.rs	method
+Mob:SetHP	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_look.rs tests/ops_eq/packet_calls.rs	method
 Mob:SetHate	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method, 3 overloads
 Mob:SetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Mob:SetInvisible	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs	method
@@ -2133,7 +2133,7 @@ Object:GetDBID	present	crates/eq-quest-lua	tests/g7c/lua_object.rs tests/scenari
 Object:GetEntityVariable	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/ops_eq/cross_zone.rs tests/ops_eq/npc_modify_stat.rs	method
 Object:GetEntityVariables	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Object:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	method
-Object:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
+Object:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/expedition_getters.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
 Object:GetIcon	present	crates/eq-quest-lua	tests/g7c/lua_object.rs	method
 Object:GetItemID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs	method
 Object:GetModelName	present	crates/eq-quest-lua	tests/g7c/lua_object.rs tests/scenarios/gm_events_click_object.rs	method
@@ -2739,7 +2739,7 @@ Raid:GetClientByIndex	present	crates/eq-quest-lua	tests/g7c/lua_raid.rs	method
 Raid:GetGroup	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_raid.rs	method, 2 overloads
 Raid:GetGroupNumber	present	crates/eq-quest-lua	tests/g7c/lua_raid.rs	method
 Raid:GetHighestLevel	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
-Raid:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
+Raid:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/expedition_getters.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
 Raid:GetLeader	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
 Raid:GetLeaderName	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
 Raid:GetLowestLevel	present	crates/eq-quest-lua	tests/g7c/lua_group.rs tests/g7c/lua_raid.rs	method
@@ -2947,7 +2947,7 @@ Spawn:Enable	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method
 Spawn:Enabled	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method
 Spawn:ForceDespawn	present	crates/eq-quest-lua		method
 Spawn:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	method
-Spawn:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
+Spawn:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/expedition_getters.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
 Spawn:GetKillCount	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method
 Spawn:GetSpawnCondition	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method
 Spawn:GetVariance	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method
@@ -3896,7 +3896,7 @@ Zones:GetGraveyardY	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	meth
 Zones:GetGraveyardZ	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:GetGraveyardZoneID	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:GetGravity	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
-Zones:GetInstanceID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/g7c/lua_expedition.rs	method
+Zones:GetInstanceID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/g7c/lua_expedition.rs tests/ops_eq/expedition_getters.rs	method
 Zones:GetInstanceTimeRemaining	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:GetInstanceType	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:GetInstanceVersion	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
@@ -3940,7 +3940,7 @@ Zones:GetVariable	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:GetVariables	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:GetWalkSpeed	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:GetZoneDescription	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
-Zones:GetZoneID	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs tests/g7c/lua_zone_class.rs	method
+Zones:GetZoneID	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs tests/g7c/lua_zone_class.rs tests/ops_eq/expedition_getters.rs	method
 Zones:GetZoneTotalBlockedSpells	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:GetZoneType	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:GetZoneZType	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
@@ -4169,7 +4169,7 @@ eq.disable_recipe	present	crates/eq-quest-lua	tests/ops_eq/recipes.rs	function
 eq.disable_spawn2	present	crates/eq-quest-lua	tests/ops_eq/spawn_conditions.rs	function
 eq.disable_task	present	crates/eq-quest-lua	tests/g7c/lua_eq_tasks.rs	function
 eq.discord_send	present	crates/eq-quest-lua		function
-eq.do_anim	present	crates/eq-quest-lua		function, 4 overloads
+eq.do_anim	present	crates/eq-quest-lua	tests/ops_eq/packet_calls.rs	function, 4 overloads
 eq.do_augment_slots_match	present	crates/eq-quest-lua	tests/ops_eq/augments.rs	function
 eq.does_augment_fit	present	crates/eq-quest-lua	tests/ops_eq/augments.rs	function
 eq.does_augment_fit_slot	present	crates/eq-quest-lua	tests/ops_eq/augments.rs	function
@@ -4179,13 +4179,13 @@ eq.enable_spawn2	present	crates/eq-quest-lua	tests/ops_eq/spawn_conditions.rs	fu
 eq.enable_task	present	crates/eq-quest-lua	tests/g7c/lua_eq_tasks.rs	function
 eq.enable_title	present	crates/eq-quest-lua	tests/ops_eq/initiator_state.rs	function
 eq.enabled_task_count	present	crates/eq-quest-lua	tests/ops_eq/task_sets.rs	function
-eq.end_dz_task	present	crates/eq-quest-lua		function, 2 overloads
+eq.end_dz_task	present	crates/eq-quest-lua	tests/ops_eq/expedition_getters.rs	function, 2 overloads
 eq.faction_value	present	crates/eq-quest-lua		function
 eq.fail_task	present	crates/eq-quest-lua	tests/g7c/lua_eq_tasks.rs	function
 eq.first_task_in_set	present	crates/eq-quest-lua	tests/ops_eq/task_sets.rs	function
 eq.flag_instance_by_group_leader	present	crates/eq-quest-lua		function
 eq.flag_instance_by_raid_leader	present	crates/eq-quest-lua		function
-eq.fly_mode	present	crates/eq-quest-lua		function
+eq.fly_mode	present	crates/eq-quest-lua	tests/ops_eq/packet_calls.rs	function
 eq.follow	present	crates/eq-quest-lua	tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs	function, 2 overloads
 eq.get_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs tests/ops_eq/aa_and_exp.rs	function, 2 overloads
 eq.get_aa_name	present	crates/eq-quest-lua	tests/ops_eq/aa_and_exp.rs	function
@@ -4211,15 +4211,15 @@ eq.get_data_expires	present	crates/eq-quest-lua	tests/ops_eq/data_buckets.rs	fun
 eq.get_data_remaining	present	crates/eq-quest-lua	tests/ops_eq/data_buckets.rs	function
 eq.get_deity_bitmask	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
 eq.get_deity_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs	function
-eq.get_dz_task_id	present	crates/eq-quest-lua		function
+eq.get_dz_task_id	present	crates/eq-quest-lua	tests/ops_eq/expedition_getters.rs	function
 eq.get_encounter	present	crates/eq-quest-lua	tests/ops_eq/register_events.rs	function
 eq.get_entity_list	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs tests/g7c/lua_corpse.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/corpses.rs tests/ops_eq/depop_timer.rs tests/ops_eq/doors_and_npcs.rs tests/ops_eq/lua_bots_off.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/register_events.rs tests/ops_eq/spawn_depop.rs tests/ops_eq/spawn_shapes.rs	function
 eq.get_environmental_damage_name	present	crates/eq-quest-lua	tests/ops_eq/names.rs	function
 eq.get_exp_modifier_by_char_id	present	crates/eq-quest-lua	tests/g7c/lua_eq_lookups.rs tests/ops_eq/aa_and_exp.rs	function, 2 overloads
-eq.get_expedition	present	crates/eq-quest-lua		function
-eq.get_expedition_by_char_id	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	function
-eq.get_expedition_by_dz_id	present	crates/eq-quest-lua		function
-eq.get_expedition_by_zone_instance	present	crates/eq-quest-lua		function
+eq.get_expedition	present	crates/eq-quest-lua	tests/ops_eq/expedition_getters.rs	function
+eq.get_expedition_by_char_id	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/ops_eq/expedition_getters.rs	function
+eq.get_expedition_by_dz_id	present	crates/eq-quest-lua	tests/ops_eq/expedition_getters.rs	function
+eq.get_expedition_by_zone_instance	present	crates/eq-quest-lua	tests/ops_eq/expedition_getters.rs	function
 eq.get_expedition_lockout_by_char_id	present	crates/eq-quest-lua	tests/ops_eq/expedition_lockouts.rs	function
 eq.get_expedition_lockouts_by_char_id	present	crates/eq-quest-lua	tests/ops_eq/expedition_lockouts.rs	function, 2 overloads
 eq.get_faction_name	present	crates/eq-quest-lua	tests/ops_eq/lookups.rs	function
@@ -4353,7 +4353,7 @@ eq.get_zone_safe_x	present	crates/eq-quest-lua	tests/g7c/lua_eq_zone.rs	function
 eq.get_zone_safe_y	present	crates/eq-quest-lua	tests/g7c/lua_eq_zone.rs	function, 2 overloads
 eq.get_zone_safe_z	present	crates/eq-quest-lua	tests/g7c/lua_eq_zone.rs	function, 2 overloads
 eq.get_zone_seconds_before_idle	present	crates/eq-quest-lua	tests/g7c/lua_eq_zone.rs	function, 2 overloads
-eq.get_zone_short_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_zone.rs tests/g7c/lua_expedition.rs	function
+eq.get_zone_short_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_zone.rs tests/g7c/lua_expedition.rs tests/ops_eq/expedition_getters.rs	function
 eq.get_zone_short_name_by_id	present	crates/eq-quest-lua	tests/g7c/lua_eq_zone.rs	function
 eq.get_zone_short_name_by_long_name	present	crates/eq-quest-lua	tests/g7c/lua_eq_zone.rs	function
 eq.get_zone_shutdown_delay	present	crates/eq-quest-lua	tests/g7c/lua_eq_zone.rs	function, 2 overloads
@@ -4600,19 +4600,19 @@ eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua	tests/ops_eq/aa_an
 eq.set_anim	present	crates/eq-quest-lua	tests/ops_eq/npc_owner_misc.rs	function
 eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua	tests/ops_eq/zone_state.rs	function
 eq.set_content_flag	present	crates/eq-quest-lua	tests/ops_eq/zone_state.rs	function
-eq.set_data	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs tests/g7c/lua_buff.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs tests/g7c/lua_client_tasks.rs tests/g7c/lua_constants.rs tests/g7c/lua_corpse.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_spell_preds.rs tests/g7c/lua_eq_tasks.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_buffs.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/g7c/lua_spell.rs tests/g7c/lua_stat_bonuses.rs tests/g7c/lua_tables.rs tests/g7c/lua_zone_class.rs tests/ops_eq/corpses.rs tests/ops_eq/cross_zone.rs tests/ops_eq/data_buckets.rs tests/ops_eq/depop_timer.rs tests/ops_eq/doors_and_npcs.rs tests/ops_eq/harness.rs tests/ops_eq/learn_spells.rs tests/ops_eq/lua_bots_off.rs tests/ops_eq/npc_harness.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/parcels_mail.rs tests/ops_eq/proximity.rs tests/ops_eq/register_events.rs tests/ops_eq/rules_header.rs tests/ops_eq/say_links.rs tests/ops_eq/spawn_conditions.rs tests/ops_eq/spawn_depop.rs tests/ops_eq/spawn_shapes.rs tests/ops_eq/task_speak.rs tests/ops_eq/world_effects.rs tests/ops_eq/zone_state.rs tests/scenarios/gm_events.rs tests/scenarios/gm_events_alt_merchant.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_cast_begin.rs tests/scenarios/gm_events_charm.rs tests/scenarios/gm_events_click_object.rs tests/scenarios/gm_events_combine.rs tests/scenarios/gm_events_door_zone.rs tests/scenarios/gm_events_duel.rs tests/scenarios/gm_events_env_inspect.rs tests/scenarios/gm_events_feign.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_click.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_language.rs tests/scenarios/gm_events_loot.rs tests/scenarios/gm_events_npc.rs tests/scenarios/gm_events_npc_life.rs tests/scenarios/gm_events_points.rs tests/scenarios/gm_events_read_item.rs tests/scenarios/gm_events_respawn.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/gm_events_skill_aa.rs tests/scenarios/gm_events_spell_blocked.rs tests/scenarios/gm_events_spell_script.rs tests/scenarios/gm_events_translocate.rs tests/scenarios/gm_events_warp.rs tests/scenarios/gm_events_weapon_proc.rs tests/scenarios/quest_events_g7b.rs tests/scenarios/quest_events_more_g7b.rs	function, 2 overloads
+eq.set_data	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs tests/g7c/lua_buff.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs tests/g7c/lua_client_tasks.rs tests/g7c/lua_constants.rs tests/g7c/lua_corpse.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_spell_preds.rs tests/g7c/lua_eq_tasks.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_buffs.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/g7c/lua_spell.rs tests/g7c/lua_stat_bonuses.rs tests/g7c/lua_tables.rs tests/g7c/lua_zone_class.rs tests/ops_eq/corpses.rs tests/ops_eq/cross_zone.rs tests/ops_eq/data_buckets.rs tests/ops_eq/depop_timer.rs tests/ops_eq/doors_and_npcs.rs tests/ops_eq/harness.rs tests/ops_eq/learn_spells.rs tests/ops_eq/lua_bots_off.rs tests/ops_eq/npc_harness.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/packet_calls.rs tests/ops_eq/parcels_mail.rs tests/ops_eq/proximity.rs tests/ops_eq/register_events.rs tests/ops_eq/rules_header.rs tests/ops_eq/say_links.rs tests/ops_eq/spawn_conditions.rs tests/ops_eq/spawn_depop.rs tests/ops_eq/spawn_shapes.rs tests/ops_eq/task_speak.rs tests/ops_eq/world_effects.rs tests/ops_eq/zone_state.rs tests/scenarios/gm_events.rs tests/scenarios/gm_events_alt_merchant.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_cast_begin.rs tests/scenarios/gm_events_charm.rs tests/scenarios/gm_events_click_object.rs tests/scenarios/gm_events_combine.rs tests/scenarios/gm_events_door_zone.rs tests/scenarios/gm_events_duel.rs tests/scenarios/gm_events_env_inspect.rs tests/scenarios/gm_events_feign.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_click.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_language.rs tests/scenarios/gm_events_loot.rs tests/scenarios/gm_events_npc.rs tests/scenarios/gm_events_npc_life.rs tests/scenarios/gm_events_points.rs tests/scenarios/gm_events_read_item.rs tests/scenarios/gm_events_respawn.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/gm_events_skill_aa.rs tests/scenarios/gm_events_spell_blocked.rs tests/scenarios/gm_events_spell_script.rs tests/scenarios/gm_events_translocate.rs tests/scenarios/gm_events_warp.rs tests/scenarios/gm_events_weapon_proc.rs tests/scenarios/quest_events_g7b.rs tests/scenarios/quest_events_more_g7b.rs	function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua	tests/ops_eq/aa_and_exp.rs	function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua	tests/ops_eq/zone_state.rs	function
 eq.set_guild	present	crates/eq-quest-lua	tests/common/mod.rs tests/scenarios/uncovered.rs	function
 eq.set_hotzone	present	crates/eq-quest-lua	tests/ops_eq/zone_state.rs	function
 eq.set_next_hp_event	present	crates/eq-quest-lua	tests/scenarios/quest_events_g7b.rs	function
-eq.set_next_inc_hp_event	present	crates/eq-quest-lua		function
+eq.set_next_inc_hp_event	present	crates/eq-quest-lua	tests/ops_eq/packet_calls.rs	function
 eq.set_proximity	present	crates/eq-quest-lua	tests/scenarios/gm_events_say_buff.rs tests/scenarios/quest_events_more_g7b.rs	function, 3 overloads
 eq.set_proximity_range	present	crates/eq-quest-lua	tests/ops_eq/proximity.rs	function, 3 overloads
 eq.set_rule	present	crates/eq-quest-lua	tests/ops_eq/rules_header.rs	function
-eq.set_sky	present	crates/eq-quest-lua		function
+eq.set_sky	present	crates/eq-quest-lua	tests/ops_eq/packet_calls.rs	function
 eq.set_time	present	crates/eq-quest-lua	tests/ops_eq/time_weather.rs	function, 2 overloads
-eq.set_timer	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_harness.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/timers.rs tests/soak.rs	function, 4 overloads
+eq.set_timer	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_harness.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/packet_calls.rs tests/ops_eq/timers.rs tests/soak.rs	function, 4 overloads
 eq.signal	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs tests/ops_eq/proximity.rs tests/ops_eq/register_events.rs tests/scenarios/quest_events_g7b.rs	function, 2 overloads
 eq.silent_say_link	present	crates/eq-quest-lua	tests/ops_eq/say_links.rs	function, 2 overloads
 eq.snow	present	crates/eq-quest-lua	tests/ops_eq/world_effects.rs	function
@@ -4625,7 +4625,7 @@ eq.start	present	crates/eq-quest-lua	tests/ops_eq/npc_owner_walk.rs	function
 eq.stop	present	crates/eq-quest-lua	tests/ops_eq/npc_owner_walk.rs	function
 eq.stop_all_timers	present	crates/eq-quest-lua	tests/ops_eq/timers.rs	function, 4 overloads
 eq.stop_follow	present	crates/eq-quest-lua	tests/ops_eq/npc_owner_misc.rs	function
-eq.stop_timer	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_harness.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/timers.rs tests/soak.rs	function, 4 overloads
+eq.stop_timer	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_harness.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/packet_calls.rs tests/ops_eq/timers.rs tests/soak.rs	function, 4 overloads
 eq.summon_all_player_corpses	present	crates/eq-quest-lua		function
 eq.summon_buried_player_corpse	present	crates/eq-quest-lua	tests/ops_eq/corpses.rs	function
 eq.target_global	present	crates/eq-quest-lua		function
@@ -4648,7 +4648,7 @@ eq.update_instance_timer	present	crates/eq-quest-lua	tests/common/mod.rs tests/f
 eq.update_spawn_timer	present	crates/eq-quest-lua	tests/ops_eq/depop_timer.rs	function
 eq.update_task_activity	present	crates/eq-quest-lua	tests/g7c/lua_eq_tasks.rs tests/ops_eq/tasks_more.rs	function
 eq.update_zone_header	present	crates/eq-quest-lua	tests/ops_eq/rules_header.rs	function
-eq.voice_tell	present	crates/eq-quest-lua		function
+eq.voice_tell	present	crates/eq-quest-lua	tests/ops_eq/packet_calls.rs	function
 eq.wear_change	present	crates/eq-quest-lua	tests/ops_eq/npc_owner_misc.rs	function
 eq.whisper	present	crates/eq-quest-lua	tests/ops_eq/chat_calls.rs	function
 eq.world_emote	present	crates/eq-quest-lua	tests/ops_eq/world_effects.rs	function

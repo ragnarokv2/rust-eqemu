@@ -42,6 +42,19 @@ pub async fn run_npc(
     owner_type: u32,
     phases: &[Phase],
 ) -> Vec<u32> {
+    run_npc_model(st, gm_name, spawn, owner_type, phases)
+        .await
+        .messages
+}
+
+/// `run_npc`, and the GM's model (the packets it was sent).
+pub async fn run_npc_model(
+    st: &Stack,
+    gm_name: &str,
+    spawn: &[u32],
+    owner_type: u32,
+    phases: &[Phase],
+) -> eq_bot::model::Model {
     let mut script = format!(
         "local function r(i, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('oe:e' .. i, tostring(v)) end\nend\nlocal function g(i, f)\n  local ok, v = pcall(f)\n  eq.set_data('oe:q' .. i, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_spawn(e)\n  if e.self:GetNPCTypeID() ~= {owner_type} then return end\n  eq.set_timer('t0', 1500)\nend\nfunction event_timer(e)\n"
     );
@@ -99,6 +112,19 @@ pub async fn run_npc_script(
     script: &str,
     cases: &[(String, String)],
 ) -> Vec<u32> {
+    run_npc_script_model(st, gm_name, spawn, script, cases)
+        .await
+        .messages
+}
+
+/// `run_npc_script`, and the GM's model.
+pub async fn run_npc_script_model(
+    st: &Stack,
+    gm_name: &str,
+    spawn: &[u32],
+    script: &str,
+    cases: &[(String, String)],
+) -> eq_bot::model::Model {
     drive(st, gm_name, spawn, script, cases, &[]).await
 }
 
@@ -109,7 +135,7 @@ async fn drive(
     script: &str,
     cases: &[(String, String)],
     setups: &[(usize, String)],
-) -> Vec<u32> {
+) -> eq_bot::model::Model {
     let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
     let global = qdir.join("quests").join("global");
     std::fs::create_dir_all(&global).unwrap();
@@ -169,5 +195,5 @@ async fn drive(
         bad.len(),
         &bad[..bad.len().min(60)]
     );
-    gm.model().messages
+    gm.model()
 }

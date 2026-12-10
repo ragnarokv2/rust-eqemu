@@ -22,6 +22,8 @@ mod depop_timer;
 mod disc_tome;
 #[path = "ops_eq/doors_and_npcs.rs"]
 mod doors_and_npcs;
+#[path = "ops_eq/expedition_getters.rs"]
+mod expedition_getters;
 #[path = "ops_eq/expedition_lockouts.rs"]
 mod expedition_lockouts;
 #[path = "ops_eq/harness.rs"]
@@ -56,6 +58,8 @@ mod npc_owner_combat;
 mod npc_owner_misc;
 #[path = "ops_eq/npc_owner_walk.rs"]
 mod npc_owner_walk;
+#[path = "ops_eq/packet_calls.rs"]
+mod packet_calls;
 #[path = "ops_eq/parcels_mail.rs"]
 mod parcels_mail;
 #[path = "ops_eq/popup_strings.rs"]

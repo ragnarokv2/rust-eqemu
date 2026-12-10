@@ -359,6 +359,73 @@ pub fn task_select_window(d: &[u8]) -> Option<TaskOffer> {
     Some(TaskOffer { kind, giver, tasks })
 }
 
+/// OP_VoiceMacroOut (RoF2 VoiceMacroOut_Struct): From[64], Type u32, 4 unknown, Voice u32 (72), MacroNumber u32 (76).
+#[derive(Clone, Debug, PartialEq)]
+pub struct VoiceMacro {
+    pub from: String,
+    pub kind: u32,
+    pub voice: u32,
+    pub number: u32,
+}
+
+pub fn voice_macro(d: &[u8]) -> Option<VoiceMacro> {
+    Some(VoiceMacro {
+        from: cstr_fixed(d.get(..64)?),
+        kind: u32_at(d, 64)?,
+        voice: u32_at(d, 72)?,
+        number: u32_at(d, 76)?,
+    })
+}
+
+/// OP_Animation (RoF2 Animation_Struct): (spawn id, action, speed)
+pub fn animation(d: &[u8]) -> Option<(u16, u8, u8)> {
+    Some((
+        u16::from_le_bytes([*d.first()?, *d.get(1)?]),
+        *d.get(2)?,
+        *d.get(3)?,
+    ))
+}
+
+/// OP_SpawnAppearance: (spawn id, type, parameter)
+pub fn spawn_appearance(d: &[u8]) -> Option<(u16, u16, u32)> {
+    Some((
+        u16::from_le_bytes([*d.first()?, *d.get(1)?]),
+        u16::from_le_bytes([*d.get(2)?, *d.get(3)?]),
+        u32_at(d, 4)?,
+    ))
+}
+
+/// OP_NewZone: the `sky` byte of the RoF2 NewZone_Struct (offset 570)
+pub fn new_zone_sky(d: &[u8]) -> Option<u8> {
+    d.get(570).copied()
+}
+
+#[cfg(test)]
+mod packet_tests {
+    #[test]
+    fn small_packets_are_read_at_their_offsets() {
+        assert_eq!(super::animation(&[7, 0, 44, 10]), Some((7, 44, 10)));
+        assert_eq!(
+            super::spawn_appearance(&[3, 0, 19, 0, 2, 0, 0, 0]),
+            Some((3, 19, 2))
+        );
+        let mut v = vec![0u8; 140];
+        v[..3].copy_from_slice(b"Bob");
+        v[64] = 1;
+        v[72] = 9;
+        v[76] = 4;
+        let m = super::voice_macro(&v).unwrap();
+        assert_eq!(
+            (m.from.as_str(), m.kind, m.voice, m.number),
+            ("Bob", 1, 9, 4)
+        );
+        let mut z = vec![0u8; 600];
+        z[570] = 5;
+        assert_eq!(super::new_zone_sky(&z), Some(5));
+        assert_eq!(super::new_zone_sky(&z[..100]), None);
+    }
+}
+
 #[cfg(test)]
 mod task_select_tests {
     /// A window of two tasks, the first with one element, the second with none.

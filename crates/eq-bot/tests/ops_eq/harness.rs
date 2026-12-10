@@ -36,6 +36,18 @@ pub async fn run_phased_texts(
     cases: &[(String, String)],
     texts: &[&str],
 ) {
+    run_phased_model(st, name, prelude, setup, cases, texts).await;
+}
+
+/// `run_phased_texts`, and the bot's model (the packets it was sent) when it is through.
+pub async fn run_phased_model(
+    st: &Stack,
+    name: &str,
+    prelude: &str,
+    setup: &[&str],
+    cases: &[(String, String)],
+    texts: &[&str],
+) -> eq_bot::model::Model {
     let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
     let global = qdir.join("quests").join("global");
     std::fs::create_dir_all(&global).unwrap();
@@ -125,4 +137,5 @@ pub async fn run_phased_texts(
         bad.len(),
         &bad[..bad.len().min(60)]
     );
+    bot.model()
 }

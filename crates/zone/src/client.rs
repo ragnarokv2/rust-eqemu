@@ -137,6 +137,12 @@ pub struct Client {
     pub player_state: u32,
     /// controlling_boat_id
     pub controlling_boat_id: u16,
+    /// `m_mercinfo` and `m_mercslot` (merc.rs), `GetMercenaryID()`: the spawned merc's entity id
+    pub merc_info: [crate::merc::MercInfo; crate::merc::MAXMERCS],
+    pub merc_slot: u8,
+    /// `merc_timer`: the upkeep of the spawned merc
+    pub merc_timer: Timer,
+    pub merc_id: u16,
     /// the expedition invitation waiting for an answer (dz.rs)
     pub pending_dz_invite: Option<crate::dz::PendingDzInvite>,
     pub guildrank: u8,
@@ -444,6 +450,10 @@ impl Client {
             can_use_report: true,
             player_state: 0,
             controlling_boat_id: 0,
+            merc_info: Default::default(),
+            merc_slot: 0,
+            merc_timer: Timer::disabled(),
+            merc_id: 0,
             pending_dz_invite: None,
             guildrank: 0,
             runmode: false,

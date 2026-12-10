@@ -920,6 +920,28 @@ impl Server {
     }
 
     pub async fn remove_group_member(&mut self, gid: u32, member_name: &str) {
+        self.remove_group_member_row(gid, member_name, None).await;
+    }
+
+    /// `Group::DelMember` for an NPC member (a merc or a bot): the same, but its `group_id` row is the one
+    /// of `(bot_id, merc_id)` (`Group::RemoveFromGroup`, groups.cpp:2596), not the row of a character.
+    pub async fn remove_group_npc_member(
+        &mut self,
+        gid: u32,
+        member_name: &str,
+        bot_id: u32,
+        merc_id: u32,
+    ) {
+        self.remove_group_member_row(gid, member_name, Some((bot_id, merc_id)))
+            .await;
+    }
+
+    async fn remove_group_member_row(
+        &mut self,
+        gid: u32,
+        member_name: &str,
+        npc_row: Option<(u32, u32)>,
+    ) {
         let (char_id, remaining_members, new_leader, should_disband) = {
             let Some(group) = self.groups.get_group_mut(gid) else {
                 return;
@@ -986,7 +1008,10 @@ impl Server {
         strcpy(&mut sl.member_name, member_name.as_bytes());
         self.world.send(OP_GROUP_LEAVE, pod::bytes(&sl));
 
-        self.q_remove_member(char_id).await;
+        match npc_row {
+            Some((bot_id, merc_id)) => self.q_remove_npc_member(bot_id, merc_id).await,
+            None => self.q_remove_member(char_id).await,
+        }
 
         if should_disband {
             self.disband_group(gid, true).await;
@@ -1538,6 +1563,28 @@ impl Server {
             .await;
     }
 
+    /// `Group::RemoveFromGroup(Mob*)` of a bot or a merc
+    async fn q_remove_npc_member(&self, bot_id: u32, merc_id: u32) {
+        self.group_log.note(0, 0, "");
+        self.writer
+            .submit(GROUP_KEY, move |db| async move {
+                let Some(pool) = &db.pool else { return };
+                let Ok(mut conn) = pool.get_conn().await else {
+                    return;
+                };
+                let _ = db
+                    .repo::<GroupId>()
+                    .delete_where(
+                        &mut conn,
+                        &format!(
+                            "`character_id` = 0 AND `bot_id` = {bot_id} AND `merc_id` = {merc_id}"
+                        ),
+                    )
+                    .await;
+            })
+            .await;
+    }
+
     async fn q_remove_member(&self, char_id: u32) {
         self.group_log.note(0, char_id, "");
         self.writer
@@ -1573,7 +1620,7 @@ impl Server {
             .await;
     }
 
-    async fn q_set_leader(&self, gid: u32, leader: &str) {
+    pub(crate) async fn q_set_leader(&self, gid: u32, leader: &str) {
         self.group_log.note(gid, 0, "");
         let leader = leader.to_string();
         self.writer

@@ -200,7 +200,7 @@ Character:SecondsBeforeIdleCombatZone	present	crates/zone/src/afk.rs	-	int
 Character:SecondsBeforeIdleNonCombatZone	present	crates/zone/src/afk.rs	-	int
 Character:SecondsBeforeAFKCombatZone	present	crates/zone/src/afk.rs	-	int
 Character:SecondsBeforeAFKNonCombatZone	present	crates/zone/src/afk.rs	-	int
-Mercs:SuspendIntervalMS	missing		-	int
+Mercs:SuspendIntervalMS	present	crates/zone/src/merc.rs	-	int
 Mercs:UpkeepIntervalMS	missing		-	int
 Mercs:SuspendIntervalS	missing		-	int
 Mercs:AllowMercs	present	crates/zone/src/merc.rs	-	bool

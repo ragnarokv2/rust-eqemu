@@ -92,6 +92,53 @@ pub struct MercInfo {
     pub drakkin_details: u32,
 }
 
+impl MercTemplates {
+    /// `Zone::GetMercTemplate` (zone/merc.cpp:5638) is `&merc_templates[template_id]`: a template id the
+    /// zone does not know is inserted zeroed and returned, so upstream's "no such template" tests
+    /// (`if (merc_template)`) never fail.
+    pub fn get_or_insert(&mut self, template_id: u32) -> &MercTemplate {
+        self.templates.entry(template_id).or_default()
+    }
+}
+
+/// zone/merc.h NO_MERC_ID, MERC_STATE_NORMAL, MERC_STATE_SUSPENDED, NOT_SUSPENDED_TIME
+pub const NO_MERC_ID: u32 = 0;
+pub const MERC_STATE_NORMAL: u32 = 5;
+pub const MERC_STATE_SUSPENDED: u32 = 1;
+pub const NOT_SUSPENDED_TIME: u32 = 0;
+
+/// What `Client::SendMercResponsePackets` (zone/merc.cpp:4688) sends to an RoF client for a response
+/// type: the type `SendMercMerchantResponsePacket` is called with.
+pub fn rof_response_type(response_type: u32) -> i32 {
+    match response_type {
+        0 => 0,
+        1 => 1,
+        2 => 2,
+        3 => 3,
+        4 => 4,
+        5 => 5,
+        6 => 6,
+        7 => 6,
+        8 => 7,
+        9 => 8,
+        10 => 9,
+        11 => 10,
+        12 => 11,
+        13 => 12,
+        14 => 13,
+        15 => 14,
+        16 => 15,
+        17 => 16,
+        18 => 17,
+        19 => 18,
+        20 => 19,
+        21 => 20,
+        22 => 21,
+        23 => 22,
+        _ => 3,
+    }
+}
+
 /// `Merc::CalcPurchaseCost` and `Merc::CalcUpkeepCost` (zone/merc.cpp:5900, 5933: the same formula)
 pub fn calc_cost(t: &MercTemplates, template_id: u32, level: u8, currency_type: u8) -> u32 {
     let Some(m) = t.templates.get(&template_id) else {
@@ -197,6 +244,133 @@ impl Server {
         self.entity.clients.get(&id).map_or(0, |c| {
             c.merc_info.iter().filter(|m| m.mercid != 0).count() as u8
         })
+    }
+
+    /// `Client::SendMercMerchantResponsePacket` (zone/merc.cpp:5691): OP_MercenaryHire, which brings up
+    /// the Mercenary Manager window (SoD and later; the port serves RoF2).
+    pub fn send_merc_merchant_response_packet(&mut self, id: u16, response_type: i32) {
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_MercenaryHire, response_type.to_le_bytes().to_vec());
+        }
+        log!(
+            Mercenaries,
+            "Sent SendMercMerchantResponsePacket ResponseType: {}, Client: {}.",
+            response_type,
+            self.name_of(id)
+        );
+    }
+
+    /// `Client::SendMercResponsePackets` (zone/merc.cpp:4688), the RoF column.
+    pub fn send_merc_response_packets(&mut self, id: u16, response_type: u32) {
+        self.send_merc_merchant_response_packet(id, rof_response_type(response_type));
+        log!(
+            Mercenaries,
+            "SendMercResponsePackets {} for {}.",
+            response_type,
+            self.name_of(id)
+        );
+    }
+
+    /// `Client::SendMercTimerPacket` (zone/merc.cpp:5731): OP_MercenaryTimer, a `MercenaryStatus_Struct`.
+    pub fn send_merc_timer_packet(
+        &mut self,
+        id: u16,
+        entity_id: i32,
+        merc_state: i32,
+        suspended_time: i32,
+        update_interval: i32,
+        unk01: i32,
+    ) {
+        let mut p = Vec::with_capacity(20);
+        for v in [
+            entity_id,
+            update_interval,
+            unk01,
+            merc_state,
+            suspended_time,
+        ] {
+            p.extend_from_slice(&v.to_le_bytes());
+        }
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_MercenaryTimer, p);
+        }
+        log!(
+            Mercenaries,
+            "Sent SendMercTimerPacket EndID: {}, State: {}, SuspendTime: {}, Interval: {}, Unk1: {}, Client: {}.",
+            entity_id,
+            merc_state,
+            suspended_time,
+            update_interval,
+            unk01,
+            self.name_of(id)
+        );
+    }
+
+    /// `Client::SendMercSuspendResponsePacket` (zone/merc.cpp:5724): OP_MercenarySuspendResponse.
+    pub fn send_merc_suspend_response_packet(&mut self, id: u16, suspended_time: u32) {
+        if let Some(c) = self.cl(id) {
+            c.queue(
+                OP_MercenarySuspendResponse,
+                suspended_time.to_le_bytes().to_vec(),
+            );
+        }
+    }
+
+    /// `Client::SendMercenaryUnknownPacket` (zone/merc.cpp:5708): OP_MercenaryUnknown1, one byte.
+    pub fn send_mercenary_unknown_packet(&mut self, id: u16, kind: u8) {
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_MercenaryUnknown1, vec![kind]);
+        }
+    }
+
+    /// `Client::SendMercenaryUnsuspendPacket` (zone/merc.cpp:5717): OP_MercenaryUnsuspendResponse.
+    pub fn send_mercenary_unsuspend_packet(&mut self, id: u16, kind: u8) {
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_MercenaryUnsuspendResponse, vec![kind]);
+        }
+    }
+
+    /// `Client::SendMercAssignPacket` (zone/merc.cpp:5744): OP_MercenaryAssign.
+    pub fn send_merc_assign_packet(&mut self, id: u16, entity_id: u32, unk01: u32, unk02: u32) {
+        let mut p = Vec::with_capacity(12);
+        for v in [entity_id, unk01, unk02] {
+            p.extend_from_slice(&v.to_le_bytes());
+        }
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_MercenaryAssign, p);
+        }
+    }
+
+    /// `Client::SendMercTimer(merc)` (zone/merc.cpp:5182): `merc` is the spawned merc's entity id and
+    /// whether it is suspended.
+    pub fn send_merc_timer(&mut self, id: u16, merc: Option<(u16, bool)>) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let info = &c.merc_info[c.merc_slot as usize];
+        if info.mercid == 0 {
+            return;
+        }
+        let (suspended_time, remaining) = (info.suspended_time, info.merc_timer_remaining);
+        let interval = self.rules.i("Mercs:SuspendIntervalMS");
+        match merc {
+            Some((eid, false)) => self.send_merc_timer_packet(
+                id,
+                i32::from(eid),
+                MERC_STATE_NORMAL as i32,
+                NOT_SUSPENDED_TIME as i32,
+                remaining as i32,
+                interval,
+            ),
+            _ => self.send_merc_timer_packet(
+                id,
+                NO_MERC_ID as i32,
+                MERC_STATE_SUSPENDED as i32,
+                suspended_time as i32,
+                remaining as i32,
+                interval,
+            ),
+        }
     }
 
     /// `Client::SendClearMercInfo` (zone/client.cpp:8101): a `NoMercenaryHired_Struct`.
@@ -434,6 +608,15 @@ impl Server {
         let rows = self.merchant_merc_rows(npc_type, false).await;
         let charge_purchase = self.rules.b("Mercs:ChargeMercPurchaseCost");
         let charge_upkeep = self.rules.b("Mercs:ChargeMercUpkeepCost");
+        // NPC::GetMercenariesList asks the zone for each template (GetMercTemplate inserts)
+        if let Some(z) = self.zone.as_mut() {
+            for r in rows
+                .iter()
+                .filter(|r| crate::db::cell_u32(r, 4) <= CLIENT_VERSION)
+            {
+                z.merc.get_or_insert(crate::db::cell_u32(r, 0));
+            }
+        }
         let Some(t) = self.merc_templates() else {
             return;
         };
@@ -584,12 +767,11 @@ impl Server {
         c.merc_info[slot].state = option;
         // `merc` is the spawned Merc (M3); the stance it takes is stored with the slot's info
         if c.merc_id != 0 {
-            let Some(z) = self.zone.as_ref() else { return };
+            let Some(z) = self.zone.as_mut() else { return };
             let tid = c.merc_info[slot].merc_template_id;
             let num = z.merc.stance_list.get(&tid).map_or(0, |s| s.len());
-            if let Some(t) = z.merc.templates.get(&tid)
-                && (option as usize) < num
-            {
+            let t = z.merc.get_or_insert(tid);
+            if (option as usize) < num {
                 let stance = t.stances[(option as usize).min(MAX_MERC_STANCE_ID - 1)];
                 c.merc_info[slot].stance = stance;
                 log!(Mercenaries, "Set Stance: {} for slot {}", stance, slot);
@@ -668,6 +850,28 @@ mod tests {
         assert_eq!(calc_cost(&t, 7, 60, 19), 1);
         assert_eq!(calc_cost(&t, 8, 60, 0), 0);
         assert_eq!(calc_cost(&templates(1), 7, 60, 0), 0);
+    }
+
+    /// `Client::SendMercResponsePackets` (zone/merc.cpp:4688), RoF client: 7 and 8 and the types above
+    /// shift down by one (7 repeats the "maximum number of mercenaries" text of 6); an unknown type is 3.
+    #[test]
+    fn response_types_for_rof() {
+        assert_eq!(rof_response_type(6), 6);
+        assert_eq!(rof_response_type(7), 6);
+        assert_eq!(rof_response_type(8), 7);
+        assert_eq!(rof_response_type(12), 11);
+        assert_eq!(rof_response_type(17), 16);
+        assert_eq!(rof_response_type(23), 22);
+        assert_eq!(rof_response_type(24), 3);
+        assert_eq!(rof_response_type(99), 3);
+    }
+
+    /// `Zone::GetMercTemplate` (zone/merc.cpp:5638) inserts the id it is asked for.
+    #[test]
+    fn unknown_template_is_inserted_zeroed() {
+        let mut t = MercTemplates::default();
+        assert_eq!(t.get_or_insert(5).merc_npc_id, 0);
+        assert!(t.templates.contains_key(&5));
     }
 
     /// `Client::SendClearMercInfo` (zone/client.cpp:8101) is the 12 byte `NoMercenaryHired_Struct`;

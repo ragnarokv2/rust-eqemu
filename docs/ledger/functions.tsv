@@ -7038,14 +7038,14 @@ zone/merc.cpp Client::GetMerc	unknown		-
 zone/merc.cpp Client::GetNumberOfMercenaries	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Client::InitializeMercInfo	unknown		-	
 zone/merc.cpp Client::MercOnlyOrNoGroup	unknown		-	
-zone/merc.cpp Client::SendMercAssignPacket	unknown		-	
-zone/merc.cpp Client::SendMercMerchantResponsePacket	unknown		-	
-zone/merc.cpp Client::SendMercResponsePackets	unknown		-	
-zone/merc.cpp Client::SendMercSuspendResponsePacket	unknown		-	
-zone/merc.cpp Client::SendMercTimer	unknown		-	
-zone/merc.cpp Client::SendMercTimerPacket	unknown		-	
-zone/merc.cpp Client::SendMercenaryUnknownPacket	unknown		-	
-zone/merc.cpp Client::SendMercenaryUnsuspendPacket	unknown		-	
+zone/merc.cpp Client::SendMercAssignPacket	present	crates/zone/src/merc.rs	-	
+zone/merc.cpp Client::SendMercMerchantResponsePacket	present	crates/zone/src/merc.rs	-	
+zone/merc.cpp Client::SendMercResponsePackets	present	crates/zone/src/merc.rs	-	
+zone/merc.cpp Client::SendMercSuspendResponsePacket	present	crates/zone/src/merc.rs	-	
+zone/merc.cpp Client::SendMercTimer	present	crates/zone/src/merc.rs	-	
+zone/merc.cpp Client::SendMercTimerPacket	present	crates/zone/src/merc.rs	-	
+zone/merc.cpp Client::SendMercenaryUnknownPacket	present	crates/zone/src/merc.rs	-	
+zone/merc.cpp Client::SendMercenaryUnsuspendPacket	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Client::SetMerc	unknown		-	
 zone/merc.cpp Client::SpawnMerc	unknown		-	
 zone/merc.cpp Client::SpawnMercOnZone	unknown		-	
@@ -7197,7 +7197,7 @@ zone/merc.cpp NPC::GetNumMercenaryTypes	unknown		-
 zone/merc.cpp NPC::GetNumberOfMercenaries	unknown		-	
 zone/merc.cpp NPC::LoadMercenaries	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp NPC::LoadMercenaryTypes	present	crates/zone/src/merc.rs	-	
-zone/merc.cpp Zone::GetMercTemplate	unknown		-	
+zone/merc.cpp Zone::GetMercTemplate	present	crates/zone/src/merc.rs	-	
 zone/mob.cpp Mob::AddFactionBonus	present	crates/zone/src/spell_melee.rs	-	
 zone/mob.cpp Mob::AddItemFactionBonus	present	crates/zone/src/bonuses.rs	-	
 zone/mob.cpp Mob::AddNimbusEffect	present	crates/zone/src/quest_mob_ops.rs	-	

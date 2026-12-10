@@ -157,9 +157,9 @@ impl Server {
                     e.bucket_value.clone(),
                     e.bucket_comparison,
                 );
-                if !buckets.contains_key(&key) {
+                if let std::collections::hash_map::Entry::Vacant(v) = buckets.entry(key.clone()) {
                     let ok = self.bot_check_data_bucket(bot, &key.0, &key.1, key.2).await;
-                    buckets.insert(key, ok);
+                    v.insert(ok);
                 }
             }
         }

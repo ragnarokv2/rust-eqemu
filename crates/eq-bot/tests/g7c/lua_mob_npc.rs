@@ -11,6 +11,8 @@ use crate::common::*;
 use mysql_async::prelude::Queryable;
 
 const TYPE: u32 = 1900101;
+/// a second NPC next to the first (pets, combat range)
+const OTHER: u32 = 1900102;
 
 /// (phase, statements, check expression, expected text): phase 0 is read when the NPC spawns plus a second, phase 1 is
 /// set after that and read a second later
@@ -175,6 +177,27 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetSkillDmgAmt(1) .. ',' .. e.self:GetSkillDmgTaken(1)",
         "0,0",
     ),
+    // the AI has started: the aggro and assist ranges are 70; the max stats are the stats; no ATK scale row
+    (
+        0,
+        "eq.spawn2(1900102, 0, 0, e.self:GetX() + 2, e.self:GetY(), e.self:GetZ(), 0)",
+        "e.self:GetAggroRange() .. ',' .. e.self:GetAssistRange() .. ',' .. e.self:GetATK() .. ',' .. tostring(e.self:CombatRange(m))",
+        "70,70,0,true",
+    ),
+    (
+        0,
+        "",
+        "e.self:GetMaxSTR() .. ',' .. e.self:GetMaxSTA() .. ',' .. e.self:GetMaxDEX() .. ',' .. e.self:GetMaxAGI() .. ',' .. e.self:GetMaxINT() .. ',' .. e.self:GetMaxWIS() .. ',' .. e.self:GetMaxCHA()",
+        "101,102,103,104,105,106,107",
+    ),
+    // no map: everything is in sight and there is no ground
+    (
+        0,
+        "",
+        "tostring(e.self:CheckLoS(gm)) .. ',' .. tostring(e.self:CheckLoSToLoc(1, 2, 3)) .. ',' .. e.self:FindGroundZ(1, 2, 0) .. ',' .. tostring(e.self:IsAnimation())",
+        "true,true,-99999,false",
+    ),
+    (0, "", "tostring(e.self:IsImmuneToSpell(200, gm))", "false"),
     // the row's levels 100 and 200 are 2 and 3 exactly (v % 100 == 0 needs no roll)
     (
         0,
@@ -210,6 +233,26 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "tostring(e.self:IsRunning())",
         "true",
     ),
+    // a pet: SetPet gives the NPC the other one (a charmed pet type does not depop it), RemovePet takes it away again
+    (
+        1,
+        "m:SetPetType(3); e.self:SetPet(m); e.self:SetPetOrder(2); e.self:SetPetType(3)",
+        "tostring(e.self:GetPet():GetID() == m:GetID()) .. ',' .. e.self:GetPetOrder() .. ',' .. e.self:GetPetType() .. ',' .. e.self:GetPetTypeName()",
+        "true,2,3,Charmed",
+    ),
+    (
+        2,
+        "e.self:RemovePet()",
+        "tostring(e.self:GetPet().null) .. ',' .. tostring(m.valid)",
+        "true,true",
+    ),
+    // TempName: digits are stripped and a unique number is added to the name; the clean name has none
+    (
+        2,
+        "e.self:TempName('Tempy')",
+        "e.self:GetName() .. ',' .. e.self:GetCleanName()",
+        "Tempy000,Tempy",
+    ),
 ];
 
 #[test]
@@ -218,7 +261,7 @@ fn group7c_mob_calls_on_an_npc() {
     let global = qdir.join("quests").join("global");
     std::fs::create_dir_all(&global).unwrap();
     let mut script = format!(
-        "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_spawn(e)\n  if e.self:GetNPCTypeID() ~= {TYPE} then return end\n  local gm = eq.get_entity_list():GetClientByName('Mobnpcgm')\n"
+        "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_spawn(e)\n  if e.self:GetNPCTypeID() ~= {TYPE} then return end\n  local gm = eq.get_entity_list():GetClientByName('Mobnpcgm')\n  local m = eq.get_entity_list():GetNPCByNPCTypeID({OTHER})\n"
     );
     let setups = |phase: u8| {
         CASES
@@ -236,19 +279,34 @@ fn group7c_mob_calls_on_an_npc() {
             .map(|(i, (_, _, expr, _))| format!("  g({i}, function() return {expr} end)\n"))
             .collect::<String>()
     };
+    let last = CASES.iter().map(|c| c.0).max().unwrap();
     script += &setups(0);
-    script += "  eq.set_timer('g7c', 1000)\nend\nfunction event_timer(e)\n  local gm = eq.get_entity_list():GetClientByName('Mobnpcgm')\n  if e.timer == 'g7c' then\n  eq.stop_timer('g7c')\n";
-    script += &checks(0);
-    script += &setups(1);
-    script +=
-        "  eq.set_timer('g7d', 1000)\n  elseif e.timer == 'g7d' then\n  eq.stop_timer('g7d')\n";
-    script += &checks(1);
-    script += "  eq.set_data('g7c:done', '1')\n  end\nend\n";
+    script += &format!(
+        "  eq.set_timer('t0', 1000)\nend\nfunction event_timer(e)\n  local gm = eq.get_entity_list():GetClientByName('Mobnpcgm')\n  local m = eq.get_entity_list():GetNPCByNPCTypeID({OTHER})\n"
+    );
+    for p in 0..=last {
+        script += &format!("  if e.timer == 't{p}' then\n  eq.stop_timer('t{p}')\n");
+        script += &checks(p);
+        if p < last {
+            script += &setups(p + 1);
+            script += &format!("  eq.set_timer('t{}', 1000)\n", p + 1);
+        } else {
+            script += "  eq.set_data('g7c:done', '1')\n";
+        }
+        script += "  end\n";
+    }
+    script += "end\n";
     // a human cleric (race 1, class 2, a type mana of 200) with distinct stats, textures and speeds
-    let tweaks = vec![format!(
-        "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, mana, gender, bodytype, STR, STA, DEX, AGI, _INT, WIS, CHA, MR, CR, DR, FR, PR, PhR, Corrup, texture, helmtexture, herosforgemodel, runspeed, walkspeed, always_aggro, findable, trackable, see_invis, see_invis_undead, see_hide, see_improved_hide) \
+    let tweaks = vec![
+        format!(
+            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, mana, gender, bodytype, STR, STA, DEX, AGI, _INT, WIS, CHA, MR, CR, DR, FR, PR, PhR, Corrup, texture, helmtexture, herosforgemodel, runspeed, walkspeed, always_aggro, findable, trackable, see_invis, see_invis_undead, see_hide, see_improved_hide) \
          VALUES ({TYPE}, 'MobNpc', 5, 1, 2, 100, 200, 1, 21, 101, 102, 103, 104, 105, 106, 107, 11, 12, 13, 14, 15, 17, 16, 3, 2, 7, 1.25, 0.5, 1, 1, 1, 100, 200, 1, 1)"
-    )];
+        ),
+        format!(
+            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) VALUES ({OTHER}, 'MobOther', 1, 1, 1, 1000, 0, 1, 0, 1)"
+        ),
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 200".to_string(),
+    ];
     run_with(tweaks, |st| async move {
         std::fs::write(global.join("global_npc.lua"), script).unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;

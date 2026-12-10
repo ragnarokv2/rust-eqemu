@@ -18,7 +18,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Rules | `rules.tsv` | 1003 | 53 | 950 | 824 | 126 | 0 | not counted |
 | Upstream functions | `functions.tsv` | 14760 | 8542 | 6218 | 5578 | 0 | 640 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 17 | 233 | 233 | 0 | 0 | not counted |
-| Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
+| Database update entries | `db-updates.tsv` | 320 | 0 | 320 | 320 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
 
 ## States
@@ -123,7 +123,7 @@ Excluded: S2 mercenaries: 17.
 
 ### Database update entries (`db-updates.tsv`)
 
-Unit: a `ManifestEntry` of `common/database/database_update_manifest.h` or `database_update_manifest_custom.h` (the bot manifest, `database_update_manifest_bots.h`, comes in with phase B1 of `docs/bots-mercs-plan.md`). Present: the entry's description is a string literal in a non-test Rust file, which is how a Rust copy of the manifest would carry it.
+Unit: a `ManifestEntry` of `common/database/database_update_manifest.h`, `database_update_manifest_custom.h` or `database_update_manifest_bots.h`. Present: the entry's description is a string literal in a non-test Rust file, which is how a Rust copy of the manifest would carry it.
 
 ### Developer tools (`dev-tools.tsv`)
 

@@ -117,13 +117,14 @@ fn die(msg: &str) -> ! {
 
 /// The `DatabaseUpdate` of this server folder: the updates run against `server.database` (content is read
 /// from the same database in this port) and the backup before them is a dump of it under `backups/`.
-fn database_update(
+/// The binary's bot version follows `Bots:Enabled` of the default ruleset.
+async fn database_update(
     dir: &std::path::Path,
     cfg: &config::Config,
     pool: mysql_async::Pool,
 ) -> eq_db_update::DatabaseUpdate {
     use eq_db_update::dump::{Connection, DatabaseDumpService};
-    eq_db_update::DatabaseUpdate::new(pool).set_backup(DatabaseDumpService::new(
+    let u = eq_db_update::DatabaseUpdate::new(pool).set_backup(DatabaseDumpService::new(
         dir.to_path_buf(),
         Connection {
             host: cfg.db_host.clone(),
@@ -132,7 +133,9 @@ fn database_update(
             password: cfg.db_pass.clone(),
             db: cfg.db_name.clone(),
         },
-    ))
+    ));
+    let bots = u.bots_enabled_in_database().await;
+    u.set_bots_enabled(bots)
 }
 
 /// `world database:updates [--skip-backup]` (`WorldserverCLI::DatabaseUpdates`): "Runs database updates
@@ -154,7 +157,9 @@ pub async fn database_updates(
         eq_log::error!("[main] Cannot continue without a database connection");
         return 1;
     }
-    let update = database_update(dir, cfg, pool.clone()).set_skip_backup(skip_backup);
+    let update = database_update(dir, cfg, pool.clone())
+        .await
+        .set_skip_backup(skip_backup);
     let code = match update.check_db_updates().await {
         Ok(()) => 0,
         Err(_) => 1,
@@ -223,11 +228,12 @@ async fn run_with(dir: std::path::PathBuf, hooks: Hooks, hosted: Option<Hosted>)
         let logs = eq_log::resolve_log_path(&dir, &cfg.logs_dir);
         eq_log::start(eq_log::Platform::World, &logs, &mut c, false).await;
     }
-    // WorldBoot::DatabaseLoadRoutines (the C++ also turns the Bots:Enabled rule on when it finds bot
-    // tables; bots are out of scope here)
+    // WorldBoot::DatabaseLoadRoutines (the C++ also turns the Bots:Enabled rule on when it finds a
+    // bot_data table; this port leaves the rule as the database has it, see docs/plans/b1-bot-tables.md)
     if cfg.auto_database_updates {
         eq_log::info!("[main] Checking Database Conversions");
         if database_update(&dir, &cfg, pool)
+            .await
             .check_db_updates()
             .await
             .is_err()

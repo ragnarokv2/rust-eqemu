@@ -1061,7 +1061,7 @@ fn db_updates(root: &Path, repo: &Repo) -> Result<Inventory, String> {
     Ok(Inventory {
         key: "db-updates",
         title: "Database update entries",
-        how: "Unit: a `ManifestEntry` of `common/database/database_update_manifest.h` or `database_update_manifest_custom.h` (the bot manifest, `database_update_manifest_bots.h`, comes in with phase B1 of `docs/bots-mercs-plan.md`). Present: the entry's description is a string literal in a non-test Rust file, which is how a Rust copy of the manifest would carry it.",
+        how: "Unit: a `ManifestEntry` of `common/database/database_update_manifest.h`, `database_update_manifest_custom.h` or `database_update_manifest_bots.h`. Present: the entry's description is a string literal in a non-test Rust file, which is how a Rust copy of the manifest would carry it.",
         bot: false,
         rows,
     })

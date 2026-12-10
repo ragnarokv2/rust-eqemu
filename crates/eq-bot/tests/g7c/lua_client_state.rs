@@ -162,6 +162,12 @@ const ROUND1: &[(&str, &str, &str)] = &[
         "false",
     ),
     ("e.self:Sit()", "tostring(e.self:IsSitting())", "true"),
+    // the base race and gender in the middle of other statements: a save in between does not undo them
+    (
+        "e.self:SetBaseRace(3); e.self:SetBaseGender(1)",
+        "e.self:GetBaseRace() .. ',' .. e.self:GetBaseGender()",
+        "3,1",
+    ),
     // the start zone must be a zone of the zone table: 2 is South Qeynos
     ("e.self:SetStartZone(2)", "e.self:GetStartZone()", "2"),
     ("e.self:SetEndurance(1)", "e.self:GetEndurance()", "1"),

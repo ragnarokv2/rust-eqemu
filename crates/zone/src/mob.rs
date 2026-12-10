@@ -120,9 +120,11 @@ impl MobState {
     }
 
     /// Save: the profile fields that mirror the mob (the C++ keeps them in `m_pp` and the mob alike).
+    ///
+    /// Not the race and the gender: `m_pp.race` / `m_pp.gender` are the base race and gender (what `Client::SetBaseRace`
+    /// and `SetBaseGender` change); the mob's own are the shown ones, an illusion's, and a save never writes them
+    /// into the profile (`Client::Save`).
     pub fn fill_pp(&self, pp: &mut PlayerProfile_Struct) {
-        pp.race = u32::from(self.race);
-        pp.gender = u32::from(self.gender);
         pp.class_ = u32::from(self.class_);
         pp.level = u32::from(self.level);
         pp.deity = self.deity;
@@ -158,6 +160,14 @@ mod tests {
         c.mob.fill_pp(&mut pp);
         assert_eq!({ pp.level }, 12);
         assert_eq!(crate::pod::cstr(&pp.name), b"Renamed");
+        // the profile's race and gender are the base ones: an illusion of the mob does not reach them at save time
+        let mut illusion = c.pp.clone();
+        illusion.race = 2;
+        illusion.gender = 1;
+        c.mob.race = 7;
+        c.mob.gender = 0;
+        c.mob.fill_pp(&mut illusion);
+        assert_eq!(({ illusion.race }, { illusion.gender }), (2, 1));
         let mut other = c.pp.clone();
         other.race = 5;
         c.mob.from_pp(&other);

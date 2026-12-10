@@ -163,6 +163,19 @@ fn group7c_client_profile_getters() {
         cases.push(("e.self:HasPet()".into(), "false".into()));
         cases.push(("e.self:IsInAGuild()".into(), "false".into()));
         cases.push(("e.self:GetPVP()".into(), "false".into()));
+        // what kind of entity the client is: a client and a mob, nothing else; the casts to another kind are null
+        cases.push((
+            "tostring(e.self:IsClient()) .. ',' .. tostring(e.self:IsMob()) .. ',' .. tostring(e.self:IsNPC()) .. ',' .. tostring(e.self:IsOfClientBot()) .. ',' .. tostring(e.self:IsOfClientBotMerc())".into(),
+            "true,true,false,true,true".into(),
+        ));
+        cases.push((
+            "tostring(e.self:IsBot()) .. ',' .. tostring(e.self:IsMerc()) .. ',' .. tostring(e.self:IsAura()) .. ',' .. tostring(e.self:IsBeacon()) .. ',' .. tostring(e.self:IsEncounter()) .. ',' .. tostring(e.self:IsTrap()) .. ',' .. tostring(e.self:IsCorpse()) .. ',' .. tostring(e.self:IsDoor()) .. ',' .. tostring(e.self:IsObject()) .. ',' .. tostring(e.self:IsNPCCorpse()) .. ',' .. tostring(e.self:IsPlayerCorpse())".into(),
+            "false,false,false,false,false,false,false,false,false,false,false".into(),
+        ));
+        cases.push((
+            "e.self:CastToClient():GetName() .. ',' .. e.self:CastToMob():GetName() .. ',' .. tostring(e.self:CastToNPC().null) .. ',' .. tostring(e.self:CastToCorpse().null) .. ',' .. tostring(e.self:CastToDoor().null) .. ',' .. tostring(e.self:CastToObject().null)".into(),
+            "Profbot,Profbot,true,true,true,true".into(),
+        ));
         // money: the carried coins and the bank, in copper (12345 + 6700); the carried platinum is 12
         cases.push(("e.self:GetAllMoney()".into(), "19045".into()));
         cases.push(("e.self:GetCarriedPlatinum()".into(), "12".into()));

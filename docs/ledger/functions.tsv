@@ -346,7 +346,7 @@ zone/bot.cpp Bot::GatherSpellTargets	unknown		-
 zone/bot.cpp Bot::GenerateAppearance	unknown		-	
 zone/bot.cpp Bot::GenerateBaseHitPoints	unknown		-	
 zone/bot.cpp Bot::GenerateBaseManaPoints	unknown		-	
-zone/bot.cpp Bot::GenerateBaseStats	unknown		-	
+zone/bot.cpp Bot::GenerateBaseStats	present	crates/zone/src/bot/base_stats.rs	-	
 zone/bot.cpp Bot::GenerateSpecialAttacks	unknown		-	
 zone/bot.cpp Bot::GetAOERange	unknown		-	
 zone/bot.cpp Bot::GetATKRating	unknown		-	

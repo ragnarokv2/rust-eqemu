@@ -1,9 +1,9 @@
 # WP-BOT3: the differential harness (C++ vs Rust)
 
-`tests/diff_cpp.rs` runs one bot scenario (login, create a character, zone in, wait for NPCs, say, move 12
-units, camp) against the vanilla upstream C++ servers and against the Rust servers, then compares what the bot
-received per opcode and the database rows the scenario wrote. The report goes to `$EQBOT_DIFF_OUT` (default
-`%TEMP%/eqbot-diff-report.json`).
+`tests/diff_cpp.rs` runs scripted bot scenarios (`basic`, `merchant`, `inventory`, `group`, `trade`, `quest`,
+`spells`, `kill`; see [Scenarios (2026-12-09)](#scenarios-2026-12-09)) against the vanilla upstream C++
+servers and against the Rust servers, then compares what the bot received per opcode and the database rows
+the scenario wrote. The report goes to `$EQBOT_DIFF_OUT` (default `%TEMP%/eqbot-diff-report.json`).
 
 ```
 set EQEMU_SERVER_DIR=<server folder>                      # database credentials only (read)
@@ -14,9 +14,11 @@ cargo test -p eq-bot --test diff_cpp -- --nocapture      # skips when either var
 
 ## What runs, and where
 
-- **C++**: `loginserver.exe`, `world.exe`, `zone.exe` (a dynamic zone) and `shared_memory.exe`, vanilla EQEmu
-  1d9cb5c built in a separate build folder (`diff/build-bot.bat` builds it: set `EQBOT_BUILD_ROOT`, and `VCVARS64` unless run from an x64 Native Tools prompt; targets world, zone,
-  loginserver, shared_memory; Perl and Lua off). They run from a temp folder with their own
+- **C++**: `loginserver`, `world`, `zone` (a dynamic zone) and `shared_memory`, vanilla EQEmu
+  1d9cb5c built in a separate build folder (`diff/build-bot.bat` builds it on Windows: set
+  `EQBOT_BUILD_ROOT`, and `VCVARS64` unless run from an x64 Native Tools prompt; Perl and Lua off;
+  `diff/build-linux.sh` builds it on Linux with Perl off and Lua on so the `quest` scenario runs Lua on
+  both stacks). They run from a temp folder with their own
   `eqemu_config.json`/`login.json`, on loopback test ports. Nothing in the server folder is started, stopped or
   written (its `maps`, binaries and the live database are not used).
 - **Rust**: rust-login (the binary), rust-world (`rust_world::boot` like the binary's startup) and rust-zone,
@@ -186,5 +188,5 @@ the comparison job, C++ built with Lua on): about 25 minutes.
 
 Seed the C++ and Rust RNG identically (the C++ `Random` is an mt19937 seeded from `std::random_device`, so a second small
 test-only patch like the UDP port one is needed; the Rust `random.rs` already is a port: with both seeded, level, spawn
-chance, damage and spawn picks become comparable), then drop the RNG masks. Add spells,
-trade and merchant steps (WP-BOT4) as those subsystems land.
+chance, damage and spawn picks become comparable), then drop the RNG masks. Add zoning through a zone line and
+bind/death/respawn scenarios.

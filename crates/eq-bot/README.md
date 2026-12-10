@@ -116,9 +116,10 @@ creation, zone-in with NPC spawns, say, move, target and camp, then runs the sce
 `EQEMU_SERVER_DIR` is a folder with an `eqemu_config.json` whose `server.database` names a PEQ database. The variables the tests read are listed in the [main README](../../README.md#build-and-test).
 Without it the tests that need a database skip themselves; with `EQEMU_REQUIRE_SERVER` set as well, a
 test that would skip fails instead. The Acceptance workflow (`.github/workflows/acceptance.yml`) runs
-all `eq-bot` test scenarios (`cargo test -p eq-bot --tests`), two soak runs, the crate database tests and
-the C++/Rust comparison against a MariaDB with the PEQ dump on Linux arm64 on every push. On Linux,
-`crates/eq-bot/acceptance-db.sh` sets up the same database and server folder on your
+all `eq-bot` test binaries sharded across four jobs (checked by `.github/check-bot-shards.sh`), two soak
+runs, the crate database tests, the `diff_cpp` differential scenarios (with C++ built with Lua enabled)
+and the `compare_cpp` load comparison against a MariaDB with the PEQ dump on Linux arm64 on every push. On
+Linux, `crates/eq-bot/acceptance-db.sh` sets up the same database and server folder on your
 own machine (it needs `mariadb-server` and `unzip`) and prints the command to run:
 
 ```
@@ -141,10 +142,12 @@ cargo test -p eq-bot --test soak -- --ignored test_soak_5_bots_2_min --nocapture
 
 ## C++ differential harness
 
-`tests/diff_cpp.rs` runs one scenario against the vanilla upstream C++ world, zone and loginserver and
-against the Rust servers, and diffs the packets and database rows. It needs `EQEMU_SERVER_DIR` (database
-credentials, read only) and `EQBOT_CPP_BIN`, and skips without them. How to build the C++ side, the masks
-and the results are in [DIFF.md](DIFF.md).
+`tests/diff_cpp.rs` runs scripted scenarios (`basic`, `merchant`, `inventory`, `group`, `trade`, `quest`,
+`spells`, `kill`) against the vanilla upstream C++ world, zone and loginserver and against the Rust
+servers, and diffs the packets and database rows. It runs automatically in the Acceptance workflow's
+`diff-cpp` job; locally it needs `EQEMU_SERVER_DIR` (database credentials, read only), `EQBOT_CPP_BIN` and
+`EQBOT_CPP_SRC`, and skips without them. How to build the C++ side, the masks and the results are in
+[DIFF.md](DIFF.md).
 
 ## C++ and Rust under the same load
 

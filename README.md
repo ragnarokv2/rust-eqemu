@@ -79,10 +79,11 @@ on its own thread.
 ### What is not ported yet
 
 - **Zone:** the eight mercenary client opcodes and the runtime GitHub SQL downloads of `#gearup`, `#door` and
-  `#object` (kept out on purpose). All in-scope client opcodes, server opcodes, GM commands, quest events,
-  spell effect ids and server rules are present in the replacement ledger (`docs/ledger/README.md` and the
-  [Status pages](https://ragnarokv2.github.io/rust-eqemu/status/index.html)); the remaining missing Lua API
-  names are bot and mercenary calls. The ledger counts names and handlers, not full behavioural parity.
+  `#object` (kept out on purpose). Every in-scope server inventory in the replacement ledger
+  (`docs/ledger/README.md` and the [Status pages](https://ragnarokv2.github.io/rust-eqemu/status/index.html))
+  is at zero missing — client opcodes, server opcodes, GM commands, quest events, Lua API, spell effect ids,
+  server rules, upstream functions, database tables and database updates (only `dev-tools.tsv` still has
+  missing tools). The ledger counts names and handlers, not full behavioural parity.
 - **Bots and mercenaries:** not ported at all (out of scope).
 - **Quests:** Lua only. Perl quests are not supported and are not planned.
 - **Other:** the EQW web interface, other client versions (RoF2 only; the loginserver
@@ -107,8 +108,8 @@ Needs Rust stable (`rust-toolchain.toml` pins it; install with [rustup](https://
 is developed on Windows x64 with the MSVC toolchain and builds on Linux too (a C compiler and make for the
 vendored LuaJIT); `eqlaunch` and `shared_memory` have both Windows and Unix paths, and `rust-server` was
 developed and run on Linux. CI (`.github/workflows/ci.yml`) runs on Ubuntu 24.04 arm64, and
-`.github/workflows/acceptance.yml` runs the bot scenarios, database tests and C++/Rust comparison against a
-PEQ MariaDB there too.
+`.github/workflows/acceptance.yml` runs the sharded bot scenarios, database tests, C++/Rust differential
+tests (`diff_cpp`) and C++/Rust load comparison (`compare_cpp`) against a PEQ MariaDB there too.
 
 The Lua quest engine (`crates/eq-quest-lua`, used by the zone) builds a vendored LuaJIT with MSVC's
 `msvcbuild.bat`, so the Visual Studio C++ build tools must be installed, and the build must run in a shell

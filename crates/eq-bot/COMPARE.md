@@ -43,7 +43,7 @@ EQBOT_COMPARE_OUT=<folder> EQBOT_COMPARE_BOTS=10 EQBOT_COMPARE_SECS=300 EQBOT_CO
 ## Building the C++ side on Linux
 
 `diff/build-linux.sh <upstream source> <build dir>` builds `world zone loginserver shared_memory` (RelWithDebInfo,
-`-O2 -g`, Perl and Lua off) from Ubuntu 24.04 packages instead of vcpkg (the package list is in the script's header).
+`-O2 -g`, Perl off, Lua on) from Ubuntu 24.04 packages instead of vcpkg (the package list is in the script's header).
 It applies the test patch of DIFF.md to the source tree and reverts it afterwards, fetches upstream's websocketpp
 submodule (the system copy does not compile as C++20), and uses `diff/linux-shims/` for what Ubuntu lacks (CMake
 configs for MariaDB, libsodium, libuv, Detour and header-only Boost, and cereal's bundled rapidjson). It uses ccache.
@@ -58,8 +58,8 @@ The median table goes to the job summary and a notice, what the bots and the log
 every run's files to the artifact `compare-linux-arm64`. It fails only when the harness breaks (a build fails, a
 stack does not start, no bot finishes a loop); the numbers are never a limit. Runtime: see the job's last runs;
 a cold C++ build adds its compile time once (the timeout is 90 minutes). The database is a service container, so
-it is not pinned to CPUs. Not compared: anything that needs quest scripts (the C++ build has no Lua or Perl), see
-`StepKind::COMPARABLE`. See also `docs/superpowers/specs/2026-12-05-differential-probes-design.md`.
+it is not pinned to CPUs. Not compared: anything that needs quest scripts (the load loop runs the script-free
+`StepKind::COMPARABLE` steps). See also `docs/superpowers/specs/2026-12-05-differential-probes-design.md`.
 
 ## What runs
 
@@ -72,8 +72,8 @@ it is not pinned to CPUs. Not compared: anything that needs quest scripts (the C
   `Zone:KillProcessOnDynamicShutdown = false` (a zone process outlives its zone, as the soak has it) and
   `Zone:ClientLinkdeadMS = 0`, and the bots' class may reach 100 in its weapon skills and offense at the first
   levels, so that a fight measures the server and not the dice.
-- **The same load.** `MultiBotRunner`, the soak's loop, with the steps that both can do without quest scripts
-  (the C++ build of DIFF.md has no Lua or Perl) and with stock PEQ content: zone in, walk, say, target, fight,
+- **The same load.** `MultiBotRunner`, the soak's loop, with the steps that both can run without quest scripts
+  and with stock PEQ content: zone in, walk, say, target, fight,
   loot, group, zone to the neighbour zone and back, camp and log in again (`StepKind::COMPARABLE`).
 - **The same measuring.** The bots time each step from their side. A thread reads every server process's memory
   and CPU time each second (`procstat`: `/proc` on Linux, the process API on Windows). The soak's scan for

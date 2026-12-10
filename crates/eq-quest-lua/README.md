@@ -36,6 +36,6 @@ What is in it (details and limits in [PORTING_STATUS.md](../../PORTING_STATUS.md
 - `LuaExtension` (wired through `ZoneHooks::lua_extension` and `quest_custom_action`) for server forks that
   register additional Lua bindings on every fresh state.
 
-The bound API covers every name called by a large server quest set; live binding counts and any remaining
-missing names (bot and mercenary calls) are tracked in `docs/ledger/lua-api.tsv`. Bots and mercenaries are
-not bound.
+Every in-scope upstream Lua API name in `docs/ledger/lua-api.tsv` is bound (0 missing), including the
+bot and mercenary query helpers (`src/bot_api.rs`), which return the same empty/null results upstream
+gives with bots and mercenaries disabled.

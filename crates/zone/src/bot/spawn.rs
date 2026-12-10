@@ -135,7 +135,12 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
         spawn_status: false,
         expansion_bitmask: e.expansion_bitmask,
         orders: Default::default(),
-        spell_ai: Default::default(),
+        // Bot::Bot: `_castedSpellType` and `_tempSpellType` start at UINT16_MAX
+        spell_ai: crate::bot::spells::state::BotSpellAi {
+            casted_spell_type: u16::MAX,
+            temp_spell_type: u16::MAX,
+            ..Default::default()
+        },
         base_settings: Default::default(),
     }));
     n
@@ -180,6 +185,11 @@ impl Server {
                     r.slot_id
                 ),
             }
+        }
+        // LoadBuffs (the effects that need the zone, e.g. illusions and procs, are applied at spawn)
+        let rows = super::buffs::load_rows(&self.db, bot_id).await;
+        if !rows.is_empty() {
+            n.mob.buffs.slots = super::buffs::load_slots(&rows, &self.spells);
         }
         Some(n)
     }
@@ -260,7 +270,11 @@ impl Server {
         if !saved {
             return false;
         }
-        // "All of these continue to process if any fail"
+        // "All of these continue to process if any fail": SaveBuffs, SaveTimers (B6), SaveStance, settings
+        if let Some(n) = self.entity.npcs.get(&bot) {
+            let rows = super::buffs::save_rows(bot_id, &n.mob.buffs.slots, &self.spells);
+            super::buffs::save(&self.db, bot_id, rows).await;
+        }
         db::save_stance(&self.db, bot_id, stance).await;
         // Bot::Save: SaveBotSettings (the spell lists and the settings of the bot)
         self.bot_save_settings(bot).await;
@@ -310,7 +324,11 @@ impl Server {
         }
         // the Save happens first in the C++, on the bot as loaded; the entity id is not part of it, so
         // the row is written from the entity after it is in the list (the packets queue nothing before)
+        let has_buffs = n.mob.buffs.slots.iter().any(Option::is_some);
         let id = self.add_bot(n);
+        if has_buffs {
+            self.recalculate_buffs(id);
+        }
         let saved = self.bot_save(id).await;
         let text = format!(
             "{} {}",

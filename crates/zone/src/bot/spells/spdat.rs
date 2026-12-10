@@ -290,7 +290,7 @@ pub(crate) fn is_regular_pet_heal(s: &SpellData, c: &Ctx) -> bool {
 
 /// `GetSpellTriggerSpellID(spell, effect)`: the spell a SpellTrigger-like effect of `effect` names (base value of the
 /// first effect slot that has a trigger), None for none.
-fn trigger_spell(s: &SpellData, c: &Ctx, effect: i32) -> Option<SpellData> {
+pub(crate) fn trigger_spell(s: &SpellData, c: &Ctx, effect: i32) -> Option<SpellData> {
     // the trigger effects: SE_TriggerOnCast / SE_SpellTrigger / ... carry the spell id in base_value; the
     // predicate module's own lookup does the matching for the heal checks
     let id = match spell_pred(

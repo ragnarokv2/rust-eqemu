@@ -31,7 +31,7 @@ const IMMUNE_MOVEMENT: u32 = 244;
 const FEAR_TOO_HIGH: u32 = 9035;
 
 impl Server {
-    fn has_ability(&self, id: u16, ability_id: usize) -> bool {
+    pub(crate) fn has_ability(&self, id: u16, ability_id: usize) -> bool {
         self.entity
             .npcs
             .get(&id)

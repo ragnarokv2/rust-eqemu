@@ -274,8 +274,8 @@ zone/bot.cpp Bot::CalcMR	unknown		-
 zone/bot.cpp Bot::CalcManaRegen	unknown		-	
 zone/bot.cpp Bot::CalcManaRegenCap	unknown		-	
 zone/bot.cpp Bot::CalcMaxEndurance	unknown		-	
-zone/bot.cpp Bot::CalcMaxHP	unknown		-	
-zone/bot.cpp Bot::CalcMaxMana	unknown		-	
+zone/bot.cpp Bot::CalcMaxHP	present	crates/zone/src/bot/vitals.rs	-	
+zone/bot.cpp Bot::CalcMaxMana	present	crates/zone/src/bot/vitals.rs	-	
 zone/bot.cpp Bot::CalcPR	unknown		-	
 zone/bot.cpp Bot::CalcRestState	unknown		-	
 zone/bot.cpp Bot::CalcSTA	unknown		-	
@@ -344,8 +344,8 @@ zone/bot.cpp Bot::FinishTrade	unknown		-
 zone/bot.cpp Bot::Fling	unknown		-	
 zone/bot.cpp Bot::GatherSpellTargets	unknown		-	
 zone/bot.cpp Bot::GenerateAppearance	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot.cpp Bot::GenerateBaseHitPoints	unknown		-	
-zone/bot.cpp Bot::GenerateBaseManaPoints	unknown		-	
+zone/bot.cpp Bot::GenerateBaseHitPoints	present	crates/zone/src/bot/vitals.rs	-	
+zone/bot.cpp Bot::GenerateBaseManaPoints	present	crates/zone/src/bot/vitals.rs	-	
 zone/bot.cpp Bot::GenerateBaseStats	present	crates/zone/src/bot/base_stats.rs	-	
 zone/bot.cpp Bot::GenerateSpecialAttacks	unknown		-	
 zone/bot.cpp Bot::GetAOERange	unknown		-	
@@ -368,7 +368,7 @@ zone/bot.cpp Bot::GetBotSpellCategoryShortName	present	crates/zone/src/bot/spell
 zone/bot.cpp Bot::GetBotSpellSetting	unknown		-	
 zone/bot.cpp Bot::GetBotTarget	unknown		-	
 zone/bot.cpp Bot::GetBuffTargets	unknown		-	
-zone/bot.cpp Bot::GetClassHPFactor	unknown		-	
+zone/bot.cpp Bot::GetClassHPFactor	present	crates/zone/src/bot/vitals.rs	-	
 zone/bot.cpp Bot::GetClickItem	unknown		-	
 zone/bot.cpp Bot::GetDefaultBotBaseSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::GetDefaultSetting	present	crates/zone/src/bot/spells/settings.rs	-	

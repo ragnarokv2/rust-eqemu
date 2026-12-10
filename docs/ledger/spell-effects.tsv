@@ -11,23 +11,23 @@ unit	state	rust	eq-bot	note
 8 INT	present	crates/zone/src/aa_bonuses.rs	-	match arm
 9 WIS	present	crates/zone/src/aa_bonuses.rs	-	match arm
 10 CHA	present	crates/zone/src/aa_bonuses.rs	-	match arm
-11 AttackSpeed	present	crates/zone/src/buffs.rs	-	comparison
-12 Invisibility	present	crates/zone/src/bot/spells/types.rs	-	named constant
+11 AttackSpeed	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
+12 Invisibility	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 13 SeeInvis	present	crates/zone/src/aa_bonuses.rs	-	match arm
-14 WaterBreathing	excluded	only a bot reads it (spells.cpp keeps a break)	-	evidence.tsv
+14 WaterBreathing	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
 15 CurrentMana	present	crates/zone/src/aa_bonuses.rs	-	match arm
 16 NPCFrenzy	excluded	no upstream code names it	-	
 17 NPCAwareness	excluded	no upstream code names it	-	
-18 Lull	present	crates/zone/src/bot/spells/types.rs	-	named constant
+18 Lull	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 19 AddFaction	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 20 Blind	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-21 Stun	present	crates/zone/src/bot/spells/types.rs	-	named constant
-22 Charm	present	crates/zone/src/bot/spells/types.rs	-	named constant
+21 Stun	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
+22 Charm	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 23 Fear	present	crates/zone/src/bot/spells/list.rs	-	named constant
 24 Stamina	present	crates/zone/src/spell_bonuses.rs	-	match arm
-25 BindAffinity	present	crates/zone/src/spell_effects.rs	-	match arm
+25 BindAffinity	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 26 Gate	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-27 CancelMagic	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+27 CancelMagic	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 28 InvisVsUndead	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 29 InvisVsAnimals	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 30 ChangeFrenzyRad	present	crates/zone/src/spell_bonuses.rs	-	match arm
@@ -41,7 +41,7 @@ unit	state	rust	eq-bot	note
 38 DetectMagic	excluded	no upstream code names it	-	
 39 TwinCastBlocker	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 40 DivineAura	present	crates/zone/src/procs.rs	-	argument
-41 Destroy	present	crates/zone/src/spell_effects.rs	-	match arm
+41 Destroy	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 42 ShadowStep	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 43 Berserk	present	crates/zone/src/aa_bonuses.rs	-	match arm
 44 Lycanthropy	excluded	the SpellEffect switch only breaks (handled by the client)	-	evidence.tsv
@@ -55,15 +55,15 @@ unit	state	rust	eq-bot	note
 52 SenseDead	present	crates/zone/src/spell_effects.rs	-	match arm
 53 SenseSummoned	present	crates/zone/src/spell_corpse.rs	-	match arm
 54 SenseAnimals	present	crates/zone/src/spell_corpse.rs	-	match arm
-55 Rune	present	crates/zone/src/bot/spells/types.rs	-	named constant
+55 Rune	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 56 TrueNorth	excluded	the SpellEffect switch only breaks (the client does it)	-	evidence.tsv
 57 Levitate	present	crates/zone/src/blocked_spells.rs	-	SE_ constant
 58 Illusion	present	crates/zone/src/appearance_ops.rs	-	argument
-59 DamageShield	present	crates/zone/src/live_opcodes.rs	-	named constant
+59 DamageShield	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 60 TransferItem	excluded	no upstream code names it	-	
-61 Identify	excluded	the SpellEffect switch only breaks (the client does it)	-	evidence.tsv
+61 Identify	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
 62 ItemID	excluded	no upstream code names it	-	
-63 WipeHateList	present	crates/zone/src/spell_effects.rs	-	match arm
+63 WipeHateList	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 64 SpinTarget	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 65 InfraVision	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 66 UltraVision	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -74,25 +74,25 @@ unit	state	rust	eq-bot	note
 71 NecPet	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 72 PreserveCorpse	excluded	no upstream code names it	-	
 73 BindSight	present	crates/zone/src/spell_client_ops.rs	-	named constant
-74 FeignDeath	present	crates/zone/src/spell_effects.rs	-	comparison
+74 FeignDeath	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 75 VoiceGraft	present	crates/zone/src/spell_data.rs	-	named constant
 76 Sentinel	present	crates/zone/src/spell_effects.rs	-	match arm
 77 LocateCorpse	present	crates/zone/src/spell_effects.rs	-	match arm
-78 AbsorbMagicAtt	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-79 CurrentHPOnce	present	crates/zone/src/buffs.rs	-	match arm
+78 AbsorbMagicAtt	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
+79 CurrentHPOnce	present	crates/zone/src/bot/spells/spdat.rs	-	match arm
 80 EnchantLight	excluded	no upstream code names it	-	
-81 Revive	present	crates/zone/src/spell_corpse.rs	-	comparison
+81 Revive	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 82 SummonPC	present	crates/zone/src/quest_spell_preds.rs	-	match arm
-83 Teleport	present	crates/zone/src/bot/spells/types.rs	-	named constant
+83 Teleport	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 84 TossUp	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 85 WeaponProc	present	crates/zone/src/procs.rs	-	named constant
 86 Harmony	present	crates/zone/src/innates.rs	-	named constant
 87 MagnifyVision	excluded	the SpellEffect switch only breaks (the client does it)	-	evidence.tsv
 88 Succor	present	crates/zone/src/bind_effects.rs	-	comparison
-89 ModelSize	present	crates/zone/src/spell_effects.rs	-	match arm
+89 ModelSize	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 90 Cloak	excluded	no upstream code names it	-	
-91 SummonCorpse	present	crates/zone/src/spell_effects.rs	-	match arm
-92 InstantHate	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+91 SummonCorpse	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
+92 InstantHate	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 93 StopRain	present	crates/zone/src/spell_effects.rs	-	match arm
 94 NegateIfCombat	present	crates/zone/src/spell_bonuses.rs	-	match arm
 95 Sacrifice	present	crates/zone/src/quest_spell_preds.rs	-	named constant
@@ -104,14 +104,14 @@ unit	state	rust	eq-bot	note
 101 CompleteHeal	present	crates/zone/src/bot/spells/list.rs	-	named constant
 102 Fearless	present	crates/zone/src/aa_bonuses.rs	-	match arm
 103 CallPet	present	crates/zone/src/spell_effects.rs	-	match arm
-104 Translocate	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+104 Translocate	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 105 AntiGate	present	crates/zone/src/bind_effects.rs	-	argument
 106 SummonBSTPet	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 107 AlterNPCLevel	present	crates/zone/src/spell_effects.rs	-	match arm
 108 Familiar	present	crates/zone/src/pets.rs	-	named constant
 109 SummonItemIntoBag	present	crates/zone/src/spell_effects.rs	-	match arm
 110 IncreaseArchery	present	crates/zone/src/aa_bonuses.rs	-	match arm
-111 ResistAll	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+111 ResistAll	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 112 CastingLevel	present	crates/zone/src/aa_bonuses.rs	-	match arm
 113 SummonHorse	present	crates/zone/src/buffs.rs	-	SE_ constant
 114 ChangeAggro	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -150,9 +150,9 @@ unit	state	rust	eq-bot	note
 147 PercentalHeal	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 148 StackingCommand_Block	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 149 StackingCommand_Overwrite	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
-150 DeathSave	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+150 DeathSave	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 151 SuspendPet	present	crates/zone/src/spell_effects.rs	-	comparison
-152 TemporaryPets	present	crates/zone/src/pet_kinds.rs	-	SE_ constant
+152 TemporaryPets	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 153 BalanceHP	present	crates/zone/src/spell_effects.rs	-	match arm
 154 DispelDetrimental	present	crates/zone/src/spell_dispel.rs	-	match arm
 155 SpellCritDmgIncrease	present	crates/zone/src/spell_crit.rs	-	argument
@@ -192,7 +192,7 @@ unit	state	rust	eq-bot	note
 189 CurrentEndurance	present	crates/zone/src/aa_bonuses.rs	-	match arm
 190 EndurancePool	present	crates/zone/src/aa_bonuses.rs	-	match arm
 191 Amnesia	present	crates/zone/src/spell_effects.rs	-	match arm
-192 Hate	present	crates/zone/src/spell_effects.rs	-	match arm
+192 Hate	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 193 SkillAttack	present	crates/zone/src/spell_effects.rs	-	comparison
 194 FadingMemories	present	crates/zone/src/spell_effects.rs	-	match arm
 195 StunResist	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -209,7 +209,7 @@ unit	state	rust	eq-bot	note
 206 AETaunt	present	crates/zone/src/spell_effects.rs	-	match arm
 207 FleshToBone	present	crates/zone/src/spell_effects.rs	-	match arm
 208 PurgePoison	excluded	no upstream code names it	-	
-209 DispelBeneficial	present	crates/zone/src/spell_dispel.rs	-	match arm
+209 DispelBeneficial	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 210 PetShield	present	crates/zone/src/spell_effects.rs	-	comparison
 211 AEMelee	present	crates/zone/src/spell_effects.rs	-	match arm
 212 FrenziedDevastation	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -298,7 +298,7 @@ unit	state	rust	eq-bot	note
 295 ReduceTimerSpecial	excluded	no upstream code names it	-	
 296 FcSpellVulnerability	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 297 FcDamageAmtIncoming	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
-298 ChangeHeight	present	crates/zone/src/spell_effects.rs	-	match arm
+298 ChangeHeight	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 299 WakeTheDead	present	crates/zone/src/spell_effects.rs	-	match arm
 300 Doppelganger	present	crates/zone/src/spell_effects.rs	-	match arm
 301 ArcheryDamageModifier	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -321,8 +321,8 @@ unit	state	rust	eq-bot	note
 318 ItemManaRegenCapIncrease	present	crates/zone/src/aa_bonuses.rs	-	match arm
 319 CriticalHealOverTime	present	crates/zone/src/spell_crit.rs	-	argument
 320 ShieldBlock	present	crates/zone/src/aa_bonuses.rs	-	match arm
-321 ReduceHate	present	crates/zone/src/spell_hate.rs	-	match arm
-322 GateToHomeCity	present	crates/zone/src/spell_effects.rs	-	match arm
+321 ReduceHate	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
+322 GateToHomeCity	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 323 DefensiveProc	present	crates/zone/src/procs.rs	-	named constant
 324 HPToMana	present	crates/zone/src/spell_bonuses.rs	-	match arm
 325 NoBreakAESneak	present	crates/zone/src/bonus_consumers.rs	-	argument
@@ -371,7 +371,7 @@ unit	state	rust	eq-bot	note
 368 FactionMod	excluded	no upstream code names it	-	
 369 CorruptionCounter	present	crates/zone/src/buffs.rs	-	match arm
 370 ResistCorruption	present	crates/zone/src/aa_bonuses.rs	-	match arm
-371 AttackSpeed4	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+371 AttackSpeed4	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 372 ForageSkill	present	crates/zone/src/aa.rs	-	evidence.tsv entry not needed (the scan says present)
 373 CastOnFadeEffectAlways	present	crates/zone/src/spell_cures.rs	-	match arm
 374 ApplyEffect	present	crates/zone/src/buffs.rs	-	match arm

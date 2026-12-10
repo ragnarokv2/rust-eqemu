@@ -118,6 +118,184 @@ impl BotTimers {
     }
 }
 
+impl BotTimers {
+    fn disc_matches(t: &BotTimer, spell_id: u16, spell_timer_id: u32) -> bool {
+        t.is_disc
+            && (spell_id == 0
+                || (spell_timer_id != 0 && spell_timer_id == t.timer_id)
+                || t.spell_id == spell_id)
+    }
+
+    fn item_matches(t: &BotTimer, item_id: u32, recast_type: i32) -> bool {
+        t.is_item
+            && (item_id == 0
+                || (recast_type != 0 && recast_type as u32 == t.timer_id)
+                || t.item_id == item_id)
+    }
+
+    /// `Bot::GetDisciplineReuseTimer` (bot.cpp:9055): the end time of the discipline's timer (0 for none).
+    pub fn get_disc_reuse_timer(&self, spell_id: u16, spell_timer_id: u32) -> u32 {
+        self.0
+            .iter()
+            .find(|t| Self::disc_matches(t, spell_id, spell_timer_id))
+            .map_or(0, |t| t.timer_value)
+    }
+
+    /// `Bot::GetDisciplineReuseRemainingTime`
+    pub fn get_disc_reuse_remaining_time(
+        &self,
+        spell_id: u16,
+        spell_timer_id: u32,
+        now: u32,
+    ) -> u32 {
+        self.get_disc_reuse_timer(spell_id, spell_timer_id)
+            .saturating_sub(now)
+    }
+
+    /// `Bot::CheckDisciplineReuseTimer`: expired timers go first; true when the discipline may be used.
+    pub fn check_disc_reuse_timer(&mut self, spell_id: u16, spell_timer_id: u32, now: u32) -> bool {
+        self.clear_expired(now);
+        self.get_disc_reuse_timer(spell_id, spell_timer_id) < now
+    }
+
+    /// `Bot::SetDisciplineReuseTimer` (bot.cpp:9000): a new timer, else the running one restarted. `reuse` 0 is
+    /// `CalcSpellRecastTimer`.
+    pub fn set_disc_reuse_timer(
+        &mut self,
+        spell_id: u16,
+        spell_timer_id: u32,
+        recast_time: u32,
+        recovery_time: u32,
+        reuse: u32,
+        now: u32,
+    ) {
+        let reuse = if reuse == 0 {
+            calc_spell_recast_timer(recast_time, recovery_time)
+        } else {
+            reuse
+        };
+        if self.check_disc_reuse_timer(spell_id, spell_timer_id, now) {
+            self.0.push(BotTimer {
+                timer_id: spell_timer_id,
+                timer_value: now.wrapping_add(reuse),
+                recast_time: reuse,
+                is_spell: false,
+                is_disc: true,
+                spell_id,
+                is_item: false,
+                item_id: 0,
+            });
+        } else if let Some(t) = self.0.iter_mut().find(|t| {
+            t.is_disc
+                && ((spell_timer_id != 0 && spell_timer_id == t.timer_id) || t.spell_id == spell_id)
+        }) {
+            t.timer_value = now.wrapping_add(reuse);
+            t.recast_time = reuse;
+        }
+    }
+
+    /// `Bot::ClearDisciplineReuseTimer` (bot.cpp:9248): the running timers of the discipline (all with 0) end.
+    pub fn clear_disc_reuse_timer(&mut self, spell_id: u16, spell_timer_id: u32, now: u32) {
+        for t in self.0.iter_mut() {
+            if t.is_disc && t.timer_value >= now && Self::disc_matches(t, spell_id, spell_timer_id)
+            {
+                t.timer_value = 0;
+            }
+        }
+        self.clear_expired(now);
+    }
+
+    /// `Bot::ClearSpellRecastTimer`
+    pub fn clear_spell_recast_timer(&mut self, spell_id: u16, spell_timer_id: u32, now: u32) {
+        for t in self.0.iter_mut() {
+            if t.is_spell && t.timer_value >= now && Self::matches(t, spell_id, spell_timer_id) {
+                t.timer_value = 0;
+            }
+        }
+        self.clear_expired(now);
+    }
+
+    /// `Bot::GetItemReuseTimer` (bot.cpp:9157): the end time of the item's timer (0 for none).
+    pub fn get_item_reuse_timer(&mut self, item_id: u32, recast_type: i32, now: u32) -> u32 {
+        let r = self
+            .0
+            .iter()
+            .find(|t| Self::item_matches(t, item_id, recast_type))
+            .map_or(0, |t| t.timer_value);
+        self.clear_expired(now);
+        r
+    }
+
+    /// `Bot::CheckItemReuseTimer`
+    pub fn check_item_reuse_timer(&mut self, item_id: u32, recast_type: i32, now: u32) -> bool {
+        self.clear_expired(now);
+        self.get_item_reuse_timer(item_id, recast_type, now) < now
+    }
+
+    /// `Bot::GetItemReuseRemainingTime`
+    pub fn get_item_reuse_remaining_time(
+        &mut self,
+        item_id: u32,
+        recast_type: i32,
+        now: u32,
+    ) -> u32 {
+        self.get_item_reuse_timer(item_id, recast_type, now)
+            .saturating_sub(now)
+    }
+
+    /// `Bot::SetItemReuseTimer(item_id, reuse_timer)` (bot.cpp:9100) of an item with `recast_delay` seconds (0: none)
+    /// and `recast_type` (-1: the item's own timer).
+    pub fn set_item_reuse_timer(
+        &mut self,
+        item_id: u32,
+        recast_delay: i32,
+        recast_type: i32,
+        reuse: u32,
+        now: u32,
+    ) {
+        if recast_delay <= 0 {
+            return;
+        }
+        let ms = if reuse != 0 {
+            reuse
+        } else {
+            recast_delay as u32 * 1000
+        };
+        if self.check_item_reuse_timer(item_id, recast_type, now) {
+            self.0.push(BotTimer {
+                timer_id: if recast_type == -1 {
+                    item_id
+                } else {
+                    recast_type as u32
+                },
+                timer_value: now.wrapping_add(ms),
+                recast_time: ms,
+                is_spell: false,
+                is_disc: false,
+                spell_id: 0,
+                is_item: true,
+                item_id,
+            });
+        } else if let Some(t) = self.0.iter_mut().find(|t| {
+            t.is_item
+                && ((recast_type != 0 && recast_type as u32 == t.timer_id) || t.item_id == item_id)
+        }) {
+            t.timer_value = now.wrapping_add(ms);
+            t.recast_time = ms;
+        }
+    }
+
+    /// `Bot::ClearItemReuseTimer`
+    pub fn clear_item_reuse_timer(&mut self, item_id: u32, recast_type: i32, now: u32) {
+        for t in self.0.iter_mut() {
+            if t.is_item && t.timer_value >= now && Self::item_matches(t, item_id, recast_type) {
+                t.timer_value = 0;
+            }
+        }
+        self.clear_expired(now);
+    }
+}
+
 /// `BotDatabase::LoadTimers` (bot_database.cpp:837): the saved timers of the bot that have not run out (a row whose
 /// value is below now + its recast time; the C++ compares against the server's clock, which restarts with the zone).
 pub async fn load_timers(db: &Db, bot_id: u32, now: u32) -> Vec<BotTimer> {
@@ -293,5 +471,36 @@ mod tests {
             (rows[0].bot_id, rows[0].spell_id, rows[0].is_spell),
             (7, 100, 1)
         );
+    }
+
+    /// bot.cpp:9000-9300: discipline and item reuse timers start, share a timer id, report the time left and clear.
+    #[test]
+    fn discipline_and_item_timers() {
+        let mut t = BotTimers::default();
+        assert!(t.check_disc_reuse_timer(50, 7, 1000));
+        t.set_disc_reuse_timer(50, 7, 9000, 0, 0, 1000);
+        assert!(
+            !t.check_disc_reuse_timer(51, 7, 2000),
+            "a discipline on the same timer id"
+        );
+        assert_eq!(t.get_disc_reuse_remaining_time(50, 7, 2000), 8000);
+        // restarting while it runs changes the running timer
+        t.set_disc_reuse_timer(50, 7, 0, 0, 3000, 2000);
+        assert_eq!(t.get_disc_reuse_timer(50, 7), 5000);
+        t.clear_disc_reuse_timer(0, 0, 2500);
+        assert!(t.check_disc_reuse_timer(50, 7, 2500));
+        // an item with a recast type shares the timer; a recast delay of 0 sets nothing
+        t.set_item_reuse_timer(900, 0, 3, 0, 1000);
+        assert!(t.check_item_reuse_timer(900, 3, 1000));
+        t.set_item_reuse_timer(900, 10, 3, 0, 1000);
+        assert!(!t.check_item_reuse_timer(901, 3, 5000));
+        assert_eq!(t.get_item_reuse_remaining_time(900, 3, 5000), 6000);
+        t.clear_item_reuse_timer(900, 3, 5000);
+        assert!(t.check_item_reuse_timer(900, 3, 5000));
+        // spell recast timers clear too
+        t.set_spell_recast_timer(60, 0, 8000, 0, 0, 1000);
+        assert!(!t.check_spell_recast_timer(60, 0, 2000));
+        t.clear_spell_recast_timer(60, 0, 2000);
+        assert!(t.check_spell_recast_timer(60, 0, 2000));
     }
 }

@@ -1317,6 +1317,10 @@ async fn run_with(
         && let Some(pool) = db.pool.clone()
     {
         let update = eq_db_update::DatabaseUpdate::new(pool);
+        let update = {
+            let bots = update.bots_enabled_in_database().await;
+            update.set_bots_enabled(bots)
+        };
         let mut waited = 0;
         while update.has_pending_updates().await {
             if waited >= 300 {

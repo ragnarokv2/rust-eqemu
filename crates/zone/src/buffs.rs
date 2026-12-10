@@ -13,6 +13,8 @@ use crate::timer::Timer;
 const LONG_SLOTS: usize = 42;
 /// Client::GetCurrentSongSlots: RoF2's short buff (song) slots
 const SHORT_SLOTS: usize = 20;
+/// RoF2 `DISC_BUFFS`: the one slot after the long and short ones (62) holds a discipline buff
+pub(crate) const DISC_SLOT: usize = LONG_SLOTS + SHORT_SLOTS;
 
 #[derive(Clone)]
 pub(crate) struct Buff {
@@ -93,7 +95,7 @@ impl Buffs {
             Ok(rows) => {
                 buffs.loaded = true;
                 // Client::InitializeBuffSlots: every long and short slot starts empty
-                buffs.slots.resize_with(LONG_SLOTS + SHORT_SLOTS, || None);
+                buffs.slots.resize_with(DISC_SLOT + 1, || None);
                 for row in rows {
                     let slot = usize::from(row.slot_id);
                     if slot < buffs.slots.len() && spells.is_valid(u32::from(row.spell_id)) {
@@ -180,6 +182,7 @@ pub(crate) fn always_stack_spells(rules: &crate::rules::Rules) -> Vec<u16> {
         .collect()
 }
 
+#[cfg(test)]
 pub(crate) fn compare(
     f: &eq_formulas::DynFormulas,
     old: (&SpellData, &Buff),
@@ -226,6 +229,15 @@ pub(crate) fn compare_res(
     let (old, existing) = old;
     let (new, incoming) = new;
     let (a, b) = (&old.formula, &new.formula);
+    // IsDetrimentalSpell is `!IsBeneficialSpell`, not the good_effect flag
+    let (a_det, b_det) = (!old.is_beneficial(), !new.is_beneficial());
+    // CalcSpellEffectValue(spell, slot, level) of CheckStackConflict: no tics remaining
+    let at0 = |buff: &Buff| {
+        let mut buff = buff.clone();
+        buff.row.ticsremaining = 0;
+        buff
+    };
+    let (existing0, incoming0) = (at0(existing), at0(incoming));
     // CompleteHealBuffBlocker: a complete heal buff blocks another
     if a.effect_id.contains(&se::COMPLETE_HEAL) && b.effect_id.contains(&se::COMPLETE_HEAL) {
         return Stack::Reject;
@@ -234,8 +246,8 @@ pub(crate) fn compare_res(
         && existing.caster != 0
         && incoming.caster != 0
         && existing.caster != incoming.caster
-        && a.detrimental
-        && b.detrimental;
+        && a_det
+        && b_det;
     if old.id == new.id {
         // only the original Eye of Zomm does not take hold again (SPELL_NO_HOLD)
         if old.id == SPELL_EYE_OF_ZOMM {
@@ -263,21 +275,18 @@ pub(crate) fn compare_res(
         return Stack::Coexist;
     }
     // a bard song and a spell that is not, both beneficial, stack
-    if crate::bard::is_bard_song(old) != crate::bard::is_bard_song(new)
-        && !a.detrimental
-        && !b.detrimental
-    {
+    if crate::bard::is_bard_song(old) != crate::bard::is_bard_song(new) && !a_det && !b_det {
         return Stack::Coexist;
     }
-    // identical effects in every slot: the same line (no stacking commands), and a single target version does
-    // not overwrite the group one it equals
+    // identical effects in every slot (or the same spell): the same line, which skips the stacking commands; a
+    // single target version does not overwrite the group one it equals
     let effect_match =
-        old.id != new.id && a.effect_id == b.effect_id && !a.effect_id.contains(&se::MANA_BURN);
+        old.id == new.id || (a.effect_id == b.effect_id && !a.effect_id.contains(&se::MANA_BURN));
     let mut values_equal = true;
 
-    let mut result = Stack::Coexist;
-    for i in 0..a.effect_id.len() {
-        if !effect_match {
+    // the special checks of every slot come before any value comparison
+    if !effect_match {
+        for i in 0..a.effect_id.len() {
             // SE_Screech (123): with a Screech 1 buff, a Screech -1 spell is refused (the message is not sent)
             if mob.spellbonuses.more.screech == 1 && b.effect_id[i] == 123 && b.base_value[i] == -1
             {
@@ -286,18 +295,20 @@ pub(crate) fn compare_res(
             if stacker_blocks(mob, old, existing, b.effect_id[i]) {
                 return Stack::Reject;
             }
+            // an overwrite command of the new spell, else (`else if`) a block command of the old one
+            let overwrites = b.effect_id[i] == se::STACKING_COMMAND_OVERWRITE;
             for (s, o, buff, command, verdict) in [
                 (
                     b,
                     a,
-                    existing,
+                    &existing0,
                     se::STACKING_COMMAND_OVERWRITE,
                     Stack::Replace,
                 ),
-                (a, b, incoming, se::STACKING_COMMAND_BLOCK, Stack::Reject),
+                (a, b, &incoming0, se::STACKING_COMMAND_BLOCK, Stack::Reject),
             ] {
                 if s.effect_id[i] != command
-                    || (command == se::STACKING_COMMAND_BLOCK && b.detrimental)
+                    || (command == se::STACKING_COMMAND_BLOCK && (overwrites || b_det))
                 {
                     continue;
                 }
@@ -309,6 +320,9 @@ pub(crate) fn compare_res(
                 }
             }
         }
+    }
+    let mut result = Stack::Coexist;
+    for i in 0..a.effect_id.len() {
         let effect = a.effect_id[i];
         if effect != b.effect_id[i]
             || f.is_blank_spell_effect(old.id, a, i)
@@ -328,26 +342,32 @@ pub(crate) fn compare_res(
         if (effect == 1 || effect == se::AC_V2) && b.base_value[i] < 0 {
             continue;
         }
+        // two casters' detrimental DoTs on an NPC, and two different detrimental DoTs, stack
+        if effect == se::CURRENT_HP && a_det && b_det && (distinct_dot_casters || old.id != new.id)
+        {
+            continue;
+        }
         // SE_CompleteHeal never stacks or overwrites
         if effect == se::COMPLETE_HEAL {
             return Stack::Reject;
         }
-        if effect == se::CURRENT_HP {
-            if a.detrimental && !b.detrimental {
-                return Stack::Reject;
-            }
-            if b.detrimental && (!a.detrimental || old.id != new.id || distinct_dot_casters) {
-                continue;
-            }
-        }
-        let x = value(f, mob, a, i, existing, rng);
-        let y = value(f, mob, b, i, incoming, rng);
+        let x = value(f, mob, a, i, &existing0, rng);
+        let y = value(f, mob, b, i, &incoming0, rng);
         if effect == 3 {
             if x < 0 && y > 0 {
                 return Stack::Reject;
             }
             if y < 0 && x > 0 {
                 continue;
+            }
+        }
+        // DoTs do not overwrite regeneration but block regeneration spells (both with a duration)
+        if a.buff_duration > 0 && b.buff_duration > 0 && effect == se::CURRENT_HP {
+            if !a_det && b_det {
+                continue;
+            }
+            if a_det && !b_det {
+                return Stack::Reject;
             }
         }
         let offset = i64::from(effect == 11 || effect == 98) * 100;
@@ -496,8 +516,12 @@ impl Server {
         let mob = self.spell_mob(id)?;
         let npc = mob.is_npc;
         // Client::GetFirstBuffSlot / Client::GetLastBuffSlot / Mob::GetLastBuffSlot: a song in the short slots, another buff in the long ones, an NPC's in 0..MaxBuffSlotsNPC
+        // IsDisciplineBuff: a discipline on oneself
+        let disc = !npc && spell.extra.ints.is_discipline != 0 && spell.formula.target_type == 6;
         let (start, end) = if npc {
             (0, NpcSlots::of(&self.rules).buff)
+        } else if disc {
+            (DISC_SLOT, DISC_SLOT + 1)
         } else if spell.short_buff {
             (LONG_SLOTS, LONG_SLOTS + SHORT_SLOTS)
         } else {
@@ -541,7 +565,10 @@ impl Server {
                     blocked = Some(old.row.spell_id);
                     break;
                 }
-                Stack::Replace => replace.push(i),
+                // AddBuff: only the first buff it would overwrite is queued (`ret == 1 && !will_overwrite`); the
+                // others stay
+                Stack::Replace if replace.is_empty() => replace.push(i),
+                Stack::Replace => {}
             }
         }
         if let Some(blocking) = blocked {
@@ -595,11 +622,14 @@ impl Server {
             self.quest_spell_blocked(id, buff.caster, blocking, spell.id);
             return None;
         }
-        let slot = replace
-            .iter()
-            .copied()
-            .find(|i| (start..end).contains(i))
-            .or_else(|| (start..end).find(|&i| buffs.slots[i].is_none()));
+        // the slot of the buff it overwrites (whatever window it is in), else the first free one of the window
+        // (a discipline buff takes its own slot first: spells.cpp:3644 skips the overwritten slot for it)
+        let free = (start..end).find(|&i| buffs.slots[i].is_none());
+        let slot = if disc {
+            free.or(replace.first().copied())
+        } else {
+            replace.first().copied().or(free)
+        };
         let slot = match slot {
             Some(s) => s,
             // Mob::AddBuff: no room and nothing to overwrite: a detrimental buff takes the slot of the first
@@ -625,6 +655,12 @@ impl Server {
                     .slots
                     .iter()
                     .enumerate()
+                    // GetMaxBuffSlots: the long buffs only
+                    .take(if npc {
+                        NpcSlots::of(&self.rules).buff
+                    } else {
+                        LONG_SLOTS
+                    })
                     .filter(|(_, b)| {
                         b.as_ref()
                             .and_then(|b| self.spells.get(b.row.spell_id))
@@ -854,6 +890,7 @@ mod tests {
         result.formula.effect_id[0] = effect;
         result.formula.base_value[0] = strength;
         result.formula.formula[0] = 100;
+        result.formula.good_effect = 1;
         result
     }
 
@@ -960,6 +997,7 @@ mod tests {
         );
         let mut dot = spell(110, 0, -10);
         dot.formula.detrimental = true;
+        dot.formula.good_effect = 0;
         dot.formula.buff_duration_formula = 3;
         assert_eq!(
             decide(&dot, 10, &dot, 9),
@@ -998,6 +1036,7 @@ mod tests {
     fn separate_npc_dot_casters_stack_unless_spell_is_exempt() {
         let mut dot = spell(100, se::CURRENT_HP, -15);
         dot.formula.detrimental = true;
+        dot.formula.good_effect = 0;
         let decide = |dot: &SpellData, caster: u16, npc| {
             compare(
                 &eq_formulas::Vanilla,
@@ -1036,6 +1075,28 @@ mod tests {
         assert_eq!(decide(&mob), Stack::Coexist);
         mob.spellbonuses.more.screech = 1;
         assert_eq!(decide(&mob), Stack::Reject);
+    }
+
+    /// CheckStackConflict runs the stacking commands of every slot before it compares any value (spells.cpp:3150-3270,
+    /// then 3300): an overwrite command in slot 1 wins over a weaker value in slot 0.
+    #[test]
+    fn stacking_commands_come_before_the_value_comparison() {
+        let old = spell(100, 4, 15);
+        let mut new = spell(101, 4, 10);
+        new.formula.effect_id[1] = se::STACKING_COMMAND_OVERWRITE;
+        new.formula.base_value[1] = 4;
+        new.formula.formula[1] = 201;
+        new.formula.max_value[1] = 16;
+        let got = compare(
+            &eq_formulas::Vanilla,
+            (&old, &buff(1, 10)),
+            (&new, &buff(1, 10)),
+            false,
+            &Mob::default(),
+            &[],
+            &mut NoRoll,
+        );
+        assert_eq!(got, Stack::Replace);
     }
 
     #[test]
@@ -1130,6 +1191,73 @@ mod slot_tests {
         assert_eq!(s.add_spell_buff(c, &dot, row(701)), Some(0));
         let b = s.buffs_mut(c).unwrap();
         assert_eq!(b.slots[0].as_ref().map(|b| b.row.spell_id), Some(701));
+    }
+
+    /// AddBuff: a spell that would overwrite two buffs fades only the first (`ret == 1 && !will_overwrite`,
+    /// spells.cpp:3633) and takes its slot, whatever the window (spells.cpp:3644).
+    #[tokio::test]
+    async fn only_the_first_overwritable_buff_is_replaced_in_its_own_slot() {
+        use crate::spell_effects::tests::{spell, zone_fixture};
+        let (mut s, c, _) = zone_fixture();
+        for (slot, id, eff) in [(3usize, 800u16, 1), (7, 801, 4)] {
+            let mut old = spell(id, eff, 5, 100, false);
+            old.formula.good_effect = 1;
+            s.spells.insert_for_test(old);
+            let b = s.buffs_mut(c).unwrap();
+            b.slots.resize_with(slot + 1, || None);
+            b.slots[slot] = Some(Buff {
+                row: CharacterBuffs {
+                    spell_id: id,
+                    caster_level: 10,
+                    ticsremaining: 50,
+                    ..Default::default()
+                },
+                caster: 0,
+            });
+        }
+        let mut new = spell(802, 1, 100, 100, false);
+        new.formula.effect_id[1] = 4;
+        new.formula.formula[1] = 100;
+        new.formula.base_value[1] = 100;
+        new.formula.good_effect = 1;
+        s.spells.insert_for_test(new.clone());
+        let row = Buff {
+            row: CharacterBuffs {
+                spell_id: 802,
+                caster_level: 10,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        };
+        assert_eq!(s.add_spell_buff(c, &new, row), Some(3));
+        let b = s.buffs_mut(c).unwrap();
+        assert_eq!(b.slots[3].as_ref().map(|b| b.row.spell_id), Some(802));
+        assert_eq!(b.slots[7].as_ref().map(|b| b.row.spell_id), Some(801));
+    }
+
+    /// Client::GetFirstBuffSlot(disc): a discipline buff on oneself lives in the slot after the long and short
+    /// ones (62, RoF2 DISC_BUFFS), not in a long slot (spells.cpp:3564, 3504).
+    #[tokio::test]
+    async fn a_discipline_buff_takes_the_discipline_slot() {
+        use crate::spell_effects::tests::{spell, zone_fixture};
+        let (mut s, c, _) = zone_fixture();
+        let mut disc = spell(900, 1, 5, 100, false);
+        disc.formula.good_effect = 1;
+        disc.formula.target_type = 6;
+        disc.extra.ints.is_discipline = 1;
+        s.spells.insert_for_test(disc.clone());
+        let row = Buff {
+            row: CharacterBuffs {
+                spell_id: 900,
+                caster_level: 10,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        };
+        assert_eq!(s.add_spell_buff(c, &disc, row), Some(DISC_SLOT));
+        assert_eq!(DISC_SLOT, 62);
     }
 
     /// CheckStackConflict's Eye of Zomm: cast again while it is on, it does not take hold, and the mob is told

@@ -1,6 +1,6 @@
 # Quest events. Written by `eq-ledger write`; do not edit. See README.md.
 unit	state	rust	eq-bot	note
-EVENT_SAY	present	crates/zone/src/chat.rs	tests/common/mod.rs tests/diff_cpp.rs tests/full_flow.rs tests/ops_eq/chat_calls.rs tests/ops_eq/depop_timer.rs tests/ops_eq/harness.rs tests/ops_eq/proximity.rs tests/scenarios/gm_events_points.rs tests/scenarios/uncovered.rs tests/soak.rs	event_say
+EVENT_SAY	present	crates/zone/src/chat.rs	tests/common/mod.rs tests/diff_cpp.rs tests/full_flow.rs tests/ops_eq/chat_calls.rs tests/ops_eq/depop_timer.rs tests/ops_eq/harness.rs tests/ops_eq/proximity.rs tests/ops_eq/task_selector.rs tests/ops_eq/task_speak.rs tests/scenarios/gm_events_points.rs tests/scenarios/uncovered.rs tests/soak.rs	event_say
 EVENT_TRADE	present	crates/zone/src/quest.rs	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_npc_handin.rs	event_trade
 EVENT_DEATH	present	crates/zone/src/death.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_g7b.rs	event_death
 EVENT_SPAWN	present	crates/zone/src/zone_npcs.rs	tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_harness.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/proximity.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/quest_events_more_g7b.rs tests/soak.rs	event_spawn
@@ -58,7 +58,7 @@ EVENT_FISH_FAILURE	present	crates/zone/src/fishing.rs	tests/scenarios/gm_events_
 EVENT_CLICK_OBJECT	present	crates/zone/src/doors.rs	tests/scenarios/gm_events_click_object.rs	event_click_object
 EVENT_DISCOVER_ITEM	present	crates/zone/src/discovery.rs	tests/scenarios/gm_events_forage.rs	event_discover_item
 EVENT_DISCONNECT	present	crates/zone/src/client_process.rs	tests/scenarios/gm_events.rs	event_disconnect
-EVENT_CONNECT	present	crates/zone/src/client_packet.rs	tests/g7c/lua_client_profile.rs tests/g7c/lua_constants.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_spell_preds.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_tables.rs tests/ops_eq/harness.rs tests/ops_eq/lua_bots_off.rs tests/scenarios/gm_events.rs tests/scenarios/gm_events_more.rs tests/scenarios/quest_events_more_g7b.rs	event_connect
+EVENT_CONNECT	present	crates/zone/src/client_packet.rs	tests/g7c/lua_client_profile.rs tests/g7c/lua_constants.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_spell_preds.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_tables.rs tests/ops_eq/harness.rs tests/ops_eq/lua_bots_off.rs tests/ops_eq/task_selector.rs tests/ops_eq/task_speak.rs tests/scenarios/gm_events.rs tests/scenarios/gm_events_more.rs tests/scenarios/quest_events_more_g7b.rs	event_connect
 EVENT_ITEM_TICK	excluded	upstream 1d9cb5c never raises it (event_codes.h: "Unused, keeping so event IDs don't get out of wack")		evidence.tsv
 EVENT_DUEL_WIN	present	crates/zone/src/pvp.rs	tests/scenarios/gm_events_duel.rs	event_duel_win
 EVENT_DUEL_LOSE	present	crates/zone/src/pvp.rs	tests/scenarios/gm_events_duel.rs	event_duel_lose
@@ -85,7 +85,7 @@ EVENT_SPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/scenarios/gm_events_
 EVENT_DEATH_ZONE	present	crates/zone/src/quest.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_more_g7b.rs	event_death_zone
 EVENT_USE_SKILL	present	crates/zone/src/special_attacks.rs	tests/scenarios/gm_events_skill_aa.rs	event_use_skill
 EVENT_COMBINE_VALIDATE	present	crates/zone/src/tradeskills.rs	tests/scenarios/gm_events_combine.rs	event_combine_validate
-EVENT_BOT_COMMAND	excluded	S1 bots		event_bot_command
+EVENT_BOT_COMMAND	missing			event_bot_command: not a name in crates/eq-quest-lua
 EVENT_WARP	present	crates/zone/src/cheat_manager.rs	tests/scenarios/gm_events_warp.rs	event_warp
 EVENT_TEST_BUFF	present	crates/zone/src/spell_client_ops.rs	tests/scenarios/gm_events_say_buff.rs	event_test_buff
 EVENT_COMBINE	present	crates/zone/src/tradeskills.rs	tests/scenarios/gm_events_combine.rs	event_combine
@@ -113,11 +113,11 @@ EVENT_LEVEL_DOWN	present	crates/zone/src/vitals.rs	tests/scenarios/gm_events_mor
 EVENT_GM_COMMAND	present	crates/zone/src/gmcmd.rs	tests/scenarios/gm_events.rs	event_gm_command
 EVENT_DESPAWN	present	crates/zone/src/zone_npcs.rs	tests/scenarios/gm_events_npc.rs	event_despawn
 EVENT_DESPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/scenarios/gm_events_npc.rs	event_despawn_zone
-EVENT_BOT_CREATE	excluded	S1 bots		event_bot_create
+EVENT_BOT_CREATE	missing			event_bot_create: not a name in crates/eq-quest-lua
 EVENT_AUGMENT_INSERT_CLIENT	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_augment.rs	event_augment_insert_client
 EVENT_AUGMENT_REMOVE_CLIENT	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_augment.rs	event_augment_remove_client
-EVENT_EQUIP_ITEM_BOT	excluded	S1 bots		event_equip_item_bot
-EVENT_UNEQUIP_ITEM_BOT	excluded	S1 bots		event_unequip_item_bot
+EVENT_EQUIP_ITEM_BOT	missing			event_equip_item_bot: not a name in crates/eq-quest-lua
+EVENT_UNEQUIP_ITEM_BOT	missing			event_unequip_item_bot: not a name in crates/eq-quest-lua
 EVENT_DAMAGE_GIVEN	present	crates/zone/src/quest_mob_query.rs	tests/scenarios/quest_events_g7b.rs	event_damage_given
 EVENT_DAMAGE_TAKEN	present	crates/zone/src/quest_mob_query.rs	tests/scenarios/quest_events_g7b.rs	event_damage_taken
 EVENT_ITEM_CLICK_CLIENT	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_item_click.rs	event_item_click_client
@@ -148,5 +148,5 @@ EVENT_READ_ITEM	present	crates/zone/src/item_use.rs	tests/scenarios/gm_events_re
 EVENT_PET_COMMAND	excluded	upstream 1d9cb5c has the Lua handler but no call site raises it		evidence.tsv
 EVENT_CHARM_START	present	crates/zone/src/pet_kinds.rs	tests/scenarios/gm_events_charm.rs	event_charm_start
 EVENT_CHARM_END	present	crates/zone/src/pet_kinds.rs	tests/scenarios/gm_events_charm.rs	event_charm_end
-EVENT_SPELL_EFFECT_BOT	excluded	S1 bots		
-EVENT_SPELL_EFFECT_BUFF_TIC_BOT	excluded	S1 bots		
+EVENT_SPELL_EFFECT_BOT	missing			: not a name in crates/eq-quest-lua
+EVENT_SPELL_EFFECT_BUFF_TIC_BOT	missing			: not a name in crates/eq-quest-lua

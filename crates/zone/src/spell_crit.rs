@@ -178,7 +178,7 @@ impl Server {
     }
 
     /// `GetAA(id)`: the ranks of an AA the client has (0 for an NPC or none).
-    fn aa_ranks_of(&self, id: u16, aa: u32) -> i64 {
+    pub(crate) fn aa_ranks_of(&self, id: u16, aa: u32) -> i64 {
         self.entity
             .clients
             .get(&id)

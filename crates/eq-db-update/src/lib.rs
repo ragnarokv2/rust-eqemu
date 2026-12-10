@@ -4,8 +4,10 @@
 //! The entries are upstream's (`manifest.rs`, written by `eqdb-gen --update-manifest`). What differs from
 //! the C++:
 //! - where the C++ calls `std::exit(1)` the functions return [`Fatal`]; the program that called ends.
-//! - the bot manifest is not carried and the binary's bot version is always 0 (bots are out of scope);
-//!   the `bots_version` column of `db_version` is still added, since `db_version` is read with it.
+//! - the binary's bot version is 0 unless `Bots:Enabled` is true ([`DatabaseUpdate::set_bots_enabled`],
+//!   `GetBinaryDatabaseVersions`); the bot manifest then runs after the others.
+//! - upstream's world also turns `Bots:Enabled` on when it finds a `bot_data` table; this port does not
+//!   (see docs/plans/b1-bot-tables.md).
 
 pub mod dump;
 pub mod manifest;
@@ -17,7 +19,8 @@ use mysql_async::prelude::Queryable;
 use mysql_async::{Pool, Row, Value};
 
 pub use manifest::{
-    CURRENT_BINARY_DATABASE_VERSION, CUSTOM_BINARY_DATABASE_VERSION, MANIFEST, MANIFEST_CUSTOM,
+    CURRENT_BINARY_BOTS_DATABASE_VERSION, CURRENT_BINARY_DATABASE_VERSION,
+    CUSTOM_BINARY_DATABASE_VERSION, MANIFEST, MANIFEST_BOTS, MANIFEST_CUSTOM,
 };
 
 /// `ManifestEntry`
@@ -88,6 +91,7 @@ pub struct DatabaseUpdate {
     pub binary: DatabaseVersion,
     pub entries: &'static [Entry],
     pub entries_custom: &'static [Entry],
+    pub entries_bots: &'static [Entry],
     pub input: Input,
     /// `is_atty()`
     pub terminal: bool,
@@ -108,9 +112,35 @@ impl DatabaseUpdate {
             },
             entries: MANIFEST,
             entries_custom: MANIFEST_CUSTOM,
+            entries_bots: MANIFEST_BOTS,
             input: stdin_word,
             terminal: std::io::stdin().is_terminal(),
         }
+    }
+
+    /// `RuleB(Bots, Enabled)` as `GetBinaryDatabaseVersions` reads it: the binary's bot version is
+    /// `CURRENT_BINARY_BOTS_DATABASE_VERSION` when true, else 0.
+    pub fn set_bots_enabled(mut self, enabled: bool) -> DatabaseUpdate {
+        self.binary.bots_database_version = if enabled {
+            CURRENT_BINARY_BOTS_DATABASE_VERSION
+        } else {
+            0
+        };
+        self
+    }
+
+    /// `Bots:Enabled` of the `default` ruleset in `rule_values`, which is what the C++ has loaded when it
+    /// builds the binary versions (`LoadRules(&database, "default")`). A missing row or table is false.
+    pub async fn bots_enabled_in_database(&self) -> bool {
+        let r = rows(
+            &self.database,
+            "SELECT `rule_value` FROM `rule_values` WHERE `rule_name` = 'Bots:Enabled' AND `ruleset_id` = \
+             (SELECT `ruleset_id` FROM `rule_sets` WHERE `name` = 'default' LIMIT 1) LIMIT 1",
+        )
+        .await;
+        r.ok()
+            .and_then(|r| r.first().and_then(|r| cell(r, 0)))
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "1"))
     }
 
     /// `SetContentDatabase`
@@ -177,6 +207,12 @@ impl DatabaseUpdate {
                 "custom_version",
                 v.custom_database_version,
                 b.custom_database_version,
+            ),
+            (
+                self.entries_bots,
+                "bots_version",
+                v.bots_database_version,
+                b.bots_database_version,
             ),
         ] {
             if self.update_manifest(entries, low, high).await? {
@@ -379,6 +415,15 @@ impl DatabaseUpdate {
             b.server_database_version,
             state(v.server_database_version == b.server_database_version)
         );
+        if b.bots_database_version > 0 {
+            eq_log::info!(
+                "{:>8} | database [{}] binary [{}] {}",
+                "Bots",
+                v.bots_database_version,
+                b.bots_database_version,
+                state(v.bots_database_version == b.bots_database_version)
+            );
+        }
         if b.custom_database_version > 0 {
             eq_log::info!(
                 "{:>8} | database [{}] binary [{}] {}",
@@ -393,8 +438,9 @@ impl DatabaseUpdate {
             "Config"
         );
         eq_log::info!("{}", rule());
-        // the bot version is always up to date: bots are not enabled in this port
+        // the bot version is optional: a binary version of 0 (Bots:Enabled false) is always up to date
         v.server_database_version >= b.server_database_version
+            && v.bots_database_version >= b.bots_database_version
             && v.custom_database_version >= b.custom_database_version
     }
 
@@ -525,6 +571,47 @@ mod tests {
         // an empty match is in every text
         assert!(run("contains", "", ""));
         assert!(!run("missing", "", "x"));
+    }
+
+    /// common/database/database_update.cpp:51-57 (`GetBinaryDatabaseVersions`) and :395-396
+    /// (`CheckVersionsUpToDate`): the bot version is 0 unless Bots:Enabled, and then a database below
+    /// 9055 is out of date; with the rule off any bot version is up to date.
+    #[test]
+    fn the_bot_version_follows_the_rule() {
+        let pool = || mysql_async::Pool::new("mysql://x@127.0.0.1:1/x");
+        let off = DatabaseUpdate::new(pool());
+        assert_eq!(off.get_binary_database_versions().bots_database_version, 0);
+        let on = DatabaseUpdate::new(pool()).set_bots_enabled(true);
+        let b = on.get_binary_database_versions();
+        assert_eq!(b.bots_database_version, 9055);
+        let v = |bots| DatabaseVersion {
+            server_database_version: b.server_database_version,
+            bots_database_version: bots,
+            custom_database_version: 0,
+        };
+        assert!(DatabaseUpdate::check_versions_up_to_date(
+            v(0),
+            off.get_binary_database_versions()
+        ));
+        assert!(!DatabaseUpdate::check_versions_up_to_date(v(9054), b));
+        assert!(DatabaseUpdate::check_versions_up_to_date(v(9055), b));
+    }
+
+    /// common/database/database_update_manifest_bots.h and common/version.h:42
+    /// (`CURRENT_BINARY_BOTS_DATABASE_VERSION` 9055).
+    #[test]
+    fn the_bot_manifest_is_upstreams() {
+        assert_eq!(CURRENT_BINARY_BOTS_DATABASE_VERSION, 9055);
+        assert_eq!(MANIFEST_BOTS.first().map(|e| e.version), Some(9035));
+        assert_eq!(
+            MANIFEST_BOTS.last().map(|e| e.version),
+            Some(CURRENT_BINARY_BOTS_DATABASE_VERSION)
+        );
+        assert!(
+            MANIFEST_BOTS
+                .windows(2)
+                .all(|w| w[0].version <= w[1].version)
+        );
     }
 
     #[test]

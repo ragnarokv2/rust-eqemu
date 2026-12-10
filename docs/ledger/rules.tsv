@@ -666,7 +666,7 @@ TaskSystem:UpdateOneElementPerTask	present	crates/zone/src/task_manager.rs	-	boo
 TaskSystem:MaxUpdateMessages	present	crates/zone/src/task_manager.rs	-	int
 Range:Say	present	crates/zone/src/adventure.rs	-	int
 Range:Emote	present	crates/eq-formulas/src/rules.rs	-	int
-Range:BeginCast	present	crates/zone/src/npc_spells.rs	-	int
+Range:BeginCast	present	crates/zone/src/bot/spells/cast.rs	-	int
 Range:Anims	present	crates/zone/src/combat.rs	-	int
 Range:SpellParticles	excluded	read by Client::SendSpellAnim, which no client code calls (only Bot::SendSpellAnim does: S1 bots)	-	evidence.tsv
 Range:DamageMessages	present	crates/zone/src/combat.rs	-	int
@@ -683,7 +683,7 @@ Bots:AllowCamelCaseNames	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:AllowBotEquipAnyRaceGear	present	crates/zone/src/bot/commands/itemuse.rs	-	bool
 Bots:CommandSpellRank	missing		-	int
 Bots:CreationLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
-Bots:FinishBuffing	present	crates/zone/src/bot/spells/casting.rs	-	bool
+Bots:FinishBuffing	present	crates/zone/src/bot/spells/cast.rs	-	bool
 Bots:GroupBuffing	missing		-	bool
 Bots:RaidBuffing	present	crates/zone/src/bot/spells/targets.rs	-	bool
 Bots:HealRotationMaxMembers	missing		-	int

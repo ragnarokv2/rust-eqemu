@@ -285,7 +285,7 @@ zone/bot.cpp Bot::CalcWIS	unknown		-
 zone/bot.cpp Bot::Camp	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::CanCastSpellType	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::CastChecks	present	crates/zone/src/bot/spells/casting.rs	-	
-zone/bot.cpp Bot::CastSpell	unknown		-	
+zone/bot.cpp Bot::CastSpell	present	crates/zone/src/bot/spells/cast.rs	-	
 zone/bot.cpp Bot::ChangeBotRangedWeapons	unknown		-	
 zone/bot.cpp Bot::CheckBotDoubleAttack	unknown		-	
 zone/bot.cpp Bot::CheckCampSpawnConditions	present	crates/zone/src/bot/commands/manage.rs	-	
@@ -322,7 +322,7 @@ zone/bot.cpp Bot::DestroyHealRotation	unknown		-
 zone/bot.cpp Bot::DetermineSpellTargets	unknown		-	
 zone/bot.cpp Bot::DoAttackRounds	unknown		-	
 zone/bot.cpp Bot::DoBuffTic	unknown		-	
-zone/bot.cpp Bot::DoCastSpell	unknown		-	
+zone/bot.cpp Bot::DoCastSpell	present	crates/zone/src/bot/spells/cast.rs	-	
 zone/bot.cpp Bot::DoClassAttacks	unknown		-	
 zone/bot.cpp Bot::DoCombatPositioning	unknown		-	
 zone/bot.cpp Bot::DoEnduranceUpkeep	unknown		-	
@@ -819,10 +819,10 @@ zone/bot_raid.cpp Raid::GetRaidGroupMembers	unknown		-
 zone/bot_raid.cpp Raid::HandleBotGroupDisband	unknown		-	
 zone/bot_raid.cpp Raid::HandleOfflineBots	unknown		-	
 zone/botspellsai.cpp Bot::AICastSpell	unknown		-	
-zone/botspellsai.cpp Bot::AIDoSpellCast	unknown		-	
+zone/botspellsai.cpp Bot::AIDoSpellCast	present	crates/zone/src/bot/spells/cast.rs	-	
 zone/botspellsai.cpp Bot::AIHealRotation	unknown		-	
 zone/botspellsai.cpp Bot::AI_AddBotSpells	present	crates/zone/src/bot/spells/list.rs	-	
-zone/botspellsai.cpp Bot::AI_Bot_Event_SpellCastFinished	unknown		-	
+zone/botspellsai.cpp Bot::AI_Bot_Event_SpellCastFinished	present	crates/zone/src/bot/spells/state.rs	-	
 zone/botspellsai.cpp Bot::AI_EngagedCastCheck	unknown		-	
 zone/botspellsai.cpp Bot::AI_IdleCastCheck	unknown		-	
 zone/botspellsai.cpp Bot::AI_PursueCastCheck	unknown		-	
@@ -10864,7 +10864,7 @@ zone/spells.cpp Mob::CalcDestFromHeading	excluded	BeamDirectional's end point; t
 zone/spells.cpp Mob::CalcFearResistChance	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spells.cpp Mob::CalcResistChanceBonus	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spells.cpp Mob::CanBuffStack	present	crates/zone/src/npc_spells.rs	-	
-zone/spells.cpp Mob::CastSpell	present	crates/zone/src/gmcmd_gap_b.rs	-	
+zone/spells.cpp Mob::CastSpell	present	crates/zone/src/bot/spells/cast.rs	-	
 zone/spells.cpp Mob::CastedSpellFinished	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::CheckFizzle	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::CheckItemRaceClassDietyRestrictionsOnCast	present	crates/zone/src/item_use.rs	-	

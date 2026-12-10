@@ -12,6 +12,7 @@
 //! - `list.rs`: the list a bot casts from (`GetBotSpells`, `AI_AddBotSpells`), the `bot_spell_settings` of a
 //!   bot and `GetChanceToCastBySpellType`.
 
+pub mod cast;
 pub mod casting;
 pub mod chances;
 pub mod immunity;

@@ -1030,6 +1030,8 @@ impl Server {
                 FIZZLE
             };
             self.send_cast_fizzle(id, spell_id, slot, msg);
+            // DoCastSpell: TryTriggerOnCastRequirement
+            crate::client_packet::heap(|| self.try_trigger_on_cast_requirement(id)).await;
             return;
         }
         // DoCastSpell, after the fizzle roll: too little mana is INSUFFICIENT_MANA, then the interrupt
@@ -1583,7 +1585,11 @@ impl Server {
             interrupt_chance(
                 cast.origin,
                 c.position,
-                c.pp.skills[eq_formulas::mob::skill::CHANNELING],
+                // GetSkill: with the skill modifier of the worn items
+                crate::bonuses::ItemBonuses::calc(c, &self.rules).modded_skill(
+                    eq_formulas::mob::skill::CHANNELING,
+                    c.pp.skills[eq_formulas::mob::skill::CHANNELING],
+                ) as _,
                 cast.attacks,
                 channel_bonus,
             )
@@ -1793,11 +1799,12 @@ impl Server {
             let end = c.endurance;
             c.set_endurance(end - end_cost.min(end));
         }
-        if entry.formula.recovery_time != 0 {
-            c.casting.recovery = Some(Timer::new(entry.formula.recovery_time));
-        }
+        // CastedSpellFinished: the rapid recast timer, `delaytimer` with a 10 ms `spellend_timer` (spells.cpp:1847).
+        // The spell's own recovery_time is not read here: upstream never enforces it as a lockout.
+        c.casting.recovery = Some(Timer::new(10));
         // a discipline's reuse is its persistent timer, not the gem's
-        if recast_ms != 0 && cast.slot != DISCIPLINE_SLOT {
+        // (`recast_time > 1000`: a spell with a shorter recast starts no timer, spells.cpp:2812)
+        if recast_ms != 0 && entry.formula.recast_time > 1000 && cast.slot != DISCIPLINE_SLOT {
             // SpellFinished: "Setting long reuse timer", kept through a zone change
             let persist = entry.formula.recast_time > 1000 && entry.extra.ints.is_discipline == 0;
             c.start_spell_recast(entry.id, recast_ms, persist);
@@ -1840,12 +1847,15 @@ impl Server {
         // (MemorizeSpell, memSpellSpellbar = 3). A bard's song gets the gem refresh only with
         // Character:EnableBardMelody (upstream writes `RuleB(Spells, EnableBardMelody)`; the macro ignores
         // the category).
-        let refresh_gem = casted
+        // (Client::MemorizeSpell takes any slot inside the spellbook, 720 in RoF2: an item's or an ability's too;
+        // a bard song from a gem is the one case that skips it)
+        let bard_song_mode = mob.class == crate::bard::BARD
+            && crate::bard::is_bard_song(entry)
             && cast.slot < MAX_GEMS
-            && cast.aa_rank == 0
-            && cast.item_slot < 0
-            && (!(mob.class == crate::bard::BARD && crate::bard::is_bard_song(entry))
-                || self.rules.b("Character:EnableBardMelody"));
+            && entry.formula.buff_duration != 0xFFFF;
+        let refresh_gem = casted
+            && cast.slot < 720
+            && (!bard_song_mode || self.rules.b("Character:EnableBardMelody"));
         if refresh_gem && let Some(c) = self.entity.clients.get_mut(&id) {
             let mut p = cast.slot.to_le_bytes().to_vec();
             p.extend(u32::from(entry.id).to_le_bytes());
@@ -2568,6 +2578,8 @@ mod knight_tests {
         c.restore_spell_recasts(now + 300);
         assert_eq!({ c.pp.abilitySlotRefresh }, 4_000_000);
         c.ptimers.start(crate::ptimer::HARM_TOUCH, 4300, now - 4301);
+        // past the 10 ms rapid recast delay of the first cast
+        crate::timer::set_for_test(11_000);
         s.handle_cast_spell(client, &p).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 200);
         // not the class's ability
@@ -2778,6 +2790,36 @@ mod knight_tests {
         );
     }
 
+    /// SpellFinished starts a spell reuse timer only for a recast_time over 1000 ms (spells.cpp:2812).
+    #[tokio::test]
+    async fn a_spell_with_a_short_recast_starts_no_reuse_timer() {
+        let (mut s, client, npc) = world(5);
+        let mut sp = spell(710, -100, 5, true);
+        sp.formula.recast_time = 500;
+        s.spells.insert_for_test(sp);
+        s.entity.clients.get_mut(&client).unwrap().pp.mem_spells[0] = 710;
+        s.handle_cast_spell(client, &gem_cast(0, 710, npc)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100, "it landed");
+        assert!(!s.entity.clients[&client].casting.recast.contains_key(&710));
+    }
+
+    /// CastedSpellFinished: Client::MemorizeSpell takes any slot inside the spellbook (spells.cpp:1824, client.cpp:3346),
+    /// so an item click refreshes its slot too.
+    #[tokio::test]
+    async fn an_item_click_sends_the_memorize_refresh_of_its_slot() {
+        let (mut s, client, _npc) = world(5);
+        let sp = spell(711, 5, 6, false);
+        s.spells.insert_for_test(sp.clone());
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        s.cast_spell_from_item_slot(client, client, &Arc::new(sp), -1, 0)
+            .await;
+        let memorized = s.entity.clients[&client]
+            .outbox
+            .iter()
+            .any(|(op, b)| *op == eq_rof2::ops::OP_MemorizeSpell && b[0..4] == 22u32.to_le_bytes());
+        assert!(memorized);
+    }
+
     /// Client::CheckFizzle: a GM's gem cast says why it cannot fizzle. InterruptSpell: the players near a bard who
     /// misses a note read MISSED_NOTE_OTHER (1219), not the plain interrupt line.
     #[tokio::test]
@@ -2969,6 +3011,7 @@ mod knight_tests {
             c.casting.recovery.is_some(),
             "the cast finished and recovers"
         );
+
         // the recast timer would answer first: take it away to reach the recovery refusal
         c.casting.recast.clear();
         c.outbox.clear();
@@ -2992,6 +3035,11 @@ mod knight_tests {
                 2i32.to_le_bytes().to_vec()
             )]
         );
+        // it holds for the 10 ms of CastedSpellFinished's delaytimer (spells.cpp:1847), not for the spell's
+        // recovery_time of 1500 ms, which upstream never enforces
+        crate::timer::set_for_test(10_020);
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert!(c.casting.recovery.as_mut().unwrap().check());
     }
 
     fn discipline_cast(spell: u16, target: u16) -> Vec<u8> {
@@ -3233,6 +3281,7 @@ mod knight_tests {
             .aa
             .ranks
             .insert(189, (1, 0));
+        crate::timer::set_for_test(11_000);
         s.handle_cast_spell(client, &p).await;
         assert!(s.entity.clients[&client].combat_hp() >= 1000, "all of it");
     }

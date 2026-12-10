@@ -299,7 +299,7 @@ zone/bot.cpp Bot::CheckIfIncapacitated	unknown		-
 zone/bot.cpp Bot::CheckItemReuseTimer	unknown		-	
 zone/bot.cpp Bot::CheckLoreConflict	unknown		-	
 zone/bot.cpp Bot::CheckSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot.cpp Bot::CheckSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
+zone/bot.cpp Bot::CheckSpellRecastTimer	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/bot.cpp Bot::CheckTripleAttack	unknown		-	
 zone/bot.cpp Bot::CleanBotBlockedBuffs	unknown		-	
 zone/bot.cpp Bot::ClearDisciplineReuseTimer	unknown		-	
@@ -413,8 +413,8 @@ zone/bot.cpp Bot::GetMaxSTR	unknown		-
 zone/bot.cpp Bot::GetMaxStat	unknown		-	
 zone/bot.cpp Bot::GetMaxWIS	unknown		-	
 zone/bot.cpp Bot::GetNeedsCured	unknown		-	
-zone/bot.cpp Bot::GetNeedsHateRedux	unknown		-	
-zone/bot.cpp Bot::GetNumberNeedingHealedInGroup	unknown		-	
+zone/bot.cpp Bot::GetNeedsHateRedux	present	crates/zone/src/bot/spells/ai_cast.rs	-	
+zone/bot.cpp Bot::GetNumberNeedingHealedInGroup	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/bot.cpp Bot::GetOwner	unknown		-	
 zone/bot.cpp Bot::GetOwnerOrSelf	unknown		-	
 zone/bot.cpp Bot::GetParentSpellType	present	crates/zone/src/bot/spells/types.rs	-	
@@ -426,7 +426,7 @@ zone/bot.cpp Bot::GetRawItemAC	unknown		-
 zone/bot.cpp Bot::GetReverseFactionCon	unknown		-	
 zone/bot.cpp Bot::GetSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::GetSpellByAA	unknown		-	
-zone/bot.cpp Bot::GetSpellByHealType	unknown		-	
+zone/bot.cpp Bot::GetSpellByHealType	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/bot.cpp Bot::GetSpellRecastRemainingTime	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::GetSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::GetSpellTargetList	present	crates/zone/src/bot/spells/targets.rs	-	
@@ -530,7 +530,7 @@ zone/bot.cpp Bot::SetBotEnforceSpellSetting	unknown		-
 zone/bot.cpp Bot::SetBotID	unknown		-	
 zone/bot.cpp Bot::SetBotSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::SetBotSpellID	unknown		-	
-zone/bot.cpp Bot::SetBotSpellRecastTimer	unknown		-	
+zone/bot.cpp Bot::SetBotSpellRecastTimer	present	crates/zone/src/bot/spells/ai_cast.rs	-	
 zone/bot.cpp Bot::SetCastedSpellType	unknown		-	
 zone/bot.cpp Bot::SetCombatJitter	unknown		-	
 zone/bot.cpp Bot::SetDefaultBotStance	present	crates/zone/src/bot/mod.rs	-	
@@ -818,7 +818,7 @@ zone/bot_raid.cpp Raid::GetRaidGroupBotMembers	unknown		-
 zone/bot_raid.cpp Raid::GetRaidGroupMembers	unknown		-	
 zone/bot_raid.cpp Raid::HandleBotGroupDisband	unknown		-	
 zone/bot_raid.cpp Raid::HandleOfflineBots	unknown		-	
-zone/botspellsai.cpp Bot::AICastSpell	unknown		-	
+zone/botspellsai.cpp Bot::AICastSpell	present	crates/zone/src/bot/spells/ai_cast.rs	-	
 zone/botspellsai.cpp Bot::AIDoSpellCast	present	crates/zone/src/bot/spells/cast.rs	-	
 zone/botspellsai.cpp Bot::AIHealRotation	unknown		-	
 zone/botspellsai.cpp Bot::AI_AddBotSpells	present	crates/zone/src/bot/spells/list.rs	-	
@@ -829,7 +829,7 @@ zone/botspellsai.cpp Bot::AI_PursueCastCheck	unknown		-
 zone/botspellsai.cpp Bot::AddSpellToBotEnforceList	unknown		-	
 zone/botspellsai.cpp Bot::AddSpellToBotList	present	crates/zone/src/bot/spells/list.rs	-	
 zone/botspellsai.cpp Bot::BotCastCure	unknown		-	
-zone/botspellsai.cpp Bot::BotCastHeal	unknown		-	
+zone/botspellsai.cpp Bot::BotCastHeal	present	crates/zone/src/bot/spells/ai_cast.rs	-	
 zone/botspellsai.cpp Bot::BotCastMez	unknown		-	
 zone/botspellsai.cpp Bot::BotCastNuke	unknown		-	
 zone/botspellsai.cpp Bot::BotCastPet	unknown		-	
@@ -845,7 +845,7 @@ zone/botspellsai.cpp Bot::GetBestBotSpellForHealOverTime	unknown		-
 zone/botspellsai.cpp Bot::GetBestBotSpellForMez	unknown		-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForNukeByBodyType	unknown		-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForNukeByTargetType	unknown		-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForPercentageHeal	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForPercentageHeal	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForRegularSingleTargetHeal	unknown		-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForResistDebuff	unknown		-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForRez	unknown		-	
@@ -854,7 +854,7 @@ zone/botspellsai.cpp Bot::GetBestBotSpellForVeryFastHeal	unknown		-
 zone/botspellsai.cpp Bot::GetBestBotWizardNukeSpellByTargetResists	unknown		-	
 zone/botspellsai.cpp Bot::GetBotMagicianPetType	unknown		-	
 zone/botspellsai.cpp Bot::GetBotSpellsBySpellType	unknown		-	
-zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffect	unknown		-	
+zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffect	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffectAndTargetType	unknown		-	
 zone/botspellsai.cpp Bot::GetChanceToCastBySpellType	present	crates/zone/src/bot/spells/list.rs	-	
 zone/botspellsai.cpp Bot::GetDebuffBotSpell	unknown		-	
@@ -10866,7 +10866,7 @@ zone/spells.cpp Mob::CalcResistChanceBonus	present	crates/eq-formulas/src/formul
 zone/spells.cpp Mob::CanBuffStack	present	crates/zone/src/npc_spells.rs	-	
 zone/spells.cpp Mob::CastSpell	present	crates/zone/src/bot/spells/cast.rs	-	
 zone/spells.cpp Mob::CastedSpellFinished	present	crates/zone/src/spells.rs	-	
-zone/spells.cpp Mob::CheckFizzle	present	crates/zone/src/spells.rs	-	
+zone/spells.cpp Mob::CheckFizzle	present	crates/zone/src/bot/spells/cast.rs	-	
 zone/spells.cpp Mob::CheckItemRaceClassDietyRestrictionsOnCast	present	crates/zone/src/item_use.rs	-	
 zone/spells.cpp Mob::CheckSpellLevelRestriction	present	crates/zone/src/spell_restriction.rs	-	
 zone/spells.cpp Mob::CheckStackConflict	present	crates/zone/src/buffs.rs	-	
@@ -14442,7 +14442,7 @@ common/spdat.cpp GetSpellResistType	present	crates/zone/src/quest_spell_preds.rs
 common/spdat.cpp GetSpellResurrectionSicknessCheck	present	crates/eq-quest-lua/src/api.rs	-	
 common/spdat.cpp GetSpellStatValue	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/spdat.cpp GetSpellTargetType	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
-common/spdat.cpp GetSpellTriggerSpellID	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat.cpp GetSpellTriggerSpellID	present	crates/zone/src/bot/spells/selectors.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp GetSpellViralMaximumSpreadTime	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp GetSpellViralMinimumSpreadTime	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp GetSpellViralSpreadRange	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv

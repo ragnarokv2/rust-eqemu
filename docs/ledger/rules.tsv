@@ -748,15 +748,15 @@ Bots:MinDelayBetweenInCombatCastAttempts	missing		-	int
 Bots:MaxDelayBetweenInCombatCastAttempts	missing		-	int
 Bots:MinDelayBetweenOutCombatCastAttempts	missing		-	int
 Bots:MaxDelayBetweenOutCombatCastAttempts	missing		-	int
-Bots:MezSuccessDelay	missing		-	int
-Bots:AEMezSuccessDelay	missing		-	int
+Bots:MezSuccessDelay	present	crates/zone/src/bot/spells/ai_cast.rs	-	int
+Bots:AEMezSuccessDelay	present	crates/zone/src/bot/spells/ai_cast.rs	-	int
 Bots:MezFailDelay	missing		-	int
 Bots:MezAEFailDelay	missing		-	int
 Bots:MinGroupHealTargets	missing		-	int
 Bots:MinGroupCureTargets	missing		-	int
 Bots:MinTargetsForAESpell	present	crates/zone/src/bot/spells/settings.rs	-	int
 Bots:MinTargetsForGroupSpell	present	crates/zone/src/bot/spells/settings.rs	-	int
-Bots:AllowBuffingHealingFamiliars	missing		-	bool
+Bots:AllowBuffingHealingFamiliars	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
 Bots:RunSpellTypeChecksOnBoot	missing		-	bool
 Bots:UseParentSpellTypeForChecks	missing		-	bool
 Bots:AllowForcedCastsBySpellID	missing		-	bool
@@ -784,9 +784,9 @@ Bots:PreventBotSpawnOnEngaged	present	crates/zone/src/bot/commands/manage.rs	-	b
 Bots:PreventBotCampOnEngaged	missing		-	bool
 Bots:CopySettingsOwnBotsOnly	missing		-	bool
 Bots:AllowCopySettingsAnon	missing		-	bool
-Bots:AllowCharmedPetBuffs	missing		-	bool
-Bots:AllowCharmedPetHeals	missing		-	bool
-Bots:AllowCharmedPetCures	missing		-	bool
+Bots:AllowCharmedPetBuffs	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
+Bots:AllowCharmedPetHeals	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
+Bots:AllowCharmedPetCures	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
 Bots:ShowResistMessagesToOwner	missing		-	bool
 Bots:BotBuffLevelRestrictions	missing		-	bool
 Bots:BotsUseLiveBlockedMessage	missing		-	bool

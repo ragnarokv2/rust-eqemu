@@ -232,10 +232,12 @@ which becomes a scenario (section 6).
 ### 7.1 Step 1 as of 2026-12-03
 
 *(Later updates: `.github/workflows/ci.yml` and `.github/workflows/acceptance.yml` were trimmed to Linux arm64
-(`ubuntu-24.04-arm`, the target server platform) to save CI time, and `acceptance.yml` gained two more jobs:
-`database-tests` running the database tests of `rust-zone`, `rust-world`, `rust-login`, `rust-ucs`,
-`rust-queryserv` and `eq-db-repos`, and `compare` building upstream C++ `1d9cb5c` and running interleaved
-`compare_cpp` rounds against the Rust release binaries. The notes below record the initial 2026-12-03 rollout.)*
+(`ubuntu-24.04-arm`, the target server platform) to save CI time. `acceptance.yml` now shards the `eq-bot`
+test binaries across four `bots (linux-arm64-1..4)` jobs verified by `.github/check-bot-shards.sh`, and adds
+three more jobs: `database-tests` running the database tests of `rust-zone`, `rust-world`, `rust-login`,
+`rust-ucs`, `rust-queryserv` and `eq-db-repos`, `diff-cpp` building upstream C++ `1d9cb5c` with Lua enabled
+and running the `diff_cpp` differential scenarios, and `compare` running interleaved `compare_cpp` load
+rounds against the Rust release binaries. The notes below record the initial 2026-12-03 rollout.)*
 
 The workflow `.github/workflows/acceptance.yml` ("Acceptance") runs on every push, as three jobs: Linux
 x64, Linux arm64 and Windows x64. Each has a MariaDB 10.11 (a service container on Linux, a Windows
@@ -275,7 +277,7 @@ The first runs on the PEQ dump failed in 12 places. Each was traced to its cause
 All 12 were assumptions of the tests about the owner's database or machine. None was a defect of the
 server in what the scenarios check.
 
-Found on the way, in the server, not fixed:
+Found on the way, in the server (both fixed later in `837797b5`):
 
 - `crates/world/src/dbchar.rs`: the table list of a hard character delete has `character_aa_disabled`,
   `character_dynamic_aa_timers` and `character_pet_command_states`. Upstream's

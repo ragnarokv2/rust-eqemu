@@ -1175,9 +1175,12 @@ impl Server {
             }
         }
         if available.is_empty() {
-            c.message(
+            // MessageString(Chat::Yellow, NO_TASK_OFFERS, ".", ".", the character's name)
+            let name = crate::pod::cstr_u8(&c.name);
+            c.message_string_args(
                 crate::worldserver::chat::YELLOW,
-                "There are no tasks available at this time.",
+                u32::from(crate::tasks::NO_TASK_OFFERS),
+                &[b".", b".", &name],
             );
             return;
         }

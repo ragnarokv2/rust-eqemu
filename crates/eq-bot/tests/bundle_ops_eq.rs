@@ -84,8 +84,12 @@ mod spell_preds;
 mod spell_procs;
 #[path = "ops_eq/spell_stats.rs"]
 mod spell_stats;
+#[path = "ops_eq/task_selector.rs"]
+mod task_selector;
 #[path = "ops_eq/task_sets.rs"]
 mod task_sets;
+#[path = "ops_eq/task_speak.rs"]
+mod task_speak;
 #[path = "ops_eq/tasks_more.rs"]
 mod tasks_more;
 #[path = "ops_eq/time_weather.rs"]

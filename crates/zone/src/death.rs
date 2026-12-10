@@ -892,7 +892,7 @@ impl Server {
                 &self.combat_data,
                 &self.rules,
             )));
-            self.split_raid_exp(rid, n, raw).await;
+            self.split_raid_exp(rid, n, raw, EXP_SOURCE_KILL).await;
             return;
         }
         let group_id = self.groups.get_group_by_client_name(&cname).map(|g| g.id);
@@ -902,7 +902,7 @@ impl Server {
                 &self.combat_data,
                 &self.rules,
             )));
-            Box::pin(self.split_group_exp(gid, n, raw)).await;
+            Box::pin(self.split_group_exp(gid, n, raw, EXP_SOURCE_KILL)).await;
             return;
         }
         let npc = npc_mob(n, &self.combat_data, &self.rules);
@@ -1292,10 +1292,19 @@ fn apply_kill_exp(
         Some(o) => o.ret.unwrap_or(0.0) as u64,
         None => rules.f().experience_for_kill(Some(npc)),
     };
-    apply_exp(c, data, rules, z, raw, consider as u8, bonus_pct, mods)
+    apply_exp(
+        c,
+        data,
+        rules,
+        z,
+        raw,
+        (EXP_SOURCE_KILL, consider as u8),
+        bonus_pct,
+        mods,
+    )
 }
 
-/// The body of Client::AddEXP (ExpSource::Kill and ExpSource::Quest both come here): `raw` is
+/// The body of Client::AddEXP (every `ExpSource` comes here: `source`, with the con level `consider`): `raw` is
 /// the experience to add and `consider` the con level (0xFF = none, a quest's default).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn apply_exp(
@@ -1304,7 +1313,7 @@ pub(crate) fn apply_exp(
     rules: &crate::rules::Rules,
     z: &ExpZone,
     raw: u64,
-    consider: u8,
+    (source, consider): (u8, u8),
     bonus_pct: u32,
     mods: crate::hooks::KillExpMods,
 ) -> bool {
@@ -1388,12 +1397,7 @@ pub(crate) fn apply_exp(
         aa += (aa as f64 * (f64::from(bonus_pct) / 100.0)) as u64;
     }
     let aa = aa.saturating_add(u64::from(c.pp.expAA));
-    // Client::SetEXP from AddEXP: a kill (ExpSource::Kill) or a quest's AddEXP without a con level (Quest)
-    let source = if consider == 0xFF {
-        EXP_SOURCE_QUEST
-    } else {
-        EXP_SOURCE_KILL
-    };
+    // Client::SetEXP from AddEXP: the `ExpSource` the caller gave (Kill, Quest, LDoNChest, Task)
     let (xp, mut aa) = mod_set_exp(
         rules,
         &m,
@@ -1475,6 +1479,8 @@ pub(crate) const EXP_SOURCE_GM: u8 = 1;
 pub(crate) const EXP_SOURCE_KILL: u8 = 2;
 pub(crate) const EXP_SOURCE_DEATH: u8 = 3;
 pub(crate) const EXP_SOURCE_RESURRECTION: u8 = 4;
+pub(crate) const EXP_SOURCE_LDON_CHEST: u8 = 5;
+pub(crate) const EXP_SOURCE_TASK: u8 = 6;
 pub(crate) const EXP_SOURCE_SACRIFICE: u8 = 7;
 
 /// `LuaParser::SetEXP` and `SetAAEXP` at the start of `Client::SetEXP` (`LuaMod::SetEXP`, `LuaMod::SetAAEXP`): a
@@ -2423,6 +2429,50 @@ mod tests {
         s.award_kill_exp(client, &npc).await;
         let c = &s.entity.clients[&client];
         assert_eq!((c.pp.exp, c.level), (14_242, 14));
+    }
+
+    /// `Client::AddEXP(source, ..)`: Lua mods see the `ExpSource` the caller gave: Quest (0), LDoNChest (5), Task (6),
+    /// not one derived from the con level. Before, a chest and a task read as Quest or Kill.
+    #[tokio::test]
+    async fn lua_mods_see_the_exp_source_of_the_caller() {
+        use crate::client::Client;
+        use crate::itest::{dead_db, server, test_zone_row};
+
+        let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let dir = crate::quest::tests::mods_dir(
+            "expsource",
+            "function GetEXPForLevel(e) return { IgnoreDefault = true, ReturnValue = e.level * 1000 } end
+             function SetEXP(e)
+               return { ignore_default = true, return_value = 10000 + e.exp_source * 100 }
+             end",
+        );
+        crate::quest::tests::start_with_mods(&mut s, &dir);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.level = 10;
+        c.class_ = 1;
+        c.race = 1;
+        c.pp.race = 1;
+        c.pp.level = 10;
+        c.pp.level2 = 10;
+        c.exp_enabled = true;
+        c.data_loaded = true;
+        let client = s.entity.add_client(c);
+        for (source, con) in [
+            (EXP_SOURCE_QUEST, 0xFF),
+            (EXP_SOURCE_LDON_CHEST, 3),
+            (EXP_SOURCE_TASK, 0xFF),
+        ] {
+            s.entity.clients.get_mut(&client).unwrap().pp.exp = 10_000;
+            s.client_add_exp_con(client, 1, con, source).await;
+            assert_eq!(
+                { s.entity.clients[&client].pp.exp },
+                10_000 + u32::from(source) * 100,
+                "source {source}"
+            );
+        }
     }
 
     #[tokio::test]

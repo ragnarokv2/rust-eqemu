@@ -4,6 +4,8 @@
 
 #[path = "ops_eq/aa_and_exp.rs"]
 mod aa_and_exp;
+#[path = "ops_eq/augments.rs"]
+mod augments;
 #[path = "ops_eq/chat_calls.rs"]
 mod chat_calls;
 #[allow(dead_code, unused_imports)]
@@ -16,6 +18,8 @@ mod cross_zone;
 mod data_buckets;
 #[path = "ops_eq/depop_timer.rs"]
 mod depop_timer;
+#[path = "ops_eq/disc_tome.rs"]
+mod disc_tome;
 #[path = "ops_eq/doors_and_npcs.rs"]
 mod doors_and_npcs;
 #[path = "ops_eq/expedition_lockouts.rs"]
@@ -26,6 +30,8 @@ mod harness;
 mod initiator_state;
 #[path = "ops_eq/instances.rs"]
 mod instances;
+#[path = "ops_eq/item_counts.rs"]
+mod item_counts;
 #[path = "ops_eq/item_stats.rs"]
 mod item_stats;
 #[path = "ops_eq/ldon.rs"]
@@ -72,6 +78,8 @@ mod spawn_shapes;
 mod spell_lists;
 #[path = "ops_eq/spell_preds.rs"]
 mod spell_preds;
+#[path = "ops_eq/spell_procs.rs"]
+mod spell_procs;
 #[path = "ops_eq/spell_stats.rs"]
 mod spell_stats;
 #[path = "ops_eq/task_sets.rs"]

@@ -407,6 +407,8 @@ fn spa_128_limits_137_138_140_311_391_411() {
     give(&mut s, client, &[(8040, rows)]);
     let mut sp = spell(45);
     sp.formula.buff_duration = 50;
+    // a duration formula of the caster's level: SPA 140 works the duration out at the caster's level
+    sp.formula.buff_duration_formula = 7;
     sp.formula.mana = 1;
     assert_eq!(
         s.focus_effect(client, FocusKind::Duration, &sp),
@@ -435,6 +437,7 @@ fn spa_128_limits_137_138_140_311_391_411() {
     );
     sp.formula.detrimental = false;
     sp.formula.buff_duration = 0;
+    sp.formula.buff_duration_formula = 0;
     assert_eq!(
         s.focus_effect(client, FocusKind::Duration, &sp),
         0,

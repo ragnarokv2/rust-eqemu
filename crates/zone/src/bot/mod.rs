@@ -5,11 +5,13 @@
 //! Layout (one place per concern, so two workers do not collide):
 //! - `mod.rs`: [`BotState`], the stance constants.
 //! - `db.rs`: `bot_data` / `bot_stances` reads and writes (`BotDatabase`).
+//! - `base_stats.rs`: `Bot::GenerateBaseStats`.
 //! - `spawn.rs`: `Bot::FillNPCTypeStruct`, `LoadBot`, `Spawn`, `Camp`, `Depop`, `Save` on `Server`.
 //! - `commands/` (the `^` parser and the bot commands) is added by the commands worker.
 //!
 //! With `Bots:Enabled` false nothing here runs: no `Npc` ever gets a `BotState`.
 
+pub mod base_stats;
 pub mod commands;
 pub mod db;
 pub mod spawn;
@@ -52,6 +54,10 @@ pub struct BotState {
     pub surname: String,
     pub title: String,
     pub suffix: String,
+    /// `_baseSTR` ... `_baseCorrup`, `_baseATK`: what `Save` writes (`GenerateBaseStats` does not change them)
+    pub base: base_stats::Stats,
+    /// `_baseAC`
+    pub base_ac: i32,
     /// `_botStance`
     pub stance: u8,
     /// `_showHelm`: true by default (`GetDefaultBotBaseSetting`)

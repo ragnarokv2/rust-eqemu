@@ -563,9 +563,8 @@ impl Server {
     /// `Bot::Bot(CreateDefaultNPCTypeStructForBot(..), owner)` (bot.cpp:25-137) then `BotDatabase::SaveNewBot`
     /// (bot_database.cpp:466): the row of a new bot, with the random look of `GenerateAppearance`.
     ///
-    /// TODO(B4): `GenerateBaseStats`, `GenerateBaseHitPoints` and `GenerateBaseManaPoints` set the base stats,
-    /// `hp` and `mana` of the row from race, class and level; until then the stats are the defaults of
-    /// `CreateDefaultNPCTypeStructForBot` and `hp` and `mana` are placeholders.
+    /// TODO(B4): `GenerateBaseHitPoints` and `GenerateBaseManaPoints` set `hp` and `mana` of the row from race,
+    /// class and level; until then they are placeholders.
     fn new_bot_row(
         &mut self,
         owner_cid: u32,
@@ -612,8 +611,33 @@ impl Server {
             tattoo = rnd(0, 7);
             details = rnd(0, 7);
         }
+        // Bot::GenerateBaseStats on the defaults of CreateDefaultNPCTypeStructForBot (AC 12, ATK 75, stats 75,
+        // MR 25, FR 25, CR 25, PR 15, DR 15, Corruption 15): the class and race bonuses, the class's spell list
+        // and the race's size
+        let (st, spells_id, size) = crate::bot::base_stats::generate_base_stats(
+            class,
+            race,
+            6.0,
+            crate::bot::base_stats::Stats {
+                str_: 75,
+                sta: 75,
+                dex: 75,
+                agi: 75,
+                wis: 75,
+                int_: 75,
+                cha: 75,
+                atk: 75,
+                mr: 25,
+                fr: 25,
+                dr: 15,
+                pr: 15,
+                cr: 25,
+                corrup: 15,
+            },
+        );
         let now = crate::unix_now() as u32;
         BotData {
+            spells_id,
             owner_id: owner_cid,
             name: name.to_string(),
             gender: gender as i8,
@@ -622,7 +646,7 @@ impl Server {
             level,
             creation_day: now,
             last_spawn: now,
-            size: 6.0,
+            size,
             face,
             hair_color,
             hair_style: hair,
@@ -634,23 +658,23 @@ impl Server {
             drakkin_tattoo: tattoo,
             drakkin_details: details,
             ac: 12,
-            atk: 75,
+            atk: st.atk,
             // TODO(B4): placeholders for `GenerateBaseHitPoints` / `GenerateBaseManaPoints`
             hp: i64::from(level) * 20 + 50,
             mana: 0,
-            str: 75,
-            sta: 75,
-            cha: 75,
-            dex: 75,
-            int_: 75,
-            agi: 75,
-            wis: 75,
-            fire: 25,
-            cold: 15,
-            magic: 25,
-            poison: 15,
-            disease: 15,
-            corruption: 15,
+            str: st.str_,
+            sta: st.sta,
+            cha: st.cha,
+            dex: st.dex,
+            int_: st.int_,
+            agi: st.agi,
+            wis: st.wis,
+            fire: st.fr as i16,
+            cold: st.cr as i16,
+            magic: st.mr as i16,
+            poison: st.pr as i16,
+            disease: st.dr as i16,
+            corruption: st.corrup as i16,
             expansion_bitmask: self.rules.i("Bots:BotExpansionSettings"),
             ..Default::default()
         }

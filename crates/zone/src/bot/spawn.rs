@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use eq_db_repos::tables::bot_data::BotData;
 
+use super::base_stats::{Stats, generate_base_stats};
 use super::{BotState, db};
 use crate::npc::Npc;
 use crate::npc_types::NpcType;
@@ -72,7 +73,42 @@ pub fn npc_type_for_bot(e: &BotData) -> NpcType {
 /// The `Bot` that `BotDatabase::LoadBot` builds from a `bot_data` row and its stance row (bot.cpp:139-250,
 /// bot_database.cpp:387-455): not yet in the entity list.
 pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
-    let t = Arc::new(npc_type_for_bot(e));
+    let mut t = npc_type_for_bot(e);
+    // Bot::GenerateBaseStats (called by both constructors): the class and race bonuses on the base stats,
+    // the class spell list (`SetBotSpellID`) and the race's size; no aggro or assist range
+    let base_ac = t.combat.ac;
+    let c = &mut t.combat;
+    let base = Stats {
+        str_: c.strength,
+        sta: c.stamina,
+        dex: c.dexterity,
+        agi: c.agility,
+        wis: c.wisdom,
+        int_: c.intelligence,
+        cha: c.charisma,
+        atk: c.atk,
+        mr: c.resists[0],
+        fr: c.resists[1],
+        dr: c.resists[4],
+        pr: c.resists[3],
+        cr: c.resists[2],
+        corrup: c.resists[5],
+    };
+    let (s, spell_id, size) = generate_base_stats(t.class_, t.race, t.size, base);
+    c.strength = s.str_;
+    c.stamina = s.sta;
+    c.dexterity = s.dex;
+    c.agility = s.agi;
+    c.wisdom = s.wis;
+    c.intelligence = s.int_;
+    c.charisma = s.cha;
+    c.atk = s.atk;
+    c.resists = [s.mr, s.fr, s.cr, s.pr, s.dr, s.corrup, 0];
+    t.npc_spells_id = spell_id;
+    t.size = size;
+    t.aggroradius = 0;
+    t.assistradius = 0;
+    let t = Arc::new(t);
     let mut n = Npc::new(t, 0, [0.0; 4], None);
     // Mob::Mob: the clean name (the C++ strcpy(name, GetCleanName()) in the constructor)
     n.name = eq_db_repos::latin1_encode(&e.name);
@@ -81,7 +117,7 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
         bot_id: e.bot_id,
         owner_character_id: e.owner_id,
         owner: None,
-        spells_id: e.spells_id,
+        spells_id: spell_id,
         last_zone_id: e.zone_id as u16,
         last_total_play_time: f64::from(e.time_spawned),
         start_total_play_time: unix_now(),
@@ -92,6 +128,8 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
         suffix: e.suffix.clone(),
         // LoadStance: SetDefaultBotStance, then the saved row
         stance: stance.unwrap_or_else(|| BotState::default_stance(e.class_ as u8)),
+        base,
+        base_ac,
         show_helm: true,
         spawn_status: false,
         expansion_bitmask: e.expansion_bitmask,
@@ -162,24 +200,23 @@ impl Server {
         e.drakkin_heritage = t.drakkin_heritage as i32;
         e.drakkin_tattoo = t.drakkin_tattoo as i32;
         e.drakkin_details = t.drakkin_details as i32;
-        // the base stats of the C++ (`GetBaseAC` ...) are the type's until phase B4 ports GenerateBaseStats
-        e.ac = t.combat.ac as i16;
-        e.atk = t.combat.atk;
+        e.ac = b.base_ac as i16;
+        e.atk = b.base.atk;
         e.hp = n.current_hp;
         e.mana = n.mana;
-        e.str = t.combat.strength;
-        e.sta = t.combat.stamina;
-        e.cha = t.combat.charisma;
-        e.dex = t.combat.dexterity;
-        e.int_ = t.combat.intelligence;
-        e.agi = t.combat.agility;
-        e.wis = t.combat.wisdom;
-        e.magic = t.combat.resists[0] as i16;
-        e.fire = t.combat.resists[1] as i16;
-        e.cold = t.combat.resists[2] as i16;
-        e.poison = t.combat.resists[3] as i16;
-        e.disease = t.combat.resists[4] as i16;
-        e.corruption = t.combat.resists[5] as i16;
+        e.str = b.base.str_;
+        e.sta = b.base.sta;
+        e.cha = b.base.cha;
+        e.dex = b.base.dex;
+        e.int_ = b.base.int_;
+        e.agi = b.base.agi;
+        e.wis = b.base.wis;
+        e.magic = b.base.mr as i16;
+        e.fire = b.base.fr as i16;
+        e.cold = b.base.cr as i16;
+        e.poison = b.base.pr as i16;
+        e.disease = b.base.dr as i16;
+        e.corruption = b.base.corrup as i16;
         e.expansion_bitmask = b.expansion_bitmask;
         // UpdateOne counts matched rows (CLIENT_FOUND_ROWS): false for no row
         let saved = {
@@ -359,6 +396,27 @@ mod tests {
         assert_eq!(b.surname, "of Tests");
         assert!(!b.spawn_status && b.owner.is_none());
         assert_eq!(bot_from_data(&row(), Some(7)).bot.unwrap().stance, 7);
+        // GenerateBaseStats: a dwarf warrior: +10 str +15 (race), the class spell list, the dwarf's size
+        assert_eq!(n.npc_type.combat.strength, 75 + 10 + 28); // the row is a barbarian warrior
+        let mut dwarf = row();
+        dwarf.race = 8;
+        let d = bot_from_data(&dwarf, None);
+        assert_eq!(
+            (
+                d.npc_type.combat.strength,
+                d.npc_type.size,
+                d.npc_type.npc_spells_id
+            ),
+            (100, 4.0, 3001)
+        );
+        // Save writes the base stats, not these
+        assert_eq!(
+            (
+                d.bot.as_deref().unwrap().base.str_,
+                d.bot.as_deref().unwrap().base_ac
+            ),
+            (75, 12)
+        );
         assert_eq!(n.name, b"Warbot");
     }
 

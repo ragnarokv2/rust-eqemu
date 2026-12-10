@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use eq_rof2::ops::*;
 
 use crate::Server;
+use crate::death::EXP_SOURCE_LDON_CHEST;
 use crate::inventory::chat_color;
 
 /// `Class::LDoNTreasure`
@@ -358,7 +359,8 @@ impl Server {
                 .rules
                 .f()
                 .level_con(&self.rules.formula, c.level, n.level) as u8;
-            self.client_add_exp_con(id, exp, consider).await;
+            self.client_add_exp_con(id, exp, consider, EXP_SOURCE_LDON_CHEST)
+                .await;
             return;
         }
         // the split reads the chest as an NPC that is out of the list, as it is when a kill pays
@@ -366,9 +368,10 @@ impl Server {
             return;
         };
         if let Some(rid) = raid {
-            self.split_raid_exp(rid, &n, u64::from(exp)).await;
+            self.split_raid_exp(rid, &n, u64::from(exp), EXP_SOURCE_LDON_CHEST)
+                .await;
         } else if let Some(gid) = group {
-            Box::pin(self.split_group_exp(gid, &n, u64::from(exp))).await;
+            Box::pin(self.split_group_exp(gid, &n, u64::from(exp), EXP_SOURCE_LDON_CHEST)).await;
         }
         self.entity.npcs.insert(chest, n);
     }

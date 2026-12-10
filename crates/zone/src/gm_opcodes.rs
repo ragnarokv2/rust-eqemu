@@ -1237,6 +1237,36 @@ mod tests {
         assert_eq!(s.entity.corpses[&id].position[0], 0.0);
     }
 
+    /// `Corpse::Summon` (corpse.cpp:1993): a member of the raid the owner consented can summon the corpse. Before, the
+    /// raid was never looked at and the summon was refused.
+    #[tokio::test]
+    async fn a_member_of_the_consented_raid_can_summon_a_corpse() {
+        use crate::death::Corpse;
+        use crate::player_corpse::PlayerCorpseData;
+        let (mut s, _a, b) = setup();
+        s.cl(b).unwrap().character_id = 8;
+        s.cl(b).unwrap().position = [0.0, 0.0, 0.0, 0.0];
+        let mut data = PlayerCorpseData::for_test(7, b"Owner");
+        data.consent_raid = 5;
+        let corpse = Corpse {
+            position: [50.0, 0.0, 0.0, 0.0],
+            spawn: crate::pod::zeroed(),
+            decay: crate::timer::Timer::new(600_000),
+            loot: crate::corpse::CorpseLoot::empty(20, 0),
+            player: Some(data),
+        };
+        let id = s.add_player_corpse(corpse, None);
+        assert!(!s.summon_corpse(b, id, true).await, "not in the raid");
+        let mut r = crate::raids::Raid::new(5, "Player");
+        r.members.push(crate::raids::RaidMember {
+            name: "Player".into(),
+            ..Default::default()
+        });
+        s.raids.raids.insert(5, r);
+        assert!(s.summon_corpse(b, id, true).await, "in the raid");
+        assert_eq!(s.entity.corpses[&id].position[0], 0.0);
+    }
+
     /// the GM flag alone (an old flag, the account since demoted) is not enough: status 80 is needed too
     #[tokio::test]
     async fn the_gm_flag_without_gm_status_is_refused() {

@@ -1761,8 +1761,13 @@ impl Server {
             }
             // Exp
             if task.experience_reward > 0 {
-                self.client_add_exp(client_id, task.experience_reward as u32)
-                    .await;
+                self.client_add_exp_con(
+                    client_id,
+                    task.experience_reward as u32,
+                    0xFF,
+                    crate::death::EXP_SOURCE_TASK,
+                )
+                .await;
             } else if task.experience_reward < 0 {
                 // a negative reward: the percent of a level's experience, held to a level: -(level * 100 + percent),
                 // 101..25699 (the minimum, 101, is 1 percent at level 1)
@@ -1771,8 +1776,14 @@ impl Server {
                     let max_level = (pos / 100) as u8;
                     let percent = (pos - u32::from(max_level) * 100) as u8;
                     let ignore = self.rules.b("TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods");
-                    self.client_add_level_based_exp(client_id, percent, max_level, ignore)
-                        .await;
+                    self.client_add_level_based_exp(
+                        client_id,
+                        percent,
+                        max_level,
+                        ignore,
+                        crate::death::EXP_SOURCE_TASK,
+                    )
+                    .await;
                 }
             }
             // Items

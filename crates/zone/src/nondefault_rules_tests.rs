@@ -512,7 +512,8 @@ async fn level_based_exp_mods_and_the_task_reward_rule() {
             cl.pp.race = 1;
         }
         let before = s.entity.clients[&c].pp.exp;
-        s.client_add_level_based_exp(c, 50, 0, ignore).await;
+        s.client_add_level_based_exp(c, 50, 0, ignore, crate::death::EXP_SOURCE_QUEST)
+            .await;
         let after = s.entity.clients[&c].pp.exp;
         after.wrapping_sub(before)
     };

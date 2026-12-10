@@ -2857,6 +2857,7 @@ impl Server {
         percent: u8,
         max_level: u8,
         ignore_mods: bool,
+        source: u8,
     ) {
         let mod_of = |s: &Self, level: u8| {
             if s.rules.b("Zone:LevelBasedEXPMods") && !ignore_mods {
@@ -2891,18 +2892,19 @@ impl Server {
             }
             // SetEXP(exp + award): the quest experience skips the kill formulas
             let total = u64::from(self.entity.clients.get(&id).map_or(0, |c| c.pp.exp)) + a;
-            self.client_set_exp(id, total.min(u64::from(u32::MAX)) as u32);
+            self.client_set_exp(id, total.min(u64::from(u32::MAX)) as u32, source);
         }
     }
 
     /// Client::AddEXP(ExpSource::Quest, exp): the same path as kill experience (con 0xFF = none),
     /// then SetEXP's GAIN_XP message, the level-ups (`apply_exp`) and the evolving items (`process_evolve_exp`).
     pub(crate) async fn client_add_exp(&mut self, id: u16, exp: u32) {
-        self.client_add_exp_con(id, exp, 0xFF).await;
+        self.client_add_exp_con(id, exp, 0xFF, crate::death::EXP_SOURCE_QUEST)
+            .await;
     }
 
     /// `Client::AddEXP(source, exp, conlevel)`: `consider` is the con level of the kill (0xFF: none).
-    pub(crate) async fn client_add_exp_con(&mut self, id: u16, exp: u32, consider: u8) {
+    pub(crate) async fn client_add_exp_con(&mut self, id: u16, exp: u32, consider: u8, source: u8) {
         let Some(zone) = &self.zone else { return };
         let z = eq_formulas::exp::ExpZone {
             zone_exp_multiplier: zone.newzone_data.zone_exp_multiplier,
@@ -2929,7 +2931,7 @@ impl Server {
             &self.rules,
             &zone.exp_zone(&z, c.level),
             exp as u64,
-            consider,
+            (source, consider),
             0,
             Default::default(),
         ) {

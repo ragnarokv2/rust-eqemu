@@ -314,10 +314,10 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetMana() .. ',' .. e.self:GetEndurance()",
         "200,0",
     ),
-    // SetCurrentWP reads back through GetWaypointID; the rest only sends packets or has no getter
+    // the NPC stands free again (the pseudo root of an earlier phase would hold it); SetCurrentWP reads back through GetWaypointID; the rest only sends packets or has no getter
     (
         3,
-        "e.self:SetCurrentWP(3); e.self:SetFlyMode(1); e.self:SetOOCRegen(5); e.self:InterruptSpell(); e.self:RandomizeFeatures(false, false)",
+        "e.self:SetPseudoRoot(false); e.self:SetCurrentWP(3); e.self:SetFlyMode(1); e.self:SetOOCRegen(5); e.self:InterruptSpell(); e.self:RandomizeFeatures(false, false)",
         "e.self:GetWaypointID()",
         "3",
     ),

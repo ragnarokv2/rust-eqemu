@@ -199,8 +199,8 @@ OP_Mend	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7
 OP_MercenaryCommand	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x27f2; upstream's handler tests app->size!=sizeof(MercenaryCommand_Struct)
 OP_MercenaryDataRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x11c1; upstream's handler tests app->size!=sizeof(MercenaryMerchantShopRequest_Struct)
 OP_MercenaryDataUpdateRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7b89; upstream's handler tests app->size!=0
-OP_MercenaryDismiss	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x6e83; upstream's handler tests app->size>1
-OP_MercenaryHire	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7169; upstream's handler tests app->size!=sizeof(MercenaryMerchantRequest_Struct)
+OP_MercenaryDismiss	present	crates/zone/src/client_packet.rs	tests/scenarios/merc_hire.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x6e83; upstream's handler tests app->size>1
+OP_MercenaryHire	present	crates/zone/src/client_packet.rs	tests/scenarios/merc_hire.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7169; upstream's handler tests app->size!=sizeof(MercenaryMerchantRequest_Struct)
 OP_MercenarySuspendRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x4407; upstream's handler tests app->size!=sizeof(SuspendMercenary_Struct)
 OP_MercenarySwitch	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1b37; upstream's handler tests app->size!=sizeof(SwitchMercenary_Struct)
 OP_MercenaryTimerRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x31e4; upstream's handler tests app->size>1

@@ -73,9 +73,21 @@ impl Server {
     /// `Merc::GetRandomName` (zone/merc.cpp:4132): a pronounceable name of 5 to 10 letters that passes
     /// the name filter and is not in use.
     pub async fn merc_random_name(&mut self) -> String {
-        const VOWELS: &[u8] = b"aeiouyaeiouaeioe";
-        const CONS: &[u8] = b"bcdfghjklmnpqrstvwxzybcdgklmnprstvwbcdgkpstrkd";
-        const PAIRCONS: &[u8] = b"ngrkndstshthphsktrdrbrgrfrclcr";
+        // upstream's char arrays are one or two bytes longer than their text: the picks that land past
+        // the text (Int(0, 16) for a vowel, the top of the consonant ranges) give a NUL, which ends the
+        // name (zone/merc.cpp:4135-4137)
+        const fn pad<const N: usize>(s: &[u8]) -> [u8; N] {
+            let mut a = [0u8; N];
+            let mut i = 0;
+            while i < s.len() {
+                a[i] = s[i];
+                i += 1;
+            }
+            a
+        }
+        const VOWELS: [u8; 18] = pad(b"aeiouyaeiouaeioe");
+        const CONS: [u8; 48] = pad(b"bcdfghjklmnpqrstvwxzybcdgklmnprstvwbcdgkpstrkd");
+        const PAIRCONS: [u8; 33] = pad(b"ngrkndstshthphsktrdrbrgrfrclcr");
         loop {
             let name = {
                 let Some(z) = self.zone.as_mut() else {
@@ -300,8 +312,8 @@ impl Server {
             .entity
             .npcs
             .get(&mid)
-            .and_then(|n| n.merc.as_deref())
-            .is_some_and(|m| m.owner == id);
+            // a merc that was depopped is out of the entity list upstream (`Merc::Depop`)
+            .is_some_and(|n| !n.p_depop && n.merc.as_deref().is_some_and(|m| m.owner == id));
         if !ok {
             if let Some(c) = self.cl(id) {
                 c.merc_id = 0;
@@ -977,7 +989,7 @@ impl Server {
         {
             m.suspended = true;
         }
-        let timer_now = crate::timer::current_time();
+        let timer_now = crate::unix_now() as u32;
         let Some(c) = self.cl(owner) else {
             return false;
         };
@@ -1025,7 +1037,7 @@ impl Server {
         {
             m.suspended = false;
         }
-        let now = crate::timer::current_time();
+        let now = crate::unix_now() as u32;
         if let Some(c) = self.cl(owner) {
             let slot = c.merc_slot as usize;
             c.merc_info[slot].mercid = db_id;
@@ -1183,7 +1195,7 @@ impl Server {
 
     /// `Client::CheckMercSuspendTimer` (zone/merc.cpp:5015)
     pub fn check_merc_suspend_timer(&mut self, id: u16) {
-        let now = crate::timer::current_time();
+        let now = crate::unix_now() as u32;
         let Some(c) = self.cl(id) else { return };
         let slot = c.merc_slot as usize;
         if c.merc_info[slot].suspended_time == 0
@@ -1210,7 +1222,7 @@ impl Server {
         if !self.check_can_spawn_merc(id, tid) {
             return false;
         }
-        let now = crate::timer::current_time();
+        let now = crate::unix_now() as u32;
         let Some(c) = self.cl(id) else { return false };
         if !c.ptimers.expired(PTIMER_MERC_SUSPEND, false, now) {
             let left = c.ptimers.remaining(PTIMER_MERC_SUSPEND, now);
@@ -1391,7 +1403,7 @@ impl Server {
             );
         } else if let Some(slot) = first_owned {
             let now = crate::unix_now();
-            let ptnow = crate::timer::current_time();
+            let ptnow = crate::unix_now() as u32;
             if let Some(c) = self.cl(id) {
                 c.merc_slot = slot as u8;
                 let diff = i64::from(c.merc_info[slot].suspended_time) - now;
@@ -1488,7 +1500,7 @@ impl Server {
             }
         }
         // the cooldown is for rapid suspend/unsuspend of the same merc, not for switching
-        let now = crate::timer::current_time();
+        let now = crate::unix_now() as u32;
         if let Some(c) = self.cl(id)
             && !c.ptimers.expired(PTIMER_MERC_SUSPEND, false, now)
         {

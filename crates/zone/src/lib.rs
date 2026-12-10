@@ -160,6 +160,8 @@ mod itest_mailkey;
 #[cfg(test)]
 mod itest_merchants;
 #[cfg(test)]
+mod itest_mercs;
+#[cfg(test)]
 mod itest_npcs;
 #[cfg(test)]
 mod itest_parcels;

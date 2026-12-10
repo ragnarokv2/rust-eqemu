@@ -644,6 +644,11 @@ async fn run_bot(
         tokio::time::sleep(Duration::from_millis(300)).await;
 
         if kind != "basic" {
+            let mut cfg_b = cfg_b;
+            if kind == "relog" {
+                // the second session of the same character is captured too
+                cfg_b.capture = Some(cap.clone());
+            }
             scenario_steps(&mut bot, kind, &mut steps, cfg_b, spec).await;
         } else {
         // inventory: the first item to the cursor and back
@@ -837,9 +842,12 @@ async fn run_bot(
         }
         tokio::time::sleep(Duration::from_millis(300)).await;
         tokio::time::sleep(Duration::from_secs(1)).await;
-        bot.camp(Duration::from_millis(300))
-            .await
-            .map_err(|e| format!("camp: {e}"))?;
+        // (the relog scenario camped the first session itself and ended the second)
+        if kind != "relog" {
+            bot.camp(Duration::from_millis(300))
+                .await
+                .map_err(|e| format!("camp: {e}"))?;
+        }
         tokio::time::sleep(Duration::from_millis(1500)).await;
         Ok::<(), String>(())
     }
@@ -1120,6 +1128,16 @@ fn cpp_and_rust_agree_on_a_death_and_respawn() {
 }
 
 #[test]
+fn cpp_and_rust_agree_on_camping_and_logging_back_in() {
+    agree("relog");
+}
+
+#[test]
+fn cpp_and_rust_agree_on_a_tradeskill_combine() {
+    agree("combine");
+}
+
+#[test]
 fn cpp_and_rust_agree_on_zoning() {
     agree("zoning");
 }
@@ -1235,6 +1253,34 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
     .await
     .unwrap();
 
+    if kind == "combine" {
+        let mut qs: Vec<String> = [
+            (99990011, "WT Ore"),
+            (99990012, "WT Flux"),
+            (99990013, "WT Bar"),
+            (99990014, "WT Slag"),
+        ]
+        .iter()
+        .map(|(id, name)| format!("INSERT INTO items (id, Name, idfile, nodrop, norent, size) VALUES ({id}, '{name}', 'IT63', 1, 1, 1)"))
+        .collect();
+        // a forge (a type 17 object) 3 units from the start point
+        qs.push(format!(
+            "INSERT INTO object (id, zoneid, version, xpos, ypos, zpos, heading, itemid, charges, objectname, type, icon, size) \
+             SELECT 99990011, {}, 0, x + 3, y, z, 0, 0, 0, 'IT66_ACTORDEF', 17, 0, 100 FROM start_zones WHERE zone_id = {} LIMIT 1",
+            spec.start_zone, spec.start_zone
+        ));
+        qs.push("REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Character:TradeskillUpMinChance', '100')".into());
+        // a recipe that cannot fail (nofail): no roll to differ on
+        qs.push("INSERT INTO tradeskill_recipe (id, name, tradeskill, skillneeded, trivial, nofail, enabled) VALUES (99990011, 'WT Bar', 63, 0, 5, 1, 1)".into());
+        qs.push("INSERT INTO tradeskill_recipe_entries (recipe_id, item_id, successcount, failcount, componentcount, salvagecount, iscontainer) VALUES \
+                 (99990011, 17, 0, 0, 0, 0, 1), (99990011, 99990013, 1, 0, 0, 0, 0), (99990011, 99990014, 0, 1, 0, 0, 0), \
+                 (99990011, 99990011, 0, 0, 1, 0, 0), (99990011, 99990012, 0, 0, 1, 0, 0)".into());
+        for q in qs {
+            conn.query_drop(&q)
+                .await
+                .unwrap_or_else(|e| panic!("{q}: {e}"));
+        }
+    }
     if kind == "death" {
         conn.query_drop("REPLACE INTO rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Character:RespawnFromHover', 'true')")
             .await
@@ -1441,6 +1487,8 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
             "loottable_entries",
             "lootdrop",
             "lootdrop_entries",
+            "tradeskill_recipe",
+            "tradeskill_recipe_entries",
         ] {
             tables.push(t.into());
         }
@@ -1722,6 +1770,17 @@ async fn run(kind: &'static str, bin: String, src: String, scratch: String, c: C
             }
         }
     }
+    if kind == "death" {
+        // what the database holds of the character's hit points after the scenario (a trace of the -100 in the profile)
+        for (side, r) in [("C++", &cpp_rows), ("Rust", &rust_rows)] {
+            eprintln!(
+                "diff_cpp death: {side} character_data cur_hp {:?}",
+                r["character_data"]
+                    .first()
+                    .map(|c| c.get("cur_hp").cloned())
+            );
+        }
+    }
     let rows = diff::compare_rows(&cpp_rows, &rust_rows, VOLATILE_COLS);
     let out = serde_json::json!({
         "scenario_errors": {"cpp": cpp_err, "rust": rust_err},
@@ -2001,6 +2060,27 @@ fn watched(kind: &str) -> &'static [&'static str] {
             "OP_FormattedMessage",
             "OP_SimpleMessage",
         ],
+        "relog" => &[
+            "OP_PlayerProfile",
+            "OP_ZoneEntry",
+            "OP_NewZone",
+            "OP_SendZonepoints",
+            "OP_CharInventory",
+            "OP_LogoutReply",
+            "OP_ZoneServerInfo",
+            "OP_SpawnDoor",
+            "OP_ClientReady",
+        ],
+        "combine" => &[
+            "OP_ClickObjectAction",
+            "OP_TradeSkillCombine",
+            "OP_MoveItem",
+            "OP_ItemPacket",
+            "OP_DeleteItem",
+            "OP_SkillUpdate",
+            "OP_FormattedMessage",
+            "OP_SimpleMessage",
+        ],
         "death" => &[
             "OP_Death",
             "OP_RespawnWindow",
@@ -2073,6 +2153,15 @@ fn seed_sql(kind: &str, p: &str, name: &str) -> Vec<String> {
                 30,
                 20,
                 "stackable = 1 AND stacksize >= 20 AND nodrop = 1 AND itemclass = 0",
+            ),
+        ],
+        // two ingredients to put in the forge, and the trade's skill high enough not to matter
+        "combine" => vec![
+            format!(
+                "REPLACE INTO {p}inventory (character_id, slot_id, item_id, charges) SELECT id, 23, 99990011, 1 FROM {p}character_data WHERE name = '{name}'"
+            ),
+            format!(
+                "REPLACE INTO {p}inventory (character_id, slot_id, item_id, charges) SELECT id, 24, 99990012, 1 FROM {p}character_data WHERE name = '{name}'"
             ),
         ],
         // Sense Heading (skill 40) low enough to go up
@@ -2280,6 +2369,8 @@ async fn scenario_steps(
         "quest" => steps.push(("quest", quest_step(bot).await.err())),
         "kill" => steps.push(("kill", kill_step(bot).await.err())),
         "zoning" => steps.push(("zoning", zoning_step(bot).await.err())),
+        "relog" => steps.push(("relog", relog_step(bot, cfg_b, spec).await.err())),
+        "combine" => steps.push(("combine", combine_step(bot).await.err())),
         "skillup" => steps.push(("skillup", skillup_step(bot).await.err())),
         "death" => steps.push(("death", death_step(bot).await.err())),
         "spells" => steps.push(("spells", spells_step(bot).await.err())),
@@ -2704,5 +2795,89 @@ async fn death_step(bot: &mut Bot) -> Result<(), String> {
     .await
     .map_err(|e| format!("still dead after the respawn: {e}"))?;
     tokio::time::sleep(Duration::from_secs(3)).await;
+    Ok(())
+}
+
+/// Camp, wait, log the same character in again, look around, camp.
+async fn relog_step(bot: &mut Bot, mut cfg_b: Config, spec: &CharSpec) -> Result<(), String> {
+    bot.camp(Duration::from_millis(300))
+        .await
+        .map_err(|e| format!("camp: {e}"))?;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    cfg_b.timeout = Duration::from_secs(30);
+    let mut b = Bot::connect(cfg_b)
+        .await
+        .map_err(|e| format!("connect: {e}"))?;
+    b.login("botuser", "botpass")
+        .await
+        .map_err(|e| format!("login: {e}"))?;
+    b.enter_world(&spec.name)
+        .await
+        .map_err(|e| format!("enter_world: {e}"))?;
+    b.wait_until(
+        |m| m.spawns.values().any(|s| s.info.is_npc),
+        Duration::from_secs(15),
+    )
+    .await
+    .map_err(|e| format!("npcs: {e}"))?;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    b.say("back again");
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    b.camp(Duration::from_millis(300))
+        .await
+        .map_err(|e| format!("camp: {e}"))?;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    Ok(())
+}
+
+/// Walk to the forge, open it, put the two ingredients in, combine.
+async fn combine_step(bot: &mut Bot) -> Result<(), String> {
+    let (forge, fx, fy, fz) = bot
+        .with_model(|m| {
+            m.objects
+                .values()
+                .find(|o| o.kind == 17 && o.name.starts_with("IT66"))
+                .map(|o| (o.drop_id, o.x, o.y, o.z))
+        })
+        .ok_or("no forge in the zone")?;
+    bot.move_to(fx, fy, fz);
+    bot.wait_until(
+        |m| (m.me.x - fx).hypot(m.me.y - fy) < 3.0,
+        Duration::from_secs(20),
+    )
+    .await
+    .map_err(|e| format!("walk to the forge: {e}"))?;
+    bot.stop();
+    let ready = bot.op_count(eq_rof2::ops::OP_ClickObjectAction);
+    bot.click_object(forge);
+    if !bot
+        .wait_op(
+            eq_rof2::ops::OP_ClickObjectAction,
+            ready,
+            Duration::from_secs(5),
+        )
+        .await
+    {
+        return Err("the forge did not open".into());
+    }
+    for (from, to) in [(23u32, 4000u32), (24, 4001)] {
+        bot.move_item_slot(from, 33, 0);
+        nap().await;
+        bot.move_item_slot(33, to, 0);
+        nap().await;
+    }
+    let combine = bot.op_count(eq_rof2::ops::OP_TradeSkillCombine);
+    bot.combine_world();
+    if !bot
+        .wait_op(
+            eq_rof2::ops::OP_TradeSkillCombine,
+            combine,
+            Duration::from_secs(5),
+        )
+        .await
+    {
+        return Err("the combine was not answered".into());
+    }
+    tokio::time::sleep(Duration::from_secs(2)).await;
     Ok(())
 }

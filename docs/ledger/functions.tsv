@@ -11025,7 +11025,7 @@ zone/task_manager.cpp TaskManager::SendSharedTaskSelector	present	crates/zone/sr
 zone/task_manager.cpp TaskManager::SendSingleActiveTaskToClient	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::SendTaskActivityLong	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::SendTaskActivityShort	present	crates/zone/src/task_manager.rs	-	evidence.tsv
-zone/task_manager.cpp TaskManager::SendTaskSelector	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/task_manager.cpp TaskManager::SendTaskSelector	present	crates/eq-bot/src/wire.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/task_manager.cpp TaskManager::SharedTaskSelector	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_manager.cpp TaskManager::SyncClientSharedTaskRemoveLocalIfNotExists	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_manager.cpp TaskManager::SyncClientSharedTaskState	present	crates/zone/src/shared_tasks.rs	-	

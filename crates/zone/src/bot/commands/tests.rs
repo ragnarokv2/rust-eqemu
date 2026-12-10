@@ -1,0 +1,603 @@
+//! The bot command parser and the commands of B3. The C++ is zone/bot_command.cpp and zone/bot_commands/*.cpp
+//! at 1d9cb5c. The tests that need a database make the `bot_*` tables under a scratch prefix
+//! (`eq_db_repos::bot_scratch`) and skip without `EQEMU_SERVER_DIR`.
+
+use eq_db_repos::tables::bot_data::BotData;
+use eq_rof2::ops::{OP_FormattedMessage, OP_OnLevelMessage, OP_SpecialMesg};
+
+use super::BotCommands;
+use super::manage::{is_valid_bot_stance, is_valid_name, stance_name};
+use crate::Server;
+use crate::bot::spawn::bot_from_data;
+use crate::client::{Client, ClientState, ConnState};
+use crate::itest;
+
+fn server() -> (Server, u16) {
+    let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+    s.rules.set("Bots:Enabled", "true");
+    // the table without a database: every command under its own name (bot_command_init adds the aliases)
+    s.bot_commands = BotCommands::built_in();
+    s.bot_commands.loaded = true;
+    let id = client(&mut s, "Owner", 42, 0);
+    (s, id)
+}
+
+fn client(s: &mut Server, name: &str, character_id: u32, admin: i16) -> u16 {
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.name = name.as_bytes().to_vec();
+    c.character_id = character_id;
+    c.admin = admin;
+    c.level = 10;
+    c.position = [10.0, 20.0, 30.0, 0.0];
+    s.entity.add_client(c)
+}
+
+fn row(bot_id: u32, owner: u32, name: &str, class: i8) -> BotData {
+    BotData {
+        bot_id,
+        owner_id: owner,
+        name: name.into(),
+        class_: class,
+        race: 1,
+        level: 10,
+        hp: 100,
+        ..Default::default()
+    }
+}
+
+/// A spawned bot of the client `owner` (an entity of the zone, owner link set).
+fn spawned(s: &mut Server, owner: u16, bot_id: u32, name: &str, class: i8) -> u16 {
+    let cid = s.entity.clients[&owner].character_id;
+    let mut n = bot_from_data(&row(bot_id, cid, name, class), None);
+    n.bot.as_deref_mut().unwrap().owner = Some(owner);
+    s.add_bot(n)
+}
+
+/// The text of the chat messages the client got (other packets stay in its outbox).
+fn said(s: &mut Server, id: u16) -> Vec<String> {
+    let c = s.entity.clients.get_mut(&id).unwrap();
+    let (mine, rest): (Vec<_>, Vec<_>) = c
+        .outbox
+        .drain(..)
+        .partition(|(op, _)| *op == OP_SpecialMesg);
+    c.outbox.extend(rest);
+    mine.into_iter()
+        .map(|(_, d)| {
+            let text = &d[d.len().min(24)..];
+            String::from_utf8_lossy(text.split(|&b| b == 0).next().unwrap_or_default()).into_owned()
+        })
+        .collect()
+}
+
+/// The (string id, type, arguments) of the formatted messages the client got.
+fn formatted(s: &mut Server, id: u16) -> Vec<(u32, u32, Vec<String>)> {
+    let c = s.entity.clients.get_mut(&id).unwrap();
+    let (mine, rest): (Vec<_>, Vec<_>) = c
+        .outbox
+        .drain(..)
+        .partition(|(op, _)| *op == OP_FormattedMessage);
+    c.outbox.extend(rest);
+    mine.into_iter()
+        .map(|(_, d)| {
+            let n = |i: usize| u32::from_le_bytes(d[i..i + 4].try_into().unwrap());
+            let args = d[12..]
+                .split(|&b| b == 0)
+                .filter(|a| !a.is_empty())
+                .map(|a| String::from_utf8_lossy(a).into_owned())
+                .collect();
+            (n(4), n(8), args)
+        })
+        .collect()
+}
+
+async fn run(s: &mut Server, id: u16, line: &str) -> (i32, Vec<String>) {
+    let r = s.bot_command_dispatch(id, line.as_bytes()).await;
+    (r, said(s, id))
+}
+
+fn target(s: &mut Server, id: u16, t: u16) {
+    s.entity.clients.get_mut(&id).unwrap().combat.target = Some(t);
+}
+
+/// bot.cpp:1370 `Bot::IsValidName`: 4 to 15 characters, no space or underscore, a lower case first letter
+/// is raised, no capital after the first unless `Bots:AllowCamelCaseNames`.
+#[test]
+fn bot_names_follow_is_valid_name() {
+    let mut n = "alpha".to_string();
+    assert!(is_valid_name(&mut n, false));
+    assert_eq!(n, "Alpha");
+    for (name, camel, ok) in [
+        ("", false, false),
+        ("Abc", false, false),
+        ("Abcdefghijklmnop", false, false),
+        ("Abcdefghijklmno", false, true),
+        ("Al pha", false, false),
+        ("Al_pha", false, false),
+        ("AlPha", false, false),
+        ("AlPha", true, true),
+        ("Alpha1", false, true),
+    ] {
+        assert_eq!(is_valid_name(&mut name.to_string(), camel), ok, "{name}");
+    }
+}
+
+/// common/emu_constants.h:739 `stance_names`, bot.cpp:13458 `Bot::IsValidBotStance` (Reactive, Efficient2 and
+/// Unknown are not stances a bot can be set to).
+#[test]
+fn stances_have_the_upstream_names_and_valid_ids() {
+    assert_eq!(stance_name(9), "AE Burn");
+    assert_eq!(stance_name(8), "Efficient");
+    assert_eq!(stance_name(0), "Unknown");
+    let valid: Vec<u8> = (0..=10).filter(|&s| is_valid_bot_stance(s)).collect();
+    assert_eq!(valid, vec![1, 2, 3, 5, 6, 7, 9]);
+}
+
+/// bot_command.cpp:349 `bot_command_real_dispatch`: -2 for a word that is no command, -1 and the message for
+/// a status below the command's access (`^botclone` is GM Mgmt, 200), 0 for a command that ran. Without the
+/// `bot_command_settings` table (`bot_command_not_avail`) the answer is "Bot commands not available.".
+#[tokio::test]
+async fn dispatch_checks_the_name_and_the_access_level() {
+    let (mut s, id) = server();
+    assert_eq!(run(&mut s, id, "^nosuchcommand").await, (-2, vec![]));
+    let (r, m) = run(&mut s, id, "^botclone").await;
+    assert_eq!(r, -1);
+    assert_eq!(
+        m,
+        vec!["Your access level is not high enough to use this bot command."]
+    );
+    let gm = client(&mut s, "Gm", 43, 200);
+    // a command of the table that is not ported answers, it is not "not recognized"
+    assert_eq!(run(&mut s, gm, "^botclone help").await.0, 0);
+
+    // no table: the init finds none (a dead database), the dispatch is bot_command_not_avail
+    let (mut s, id) = server();
+    s.bot_commands = Default::default();
+    assert_eq!(
+        run(&mut s, id, "^help").await,
+        (-1, vec!["Bot commands not available.".to_string()])
+    );
+}
+
+/// bot_help.cpp:20 `bot_command_help`: every command the status may use, `^name - description`, the count
+/// and the last line; an argument is a substring of the name.
+#[tokio::test]
+async fn help_lists_the_commands_of_the_status() {
+    let (mut s, id) = server();
+    let (r, m) = run(&mut s, id, "^help").await;
+    assert_eq!(r, 0);
+    // 123 commands at Player access (^botclone and ^timer are GM Mgmt), "help" and the 2 lines around
+    let listed = super::table::BOT_COMMANDS
+        .iter()
+        .filter(|c| c.2 == 0)
+        .count();
+    assert_eq!(m.len(), listed + 3);
+    assert_eq!(m[0], "Available EQEMu bot commands:");
+    assert_eq!(
+        m[1],
+        "^actionable - Lists actionable command arguments and use descriptions"
+    );
+    assert_eq!(m[m.len() - 2], format!("{listed} bot commands listed."));
+    assert_eq!(
+        m[m.len() - 1],
+        "type ^command [help | usage] for more information"
+    );
+    let (_, m) = run(&mut s, id, "^help guar").await;
+    assert_eq!(
+        m[1],
+        "^guard - Orders bots to guard their current positions"
+    );
+    assert_eq!(m[2], "1 bot command listed.");
+}
+
+/// bot_command.h:617 `ActionableBots::PopulateSBL`: the "no bots" message for each kind of argument. The
+/// upstream tests the mask with the enum value of the type, not its bit (`ab_mask & ab_type`): `target`
+/// is 1 and a mask with bit 0 (`ABM_Target`) passes it, `byname` is 2 and `ABM_ByName` is 2.
+#[test]
+fn populate_sbl_says_why_it_found_none() {
+    use super::actionable::{AbType, abm};
+    let (mut s, id) = server();
+    let (t, l) = s.bot_populate_sbl(id, "", abm::TARGET | abm::TYPE2, Some(""), 0);
+    assert_eq!((t, l), (AbType::None, vec![]));
+    let (t, _) = s.bot_populate_sbl(id, "byclass", abm::TYPE2, None, 2);
+    assert_eq!(t, AbType::None);
+    let (t, _) = s.bot_populate_sbl(id, "bogus", abm::TYPE2, Some("x"), 0);
+    assert_eq!(t, AbType::None);
+    let (t, l) = s.bot_populate_sbl(id, "all", abm::SPAWNED_ALL, None, 0);
+    assert_eq!((t, l), (AbType::All, vec![]));
+    assert_eq!(
+        said(&mut s, id),
+        vec![
+            "You have no spawned bots meeting this criteria - type: 'target', name: ''",
+            "You have no spawned bots meeting this criteria - type: 'byclass', class: '2'",
+            // `bogus` is ABT_None (0): no mask bit is set by it
+            "This command does not allow 'ActionableBot' criteria 'bogus'",
+        ]
+    );
+}
+
+/// `ActionableBots::PopulateSBL` with bots: `spawned` is all of the owner's bots in entity order, `byname`
+/// ignores case, `byclass` and `byrace` filter, a bot of another owner is never selected.
+#[test]
+fn populate_sbl_selects_the_owners_bots() {
+    use super::actionable::{AbType, abm};
+    let (mut s, id) = server();
+    let other = client(&mut s, "Other", 43, 0);
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    let b = spawned(&mut s, id, 2, "Beta", 2);
+    let _c = spawned(&mut s, other, 3, "Gamma", 1);
+    let sel = |s: &mut Server, arg: &str, name: Option<&str>, cr: u16| {
+        s.bot_populate_sbl(id, arg, abm::TYPE1, name, cr)
+    };
+    assert_eq!(
+        sel(&mut s, "spawned", None, 0),
+        (AbType::Spawned, vec![a, b])
+    );
+    assert_eq!(
+        sel(&mut s, "byname", Some("bETA"), 0),
+        (AbType::ByName, vec![b])
+    );
+    assert_eq!(sel(&mut s, "byclass", None, 1), (AbType::Class, vec![a]));
+    assert_eq!(sel(&mut s, "byrace", None, 1), (AbType::Race, vec![a, b]));
+    target(&mut s, id, b);
+    assert_eq!(sel(&mut s, "", Some(""), 0), (AbType::Target, vec![b]));
+    // somebody else's bot is no target of ours
+    target(&mut s, id, _c);
+    assert_eq!(sel(&mut s, "target", Some(""), 0).0, AbType::None);
+}
+
+/// bot_guard.cpp:20 and bot_hold.cpp:20: `guard` stops the bot and sets the guard point and flag, `clear` drops
+/// it; one bot answers with `RaidGroupSay` (GENERIC_SAY, 1032, in `Chat::PetResponse`), more with a count.
+#[tokio::test]
+async fn guard_and_hold_set_and_clear_the_flags() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    let b = spawned(&mut s, id, 2, "Beta", 2);
+    s.entity.npcs.get_mut(&a).unwrap().position = [1.0, 2.0, 3.0, 4.0];
+    assert_eq!(
+        run(&mut s, id, "^guard spawned").await.1,
+        vec!["2 of your bots are guarding their positions."]
+    );
+    assert!(s.entity.npcs[&a].bot.as_deref().unwrap().orders.guard);
+    assert_eq!(s.entity.npcs[&a].guard_point, [1.0, 2.0, 3.0, 4.0]);
+    assert_eq!(
+        run(&mut s, id, "^guard clear spawned").await.1,
+        vec!["2 of your bots are no longer guarding their positions."]
+    );
+    assert!(!s.entity.npcs[&a].bot.as_deref().unwrap().orders.guard);
+
+    assert_eq!(
+        run(&mut s, id, "^hold spawned").await.1,
+        vec!["2 of your bots are holding their attacks."]
+    );
+    assert!(s.entity.npcs[&b].bot.as_deref().unwrap().orders.hold);
+    target(&mut s, id, b);
+    assert_eq!(run(&mut s, id, "^hold clear").await.1, Vec::<String>::new());
+    assert!(!s.entity.npcs[&b].bot.as_deref().unwrap().orders.hold);
+    let f = formatted(&mut s, id);
+    assert_eq!(
+        f,
+        vec![(
+            1032,
+            337,
+            vec![
+                "Beta".to_string(),
+                "No longer holding my attacks.".to_string()
+            ]
+        )]
+    );
+    // without an actionable and without a target: "target" is not an error here, the target is
+    assert_eq!(
+        run(&mut s, id, "^hold clear target").await.1,
+        Vec::<String>::new()
+    );
+}
+
+/// bot_follow.cpp:20: the target must be a client, bot or merc in the group or raid of the owner (the owner
+/// itself is); `current` reports who each bot follows.
+#[tokio::test]
+async fn follow_needs_a_target_in_the_group_and_current_reports() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    let (_, m) = run(&mut s, id, "^follow spawned").await;
+    assert_eq!(
+        m,
+        vec![
+            "You must <target> a friendly player, bot or merc within your group or raid to use this command"
+        ]
+    );
+    assert_eq!(
+        run(&mut s, id, "^follow current spawned").await.1,
+        vec!["Alpha says, 'I am currently following no one.'"]
+    );
+    s.entity.npcs.get_mut(&a).unwrap().follow_id = id;
+    assert_eq!(
+        run(&mut s, id, "^follow current spawned").await.1,
+        vec!["Alpha says, 'I am currently following Owner.'"]
+    );
+    // a bot that is in no group is in no group with its owner: it is skipped and keeps its follow id (B7)
+    target(&mut s, id, id);
+    assert_eq!(
+        run(&mut s, id, "^follow spawned").await.1,
+        Vec::<String>::new()
+    );
+    assert_eq!(s.entity.npcs[&a].follow_id, id);
+}
+
+/// bot_attack.cpp:20: no attackable target is "You must <target> an enemy"; a bot that is not in the owner's
+/// group is not capable (`Bot::ValidStateCheck` needs `IsInGroupOrRaid`).
+#[tokio::test]
+async fn attack_needs_an_enemy_and_a_bot_in_the_group() {
+    let (mut s, id) = server();
+    let _a = spawned(&mut s, id, 1, "Alpha", 1);
+    assert_eq!(
+        run(&mut s, id, "^attack").await.1,
+        vec!["You must <target> an enemy to use this command"]
+    );
+}
+
+/// bot_inventory.cpp:94 and :190 on an empty inventory (B4 fills it).
+#[tokio::test]
+async fn inventory_commands_answer_for_an_empty_inventory() {
+    let (mut s, id) = server();
+    // `inv` is an alias of `bot_command_settings`, not a name of the table
+    assert_eq!(run(&mut s, id, "^inv").await, (-2, vec![]));
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    target(&mut s, id, a);
+    let (_, m) = run(&mut s, id, "^inventorylist").await;
+    assert_eq!(m.len(), 23);
+    assert_eq!(m[0], "Slot 0 (Charm) | Empty");
+    assert_eq!(m[22], "Slot 22 (Ammo) | Empty");
+    // Bot::OwnerMessage: "<bot> tells you, '..'" (slot 7 is the arms: "are")
+    let (_, m) = run(&mut s, id, "^inventoryremove 7").await;
+    assert_eq!(
+        m,
+        vec!["Alpha tells you, 'My Arms (Slot 7) are already unequipped.'"]
+    );
+    let (_, m) = run(&mut s, id, "^inventoryremove 13").await;
+    assert_eq!(
+        m,
+        vec!["Alpha tells you, 'My Primary (Slot 13) is already unequipped.'"]
+    );
+    let (_, m) = run(&mut s, id, "^inventoryremove 99").await;
+    assert_eq!(m, vec!["Valid slots are 0 to 22."]);
+    let (_, m) = run(&mut s, id, "^inventoryremove x").await;
+    assert_eq!(m, vec!["Slot ID must be a number."]);
+}
+
+/// bot_bot.cpp:1063 `bot_command_stance` without a database: a number that is no stance, and text that is not
+/// `current`, answer with the saylink of `^stance help`; `current` reports each bot.
+#[tokio::test]
+async fn stance_checks_its_argument_and_reports_current() {
+    let (mut s, id) = server();
+    let _a = spawned(&mut s, id, 1, "Alpha", 1);
+    let (_, m) = run(&mut s, id, "^botstance current spawned").await;
+    assert_eq!(
+        m,
+        vec!["Alpha says, 'My current stance is Aggressive (5).'"]
+    );
+    let (_, m) = run(&mut s, id, "^botstance 4").await;
+    assert!(
+        m[0].starts_with("You must choose a valid stance ID, use "),
+        "{m:?}"
+    );
+    assert!(m[0].ends_with(" for information regarding this command."));
+    let (_, m) = run(&mut s, id, "^botstance bogus").await;
+    assert!(m[0].starts_with("Incorrect argument, use "), "{m:?}");
+    // the help is a popup (Client::SendBotCommandHelpWindow inside DialogueWindow::Table)
+    run(&mut s, id, "^botstance help").await;
+    let c = s.entity.clients.get_mut(&id).unwrap();
+    assert!(c.outbox.iter().any(|(op, _)| *op == OP_OnLevelMessage));
+}
+
+/// Hits the world of the PEQ database: create, spawn, list, stance, camp and delete a bot through `^` chat,
+/// the rows the C++ writes (bot_database.cpp:466 `SaveNewBot`, bot_stances) and the messages it sends.
+#[tokio::test]
+async fn a_bot_is_created_spawned_listed_camped_and_deleted() {
+    let tables: &[(&str, &str)] = &[
+        ("character_data", ""),
+        ("name_filter", ""),
+        ("saylink", ""),
+        ("data_buckets", ""),
+        ("quest_globals", ""),
+    ];
+    itest::with_scratch(tables, |db| async move {
+        let prefix = db.t("");
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+        for q in eq_db_repos::bot_scratch::statements(&prefix) {
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+        }
+        // no combination yet: the first create is refused for it
+        db.raw(&format!("DELETE FROM `{prefix}bot_create_combinations`")).await;
+        let (mut s, _) = itest::server(0, db.clone(), vec![]);
+        s.rules.set("Bots:Enabled", "true");
+        let id = client(&mut s, "Owner", 9_100_001, 0);
+
+        // ^create: the checks come first, in the order of helper_bot_create
+        let (r, m) = run(&mut s, id, "^create").await;
+        assert_eq!((r, m), (0, vec!["You must name your bot!".to_string()]));
+        assert_eq!(run(&mut s, id, "^create Alpha").await.1, vec!["Invalid class!"]);
+        assert_eq!(run(&mut s, id, "^create Alpha 1").await.1, vec!["Invalid race!"]);
+        assert_eq!(run(&mut s, id, "^create Alpha 1 1").await.1, vec!["Invalid gender!"]);
+        let (_, m) = run(&mut s, id, "^create ab 1 1 m").await;
+        assert!(m[0].starts_with("'Ab' is an invalid name."), "{m:?}");
+        let (_, m) = run(&mut s, id, "^create Alpha 1 1 m").await;
+        assert_eq!(m.len(), 1);
+        assert!(
+            m[0].starts_with("Human Warrior is an invalid race-class combination, would you like to ")
+                && m[0].ends_with(" proper combinations for Human?"),
+            "{m:?}"
+        );
+        db.raw(&format!(
+            "INSERT INTO `{prefix}bot_create_combinations` (`race`, `classes`) VALUES (1, 65535) \
+             ON DUPLICATE KEY UPDATE `classes` = 65535"
+        ))
+        .await;
+        assert_eq!(
+            run(&mut s, id, "^create Alpha 1 1 9").await.1,
+            vec!["Gender: Male (0) or Female (1)"]
+        );
+        assert_eq!(
+            run(&mut s, id, "^create Alpha 1 1 male").await.1,
+            vec!["Bot Created | Name: Alpha ID: 1 Race: Human Class: Warrior"]
+        );
+        let rows = db
+            .raw(&format!(
+                "SELECT `name`, `owner_id`, `class`, `race`, `gender`, `level`, `size` FROM `{prefix}bot_data`"
+            ))
+            .await;
+        let cell = |r: usize, c: usize| {
+            String::from_utf8_lossy(rows[r][c].as_deref().unwrap()).into_owned()
+        };
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            (0..7).map(|c| cell(0, c)).collect::<Vec<_>>(),
+            ["Alpha", "9100001", "1", "1", "0", "10", "6"]
+        );
+        // the same name is a used name now (Database::IsNameUsed looks at bot_data with the rule on)
+        let (_, m) = run(&mut s, id, "^create Alpha 1 1 male").await;
+        assert!(m[0].starts_with("The name 'Alpha' is already being used or prohibited."), "{m:?}");
+        // a warrior is aggressive
+        let st = db
+            .raw(&format!("SELECT `stance_id` FROM `{prefix}bot_stances` WHERE `bot_id` = 1"))
+            .await;
+        assert_eq!(st[0][0].as_deref(), Some(&b"5"[..]));
+
+        // ^list
+        let (_, m) = run(&mut s, id, "^list").await;
+        assert!(m[0].contains("Bot 1 | ") && m[0].contains("Alpha") && m[0].ends_with(" is a Level 10 Male Human Warrior owned by You."), "{m:?}");
+        assert_eq!(m[1], "1 Of 1 bot shown, 1 is owned by you.");
+        assert_eq!(
+            m[2],
+            "Note: You can spawn any owned bots by clicking their name if they are not already spawned."
+        );
+        assert_eq!(m[3], "Your bot creation limits are as follows:");
+        assert_eq!(m[4], "Overall | 150 Bots");
+        assert_eq!(m.len(), 5);
+
+        // ^spawn
+        assert_eq!(
+            run(&mut s, id, "^spawn nobody").await.1,
+            vec!["You don't own a bot named 'nobody'."]
+        );
+        let (_, m) = run(&mut s, id, "^spawn Alpha").await;
+        assert_eq!(m, vec!["Alpha saved.", "Alpha tells you, 'A solid weapon is my ally!'"]);
+        assert_eq!(
+            run(&mut s, id, "^spawn Alpha").await.1,
+            vec!["'Alpha' is already spawned."]
+        );
+        let bot = s.spawned_bots_of(id)[0];
+        assert_eq!(&s.entity.npcs[&bot].position[..3], &[10.0, 20.0, 30.0]);
+
+        // ^stance
+        target(&mut s, id, bot);
+        assert_eq!(
+            run(&mut s, id, "^stance 7").await.1,
+            vec!["Alpha says, 'I am now set to the stance [Burn].'"]
+        );
+        let st = db
+            .raw(&format!("SELECT `stance_id` FROM `{prefix}bot_stances` WHERE `bot_id` = 1"))
+            .await;
+        assert_eq!(st[0][0].as_deref(), Some(&b"7"[..]));
+
+        // ^camp, then the bot is gone from the zone and spawns again
+        assert_eq!(
+            run(&mut s, id, "^camp spawned").await.1,
+            vec!["1 of your bots have been camped."]
+        );
+        s.entity.npcs.retain(|_, n| !n.p_depop);
+        assert!(s.spawned_bots_of(id).is_empty());
+        run(&mut s, id, "^spawn Alpha").await;
+        let bot = s.spawned_bots_of(id)[0];
+        assert_eq!(s.entity.npcs[&bot].bot.as_deref().unwrap().stance, 7);
+
+        // ^delete needs a target and the word confirm
+        target(&mut s, id, bot);
+        assert_eq!(
+            run(&mut s, id, "^delete").await.1,
+            vec!["You must type ^delete confirm to confirm the deletion of Alpha."]
+        );
+        assert_eq!(
+            run(&mut s, id, "^delete confirm").await.1,
+            vec!["Successfully deleted bot 'Alpha' (id: 1)"]
+        );
+        let left = db.raw(&format!("SELECT 1 FROM `{prefix}bot_data`")).await;
+        assert!(left.is_empty());
+        // Bots:BotSoftDeletes (on) keeps the rows of the bot's stance, items and settings (bot.cpp:1462)
+        let left = db.raw(&format!("SELECT 1 FROM `{prefix}bot_stances`")).await;
+        assert_eq!(left.len(), 1);
+        assert_eq!(run(&mut s, id, "^list").await.1, vec!["You have no bots."]);
+
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+    })
+    .await;
+}
+
+/// client_bot.cpp:38 and bot.cpp:8783 `CheckCreateLimit`: `Bots:CreationLimit` caps the bots of a character
+/// ("You cannot create anymore than 1 bot."), 0 is "You cannot create any bots."; a GM at
+/// `Bots:MinStatusToBypassCreateLimit` gets `Bots:MinStatusBypassCreateLimit`.
+#[tokio::test]
+async fn the_creation_limit_stops_a_second_bot() {
+    let tables: &[(&str, &str)] = &[
+        ("character_data", ""),
+        ("name_filter", ""),
+        ("saylink", ""),
+        ("data_buckets", ""),
+    ];
+    itest::with_scratch(tables, |db| async move {
+        let prefix = db.t("");
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+        for q in eq_db_repos::bot_scratch::statements(&prefix) {
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+        }
+        db.raw(&format!(
+            "INSERT INTO `{prefix}bot_create_combinations` (`race`, `classes`) VALUES (1, 65535) \
+             ON DUPLICATE KEY UPDATE `classes` = 65535"
+        ))
+        .await;
+        let (mut s, _) = itest::server(0, db.clone(), vec![]);
+        s.rules.set("Bots:Enabled", "true");
+        s.rules.set("Bots:CreationLimit", "1");
+        let id = client(&mut s, "Owner", 9_100_001, 0);
+        assert!(run(&mut s, id, "^create Alpha 1 1 m").await.1[0].starts_with("Bot Created"));
+        assert_eq!(
+            run(&mut s, id, "^create Bravo 2 1 m").await.1,
+            vec!["You cannot create anymore than 1 bot."]
+        );
+        s.rules.set("Bots:CreationLimit", "0");
+        assert_eq!(
+            run(&mut s, id, "^create Bravo 2 1 m").await.1,
+            vec!["You cannot create any bots."]
+        );
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+    })
+    .await;
+}
+
+/// client.cpp:1245 and :1580: `^` chat with `Bots:Enabled` off is "Bots are disabled on this server." (red),
+/// and is not said; with it on and no command of that name, "Bot command '..' not recognized.".
+#[tokio::test]
+async fn caret_chat_is_a_bot_command_or_an_error() {
+    let (mut s, id) = server();
+    s.rules.set("Bots:Enabled", "false");
+    s.bot_chat_command(id, b"^help").await;
+    assert_eq!(said(&mut s, id), vec!["Bots are disabled on this server."]);
+    s.rules.set("Bots:Enabled", "true");
+    s.bot_chat_command(id, b"^nosuch arg").await;
+    assert_eq!(
+        said(&mut s, id),
+        vec!["Bot command '^nosuch arg' not recognized."]
+    );
+    s.rules.set("Chat:SuppressCommandErrors", "true");
+    s.bot_chat_command(id, b"^nosuch arg").await;
+    assert!(said(&mut s, id).is_empty());
+}

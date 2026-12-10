@@ -16,6 +16,7 @@ use crate::timer::Timer;
 
 /// EmuAppearance
 pub const EA_STANDING: u8 = 0;
+pub const EA_DEAD: u8 = 3;
 
 /// GravityBehavior
 pub const GRAVITY_GROUND: i8 = 0;

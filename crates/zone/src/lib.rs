@@ -521,6 +521,8 @@ pub struct Server {
     pub(crate) vet_rewards: Option<Vec<ops_items::VetReward>>,
     /// the GM command list (gmcmd.rs)
     pub gm_commands: gmcmd::Commands,
+    /// `bot_command_list` (bot/commands/mod.rs)
+    pub bot_commands: bot::commands::BotCommands,
     pub udp_tx: Sender<(std::net::SocketAddr, Vec<u8>)>,
     pub udp_rx: Option<Receiver<(std::net::SocketAddr, Vec<u8>)>>,
     /// timing of `serve`'s arms, for the soak report (None = off)
@@ -721,6 +723,7 @@ impl Server {
             alt_currency_list: None,
             vet_rewards: None,
             gm_commands: Default::default(),
+            bot_commands: Default::default(),
             udp_tx,
             udp_rx: Some(udp_rx),
             loop_stats: None,

@@ -608,6 +608,10 @@ impl Server {
         if self.caster_requirement_fails(caster, entry) {
             return;
         }
+        // DoCastingChecksOnTarget (cast restriction, level restriction, charm ...)
+        if self.target_restriction_fails(caster, target, entry) {
+            return;
+        }
         // CastSpell: a click's cast time goes through GetActSpellCasttime (spells.cpp:385); BeginCast says the item's
         let run_time = match self.spell_mob(caster) {
             Some(mob) if cast_time != 0 && item_slot != -1 => self
@@ -1057,7 +1061,10 @@ impl Server {
                 pod::bytes(&begin),
             );
         }
-        self.start_song(id, &entry, slot, target);
+        // CastSpell: ZeroBardPulseVars; the new song starts when the cast finishes (CastedSpellFinished)
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.casting.song = None;
+        }
         let cast = Cast {
             spell: entry,
             target: Some(target),
@@ -1289,7 +1296,7 @@ impl Server {
             {
                 NO_CAST_ON_PET
             } else {
-                0
+                self.no_target_string(requested, spell)
             },
         )?;
         // a revive spell aimed at a player corpse in range
@@ -1329,6 +1336,23 @@ impl Server {
                     mob,
                     spell.range + crate::special_attacks::range_size_mod(a.size, b.size),
                 );
+                let d = distance(a, b);
+                if d > range * range {
+                    Err(TARGET_OUT_OF_RANGE)
+                } else if d < spell.min_range * spell.min_range {
+                    Err(TARGET_TOO_CLOSE)
+                } else {
+                    Ok(aim)
+                }
+            }
+            // a group spell aimed at another's group (/tgb): that target must be within the spell's AE range
+            // (spells.cpp:2508)
+            CastAction::Group if aim != caster => {
+                let (a, b) = self
+                    .combat_body(caster)
+                    .zip(self.combat_body(aim))
+                    .ok_or(0u32)?;
+                let range = self.rules.f().act_spell_range(mob, spell.aoe_range);
                 let d = distance(a, b);
                 if d > range * range {
                     Err(TARGET_OUT_OF_RANGE)
@@ -1578,6 +1602,15 @@ impl Server {
         if interrupted {
             self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
             return false;
+        }
+        // CastedSpellFinished (spells.cpp:1478): a gem song starts here: its pulses, and its skill ups
+        if casted
+            && cast.slot < MAX_GEMS
+            && cast.item_slot < 0
+            && cast.aa_rank == 0
+            && entry.formula.buff_duration != 0xFFFF
+        {
+            self.start_song(id, &cast.spell, cast.slot, cast.target.unwrap_or(id));
         }
         // "You regain your concentration and continue your casting." and the others' line
         let regain_conc = regain.is_some();
@@ -1845,6 +1878,37 @@ impl Server {
         true
     }
 
+    /// Mob::DoCastingChecksOnCaster for an AA's spell: stun, mez, Divine Aura, fear, silence (and the mute
+    /// focus), amnesia, the caster requirement. The caster hears why.
+    fn aa_caster_checks_fail(&mut self, id: u16, entry: &Arc<SpellData>) -> bool {
+        // Mob::DoCastingChecksOnCaster
+        let disc = self.rules.f().is_discipline(entry.id, &entry.formula);
+        let muted = !disc && {
+            let chance = self.focus_effect(id, crate::spell_mods::FocusKind::Mute, entry);
+            chance != 0 && self.roll_percent(i64::from(chance))
+        };
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return true;
+        };
+        if ((c.combat.stun.active() || c.buffs.mezzed || c.buffs.divine_aura)
+            && !entry.cast_not_standing)
+            || c.buffs.feared
+        {
+            return true;
+        }
+        // SILENCED_STRING (also the mute focus, SE 357), MELEE_SILENCE
+        if (c.buffs.silenced || muted) && !disc {
+            c.message_string(13, 207);
+            return true;
+        }
+        if c.buffs.amnesiac && disc {
+            c.message_string(13, 5806);
+            return true;
+        }
+        // the caster requirement and the in/out of combat fields (the linked timers are the gems' only)
+        self.caster_requirement_stops(id, entry)
+    }
+
     /// The instant AA of Client::ActivateAlternateAdvancementAbility (a bard's 0 cast time AA while
     /// casting, or any AA the `aa_instant_cast` hook names): DoCastingChecksOnCaster, then
     /// SpellFinished(.., CastingSlot::AltAbility, mana, .., timer, duration, false, rank) at once:
@@ -1858,32 +1922,7 @@ impl Server {
         rank: i32,
         timer: (u32, u32),
     ) -> bool {
-        // Mob::DoCastingChecksOnCaster
-        let disc = self.rules.f().is_discipline(entry.id, &entry.formula);
-        let muted = !disc && {
-            let chance = self.focus_effect(id, crate::spell_mods::FocusKind::Mute, &entry);
-            chance != 0 && self.roll_percent(i64::from(chance))
-        };
-        let Some(c) = self.entity.clients.get_mut(&id) else {
-            return false;
-        };
-        if ((c.combat.stun.active() || c.buffs.mezzed || c.buffs.divine_aura)
-            && !entry.cast_not_standing)
-            || c.buffs.feared
-        {
-            return false;
-        }
-        // SILENCED_STRING (also the mute focus, SE 357), MELEE_SILENCE
-        if (c.buffs.silenced || muted) && !disc {
-            c.message_string(13, 207);
-            return false;
-        }
-        if c.buffs.amnesiac && disc {
-            c.message_string(13, 5806);
-            return false;
-        }
-        // the caster requirement and the in/out of combat fields (the linked timers are the gems' only)
-        if self.caster_requirement_stops(id, &entry) {
+        if self.aa_caster_checks_fail(id, &entry) {
             return false;
         }
         let Some(c) = self.entity.clients.get_mut(&id) else {
@@ -1937,6 +1976,9 @@ impl Server {
         {
             return false;
         }
+        if self.aa_caster_checks_fail(id, &entry) {
+            return false;
+        }
         let f = &entry.formula;
         let slot = 0xFF;
         let target = match self.cast_center_why(id, requested, &entry, &mob, false) {
@@ -1947,6 +1989,10 @@ impl Server {
                 return false;
             }
         };
+        // DoCastingChecksOnTarget
+        if self.target_restriction_fails(id, target, &entry) {
+            return false;
+        }
         let mana = f.mana.max(0) as u32;
         let c = &self.entity.clients[&id];
         if i64::from(mana) > c.mana {
@@ -2593,6 +2639,87 @@ mod knight_tests {
             !ops_of(&s, other)
                 .iter()
                 .any(|(o, _)| *o == eq_rof2::ops::OP_InterruptCast)
+        );
+    }
+
+    /// CastedSpellFinished (spells.cpp:1478): a bard's pulsing song starts when its cast finishes, not when it begins.
+    #[tokio::test]
+    async fn a_pulsing_song_starts_at_the_finish_of_its_cast() {
+        let (mut s, client, npc) = world(8);
+        let mut song = spell(704, -100, 5, true);
+        song.formula.cast_time = 3000;
+        s.spells.insert_for_test(song);
+        s.entity.clients.get_mut(&client).unwrap().pp.mem_spells[0] = 704;
+        s.handle_cast_spell(client, &gem_cast(0, 704, npc)).await;
+        let c = &s.entity.clients[&client];
+        assert!(c.casting.active.is_some(), "the cast runs");
+        assert!(c.casting.song.is_none(), "no pulses yet");
+        let cast = s
+            .entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .casting
+            .active
+            .take()
+            .unwrap();
+        s.finish_client_spell(client, cast).await;
+        assert!(s.entity.clients[&client].casting.song.is_some());
+    }
+
+    /// Client::ActivateAlternateAdvancementAbility -> CastSpell (aa.cpp:1348): a spell AA with a cast time runs
+    /// DoCastingChecksOnCaster, so a silenced caster cannot start it.
+    #[tokio::test]
+    async fn a_silenced_caster_cannot_start_a_spell_aa() {
+        let (mut s, client, npc) = world(5);
+        let mut sp = spell(705, -100, 5, true);
+        sp.formula.cast_time = 3000;
+        let entry = Arc::new(sp);
+        s.spells.insert_for_test((*entry).clone());
+        s.entity.clients.get_mut(&client).unwrap().buffs.silenced = true;
+        assert!(!s.begin_aa_cast(client, entry.clone(), npc, 1, (0, 0)).await);
+        assert!(s.entity.clients[&client].casting.active.is_none());
+        s.entity.clients.get_mut(&client).unwrap().buffs.silenced = false;
+        assert!(s.begin_aa_cast(client, entry, npc, 1, (0, 0)).await);
+    }
+
+    /// DetermineSpellTargets: a pet spell with no pet says NO_PET (255); a corpse spell aimed at a living mob says
+    /// ONLY_ON_CORPSES (221) and at nothing SPELL_NEED_TAR (214) (spells.cpp:2048, 2076).
+    #[tokio::test]
+    async fn a_pet_or_corpse_spell_without_its_target_says_why() {
+        let (s, client, npc) = world(5);
+        let mob = s.spell_mob(client).unwrap();
+        let pet = spell(706, -100, 14, false);
+        assert_eq!(s.cast_center_why(client, 0, &pet, &mob, false), Err(255));
+        let corpse = spell(707, -100, 15, false);
+        assert_eq!(
+            s.cast_center_why(client, npc, &corpse, &mob, false),
+            Err(221)
+        );
+        assert_eq!(s.cast_center_why(client, 0, &corpse, &mob, false), Err(214));
+    }
+
+    /// SpellFinished (spells.cpp:2508): a group buff aimed with /tgb at a player past its AE range is refused.
+    #[tokio::test]
+    async fn a_group_buff_with_tgb_on_a_distant_player_is_out_of_range() {
+        let (mut s, client, _npc) = world(5);
+        s.rules.set("Character:EnableTGB", "true");
+        s.entity.clients.get_mut(&client).unwrap().tgb = true;
+        let mut c = Client::new("127.0.0.1:9".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [500.0, 0.0, 0.0, 0.0];
+        let far = s.entity.add_client(c);
+        let mut buff = spell(708, 4, 41, false);
+        buff.formula.good_effect = 1;
+        buff.formula.buff_duration = 100;
+        buff.formula.buff_duration_formula = 3;
+        buff.aoe_range = 40.0;
+        buff.formula.classes[7] = 255;
+        let mob = s.spell_mob(client).unwrap();
+        assert_eq!(
+            s.cast_center_why(client, far, &buff, &mob, false),
+            Err(TARGET_OUT_OF_RANGE)
         );
     }
 
@@ -3514,6 +3641,7 @@ mod cast_check_tests {
         // /tgb only applies to a beneficial spell with a duration (IsTGBCompatibleSpell)
         let mut heal = spell(511, 0, 1, 10, false);
         heal.formula.good_effect = 1;
+        heal.aoe_range = 1000.0;
         heal.formula.target_type = crate::spell_targets::st::GROUP_NO_PETS;
         let mob = s.spell_mob(caster).unwrap();
         assert_eq!(

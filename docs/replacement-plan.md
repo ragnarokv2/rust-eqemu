@@ -35,7 +35,7 @@ which every row is closed. Nothing in this plan is decided by impression.
 | # | Item | Size upstream | State in Rust today | Decision |
 |---|---|---|---|---|
 | S1 | Bots | `bot*.cpp` and `bot_commands/`: 36,240 lines; 121 Lua registrations, 142 rules, 6 quest events, `#find bot` | not ported | in scope (decided 2026-12-10) |
-| S2 | Mercenaries | `merc*.cpp`: 5,982 lines; 8 client opcodes, 30 Lua registrations, 15 rules | not ported; one opcode (`OP_MercenaryTimerRequest`) has a handler | in scope (decided 2026-12-10) |
+| S2 | Mercenaries | `merc*.cpp`: 5,982 lines; 8 client opcodes, 30 Lua registrations, 15 rules | not ported; one opcode (`OP_MercenaryTimerRequest`) has a handler | **in scope** (decided 2026-12-10) |
 | S3 | Perl quests | 30k lines of engine, 4,106 quest files in the reference quest set | no Perl engine; conversion of the quest files not counted | **Lua only** (decided 2026-12-03): no Perl engine, and every Perl quest is converted to Lua and runs |
 | S4 | Client versions other than RoF2 | Titanium, SoF, SoD, UF, RoF patches | not ported | **RoF2 only** (decided 2026-12-03) |
 | S5 | Developer tools (`utils/`) | program code outside `deprecated`: 24,694 lines (`EQExtractor2` 14,491 C#, `scripts` 5,643 in 24 Perl, Python and shell files, `TaskMaster` 3,682 C++, `doc_scripts` 355 Go, `raceconstantrename` 313 Go, `combat-sim` 115 JavaScript, `xmltojson` 95 Go). Data, not programs: `sql` (355 files), `patches` (8 opcode files), `defaults`, `mods` (3 Lua files). `deprecated`: 23,451 lines | none ported | **rewritten in Rust** (decided 2026-12-03). The data folders stay as files the Rust programs read. Out of scope (decided 2026-12-03): `deprecated`, and the eleven tools that act on the C++ source tree: five scripts (`build/linux-build.sh`, `build/source-db-build.sh`, `build/tag-version.pl`, `vcxproj_dependencies.py`, `opcode_handlers.py`, 3,184 lines) and, in a second decision of the same day, six more (`raceconstantrename` rewrites the `.cpp` and `.h` files, `doc_scripts` reads `zone/embparser_api.cpp`, `generators/log-alias-generator.pl` reads `common/eqemu_logsys.h` and prints C++ macros, `ppreader.pl` reads the C++ struct headers, `build/windows-build.ps1` builds the C++ tree with cmake, `build/should-release` is the release gate of that build; 1,084 lines); and, in a third decision of the same day, the four scripts that cannot do their work with the reference server and its database (`factionmod.pl` reads 55 `mod_` columns of `faction_list`, which has none; the first query of `generate_salvage.py` has an unclosed backtick; `serialize_items.pl` needs `item_fieldlist.h`, which upstream does not have; `throwpackets.pl` sends nothing, because `PerlPacket::SetOpcode` leaves every packet at `OP_Unknown`; 325 lines), which leaves 20,101 lines to rewrite |
@@ -44,11 +44,6 @@ which every row is closed. Nothing in this plan is decided by impression.
 | S7 | Automatic database updates | on start, C++ world compares the database version with its manifest (`database_update_manifest.h`, 298 entries; a custom manifest with 1; a bot manifest, excluded with S1) and applies the missing schema changes | not ported: Rust world expects a database already at the 1d9cb5c schema | **in scope** (decided 2026-12-03): Rust world upgrades an older database itself |
 | S8 | Which C++ version | upstream changes every week | the port follows commit 1d9cb5c of 2026-11-17 | **1d9cb5c (2026-11-17)** (decided 2026-12-03); later upstream commits are not part of "100%" |
 | S9 | Operating systems | - | CI tests Windows x64 and Linux x64; the release build is Linux arm64, which is built and not tested; macOS never built | **cross-OS** (decided 2026-12-03): Windows x64, Linux x64 and Linux arm64, each with the full test run. macOS is out of scope |
-
-S1 is in scope: the Rust server must behave as upstream does with `Bots:Enabled` false (the upstream
-default) until the bot phases of `docs/bots-mercs-plan.md` land. What "out of scope" means for
-mercenaries (S2, until it flips): the server must behave as upstream does with `Mercs:AllowMercs`
-false, and those rows stay in the ledger as `excluded`.
 
 ## 3. The ledger
 

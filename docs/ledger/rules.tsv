@@ -200,21 +200,21 @@ Character:SecondsBeforeIdleCombatZone	present	crates/zone/src/afk.rs	-	int
 Character:SecondsBeforeIdleNonCombatZone	present	crates/zone/src/afk.rs	-	int
 Character:SecondsBeforeAFKCombatZone	present	crates/zone/src/afk.rs	-	int
 Character:SecondsBeforeAFKNonCombatZone	present	crates/zone/src/afk.rs	-	int
-Mercs:SuspendIntervalMS	excluded	S2 mercenaries	-	int
-Mercs:UpkeepIntervalMS	excluded	S2 mercenaries	-	int
-Mercs:SuspendIntervalS	excluded	S2 mercenaries	-	int
-Mercs:AllowMercs	excluded	S2 mercenaries	-	bool
-Mercs:ChargeMercPurchaseCost	excluded	S2 mercenaries	-	bool
-Mercs:ChargeMercUpkeepCost	excluded	S2 mercenaries	-	bool
-Mercs:AggroRadius	excluded	S2 mercenaries	-	int
-Mercs:AggroRadiusPuller	excluded	S2 mercenaries	-	int
-Mercs:ResurrectRadius	excluded	S2 mercenaries	-	int
-Mercs:ScaleRate	excluded	S2 mercenaries	-	int
-Mercs:AllowMercSuspendInCombat	excluded	S2 mercenaries	-	bool
-Mercs:MercsIgnoreLevelBasedHasteCaps	excluded	S2 mercenaries	-	bool
-Mercs:MercsHasteCap	excluded	S2 mercenaries	-	int
-Mercs:MercsHastev3Cap	excluded	S2 mercenaries	-	int
-Mercs:MaxMercSlots	excluded	S2 mercenaries	-	int
+Mercs:SuspendIntervalMS	missing		-	int
+Mercs:UpkeepIntervalMS	missing		-	int
+Mercs:SuspendIntervalS	missing		-	int
+Mercs:AllowMercs	missing		-	bool
+Mercs:ChargeMercPurchaseCost	missing		-	bool
+Mercs:ChargeMercUpkeepCost	missing		-	bool
+Mercs:AggroRadius	missing		-	int
+Mercs:AggroRadiusPuller	missing		-	int
+Mercs:ResurrectRadius	missing		-	int
+Mercs:ScaleRate	missing		-	int
+Mercs:AllowMercSuspendInCombat	missing		-	bool
+Mercs:MercsIgnoreLevelBasedHasteCaps	present	crates/eq-formulas/src/rules.rs	-	bool
+Mercs:MercsHasteCap	present	crates/eq-formulas/src/rules.rs	-	int
+Mercs:MercsHastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int
+Mercs:MaxMercSlots	missing		-	int
 Guild:PlayerCreationAllowed	present	crates/zone/src/client_packet.rs	-	bool
 Guild:PlayerCreationLimit	present	crates/zone/src/client_packet.rs	-	int
 Guild:PlayerCreationRequiredStatus	present	crates/zone/src/client_packet.rs	-	int

@@ -122,6 +122,27 @@ async fn an_item_click_cast_time_is_reduced_like_a_gems() {
     assert_eq!(run, Some(3000));
 }
 
+// DoCastingChecksOnTarget (CastSpell): an item click obeys its spell's cast restriction (502: target below 10
+// percent hit points), so a click at a healthy target is stopped.
+#[tokio::test]
+async fn an_item_click_obeys_the_cast_restriction_of_its_spell() {
+    let (mut s, id) = setup();
+    {
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.max_hp = 1000;
+        c.set_combat_hp(1000);
+    }
+    let mut sp = self_spell(6);
+    s.cast_spell_from_item_slot(id, id, &Arc::new(sp.clone()), -1, 3000)
+        .await;
+    assert!(s.entity.clients[&id].casting.is_casting(), "control");
+    s.entity.clients.get_mut(&id).unwrap().casting.active = None;
+    sp.cast_restriction = 502;
+    s.cast_spell_from_item_slot(id, id, &Arc::new(sp), -1, 3000)
+        .await;
+    assert!(!s.entity.clients[&id].casting.is_casting());
+}
+
 fn told_all(s: &mut crate::Server, id: u16) -> String {
     let c = s.entity.clients.get_mut(&id).unwrap();
     c.outbox

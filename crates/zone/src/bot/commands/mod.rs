@@ -28,6 +28,7 @@ pub mod orders;
 pub mod owner;
 pub mod pets;
 pub mod settings;
+pub mod spelltypes;
 pub mod table;
 
 #[cfg(test)]
@@ -290,6 +291,9 @@ impl Server {
             }
             "bot_command_woad" => self.bot_command_look(id, sep, appearance::Look::Woad).await,
             "bot_command_stop_melee_level" => self.bot_command_stop_melee_level(id, sep).await,
+            "bot_command_spelltype_ids" => self.bot_spell_type_window(id, sep, false),
+            "bot_command_spelltype_names" => self.bot_spell_type_window(id, sep, true),
+            "bot_command_update" => self.bot_command_update(id, sep),
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,
             "bot_command_release" => self.bot_release_or_suspend(id, sep, false),
             "bot_command_suspend" => self.bot_release_or_suspend(id, sep, true),

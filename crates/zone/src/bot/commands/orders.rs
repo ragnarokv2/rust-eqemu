@@ -16,6 +16,10 @@ pub struct Orders {
     pub hold: bool,
     pub attack: bool,
     pub manual_follow: bool,
+    /// `_pauseAI` (`^suspend`, `^release`)
+    pub pause_ai: bool,
+    /// `m_pull_flag` (`^pull`; B5 acts on it)
+    pub pull: bool,
 }
 
 /// `Mob::bot_attack_flag_timer` (10000)
@@ -369,7 +373,7 @@ impl Server {
     }
 
     /// `Bot::ValidStateCheck(other)` (bot.cpp). TODO(B5): feared, silenced and amnesiad bots.
-    fn bot_valid_state(&self, bot: u16, other: u16) -> bool {
+    pub(super) fn bot_valid_state(&self, bot: u16, other: u16) -> bool {
         let Some(n) = self.entity.npcs.get(&bot) else {
             return false;
         };

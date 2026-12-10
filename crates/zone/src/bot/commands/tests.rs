@@ -612,3 +612,77 @@ async fn caret_chat_is_a_bot_command_or_an_error() {
     s.bot_chat_command(id, b"^nosuch arg").await;
     assert!(said(&mut s, id).is_empty());
 }
+
+/// bot_bot.cpp:1439 `bot_command_summon`: each bot forgets its hate and target and is teleported to the owner;
+/// one bot is named, more are counted.
+#[tokio::test]
+async fn summon_brings_the_bots_to_the_owner() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    assert_eq!(
+        run(&mut s, id, "^botsummon spawned").await.1,
+        vec!["Summoned Alpha to you."]
+    );
+    let _b = spawned(&mut s, id, 2, "Beta", 2);
+    assert_eq!(
+        run(&mut s, id, "^botsummon spawned").await.1,
+        vec!["Summoned 2 bots to you."]
+    );
+    assert!(
+        !s.entity.npcs[&a].mv.commands.is_empty(),
+        "the teleport is queued"
+    );
+}
+
+/// bot_suspend.cpp:20 and bot_release.cpp:20: `_pauseAI` set and cleared, with the count line.
+#[tokio::test]
+async fn suspend_and_release_pause_the_ai() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    assert_eq!(
+        run(&mut s, id, "^suspend spawned").await.1,
+        vec!["1 of your bots is suspended."]
+    );
+    assert!(s.entity.npcs[&a].bot.as_deref().unwrap().orders.pause_ai);
+    let _b = spawned(&mut s, id, 2, "Beta", 2);
+    assert_eq!(
+        run(&mut s, id, "^release spawned").await.1,
+        vec!["2 of your bots are released."]
+    );
+    assert!(!s.entity.npcs[&a].bot.as_deref().unwrap().orders.pause_ai);
+}
+
+/// bot_taunt.cpp:20: a bad first word answers with the saylink of the help; a bot whose class has no taunt
+/// skill (here: no skill caps loaded) is "None of your bots are capable of taunting.".
+#[tokio::test]
+async fn taunt_checks_its_argument_and_the_skill() {
+    let (mut s, id) = server();
+    let _a = spawned(&mut s, id, 1, "Alpha", 1);
+    let (_, m) = run(&mut s, id, "^taunt maybe").await;
+    assert!(m[0].starts_with("Incorrect argument, use "), "{m:?}");
+    assert_eq!(
+        run(&mut s, id, "^taunt on spawned").await.1,
+        vec!["None of your bots are capable of taunting."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^taunt on pet spawned").await.1,
+        vec!["None of your bots' pets are capable of taunting."]
+    );
+}
+
+/// bot_pull.cpp:20: without an attackable NPC target "Your current target is not attackable!" (a client, bot or
+/// no target is none).
+#[tokio::test]
+async fn pull_needs_an_attackable_target() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    assert_eq!(
+        run(&mut s, id, "^pull").await.1,
+        vec!["Your current target is not attackable!"]
+    );
+    target(&mut s, id, a);
+    assert_eq!(
+        run(&mut s, id, "^pull spawned").await.1,
+        vec!["Your current target is not attackable!"]
+    );
+}

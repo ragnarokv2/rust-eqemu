@@ -11,12 +11,8 @@ use super::list::{
     assign_spells_to_types, build_lists, load_bot_spell_list, load_bot_spell_settings,
     spells_by_type,
 };
-<<<<<<< HEAD
 use super::names;
 use super::settings::{Defaults, SpellSettings, base, category};
-=======
-use super::settings::{Defaults, SpellSettings, category};
->>>>>>> origin/main
 use crate::Server;
 use crate::bot::stance;
 use crate::db::Db;
@@ -58,7 +54,6 @@ impl BotSpellAi {
             .get_mut(usize::from(spell_type))
             .is_some_and(|s| s.set(category, value))
     }
-<<<<<<< HEAD
 }
 
 impl crate::bot::BotState {
@@ -165,17 +160,6 @@ impl crate::bot::BotState {
             }
         }
         rows
-=======
-
-    /// The rows of `bot_settings` for the bot's stance applied (`BotDatabase::LoadBotSettings`): the spell type
-    /// categories only here (the base settings belong to the bot's other fields).
-    pub fn apply_settings_rows(&mut self, rows: &[BotSettings]) {
-        for e in rows {
-            if e.setting_type != category::BASE_SETTING {
-                self.set_type_setting(e.setting_type, e.setting_id, e.value);
-            }
-        }
->>>>>>> origin/main
     }
 }
 
@@ -209,31 +193,20 @@ impl Server {
         else {
             return;
         };
-<<<<<<< HEAD
         let rows = load_settings_rows(&self.db, bot_id, stance_id).await;
-=======
-        let mut ai = BotSpellAi::default();
->>>>>>> origin/main
         let defaults = Defaults {
             class,
             rules: &self.rules,
             in_combat_buff_held: false,
         };
-<<<<<<< HEAD
         let type_settings = defaults.spell_settings(stance_id);
         let rules = self.rules.clone();
-=======
-        ai.type_settings = defaults.spell_settings(stance_id);
-        let rows = load_settings_rows(&self.db, bot_id, stance_id).await;
-        ai.apply_settings_rows(&rows);
->>>>>>> origin/main
         if let Some(b) = self
             .entity
             .npcs
             .get_mut(&bot)
             .and_then(|n| n.bot.as_deref_mut())
         {
-<<<<<<< HEAD
             // LoadDefaultBotSettings: the base settings (Show helm and the enforce flag live on the BotState), then the
             // spell types; then the saved rows
             for i in base::START..=base::END {
@@ -307,14 +280,6 @@ impl Server {
         repo.replace_many(&mut c, &rows).await.is_ok_and(|n| n > 0)
     }
 
-=======
-            let keep = b.spell_ai.lists.take();
-            b.spell_ai = ai;
-            b.spell_ai.lists = keep;
-        }
-    }
-
->>>>>>> origin/main
     /// `Bot::AI_AddBotSpells(spells_id)` after `LoadBotSpellSettings` (bot.cpp:3667): false when the bot has no list
     /// (`GetBotSpells` found none), as the C++ returns.
     pub async fn bot_load_spell_lists(&mut self, bot: u16) -> bool {
@@ -457,7 +422,6 @@ impl Server {
         }
     }
 }
-<<<<<<< HEAD
 
 #[cfg(test)]
 mod tests {
@@ -580,5 +544,3 @@ mod tests {
         assert_eq!(other.get_base_setting(base::SIT_HP_PCT), 50);
     }
 }
-=======
->>>>>>> origin/main

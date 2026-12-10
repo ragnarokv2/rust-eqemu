@@ -1588,7 +1588,7 @@ impl Server {
                 // GetSkill: with the skill modifier of the worn items
                 crate::bonuses::ItemBonuses::calc(c, &self.rules).modded_skill(
                     eq_formulas::mob::skill::CHANNELING,
-                    u32::from(c.pp.skills[eq_formulas::mob::skill::CHANNELING]),
+                    c.pp.skills[eq_formulas::mob::skill::CHANNELING],
                 ) as _,
                 cast.attacks,
                 channel_bonus,

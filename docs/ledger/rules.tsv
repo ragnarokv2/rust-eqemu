@@ -808,7 +808,7 @@ Bots:AllowCommandedResurrect	missing		-	bool
 Bots:AllowCommandedSummonCorpse	missing		-	bool
 Bots:AllowCommandedLull	missing		-	bool
 Bots:CampTimer	missing		-	int
-Bots:SendClassRaceOnHelp	missing		-	bool
+Bots:SendClassRaceOnHelp	present	crates/zone/src/bot/commands/actions.rs	-	bool
 Bots:AllowCrossGroupRaidAssist	missing		-	bool
 Bots:AllowBotBlockedBuffs	missing		-	bool
 Bots:ZonesWithSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
@@ -817,7 +817,7 @@ Bots:ZonesWithForcedSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	str
 Bots:ZoneForcedSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
 Bots:AICastSpellTypeDelay	missing		-	int
 Bots:AICastSpellTypeHeldDelay	missing		-	int
-Bots:BotsRequireLoS	present	crates/zone/src/bot/commands/orders.rs	-	bool
+Bots:BotsRequireLoS	present	crates/zone/src/bot/commands/actions.rs	-	bool
 Bots:BlindMoveChance	missing		-	int
 Chat:ServerWideOOC	present	crates/world/src/console_cmds.rs	-	bool
 Chat:ServerWideAuction	present	crates/world/src/console_cmds.rs	-	bool

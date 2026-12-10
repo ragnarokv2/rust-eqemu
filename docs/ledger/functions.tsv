@@ -370,24 +370,24 @@ zone/bot.cpp Bot::GetBotTarget	unknown		-
 zone/bot.cpp Bot::GetBuffTargets	unknown		-	
 zone/bot.cpp Bot::GetClassHPFactor	unknown		-	
 zone/bot.cpp Bot::GetClickItem	unknown		-	
-zone/bot.cpp Bot::GetDefaultBotBaseSetting	unknown		-	
-zone/bot.cpp Bot::GetDefaultSetting	unknown		-	
-zone/bot.cpp Bot::GetDefaultSpellTypeAEOrGroupTargetCount	unknown		-	
-zone/bot.cpp Bot::GetDefaultSpellTypeAggroCheck	unknown		-	
-zone/bot.cpp Bot::GetDefaultSpellTypeAnnounceCast	unknown		-	
-zone/bot.cpp Bot::GetDefaultSpellTypeDelay	unknown		-	
-zone/bot.cpp Bot::GetDefaultSpellTypeEngagedPriority	unknown		-	
-zone/bot.cpp Bot::GetDefaultSpellTypeHold	unknown		-	
-zone/bot.cpp Bot::GetDefaultSpellTypeIdlePriority	unknown		-	
-zone/bot.cpp Bot::GetDefaultSpellTypeMaxHPLimit	unknown		-	
-zone/bot.cpp Bot::GetDefaultSpellTypeMaxManaLimit	unknown		-	
-zone/bot.cpp Bot::GetDefaultSpellTypeMaxThreshold	unknown		-	
-zone/bot.cpp Bot::GetDefaultSpellTypeMinHPLimit	unknown		-	
-zone/bot.cpp Bot::GetDefaultSpellTypeMinManaLimit	unknown		-	
-zone/bot.cpp Bot::GetDefaultSpellTypeMinThreshold	unknown		-	
-zone/bot.cpp Bot::GetDefaultSpellTypePriority	unknown		-	
-zone/bot.cpp Bot::GetDefaultSpellTypePursuePriority	unknown		-	
-zone/bot.cpp Bot::GetDefaultSpellTypeResistLimit	unknown		-	
+zone/bot.cpp Bot::GetDefaultBotBaseSetting	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSetting	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSpellTypeAEOrGroupTargetCount	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSpellTypeAggroCheck	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSpellTypeAnnounceCast	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSpellTypeDelay	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSpellTypeEngagedPriority	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSpellTypeHold	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSpellTypeIdlePriority	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSpellTypeMaxHPLimit	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSpellTypeMaxManaLimit	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSpellTypeMaxThreshold	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSpellTypeMinHPLimit	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSpellTypeMinManaLimit	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSpellTypeMinThreshold	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSpellTypePriority	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSpellTypePursuePriority	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::GetDefaultSpellTypeResistLimit	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::GetDisciplineReuseRemainingTime	unknown		-	
 zone/bot.cpp Bot::GetDisciplineReuseTimer	unknown		-	
 zone/bot.cpp Bot::GetExpansionBitmask	unknown		-	
@@ -493,7 +493,7 @@ zone/bot.cpp Bot::LoadAAs	unknown		-
 zone/bot.cpp Bot::LoadAndSpawnAllZonedBots	unknown		-	
 zone/bot.cpp Bot::LoadBot	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::LoadBotSpellSettings	present	crates/zone/src/bot/spells/list.rs	-	
-zone/bot.cpp Bot::LoadDefaultBotSettings	unknown		-	
+zone/bot.cpp Bot::LoadDefaultBotSettings	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::LoadPet	unknown		-	
 zone/bot.cpp Bot::MakePet	unknown		-	
 zone/bot.cpp Bot::MaxSkill	unknown		-	
@@ -7339,7 +7339,7 @@ zone/mob.cpp Mob::IsInGroupOrRaid	present	crates/zone/src/bot/commands/actionabl
 zone/mob.cpp Mob::IsIntelligenceCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsInvisible	present	crates/eq-quest-lua/src/api.rs	-	
 zone/mob.cpp Mob::IsNimbusEffectActive	present	crates/zone/src/client_packet.rs	-	
-zone/mob.cpp Mob::IsPureMeleeClass	present	crates/zone/src/spell_effects.rs	-	
+zone/mob.cpp Mob::IsPureMeleeClass	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/mob.cpp Mob::IsTargetedFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/mob.cpp Mob::IsWarriorClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsWisdomCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
@@ -12450,7 +12450,7 @@ common/classes.cpp GetClassIDName	present	crates/eq-quest-lua/src/api.rs	-
 common/classes.cpp GetPlayerClassAbbreviation	present	crates/zone/src/quest_mob_get.rs	-	
 common/classes.cpp GetPlayerClassBit	present	crates/eq-formulas/src/formulas.rs	-	
 common/classes.cpp GetPlayerClassValue	present	crates/zone/src/item_data.rs	-	
-common/classes.cpp IsCasterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
+common/classes.cpp IsCasterClass	present	crates/zone/src/bot/spells/settings.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsChainClass	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
 common/classes.cpp IsClothClass	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
 common/classes.cpp IsFighterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv

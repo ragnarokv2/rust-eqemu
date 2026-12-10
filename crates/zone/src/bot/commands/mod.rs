@@ -18,11 +18,13 @@ use crate::gmcmd::Sep;
 pub mod actionable;
 pub mod actions;
 pub mod db;
+pub mod inspect;
 pub mod inventory;
 pub mod itemuse;
 pub mod lists;
 pub mod manage;
 pub mod orders;
+pub mod owner;
 pub mod pets;
 pub mod settings;
 pub mod table;
@@ -66,6 +68,8 @@ pub struct BotCommands {
     /// `Mob::bot_attack_flags` by target entity id: the characters that ordered an attack on it and when
     /// the first order was given (`bot_attack_flag_timer`, 10 s). TODO(B5): the AI reads and clears them.
     pub attack_flags: std::collections::HashMap<u16, (Vec<u32>, u32)>,
+    /// `Client::bot_owner_options` set since the zone booted: (character id, option) to value
+    pub owner_opts: std::collections::HashMap<(u32, u16), bool>,
     recs: Vec<Rec>,
     /// name or alias to the record
     list: BTreeMap<String, usize>,
@@ -250,6 +254,8 @@ impl Server {
             "bot_command_report" => self.bot_command_report(id, sep),
             "bot_command_toggle_helm" => self.bot_command_toggle_helm(id, sep).await,
             "bot_command_follow_distance" => self.bot_command_follow_distance(id, sep).await,
+            "bot_command_owner_option" => self.bot_command_owner_option(id, sep).await,
+            "bot_command_inspect_message" => self.bot_command_inspect_message(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,
             "bot_command_release" => self.bot_release_or_suspend(id, sep, false),
             "bot_command_suspend" => self.bot_release_or_suspend(id, sep, true),

@@ -1009,3 +1009,119 @@ async fn followdistance_sets_resets_and_reports() {
     );
     assert_eq!(s.entity.npcs[&a].follow_distance, 400);
 }
+
+/// bot_owner_option.cpp:20: enable, disable and toggle with the "is now" line, the spawn message pair, an unknown
+/// option or argument, and `^spawn` obeying the option (bot_bot.cpp:1043 reads `booSpawnMessage*`).
+#[tokio::test]
+async fn owneroption_sets_the_options() {
+    let (mut s, id) = server();
+    assert_eq!(
+        run(&mut s, id, "^owneroption deathmarquee").await.1,
+        vec!["Bot 'death marquee' is now enabled."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^owneroption deathmarquee").await.1,
+        vec!["Bot 'death marquee' is now disabled."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^owneroption buffcounter enable").await.1,
+        vec!["Bot 'buff counter' is now enabled."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^owneroption spawnmessage loud").await.1,
+        vec!["Owner option 'spawnmessage' argument 'loud' is not recognized."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^owneroption spawnmessage say").await.1,
+        vec!["Bot 'spawn message' is now say."]
+    );
+    assert!(s.owner_option(42, 2).await && !s.owner_option(42, 3).await);
+    assert_eq!(
+        run(&mut s, id, "^owneroption bogus").await.1,
+        vec!["Owner option 'bogus' is not recognized."]
+    );
+    s.rules.set("Bots:AllowOwnerOptionAutoDefend", "false");
+    assert_eq!(
+        run(&mut s, id, "^owneroption autodefend").await.1,
+        vec!["Bot owner option 'autodefend' is not allowed on this server."]
+    );
+    run(&mut s, id, "^owneroption current").await;
+    let p = popups(&mut s, id);
+    assert_eq!(p[0].0, "Current Bot Owner Options Settings");
+    assert!(
+        p[0].1.contains("restricted") && p[0].1.contains(">say<"),
+        "{}",
+        p[0].1
+    );
+}
+
+/// bot_bot.cpp:618 `bot_command_inspect_message`: the argument, `clear` in memory, and `set` copying the owner's
+/// inspect text into bot_inspect_messages (one row per bot; upstream's insert is missing or invalid SQL, see
+/// inspect.rs).
+#[tokio::test]
+async fn inspect_message_is_set_and_cleared() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    assert_eq!(
+        run(&mut s, id, "^botinspectmessage maybe").await.1,
+        vec!["This command requires a [set | clear] argument"]
+    );
+    s.entity
+        .npcs
+        .get_mut(&a)
+        .unwrap()
+        .bot
+        .as_deref_mut()
+        .unwrap()
+        .orders
+        .inspect_message = b"hi".to_vec();
+    assert_eq!(
+        run(&mut s, id, "^botinspectmessage clear spawned").await.1,
+        vec!["Cleared 1 of your spawned bot inspect messages"]
+    );
+    assert!(
+        s.entity.npcs[&a]
+            .bot
+            .as_deref()
+            .unwrap()
+            .orders
+            .inspect_message
+            .is_empty()
+    );
+
+    let tables: &[(&str, &str)] = &[("character_inspect_messages", "")];
+    itest::with_scratch(tables, |db| async move {
+        let prefix = db.t("");
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+        for q in eq_db_repos::bot_scratch::statements(&prefix) {
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+        }
+        let (mut s, _) = itest::server(0, db.clone(), vec![]);
+        s.bot_commands = BotCommands::built_in();
+        s.bot_commands.loaded = true;
+        let id = client(&mut s, "Owner", 9_100_001, 0);
+        s.entity.clients.get_mut(&id).unwrap().inspect_message = b"Hello it's me".to_vec();
+        let a = spawned(&mut s, id, 5, "Alpha", 1);
+        let _ = a;
+        assert_eq!(
+            run(&mut s, id, "^botinspectmessage set spawned").await.1,
+            vec!["Set 1 of your spawned bot inspect messages"]
+        );
+        let r = db.raw(&format!("SELECT `bot_id`, `inspect_message` FROM `{prefix}bot_inspect_messages`")).await;
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0][1].as_deref(), Some(&b"Hello it's me"[..]));
+        db.raw(&format!("INSERT INTO `{prefix}bot_data` (`bot_id`, `owner_id`, `name`) VALUES (5, 9100001, 'Alpha'), (6, 9100001, 'Beta')")).await;
+        assert_eq!(
+            run(&mut s, id, "^botinspectmessage set all").await.1,
+            vec!["Set all of your bot inspect messages"]
+        );
+        let r = db.raw(&format!("SELECT `bot_id` FROM `{prefix}bot_inspect_messages` ORDER BY `bot_id`")).await;
+        assert_eq!(r.len(), 2);
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+    })
+    .await;
+}

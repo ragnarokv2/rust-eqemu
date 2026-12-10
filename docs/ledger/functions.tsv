@@ -630,7 +630,7 @@ zone/bot_commands/bot_bot.cpp bot_command_clone	present	crates/zone/src/bot/comm
 zone/bot_commands/bot_bot.cpp bot_command_create	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_delete	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_follow_distance	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_commands/bot_bot.cpp bot_command_inspect_message	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_inspect_message	present	crates/zone/src/bot/commands/inspect.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_list_bots	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_report	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_spawn	present	crates/zone/src/bot/commands/manage.rs	-	
@@ -686,7 +686,7 @@ zone/bot_commands/bot_max_melee_range.cpp bot_command_max_melee_range	present	cr
 zone/bot_commands/bot_name.cpp bot_command_suffix	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_name.cpp bot_command_surname	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_name.cpp bot_command_title	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_commands/bot_owner_option.cpp bot_command_owner_option	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_owner_option.cpp bot_command_owner_option	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_pet.cpp bot_command_pet	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_pet.cpp bot_command_pet_get_lost	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_pet.cpp bot_command_pet_remove	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -796,10 +796,10 @@ zone/bot_database.cpp BotDatabase::SaveBotSettings	unknown		-
 zone/bot_database.cpp BotDatabase::SaveBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveEquipmentColor	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveHealRotation	unknown		-	
-zone/bot_database.cpp BotDatabase::SaveInspectMessage	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveInspectMessage	present	crates/zone/src/bot/commands/inspect.rs	-	
 zone/bot_database.cpp BotDatabase::SaveItemBySlot	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveNewBot	present	crates/zone/src/bot/commands/db.rs	-	
-zone/bot_database.cpp BotDatabase::SaveOwnerOption	unknown		-	2 definitions
+zone/bot_database.cpp BotDatabase::SaveOwnerOption	present	crates/zone/src/bot/commands/owner.rs	-	2 definitions
 zone/bot_database.cpp BotDatabase::SavePetBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::SavePetItems	unknown		-	
 zone/bot_database.cpp BotDatabase::SavePetStats	unknown		-	
@@ -1321,7 +1321,7 @@ zone/client_bot.cpp Client::GetDefaultSpellTypeMinThreshold	excluded	S1 bots	-	e
 zone/client_bot.cpp Client::LoadDefaultBotSettings	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::SendSpellTypePrompts	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::SetBotCreationLimit	excluded	S1 bots	-	evidence.tsv
-zone/client_bot.cpp Client::SetBotOption	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::SetBotOption	present	crates/zone/src/bot/commands/owner.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client_bot.cpp Client::SetBotRequiredLevel	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::SetBotSetting	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::SetBotSpawnLimit	excluded	S1 bots	-	evidence.tsv

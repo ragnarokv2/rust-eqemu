@@ -22,6 +22,8 @@ use crate::db::Db;
 pub struct BotSpellAi {
     /// `Bot::_commandedSpell` (`IsCommandedSpell`): set while a `^cast` command casts
     pub commanded_spell: bool,
+    /// `Bot::_pullingSpell` (`IsPullingSpell`)
+    pub pulling_spell: bool,
     /// `AIBot_spells`, `AIBot_spells_enforced`, `AISpellVar` and the procs (`AI_AddBotSpells`)
     pub lists: Option<BotSpellLists>,
     /// `AIBot_spells_by_type`

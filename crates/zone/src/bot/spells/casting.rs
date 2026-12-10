@@ -19,14 +19,9 @@ impl Server {
     }
 
     /// `Mob::GetHPRatio`: whole percent of the maximum, 0 for a mob without maximum or below 0 hit points.
-    fn bot_hp_ratio(&self, id: u16) -> u8 {
-        self.spell_mob(id).map_or(0, |m| {
-            if m.max_hp == 0 || m.current_hp < 0 {
-                0
-            } else {
-                (m.current_hp as f32 * 100.0 / m.max_hp as f32) as u8
-            }
-        })
+    pub(super) fn bot_hp_ratio(&self, id: u16) -> u8 {
+        // the combat `Mob` carries the ratio (`current_hp * 100 / max_hp`) for a client and an NPC alike
+        self.spell_mob(id).map_or(0, |m| m.hp_ratio.max(0.0) as u8)
     }
 
     /// `Bot::TargetValidation` (bot.cpp:3249): neither the bot nor the other is dead.
@@ -410,15 +405,14 @@ pub(crate) mod tests {
         {
             let b = s.entity.npcs.get_mut(&bot).unwrap();
             b.current_hp = 25;
-            b.mob.max_hp = 100;
+            b.max_hp = 100;
         }
         let n = s.entity.npcs.get_mut(&npc).unwrap();
         n.current_hp = 80;
-        n.mob.max_hp = 100;
-        assert_eq!(
-            s.bot_hp_ratio_for_spell_type(bot, t::LIFETAP, npc),
-            s.bot_hp_ratio(bot)
-        );
+        n.max_hp = 100;
+        assert_eq!(s.bot_hp_ratio(bot), 25);
+        assert_eq!(s.bot_hp_ratio(npc), 80);
+        assert_eq!(s.bot_hp_ratio_for_spell_type(bot, t::LIFETAP, npc), 25);
         assert_eq!(
             s.bot_hp_ratio_for_spell_type(bot, t::NUKE, npc),
             s.bot_hp_ratio(npc)

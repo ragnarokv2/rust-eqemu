@@ -202,7 +202,7 @@ Client:ApplySpell	present	crates/eq-quest-lua		method, 5 overloads
 Client:ApplySpellGroup	present	crates/eq-quest-lua		method, 5 overloads
 Client:ApplySpellRaid	present	crates/eq-quest-lua		method, 6 overloads
 Client:AreTasksCompleted	present	crates/eq-quest-lua	tests/g7c/lua_client_tasks.rs	method
-Client:AreaTaunt	present	crates/eq-quest-lua		method, 3 overloads
+Client:AreaTaunt	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 3 overloads
 Client:AssignTask	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/g7c/lua_client_tasks.rs tests/scenarios/gm_events_points.rs tests/soak.rs	method, 3 overloads
 Client:AssignToInstance	present	crates/eq-quest-lua		method
 Client:AutoSplitEnabled	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
@@ -451,7 +451,7 @@ Client:LoadPEQZoneFlags	present	crates/eq-quest-lua		method
 Client:LoadZoneFlags	present	crates/eq-quest-lua		method
 Client:LockSharedTask	present	crates/eq-quest-lua		method
 Client:MarkSingleCompassLoc	present	crates/eq-quest-lua		method, 2 overloads
-Client:Marquee	present	crates/eq-quest-lua		method, 3 overloads
+Client:Marquee	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 3 overloads
 Client:MaxSkill	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Client:MaxSkills	present	crates/eq-quest-lua		method
 Client:MemSpell	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
@@ -744,9 +744,9 @@ Entity:IsPlayerCorpse	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.r
 Entity:IsTrap	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
 Entity.null (property)	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_client_profile.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/lua_bots_off.rs	property
 Entity.valid (property)	present	crates/eq-quest-lua	tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_misc.rs	property
-EntityList:AreaAttack	present	crates/eq-quest-lua		method, 5 overloads
-EntityList:AreaSpell	present	crates/eq-quest-lua		method, 4 overloads
-EntityList:AreaTaunt	present	crates/eq-quest-lua		method, 3 overloads
+EntityList:AreaAttack	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 5 overloads
+EntityList:AreaSpell	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 4 overloads
+EntityList:AreaTaunt	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 3 overloads
 EntityList:CanAddHateForMob	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method
 EntityList:ChannelMessage	present	crates/eq-quest-lua		method
 EntityList:ClearClientPetitionQueue	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
@@ -808,11 +808,11 @@ EntityList:GetSpawnList	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs tests
 EntityList:HalveAggro	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method
 EntityList:IsMobSpawnedByNpcTypeID	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList:MakeNameUnique	present	crates/eq-quest-lua		method
-EntityList:Marquee	present	crates/eq-quest-lua		method, 3 overloads
-EntityList:MassGroupBuff	present	crates/eq-quest-lua		method, 2 overloads
+EntityList:Marquee	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 3 overloads
+EntityList:MassGroupBuff	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 2 overloads
 EntityList:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/full_flow.rs tests/scenarios/gm_events.rs tests/scenarios/gm_events_more.rs tests/scenarios/gm_events_npc.rs tests/scenarios/uncovered.rs tests/soak.rs	method
 EntityList:MessageClose	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
-EntityList:MessageGroup	present	crates/eq-quest-lua		method
+EntityList:MessageGroup	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method
 EntityList:MessageStatus	present	crates/eq-quest-lua	tests/g7c/lua_entity_list.rs	method
 EntityList:OpenDoorsNear	present	crates/eq-quest-lua		method
 EntityList:RemoveFromHateLists	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 2 overloads
@@ -1535,8 +1535,8 @@ Merc:UseDiscipline	missing			method
 Mob:AddNimbusEffect	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:AddToHateList	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs	method, 6 overloads
 Mob:ApplySpellBuff	present	crates/eq-quest-lua		method, 3 overloads
-Mob:AreaAttack	present	crates/eq-quest-lua		method, 5 overloads
-Mob:AreaSpell	present	crates/eq-quest-lua		method, 4 overloads
+Mob:AreaAttack	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 5 overloads
+Mob:AreaSpell	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 4 overloads
 Mob:Attack	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method, 6 overloads
 Mob:AttackAnimation	present	crates/eq-quest-lua		method
 Mob:BehindMob	present	crates/eq-quest-lua		method, 4 overloads
@@ -1622,7 +1622,7 @@ Mob:DoubleAggro	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method
 Mob:Emote	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs	method
 Mob:EntityVariableExists	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Mob:FaceTarget	present	crates/eq-quest-lua		method
-Mob:FindBuff	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_buffs.rs tests/g7c/lua_raid.rs tests/ops_eq/npc_owner_misc.rs	method, 2 overloads
+Mob:FindBuff	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_buffs.rs tests/g7c/lua_raid.rs tests/ops_eq/npc_owner_misc.rs	method, 2 overloads
 Mob:FindBuffBySlot	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
 Mob:FindGroundZ	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 2 overloads
 Mob:FindType	present	crates/eq-quest-lua		method, 3 overloads
@@ -1868,7 +1868,7 @@ Mob:IsTrackable	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:IsWarriorClass	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:IsWisdomCasterClass	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:Kill	present	crates/eq-quest-lua		method
-Mob:MassGroupBuff	present	crates/eq-quest-lua		method, 2 overloads
+Mob:MassGroupBuff	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 2 overloads
 Mob:Mesmerize	present	crates/eq-quest-lua		method
 Mob:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/full_flow.rs tests/scenarios/gm_events.rs tests/scenarios/gm_events_more.rs tests/scenarios/gm_events_npc.rs tests/scenarios/uncovered.rs tests/soak.rs	method
 Mob:MessageString	present	crates/eq-quest-lua	tests/g7c/lua_client_msgs.rs	method

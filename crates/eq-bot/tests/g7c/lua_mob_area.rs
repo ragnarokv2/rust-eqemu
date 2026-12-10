@@ -14,6 +14,10 @@ use mysql_async::prelude::Queryable;
 
 const TYPE: u32 = 1900141;
 const OTHER: u32 = 1900142;
+const THIRD: u32 = 1900143;
+/// a detrimental and a beneficial area spell row of the scenario's own
+const HURT: u32 = 1900150;
+const BOON: u32 = 1900151;
 
 /// (phase, statements, check expression, expected text): a phase sets (the statements) and a second later reads
 const CASES: &[(u8, &str, &str, &str)] = &[
@@ -187,6 +191,49 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "tostring(m:CheckAggro(gm)) .. ',' .. tostring(m:GetHateAmount(gm) >= 100)",
         "true,true",
     ),
+    // a third NPC T for the EntityList area calls (no aggro of its own, 2 units from N, no map: always in sight)
+    (
+        20,
+        "eq.spawn2(1900143, 0, 0, e.self:GetX() + 3, e.self:GetY(), e.self:GetZ(), 0)",
+        "tostring(t.valid)",
+        "true",
+    ),
+    // AreaTaunt(client): AETaunt -> Mob::Taunt on every NPC in range; on an idle NPC each taunt is a 50% roll that
+    // adds 12 hate (bonus_hate is not used there), so after 40 tries the hate is a non-zero multiple of 12
+    (
+        21,
+        "for i = 1, 40 do eq.get_entity_list():AreaTaunt(gm, 40, 0) end",
+        "tostring(t:GetHateAmount(gm) > 0 and t:GetHateAmount(gm) % 12 == 0)",
+        "true",
+    ),
+    // AreaAttack(attacker, distance, slot, count, from_spell, rounds): every NPC in range is attacked, 20 rounds
+    (
+        22,
+        "t:SetHP(t:GetMaxHP()); eq.get_entity_list():AreaAttack(gm, 40, 13, 0, false, 20)",
+        "tostring(t:GetHP() < t:GetMaxHP())",
+        "true",
+    ),
+    // AreaSpell(caster, center, spell, affect_caster): a detrimental area spell hurts the NPCs around the center
+    (
+        23,
+        "t:SetHP(t:GetMaxHP()); eq.get_entity_list():AreaSpell(gm, m, 1900150, false)",
+        "tostring(t:GetHP() < t:GetMaxHP())",
+        "true",
+    ),
+    // MassGroupBuff skips the center and gives plain NPCs nothing (only client and bot pets get the buff)
+    (
+        24,
+        "eq.get_entity_list():MassGroupBuff(gm, m, 1900151, true)",
+        "tostring(t:FindBuff(1900151)) .. ',' .. tostring(m:FindBuff(1900151))",
+        "false,false",
+    ),
+    // Marquee goes to every client (the bot counts the OP_Marquee); MessageGroup never reaches its sender
+    (
+        25,
+        "eq.get_entity_list():Marquee(10, 'g7c-marquee'); eq.get_entity_list():MessageGroup(gm, false, 15, 'g7c-mg')",
+        "'sent'",
+        "sent",
+    ),
 ];
 
 #[test]
@@ -195,7 +242,7 @@ fn group7c_mob_area_damage_calls() {
     let global = qdir.join("quests").join("global");
     std::fs::create_dir_all(&global).unwrap();
     let mut script = format!(
-        "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_spawn(e)\n  if e.self:GetNPCTypeID() ~= {TYPE} then return end\n  local gm = eq.get_entity_list():GetClientByName('Hategm')\n  local m = eq.get_entity_list():GetNPCByNPCTypeID({OTHER})\n"
+        "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_spawn(e)\n  if e.self:GetNPCTypeID() ~= {TYPE} then return end\n  local gm = eq.get_entity_list():GetClientByName('Hategm')\n  local m = eq.get_entity_list():GetNPCByNPCTypeID({OTHER})\n  local t = eq.get_entity_list():GetNPCByNPCTypeID({THIRD})\n"
     );
     let setups = |phase: u8| {
         CASES
@@ -216,7 +263,7 @@ fn group7c_mob_area_damage_calls() {
     let last = CASES.iter().map(|c| c.0).max().unwrap();
     script += &setups(0);
     script += &format!(
-        "  eq.set_timer('t0', 1000)\nend\nfunction event_timer(e)\n  local gm = eq.get_entity_list():GetClientByName('Hategm')\n  local m = eq.get_entity_list():GetNPCByNPCTypeID({OTHER})\n"
+        "  eq.set_timer('t0', 1000)\nend\nfunction event_timer(e)\n  local gm = eq.get_entity_list():GetClientByName('Hategm')\n  local m = eq.get_entity_list():GetNPCByNPCTypeID({OTHER})\n  local t = eq.get_entity_list():GetNPCByNPCTypeID({THIRD})\n"
     );
     for p in 0..=last {
         script += &format!("  if e.timer == 't{p}' then\n  eq.stop_timer('t{p}')\n");
@@ -240,6 +287,18 @@ fn group7c_mob_area_damage_calls() {
         format!(
             "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) \
              VALUES ({OTHER}, 'AreaOther', 1, 1, 1, 100000, 0, 1, 0, 1)"
+        ),
+        format!(
+            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) \
+             VALUES ({THIRD}, 'AreaThird', 1, 1, 1, 100000, 0, 1, 0, 1)"
+        ),
+        format!(
+            "INSERT INTO {{p}}spells_new (id,name,player_1,`range`,aoerange,cast_time,recovery_time,recast_time,mana,goodEffect,targettype,buffdurationformula,buffduration,skill,resisttype,effectid1,effect_base_value1,formula1) VALUES \
+             ({HURT},'G7c Hurt','PLAYER_1',100,100,0,0,0,0,0,8,0,0,24,0,0,-50,100)"
+        ),
+        format!(
+            "INSERT INTO {{p}}spells_new (id,name,player_1,`range`,aoerange,cast_time,recovery_time,recast_time,mana,goodEffect,targettype,buffdurationformula,buffduration,skill,resisttype,effectid1,effect_base_value1,formula1) VALUES \
+             ({BOON},'G7c Boon','PLAYER_1',100,100,0,0,0,0,1,8,3,10,24,0,1,10,100)"
         ),
     ];
     run_with(tweaks, |st| async move {
@@ -279,6 +338,15 @@ fn group7c_mob_area_damage_calls() {
             }
         }
         assert!(bad.is_empty(), "{} wrong: {:#?}", bad.len(), bad);
+        // Marquee reached the client; MessageGroup did not reach its own sender
+        assert!(
+            gm.op_count(eq_rof2::ops::OP_Marquee) >= 1,
+            "no OP_Marquee arrived"
+        );
+        assert!(
+            !gm.with_model(|m| m.texts.iter().any(|t| t.contains("g7c-mg"))),
+            "MessageGroup reached its sender"
+        );
         let _ = std::fs::remove_file(global.join("global_npc.lua"));
     });
 }

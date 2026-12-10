@@ -1,6 +1,7 @@
 //! `BotDatabase` (zone/bot_database.cpp): the `bot_data` and `bot_stances` rows of a bot.
 
 use eq_db_repos::tables::bot_data::BotData;
+use eq_db_repos::tables::bot_inventories::BotInventories;
 use eq_db_repos::tables::bot_stances::BotStances;
 
 use crate::db::Db;
@@ -43,4 +44,22 @@ pub async fn update_bot(db: &Db, e: &BotData) -> bool {
         return false;
     };
     db.repo::<BotData>().update_one(&mut c, e).await.is_ok()
+}
+
+/// `BotDatabase::LoadItems` (bot_database.cpp): the `bot_inventories` rows of the equipment slots
+/// (0..=22), ordered by slot; rows outside the equipment range are skipped as in the C++.
+pub async fn load_item_rows(db: &Db, bot_id: u32) -> Vec<BotInventories> {
+    if bot_id == 0 {
+        return vec![];
+    }
+    let Ok(mut c) = db.conn().await else {
+        return vec![];
+    };
+    db.repo::<BotInventories>()
+        .get_where(&mut c, &format!("`bot_id` = {bot_id} ORDER BY `slot_id`"))
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|e| e.slot_id <= 22)
+        .collect()
 }

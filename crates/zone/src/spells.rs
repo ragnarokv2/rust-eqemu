@@ -1906,10 +1906,7 @@ impl Server {
             return true;
         }
         // the caster requirement and the in/out of combat fields (the linked timers are the gems' only)
-        if self.caster_requirement_stops(id, entry) {
-            return true;
-        }
-        false
+        self.caster_requirement_stops(id, entry)
     }
 
     /// The instant AA of Client::ActivateAlternateAdvancementAbility (a bard's 0 cast time AA while

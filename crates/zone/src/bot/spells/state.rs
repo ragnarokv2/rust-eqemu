@@ -24,6 +24,8 @@ pub struct BotSpellAi {
     pub commanded_spell: bool,
     /// `Bot::_pullingSpell` (`IsPullingSpell`)
     pub pulling_spell: bool,
+    /// `Bot::_hasLoS` (`HasLoS`): set by the AI loop from its line of sight to the target
+    pub has_los: bool,
     /// `AIBot_spells`, `AIBot_spells_enforced`, `AISpellVar` and the procs (`AI_AddBotSpells`)
     pub lists: Option<BotSpellLists>,
     /// `AIBot_spells_by_type`

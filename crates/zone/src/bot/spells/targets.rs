@@ -16,7 +16,7 @@ impl Server {
         })
     }
 
-    fn mob_latin1_name(&self, id: u16) -> Option<String> {
+    pub(crate) fn mob_latin1_name(&self, id: u16) -> Option<String> {
         let m = self.entity.mob_ref(id)?;
         Some(eq_db_repos::latin1_decode(&m.name))
     }

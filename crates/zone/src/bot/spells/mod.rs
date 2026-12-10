@@ -17,6 +17,7 @@ pub mod chances;
 pub mod immunity;
 pub mod list;
 pub mod names;
+pub mod prioritized;
 pub mod settings;
 pub mod spdat;
 pub mod state;

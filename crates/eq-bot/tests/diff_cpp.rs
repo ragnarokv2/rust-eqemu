@@ -2143,7 +2143,7 @@ async fn make_npc(c: &mut mysql_async::Conn, short: &str, spec: &CharSpec, name:
     let npc_rows: Vec<String> = if name == "Killer" {
         // hits for 500 once it is attacked: the level 1 bot dies
         vec![format!(
-            "INSERT INTO npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) \\
+            "INSERT INTO npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) \
                       VALUES (99990001, '{name}', 5, 1, 1, 100000, 0, 1, 500, 500)"
         )]
     } else if loot {

@@ -167,6 +167,11 @@ impl Server {
             }
             _ => {}
         }
+        // the skill-ups this packet earned are saved at once (SetSkill -> SaveCharacterSkill upstream), not at the
+        // next fight: a skill raised by Sense Heading, a cast or a tradeskill reaches the database before camping
+        if !self.skill_saves.is_empty() {
+            self.flush_skill_saves().await;
+        }
         true
     }
 

@@ -524,6 +524,8 @@ pub struct Server {
     pub gm_commands: gmcmd::Commands,
     /// `bot_command_list` (bot/commands/mod.rs)
     pub bot_commands: bot::commands::BotCommands,
+    /// the heal rotations of the bots (bot/heal_rotation.rs)
+    pub heal_rotations: bot::heal_rotation::HealRotations,
     pub udp_tx: Sender<(std::net::SocketAddr, Vec<u8>)>,
     pub udp_rx: Option<Receiver<(std::net::SocketAddr, Vec<u8>)>>,
     /// timing of `serve`'s arms, for the soak report (None = off)
@@ -725,6 +727,7 @@ impl Server {
             vet_rewards: None,
             gm_commands: Default::default(),
             bot_commands: Default::default(),
+            heal_rotations: Default::default(),
             udp_tx,
             udp_rx: Some(udp_rx),
             loop_stats: None,

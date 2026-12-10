@@ -54,6 +54,8 @@ pub struct Model {
     pub lockout_timers: Vec<(String, String, u32)>,
     /// OP_SimpleMessage / OP_FormattedMessage string ids seen
     pub messages: Vec<u32>,
+    /// OP_FormattedMessage seen: (string id, the arguments of its text, each up to its NUL)
+    pub formatted: Vec<(u32, Vec<String>)>,
     /// OP_SpecialMesg texts seen
     pub texts: Vec<String>,
     /// OP_Damage seen (RoF2 CombatDamage_Struct): (target, source, spell id, damage)
@@ -433,6 +435,15 @@ impl Model {
                     wire::u32_at(d, 4)
                 };
                 if let Some(id) = id {
+                    if op == ops::OP_FormattedMessage && d.len() > 12 {
+                        // FormattedMessage_Struct: unknown, string id, type, then the arguments
+                        let args = d[12..]
+                            .split(|&c| c == 0)
+                            .filter(|a| !a.is_empty())
+                            .map(|a| String::from_utf8_lossy(a).into_owned())
+                            .collect();
+                        self.formatted.push((id, args));
+                    }
                     self.messages.push(id);
                     ev.push(Event::Message(id));
                 }

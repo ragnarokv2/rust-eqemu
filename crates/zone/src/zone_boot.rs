@@ -422,6 +422,9 @@ impl Server {
         }
         self.load_merchants().await;
         self.load_temp_merchants().await;
+        if self.rules.b("Mercs:AllowMercs") {
+            self.load_mercenary_templates().await;
+        }
         self.load_ldon_traps().await;
         self.load_adventure_flavor().await;
         // Zone::Init: LoadGroundSpawns, LoadZoneObjects, LoadZoneDoors

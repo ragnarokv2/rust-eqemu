@@ -203,9 +203,9 @@ Character:SecondsBeforeAFKNonCombatZone	present	crates/zone/src/afk.rs	-	int
 Mercs:SuspendIntervalMS	missing		-	int
 Mercs:UpkeepIntervalMS	missing		-	int
 Mercs:SuspendIntervalS	missing		-	int
-Mercs:AllowMercs	missing		-	bool
-Mercs:ChargeMercPurchaseCost	missing		-	bool
-Mercs:ChargeMercUpkeepCost	missing		-	bool
+Mercs:AllowMercs	present	crates/zone/src/merc.rs	-	bool
+Mercs:ChargeMercPurchaseCost	present	crates/zone/src/merc.rs	-	bool
+Mercs:ChargeMercUpkeepCost	present	crates/zone/src/merc.rs	-	bool
 Mercs:AggroRadius	missing		-	int
 Mercs:AggroRadiusPuller	missing		-	int
 Mercs:ResurrectRadius	missing		-	int
@@ -214,7 +214,7 @@ Mercs:AllowMercSuspendInCombat	missing		-	bool
 Mercs:MercsIgnoreLevelBasedHasteCaps	present	crates/eq-formulas/src/rules.rs	-	bool
 Mercs:MercsHasteCap	present	crates/eq-formulas/src/rules.rs	-	int
 Mercs:MercsHastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int
-Mercs:MaxMercSlots	missing		-	int
+Mercs:MaxMercSlots	present	crates/zone/src/merc.rs	-	int
 Guild:PlayerCreationAllowed	present	crates/zone/src/client_packet.rs	-	bool
 Guild:PlayerCreationLimit	present	crates/zone/src/client_packet.rs	-	int
 Guild:PlayerCreationRequiredStatus	present	crates/zone/src/client_packet.rs	-	int

@@ -506,6 +506,14 @@ impl Server {
             // Handle_OP_AutoAttack2 returns at once; OP_FloatListThing goes to the cheat manager (not ported)
             OP_AutoAttack2 | OP_FloatListThing => {}
             OP_MercenaryTimerRequest => self.handle_mercenary_timer_request(id, d),
+            OP_MercenaryCommand => self.handle_mercenary_command(id, d),
+            OP_MercenaryDataRequest => heap(|| self.handle_mercenary_data_request(id, d)).await,
+            OP_MercenaryDataUpdateRequest => self.handle_mercenary_data_update_request(id, d),
+            OP_MercenaryDismiss => heap(|| self.handle_mercenary_dismiss(id, d)).await,
+            OP_MercenaryHire => self.handle_mercenary_hire(id, d),
+            OP_MercenarySuspendRequest | OP_MercenarySwitch => {
+                self.handle_mercenary_suspend_or_switch(id, op == OP_MercenarySuspendRequest, d)
+            }
             OP_QueryUCSServerStatus => self.handle_query_ucs_server_status(id),
             OP_ItemVerifyRequest => heap(|| self.handle_item_verify_request(id, d)).await,
             OP_ConfirmDelete => self.handle_confirm_delete(id, d),

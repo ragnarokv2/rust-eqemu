@@ -1273,6 +1273,18 @@ impl Server {
         let Some(cast) = n.mob.casting.active.take() else {
             return;
         };
+        // Bot::AI_Bot_Event_SpellCastFinished: only the AI's own cast (gem slot 2) keeps a recast
+        if let Some(b) = n.bot.as_deref_mut() {
+            if cast.slot == crate::bot::spells::cast::AI_SLOT {
+                b.spell_ai.event_cast_finished(
+                    ok,
+                    cast.spell.formula.recovery_time,
+                    cast.spell.formula.recast_time,
+                    now,
+                );
+            }
+            return;
+        }
         // a cast a script started on an NPC with no spell list has no recast to keep
         let Some(ai) = n.spell_ai.as_mut() else {
             return;

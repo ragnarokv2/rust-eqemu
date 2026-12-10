@@ -353,6 +353,298 @@ impl Server {
     }
 }
 
+/// `Bot::IsValidTargetType` (bot.cpp:10215): the body types a target type wants (any other target type takes all).
+pub(crate) fn valid_target_type(target_type: i32, body: u8) -> bool {
+    const ST_ANIMAL: i32 = 9;
+    const ST_UNDEAD: i32 = 10;
+    const ST_SUMMONED: i32 = 11;
+    const ST_PLANT: i32 = 16;
+    const ST_GIANT: i32 = 17;
+    const ST_DRAGON: i32 = 18;
+    match target_type {
+        ST_UNDEAD => matches!(body, 3 | 8 | 12),
+        ST_SUMMONED => matches!(body, 24 | 27 | 28),
+        ST_ANIMAL => body == 21,
+        ST_PLANT => body == 25,
+        ST_GIANT => matches!(body, 4 | 9),
+        ST_DRAGON => matches!(body, 26 | 30),
+        _ => true,
+    }
+}
+
+impl Server {
+    /// `Bot::CastChecks` (bot.cpp:9576): every check a bot's spell passes before it is cast. `tar` may be swapped for
+    /// the bot itself (a self spell) when `prechecks`.
+    pub fn bot_cast_checks(
+        &mut self,
+        bot: u16,
+        spell_id: u16,
+        tar: Option<u16>,
+        spell_type: u16,
+        prechecks: bool,
+        ae_check: bool,
+    ) -> bool {
+        const ST_SELF: i32 = 6;
+        const SE_SUMMON_CORPSE: i32 = 91;
+        const SE_LEVITATE: i32 = 57;
+        const SE_SACRIFICE: i32 = 95;
+        const MAGIC_IMMUNITY: usize = 20;
+        const CASTING_FROM_RANGE_IMMUNITY: usize = 26;
+        let mut tar = tar;
+        if prechecks {
+            let Some(t) = tar.filter(|&t| !self.bot_mob_is_dead(t)) else {
+                return false;
+            };
+            tar = Some(t);
+            if let Some(spell) = self.spells.get(spell_id)
+                && spell.formula.target_type == ST_SELF
+                && t != bot
+                && (!has(spell, SE_SUMMON_CORPSE)
+                    || !self.rules.b("Bots:AllowCommandedSummonCorpse"))
+            {
+                tar = Some(bot);
+            }
+            if !self.bot_precast_checks(bot, tar.unwrap_or(bot), spell_type) {
+                return false;
+            }
+        }
+        let Some(spell) = self.spells.get(spell_id).cloned() else {
+            return false;
+        };
+        let now = crate::timer::current_time();
+        let (incapacitated, stunned, mezzed, aura, engaged, taunting, pos) = {
+            let Some(n) = self.entity.npcs.get(&bot) else {
+                return false;
+            };
+            let b = &n.mob.buffs;
+            (
+                b.feared || n.ai.is_feared() || b.silenced || b.amnesiac,
+                n.combat.stun.is_active(),
+                b.mezzed,
+                b.divine_aura,
+                n.is_engaged(),
+                n.taunting,
+                n.position,
+            )
+        };
+        if incapacitated {
+            return false;
+        }
+        if (stunned || mezzed || aura) && !spell.cast_not_standing {
+            return false;
+        }
+        let beneficial = spell.is_beneficial();
+        let Some(z) = self.zone.as_ref() else {
+            return false;
+        };
+        if !beneficial && !z.can_combat {
+            return false;
+        }
+        let timer_id = spell.extra.ints.endur_timer_index as u32;
+        if !self
+            .entity
+            .npcs
+            .get_mut(&bot)
+            .and_then(|n| n.bot.as_deref_mut())
+            .is_some_and(|b| {
+                b.spell_ai
+                    .timers
+                    .check_spell_recast_timer(spell_id, timer_id, now)
+            })
+        {
+            return false;
+        }
+        let mana_exempt = self.rules.b("Bots:FinishBuffing") && !engaged && t::is_buff(spell_type);
+        if !self.bot_has_enough_mana(bot, spell_id) && !mana_exempt {
+            return false;
+        }
+        let Some(z) = self.zone.as_ref() else {
+            return false;
+        };
+        if crate::blocked_spells::is_spell_blocked(
+            &z.blocked_spells,
+            u32::from(spell_id),
+            [pos[0], pos[1], pos[2]],
+        ) {
+            return false;
+        }
+        if spell.caster_requirement != 0
+            && !self.pass_cast_restriction(bot, spell.caster_requirement)
+        {
+            return false;
+        }
+        // `can_cast_in_combat` is the column `InCombat`, `can_cast_out_of_combat` is `OutofCombat`
+        let (in_combat, out_of_combat) = (
+            spell.extra.ints.in_combat != 0,
+            spell.extra.ints.out_of_combat != 0,
+        );
+        if !in_combat && out_of_combat {
+            if beneficial && engaged {
+                return false;
+            }
+        } else if in_combat && !out_of_combat && beneficial && !engaged {
+            return false;
+        }
+        if !self.rules.f().is_discipline(spell.id, &spell.formula) {
+            let chance = self.focus_effect(bot, crate::spell_mods::FocusKind::Mute, &spell);
+            if chance != 0 && self.roll_percent(i64::from(chance)) {
+                return false;
+            }
+        }
+        let Some(z) = self.zone.as_ref() else {
+            return false;
+        };
+        if !z.can_levitate && has(&spell, SE_LEVITATE) {
+            return false;
+        }
+        let hour = z
+            .zone_time
+            .get_current_eq_time_of_day(crate::unix_now())
+            .map_or(0, |t| u32::from(t.hour));
+        // EQTime::IsDayTime is `hour >= 5 || hour < 19`: true at every hour, so a day only spell is never refused
+        // (kept); IsNightTime is `hour >= 19 || hour < 5`
+        if spell.extra.ints.time_of_day == 2 && (5..19).contains(&hour) {
+            return false;
+        }
+        if spell.extra.ints.zone_type == 1 && !z.can_castoutdoor {
+            return false;
+        }
+        if t::requires_target(spell_type) && !self.bot_target_validation(bot, tar) {
+            return false;
+        }
+        let Some(tar) = tar else {
+            return false;
+        };
+        if spell.formula.target_type == ST_SELF
+            && tar != bot
+            && !(spell_type == t::SUMMON_CORPSE && self.rules.b("Bots:AllowCommandedSummonCorpse"))
+        {
+            return false;
+        }
+        if tar == bot && has(&spell, SE_SACRIFICE) {
+            return false;
+        }
+        if self.has_ability(tar, MAGIC_IMMUNITY) {
+            return false;
+        }
+        if self.has_ability(tar, CASTING_FROM_RANGE_IMMUNITY) && !self.in_combat_range_of(bot, tar)
+        {
+            return false;
+        }
+        if self.bot_is_immune_to_bot_spell(tar, spell_id, bot) {
+            return false;
+        }
+        if !self.check_spell_level_restriction(tar, bot, &spell) {
+            return false;
+        }
+        let owner = self.pet_owner_of(tar);
+        let is_bot = |id: u16| self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some());
+        if beneficial {
+            // shortcut: a bot's own blocked buff list (`bot_blocked_buffs`) is not loaded yet, so only a client's (and
+            // a client's pet's) list blocks
+            let blocks = |id: u16| {
+                (self.rules.b("Spells:EnableBlockedBuffs") && self.entity.clients.contains_key(&id))
+                    || (self.rules.b("Bots:AllowBotBlockedBuffs") && is_bot(id))
+            };
+            if (blocks(tar) || owner.is_some_and(blocks)) && self.is_blocked_buff(tar, spell_id) {
+                return false;
+            }
+        }
+        if !self.bot_can_cast_spell_type(bot, spell_type, spell_id, tar) {
+            return false;
+        }
+        let body = self.entity.mob_ref(tar).map_or(0, |m| m.bodytype);
+        if !valid_target_type(spell.formula.target_type, body) {
+            return false;
+        }
+        let (me, other) = (self.spell_mob(bot), self.spell_mob(tar));
+        let duration = match (&me, &other) {
+            (Some(c), Some(x)) => self.rules.f().calc_buff_duration(
+                &self.rules.formula,
+                spell.id,
+                &spell.formula,
+                c,
+                x,
+                0,
+            ),
+            _ => 0,
+        };
+        let level = me.as_ref().map_or(0, |m| m.level);
+        if (t::requires_stack_check(spell_type) || duration != 0)
+            && !self.can_buff_stack(tar, &spell, level, true)
+        {
+            return false;
+        }
+        if beneficial
+            && duration != 0
+            && other.as_ref().is_some_and(|m| {
+                self.entity.mob_ref(tar).is_some_and(|x| {
+                    x.buffs.slots.iter().flatten().count() >= crate::buffs::current_buff_slots(m)
+                })
+            })
+        {
+            return false;
+        }
+        if !ae_check && !self.bot_is_valid_spell_range(bot, spell_id, tar) {
+            return false;
+        }
+        let (commanded, aggro_check) = self
+            .entity
+            .npcs
+            .get(&bot)
+            .and_then(|n| n.bot.as_deref())
+            .map_or((false, false), |b| {
+                (
+                    b.spell_ai.commanded_spell,
+                    b.spell_ai
+                        .type_setting(spell_type)
+                        .is_some_and(|s| s.aggro_check),
+                )
+            });
+        if commanded || spell_type == u16::MAX {
+            return true;
+        }
+        let sitting = self
+            .entity
+            .npcs
+            .get(&bot)
+            .is_some_and(|n| n.appearance == 1);
+        let fleeing = self.entity.npcs.get(&tar).is_some_and(|n| n.ai.is_feared());
+        if !taunting
+            && aggro_check
+            && self.bot_has_or_may_get_aggro(bot, sitting, spell_id)
+            && !fleeing
+        {
+            return false;
+        }
+        if !self.bot_do_resist_check_by_spell_type(bot, tar, spell_id, spell_type) {
+            return false;
+        }
+        let (any_heal, cure, hot, group_hot) = self.with_spell_ctx(|c| {
+            use crate::quest_spell_preds::spell_pred;
+            let p = |n: &str| {
+                matches!(
+                    spell_pred(&spell, c, n, 0),
+                    Some(eq_quest_lua::ItemVal::Bool(true))
+                )
+            };
+            (
+                crate::bot::spells::spdat::is_any_heal(&spell, c),
+                p("is_cure_spell"),
+                p("is_heal_over_time_spell"),
+                p("is_group_heal_over_time_spell"),
+            )
+        });
+        !(spell.formula.target_type != ST_SELF
+            && beneficial
+            && !any_heal
+            && !cure
+            && !hot
+            && !group_hot
+            && self.bot_is_target_already_receiving_spell(bot, tar, spell_id))
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -483,5 +775,31 @@ pub(crate) mod tests {
             .unwrap();
         b.spell_ai.commanded_spell = true;
         assert!(s.bot_can_cast_spell_type(bot, t::BUFF, 910, bot));
+    }
+
+    /// bot.cpp:9576-9893: a nuke at an NPC passes; no mana, a silenced bot, a dead target and a target out of range
+    /// each stop it.
+    #[tokio::test]
+    async fn cast_checks() {
+        let (mut s, bot, npc, _) = world().await;
+        s.zone.as_mut().unwrap().can_combat = true;
+        crate::timer::set_for_test(11_000);
+        s.entity.mob_mut(bot).unwrap().mana = 100;
+        let mut sp = spell(931, 0, -20, 0, true);
+        sp.range = 1000.0;
+        sp.formula.mana = 10;
+        s.spells.insert_for_test(sp.clone());
+        assert!(s.bot_cast_checks(bot, 931, Some(npc), t::NUKE, false, false));
+        assert!(s.bot_cast_checks(bot, 931, Some(npc), u16::MAX, false, true));
+        assert!(!s.bot_cast_checks(bot, 931, None, t::NUKE, false, false));
+        sp.id = 932;
+        sp.formula.mana = 1000;
+        s.spells.insert_for_test(sp);
+        assert!(!s.bot_cast_checks(bot, 932, Some(npc), t::NUKE, false, false));
+        s.entity.npcs.get_mut(&bot).unwrap().mob.buffs.silenced = true;
+        assert!(!s.bot_cast_checks(bot, 931, Some(npc), t::NUKE, false, false));
+        s.entity.npcs.get_mut(&bot).unwrap().mob.buffs.silenced = false;
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = -1;
+        assert!(!s.bot_cast_checks(bot, 931, Some(npc), t::NUKE, true, false));
     }
 }

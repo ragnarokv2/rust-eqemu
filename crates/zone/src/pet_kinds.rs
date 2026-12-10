@@ -33,6 +33,34 @@ impl Server {
         spell.formula.effect_id.contains(&SE_CHARM)
     }
 
+    /// `Mob::PassCharmTargetRestriction`, the cast start's check (spells.cpp:880): no client on a client, no corpse,
+    /// no second pet for a client, no pet (owned mob).
+    pub(crate) fn pass_charm_target_restriction(&mut self, caster: u16, target: u16) -> bool {
+        let caster_client = self.entity.clients.contains_key(&caster);
+        if caster_client && self.entity.clients.contains_key(&target) {
+            self.msg_red_string(caster, CANNOT_AFFECT_PC);
+            return false;
+        }
+        if self.entity.corpses.contains_key(&target) {
+            return false;
+        }
+        if caster_client && self.pet_of(caster).is_some() {
+            self.msg_red_string(caster, crate::pets::sid::ONLY_ONE_PET);
+            return false;
+        }
+        let owned = self
+            .entity
+            .npcs
+            .get(&target)
+            .is_some_and(|n| n.pet.is_some())
+            || self.swarm_owner(target).is_some();
+        if owned {
+            self.msg_red_string(caster, CANNOT_CHARM);
+            return false;
+        }
+        true
+    }
+
     /// `Mob::PassCharmTargetRestriction` plus the charm part of `IsImmuneToSpell` (immunity, the
     /// caster itself, the level limit): false when the charm does not land.
     pub(crate) fn charm_allowed(&mut self, caster: u16, target: u16, spell: &SpellData) -> bool {

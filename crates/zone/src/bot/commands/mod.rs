@@ -24,6 +24,7 @@ pub mod lists;
 pub mod manage;
 pub mod orders;
 pub mod pets;
+pub mod settings;
 pub mod table;
 
 #[cfg(test)]
@@ -243,6 +244,11 @@ impl Server {
             "bot_command_view_combos" => self.bot_command_view_combos(id, sep).await,
             "bot_command_click_item" => self.bot_command_click_item(id, sep),
             "bot_command_item_use" => self.bot_command_item_use(id, sep).await,
+            "bot_command_surname" => self.bot_command_surname(id, sep).await,
+            "bot_command_title" => self.bot_command_title(id, sep).await,
+            "bot_command_suffix" => self.bot_command_suffix(id, sep).await,
+            "bot_command_report" => self.bot_command_report(id, sep),
+            "bot_command_toggle_helm" => self.bot_command_toggle_helm(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,
             "bot_command_release" => self.bot_release_or_suspend(id, sep, false),
             "bot_command_suspend" => self.bot_release_or_suspend(id, sep, true),

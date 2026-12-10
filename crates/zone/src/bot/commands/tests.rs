@@ -885,3 +885,96 @@ async fn itemuse_lists_the_bots_that_can_use_the_cursor_item() {
         "{m:?}"
     );
 }
+
+/// bot_name.cpp:20-93: the argument checks of ^botsurname, ^bottitle and ^botsuffix, and the new text on the
+/// bot (`_` is a space, `-remove` clears). The "saved" line needs the database (not here: SaveBot fails).
+#[tokio::test]
+async fn surname_title_and_suffix_validate_and_set() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    assert_eq!(
+        run(&mut s, id, "^botsurname").await.1,
+        vec![
+            "You must specify a [surname] to use this command (use _ to define spaces or -remove to clear.)"
+        ]
+    );
+    assert_eq!(
+        run(&mut s, id, "^bottitle Sir").await.1,
+        vec!["You must <target> a bot that you own to use this command"]
+    );
+    target(&mut s, id, a);
+    assert_eq!(
+        run(&mut s, id, &format!("^botsuffix {}", "x".repeat(32)))
+            .await
+            .1,
+        vec!["Suffix must be 31 characters or less."]
+    );
+    run(&mut s, id, "^bottitle Lord_of_Tests").await;
+    run(&mut s, id, "^botsurname Smith").await;
+    let b = s.entity.npcs[&a].bot.as_deref().unwrap();
+    assert_eq!(
+        (b.title.as_str(), b.surname.as_str()),
+        ("Lord of Tests", "Smith")
+    );
+    assert_eq!(s.entity.npcs[&a].lastname, b"Smith");
+    run(&mut s, id, "^botsurname -remove").await;
+    assert_eq!(s.entity.npcs[&a].bot.as_deref().unwrap().surname, "");
+}
+
+/// bot_bot.cpp:872 `bot_command_report`: "<Class> <name> reports: 100.0% health" and mana for a class that casts.
+#[tokio::test]
+async fn report_lists_health_and_mana() {
+    let (mut s, id) = server();
+    let w = spawned(&mut s, id, 1, "Warbot", 1);
+    let c = spawned(&mut s, id, 2, "Clerbot", 2);
+    for (b, hp, mana, maxmana) in [(w, 50, 0, 0), (c, 100, 25, 100)] {
+        let n = s.entity.npcs.get_mut(&b).unwrap();
+        n.current_hp = hp;
+        n.max_hp = 100;
+        n.mana = mana;
+        n.max_mana = maxmana;
+    }
+    assert_eq!(
+        run(&mut s, id, "^botreport spawned").await.1,
+        vec![
+            "Warrior Warbot reports: 50.0% health",
+            "Cleric Clerbot reports: 100.0% health: 25.0% mana"
+        ]
+    );
+}
+
+/// bot_bot.cpp:1674 `bot_command_toggle_helm`: value 0 or 1, `current` reports, a passive bot refuses
+/// (bot.cpp `BotPassiveCheck`).
+#[tokio::test]
+async fn togglehelm_sets_and_reports() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    assert_eq!(
+        run(&mut s, id, "^bottogglehelm 2 spawned").await.1,
+        vec!["You must enter either 0 for disabled or 1 for enabled."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^bottogglehelm 0 spawned").await.1,
+        vec!["Alpha says, 'I will no longer show my helm.'"]
+    );
+    assert!(!s.entity.npcs[&a].bot.as_deref().unwrap().show_helm);
+    assert_eq!(
+        run(&mut s, id, "^bottogglehelm current spawned").await.1,
+        vec!["Alpha says, 'I will not show my helm.'"]
+    );
+    s.entity
+        .npcs
+        .get_mut(&a)
+        .unwrap()
+        .bot
+        .as_deref_mut()
+        .unwrap()
+        .stance = 1;
+    assert_eq!(
+        run(&mut s, id, "^bottogglehelm 1 spawned").await.1,
+        vec![
+            "Alpha says, 'I am currently set to stance Passive [#1]. I cannot do commands and my settings cannot be modified.'",
+            "0 of your bots will now show their helm."
+        ]
+    );
+}

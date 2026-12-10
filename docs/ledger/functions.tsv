@@ -246,7 +246,7 @@ zone/bot.cpp Bot::BotGetSpellsByType	present	crates/zone/src/bot/spells/list.rs	
 zone/bot.cpp Bot::BotHasEnoughMana	unknown		-	
 zone/bot.cpp Bot::BotMeditate	unknown		-	
 zone/bot.cpp Bot::BotOrderCampAll	present	crates/eq-quest-lua/src/bot_api.rs	-	
-zone/bot.cpp Bot::BotPassiveCheck	unknown		-	
+zone/bot.cpp Bot::BotPassiveCheck	present	crates/zone/src/bot/commands/settings.rs	-	
 zone/bot.cpp Bot::BotProcessBlind	unknown		-	
 zone/bot.cpp Bot::BotPullerProcess	unknown		-	
 zone/bot.cpp Bot::BotRangedAttack	unknown		-	
@@ -632,12 +632,12 @@ zone/bot_commands/bot_bot.cpp bot_command_delete	present	crates/zone/src/bot/com
 zone/bot_commands/bot_bot.cpp bot_command_follow_distance	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_inspect_message	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_list_bots	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot_commands/bot_bot.cpp bot_command_report	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_report	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_spawn	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_stance	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_stop_melee_level	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_summon	present	crates/zone/src/bot/commands/actions.rs	-	
-zone/bot_commands/bot_bot.cpp bot_command_toggle_helm	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_toggle_helm	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_toggle_ranged	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_update	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_bot_settings.cpp bot_command_bot_settings	present	crates/zone/src/bot/commands/table.rs	-	
@@ -683,9 +683,9 @@ zone/bot_commands/bot_inventory.cpp bot_command_inventory_remove	present	crates/
 zone/bot_commands/bot_inventory.cpp bot_command_inventory_window	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_item_use.cpp bot_command_item_use	present	crates/zone/src/bot/commands/itemuse.rs	-	
 zone/bot_commands/bot_max_melee_range.cpp bot_command_max_melee_range	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_name.cpp bot_command_suffix	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_name.cpp bot_command_surname	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_name.cpp bot_command_title	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_name.cpp bot_command_suffix	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_name.cpp bot_command_surname	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_name.cpp bot_command_title	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_owner_option.cpp bot_command_owner_option	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_pet.cpp bot_command_pet	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_pet.cpp bot_command_pet_get_lost	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -790,7 +790,7 @@ zone/bot_database.cpp BotDatabase::QueryNameAvailability	present	crates/zone/src
 zone/bot_database.cpp BotDatabase::SaveAllArmorColorBySlot	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveAllArmorColors	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveAllInspectMessages	unknown		-	
-zone/bot_database.cpp BotDatabase::SaveBot	present	crates/zone/src/bot/db.rs	-	
+zone/bot_database.cpp BotDatabase::SaveBot	present	crates/zone/src/bot/commands/settings.rs	-	
 zone/bot_database.cpp BotDatabase::SaveBotBlockedBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveBotSettings	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveBuffs	unknown		-	

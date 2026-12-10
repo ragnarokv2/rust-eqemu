@@ -367,6 +367,8 @@ impl Server {
         };
         let c = self.entity.clients.get_mut(&id)?;
         let mut spawn: NewSpawn_Struct = c.fill_spawn_struct(false);
+        // Corpse::Corpse(Client*) takes `c->GetSize()` (corpse.cpp:205): the race's size, not the 0 a player's own spawn carries
+        spawn.spawn.size = c.size;
         let owner = c.name.clone();
         let mut loot = crate::corpse::CorpseLoot::empty(c.level, unlock);
         let mut p = PlayerCorpseData::new(c.character_id, c.account_id, owner.clone(), owner_check);
@@ -739,6 +741,12 @@ impl Server {
                 .await;
                 crate::db::ok(r.map(|_| ()), "SaveCharacterCurrency");
             }
+            // ZoneDatabase::SaveCharacterCorpse inserts a NewEntity with the entry's fields but not its entity variables
+            // (zonedb.cpp:3730-3790): the column stays empty until the next Corpse::Save writes "{}" or the variables
+            let row = CharacterCorpses {
+                entity_variables: String::new(),
+                ..row
+            };
             let r = crate::db::ok(
                 corpses.insert_one(&mut conn, row).await,
                 "SaveCharacterCorpse",

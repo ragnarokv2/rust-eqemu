@@ -918,6 +918,32 @@ impl Npc {
         strcpy(&mut s.lastName, b.surname.as_bytes());
         strcpy(&mut s.title, b.title.as_bytes());
         strcpy(&mut s.suffix, b.suffix.as_bytes());
+        // slots 0..6 by inventory slot number (the C++ passes the texture index to GetBotItem: upstream quirk)
+        for i in 0..7usize {
+            if let Some(w) = b.worn.iter().find(|w| w.slot == i as i16) {
+                let sl = &mut s.equipment.Slot[i];
+                sl.Material = u32::from(w.item.Material);
+                sl.EliteModel = w.item.EliteMaterial;
+                sl.HerosForgeModel = w.item.HerosForgeModel;
+                let tint = self.armor_tint[i];
+                s.equipment_tint.Slot[i].Color = if tint != 0 { tint } else { w.item.Color };
+            }
+        }
+        // the weapons: the digits after the two letters of the IDFile ("IT63" -> 63)
+        for (slot, i) in [(13i16, 7usize), (14, 8)] {
+            if let Some(w) = b.worn.iter().find(|w| w.slot == slot) {
+                let file = pod::cstr(&w.item.IDFile);
+                if file.len() > 2 {
+                    let d = file[2..].iter().take_while(|c| c.is_ascii_digit()).count();
+                    s.equipment.Slot[i].Material = std::str::from_utf8(&file[2..2 + d])
+                        .ok()
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0);
+                }
+                let tint = self.armor_tint[i];
+                s.equipment_tint.Slot[i].Color = if tint != 0 { tint } else { w.color };
+            }
+        }
     }
 
     /// NPC::SaveGuardSpot(position): a heading of 0 is stored as 0.0001 (0 means "no guard spot")

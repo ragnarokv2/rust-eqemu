@@ -4,6 +4,8 @@
 
 #[path = "ops_eq/aa_and_exp.rs"]
 mod aa_and_exp;
+#[path = "ops_eq/chat_calls.rs"]
+mod chat_calls;
 #[allow(dead_code, unused_imports)]
 mod common;
 #[path = "ops_eq/corpses.rs"]
@@ -50,6 +52,8 @@ mod npc_owner_walk;
 mod parcels_mail;
 #[path = "ops_eq/popup_strings.rs"]
 mod popup_strings;
+#[path = "ops_eq/proximity.rs"]
+mod proximity;
 #[path = "ops_eq/recipes.rs"]
 mod recipes;
 #[path = "ops_eq/register_events.rs"]
@@ -74,6 +78,8 @@ mod spell_stats;
 mod task_sets;
 #[path = "ops_eq/tasks_more.rs"]
 mod tasks_more;
+#[path = "ops_eq/time_weather.rs"]
+mod time_weather;
 #[path = "ops_eq/timers.rs"]
 mod timers;
 #[path = "ops_eq/world_effects.rs"]

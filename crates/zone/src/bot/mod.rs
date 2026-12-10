@@ -18,6 +18,7 @@ pub mod db;
 pub mod spawn;
 pub mod spells;
 pub mod vitals;
+pub mod zoned;
 
 /// `namespace Stance` (common/emu_constants.h:722).
 pub mod stance {

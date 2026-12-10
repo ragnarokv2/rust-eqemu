@@ -13,6 +13,7 @@
 //!   bot and `GetChanceToCastBySpellType`.
 
 pub mod ai_cast;
+pub mod ai_check;
 pub mod cast;
 pub mod casting;
 pub mod chances;

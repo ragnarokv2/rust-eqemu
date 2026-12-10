@@ -1,8 +1,8 @@
 //! B2 of docs/bots-mercs-plan.md: a bot in its owner's group zones in with the owner
 //! (`Bot::LoadAndSpawnAllZonedBots`, zone/bot.cpp:3903, called from `Handle_Connect_OP_ZoneEntry`,
 //! client_packet.cpp:1643). The owner creates a bot, the scenario puts it in the owner's group the way
-//! `group_id` rows hold one (`bot_id` set, no character), and the owner logs in again: the bot is in the
-//! zone, a player-like spawn at the owner, and the group update lists it. The rules, tables and the
+//! `group_id` rows hold one (`bot_id` set, no character), and the owner zones to another zone: the bot is in the
+//! new zone, a player-like spawn at the owner, and the group update lists it. The rules, tables and the
 //! `^create` are those of `bot_commands.rs`. In this crate "bot" is the test client: the EQEmu bot is Botone.
 //! (`^invite` is not ported, hence the rows.) Skips without EQEMU_SERVER_DIR.
 
@@ -22,7 +22,16 @@ fn a_grouped_bot_zones_in_with_its_owner() {
             .to_string(),
     );
     tweaks.push("UPDATE {p}bot_create_combinations SET classes = 65535".to_string());
+    tweaks.push(
+        "INSERT INTO {p}zone_points (zone, number, y, x, z, heading, target_zone_id, target_x, target_y, target_z, target_heading, client_version_mask) \
+         SELECT '{short}', 90, y, x, z, 0, 3, 10, 10, 3, 0, 4294967295 FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1"
+            .to_string(),
+    );
     run_with(tweaks, |st| async move {
+        if st.zid == 3 {
+            eq_bot::skip("start zone 3 is the zone the owner zones to");
+            return;
+        }
         let mut owner = st.new_character("zonedowner", "Zonedowner").await;
         st.enter(&mut owner, "Zonedowner").await;
         owner.say("^create Botone 1 1 male");
@@ -67,17 +76,16 @@ fn a_grouped_bot_zones_in_with_its_owner() {
         .await
         .unwrap();
 
-        // zone in again: the owner leaves and logs in
-        drop(owner);
-        tokio::time::sleep(Duration::from_millis(1500)).await;
-        let mut owner = eq_bot::Bot::connect(st.config())
-            .await
-            .expect("connect to loginserver");
+        // zone to zone 3 through a zone point at the start point: world keeps the group rows of a character
+        // that zones (a fresh login deletes them, world/client.cpp), and the new zone loads the bot
+        owner.zone_to(3, 0);
         owner
-            .login("zonedowner", "zonedownerpw")
+            .wait_until(
+                |m| m.me.zone_id == 3 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
             .await
-            .expect("login again");
-        st.enter(&mut owner, "Zonedowner").await;
+            .expect("the owner zoned");
 
         owner
             .wait_until(

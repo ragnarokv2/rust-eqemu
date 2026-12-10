@@ -527,10 +527,8 @@ fn lua_api(root: &Path, bot: &Bot) -> Result<Inventory, String> {
     let rows = units
         .into_iter()
         .map(|((class, name, kind), regs)| {
-            let ex = match class.as_str() {
-                // bots and mercenaries are in scope (decided 2026-12-10)
-                _ => None::<&str>,
-            };
+            // bots and mercenaries are in scope (decided 2026-12-10): no class is excluded
+            let ex = None;
             let found = reg
                 .contains(&(class.clone(), name.clone()))
                 .then_some("crates/eq-quest-lua");

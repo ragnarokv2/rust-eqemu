@@ -35,8 +35,8 @@ unit	state	rust	eq-bot	note
 32 SummonItem	present	crates/zone/src/quest_spell_preds.rs	-	match arm
 33 SummonPet	present	crates/zone/src/quest_spell_preds.rs	-	match arm
 34 Confuse	excluded	no upstream code names it	-	
-35 DiseaseCounter	present	crates/zone/src/bot/spells/cure.rs	-	argument
-36 PoisonCounter	present	crates/zone/src/bot/spells/cure.rs	-	argument
+35 DiseaseCounter	present	crates/zone/src/bot/buffs.rs	-	argument
+36 PoisonCounter	present	crates/zone/src/bot/buffs.rs	-	argument
 37 DetectHostile	excluded	no upstream code names it	-	
 38 DetectMagic	excluded	no upstream code names it	-	
 39 TwinCastBlocker	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -116,7 +116,7 @@ unit	state	rust	eq-bot	note
 113 SummonHorse	present	crates/zone/src/buffs.rs	-	SE_ constant
 114 ChangeAggro	present	crates/zone/src/aa_bonuses.rs	-	match arm
 115 Hunger	present	crates/zone/src/spell_bonuses.rs	-	match arm
-116 CurseCounter	present	crates/zone/src/bot/spells/cure.rs	-	argument
+116 CurseCounter	present	crates/zone/src/bot/buffs.rs	-	argument
 117 MagicWeapon	present	crates/zone/src/spell_bonuses.rs	-	match arm
 118 Amplification	present	crates/zone/src/aa_bonuses.rs	-	match arm
 119 AttackSpeed3	present	crates/zone/src/spell_bonuses.rs	-	match arm
@@ -369,7 +369,7 @@ unit	state	rust	eq-bot	note
 366 GroupShielding	excluded	no upstream code names it	-	
 367 SetBodyType	present	crates/zone/src/spell_effects.rs	-	match arm
 368 FactionMod	excluded	no upstream code names it	-	
-369 CorruptionCounter	present	crates/zone/src/bot/spells/cure.rs	-	argument
+369 CorruptionCounter	present	crates/zone/src/bot/buffs.rs	-	argument
 370 ResistCorruption	present	crates/zone/src/aa_bonuses.rs	-	match arm
 371 AttackSpeed4	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 372 ForageSkill	present	crates/zone/src/aa.rs	-	evidence.tsv entry not needed (the scan says present)

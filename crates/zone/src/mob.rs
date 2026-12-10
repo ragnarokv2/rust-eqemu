@@ -119,14 +119,15 @@ impl MobState {
         self.deity = pp.deity;
     }
 
-    /// Save: the profile fields that mirror the mob (the C++ keeps them in `m_pp` and the mob alike).
+    /// Save: the profile fields that mirror the mob (the C++ keeps them in `m_pp` and the mob alike: a level, a deity
+    /// and a last name change in both).
+    ///
+    /// Not the race, the gender, the class and the name: `m_pp.race` / `gender` / `class_` / `name` are the base ones (what
+    /// `Client::SetBaseRace`, `SetBaseGender` and `SetBaseClass` change, and the saved identity), the mob's own are the
+    /// shown ones (an illusion's race, a `TempName`), and `Client::Save` never writes them into the profile.
     pub fn fill_pp(&self, pp: &mut PlayerProfile_Struct) {
-        pp.race = u32::from(self.race);
-        pp.gender = u32::from(self.gender);
-        pp.class_ = u32::from(self.class_);
         pp.level = u32::from(self.level);
         pp.deity = self.deity;
-        strcpy(&mut pp.name, &self.name);
         strcpy(&mut pp.last_name, &self.lastname);
     }
 }
@@ -157,7 +158,22 @@ mod tests {
         let mut pp = c.pp.clone();
         c.mob.fill_pp(&mut pp);
         assert_eq!({ pp.level }, 12);
-        assert_eq!(crate::pod::cstr(&pp.name), b"Renamed");
+        // the saved name is not the mob's (a TempName, a rename of the shown name)
+        assert_ne!(crate::pod::cstr(&pp.name), b"Renamed");
+        // the profile's race and gender are the base ones: an illusion of the mob does not reach them at save time
+        let mut illusion = c.pp.clone();
+        illusion.race = 2;
+        illusion.gender = 1;
+        c.mob.race = 7;
+        c.mob.gender = 0;
+        c.mob.fill_pp(&mut illusion);
+        illusion.class_ = 4;
+        c.mob.class_ = 9;
+        c.mob.fill_pp(&mut illusion);
+        assert_eq!(
+            ({ illusion.race }, { illusion.gender }, { illusion.class_ }),
+            (2, 1, 4)
+        );
         let mut other = c.pp.clone();
         other.race = 5;
         c.mob.from_pp(&other);

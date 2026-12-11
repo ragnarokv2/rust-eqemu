@@ -240,7 +240,7 @@ zone/bot.cpp Bot::AttemptAACastSpell	unknown		-
 zone/bot.cpp Bot::AttemptAICastSpell	present	crates/zone/src/bot/spells/ai_check.rs	-	
 zone/bot.cpp Bot::AttemptCloseBeneficialSpells	present	crates/zone/src/bot/spells/ai_check.rs	-	
 zone/bot.cpp Bot::AttemptForcedCastSpell	present	crates/zone/src/bot/spells/cast.rs	-	
-zone/bot.cpp Bot::Bot	present	crates/zone/src/bot/commands/manage.rs	-	2 definitions
+zone/bot.cpp Bot::Bot	present	crates/zone/src/bot/blocked_buffs.rs	-	2 definitions
 zone/bot.cpp Bot::BotAddEquipItem	unknown		-	
 zone/bot.cpp Bot::BotGetSpellsByType	present	crates/zone/src/bot/spells/list.rs	-	
 zone/bot.cpp Bot::BotHasEnoughMana	present	crates/zone/src/bot/spells/casting.rs	-	
@@ -301,12 +301,12 @@ zone/bot.cpp Bot::CheckLoreConflict	unknown		-
 zone/bot.cpp Bot::CheckSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::CheckSpellRecastTimer	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/bot.cpp Bot::CheckTripleAttack	unknown		-	
-zone/bot.cpp Bot::CleanBotBlockedBuffs	unknown		-	
+zone/bot.cpp Bot::CleanBotBlockedBuffs	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot.cpp Bot::ClearDisciplineReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::ClearExpiredTimers	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::ClearItemReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::ClearSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
-zone/bot.cpp Bot::CopyBotBlockedBuffs	unknown		-	
+zone/bot.cpp Bot::CopyBotBlockedBuffs	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot.cpp Bot::CopyBotBlockedPetBuffs	unknown		-	
 zone/bot.cpp Bot::CopyBotSpellSettings	unknown		-	
 zone/bot.cpp Bot::CountBotItem	unknown		-	
@@ -458,7 +458,7 @@ zone/bot.cpp Bot::HealRotationPokeTarget	present	crates/zone/src/bot/heal_rotati
 zone/bot.cpp Bot::HealRotationTarget	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::IsAIProcessValid	unknown		-	
 zone/bot.cpp Bot::IsAtRange	unknown		-	
-zone/bot.cpp Bot::IsBlockedBuff	unknown		-	
+zone/bot.cpp Bot::IsBlockedBuff	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot.cpp Bot::IsBlockedPetBuff	unknown		-	
 zone/bot.cpp Bot::IsBotAttackAllowed	unknown		-	
 zone/bot.cpp Bot::IsHealRotationActive	unknown		-	
@@ -517,14 +517,14 @@ zone/bot.cpp Bot::RequiresLoSForPositioning	unknown		-
 zone/bot.cpp Bot::ResetBotSpellSettings	unknown		-	
 zone/bot.cpp Bot::ReturningFlagChecks	unknown		-	
 zone/bot.cpp Bot::RunToGoalWithJitter	unknown		-	
-zone/bot.cpp Bot::Save	present	crates/zone/src/bot/commands/manage.rs	-	
+zone/bot.cpp Bot::Save	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot.cpp Bot::SavePet	present	crates/zone/src/bot/pet_db.rs	-	
 zone/bot.cpp Bot::SendPayload	unknown		-	
 zone/bot.cpp Bot::SendSpellAnim	unknown		-	
 zone/bot.cpp Bot::SetAttackTimer	present	crates/zone/src/combat.rs	-	
 zone/bot.cpp Bot::SetBerserkState	unknown		-	
 zone/bot.cpp Bot::SetBotBaseSetting	present	crates/zone/src/bot/spells/settings.rs	-	
-zone/bot.cpp Bot::SetBotBlockedBuff	unknown		-	
+zone/bot.cpp Bot::SetBotBlockedBuff	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot.cpp Bot::SetBotBlockedPetBuff	unknown		-	
 zone/bot.cpp Bot::SetBotEnforceSpellSetting	unknown		-	
 zone/bot.cpp Bot::SetBotID	unknown		-	
@@ -759,7 +759,7 @@ zone/bot_database.cpp BotDatabase::GetOwnerID	unknown		-
 zone/bot_database.cpp BotDatabase::GetRaceClassBitmask	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::GetSpellCastingChance	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadBot	present	crates/zone/src/bot/db.rs	-	
-zone/bot_database.cpp BotDatabase::LoadBotBlockedBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBotBlockedBuffs	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotCommandSettings	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadBotID	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotSettings	present	crates/zone/src/bot/commands/manage.rs	-	
@@ -791,7 +791,7 @@ zone/bot_database.cpp BotDatabase::SaveAllArmorColorBySlot	unknown		-
 zone/bot_database.cpp BotDatabase::SaveAllArmorColors	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveAllInspectMessages	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveBot	present	crates/zone/src/bot/commands/settings.rs	-	
-zone/bot_database.cpp BotDatabase::SaveBotBlockedBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveBotBlockedBuffs	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot_database.cpp BotDatabase::SaveBotSettings	present	crates/zone/src/bot/spells/state.rs	-	
 zone/bot_database.cpp BotDatabase::SaveBuffs	present	crates/zone/src/bot/buffs.rs	-	
 zone/bot_database.cpp BotDatabase::SaveEquipmentColor	unknown		-	

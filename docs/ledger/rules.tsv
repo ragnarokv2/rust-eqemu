@@ -782,8 +782,8 @@ Bots:PreventBotCampOnFD	missing		-	bool
 Bots:PreventBotSpawnOnFD	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:PreventBotSpawnOnEngaged	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:PreventBotCampOnEngaged	missing		-	bool
-Bots:CopySettingsOwnBotsOnly	missing		-	bool
-Bots:AllowCopySettingsAnon	missing		-	bool
+Bots:CopySettingsOwnBotsOnly	present	crates/zone/src/bot/commands/copy_settings.rs	-	bool
+Bots:AllowCopySettingsAnon	present	crates/zone/src/bot/commands/copy_settings.rs	-	bool
 Bots:AllowCharmedPetBuffs	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
 Bots:AllowCharmedPetHeals	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
 Bots:AllowCharmedPetCures	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool

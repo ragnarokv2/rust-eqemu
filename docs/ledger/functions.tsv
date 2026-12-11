@@ -308,7 +308,7 @@ zone/bot.cpp Bot::ClearItemReuseTimer	present	crates/zone/src/bot/spells/timers.
 zone/bot.cpp Bot::ClearSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::CopyBotBlockedBuffs	unknown		-	
 zone/bot.cpp Bot::CopyBotBlockedPetBuffs	unknown		-	
-zone/bot.cpp Bot::CopyBotSpellSettings	unknown		-	
+zone/bot.cpp Bot::CopyBotSpellSettings	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::CountBotItem	unknown		-	
 zone/bot.cpp Bot::CreateDefaultNPCTypeStructForBot	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::CreateHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
@@ -581,7 +581,7 @@ zone/bot.cpp Bot::Zone	unknown		-
 zone/bot.cpp Bot::~Bot	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp EntityList::AddBot	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp EntityList::GetBotByBotID	unknown		-	
-zone/bot.cpp EntityList::GetBotByBotName	unknown		-	
+zone/bot.cpp EntityList::GetBotByBotName	present	crates/zone/src/bot/commands/copy_settings.rs	-	
 zone/bot.cpp EntityList::GetBotOwnerByBotEntityID	unknown		-	
 zone/bot.cpp EntityList::GetBotOwnerByBotID	unknown		-	
 zone/bot.cpp EntityList::GetBotsByBotOwnerCharacterID	present	crates/zone/src/bot/commands/actionable.rs	-	
@@ -644,7 +644,7 @@ zone/bot_commands/bot_bot_settings.cpp bot_command_bot_settings	present	crates/z
 zone/bot_commands/bot_cast.cpp bot_command_cast	present	crates/zone/src/bot/commands/cast.rs	-	
 zone/bot_commands/bot_class_race_list.cpp bot_command_class_race_list	present	crates/zone/src/bot/commands/lists.rs	-	
 zone/bot_commands/bot_click_item.cpp bot_command_click_item	present	crates/zone/src/bot/commands/lists.rs	-	
-zone/bot_commands/bot_copy_settings.cpp bot_command_copy_settings	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_copy_settings.cpp bot_command_copy_settings	present	crates/zone/src/bot/commands/copy_settings.rs	-	
 zone/bot_commands/bot_default_settings.cpp bot_command_default_settings	present	crates/zone/src/bot/commands/defaults.rs	-	
 zone/bot_commands/bot_depart.cpp bot_command_depart	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_discipline.cpp bot_command_discipline	present	crates/zone/src/bot/commands/table.rs	-	

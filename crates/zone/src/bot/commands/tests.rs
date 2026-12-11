@@ -2017,3 +2017,69 @@ async fn defaultsettings_restores_the_defaults() {
     );
     assert_eq!(delay(&s), default_delay);
 }
+
+/// bot_copy_settings.cpp:20-384: one setting type is copied from a named bot to another of the owner's; the
+/// checks name the bots; upstream's quirk of naming the first argument in "Could not find" for the target.
+#[tokio::test]
+async fn copysettings_copies_a_type_between_bots() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 2);
+    let b = spawned(&mut s, id, 2, "Bravo", 2);
+    for &x in &[a, b] {
+        let class = s.entity.npcs[&x].class_;
+        let list = crate::bot::spells::settings::Defaults {
+            class,
+            rules: &s.rules,
+            in_combat_buff_held: false,
+        }
+        .spell_settings(crate::bot::stance::BALANCED);
+        s.entity
+            .npcs
+            .get_mut(&x)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .spell_ai
+            .type_settings = list;
+    }
+    target(&mut s, id, a);
+    run(&mut s, id, "^spelldelays dots 7000").await;
+    let (_, m) = run(&mut s, id, "^copysettings Alpha Bravo bogus").await;
+    assert!(m[0].starts_with("Incorrect argument, use "), "{m:?}");
+    assert_eq!(
+        run(&mut s, id, "^copysettings Nobody Bravo spelldelays")
+            .await
+            .1,
+        vec!["Could not find Nobody."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^copysettings Alpha Nobody spelldelays")
+            .await
+            .1,
+        vec!["Could not find Alpha."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^copysettings Alpha Alpha spelldelays")
+            .await
+            .1,
+        vec!["You cannot copy to the same bot that you're copying from."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^copysettings Alpha Bravo spelldelays dots")
+            .await
+            .1,
+        vec!["Alpha's [DoT] Spell Delays were copied to Bravo."]
+    );
+    let delay = |s: &Server, x: u16| {
+        s.entity.npcs[&x]
+            .bot
+            .as_deref()
+            .unwrap()
+            .spell_ai
+            .type_setting(8)
+            .unwrap()
+            .delay
+    };
+    assert_eq!(delay(&s, b), 7000);
+}

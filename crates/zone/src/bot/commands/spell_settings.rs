@@ -70,7 +70,7 @@ impl Server {
     }
 
     /// `Bot::AddBotSpellSetting` (bot.cpp:8300)
-    async fn bot_add_spell_setting(
+    pub(super) async fn bot_add_spell_setting(
         &mut self,
         bot: u16,
         spell_id: u16,
@@ -148,6 +148,66 @@ impl Server {
         }
         self.bot_load_spell_settings_only(bot).await;
         true
+    }
+
+    /// `Bot::CopyBotSpellSettings(to)` (bot.cpp:12381): the settings of `from` for the spells `to` can cast at its level
+    pub(super) async fn bot_copy_spell_settings(&mut self, from: u16, to: u16) {
+        self.bot_reset_spell_settings(to).await;
+        if let Some(b) = self
+            .entity
+            .npcs
+            .get_mut(&to)
+            .and_then(|n| n.bot.as_deref_mut())
+        {
+            b.spell_ai.spell_settings.clear();
+        }
+        let from_settings: Vec<(u16, BotSpellSetting)> = self
+            .entity
+            .npcs
+            .get(&from)
+            .and_then(|n| n.bot.as_deref())
+            .map(|b| {
+                b.spell_ai
+                    .spell_settings
+                    .iter()
+                    .map(|(&k, &v)| (k, v))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let (spells_id, level) = self.entity.npcs.get(&to).map_or((0, 0), |n| {
+            (n.bot.as_deref().map_or(0, |b| b.spells_id), n.level)
+        });
+        let enforce = self.entity.npcs[&from]
+            .bot
+            .as_deref()
+            .is_some_and(|b| b.spell_ai.enforce);
+        if !from_settings.is_empty() {
+            let resist = |id: u16| {
+                self.spells
+                    .get(id)
+                    .map(|s| i32::from(s.formula.resist_difficulty))
+            };
+            let list =
+                crate::bot::spells::list::load_bot_spell_list(&self.db, spells_id, &resist).await;
+            if let Some(list) = list {
+                let mut sorted = from_settings;
+                sorted.sort_by_key(|x| x.0);
+                for (spell_id, bs) in sorted {
+                    let fits = list.entries.iter().any(|e| {
+                        e.spellid == spell_id
+                            && e.spellid != 0
+                            && (e.minlevel..=e.maxlevel).contains(&level)
+                    });
+                    if fits {
+                        self.bot_add_spell_setting(to, spell_id, bs).await;
+                    }
+                }
+            }
+        }
+        self.bot_load_spell_settings_only(to).await;
+        self.bot_load_spell_lists(to).await;
+        self.bot_set_base_setting(to, base::ENFORCE_SPELL_SETTINGS, i32::from(enforce))
+            .await;
     }
 
     /// `Bot::LoadBotSpellSettings` (bot.cpp:8474)

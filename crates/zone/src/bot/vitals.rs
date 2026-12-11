@@ -450,4 +450,58 @@ mod tests {
         assert_eq!(m.itembonuses.atk, cap);
         assert_eq!(m.atk, cap + cap + (m.str + offense) * 9 / 10);
     }
+
+    /// bot.cpp:6347 (`CalcAC`: `ACSum`): a bot's armor class counts the AC of its gear and its shield (the shield lifts the
+    /// soft cap), so a geared bot has a higher mitigation than a bare one.
+    #[tokio::test]
+    async fn a_bot_with_gear_has_more_armor_class() {
+        use crate::bot::WornItem;
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        use std::sync::Arc;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let row = |id: u32| BotData {
+            bot_id: id,
+            owner_id: 42,
+            name: format!("Warbot{id}"),
+            race: 1,
+            class_: 1,
+            level: 50,
+            ..Default::default()
+        };
+        let bare = s.add_bot(bot_from_data(&row(7), None));
+        let geared = s.add_bot(bot_from_data(&row(8), None));
+        let mut shield: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        shield.ID = 5100;
+        shield.ItemType = 8;
+        shield.AC = 40;
+        {
+            let n = s.entity.npcs.get_mut(&geared).unwrap();
+            n.bot.as_deref_mut().unwrap().worn.push(WornItem {
+                slot: 14,
+                item: Arc::new(shield),
+                color: 0,
+                inst: None,
+                charges: 1,
+            });
+            n.item_bonuses = Some(Box::new(eq_formulas::StatBonuses {
+                ac: 150,
+                ..Default::default()
+            }));
+        }
+        for id in [bare, geared] {
+            s.bot_calc_vitals(id);
+        }
+        let mob = |s: &crate::Server, id: u16| {
+            crate::combat::npc_mob(&s.entity.npcs[&id], &s.combat_data, &s.rules)
+        };
+        let (a, b) = (mob(&s, bare), mob(&s, geared));
+        assert!(b.has_shield_item && b.shield_item.ac == 40 && !a.has_shield_item);
+        assert!(
+            b.mitigation_ac > a.mitigation_ac,
+            "{} against {}",
+            b.mitigation_ac,
+            a.mitigation_ac
+        );
+    }
 }

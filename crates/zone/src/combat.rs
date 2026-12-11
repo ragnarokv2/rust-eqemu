@@ -740,14 +740,47 @@ fn owner_bonus(n: &Npc) -> Option<&crate::pets::PetOwnerBonus> {
         .or_else(|| n.swarm.as_ref().map(|s| &s.owner_bonus))
 }
 
-/// `Bot::GetATK()` (bot.h:311): `ATK` (`CalcATK`: the item, spell and AA ATK and the group's offense) plus the item and
-/// spell ATK again (the quirk upstream) plus 90% of the strength and the Offense skill; the item ATK is held to the cap
-/// of `ProcessItemCaps`.
-fn bot_atk(n: &Npc, m: &mut Mob) {
+/// What `Bot::CalcBonuses` and `Bot::GetATK()` (bot.h:311) give a bot's blows: `ATK` (`CalcATK`: the item, spell and AA
+/// ATK and the group's offense) plus the item and spell ATK again (the quirk upstream) plus 90% of the strength and the
+/// Offense skill; `ProcessItemCaps` holds the item ATK, spell damage and heal amount to their caps; and the shield in
+/// the secondary slot is what `ACSum` reads (`CastToBot()->GetBotItem(slotSecondary)`).
+fn bot_atk(n: &Npc, m: &mut Mob, rules: &Rules) {
     let Some(b) = n.bot.as_deref() else { return };
     m.itembonuses.atk = m.itembonuses.atk.min(b.calc.item_atk_cap);
+    m.itembonuses.more.spell_dmg = m
+        .itembonuses
+        .more
+        .spell_dmg
+        .min(rules.i("Character:ItemSpellDmgCap"));
+    m.itembonuses.more.heal_amt = m
+        .itembonuses
+        .more
+        .heal_amt
+        .min(rules.i("Character:ItemHealAmtCap"));
     let offense = i32::from(m.skill[skill::OFFENSE]);
     m.atk = b.calc.atk + m.itembonuses.atk + m.spellbonuses.atk + (m.str + offense) * 9 / 10;
+    if let Some(w) = b
+        .worn
+        .iter()
+        .find(|w| w.slot == SLOT_SECONDARY as i16 && w.item.ItemType == 8)
+    {
+        m.shield = true;
+        m.has_shield_item = true;
+        // GetItemArmorClass(true) and GetItemRecommendedLevel(true): the augments' armor class adds up and the highest
+        // recommended level counts
+        let augs: Vec<_> = w
+            .inst
+            .as_deref()
+            .map(|i| (0..6).filter_map(|a| i.augment(a)).collect())
+            .unwrap_or_default();
+        m.shield_item = eq_formulas::mob::ShieldItem {
+            ac: w.item.AC + augs.iter().map(|a| a.item.AC).sum::<i32>(),
+            rec_level: augs
+                .iter()
+                .map(|a| i32::from(a.item.RecLevel))
+                .fold(i32::from(w.item.RecLevel), i32::max),
+        };
+    }
 }
 
 pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
@@ -846,7 +879,7 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         .adjust_spell_bonuses(&m, &rules.formula, &mut spell);
     m.spellbonuses = spell;
     // `Bot::GetATK()`, once the bonuses are in
-    bot_atk(n, &mut m);
+    bot_atk(n, &mut m, rules);
     m.mitigation_ac = rules.f().ac_sum(&m, &rules.formula, false);
     m
 }

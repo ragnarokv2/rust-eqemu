@@ -113,6 +113,9 @@ pub struct MobInfo {
     /// a client's account name (`Client::AccountName`)
     pub account_name: String,
     pub character_id: u32,
+    /// a bot's `bot_data.bot_id` and the character id of its owner (0, 0 for everything else): `Mob:IsBot`
+    pub bot_id: u32,
+    pub bot_owner_character_id: u32,
     pub gm: bool,
     /// a client's account status (`Client::Admin`)
     pub admin: i32,
@@ -1922,6 +1925,19 @@ pub enum MobOp {
         clip_through_walls: bool,
         calculate_speed: bool,
     },
+    /// `Bot:Escape()` (`Bot::Escape`)
+    BotEscape,
+    /// `Bot:Camp([save_to_database])` (`Bot::Camp`)
+    BotCamp {
+        save: bool,
+    },
+    /// `Bot:Sit()` and `Bot:Stand()` (`Bot::Sit`, `Bot::Stand`)
+    BotSit {
+        sit: bool,
+    },
+    /// `Bot:OwnerMessage(text)` (`Bot::OwnerMessage`) and `Bot:RaidGroupSay(text)` (`Mob::RaidGroupSay` of the bot)
+    BotOwnerMessage(String),
+    BotRaidGroupSay(String),
     /// `Mob:SpellEffect(caster, spell_id, partial)`: the spell's buff and effects on the mob at `partial`
     /// percent (no resist, no action packet); caster 0 is the mob itself
     SpellEffect {

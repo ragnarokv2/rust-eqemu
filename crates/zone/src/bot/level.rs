@@ -2,8 +2,7 @@
 //! takes its owner's level, and the bots of a client that levels with it (`Bots:BotLevelsWithOwner`, from
 //! `Client::SetEXP`).
 //!
-//! shortcuts: the quest events of the level change (`EVENT_LEVEL_UP` / `EVENT_LEVEL_DOWN` of the bot, the bot
-//! scripts) are not raised; the `statsupdate` option is read from what the owner set in this zone (a value saved
+//! shortcuts: the `statsupdate` option is read from what the owner set in this zone (a value saved
 //! earlier is not read here: the caller is not async); `AI_AddBotSpells` runs at the bot's next `Process`; the
 //! taunt and monk attack timers of `CalcBotStats` are the AI's.
 
@@ -116,7 +115,15 @@ impl Server {
             if self.entity.npcs.get(&b).is_none_or(|n| n.level == c_level) {
                 continue;
             }
-            // EVENT_LEVEL_UP / EVENT_LEVEL_DOWN of the bot: not raised (see the module comment)
+            // EVENT_LEVEL_DOWN / EVENT_LEVEL_UP with the size of the change
+            let change =
+                i32::from(new_level) - self.entity.npcs.get(&b).map_or(0, |n| i32::from(n.level));
+            let event = if change < 0 {
+                crate::quest::Event::LevelDown
+            } else {
+                crate::quest::Event::LevelUp
+            };
+            self.quest_event_npc(event, b, None, &change.abs().to_string(), 0, &[]);
             self.bot_calc_bot_stats(b, stats_update);
             if send_appearance {
                 // SendLevelAppearance

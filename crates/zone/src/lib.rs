@@ -191,6 +191,7 @@ pub mod merc_ai;
 pub mod merc_buffs;
 pub mod merc_calc;
 pub mod merc_cast;
+pub mod merc_combat;
 pub mod merc_mob;
 pub mod merc_process;
 pub mod merc_update;

@@ -1321,7 +1321,7 @@ impl Server {
             self.bot_process(id).await;
         }
         // Merc::Process (merc_process.rs): a merc is never given NPC::Process
-        self.merc_process_all().await;
+        Box::pin(self.merc_process_all()).await;
         self.scan_npc_aggro();
         self.npc_to_npc_aggro_scan();
         self.sync_aggro();
@@ -1333,8 +1333,11 @@ impl Server {
             if self.entity.npcs.get(&id).is_some_and(|n| n.aura.is_some()) {
                 continue;
             }
-            self.npc_engaged_upkeep(id);
-            self.npc_feign_memory_tick(id);
+            // Bot::Process does not run NPC::Process: no hate list ageing, enrage, tether or feign memory
+            if self.entity.npcs.get(&id).is_none_or(|n| n.bot.is_none()) {
+                self.npc_engaged_upkeep(id);
+                self.npc_feign_memory_tick(id);
+            }
             self.npc_melee_tick(id).await;
         }
         let numclients = self.numclients;

@@ -28,6 +28,7 @@ pub mod group;
 pub mod heal_rotation;
 pub mod items;
 pub mod level;
+pub mod lua_ops;
 pub mod owner;
 pub mod pet_db;
 pub mod pets;

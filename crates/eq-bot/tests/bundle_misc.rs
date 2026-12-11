@@ -15,6 +15,8 @@ mod bot_inventory;
 mod bot_leader;
 #[path = "scenarios/bot_pet.rs"]
 mod bot_pet;
+#[path = "scenarios/bot_raid.rs"]
+mod bot_raid;
 #[path = "scenarios/bot_script.rs"]
 mod bot_script;
 #[path = "scenarios/bot_zoned.rs"]

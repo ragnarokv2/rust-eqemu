@@ -106,10 +106,12 @@ impl Server {
         {
             return false;
         }
-        let (Some(range), Some(ammo)) = (
-            self.bot_item_view(id, SLOT_RANGE),
-            self.bot_item_view(id, SLOT_AMMO),
-        ) else {
+        let Some(range) = self.bot_item_view(id, SLOT_RANGE) else {
+            return false;
+        };
+        // no ammo at all (the bow's own checks come with it)
+        let Some(ammo) = self.bot_item_view(id, SLOT_AMMO) else {
+            self.bot_alert_once(id, "I do not have any ammo!");
             return false;
         };
         let bow = range.item_type == ITEM_BOW;
@@ -128,6 +130,9 @@ impl Server {
                     || i32::from(range.charges) < min)
         };
         if !usable {
+            if ammo.charges < 1 {
+                self.bot_alert_once(id, "I do not have any ammo!");
+            }
             return false;
         }
         if bow {
@@ -150,6 +155,22 @@ impl Server {
         }
         self.common_break_invisible_from_combat(id);
         true
+    }
+
+    /// `if (!GetCombatRoundForAlerts()) { SetCombatRoundForAlerts(); RaidGroupSay(text); }`: a line a bot says once a
+    /// combat round.
+    pub(crate) fn bot_alert_once(&mut self, id: u16, text: &str) {
+        let Some(b) = self
+            .entity
+            .npcs
+            .get_mut(&id)
+            .and_then(|n| n.bot.as_deref_mut())
+        else {
+            return;
+        };
+        if !std::mem::replace(&mut b.process.combat_round_alert, true) {
+            self.bot_raid_group_say(id, text);
+        }
     }
 
     /// One charge of the ammo slot; with none left the item goes: `RemoveBotItemBySlot` (its `bot_inventories` row
@@ -550,5 +571,94 @@ mod tests {
             );
         })
         .await;
+    }
+
+    /// bot.cpp:1936-1944 and special_attacks.cpp:728-740: a bot with no ammo says "I do not have any ammo!" once a
+    /// combat round (not once a shot), and a rogue bot without a one hand piercer says "I can't backstab with this
+    /// weapon!" once; the flag is cleared when the fight ends (`DoOutOfCombatChecks`).
+    #[tokio::test]
+    async fn a_bot_says_its_alerts_once_a_combat_round() {
+        let (mut s, owner, npc) = crate::spell_effects::tests::zone_fixture();
+        s.cl(owner).unwrap().client_state = crate::client::ClientState::Connected;
+        crate::timer::set_for_test(1000);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Archer".into(),
+            race: 1,
+            class_: 9,
+            level: 30,
+            ..Default::default()
+        };
+        let mut bot = bot_from_data(&row, None);
+        {
+            let b = bot.bot.as_deref_mut().unwrap();
+            b.owner = Some(owner);
+            b.stance = stance::AGGRESSIVE;
+            // a bow and no ammo; a one hand slasher in the primary hand
+            for (slot, w) in [
+                (SLOT_RANGE, item(2001, ITEM_BOW, 0, 40, 1)),
+                (13, item(2005, 0, 7, 30, 1)),
+            ] {
+                b.worn.push(WornItem {
+                    slot: slot as i16,
+                    ..w
+                });
+            }
+        }
+        let id = s.add_bot(bot);
+        let said = |s: &mut crate::Server, text: &str| {
+            let n = s
+                .cl(owner)
+                .unwrap()
+                .outbox
+                .iter()
+                .filter(|(_, d)| d.windows(text.len()).any(|w| w == text.as_bytes()))
+                .count();
+            s.cl(owner).unwrap().outbox.clear();
+            n
+        };
+        said(&mut s, "x");
+        for _ in 0..3 {
+            s.bot_alert_once(id, "I do not have any ammo!");
+        }
+        assert_eq!(
+            said(&mut s, "I do not have any ammo!"),
+            1,
+            "once, not per shot"
+        );
+        let clear = |s: &mut crate::Server| {
+            s.entity
+                .npcs
+                .get_mut(&id)
+                .unwrap()
+                .bot
+                .as_deref_mut()
+                .unwrap()
+                .process
+                .combat_round_alert = false
+        };
+        // one flag serves both lines: the ammo line above used this round's
+        clear(&mut s);
+        for _ in 0..3 {
+            s.try_backstab(id, npc, 9000).await;
+        }
+        assert_eq!(
+            said(&mut s, "I can't backstab with this weapon!"),
+            1,
+            "once a combat round"
+        );
+        // the fight is over: the flag is clear and the line is said again
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .process
+            .combat_round_alert = false;
+        s.try_backstab(id, npc, 9000).await;
+        assert_eq!(said(&mut s, "I can't backstab with this weapon!"), 1);
     }
 }

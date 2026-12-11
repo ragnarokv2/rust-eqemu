@@ -221,6 +221,7 @@ fn non_combat_movement(ctx: &mut Ctx, n: &mut Npc, follow_pos: [f32; 4], casting
 /// owner's flagged target becomes the only enemy and the target.
 fn set_owner_target(n: &mut Npc, plan: &Plan) -> Option<Target> {
     let b = n.bot.as_deref_mut()?;
+    b.process.combat_round_alert = false;
     b.orders.attack = false;
     b.orders.attacking = false;
     b.orders.pull = false;
@@ -611,6 +612,7 @@ pub(crate) fn prepare(n: &mut Npc, plan: &mut Plan) {
         n.combat.hate.remove(t.id);
         n.combat.target = None;
         if let Some(b) = n.bot.as_deref_mut() {
+            b.process.combat_round_alert = false;
             b.orders.attack = false;
             b.orders.attacking = false;
             b.orders.pulling = false;
@@ -904,6 +906,7 @@ pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) ->
     // DoOutOfCombatChecks: the orders end, the target goes
     n.combat.target = None;
     if let Some(b) = n.bot.as_deref_mut() {
+        b.process.combat_round_alert = false;
         b.orders.attack = false;
         b.orders.attacking = false;
         b.orders.pull = false;

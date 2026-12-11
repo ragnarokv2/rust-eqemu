@@ -1,9 +1,7 @@
 //! `Bot::AICastSpell` (botspellsai.cpp:24) and `Bot::SetBotSpellRecastTimer` (bot.cpp:10621): the spell AI casts a spell
 //! type at a target.
 //
-// shortcut: cures and the pet have selectors of their own upstream (`BotCastCure`, `BotCastPet` and their
-// `GetBestBotSpellFor*` pickers); those are ported next (see
-// `bot_ai_cast_selector`), until then such a type casts nothing. Heals are ported (`selectors.rs`).
+// The per-type selectors are in `bot_ai_cast_selector` (heals: `selectors.rs`, the pet: `bot/pets.rs`).
 
 use super::types as t;
 use crate::Server;
@@ -264,6 +262,17 @@ impl Server {
                     return false;
                 }
             }
+            t::PET => {
+                let charmer = self
+                    .entity
+                    .npcs
+                    .get(&bot)
+                    .and_then(|n| n.bot.as_deref())
+                    .is_some_and(|b| b.orders.charmer);
+                if self.pet_of(bot).is_some() || charmer {
+                    return false;
+                }
+            }
             t::CHARM => {
                 let has_pet = self.pet_of(bot).is_some();
                 if has_pet || charmed || !is_npc || ability(self, CHARM_IMMUNITY) {
@@ -380,7 +389,7 @@ impl Server {
             t::GROUP_CURES | t::CURE | t::PET_CURES => {
                 Some(self.bot_cast_cure(bot, tar, spell_type))
             }
-            t::PET => Some(false),
+            t::PET => Some(self.bot_cast_pet(bot, tar, class, spell_type)),
             _ => None,
         }
     }

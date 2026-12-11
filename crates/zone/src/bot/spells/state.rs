@@ -628,6 +628,7 @@ mod tests {
             is_using_item_click: false,
             item_click_slot: -1,
             base_settings: Default::default(),
+            raid: Default::default(),
             worn: Default::default(),
             process: Default::default(),
         };

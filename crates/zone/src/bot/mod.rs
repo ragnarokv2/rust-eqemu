@@ -15,15 +15,24 @@
 pub mod aas;
 pub mod ai;
 pub mod apply_spell;
+pub mod attack_rounds;
+pub mod auto_defend;
 pub mod base_stats;
 pub mod blocked_buffs;
 pub mod buffs;
+pub mod class_attacks;
+pub mod client_settings;
 pub mod commands;
 pub mod db;
+pub mod evade;
+pub mod group;
 pub mod heal_rotation;
 pub mod item_click;
 pub mod pet_db;
+pub mod pets;
 pub mod process;
+pub mod raid;
+pub mod ranged;
 pub mod spawn;
 pub mod spells;
 pub mod vitals;
@@ -50,8 +59,8 @@ pub struct WornItem {
     pub item: std::sync::Arc<eq_rof2::structs::emu::ItemData>,
     /// `inst_color`, 0 for none (then the item's own color)
     pub color: u32,
-    /// `inst->GetCharges()` (a signed 16 bit value: -1 is unlimited, 0 is empty)
-    pub charges: u16,
+    /// the charges of the instance (`LoadItems`: 65535 -> -1, 0 of a stack -> 1); ammo is spent from here
+    pub charges: i16,
 }
 
 /// What a `Bot` has beyond an `NPC` (zone/bot.h). Grows with the phases; the fields are the C++ names
@@ -106,6 +115,16 @@ pub struct BotState {
     pub item_click_slot: i16,
     /// the base settings besides `show_helm` and the enforce flag (spells/settings.rs)
     pub base_settings: spells::settings::BaseSettings,
+    /// `m_raid_grouped` (`SetRaidGrouped`), `m_stored_raid` (the raid's id), `m_verified_raid`
+    pub raid: RaidLink,
+}
+
+/// What a bot keeps of its raid (`IsRaidGrouped`, `GetStoredRaid`, `GetVerifiedRaid`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RaidLink {
+    pub grouped: bool,
+    pub stored_raid: Option<u32>,
+    pub verified: bool,
 }
 
 impl BotState {

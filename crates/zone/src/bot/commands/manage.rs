@@ -722,6 +722,8 @@ impl Server {
             );
             return;
         }
+        // Bot::DeletePet lets the pet go before the camp, which then finds none to depop
+        self.bot_orphan_pet(bot);
         self.bot_camp(bot, false).await;
         self.bot_msg(
             id,
@@ -1329,6 +1331,7 @@ impl Server {
 }
 
 /// `Client::BotOwnerOption`
+pub const OPTION_DEATH_MARQUEE: u16 = 0;
 pub const OPTION_SPAWN_MESSAGE_SAY: u16 = 2;
 pub const OPTION_SPAWN_MESSAGE_TELL: u16 = 3;
 pub const OPTION_SPAWN_MESSAGE_CLASS_SPECIFIC: u16 = 4;

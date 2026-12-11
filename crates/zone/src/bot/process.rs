@@ -24,6 +24,40 @@ pub struct ProcessState {
     pub hp_update: Timer,
     /// `last_hp_percent`
     pub last_hp_percent: i32,
+    /// `BotCastPet` of a wizard: the familiar buff (spell, slot) whose `MakePet` runs in the next `Process`,
+    /// which is async (the spell AI is not)
+    pub pending_familiar: Option<(u16, usize)>,
+    /// `m_combat_jitter_timer`: a default `Timer` (0 ms) that `Bot::Bot` (the load constructor) starts
+    pub jitter: Timer,
+    /// `monkattack_timer(1000)` and `taunt_timer` (started at 1000 by `CalcBotStats`)
+    pub monk_attack: Timer,
+    pub taunt: Timer,
+    /// `m_rogue_evade_timer` and `m_monk_evade_timer` (started by `Bot::Bot` for a rogue and a monk, due at once)
+    pub rogue_evade: Timer,
+    /// `m_auto_defend_timer`: disabled until `TryAutoDefend` starts it
+    pub auto_defend: Timer,
+    pub monk_evade: Timer,
+    /// what the AI step asks of the server (it has no say or spell of its own)
+    pub events: Vec<AiEvent>,
+    /// the AI step reached the melee swings (bot.cpp:2455: at combat range, facing, no cast, not ranged, below
+    /// the stop melee level): the NPC melee tick swings only then
+    pub melee_ok: bool,
+}
+
+/// A request of the AI step for the server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AiEvent {
+    /// `RaidGroupSay("Pulling {target}.")`
+    Pulling(u16),
+    /// `InterruptSpell`
+    Interrupt,
+}
+
+/// `Timer t; t.Start();` with the default period of 0: enabled and due at once (`Timer::new(0)` is a disabled one).
+fn started() -> Timer {
+    let mut t = Timer::new(0);
+    t.start(0);
+    t
 }
 
 impl Default for ProcessState {
@@ -38,6 +72,15 @@ impl Default for ProcessState {
             auto_save,
             hp_update: Timer::new(2000),
             last_hp_percent: 0,
+            pending_familiar: None,
+            jitter: started(),
+            monk_attack: Timer::new(1000),
+            taunt: Timer::new(1000),
+            rogue_evade: started(),
+            auto_defend: Timer::disabled(),
+            monk_evade: started(),
+            events: Vec::new(),
+            melee_ok: false,
         }
     }
 }
@@ -110,6 +153,18 @@ impl Server {
         if b.owner.is_none() {
             return;
         }
+        let familiar = self
+            .entity
+            .npcs
+            .get_mut(&id)
+            .and_then(|n| n.bot.as_deref_mut())
+            .and_then(|b| b.process.pending_familiar.take());
+        if let Some((spell, slot)) = familiar {
+            self.bot_make_familiar(id, spell, slot).await;
+        }
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
         if n.p_depop {
             if let Some(b) = self
                 .entity
@@ -243,7 +298,7 @@ impl Server {
     }
 
     /// `Mob::SendHPUpdate` for a bot: the clients that target it, and its group, when the percent changed.
-    fn bot_send_hp_update(&mut self, id: u16) {
+    pub(crate) fn bot_send_hp_update(&mut self, id: u16) {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };

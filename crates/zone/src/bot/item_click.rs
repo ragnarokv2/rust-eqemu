@@ -65,7 +65,7 @@ impl Server {
             say(self, format!("I must be level {level2} to use {name}."));
             return None;
         }
-        if w.charges as i16 == 0 {
+        if w.charges == 0 {
             say(self, format!("{name} is out of charges."));
             return None;
         }
@@ -248,7 +248,7 @@ mod tests {
         item.MaxCharges = 5;
         item.RecastDelay = 30;
         item.RecastType = -1;
-        let worn = |s: &mut Server, i: eq_rof2::structs::emu::ItemData, charges: u16| {
+        let worn = |s: &mut Server, i: eq_rof2::structs::emu::ItemData, charges: i16| {
             let b = s
                 .entity
                 .npcs

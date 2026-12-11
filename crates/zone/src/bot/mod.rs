@@ -12,7 +12,6 @@
 //!
 //! With `Bots:Enabled` false nothing here runs: no `Npc` ever gets a `BotState`.
 
-pub mod act_spell;
 pub mod ai;
 pub mod attack_rounds;
 pub mod auto_defend;

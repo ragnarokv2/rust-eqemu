@@ -4403,3 +4403,8 @@ functions	zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHealOverTime	present	
 functions	zone/botspellsai.cpp Bot::GetBestBotSpellForGroupCompleteHeal	present	crates/zone/src/bot/spells/selectors.rs	fn bot_best_group_heal(
 functions	zone/botspellsai.cpp Bot::AddSpellToBotEnforceList	present	crates/zone/src/bot/spells/list.rs	// AddSpellToBotEnforceList stores `maxlevel`
 functions	zone/botspellsai.cpp IsSpellInBotList	present	crates/zone/src/bot/spells/list.rs	!spell_list.entries.iter().any(|s| s.spellid == e.spellid)
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForCharm	excluded		called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForMez	excluded		called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForResistDebuff	excluded		called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForRez	excluded		called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)
+functions	zone/botspellsai.cpp Bot::GetDebuffBotSpell	excluded		called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)

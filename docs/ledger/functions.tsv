@@ -350,7 +350,7 @@ zone/bot.cpp Bot::GenerateBaseStats	present	crates/zone/src/bot/base_stats.rs	-
 zone/bot.cpp Bot::GenerateSpecialAttacks	present	crates/zone/src/bot/level.rs	-	
 zone/bot.cpp Bot::GetAOERange	present	crates/zone/src/spell_targets.rs	-	evidence.tsv
 zone/bot.cpp Bot::GetATKRating	present	crates/zone/src/bot/calc.rs	-	
-zone/bot.cpp Bot::GetActSpellDuration	present	crates/zone/src/bot/act_spell.rs	-	
+zone/bot.cpp Bot::GetActSpellDuration	unknown		-	
 zone/bot.cpp Bot::GetApplySpellList	unknown		-	
 zone/bot.cpp Bot::GetBaseSettingIDByShortName	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetBaseSkillDamage	present	crates/zone/src/bot/class_attacks.rs	-	
@@ -835,20 +835,20 @@ zone/botspellsai.cpp Bot::BotCastNuke	present	crates/zone/src/bot/spells/nukes.r
 zone/botspellsai.cpp Bot::BotCastPet	present	crates/zone/src/bot/pets.rs	-	
 zone/botspellsai.cpp Bot::CanUseBotSpell	present	crates/zone/src/bot/commands/discipline.rs	-	
 zone/botspellsai.cpp Bot::GetBestBotMagicianPetSpell	present	crates/zone/src/bot/pets.rs	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForCharm	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForCharm	excluded	called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetBestBotSpellForCure	present	crates/zone/src/bot/spells/cure.rs	-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForFastHeal	present	crates/zone/src/bot/spells/selectors.rs	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetBestBotSpellForGroupCompleteHeal	present	crates/zone/src/bot/spells/selectors.rs	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHeal	present	crates/zone/src/bot/spells/selectors.rs	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHealOverTime	present	crates/zone/src/bot/spells/selectors.rs	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetBestBotSpellForHealOverTime	present	crates/zone/src/bot/spells/selectors.rs	-	evidence.tsv
-zone/botspellsai.cpp Bot::GetBestBotSpellForMez	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForMez	excluded	called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetBestBotSpellForNukeByBodyType	present	crates/zone/src/bot/spells/nukes.rs	-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForNukeByTargetType	present	crates/zone/src/bot/spells/nukes.rs	-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForPercentageHeal	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForRegularSingleTargetHeal	present	crates/zone/src/bot/spells/selectors.rs	-	evidence.tsv
-zone/botspellsai.cpp Bot::GetBestBotSpellForResistDebuff	unknown		-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForRez	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForResistDebuff	excluded	called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)	-	evidence.tsv
+zone/botspellsai.cpp Bot::GetBestBotSpellForRez	excluded	called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetBestBotSpellForStunByTargetType	present	crates/zone/src/bot/spells/nukes.rs	-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForVeryFastHeal	present	crates/zone/src/bot/spells/selectors.rs	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetBestBotWizardNukeSpellByTargetResists	present	crates/zone/src/bot/spells/nukes.rs	-	
@@ -857,7 +857,7 @@ zone/botspellsai.cpp Bot::GetBotSpellsBySpellType	present	crates/zone/src/bot/pe
 zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffect	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffectAndTargetType	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/botspellsai.cpp Bot::GetChanceToCastBySpellType	present	crates/zone/src/bot/spells/list.rs	-	
-zone/botspellsai.cpp Bot::GetDebuffBotSpell	unknown		-	
+zone/botspellsai.cpp Bot::GetDebuffBotSpell	excluded	called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetFirstBotSpellBySpellType	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/botspellsai.cpp Bot::GetFirstBotSpellForSingleTargetHeal	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/botspellsai.cpp Bot::GetFirstIncomingMobToMez	present	crates/zone/src/bot/spells/mez.rs	-	

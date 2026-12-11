@@ -9,6 +9,9 @@
 use crate::Server;
 use crate::inventory_profile::invslot;
 
+/// (id, position, level, name, clean name, trackable, bot or pet or client)
+type TrackedMob = (u16, [f32; 4], u8, String, String, bool, bool);
+
 /// `ConsiderColor::DarkBlue`
 const CON_DARK_BLUE: u32 = 4;
 /// `InspectResponse_Struct`: {TargetID, playerid, itemnames[23][64], itemicons[23], text[288]}
@@ -365,7 +368,7 @@ impl Server {
         let (cpos, clevel) = (c.position, c.level);
         let mut text = String::new();
         let mut last_con: i64 = -1;
-        let mut mobs: Vec<(u16, [f32; 4], u8, String, String, bool, bool)> = vec![];
+        let mut mobs: Vec<TrackedMob> = vec![];
         for (&id, n) in &self.entity.npcs {
             let extras = n.bot.is_some() || n.pet.is_some();
             mobs.push((
@@ -592,10 +595,7 @@ mod tests {
         s.entity.clients.get_mut(&owner).unwrap().outbox.clear();
         s.bot_show_spawn_window(owner, 100_000, false);
         let popup = s.entity.clients[&owner].outbox.iter().any(|(op, b)| {
-            *op == eq_rof2::ops::OP_OnLevelMessage
-                && b.windows(12).any(|w| {
-                    w == b"</c>"[..].repeat(1).as_slice() || w.starts_with(b"Bot Tracking")
-                })
+            *op == eq_rof2::ops::OP_OnLevelMessage && b.windows(12).any(|w| w == b"Bot Tracking")
         });
         assert!(popup);
     }

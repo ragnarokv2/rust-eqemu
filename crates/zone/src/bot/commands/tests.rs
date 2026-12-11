@@ -3031,6 +3031,7 @@ async fn a_buff_tic_on_a_bot_raises_the_bot_event_and_can_skip_the_tic() {
     }
 }
 
+<<<<<<< HEAD
 /// `Mob:DamageHateListBots` and `Mob:DamageAreaBots` (lua_mob.cpp:2941, 2921) hurt only bots; the NPC filters leave
 /// bots out (`Bot::IsNPC` is false, bot.h:326) and the client filter leaves them too.
 #[tokio::test]
@@ -3078,4 +3079,33 @@ async fn the_bot_damage_filters_take_only_bots() {
         "the bot area filter hits the bot"
     );
     assert_eq!(hp(&s, id), client_hp, "and not the client");
+=======
+/// `Mob::SpellOnTarget` (spells.cpp): a client's beneficial single target spell lands on its bot, as on any mob it is
+/// aimed at; a bot is on its owner's side, so the target list keeps it.
+#[tokio::test]
+async fn a_clients_single_target_buff_lands_on_its_bot() {
+    use crate::spell_effects::tests::spell;
+    let (mut s, id) = server();
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    let bot = spawned(&mut s, id, 1, "Bota", 1);
+    let mut buff = spell(4000, 1, 5, 10, false);
+    buff.formula.target_type = 5;
+    buff.range = 100.0;
+    s.spells.insert_for_test(buff.clone());
+    assert_eq!(s.spell_target_list(id, bot, &buff), [bot]);
+    // and never a target of the owner's detrimental spells (IsAttackAllowed): a single target one, or an area one
+    let mut bolt = spell(4001, 0, -5, 0, true);
+    bolt.formula.target_type = 5;
+    bolt.range = 100.0;
+    s.spells.insert_for_test(bolt.clone());
+    assert!(s.spell_target_list(id, bot, &bolt).is_empty());
+    let mut blast = spell(4002, 0, -5, 0, true);
+    blast.formula.target_type = 8;
+    blast.range = 100.0;
+    blast.aoe_range = 50.0;
+    s.spells.insert_for_test(blast.clone());
+    assert!(!s.spell_target_list(id, bot, &blast).contains(&bot));
+>>>>>>> origin/main
 }

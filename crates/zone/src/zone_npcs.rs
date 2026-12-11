@@ -1241,7 +1241,7 @@ impl Server {
             };
             let is_pet = n.pet.is_some();
             let mut key = (u64::from(n.level)
-                ^ (u64::from(is_pet || non_pets || n.bot.is_some()) << 8))
+                ^ (u64::from(is_pet || non_pets || n.bot.is_some() || n.merc.is_some()) << 8))
                 | (1 << 9);
             for (i, it) in n.equipment.iter().enumerate() {
                 if let Some(it) = it {
@@ -1255,7 +1255,8 @@ impl Server {
             let level = n.level;
             let equipment = n.equipment.clone();
             let is_bot = n.bot.is_some();
-            let bonuses = if wears && (is_pet || non_pets || is_bot) {
+            let is_merc = n.merc.is_some();
+            let bonuses = if wears && (is_pet || non_pets || is_bot || is_merc) {
                 let ib = crate::bonuses::ItemBonuses::calc_npc(level, &equipment, &self.rules);
                 let mut stat = ib.to_stat_bonuses();
                 let mut worn = ib.worn_effects.clone();
@@ -1282,6 +1283,9 @@ impl Server {
                 if n.bot.is_some() {
                     // Bot::CalcMaxHP / CalcMaxMana instead of the NPC's
                     bot_ids.push(id);
+                } else if n.merc.is_some() {
+                    // Merc::CalcMaxHP / CalcMaxMana
+                    crate::merc_mob::merc_calc_vitals(n);
                 } else {
                     crate::spell_effects::npc_calc_max_hp(n);
                 }

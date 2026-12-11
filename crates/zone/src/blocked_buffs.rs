@@ -29,21 +29,33 @@ fn packet(pet: u8, initialise: u8, flags: u16, spells: &BTreeSet<u32>) -> Blocke
 }
 
 impl Server {
-    /// Whether a blocked list holds the spell for this target: a client, or the pet of one
-    pub(crate) fn is_blocked_buff(&self, target: u16, spell_id: u16) -> bool {
-        if !self.rules.b("Spells:EnableBlockedBuffs") {
-            return false;
-        }
+    /// Whether a blocked list holds the spell for this target: a client or a bot (`IsBlockedBuff`), or the pet
+    /// of one (the owner's `IsBlockedPetBuff`). A client's lists need `Spells:EnableBlockedBuffs`, a bot's
+    /// `Bots:AllowBotBlockedBuffs` (SpellOnTarget, spells.cpp:4043).
+    pub(crate) fn is_blocked_buff(&mut self, target: u16, spell_id: u16) -> bool {
         let spell = u32::from(spell_id);
+        let clients_on = self.rules.b("Spells:EnableBlockedBuffs");
+        let bots_on = self.rules.b("Bots:AllowBotBlockedBuffs");
         if let Some(c) = self.entity.clients.get(&target) {
-            return c.blocked_buffs.contains(&spell);
+            return clients_on && c.blocked_buffs.contains(&spell);
         }
-        self.entity
+        let is_bot = |s: &Self, id: u16| s.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some());
+        if is_bot(self, target) {
+            return bots_on && self.bot_is_blocked_buff(target, i32::from(spell_id), false);
+        }
+        let Some(owner) = self
+            .entity
             .npcs
             .get(&target)
             .and_then(|n| n.pet.as_ref())
-            .and_then(|p| self.entity.clients.get(&p.owner))
-            .is_some_and(|owner| owner.pet_blocked_buffs.contains(&spell))
+            .map(|p| p.owner)
+        else {
+            return false;
+        };
+        if let Some(o) = self.entity.clients.get(&owner) {
+            return clients_on && o.pet_blocked_buffs.contains(&spell);
+        }
+        is_bot(self, owner) && bots_on && self.bot_is_blocked_buff(owner, i32::from(spell_id), true)
     }
 
     /// A spell a list may hold: a valid, beneficial one that is not `no_block`

@@ -1347,6 +1347,8 @@ impl Server {
                     .map(|p| (t, p))
             })
             .collect();
+        // the bots' AI plans (bot/ai.rs: group, follow mob)
+        let bot_plans = self.bot_ai_plans();
         let mut outcomes = vec![];
         let mut appearance = vec![];
         let mut updates = vec![];
@@ -1379,6 +1381,16 @@ impl Server {
                     if n.moving {
                         movement::stop_navigation(n);
                     }
+                    continue;
+                }
+                // Bot::AI_Process (bot/ai.rs): an engaged bot still falls through to the NPC code
+                if let Some(plan) = bot_plans.get(&id).copied() {
+                    if !n.p_depop && crate::bot::ai::step(&mut ctx, n, plan) {
+                        continue;
+                    }
+                } else if n.bot.is_some() && !n.p_depop {
+                    // a bot with no owner does nothing (Bot::Process returns before the AI); a depopping
+                    // one goes through the NPC removal below
                     continue;
                 }
                 // Mob::AI_Process's engaged part: fear, leash, pursuit (movement only; the

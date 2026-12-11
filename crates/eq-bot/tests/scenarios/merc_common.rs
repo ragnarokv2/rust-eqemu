@@ -13,7 +13,7 @@ use eq_rof2::ops;
 use mysql_async::prelude::Queryable;
 
 /// The tweaks of a merc scenario, then `extra`. Template 1 is the warrior of `merc_scratch`, template 2 a
-/// cleric (class 2) with the one spell Minor Healing (200), template 3 a wizard (class 12) with the one nuke Blast of
+/// cleric (class 2) with Minor Healing (200) as its heal and Courage (202) as its buff, template 3 a wizard (class 12) with the one nuke Blast of
 /// Cold (372), all for a level 1 owner.
 pub fn tweaks(extra: &[&str]) -> Vec<String> {
     let mut t = eq_db_repos::merc_scratch::statements("{p}");
@@ -43,7 +43,7 @@ pub fn tweaks(extra: &[&str]) -> Vec<String> {
         "INSERT IGNORE INTO {p}merc_weaponinfo (merc_npc_type_id, minlevel, maxlevel) VALUES (101, 1, 255)",
         "INSERT IGNORE INTO {p}merc_spell_lists (merc_spell_list_id, class_id, proficiency_id, name) VALUES (1, 2, 1, 'cleric apprentice')",
         // spell_type 2 is SpellType_Heal; stance 0 serves every stance
-        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (1, 1, 200, 2, 0, 1, 255, 1, 0)",
+        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (1, 1, 200, 2, 0, 1, 255, 1, 0), (5, 1, 202, 8, 0, 1, 255, 2, 0)",
     ] {
         t.push(s.to_string());
     }
@@ -196,10 +196,10 @@ pub async fn sees_heal(b: &Bot, jump: u8, secs: u64) -> bool {
     false
 }
 
-/// Minor Healing (200), Blast of Cold (372) and Frost Bolt (54) from the real spell table: the scratch copy keeps only a few
+/// Minor Healing (200), Courage (202), Blast of Cold (372) and Frost Bolt (54) from the real spell table: the scratch copy keeps only a few
 /// spell rows.
 pub fn minor_healing() -> String {
-    "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (54, 200, 372)"
+    "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (54, 200, 202, 372)"
         .to_string()
 }
 

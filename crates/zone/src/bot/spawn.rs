@@ -378,6 +378,7 @@ impl Server {
         if has_buffs {
             self.recalculate_buffs(id);
         }
+        self.bot_rise_from_death(id).await;
         // Bot::Bot: `LoadDefaultBotSettings` (and for a loaded bot `LoadBotSettings`) come before the Save of Spawn, so
         // the Save writes the bot's settings, not an empty set
         self.bot_load_spell_settings(id).await;
@@ -440,6 +441,61 @@ impl Server {
             b.spawn_status = true;
         }
         Some(id)
+    }
+
+    /// `Bot::Bot` (bot.cpp:448): a bot loaded with no hit points left (it was camped dead) loses its buffs
+    /// (`Spells:BuffsFadeOnDeath`) and comes back with `Bots:ResurrectionSickness` (a fifth of its HP, no mana, and the
+    /// sickness spell on itself: the old race one for a barbarian, dwarf, troll or ogre with
+    /// `Bots:OldRaceRezEffects`), else with a twentieth of its HP, mana and endurance.
+    async fn bot_rise_from_death(&mut self, bot: u16) {
+        const RACE_BARBARIAN: u16 = 2;
+        const RACE_DWARF: u16 = 8;
+        const RACE_TROLL: u16 = 9;
+        const RACE_OGRE: u16 = 10;
+        let Some(n) = self.entity.npcs.get(&bot).filter(|n| n.current_hp <= 0) else {
+            return;
+        };
+        let old_race = matches!(n.race, RACE_BARBARIAN | RACE_DWARF | RACE_TROLL | RACE_OGRE);
+        // `CalcBotStats(false)` comes first in the constructor: the maximums are the calculated ones, not the row's
+        self.bot_calc_vitals(bot);
+        if self.rules.b("Spells:BuffsFadeOnDeath") {
+            self.fade_non_persist_buffs(bot);
+        }
+        let sickness = if self.rules.b("Bots:ResurrectionSickness") {
+            let spell = if self.rules.b("Bots:OldRaceRezEffects") && old_race {
+                self.rules.i("Bots:OldResurrectionSicknessSpell")
+            } else {
+                self.rules.i("Bots:ResurrectionSicknessSpell")
+            };
+            Some(spell)
+        } else {
+            None
+        };
+        if let Some(n) = self.entity.npcs.get_mut(&bot) {
+            match sickness {
+                Some(_) => {
+                    n.current_hp = n.max_hp / 5;
+                    n.mob.mana = 0;
+                }
+                None => {
+                    n.current_hp = n.max_hp / 20;
+                    n.mob.mana = n.max_mana / 20;
+                    n.mob.endurance = n.max_end / 20;
+                }
+            }
+        }
+        // the spawn packet `add_bot` queued says 0 percent: it says what the bot rose with
+        let ratio = self.entity.npcs.get(&bot).map(|n| n.hp_ratio());
+        if let Some(ratio) = ratio {
+            for ns in self.npcs.spawn_queue.iter_mut() {
+                if u16::try_from({ ns.spawn.spawnId }).is_ok_and(|id| id == bot) {
+                    ns.spawn.curHp = ratio;
+                }
+            }
+        }
+        if let Some(spell) = sickness.and_then(|s| u16::try_from(s).ok()) {
+            self.spell_on_target(bot, bot, spell).await;
+        }
     }
 
     /// `EntityList::AddBot(bot, send_spawn_packet = true, dont_queue = true)` (entity.cpp): an id, no name
@@ -907,5 +963,36 @@ mod tests {
             n.guard_point,
             [n.position[0], n.position[1], n.position[2], 0.0001]
         );
+    }
+
+    /// bot.cpp:448: a bot camped dead comes back with a fifth of its HP and no mana (`Bots:ResurrectionSickness`), or a
+    /// twentieth of both without.
+    #[tokio::test]
+    async fn a_bot_loaded_dead_rises_weak() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.character_id = 42;
+        let owner = s.entity.add_client(c);
+        let dead = |s: &mut crate::Server| {
+            let mut n = bot_from_data(&row(), None);
+            n.current_hp = 0;
+            n.mob.mana = 80;
+            let _ = s;
+            n
+        };
+        s.rules.set("Bots:ResurrectionSickness", "false");
+        let n = dead(&mut s);
+        let id = s.bot_spawn(n, owner).await.unwrap();
+        let (max_hp, max_mana) = (s.entity.npcs[&id].max_hp, s.entity.npcs[&id].max_mana);
+        assert!(max_hp > 0);
+        assert_eq!(s.entity.npcs[&id].current_hp, max_hp / 20);
+        assert_eq!(s.entity.npcs[&id].mob.mana, max_mana / 20);
+        s.bot_depop(id);
+        s.entity.npcs.remove(&id);
+        s.rules.set("Bots:ResurrectionSickness", "true");
+        let n = dead(&mut s);
+        let id = s.bot_spawn(n, owner).await.unwrap();
+        assert_eq!(s.entity.npcs[&id].current_hp, s.entity.npcs[&id].max_hp / 5);
+        assert_eq!(s.entity.npcs[&id].mob.mana, 0);
     }
 }

@@ -3031,7 +3031,6 @@ async fn a_buff_tic_on_a_bot_raises_the_bot_event_and_can_skip_the_tic() {
     }
 }
 
-<<<<<<< HEAD
 /// `Mob:DamageHateListBots` and `Mob:DamageAreaBots` (lua_mob.cpp:2941, 2921) hurt only bots; the NPC filters leave
 /// bots out (`Bot::IsNPC` is false, bot.h:326) and the client filter leaves them too.
 #[tokio::test]
@@ -3079,7 +3078,8 @@ async fn the_bot_damage_filters_take_only_bots() {
         "the bot area filter hits the bot"
     );
     assert_eq!(hp(&s, id), client_hp, "and not the client");
-=======
+}
+
 /// `Mob::SpellOnTarget` (spells.cpp): a client's beneficial single target spell lands on its bot, as on any mob it is
 /// aimed at; a bot is on its owner's side, so the target list keeps it.
 #[tokio::test]
@@ -3107,5 +3107,4 @@ async fn a_clients_single_target_buff_lands_on_its_bot() {
     blast.aoe_range = 50.0;
     s.spells.insert_for_test(blast.clone());
     assert!(!s.spell_target_list(id, bot, &blast).contains(&bot));
->>>>>>> origin/main
 }

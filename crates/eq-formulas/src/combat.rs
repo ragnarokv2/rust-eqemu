@@ -1074,6 +1074,22 @@ pub(crate) fn try_finishing_blow<F: Formulas + ?Sized>(
 ) -> bool {
     let rules = r.as_ref();
     let mob = m.as_ref();
+    // `Bot::TryFinishingBlow` (bot.cpp:5115): the AA bonus only, under a fixed 10 percent
+    if mob.is_bot {
+        let d = defender.as_ref();
+        if mob.aabonuses.finishing_blow[1] != 0 && !d.is_client && d.hp_ratio < 10.0 {
+            let (chance, fb_damage, levelreq) = (
+                mob.aabonuses.finishing_blow[0],
+                mob.aabonuses.finishing_blow[1],
+                mob.aabonuses.finishing_blow_lvl[0],
+            );
+            if d.level as u32 <= levelreq && chance >= rng.int(1, 1000) {
+                *damage = i64::from(fb_damage);
+                return true;
+            }
+        }
+        return false;
+    }
     let mut hp_limit = 10.0f32;
     let fb_hp_limit = mob.aabonuses.finishing_blow_lvl[1]
         .max(mob.spellbonuses.finishing_blow_lvl[1])

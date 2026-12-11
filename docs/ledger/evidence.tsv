@@ -4429,3 +4429,4 @@ rules	Bots:MezFailDelay	excluded		no upstream reader at 1d9cb5c (declared in rul
 rules	Bots:MezAEFailDelay	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
 rules	Bots:MinGroupHealTargets	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
 rules	Bots:MinGroupCureTargets	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+functions	zone/bot.cpp Bot::IsValidSubType	excluded		no caller: grep of IsValidSubType over zone/ world/ common/ finds only the definition and its declaration

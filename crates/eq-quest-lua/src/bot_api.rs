@@ -400,6 +400,13 @@ pub(crate) fn add_bot_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         op(e, MobOp::BotRaidGroupSay(text));
         Ok(())
     });
+    // HasBotSpellEntry(spell_id): the bot's own spell list has an entry for the spell (`Bot::HasBotSpellEntry`)
+    m.add_method("HasBotSpellEntry", move |_, e, spell_id: u32| {
+        bot_only(e, "HasBotSpellEntry")?;
+        Ok(e.host
+            .mob_get(e.r.id, "HasBotSpellEntry", [f64::from(spell_id), 0.0])
+            .is_some_and(|v| v != 0.0))
+    });
     m.add_method("GetBotID", |_, e, ()| {
         Ok(crate::api::info(e).map_or(0, |i| i.bot_id))
     });

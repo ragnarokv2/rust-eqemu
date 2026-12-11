@@ -4393,3 +4393,4 @@ functions	zone/merc.cpp NPC::GetNumberOfMercenaries	present	crates/zone/src/merc
 functions	zone/merc.cpp NPC::GetMercenaryTypesList	present	crates/zone/src/merc.rs	async fn merchant_merc_rows
 functions	zone/bot.cpp Bot::Signal	present	crates/zone/src/quest_api.rs	HostAction::SignalNpc { npc, signal }
 functions	zone/bot.cpp Bot::SendPayload	present	crates/zone/src/quest_api.rs	// EVENT_PAYLOAD with "payload_id payload_value"
+functions	zone/bot.cpp Bot::GetAOERange	present	crates/zone/src/spell_targets.rs	pub(crate) fn caster_aoe_range

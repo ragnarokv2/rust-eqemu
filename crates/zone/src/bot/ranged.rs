@@ -44,6 +44,19 @@ impl Server {
         }
     }
 
+    /// `Bot::IsAtRange(target)` (bot.cpp:7009): the target is within the bot's ranged value plus 5, and no nearer than
+    /// `Combat:MinRangedAttackDist` (flat distance). Upstream nothing calls it; it is ported for completeness.
+    #[allow(dead_code)]
+    pub(crate) fn bot_is_at_range(&self, id: u16, target: u16) -> bool {
+        let (Some(me), Some(t)) = (self.mob_pos(id), self.mob_pos(target)) else {
+            return false;
+        };
+        let range = (self.bot_ranged_value(id) + 5.0).powi(2);
+        let min = self.rules.i("Combat:MinRangedAttackDist");
+        let d = (me[0] - t[0]).powi(2) + (me[1] - t[1]).powi(2);
+        !(d > range || d < (min * min) as f32)
+    }
+
     /// The view of what a bot wears in `slot`, as the damage formulas read it.
     pub(crate) fn bot_item_view(&self, id: u16, slot: usize) -> Option<ItemView> {
         let n = self.entity.npcs.get(&id)?;
@@ -228,6 +241,67 @@ mod tests {
             inst: None,
             charges,
         }
+    }
+
+    /// bot.cpp:7009: in range between `MinRangedAttackDist` and the ranged value plus 5.
+    #[tokio::test]
+    async fn a_target_is_at_range_between_the_minimum_and_the_bows_reach() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Archer".into(),
+            race: 1,
+            class_: 4,
+            level: 30,
+            hp: 500,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        let t = NpcType {
+            level: 30,
+            max_hp: 100_000,
+            current_hp: 100_000,
+            ..Default::default()
+        };
+        let npc = s.add_npc(crate::npc::Npc::new(
+            Arc::new(t),
+            0,
+            [50.0, 0.0, 0.0, 0.0],
+            None,
+        ));
+        let mut bow = item(2001, ITEM_BOW, 0, 40, 1);
+        let mut arrow = item(2002, ITEM_ARROW, 5, 0, 2);
+        let (mut b, mut a) = (*bow.item.as_ref(), *arrow.item.as_ref());
+        b.Range = 100;
+        a.Range = 0;
+        (bow.item, arrow.item) = (Arc::new(b), Arc::new(a));
+        bow.slot = SLOT_RANGE as i16;
+        arrow.slot = SLOT_AMMO as i16;
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.position = [0.0; 4];
+        n.bot.as_deref_mut().unwrap().worn.extend([bow, arrow]);
+        assert!(s.bot_is_at_range(id, npc));
+        s.entity.npcs.get_mut(&npc).unwrap().position[0] = 10.0;
+        assert!(!s.bot_is_at_range(id, npc), "nearer than the minimum");
+        s.entity.npcs.get_mut(&npc).unwrap().position[0] = 106.0;
+        assert!(!s.bot_is_at_range(id, npc), "beyond the reach");
+        // no bow: a ranged value of 0 never reaches the minimum
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .worn
+            .clear();
+        s.entity.npcs.get_mut(&npc).unwrap().position[0] = 50.0;
+        assert!(!s.bot_is_at_range(id, npc));
     }
 
     /// bot.cpp:1861-2020: an aggressive bot with a bow and arrows shoots, spends one arrow and waits out the bow's

@@ -13,10 +13,10 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | GM commands | `gm-commands.tsv` | 164 | 0 | 164 | 163 | 1 | 0 | 1 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 0 | 134 | 133 | 1 | 0 | 1 |
 | Quest events | `quest-events.tsv` | 150 | 2 | 148 | 142 | 6 | 0 | 6 |
-| Lua API | `lua-api.tsv` | 4680 | 9 | 4671 | 4568 | 103 | 0 | 374 |
+| Lua API | `lua-api.tsv` | 4680 | 9 | 4671 | 4579 | 92 | 0 | 374 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 59 | 468 | 468 | 0 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 38 | 965 | 929 | 36 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 8296 | 6464 | 6097 | 0 | 367 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 8296 | 6464 | 6099 | 0 | 365 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 0 | 250 | 250 | 0 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 320 | 0 | 320 | 320 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -91,7 +91,7 @@ Unit: a name a quest script can use, from the luabind registrations of `zone/lua
 
 Excluded: S1 bots: a call about the bots of a hate list or an area: 9.
 
-Missing (103), by the first word of the unit: Bot 73, Merc 29, BotList 1.
+Missing (92), by the first word of the unit: Bot 62, Merc 29, BotList 1.
 
 ### Spell effect ids (`spell-effects.tsv`)
 

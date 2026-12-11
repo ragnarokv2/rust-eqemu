@@ -461,14 +461,42 @@ impl Server {
                 ignore_los,
                 clip_through_walls,
                 calculate_speed,
-            } => self.quest_fling(
-                id,
-                value,
-                pos,
-                ignore_los,
-                clip_through_walls,
-                calculate_speed,
-            ),
+            } => {
+                if self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some()) {
+                    self.bot_fling(
+                        id,
+                        value,
+                        pos,
+                        ignore_los,
+                        clip_through_walls,
+                        calculate_speed,
+                    );
+                } else {
+                    self.quest_fling(
+                        id,
+                        value,
+                        pos,
+                        ignore_los,
+                        clip_through_walls,
+                        calculate_speed,
+                    );
+                }
+            }
+            MobOp::BotEscape => self.bot_escape(id),
+            MobOp::BotCamp { save } => {
+                // `Bot::Camp` saves (a database write): the bot's next Process does it
+                if let Some(b) = self
+                    .entity
+                    .npcs
+                    .get_mut(&id)
+                    .and_then(|n| n.bot.as_deref_mut())
+                {
+                    b.process.camp = Some(save);
+                }
+            }
+            MobOp::BotSit { sit } => self.bot_set_sitting(id, sit),
+            MobOp::BotOwnerMessage(text) => self.bot_owner_message(id, &text),
+            MobOp::BotRaidGroupSay(text) => self.bot_raid_group_say(id, &text),
             MobOp::UpdateGroupAas { points, kind } => {
                 // Client::UpdateGroupAAs
                 if let Some(c) = self.entity.clients.get_mut(&id) {

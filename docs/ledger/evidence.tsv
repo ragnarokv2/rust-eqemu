@@ -4337,3 +4337,6 @@ functions	zone/bot.cpp Bot::IsSitting	present	crates/zone/src/bot/ai.rs	fn bot_s
 functions	zone/bot.cpp Bot::IsStanding	present	crates/zone/src/bot/ai.rs	fn bot_set_sitting(&mut self, id: u16, sit: bool)
 functions	zone/bot.cpp Bot::GetProcChances	present	crates/zone/src/procs.rs	fn proc_chances(&self, id: u16, bonus: f32, hand: i32)
 functions	zone/bot.cpp Bot::GetHandToHandDamage	present	crates/zone/src/combat.rs	pub(crate) fn fist_of(
+lua-api	Bot:IsSitting	present	crates/eq-quest-lua/src/api.rs	read!("IsSitting"
+lua-api	Bot:IsStanding	present	crates/eq-quest-lua/src/api.rs	m.add_method("IsStanding"
+lua-api	Bot:GetOwner	present	crates/eq-quest-lua/src/api.rs	a bot's owner is the client of its owner's character

@@ -36,6 +36,8 @@ pub struct ProcessState {
     pub monk_evade: Timer,
     /// what the AI step asks of the server (it has no say or spell of its own)
     pub events: Vec<AiEvent>,
+    /// `Bot:Camp(save)` of a script, done by the bot's next `Process`
+    pub camp: Option<bool>,
     /// the AI step reached the melee swings (bot.cpp:2455: at combat range, facing, no cast, not ranged, below
     /// the stop melee level): the NPC melee tick swings only then
     pub melee_ok: bool,
@@ -78,6 +80,7 @@ impl Default for ProcessState {
             auto_defend: Timer::disabled(),
             monk_evade: started(),
             events: Vec::new(),
+            camp: None,
             melee_ok: false,
         }
     }
@@ -149,6 +152,19 @@ impl Server {
         };
         // no owner: Process returns false (a depopping bot forgets its owner)
         if b.owner.is_none() {
+            return;
+        }
+        // a script's `Bot:Camp(save)`
+        if let Some(save) = b.process.camp {
+            if let Some(b) = self
+                .entity
+                .npcs
+                .get_mut(&id)
+                .and_then(|n| n.bot.as_deref_mut())
+            {
+                b.process.camp = None;
+            }
+            self.bot_camp(id, save).await;
             return;
         }
         if n.p_depop {

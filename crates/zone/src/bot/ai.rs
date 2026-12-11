@@ -1202,7 +1202,7 @@ impl crate::Server {
     }
 
     /// `Sit()` or `Stand()` of a bot: the appearance and the packet to the clients.
-    fn bot_set_sitting(&mut self, id: u16, sit: bool) {
+    pub(crate) fn bot_set_sitting(&mut self, id: u16, sit: bool) {
         let a = u8::from(sit);
         if let Some(n) = self.entity.npcs.get_mut(&id)
             && n.appearance != a

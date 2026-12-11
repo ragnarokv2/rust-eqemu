@@ -11916,6 +11916,50 @@ end"#,
 }
 
 #[test]
+fn a_bot_in_the_zone_is_a_bot_to_a_script() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local l = eq.get_entity_list()
+  local b = l:GetBotByID(7)
+  e.self:Say(table.concat({
+    tostring(b.null), tostring(b:IsBot()), tostring(b:CastToBot().null), tostring(b:IsOfClientBot()),
+    tostring(e.other:IsBot()), tostring(e.other:CastToBot().null), #l:GetBotList().entries,
+    #l:GetBotListByCharacterID(55).entries, #l:GetBotListByCharacterID(56).entries,
+    #l:GetBotListByClientName("Pc").entries, tostring(l:GetBotByName("Botty"):GetBotID()),
+    l:GetBotOwnerByBotID(7):GetID(), l:GetBotOwnerByBotEntityID(9):GetID(), b:GetOwner():GetID(), b:GetBotID(),
+  }, ","))
+  b:Escape(); b:Sit(); b:Stand(); b:Camp(false); b:OwnerMessage("hi"); b:RaidGroupSay("go"); b:Fling(1, 2, 3)
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            character_id: 55,
+            ..Default::default()
+        },
+    );
+    host.mobs.borrow_mut().insert(
+        9,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            name: "Botty".into(),
+            bot_id: 7,
+            bot_owner_character_id: 55,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let said = host.calls().join("\n");
+    assert!(
+        said.contains("false,true,false,true,false,true,1,1,0,1,7,3,3,3,7"),
+        "{said}"
+    );
+}
+
+#[test]
 fn is_focus_limit_is_the_whole_cpp_switch() {
     // IsFocusLimit of spdat.cpp: the limit effects 134..=144 and the ones after them
     let (q, host, _d) = setup(

@@ -29,12 +29,13 @@ pub(crate) struct Spell {
 /// luabind classes are global tables that scripts and Lua modules extend (`function Client:Foo()`):
 /// every bound class gets one, and a method missing on the userdata falls back to the tables of its
 /// class chain (Client -> Mob -> Entity), like luabind's class inheritance.
-pub(crate) const CLASSES: [&str; 19] = [
+pub(crate) const CLASSES: [&str; 20] = [
     "Entity",
     "Mob",
     "Client",
     "NPC",
     "Corpse",
+    "Bot",
     "Spell",
     "ItemInst",
     "Item",
@@ -126,6 +127,10 @@ impl UserData for Ent {
         m.add_meta_method(MetaMethod::Index, |lua, e, key: Value| {
             let chain: &[&str] = match e.r.kind {
                 EntKind::Client => &["Client", "Mob", "Entity"],
+                // a bot is a Lua_Bot (a Lua_Mob), not an NPC
+                EntKind::Npc if e.host.mob(e.r.id).is_some_and(|i| i.bot_id != 0) => {
+                    &["Bot", "Mob", "Entity"]
+                }
                 EntKind::Npc => &["NPC", "Mob", "Entity"],
                 EntKind::Corpse => &["Corpse", "Mob", "Entity"],
                 EntKind::Null => &["Mob", "Entity"],
@@ -234,6 +239,7 @@ impl UserData for Ent {
         crate::handin::add_ent_methods(m);
         crate::data_api::add_ent_methods(m);
         crate::bot_api::add_ent_methods(m);
+        crate::bot_api::add_bot_methods(m);
         crate::mob_api::add_ent_methods(m);
         crate::act_api::add_ent_methods(m);
         crate::get_api::add_ent_methods(m);

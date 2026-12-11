@@ -101,11 +101,16 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     }
     // bots and mercenaries are not part of this server: no entity is one (a client is the only
     // "client or bot")
-    for name in ["IsBot", "IsMerc", "IsPetOwnerBot"] {
+    m.add_method("IsBot", |_, e, ()| {
+        Ok(crate::api::info(e).is_some_and(|i| i.bot_id != 0))
+    });
+    for name in ["IsMerc", "IsPetOwnerBot"] {
         m.add_method(name, |_, _e, ()| Ok(false));
     }
     for name in ["IsOfClientBot", "IsOfClientBotMerc"] {
-        m.add_method(name, |_, e, ()| Ok(e.r.kind == EntKind::Client));
+        m.add_method(name, |_, e, ()| {
+            Ok(e.r.kind == EntKind::Client || crate::api::info(e).is_some_and(|i| i.bot_id != 0))
+        });
     }
     m.add_method("IsPetOwnerClientBot", |_, e, ()| {
         Ok(e.r.kind != EntKind::Null

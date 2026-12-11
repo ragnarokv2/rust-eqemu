@@ -7,9 +7,9 @@ use crate::Inner;
 use crate::api::{EntityList, mk, null};
 use crate::bindings::Ent;
 use crate::data_api::{get, mob_scope, set};
-use crate::host::EntKind;
+use crate::host::{EntKind, HostAction, MobOp};
 use mlua::{Lua, Table, UserDataMethods, Variadic};
-use std::rc::Weak;
+use std::rc::{Rc, Weak};
 
 /// `Class::None`, `Gender::Neuter`, `Race::Doug`: what `BotDatabase::Get*ByID` gives for a bot id with no row.
 pub(crate) fn install(lua: &Lua, eq: &Table, _me: Weak<Inner>) -> mlua::Result<()> {
@@ -32,24 +32,112 @@ pub(crate) fn install(lua: &Lua, eq: &Table, _me: Weak<Inner>) -> mlua::Result<(
     Ok(())
 }
 
+/// The bots of the zone, in the order of their entity ids (`EntityList::bot_list`), with what a lookup needs.
+fn bots(
+    host: &Rc<dyn crate::host::QuestHost>,
+) -> Vec<(crate::host::EntRef, Rc<crate::host::MobInfo>)> {
+    host.entities(EntKind::Npc)
+        .into_iter()
+        .filter_map(|r| host.mob(r.id).map(|i| (r, i)))
+        .filter(|(_, i)| i.bot_id != 0)
+        .collect()
+}
+
+/// The client that is `character_id` (a bot's owner), by `character_id`.
+pub(crate) fn client_of(
+    host: &Rc<dyn crate::host::QuestHost>,
+    character_id: u32,
+) -> crate::host::EntRef {
+    host.entities(EntKind::Client)
+        .into_iter()
+        .find(|r| {
+            character_id != 0
+                && host
+                    .mob(r.id)
+                    .is_some_and(|i| i.character_id == character_id)
+        })
+        .unwrap_or_else(null)
+}
+
 pub(crate) fn add_entity_list_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
-    for n in ["GetBotByID", "GetBotByName", "GetRandomBot"] {
-        m.add_method(n, |lua, l, _: Variadic<mlua::Value>| {
-            mk(lua, &l.host, null())
-        });
-    }
-    for n in ["GetBotOwnerByBotEntityID", "GetBotOwnerByBotID"] {
-        m.add_method(n, |lua, l, _: Variadic<mlua::Value>| {
-            mk(lua, &l.host, null())
-        });
-    }
-    for n in [
-        "GetBotList",
+    // GetBotByID(bot_id), GetBotByName(name): `EntityList::GetBotByBotID` / `GetBotByBotName`
+    m.add_method("GetBotByID", |lua, l, id: u32| {
+        let r = bots(&l.host)
+            .into_iter()
+            .find(|(_, i)| i.bot_id == id)
+            .map_or_else(null, |(r, _)| r);
+        mk(lua, &l.host, r)
+    });
+    m.add_method("GetBotByName", |lua, l, name: String| {
+        let r = bots(&l.host)
+            .into_iter()
+            .find(|(_, i)| i.name.eq_ignore_ascii_case(&name))
+            .map_or_else(null, |(r, _)| r);
+        mk(lua, &l.host, r)
+    });
+    // GetRandomBot: the zone's random pick is the host's; the first bot stands in until the host gives one
+    m.add_method("GetRandomBot", |lua, l, _: Variadic<mlua::Value>| {
+        let r = bots(&l.host)
+            .into_iter()
+            .next()
+            .map_or_else(null, |(r, _)| r);
+        mk(lua, &l.host, r)
+    });
+    m.add_method("GetBotOwnerByBotEntityID", |lua, l, id: u32| {
+        let owner = bots(&l.host)
+            .into_iter()
+            .find(|(r, _)| r.id == id)
+            .map_or_else(null, |(_, i)| client_of(&l.host, i.bot_owner_character_id));
+        mk(lua, &l.host, owner)
+    });
+    m.add_method("GetBotOwnerByBotID", |lua, l, id: u32| {
+        let owner = bots(&l.host)
+            .into_iter()
+            .find(|(_, i)| i.bot_id == id)
+            .map_or_else(null, |(_, i)| client_of(&l.host, i.bot_owner_character_id));
+        mk(lua, &l.host, owner)
+    });
+    m.add_method("GetBotList", |lua, l, _: ()| {
+        let refs = bots(&l.host).into_iter().map(|(r, _)| r).collect();
+        l.list(lua, refs)
+    });
+    // GetBotListByCharacterID(character_id[, class_id])
+    m.add_method(
         "GetBotListByCharacterID",
+        |lua, l, (cid, class): (u32, Option<u8>)| {
+            let refs = bots(&l.host)
+                .into_iter()
+                .filter(|(_, i)| {
+                    i.bot_owner_character_id == cid && class.is_none_or(|c| c == 0 || i.class == c)
+                })
+                .map(|(r, _)| r)
+                .collect();
+            l.list(lua, refs)
+        },
+    );
+    // GetBotListByClientName(name[, class_id]): the bots of the client of that name
+    m.add_method(
         "GetBotListByClientName",
-    ] {
-        m.add_method(n, |lua, l, _: Variadic<mlua::Value>| l.list(lua, vec![]));
-    }
+        |lua, l, (name, class): (String, Option<u8>)| {
+            let cid = l
+                .host
+                .entities(EntKind::Client)
+                .into_iter()
+                .filter_map(|r| l.host.mob(r.id))
+                .find(|i| i.name.eq_ignore_ascii_case(&name))
+                .map_or(0, |i| i.character_id);
+            let refs = bots(&l.host)
+                .into_iter()
+                .filter(|(_, i)| {
+                    cid != 0
+                        && i.bot_owner_character_id == cid
+                        && class.is_none_or(|c| c == 0 || i.class == c)
+                })
+                .map(|(r, _)| r)
+                .collect();
+            l.list(lua, refs)
+        },
+    );
     for n in [
         "SignalAllBotsByOwnerCharacterID",
         "SignalAllBotsByOwnerName",
@@ -135,10 +223,16 @@ fn limit(e: &Ent, what: &str, class: u8, rule: &str, bypass: (&str, Option<&str>
 }
 
 pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
-    // Entity::CastToBot / CastToMerc: no bot or mercenary exists
-    for n in ["CastToBot", "CastToMerc"] {
-        m.add_method(n, |lua, e, ()| mk(lua, &e.host, null()));
-    }
+    // Entity::CastToBot: the same pointer when the entity is a bot, else a null object; CastToMerc: no mercenary exists
+    m.add_method("CastToBot", |lua, e, ()| {
+        let r = if crate::api::info(e).is_some_and(|i| i.bot_id != 0) {
+            e.r
+        } else {
+            null()
+        };
+        mk(lua, &e.host, r)
+    });
+    m.add_method("CastToMerc", |lua, e, ()| mk(lua, &e.host, null()));
     m.add_method("GetBotCreationLimit", |_, e, c: Option<u8>| {
         // a uint32: NO_BOT_LIMIT (-1) wraps
         Ok(limit(
@@ -195,4 +289,80 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     }
     // Client::CampAllBots: Bot::BotOrderCampAll finds none
     m.add_method("CampAllBots", |_, _, _: Option<u8>| Ok(()));
+}
+
+/// The calls `Lua_Bot` adds to `Lua_Mob` (zone/lua_bot.cpp), for the bots the zone holds; a call on anything else is the
+/// "nil value" a script gets from a method the class does not have.
+pub(crate) fn add_bot_methods<M: UserDataMethods<Ent>>(m: &mut M) {
+    fn bot_only(e: &Ent, method: &str) -> mlua::Result<()> {
+        if crate::api::info(e).is_some_and(|i| i.bot_id != 0) {
+            Ok(())
+        } else {
+            Err(mlua::Error::runtime(format!(
+                "attempt to call method '{method}' (a nil value)"
+            )))
+        }
+    }
+    let op = |e: &Ent, op: MobOp| e.host.act(HostAction::MobOp { id: e.r.id, op });
+    // Escape: a client's (`Client::Escape`) or a bot's (`Bot::Escape`)
+    m.add_method("Escape", move |_, e, ()| {
+        if e.r.kind == EntKind::Client {
+            op(
+                e,
+                MobOp::Set {
+                    key: "Escape",
+                    args: [0.0; 4],
+                },
+            );
+        } else {
+            bot_only(e, "Escape")?;
+            op(e, MobOp::BotEscape);
+        }
+        Ok(())
+    });
+    m.add_method("Fling", |_, e, a: Variadic<mlua::Value>| {
+        bot_only(e, "Fling")?;
+        crate::api::fling_call(e, a)
+    });
+    m.add_method("Camp", move |_, e, save: Option<bool>| {
+        bot_only(e, "Camp")?;
+        op(
+            e,
+            MobOp::BotCamp {
+                save: save.unwrap_or(true),
+            },
+        );
+        Ok(())
+    });
+    // Sit / Stand: a client's (`Client::Sit`) or a bot's (`Bot::Sit`)
+    for (name, sit) in [("Sit", true), ("Stand", false)] {
+        m.add_method(name, move |_, e, ()| {
+            if e.r.kind == EntKind::Client {
+                op(
+                    e,
+                    MobOp::Set {
+                        key: name,
+                        args: [0.0; 4],
+                    },
+                );
+            } else {
+                bot_only(e, name)?;
+                op(e, MobOp::BotSit { sit });
+            }
+            Ok(())
+        });
+    }
+    m.add_method("OwnerMessage", move |_, e, text: String| {
+        bot_only(e, "OwnerMessage")?;
+        op(e, MobOp::BotOwnerMessage(text));
+        Ok(())
+    });
+    m.add_method("RaidGroupSay", move |_, e, text: String| {
+        bot_only(e, "RaidGroupSay")?;
+        op(e, MobOp::BotRaidGroupSay(text));
+        Ok(())
+    });
+    m.add_method("GetBotID", |_, e, ()| {
+        Ok(crate::api::info(e).map_or(0, |i| i.bot_id))
+    });
 }

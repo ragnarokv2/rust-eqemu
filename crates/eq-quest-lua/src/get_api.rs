@@ -273,7 +273,6 @@ const GETTERS: &[(&str, Who, Ty)] = &[
 const SETTERS: &[(&str, Who)] = &[
     ("SetAllowBeneficial", Mob),
     ("BreakInvis", Client),
-    ("Escape", Client),
     ("RemovePet", Mob),
     ("RecalculateSkills", Npc),
     ("CheckIncreaseSkill", Client),
@@ -362,8 +361,6 @@ const SETTERS: &[(&str, Who)] = &[
     ("AddPlatinum", Client),
     ("AddPVPPoints", Client),
     ("SetHunger", Client),
-    ("Stand", Client),
-    ("Sit", Client),
     ("Duck", Client),
     ("Freeze", Client),
     ("UnFreeze", Client),

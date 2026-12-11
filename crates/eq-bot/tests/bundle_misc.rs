@@ -41,6 +41,8 @@ mod gm_commands;
 mod gm_destructive;
 #[path = "scenarios/gm_sub_commands.rs"]
 mod gm_sub_commands;
+#[path = "scenarios/lua_names_a.rs"]
+mod lua_names_a;
 #[path = "scenarios/merc_common.rs"]
 mod merc_common;
 #[path = "scenarios/merc_fight.rs"]

@@ -3,6 +3,14 @@
 
 #[allow(dead_code, unused_imports)]
 mod common;
+#[path = "g7c/lua_client_book.rs"]
+mod lua_client_book_g7c;
+#[path = "g7c/lua_client_calls.rs"]
+mod lua_client_calls_g7c;
+#[path = "g7c/lua_client_dz.rs"]
+mod lua_client_dz_g7c;
+#[path = "g7c/lua_client_kick.rs"]
+mod lua_client_kick_g7c;
 #[path = "g7c/lua_client_msgs.rs"]
 mod lua_client_msgs_g7c;
 #[path = "g7c/lua_db_random.rs"]
@@ -21,6 +29,8 @@ mod lua_mob_buffs_g7c;
 mod lua_mob_hate_g7c;
 #[path = "g7c/lua_mob_look.rs"]
 mod lua_mob_look_g7c;
+#[path = "g7c/lua_mob_misc.rs"]
+mod lua_mob_misc_g7c;
 #[path = "g7c/lua_mob_npc.rs"]
 mod lua_mob_npc_g7c;
 #[path = "g7c/lua_npc_handin.rs"]

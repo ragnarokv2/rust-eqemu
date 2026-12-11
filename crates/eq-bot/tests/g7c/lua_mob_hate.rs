@@ -18,7 +18,7 @@ const HEAL: u32 = 59992;
 const CASES: &[(u8, &str, &str, &str)] = &[
     (
         0,
-        "e.self:AddToHateList(gm, 100)",
+        "e.self:AddToHateList(gm, 100); e.self:TarGlobal('g7ctg', 'v1', 'M5', 0, 0, 0)",
         "e.self:GetHateAmount(gm) .. ',' .. e.self:GetHateListCount() .. ',' .. e.self:GetHateListClientCount() .. ',' .. e.self:GetHateListNPCCount()",
         "100,1,1,0",
     ),
@@ -47,6 +47,22 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "1,0,1,1",
     ),
     (0, "", "tostring(e.self:CheckAggro(gm))", "true"),
+    // C++ 1d9cb5c: a level 1 warrior NPC with no weapon hits for the hand to hand damage 2 (nothing when the target is
+    // nil); GetWeaponDamageBonus is a uint8 that wraps (1 + (1 - 28) / 3 = -8 = 248); AttackAnimation answers the skill
+    // (1HBlunt 0 for an NPC); a caster-less ResistSpell and a RESIST_NONE spell resist nothing (100); no specialization
+    // skill for an NPC with a plain spell
+    (
+        0,
+        "",
+        "e.self:GetWeaponDamage(gm, nil) .. ',' .. e.self:GetWeaponDamage(nil, nil) .. ',' .. e.self:GetWeaponDamageBonus(nil, false) .. ',' .. e.self:AttackAnimation(0, nil)",
+        "2,0,248,0",
+    ),
+    (
+        0,
+        "",
+        "math.floor(e.self:ResistSpell(0, 59992, nil)) .. ',' .. math.floor(e.self:ResistSpell(0, 59992, e.self)) .. ',' .. e.self:GetSpecializeSkillValue(59992)",
+        "100,100,0",
+    ),
     // the spell hate figures and the focus / mod reads of an NPC with no gear and no spells
     (
         0,
@@ -174,6 +190,17 @@ fn group7c_mob_hate_list_calls() {
                     "{setup} => {expr}: want {want:?} got {got:?} {err}"
                 ));
             }
+        }
+        // TarGlobal writes the quest_globals row at once, valid for 5 minutes
+        let row: Option<(String, i64)> = c
+            .query_first(format!(
+                "SELECT value, expdate - UNIX_TIMESTAMP() FROM {p}quest_globals WHERE name = 'g7ctg'"
+            ))
+            .await
+            .unwrap();
+        match row {
+            Some((v, left)) if v == "v1" && (200..=300).contains(&left) => {}
+            other => bad.push(format!("TarGlobal row: {other:?}")),
         }
         assert!(bad.is_empty(), "{} wrong: {:#?}", bad.len(), bad);
         let _ = std::fs::remove_file(global.join("global_npc.lua"));

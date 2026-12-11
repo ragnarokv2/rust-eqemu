@@ -1230,10 +1230,16 @@ pub struct PendingTranslocate {
 impl Server {
     /// Client::SendOPTranslocateConfirm: the client is asked to accept a translocate
     pub(crate) fn send_translocate_confirm(&mut self, id: u16, caster: u16, spell_id: u16) {
-        let Some(entry) = self.spells.get(spell_id) else {
+        // the three bind-point translocates need no spell row: only the others read the zone and place from it
+        let bind_spell = matches!(spell_id, 1422 | 1334 | 3243);
+        let Some((teleport_zone, base)) = self
+            .spells
+            .get(spell_id)
+            .map(|e| (e.teleport_zone.clone(), e.formula.base_value))
+            .or_else(|| bind_spell.then(Default::default))
+        else {
             return;
         };
-        let (teleport_zone, base) = (entry.teleport_zone.clone(), entry.formula.base_value);
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
@@ -2239,6 +2245,20 @@ mod tests {
             },
         );
         assert_eq!(sent(&mut s, a, OP_Translocate).len(), 1);
+    }
+
+    /// The three bind-point translocates (1422, 1334, 3243) ask the client with no spell row loaded: the zone and place
+    /// are the bind point's, the spell is not read.
+    #[tokio::test]
+    async fn a_bind_point_translocate_needs_no_spell_row() {
+        let (mut s, a) = setup();
+        let caster = npc(&mut s, "a_wizard", 50, true, [0.0; 4]);
+        s.send_translocate_confirm(a, caster, 1422);
+        assert_eq!(sent(&mut s, a, OP_Translocate).len(), 1);
+        // any other spell without a row is dropped
+        s.cl(a).unwrap().tracking.translocate = None;
+        s.send_translocate_confirm(a, caster, 2001);
+        assert!(sent(&mut s, a, OP_Translocate).is_empty());
     }
 
     #[tokio::test]

@@ -367,6 +367,21 @@ const NO_CAST_ON_PET: u32 = 4045;
 const TARGET_TOO_CLOSE: u32 = 4602;
 
 impl Server {
+    /// `Mob::TrySympatheticProc(target, spell)`: a beneficial proc of a beneficial spell lands on the target, a
+    /// detrimental one on the caster (a cursed item); the other way round for a detrimental spell.
+    pub(crate) async fn try_sympathetic_proc(&mut self, id: u16, target: u16, entry: &SpellData) {
+        if let Some(proc) = self.sympathetic_proc(id, entry)
+            && let Some(ps) = self.spells.get(proc).cloned()
+        {
+            let on = if ps.is_beneficial() == entry.is_beneficial() {
+                target
+            } else {
+                id
+            };
+            self.spell_finished(id, on, &ps).await;
+        }
+    }
+
     /// `TryTwincast` and `TryTriggerOnCastFocusEffect` after a cast landed (out of line: the cast future is big).
     async fn after_cast_foci(
         &mut self,
@@ -376,18 +391,8 @@ impl Server {
         targets: &[u16],
         target: Option<u16>,
     ) {
-        // Mob::TrySympatheticProc: a beneficial proc of a beneficial spell lands on the target, a
-        // detrimental one on the caster (a cursed item); the other way round for a detrimental spell
-        if let Some(t) = target
-            && let Some(proc) = self.sympathetic_proc(id, entry)
-            && let Some(ps) = self.spells.get(proc).cloned()
-        {
-            let on = if ps.is_beneficial() == entry.is_beneficial() {
-                t
-            } else {
-                id
-            };
-            self.spell_finished(id, on, &ps).await;
+        if let Some(t) = target {
+            self.try_sympathetic_proc(id, t, entry).await;
         }
         // Mob::TryTwincast
         // TryTwincast: the focus is the chance of casting it once more for free

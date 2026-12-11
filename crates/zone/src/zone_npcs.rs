@@ -1244,7 +1244,8 @@ impl Server {
             let mut key = (u64::from(n.level)
                 ^ (u64::from(is_pet || non_pets || n.bot.is_some() || n.merc.is_some()) << 8))
                 | (1 << 9);
-            for (i, it) in n.equipment.iter().enumerate() {
+            let equipment = n.item_source();
+            for (i, it) in equipment.iter().enumerate() {
                 if let Some(it) = it {
                     key = key.rotate_left(7) ^ (u64::from(it.ID) + (i as u64 + 1) * 0x9E37_79B9);
                 }
@@ -1252,13 +1253,16 @@ impl Server {
             if key == n.item_key {
                 continue;
             }
-            let wears = n.equipment.iter().any(Option::is_some);
+            let wears = equipment.iter().any(Option::is_some);
             let level = n.level;
-            let equipment = n.equipment.clone();
             let is_bot = n.bot.is_some();
             let is_merc = n.merc.is_some();
             let bonuses = if wears && (is_pet || non_pets || is_bot || is_merc) {
-                let ib = crate::bonuses::ItemBonuses::calc_npc(level, &equipment, &self.rules);
+                let ib = if is_merc {
+                    crate::bonuses::ItemBonuses::calc_merc(level, &equipment, &self.rules)
+                } else {
+                    crate::bonuses::ItemBonuses::calc_npc(level, &equipment, &self.rules)
+                };
                 let mut stat = ib.to_stat_bonuses();
                 let mut worn = ib.worn_effects.clone();
                 worn.extend(ib.focus_effects.iter().map(|&(s, l)| (s, l, false)));

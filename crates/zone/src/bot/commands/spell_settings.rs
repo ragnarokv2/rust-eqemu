@@ -44,6 +44,7 @@ impl Server {
         bot
     }
 
+    /// `Bot::GetBotSpellSetting(spell_id)` (bot.cpp:8353): the bot's setting of a spell, if it has one
     fn bot_setting_of(&self, bot: u16, spell_id: u16) -> Option<BotSpellSetting> {
         self.entity
             .npcs
@@ -686,7 +687,8 @@ impl Server {
         );
     }
 
-    /// `bot_command_enforce_spell_list` (bot_spell.cpp:549)
+    /// `bot_command_enforce_spell_list` (bot_spell.cpp:549), `Bot::SetBotEnforceSpellSetting` (bot.cpp:8292) through
+    /// `bot_set_base_setting` (the lists are reloaded)
     pub(super) async fn bot_command_enforce_spell_list(&mut self, id: u16, sep: &Sep) {
         if self.bot_alias_fail(
             id,

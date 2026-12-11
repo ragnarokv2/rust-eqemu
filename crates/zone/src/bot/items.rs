@@ -87,9 +87,9 @@ impl Server {
         worn.iter().any(|w| w.item.LoreGroup == item.LoreGroup)
     }
 
-    /// `Bot::BotAddEquipItem(slot_id, item_id)`: the item goes to the NPC equipment (a material slot is seen by
-    /// the zone: the wear change) and the light is worked out again. (The equipment holds every slot here:
-    /// it is what the item bonuses are made from.)
+    /// `Bot::BotAddEquipItem(slot_id, item_id)`: the item goes to the NPC equipment only for a slot that shows (a
+    /// material slot: the wear change), and the light is worked out again. The item bonuses and the light read the
+    /// bot's inventory (`Npc::item_source`).
     pub(crate) fn bot_add_equip_item(&mut self, bot: u16, slot: i16, item_id: u32) {
         if item_id == 0 {
             return;
@@ -97,16 +97,16 @@ impl Server {
         let Some(item) = self.items.source.get_item(item_id) else {
             return;
         };
-        if let Some(e) = self
-            .entity
-            .npcs
-            .get_mut(&bot)
-            .and_then(|n| n.equipment.get_mut(slot as usize))
-        {
-            *e = Some(item);
-        }
         let material = crate::inventory_profile::InventoryProfile::calc_material_from_slot(slot);
         if material != 255 {
+            if let Some(e) = self
+                .entity
+                .npcs
+                .get_mut(&bot)
+                .and_then(|n| n.equipment.get_mut(slot as usize))
+            {
+                *e = Some(item);
+            }
             self.send_mob_wear_change(bot, material, None);
         }
         self.npc_update_light(bot);
@@ -114,16 +114,16 @@ impl Server {
 
     /// `Bot::BotRemoveEquipItem(slot_id)`: the slot's equipment goes (a chest also shows the arms again).
     pub(crate) fn bot_remove_equip_item(&mut self, bot: u16, slot: i16) {
-        if let Some(e) = self
-            .entity
-            .npcs
-            .get_mut(&bot)
-            .and_then(|n| n.equipment.get_mut(slot as usize))
-        {
-            *e = None;
-        }
         let material = crate::inventory_profile::InventoryProfile::calc_material_from_slot(slot);
         if material != 255 {
+            if let Some(e) = self
+                .entity
+                .npcs
+                .get_mut(&bot)
+                .and_then(|n| n.equipment.get_mut(slot as usize))
+            {
+                *e = None;
+            }
             self.send_mob_wear_change(bot, material, None);
             // textures::armorChest, armorArms
             if material == 1 {
@@ -459,6 +459,17 @@ mod tests {
         // a lore ring: taken once, refused the second time
         give(&mut s, bot, owner, 5004, -1).await;
         assert_eq!(s.bot_has_item(bot, 5004), 15);
+        // bot.cpp:4059: equipment[] holds only a slot that shows (a ring does not); the inventory is what the item
+        // bonuses and the light are made from
+        let n = &s.entity.npcs[&bot];
+        assert!(n.equipment[15].is_none());
+        assert_eq!(n.item_source()[15].as_ref().map(|i| i.ID), Some(5004));
+        assert_eq!(
+            n.item_source()[invslot::slotPrimary as usize]
+                .as_ref()
+                .map(|i| i.ID),
+            Some(5003)
+        );
         let ring = s.get_item(5004).unwrap();
         assert!(s.bot_check_lore_conflict(bot, &ring));
         give(&mut s, bot, owner, 5004, -1).await;
@@ -466,6 +477,53 @@ mod tests {
         // the sword goes to a slot of the asker's choosing when it fits there
         give(&mut s, bot, owner, 5001, invslot::slotSecondary).await;
         assert_eq!(s.bot_item_by_slot(bot, invslot::slotSecondary), 0);
+    }
+
+    /// bot.cpp:4376 `trade_event_exists`: with a `global_bot.lua` that has `event_trade`, an item the bot cannot
+    /// take (here a lore ring it already wears) goes to the script, with the item in `e.trade`, and is not
+    /// returned to the owner (the script gives the owner a sword to show it ran).
+    #[tokio::test]
+    async fn a_bot_script_takes_the_item_the_bot_refuses() {
+        let (mut s, bot, owner) = gear().await;
+        give(&mut s, bot, owner, 5004, -1).await;
+        assert_eq!(s.bot_has_item(bot, 5004), 15);
+        let dir = std::env::temp_dir().join(format!("zz_bottrade_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_bot.lua"),
+            "function event_trade(e) if e.trade.item1:GetID() == 5004 then e.other:SummonItem(5001) end end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        give(&mut s, bot, owner, 5004, -1).await;
+        s.quest_flush().await;
+        let c = s.cl(owner).unwrap();
+        assert!(
+            c.items.inv.get(invslot::slotCursor).is_none()
+                || c.items.inv.has_item(5004, 0, !0) == -1
+        );
+        assert!(
+            c.items.inv.has_item(5001, 0, !0) != -1,
+            "the script ran with the item"
+        );
+        assert_eq!(
+            c.items.inv.has_item(5004, 0, !0),
+            -1,
+            "the ring is not returned"
+        );
+        assert_eq!(s.bot_count_item(bot, 5004), 1);
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// bot.cpp:4266: a trade from the window is cancelled as upstream (the trade is `Trading`), a stranger's trade

@@ -80,7 +80,7 @@ Bot:GetInstrumentMod	missing		tests/g7c/lua_client_state.rs	method
 Bot:GetItemAt	missing			method
 Bot:GetItemIDAt	missing		tests/g7c/lua_client_state.rs	method
 Bot:GetItemReuseTimer	missing			method, 2 overloads
-Bot:GetOwner	missing		tests/g7c/lua_mob_npc.rs	method
+Bot:GetOwner	present	crates/eq-quest-lua/src/api.rs	tests/g7c/lua_mob_npc.rs	evidence.tsv
 Bot:GetRaceAbbreviation	missing		tests/g7c/lua_client_profile.rs	method
 Bot:GetRawItemAC	missing		tests/g7c/lua_client_state.rs	method
 Bot:GetSpellDamage	missing		tests/g7c/lua_client_state.rs	method
@@ -90,8 +90,8 @@ Bot:HasBotItem	missing			method
 Bot:HasBotSpellEntry	missing			method
 Bot:HasItemEquippedByID	missing		tests/g7c/lua_inventory.rs	method
 Bot:IsGrouped	missing		tests/g7c/lua_client_profile.rs	method
-Bot:IsSitting	missing		tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs tests/scenarios/merc_hire.rs	method
-Bot:IsStanding	missing		tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs	method
+Bot:IsSitting	present	crates/eq-quest-lua/src/api.rs	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs tests/scenarios/merc_hire.rs	evidence.tsv
+Bot:IsStanding	present	crates/eq-quest-lua/src/api.rs	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs	evidence.tsv
 Bot:OwnerMessage	present	crates/eq-quest-lua	tests/scenarios/bot_script.rs	method
 Bot:RaidGroupSay	present	crates/eq-quest-lua		method
 Bot:ReloadBotDataBuckets	missing			method

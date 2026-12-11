@@ -1,5 +1,5 @@
 //! `^botappearance` and its subcommands (zone/bot_commands/bot_appearance.cpp): beard, details, eyes, face, hair,
-//! heritage, tattoo, woad. `^botdyearmor` is not here yet (TODO: `Bot::DyeArmor`, needs the bot's worn items).
+//! heritage, tattoo, woad.
 
 use super::chat;
 use super::is_help_or_usage;

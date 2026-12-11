@@ -1,7 +1,7 @@
 # Quest events. Written by `eq-ledger write`; do not edit. See README.md.
 unit	state	rust	eq-bot	note
 EVENT_SAY	present	crates/zone/src/bot/commands/mod.rs	tests/common/mod.rs tests/diff_cpp.rs tests/full_flow.rs tests/ops_eq/chat_calls.rs tests/ops_eq/depop_timer.rs tests/ops_eq/harness.rs tests/ops_eq/proximity.rs tests/ops_eq/task_selector.rs tests/ops_eq/task_speak.rs tests/scenarios/bot_script.rs tests/scenarios/gm_events_points.rs tests/scenarios/merc_hire.rs tests/scenarios/uncovered.rs tests/soak.rs	event_say
-EVENT_TRADE	present	crates/zone/src/quest.rs	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_npc_handin.rs	event_trade
+EVENT_TRADE	present	crates/zone/src/bot/trade.rs	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_npc_handin.rs	event_trade
 EVENT_DEATH	present	crates/zone/src/death.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_g7b.rs	event_death
 EVENT_SPAWN	present	crates/zone/src/bot/spawn.rs	tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_harness.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/proximity.rs tests/scenarios/bot_script.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/merc_hire.rs tests/scenarios/quest_events_more_g7b.rs tests/soak.rs	event_spawn
 EVENT_ATTACK	present	crates/zone/src/death.rs	tests/scenarios/gm_events_npc_life.rs	event_attack
@@ -85,7 +85,7 @@ EVENT_SPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/scenarios/gm_events_
 EVENT_DEATH_ZONE	present	crates/zone/src/quest.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_more_g7b.rs	event_death_zone
 EVENT_USE_SKILL	present	crates/zone/src/special_attacks.rs	tests/scenarios/gm_events_skill_aa.rs	event_use_skill
 EVENT_COMBINE_VALIDATE	present	crates/zone/src/tradeskills.rs	tests/scenarios/gm_events_combine.rs	event_combine_validate
-EVENT_BOT_COMMAND	missing			event_bot_command: not a name in crates/eq-quest-lua
+EVENT_BOT_COMMAND	present	crates/zone/src/bot/commands/mod.rs		event_bot_command
 EVENT_WARP	present	crates/zone/src/cheat_manager.rs	tests/scenarios/gm_events_warp.rs	event_warp
 EVENT_TEST_BUFF	present	crates/zone/src/spell_client_ops.rs	tests/scenarios/gm_events_say_buff.rs	event_test_buff
 EVENT_COMBINE	present	crates/zone/src/tradeskills.rs	tests/scenarios/gm_events_combine.rs	event_combine
@@ -113,11 +113,11 @@ EVENT_LEVEL_DOWN	present	crates/zone/src/bot/level.rs	tests/scenarios/gm_events_
 EVENT_GM_COMMAND	present	crates/zone/src/gmcmd.rs	tests/scenarios/gm_events.rs	event_gm_command
 EVENT_DESPAWN	present	crates/zone/src/zone_npcs.rs	tests/scenarios/gm_events_npc.rs	event_despawn
 EVENT_DESPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/scenarios/gm_events_npc.rs	event_despawn_zone
-EVENT_BOT_CREATE	missing			event_bot_create: not a name in crates/eq-quest-lua
+EVENT_BOT_CREATE	present	crates/zone/src/bot/commands/manage.rs		event_bot_create
 EVENT_AUGMENT_INSERT_CLIENT	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_augment.rs	event_augment_insert_client
 EVENT_AUGMENT_REMOVE_CLIENT	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_augment.rs	event_augment_remove_client
-EVENT_EQUIP_ITEM_BOT	missing			event_equip_item_bot: not a name in crates/eq-quest-lua
-EVENT_UNEQUIP_ITEM_BOT	missing			event_unequip_item_bot: not a name in crates/eq-quest-lua
+EVENT_EQUIP_ITEM_BOT	present	crates/zone/src/bot/trade.rs		event_equip_item_bot
+EVENT_UNEQUIP_ITEM_BOT	present	crates/zone/src/bot/trade.rs		event_unequip_item_bot
 EVENT_DAMAGE_GIVEN	present	crates/zone/src/quest_mob_query.rs	tests/scenarios/quest_events_g7b.rs	event_damage_given
 EVENT_DAMAGE_TAKEN	present	crates/zone/src/quest_mob_query.rs	tests/scenarios/quest_events_g7b.rs	event_damage_taken
 EVENT_ITEM_CLICK_CLIENT	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_item_click.rs	event_item_click_client

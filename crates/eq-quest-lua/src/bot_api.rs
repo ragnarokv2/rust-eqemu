@@ -365,7 +365,10 @@ pub(crate) fn add_bot_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     // Sit / Stand: a client's (`Client::Sit`) or a bot's (`Bot::Sit`)
     for (name, sit) in [("Sit", true), ("Stand", false)] {
         m.add_method(name, move |_, e, ()| {
-            if e.r.kind == EntKind::Client {
+            // a bot sits through `Bot::Sit`; a client or a merc through the generic setter
+            if e.r.kind == EntKind::Npc && crate::api::info(e).is_some_and(|i| i.bot_id != 0) {
+                op(e, MobOp::BotSit { sit });
+            } else {
                 op(
                     e,
                     MobOp::Set {
@@ -373,9 +376,6 @@ pub(crate) fn add_bot_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                         args: [0.0; 4],
                     },
                 );
-            } else {
-                bot_only(e, name)?;
-                op(e, MobOp::BotSit { sit });
             }
             Ok(())
         });

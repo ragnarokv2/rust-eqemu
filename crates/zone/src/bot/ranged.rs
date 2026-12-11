@@ -104,11 +104,8 @@ impl Server {
         let min = self.rules.i("Bots:StackSizeMin");
         // bot.cpp:1925: the thrown item (not the ammo) must be a full stack or at least StackSizeMin
         let stack = self
-            .entity
-            .npcs
-            .get(&id)
-            .and_then(|n| n.equipment[SLOT_RANGE].as_ref())
-            .map_or(0, |i| i32::from(i.StackSize));
+            .bot_item(id, SLOT_RANGE as i16)
+            .map_or(0, |w| i32::from(w.item.StackSize));
         let usable = if bow {
             ammo.item_type == ITEM_ARROW
         } else {
@@ -154,7 +151,6 @@ impl Server {
             w.charges -= 1;
             if w.charges < 1 {
                 b.worn.retain(|w| w.slot as usize != SLOT_AMMO);
-                n.equipment[SLOT_AMMO] = None;
             }
         }
     }
@@ -276,7 +272,6 @@ mod tests {
                 (SLOT_RANGE, item(2001, ITEM_BOW, 0, 40, 1)),
                 (SLOT_AMMO, item(2002, ITEM_ARROW, 5, 0, 2)),
             ] {
-                n.equipment[slot] = Some(w.item.clone());
                 b.worn.push(WornItem {
                     slot: slot as i16,
                     ..w
@@ -309,11 +304,96 @@ mod tests {
             "the second shot of a double skips the delay"
         );
         let n = &s.entity.npcs[&id];
-        assert!(n.equipment[SLOT_AMMO].is_none(), "the last arrow is gone");
+        assert!(
+            n.bot
+                .as_deref()
+                .unwrap()
+                .worn
+                .iter()
+                .all(|w| w.slot as usize != SLOT_AMMO),
+            "the last arrow is gone"
+        );
         assert!(!s.bot_ranged_attack(id, npc, true).await, "no arrows");
     }
 
     fn n_delay_is_positive(s: &crate::Server, id: u16) -> bool {
         s.entity.npcs[&id].combat.ranged.remaining() > 0
+    }
+
+    /// bot.cpp:626 `ChangeBotRangedWeapons`: ranged takes the blades off (wear changes for primary and secondary),
+    /// puts the bow in the secondary hand (a third one); melee gives the blades back, primary then secondary.
+    #[tokio::test]
+    async fn a_bot_swaps_between_its_blades_and_its_bow() {
+        let (mut s, owner, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.cl(owner).unwrap().client_state = crate::client::ClientState::Connected;
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Archer".into(),
+            race: 1,
+            class_: 4,
+            level: 30,
+            hp: 500,
+            ..Default::default()
+        };
+        let mut bot = bot_from_data(&row, None);
+        let sword = item(2003, 0, 7, 30, 1);
+        let dagger = item(2004, 2, 5, 20, 1);
+        let bow = item(2001, ITEM_BOW, 0, 40, 1);
+        let arrows = item(2002, ITEM_ARROW, 5, 0, 20);
+        {
+            let b = bot.bot.as_deref_mut().unwrap();
+            for (slot, w) in [
+                (13, &sword),
+                (14, &dagger),
+                (SLOT_RANGE, &bow),
+                (SLOT_AMMO, &arrows),
+            ] {
+                b.worn.push(WornItem {
+                    slot: slot as i16,
+                    ..w.clone()
+                });
+            }
+        }
+        bot.equipment[13] = Some(sword.item.clone());
+        bot.equipment[14] = Some(dagger.item.clone());
+        let mut src = crate::item_data::DbItems::default();
+        for w in [&sword, &dagger, &bow, &arrows] {
+            src.insert(*w.item);
+        }
+        s.items.source = Box::new(src);
+        s.load_items(vec![2001, 2002, 2003, 2004]).await;
+        let id = s.add_bot(bot);
+        let wear = |s: &mut Server| -> Vec<u8> {
+            let out = s
+                .cl(owner)
+                .unwrap()
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == eq_rof2::ops::OP_WearChange)
+                .map(|(_, b)| {
+                    let w: eq_rof2::structs::emu::WearChange_Struct =
+                        eq_rof2::pod::read(b).unwrap();
+                    w.wear_slot_id
+                })
+                .collect();
+            s.cl(owner).unwrap().outbox.clear();
+            out
+        };
+        wear(&mut s);
+        s.bot_change_ranged_weapons(id, true);
+        let n = &s.entity.npcs[&id];
+        assert!(n.equipment[13].is_none(), "the primary is gone");
+        assert_eq!(
+            n.equipment[14].as_ref().map(|i| i.ID),
+            Some(2001),
+            "the bow in the secondary hand"
+        );
+        assert_eq!(wear(&mut s), vec![7, 8, 8]);
+        s.bot_change_ranged_weapons(id, false);
+        let n = &s.entity.npcs[&id];
+        assert_eq!(n.equipment[13].as_ref().map(|i| i.ID), Some(2003));
+        assert_eq!(n.equipment[14].as_ref().map(|i| i.ID), Some(2004));
+        assert_eq!(wear(&mut s), vec![7, 8]);
     }
 }

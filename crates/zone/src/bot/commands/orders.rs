@@ -262,10 +262,14 @@ impl Server {
         }
     }
 
-    /// `Mob::WipeHateList`. TODO(B5): `AI_Event_NoLongerEngaged` for an engaged bot.
+    /// `Mob::WipeHateList`: an engaged mob whose hate list ends up empty is no longer engaged.
     fn bot_wipe_hate_list(&mut self, bot: u16) {
+        let engaged = self.entity.npcs.get(&bot).is_some_and(|n| n.is_engaged());
         if let Some(n) = self.entity.npcs.get_mut(&bot) {
             n.combat.hate.clear();
+        }
+        if engaged {
+            self.ai_event_no_longer_engaged(bot);
         }
     }
 
@@ -386,7 +390,7 @@ impl Server {
         flags.get(&target).is_some_and(|(l, _)| l.contains(&cid))
     }
 
-    /// `Bot::ValidStateCheck(other)` (bot.cpp). TODO(B5): feared, silenced and amnesiad bots.
+    /// `Bot::ValidStateCheck(other)` (bot.cpp:12487)
     pub(super) fn bot_valid_state(&self, bot: u16, other: u16) -> bool {
         let Some(n) = self.entity.npcs.get(&bot) else {
             return false;
@@ -397,6 +401,10 @@ impl Server {
         !(b.stance == stance::PASSIVE
             || b.orders.hold
             || n.appearance == crate::npc::EA_DEAD
+            || n.mob.buffs.feared
+            || n.ai.is_feared()
+            || n.mob.buffs.silenced
+            || n.mob.buffs.amnesiac
             || n.current_hp < 0
             || !self.mob_in_group_or_raid(bot, other, false))
     }

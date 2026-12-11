@@ -441,7 +441,7 @@ impl Server {
     /// (zone/merc.cpp:473, 506) from the scaled base values.
     pub(crate) fn merc_set_item_bonuses(&self, n: &mut Npc) {
         if n.equipment.iter().any(Option::is_some) {
-            let ib = crate::bonuses::ItemBonuses::calc_npc(n.level, &n.equipment, &self.rules);
+            let ib = crate::bonuses::ItemBonuses::calc_merc(n.level, &n.equipment, &self.rules);
             n.item_bonuses = Some(Box::new(ib.to_stat_bonuses()));
         } else {
             n.item_bonuses = None;

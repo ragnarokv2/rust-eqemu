@@ -783,6 +783,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         },
     );
     // Mob::Damage(from, damage, spell_id, skill[, avoidable[, buffslot[, buff_tic]]])
+    #[allow(clippy::type_complexity)]
     m.add_method(
         "Damage",
         move |_,

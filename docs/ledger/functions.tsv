@@ -2808,7 +2808,7 @@ zone/entity.cpp EntityList::AddEncounter	present	crates/eq-quest-lua/src/binding
 zone/entity.cpp EntityList::AddGroup	present	crates/zone/src/groups.rs	-	2 definitions
 zone/entity.cpp EntityList::AddHealAggro	present	crates/zone/src/spell_hate.rs	-	
 zone/entity.cpp EntityList::AddLootToNPCS	present	crates/zone/src/adventure.rs	-	evidence.tsv
-zone/entity.cpp EntityList::AddMerc	excluded	S2 mercenaries	-	evidence.tsv
+zone/entity.cpp EntityList::AddMerc	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/entity.cpp EntityList::AddNPC	present	crates/zone/src/zone_npcs.rs	-	
 zone/entity.cpp EntityList::AddObject	present	crates/zone/src/doors.rs	-	
 zone/entity.cpp EntityList::AddProximity	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
@@ -7170,14 +7170,14 @@ zone/merc.cpp Merc::ProcessClientZoneChange	present	crates/zone/src/merc_update.
 zone/merc.cpp Merc::RemoveMercFromGroup	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::Save	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::ScaleStats	present	crates/zone/src/merc_mob.rs	-	
-zone/merc.cpp Merc::SendPayload	unknown		-	
+zone/merc.cpp Merc::SendPayload	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::SetDisciplineRecastTimer	unknown		-	
 zone/merc.cpp Merc::SetEndurance	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::SetMercData	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::SetSpellRecastTimer	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::SetSpellTimeCanCast	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::SetTarget	present	crates/zone/src/merc_combat.rs	-	
-zone/merc.cpp Merc::Signal	unknown		-	
+zone/merc.cpp Merc::Signal	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::Sit	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::Spawn	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::Stand	unknown		-	
@@ -10162,7 +10162,7 @@ zone/quest_parser_collection.cpp QuestParserCollection::EventBotMerc	excluded	S1
 zone/quest_parser_collection.cpp QuestParserCollection::EventBotMercNPC	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::EventEncounter	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/quest_parser_collection.cpp QuestParserCollection::EventItem	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/quest_parser_collection.cpp QuestParserCollection::EventMerc	excluded	S2 mercenaries	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::EventMerc	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/quest_parser_collection.cpp QuestParserCollection::EventMercGlobal	excluded	S2 mercenaries	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::EventMercLocal	excluded	S2 mercenaries	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::EventMercNPC	excluded	S2 mercenaries	-	evidence.tsv
@@ -10199,7 +10199,7 @@ zone/quest_parser_collection.cpp QuestParserCollection::Init	present	crates/eq-q
 zone/quest_parser_collection.cpp QuestParserCollection::ItemHasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::ItemHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/quest_parser_collection.cpp QuestParserCollection::LoadPerlEventExportSettings	excluded	S3 Perl	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSub	excluded	S2 mercenaries	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSubGlobal	excluded	S2 mercenaries	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSubLocal	excluded	S2 mercenaries	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::NPCHasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv

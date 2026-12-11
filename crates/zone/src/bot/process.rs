@@ -57,6 +57,34 @@ pub enum AiEvent {
     Interrupt,
     /// `BotMeditate(IsSitting())` of `GetBotTarget`
     Meditate,
+    /// what the AI does to the bot's pet (bot.cpp: the `GetPet()` lines of `AI_Process`, `SetOwnerTarget`,
+    /// `BotPullerProcess`, the flag checks and `IsValidTarget`); the server runs it (`Server::bot_pet_order`)
+    Pet(PetAi),
+}
+
+/// An order of the AI to the pet of a bot (the pet is a mob of its own: the AI step has no say in it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PetAi {
+    /// `GetPet()->SetPetOrder(PetOrder::Follow)`
+    Follow,
+    /// `SetPetOrder(Follow)` and `SaveGuardSpot(true)`: the flags of a pull end
+    FollowClearGuard,
+    /// `HasControllablePet(BackOff)`: `WipeHateList`, `SetTarget(nullptr)`
+    BackOff,
+    /// `HasPet()`: `WipeHateList`, `SetTarget(nullptr)`
+    StandDown,
+    /// `HasControllablePet(Attack)`: `WipeHateList`, `AddToHateList(target, 1)`, `SetTarget(target)`
+    Attack(u16),
+    /// `HasControllablePet(Attack)`: `AddToHateList(target, 1)`, `SetTarget(target)`
+    Assist(u16),
+    /// `HasControllablePet(Attack)`: `SetTarget(target)` (a hate list that is known to have it)
+    Target(u16),
+    /// the target is invalid: `RemoveFromHateList(target)`, `SetTarget(nullptr)`
+    Drop(u16),
+    /// a pull that worked: a pet that is held back forgets the fight, any other joins it
+    PullHated(u16),
+    /// a pull starts: the pet forgets its fight and, with `HasControllablePet(Guard)`, guards where the bot stands
+    PullGuard,
 }
 
 /// `Timer t; t.Start();` with the default period of 0: enabled and due at once (`Timer::new(0)` is a disabled one).

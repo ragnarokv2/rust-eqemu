@@ -1,7 +1,4 @@
 //! `^itemuse` (zone/bot_commands/bot_item_use.cpp): which of the owner's bots could use the item on the cursor.
-//!
-//! TODO(B4): the bots' equipment is not loaded, so every slot reads empty: the "instead of my <item>" lines, the
-//! lore conflict with worn items and the haste comparison have nothing to compare with.
 
 use super::actionable::{AbType, abm};
 use super::chat;
@@ -164,7 +161,6 @@ impl Server {
         }
         let any_race = self.rules.b("Bots:AllowBotEquipAnyRaceGear");
         let any_class = self.rules.b("Bots:AllowBotEquipAnyClassGear");
-        let _ = (empty_only, haste_only); // TODO(B4): nothing is worn, so neither narrows the list
         for &b in &sbl {
             let (class, level, base_race) = {
                 let n = &self.entity.npcs[&b];
@@ -186,17 +182,52 @@ impl Server {
             {
                 continue;
             }
-            let dual = self.combat_data.cap(class, level, 42) != 0; // CanThisClassDualWield: the DualWield skill
-            let ok: Vec<i16> = slots
-                .iter()
-                .copied()
-                .filter(|&s| {
-                    !(s == 14 && item.Damage != 0 && !dual)
-                        && i32::from(item.ReqLevel) <= i32::from(level)
-                })
-                .collect();
+            // Mob::CanThisClassDualWield for a bot: its dual wield skill
+            let dual = self.bot_skill(b, 42) > 0;
+            let worn = self.bot_items(b);
+            let at = |slot: i16| worn.iter().find(|w| w.slot == slot);
+            let mut refined: Vec<i16> = vec![];
+            let mut skip_bot = false;
+            for &slot in &slots {
+                // needs more failure criteria - this should cover the bulk for now
+                if slot == 14 && item.Damage != 0 && !dual {
+                    continue;
+                }
+                if i32::from(item.ReqLevel) > i32::from(level) {
+                    continue;
+                }
+                let mut haste_value = 0;
+                for w in worn.iter().filter(|w| (0..=22).contains(&w.slot)) {
+                    // ItemData::CheckLoreConflict(item, equipped)
+                    if item.LoreGroup != 0
+                        && w.item.LoreGroup != 0
+                        && item.LoreGroup == w.item.LoreGroup
+                        && !(item.LoreGroup == -1 && item.ID != w.item.ID)
+                    {
+                        skip_bot = true;
+                        break;
+                    }
+                    if haste_only && w.item.Haste > haste_value {
+                        haste_value = w.item.Haste;
+                    }
+                }
+                if skip_bot {
+                    break;
+                }
+                if haste_only && item.Haste < haste_value {
+                    continue;
+                }
+                if at(slot).is_some() && empty_only {
+                    continue;
+                }
+                refined.push(slot);
+            }
+            if skip_bot || refined.is_empty() {
+                continue;
+            }
             let name = self.bot_name_of(b);
-            for slot in ok {
+            for slot in refined {
+                let equipped = at(slot).map(|w| w.item.clone());
                 let give = crate::data_bucket::saylink_text(
                     &self.db,
                     &format!("^inventorygive byname {name}"),
@@ -204,21 +235,33 @@ impl Server {
                     &name,
                 )
                 .await;
-                let it = crate::data_bucket::saylink_text(
-                    &self.db,
-                    &format!("^inventorygive byname {name}"),
-                    true,
-                    "give it to me",
-                )
-                .await;
-                self.bot_msg(
-                    id,
-                    SAY,
-                    &format!(
+                let text = if let Some(eq) = equipped {
+                    let remove = crate::data_bucket::saylink_text(
+                        &self.db,
+                        &format!("^inventoryremove {slot} byname {name}"),
+                        true,
+                        "remove my item",
+                    )
+                    .await;
+                    format!(
+                        "{give} says, 'I can use that for my {} instead of my {}! Would you like to {remove}?'",
+                        possessions_slot_name(slot),
+                        crate::inventory::item_link(Some(&eq))
+                    )
+                } else {
+                    let it = crate::data_bucket::saylink_text(
+                        &self.db,
+                        &format!("^inventorygive byname {name}"),
+                        true,
+                        "give it to me",
+                    )
+                    .await;
+                    format!(
                         "{give} says, 'I can use that for my {}! Would you like to {it}?'",
                         possessions_slot_name(slot)
-                    ),
-                );
+                    )
+                };
+                self.bot_msg(id, SAY, &text);
                 if self.rules.b("Bots:DoResponseAnimations") {
                     self.do_anim(b, 29);
                 }

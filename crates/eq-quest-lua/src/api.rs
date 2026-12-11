@@ -1127,6 +1127,47 @@ pub(crate) fn add_item(e: &Ent, args: mlua::MultiValue) -> mlua::Result<()> {
     Ok(())
 }
 
+/// `Mob::Signal` of an NPC (a bot's too: `Bot::Signal` raises EVENT_SIGNAL for a bot script) and of a client.
+pub(crate) fn signal_call(e: &Ent, signal: i32) -> mlua::Result<()> {
+    match e.r.kind {
+        EntKind::Npc => e.host.act(HostAction::SignalNpc {
+            npc: e.r.id,
+            signal,
+        }),
+        EntKind::Client => e.host.act(HostAction::SignalClient {
+            client: e.r.id,
+            signal,
+        }),
+        _ => {}
+    }
+    Ok(())
+}
+
+/// `Lua_Client::GetGroup`, `Lua_Merc::GetGroup` and `Lua_Bot::GetGroup`.
+pub(crate) fn get_group(lua: &Lua, e: &Ent) -> mlua::Result<Value> {
+    if e.host.mob_get(e.r.id, "IsMerc", [0.0; 2]) != Some(1.0) {
+        client_or_bot(e, "GetGroup")?;
+    }
+    group_call(lua, e)
+}
+
+/// The group of a client, a merc or a bot (a null group for none).
+pub(crate) fn group_call(lua: &Lua, e: &Ent) -> mlua::Result<Value> {
+    let g = info(e).filter(|i| i.group_id != 0);
+    match g {
+        Some(i) => Ok(Value::UserData(lua.create_userdata(Group {
+            host: e.host.clone(),
+            id: i.group_id,
+            members: i.group_members.clone(),
+        })?)),
+        None => Ok(Value::UserData(lua.create_userdata(Group {
+            host: e.host.clone(),
+            id: 0,
+            members: vec![],
+        })?)),
+    }
+}
+
 /// A client or a bot (`Client::GetInv` and `Bot::GetInv` answer the same Lua calls).
 pub(crate) fn client_or_bot(e: &Ent, method: &str) -> mlua::Result<()> {
     if e.r.kind == EntKind::Client || info(e).is_some_and(|i| i.bot_id != 0) {
@@ -2658,20 +2699,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
-    m.add_method("Signal", |_, e, signal: i32| {
-        match e.r.kind {
-            EntKind::Npc => e.host.act(HostAction::SignalNpc {
-                npc: e.r.id,
-                signal,
-            }),
-            EntKind::Client => e.host.act(HostAction::SignalClient {
-                client: e.r.id,
-                signal,
-            }),
-            _ => {}
-        }
-        Ok(())
-    });
+    m.add_method("Signal", |_, e, signal: i32| signal_call(e, signal));
     m.add_method("CalculateHeadingToTarget", |_, e, (x, y): (f32, f32)| {
         Ok(info(e).map_or(0.0, |i| {
             e.host.heading_angle([i.pos[0], i.pos[1]], [x, y]) as f64
@@ -3624,25 +3652,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("IsRaidGrouped", |_, e, ()| {
         Ok(info(e).is_some_and(|i| i.raid_id != 0))
     });
-    m.add_method("GetGroup", |lua, e, ()| {
-        // Lua_Client::GetGroup and Lua_Merc::GetGroup
-        if e.host.mob_get(e.r.id, "IsMerc", [0.0; 2]) != Some(1.0) {
-            client_only(e, "GetGroup")?;
-        }
-        let g = info(e).filter(|i| i.group_id != 0);
-        match g {
-            Some(i) => Ok(Value::UserData(lua.create_userdata(Group {
-                host: e.host.clone(),
-                id: i.group_id,
-                members: i.group_members.clone(),
-            })?)),
-            None => Ok(Value::UserData(lua.create_userdata(Group {
-                host: e.host.clone(),
-                id: 0,
-                members: vec![],
-            })?)),
-        }
-    });
+    m.add_method("GetGroup", |lua, e, ()| get_group(lua, e));
     // GetFactionLevel(char_id, npc_id, race, class, deity, faction, npc): Client::GetFactionLevel
     // with the faction values of this client and the race / class / deity given
     m.add_method(

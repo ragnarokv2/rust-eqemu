@@ -8,7 +8,7 @@ use crate::api::{EntityList, mk, null};
 use crate::bindings::Ent;
 use crate::data_api::{get, mob_scope, set};
 use crate::host::{EntKind, HostAction, MobOp};
-use mlua::{Lua, Table, UserDataMethods, Variadic};
+use mlua::{IntoLua, Lua, Table, UserDataMethods, Variadic};
 use std::rc::{Rc, Weak};
 
 /// `eq.get_bot_*_by_id` and `eq.get_bot_ids_by_character_id` (lua_general.cpp:5438-5500): the zone's answer from
@@ -656,6 +656,125 @@ pub(crate) fn add_bot_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         });
     }
+    // the getters a client answers from its profile and a bot from its own: the zone reads the base stats, the
+    // abbreviations and the instrument modifier by the entity (get_api.rs rows)
+    for name in [
+        "GetBaseSTR",
+        "GetBaseSTA",
+        "GetBaseAGI",
+        "GetBaseDEX",
+        "GetBaseINT",
+        "GetBaseWIS",
+        "GetBaseCHA",
+        "GetInstrumentMod",
+        "GetClassAbbreviation",
+        "GetRaceAbbreviation",
+    ] {
+        crate::get_api::add_getter(m, name);
+    }
+    // Bot::GetHealAmt / GetSpellDmg: the item bonuses' heal amount and spell damage
+    m.add_method("GetHealAmount", |_, e, ()| {
+        crate::api::client_or_bot(e, "GetHealAmount")?;
+        Ok(e.host
+            .stat_bonuses(e.r.id, 0)
+            .map_or(0, |b| b.more.heal_amt))
+    });
+    m.add_method("GetSpellDamage", |_, e, ()| {
+        crate::api::client_or_bot(e, "GetSpellDamage")?;
+        Ok(e.host
+            .stat_bonuses(e.r.id, 0)
+            .map_or(0, |b| b.more.spell_dmg))
+    });
+    // ApplySpell / ApplySpellGroup / ApplySpellRaid(spell[, duration[, level[, allow_pets[, is_raid_group_only]]]]) and the
+    // SetSpellDuration trio: a bot's (`Bot::ApplySpell`, `Bot::SetSpellDuration`) - a client's keep their own script
+    // functions (`bindings.rs`). shortcut: the level is not passed on, as in `Bot::ApplySpell`'s port. The C++ quirk: the
+    // raid forms with a duration of `ApplySpell` allow pets.
+    for (name, kind, set_duration) in [
+        ("ApplySpell", 0u8, false),
+        ("ApplySpellGroup", 1, false),
+        ("ApplySpellRaid", 2, false),
+        ("SetSpellDuration", 0, true),
+        ("SetSpellDurationGroup", 1, true),
+        ("SetSpellDurationRaid", 2, true),
+    ] {
+        m.add_method(name, move |lua, e, args: mlua::MultiValue| {
+            if !crate::api::info(e).is_some_and(|i| i.bot_id != 0) {
+                // not a bot: the class's own script function (a client's `ApplySpell` ...)
+                let chain: &[&str] = if e.r.kind == EntKind::Client {
+                    &["Client", "Mob", "Entity"]
+                } else {
+                    &["NPC", "Mob", "Entity"]
+                };
+                return match crate::bindings::class_lookup(lua, chain, name.into_lua(lua)?)? {
+                    mlua::Value::Function(f) => {
+                        let me = crate::api::mk(lua, &e.host, e.r)?;
+                        let mut all = vec![mlua::Value::UserData(me)];
+                        all.extend(args);
+                        f.call::<()>(mlua::MultiValue::from_iter(all))
+                    }
+                    _ => Err(mlua::Error::runtime(format!(
+                        "attempt to call method '{name}' (a nil value)"
+                    ))),
+                };
+            }
+            let n = |i: usize| match args.iter().nth(i) {
+                Some(mlua::Value::Integer(v)) => *v,
+                Some(mlua::Value::Number(v)) => *v as i64,
+                _ => 0,
+            };
+            let flag = |i: usize, default: bool| match args.iter().nth(i) {
+                Some(mlua::Value::Boolean(b)) => *b,
+                _ => default,
+            };
+            // Lua_Bot::ApplySpellRaid(spell, duration) and up: pets are allowed (an upstream quirk of ApplySpell)
+            let pets_default = kind == 2 && !set_duration && args.len() >= 2;
+            op(
+                e,
+                MobOp::BotApplySpell {
+                    spell: n(0) as i32,
+                    duration: n(1) as i32,
+                    // the C++ default level is -1
+                    level: if args.len() > 2 { n(2) as i32 } else { -1 },
+                    kind,
+                    allow_pets: flag(3, pets_default),
+                    raid_group_only: flag(4, true),
+                    set_duration,
+                },
+            );
+            Ok(())
+        });
+    }
+    // Signal(id) and SendPayload(id[, value]) of a bot raise EVENT_SIGNAL / EVENT_PAYLOAD for its script
+    m.add_method("Signal", |_, e, signal: i32| {
+        crate::api::signal_call(e, signal)
+    });
+    m.add_method("SendPayload", |_, e, (id, value): (i32, Option<String>)| {
+        crate::mob_api::send_payload(e, id, value)
+    });
+    // GetGroup(): the group of the bot (a null one for none); IsGrouped
+    m.add_method("GetGroup", |lua, e, ()| crate::api::get_group(lua, e));
+    m.add_method("IsGrouped", |_, e, ()| {
+        Ok(crate::api::info(e).is_some_and(|i| i.group_id != 0))
+    });
+    // DeleteBot(): the bot's rows go (`Bot::DeleteBot`); ReloadBotSpells(): the spell lists again (`AI_AddBotSpells`, true
+    // with a list); ReloadBotSpellSettings(): `bot_spell_settings` again
+    m.add_method("DeleteBot", move |_, e, ()| {
+        bot_only(e, "DeleteBot")?;
+        op(e, MobOp::BotReload { what: 0 });
+        Ok(())
+    });
+    m.add_method("ReloadBotSpells", move |_, e, ()| {
+        bot_only(e, "ReloadBotSpells")?;
+        op(e, MobOp::BotReload { what: 1 });
+        Ok(e.host
+            .mob_get(e.r.id, "BotHasSpellList", [0.0; 2])
+            .is_some_and(|v| v != 0.0))
+    });
+    m.add_method("ReloadBotSpellSettings", move |_, e, ()| {
+        bot_only(e, "ReloadBotSpellSettings")?;
+        op(e, MobOp::BotReload { what: 2 });
+        Ok(())
+    });
     m.add_method("GetBotID", |_, e, ()| {
         Ok(crate::api::info(e).map_or(0, |i| i.bot_id))
     });

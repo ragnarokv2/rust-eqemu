@@ -17,6 +17,8 @@ enum Who {
     Merc,
     /// `Client` and `Merc` both have the method (`Sit`, `Stand`)
     ClientOrMerc,
+    /// `Client` and `Bot` both have the method (`GetBaseSTR` ...)
+    ClientOrBot,
 }
 
 #[derive(Clone, Copy)]
@@ -83,8 +85,8 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("IsAutoFireEnabled", Client, Bool),
     ("GetDuelTarget", Client, Int),
     ("AccountName", Client, Str),
-    ("GetClassAbbreviation", Client, Str),
-    ("GetRaceAbbreviation", Client, Str),
+    ("GetClassAbbreviation", ClientOrBot, Str),
+    ("GetRaceAbbreviation", ClientOrBot, Str),
     ("IsMultiQuestEnabled", Npc, Bool),
     ("HasAISpellEffect", Npc, Bool),
     ("HasSpecialAbilities", Npc, Bool),
@@ -235,13 +237,13 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetAFK", Client, Int),
     ("GetBaseFace", Client, Int),
     ("GetFace", Client, Int),
-    ("GetBaseSTR", Client, Int),
-    ("GetBaseSTA", Client, Int),
-    ("GetBaseCHA", Client, Int),
-    ("GetBaseDEX", Client, Int),
-    ("GetBaseINT", Client, Int),
-    ("GetBaseAGI", Client, Int),
-    ("GetBaseWIS", Client, Int),
+    ("GetBaseSTR", ClientOrBot, Int),
+    ("GetBaseSTA", ClientOrBot, Int),
+    ("GetBaseCHA", ClientOrBot, Int),
+    ("GetBaseDEX", ClientOrBot, Int),
+    ("GetBaseINT", ClientOrBot, Int),
+    ("GetBaseAGI", ClientOrBot, Int),
+    ("GetBaseWIS", ClientOrBot, Int),
     ("GetEXP", Client, Int),
     ("GetPVPPoints", Client, Int),
     ("GetRadiantCrystals", Client, Int),
@@ -270,7 +272,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetMeleeMitigation", Mob, Int),
     ("GetWeaponDamageBonus", Mob, Int),
     ("CalcEXP", Client, Int),
-    ("GetInstrumentMod", Client, Int),
+    ("GetInstrumentMod", ClientOrBot, Int),
     // lua_merc.cpp
     ("GetCostFormula", Merc, Int),
     ("GetHatedCount", Merc, Int),
@@ -451,6 +453,8 @@ fn allowed(e: &Ent, who: Who, name: &str) -> mlua::Result<bool> {
         (Merc, EntKind::Npc) => is_merc(),
         (ClientOrMerc, EntKind::Client) => true,
         (ClientOrMerc, EntKind::Npc) => is_merc(),
+        (ClientOrBot, EntKind::Client) => true,
+        (ClientOrBot, EntKind::Npc) => e.host.mob(e.r.id).is_some_and(|i| i.bot_id != 0),
         _ => false,
     };
     if ok {
@@ -484,47 +488,55 @@ fn nums(args: &Variadic<Value>) -> [f64; 4] {
     out
 }
 
+/// One row of `GETTERS` as a method: `bot_api` registers the rows a bot answers too under the `Bot` class.
+pub(crate) fn add_getter<M: UserDataMethods<Ent>>(m: &mut M, name: &'static str) {
+    let Some(&(_, who, ty)) = GETTERS.iter().find(|g| g.0 == name) else {
+        return;
+    };
+    m.add_method(name, move |lua, e, args: Variadic<Value>| {
+        let a = nums(&args);
+        if matches!(ty, List) {
+            let v = if allowed(e, who, name)? {
+                e.host.mob_get_list(e.r.id, name)
+            } else {
+                None
+            };
+            return Ok(Value::Table(
+                lua.create_sequence_from(v.unwrap_or_default())?,
+            ));
+        }
+        if matches!(ty, Str) {
+            let v = if allowed(e, who, name)? {
+                e.host.mob_get_str(e.r.id, name, [a[0], a[1]])
+            } else {
+                None
+            };
+            return Ok(Value::String(lua.create_string(v.unwrap_or_default())?));
+        }
+        let v = if allowed(e, who, name)? {
+            e.host.mob_get(e.r.id, name, [a[0], a[1]]).unwrap_or(0.0)
+        } else {
+            0.0
+        };
+        Ok(match ty {
+            Int => Value::Integer(v as i64),
+            Float => Value::Number(v),
+            Bool => Value::Boolean(v != 0.0),
+            Ent => Value::UserData(crate::api::mk(
+                lua,
+                &e.host,
+                crate::api::kind_of(&e.host, v as u32),
+            )?),
+            Str | List => Value::Nil,
+        })
+    });
+}
+
 pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     crate::exp_mod_api::add_client_methods(m);
     crate::lockout_api::add_client_methods(m);
-    for &(name, who, ty) in GETTERS {
-        m.add_method(name, move |lua, e, args: Variadic<Value>| {
-            let a = nums(&args);
-            if matches!(ty, List) {
-                let v = if allowed(e, who, name)? {
-                    e.host.mob_get_list(e.r.id, name)
-                } else {
-                    None
-                };
-                return Ok(Value::Table(
-                    lua.create_sequence_from(v.unwrap_or_default())?,
-                ));
-            }
-            if matches!(ty, Str) {
-                let v = if allowed(e, who, name)? {
-                    e.host.mob_get_str(e.r.id, name, [a[0], a[1]])
-                } else {
-                    None
-                };
-                return Ok(Value::String(lua.create_string(v.unwrap_or_default())?));
-            }
-            let v = if allowed(e, who, name)? {
-                e.host.mob_get(e.r.id, name, [a[0], a[1]]).unwrap_or(0.0)
-            } else {
-                0.0
-            };
-            Ok(match ty {
-                Int => Value::Integer(v as i64),
-                Float => Value::Number(v),
-                Bool => Value::Boolean(v != 0.0),
-                Ent => Value::UserData(crate::api::mk(
-                    lua,
-                    &e.host,
-                    crate::api::kind_of(&e.host, v as u32),
-                )?),
-                Str | List => Value::Nil,
-            })
-        });
+    for &(name, _, _) in GETTERS {
+        add_getter(m, name);
     }
     // HasNPCSpecialAtk(letters): every letter's special ability is set (Mob::HasNPCSpecialAtk); an unknown
     // letter is false, an empty string true

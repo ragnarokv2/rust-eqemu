@@ -197,20 +197,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     // SendPayload(payload_id, payload_value): EVENT_PAYLOAD of the NPC or the client
     m.add_method(
         "SendPayload",
-        |_, e, (payload_id, value): (i32, Option<String>)| {
-            let kind = match e.r.kind {
-                EntKind::Npc => 0,
-                EntKind::Client => 1,
-                _ => return Ok(()),
-            };
-            e.host.act(HostAction::Payload {
-                kind,
-                id: e.r.id,
-                payload_id,
-                value: value.unwrap_or_default(),
-            });
-            Ok(())
-        },
+        |_, e, (payload_id, value): (i32, Option<String>)| send_payload(e, payload_id, value),
     );
     // Mob::TryMoveAlong(distance, angle[, send])
     m.add_method(
@@ -1044,4 +1031,24 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     ] {
         m.add_method(name, move |_, e, ()| Ok(info(e).map_or(0, |m| m.nimbus[i])));
     }
+}
+
+/// `SendPayload(payload_id, payload_value)`: EVENT_PAYLOAD of the NPC (a bot too: `Bot::SendPayload`) or the client.
+pub(crate) fn send_payload(
+    e: &crate::bindings::Ent,
+    payload_id: i32,
+    value: Option<String>,
+) -> mlua::Result<()> {
+    let kind = match e.r.kind {
+        crate::host::EntKind::Npc => 0,
+        crate::host::EntKind::Client => 1,
+        _ => return Ok(()),
+    };
+    e.host.act(crate::host::HostAction::Payload {
+        kind,
+        id: e.r.id,
+        payload_id,
+        value: value.unwrap_or_default(),
+    });
+    Ok(())
 }

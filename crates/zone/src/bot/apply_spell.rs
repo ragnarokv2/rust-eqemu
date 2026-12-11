@@ -112,7 +112,7 @@ impl Server {
     /// `Bot::ApplySpell(spell_id, duration, level, apply_type, allow_pets, is_raid_group_only)`: each of the list gets
     /// `Mob::ApplySpellBuff`. shortcut: the `level` override of the buff is not passed on (`ActOp::ApplySpellBuff`
     /// has none).
-    pub async fn bot_apply_spell(
+    pub fn bot_apply_spell(
         &mut self,
         bot: u16,
         spell_id: i32,
@@ -120,41 +120,49 @@ impl Server {
         apply_type: ApplySpellType,
         allow_pets: bool,
         is_raid_group_only: bool,
-    ) {
-        for m in self.bot_get_apply_spell_list(bot, apply_type, allow_pets, is_raid_group_only) {
-            self.quest_act(
-                m,
-                eq_quest_lua::ActOp::ApplySpellBuff {
-                    spell: spell_id,
-                    duration,
-                },
-            )
-            .await;
-        }
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        Box::pin(async move {
+            for m in self.bot_get_apply_spell_list(bot, apply_type, allow_pets, is_raid_group_only)
+            {
+                self.quest_act(
+                    m,
+                    eq_quest_lua::ActOp::ApplySpellBuff {
+                        spell: spell_id,
+                        duration,
+                    },
+                )
+                .await;
+            }
+        })
     }
 
     /// `Bot::SetSpellDuration(spell_id, duration, level, apply_type, allow_pets, is_raid_group_only)`: each of the list
-    /// gets `Mob::SetBuffDuration`. shortcut: the level override is not passed on.
-    pub async fn bot_set_spell_duration(
+    /// gets `Mob::SetBuffDuration` (with the level).
+    #[allow(clippy::too_many_arguments)] // the C++ signature
+    pub fn bot_set_spell_duration(
         &mut self,
         bot: u16,
         spell_id: i32,
         duration: i32,
+        level: i32,
         apply_type: ApplySpellType,
         allow_pets: bool,
         is_raid_group_only: bool,
-    ) {
-        for m in self.bot_get_apply_spell_list(bot, apply_type, allow_pets, is_raid_group_only) {
-            self.quest_act(
-                m,
-                eq_quest_lua::ActOp::SetBuffDuration {
-                    spell: spell_id,
-                    duration,
-                    level: -1,
-                },
-            )
-            .await;
-        }
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        Box::pin(async move {
+            for m in self.bot_get_apply_spell_list(bot, apply_type, allow_pets, is_raid_group_only)
+            {
+                self.quest_act(
+                    m,
+                    eq_quest_lua::ActOp::SetBuffDuration {
+                        spell: spell_id,
+                        duration,
+                        level,
+                    },
+                )
+                .await;
+            }
+        })
     }
 }
 

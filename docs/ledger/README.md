@@ -13,7 +13,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | GM commands | `gm-commands.tsv` | 164 | 0 | 164 | 164 | 0 | 0 | 0 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 0 | 134 | 134 | 0 | 0 | 0 |
 | Quest events | `quest-events.tsv` | 150 | 2 | 148 | 148 | 0 | 0 | 2 |
-| Lua API | `lua-api.tsv` | 4680 | 0 | 4680 | 4654 | 26 | 0 | 52 |
+| Lua API | `lua-api.tsv` | 4680 | 0 | 4680 | 4680 | 0 | 0 | 49 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 59 | 468 | 468 | 0 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 47 | 956 | 956 | 0 | 0 | not counted |
 | Upstream functions | `functions.tsv` | 14760 | 8274 | 6486 | 6486 | 0 | 0 | not counted |
@@ -82,8 +82,6 @@ Excluded: upstream 1d9cb5c has the Lua handler but no call site raises it: 1; up
 ### Lua API (`lua-api.tsv`)
 
 Unit: a name a quest script can use, from the luabind registrations of `zone/lua_*.cpp`: a method or property of a class, a function of a namespace (`eq.x`), a constant (`Slot.x`). Overloads of one name are one unit. Present: the Rust bindings register that name: for a method or property, `eq_quest_lua::api_list` lists it for the class (it records what each binding's own registration code adds; `Entity`, `Mob`, `Client`, `NPC` and `Corpse` share one Rust type, so a name registered there counts for all five); for a function or constant, a fresh Lua state has it in the global table of that name. Bot: a string in an eq-bot file holds `:Name`, `.name` or `Table.name`.
-
-Missing (26): `Bot:ApplySpell`, `Bot:ApplySpellGroup`, `Bot:ApplySpellRaid`, `Bot:DeleteBot`, `Bot:GetBaseAGI`, `Bot:GetBaseCHA`, `Bot:GetBaseDEX`, `Bot:GetBaseINT`, `Bot:GetBaseSTA`, `Bot:GetBaseSTR`, `Bot:GetBaseWIS`, `Bot:GetClassAbbreviation`, `Bot:GetGroup`, `Bot:GetHealAmount`, `Bot:GetInstrumentMod`, `Bot:GetRaceAbbreviation`, `Bot:GetSpellDamage`, `Bot:IsGrouped`, `Bot:ReloadBotSpellSettings`, `Bot:ReloadBotSpells`, `Bot:SendPayload`, `Bot:SetSpellDuration`, `Bot:SetSpellDurationGroup`, `Bot:SetSpellDurationRaid`, `Bot:Signal`, `BotList.entries (property)`.
 
 ### Spell effect ids (`spell-effects.tsv`)
 

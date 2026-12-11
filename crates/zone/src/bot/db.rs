@@ -1,4 +1,5 @@
-//! `BotDatabase` (zone/bot_database.cpp): the `bot_data` and `bot_stances` rows of a bot.
+//! `BotDatabase` (zone/bot_database.cpp): the `bot_data` and `bot_stances` rows of a bot, and the one-field
+//! reads of `bot_data` (`GetOwnerID`, `GetBot*ByID`, `GetBotIDsByCharacterID`).
 
 use eq_db_repos::tables::bot_data::BotData;
 use eq_db_repos::tables::bot_inventories::BotInventories;
@@ -14,6 +15,62 @@ pub async fn find_bot(db: &Db, bot_id: u32) -> Option<BotData> {
     let mut c = db.conn().await.ok()?;
     let e = db.repo::<BotData>().find_one(&mut c, bot_id).await.ok()?;
     (e.bot_id != 0).then_some(e)
+}
+
+/// `BotDatabase::GetOwnerID` (bot_database.cpp:350): the owner's character id, 0 for no bot.
+pub async fn get_owner_id(db: &Db, bot_id: u32) -> u32 {
+    find_bot(db, bot_id).await.map_or(0, |e| e.owner_id)
+}
+
+/// `BotDatabase::GetBotClassByID` (2186): `Class::None` (0) for no bot.
+pub async fn get_bot_class_by_id(db: &Db, bot_id: u32) -> u8 {
+    find_bot(db, bot_id).await.map_or(0, |e| e.class_ as u8)
+}
+
+/// `BotDatabase::GetBotGenderByID` (2193): `Gender::Neuter` (2) for no bot.
+pub async fn get_bot_gender_by_id(db: &Db, bot_id: u32) -> u8 {
+    find_bot(db, bot_id).await.map_or(2, |e| e.gender as u8)
+}
+
+/// `BotDatabase::GetBotIDsByCharacterID` (2200): the bots of an owner, of one class when `class_id` is not 0.
+pub async fn get_bot_ids_by_character_id(db: &Db, character_id: u32, class_id: u8) -> Vec<u32> {
+    let Ok(mut c) = db.conn().await else {
+        return vec![];
+    };
+    let class = if class_id != 0 {
+        format!(" AND `class` = {class_id}")
+    } else {
+        String::new()
+    };
+    db.repo::<BotData>()
+        .get_where(&mut c, &format!("`owner_id` = {character_id}{class}"))
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|e| e.bot_id)
+        .collect()
+}
+
+/// `BotDatabase::GetBotLevelByID` (2227): 0 for no bot.
+pub async fn get_bot_level_by_id(db: &Db, bot_id: u32) -> u8 {
+    find_bot(db, bot_id).await.map_or(0, |e| e.level)
+}
+
+/// `BotDatabase::GetBotNameByID` (2234): empty for no bot.
+pub async fn get_bot_name_by_id(db: &Db, bot_id: u32) -> String {
+    find_bot(db, bot_id)
+        .await
+        .map_or_else(String::new, |e| e.name)
+}
+
+/// `BotDatabase::GetBotRaceByID` (2241): `Race::Doug` (0) for no bot.
+pub async fn get_bot_race_by_id(db: &Db, bot_id: u32) -> u16 {
+    find_bot(db, bot_id).await.map_or(0, |e| e.race as u16)
+}
+
+/// `BotDatabase::GetBotExtraHasteByID` (2248): 0 for no bot.
+pub async fn get_bot_extra_haste_by_id(db: &Db, bot_id: u32) -> i32 {
+    find_bot(db, bot_id).await.map_or(0, |e| e.extra_haste)
 }
 
 /// `BotDatabase::LoadStance`: the saved stance, None when the bot has no `bot_stances` row.
@@ -62,4 +119,62 @@ pub async fn load_item_rows(db: &Db, bot_id: u32) -> Vec<BotInventories> {
         .into_iter()
         .filter(|e| e.slot_id <= 22)
         .collect()
+}
+
+#[cfg(test)]
+mod getter_tests {
+    use super::*;
+    use crate::itest;
+
+    /// bot_database.cpp:350, 2186-2253: the one-field reads of `bot_data` and what each gives for a bot with
+    /// no row (`Class::None`, `Gender::Neuter`, level 0, no name, `Race::Doug`, no haste, owner 0), and
+    /// `GetBotIDsByCharacterID` with and without a class.
+    #[tokio::test]
+    async fn the_getters_read_one_field_and_default_without_a_row() {
+        itest::with_scratch(&[], |db| async move {
+            let prefix = db.t("");
+            for t in eq_db_repos::bot_scratch::tables() {
+                db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+            }
+            for q in eq_db_repos::bot_scratch::statements(&prefix) {
+                assert!(db.raw_ok(&q).await.is_some(), "{q}");
+            }
+            for (id, owner, class, gender, race, level, name) in [
+                (11u32, 5u32, 1u8, 0u8, 8u16, 30u8, "Tanka"),
+                (12, 5, 2, 1, 1, 12, "Heala"),
+                (13, 6, 1, 0, 2, 1, "Other"),
+            ] {
+                let sql = format!(
+                    "INSERT INTO `{prefix}bot_data` (`bot_id`, `owner_id`, `name`, `class`, `gender`, `race`, `level`, `extra_haste`) VALUES ({id}, {owner}, '{name}', {class}, {gender}, {race}, {level}, 7)"
+                );
+                assert!(db.raw_ok(&sql).await.is_some(), "{sql}");
+            }
+            assert_eq!(get_owner_id(&db, 11).await, 5);
+            assert_eq!(get_bot_class_by_id(&db, 12).await, 2);
+            assert_eq!(get_bot_gender_by_id(&db, 12).await, 1);
+            assert_eq!(get_bot_level_by_id(&db, 11).await, 30);
+            assert_eq!(get_bot_name_by_id(&db, 13).await, "Other");
+            assert_eq!(get_bot_race_by_id(&db, 11).await, 8);
+            assert_eq!(get_bot_extra_haste_by_id(&db, 11).await, 7);
+            assert_eq!(get_bot_ids_by_character_id(&db, 5, 0).await, [11, 12]);
+            assert_eq!(get_bot_ids_by_character_id(&db, 5, 2).await, [12]);
+            assert!(get_bot_ids_by_character_id(&db, 99, 0).await.is_empty());
+            // no row, and bot 0
+            for id in [0, 999] {
+                assert_eq!(
+                    (
+                        get_owner_id(&db, id).await,
+                        get_bot_class_by_id(&db, id).await,
+                        get_bot_gender_by_id(&db, id).await,
+                        get_bot_level_by_id(&db, id).await,
+                        get_bot_name_by_id(&db, id).await,
+                        get_bot_race_by_id(&db, id).await,
+                        get_bot_extra_haste_by_id(&db, id).await,
+                    ),
+                    (0, 0, 2, 0, String::new(), 0, 0)
+                );
+            }
+        })
+        .await;
+    }
 }

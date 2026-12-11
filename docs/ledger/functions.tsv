@@ -748,14 +748,14 @@ zone/bot_database.cpp BotDatabase::DeletePetItems	unknown		-
 zone/bot_database.cpp BotDatabase::DeletePetStats	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteStance	present	crates/zone/src/bot/commands/db.rs	-	evidence.tsv
 zone/bot_database.cpp BotDatabase::DeleteTimers	present	crates/zone/src/bot/commands/db.rs	-	evidence.tsv
-zone/bot_database.cpp BotDatabase::GetBotClassByID	unknown		-	
-zone/bot_database.cpp BotDatabase::GetBotExtraHasteByID	unknown		-	
-zone/bot_database.cpp BotDatabase::GetBotGenderByID	unknown		-	
-zone/bot_database.cpp BotDatabase::GetBotIDsByCharacterID	unknown		-	
-zone/bot_database.cpp BotDatabase::GetBotLevelByID	unknown		-	
-zone/bot_database.cpp BotDatabase::GetBotNameByID	unknown		-	
-zone/bot_database.cpp BotDatabase::GetBotRaceByID	unknown		-	
-zone/bot_database.cpp BotDatabase::GetOwnerID	unknown		-	
+zone/bot_database.cpp BotDatabase::GetBotClassByID	present	crates/zone/src/bot/db.rs	-	
+zone/bot_database.cpp BotDatabase::GetBotExtraHasteByID	present	crates/zone/src/bot/db.rs	-	
+zone/bot_database.cpp BotDatabase::GetBotGenderByID	present	crates/zone/src/bot/db.rs	-	
+zone/bot_database.cpp BotDatabase::GetBotIDsByCharacterID	present	crates/eq-quest-lua/src/host.rs	-	
+zone/bot_database.cpp BotDatabase::GetBotLevelByID	present	crates/zone/src/bot/db.rs	-	
+zone/bot_database.cpp BotDatabase::GetBotNameByID	present	crates/zone/src/bot/db.rs	-	
+zone/bot_database.cpp BotDatabase::GetBotRaceByID	present	crates/zone/src/bot/db.rs	-	
+zone/bot_database.cpp BotDatabase::GetOwnerID	present	crates/zone/src/bot/db.rs	-	
 zone/bot_database.cpp BotDatabase::GetRaceClassBitmask	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::GetSpellCastingChance	present	crates/zone/src/bot/spells/chances.rs	-	evidence.tsv
 zone/bot_database.cpp BotDatabase::LoadBot	present	crates/zone/src/bot/db.rs	-	

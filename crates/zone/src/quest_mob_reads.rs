@@ -5,6 +5,7 @@ use crate::Server;
 
 /// The Lua names this file answers
 pub(crate) const KEYS: &[&str] = &[
+    "GetSkill",
     "GetSkillDmgAmt",
     "GetMeleeDamageMod_SE",
     "GetMeleeMinDamageMod_SE",
@@ -50,6 +51,8 @@ impl Server {
         let skill = args[0] as i64 as usize;
         let m = || self.fighter(id).map(|m| *m);
         Some(match key {
+            // Mob::GetSkill: a client's skill value, an NPC's from its class and level caps
+            "GetSkill" => f64::from(m()?.get_skill(skill)),
             "GetSkillDmgAmt" => f64::from(f.skill_dmg_amt(&m()?, skill)),
             "GetMeleeDamageMod_SE" => f64::from(f.melee_damage_mod_se(&m()?, skill)),
             "GetMeleeMinDamageMod_SE" => f64::from(f.melee_min_damage_mod_se(&m()?, skill)),

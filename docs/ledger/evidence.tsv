@@ -8,7 +8,7 @@ lua-api	HateEntry.frenzy (property)	present	crates/eq-quest-lua/src/api.rs	h.set
 lua-api	HateEntry.null (property)	present	crates/eq-quest-lua/src/api.rs	h.set("null"
 lua-api	HateEntry.valid (property)	present	crates/eq-quest-lua/src/api.rs	h.set("valid"
 lua-api	ClientList.entries (property)	present	crates/eq-quest-lua/src/api.rs	l.list(lua, l.host.entities(EntKind::Client))
-lua-api	NPCList.entries (property)	present	crates/eq-quest-lua/src/api.rs	l.list(lua, l.host.entities(EntKind::Npc))
+lua-api	NPCList.entries (property)	present	crates/eq-quest-lua/src/api.rs	l.list(lua, npc_list(&l.host))
 lua-api	CorpseList.entries (property)	present	crates/eq-quest-lua/src/api.rs	l.list(lua, l.host.entities(EntKind::Corpse))
 lua-api	DoorList.entries (property)	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetDoorsList"
 lua-api	ObjectList.entries (property)	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetObjectList"
@@ -1522,7 +1522,7 @@ functions	zone/entity.cpp EntityList::GetMobByNpcTypeID	present	crates/eq-quest-
 functions	zone/entity.cpp EntityList::GetMobList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetMobList", |lua, l, ()| {
 functions	zone/entity.cpp EntityList::GetNPCByNPCTypeID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetNPCByNPCTypeID", move |lua, l, id: u32| {
 functions	zone/entity.cpp EntityList::GetNPCBySpawnID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetNPCBySpawnID", |lua, l, spawn_id: u32| {
-functions	zone/entity.cpp EntityList::GetNPCList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetNPCList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetNPCList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetNPCList", |lua, l, ()| l.list(lua, npc_list(&l.host)));
 functions	zone/entity.cpp EntityList::GetNPCsByIDs	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, in_list) in [("GetNPCsByIDs", false), ("GetNPCsByExcludedIDs", true)] {
 functions	zone/entity.cpp EntityList::GetObjectByDBID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetObjectByDBID", |lua, l, db_id: u32| {
 functions	zone/entity.cpp EntityList::GetObjectList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetObjectList", |lua, l, ()| {

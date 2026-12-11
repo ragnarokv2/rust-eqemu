@@ -457,6 +457,7 @@ impl Server {
             .filter_map(|(&id, n)| {
                 // the idle branch: not engaged (and not casting, not ported)
                 if !n.npc_aggro
+                    || n.bot.is_some()
                     || !n.spawned
                     || n.p_depop
                     || n.pet.is_some()
@@ -475,7 +476,13 @@ impl Server {
                 .npcs
                 .iter()
                 .filter(|&(&other, o)| {
-                    other != id && o.spawned && !o.p_depop && o.current_hp > 0 && o.aura.is_none()
+                    // `if (!mob->IsNPC()) continue;`: a bot is no victim of the scan (npc.cpp:4141)
+                    other != id
+                        && o.bot.is_none()
+                        && o.spawned
+                        && !o.p_depop
+                        && o.current_hp > 0
+                        && o.aura.is_none()
                 })
                 .map(|(&other, _)| other)
                 .collect();

@@ -489,14 +489,24 @@ impl Server {
                     // Mob::TrySpellOnDeath, then the killing NPC's TrySpellOnKill
                     Box::pin(self.try_spell_on_death(target)).await;
                     // (read again: the spell on death ran in between)
-                    if self.entity.npcs.contains_key(&source)
+                    // `killer->IsNPC()`: a bot is none (attack.cpp:1920)
+                    if self
+                        .entity
+                        .npcs
+                        .get(&source)
+                        .is_some_and(|n| n.bot.is_none())
                         && let Some(level) = self.entity.clients.get(&target).map(|c| c.level)
                     {
                         Box::pin(self.try_spell_on_kill(source, level, death_spell)).await;
                     }
                     let target =
                         Box::pin(self.client_melee_death(target, source, hit, death_spell)).await;
-                    if self.entity.npcs.contains_key(&source) {
+                    if self
+                        .entity
+                        .npcs
+                        .get(&source)
+                        .is_some_and(|n| n.bot.is_none())
+                    {
                         // EVENT_SLAY: an NPC killed a player
                         self.quest_event_npc(
                             crate::quest::Event::Slay,
@@ -646,7 +656,9 @@ impl Server {
         }
         // EVENT_NPC_SLAY on the NPC that killed it (a pet's owner)
         let slayer = self.ultimate_owner(source);
-        if self.entity.npcs.contains_key(&slayer) && slayer != target {
+        // `owner_or_self->IsNPC()`: a bot is none (attack.cpp:2480)
+        let slayer_npc = |s: &Self| s.entity.npcs.get(&slayer).is_some_and(|n| n.bot.is_none());
+        if slayer_npc(self) && slayer != target {
             self.quest_event_npc(
                 crate::quest::Event::NpcSlay,
                 slayer,
@@ -699,7 +711,7 @@ impl Server {
                 killer.as_ref(),
             );
             if let Some(sl) = self.emote_mob(slayer)
-                && self.entity.npcs.contains_key(&slayer)
+                && slayer_npc(self)
                 && slayer != target
             {
                 let sl_emote = self.entity.npcs[&slayer].npc_type.emoteid;

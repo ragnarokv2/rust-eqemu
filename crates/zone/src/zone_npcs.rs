@@ -1766,10 +1766,16 @@ impl Server {
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for id in ids {
             // EntityList::Depop: the pets of a player and the horses are kept
-            if self.entity.npcs.get(&id).is_some_and(|n| n.is_horse)
-                || self
-                    .pet_owner_of(id)
-                    .is_some_and(|o| self.entity.clients.contains_key(&o))
+            // (and the bots, which are no NPC of npc_list; a bot's pet is a pet of the bots' owners' kind)
+            if self
+                .entity
+                .npcs
+                .get(&id)
+                .is_some_and(|n| n.is_horse || n.bot.is_some())
+                || self.pet_owner_of(id).is_some_and(|o| {
+                    self.entity.clients.contains_key(&o)
+                        || self.entity.npcs.get(&o).is_some_and(|n| n.bot.is_some())
+                })
             {
                 continue;
             }

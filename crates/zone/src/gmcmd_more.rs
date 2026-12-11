@@ -661,7 +661,9 @@ impl Server {
             .npcs
             .values()
             .filter(|n| {
-                (search.is_empty()
+                // `!entity->IsNPC()` skips a bot (killallnpcs.cpp:31)
+                n.bot.is_none()
+                    && (search.is_empty()
                     || String::from_utf8_lossy(&n.name)
                         .to_lowercase()
                         .contains(&search))

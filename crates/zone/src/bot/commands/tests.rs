@@ -3059,3 +3059,29 @@ async fn a_clients_single_target_buff_lands_on_its_bot() {
     s.spells.insert_for_test(blast.clone());
     assert!(!s.spell_target_list(id, bot, &blast).contains(&bot));
 }
+
+/// entity.cpp:3135 `EntityList::Depop` and gm_commands/list.cpp:169: a bot is no NPC of `npc_list`, so a zone depop
+/// leaves it (and its pet) where it is, and `#list npcs` does not show it.
+#[tokio::test]
+async fn a_bot_is_no_npc_of_the_zone_depop_and_the_npc_list() {
+    use crate::spell_effects::tests::zone_fixture;
+    let (mut s, gm, npc) = zone_fixture();
+    s.entity.clients.get_mut(&gm).unwrap().admin = 255;
+    let bot = spawned(&mut s, gm, 1, "Bota", 1);
+    s.command_dispatch(gm, b"#list npcs", false).await;
+    let listed = said(&mut s, gm).join("|");
+    assert!(
+        listed.contains(&format!("({npc})")) || listed.contains(&npc.to_string()),
+        "{listed}"
+    );
+    assert!(!listed.contains("Bota"), "{listed}");
+    s.zone_depop(false).await;
+    assert!(
+        s.entity.npcs.get(&npc).is_none_or(|n| n.p_depop),
+        "the plain NPC depops"
+    );
+    assert!(
+        s.entity.npcs.get(&bot).is_some_and(|n| !n.p_depop),
+        "the bot stays"
+    );
+}

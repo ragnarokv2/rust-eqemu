@@ -42,7 +42,10 @@ fn group7c_client_skill_class_ornament_translocate() {
     let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
     let global = qdir.join("quests").join("global");
     std::fs::create_dir_all(&global).unwrap();
-    run_with(vec![], |st| async move {
+    // an augmentation sealer (a bag of type 53): the client keeps one in a general slot
+    let tweaks =
+        vec!["INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = 66180".to_string()];
+    run_with(tweaks, |st| async move {
         let p = st.prefix.clone();
         let mut c = st.conn().await;
         let script = format!(
@@ -56,12 +59,19 @@ function event_command(e)
     rec('class0', function() return me:GetClass() .. ',' .. me:GetClassAbbreviation() end)
     rec('skill0', function() return me:GetRawSkill(15) end)
     me:AddItem({{item_id = {WEAPON}, slot_id = 13}})
+    me:AddItem({{item_id = {WEAPON}, slot_id = 14}})
     me:SetBaseClass(4)
     me:CheckIncreaseSkill(15, nil, 100000)
+  elseif e.command == 'g7cc3' then
+    me:AddItem({{item_id = 66180, slot_id = 31}})
+  elseif e.command == 'g7cc4' then
+    me:UseAugmentContainer(30)
+    me:UseAugmentContainer(31)
   elseif e.command == 'g7cc2' then
     rec('class1', function() return me:GetClass() .. ',' .. me:GetClassAbbreviation() end)
     rec('skill1', function() return me:GetRawSkill(15) end)
     me:SetPrimaryWeaponOrnamentation(777)
+    me:SetSecondaryWeaponOrnamentation(888)
     me:SendOPTranslocateConfirm(me, 1422)
     me:SendOPTranslocateConfirm(me, 1422)
   end
@@ -86,7 +96,23 @@ end
         bot.say("#g7cc2");
         have.extend(wait_key(&mut c, &p, "doneg7cc2").await);
         tokio::time::sleep(Duration::from_millis(2500)).await;
+        // UseAugmentContainer (client.cpp:12290, Object::HandleAugmentation): a slot with no sealer is "not a container",
+        // a sealer with no items is "too few items"
+        bot.say("#g7cc3");
+        wait_key(&mut c, &p, "doneg7cc3").await;
+        tokio::time::sleep(Duration::from_millis(2500)).await;
+        bot.say("#g7cc4");
+        wait_key(&mut c, &p, "doneg7cc4").await;
+        tokio::time::sleep(Duration::from_millis(2500)).await;
         let mut bad: Vec<String> = Vec::new();
+        for line in [
+            "Error: This item is not a container!",
+            "Error: Too few items in augmentation container.",
+        ] {
+            if !bot.with_model(|m| m.texts.iter().any(|x| x.contains(line))) {
+                bad.push(format!("no '{line}' line arrived"));
+            }
+        }
         let got = |k: &str| have.get(&format!("n{k}")).cloned().unwrap_or_default();
         // the class the character was made with, then the base class of a ranger and the same class
         let class0 = got("class0");
@@ -116,12 +142,25 @@ end
         if ornament != Some(777) {
             bad.push(format!("ornament_idfile of the primary: {ornament:?}"));
         }
-        if !bot.with_model(|m| {
-            m.texts
-                .iter()
-                .any(|x| x.contains("Your primary weapon appearance has been modified."))
-        }) {
-            bad.push("no 'primary weapon appearance' line arrived".into());
+        let second: Option<u32> = c
+            .query_first(format!(
+                "SELECT ornament_idfile FROM {p}inventory WHERE slot_id = 14 AND character_id = (SELECT id FROM {p}character_data WHERE name = 'Callbot')"
+            ))
+            .await
+            .unwrap();
+        if second != Some(888) {
+            bad.push(format!("ornament_idfile of the secondary: {second:?}"));
+        }
+        for which in ["primary", "secondary"] {
+            if !bot.with_model(|m| {
+                m.texts.iter().any(|x| {
+                    x.contains(&format!(
+                        "Your {which} weapon appearance has been modified."
+                    ))
+                })
+            }) {
+                bad.push(format!("no '{which} weapon appearance' line arrived"));
+            }
         }
         let sent = bot.op_count(eq_rof2::ops::OP_Translocate) - translocates;
         if sent != 1 {

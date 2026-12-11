@@ -1231,19 +1231,27 @@ impl Server {
         let mob = u16::try_from(mob_id).ok();
         let offered = mob.is_some_and(|m| c.tasks.can_accept_new_task(task_id, m));
         c.tasks.clear_last_offers();
-        let pos = c.position;
-        let near = mob.and_then(|m| self.entity.npcs.get(&m)).is_some_and(|n| {
+        let near = self.task_giver_near(client_id, mob);
+        let Some(mob) = mob.filter(|_| offered && near) else {
+            return;
+        };
+        self.accept_task(client_id, task_id, mob, true).await;
+    }
+
+    /// The NPC part of `ClientTaskState::CanAcceptNewTask`: the offering NPC is still there and within
+    /// MAX_TASK_SELECT_DISTANCE (60) of the client.
+    pub(crate) fn task_giver_near(&self, client_id: u16, mob: Option<u16>) -> bool {
+        let Some(pos) = self.entity.clients.get(&client_id).map(|c| c.position) else {
+            return false;
+        };
+        mob.and_then(|m| self.entity.npcs.get(&m)).is_some_and(|n| {
             let (dx, dy, dz) = (
                 pos[0] - n.position[0],
                 pos[1] - n.position[1],
                 pos[2] - n.position[2],
             );
             (dx * dx + dy * dy + dz * dz).sqrt() <= 60.0
-        });
-        let Some(mob) = mob.filter(|_| offered && near) else {
-            return;
-        };
-        self.accept_task(client_id, task_id, mob, true).await;
+        })
     }
 
     pub async fn accept_task(

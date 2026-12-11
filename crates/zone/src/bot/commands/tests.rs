@@ -3031,6 +3031,55 @@ async fn a_buff_tic_on_a_bot_raises_the_bot_event_and_can_skip_the_tic() {
     }
 }
 
+/// `Mob:DamageHateListBots` and `Mob:DamageAreaBots` (lua_mob.cpp:2941, 2921) hurt only bots; the NPC filters leave
+/// bots out (`Bot::IsNPC` is false, bot.h:326) and the client filter leaves them too.
+#[tokio::test]
+async fn the_bot_damage_filters_take_only_bots() {
+    let (mut s, id) = server();
+    let target = spawned(&mut s, id, 1, "Bota", 1);
+    let source = spawned(&mut s, id, 2, "Botb", 2);
+    {
+        let h = &mut s.entity.npcs.get_mut(&source).unwrap().combat.hate;
+        h.add(id, 10, 0);
+        h.add(target, 10, 0);
+    }
+    let hp = |s: &Server, m: u16| s.mob_hp(m).unwrap().0;
+    let (bot_hp, client_hp) = (hp(&s, target), hp(&s, id));
+    let list = |filter| eq_quest_lua::ActOp::DamageHateList {
+        damage: 5,
+        distance: 0,
+        filter,
+        percent: false,
+    };
+    s.quest_act(source, list(2)).await;
+    assert_eq!(hp(&s, target), bot_hp, "the NPC filter leaves bots out");
+    s.quest_act(source, list(3)).await;
+    assert_eq!(hp(&s, target), bot_hp - 5, "the bot filter hits the bot");
+    assert_eq!(hp(&s, id), client_hp, "and not the client");
+    let area = |filter| eq_quest_lua::HostAction::MobOp {
+        id: u32::from(source),
+        op: eq_quest_lua::MobOp::DamageArea {
+            damage: 5,
+            distance: 0,
+            filter,
+            percent: false,
+        },
+    };
+    s.quest_do(area(2)).await;
+    assert_eq!(
+        hp(&s, target),
+        bot_hp - 5,
+        "the NPC area filter leaves bots out"
+    );
+    s.quest_do(area(3)).await;
+    assert_eq!(
+        hp(&s, target),
+        bot_hp - 10,
+        "the bot area filter hits the bot"
+    );
+    assert_eq!(hp(&s, id), client_hp, "and not the client");
+}
+
 /// `Mob::SpellOnTarget` (spells.cpp): a client's beneficial single target spell lands on its bot, as on any mob it is
 /// aimed at; a bot is on its owner's side, so the target list keeps it.
 #[tokio::test]

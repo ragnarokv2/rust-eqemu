@@ -827,6 +827,16 @@ pub fn accept_new_task(task_id: u32) -> Vec<u8> {
     b
 }
 
+/// The OP_SharedTaskAcceptNew the client sends: two unknown words, the task master's entity id, the task id and the
+/// reward multiplier.
+pub fn shared_task_accept(task_id: u32, master: u32) -> Vec<u8> {
+    let mut b = vec![0u8; 8];
+    b.extend(master.to_le_bytes());
+    b.extend(task_id.to_le_bytes());
+    b.extend(1.0f32.to_le_bytes());
+    b
+}
+
 /// The OP_TradeSkillCombine the client sends (NewCombine_Struct: the container slot and an
 /// invalid guild tribute slot, two RoF2 InventorySlot_Structs).
 pub fn combine(container_slot: i16) -> Vec<u8> {

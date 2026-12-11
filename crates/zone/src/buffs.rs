@@ -729,6 +729,12 @@ impl Server {
     }
 
     pub(crate) fn fade_spell_buff(&mut self, id: u16, slot: usize) {
+        self.fade_spell_buff_recalc(id, slot, true);
+    }
+
+    /// `Mob::BuffFadeBySlot(slot, iRecalcBonuses)`: without the recalculation the bonuses of the faded buff stay until the
+    /// next one
+    pub(crate) fn fade_spell_buff_recalc(&mut self, id: u16, slot: usize, recalc: bool) {
         // Mob::BuffFadeBySlot: EVENT_SPELL_FADE right after the client's fade packet; a non-zero
         // return ends the fade there, so the buff stays in its slot (kept from the C++)
         let mut packet_sent = false;
@@ -759,7 +765,9 @@ impl Server {
         if !packet_sent {
             self.queue_buff_packet(id, slot, &buff, true);
         }
-        self.recalculate_buffs(id);
+        if recalc {
+            self.recalculate_buffs(id);
+        }
         // BuffFadeBySlot -> SE_Charm: the NPC is nobody's pet any more
         if self
             .spells

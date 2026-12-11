@@ -3,7 +3,7 @@
 //! mob id 0, the key `Group:<name>` / `Raid:<name>` and the group or raid id as the first argument.
 //! `Raid:BalanceHP` is bound as the no-op the C++ call is (no caster); the rest of the group and raid calls are in `api.rs`.
 
-use mlua::{AnyUserData, UserDataMethods};
+use mlua::{AnyUserData, UserDataMethods, Value};
 
 use crate::api::{Group, Raid, kind_of, mk};
 use crate::bindings::Ent;
@@ -62,17 +62,36 @@ pub(crate) fn add_group_methods<M: UserDataMethods<Group>>(m: &mut M) {
             _ => false,
         })
     });
-    m.add_method("GetMemberRole", |_, g, member: Option<AnyUserData>| {
-        let id = member
-            .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r))
-            .filter(|r| r.kind != EntKind::Null)
-            .map_or(0, |r| r.id);
-        Ok(if g.id == 0 || id == 0 {
-            0
-        } else {
-            g.host
-                .mob_get(0, "Group:GetMemberRole", [f64::from(g.id), f64::from(id)])
-                .unwrap_or(0.0) as u32
+    // GetMemberRole(mob) / GetMemberRole(name) (lua_group.cpp:142-149); the name is case-insensitive
+    m.add_method("GetMemberRole", |_, g, member: mlua::Value| {
+        if g.id == 0 {
+            return Ok(0);
+        }
+        Ok(match member {
+            mlua::Value::String(n) => {
+                let n = n.to_str()?.to_string();
+                g.host
+                    .mob_get_str(0, "Group:MemberRoles", [f64::from(g.id), 0.0])
+                    .and_then(|l| {
+                        l.lines().find_map(|row| {
+                            let (name, role) = row.split_once('\t')?;
+                            name.eq_ignore_ascii_case(&n)
+                                .then(|| role.parse::<u32>().unwrap_or(0))
+                        })
+                    })
+                    .unwrap_or(0)
+            }
+            mlua::Value::UserData(u) => {
+                let id = ent_of(Some(u)).map_or(0, |r| r.id);
+                if id == 0 {
+                    0
+                } else {
+                    g.host
+                        .mob_get(0, "Group:GetMemberRole", [f64::from(g.id), f64::from(id)])
+                        .unwrap_or(0.0) as u32
+                }
+            }
+            _ => 0,
         })
     });
     // GetTotalGroupDamage(mob): the damage the members in the zone did to it (its hate list)
@@ -101,13 +120,26 @@ pub(crate) fn add_group_methods<M: UserDataMethods<Group>>(m: &mut M) {
     });
     m.add_method(
         "GroupMessage",
-        |_, g, (sender, msg): (Option<AnyUserData>, String)| {
+        // GroupMessage(sender, message) or GroupMessage(sender, language, message) (lua_group.cpp:57, 62)
+        |_, g, (sender, a, b): (Option<AnyUserData>, Value, Option<String>)| {
+            let (language, msg) = match (a, b) {
+                (Value::Integer(n), Some(m)) => (n as u8, m),
+                (Value::Number(n), Some(m)) => (n as u8, m),
+                (_, Some(m)) => (0, m),
+                (Value::String(s), None) => (0, s.to_string_lossy().to_string()),
+                (Value::Integer(n), None) => (0, n.to_string()),
+                (Value::Number(n), None) => (0, n.to_string()),
+                _ => (0, String::new()),
+            };
             let s = sender
                 .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r))
                 .filter(|r| r.kind == EntKind::Client);
             if let (true, Some(s)) = (g.id != 0, s) {
-                g.host
-                    .act(HostAction::GroupOp(GroupOp::Message { sender: s.id, msg }));
+                g.host.act(HostAction::GroupOp(GroupOp::Message {
+                    sender: s.id,
+                    language,
+                    msg,
+                }));
             }
             Ok(())
         },
@@ -217,18 +249,45 @@ pub(crate) fn add_raid_methods<M: UserDataMethods<Raid>>(m: &mut M) {
                 .unwrap_or(1000.0) as u32
         })
     });
-    m.add_method("IsLeader", |_, r, name: String| {
-        Ok(r.id != 0
-            && r.host
-                .mob_get_str(0, "Raid:GetLeaderName", [f64::from(r.id), 0.0])
-                .is_some_and(|l| l.eq_ignore_ascii_case(&name)))
+    // IsLeader(name) / IsLeader(client) (lua_raid.cpp:92-102)
+    m.add_method("IsLeader", |_, r, who: mlua::Value| {
+        if r.id == 0 {
+            return Ok(false);
+        }
+        let gid = [f64::from(r.id), 0.0];
+        Ok(match who {
+            mlua::Value::String(n) => {
+                let n = n.to_str()?.to_string();
+                r.host
+                    .mob_get_str(0, "Raid:GetLeaderName", gid)
+                    .is_some_and(|l| l.eq_ignore_ascii_case(&n))
+            }
+            mlua::Value::UserData(u) => ent_of(Some(u)).is_some_and(|c| {
+                r.host.mob_get(0, "Raid:GetLeader", gid).unwrap_or(0.0) as u32 == c.id
+            }),
+            _ => false,
+        })
     });
-    // IsGroupLeader(name): the member is the leader of its raid group
-    m.add_method("IsGroupLeader", |_, r, name: String| {
-        Ok(r.id != 0
-            && r.host
-                .mob_get_str(0, "Raid:GetGroupLeaderNames", [f64::from(r.id), 0.0])
-                .is_some_and(|l| l.split('\n').any(|n| n.eq_ignore_ascii_case(&name))))
+    // IsGroupLeader(name): the member is the leader of its raid group. IsGroupLeader(client) is
+    // upstream's loop over `m.member == c`, true for any member of the raid (raids.cpp:491-502)
+    m.add_method("IsGroupLeader", |_, r, who: mlua::Value| {
+        if r.id == 0 {
+            return Ok(false);
+        }
+        Ok(match who {
+            mlua::Value::String(n) => {
+                let n = n.to_str()?.to_string();
+                r.host
+                    .mob_get_str(0, "Raid:GetGroupLeaderNames", [f64::from(r.id), 0.0])
+                    .is_some_and(|l| l.split('\n').any(|m| m.eq_ignore_ascii_case(&n)))
+            }
+            mlua::Value::UserData(u) => ent_of(Some(u)).is_some_and(|c| {
+                r.host
+                    .mob(c.id)
+                    .is_some_and(|i| r.members.iter().any(|m| m.0 == i.name))
+            }),
+            _ => false,
+        })
     });
 }
 

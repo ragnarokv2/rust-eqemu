@@ -129,8 +129,13 @@ pub(crate) fn add_methods<M: UserDataMethods<ItemInst>>(m: &mut M) {
         Ok(i.info.is_some() && col(lua, i, "ItemClass") == class)
     });
     // IsEquipable(race, class): the item has slots and the race and class may use it
-    m.add_method("IsEquipable", |lua, i, (race, class): (u16, u16)| {
-        Ok(i.info.is_some() && col(lua, i, &format!("IsEquipable:{race}:{class}")) != 0)
+    // IsEquipable(slot_id): the slot is an equipment slot the item's slot mask has (lua_iteminst.cpp:81)
+    m.add_method("IsEquipable", |lua, i, (a, b): (i64, Option<u16>)| {
+        Ok(i.info.is_some()
+            && match b {
+                Some(class) => col(lua, i, &format!("IsEquipable:{}:{class}", a as u16)) != 0,
+                None => col(lua, i, &format!("IsEquipableSlot:{}", a as i16)) != 0,
+            })
     });
     m.add_method("GetItemLink", |lua, i, ()| {
         Ok(match (i.info.as_ref(), host(lua)) {

@@ -2513,24 +2513,31 @@ impl Server {
         Box::pin(self.ranged_procs(source, target, sk::ARCHERY, shot)).await;
     }
 
-    /// The procs of a client's ranged hit, the tails of `Mob::DoArcheryAttackDmg` and
+    /// What the shooter holds in `slot` when its shot lands, if that is still the item `id` of the shot: a client's
+    /// inventory, or a bot's worn items (`GetBotItem`).
+    pub(crate) fn held_item(&mut self, source: u16, slot: i16, id: u32) -> Option<ItemInstance> {
+        if id == 0 {
+            return None;
+        }
+        let inst = if let Some(c) = self.entity.clients.get(&source) {
+            c.items.inv.get(slot).cloned()
+        } else {
+            self.bot_worn_instance(source, slot)
+        };
+        inst.filter(|i| i.id() == id)
+    }
+
+    /// The procs of a client's or a bot's ranged hit, the tails of `Mob::DoArcheryAttackDmg` and
     /// `Mob::DoThrowingAttackDmg`: the bow's (or the thrown item's) own proc and the ranged buff procs, the
     /// arrow's proc, then the skill procs. The items are the ones in the inventory when the shot lands, if
     /// they are still those of the shot; of an arrow or a thrown item that is used up, its item data.
     async fn ranged_procs(&mut self, source: u16, target: u16, skill: usize, shot: ShotItems) {
-        let Some(c) = self.entity.clients.get(&source) else {
+        if !self.entity.clients.contains_key(&source) && !self.entity.npcs.contains_key(&source) {
             return;
-        };
-        let held = |slot: i16, id: u32| {
-            c.items
-                .inv
-                .get(slot)
-                .filter(|i| id != 0 && i.id() == id)
-                .cloned()
-        };
+        }
         if skill == sk::ARCHERY {
-            let bow = held(invslot::slotRange, shot.range_id);
-            let ammo = held(shot.ammo_slot, shot.ammo_id);
+            let bow = self.held_item(source, invslot::slotRange, shot.range_id);
+            let ammo = self.held_item(source, shot.ammo_slot, shot.ammo_id);
             if bow.is_some() && !self.has_died(target) {
                 Box::pin(self.ranged_combat_procs(source, target, bow, None)).await;
             }
@@ -2550,7 +2557,7 @@ impl Server {
                 }
             }
         } else {
-            let thrown = held(shot.ammo_slot, shot.range_id);
+            let thrown = self.held_item(source, shot.ammo_slot, shot.range_id);
             let last = if thrown.is_none() {
                 self.get_item(shot.range_id)
             } else {

@@ -170,9 +170,9 @@ pub fn calc_resist(r: Resist, base: i32, class: u8, level: i32, b: Bonuses) -> i
     v.min(get_max_resist(r, level, b))
 }
 
-/// `Bot::CalcATK`
-pub fn calc_atk(b: Bonuses, group_offense: i32) -> i32 {
-    b.item.atk + b.spell.atk + b.aa.atk + group_offense
+/// `Bot::CalcATK`: the item ATK is the one `ProcessItemCaps` held to `item_atk_cap` (`CalcItemATKCap`).
+pub fn calc_atk(b: Bonuses, group_offense: i32, item_atk_cap: i32) -> i32 {
+    b.item.atk.min(item_atk_cap) + b.spell.atk + b.aa.atk + group_offense
 }
 
 /// `Bot::GetATKRating`
@@ -470,7 +470,8 @@ impl Server {
             calc.resists[i] = calc_resist(*r, base_resists[i], class, level, bon);
         }
         let group_offense = self.bot_group_aa_offense_enhancement(bot);
-        calc.atk = calc_atk(bon, group_offense);
+        calc.item_atk_cap = item_atk_cap(self.rules.i("Character:ItemATKCap"), bon);
+        calc.atk = calc_atk(bon, group_offense, calc.item_atk_cap);
         calc.hp_regen_cap = hp_regen_cap(
             self.rules.i("Character:ItemHealthRegenCap"),
             self.rules.i("Character:HPRegenMultiplier"),
@@ -487,7 +488,6 @@ impl Server {
             self.rules.i("Character:EnduranceRegenMultiplier"),
             bon,
         );
-        calc.item_atk_cap = item_atk_cap(self.rules.i("Character:ItemATKCap"), bon);
         calc.weight = current_weight(&b.worn, bon);
         let (offense, primary) = (
             i32::from(self.bot_max_skill(eq_formulas::mob::skill::OFFENSE, class, n.level)),
@@ -620,7 +620,7 @@ mod tests {
             ..Default::default()
         };
         let b = bon(&item, &spell, &aa);
-        assert_eq!(calc_atk(b, 10), 135);
+        assert_eq!(calc_atk(b, 10, 1000), 135);
         // 100*1.342 + 200*1.345 + (100-66)*0.9 + 150*2.69 = 134.2+269+30.6+403.5 = 837.3 -> 837, +5+10, +20
         assert_eq!(total_atk(b, 200, 100, 150, 10), 872);
         assert_eq!(atk_rating(200, 100, 150), 703);

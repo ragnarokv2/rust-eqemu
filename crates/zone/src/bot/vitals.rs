@@ -416,4 +416,38 @@ mod tests {
         assert_eq!(m.mr, n.bot.as_deref().unwrap().calc.resists[0]);
         assert!(m.mr >= n.npc_type.combat.resists[0] + 30);
     }
+
+    /// bot.h:311 (`Bot::GetATK`): the offense of a bot's blows reads `ATK` + the item and spell ATK + (STR + Offense) * 9 / 10,
+    /// the item ATK held to `CalcItemATKCap`.
+    #[tokio::test]
+    async fn a_bots_attack_is_its_get_atk() {
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        s.entity.npcs.get_mut(&id).unwrap().item_bonuses =
+            Some(Box::new(eq_formulas::StatBonuses {
+                atk: 1000, // far over the cap
+                ..Default::default()
+            }));
+        s.bot_calc_vitals(id);
+        let n = &s.entity.npcs[&id];
+        let b = n.bot.as_deref().unwrap();
+        let cap = b.calc.item_atk_cap;
+        assert!(cap > 0 && cap < 1000, "{cap}");
+        assert_eq!(b.calc.atk, cap, "CalcATK sees the capped item ATK");
+        let m = crate::combat::npc_mob(n, &s.combat_data, &s.rules);
+        let offense = i32::from(m.skill[eq_formulas::mob::skill::OFFENSE]);
+        assert_eq!(m.itembonuses.atk, cap);
+        assert_eq!(m.atk, cap + cap + (m.str + offense) * 9 / 10);
+    }
 }

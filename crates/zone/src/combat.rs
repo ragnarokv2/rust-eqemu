@@ -740,6 +740,16 @@ fn owner_bonus(n: &Npc) -> Option<&crate::pets::PetOwnerBonus> {
         .or_else(|| n.swarm.as_ref().map(|s| &s.owner_bonus))
 }
 
+/// `Bot::GetATK()` (bot.h:311): `ATK` (`CalcATK`: the item, spell and AA ATK and the group's offense) plus the item and
+/// spell ATK again (the quirk upstream) plus 90% of the strength and the Offense skill; the item ATK is held to the cap
+/// of `ProcessItemCaps`.
+fn bot_atk(n: &Npc, m: &mut Mob) {
+    let Some(b) = n.bot.as_deref() else { return };
+    m.itembonuses.atk = m.itembonuses.atk.min(b.calc.item_atk_cap);
+    let offense = i32::from(m.skill[skill::OFFENSE]);
+    m.atk = b.calc.atk + m.itembonuses.atk + m.spellbonuses.atk + (m.str + offense) * 9 / 10;
+}
+
 pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     let t = &n.npc_type.combat;
     let mut m = Mob {
@@ -835,6 +845,8 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         .f()
         .adjust_spell_bonuses(&m, &rules.formula, &mut spell);
     m.spellbonuses = spell;
+    // `Bot::GetATK()`, once the bonuses are in
+    bot_atk(n, &mut m);
     m.mitigation_ac = rules.f().ac_sum(&m, &rules.formula, false);
     m
 }

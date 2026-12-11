@@ -483,6 +483,67 @@ const ROUND20: &[(&str, &str, &str)] = &[(
     "0",
 )];
 
+/// Round 21: the level and the points the alternate advancement rounds spend
+const ROUND21: &[(&str, &str, &str)] = &[(
+    "e.self:SetLevel(60); e.self:SetAAPoints(20)",
+    "e.self:GetLevel() .. ',' .. e.self:GetAAPoints()",
+    "60,20",
+)];
+
+/// Round 22: a grant of two ranks of ability 1 (Innate Strength: five ranks of cost 1 and level 51) costs two points
+const ROUND22: &[(&str, &str, &str)] = &[(
+    "e.self:GrantAlternateAdvancementAbility(1, 2, false)",
+    "e.self:GetAAByAAID(1) .. ',' .. e.self:GetAA(2) .. ',' .. e.self:GetAAPoints()",
+    "2,2,18",
+)];
+
+/// Round 23: IncrementAA takes a rank id and grants the next rank for free
+const ROUND23: &[(&str, &str, &str)] = &[(
+    "e.self:IncrementAA(2)",
+    "e.self:GetAAByAAID(1) .. ',' .. e.self:GetAAPoints()",
+    "3,18",
+)];
+
+/// Round 24: resetting the ability takes it away without a refund
+const ROUND24: &[(&str, &str, &str)] = &[(
+    "e.self:ResetAlternateAdvancementRank(1)",
+    "e.self:GetAAByAAID(1) .. ',' .. e.self:GetAAPoints()",
+    "0,18",
+)];
+
+/// Round 25: a free grant of three ranks keeps the points
+const ROUND25: &[(&str, &str, &str)] = &[(
+    "e.self:GrantAlternateAdvancementAbility(1, 3, true)",
+    "e.self:GetAAByAAID(1) .. ',' .. e.self:GetAAPoints()",
+    "3,18",
+)];
+
+/// Round 26: a refund takes every rank and gives the points back (more than before)
+const ROUND26: &[(&str, &str, &str)] = &[(
+    "e.self:RefundAA()",
+    "e.self:GetAAByAAID(1) .. ',' .. tostring(e.self:GetAAPoints() > 18)",
+    "0,true",
+)];
+
+/// Round 27: GrantAllAAPoints(70) grants every rank the class may have at that level for free; the leadership points
+/// of a group (type 0) and of a raid (type 1) add up; the title goes to the zone; a tome that is not there is
+/// refused; a discipline the client has not learned is not used
+const ROUND27: &[(&str, &str, &str)] = &[
+    (
+        "e.self:GrantAllAAPoints(70); e.self:UpdateGroupAAs(5, 0); e.self:UpdateGroupAAs(3, 1); e.self:SetAATitle('g7c title'); e.self:TrainDisc(99999999)",
+        "e.self:GetAAByAAID(1) .. ',' .. e.self:GetGroupPoints() .. ',' .. e.self:GetRaidPoints()",
+        "5,5,3",
+    ),
+    ("", "tostring(e.self:UseDiscipline(99999999, 0))", "false"),
+];
+
+/// Round 28: the leadership points are gone again
+const ROUND28: &[(&str, &str, &str)] = &[(
+    "e.self:ResetLeadershipAA()",
+    "e.self:GetGroupPoints() .. ',' .. e.self:GetRaidPoints()",
+    "0,0",
+)];
+
 fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     let mut s = String::from(
         "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_command(e)\n",
@@ -505,9 +566,10 @@ fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     s
 }
 
-const ALL_ROUNDS: [&[(&str, &str, &str)]; 20] = [
+const ALL_ROUNDS: [&[(&str, &str, &str)]; 28] = [
     ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6, ROUND7, ROUND8, ROUND9, ROUND10, ROUND11,
-    ROUND12, ROUND13, ROUND14, ROUND15, ROUND16, ROUND17, ROUND18, ROUND19, ROUND20,
+    ROUND12, ROUND13, ROUND14, ROUND15, ROUND16, ROUND17, ROUND18, ROUND19, ROUND20, ROUND21,
+    ROUND22, ROUND23, ROUND24, ROUND25, ROUND26, ROUND27, ROUND28,
 ];
 
 #[test]
@@ -517,6 +579,12 @@ fn group7c_client_state_round_trips() {
     std::fs::create_dir_all(&global).unwrap();
     let tweaks = vec![
         "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1425, 3646)".to_string(),
+        // one ability of five ranks (Innate Strength, level 51, cost 1) for the alternate advancement rounds; the loader
+        // wants a row in every AA table
+        "INSERT IGNORE INTO {p}aa_ability SELECT * FROM aa_ability WHERE id = 1".to_string(),
+        "INSERT IGNORE INTO {p}aa_ranks SELECT * FROM aa_ranks WHERE id BETWEEN 2 AND 6".to_string(),
+        "INSERT IGNORE INTO {p}aa_rank_effects SELECT * FROM aa_rank_effects WHERE rank_id BETWEEN 2 AND 6".to_string(),
+        "INSERT IGNORE INTO {p}aa_rank_prereqs SELECT * FROM aa_rank_prereqs LIMIT 1".to_string(),
         // the factions the character-level checks of round 16 read
         "INSERT IGNORE INTO {p}faction_list SELECT * FROM faction_list WHERE id IN (219, 221)".to_string(),
         "INSERT IGNORE INTO {p}faction_list_mod SELECT * FROM faction_list_mod WHERE faction_id IN (219, 221)".to_string(),
@@ -631,6 +699,18 @@ fn group7c_client_state_round_trips() {
                 bad
             );
         }
+        // TrainDisc of an item that is not there is refused with a red line; SetAATitle tells the zone the title
+        assert!(
+            bot.with_model(|m| m
+                .texts
+                .iter()
+                .any(|x| x.contains("Unable to find the tome you turned in!"))),
+            "no tome line arrived"
+        );
+        assert!(
+            bot.op_count(eq_rof2::ops::OP_SetTitleReply) >= 1,
+            "no title reply arrived"
+        );
         // KeyRingList tells the client the keys it has
         assert!(
             bot.with_model(|m| m.texts.iter().any(|x| x.contains("Keys on Keyring:"))),

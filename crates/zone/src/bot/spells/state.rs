@@ -302,8 +302,9 @@ impl Server {
         false
     }
 
-    /// `Bot::HasBotSpellEntry` for a script (`Lua_Bot::HasBotSpellEntry`, which cannot wait for the database): the
-    /// entries of the list as `AI_AddBotSpells` read it, false before the bot has loaded one.
+    /// `Bot::HasBotSpellEntry` (botspellsai.cpp:2706, for `Lua_Bot::HasBotSpellEntry`): the bot's own spell list (not
+    /// its parent's) has an entry for the spell, whatever the entry's levels; the entries as `AI_AddBotSpells` read
+    /// them, false before the bot has loaded a list.
     // shortcut: the list is read when the bot's spells load, not again at each call; a change of the table in between
     // shows at the next load
     pub fn bot_has_bot_spell_entry(&self, bot: u16, spell_id: u16) -> bool {
@@ -313,28 +314,6 @@ impl Server {
             .and_then(|n| n.bot.as_deref())
             .and_then(|b| b.spell_ai.lists.as_ref())
             .is_some_and(|l| l.entry_ids.contains(&spell_id))
-    }
-
-    /// `Bot::HasBotSpellEntry` (botspellsai.cpp:2706): the bot's own spell list (not its parent's) has an entry for the
-    /// spell, whatever the entry's levels.
-    pub async fn bot_has_spell_entry(&self, bot: u16, spell_id: u16) -> bool {
-        let Some(spells_id) = self
-            .entity
-            .npcs
-            .get(&bot)
-            .and_then(|n| n.bot.as_deref())
-            .map(|b| b.spells_id)
-        else {
-            return false;
-        };
-        let resist = |id: u16| {
-            self.spells
-                .get(id)
-                .map(|s| i32::from(s.formula.resist_difficulty))
-        };
-        load_bot_spell_list(&self.db, spells_id, &resist)
-            .await
-            .is_some_and(|l| super::list::is_spell_in_bot_list(&l, spell_id))
     }
 
     /// `Bot::LoadDefaultBotSettings` (the spell types) and `BotDatabase::LoadBotSettings`: the defaults for the bot's

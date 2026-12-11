@@ -75,7 +75,11 @@ impl Server {
         };
         let is_member = |id: u16| {
             self.entity.clients.contains_key(&id)
-                || self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some())
+                || self
+                    .entity
+                    .npcs
+                    .get(&id)
+                    .is_some_and(|n| n.bot.is_some() || n.merc.is_some())
         };
         if !is_member(me) || !is_member(other) {
             return false;

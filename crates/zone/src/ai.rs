@@ -756,10 +756,28 @@ impl Server {
         }
     }
 
+    /// `HateList::WipeHateList(npc_only)`'s keep test (hate_list.cpp:50): the mob `h` on a hate list stays when it is
+    /// a client, bot or merc (`IsOfClientBotMerc`), or a pet of one.
+    pub(crate) fn keeps_on_npc_only_wipe(&self, h: u16) -> bool {
+        self.entity.clients.contains_key(&h)
+            || self.entity.npcs.get(&h).is_some_and(|o| {
+                o.merc.is_some()
+                    || o.bot.is_some()
+                    || o.pet.as_ref().is_some_and(|p| {
+                        self.entity.clients.contains_key(&p.owner)
+                            || self
+                                .entity
+                                .npcs
+                                .get(&p.owner)
+                                .is_some_and(|m| m.merc.is_some() || m.bot.is_some())
+                    })
+            })
+    }
+
     /// The `AI_target_check_timer` part of `AI_Process`: an NPC that is not an `npc_aggro` one
     /// wipes the NPCs from its hate list (to prevent a faction war) but keeps clients and
     /// client pets.
-    fn ai_target_check(&mut self, id: u16) {
+    pub(crate) fn ai_target_check(&mut self, id: u16) {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
@@ -774,24 +792,7 @@ impl Server {
             .combat
             .hate
             .ids()
-            .filter(|h| !self.entity.clients.contains_key(h))
-            // a bot (`IsOfClientBotMerc`) stays on the list, as the pet of a client or a bot does
-            .filter(|h| self.entity.npcs.get(h).is_none_or(|o| o.bot.is_none()))
-            .filter(|h| {
-                !self
-                    .entity
-                    .npcs
-                    .get(h)
-                    .and_then(|o| o.pet.as_ref())
-                    .is_some_and(|p| {
-                        self.entity.clients.contains_key(&p.owner)
-                            || self
-                                .entity
-                                .npcs
-                                .get(&p.owner)
-                                .is_some_and(|o| o.bot.is_some())
-                    })
-            })
+            .filter(|&h| !self.keeps_on_npc_only_wipe(h))
             .collect();
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             for h in npcs {

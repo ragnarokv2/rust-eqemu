@@ -1019,11 +1019,8 @@ fn a_cleric_bot_resurrects_a_players_corpse() {
                 .info
                 .id as u16
         });
-<<<<<<< HEAD
         // where the victim dies is where its corpse lies, and where the resurrection puts it back
         let (x0, y0) = victim.with_model(|m| (m.me.x, m.me.y));
-=======
->>>>>>> origin/main
         owner.target_id(victim_id);
         owner.say("#kill");
         owner
@@ -1053,7 +1050,6 @@ fn a_cleric_bot_resurrects_a_players_corpse() {
                     owner.with_model(|m| m.texts.clone())
                 )
             });
-<<<<<<< HEAD
         // the spell lands: the dead player is asked to accept the resurrection (OP_RezzRequest)
         victim
             .wait_until(|m| !m.last_rezz_request.is_empty(), Duration::from_secs(60))
@@ -1099,7 +1095,5 @@ fn a_cleric_bot_resurrects_a_players_corpse() {
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
         assert_eq!(rezzed, Some(1), "the corpse is marked resurrected");
-=======
->>>>>>> origin/main
     });
 }

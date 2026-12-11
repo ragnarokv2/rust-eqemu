@@ -5,6 +5,8 @@ use crate::Server;
 
 impl Server {
     /// `Bot::Escape`: the bot drops out of every hate list and goes invisible (no message, unlike a client's).
+    // shortcut: no caller until the Lua `Bot` class (B8) binds it
+    #[allow(dead_code)]
     pub(crate) fn bot_escape(&mut self, id: u16) {
         self.remove_from_targets(id, 0, false);
         self.set_invisible_plain(id);
@@ -13,6 +15,8 @@ impl Server {
     /// `Bot::Fling(value, x, y, z, ignore_los, clip_through_walls, calculate_speed)`: levitation ends, then with the
     /// spot in sight (6 high) or `ignore_los` the bot's owner is sent the fling packet (a bot has no client of its own,
     /// the owner's client throws the bot; `GetBotOwner()->CastToClient()->FastQueuePacket`).
+    // shortcut: no caller until the Lua `Bot` class (B8) binds it
+    #[allow(dead_code)]
     pub(crate) fn bot_fling(
         &mut self,
         id: u16,

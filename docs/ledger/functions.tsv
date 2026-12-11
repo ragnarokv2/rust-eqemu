@@ -336,12 +336,12 @@ zone/bot.cpp Bot::DoRiposte	present	crates/zone/src/combat.rs	-
 zone/bot.cpp Bot::DoSpecialAttackDamage	present	crates/zone/src/special_attacks.rs	-	
 zone/bot.cpp Bot::DyeArmor	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot.cpp Bot::EquipBot	unknown		-	
-zone/bot.cpp Bot::Escape	unknown		-	
+zone/bot.cpp Bot::Escape	present	crates/zone/src/bot/lua_ops.rs	-	
 zone/bot.cpp Bot::EvaluateCombatRange	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::FillNPCTypeStruct	present	crates/zone/src/bot/mod.rs	-	
 zone/bot.cpp Bot::FillSpawnStruct	present	crates/zone/src/npc.rs	-	
 zone/bot.cpp Bot::FinishTrade	unknown		-	
-zone/bot.cpp Bot::Fling	unknown		-	
+zone/bot.cpp Bot::Fling	present	crates/zone/src/bot/lua_ops.rs	-	
 zone/bot.cpp Bot::GatherSpellTargets	present	crates/zone/src/bot/spells/targets.rs	-	
 zone/bot.cpp Bot::GenerateAppearance	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::GenerateBaseHitPoints	present	crates/zone/src/bot/vitals.rs	-	

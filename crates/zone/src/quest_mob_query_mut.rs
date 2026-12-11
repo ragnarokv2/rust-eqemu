@@ -287,6 +287,52 @@ mod tests {
         assert!(said);
     }
 
+    /// `Bot::TryFinishingBlow` (bot.cpp:5115): a bot's finishing blow reads the AA bonuses only (a spell's does
+    /// not count), at under 10 percent of the defender's hit points, up to the AA's level.
+    #[tokio::test]
+    async fn a_bots_finishing_blow_reads_the_aa_bonuses_only() {
+        let (mut s, _c, npc) = zone_fixture();
+        s.rules.set("Combat:FinishingBlowOnlyWhenFleeing", "false");
+        let row = eq_db_repos::tables::bot_data::BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Fbbot".into(),
+            race: 1,
+            class_: 1,
+            level: 60,
+            ..Default::default()
+        };
+        let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+        let q = MobQuery::TryFinishingBlow {
+            defender: u32::from(npc),
+            damage: 10,
+        };
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 5;
+        // a spell's finishing blow does not count for a bot
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .mob
+            .buffs
+            .stats
+            .finishing_blow = [1000, 500];
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .mob
+            .buffs
+            .stats
+            .finishing_blow_lvl = [60, 0];
+        assert_eq!(s.quest_mob_query_mut(bot, q), Some(0));
+        let mut aa = crate::aa::ClientAa::default();
+        aa.bonuses.finishing_blow = [1000, 500];
+        aa.bonuses.finishing_blow_lvl = [60, 0];
+        s.entity.npcs.get_mut(&bot).unwrap().aa = Some(Box::new(aa));
+        assert_eq!(s.quest_mob_query_mut(bot, q), Some(1));
+    }
+
     /// A slow on an NPC with `slow_mitigation` 50 tells the client caster SLOW_PARTIALLY_SUCCESSFUL (9030),
     /// `Mob::SlowMitigation`. Before, the caster heard nothing.
     #[tokio::test]

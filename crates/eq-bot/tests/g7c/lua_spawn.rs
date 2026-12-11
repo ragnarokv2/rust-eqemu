@@ -83,6 +83,23 @@ function event_command(e)
     sp = el:GetSpawnByID(id)
     rec('enabled3', function() return tostring(sp:Enabled()) end)
     rec('missing', function() return tostring(el:GetSpawnByID(2000000000).null) .. ',' .. el:GetSpawnByID(2000000000):RespawnTimer() end)
+  elseif e.command == 'g7csp4' then
+    -- the actions of an event apply after it: each step is read in the round after it
+    el:GetSpawnByID(tonumber(eq.get_data('g7c:spid'))):Reset()
+  elseif e.command == 'g7csp5' then
+    sp = el:GetSpawnByID(tonumber(eq.get_data('g7c:spid')))
+    rec('reset', function() return tostring(sp:NPCPointerValid()) .. ',' .. sp:CurrentNPCID() end)
+    local npc
+    for n in el:GetNPCList().entries do npc = n break end
+    if npc then sp:SetNPCPointer(npc) end
+  elseif e.command == 'g7csp6' then
+    sp = el:GetSpawnByID(tonumber(eq.get_data('g7c:spid')))
+    rec('setptr', function() return tostring(sp:NPCPointerValid()) end)
+    -- the pointer set above is a live NPC the point did not spawn: reset it again before the other calls
+    sp:Reset()
+    sp:LoadGrid()
+    sp:ForceDespawn()
+    rec('guard', function() return 'ok' end)
   end
   eq.set_data('g7c:done' .. e.command, '1')
 end
@@ -145,6 +162,15 @@ end
         check("enabled3", a(&have, "enabled3"), "true".into());
         // a point the zone does not have is a null spawn that answers 0
         check("missing", a(&have, "missing"), "true,0".into());
+        // Reset forgets the NPC: no pointer, no current id; SetNPCPointer makes the pointer valid again
+        for n in 4..=6 {
+            tokio::time::sleep(Duration::from_millis(2000)).await;
+            bot.say(&format!("#g7csp{n}"));
+            have.extend(wait_key(&mut c, &p, &format!("doneg7csp{n}")).await);
+        }
+        check("reset", a(&have, "reset"), "false,0".into());
+        check("setptr", a(&have, "setptr"), "true".into());
+        check("guard", a(&have, "guard"), "ok".into());
         assert!(bad.is_empty(), "{} wrong: {:#?}", bad.len(), bad);
         let _ = std::fs::remove_file(global.join("global_player.lua"));
     });

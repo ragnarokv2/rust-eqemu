@@ -74,12 +74,20 @@ function event_command(e)
     x:SetZoneInLocation(5.5, 6.5, 7.5, 8.5)
     x:SetSwitchID(42)
     x:SetReplayLockoutOnMemberJoin(true)
+    -- the loot events live in the memory of the zone that runs the expedition's instance: the character stands in the
+    -- static zone, so (as in the C++) the sets are dropped and every read is empty
+    x:SetLootEventByNPCTypeID(1234, 'g7c_type_event')
+    x:SetLootEventBySpawnID(5678, 'g7c_spawn_event')
+    x:SetLootEventByNPCTypeID(0, 'g7c_zero')
   elseif e.command == 'g7cx2' then
     local x = me:GetExpedition()
     rec('get', function() return tostring(x.valid) .. ',' .. x:GetName() end)
     rec('haslock', function() return tostring(x:HasLockout('Boss')) .. ',' .. tostring(x:HasLockout('Other')) .. ',' .. tostring(x:HasReplayLockout()) end)
     rec('lock1', function() local l = x:GetLockouts() return l['Boss'] .. ',' .. l['Replay Timer'] end)
     rec('locked1', function() return tostring(x:IsLocked()) end)
+    rec('loot', function()
+      return x:GetLootEventByNPCTypeID(1234) .. ',' .. x:GetLootEventBySpawnID(5678) .. ',' .. x:GetLootEventByNPCTypeID(999) .. ',' .. x:GetLootEventBySpawnID(1234) .. ',' .. x:GetLootEventByNPCTypeID(0)
+    end)
     rec('secs1', function() return x:GetSecondsRemaining() end)
     x:UpdateLockoutDuration('Boss', 300)
     x:AddReplayLockoutDuration(100)
@@ -165,6 +173,8 @@ end
             bad.push(format!("lockouts after AddLockout: {boss}, {replay}"));
         }
         eq_(&mut bad, &have, "locked1", "true");
+        // outside the expedition's own zone the loot events are not kept: every read is the empty text
+        eq_(&mut bad, &have, "loot", ",,,,");
         range(&mut bad, &have, "secs1", 1700, 1800);
         // the saved row: lock, replay on join, switch, compass, safe return and zone in point
         let row: Option<String> = c

@@ -1248,6 +1248,8 @@ pub struct SpawnInfo {
     pub condition_id: u32,
     pub kill_count: u32,
     pub enabled: bool,
+    /// `Spawn2::npcthis` is set: the point has an NPC (what `Reset` and `Depop` forget)
+    pub npc_pointer: bool,
 }
 
 /// Which buffs a `Mob:BuffFade*` call takes off.

@@ -3135,13 +3135,21 @@ mod tests {
         s.quest_mob_set(nid, "Gate", [0.0; 4]);
         assert_eq!(s.entity.npcs[&nid].position[0], sp[0]);
         // mana and HP restores
-        s.entity.npcs.get_mut(&nid).unwrap().mob.max_mana = 100;
-        s.quest_mob_set(nid, "SetMana", [500.0, 0.0, 0.0, 0.0]);
-        assert_eq!(s.entity.npcs[&nid].mob.mana, 100);
+        // SetMana runs CalcMaxMana first: a caster class with a +100 spell mana bonus
+        {
+            let n = s.entity.npcs.get_mut(&nid).unwrap();
+            n.class_ = 12;
+            n.mob.buffs.stats.mana = 100;
+        }
+        s.npc_refresh_max_mana(nid);
+        let max_mana = s.entity.npcs[&nid].mob.max_mana;
+        assert!(max_mana >= 100);
+        s.quest_mob_set(nid, "SetMana", [100_000.0, 0.0, 0.0, 0.0]);
+        assert_eq!(s.entity.npcs[&nid].mob.mana, max_mana);
         s.quest_mob_set(nid, "SetMana", [-5.0, 0.0, 0.0, 0.0]);
         assert_eq!(s.entity.npcs[&nid].mob.mana, 0);
         s.quest_mob_set(nid, "RestoreMana", [0.0; 4]);
-        assert_eq!(s.entity.npcs[&nid].mob.mana, 100);
+        assert_eq!(s.entity.npcs[&nid].mob.mana, max_mana);
         let max = s.entity.npcs[&nid].max_hp;
         s.entity.npcs.get_mut(&nid).unwrap().current_hp = 1;
         s.quest_mob_set(nid, "RestoreHealth", [0.0; 4]);

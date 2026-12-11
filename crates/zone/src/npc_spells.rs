@@ -382,7 +382,7 @@ impl Server {
     pub(crate) fn npc_calc_max_mana(n: &Npc) -> i64 {
         let t = &n.npc_type.combat;
         let level = i64::from(n.level);
-        let bonus = n.mob.buffs.stats.mana + n.item_bonuses.as_deref().map_or(0, |b| b.mana as i64);
+        let bonus = n.mob.buffs.stats.mana + n.item_bonuses.as_deref().map_or(0, |b| b.mana);
         match n.class_ {
             5 | 8 | 11..=14 | 24 | 27 | 30..=33 if t.mana == 0 => {
                 (i64::from(t.intelligence) / 2 + 1) * level + bonus

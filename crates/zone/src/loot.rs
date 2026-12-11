@@ -403,7 +403,8 @@ pub fn add_loot_table_ex(
 pub fn update_equipment_light(n: &mut Npc, item: &dyn Fn(u32) -> Option<Arc<ItemData>>) {
     use crate::inventory_profile::{light_level_greater, light_type_to_level};
     let mut light = 0u8;
-    for (i, e) in n.equipment.iter().enumerate() {
+    // a bot's light comes from its inventory (`m_inv.FindBrightestLightType`)
+    for (i, e) in n.item_source().iter().enumerate() {
         if i as i16 == crate::inventory_profile::invslot::slotAmmo {
             continue;
         }

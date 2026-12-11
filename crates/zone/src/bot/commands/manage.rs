@@ -837,7 +837,18 @@ impl Server {
             .bot
             .as_deref()
             .map_or(0, |b| b.bot_id);
-        // Bot::DeleteBot; TODO(B7): the bot leaves its group and raid
+        // Bot::DeleteBot: the bot leaves its group and raid
+        let bot_name = self.mob_latin1_name(bot).unwrap_or_default();
+        if let Some(gid) = self
+            .groups
+            .get_group_by_client_name(&bot_name)
+            .map(|g| g.id)
+        {
+            self.bot_remove_from_group(bot, gid).await;
+        }
+        if self.raid_id_of(&bot_name).is_some() {
+            self.bot_remove_from_raid(bot).await;
+        }
         if !bdb::delete_bot(&self.db, bot_id, &name, self.rules.b("Bots:BotSoftDeletes")).await {
             self.bot_msg(
                 id,
@@ -1218,7 +1229,7 @@ impl Server {
     }
 
     /// `Bot::RaidGroupSay(msg)` (bot.cpp:7943): GENERIC_SAY in `Chat::PetResponse` to the raid or group's
-    /// clients, else to the owner. TODO(B7): the group and raid of a bot; its owner only until then.
+    /// clients, else to the owner.
     pub(crate) fn bot_raid_group_say(&mut self, bot: u16, text: &str) {
         // GetTempSpellType() != UINT16_MAX && !GetSpellTypeAnnounceCast(GetTempSpellType()): silent
         if let Some(ai) = self
@@ -1234,24 +1245,44 @@ impl Server {
         {
             return;
         }
-        let Some(owner) = self
-            .entity
-            .npcs
-            .get(&bot)
-            .and_then(|n| n.bot.as_deref())
-            .and_then(|b| b.owner)
-        else {
-            return;
+        let (grouped, stored, owner) = {
+            let Some(b) = self.entity.npcs.get(&bot).and_then(|n| n.bot.as_deref()) else {
+                return;
+            };
+            (b.raid.grouped, b.raid.stored_raid, b.owner)
         };
         let name = self.entity.npcs[&bot].name.clone();
-        self.filtered_message_string(
-            owner,
-            Some(bot),
-            chat::PET_RESPONSE,
-            crate::filtered_msgs::F_SOCIALS,
-            GENERIC_SAY,
-            &[&name, text.as_bytes()],
-        );
+        let bot_name = self.mob_latin1_name(bot).unwrap_or_default();
+        // the clients of the raid (the stored raid first), else of the group, else the owner
+        let to: Vec<u16> = if grouped {
+            stored
+                .or_else(|| self.raid_id_of(&bot_name))
+                .and_then(|rid| self.raids.raids.get(&rid))
+                .map(|r| {
+                    r.members
+                        .iter()
+                        .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                        .collect()
+                })
+                .unwrap_or_default()
+        } else if let Some(g) = self.groups.get_group_by_client_name(&bot_name) {
+            g.members
+                .iter()
+                .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                .collect()
+        } else {
+            owner.into_iter().collect()
+        };
+        for c in to {
+            self.filtered_message_string(
+                c,
+                Some(bot),
+                chat::PET_RESPONSE,
+                crate::filtered_msgs::F_SOCIALS,
+                GENERIC_SAY,
+                &[&name, text.as_bytes()],
+            );
+        }
     }
 
     /// `bot_command_stance` (bot_bot.cpp:1063)

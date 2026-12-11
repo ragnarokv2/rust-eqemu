@@ -1,5 +1,6 @@
-//! A bot's blocked buff list (zone/bot.cpp:12437-12750 `SetBotBlockedBuff`, `SetBotBlockedPetBuff`,
-//! `IsBlockedBuff`, `IsBlockedPetBuff`, `CleanBotBlockedBuffs`, `CopyBotBlockedBuffs`, `CopyBotBlockedPetBuffs`;
+//! A bot's blocked buff list (zone/bot.cpp:12437-12750 `Bot::SetBotBlockedBuff`, `Bot::SetBotBlockedPetBuff`,
+//! `Bot::IsBlockedBuff`, `Bot::IsBlockedPetBuff`, `Bot::CleanBotBlockedBuffs`, `Bot::CopyBotBlockedBuffs`,
+//! `Bot::CopyBotBlockedPetBuffs`;
 //! bot_database.cpp:2466-2571 `LoadBotBlockedBuffs`, `SaveBotBlockedBuffs`, `DeleteBotBlockedBuffs`). The lists of
 //! beneficial spells a bot (and its pet) does not want landed on it. `Bots:AllowBotBlockedBuffs` turns them on.
 

@@ -654,6 +654,53 @@ async fn suspend_and_release_pause_the_ai() {
     assert!(!s.entity.npcs[&a].bot.as_deref().unwrap().orders.pause_ai);
 }
 
+/// bot_bot.cpp:1479-1489, bot_release.cpp:38: a bot's pet is teleported with it (`^botsummon`), and `^release` makes a
+/// controllable pet forget its fight; an enchanter's animation pet is not controllable without the AA.
+#[tokio::test]
+async fn a_bots_pet_goes_with_summon_and_release() {
+    use crate::pets::{PetState, pet_type};
+    let (mut s, id) = server();
+    let b = spawned(&mut s, id, 1, "Alpha", 1);
+    assert!(!s.bot_has_controllable_pet(b, 3), "no pet");
+    let mut st = PetState::new(b, b"Alpha".to_vec(), pet_type::NORMAL, 5, 0);
+    st.owner_npc = true;
+    st.owner_bot = true;
+    let mut pet = crate::npc::Npc::new(std::sync::Arc::new(Default::default()), 0, [0.0; 4], None);
+    pet.pet = Some(st);
+    pet.combat.hate.add(99, 1, 0);
+    let pet = s.add_npc(pet);
+    assert!(s.bot_has_controllable_pet(b, 3));
+    assert_eq!(
+        run(&mut s, id, "^botsummon spawned").await.1,
+        vec!["Summoned Alpha to you."]
+    );
+    assert!(s.entity.npcs[&pet].combat.hate.target().is_none());
+    assert!(!s.entity.npcs[&pet].mv.commands.is_empty());
+    // the pet fights again; an enchanter's animation pet is not controllable (no AA), so it keeps its hate
+    s.entity
+        .npcs
+        .get_mut(&pet)
+        .unwrap()
+        .combat
+        .hate
+        .add(99, 1, 0);
+    s.entity.npcs.get_mut(&b).unwrap().class_ = 14;
+    s.entity
+        .npcs
+        .get_mut(&pet)
+        .unwrap()
+        .pet
+        .as_mut()
+        .unwrap()
+        .pet_type = pet_type::ANIMATION;
+    assert!(!s.bot_has_controllable_pet(b, 1));
+    run(&mut s, id, "^release spawned").await;
+    assert!(s.entity.npcs[&pet].combat.hate.target().is_some());
+    s.entity.npcs.get_mut(&b).unwrap().class_ = 1;
+    run(&mut s, id, "^release spawned").await;
+    assert!(s.entity.npcs[&pet].combat.hate.target().is_none());
+}
+
 /// bot_taunt.cpp:20: a bad first word answers with the saylink of the help; a bot whose class has no taunt
 /// skill (here: no skill caps loaded) is "None of your bots are capable of taunting.".
 #[tokio::test]

@@ -710,7 +710,7 @@ Bots:AutosaveIntervalSeconds	present	crates/zone/src/bot/process.rs	-	int
 Bots:CazicTouchBotsOwner	missing		-	bool
 Bots:BotsClickItemsMinLvl	present	crates/zone/src/bot/commands/lists.rs	-	int
 Bots:BotsCanClickItems	present	crates/zone/src/bot/commands/lists.rs	-	bool
-Bots:CanClickMageEpicV1	missing		-	bool
+Bots:CanClickMageEpicV1	present	crates/zone/src/bot/click.rs	-	bool
 Bots:BotsIgnoreLevelBasedHasteCaps	present	crates/eq-formulas/src/rules.rs	-	bool
 Bots:BotsHasteCap	present	crates/eq-formulas/src/rules.rs	-	int
 Bots:BotsHastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int

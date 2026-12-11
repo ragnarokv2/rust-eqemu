@@ -27,6 +27,8 @@ pub struct ProcessState {
     pub pending_familiar: Option<(u16, usize)>,
     /// `AI_AddBotSpells` after a level change (level.rs), run by the next `Process`
     pub reload_spells: bool,
+    /// `is_using_item_click` (`SetIsUsingItemClick`): the cast in progress is an item click
+    pub using_item_click: bool,
     /// `m_combat_jitter_timer`: a default `Timer` (0 ms) that `Bot::Bot` (the load constructor) starts
     pub jitter: Timer,
     /// `monkattack_timer(1000)` and `taunt_timer` (started at 1000 by `CalcBotStats`)
@@ -78,6 +80,7 @@ impl Default for ProcessState {
             last_hp_percent: 0,
             pending_familiar: None,
             reload_spells: false,
+            using_item_click: false,
             jitter: started(),
             monk_attack: Timer::new(1000),
             taunt: Timer::new(1000),

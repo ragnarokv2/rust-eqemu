@@ -1136,8 +1136,13 @@ impl Server {
             hate = hate_override;
         }
         if s == sk::BASH
-            && let Some(c) = self.entity.clients.get(&source)
-            && let Some(i) = item_view(c, invslot::slotSecondary)
+            && let Some(i) = self
+                .entity
+                .clients
+                .get(&source)
+                .and_then(|c| item_view(c, invslot::slotSecondary))
+                // Bot::DoSpecialAttackDamage: the shield a bot wears
+                .or_else(|| self.bot_item_view(source, 14))
             && i.item_type == ITEM_SHIELD
         {
             hate += i64::from(i.ac);
@@ -1201,12 +1206,26 @@ impl Server {
     /// A client's bash: the off hand item's furious bash focus (`GetSpellFuriousBash`: SE_SpellHateMod with
     /// the 999 effect limit) raises the hate by its percent; `tell`: "Your %1 glows red." (GLOWS_RED)
     fn furious_bash_hate(&mut self, source: u16, hate: i64, tell: bool) -> i64 {
-        let Some((focus, name)) = self.entity.clients.get(&source).and_then(|c| {
-            c.items
-                .inv
-                .get(invslot::slotSecondary)
-                .map(|i| (i.item.Focus.Effect, crate::pod::cstr(&i.item.Name)))
-        }) else {
+        let Some((focus, name)) = self
+            .entity
+            .clients
+            .get(&source)
+            .and_then(|c| {
+                c.items
+                    .inv
+                    .get(invslot::slotSecondary)
+                    .map(|i| (i.item.Focus.Effect, crate::pod::cstr(&i.item.Name)))
+            })
+            // a bot's worn off hand item (its focus is told to no one)
+            .or_else(|| {
+                self.entity
+                    .npcs
+                    .get(&source)
+                    .filter(|n| n.bot.is_some())
+                    .and_then(|n| n.equipment.get(14).and_then(|e| e.as_ref()))
+                    .map(|i| (i.Focus.Effect, crate::pod::cstr(&i.Name)))
+            })
+        else {
             return hate;
         };
         let pct = u16::try_from(focus)

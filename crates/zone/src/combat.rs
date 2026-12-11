@@ -1861,11 +1861,18 @@ impl Server {
             let Some(swing) = self.single_swing(source, target, hand, depth != 0) else {
                 break;
             };
+            // Mob::DoRiposte asks whether the riposter faces the attacker; Bot::DoRiposte (bot.cpp:5139) does not
+            let bot_attacker = self
+                .entity
+                .npcs
+                .get(&source)
+                .is_some_and(|n| n.bot.is_some());
             let counter = swing.0.damage_done == DMG_RIPOSTED
-                && self
-                    .combat_body(source)
-                    .zip(self.combat_body(target))
-                    .is_some_and(|(a, d)| is_facing(d, a));
+                && (bot_attacker
+                    || self
+                        .combat_body(source)
+                        .zip(self.combat_body(target))
+                        .is_some_and(|(a, d)| is_facing(d, a)));
             pending.push((source, target, swing));
             // DoRiposte: a Double Riposte (223) or Give Double Riposte (224) roll adds a second counter
             if depth != 0 {

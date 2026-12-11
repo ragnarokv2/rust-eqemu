@@ -282,7 +282,7 @@ impl Server {
     }
 
     /// `Mob::SendHPUpdate` for a bot: the clients that target it, and its group, when the percent changed.
-    fn bot_send_hp_update(&mut self, id: u16) {
+    pub(crate) fn bot_send_hp_update(&mut self, id: u16) {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };

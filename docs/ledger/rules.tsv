@@ -692,7 +692,7 @@ Bots:ManaRegen	present	crates/zone/src/bot/process.rs	-	real
 Bots:PreferNoManaCommandSpells	missing		-	bool
 Bots:QuestableSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:SpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
-Bots:BotLevelsWithOwner	missing		-	bool
+Bots:BotLevelsWithOwner	present	crates/zone/src/vitals.rs	-	bool
 Bots:BotCharacterLevel	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:CasterStopMeleeLevel	present	crates/zone/src/bot/commands/settings.rs	-	int
 Bots:AllowOwnerOptionAutoDefend	present	crates/zone/src/bot/auto_defend.rs	-	bool
@@ -705,7 +705,7 @@ Bots:ResurrectionSickness	missing		-	bool
 Bots:OldResurrectionSicknessSpell	missing		-	int
 Bots:ResurrectionSicknessSpell	missing		-	int
 Bots:AllowPickpocketCommand	missing		-	bool
-Bots:BotHealOnLevel	missing		-	bool
+Bots:BotHealOnLevel	present	crates/zone/src/bot/vitals.rs	-	bool
 Bots:AutosaveIntervalSeconds	present	crates/zone/src/bot/process.rs	-	int
 Bots:CazicTouchBotsOwner	missing		-	bool
 Bots:BotsClickItemsMinLvl	present	crates/zone/src/bot/commands/lists.rs	-	int

@@ -118,7 +118,7 @@ zone/attack.cpp Mob::DoAttack	present	crates/zone/src/bash_stun.rs	-
 zone/attack.cpp Mob::DoDamageCaps	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp Mob::DoMainHandAttackRounds	present	crates/zone/src/special_attacks.rs	-	
 zone/attack.cpp Mob::DoOffHandAttackRounds	present	crates/zone/src/combat.rs	-	
-zone/attack.cpp Mob::DoRiposte	present	crates/zone/src/special_attacks.rs	-	
+zone/attack.cpp Mob::DoRiposte	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp Mob::DoShieldDamageOnShielder	present	crates/zone/src/player_skills.rs	-	
 zone/attack.cpp Mob::DoShieldDamageOnShielderSpellEffect	present	crates/zone/src/player_skills.rs	-	
 zone/attack.cpp Mob::GetACSoftcap	present	crates/eq-formulas/src/formulas.rs	-	
@@ -332,8 +332,8 @@ zone/bot.cpp Bot::DoItemClick	unknown		-
 zone/bot.cpp Bot::DoOutOfCombatChecks	unknown		-	
 zone/bot.cpp Bot::DoResistCheck	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::DoResistCheckBySpellType	present	crates/zone/src/bot/spells/casting.rs	-	
-zone/bot.cpp Bot::DoRiposte	unknown		-	
-zone/bot.cpp Bot::DoSpecialAttackDamage	unknown		-	
+zone/bot.cpp Bot::DoRiposte	present	crates/zone/src/combat.rs	-	
+zone/bot.cpp Bot::DoSpecialAttackDamage	present	crates/zone/src/special_attacks.rs	-	
 zone/bot.cpp Bot::DyeArmor	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot.cpp Bot::EquipBot	unknown		-	
 zone/bot.cpp Bot::Escape	unknown		-	
@@ -485,7 +485,7 @@ zone/bot.cpp Bot::IsValidTarget	unknown		-
 zone/bot.cpp Bot::IsValidTargetType	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::JoinHealRotationMemberPool	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::LeaveHealRotationMemberPool	present	crates/zone/src/bot/heal_rotation.rs	-	
-zone/bot.cpp Bot::LevelBotWithClient	unknown		-	
+zone/bot.cpp Bot::LevelBotWithClient	present	crates/zone/src/bot/vitals.rs	-	
 zone/bot.cpp Bot::LevelRegen	present	crates/zone/src/bot/process.rs	-	
 zone/bot.cpp Bot::ListBotSpellSettings	unknown		-	
 zone/bot.cpp Bot::ListBotSpells	unknown		-	

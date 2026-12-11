@@ -748,4 +748,23 @@ mod tests {
         s.bot_group_aggro(ids[0], npc);
         assert!(s.entity.npcs[&ids[1]].combat.hate.contains(npc));
     }
+
+    /// bot.cpp:4002 `LevelBotWithClient` with `CalcBotStats`: the bots of a client that levelled take its level and
+    /// their maximums follow (a heal on level only with `Bots:BotHealOnLevel`).
+    #[tokio::test]
+    async fn a_bot_follows_its_owner_to_a_new_level() {
+        let (mut s, owner, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&owner).unwrap().character_id = 42;
+        let bot = s
+            .bot_spawn(bot_from_data(&row(), None), owner)
+            .await
+            .unwrap();
+        s.entity.clients.get_mut(&owner).unwrap().level = 30;
+        let before = s.entity.npcs[&bot].max_hp;
+        s.bot_level_with_client(owner, 30);
+        let n = &s.entity.npcs[&bot];
+        assert_eq!(n.level, 30);
+        assert!(n.max_hp > before, "{} > {before}", n.max_hp);
+        assert!(n.current_hp <= n.max_hp);
+    }
 }

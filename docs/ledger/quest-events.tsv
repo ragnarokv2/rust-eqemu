@@ -58,7 +58,7 @@ EVENT_FISH_FAILURE	present	crates/zone/src/fishing.rs	tests/scenarios/gm_events_
 EVENT_CLICK_OBJECT	present	crates/zone/src/doors.rs	tests/scenarios/gm_events_click_object.rs	event_click_object
 EVENT_DISCOVER_ITEM	present	crates/zone/src/discovery.rs	tests/scenarios/gm_events_forage.rs	event_discover_item
 EVENT_DISCONNECT	present	crates/zone/src/client_process.rs	tests/scenarios/gm_events.rs	event_disconnect
-EVENT_CONNECT	present	crates/zone/src/client_packet.rs	tests/g7c/lua_client_profile.rs tests/g7c/lua_constants.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_spell_preds.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_tables.rs tests/ops_eq/harness.rs tests/ops_eq/lua_bots_off.rs tests/ops_eq/task_selector.rs tests/ops_eq/task_speak.rs tests/scenarios/gm_events.rs tests/scenarios/gm_events_more.rs tests/scenarios/quest_events_more_g7b.rs	event_connect
+EVENT_CONNECT	present	crates/zone/src/client_packet.rs	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_tasks.rs tests/g7c/lua_constants.rs tests/g7c/lua_eq_lookups.rs tests/g7c/lua_eq_spell_preds.rs tests/g7c/lua_eq_zone.rs tests/g7c/lua_tables.rs tests/ops_eq/harness.rs tests/ops_eq/lua_bots_off.rs tests/ops_eq/task_selector.rs tests/ops_eq/task_speak.rs tests/scenarios/gm_events.rs tests/scenarios/gm_events_more.rs tests/scenarios/quest_events_more_g7b.rs	event_connect
 EVENT_ITEM_TICK	excluded	upstream 1d9cb5c never raises it (event_codes.h: "Unused, keeping so event IDs don't get out of wack")		evidence.tsv
 EVENT_DUEL_WIN	present	crates/zone/src/pvp.rs	tests/scenarios/gm_events_duel.rs	event_duel_win
 EVENT_DUEL_LOSE	present	crates/zone/src/pvp.rs	tests/scenarios/gm_events_duel.rs	event_duel_lose

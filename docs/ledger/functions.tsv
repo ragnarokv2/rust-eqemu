@@ -234,7 +234,7 @@ zone/bot.cpp Bot::AddBotStartingItems	present	crates/zone/src/bot/commands/db.rs
 zone/bot.cpp Bot::AddBotToGroup	present	crates/zone/src/bot/group.rs	-	
 zone/bot.cpp Bot::AdvanceHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::AmICastingForHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
-zone/bot.cpp Bot::ApplySpell	present	crates/zone/src/bot/apply_spell.rs	-	
+zone/bot.cpp Bot::ApplySpell	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::AssignBotSpellsToTypes	present	crates/zone/src/bot/spells/list.rs	-	
 zone/bot.cpp Bot::AttemptAACastSpell	present	crates/zone/src/bot/aas.rs	-	
 zone/bot.cpp Bot::AttemptAICastSpell	present	crates/zone/src/bot/spells/ai_check.rs	-	
@@ -314,7 +314,7 @@ zone/bot.cpp Bot::CreateDefaultNPCTypeStructForBot	present	crates/zone/src/bot/s
 zone/bot.cpp Bot::CreateHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::Damage	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::Death	present	crates/zone/src/bot/spawn.rs	-	
-zone/bot.cpp Bot::DeleteBot	present	crates/zone/src/bot/commands/db.rs	-	
+zone/bot.cpp Bot::DeleteBot	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::DeleteBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::DeletePet	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::Depop	present	crates/zone/src/bot/pets.rs	-	
@@ -519,7 +519,7 @@ zone/bot.cpp Bot::ReturningFlagChecks	present	crates/zone/src/bot/ai.rs	-
 zone/bot.cpp Bot::RunToGoalWithJitter	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::Save	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot.cpp Bot::SavePet	present	crates/zone/src/bot/pet_db.rs	-	
-zone/bot.cpp Bot::SendPayload	present	crates/zone/src/quest_api.rs	-	evidence.tsv
+zone/bot.cpp Bot::SendPayload	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/bot.cpp Bot::SendSpellAnim	present	crates/eq-quest-lua/src/host.rs	-	
 zone/bot.cpp Bot::SetAttackTimer	present	crates/zone/src/combat.rs	-	
 zone/bot.cpp Bot::SetBerserkState	present	crates/zone/src/bot/ai.rs	-	
@@ -545,14 +545,14 @@ zone/bot.cpp Bot::SetLeashOwner	present	crates/zone/src/bot/ai.rs	-
 zone/bot.cpp Bot::SetLevel	present	crates/zone/src/bot/level.rs	-	
 zone/bot.cpp Bot::SetMyCastingForHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::SetOwnerTarget	present	crates/zone/src/bot/ai.rs	-	
-zone/bot.cpp Bot::SetSpellDuration	present	crates/zone/src/bot/apply_spell.rs	-	
+zone/bot.cpp Bot::SetSpellDuration	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::SetSpellRecastTimer	present	crates/zone/src/bot/lua_ops.rs	-	
 zone/bot.cpp Bot::SetSpellTypePriority	present	crates/zone/src/bot/commands/spell_family.rs	-	
 zone/bot.cpp Bot::SetSuffix	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetSurname	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetTarget	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::SetTitle	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
-zone/bot.cpp Bot::Signal	present	crates/zone/src/quest_api.rs	-	evidence.tsv
+zone/bot.cpp Bot::Signal	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/bot.cpp Bot::Sit	present	crates/eq-quest-lua/src/bot_api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/bot.cpp Bot::Spawn	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot.cpp Bot::SpawnedBotCount	present	crates/zone/src/bot/commands/manage.rs	-	

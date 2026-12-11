@@ -169,42 +169,47 @@ impl Server {
                 .as_deref()
                 .filter(|m| self.entity.clients.contains_key(&m.owner))
                 .map_or(0, |m| u32::from(m.owner)),
-            group_id: n.merc.as_deref().map_or(0, |_| {
-                self.groups
-                    .get_group_by_client_name(&String::from_utf8_lossy(
-                        &crate::chat::clean_mob_name(&n.name),
-                    ))
-                    .map_or(0, |g| g.id)
-            }),
-            group_members: n.merc.as_deref().map_or(vec![], |_| {
-                self.groups
-                    .get_group_by_client_name(&String::from_utf8_lossy(
-                        &crate::chat::clean_mob_name(&n.name),
-                    ))
-                    .map(|g| {
-                        g.members
-                            .iter()
-                            .map(|m| {
-                                self.entity.by_name(m.name.as_bytes()).map_or_else(
-                                    || {
-                                        // a merc member is an NPC of the zone
-                                        self.entity
-                                            .npcs
-                                            .iter()
-                                            .find(|(_, o)| {
-                                                o.merc.is_some()
-                                                    && crate::chat::clean_mob_name(&o.name)
-                                                        .eq_ignore_ascii_case(m.name.as_bytes())
-                                            })
-                                            .map_or(0, |(i, _)| u32::from(*i))
-                                    },
-                                    u32::from,
-                                )
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default()
-            }),
+            group_id: (n.merc.is_some() || n.bot.is_some())
+                .then_some(())
+                .map_or(0, |()| {
+                    self.groups
+                        .get_group_by_client_name(&String::from_utf8_lossy(
+                            &crate::chat::clean_mob_name(&n.name),
+                        ))
+                        .map_or(0, |g| g.id)
+                }),
+            group_members: (n.merc.is_some() || n.bot.is_some()).then_some(()).map_or(
+                vec![],
+                |()| {
+                    self.groups
+                        .get_group_by_client_name(&String::from_utf8_lossy(
+                            &crate::chat::clean_mob_name(&n.name),
+                        ))
+                        .map(|g| {
+                            g.members
+                                .iter()
+                                .map(|m| {
+                                    self.entity.by_name(m.name.as_bytes()).map_or_else(
+                                        || {
+                                            // a merc member is an NPC of the zone
+                                            self.entity
+                                                .npcs
+                                                .iter()
+                                                .find(|(_, o)| {
+                                                    (o.merc.is_some() || o.bot.is_some())
+                                                        && crate::chat::clean_mob_name(&o.name)
+                                                            .eq_ignore_ascii_case(m.name.as_bytes())
+                                                })
+                                                .map_or(0, |(i, _)| u32::from(*i))
+                                        },
+                                        u32::from,
+                                    )
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                },
+            ),
             npc_stats: {
                 let c = &n.npc_type.combat;
                 let r = |i: usize| c.resists.get(i).copied().unwrap_or(0) as f32;
@@ -1199,6 +1204,52 @@ impl Server {
                         value,
                     );
                 }
+                eq_quest_lua::MobOp::BotApplySpell {
+                    spell,
+                    duration,
+                    kind,
+                    allow_pets,
+                    raid_group_only,
+                    set_duration,
+                } => {
+                    use crate::bot::apply_spell::ApplySpellType;
+                    let t = match kind {
+                        0 => ApplySpellType::Solo,
+                        1 => ApplySpellType::Group,
+                        _ => ApplySpellType::Raid,
+                    };
+                    if set_duration {
+                        self.bot_set_spell_duration(
+                            id as u16,
+                            spell,
+                            duration,
+                            t,
+                            allow_pets,
+                            raid_group_only,
+                        )
+                        .await;
+                    } else {
+                        self.bot_apply_spell(
+                            id as u16,
+                            spell,
+                            duration,
+                            t,
+                            allow_pets,
+                            raid_group_only,
+                        )
+                        .await;
+                    }
+                }
+                eq_quest_lua::MobOp::BotReload { what } => match what {
+                    // Bot::DeleteBot (no camp: the bot stays in the zone)
+                    0 => {
+                        Box::pin(self.bot_delete_bot(id as u16)).await;
+                    }
+                    1 => {
+                        Box::pin(self.bot_load_spell_lists(id as u16)).await;
+                    }
+                    _ => Box::pin(self.bot_load_spell_settings_only(id as u16)).await,
+                },
                 eq_quest_lua::MobOp::BotRemoveItem(item_id) => {
                     self.bot_remove_item(id as u16, item_id).await;
                 }

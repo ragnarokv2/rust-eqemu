@@ -212,7 +212,7 @@ impl Server {
     }
 
     /// `Bot::LoadBotSpellSettings` (bot.cpp:8474)
-    async fn bot_load_spell_settings_only(&mut self, bot: u16) {
+    pub(crate) async fn bot_load_spell_settings_only(&mut self, bot: u16) {
         let bot_id = self.bot_bot_id(bot);
         let list = crate::bot::spells::list::load_bot_spell_settings(&self.db, bot_id).await;
         if let Some(b) = self

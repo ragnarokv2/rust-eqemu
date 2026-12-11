@@ -142,6 +142,7 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
             temp_spell_type: u16::MAX,
             ..Default::default()
         },
+        blocked_buffs: vec![],
         base_settings: Default::default(),
         inspect_message: String::new(),
     }));
@@ -287,6 +288,7 @@ impl Server {
         // Bot::Save: SaveBotSettings (the spell lists and the settings of the bot)
         self.bot_save_settings(bot).await;
         self.bot_save_timers(bot).await;
+        self.bot_save_blocked_buffs(bot).await;
         true
     }
 
@@ -357,6 +359,7 @@ impl Server {
         // Bot::Spawn: LoadDefaultBotSettings / LoadBotSettings (spell types), LoadBotSpellSettings, AI_AddBotSpells;
         // the owner is told when the bot has no spells (bot.cpp:3666)
         self.bot_load_spell_settings(id).await;
+        self.bot_load_blocked_buffs(id).await;
         if !self.bot_load_spell_lists(id).await {
             let text = format!(
                 "Failed to load spells for '{}' (ID {}).",

@@ -42,6 +42,8 @@ pub struct Plan {
     pub at_range: bool,
     pub busy: bool,
     pub pull_hold: bool,
+    /// `Bots:UseSpellPulling`: the range of `Bots:PullSpellID` when that is a valid spell (a pull reaches this far)
+    pub pull_spell_range: Option<f32>,
     /// `Bots:LeashDistance` (a squared distance)
     pub leash: f32,
     /// `Combat:HitBoxMod`, `Combat:MinRangedAttackDist`
@@ -681,8 +683,11 @@ pub(crate) fn pre_cast(ctx: &mut Ctx, n: &mut Npc, plan: &mut Plan, rng: &mut dy
     }
     // PULLING FLAG (ACTIONABLE RANGE): at range and in sight the bot waits for its shot (the ranged pull is the
     // cast pass's); else it goes to the target. Not yet: the spell pulls (`Bots:UseSpellPulling`).
+    // bot.cpp:2323: a puller is also at range once the target is in reach of `Bots:PullSpellID`
+    let pull_range =
+        range.at_combat_range || plan.pull_spell_range.is_some_and(|r| tar_distance <= r);
     if pulling {
-        if range.at_combat_range && has_los {
+        if pull_range && has_los {
             plan.pull_hold = true;
             if n.moving {
                 movement::stop_navigation(n);
@@ -923,6 +928,36 @@ impl crate::Server {
         self.bot_ai_cast_pass_shots(plans, &mut Vec::new())
     }
 
+    /// `Bots:UseSpellPulling` with a valid `Bots:PullSpellID`: that spell's range.
+    fn bot_pull_spell_range(&self) -> Option<f32> {
+        if !self.rules.b("Bots:UseSpellPulling") {
+            return None;
+        }
+        let id = u16::try_from(self.rules.i("Bots:PullSpellID")).ok()?;
+        self.spells.get(id).map(|s| s.range)
+    }
+
+    /// `StopMoving(heading to the target)` of a puller: it stands where it is.
+    fn bot_stop_for_pull(&mut self, bot: u16) {
+        if let Some(n) = self.entity.npcs.get_mut(&bot)
+            && n.moving
+        {
+            movement::stop_navigation(n);
+        }
+    }
+
+    /// `SetPullingSpell(flag)`
+    fn bot_set_pulling_spell(&mut self, bot: u16, flag: bool) {
+        if let Some(b) = self
+            .entity
+            .npcs
+            .get_mut(&bot)
+            .and_then(|n| n.bot.as_deref_mut())
+        {
+            b.spell_ai.pulling_spell = flag;
+        }
+    }
+
     /// `bot_ai_cast_pass`, also giving the (bot, target) pairs of ranged bots at combat range that did not cast:
     /// `BotRangedAttack` (an async shot) runs for them after the pass.
     pub(crate) fn bot_ai_cast_pass_shots(
@@ -1087,8 +1122,41 @@ impl crate::Server {
                         if ranged && allow_ranged_pull {
                             shots.push((id, t.id));
                             done.insert(id);
-                        } else if casts && allow_spell_pull && self.bot_ai_engaged_cast_check(id) {
-                            done.insert(id);
+                        } else {
+                            // bot.cpp:2352: StopMoving, SetPullingSpell(true), AI_EngagedCastCheck, SetPullingSpell(false)
+                            let mut cast = false;
+                            if casts && allow_spell_pull {
+                                self.bot_stop_for_pull(id);
+                                self.bot_set_pulling_spell(id, true);
+                                cast = self.bot_ai_engaged_cast_check(id);
+                                self.bot_set_pulling_spell(id, false);
+                            }
+                            if cast {
+                                done.insert(id);
+                            } else if let Some(r) = plan.pull_spell_range {
+                                // `Bots:UseSpellPulling`: CastSpell(pull_spell_id, target) in range, whose slot is the
+                                // item slot, the default of `CastSpell`
+                                let dist = self.entity.npcs.get(&id).map_or(f32::MAX, |n| {
+                                    let (dx, dy) =
+                                        (n.position[0] - t.pos[0], n.position[1] - t.pos[1]);
+                                    (dx * dx + dy * dy).sqrt()
+                                });
+                                if dist <= r {
+                                    let spell = self.rules.i("Bots:PullSpellID") as u16;
+                                    self.bot_stop_for_pull(id);
+                                    self.bot_set_pulling_spell(id, true);
+                                    self.bot_cast_spell(
+                                        id,
+                                        spell,
+                                        t.id,
+                                        crate::bot::spells::cast::ITEM_SLOT,
+                                        -1,
+                                        -1,
+                                    );
+                                    self.bot_set_pulling_spell(id, false);
+                                }
+                                done.insert(id);
+                            }
                         }
                     }
                     continue;
@@ -1264,12 +1332,22 @@ impl crate::Server {
         let m = self.entity.mob_ref(tar)?;
         let (pos, size, race) = (m.position, m.size, m.race);
         let (mezzed, feared, rooted) = (m.buffs.mezzed, m.buffs.feared, m.buffs.rooted);
-        let npc = self.entity.npcs.get(&tar);
         let owned_by_player = {
             let o = self.ultimate_owner(tar);
             self.entity.clients.contains_key(&o)
                 || self.entity.npcs.get(&o).is_some_and(|n| n.bot.is_some())
         };
+        // `Bot::IsValidTarget`: SetHasLoS(DoLosChecks(tar))
+        let has_los = self.do_los_checks(bot, tar);
+        if let Some(b) = self
+            .entity
+            .npcs
+            .get_mut(&bot)
+            .and_then(|n| n.bot.as_deref_mut())
+        {
+            b.spell_ai.has_los = has_los;
+        }
+        let npc = self.entity.npcs.get(&tar);
         Some(Target {
             id: tar,
             pos,
@@ -1286,7 +1364,7 @@ impl crate::Server {
             enraged: npc.is_some_and(|n| n.combat.enraged),
             reflects: npc.is_some_and(|n| n.combat.target == Some(bot)),
             has_hate: npc.is_some_and(|n| !n.combat.hate.is_empty()),
-            has_los: self.do_los_checks(bot, tar),
+            has_los,
         })
     }
 
@@ -1393,6 +1471,7 @@ impl crate::Server {
                 owner_target,
                 owner_pulling,
                 ranged_value: self.bot_ranged_value(id),
+                pull_spell_range: self.bot_pull_spell_range(),
                 engaged: false,
                 fight: false,
                 returning_move: false,
@@ -1454,6 +1533,7 @@ mod tests {
             at_range: false,
             busy: false,
             pull_hold: false,
+            pull_spell_range: None,
             leash: 562_500.0,
             hitbox_mod: 1.0,
             min_ranged_dist: 25.0,
@@ -1892,6 +1972,24 @@ mod tests {
             n.bot.as_deref().unwrap().process.events,
             vec![AiEvent::Meditate]
         );
+    }
+
+    /// bot.cpp:2323: the pull spell is only a range when `Bots:UseSpellPulling` is on and `Bots:PullSpellID` is a spell.
+    #[tokio::test]
+    async fn the_pull_spell_gives_a_range_only_when_valid_and_on() {
+        use crate::bot::spells::casting::tests::world;
+        let (mut s, _bot, _npc, _) = world().await;
+        let mut sp = crate::spell_effects::tests::spell(7002, 0, -5, 0, true);
+        sp.range = 80.0;
+        s.spells.insert_for_test(sp);
+        s.rules.set("Bots:PullSpellID", "7002");
+        s.rules.set("Bots:UseSpellPulling", "true");
+        assert_eq!(s.bot_pull_spell_range(), Some(80.0));
+        s.rules.set("Bots:UseSpellPulling", "false");
+        assert_eq!(s.bot_pull_spell_range(), None);
+        s.rules.set("Bots:UseSpellPulling", "true");
+        s.rules.set("Bots:PullSpellID", "7999");
+        assert_eq!(s.bot_pull_spell_range(), None);
     }
 
     /// bot.cpp AI_Process: with no follow id the bot follows the leash owner, the leader of its group when that is a

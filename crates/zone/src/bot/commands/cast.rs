@@ -2,8 +2,6 @@
 //!
 //! TODO(AA): `^cast aa #`, `harmtouch` and `layonhands` (`Bot::GetAA`, `GetSpellByAA`, `AttemptAACastSpell`): bots
 //! have no alternate advancement yet, so no bot qualifies and the closing message follows.
-//! TODO(B6): `helper_send_usage_required_bots` reads the commanded spell type minimum levels
-//! (`MapCommandedSpellTypeMinLevels`), not built yet: it answers as for an empty map.
 //! Upstream UB not copied: `c->CastToBot()->GetNeedsCured(tar)` casts the client to a bot; the cure check asks the
 //! target (`bot_needs_cured`).
 
@@ -547,12 +545,7 @@ impl Server {
                 ),
             );
             if plain {
-                // helper_send_usage_required_bots with an empty minimum level map
-                self.bot_msg(
-                    id,
-                    chat::YELLOW,
-                    "No bots are capable of casting this spell type.",
-                );
+                self.bot_send_usage_required_bots(id, spell_type);
             }
         } else {
             let who = match first {
@@ -567,5 +560,52 @@ impl Server {
             let on = tname.map_or(".".to_string(), |n| format!(" on {n}."));
             self.bot_msg(id, chat::YELLOW, &format!("{who} {verb} [{shown}]{on}"));
         }
+    }
+}
+
+impl Server {
+    /// `helper_send_usage_required_bots(bot_owner, spell_type)` (bot_command.cpp:723): which classes can cast the type,
+    /// from the commanded spell type minimum levels. Upstream dereferences a type missing from the map; here it
+    /// answers as for a type nobody casts.
+    pub(crate) fn bot_send_usage_required_bots(&mut self, id: u16, spell_type: u16) {
+        let map = self.bot_commanded_spell_type_min_levels().clone();
+        if map.is_empty() {
+            self.bot_msg(
+                id,
+                chat::YELLOW,
+                "No bots are capable of casting this spell type.",
+            );
+            return;
+        }
+        let mut description = String::new();
+        let mut found = false;
+        // Class::Warrior ..= Class::Berserker
+        for class in 1..=16u8 {
+            let Some(info) = map.get(&spell_type).and_then(|m| m.get(&class)) else {
+                continue;
+            };
+            if info.min_level < u8::MAX {
+                found = true;
+                if description.is_empty() {
+                    self.bot_msg(
+                        id,
+                        chat::YELLOW,
+                        "Required bots to cast: Class [Class ID]: [Level]",
+                    );
+                } else {
+                    description.push_str(", ");
+                }
+                description.push_str(&info.description);
+            }
+        }
+        if !found || description.is_empty() {
+            self.bot_msg(
+                id,
+                chat::YELLOW,
+                "No bots are capable of casting this spell type",
+            );
+            return;
+        }
+        self.bot_msg(id, chat::GREEN, &description);
     }
 }

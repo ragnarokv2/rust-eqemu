@@ -670,17 +670,16 @@ impl Server {
                 class_name(class)
             ),
         );
-        // TODO(B8): EVENT_BOT_CREATE "name id race class gender"
-        // TODO(B4): Bot::AddBotStartingItems(race, class): the `bot_starting_items` rows the class and race
-        // can equip, inserted into `bot_inventories`
+        if self.quest_player_has_sub(crate::quest::Event::BotCreate) {
+            let text = format!("{name} {bot_id} {race} {class} {gender}");
+            self.quest_event_player(crate::quest::Event::BotCreate, id, &text);
+        }
+        self.bot_add_starting_items(bot_id, race, class).await;
         bot_id
     }
 
     /// `Bot::Bot(CreateDefaultNPCTypeStructForBot(..), owner)` (bot.cpp:25-137) then `BotDatabase::SaveNewBot`
     /// (bot_database.cpp:466): the row of a new bot, with the random look of `GenerateAppearance`.
-    ///
-    /// TODO(B4): `GenerateBaseHitPoints` and `GenerateBaseManaPoints` set `hp` and `mana` of the row from race,
-    /// class and level; until then they are placeholders.
     fn new_bot_row(
         &mut self,
         owner_cid: u32,
@@ -752,7 +751,7 @@ impl Server {
             },
         );
         let now = crate::unix_now() as u32;
-        BotData {
+        let mut row = BotData {
             spells_id,
             owner_id: owner_cid,
             name: name.to_string(),
@@ -775,8 +774,8 @@ impl Server {
             drakkin_details: details,
             ac: 12,
             atk: st.atk,
-            // TODO(B4): placeholders for `GenerateBaseHitPoints` / `GenerateBaseManaPoints`
-            hp: i64::from(level) * 20 + 50,
+            // set below from `GenerateBaseHitPoints` / `GenerateBaseManaPoints`
+            hp: 0,
             mana: 0,
             str: st.str_,
             sta: st.sta,
@@ -793,7 +792,29 @@ impl Server {
             corruption: st.corrup as i16,
             expansion_bitmask: self.rules.i("Bots:BotExpansionSettings"),
             ..Default::default()
-        }
+        };
+        // current_hp = GenerateBaseHitPoints(); current_mana = GenerateBaseManaPoints() (bot.cpp:124): the bot is
+        // saved with them
+        let lm = {
+            let tmp = crate::bot::spawn::bot_from_data(&row, None);
+            self.rules.f().class_level_factor(&tmp.as_formula_mob())
+        };
+        let sod = self.rules.b("Character:SoDClientUseSoDHPManaEnd");
+        row.hp = i64::from(crate::bot::vitals::base_hp(
+            i32::from(level),
+            st.sta,
+            class,
+            lm,
+            sod,
+        ));
+        row.mana = i64::from(crate::bot::vitals::base_mana(
+            i32::from(level),
+            class,
+            st.int_,
+            st.wis,
+            sod,
+        ));
+        row
     }
 
     /// `bot_command_delete` (bot_bot.cpp:414)
@@ -1452,8 +1473,23 @@ impl Server {
             {
                 s.stance = value;
             }
-            // TODO(B6): LoadDefaultBotSettings and BotDatabase::LoadBotSettings for the stance; the taunt
-            // of warriors, paladins and shadowknights on an aggressive stance (and of their pets)
+            self.bot_load_stance_settings(b).await;
+            // warriors, paladins and shadow knights on an aggressive stance taunt, and so do their pets
+            let class = self.entity.npcs[&b].class_;
+            let taunt = matches!(class, 1 | 3 | 5) && value == crate::bot::stance::AGGRESSIVE;
+            if let Some(n) = self.entity.npcs.get_mut(&b) {
+                n.taunting = taunt;
+            }
+            if let Some(pet) = self.pet_of(b) {
+                let can = self.entity.npcs.get(&pet).is_some_and(|n| {
+                    self.combat_data
+                        .cap(n.class_, n.level, super::actions::SKILL_TAUNT)
+                        != 0
+                });
+                if can && let Some(n) = self.entity.npcs.get_mut(&pet) {
+                    n.taunting = taunt;
+                }
+            }
             self.bot_save(b).await;
             ok += 1;
         }
@@ -1493,3 +1529,41 @@ pub const OPTION_SPAWN_MESSAGE_CLASS_SPECIFIC: u16 = 4;
 pub const OPTION_AUTO_DEFEND: u16 = 6;
 /// `GENERIC_SAY` (zone/string_ids.h:233): "%1 says '%2'"
 const GENERIC_SAY: u32 = 1032;
+
+impl Server {
+    /// `Bot::LoadDefaultBotSettings()` and `BotDatabase::LoadBotSettings(bot)` for the bot's (new) stance: the base
+    /// settings and the spell type settings go to the defaults of the class and stance, then the saved rows of the
+    /// stance are applied.
+    async fn bot_load_stance_settings(&mut self, bot: u16) {
+        let Some((bot_id, class, stance_id)) = self
+            .entity
+            .npcs
+            .get(&bot)
+            .and_then(|n| n.bot.as_deref().map(|b| (b.bot_id, n.class_, b.stance)))
+        else {
+            return;
+        };
+        let rows = crate::bot::spells::state::load_settings_rows(&self.db, bot_id, stance_id).await;
+        let rules = self.rules.clone();
+        let defaults = crate::bot::spells::settings::Defaults {
+            class,
+            rules: &rules,
+            in_combat_buff_held: false,
+        };
+        let type_settings = defaults.spell_settings(stance_id);
+        if let Some(b) = self
+            .entity
+            .npcs
+            .get_mut(&bot)
+            .and_then(|n| n.bot.as_deref_mut())
+        {
+            for i in
+                crate::bot::spells::settings::base::START..=crate::bot::spells::settings::base::END
+            {
+                b.set_base_setting(i, defaults.base_setting(i, stance_id), &rules);
+            }
+            b.spell_ai.type_settings = type_settings;
+            b.apply_settings_rows(&rows, &rules);
+        }
+    }
+}

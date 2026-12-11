@@ -85,7 +85,7 @@ EVENT_SPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/scenarios/gm_events_
 EVENT_DEATH_ZONE	present	crates/zone/src/quest.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_more_g7b.rs	event_death_zone
 EVENT_USE_SKILL	present	crates/zone/src/special_attacks.rs	tests/scenarios/gm_events_skill_aa.rs	event_use_skill
 EVENT_COMBINE_VALIDATE	present	crates/zone/src/tradeskills.rs	tests/scenarios/gm_events_combine.rs	event_combine_validate
-EVENT_BOT_COMMAND	missing			event_bot_command: not a name in crates/eq-quest-lua
+EVENT_BOT_COMMAND	present	crates/zone/src/bot/commands/mod.rs		event_bot_command
 EVENT_WARP	present	crates/zone/src/cheat_manager.rs	tests/scenarios/gm_events_warp.rs	event_warp
 EVENT_TEST_BUFF	present	crates/zone/src/spell_client_ops.rs	tests/scenarios/gm_events_say_buff.rs	event_test_buff
 EVENT_COMBINE	present	crates/zone/src/tradeskills.rs	tests/scenarios/gm_events_combine.rs	event_combine
@@ -113,7 +113,7 @@ EVENT_LEVEL_DOWN	present	crates/zone/src/bot/level.rs	tests/scenarios/gm_events_
 EVENT_GM_COMMAND	present	crates/zone/src/gmcmd.rs	tests/scenarios/gm_events.rs	event_gm_command
 EVENT_DESPAWN	present	crates/zone/src/zone_npcs.rs	tests/scenarios/gm_events_npc.rs	event_despawn
 EVENT_DESPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/scenarios/gm_events_npc.rs	event_despawn_zone
-EVENT_BOT_CREATE	missing			event_bot_create: not a name in crates/eq-quest-lua
+EVENT_BOT_CREATE	present	crates/zone/src/bot/commands/manage.rs		event_bot_create
 EVENT_AUGMENT_INSERT_CLIENT	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_augment.rs	event_augment_insert_client
 EVENT_AUGMENT_REMOVE_CLIENT	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_augment.rs	event_augment_remove_client
 EVENT_EQUIP_ITEM_BOT	present	crates/zone/src/bot/trade.rs		event_equip_item_bot

@@ -1312,11 +1312,11 @@ fn event_ids_match_upstream_enum() {
     let ids: Vec<(i32, &str)> = Event::ALL.iter().map(|e| (e.id(), e.lua_name())).collect();
     // the first entries are the events dispatched first; the rest of upstream's table follows
     assert_eq!(ids[..want.len()], want[..]);
-    assert_eq!(ids.len(), 146);
+    assert_eq!(ids.len(), 148);
     let mut uniq: Vec<i32> = ids.iter().map(|x| x.0).collect();
     uniq.sort();
     uniq.dedup();
-    assert_eq!(uniq.len(), 146);
+    assert_eq!(uniq.len(), 148);
     assert_eq!(Event::from_id(11), Some(Event::Timer));
     assert_eq!(Event::from_id(200), None);
 }
@@ -4841,6 +4841,24 @@ end"#,
             ("ResetCastbarCooldownBySpellID", 200, 0),
         ]
     );
+}
+
+#[test]
+fn a_client_flings_even_with_the_bot_registration_of_the_method() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:Fling(10, 1, 2, 3)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().iter().any(|a| matches!(
+        a,
+        HostAction::MobOp {
+            id: CLIENT,
+            op: crate::MobOp::Fling { value, .. },
+        } if *value == 10.0
+    )));
 }
 
 #[test]

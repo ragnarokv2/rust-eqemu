@@ -21,7 +21,7 @@ unit	state	rust	eq-bot	note
 18 Lull	present	crates/zone/src/bot/commands/cast.rs	-	named constant
 19 AddFaction	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 20 Blind	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-21 Stun	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
+21 Stun	present	crates/zone/src/bot/commands/spell_family.rs	-	named constant
 22 Charm	present	crates/zone/src/bot/commands/cast.rs	-	named constant
 23 Fear	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
 24 Stamina	present	crates/zone/src/spell_bonuses.rs	-	match arm

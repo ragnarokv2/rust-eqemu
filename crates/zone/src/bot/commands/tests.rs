@@ -1606,3 +1606,128 @@ async fn depart_lists_and_casts_a_teleport_spell() {
     );
     assert!(s.entity.npcs[&bot].mob.casting.is_casting());
 }
+
+/// bot_spell_holds.cpp:20-210, bot_spell_aggro_checks.cpp, bot_spell_delays.cpp, bot_spell_min_hp_pct.cpp,
+/// bot_spell_announce_cast.cpp: the value is checked against the file's own range and message, `current` reads
+/// the setting, one bot answers in its own voice, several by count (aggro_checks puts the type where the verb is).
+#[tokio::test]
+async fn spell_setting_commands_set_and_read_by_type() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 2);
+    let with_settings = |s: &mut Server, bot: u16| {
+        let class = s.entity.npcs[&bot].class_;
+        let defaults = crate::bot::spells::settings::Defaults {
+            class,
+            rules: &s.rules,
+            in_combat_buff_held: false,
+        };
+        let list = defaults.spell_settings(crate::bot::stance::BALANCED);
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .spell_ai
+            .type_settings = list;
+    };
+    with_settings(&mut s, a);
+    let get = |s: &Server, cat: u8, ty: u16| {
+        s.entity.npcs[&a]
+            .bot
+            .as_deref()
+            .unwrap()
+            .spell_ai
+            .type_setting(ty)
+            .unwrap()
+            .get(cat)
+            .unwrap()
+    };
+    use crate::bot::spells::settings::category as c;
+    // dot is type 8
+    assert_eq!(
+        run(&mut s, id, "^spellholds dots 2 spawned").await.1,
+        vec!["You must enter either 0 for disabled or 1 for enabled."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^spellholds dots 1 spawned").await.1,
+        vec!["Alpha says, 'My [DoT] spell hold was [enabled].'"]
+    );
+    assert_eq!(get(&s, c::SPELL_HOLD, 8), 1);
+    assert_eq!(
+        run(&mut s, id, "^spellholds 8 current spawned").await.1,
+        vec!["Alpha says, 'My [DoT] spell hold is currently [enabled].'"]
+    );
+    assert!(
+        run(&mut s, id, "^spellholds 99 1 spawned").await.1[0]
+            .starts_with("You must choose a valid spell type. Spell types range from 0 to ")
+    );
+    // two bots: the count message
+    let b = spawned(&mut s, id, 2, "Bravo", 2);
+    with_settings(&mut s, b);
+    assert_eq!(
+        run(&mut s, id, "^spellholds dots 0 spawned").await.1,
+        vec!["2 of your bots [disabled] their [DoT] spell hold."]
+    );
+    // upstream quirk: the aggro check names the type where the verb is
+    assert_eq!(
+        run(&mut s, id, "^spellaggrochecks dots 1 spawned").await.1,
+        vec!["2 of your bots [DoT] their [enabled] aggro check."]
+    );
+    // delays: 100..60000, shown in seconds; the default actionable is the target
+    assert_eq!(
+        run(&mut s, id, "^spelldelays dots 50 spawned").await.1,
+        vec!["You must enter a value between 100-60000 (100ms to 60s)."]
+    );
+    target(&mut s, id, a);
+    assert_eq!(
+        run(&mut s, id, "^spelldelays dots 2500").await.1,
+        vec!["Alpha says, 'My [DoT] spell delay was set to [2.5] seconds.'"]
+    );
+    // percent commands: min HP says "of mana" upstream
+    assert_eq!(
+        run(&mut s, id, "^spellminhppct dots 101 spawned").await.1,
+        vec!["You must enter a value between 0-100 (0% to 100% of mana)."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^spellminhppct dots 40").await.1,
+        vec!["Alpha says, 'My [DoT] minimum HP was set to [40%].'"]
+    );
+    // announce all
+    assert_eq!(
+        run(&mut s, id, "^spellannouncecasts all 1").await.1,
+        vec!["Alpha says, 'I will now announce [all] casts.'"]
+    );
+    assert_eq!(get(&s, c::SPELL_TYPE_ANNOUNCE_CAST, 20), 1);
+    assert_eq!(
+        run(&mut s, id, "^spellannouncecasts all current").await.1,
+        vec!["You must specify a single type to check the current state of."]
+    );
+    // priorities: set, current
+    assert_eq!(
+        run(&mut s, id, "^spellengagedpriority dots 3").await.1,
+        vec!["Alpha says, 'My [DoT] engaged cast priority was set to [3].'"]
+    );
+    assert_eq!(get(&s, c::SPELL_TYPE_ENGAGED_PRIORITY, 8), 3);
+}
+
+/// bot_spell_engaged_priority.cpp:158: `list` needs the owner's own bot targeted.
+#[tokio::test]
+async fn priority_list_needs_your_own_bot_targeted() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 2);
+    assert_eq!(
+        run(&mut s, id, "^spellengagedpriority list").await.1,
+        vec!["You must target your own bot to list priorities."]
+    );
+    target(&mut s, id, a);
+    run(&mut s, id, "^spellengagedpriority list").await;
+    assert!(
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .any(|(op, _)| *op == eq_rof2::ops::OP_OnLevelMessage),
+        "the popup window"
+    );
+}

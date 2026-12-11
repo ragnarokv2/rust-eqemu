@@ -1163,23 +1163,28 @@ impl Server {
             .and_then(|id| self.heal_rotations.get(id))
     }
 
+    /// `Bot::UseHealRotationFastHeals`
     pub fn bot_use_heal_rotation_fast_heals(&self, bot: u16) -> bool {
         self.hr_of_bot(bot).is_some_and(|r| r.fast_heals)
     }
 
+    /// `Bot::UseHealRotationAdaptiveTargeting`
     pub fn bot_use_heal_rotation_adaptive_targeting(&self, bot: u16) -> bool {
         self.hr_of_bot(bot).is_some_and(|r| r.adaptive_targeting)
     }
 
+    /// `Bot::IsHealRotationActive`
     pub fn bot_is_heal_rotation_active(&self, bot: u16) -> bool {
         self.hr_of_bot(bot).is_some_and(|r| r.is_active())
     }
 
+    /// `Bot::IsHealRotationReady`
     pub fn bot_is_heal_rotation_ready(&self, bot: u16) -> bool {
         let now = crate::timer::current_time();
         self.hr_of_bot(bot).is_some_and(|r| r.casting_ready(now))
     }
 
+    /// `Bot::IsHealRotationCaster`: the bot is the rotation's casting member
     pub fn bot_is_heal_rotation_caster(&mut self, bot: u16) -> bool {
         let Some(id) = self.heal_rotations.member_of(bot) else {
             return false;
@@ -1241,11 +1246,13 @@ impl Server {
         ok && !casting && self.bot_heal_rotation_poke_target(bot)
     }
 
+    /// `Bot::AmICastingForHealRotation`
     pub fn bot_am_i_casting_for_heal_rotation(&self, bot: u16) -> bool {
         self.hr_of_bot(bot)
             .is_some_and(|r| r.member_is_casting(bot))
     }
 
+    /// `Bot::SetMyCastingForHealRotation(flag)`
     pub fn bot_set_my_casting_for_heal_rotation(&mut self, bot: u16, flag: bool) {
         if let Some(id) = self.heal_rotations.member_of(bot)
             && let Some(r) = self.hr_rotation(id)

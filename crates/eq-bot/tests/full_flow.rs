@@ -573,6 +573,19 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
     e.self:AssignTask(9001)
   elseif e.message == "enter" then
     e.self:MovePCDynamicZone("{short}")
+  elseif e.message == "expinfo" then
+    -- inside the instance: the expedition of the zone, and the same one found by its dynamic zone id and by
+    -- the zone and instance; the task of the dynamic zone (none: an expedition's is not a shared task's)
+    local exp = eq.get_expedition()
+    local by_dz = eq.get_expedition_by_dz_id(exp:GetDynamicZoneID())
+    local by_zone = eq.get_expedition_by_zone_instance(eq.get_zone_id(), eq.get_zone_instance_id())
+    e.self:Message(15, "expinfo " .. exp:GetID() .. " " .. by_dz:GetID() .. " " .. by_zone:GetID() .. " " .. eq.get_dz_task_id())
+  elseif e.message == "taskdz" then
+    e.self:CreateTaskDynamicZone(9001, {{instance = {{zone = "{short}", version = 0}}}})
+  elseif e.message == "taskinfo" then
+    e.self:Message(15, "taskinfo " .. eq.get_dz_task_id())
+  elseif e.message == "enddz" then
+    eq.end_dz_task()
   elseif e.message == "expire" then
     local exp = eq.get_expedition_by_char_id(e.self:CharacterID())
     if exp then
@@ -639,8 +652,8 @@ end
     // a second idle zone process: world boots the expedition's instance on it
     let (ztx2, zrx2) = tokio::sync::mpsc::unbounded_channel();
     let mut s2 = rust_zone::Server::new(
-        zcfg,
-        rust_zone::db::Db::with_prefix(pool.clone(), &prefix).with_opts(db_opts.into()),
+        zcfg.clone(),
+        rust_zone::db::Db::with_prefix(pool.clone(), &prefix).with_opts(db_opts.clone().into()),
         ztx2,
     );
     s2.launcher_name = "NONE".into();
@@ -649,7 +662,7 @@ end
     s2.rules.set("Logging:PlayerEventsQSProcess", "false");
     s2.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
     assert!(s2.startup().await, "second zone startup");
-    let mut stopped2 = stopped;
+    let mut stopped2 = stopped.clone();
     let zone_thread2 = std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(move || {
@@ -661,6 +674,36 @@ end
                     tokio::select! {
                         _ = rust_zone::serve(s2, zrx2, ".".into(), 0) => {}
                         _ = stopped2.changed() => {}
+                    }
+                })
+        })
+        .unwrap();
+    // a third: the shared task's dynamic zone is another instance, booted while the expedition's process is
+    // still up
+    let (ztx3, zrx3) = tokio::sync::mpsc::unbounded_channel();
+    let mut s3 = rust_zone::Server::new(
+        zcfg,
+        rust_zone::db::Db::with_prefix(pool.clone(), &prefix).with_opts(db_opts.into()),
+        ztx3,
+    );
+    s3.launcher_name = "NONE".into();
+    s3.launched_name = "dynamic_eqbot3".into();
+    s3.enable_metrics_if_configured();
+    s3.rules.set("Logging:PlayerEventsQSProcess", "false");
+    s3.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
+    assert!(s3.startup().await, "third zone startup");
+    let mut stopped3 = stopped;
+    let zone_thread3 = std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(async {
+                    tokio::select! {
+                        _ = rust_zone::serve(s3, zrx3, ".".into(), 0) => {}
+                        _ = stopped3.changed() => {}
                     }
                 })
         })
@@ -1609,6 +1652,26 @@ end
 
         // zoned in for good (the zone drops chat sent while the client is still connecting)
         tokio::time::sleep(Duration::from_secs(4)).await;
+        // inside the instance the script finds the expedition three ways, all the same one
+        let dz_id: u32 = c
+            .query_first(format!("SELECT id FROM {prefix}dynamic_zones"))
+            .await
+            .unwrap()
+            .expect("the dynamic zone row");
+        bots[0].say("expinfo");
+        let want = format!("expinfo {dz_id} {dz_id} {dz_id} 0");
+        bots[0]
+            .wait_until(
+                |m| m.texts.iter().any(|t| *t == want),
+                Duration::from_secs(10),
+            )
+            .await
+            .unwrap_or_else(|_| {
+                panic!(
+                    "no \"{want}\" ({:?})",
+                    bots[0].with_model(|m| m.texts.clone())
+                )
+            });
         // the lockout is in the database for both members
         let n: Option<u32> = c
             .query_first(format!(
@@ -1771,6 +1834,40 @@ end
         );
         assert_eq!(count(members.clone()).await, 2, "two members");
 
+        // the script makes a dynamic zone for the task (CreateTaskDynamicZone: world keeps the row) and the second
+        // member goes into it; there the script reads the task of the dynamic zone
+        bots[0].say("taskdz");
+        let tdz = format!("SELECT COUNT(*) FROM {prefix}shared_task_dynamic_zones");
+        for _ in 0..40 {
+            if count(tdz.clone()).await == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        assert_eq!(count(tdz).await, 1, "a dynamic zone of the shared task");
+        bots[1].say("enter");
+        bots[1]
+            .wait_until(
+                |m| m.me.instance != 0 && m.zoned_in(),
+                Duration::from_secs(120),
+            )
+            .await
+            .expect("the second member zoned into the task's instance");
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        bots[1].say("taskinfo");
+        bots[1]
+            .wait_until(
+                |m| m.texts.iter().any(|t| t == "taskinfo 9001"),
+                Duration::from_secs(10),
+            )
+            .await
+            .unwrap_or_else(|_| {
+                panic!(
+                    "no \"taskinfo 9001\" ({:?})",
+                    bots[1].with_model(|m| m.texts.clone())
+                )
+            });
+
         // a walk completes the explore activity: both are told, world records the completion
         let done_a = bots[0].op_count(ops::OP_TaskActivityComplete);
         let done_b = bots[1].op_count(ops::OP_TaskActivityComplete);
@@ -1816,6 +1913,20 @@ end
         );
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(count(members).await, 1, "one member is left");
+        // the script of the one still inside the dynamic zone ends the task of that zone: world ends the shared task
+        let cancelled = bots[0].op_count(ops::OP_CancelTask);
+        bots[1].say("enddz");
+        assert!(
+            bots[0]
+                .wait_op(ops::OP_CancelTask, cancelled, Duration::from_secs(15))
+                .await,
+            "the member left is told the task is over"
+        );
+        assert_eq!(
+            count(format!("SELECT COUNT(*) FROM {prefix}shared_tasks")).await,
+            0,
+            "the shared task is gone"
+        );
     }
 
     // ---- a player trade: two bots swap an item and coin (OP_TradeRequest and its ack, items from the
@@ -2095,7 +2206,7 @@ end
     let _ = stop.send(());
     let _ = tokio::task::spawn_blocking(move || {
         let until = std::time::Instant::now() + Duration::from_secs(10);
-        for t in [zone_thread, zone_thread2] {
+        for t in [zone_thread, zone_thread2, zone_thread3] {
             while !t.is_finished() && std::time::Instant::now() < until {
                 std::thread::sleep(Duration::from_millis(5));
             }

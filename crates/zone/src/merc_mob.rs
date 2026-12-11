@@ -69,6 +69,27 @@ pub fn scale_merc_type(t: &mut NpcType, scalepercent: i32) {
     }
 }
 
+/// `Merc::CalcMaxHP` and `Merc::CalcMaxMana` (zone/merc.cpp:473, 506): the base values are the type's
+/// (scaled) health and mana; mana only for the caster classes. (The group leadership AA enhancements and
+/// the `HPPercCap`/`ManaPercCap` caps come with the AA and spell phases.)
+pub fn merc_calc_vitals(n: &mut Npc) {
+    let item = n.item_bonuses.as_deref();
+    let spell = &n.mob.buffs.stats;
+    let mut hp = n.npc_type.max_hp + item.map_or(0, |b| b.hp);
+    let nd = 10000 + spell.percent_max_hp_change + item.map_or(0, |b| b.percent_max_hp_change);
+    hp = (hp as f32 * nd as f32 / 10000.0) as i64;
+    hp += spell.flat_max_hp_change + item.map_or(0, |b| b.flat_max_hp_change);
+    let mana = if matches!(n.class_, 5 | 8 | 11..=14 | 2..=4 | 6 | 10 | 15) {
+        (n.npc_type.combat.mana + item.map_or(0, |b| b.mana) + spell.mana).max(0)
+    } else {
+        0
+    };
+    n.mob.max_hp = hp;
+    n.mob.current_hp = n.mob.current_hp.min(hp);
+    n.mob.max_mana = mana;
+    n.mob.mana = n.mob.mana.min(mana);
+}
+
 impl Server {
     /// `Merc::GetRandomName` (zone/merc.cpp:4132): a pronounceable name of 5 to 10 letters that passes
     /// the name filter and is not in use.
@@ -301,6 +322,127 @@ impl Server {
         Some(t)
     }
 
+    /// `ZoneDatabase::LoadMercenaryEquipment` (zone/zonedb.cpp:2492): the `merc_inventory` rows of the merc's
+    /// subtype and level fill `equipment[]` from slot 0 up, in row order and not by item slot (upstream
+    /// quirk); then `Merc::UpdateEquipmentLight` and the vitals the items change.
+    async fn merc_load_equipment(&mut self, n: &mut Npc) {
+        let Some(ms) = n.merc.as_deref() else { return };
+        let tier = ms.tier_id;
+        let db = self.db.clone();
+        let rows = async {
+            let mut c = db.conn().await.ok()?;
+            let subtype = db
+                .repo::<eq_db_repos::tables::merc_subtypes::MercSubtypes>()
+                .get_subtype(&mut c, n.class_, tier)
+                .await
+                .ok()?;
+            db.repo::<eq_db_repos::tables::merc_inventory::MercInventory>()
+                .get_where(
+                    &mut c,
+                    &format!(
+                        "`merc_subtype_id` = {subtype} AND `min_level` <= {l} AND `max_level` >= {l}",
+                        l = n.level
+                    ),
+                )
+                .await
+                .ok()
+        }
+        .await
+        .unwrap_or_default();
+        let ids: Vec<u32> = rows.iter().map(|r| r.item_id).filter(|&i| i != 0).collect();
+        self.load_items(ids.clone()).await;
+        // EQ::invslot::EQUIPMENT_COUNT
+        for (slot, id) in ids.iter().take(n.equipment.len()).enumerate() {
+            // (an id with no item is stored upstream and skipped by the light and the bonuses)
+            n.equipment[slot] = self.get_item(*id);
+        }
+        let source = &self.items.source;
+        crate::loot::update_equipment_light(n, &|i| source.get_item(i));
+        self.merc_set_item_bonuses(n);
+    }
+
+    /// `Merc::LoadMercenarySpells` (zone/merc.cpp:4180): the zone's spells of the merc's class that are for its
+    /// proficiency and level, the highest slot first; an attack proc becomes the merc's melee proc.
+    ///
+    /// shortcut: `AddProcToWeapon` fills one of several `PermaProcs` slots; an NPC here holds one innate melee
+    /// proc, so the first proc entry wins. Upgrade with the merc combat phase if a template has two.
+    fn merc_load_spells(&self, n: &mut Npc) {
+        let Some(proficiency) = n.merc.as_deref().map(|m| m.proficiency_id) else {
+            return;
+        };
+        let Some(z) = self.zone.as_ref() else { return };
+        let level = n.level;
+        let mut spells: Vec<MercSpell> = z
+            .merc
+            .spell_list
+            .get(&u32::from(n.class_))
+            .map(|l| l.as_slice())
+            .unwrap_or_default()
+            .iter()
+            .filter(|e| {
+                e.proficiency_id == proficiency
+                    && level >= e.min_level
+                    && level <= e.max_level
+                    && e.spell_id > 0
+            })
+            .map(|e| MercSpell {
+                spell_id: e.spell_id,
+                kind: e.kind,
+                stance: e.stance,
+                slot: e.slot,
+                proc_chance: e.proc_chance,
+                time_cancast: 0,
+            })
+            .collect();
+        spells.sort_by_key(|a| std::cmp::Reverse(a.slot));
+        if let Some(p) = spells
+            .iter()
+            .find(|s| s.proc_chance > 0 && self.spells.is_valid(u32::from(s.spell_id)))
+            && n.innate_procs.melee.is_none()
+        {
+            n.innate_procs.melee = Some((p.spell_id, i32::from(p.proc_chance)));
+        }
+        if let Some(ms) = n.merc.as_deref_mut() {
+            ms.spells = spells;
+        }
+    }
+
+    /// `ZoneDatabase::LoadMercenaryBuffs` (zone/zonedb.cpp:2406)
+    async fn merc_load_buffs(&mut self, n: &mut Npc, merc_id: u32) {
+        let db = self.db.clone();
+        let rows = async {
+            let mut c = db.conn().await.ok()?;
+            db.repo::<eq_db_repos::tables::merc_buffs::MercBuffs>()
+                .get_where(&mut c, &format!("`MercID` = {merc_id}"))
+                .await
+                .ok()
+        }
+        .await
+        .unwrap_or_default();
+        if rows.is_empty() {
+            return;
+        }
+        n.mob.buffs.slots = crate::merc_buffs::load_slots(&rows, &self.spells);
+        let _ = db
+            .raw(&format!(
+                "DELETE FROM `{}` WHERE `MercID` = {merc_id}",
+                db.t("merc_buffs")
+            ))
+            .await;
+    }
+
+    /// `Merc::CalcBonuses` for the part that exists: the item bonuses, then `CalcMaxHP`/`CalcMaxMana`
+    /// (zone/merc.cpp:473, 506) from the scaled base values.
+    pub(crate) fn merc_set_item_bonuses(&self, n: &mut Npc) {
+        if n.equipment.iter().any(Option::is_some) {
+            let ib = crate::bonuses::ItemBonuses::calc_npc(n.level, &n.equipment, &self.rules);
+            n.item_bonuses = Some(Box::new(ib.to_stat_bonuses()));
+        } else {
+            n.item_bonuses = None;
+        }
+        merc_calc_vitals(n);
+    }
+
     /// `Client::GetMerc` (zone/merc.cpp:5575): the entity id of the owner's spawned merc; clears the link
     /// when the merc is gone or is another's.
     pub fn get_merc(&mut self, id: u16) -> Option<u16> {
@@ -478,7 +620,15 @@ impl Server {
             owner_character_id: 0,
             suspended: update_from_db && i.is_suspended,
             stance: STANCE_BALANCED,
+            spells: vec![],
         }));
+        self.merc_load_equipment(&mut n).await;
+        // LoadMercenaryBuffs: with a merc id the saved buffs come back and their rows are deleted
+        let db_id = n.merc.as_deref().map_or(0, |m| m.merc_id);
+        if db_id != 0 {
+            self.merc_load_buffs(&mut n, db_id).await;
+        }
+        self.merc_load_spells(&mut n);
         log!(
             Mercenaries,
             "LoadMerc Successful for {} ({}).",
@@ -803,13 +953,27 @@ impl Server {
             ms.merc_id = new_id;
         }
         self.merc_update_info(merc);
-        // SaveMercenaryBuffs: the rows of the merc go (it has no buffs here yet)
+        // SaveMercenaryBuffs: the rows of the merc are replaced by its buffs
+        let rows = self
+            .entity
+            .npcs
+            .get(&merc)
+            .map(|n| crate::merc_buffs::save_rows(new_id, &n.mob.buffs.slots, &self.spells))
+            .unwrap_or_default();
         let _ = db
             .raw(&format!(
                 "DELETE FROM `{}` WHERE `MercID` = {new_id}",
                 db.t("merc_buffs")
             ))
             .await;
+        if !rows.is_empty()
+            && let Ok(mut c) = db.conn().await
+        {
+            let _ = db
+                .repo::<eq_db_repos::tables::merc_buffs::MercBuffs>()
+                .insert_many(&mut c, &rows)
+                .await;
+        }
         true
     }
 

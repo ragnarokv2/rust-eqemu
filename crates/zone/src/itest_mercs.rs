@@ -83,6 +83,8 @@ async fn make_merc_tables(pool: &mysql_async::Pool) {
         "INSERT INTO {p}merc_stats (merc_npc_type_id, clientlevel, level, hp, mana, AC, ATK, mindmg, maxdmg, attack_delay, runspeed, statscale) VALUES (100, 20, 20, 1000, 0, 50, 100, 5, 20, 30, 1.25, 100)",
         "INSERT INTO {p}merc_armorinfo (merc_npc_type_id, minlevel, maxlevel, texture) VALUES (100, 1, 255, 3)",
         "INSERT INTO {p}merc_weaponinfo (merc_npc_type_id, minlevel, maxlevel) VALUES (100, 1, 255)",
+        "INSERT INTO {p}merc_spell_lists VALUES (1, 1, 1, 'warrior apprentice')",
+        "INSERT INTO {p}merc_spell_list_entries VALUES (1, 1, 7001, 1, 0, 1, 255, 1, 0), (2, 1, 7002, 2, 0, 1, 255, 5, 0), (3, 1, 7003, 4, 0, 1, 255, 3, 20), (4, 1, 7004, 1, 0, 60, 255, 9, 0)",
     ] {
         let sql = sql.replace("{p}", &p);
         c.query_drop(&sql)
@@ -119,7 +121,19 @@ fn liaison(s: &mut Server) -> u16 {
 #[tokio::test]
 async fn hire_and_dismiss_a_mercenary() {
     let Some(pool) = db_pool().await else { return };
+    // an item that gives health: the merc's equipment
+    let (item_id, item_hp): (u32, i64) = {
+        let mut c = pool.get_conn().await.unwrap();
+        c.query_first(
+            "SELECT id, hp FROM items WHERE hp > 0 AND hp < 500 AND itemclass = 0 LIMIT 1",
+        )
+        .await
+        .unwrap()
+        .expect("an item with hp")
+    };
+    let item_filter = format!("id = {item_id}");
     let tables = [
+        ("items", item_filter.as_str()),
         ("mercs", ""),
         ("merc_buffs", ""),
         ("group_id", ""),
@@ -139,12 +153,27 @@ async fn hire_and_dismiss_a_mercenary() {
         ))
         .await
         .unwrap();
+        c.query_drop(format!(
+            "INSERT INTO {PREFIX}merc_inventory (merc_subtype_id, item_id, min_level, max_level) VALUES (1, {item_id}, 1, 255)"
+        ))
+        .await
+        .unwrap();
         let (mut s, _) = server(0, db.clone(), vec![test_zone_row()]);
         s.zone = Some(crate::zone::Zone::new(
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
         ));
         s.rules.set("Mercs:AllowMercs", "true");
+        // spells 7001-7003 exist (7003 is a proc)
+        for id in [7001u16, 7002, 7003] {
+            let mut sp = crate::spell_data::SpellData::from_row(
+                eq_db_repos::tables::spells_new::SpellsNew::default(),
+                id,
+            );
+            sp.formula.effect_id = [254; 12];
+            s.spells.insert_for_test(sp);
+        }
         s.load_mercenary_templates().await;
+        s.load_mercenary_spells().await;
         let z = s.zone.as_ref().unwrap();
         assert_eq!(z.merc.templates.len(), 1);
         assert_eq!(z.merc.templates[&1].stances[..3], [2, 3, 0]);
@@ -186,7 +215,21 @@ async fn hire_and_dismiss_a_mercenary() {
         let merc = s.get_merc(owner).expect("the merc is spawned");
         let n = &s.entity.npcs[&merc];
         assert_eq!((n.level, n.class_, n.race), (20, 1, 1));
-        assert_eq!(n.max_hp, 1000);
+        // LoadMercenarySpells: the class's entries for the proficiency and level (7004 needs level 60), the
+        // highest slot first; the entry with a proc chance is the merc's melee proc (AddProcToWeapon)
+        let ids: Vec<(u16, i16)> = n
+            .merc
+            .as_deref()
+            .unwrap()
+            .spells
+            .iter()
+            .map(|sp| (sp.spell_id, sp.slot))
+            .collect();
+        assert_eq!(ids, [(7002, 5), (7003, 3), (7001, 1)]);
+        assert_eq!(n.innate_procs.melee, Some((7003, 20)));
+        // LoadMercenaryEquipment: the item fills slot 0 and its health adds to the template's 1000
+        assert!(n.equipment[0].is_some(), "the merc wears the item");
+        assert_eq!(n.max_hp, 1000 + item_hp);
         assert_eq!(n.merc.as_deref().unwrap().owner, owner);
         // the owner and the merc are a group
         let g = s
@@ -206,6 +249,16 @@ async fn hire_and_dismiss_a_mercenary() {
         assert_eq!((rows[0].1, rows[0].2), (OWNER_CHARACTER, 1));
         assert!(!rows[0].3.is_empty());
 
+        // a buff the merc carries is saved with it and comes back
+        s.entity.npcs.get_mut(&merc).unwrap().mob.buffs.slots = vec![Some(crate::buffs::Buff {
+            row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                spell_id: 7001,
+                caster_level: 30,
+                ticsremaining: 55,
+                ..Default::default()
+            },
+            caster: 0,
+        })];
         // suspend: the merc is gone from the zone and its row says so
         s.cl(owner).unwrap().outbox.clear();
         s.handle_mercenary_suspend_request(owner, &30u32.to_le_bytes())
@@ -223,6 +276,11 @@ async fn hire_and_dismiss_a_mercenary() {
         assert_eq!(susp.len(), 1);
         assert_eq!(susp[0].0, 1);
         assert!(susp[0].1 > 0);
+        let buffs: Vec<(u32, i32)> = c
+            .query(format!("SELECT SpellId, TicsRemaining FROM {PREFIX}merc_buffs"))
+            .await
+            .unwrap();
+        assert_eq!(buffs, [(7001, 55)], "SaveMercenaryBuffs");
         // the group is gone with its second member
         assert!(s.groups.get_group_by_client_name("Zztestalpha").is_none());
         // unsuspending at once is refused: the suspend timer runs
@@ -257,6 +315,15 @@ async fn hire_and_dismiss_a_mercenary() {
             .await
             .unwrap();
         assert_eq!(rows, [(0,)]);
+        // LoadMercenaryBuffs: the buff is back (its row is deleted by the load, and written again by the Save
+        // of the unsuspend)
+        let slots = &s.entity.npcs[&back].mob.buffs.slots;
+        assert_eq!(slots.iter().flatten().map(|b| b.row.spell_id).collect::<Vec<_>>(), [7001]);
+        let left: Vec<u32> = c
+            .query(format!("SELECT SpellId FROM {PREFIX}merc_buffs"))
+            .await
+            .unwrap();
+        assert_eq!(left, [7001]);
         let merc = back;
 
         // dismiss

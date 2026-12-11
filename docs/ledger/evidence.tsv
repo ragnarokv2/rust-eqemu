@@ -4332,3 +4332,6 @@ functions	zone/bot_database.cpp BotDatabase::DeleteTimers	present	crates/zone/sr
 functions	zone/bot_database.cpp BotDatabase::DeleteBotSettings	present	crates/zone/src/bot/commands/db.rs	"bot_settings",
 functions	zone/bot_database.cpp BotDatabase::DeleteBotBlockedBuffs	present	crates/zone/src/bot/commands/db.rs	"bot_blocked_buffs",
 functions	zone/bot_database.cpp BotDatabase::GetSpellCastingChance	present	crates/zone/src/bot/spells/chances.rs	pub fn get(&self, spell_type: usize, class_id: u8
+functions	zone/bot_database.cpp BotDatabase::DeleteInspectMessage	present	crates/zone/src/bot/commands/inspect.rs	DELETE FROM `{table}` WHERE `bot_id` = {bot_id}
+functions	zone/bot_database.cpp BotDatabase::DeleteAllInspectMessages	present	crates/zone/src/bot/commands/inspect.rs	DELETE FROM `{table}` WHERE `bot_id` IN (SELECT `bot_id` FROM `{bots}` WHERE `owner_id` = {cid})
+functions	zone/bot_database.cpp BotDatabase::SaveAllInspectMessages	present	crates/zone/src/bot/commands/inspect.rs	INSERT INTO `{table}` (`bot_id`, `inspect_message`) SELECT `bot_id`

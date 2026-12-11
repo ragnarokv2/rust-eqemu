@@ -543,34 +543,15 @@ impl Server {
             return false;
         }
         let owner = self.pet_owner_of(tar);
-        let tar_is_bot = self.entity.npcs.get(&tar).is_some_and(|n| n.bot.is_some());
-        let owner_is_bot =
-            owner.is_some_and(|o| self.entity.npcs.get(&o).is_some_and(|n| n.bot.is_some()));
+        let is_bot = |id: u16| self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some());
         if beneficial {
-            // Bot::CanCastSpellType (bot.cpp:9779-9815): the target's blocked list, a client's with
-            // `Spells:EnableBlockedBuffs` or a bot's with `Bots:AllowBotBlockedBuffs`, then the list of the
-            // owner of a pet
-            let allow_bot = self.rules.b("Bots:AllowBotBlockedBuffs");
-            if (self.rules.b("Spells:EnableBlockedBuffs") && self.entity.clients.contains_key(&tar)
-                || allow_bot && tar_is_bot)
-                && if tar_is_bot {
-                    self.bot_is_blocked_buff(tar, u32::from(spell_id), false)
-                } else {
-                    self.is_blocked_buff(tar, spell_id)
-                }
-            {
-                return false;
-            }
-            if let Some(o) = owner
-                && (self.rules.b("Spells:EnableBlockedBuffs")
-                    && self.entity.clients.contains_key(&o)
-                    || allow_bot && owner_is_bot)
-                && if owner_is_bot {
-                    self.bot_is_blocked_buff(o, u32::from(spell_id), true)
-                } else {
-                    self.is_blocked_buff(tar, spell_id)
-                }
-            {
+            // shortcut: a bot's own blocked buff list (`bot_blocked_buffs`) is not loaded yet, so only a client's (and
+            // a client's pet's) list blocks
+            let blocks = |id: u16| {
+                (self.rules.b("Spells:EnableBlockedBuffs") && self.entity.clients.contains_key(&id))
+                    || (self.rules.b("Bots:AllowBotBlockedBuffs") && is_bot(id))
+            };
+            if (blocks(tar) || owner.is_some_and(blocks)) && self.is_blocked_buff(tar, spell_id) {
                 return false;
             }
         }

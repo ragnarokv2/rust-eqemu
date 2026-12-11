@@ -440,3 +440,32 @@ fn a_healer_merc_resurrects_a_dead_group_member() {
         b.camp(Duration::from_millis(500)).await.expect("camp");
     });
 }
+
+#[test]
+fn a_melee_dps_merc_casts_its_escape_spell_when_it_holds_the_hate() {
+    // Fade (375, one second, on the caster) as the rogue's escape (spell type 1 << 4); the rogue's own list
+    // (class 9, proficiency 1) has nothing else, so the only cast the owner sees is the escape
+    let t = tweaks(&[
+        &dummy_type(1900076, "Dummy_MercEscape"),
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 375",
+        "INSERT IGNORE INTO {p}merc_spell_lists (merc_spell_list_id, class_id, proficiency_id, name) VALUES (4, 9, 1, 'rogue apprentice')",
+        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (8, 4, 375, 16, 0, 1, 255, 1, 0)",
+    ]);
+    crate::common::run_with(t, |st| async move {
+        let begun = |m: &eq_bot::Model| m.op_counts.get(&ops::OP_BeginCast.0).copied().unwrap_or(0);
+        let (mut gm, _merc, _name) = hire(&st, "mercescape", "Mercescape", 4).await;
+        let dummy = spawn_dummy(&mut gm, 1900076, "Dummy_MercEscape").await;
+        let before = gm.with_model(begun);
+        engage(&gm, dummy);
+        gm.wait_until(move |m| begun(m) > before, Duration::from_secs(90))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the rogue merc cast its escape spell: {e:?} {:?}",
+                    gm.with_model(|m| (m.damage_seen.clone(), m.texts.clone()))
+                )
+            });
+        gm.auto_attack(false);
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}

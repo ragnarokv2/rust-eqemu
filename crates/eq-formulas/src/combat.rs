@@ -1079,13 +1079,11 @@ pub(crate) fn try_finishing_blow<F: Formulas + ?Sized>(
         if mob.aabonuses.finishing_blow[1] != 0
             && !defender.as_ref().is_client
             && defender.as_ref().hp_ratio < 10.0
+            && defender.as_ref().level as u32 <= mob.aabonuses.finishing_blow_lvl[0]
+            && mob.aabonuses.finishing_blow[0] >= rng.int(1, 1000)
         {
-            if defender.as_ref().level as u32 <= mob.aabonuses.finishing_blow_lvl[0]
-                && mob.aabonuses.finishing_blow[0] >= rng.int(1, 1000)
-            {
-                *damage = mob.aabonuses.finishing_blow[1] as i64;
-                return true;
-            }
+            *damage = mob.aabonuses.finishing_blow[1] as i64;
+            return true;
         }
         return false;
     }

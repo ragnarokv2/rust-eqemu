@@ -546,3 +546,50 @@ fn a_melee_dps_merc_casts_its_in_combat_buff_on_itself_only_while_fighting() {
         gm.camp(Duration::from_millis(500)).await.expect("camp");
     });
 }
+
+#[test]
+fn a_caster_merc_casts_an_area_nuke_on_what_it_fights() {
+    // Sand Storm (1030, an area nuke around the target, 20 units) beside Blast of Cold on the wizard's list: with
+    // three dummies standing together, the Balanced stance's targeted area nuke wants two near the target
+    let t = tweaks(&[
+        &dummy_type(1900079, "Dummy_MercAe"),
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 1030",
+        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (11, 2, 1030, 1, 0, 1, 255, 2, 0)",
+    ]);
+    crate::common::run_with(t, |st| async move {
+        let (mut gm, merc, _name) = hire_at(&st, "mercae", "Mercae", 3, 20).await;
+        let mut dummies = vec![spawn_dummy(&mut gm, 1900079, "Dummy_MercAe").await];
+        for _ in 0..2 {
+            dummies.push(crate::merc_common::spawn_npc(&mut gm, 1900079).await);
+        }
+        engage(&gm, dummies[0]);
+        // the area nuke lands on the dummy the merc fights (the others are not on the merc's hate list: an NPC's
+        // area spell reaches an NPC only by hate or faction) and never on the owner standing beside it
+        let first = dummies[0];
+        gm.wait_until(
+            move |m| {
+                m.damage_seen
+                    .iter()
+                    .any(|&(t, s, spell, _)| t == first && s == merc && spell == 1030)
+            },
+            Duration::from_secs(120),
+        )
+        .await
+        .unwrap_or_else(|e| {
+            panic!(
+                "the area nuke hit the dummy: {e:?} {:?}",
+                gm.with_model(|m| m.damage_seen.clone())
+            )
+        });
+        let me = gm.with_model(|m| m.me.id);
+        assert!(
+            gm.with_model(|m| m
+                .damage_seen
+                .iter()
+                .all(|&(t, _, spell, _)| !(t == me && spell == 1030))),
+            "the owner took no area nuke of its merc"
+        );
+        gm.auto_attack(false);
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}

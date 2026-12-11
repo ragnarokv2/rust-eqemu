@@ -862,11 +862,14 @@ impl Server {
         if let Some(o) = self.entity.clients.get(&id).and_then(|c| c.charmed_by) {
             return o;
         }
-        self.entity
-            .npcs
-            .get(&id)
-            .and_then(|n| n.pet.as_ref())
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return id;
+        };
+        // `Merc::GetOwner`: a merc's owner is the client that hired it
+        n.pet
+            .as_ref()
             .map(|p| p.owner)
+            .or_else(|| n.merc.as_deref().map(|m| m.owner))
             .filter(|o| self.entity.clients.contains_key(o))
             .unwrap_or(id)
     }

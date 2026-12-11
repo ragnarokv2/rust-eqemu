@@ -797,4 +797,17 @@ pub(crate) mod tests {
         s.entity.npcs.get_mut(&npc).unwrap().current_hp = -1;
         assert!(!s.bot_cast_checks(bot, 931, Some(npc), t::NUKE, true, false));
     }
+
+    /// bot.h:326: a bot is not an NPC for the formulas (`IsNPC()` false, `IsBot()` true), and its buffs use
+    /// `Bot::GetMaxTotalSlots` (all of `TOTAL_BUFFS`), so a first buff finds room on a bot with no buffs yet.
+    #[tokio::test]
+    async fn a_bot_is_not_an_npc_and_has_room_for_buffs() {
+        let (mut s, bot, npc, _) = world().await;
+        let m = s.spell_mob(bot).unwrap();
+        assert!(m.is_bot && !m.is_npc);
+        assert!(s.spell_mob(npc).unwrap().is_npc);
+        s.entity.npcs.get_mut(&bot).unwrap().mob.buffs.slots.clear();
+        let sp = spell(8001, 0, 1, 10, false);
+        assert!(s.can_buff_stack(bot, &sp, 10, true));
+    }
 }

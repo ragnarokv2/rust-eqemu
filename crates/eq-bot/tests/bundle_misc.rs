@@ -3,12 +3,16 @@
 
 #[path = "scenarios/bot_commands.rs"]
 mod bot_commands;
+#[path = "scenarios/bot_commands_more.rs"]
+mod bot_commands_more;
 #[path = "scenarios/bot_fight.rs"]
 mod bot_fight;
 #[path = "scenarios/bot_group.rs"]
 mod bot_group;
 #[path = "scenarios/bot_inventory.rs"]
 mod bot_inventory;
+#[path = "scenarios/bot_pet.rs"]
+mod bot_pet;
 #[path = "scenarios/bot_script.rs"]
 mod bot_script;
 #[path = "scenarios/bot_zoned.rs"]

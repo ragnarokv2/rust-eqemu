@@ -231,7 +231,7 @@ fn set_owner_target(n: &mut Npc, plan: &Plan) -> Option<Target> {
     {
         n.combat.hate.clear();
         n.combat.hate.add(t.id, 1, 1);
-        n.combat.target = Some(t.id);
+        set_target(n, t.id);
         if let Some(b) = n.bot.as_deref_mut() {
             b.orders.attacking = true;
         }
@@ -259,7 +259,7 @@ fn puller_process(n: &mut Npc, plan: &Plan) -> Option<Target> {
     b.orders.pulling = true;
     n.combat.hate.clear();
     n.combat.hate.add(t.id, 1, 1);
-    n.combat.target = Some(t.id);
+    set_target(n, t.id);
     Some(t)
 }
 
@@ -514,6 +514,13 @@ pub(crate) fn engaged_half_runs(n: &Npc, plan: &Plan) -> bool {
         // CheckIfIncapacitated: a feared, fleeing bot runs from its fear points and does nothing else
         && !(n.ai.currently_fleeing && n.buffs.feared)
         && !(n.mob.casting.is_casting() && n.class_ != 8)
+}
+
+/// `Bot::SetTarget(mob)` (bot.cpp:2093): a bot never targets itself, anything else is `NPC::SetTarget`.
+pub(crate) fn set_target(n: &mut Npc, target: u16) {
+    if target != n.id {
+        n.combat.target = Some(target);
+    }
 }
 
 /// The first half of `AI_Process` past the casting checks (bot.cpp:2204-2300), in the C++ order: `SetOwnerTarget`
@@ -1314,11 +1321,11 @@ impl crate::Server {
                 continue;
             };
             let name = eq_db_repos::latin1_decode(&n.name);
-            let follow_id = n.follow_id;
             let in_group = self.groups.get_group_by_client_name(&name).is_some();
             let Some(oc) = self.entity.clients.get(&owner) else {
                 continue;
             };
+            let owner_client_pos = oc.position;
             if oc.combat.dead {
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.combat.target = None;
@@ -1328,36 +1335,12 @@ impl crate::Server {
                 }
                 continue;
             }
-            let owner_pos = oc.position;
-            let gname = self
-                .groups
-                .get_group_by_client_name(&name)
-                .map(|g| g.members.iter().map(|m| m.name.clone()).collect::<Vec<_>>())
-                .unwrap_or_default();
-            let in_my_group = |mname: &str| gname.iter().any(|g| g.eq_ignore_ascii_case(mname));
-            // the follow mob: GetFollowID() when it is in the group, else the owner
-            let followed = (follow_id != 0)
-                .then(|| {
-                    self.entity
-                        .clients
-                        .get(&follow_id)
-                        .map(|c| (eq_db_repos::latin1_decode(&c.name), c.position))
-                        .or_else(|| {
-                            self.entity
-                                .npcs
-                                .get(&follow_id)
-                                .map(|f| (eq_db_repos::latin1_decode(&f.name), f.position))
-                        })
-                })
-                .flatten()
-                .filter(|(m, _)| in_my_group(m));
-            let (fid, follow_pos) = match followed {
-                Some((_, p)) => (follow_id, p),
-                None => (owner, owner_pos),
-            };
-            if let Some(n) = self.entity.npcs.get_mut(&id) {
-                n.follow_id = fid;
-            }
+            // Bot::SetLeashOwner and Bot::SetFollowMob (bot.cpp AI_Process): the leash is measured from the group
+            // or raid group's leader (else the owner), the bot follows `GetFollowID()` while it is here
+            let leash_owner = self.bot_set_leash_owner(id, owner);
+            let follow_mob = self.bot_set_follow_mob(id, leash_owner);
+            let owner_pos = self.mob_pos(leash_owner).unwrap_or(owner_client_pos);
+            let follow_pos = self.mob_pos(follow_mob).unwrap_or(owner_pos);
             // the bot's target, and the owner's when the attack order stands
             let target_id = self.entity.npcs.get(&id).and_then(|n| n.combat.target);
             let attack_order = self

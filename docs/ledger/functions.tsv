@@ -224,10 +224,10 @@ zone/bonuses.cpp Mob::SetHeroicStaBonuses	present	crates/zone/src/bonuses.rs	-
 zone/bonuses.cpp Mob::SetHeroicStrBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bonuses.cpp Mob::SetHeroicWisBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bonuses.cpp NPC::CalcBonuses	present	crates/zone/src/bonuses.rs	-	
-zone/bot.cpp Bot::AI_Bot_Init	unknown		-	
-zone/bot.cpp Bot::AI_Bot_Start	unknown		-	
+zone/bot.cpp Bot::AI_Bot_Init	present	crates/zone/src/bot/spawn.rs	-	
+zone/bot.cpp Bot::AI_Bot_Start	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::AI_Process	present	crates/zone/src/ai.rs	-	
-zone/bot.cpp Bot::AI_Stop	unknown		-	
+zone/bot.cpp Bot::AI_Stop	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::AddBotItem	present	crates/zone/src/bot/items.rs	-	
 zone/bot.cpp Bot::AddBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::AddBotStartingItems	present	crates/zone/src/bot/commands/db.rs	-	
@@ -325,7 +325,7 @@ zone/bot.cpp Bot::DoBuffTic	unknown		-
 zone/bot.cpp Bot::DoCastSpell	present	crates/zone/src/bot/spells/cast.rs	-	
 zone/bot.cpp Bot::DoClassAttacks	present	crates/zone/src/bot/class_attacks.rs	-	
 zone/bot.cpp Bot::DoCombatPositioning	present	crates/zone/src/bot/ai.rs	-	
-zone/bot.cpp Bot::DoEnduranceUpkeep	unknown		-	
+zone/bot.cpp Bot::DoEnduranceUpkeep	present	crates/zone/src/bot/endurance.rs	-	
 zone/bot.cpp Bot::DoFinishedSpellGroupTarget	unknown		-	
 zone/bot.cpp Bot::DoFinishedSpellSingleTarget	unknown		-	
 zone/bot.cpp Bot::DoItemClick	present	crates/zone/src/bot/click.rs	-	
@@ -535,13 +535,13 @@ zone/bot.cpp Bot::SetCastedSpellType	unknown		-
 zone/bot.cpp Bot::SetCombatJitter	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetDefaultBotStance	present	crates/zone/src/bot/mod.rs	-	
 zone/bot.cpp Bot::SetDisciplineReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
-zone/bot.cpp Bot::SetEndurance	unknown		-	
+zone/bot.cpp Bot::SetEndurance	present	crates/zone/src/bot/endurance.rs	-	
 zone/bot.cpp Bot::SetExpansionBitmask	present	crates/zone/src/bot/spawn.rs	-	evidence.tsv
-zone/bot.cpp Bot::SetFollowMob	present	crates/zone/src/bot/owner.rs	-	
+zone/bot.cpp Bot::SetFollowMob	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::SetGuardMode	present	crates/zone/src/bot/commands/orders.rs	-	
 zone/bot.cpp Bot::SetHoldMode	present	crates/zone/src/bot/commands/orders.rs	-	
 zone/bot.cpp Bot::SetItemReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
-zone/bot.cpp Bot::SetLeashOwner	present	crates/zone/src/bot/owner.rs	-	
+zone/bot.cpp Bot::SetLeashOwner	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::SetLevel	present	crates/zone/src/bot/level.rs	-	
 zone/bot.cpp Bot::SetMyCastingForHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::SetOwnerTarget	present	crates/zone/src/bot/ai.rs	-	
@@ -550,7 +550,7 @@ zone/bot.cpp Bot::SetSpellRecastTimer	present	crates/zone/src/bot/spells/timers.
 zone/bot.cpp Bot::SetSpellTypePriority	present	crates/zone/src/bot/commands/spell_family.rs	-	
 zone/bot.cpp Bot::SetSuffix	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetSurname	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
-zone/bot.cpp Bot::SetTarget	unknown		-	
+zone/bot.cpp Bot::SetTarget	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::SetTitle	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
 zone/bot.cpp Bot::Signal	present	crates/zone/src/quest_api.rs	-	evidence.tsv
 zone/bot.cpp Bot::Sit	present	crates/eq-quest-lua/src/bot_api.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -573,7 +573,7 @@ zone/bot.cpp Bot::TryNonCombatMovementChecks	present	crates/zone/src/bot/ai.rs	-
 zone/bot.cpp Bot::TryPursueTarget	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::UpdateBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::UpdateGroupCastingRoles	present	crates/zone/src/group_npc.rs	-	
-zone/bot.cpp Bot::UseDiscipline	unknown		-	
+zone/bot.cpp Bot::UseDiscipline	excluded	called by nothing upstream (grep zone/); lua_bot does not bind it	-	evidence.tsv
 zone/bot.cpp Bot::UseHealRotationAdaptiveTargeting	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::UseHealRotationFastHeals	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::ValidStateCheck	present	crates/zone/src/bot/commands/orders.rs	-	
@@ -7596,7 +7596,7 @@ zone/npc.cpp NPC::IsRecordLootStats	excluded	#lootsim counts the loot of a throw
 zone/npc.cpp NPC::LevelScale	present	crates/zone/src/npc_types.rs	-	
 zone/npc.cpp NPC::ModifyNPCStat	present	crates/zone/src/gmcmd_rest6.rs	-	
 zone/npc.cpp NPC::ModifyStatsOnCharm	present	crates/zone/src/npc.rs	-	
-zone/npc.cpp NPC::NPC	present	crates/zone/src/horse.rs	-	
+zone/npc.cpp NPC::NPC	present	crates/zone/src/bot/spawn.rs	-	
 zone/npc.cpp NPC::NPCSlotTexture	present	crates/eq-quest-lua/src/api.rs	-	
 zone/npc.cpp NPC::PetOnSpawn	present	crates/zone/src/bot/pets.rs	-	
 zone/npc.cpp NPC::PickPocket	present	crates/zone/src/player_skills.rs	-	
@@ -7614,7 +7614,7 @@ zone/npc.cpp NPC::SetNPCTintIndex	present	crates/zone/src/quest_mob_get.rs	-
 zone/npc.cpp NPC::SetRecordLootStats	excluded	#lootsim counts the loot of a throwaway NPC; no record flag is needed	-	evidence.tsv
 zone/npc.cpp NPC::SetSimpleRoamBox	present	crates/zone/src/quest_act_npc.rs	-	
 zone/npc.cpp NPC::SetSwarmTarget	present	crates/zone/src/quest_act_npc.rs	-	
-zone/npc.cpp NPC::SetTarget	present	crates/zone/src/merc_combat.rs	-	
+zone/npc.cpp NPC::SetTarget	present	crates/zone/src/bot/ai.rs	-	
 zone/npc.cpp NPC::SetTaunting	present	crates/zone/src/pets.rs	-	
 zone/npc.cpp NPC::SignalNPC	present	crates/zone/src/zone_npcs.rs	-	
 zone/npc.cpp NPC::SpawnGridNodeNPC	present	crates/zone/src/gmcmd_rest33.rs	-	

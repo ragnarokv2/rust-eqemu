@@ -26,8 +26,6 @@ pub struct Orders {
     pub returning: bool,
     /// `_botCharmer` (`^petremove`)
     pub charmer: bool,
-    /// `GetPetChooserID` (`^petsettype`): 0 auto, 1 water .. 6 epic
-    pub pet_chooser: u8,
     /// `_botInspectMessage` (`^botinspectmessage`)
     pub inspect_message: Vec<u8>,
 }

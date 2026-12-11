@@ -248,7 +248,7 @@ impl Server {
                 let chooser = self.entity.npcs[&b]
                     .bot
                     .as_deref()
-                    .map_or(0, |s| s.orders.pet_chooser);
+                    .map_or(0, |s| s.base_settings.pet_chooser_id);
                 let name = self.bot_name_of(b);
                 self.bot_msg(
                     id,

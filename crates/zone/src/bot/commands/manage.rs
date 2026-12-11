@@ -848,6 +848,8 @@ impl Server {
             );
             return;
         }
+        // Bot::DeletePet lets the pet go before the camp, which then finds none to depop
+        self.bot_orphan_pet(bot);
         self.bot_camp(bot, false).await;
         self.bot_msg(
             id,

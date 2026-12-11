@@ -584,6 +584,7 @@ mod tests {
             blocked_buffs: vec![],
             base_settings: Default::default(),
             inspect_message: String::new(),
+            raid: Default::default(),
             worn: Default::default(),
             process: Default::default(),
         };

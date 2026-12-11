@@ -145,6 +145,7 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
         blocked_buffs: vec![],
         base_settings: Default::default(),
         inspect_message: String::new(),
+        raid: Default::default(),
     }));
     n
 }
@@ -289,6 +290,19 @@ impl Server {
         self.bot_save_settings(bot).await;
         self.bot_save_timers(bot).await;
         self.bot_save_blocked_buffs(bot).await;
+        // `if (!SavePet()) bot_owner->Message(Chat::White, "Failed to save pet for '%s'", GetCleanName())`
+        if !self.bot_save_pet(bot).await {
+            let name = self.bot_name_of(bot);
+            let owner = self
+                .entity
+                .npcs
+                .get(&bot)
+                .and_then(|n| n.bot.as_deref())
+                .and_then(|b| b.owner);
+            if let Some(c) = owner.and_then(|o| self.entity.clients.get_mut(&o)) {
+                c.message(CHAT_WHITE, &format!("Failed to save pet for '{name}'"));
+            }
+        }
         true
     }
 
@@ -296,7 +310,7 @@ impl Server {
     /// or owner, or `owner` is not its owner (bot.cpp:3617-3740). Returns the new entity id.
     ///
     /// Done so far: the save and its messages, the position and facing of the owner, the entity list and the
-    /// spawn packet. Not yet: spells, pet, wear changes (B4), group and raid links (B7), the timers.
+    /// spawn packet. Not yet: wear changes (B4), group and raid links (B7), the timers.
     pub async fn bot_spawn(&mut self, mut n: Npc, owner: u16) -> Option<u16> {
         let (bot_id, owner_cid, name) = {
             let b = n.bot.as_deref()?;
@@ -380,6 +394,8 @@ impl Server {
                 c.message(CHAT_WHITE, &text);
             }
         }
+        // Load pet
+        self.bot_load_pet(id).await;
         if let Some(b) = self
             .entity
             .npcs
@@ -406,9 +422,10 @@ impl Server {
         id
     }
 
-    /// `Bot::Depop` (bot.cpp:3595) for the part that exists so far: the owner link goes and the entity is
-    /// marked for removal (`NPC::Depop(false)`).
+    /// `Bot::Depop` (bot.cpp:3595) for the part that exists so far: the pet goes (a charmed one is let go), the
+    /// owner link goes and the entity is marked for removal (`NPC::Depop(false)`).
     pub fn bot_depop(&mut self, bot: u16) {
+        self.depop_pet_of(bot);
         if let Some(n) = self.entity.npcs.get_mut(&bot)
             && let Some(b) = n.bot.as_deref_mut()
         {

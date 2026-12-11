@@ -25,6 +25,7 @@ pub mod copy_settings;
 pub mod db;
 pub mod defaults;
 pub mod discipline;
+pub mod dye;
 pub mod heal_rotation;
 pub mod inspect;
 pub mod inventory;
@@ -364,6 +365,7 @@ impl Server {
             "bot_command_title" => self.bot_command_title(id, sep).await,
             "bot_command_suffix" => self.bot_command_suffix(id, sep).await,
             "bot_command_report" => self.bot_command_report(id, sep),
+            "bot_command_toggle_ranged" => self.bot_command_toggle_ranged(id, sep).await,
             "bot_command_toggle_helm" => self.bot_command_toggle_helm(id, sep).await,
             "bot_command_follow_distance" => self.bot_command_follow_distance(id, sep).await,
             "bot_command_owner_option" => self.bot_command_owner_option(id, sep).await,
@@ -525,6 +527,8 @@ impl Server {
             "bot_command_pick_lock" => self.bot_command_pick_lock(id, sep),
             "bot_command_pickpocket" => self.bot_command_pickpocket(id, sep).await,
             "bot_command_apply_poison" => self.bot_command_apply_poison(id, sep).await,
+            "bot_command_dye_armor" => self.bot_command_dye_armor(id, sep).await,
+            "bot_command_inventory_window" => self.bot_command_inventory_window(id, sep),
             "bot_command_update" => self.bot_command_update(id, sep),
             "bot_command_cast" => self.bot_command_cast(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,

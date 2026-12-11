@@ -514,7 +514,13 @@ impl Server {
     /// The part of `Bot::Death` (bot.cpp:4944) after `NPC::Death`: the owner's death marquee, the heal rotation member
     /// pool, then `Zone()` (save and depop; the corpse an NPC death makes does not exist for a bot with an owner).
     /// Not yet: `EVENT_DEATH_COMPLETE` (B8) and the group's `MemberZoned` (B7).
-    pub(crate) async fn bot_death(&mut self, bot: u16, killer: u16) {
+    pub(crate) async fn bot_death(
+        &mut self,
+        bot: u16,
+        killer: u16,
+        hit: &eq_formulas::combat::DamageHitInfo,
+        spell: Option<u16>,
+    ) {
         let Some(owner) = self
             .entity
             .npcs
@@ -552,6 +558,15 @@ impl Server {
             }
         }
         self.bot_leave_heal_rotation_member_pool(bot);
+        // EVENT_DEATH_COMPLETE of the bot's script: the killer, the damage, the spell and the skill
+        let data = format!(
+            "{killer} {} {} {}",
+            hit.damage_done,
+            spell.unwrap_or(0xFFFF),
+            hit.skill
+        );
+        let init = self.mob_entref(killer);
+        self.quest_event_npc(crate::quest::Event::DeathComplete, bot, init, &data, 0, &[]);
         // Zone(): Save, Depop
         self.bot_camp(bot, true).await;
     }

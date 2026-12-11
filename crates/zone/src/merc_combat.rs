@@ -15,6 +15,11 @@ use crate::special_attacks::{
 };
 
 impl Server {
+    /// `IsMerc()` of an entity id
+    pub(crate) fn is_merc_entity(&self, id: u16) -> bool {
+        self.entity.npcs.get(&id).is_some_and(|n| n.merc.is_some())
+    }
+
     /// The mob `t` is still the merc's target and alive (`GetTarget()` after a swing that may have killed it).
     fn merc_still_targets(&self, id: u16, t: u16) -> bool {
         self.entity
@@ -63,7 +68,21 @@ impl Server {
             .map_or(0, |n| n.npc_type.combat.attack_delay as i32);
         let delay =
             hundred_hands_delay(units, delay_ms(units, haste, 1), hh, revamp).max(min_delay);
-        let dual = m.get_skill(skill::DUAL_WIELD) > 0;
+        // CanThisClassDualWield (the DualWield ability, or a secondary weapon), and NPC::SetAttackTimer disables the
+        // off hand timer while a two hander is held (unless the merc has the quadruple attack)
+        let dual = self.entity.npcs.get(&id).is_some_and(|n| {
+            let two_hander = n
+                .equipment
+                .get(SLOT_PRIMARY as usize)
+                .and_then(|w| w.as_ref())
+                .is_some_and(|w| matches!(w.ItemType, 1 | 4 | 35));
+            // the DualWield ability (special ability 8)
+            (m.special[8] != 0
+                || n.equipment
+                    .get(SLOT_SECONDARY as usize)
+                    .is_some_and(Option::is_some))
+                && !(two_hander && m.special[spec::QUADRUPLE_ATTACK] == 0)
+        });
         let primary = {
             let Some(n) = self.entity.npcs.get_mut(&id) else {
                 return false;
@@ -236,6 +255,30 @@ impl Server {
         self.entity
             .queue_clients(None, false, eq_rof2::ops::OP_SpawnAppearance, &b);
         true
+    }
+
+    /// `Mob::AddToHateList` when `other` is a merc (attack.cpp:3217): its owner joins `target`'s hate list at no hate,
+    /// or, a feigning owner, its feign memory.
+    pub(crate) fn merc_owner_joins_hate(&mut self, merc: u16, target: u16) {
+        let Some(owner) = self
+            .entity
+            .npcs
+            .get(&merc)
+            .and_then(|n| n.merc.as_deref())
+            .map(|m| m.owner)
+            .filter(|o| self.entity.clients.contains_key(o))
+        else {
+            return;
+        };
+        let feigned = self.entity.clients[&owner].combat.feigned;
+        let Some(t) = self.entity.npcs.get_mut(&target) else {
+            return;
+        };
+        if feigned {
+            t.combat.add_feign_memory(owner);
+        } else if !t.combat.hate.contains(owner) {
+            t.combat.hate.add(owner, 0, 0);
+        }
     }
 
     /// `Merc::Death` after `NPC::Death` (zone/merc.cpp:4090): the merc is saved, then suspended; with no owner in the

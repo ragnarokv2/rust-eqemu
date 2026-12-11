@@ -43,7 +43,21 @@ fn a_player_hires_and_dismisses_a_mercenary() {
     end\n\
   end\n\
 end\n";
-    let files = [("global/global_player.lua", quest.to_string())];
+    // zone/entity.cpp:771 (EVENT_SPAWN of EntityList::AddMerc) and client.cpp:1628 (EVENT_SAY to a targeted merc,
+    // EventBotMercNPC): global/global_merc.lua (GetQIByGlobalMercQuest)
+    let merc_script = "function event_spawn(e) eq.zone_emote(15, 'merc script saw spawn') end\n\
+function event_say(e) eq.zone_emote(15, 'merc script heard ' .. e.message) end\n";
+    let files = [
+        ("global/global_player.lua", quest.to_string()),
+        ("global/global_merc.lua", merc_script.to_string()),
+        // a merc is never IsBot(): global_bot.lua hears none of its events
+        (
+            "global/global_bot.lua",
+            "function event_spawn(e) eq.zone_emote(15, 'BOT SCRIPT HEARD A MERC') end\n\
+function event_say(e) eq.zone_emote(15, 'BOT SCRIPT HEARD A MERC') end\n"
+                .to_string(),
+        ),
+    ];
     run_with_quests(tweaks, &files, |st| async move {
         let mut gm = st.new_gm("merchiregm", "Merchiregm").await;
         st.enter(&mut gm, "Merchiregm").await;
@@ -113,6 +127,33 @@ end\n";
         assert_eq!(rows.len(), 1, "the hire is saved");
         assert_eq!(rows[0].1, 0);
 
+        assert!(gm.target_name(&merc_name));
+        gm.say("hail merc");
+        gm.wait_until(
+            |m| {
+                m.texts
+                    .iter()
+                    .any(|t| t.contains("merc script heard hail merc"))
+            },
+            Duration::from_secs(10),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("the merc script's say: {:?}", gm.model().texts));
+
+        gm.wait_until(
+            |m| m.texts.iter().any(|t| t.contains("merc script saw spawn")),
+            Duration::from_secs(10),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("the merc script's spawn: {:?}", gm.model().texts));
+        assert!(
+            !gm.model()
+                .texts
+                .iter()
+                .any(|t| t.contains("BOT SCRIPT HEARD A MERC")),
+            "{:?}",
+            gm.model().texts
+        );
         // lua_merc.cpp: Entity::IsMerc, CastToMerc and the getters of Lua_Merc; the template's class is a warrior
         // (not a caster) of proficiency 1, tier 1; Sit sits it
         // (the change a script asks for happens after its event: the Sit shows in the next one)

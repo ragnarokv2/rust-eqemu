@@ -796,10 +796,15 @@ impl Server {
         // recalculates the bonuses and skips the spell's own effects
         let event = if self.entity.clients.contains_key(&target) {
             Some(crate::quest::Event::SpellEffectClient)
-        } else if self.entity.npcs.contains_key(&target) {
-            Some(crate::quest::Event::SpellEffectNpc)
         } else {
-            None
+            // a bot is not IsNPC(): its own event (spell_effects.cpp:189)
+            self.entity.npcs.get(&target).map(|n| {
+                if n.bot.is_some() {
+                    crate::quest::Event::SpellEffectBot
+                } else {
+                    crate::quest::Event::SpellEffectNpc
+                }
+            })
         };
         if let Some(event) = event
             && self.quest_spell_has_sub(entry.id, event)
@@ -1993,10 +1998,12 @@ impl Server {
                     break;
                 };
                 let caster = self.spell_mob(buff.caster).map(Box::new);
-                // Mob::DoBuffTic: EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT / _NPC; a non-zero return skips
+                // Mob::DoBuffTic: EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT / _NPC / _BOT; a non-zero return skips
                 // this tic's effects (the buff still counts down)
                 let event = if self.entity.clients.contains_key(&id) {
                     crate::quest::Event::SpellEffectBuffTicClient
+                } else if self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some()) {
+                    crate::quest::Event::SpellEffectBuffTicBot
                 } else {
                     crate::quest::Event::SpellEffectBuffTicNpc
                 };

@@ -242,6 +242,10 @@ pub enum Event {
     AugmentRemoveClient = 115,
     DamageGiven = 118,
     DamageTaken = 119,
+    /// EVENT_SPELL_EFFECT_BOT (`event_spell_effect_bot`; the script runs `event_spell_effect`, ConvertLuaEvent)
+    SpellEffectBot = 148,
+    /// EVENT_SPELL_EFFECT_BUFF_TIC_BOT (`event_spell_effect_buff_tic_bot`; the script runs `event_spell_buff_tic`)
+    SpellEffectBuffTicBot = 149,
     ItemClickClient = 120,
     ItemClickCastClient = 121,
     DestroyItemClient = 122,
@@ -270,7 +274,7 @@ pub enum Event {
 }
 
 impl Event {
-    pub const ALL: [Event; 148] = [
+    pub const ALL: [Event; 150] = [
         Event::Say,
         Event::Trade,
         Event::Death,
@@ -394,6 +398,8 @@ impl Event {
         Event::AugmentRemoveClient,
         Event::DamageGiven,
         Event::DamageTaken,
+        Event::SpellEffectBot,
+        Event::SpellEffectBuffTicBot,
         Event::ItemClickClient,
         Event::ItemClickCastClient,
         Event::DestroyItemClient,
@@ -477,10 +483,12 @@ impl Event {
             Event::LdonPointsGain => "event_ldon_points_gain",
             Event::LdonPointsLoss => "event_ldon_points_loss",
             Event::Tick => "event_tick",
-            Event::SpellEffectClient | Event::SpellEffectNpc => "event_spell_effect",
-            Event::SpellEffectBuffTicClient | Event::SpellEffectBuffTicNpc => {
-                "event_spell_buff_tic"
+            Event::SpellEffectClient | Event::SpellEffectNpc | Event::SpellEffectBot => {
+                "event_spell_effect"
             }
+            Event::SpellEffectBuffTicClient
+            | Event::SpellEffectBuffTicNpc
+            | Event::SpellEffectBuffTicBot => "event_spell_buff_tic",
             Event::SpellFade => "event_spell_fade",
             Event::AggroSay => "event_aggro_say",
             Event::PlayerPickup => "event_player_pickup",
@@ -586,8 +594,10 @@ impl Event {
     /// handler (the `Event` table only names the client ids).
     pub fn lua_event(self) -> Event {
         match self {
-            Event::SpellEffectNpc => Event::SpellEffectClient,
-            Event::SpellEffectBuffTicNpc => Event::SpellEffectBuffTicClient,
+            Event::SpellEffectNpc | Event::SpellEffectBot => Event::SpellEffectClient,
+            Event::SpellEffectBuffTicNpc | Event::SpellEffectBuffTicBot => {
+                Event::SpellEffectBuffTicClient
+            }
             e => e,
         }
     }

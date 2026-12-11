@@ -437,6 +437,11 @@ input_struct! {
         "is_client" is_client: bool = false,
         "is_npc" is_npc: bool = false,
         "is_bot" is_bot: bool = false,
+        /// `Bot::GetActSpellDuration`: the percent that Spell Casting Reinforcement (and its Mastery) add to a beneficial
+        /// spell's duration, and the tics Mesmerization Mastery adds to a mesmerize spell: worked out by the zone for the
+        /// spell asked about
+        "bot_aa_dur_increase" bot_aa_dur_increase: i32 = 0,
+        "bot_aa_dur_tics" bot_aa_dur_tics: i32 = 0,
         "is_merc" is_merc: bool = false,
         "is_pet" is_pet: bool = false,
         "is_temp_pet" is_temp_pet: bool = false,

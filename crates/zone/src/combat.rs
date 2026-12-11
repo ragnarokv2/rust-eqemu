@@ -807,6 +807,8 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     m.berserk = n.bot.is_some() && n.combat.berserk;
     // `Bot::IsNPC()` is false and `IsBot()` true: the IsOfClientBot / IsOfClientBotMerc branches of the formulas
     m.is_bot = n.bot.is_some();
+    // Bot::IsNPC() (bot.h:326)
+    m.is_npc = n.bot.is_none();
     // what its equipment gives (`NPC::CalcBonuses`, cached by `refresh_npc_item_bonuses`)
     if let Some(b) = &n.item_bonuses {
         let mut item = (**b).clone();

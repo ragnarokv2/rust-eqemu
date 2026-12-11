@@ -600,6 +600,9 @@ impl Server {
             crate::buffs::NpcSlots::of(&self.rules)
                 .total
                 .max(buffs.slots.len())
+        } else if mob.is_bot {
+            // Bot::GetMaxTotalSlots (bot.h:689): TOTAL_BUFFS, the slots past the list are free
+            crate::buffs::TOTAL_SLOTS.max(buffs.slots.len())
         } else {
             buffs.slots.len()
         };

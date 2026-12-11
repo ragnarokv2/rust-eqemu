@@ -42,7 +42,7 @@ impl Server {
         }
     }
 
-    /// `Bot::SetBotBlockedBuff` (`pet` false) and `SetBotBlockedPetBuff` (`pet` true).
+    /// `Bot::SetBotBlockedBuff` (`pet` false) and `Bot::SetBotBlockedPetBuff` (`pet` true).
     // used by ^blockedbuffs and ^blockedpetbuffs (the commands worker)
     #[allow(dead_code)]
     pub(crate) fn bot_set_blocked_buff(&mut self, bot: u16, spell_id: u16, block: bool, pet: bool) {
@@ -80,7 +80,7 @@ impl Server {
         self.bot_clean_blocked_buffs(bot);
     }
 
-    /// `Bot::IsBlockedBuff` (`pet` false) and `IsBlockedPetBuff` (`pet` true).
+    /// `Bot::IsBlockedBuff` (`pet` false) and `Bot::IsBlockedPetBuff` (`pet` true).
     pub(crate) fn bot_is_blocked_buff(&mut self, bot: u16, spell_id: i32, pet: bool) -> bool {
         if !u32::try_from(spell_id).is_ok_and(|s| self.spells.is_valid(s)) {
             let text = if pet {
@@ -97,7 +97,7 @@ impl Server {
             .is_some_and(|e| if pet { e.blocked_pet } else { e.blocked })
     }
 
-    /// `Bot::CopyBotBlockedBuffs` (`pet` false) and `CopyBotBlockedPetBuffs` (`pet` true): both clear the whole
+    /// `Bot::CopyBotBlockedBuffs` (`pet` false) and `Bot::CopyBotBlockedPetBuffs` (`pet` true): both clear the whole
     /// list of `to` first, and copy the one flag only (an upstream quirk).
     // used by ^clone (the commands worker)
     #[allow(dead_code)]

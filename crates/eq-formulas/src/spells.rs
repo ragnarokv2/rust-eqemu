@@ -875,6 +875,13 @@ pub(crate) fn act_spell_duration<F: Formulas + ?Sized>(
     duration: i32,
 ) -> i32 {
     let mob = m.as_ref();
+    // `Bot::GetActSpellDuration` (bot.cpp:5830): the focus and the AAs, whole numbers, no discipline exception and no
+    // odd rounding
+    if mob.is_bot {
+        let increase = (100 + mob.focus[focus::SPELL_DURATION]) as i32 + mob.bot_aa_dur_increase;
+        let tic_inc = mob.focus[focus::SPELL_DUR_BY_TIC] + i64::from(mob.bot_aa_dur_tics);
+        return (i64::from(duration) * i64::from(increase) / 100 + tic_inc) as i32;
+    }
     if f.is_discipline(spell_id, s) && !DISCIPLINE_EXCEPTIONS.contains(&spell_id) {
         return duration;
     }

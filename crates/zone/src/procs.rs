@@ -1333,7 +1333,7 @@ mod tests {
     async fn a_bot_hit_tries_its_weapon_procs() {
         use crate::bot::spawn::bot_from_data;
         use eq_db_repos::tables::bot_data::BotData;
-        let (mut s, client, _npc) = world();
+        let (mut s, _client, npc) = world();
         s.spells.insert_for_test(nuke(800, 30));
         let row = BotData {
             bot_id: 7,
@@ -1349,8 +1349,13 @@ mod tests {
         let w = weapon(800, 0, 0);
         s.entity.npcs.get_mut(&bot).unwrap().equipment[SLOT_PRIMARY as usize] =
             Some(w.item.clone());
+        let before = s.entity.npcs[&npc].current_hp;
+        s.npc_hit_procs(bot, npc, SLOT_PRIMARY).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, before - 30);
+        // Bot::SpellOnTarget refuses a detrimental spell on a client or a bot: the proc does not land on a client
+        let client = _client;
         s.npc_hit_procs(bot, client, SLOT_PRIMARY).await;
-        assert_eq!(s.entity.clients[&client].combat_hp(), 470);
+        assert_eq!(s.entity.clients[&client].combat_hp(), 500);
     }
 
     /// Edit a test buff's spell: more effects, a hit count.

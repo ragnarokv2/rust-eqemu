@@ -281,6 +281,49 @@ pub async fn load_settings_rows(db: &Db, bot_id: u32, stance_id: u8) -> Vec<BotS
 }
 
 impl Server {
+    /// `Bot::CanUseBotSpell` (botspellsai.cpp:2723): the first entry of the bot's list for the spell decides, by the
+    /// level of the bot; an invalid spell met on the way (before that entry) says no.
+    pub fn bot_can_use_bot_spell(&self, bot: u16, spell_id: u16) -> bool {
+        let Some(n) = self.entity.npcs.get(&bot) else {
+            return false;
+        };
+        let Some(list) = n.bot.as_deref().and_then(|b| b.spell_ai.lists.as_ref()) else {
+            return false;
+        };
+        for s in &list.spells {
+            if !self.spells.is_valid(u32::from(s.spellid)) {
+                return false;
+            }
+            if s.spellid != spell_id {
+                continue;
+            }
+            return s.minlevel <= n.level;
+        }
+        false
+    }
+
+    /// `Bot::HasBotSpellEntry` (botspellsai.cpp:2706): the bot's own spell list (not its parent's) has an entry for the
+    /// spell, whatever the entry's levels.
+    pub async fn bot_has_spell_entry(&self, bot: u16, spell_id: u16) -> bool {
+        let Some(spells_id) = self
+            .entity
+            .npcs
+            .get(&bot)
+            .and_then(|n| n.bot.as_deref())
+            .map(|b| b.spells_id)
+        else {
+            return false;
+        };
+        let resist = |id: u16| {
+            self.spells
+                .get(id)
+                .map(|s| i32::from(s.formula.resist_difficulty))
+        };
+        load_bot_spell_list(&self.db, spells_id, &resist)
+            .await
+            .is_some_and(|l| super::list::is_spell_in_bot_list(&l, spell_id))
+    }
+
     /// `Bot::LoadDefaultBotSettings` (the spell types) and `BotDatabase::LoadBotSettings`: the defaults for the bot's
     /// class and stance, then the saved rows.
     pub async fn bot_load_spell_settings(&mut self, bot: u16) {

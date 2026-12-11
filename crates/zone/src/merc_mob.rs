@@ -69,6 +69,27 @@ pub fn scale_merc_type(t: &mut NpcType, scalepercent: i32) {
     }
 }
 
+/// `Merc::CalcMaxHP` and `Merc::CalcMaxMana` (zone/merc.cpp:473, 506): the base values are the type's
+/// (scaled) health and mana; mana only for the caster classes. (The group leadership AA enhancements and
+/// the `HPPercCap`/`ManaPercCap` caps come with the AA and spell phases.)
+pub fn merc_calc_vitals(n: &mut Npc) {
+    let item = n.item_bonuses.as_deref();
+    let spell = &n.mob.buffs.stats;
+    let mut hp = n.npc_type.max_hp + item.map_or(0, |b| b.hp);
+    let nd = 10000 + spell.percent_max_hp_change + item.map_or(0, |b| b.percent_max_hp_change);
+    hp = (hp as f32 * nd as f32 / 10000.0) as i64;
+    hp += spell.flat_max_hp_change + item.map_or(0, |b| b.flat_max_hp_change);
+    let mana = if matches!(n.class_, 5 | 8 | 11..=14 | 2..=4 | 6 | 10 | 15) {
+        (n.npc_type.combat.mana + item.map_or(0, |b| b.mana) + spell.mana).max(0)
+    } else {
+        0
+    };
+    n.mob.max_hp = hp;
+    n.mob.current_hp = n.mob.current_hp.min(hp);
+    n.mob.max_mana = mana;
+    n.mob.mana = n.mob.mana.min(mana);
+}
+
 impl Server {
     /// `Merc::GetRandomName` (zone/merc.cpp:4132): a pronounceable name of 5 to 10 letters that passes
     /// the name filter and is not in use.

@@ -152,7 +152,14 @@ impl Server {
             at: Some(now),
             ..Default::default()
         };
-        if !self.entity.clients.contains_key(&owner) {
+        // the owner of a client's or a bot's pet (the item bonuses of a bot are not computed here)
+        if !self.entity.clients.contains_key(&owner)
+            && !self
+                .entity
+                .npcs
+                .get(&owner)
+                .is_some_and(|n| n.bot.is_some())
+        {
             return b;
         }
         b.ac = self.bonus_sum_limit(owner, SE_PET_MELEE_MITIGATION, None);

@@ -35,6 +35,7 @@ pub const RAID_LOCK: u32 = 17;
 pub const RAID_UNLOCK: u32 = 18;
 pub const RAID_SET_LEADER: u32 = 20; // also "invite to raid"
 pub const RAID_MAKE_LEADER: u32 = 30;
+pub const RAID_SET_LEADER_ABILITIES: u32 = 14;
 pub const RAID_SET_MOTD: u32 = 35;
 
 // raid commands the client sends
@@ -506,6 +507,29 @@ impl Server {
         }
     }
 
+    /// `Raid::SendGroupLeadershipAA(c, gid)`: the leadership AAs of the client's raid group (none for
+    /// `RAID_GROUPLESS`) and of the raid. A bot is not sent any.
+    pub(crate) fn send_group_leadership_aa_to(&mut self, rid: u32, id: u16, gid: u32) {
+        if self.rules.b("Bots:Enabled") && self.bot_entity_by_name(&self.name_of(id)).is_some() {
+            return;
+        }
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return;
+        };
+        let name = self.name_of(id);
+        let mut l: RaidLeadershipUpdate_Struct = pod::zeroed();
+        l.action = RAID_SET_LEADER_ABILITIES;
+        strcpy(&mut l.player_name, name.as_bytes());
+        strcpy(&mut l.leader_name, name.as_bytes());
+        if gid != RAID_GROUPLESS {
+            l.group = GroupLeadershipAA_Struct {
+                ranks: r.group_aa[gid as usize],
+            };
+        }
+        l.raid = RaidLeadershipAA_Struct { ranks: r.raid_aa };
+        self.raid_queue_to(id, OP_RaidUpdate, to_vec(&l));
+    }
+
     fn send_group_disband_to(&mut self, id: u16) {
         if let Some(c) = self.cl(id) {
             crate::groups::send_group_disband_packet(c);
@@ -778,12 +802,13 @@ impl Server {
                     }
                 }
                 if was.is_raid_leader {
-                    // Raid::SetNewRaidLeader: next group leader, else anybody
+                    // Raid::SetNewRaidLeader: next group leader, else anybody (a bot never leads: `m.is_bot` is
+                    // skipped)
                     let pick = r
                         .members
                         .iter()
-                        .position(|m| m.is_group_leader)
-                        .or(if r.members.is_empty() { None } else { Some(0) });
+                        .position(|m| m.is_group_leader && m.bot_id == 0)
+                        .or_else(|| r.members.iter().position(|m| m.bot_id == 0));
                     if let Some(p) = pick {
                         r.members[p].is_raid_leader = true;
                         r.leader = r.members[p].name.clone();

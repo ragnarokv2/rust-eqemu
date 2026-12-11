@@ -958,8 +958,9 @@ impl Server {
             }
         }
         // NPC::GetFocusEffect: an NPC's equipped items with Spells:NPC_UseFocusFromItems (no augments)
+        // (Merc::GetFocusEffect: a merc's items always focus, no rule asked)
         if let Some(n) = self.entity.npcs.get(&caster)
-            && self.rules.b("Spells:NPC_UseFocusFromItems")
+            && (self.rules.b("Spells:NPC_UseFocusFromItems") || n.merc.is_some())
         {
             for item in n.equipment.iter().flatten() {
                 let id = { item.Focus.Effect };
@@ -969,19 +970,25 @@ impl Server {
             }
         }
         // the caster's buffs
-        let buff_foci: Vec<(usize, u16, u16)> =
-            if client.is_some() || kind.targeted() || self.rules.b("Spells:NPC_UseFocusFromSpells")
-            {
-                m.buffs
-                    .slots
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, b)| b.as_ref().map(|b| (i, b.row.spell_id, b.caster)))
-                    .filter(|&(_, id, _)| id > 1)
-                    .collect()
-            } else {
-                vec![]
-            };
+        let buff_foci: Vec<(usize, u16, u16)> = if client.is_some()
+            || kind.targeted()
+            || self.rules.b("Spells:NPC_UseFocusFromSpells")
+            || self
+                .entity
+                .npcs
+                .get(&caster)
+                .is_some_and(|n| n.merc.is_some())
+        {
+            m.buffs
+                .slots
+                .iter()
+                .enumerate()
+                .filter_map(|(i, b)| b.as_ref().map(|b| (i, b.row.spell_id, b.caster)))
+                .filter(|&(_, id, _)| id > 1)
+                .collect()
+        } else {
+            vec![]
+        };
         let aa_ranks: Vec<(i32, Vec<FocusEff>)> =
             match (client, self.zone.as_ref().map(|z| z.aa.clone())) {
                 (Some(c), Some(data)) => {

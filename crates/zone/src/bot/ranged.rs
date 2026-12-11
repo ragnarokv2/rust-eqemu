@@ -178,6 +178,8 @@ impl Server {
         .max(self.rules.i("Combat:MinHastedDelay").max(1) as u32);
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.combat.ranged.start(ms as i32);
+            // `ranged_timer.GetDuration()` of `Bot::GetProcChances`
+            n.combat.ranged_ms = ms;
         }
     }
 
@@ -223,6 +225,7 @@ mod tests {
             slot: 0,
             item: Arc::new(i),
             color: 0,
+            inst: None,
             charges,
         }
     }

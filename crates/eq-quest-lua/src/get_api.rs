@@ -296,7 +296,6 @@ const GETTERS: &[(&str, Who, Ty)] = &[
 const SETTERS: &[(&str, Who)] = &[
     ("SetAllowBeneficial", Mob),
     ("BreakInvis", Client),
-    ("Escape", Client),
     ("RemovePet", Mob),
     ("RecalculateSkills", Npc),
     ("CheckIncreaseSkill", Client),
@@ -769,6 +768,17 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     });
     for &(name, who) in SETTERS {
         m.add_method(name, move |_, e, args: Variadic<Value>| {
+            // a bot sits and stands through `Bot::Sit` / `Bot::Stand` (these instance methods hide the Bot class's)
+            if matches!(name, "Sit" | "Stand")
+                && e.r.kind == EntKind::Npc
+                && e.host.mob(e.r.id).is_some_and(|i| i.bot_id != 0)
+            {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::BotSit { sit: name == "Sit" },
+                });
+                return Ok(());
+            }
             if allowed(e, who, name)? {
                 e.host.act(HostAction::MobOp {
                     id: e.r.id,

@@ -323,11 +323,9 @@ impl Server {
     /// `Bot::CheckSpawnLimit(c, bot_class)` (bot.cpp:8826)
     async fn bot_check_spawn_limit(&mut self, id: u16, class_id: u8) -> bool {
         let limit = self.bot_spawn_limit(id, class_id).await;
-        let spawned = self
-            .spawned_bots_of(id)
-            .into_iter()
-            .filter(|b| class_id == 0 || self.entity.npcs[b].class_ == class_id)
-            .count() as i64;
+        let cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        // Bot::SpawnedBotCount(c->CharacterID(), bot_class)
+        let spawned = i64::from(self.bot_spawned_count(cid, class_id));
         if limit >= 0 && spawned >= limit {
             let cls = if class_id != 0 {
                 class_name(class_id)

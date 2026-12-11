@@ -511,6 +511,8 @@ pub(crate) fn engaged_half_runs(n: &Npc, plan: &Plan) -> bool {
         && !n.combat.stun.is_active()
         && !n.buffs.mezzed
         && n.appearance != 3
+        // CheckIfIncapacitated: a feared, fleeing bot runs from its fear points and does nothing else
+        && !(n.ai.currently_fleeing && n.buffs.feared)
         && !(n.mob.casting.is_casting() && n.class_ != 8)
 }
 
@@ -568,6 +570,10 @@ pub(crate) fn prepare(n: &mut Npc, plan: &mut Plan) {
         .filter(|_| n.combat.target.is_some() && !passive)
     else {
         clear_fight(n);
+        // `BotMeditate(IsSitting())`, for the server's pass
+        if let Some(b) = n.bot.as_deref_mut() {
+            b.process.events.push(AiEvent::Meditate);
+        }
         plan.target = None;
         plan.engaged = false;
         return;
@@ -793,6 +799,28 @@ fn clear_fight(n: &mut Npc) {
     }
 }
 
+/// `Bot::BotProcessBlind` (bot.cpp:3466): on the combat jitter timer and `Bots:BlindMoveChance` percent, the blinded bot
+/// runs at its target (else its owner) and the jitter timer restarts. True: it moved.
+fn blind_move(ctx: &mut Ctx, n: &mut Npc, plan: &Plan, rng: &mut dyn ZoneRandom) -> bool {
+    let ready = n
+        .bot
+        .as_deref_mut()
+        .is_some_and(|b| b.process.jitter.check());
+    if !(ready && rng.int(1, 100) <= ctx.rules.i("Bots:BlindMoveChance")) {
+        return false;
+    }
+    let goal = plan.target.map_or(plan.owner_pos, |t| t.pos);
+    movement::navigate_to(ctx, n, goal[0], goal[1], goal[2], Mode::Running);
+    if plan.jitter.1 > 0
+        && let Some(b) = n.bot.as_deref_mut()
+    {
+        b.process
+            .jitter
+            .start_change(rng.int(plan.jitter.0, plan.jitter.1) as u32, true);
+    }
+    true
+}
+
 /// One pass of the bot's AI for the part ported so far. True when the bot has been dealt with (the NPC
 /// code must not move it); false for an engaged bot, which the NPC code still moves.
 pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) -> bool {
@@ -816,6 +844,25 @@ pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) ->
     if n.buffs.rooted && n.moving {
         movement::stop_navigation(n);
         return true;
+    }
+    // CheckIfIncapacitated's fleeing: a bot with a Fear effect runs to its fear points (`Combat:EnableFearPathing`), a
+    // blinded one (fleeing with no Fear effect) stumbles about (`Bot::BotProcessBlind`)
+    if n.ai.currently_fleeing {
+        if n.buffs.feared {
+            if ctx.rules.b("Combat:EnableFearPathing") && n.ai_movement_timer.check() {
+                let here = [n.position[0], n.position[1], n.position[2]];
+                if crate::ai::dist_no_z(here, n.ai.fear_target) <= 5.0 {
+                    movement::stop_navigation(n);
+                    crate::ai::calculate_new_fearpoint(ctx, n, rng);
+                }
+                let t = n.ai.fear_target;
+                movement::navigate_to(ctx, n, t[0], t[1], t[2], Mode::Running);
+            }
+            return true;
+        }
+        if blind_move(ctx, n, &plan, rng) {
+            return true;
+        }
     }
     // HOLDING: only the non-combat movement checks
     if hold {
@@ -896,6 +943,7 @@ impl crate::Server {
                         self.bot_raid_group_say(id, &text);
                     }
                     crate::bot::process::AiEvent::Interrupt => self.interrupt_active_spell(id),
+                    crate::bot::process::AiEvent::Meditate => self.bot_meditate(id),
                 }
             }
         }
@@ -908,12 +956,16 @@ impl crate::Server {
                 continue;
             };
             let stunned = n.combat.stun.active();
+            if n.bot.is_none() || !plan.in_group {
+                continue;
+            }
+            self.bot_set_berserk_state(id);
+            let Some(n) = self.entity.npcs.get_mut(&id) else {
+                continue;
+            };
             let Some(b) = n.bot.as_deref() else {
                 continue;
             };
-            if !plan.in_group {
-                continue;
-            }
             if b.orders.pause_ai || stunned || n.buffs.mezzed || n.appearance == 3 {
                 self.bot_heal_rotation_incapacitated(id);
                 continue;
@@ -964,8 +1016,8 @@ impl crate::Server {
                 }
                 continue;
             }
-            // IsAIProcessValid, HOLDING: no casting checks
-            if !plan.in_group || b.orders.hold {
+            // IsAIProcessValid, HOLDING: no casting checks; a feared, fleeing bot only runs
+            if !plan.in_group || b.orders.hold || (n.ai.currently_fleeing && n.buffs.feared) {
                 continue;
             }
             let engaged = plan.engaged;
@@ -1119,8 +1171,38 @@ impl crate::Server {
         done
     }
 
+    /// `Bot::SetBerserkState` (bot.cpp:3477): a warrior or berserker goes berserk below `Combat:BerserkerFrenzyStart`
+    /// percent of its hit points and stops above `Combat:BerserkerFrenzyEnd`, and says so to everyone within 200.
+    pub(crate) fn bot_set_berserk_state(&mut self, id: u16) {
+        const BERSERK_START: u32 = 1027;
+        const BERSERK_END: u32 = 1030;
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        if !matches!(n.class_, 1 | 16) {
+            return;
+        }
+        let (berserk, name) = (n.combat.berserk, n.name.clone());
+        let ratio = self.fighter_hp_ratio(id);
+        let change = if !berserk && ratio < self.rules.i("Combat:BerserkerFrenzyStart") as f32 {
+            Some((true, BERSERK_START))
+        } else if berserk && ratio > self.rules.i("Combat:BerserkerFrenzyEnd") as f32 {
+            Some((false, BERSERK_END))
+        } else {
+            None
+        };
+        if let Some((on, string_id)) = change {
+            if let Some(body) = self.combat_body(id) {
+                self.message_close_string(body, 200.0, 0, string_id, &[&name]);
+            }
+            if let Some(n) = self.entity.npcs.get_mut(&id) {
+                n.combat.berserk = on;
+            }
+        }
+    }
+
     /// `Sit()` or `Stand()` of a bot: the appearance and the packet to the clients.
-    fn bot_set_sitting(&mut self, id: u16, sit: bool) {
+    pub(crate) fn bot_set_sitting(&mut self, id: u16, sit: bool) {
         let a = u8::from(sit);
         if let Some(n) = self.entity.npcs.get_mut(&id)
             && n.appearance != a
@@ -1147,7 +1229,8 @@ impl crate::Server {
             }
         };
         let (mana, hp) = (pct(n.mana, n.max_mana), pct(n.current_hp, n.max_hp));
-        let engaged = !n.combat.hate.is_empty() || n.combat.target.is_some();
+        // IsEngaged: the hate list
+        let engaged = !n.combat.hate.is_empty();
         let s = &b.base_settings;
         let needs = (!engaged && (mana < 100 || hp < 100))
             || (s.med_in_combat
@@ -1790,5 +1873,41 @@ mod tests {
         assert!(is_facing_mob(10.0, 500.0));
         // the true circular distance (500 to 100 is 112) does not wrap here
         assert!(!is_facing_mob(500.0, 100.0));
+    }
+
+    /// bot.cpp:3436: a bot with a Fear effect runs to its fear point and does nothing else.
+    #[test]
+    fn a_feared_bot_runs_to_its_fear_point() {
+        crate::timer::set_for_test(80_000);
+        let mut n = bot();
+        n.ai.currently_fleeing = true;
+        n.buffs.feared = true;
+        n.ai.fear_target = [300.0, 0.0, 0.0];
+        n.ai_movement_timer.trigger();
+        n.combat.target = Some(9);
+        n.combat.hate.add(9, 1, 1);
+        let mut p = plan(true, [0.0, 0.0, 0.0, 0.0]);
+        p.target = Some(target(5.0));
+        let (handled, cmds) = run(&mut n, p, 80_000);
+        assert!(handled);
+        assert!(cmds > 0, "it runs");
+        assert!(!n.bot.as_deref().unwrap().process.melee_ok);
+    }
+
+    /// bot.cpp:3218 `GetBotTarget`: a passive bot with a fight drops it and meditates (`BotMeditate`).
+    #[test]
+    fn a_passive_bot_drops_its_fight_and_meditates() {
+        let mut n = bot();
+        n.bot.as_deref_mut().unwrap().stance = crate::bot::stance::PASSIVE;
+        n.combat.target = Some(9);
+        n.combat.hate.add(9, 1, 1);
+        let mut p = plan(true, [0.0, 0.0, 0.0, 0.0]);
+        p.target = Some(target(5.0));
+        prepare(&mut n, &mut p);
+        assert!(!p.engaged && n.combat.target.is_none() && n.combat.hate.is_empty());
+        assert_eq!(
+            n.bot.as_deref().unwrap().process.events,
+            vec![AiEvent::Meditate]
+        );
     }
 }

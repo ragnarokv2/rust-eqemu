@@ -108,7 +108,7 @@ OP_GMEndTraining	present	crates/zone/src/client_packet.rs	tests/coverage.rs	conn
 OP_GMFind	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x4a8f; upstream's handler tests app->size!=sizeof(GMFind_Struct)
 OP_GMGoto	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x7d8e; upstream's handler tests app->size!=sizeof(GMSummon_Struct)
 OP_GMHideMe	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x2fab; upstream's handler tests app->size!=sizeof(SpawnAppearance_Struct)
-OP_GMKick	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x26a7; upstream's handler tests app->size!=sizeof(GMKick_Struct)
+OP_GMKick	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/g7c/lua_client_kick.rs	connected; RoF2 0x26a7; upstream's handler tests app->size!=sizeof(GMKick_Struct)
 OP_GMKill	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x51d3; upstream's handler tests app->size!=sizeof(GMKill_Struct)
 OP_GMLastName	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x46ce; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(GMLastName_Struct)
 OP_GMNameChange	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs	connected; RoF2 0x035f; upstream's handler tests app->size==sizeof(AltChangeName_Struct)

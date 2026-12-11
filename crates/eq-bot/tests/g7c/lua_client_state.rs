@@ -483,7 +483,6 @@ const ROUND20: &[(&str, &str, &str)] = &[(
     "0",
 )];
 
-<<<<<<< HEAD
 /// Round 21: the level and the points the alternate advancement rounds spend
 const ROUND21: &[(&str, &str, &str)] = &[(
     "e.self:SetLevel(60); e.self:SetAAPoints(20)",
@@ -545,8 +544,6 @@ const ROUND28: &[(&str, &str, &str)] = &[(
     "0,0",
 )];
 
-=======
->>>>>>> origin/main
 fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     let mut s = String::from(
         "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_command(e)\n",
@@ -569,16 +566,10 @@ fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     s
 }
 
-<<<<<<< HEAD
 const ALL_ROUNDS: [&[(&str, &str, &str)]; 28] = [
     ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6, ROUND7, ROUND8, ROUND9, ROUND10, ROUND11,
     ROUND12, ROUND13, ROUND14, ROUND15, ROUND16, ROUND17, ROUND18, ROUND19, ROUND20, ROUND21,
     ROUND22, ROUND23, ROUND24, ROUND25, ROUND26, ROUND27, ROUND28,
-=======
-const ALL_ROUNDS: [&[(&str, &str, &str)]; 20] = [
-    ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6, ROUND7, ROUND8, ROUND9, ROUND10, ROUND11,
-    ROUND12, ROUND13, ROUND14, ROUND15, ROUND16, ROUND17, ROUND18, ROUND19, ROUND20,
->>>>>>> origin/main
 ];
 
 #[test]

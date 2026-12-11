@@ -11704,6 +11704,76 @@ end"#,
     }));
 }
 
+/// `Client:CreateExpedition(table)` (the form most quests use, e.g. the Plane of Time portal) creates the expedition
+/// from `{expedition, instance}` and sets the safe return and zone-in. Before, the table was read as the zone
+/// ("0") and the expedition was never created.
+#[test]
+fn create_expedition_from_a_table() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local dz = e.other:CreateExpedition({
+    expedition = { name = "The Prison of the Forsaken", min_players = 1, max_players = 72 },
+    instance = { zone = "potimeb", version = 255, duration = 604800 },
+    safereturn = { zone = "potimea", x = -37, y = -110, z = 6.08, h = 0.0 },
+    zonein = { x = -9, y = -2466, z = -79, h = 3 },
+    switchid = 4,
+  })
+  e.other:CreateExpedition({
+    expedition = { name = "Quiet", min_players = 1, max_players = 6, disable_messages = true },
+    instance = { zone = 77, version = 0, duration = 60 },
+  })
+  e.other:CreateExpedition("testzone", 0, 3600, "Quiet2", 1, 6, true)
+  e.self:Say(tostring(dz.valid) .. " " .. dz:GetID())
+  e.self:Say(tostring(e.other:CreateExpedition({}).valid))
+end"#,
+    );
+    host.mobs
+        .borrow_mut()
+        .get_mut(&CLIENT)
+        .unwrap()
+        .character_id = 555;
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(host.calls(), vec!["say 7 true 9 None", "say 7 false None"]);
+    let log = host.exp_log.borrow().join("\n");
+    assert!(
+        log.contains("zone: \"potimeb\", version: 255, duration: 604800, name: \"The Prison of the Forsaken\", min_players: 1, max_players: 72"),
+        "{log}"
+    );
+    assert!(
+        log.contains("name: \"Quiet\", min_players: 1, max_players: 6, disable_messages: true"),
+        "{log}"
+    );
+    assert!(
+        log.contains("name: \"Quiet2\", min_players: 1, max_players: 6, disable_messages: true"),
+        "{log}"
+    );
+    assert!(log.contains("name: \"The Prison of the Forsaken\", min_players: 1, max_players: 72, disable_messages: false"), "{log}");
+    use crate::DzOpKind::*;
+    let acts = host.actions();
+    for op in [
+        SetSafeReturn {
+            zone: "potimea".into(),
+            x: -37.0,
+            y: -110.0,
+            z: 6.08,
+            heading: 0.0,
+        },
+        SetZoneIn {
+            x: -9.0,
+            y: -2466.0,
+            z: -79.0,
+            heading: 3.0,
+        },
+        SetSwitchId(4),
+    ] {
+        assert!(
+            acts.contains(&HostAction::DzOp { dz_id: 9, op }),
+            "{acts:?}"
+        );
+    }
+}
+
 /// Client:CreateExpeditionFromTemplate asks the zone for an expedition from the template; a refusal is a
 /// null expedition. Before, the method was missing.
 #[test]

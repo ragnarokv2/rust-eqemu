@@ -252,7 +252,100 @@ fn initiator(inn: &Inner) -> Option<crate::host::EntRef> {
     inn.st.borrow().running.last().and_then(|r| r.initiator)
 }
 
+/// A `compass` / `safereturn` / `zonein` table of the expedition table: zone (name or id) and x, y, z, h, a missing
+/// key is 0 (GetDynamicZoneLocationFromHash)
+fn loc(t: &mlua::Table, name: &str) -> Option<DzLocArg> {
+    let Ok(Value::Table(l)) = t.get::<Value>(name) else {
+        return None;
+    };
+    let n = |k: &str| l.get::<Value>(k).map_or(0.0, |v| num(&v)) as f32;
+    Some(DzLocArg {
+        zone: l
+            .get::<Value>("zone")
+            .map_or_else(|_| String::new(), |v| string(Some(&v))),
+        x: n("x"),
+        y: n("y"),
+        z: n("z"),
+        h: n("h"),
+    })
+}
+
+/// `Client:CreateExpedition(table)` / `eq.create_expedition(table)` (Perl_Client_CreateExpedition(Client*, reference)):
+/// `{expedition = {name, min_players, max_players}, instance = {zone, version, duration}, compass, safereturn,
+/// zonein, switchid}`. The compass, safe return, zone-in and switch id are set once the expedition exists.
+fn create_from_table(
+    lua: &Lua,
+    host: &Rc<dyn QuestHost>,
+    client: u32,
+    t: &mlua::Table,
+) -> mlua::Result<Value> {
+    let (Ok(Value::Table(exp)), Ok(Value::Table(inst))) =
+        (t.get::<Value>("expedition"), t.get::<Value>("instance"))
+    else {
+        return object(lua, host, 0);
+    };
+    let get = |t: &mlua::Table, k: &str| t.get::<Value>(k).ok();
+    let n = |t: &mlua::Table, k: &str| get(t, k).as_ref().map_or(0.0, num);
+    let info = host.mob(client);
+    let id = host
+        .expedition_call(ExpCall::Create {
+            requester: client,
+            character_id: info.as_ref().map_or(0, |m| m.character_id),
+            character_name: info.as_ref().map_or_else(String::new, |m| m.name.clone()),
+            gm: info.as_ref().is_some_and(|m| m.gm),
+            zone: string(get(&inst, "zone").as_ref()),
+            version: n(&inst, "version") as i32,
+            duration: n(&inst, "duration") as u32,
+            name: string(get(&exp, "name").as_ref()),
+            min_players: n(&exp, "min_players") as u32,
+            max_players: n(&exp, "max_players") as u32,
+            disable_messages: matches!(get(&exp, "disable_messages"), Some(Value::Boolean(true))),
+        })
+        .id;
+    if id != 0 {
+        let mut ops = vec![];
+        if let Some(l) = loc(t, "compass") {
+            ops.push(DzOpKind::SetCompass {
+                zone: l.zone,
+                x: l.x,
+                y: l.y,
+                z: l.z,
+            });
+        }
+        if let Some(l) = loc(t, "safereturn") {
+            ops.push(DzOpKind::SetSafeReturn {
+                zone: l.zone,
+                x: l.x,
+                y: l.y,
+                z: l.z,
+                heading: l.h,
+            });
+        }
+        if let Some(l) = loc(t, "zonein") {
+            ops.push(DzOpKind::SetZoneIn {
+                x: l.x,
+                y: l.y,
+                z: l.z,
+                heading: l.h,
+            });
+        }
+        if matches!(
+            get(t, "switchid"),
+            Some(Value::Integer(_) | Value::Number(_))
+        ) {
+            ops.push(DzOpKind::SetSwitchId(n(t, "switchid") as i32));
+        }
+        for op in ops {
+            host.act(HostAction::DzOp { dz_id: id, op });
+        }
+    }
+    object(lua, host, id)
+}
+
 fn create(lua: &Lua, host: &Rc<dyn QuestHost>, client: u32, a: &[Value]) -> mlua::Result<Value> {
+    if let Some(Value::Table(t)) = a.first() {
+        return create_from_table(lua, host, client, t);
+    }
     // (zone name or id, version, duration, expedition name, min players, max players)
     let info = host.mob(client);
     let id = host
@@ -267,6 +360,7 @@ fn create(lua: &Lua, host: &Rc<dyn QuestHost>, client: u32, a: &[Value]) -> mlua
             name: string(a.get(3)),
             min_players: a.get(4).map_or(0.0, num) as u32,
             max_players: a.get(5).map_or(0.0, num) as u32,
+            disable_messages: matches!(a.get(6), Some(Value::Boolean(true))),
         })
         .id;
     object(lua, host, id)

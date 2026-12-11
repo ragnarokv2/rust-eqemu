@@ -84,8 +84,24 @@ impl Server {
     /// The members in the zone of the raid of client `id`, or of its group: the party whose damage
     /// counts as one for the kill (`GetRaidByClient` before `GetGroupByMob`).
     fn kill_credit_party(&self, id: u16) -> Option<Vec<u16>> {
-        let name = eq_db_repos::latin1_decode(&self.entity.clients.get(&id)?.name);
-        let in_zone = |n: &str| self.entity.by_name(n.as_bytes());
+        // a client or a bot (`HateList::GetDamageTopOnHateList`: `GetRaidByBot`, `GetGroupByMob`)
+        let name = match self.entity.clients.get(&id) {
+            Some(c) => eq_db_repos::latin1_decode(&c.name),
+            None => {
+                let n = self.entity.npcs.get(&id).filter(|n| n.bot.is_some())?;
+                eq_db_repos::latin1_decode(&n.name)
+            }
+        };
+        // a member is a client or a bot of the zone
+        let in_zone = |n: &str| {
+            self.entity.by_name(n.as_bytes()).or_else(|| {
+                self.entity
+                    .npcs
+                    .values()
+                    .find(|b| b.bot.is_some() && b.name.eq_ignore_ascii_case(n.as_bytes()))
+                    .map(|b| b.id)
+            })
+        };
         if let Some(r) = self.raids.by_member(&name) {
             return Some(r.members.iter().filter_map(|m| in_zone(&m.name)).collect());
         }
@@ -455,6 +471,10 @@ impl Server {
         if let Some(n) = self.entity.npcs.get_mut(&target) {
             let previous = mob_health(target, n.current_hp, n.max_hp);
             let new_hp = n.current_hp.saturating_sub(hit.damage_done.max(0));
+            // Mob::Damage: a melee hit on a casting mob counts against its concentration (attacked_count)
+            if hit.damage_done > 0 && spell.is_none() {
+                n.mob.casting.hit();
+            }
             n.set_hp_recorded(new_hp);
             if n.current_hp <= 0 {
                 Box::pin(self.npc_death(target, source, hit, death_spell)).await;
@@ -1962,6 +1982,68 @@ mod tests {
         hate.add(lone, 0, -21);
         hate.add(dee, 1, 22);
         assert_eq!(s.hate_damage_top(&hate), Some(dee));
+    }
+
+    /// `GetDamageTopOnHateList` with a bot in the group: the group's total counts the bot's damage too
+    /// (`GetTotalGroupDamage`), and of equal totals the later entry wins, so a bot later on the list takes the kill
+    /// and the kill is credited through `exp_credit_of` (the bot's owner, while the bot is in its group).
+    #[test]
+    fn a_bot_counts_in_its_groups_damage_and_can_take_the_kill() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::groups::{Group, GroupMember};
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Owner".to_vec();
+        let owner = s.entity.add_client(c);
+        let row = eq_db_repos::tables::bot_data::BotData {
+            bot_id: 7,
+            owner_id: 1,
+            name: "Botty".into(),
+            race: 1,
+            class_: 1,
+            level: 10,
+            ..Default::default()
+        };
+        let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+        let mut g = Group::new(1, "Owner".into());
+        for (i, n) in ["Owner", "Botty"].iter().enumerate() {
+            g.members.push(GroupMember {
+                name: (*n).into(),
+                character_id: i as u32,
+                is_merc: false,
+                roles: 0,
+            });
+        }
+        s.groups.groups.insert(1, g);
+        let mut hate = crate::hate_list::HateList::default();
+        hate.add(owner, 1, 10);
+        hate.add(bot, 1, 5);
+        // 15 together for each: the later entry, the bot
+        assert_eq!(s.hate_damage_top(&hate), Some(bot));
+        // the bot first: the client
+        let mut hate = crate::hate_list::HateList::default();
+        hate.add(bot, 1, 5);
+        hate.add(owner, 1, 10);
+        assert_eq!(s.hate_damage_top(&hate), Some(owner));
+        // the kill of the bot goes to its owner while the bot is in its group, to nobody when it is not
+        s.rules.set("Bots:Enabled", "true");
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .owner = Some(owner);
+        assert_eq!(s.exp_credit_of(bot), owner);
+        s.groups.groups.clear();
+        assert_eq!(s.exp_credit_of(bot), 0);
     }
 
     /// `NPC::Death` with `NPC:EnableMeritBasedFaction`: `SetFactionLevel` for every member of the killer's group

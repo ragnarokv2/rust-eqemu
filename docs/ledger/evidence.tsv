@@ -4328,7 +4328,7 @@ functions	zone/botspellsai.cpp Bot::GetDebuffBotSpell	excluded		no caller: grep 
 functions	zone/bot.cpp Bot::UseDiscipline	excluded		no caller: grep of UseDiscipline over zone/ world/ common/ finds only the definition and its declaration (the ^discipline command goes through AttemptForcedCastSpell)
 functions	zone/bot.cpp Bot::DoBuffTic	excluded		only forwards to Mob::DoBuffTic
 functions	zone/bot.cpp Bot::SpellProcess	present	crates/zone/src/npc_spells.rs	npc_cast_finished
-functions	zone/bot.cpp Bot::DoOutOfCombatChecks	present	crates/zone/src/bot/ai.rs	// DoOutOfCombatChecks: the orders end, the target goes
+functions	zone/bot.cpp Bot::DoOutOfCombatChecks	present	crates/zone/src/bot/ai.rs	// DoOutOfCombatChecks: the flags of a pull end (and the pet follows again) when it was this bot's or nobody's, the
 functions	zone/bot.cpp Bot::GetBotTarget	present	crates/zone/src/bot/ai.rs	// GetBotTarget: no target, or passive: the fight is off
 functions	zone/bot.cpp Bot::IsValidTarget	present	crates/zone/src/bot/ai.rs	    // IsValidTarget
 functions	zone/bot.cpp Bot::IsAIProcessValid	present	crates/zone/src/bot/ai.rs	// IsAIProcessValid: no group, no AI

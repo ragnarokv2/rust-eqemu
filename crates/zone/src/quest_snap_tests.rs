@@ -530,6 +530,34 @@ async fn a_pet_does_not_hold_the_mob_while_a_player_is_in_melee_range() {
     assert_eq!(target(&mut s, 4.0, 0), Some(pet), "no melee range rule");
 }
 
+/// `HateList::GetMobWithMostHateOnList`: a merc at the top of the list is a client type, so a player in the mob's melee
+/// range does not take the mob from it (hate_list.cpp:490).
+#[tokio::test(flavor = "current_thread")]
+async fn a_merc_holds_the_mob_while_a_player_is_in_melee_range() {
+    let (mut s, _, _) = populated_with("function event_say(e) end", 2, 1);
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().can_combat = true;
+    let player = *s.entity.clients.keys().next().unwrap();
+    let c = s.entity.clients.get_mut(&player).unwrap();
+    c.calc_bonuses(&s.combat_data, &s.rules);
+    c.mob.current_hp = c.max_hp;
+    let (npc, merc) = (1000, 1001);
+    for (id, x) in [(npc, 2.0), (merc, 3.0)] {
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.spawned = true;
+        n.position = [x, 5.0, 0.0, 0.0];
+    }
+    s.entity.npcs.get_mut(&merc).unwrap().merc = Some(Box::default());
+    s.npc_add_to_hate_list(npc, merc, 1000, false);
+    s.npc_add_to_hate_list(npc, player, 10, false);
+    s.entity.clients.get_mut(&player).unwrap().position = [4.0, 5.0, 0.0, 0.0];
+    s.entity.npcs.get_mut(&npc).unwrap().combat.target = None;
+    s.scan_npc_aggro();
+    assert_eq!(s.entity.npcs[&npc].combat.target, Some(merc));
+}
+
 /// Timing of the zone loop pass with NPCs in melee with the clients (each client fought by `PER`
 /// NPCs standing on it). `cargo test --release -p rust-zone tick_bench -- --ignored --nocapture`
 #[tokio::test(flavor = "current_thread")]

@@ -1824,6 +1824,43 @@ impl Server {
     /// A pet hit `target`: the target also hates the pet's owner (hate 0), as AddToHateList does
     /// "if other is a pet, add the pet owner".
     pub(crate) fn pet_owner_joins_hate(&mut self, pet: u16, target: u16) {
+        // `Mob::AddToHateList` (attack.cpp:3188): with `Bots:Enabled`, a bot (or the pet of one) that hits brings its
+        // owner client onto the list with no hate, unless the owner is dead, out of the zone or feigning (then the
+        // feign memory takes it: not ported here)
+        if self.rules.b("Bots:Enabled") {
+            let bot = self
+                .entity
+                .npcs
+                .get(&pet)
+                .and_then(|n| match (&n.pet, &n.bot) {
+                    (_, Some(_)) => Some(pet),
+                    (Some(p), _)
+                        if self
+                            .entity
+                            .npcs
+                            .get(&p.owner)
+                            .is_some_and(|o| o.bot.is_some()) =>
+                    {
+                        Some(p.owner)
+                    }
+                    _ => None,
+                });
+            if let Some(owner) = bot
+                .and_then(|b| self.entity.npcs.get(&b))
+                .and_then(|n| n.bot.as_deref())
+                .and_then(|b| b.owner)
+                .filter(|o| {
+                    self.entity
+                        .clients
+                        .get(o)
+                        .is_some_and(|c| !c.combat.dead && c.in_zone() && !c.combat.feigned)
+                })
+                && let Some(t) = self.entity.npcs.get_mut(&target)
+                && !t.combat.hate.contains(owner)
+            {
+                t.combat.hate.add(owner, 0, 0);
+            }
+        }
         let owner = self
             .entity
             .npcs

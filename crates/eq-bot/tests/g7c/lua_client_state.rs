@@ -544,6 +544,91 @@ const ROUND28: &[(&str, &str, &str)] = &[(
     "0,0",
 )];
 
+/// Round 29: an item in slot 25
+const ROUND29: &[(&str, &str, &str)] = &[(
+    "e.self:AddItem({item_id = 1425, slot_id = 25, charges = 5})",
+    "e.self:GetItemIDAt(25)",
+    "1425",
+)];
+
+/// Round 30: the instance goes into slot 26 and onto the cursor (slot 33)
+const ROUND30: &[(&str, &str, &str)] = &[(
+    "local inst = e.self:GetInventory():GetItem(25); e.self:PutItemInInventory(26, inst); e.self:PushItemOnCursor(inst)",
+    "e.self:GetItemIDAt(26) .. ',' .. e.self:GetItemIDAt(25) .. ',' .. e.self:GetItemIDAt(33)",
+    "1425,1425,1425",
+)];
+
+/// Round 31: both slots are cleared
+const ROUND31: &[(&str, &str, &str)] = &[(
+    "e.self:DeleteItemInInventory(25, 0, true); e.self:DeleteItemInInventory(26, 0, false)",
+    "e.self:GetItemIDAt(25) .. ',' .. e.self:GetItemIDAt(26)",
+    "-1,-1",
+)];
+
+/// Round 32: NukeItem takes every copy (the cursor too)
+const ROUND32: &[(&str, &str, &str)] = &[(
+    "e.self:NukeItem(1425)",
+    "e.self:CountItem(1425) .. ',' .. e.self:GetItemIDAt(33)",
+    "0,-1",
+)];
+
+/// Round 33: an item to drop (the short sword may be dropped, a no-drop item would be deleted instead)
+const ROUND33: &[(&str, &str, &str)] = &[(
+    "e.self:AddItem({item_id = 5001, slot_id = 25})",
+    "e.self:GetItemIDAt(25)",
+    "5001",
+)];
+
+/// Round 34: DropItem makes a ground object and empties the slot
+const ROUND34: &[(&str, &str, &str)] = &[(
+    "g7o0 = #eq.get_entity_list():GetObjectList().entries; e.self:DropItem(25)",
+    "tostring(#eq.get_entity_list():GetObjectList().entries > g7o0) .. ',' .. e.self:GetItemIDAt(25)",
+    "true,-1",
+)];
+
+/// Round 35: a bag with an item in it lands on the cursor
+const ROUND35: &[(&str, &str, &str)] = &[(
+    "e.self:SummonBaggedItems(32601, {{item_id = 1425, charges = 1}})",
+    "e.self:GetItemIDAt(33)",
+    "32601",
+)];
+
+/// Round 36: the bag goes again; the data buckets reload
+const ROUND36: &[(&str, &str, &str)] = &[(
+    "e.self:NukeItem(32601); e.self:NukeItem(1425)",
+    "e.self:CountItem(32601) .. ',' .. tostring(e.self:ReloadDataBuckets())",
+    "0,true",
+)];
+
+/// Round 37: CashReward adds 1 copper, 2 silver, 3 gold and 4 platinum
+const ROUND37: &[(&str, &str, &str)] = &[(
+    "g7m0 = e.self:GetCarriedMoney(); e.self:CashReward(1, 2, 3, 4)",
+    "e.self:GetCarriedMoney() - g7m0",
+    "4321",
+)];
+
+/// Round 38: TakeMoneyFromPP takes the copper back (and gives change)
+const ROUND38: &[(&str, &str, &str)] = &[(
+    "e.self:TakeMoneyFromPP(321, true)",
+    "e.self:GetCarriedMoney() - g7m0",
+    "4000",
+)];
+
+/// Round 39: QuestReward gives the same coins (no item, no experience)
+const ROUND39: &[(&str, &str, &str)] = &[(
+    "g7m1 = e.self:GetCarriedMoney(); e.self:QuestReward(e.self, 1, 2, 3, 4, 0, 0)",
+    "e.self:GetCarriedMoney() - g7m1",
+    "4321",
+)];
+
+/// Round 40: experience by the level (level 60 is over the maximum level of the rules, so the experience becomes the
+/// maximum level's: 83200000), a warrior has no spells to scribe, the random calls only must not break
+const ROUND40: &[(&str, &str, &str)] = &[(
+    "e.self:AddLevelBasedExp(50); e.self:LearnRecipe(99999999); e.self:CheckSpecializeIncrease(200); e.self:ForageItem(); e.self:GoFish()",
+    "e.self:GetEXP() .. ',' .. tostring(e.self:CalcEXP(60) >= 0) .. ',' .. #e.self:GetScribeableSpells(1, 60) .. ',' .. e.self:ScribeSpells(1, 60)",
+    "83200000,true,0,0",
+)];
+
 fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     let mut s = String::from(
         "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_command(e)\n",
@@ -566,10 +651,11 @@ fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     s
 }
 
-const ALL_ROUNDS: [&[(&str, &str, &str)]; 28] = [
+const ALL_ROUNDS: [&[(&str, &str, &str)]; 40] = [
     ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6, ROUND7, ROUND8, ROUND9, ROUND10, ROUND11,
     ROUND12, ROUND13, ROUND14, ROUND15, ROUND16, ROUND17, ROUND18, ROUND19, ROUND20, ROUND21,
-    ROUND22, ROUND23, ROUND24, ROUND25, ROUND26, ROUND27, ROUND28,
+    ROUND22, ROUND23, ROUND24, ROUND25, ROUND26, ROUND27, ROUND28, ROUND29, ROUND30, ROUND31,
+    ROUND32, ROUND33, ROUND34, ROUND35, ROUND36, ROUND37, ROUND38, ROUND39, ROUND40,
 ];
 
 #[test]
@@ -578,7 +664,7 @@ fn group7c_client_state_round_trips() {
     let global = qdir.join("quests").join("global");
     std::fs::create_dir_all(&global).unwrap();
     let tweaks = vec![
-        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1425, 3646)".to_string(),
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1425, 3646, 32601, 5001)".to_string(),
         // one ability of five ranks (Innate Strength, level 51, cost 1) for the alternate advancement rounds; the loader
         // wants a row in every AA table
         "INSERT IGNORE INTO {p}aa_ability SELECT * FROM aa_ability WHERE id = 1".to_string(),

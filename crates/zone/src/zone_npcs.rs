@@ -1258,7 +1258,11 @@ impl Server {
             let is_bot = n.bot.is_some();
             let is_merc = n.merc.is_some();
             let bonuses = if wears && (is_pet || non_pets || is_bot || is_merc) {
-                let ib = crate::bonuses::ItemBonuses::calc_npc(level, &equipment, &self.rules);
+                let ib = if is_merc {
+                    crate::bonuses::ItemBonuses::calc_merc(level, &equipment, &self.rules)
+                } else {
+                    crate::bonuses::ItemBonuses::calc_npc(level, &equipment, &self.rules)
+                };
                 let mut stat = ib.to_stat_bonuses();
                 let mut worn = ib.worn_effects.clone();
                 worn.extend(ib.focus_effects.iter().map(|&(s, l)| (s, l, false)));

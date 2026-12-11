@@ -1284,29 +1284,34 @@ impl Server {
         if crate::bard::is_bard_song(spell) {
             return None;
         }
-        let c = self.entity.clients.get(&caster)?;
         // (focus spell, item proc rate: None for a buff)
         let mut foci: Vec<(u16, Option<i32>)> = vec![];
-        for inst in c.items.inv.worn.values() {
-            let own = (inst.item.Focus.Effect, { inst.item.ProcRate });
-            let augs = (0..6u8)
-                .filter_map(|i| inst.augment(i))
-                .map(|a| (a.item.Focus.Effect, { a.item.ProcRate }));
-            foci.extend(
-                std::iter::once(own)
-                    .chain(augs)
-                    .filter(|&(e, _)| e > 0)
-                    .map(|(e, r)| (e as u16, Some(r))),
-            );
-        }
-        foci.extend(
-            c.mob
+        let buffs = if let Some(c) = self.entity.clients.get(&caster) {
+            for inst in c.items.inv.worn.values() {
+                let own = (inst.item.Focus.Effect, { inst.item.ProcRate });
+                let augs = (0..6u8)
+                    .filter_map(|i| inst.augment(i))
+                    .map(|a| (a.item.Focus.Effect, { a.item.ProcRate }));
+                foci.extend(
+                    std::iter::once(own)
+                        .chain(augs)
+                        .filter(|&(e, _)| e > 0)
+                        .map(|(e, r)| (e as u16, Some(r))),
+                );
+            }
+            &c.mob.buffs
+        } else {
+            // `TrySympatheticProc` is for a client, bot or merc; a merc's items and AAs are read only for
+            // `IsOfClientBot()` (`GetSympatheticFocusEffect`), so its buffs are all it has
+            &self
+                .entity
+                .npcs
+                .get(&caster)
+                .filter(|n| n.merc.is_some())?
+                .mob
                 .buffs
-                .slots
-                .iter()
-                .flatten()
-                .map(|b| (b.row.spell_id, None)),
-        );
+        };
+        foci.extend(buffs.slots.iter().flatten().map(|b| (b.row.spell_id, None)));
         let mut list = vec![];
         for (focus_id, item_rate) in foci {
             if list.len() > MAX_SYMPATHETIC_PROCS {

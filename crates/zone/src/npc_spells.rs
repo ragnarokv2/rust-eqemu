@@ -1389,6 +1389,10 @@ impl Server {
             self.bot_item_click_finished(id, item_slot, charge_slot)
                 .await;
         }
+        // Mob::CastedSpellFinished: TrySympatheticProc (a merc's; an NPC's is no client, bot or merc)
+        if self.entity.npcs.get(&id).is_some_and(|n| n.merc.is_some()) {
+            self.try_sympathetic_proc(id, target, &spell).await;
+        }
         self.npc_cast_finished(id, true);
     }
 }

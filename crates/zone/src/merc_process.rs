@@ -1315,4 +1315,122 @@ mod combat_tests {
         assert!(s.pcnpc_refusal(m, &sp).is_some());
         assert_eq!(s.pcnpc_refusal(npc, &sp), None);
     }
+
+    /// spells.cpp:1754, mob.cpp:6205: a merc's cast triggers the sympathetic focus of its buffs (a merc has no items
+    /// or AAs for it, as `GetSympatheticFocusEffect` reads those only for a client or bot); an NPC never does.
+    #[tokio::test]
+    async fn a_merc_procs_its_sympathetic_focus_buff() {
+        use crate::spell_effects::tests::spell;
+        let (mut s, _o, m, npc) = world(12, vec![]);
+        let mut nuke = spell(332, 0, -10, 0, true);
+        nuke.formula.cast_time = 2000;
+        let mut focus = spell(330, 383, 1000, 10, false);
+        focus.limit_value[0] = 331;
+        s.spells.insert_for_test(focus.clone());
+        s.spells.insert_for_test(nuke.clone());
+        assert_eq!(s.sympathetic_proc(m, &nuke), None);
+        let mob = s.spell_mob(m).unwrap();
+        s.land_spell(m, m, &mob, &focus).await;
+        assert_eq!(s.sympathetic_proc(m, &nuke), Some(331));
+        // an NPC that is no merc has none, whatever it wears
+        let mob = s.spell_mob(npc).unwrap();
+        s.land_spell(npc, npc, &mob, &focus).await;
+        assert_eq!(s.sympathetic_proc(npc, &nuke), None);
+    }
+
+    /// mob.cpp:8633: a merc is in a group with its owner (and with itself), not with a stranger or an NPC.
+    /// mob.cpp:8690: an NPC that hates the merc is no exemption from the door check; one that hates a player is.
+    #[test]
+    fn a_merc_is_in_its_owners_group_and_the_door_check_does_not_trust_its_hate() {
+        let (mut s, owner, m, npc) = world(1, vec![]);
+        assert!(s.mob_in_group_or_raid(m, owner, false));
+        assert!(s.mob_in_group_or_raid(owner, m, false));
+        assert!(s.mob_in_group_or_raid(m, m, false));
+        assert!(!s.mob_in_group_or_raid(m, npc, false));
+        // the door between the owner and the merc, the merc hating the owner: still blocked
+        s.entity.clients.get_mut(&owner).unwrap().position = [-50.0, -30.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&m).unwrap().position = [-50.0, 30.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [-50.0, 30.0, 0.0, 0.0];
+        let row = eq_db_repos::tables::doors::Doors {
+            name: "DOOR1".into(),
+            size: 100,
+            keyitem: 5,
+            ..Default::default()
+        };
+        s.entity.doors.insert(1, crate::doors::Door::new(row));
+        s.rules.set("Map:ZonesToCheckDoorCheat", "all");
+        s.entity
+            .npcs
+            .get_mut(&m)
+            .unwrap()
+            .combat
+            .hate
+            .add(owner, 1, 1);
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .combat
+            .hate
+            .add(owner, 1, 1);
+        assert!(!s.do_los_checks(owner, m));
+        assert!(s.do_los_checks(owner, npc));
+    }
+
+    /// bonuses.cpp:224-250, 288: a merc's item bonuses are capped like a client's (`ItemHealAmtCap`) and its focus
+    /// items count whatever `Spells:NPC_UseFocusFromItems` says; an NPC's are not capped.
+    #[test]
+    fn a_mercs_items_are_capped_and_focus() {
+        let mut item: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        item.ID = 8001;
+        item.HealAmt = 5000;
+        item.Focus.Effect = 777;
+        item.Focus.Type = 6;
+        let mut eq: Vec<Option<std::sync::Arc<crate::item_data::ItemData>>> = vec![None; 23];
+        eq[1] = Some(std::sync::Arc::new(item));
+        let (s, _o, _m, _n) = world(2, vec![]);
+        let merc = crate::bonuses::ItemBonuses::calc_merc(20, &eq, &s.rules);
+        let npc = crate::bonuses::ItemBonuses::calc_npc(20, &eq, &s.rules);
+        let cap = s.rules.i("Character:ItemHealAmtCap");
+        assert!(cap < 5000);
+        assert_eq!(merc.heal_amt, cap);
+        assert_eq!(npc.heal_amt, 5000);
+        assert_eq!(merc.focus_effects, vec![(777, 0)]);
+        assert!(npc.focus_effects.is_empty());
+    }
+
+    /// hate_list.cpp:50: the NPC's target check wipes the NPCs from its hate list but keeps a merc (and the pet of a
+    /// client or merc); hate_list.cpp:490 is in quest_snap_tests (a merc at the top holds the mob).
+    #[test]
+    fn the_target_check_keeps_a_merc_on_the_hate_list() {
+        let (mut s, owner, m, npc) = world(1, vec![]);
+        let other = s.add_npc(crate::npc::Npc::new(
+            std::sync::Arc::new(crate::npc_types::NpcType::default()),
+            0,
+            [5.0; 4],
+            None,
+        ));
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.combat.hate.add(m, 5, 0);
+            n.combat.hate.add(other, 5, 0);
+            n.combat.hate.add(owner, 5, 0);
+            n.npc_aggro = false;
+        }
+        crate::timer::set_for_test(60_000);
+        s.ai_target_check(npc);
+        let h = &s.entity.npcs[&npc].combat.hate;
+        assert!(h.contains(m) && h.contains(owner));
+        assert!(!h.contains(other));
+    }
+
+    /// attack.cpp:2615-2640: a merc's kill is its owner's when they are in a group; out of one, nobody's.
+    #[test]
+    fn a_mercs_kill_is_paid_to_its_owner_in_a_group() {
+        let (mut s, owner, m, npc) = world(1, vec![]);
+        assert_eq!(s.exp_credit_of(m), owner);
+        assert_eq!(s.exp_credit_of(npc), npc);
+        s.groups.groups.clear();
+        assert_eq!(s.exp_credit_of(m), 0);
+    }
 }

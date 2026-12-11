@@ -4,8 +4,7 @@
 //! (bot.cpp:7243) they use, on the raid model of raids.rs (names) and the group code (groups.rs).
 //!
 //! Not done: `Group::JoinRaidXTarget` (the auto xtarget manager is not shared with the raid here, as for a
-//! client group that joins a raid), `Raid::SendGroupLeadershipAA` to the owner of a groupless bot, and
-//! `Raid::SendRaidGroupRemove` (upstream builds its packet and never sends it).
+//! client group that joins a raid) and `Raid::SendRaidGroupRemove` (upstream builds its packet and never sends it).
 
 use super::commands::db as bdb;
 use crate::Server;
@@ -129,8 +128,18 @@ impl Server {
             r.leader = m.name.clone();
         }
         self.raid_db_save_member(rid, &m).await;
-        // GroupUpdate(group), or for a groupless bot the owner's leadership AAs (not done)
-        self.raid_group_update(rid, group, false);
+        // GroupUpdate(group), or for a groupless bot the owner's leadership AAs
+        if group < MAX_RAID_GROUPS {
+            self.raid_group_update(rid, group, false);
+        } else if let Some(owner) = self
+            .entity
+            .npcs
+            .get(&bot)
+            .and_then(|n| n.bot.as_deref())
+            .and_then(|b| b.owner)
+        {
+            self.send_group_leadership_aa_to(rid, owner, RAID_GROUPLESS);
+        }
         self.send_raid_add_all(rid, &m.name);
         if let Some(b) = self
             .entity
@@ -553,7 +562,15 @@ mod tests {
             .unwrap()
             .owner_character_id = 42;
 
+        s.entity.clients.get_mut(&owner).unwrap().outbox.clear();
         s.bot_process_raid_invite(bot, owner, false).await;
+        // the groupless bot sent its owner the leadership AAs (raidSetLeaderAbilities)
+        assert!(
+            s.entity.clients[&owner]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.len() == 388 && b[..4] == 14u32.to_le_bytes())
+        );
         let rid = s.raid_id_of("Owner").expect("the invitor has a raid");
         let name = String::from_utf8_lossy(&s.entity.npcs[&bot].name).into_owned();
         let r = &s.raids.raids[&rid];

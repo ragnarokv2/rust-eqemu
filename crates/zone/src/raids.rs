@@ -35,6 +35,7 @@ pub const RAID_LOCK: u32 = 17;
 pub const RAID_UNLOCK: u32 = 18;
 pub const RAID_SET_LEADER: u32 = 20; // also "invite to raid"
 pub const RAID_MAKE_LEADER: u32 = 30;
+pub const RAID_SET_LEADER_ABILITIES: u32 = 14;
 pub const RAID_SET_MOTD: u32 = 35;
 
 // raid commands the client sends
@@ -504,6 +505,29 @@ impl Server {
         if tell_world {
             self.raid_world_send(OP_UPDATE_GROUP, rid, gid, "");
         }
+    }
+
+    /// `Raid::SendGroupLeadershipAA(c, gid)`: the leadership AAs of the client's raid group (none for
+    /// `RAID_GROUPLESS`) and of the raid. A bot is not sent any.
+    pub(crate) fn send_group_leadership_aa_to(&mut self, rid: u32, id: u16, gid: u32) {
+        if self.rules.b("Bots:Enabled") && self.bot_entity_by_name(&self.name_of(id)).is_some() {
+            return;
+        }
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return;
+        };
+        let name = self.name_of(id);
+        let mut l: RaidLeadershipUpdate_Struct = pod::zeroed();
+        l.action = RAID_SET_LEADER_ABILITIES;
+        strcpy(&mut l.player_name, name.as_bytes());
+        strcpy(&mut l.leader_name, name.as_bytes());
+        if gid != RAID_GROUPLESS {
+            l.group = GroupLeadershipAA_Struct {
+                ranks: r.group_aa[gid as usize],
+            };
+        }
+        l.raid = RaidLeadershipAA_Struct { ranks: r.raid_aa };
+        self.raid_queue_to(id, OP_RaidUpdate, to_vec(&l));
     }
 
     fn send_group_disband_to(&mut self, id: u16) {

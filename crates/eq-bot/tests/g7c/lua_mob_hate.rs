@@ -13,6 +13,9 @@ use mysql_async::prelude::Queryable;
 const TYPE: u32 = 1900111;
 /// a plain heal (effect 0 = current hp, base 10, no duration): the spell rows the scenario copies hold no real heal
 const HEAL: u32 = 59992;
+/// a self buff the NPC casts on itself with `CastSpell`: a real row (effect 1, a duration) copied under this id
+const BUFF: u32 = 59994;
+const BUFF_PICK: &str = "id < 30000 AND effectid1 = 1 AND buffduration > 0 AND goodEffect = 1 AND targettype = 6 AND effectid2 = 254";
 
 /// (phase, statements, check expression, expected text): a phase sets (the statements) and a second later reads
 const CASES: &[(u8, &str, &str, &str)] = &[
@@ -101,6 +104,14 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "tostring(e.self:IsOnHatelist(gm)) .. ',' .. e.self:GetNPCHate(gm)",
         "false,0",
     ),
+    // an NPC starts a cast of its own (`CastSpell(spell, target id, slot, cast time)`): it is casting a phase later
+    (
+        3,
+        "e.self:CastSpell(59994, e.self:GetID(), 10, 4000)",
+        "tostring(e.self:FindBuff(59994))",
+        "false",
+    ),
+    (4, "", "tostring(e.self:IsCasting())", "true"),
     // no one on the list: no top damage dealer
     (2, "", "tostring(e.self:GetHateDamageTop(gm).null)", "true"),
 ];
@@ -153,6 +164,13 @@ fn group7c_mob_hate_list_calls() {
         format!(
             "INSERT INTO {{p}}spells_new (id,name,player_1,`range`,aoerange,cast_time,recovery_time,recast_time,mana,goodEffect,targettype,buffdurationformula,buffduration,skill,resisttype,effectid1,effect_base_value1,formula1) VALUES \
              ({HEAL},'G7c Heal','PLAYER_1',100,0,0,0,0,0,1,5,0,0,24,0,0,10,100)"
+        ),
+        // a real self buff of the spell table, taken under the id of BUFF
+        format!(
+            "INSERT IGNORE INTO {{p}}spells_new SELECT * FROM spells_new WHERE id = (SELECT MIN(id) FROM (SELECT id FROM spells_new WHERE {BUFF_PICK}) t)"
+        ),
+        format!(
+            "UPDATE {{p}}spells_new SET id = {BUFF} WHERE id = (SELECT m FROM (SELECT MIN(id) AS m FROM {{p}}spells_new WHERE {BUFF_PICK}) t)"
         ),
     ];
     run_with(tweaks, |st| async move {

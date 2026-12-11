@@ -662,6 +662,40 @@ impl Server {
         if target_owner == source || our_owner == target {
             return false;
         }
+        // Mob::IsAttackAllowed's bot logic (aggro.cpp:766, with `Bot::IsBotAttackAllowed`): a bot never attacks what
+        // belongs to a client or a bot (its own owner, other bots, their pets), and a bot is a client's pet for the
+        // matrix: the client cannot hit it (its owner) and another client may only with both in PvP.
+        let bot_owner = |id: u16| {
+            self.entity
+                .npcs
+                .get(&id)
+                .and_then(|n| n.bot.as_deref())
+                .map(|b| b.owner)
+        };
+        if let Some(our) = bot_owner(source) {
+            let their = match bot_owner(target) {
+                Some(o) => o,
+                None => Some(target_owner),
+            };
+            if let Some(t) = their
+                && (Some(t) == our
+                    || self.entity.clients.contains_key(&t)
+                    || bot_owner(t).is_some())
+            {
+                return false;
+            }
+            if our == Some(target) {
+                return false;
+            }
+        }
+        if let Some(Some(owner)) = bot_owner(target) {
+            if owner == source {
+                return false;
+            }
+            if self.entity.clients.contains_key(&our_owner) {
+                return self.pvp_allowed(our_owner, owner, false);
+            }
+        }
         let client = |id| self.entity.clients.contains_key(&id);
         // a client a GM turned into an NPC (`_BECOMENPC`): another client may fight it only up to its level cap
         let cap_of = |id| self.entity.clients.get(&id).and_then(|c| c.become_npc);

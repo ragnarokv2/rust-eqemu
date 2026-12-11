@@ -2,8 +2,7 @@
 //! that hates its owner (or the group's main assist) and fights it.
 //!
 //! The haters come in the order of the owner's xtarget auto list (`xtarget_haters`: by the first time one of the
-//! group got on the mob's hate list). Not yet: raid assisters and `Client::GetAssistee` (the port has neither a
-//! raid bot nor the assist option; the cross group branch needs a group).
+//! group got on the mob's hate list). Raid assisters are the owner's raid's. Not yet: `Client::GetAssistee` (the port has no such option).
 
 use crate::Server;
 
@@ -63,23 +62,39 @@ impl Server {
         }
         if self.rules.b("Bots:AllowCrossGroupRaidAssist") {
             let name = eq_db_repos::latin1_decode(&self.entity.clients[&owner].name);
-            let Some(g) = self.groups.get_group_by_client_name(&name) else {
-                return false;
-            };
-            let assist = g.roles.main_assist.clone();
-            if let Some(m) = g
-                .members
-                .iter()
-                .filter(|m| m.name.eq_ignore_ascii_case(&assist))
-                .find_map(|m| self.entity.by_name(m.name.as_bytes()))
-                && self
-                    .entity
-                    .clients
-                    .get(&m)
-                    .is_some_and(|c| c.vitals.aggro_count > 0)
-                && !assistees.contains(&m)
-            {
-                assistees.push(m);
+            // a raid: every client member with an aggro count that is a main assister
+            if let Some(r) = self.raids.by_member(&name) {
+                for m in r.members.iter().filter(|m| m.main_assister > 0) {
+                    if let Some(c) = self.entity.by_name(m.name.as_bytes())
+                        && self
+                            .entity
+                            .clients
+                            .get(&c)
+                            .is_some_and(|c| c.vitals.aggro_count > 0)
+                        && !assistees.contains(&c)
+                    {
+                        assistees.push(c);
+                    }
+                }
+            } else {
+                let Some(g) = self.groups.get_group_by_client_name(&name) else {
+                    return false;
+                };
+                let assist = g.roles.main_assist.clone();
+                if let Some(m) = g
+                    .members
+                    .iter()
+                    .filter(|m| m.name.eq_ignore_ascii_case(&assist))
+                    .find_map(|m| self.entity.by_name(m.name.as_bytes()))
+                    && self
+                        .entity
+                        .clients
+                        .get(&m)
+                        .is_some_and(|c| c.vitals.aggro_count > 0)
+                    && !assistees.contains(&m)
+                {
+                    assistees.push(m);
+                }
             }
         }
         let owner_pos = self.entity.clients[&owner].position;

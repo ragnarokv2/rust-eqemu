@@ -122,8 +122,7 @@ impl crate::Server {
     }
 
     /// `Bot::LevelBotWithClient` (bot.cpp:4002): the bots of a client that levelled follow it (the caller checks
-    /// `Bots:Enabled` and `Bots:BotLevelsWithOwner`). Not yet: `EVENT_LEVEL_UP`/`DOWN` of the bot (B8),
-    /// `SendLevelAppearance`, `AI_AddBotSpells`.
+    /// `Bots:Enabled` and `Bots:BotLevelsWithOwner`). Not yet: `SendLevelAppearance`, `AI_AddBotSpells`.
     pub(crate) fn bot_level_with_client(&mut self, owner: u16, new_level: u8) {
         let Some(owner_level) = self.entity.clients.get(&owner).map(|c| c.level) else {
             return;
@@ -138,6 +137,15 @@ impl crate::Server {
             .map(|(&i, _)| i)
             .collect();
         for b in bots {
+            // EVENT_LEVEL_DOWN / EVENT_LEVEL_UP with the size of the change
+            let change =
+                i32::from(new_level) - self.entity.npcs.get(&b).map_or(0, |n| i32::from(n.level));
+            let event = if change < 0 {
+                crate::quest::Event::LevelDown
+            } else {
+                crate::quest::Event::LevelUp
+            };
+            self.quest_event_npc(event, b, None, &change.abs().to_string(), 0, &[]);
             self.bot_calc_stats(b);
             let heal = self.rules.b("Bots:BotHealOnLevel");
             if let Some(n) = self.entity.npcs.get_mut(&b) {

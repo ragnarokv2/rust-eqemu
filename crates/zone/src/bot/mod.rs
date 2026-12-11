@@ -25,6 +25,7 @@ pub mod db;
 pub mod evade;
 pub mod group;
 pub mod heal_rotation;
+pub mod lua_ops;
 pub mod pet_db;
 pub mod pets;
 pub mod process;

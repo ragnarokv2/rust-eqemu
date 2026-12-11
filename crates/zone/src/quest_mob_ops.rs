@@ -461,14 +461,42 @@ impl Server {
                 ignore_los,
                 clip_through_walls,
                 calculate_speed,
-            } => self.quest_fling(
-                id,
-                value,
-                pos,
-                ignore_los,
-                clip_through_walls,
-                calculate_speed,
-            ),
+            } => {
+                if self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some()) {
+                    self.bot_fling(
+                        id,
+                        value,
+                        pos,
+                        ignore_los,
+                        clip_through_walls,
+                        calculate_speed,
+                    );
+                } else {
+                    self.quest_fling(
+                        id,
+                        value,
+                        pos,
+                        ignore_los,
+                        clip_through_walls,
+                        calculate_speed,
+                    );
+                }
+            }
+            MobOp::BotEscape => self.bot_escape(id),
+            MobOp::BotCamp { save } => {
+                // `Bot::Camp` saves (a database write): the bot's next Process does it
+                if let Some(b) = self
+                    .entity
+                    .npcs
+                    .get_mut(&id)
+                    .and_then(|n| n.bot.as_deref_mut())
+                {
+                    b.process.camp = Some(save);
+                }
+            }
+            MobOp::BotSit { sit } => self.bot_set_sitting(id, sit),
+            MobOp::BotOwnerMessage(text) => self.bot_owner_message(id, &text),
+            MobOp::BotRaidGroupSay(text) => self.bot_raid_group_say(id, &text),
             MobOp::UpdateGroupAas { points, kind } => {
                 // Client::UpdateGroupAAs
                 if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -1307,27 +1335,7 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        let speed = if calculate_speed {
-            let p = c.position;
-            let d = (pos[0] - p[0]).hypot(pos[1] - p[1]).hypot(pos[2] - p[2]);
-            let mut speed = 1.0f32;
-            let z_diff = pos[2] - p[2];
-            if z_diff != 0.0 {
-                speed += z_diff.abs() / 12.0;
-            }
-            (speed + d / 200.0 + 1.0).abs()
-        } else {
-            value
-        };
-        // {collision, travel_time -1, unk3 1, disable_fall_damage 1, pad[2], speed_z, new_y, new_x, new_z}
-        let mut b = (if clip_through_walls { 0u32 } else { u32::MAX })
-            .to_le_bytes()
-            .to_vec();
-        b.extend((-1i32).to_le_bytes());
-        b.extend([1, 1, 0, 0]);
-        for v in [speed, pos[1], pos[0], pos[2]] {
-            b.extend(v.to_le_bytes());
-        }
+        let b = fling_packet(c.position, value, pos, clip_through_walls, calculate_speed);
         c.queue(eq_rof2::ops::OP_Fling, b);
     }
 
@@ -1473,6 +1481,39 @@ fn convert_item_type_to_skill_id(item_type: u8) -> usize {
         8 => 10,
         _ => 28,
     }
+}
+
+/// The `fling_struct` of `Client::Fling` and `Bot::Fling`: {collision, travel_time -1, unk3 1, disable_fall_damage 1,
+/// pad[2], speed_z, new_y, new_x, new_z}; with `calculate_speed` the speed comes from the distance and the climb.
+pub(crate) fn fling_packet(
+    from: [f32; 4],
+    value: f32,
+    pos: [f32; 3],
+    clip_through_walls: bool,
+    calculate_speed: bool,
+) -> Vec<u8> {
+    let speed = if calculate_speed {
+        let d = (pos[0] - from[0])
+            .hypot(pos[1] - from[1])
+            .hypot(pos[2] - from[2]);
+        let mut speed = 1.0f32;
+        let z_diff = pos[2] - from[2];
+        if z_diff != 0.0 {
+            speed += z_diff.abs() / 12.0;
+        }
+        (speed + d / 200.0 + 1.0).abs()
+    } else {
+        value
+    };
+    let mut b = (if clip_through_walls { 0u32 } else { u32::MAX })
+        .to_le_bytes()
+        .to_vec();
+    b.extend((-1i32).to_le_bytes());
+    b.extend([1, 1, 0, 0]);
+    for v in [speed, pos[1], pos[0], pos[2]] {
+        b.extend(v.to_le_bytes());
+    }
+    b
 }
 
 #[cfg(test)]

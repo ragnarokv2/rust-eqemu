@@ -520,7 +520,7 @@ Combat:TauntSkillFalloff	present	crates/zone/src/special_attacks.rs	-	real
 Combat:EXPFromDmgShield	present	crates/zone/src/death.rs	-	bool
 Combat:QuiverHasteCap	present	crates/zone/src/special_attacks.rs	-	int
 Combat:BerserkerFrenzyStart	present	crates/zone/src/client_process.rs	-	int
-Combat:BerserkerFrenzyEnd	present	crates/zone/src/client_process.rs	-	int
+Combat:BerserkerFrenzyEnd	present	crates/zone/src/bot/heal_rotation.rs	-	int
 Combat:OneProcPerWeapon	present	crates/zone/src/procs.rs	-	bool
 Combat:ProjectileDmgOnImpact	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:MeleePush	present	crates/zone/src/combat.rs	-	bool
@@ -686,8 +686,8 @@ Bots:CreationLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:FinishBuffing	present	crates/zone/src/bot/spells/cast.rs	-	bool
 Bots:GroupBuffing	missing		-	bool
 Bots:RaidBuffing	present	crates/zone/src/bot/spells/targets.rs	-	bool
-Bots:HealRotationMaxMembers	missing		-	int
-Bots:HealRotationMaxTargets	missing		-	int
+Bots:HealRotationMaxMembers	present	crates/zone/src/bot/heal_rotation.rs	-	int
+Bots:HealRotationMaxTargets	present	crates/zone/src/bot/heal_rotation.rs	-	int
 Bots:ManaRegen	present	crates/zone/src/bot/process.rs	-	real
 Bots:PreferNoManaCommandSpells	missing		-	bool
 Bots:QuestableSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	bool

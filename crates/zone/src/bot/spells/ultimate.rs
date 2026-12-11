@@ -179,7 +179,10 @@ impl Server {
         if !(f32::from(s.min_mana_pct)..=f32::from(s.max_mana_pct)).contains(&mana) {
             return false;
         }
-        if !(s.min_hp_pct..=s.max_hp_pct).contains(&self.bot_hp_ratio(bot)) {
+        // EQ::ValueWithin(GetHPRatio(), min, max) compares the float
+        if !(f32::from(s.min_hp_pct)..=f32::from(s.max_hp_pct))
+            .contains(&self.bot_hp_ratio_f32(bot))
+        {
             return false;
         }
         if !self.bot_ultimate_recast_check(bot, spell_type, Some(tar)) {

@@ -18,6 +18,7 @@ pub mod buffs;
 pub mod class_attacks;
 pub mod commands;
 pub mod db;
+pub mod heal_rotation;
 pub mod pet_db;
 pub mod process;
 pub mod ranged;

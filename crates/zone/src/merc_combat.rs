@@ -18,6 +18,32 @@ impl Server {
     /// Who `NPC::Death` pays for a kill of `id`'s: a pet's or merc's kill is its owner's (`GetUltimateOwner`), a merc's
     /// only when it is in a group or raid with that owner (`give_exp->IsInGroupOrRaid(ultimate_owner)`), else nobody's.
     pub(crate) fn exp_credit_of(&self, id: u16) -> u16 {
+        // a bot (`Bot::HasOwner`: it has an owner client) or the pet of one: the owner client gets the kill when the
+        // bot is in its group or raid (`IsInGroupOrRaid`), nobody when not (NPC::Death, attack.cpp:2603)
+        let bot_of = |id: u16| {
+            let n = self.entity.npcs.get(&id)?;
+            if n.bot.is_some() {
+                return Some(id);
+            }
+            n.pet
+                .as_ref()
+                .filter(|p| p.owner_bot)
+                .map(|p| p.owner)
+                .filter(|b| self.entity.npcs.get(b).is_some_and(|b| b.bot.is_some()))
+        };
+        if let Some(bot) = bot_of(id) {
+            let owner = self
+                .entity
+                .npcs
+                .get(&bot)
+                .and_then(|n| n.bot.as_deref())
+                .and_then(|b| b.owner)
+                .filter(|o| self.entity.clients.contains_key(o));
+            return match owner {
+                Some(o) if self.mob_in_group_or_raid(bot, o, false) => o,
+                _ => 0,
+            };
+        }
         let owner = self
             .entity
             .npcs

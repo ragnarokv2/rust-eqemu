@@ -46,6 +46,9 @@ pub struct ProcessState {
     /// the AI step reached the melee swings (bot.cpp:2455: at combat range, facing, no cast, not ranged, below
     /// the stop melee level): the NPC melee tick swings only then
     pub melee_ok: bool,
+    /// `m_combat_round_alert_flag`: the "I do not have any ammo!" and "I can't backstab with this weapon!" lines
+    /// are said once a combat round (`BotPullerProcess`, `IsValidTarget` failing and `DoOutOfCombatChecks` clear it)
+    pub combat_round_alert: bool,
 }
 
 /// A request of the AI step for the server.
@@ -118,6 +121,7 @@ impl Default for ProcessState {
             events: Vec::new(),
             camp: None,
             melee_ok: false,
+            combat_round_alert: false,
         }
     }
 }

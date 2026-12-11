@@ -1657,4 +1657,84 @@ mod tests {
         );
         assert!(s.heal_rotations.target_of(owner).is_none());
     }
+
+    fn views(list: &[(u16, MobView)]) -> impl Fn(u16) -> Option<MobView> + '_ {
+        move |id| list.iter().find(|(i, _)| *i == id).map(|(_, v)| *v)
+    }
+
+    fn mob(class: u8, hp: f32) -> MobView {
+        MobView {
+            class,
+            hp,
+            ..Default::default()
+        }
+    }
+
+    /// `HealRotation::bias_targets` (heal_rotation.cpp:623): the standard behavior puts a main tank first, else a
+    /// healer class first (lowest hit points among them), else the lowest hit points, as long as the front target
+    /// is below the safe ratio; a dead one goes behind the living; one in its `DontHealMeBefore` wait goes behind the
+    /// ones that can be healed now.
+    #[test]
+    fn the_standard_targeting_picks_tank_then_healer_then_the_lowest() {
+        // 1 warrior 40%, 2 cleric 20%, 3 wizard 10%: no tank, the healer class wins over the lowest
+        let mut list = vec![(1, mob(1, 40.0)), (2, mob(2, 20.0)), (3, mob(12, 10.0))];
+        let new = || {
+            let mut r = HealRotation::new(9, 1000, 5000, false, false, false);
+            r.target_pool = vec![1, 2, 3];
+            r.casting_target_poke = false;
+            r
+        };
+        let mut r = new();
+        r.bias_targets(1000, &views(&list));
+        assert_eq!(r.target_pool.first(), Some(&2), "{:?}", r.target_pool);
+        assert!(r.active_heal_target);
+        // the warrior is the group's main tank: it comes first although its hit points are higher
+        list[0].1.tank = true;
+        let mut r = new();
+        r.bias_targets(1000, &views(&list));
+        assert_eq!(r.target_pool.first(), Some(&1));
+        // a tank above the safe ratio is no healable front: the sort goes on, the healer class then leads
+        list[0].1.hp = 99.0;
+        let mut r = new();
+        r.bias_targets(1000, &views(&list));
+        assert_eq!(r.target_pool.first(), Some(&2));
+        // no healer class: the lowest hit points, the dead behind the living
+        let mut list = vec![(1, mob(1, 40.0)), (3, mob(12, 10.0)), (4, mob(12, 5.0))];
+        list[2].1.dead = true;
+        let mut r = HealRotation::new(9, 1000, 5000, false, false, false);
+        r.target_pool = vec![1, 3, 4];
+        r.casting_target_poke = false;
+        r.bias_targets(1000, &views(&list));
+        assert_eq!(r.target_pool, vec![3, 1, 4]);
+        // the one that is not to be healed yet goes behind
+        list[1].1.dont_heal_before = 5000;
+        let mut r = HealRotation::new(9, 1000, 5000, false, false, false);
+        r.target_pool = vec![1, 3, 4];
+        r.casting_target_poke = false;
+        r.bias_targets(1000, &views(&list));
+        assert_eq!(r.target_pool.first(), Some(&1));
+    }
+
+    /// The adaptive targeting (sorts 101-109): with no heal history the critical target is taken before the one that is
+    /// only wounded, whichever comes first in the pool, and a target at its critical ratio of its armor type goes
+    /// before one above it.
+    #[test]
+    fn the_adaptive_targeting_takes_the_critical_target_before_the_wounded() {
+        // 1 warrior 90% (above its safe 75), 2 monk-like cloth wizard 40% (cloth critical 45), 3 warrior 70% (wounded)
+        let list = vec![(1, mob(1, 90.0)), (2, mob(12, 40.0)), (3, mob(1, 70.0))];
+        let mut r = HealRotation::new(9, 1000, 5000, false, true, false);
+        r.target_pool = vec![1, 3, 2];
+        r.casting_target_poke = false;
+        r.bias_targets(1000, &views(&list));
+        assert_eq!(r.target_pool.first(), Some(&2), "{:?}", r.target_pool);
+        assert!(r.active_heal_target);
+        // nobody critical: the sort of wounded ones (at or under the safe ratio of the armor type) takes 3
+        let list = vec![(1, mob(1, 90.0)), (2, mob(12, 60.0)), (3, mob(1, 70.0))];
+        let mut r = HealRotation::new(9, 1000, 5000, false, true, false);
+        r.target_pool = vec![1, 3, 2];
+        r.casting_target_poke = false;
+        r.bias_targets(1000, &views(&list));
+        // 2 is wounded too (60 under cloth safe 95); cloth sorts before plate (LT_ARMTYPE)
+        assert_eq!(r.target_pool.first(), Some(&2), "{:?}", r.target_pool);
+    }
 }

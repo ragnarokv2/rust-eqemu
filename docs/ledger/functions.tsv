@@ -67,7 +67,7 @@ zone/aggro.cpp Mob::CheckPositioningLosFN	excluded	only bots call it (bot.cpp co
 zone/aggro.cpp Mob::CheckWillAggro	present	crates/zone/src/aggro.rs	-	
 zone/aggro.cpp Mob::ClearFeignMemory	present	crates/zone/src/feign.rs	-	
 zone/aggro.cpp Mob::CombatRange	present	crates/eq-quest-lua/src/host.rs	-	
-zone/aggro.cpp Mob::IsAttackAllowed	present	crates/zone/src/pvp.rs	-	
+zone/aggro.cpp Mob::IsAttackAllowed	present	crates/zone/src/merc_process.rs	-	
 zone/aggro.cpp Mob::IsBeneficialAllowed	present	crates/zone/src/pvp.rs	-	
 zone/aggro.cpp Mob::IsOnFeignMemory	present	crates/zone/src/feign.rs	-	
 zone/aggro.cpp Mob::IsPetAggroExempt	present	crates/zone/src/aggro.rs	-	
@@ -3410,7 +3410,7 @@ zone/gm_commands/zoneshutdown.cpp command_zoneshutdown	excluded	counted in gm-co
 zone/gm_commands/zonevariable.cpp command_zonevariable	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/gm_commands/zsave.cpp command_zsave	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/groups.cpp Client::LeaveGroup	present	crates/zone/src/quest_mob_get.rs	-	
-zone/groups.cpp Group::AddMember	present	crates/zone/src/group_npc.rs	-	2 definitions
+zone/groups.cpp Group::AddMember	present	crates/zone/src/bot/group.rs	-	2 definitions
 zone/groups.cpp Group::AddToGroup	present	crates/zone/src/group_npc.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/groups.cpp Group::AmIMainAssist	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::AmIMainTank	excluded	S1 bots	-	evidence.tsv
@@ -3433,7 +3433,7 @@ zone/groups.cpp Group::GetAvgLevel	present	crates/eq-quest-lua/src/api.rs	-	evid
 zone/groups.cpp Group::GetBotList	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::GetClientList	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::GetClientNameByIndex	present	crates/zone/src/adventure.rs	-	evidence.tsv
-zone/groups.cpp Group::GetHighestLevel	present	crates/zone/src/groups.rs	-	evidence.tsv
+zone/groups.cpp Group::GetHighestLevel	present	crates/zone/src/groups.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/groups.cpp Group::GetLeaderName	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/groups.cpp Group::GetLowestLevel	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/groups.cpp Group::GetMemberList	excluded	S1 bots	-	evidence.tsv
@@ -3647,7 +3647,7 @@ zone/heal_rotation.cpp HealRotation::Stop	excluded	S1 bots: the heal rotations o
 zone/heal_rotation.cpp HealRotation::TargetHealingStats1	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::TargetHealingStats2	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::UpdateTargetHealingStats	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
-zone/heal_rotation.cpp HealRotation::bias_targets	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::bias_targets	present	crates/zone/src/bot/heal_rotation.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/heal_rotation.cpp HealRotation::cycle_refresh	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::healable_target	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::valid_state	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
@@ -7145,7 +7145,7 @@ zone/merc.cpp Merc::GetMercSpellsForSpellEffect	present	crates/zone/src/merc_cas
 zone/merc.cpp Merc::GetMercSpellsForSpellEffectAndTargetType	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetMercenaryOwner	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::GetNeedsCured	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::GetOwner	present	crates/zone/src/quest_api.rs	-	
+zone/merc.cpp Merc::GetOwner	present	crates/zone/src/pets.rs	-	
 zone/merc.cpp Merc::GetOwnerOrSelf	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::GetRandomName	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::GetSpellRecastTimer	present	crates/zone/src/merc_ai.rs	-	

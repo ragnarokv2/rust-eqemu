@@ -601,6 +601,35 @@ mod tests {
         assert!(!s.rez_target(caster, &rez), "a client is not a corpse");
     }
 
+    /// An NPC caster's (a merc's, a bot's) cast lands on a corpse only when it is a revive or summon-to-corpse
+    /// spell; any other spell aimed at a corpse aborts before the mana is spent.
+    #[tokio::test]
+    async fn an_npc_cast_at_a_corpse_finishes_only_for_a_revive_spell() {
+        let (mut s, _, caster) = zone_fixture();
+        let corpse = corpse_of(&mut s, 7, [3.0, 3.0, 0.0, 0.0]);
+        let mut rez = spell(910, SE_REVIVE, 90, 0, false);
+        rez.formula.target_type = 15;
+        rez.range = 100.0;
+        let heal = spell(912, 0, 10, 0, false);
+        let mana_after = async |s: &mut Server, sp: &SpellData| {
+            let n = s.entity.npcs.get_mut(&caster).unwrap();
+            n.mob.mana = 100;
+            n.mob.max_mana = 100;
+            let mut cast =
+                crate::spells::Cast::npc(std::sync::Arc::new(sp.clone()), corpse, 1000, 0, 0);
+            cast.mana = 30;
+            n.mob.casting.active = Some(cast);
+            s.npc_finish_cast(caster).await;
+            s.entity.npcs[&caster].mob.mana
+        };
+        assert_eq!(
+            mana_after(&mut s, &heal).await,
+            100,
+            "aborted: no mana spent"
+        );
+        assert_eq!(mana_after(&mut s, &rez).await, 70, "the revive finished");
+    }
+
     /// The answer to a summon-to-corpse spell leaves the corpse open to a resurrection; the answer to a
     /// revive marks it resurrected (WorldServer::HandleMessage, OP_RezzComplete).
     #[test]

@@ -319,6 +319,7 @@ async fn create_expedition(
     character_id: u32,
     character_name: &str,
     gm: bool,
+    disable_messages: bool,
 ) -> (ExpReply, Vec<HostAction>) {
     use crate::dz_db::{DzMember, RequestMessage, status, str_id};
     let now = crate::instances::unix_now() as i64;
@@ -326,9 +327,12 @@ async fn create_expedition(
         .dz_request(&dz, character_id, character_name, gm, now)
         .await;
     let mut actions = vec![];
+    // `disable_messages` (ExpeditionRequest::m_silent): the leader hears none of the request's checks;
+    // DZ_PREVENT_ENTERING and DZ_AVAILABLE (DynamicZone::TryCreate) are sent anyway
     let mut msgs: Vec<(u32, Vec<String>)> = req
         .messages
         .iter()
+        .filter(|_| !disable_messages)
         .map(|m| match m {
             RequestMessage::Str(id, a) => (*id, a.clone()),
             RequestMessage::Text(t) => (0, vec![t.clone()]),
@@ -391,6 +395,7 @@ async fn run_expedition(db: &Db, cfg: &InstanceCfg, c: ExpCall) -> (ExpReply, Ve
             name,
             min_players,
             max_players,
+            disable_messages,
         } => {
             let zone_id = zone
                 .parse::<u32>()
@@ -410,7 +415,16 @@ async fn run_expedition(db: &Db, cfg: &InstanceCfg, c: ExpCall) -> (ExpReply, Ve
                 duration,
                 ..Default::default()
             };
-            create_expedition(db, cfg, dz, character_id, &character_name, gm).await
+            create_expedition(
+                db,
+                cfg,
+                dz,
+                character_id,
+                &character_name,
+                gm,
+                disable_messages,
+            )
+            .await
         }
         ExpCall::CreateFromTemplate {
             character_id,
@@ -469,7 +483,7 @@ async fn run_expedition(db: &Db, cfg: &InstanceCfg, c: ExpCall) -> (ExpReply, Ve
                 zone_in: loc(0, t.zone_in_x, t.zone_in_y, t.zone_in_z, t.zone_in_h),
                 ..Default::default()
             };
-            create_expedition(db, cfg, dz, character_id, &character_name, gm).await
+            create_expedition(db, cfg, dz, character_id, &character_name, gm, false).await
         }
         ExpCall::Info(id) => match db.dz_load(id).await {
             Some(d) => (

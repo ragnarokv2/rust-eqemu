@@ -11718,6 +11718,11 @@ fn create_expedition_from_a_table() {
     zonein = { x = -9, y = -2466, z = -79, h = 3 },
     switchid = 4,
   })
+  e.other:CreateExpedition({
+    expedition = { name = "Quiet", min_players = 1, max_players = 6, disable_messages = true },
+    instance = { zone = 77, version = 0, duration = 60 },
+  })
+  e.other:CreateExpedition("testzone", 0, 3600, "Quiet2", 1, 6, true)
   e.self:Say(tostring(dz.valid) .. " " .. dz:GetID())
   e.self:Say(tostring(e.other:CreateExpedition({}).valid))
 end"#,
@@ -11735,6 +11740,15 @@ end"#,
         log.contains("zone: \"potimeb\", version: 255, duration: 604800, name: \"The Prison of the Forsaken\", min_players: 1, max_players: 72"),
         "{log}"
     );
+    assert!(
+        log.contains("name: \"Quiet\", min_players: 1, max_players: 6, disable_messages: true"),
+        "{log}"
+    );
+    assert!(
+        log.contains("name: \"Quiet2\", min_players: 1, max_players: 6, disable_messages: true"),
+        "{log}"
+    );
+    assert!(log.contains("name: \"The Prison of the Forsaken\", min_players: 1, max_players: 72, disable_messages: false"), "{log}");
     use crate::DzOpKind::*;
     let acts = host.actions();
     for op in [

@@ -769,4 +769,52 @@ mod tests {
         s.raid_remove_member(1, "Owner").await;
         assert_eq!(s.raids.raids[&1].leader, "Pal");
     }
+
+    /// `Raid::AddBot` / `RaidMembers` row of a bot: the raid member row has the bot id and no character, and the bot
+    /// leaving takes it away. Real database (skips without `EQEMU_SERVER_DIR`).
+    #[tokio::test]
+    async fn the_raid_row_of_a_bot_has_its_bot_id() {
+        let tables: &[(&str, &str)] = &[
+            ("raid_members", ""),
+            ("raid_details", ""),
+            ("raid_leaders", ""),
+        ];
+        crate::itest::with_scratch(tables, |db| async move {
+            let (mut s, bot, _npc, owner) = world().await;
+            s.db = db.clone();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            s.writer.set_sync(true);
+            s.rules.set("Bots:Enabled", "true");
+            s.entity.clients.get_mut(&owner).unwrap().name = b"Owner".to_vec();
+            let name = String::from_utf8_lossy(&s.entity.npcs[&bot].name).into_owned();
+            let mut r = Raid::new(1, "Owner");
+            r.members.push(RaidMember {
+                name: "Owner".into(),
+                group: RAID_GROUPLESS,
+                is_raid_leader: true,
+                ..Default::default()
+            });
+            s.raids.raids.insert(1, r);
+            s.bot_process_raid_invite(bot, owner, false).await;
+            let m = s.raids.raids[&1]
+                .member(&name)
+                .expect("the bot is in the raid")
+                .clone();
+            assert_eq!(m.bot_id, 7);
+            use mysql_async::prelude::Queryable;
+            let mut c = db.conn().await.unwrap();
+            let rows: Vec<(String, i32, i32)> = c
+                .query(format!(
+                    "SELECT name, charid, bot_id FROM {} WHERE raidid = 1",
+                    db.t("raid_members")
+                ))
+                .await
+                .unwrap();
+            assert!(
+                rows.iter().any(|r| r.0 == name && r.1 == 0 && r.2 == 7),
+                "{rows:?}"
+            );
+        })
+        .await;
+    }
 }

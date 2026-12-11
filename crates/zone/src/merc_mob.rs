@@ -361,6 +361,76 @@ impl Server {
         self.merc_set_item_bonuses(n);
     }
 
+    /// `Merc::LoadMercenarySpells` (zone/merc.cpp:4180): the zone's spells of the merc's class that are for its
+    /// proficiency and level, the highest slot first; an attack proc becomes the merc's melee proc.
+    ///
+    /// shortcut: `AddProcToWeapon` fills one of several `PermaProcs` slots; an NPC here holds one innate melee
+    /// proc, so the first proc entry wins. Upgrade with the merc combat phase if a template has two.
+    fn merc_load_spells(&self, n: &mut Npc) {
+        let Some(proficiency) = n.merc.as_deref().map(|m| m.proficiency_id) else {
+            return;
+        };
+        let Some(z) = self.zone.as_ref() else { return };
+        let level = n.level;
+        let mut spells: Vec<MercSpell> = z
+            .merc
+            .spell_list
+            .get(&u32::from(n.class_))
+            .map(|l| l.as_slice())
+            .unwrap_or_default()
+            .iter()
+            .filter(|e| {
+                e.proficiency_id == proficiency
+                    && level >= e.min_level
+                    && level <= e.max_level
+                    && e.spell_id > 0
+            })
+            .map(|e| MercSpell {
+                spell_id: e.spell_id,
+                kind: e.kind,
+                stance: e.stance,
+                slot: e.slot,
+                proc_chance: e.proc_chance,
+                time_cancast: 0,
+            })
+            .collect();
+        spells.sort_by_key(|a| std::cmp::Reverse(a.slot));
+        if let Some(p) = spells
+            .iter()
+            .find(|s| s.proc_chance > 0 && self.spells.is_valid(u32::from(s.spell_id)))
+            && n.innate_procs.melee.is_none()
+        {
+            n.innate_procs.melee = Some((p.spell_id, i32::from(p.proc_chance)));
+        }
+        if let Some(ms) = n.merc.as_deref_mut() {
+            ms.spells = spells;
+        }
+    }
+
+    /// `ZoneDatabase::LoadMercenaryBuffs` (zone/zonedb.cpp:2406)
+    async fn merc_load_buffs(&mut self, n: &mut Npc, merc_id: u32) {
+        let db = self.db.clone();
+        let rows = async {
+            let mut c = db.conn().await.ok()?;
+            db.repo::<eq_db_repos::tables::merc_buffs::MercBuffs>()
+                .get_where(&mut c, &format!("`MercID` = {merc_id}"))
+                .await
+                .ok()
+        }
+        .await
+        .unwrap_or_default();
+        if rows.is_empty() {
+            return;
+        }
+        n.mob.buffs.slots = crate::merc_buffs::load_slots(&rows, &self.spells);
+        let _ = db
+            .raw(&format!(
+                "DELETE FROM `{}` WHERE `MercID` = {merc_id}",
+                db.t("merc_buffs")
+            ))
+            .await;
+    }
+
     /// `Merc::CalcBonuses` for the part that exists: the item bonuses, then `CalcMaxHP`/`CalcMaxMana`
     /// (zone/merc.cpp:473, 506) from the scaled base values.
     pub(crate) fn merc_set_item_bonuses(&self, n: &mut Npc) {
@@ -550,8 +620,15 @@ impl Server {
             owner_character_id: 0,
             suspended: update_from_db && i.is_suspended,
             stance: STANCE_BALANCED,
+            spells: vec![],
         }));
         self.merc_load_equipment(&mut n).await;
+        // LoadMercenaryBuffs: with a merc id the saved buffs come back and their rows are deleted
+        let db_id = n.merc.as_deref().map_or(0, |m| m.merc_id);
+        if db_id != 0 {
+            self.merc_load_buffs(&mut n, db_id).await;
+        }
+        self.merc_load_spells(&mut n);
         log!(
             Mercenaries,
             "LoadMerc Successful for {} ({}).",
@@ -876,13 +953,27 @@ impl Server {
             ms.merc_id = new_id;
         }
         self.merc_update_info(merc);
-        // SaveMercenaryBuffs: the rows of the merc go (it has no buffs here yet)
+        // SaveMercenaryBuffs: the rows of the merc are replaced by its buffs
+        let rows = self
+            .entity
+            .npcs
+            .get(&merc)
+            .map(|n| crate::merc_buffs::save_rows(new_id, &n.mob.buffs.slots, &self.spells))
+            .unwrap_or_default();
         let _ = db
             .raw(&format!(
                 "DELETE FROM `{}` WHERE `MercID` = {new_id}",
                 db.t("merc_buffs")
             ))
             .await;
+        if !rows.is_empty()
+            && let Ok(mut c) = db.conn().await
+        {
+            let _ = db
+                .repo::<eq_db_repos::tables::merc_buffs::MercBuffs>()
+                .insert_many(&mut c, &rows)
+                .await;
+        }
         true
     }
 

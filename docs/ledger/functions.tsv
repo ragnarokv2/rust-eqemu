@@ -7159,7 +7159,7 @@ zone/merc.cpp Merc::IsMercCasterCombatRange	unknown		-
 zone/merc.cpp Merc::IsSitting	unknown		-	
 zone/merc.cpp Merc::IsStanding	unknown		-	
 zone/merc.cpp Merc::LoadMercenary	present	crates/zone/src/merc_mob.rs	-	
-zone/merc.cpp Merc::LoadMercenarySpells	unknown		-	
+zone/merc.cpp Merc::LoadMercenarySpells	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Merc::MaxSkill	unknown		-	
 zone/merc.cpp Merc::Merc	unknown		-	
 zone/merc.cpp Merc::MercGroupSay	unknown		-	
@@ -11379,7 +11379,7 @@ zone/zone.cpp Zone::LoadGroundSpawns	present	crates/zone/src/doors.rs	-
 zone/zone.cpp Zone::LoadLDoNTrapEntries	present	crates/zone/src/ldon.rs	-	evidence.tsv
 zone/zone.cpp Zone::LoadLDoNTraps	present	crates/zone/src/ldon.rs	-	
 zone/zone.cpp Zone::LoadLevelEXPMods	present	crates/zone/src/zone_npcs.rs	-	
-zone/zone.cpp Zone::LoadMercenarySpells	excluded	S2 mercenaries	-	evidence.tsv
+zone/zone.cpp Zone::LoadMercenarySpells	present	crates/zone/src/merc.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zone.cpp Zone::LoadMercenaryTemplates	present	crates/zone/src/merc.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zone.cpp Zone::LoadMerchants	present	crates/zone/src/merchant.rs	-	
 zone/zone.cpp Zone::LoadNPCEmotes	present	crates/zone/src/npc_emotes.rs	-	
@@ -11547,7 +11547,7 @@ zone/zonedb.cpp ZoneDatabase::LoadCharacterTitleSets	present	crates/zone/src/dat
 zone/zonedb.cpp ZoneDatabase::LoadCharacterTribute	present	crates/zone/src/zonedb.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadCurrentMercenary	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zonedb.cpp ZoneDatabase::LoadFactionData	present	crates/zone/src/combat_data.rs	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::LoadMercenaryBuffs	excluded	S2 mercenaries	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::LoadMercenaryBuffs	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zonedb.cpp ZoneDatabase::LoadMercenaryEquipment	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zonedb.cpp ZoneDatabase::LoadMercenaryInfo	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zonedb.cpp ZoneDatabase::LoadNPCTypesData	present	crates/zone/src/npc_types.rs	-	
@@ -11581,7 +11581,7 @@ zone/zonedb.cpp ZoneDatabase::SaveCharacterSkill	present	crates/zone/src/special
 zone/zonedb.cpp ZoneDatabase::SaveCharacterSpell	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterTribute	present	crates/zone/src/zonedb.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveMercenary	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/zonedb.cpp ZoneDatabase::SaveMercenaryBuffs	excluded	S2 mercenaries	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::SaveMercenaryBuffs	present	crates/zone/src/merc_buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zonedb.cpp ZoneDatabase::SaveMerchantTemp	present	crates/zone/src/merchant.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SavePetInfo	present	crates/zone/src/pets.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveWorldContainer	present	crates/zone/src/world_containers.rs	-	

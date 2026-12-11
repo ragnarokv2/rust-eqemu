@@ -170,6 +170,7 @@ impl Server {
         for r in rows {
             match self.get_item(r.item_id) {
                 Some(item) => {
+                    let inst = self.bot_instance_from_row(&item, &r);
                     // the NPC's equipment[] feeds NPC::CalcBonuses (item bonuses)
                     if let Some(e) = n.equipment.get_mut(r.slot_id as usize) {
                         *e = Some(item.clone());
@@ -178,6 +179,7 @@ impl Server {
                         slot: r.slot_id as i16,
                         item,
                         color: r.inst_color,
+                        inst: Some(std::sync::Arc::new(inst)),
                     });
                 }
                 None => crate::log!(
@@ -387,6 +389,16 @@ impl Server {
         }
         // Load pet
         self.bot_load_pet(id).await;
+        // `if (IsBotRanged()) ChangeBotRangedWeapons(true)`
+        if self
+            .entity
+            .npcs
+            .get(&id)
+            .and_then(|n| n.bot.as_deref())
+            .is_some_and(|b| b.base_settings.ranged)
+        {
+            self.bot_change_ranged_weapons(id, true);
+        }
         if let Some(b) = self
             .entity
             .npcs
@@ -593,11 +605,13 @@ mod tests {
             slot: 0,
             item: Arc::new(charm),
             color: 0,
+            inst: None,
         });
         b.worn.push(crate::bot::WornItem {
             slot: 13,
             item: Arc::new(sword),
             color: 5,
+            inst: None,
         });
         let ns = n.fill_spawn_struct(None, false);
         let e = &ns.spawn.equipment;

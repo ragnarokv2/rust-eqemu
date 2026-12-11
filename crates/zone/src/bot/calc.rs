@@ -671,6 +671,7 @@ mod tests {
                 ..eq_rof2::pod::zeroed()
             }),
             color: 0,
+            inst: None,
         };
         let worn = vec![heavy(1, 40), heavy(2, 20)];
         assert_eq!(current_weight(&worn, bon(&item, &z, &z)), 60);
@@ -691,6 +692,7 @@ mod tests {
                 ..eq_rof2::pod::zeroed()
             }),
             color: 0,
+            inst: None,
         };
         let worn = vec![
             item_of(2, 10, 10, 0),

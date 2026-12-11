@@ -353,6 +353,7 @@ impl Server {
             "bot_command_release" => self.bot_release_or_suspend(id, sep, false),
             "bot_command_suspend" => self.bot_release_or_suspend(id, sep, true),
             "bot_command_inventory" => self.bot_command_inventory(id, sep).await,
+            "bot_command_inventory_give" => self.bot_command_inventory_give(id, sep).await,
             "bot_command_inventory_list" => self.bot_command_inventory_list(id, sep).await,
             "bot_command_inventory_remove" => self.bot_command_inventory_remove(id, sep).await,
             // TODO(B3): the rest of the table

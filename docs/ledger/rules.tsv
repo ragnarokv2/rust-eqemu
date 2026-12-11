@@ -773,7 +773,7 @@ Bots:AllowAISpellPulling	missing		-	bool
 Bots:AllowBotEquipAnyClassGear	present	crates/zone/src/bot/commands/itemuse.rs	-	bool
 Bots:BotArcheryConsumesAmmo	missing		-	bool
 Bots:BotThrowingConsumesAmmo	missing		-	bool
-Bots:StackSizeMin	missing		-	int
+Bots:StackSizeMin	present	crates/zone/src/bot/trade.rs	-	int
 Bots:HasOrMayGetAggroThreshold	present	crates/zone/src/bot/spells/casting.rs	-	int
 Bots:DisableSpecialAbilitiesAtMaxMelee	missing		-	bool
 Bots:MinJitterTimer	missing		-	int

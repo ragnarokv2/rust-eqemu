@@ -20,6 +20,7 @@ pub mod commands;
 pub mod db;
 pub mod group;
 pub mod heal_rotation;
+pub mod items;
 pub mod level;
 pub mod pet_db;
 pub mod pets;
@@ -27,6 +28,7 @@ pub mod process;
 pub mod raid;
 pub mod spawn;
 pub mod spells;
+pub mod trade;
 pub mod vitals;
 pub mod zoned;
 
@@ -51,6 +53,8 @@ pub struct WornItem {
     pub item: std::sync::Arc<eq_rof2::structs::emu::ItemData>,
     /// `inst_color`, 0 for none (then the item's own color)
     pub color: u32,
+    /// the instance as `m_inv` holds it (charges, attunement, augments), for what is given back
+    pub inst: Option<std::sync::Arc<crate::item_instance::ItemInstance>>,
 }
 
 /// What a `Bot` has beyond an `NPC` (zone/bot.h). Grows with the phases; the fields are the C++ names

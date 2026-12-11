@@ -12,7 +12,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 385 | 0 | 0 | not counted |
 | GM commands | `gm-commands.tsv` | 164 | 0 | 164 | 163 | 1 | 0 | 1 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 0 | 134 | 133 | 1 | 0 | 1 |
-| Quest events | `quest-events.tsv` | 150 | 2 | 148 | 146 | 2 | 0 | 6 |
+| Quest events | `quest-events.tsv` | 150 | 2 | 148 | 146 | 2 | 0 | 4 |
 | Lua API | `lua-api.tsv` | 4680 | 9 | 4671 | 4608 | 63 | 0 | 198 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 59 | 468 | 468 | 0 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 38 | 965 | 943 | 22 | 0 | not counted |

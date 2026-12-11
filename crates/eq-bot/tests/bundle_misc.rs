@@ -3,6 +3,8 @@
 
 #[path = "scenarios/bot_commands.rs"]
 mod bot_commands;
+#[path = "scenarios/bot_commands_more.rs"]
+mod bot_commands_more;
 #[path = "scenarios/bot_fight.rs"]
 mod bot_fight;
 #[path = "scenarios/bot_group.rs"]

@@ -1367,3 +1367,43 @@ fn a_cleric_bot_casts_its_fast_heal() {
 fn a_cleric_bot_casts_its_complete_heal() {
     group_cast("compheal", 13, 26, 932, None);
 }
+
+/// A cleric bot heals its hurt owner over time with Celestial Remedy (2502), the heal over time of its list (type 32).
+#[test]
+fn a_cleric_bot_casts_its_heal_over_time() {
+    group_cast("hotheal", 2502, 32, 934, None);
+}
+
+/// A cleric bot heals its hurt group over time with Ethereal Elixir (2180), the group heal over time of its list (type 31).
+#[test]
+fn a_cleric_bot_casts_its_group_heal_over_time() {
+    group_cast("ghotheal", 2180, 31, 935, None);
+}
+
+/// An enchanter bot mesmerizes a group with Mesmerization (307, enchanter level 16), the area mez of its list (type 35),
+/// at its target when the owner commands it.
+#[test]
+fn an_enchanter_bot_casts_its_ae_mez() {
+    engaged_cast("aemezowner", 14, 3014, 307, 35, 18, 937, 1900099, true);
+}
+
+/// A cleric bot stuns a group with Sacred Word (2504, cleric level 39), the area stun of its list (type 36), at its
+/// target when the owner commands it.
+#[test]
+fn a_cleric_bot_casts_its_ae_stun() {
+    engaged_cast("aestunowner", 2, 3002, 2504, 36, 42, 938, 1900100, true);
+}
+
+/// A wizard bot snares a group with Bonds of Force (636, wizard level 27), the area snare of its list (type 39), at its
+/// target when the owner commands it.
+#[test]
+fn a_wizard_bot_casts_its_ae_snare() {
+    engaged_cast("aesnareowner", 12, 3012, 636, 39, 30, 939, 1900101, true);
+}
+
+/// A magician bot casts Fire Flux (313, magician level 1), the point blank area nuke of its list (type 46), when the
+/// owner commands it.
+#[test]
+fn a_magician_bot_casts_its_pbae_nuke() {
+    engaged_cast("pbaeowner", 13, 3013, 313, 46, 5, 940, 1900102, true);
+}

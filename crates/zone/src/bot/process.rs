@@ -53,6 +53,8 @@ pub struct ProcessState {
     pub combat_round_alert: bool,
     /// `m_ping_timer` (`BOT_KEEP_ALIVE_INTERVAL`, 5 s): off while the bot moves
     pub ping: Timer,
+    /// `mana_timer` (2 s) of `Mob`, read by the raid packets of `Bot::AI_Process`
+    pub mana: Timer,
 }
 
 /// A request of the AI step for the server.
@@ -127,6 +129,7 @@ impl Default for ProcessState {
             melee_ok: false,
             combat_round_alert: false,
             ping: Timer::disabled(),
+            mana: Timer::new(2000),
         }
     }
 }
@@ -267,6 +270,8 @@ impl Server {
             .is_some_and(|b| b.process.hp_update.check_reset(false));
         if hp_due {
             self.bot_send_hp_update(id);
+            // "hack fix until percentage changes can be implemented": the group gets its mana and endurance too
+            self.send_bot_group_mana_end(id);
         }
         // m_ping_timer: a bot standing still repeats its position to the clients every 5 s (SentPositionPacket, no deltas)
         let ping = self.entity.npcs.get_mut(&id).and_then(|n| {
@@ -309,6 +314,22 @@ impl Server {
                 b.process.auto_save.start((secs as u32).wrapping_mul(1000));
             }
             self.bot_save(id).await;
+        }
+        // `Bot::AI_Process` (it runs unless the bot is mezzed or stunned): a bot of a raid tells the raid its health,
+        // mana and endurance every 2 s (`mana_timer`, or the hit point update timer coming due)
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if n.buffs.mezzed || n.combat.stun.active() {
+            return;
+        }
+        let name = eq_db_repos::latin1_decode(&n.name);
+        let Some(b) = n.bot.as_deref_mut() else {
+            return;
+        };
+        let due = b.process.mana.check() || b.process.hp_update.check();
+        if due && self.raids.by_member(&name).is_some() {
+            self.send_bot_raid_hp_mana_end(id);
         }
     }
 

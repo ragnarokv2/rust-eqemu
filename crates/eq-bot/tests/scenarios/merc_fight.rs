@@ -76,6 +76,13 @@ fn a_merc_that_dies_leaves_the_zone_and_ends_the_group() {
     crate::common::run_with(tweaks(&[]), |st| async move {
         let (gm, merc, _name) = hire(&st, "mercdies", "Mercdies", 1).await;
         // `Merc::Death`: the merc is suspended (saved, depopped), not left standing or half removed
+        let disbands = |m: &eq_bot::Model| {
+            [ops::OP_GroupDisbandYou, ops::OP_GroupDisbandOther]
+                .iter()
+                .map(|o| m.op_counts.get(&o.0).copied().unwrap_or(0))
+                .sum::<u64>()
+        };
+        let before = gm.with_model(disbands);
         gm.target_id(merc);
         gm.say("#kill");
         gm.wait_until(
@@ -89,17 +96,10 @@ fn a_merc_that_dies_leaves_the_zone_and_ends_the_group() {
                 gm.with_model(|m| m.texts.clone())
             )
         });
-        // the group of two ends: the owner is told it is disbanded
-        gm.wait_until(
-            |m| {
-                [ops::OP_GroupDisbandYou, ops::OP_GroupDisbandOther]
-                    .iter()
-                    .any(|o| m.op_counts.get(&o.0).is_some_and(|&n| n > 0))
-            },
-            Duration::from_secs(15),
-        )
-        .await
-        .expect("the group of the owner and the merc is disbanded");
+        // the group of two ends: the owner is told it is disbanded (counted from before the kill)
+        gm.wait_until(move |m| disbands(m) > before, Duration::from_secs(15))
+            .await
+            .expect("the group of the owner and the merc is disbanded");
         gm.camp(Duration::from_millis(500)).await.expect("camp");
     });
 }

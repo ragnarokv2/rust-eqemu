@@ -80,8 +80,10 @@ jobs:
           command -v mysql || { sudo apt-get update && sudo apt-get install -y mariadb-client; }
           unzip -q -o .acceptance/peq-dump.zip -d .acceptance/db
           cd .acceptance/db/peq-dump
-          ls create_tables_*.sql | grep -v queryserv |
+          # 'buyer' is created by player and state: state loads after the others, or the two race
+          ls create_tables_*.sql | grep -v -e queryserv -e state |
             xargs -P 4 -I {} mysql -h127.0.0.1 -uroot peq -e "source {}"
+          mysql -h127.0.0.1 -uroot peq -e "source create_tables_state.sql"
           mysql -h127.0.0.1 -uroot peq -e "SELECT COUNT(*) AS tables FROM information_schema.tables WHERE table_schema = 'peq'; SELECT * FROM db_version; SELECT COUNT(*) AS zones FROM zone; SELECT COUNT(*) AS items FROM items; SELECT COUNT(*) AS npcs FROM npc_types"
       - name: Server folder
         run: |
@@ -149,8 +151,10 @@ jobs:
           command -v mysql || { sudo apt-get update && sudo apt-get install -y mariadb-client; }
           unzip -q -o .acceptance/peq-dump.zip -d .acceptance/db
           cd .acceptance/db/peq-dump
-          ls create_tables_*.sql | grep -v queryserv |
+          # 'buyer' is created by player and state: state loads after the others, or the two race
+          ls create_tables_*.sql | grep -v -e queryserv -e state |
             xargs -P 4 -I {} mysql -h127.0.0.1 -uroot peq -e "source {}"
+          mysql -h127.0.0.1 -uroot peq -e "source create_tables_state.sql"
       - name: Server folder and two characters
         run: |
           mkdir -p .acceptance/server
@@ -211,9 +215,10 @@ jobs:
           command -v mysql || { sudo apt-get update && sudo apt-get install -y mariadb-client; }
           unzip -q -o .acceptance/peq-dump.zip -d .acceptance/db
           cd .acceptance/db/peq-dump
-          # 'buyer' is created by two of the files: loaded in parallel they race, so one more try on a failure
-          load() { ls create_tables_*.sql | grep -v queryserv | xargs -P 4 -I {} mysql -h127.0.0.1 -uroot peq -e "source {}"; }
-          load || load
+          # 'buyer' is created by player and state: state loads after the others, or the two race
+          ls create_tables_*.sql | grep -v -e queryserv -e state |
+            xargs -P 4 -I {} mysql -h127.0.0.1 -uroot peq -e "source {}"
+          mysql -h127.0.0.1 -uroot peq -e "source create_tables_state.sql"
       - name: Server folder
         run: |
           mkdir -p .acceptance/server
@@ -308,8 +313,10 @@ jobs:
           command -v mysql || { sudo apt-get update && sudo apt-get install -y mariadb-client; }
           unzip -q -o .acceptance/peq-dump.zip -d .acceptance/db
           cd .acceptance/db/peq-dump
-          ls create_tables_*.sql | grep -v queryserv |
+          # 'buyer' is created by player and state: state loads after the others, or the two race
+          ls create_tables_*.sql | grep -v -e queryserv -e state |
             xargs -P 4 -I {} mysql -h127.0.0.1 -uroot peq -e "source {}"
+          mysql -h127.0.0.1 -uroot peq -e "source create_tables_state.sql"
       - name: Server folder
         run: |
           mkdir -p .acceptance/server

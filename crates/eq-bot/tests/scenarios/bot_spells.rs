@@ -1367,3 +1367,151 @@ fn a_cleric_bot_casts_its_fast_heal() {
 fn a_cleric_bot_casts_its_complete_heal() {
     group_cast("compheal", 13, 26, 932, None);
 }
+
+/// A cleric bot heals its hurt owner over time with Celestial Remedy (2502), the heal over time of its list (type 32).
+#[test]
+fn a_cleric_bot_casts_its_heal_over_time() {
+    group_cast("hotheal", 2502, 32, 934, None);
+}
+
+/// A cleric bot heals its hurt group over time with Ethereal Elixir (2180), the group heal over time of its list (type 31).
+#[test]
+fn a_cleric_bot_casts_its_group_heal_over_time() {
+    group_cast("ghotheal", 2180, 31, 935, None);
+}
+
+/// An enchanter bot mesmerizes a group with Mesmerization (307, enchanter level 16), the area mez of its list (type 35),
+/// at its target when the owner commands it.
+#[test]
+fn an_enchanter_bot_casts_its_ae_mez() {
+    engaged_cast("aemezowner", 14, 3014, 307, 35, 18, 937, 1900099, true);
+}
+
+/// A cleric bot stuns a group with Sacred Word (2504, cleric level 39), the area stun of its list (type 36), at its
+/// target when the owner commands it.
+#[test]
+fn a_cleric_bot_casts_its_ae_stun() {
+    engaged_cast("aestunowner", 2, 3002, 2504, 36, 42, 938, 1900100, true);
+}
+
+/// A wizard bot snares a group with Bonds of Force (636, wizard level 27), the area snare of its list (type 39), at its
+/// target when the owner commands it.
+#[test]
+fn a_wizard_bot_casts_its_ae_snare() {
+    engaged_cast("aesnareowner", 12, 3012, 636, 39, 30, 939, 1900101, true);
+}
+
+/// A magician bot casts Fire Flux (313, magician level 1), the point blank area nuke of its list (type 46), when the
+/// owner commands it.
+#[test]
+fn a_magician_bot_casts_its_pbae_nuke() {
+    engaged_cast("pbaeowner", 13, 3013, 313, 46, 5, 940, 1900102, true);
+}
+
+/// A bot of `class` with `spell` (a real spell, free of mana) as its only `spell_type` spell, a beneficial utility
+/// type: the owner targets itself and commands `^cast <spell_type>`; the owner sees the bot begin casting (OP_BeginCast).
+#[allow(clippy::too_many_arguments)]
+fn utility_cast(
+    user: &'static str,
+    class: u32,
+    list: u32,
+    spell: u32,
+    spell_type: u32,
+    level: u32,
+    gid: u32,
+) {
+    let mut tweaks = base_tweaks();
+    tweaks.push(format!(
+        "INSERT IGNORE INTO {{p}}spells_new SELECT * FROM spells_new WHERE id = {spell}"
+    ));
+    tweaks.push(format!(
+        "UPDATE {{p}}spells_new SET mana = 0 WHERE id = {spell}"
+    ));
+    tweaks.push("CREATE TABLE IF NOT EXISTS {p}npc_spells LIKE npc_spells".to_string());
+    tweaks.push(format!(
+        "INSERT IGNORE INTO {{p}}npc_spells SELECT * FROM npc_spells WHERE id = {list}"
+    ));
+    tweaks.push(format!(
+        "INSERT INTO {{p}}bot_spells_entries (npc_spells_id, spell_id, type, minlevel, maxlevel, manacost, recast_delay, priority) \
+         VALUES ({list}, {spell}, {spell_type}, 1, 255, -1, -1, 1)"
+    ));
+    run_with(tweaks, move |st| async move {
+        if st.zid == 3 {
+            eq_bot::skip("start zone 3 is the zone the owner zones to");
+            return;
+        }
+        let name = format!("{}{}", user[..1].to_uppercase(), &user[1..]);
+        let (owner, bot_id) = owner_with_bot(&st, user, &name, class, gid).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        c.query_drop(format!(
+            "UPDATE {p}bot_data SET level = {level}, mana = 1000 WHERE bot_id = {bot_id}"
+        ))
+        .await
+        .unwrap();
+        owner.zone_to(3, 0);
+        owner
+            .wait_until(
+                |m| m.me.zone_id == 3 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("the owner zoned");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the bot zoned in with its owner");
+        let begins = |m: &eq_bot::model::Model| {
+            m.op_counts
+                .get(&eq_rof2::ops::OP_BeginCast.0)
+                .copied()
+                .unwrap_or(0)
+        };
+        let me = owner.with_model(|m| m.me.id);
+        owner.target_id(me);
+        let before = owner.with_model(begins);
+        owner.say(&format!("^cast {spell_type}"));
+        owner
+            .wait_until(|m| begins(m) > before, Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the bot begins casting spell {spell} of type {spell_type}: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.clone())
+                )
+            });
+    });
+}
+
+/// A druid bot casts Shield of Thistles (256, druid level 7), the damage shield of its list (type 54), on its owner.
+#[test]
+fn a_druid_bot_casts_its_damage_shield() {
+    utility_cast("dshieldowner", 6, 3006, 256, 54, 10, 941);
+}
+
+/// A druid bot casts Resist Fire (60, druid level 20), the resist buff of its list (type 55), on its owner.
+#[test]
+fn a_druid_bot_casts_its_resist_buff() {
+    utility_cast("resistowner", 6, 3006, 60, 55, 25, 942);
+}
+
+/// An enchanter bot casts Invisibility (42, enchanter level 4), the invisibility of its list (type 109), on its owner.
+#[test]
+fn an_enchanter_bot_casts_its_invisibility() {
+    utility_cast("invisowner", 14, 3014, 42, 109, 10, 943);
+}
+
+/// An enchanter bot casts Rune I (481, enchanter level 13), the rune of its list (type 106), on its owner.
+#[test]
+fn an_enchanter_bot_casts_its_rune() {
+    utility_cast("runeowner", 14, 3014, 481, 106, 20, 944);
+}
+
+/// A wizard bot casts Evacuate: North (602, wizard level 26), the succor of its list (type 102).
+#[test]
+fn a_wizard_bot_casts_its_succor() {
+    utility_cast("succorowner", 12, 3012, 602, 102, 30, 946);
+}

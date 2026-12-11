@@ -26,6 +26,9 @@ pub struct ProcessState {
     pub last_hp_percent: i32,
     /// `m_combat_jitter_timer`: a default `Timer` (0 ms) that `Bot::Bot` (the load constructor) starts
     pub jitter: Timer,
+    /// `monkattack_timer(1000)` and `taunt_timer` (started at 1000 by `CalcBotStats`)
+    pub monk_attack: Timer,
+    pub taunt: Timer,
 }
 
 impl Default for ProcessState {
@@ -41,6 +44,8 @@ impl Default for ProcessState {
             hp_update: Timer::new(2000),
             last_hp_percent: 0,
             jitter: Timer::new(0),
+            monk_attack: Timer::new(1000),
+            taunt: Timer::new(1000),
         }
     }
 }

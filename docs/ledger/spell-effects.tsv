@@ -283,7 +283,7 @@ unit	state	rust	eq-bot	note
 280 PetFlurry	present	crates/zone/src/pets.rs	-	argument
 281 FeignedMinion	present	crates/zone/src/pets.rs	-	match arm
 282 ImprovedBindWound	present	crates/zone/src/mend.rs	-	argument
-283 DoubleSpecialAttack	present	crates/zone/src/special_attacks.rs	-	argument
+283 DoubleSpecialAttack	present	crates/zone/src/bot/class_attacks.rs	-	argument
 284 LoHSetHeal	excluded	no upstream code names it	-	
 285 NimbleEvasion	excluded	NimbleEvasion is stored and nothing reads it	-	evidence.tsv
 286 FcDamageAmt	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)

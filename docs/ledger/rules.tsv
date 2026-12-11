@@ -532,7 +532,7 @@ Combat:UseLiveCombatRounds	present	crates/zone/src/combat.rs	-	bool
 Combat:NPCAssistCap	present	crates/zone/src/aggro.rs	-	int
 Combat:NPCAssistCapTimer	present	crates/zone/src/ai.rs	-	int
 Combat:UseRevampHandToHand	present	crates/zone/src/combat.rs	-	bool
-Combat:ClassicMasterWu	present	crates/zone/src/special_attacks.rs	-	bool
+Combat:ClassicMasterWu	present	crates/zone/src/bot/class_attacks.rs	-	bool
 Combat:HitBoxMod	present	crates/zone/src/aggro.rs	-	real
 Combat:LevelToStopDamageCaps	present	crates/zone/src/combat.rs	-	int
 Combat:LevelToStopACTwinkControl	present	crates/eq-formulas/src/rules.rs	-	int

@@ -15,6 +15,7 @@
 pub mod ai;
 pub mod base_stats;
 pub mod buffs;
+pub mod class_attacks;
 pub mod commands;
 pub mod db;
 pub mod pet_db;

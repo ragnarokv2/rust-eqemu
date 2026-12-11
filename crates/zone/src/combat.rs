@@ -1812,7 +1812,11 @@ impl Server {
         }
         // now the special attacks (kick, bash, ...)
         if bot_class_attacks {
-            Box::pin(self.npc_class_attacks(id, target)).await;
+            if self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some()) {
+                Box::pin(self.bot_class_attacks(id, target, false)).await;
+            } else {
+                Box::pin(self.npc_class_attacks(id, target)).await;
+            }
         }
     }
 

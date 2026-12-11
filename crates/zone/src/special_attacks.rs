@@ -92,11 +92,11 @@ const TALKING_RACES: [u16; 241] = [
     731,
 ];
 
-const ANIM_KICK: u8 = 1;
+pub(crate) const ANIM_KICK: u8 = 1;
 const ANIM_1H_PIERCING: u8 = 2;
 const ANIM_1H_WEAPON: u8 = 5;
-const ANIM_2H_SLASHING: u8 = 3;
-const ANIM_TAIL_RAKE: u8 = 7;
+pub(crate) const ANIM_2H_SLASHING: u8 = 3;
+pub(crate) const ANIM_TAIL_RAKE: u8 = 7;
 const ANIM_ROUND_KICK: u8 = 11;
 const ANIM_FLYING_KICK: u8 = 45;
 const ANIM_TIGER_CLAW: u8 = 46;
@@ -1085,7 +1085,10 @@ impl Server {
             return 0;
         };
         let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
-        let view = slot.and_then(|s| self.entity.clients.get(&id).and_then(|c| item_view(c, s)));
+        let view = slot
+            .and_then(|s| self.entity.clients.get(&id).and_then(|c| item_view(c, s)))
+            // a bot's worn item
+            .or_else(|| slot.and_then(|s| self.bot_item_view(id, s as usize)));
         // armor worn in a slot counts as an armor item: 1 damage, as long as it is not blocked
         // by the magic check
         let armor = view.is_some_and(|v| !v.weapon_type && v.item_type == ITEM_ARMOR);

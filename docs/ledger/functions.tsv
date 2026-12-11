@@ -323,7 +323,7 @@ zone/bot.cpp Bot::DetermineSpellTargets	unknown		-
 zone/bot.cpp Bot::DoAttackRounds	unknown		-	
 zone/bot.cpp Bot::DoBuffTic	unknown		-	
 zone/bot.cpp Bot::DoCastSpell	present	crates/zone/src/bot/spells/cast.rs	-	
-zone/bot.cpp Bot::DoClassAttacks	unknown		-	
+zone/bot.cpp Bot::DoClassAttacks	present	crates/zone/src/bot/class_attacks.rs	-	
 zone/bot.cpp Bot::DoCombatPositioning	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::DoEnduranceUpkeep	unknown		-	
 zone/bot.cpp Bot::DoFinishedSpellGroupTarget	unknown		-	

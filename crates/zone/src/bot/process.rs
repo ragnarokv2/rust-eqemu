@@ -682,11 +682,12 @@ mod tests {
                 > 0
         );
         // a no-sit buff fades while the bot sits below full mana
-        s.entity.npcs.get_mut(&id).unwrap().mob.max_mana = 100;
         let mut buff = spell(108, 0, 1, 5, false);
         buff.disallow_sit = true;
         s.spells.insert_for_test(buff.clone());
         s.land_spell(caster, id, &mob, &buff).await;
+        // buffs landing work the maximum out again (a warrior has no mana): give it some after
+        s.entity.npcs.get_mut(&id).unwrap().mob.max_mana = 100;
         assert!(
             s.entity.npcs[&id]
                 .mob

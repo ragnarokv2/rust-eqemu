@@ -7057,7 +7057,7 @@ zone/merc.cpp Merc::AICastSpell	present	crates/zone/src/merc_cast.rs	-
 zone/merc.cpp Merc::AIDoSpellCast	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::AI_EngagedCastCheck	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::AI_IdleCastCheck	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::AI_Process	present	crates/zone/src/combat.rs	-	
+zone/merc.cpp Merc::AI_Process	present	crates/zone/src/ai.rs	-	
 zone/merc.cpp Merc::AI_Start	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::AI_Stop	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::AddItem	present	crates/zone/src/merc_update.rs	-	

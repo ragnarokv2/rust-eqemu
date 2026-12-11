@@ -511,9 +511,19 @@ pub fn rotate_to(n: &mut Npc, to: f32, mode: Mode) {
 
 /// (`Mob::Teleport` calls it with the mob's own heading)
 /// MobMovementManager::Teleport: the queue is replaced by the teleport.
+///
+/// A mob that follows something (a bot, a pet, anything with a follow id) also has its navigation goal set to where the teleport ends: in the
+/// C++ the AI thinks only now and then, so the next movement pass (every frame) runs the queued teleport first; here
+/// the AI runs every pass, and its first `NavigateTo` after the followed mob has moved (the goal is the old one) would
+/// clear the commands. With the goal at the teleport's end `NavigateTo` sees the same goal and a command waiting, and
+/// leaves it.
 pub fn teleport(n: &mut Npc, x: f32, y: f32, z: f32, heading: f32) {
     n.mv.commands.clear();
     push_teleport(n, x, y, z, heading);
+    if n.follow_id != 0 || n.bot.is_some() || n.pet.is_some() {
+        let now_s = crate::timer::current_time() as f64 / 1000.0;
+        n.mv.nav = [x as f64, y as f64, z as f64, 0.0, now_s];
+    }
 }
 
 /// MobMovementManager::StopNavigation
@@ -1843,6 +1853,38 @@ mod tests {
         assert!(!fly(true, [80.0, 30.0, 8.0], 0.0));
         // a big target's head shows over the wall (CheckLosFN with the target's size)
         assert!(fly(true, [80.0, 30.0, 8.0], 120.0));
+    }
+
+    /// `Mob::Teleport` of a mob that follows something (a bot, a pet): the AI of the next pass, whose goal (where the
+    /// followed mob stands) is somewhere else, does not clear the queued teleport. A mob that follows nothing
+    /// gets no goal from it.
+    #[test]
+    fn a_teleport_of_a_follower_survives_the_next_navigate_to() {
+        crate::timer::set_for_test(10_000);
+        let rules = Rules::default();
+        let mut pf = PathfinderNull;
+        let mut out = vec![];
+        for (follow_id, survives) in [(9, true), (0, false)] {
+            let mut n = npc();
+            n.follow_id = follow_id;
+            // it has been walking toward an old goal for a while
+            n.mv.nav = [50.0, 0.0, 0.0, 0.0, 5.0];
+            teleport(&mut n, 100.0, 100.0, 0.0, 0.0);
+            let queued = n.mv.commands.len();
+            assert!(queued > 0);
+            {
+                let mut c = ctx(&rules, &mut pf, &mut out, 10_100, 0.032);
+                mob_navigate_to(&mut c, &mut n, 100.0, 100.0, 0.0);
+            }
+            if survives {
+                assert_eq!(n.mv.commands.len(), queued, "the teleport is still queued");
+            } else {
+                assert!(
+                    n.mv.commands.len() != queued || n.mv.nav[4] > 10.0,
+                    "a mob that follows nothing navigates afresh"
+                );
+            }
+        }
     }
 
     #[test]

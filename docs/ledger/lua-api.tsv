@@ -3052,8 +3052,8 @@ Spell:Components	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:DamageShieldType	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 Spell:Deities	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:DescNum	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
-Spell:DirectionalEnd	present	crates/eq-quest-lua		method
-Spell:DirectionalStart	present	crates/eq-quest-lua		method
+Spell:DirectionalEnd	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
+Spell:DirectionalStart	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:DisallowSit	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:DispelFlag	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:EffectDescNum	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
@@ -3090,7 +3090,7 @@ Spell:PVPResistCalc	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:PVPResistCap	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:PersistDeath	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:Player1	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
-Spell:PowerfulFlag	present	crates/eq-quest-lua		method
+Spell:PowerfulFlag	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:PushBack	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:PushUp	present	crates/eq-quest-lua	tests/g7c/lua_spell.rs	method
 Spell:Range	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method
@@ -3860,13 +3860,13 @@ Zones:CanBind	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:CanCastOutdoor	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:CanDoCombat	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:CanLevitate	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
-Zones:ClearSpawnTimers	present	crates/eq-quest-lua		method
+Zones:ClearSpawnTimers	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:ClearVariables	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:DeleteBucket	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Zones:DeleteVariable	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:Depop	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs tests/g7c/lua_object.rs	method, 2 overloads
-Zones:Despawn	present	crates/eq-quest-lua		method
-Zones:DisableRespawnTimers	present	crates/eq-quest-lua		method
+Zones:Despawn	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
+Zones:DisableRespawnTimers	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:GetAAEXPModifier	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:GetAAEXPModifierByCharacterID	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:GetBucket	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_wander.rs tests/ops_eq/lua_bots_off.rs	method
@@ -3959,7 +3959,7 @@ Zones:IsRaining	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:IsSnowing	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:IsSpecialBindLocation	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:IsSpellBlocked	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
-Zones:IsStaticZone	present	crates/eq-quest-lua		method
+Zones:IsStaticZone	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:IsUCSServerAvailable	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:IsWaterZone	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:PauseTimer	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs tests/scenarios/gm_events_more.rs	method
@@ -3976,7 +3976,7 @@ Zones:SetInstanceTimer	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	m
 Zones:SetIsHotzone	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:SetTimer	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs tests/g7c/lua_zone_class.rs tests/scenarios/gm_events_more.rs	method
 Zones:SetVariable	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
-Zones:ShowZoneGlobalLoot	present	crates/eq-quest-lua		method
+Zones:ShowZoneGlobalLoot	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs	method
 Zones:Signal	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs tests/ops_eq/register_events.rs	method
 Zones:StopAllTimers	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Zones:StopTimer	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs tests/scenarios/gm_events_more.rs	method

@@ -13,8 +13,8 @@ mod lua_client_dz_g7c;
 mod lua_client_kick_g7c;
 #[path = "g7c/lua_client_msgs.rs"]
 mod lua_client_msgs_g7c;
-#[path = "g7c/lua_client_tasks.rs"]
-mod lua_client_tasks_g7c;
+#[path = "g7c/lua_client_task_selector.rs"]
+mod lua_client_task_selector_g7c;
 #[path = "g7c/lua_db_random.rs"]
 mod lua_db_random_g7c;
 #[path = "g7c/lua_hate_bots.rs"]

@@ -739,8 +739,11 @@ mod tests {
             n.mob.max_hp = 100;
             n.mob.current_hp = 50;
             n.bot.as_deref_mut().unwrap().owner = Some(1);
-            let mut item = eq_formulas::StatBonuses::default();
-            item.heroic_hp_regen = 2; // CalcHeroicBonuses: heroic STA 45 / 20
+            // CalcHeroicBonuses: heroic STA 45 / 20
+            let item = eq_formulas::StatBonuses {
+                heroic_hp_regen: 2,
+                ..Default::default()
+            };
             n.item_bonuses = Some(Box::new(item));
             let mut aa = crate::aa::ClientAa::default();
             aa.bonuses.hp_regen = 3;

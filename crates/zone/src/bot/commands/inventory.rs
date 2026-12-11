@@ -60,15 +60,38 @@ impl Server {
             return;
         }
         let bot = sbl[0];
-        for slot in 0..=EQUIPMENT_END {
+        let mut inventory_count = 0u32;
+        let mut is_2h_weapon = false;
+        for slot in 0..=EQUIPMENT_END as i16 {
+            if slot == crate::inventory_profile::invslot::slotSecondary && is_2h_weapon {
+                continue;
+            }
+            let Some(inst) = self.bot_worn_instance(bot, slot) else {
+                self.bot_msg(
+                    id,
+                    chat::WHITE,
+                    &format!("Slot {slot} ({}) | Empty", possessions_slot_name(slot)),
+                );
+                continue;
+            };
+            if slot == crate::inventory_profile::invslot::slotPrimary
+                && matches!(inst.item.ItemType, 1 | 4 | 35)
+            {
+                is_2h_weapon = true;
+            }
+            let link = crate::inventory::item_link_inst(&inst);
+            let remove = self
+                .silent_link(&format!("^inventoryremove {slot}"), "Remove")
+                .await;
             self.bot_msg(
                 id,
                 chat::WHITE,
                 &format!(
-                    "Slot {slot} ({}) | Empty",
-                    possessions_slot_name(slot as i16)
+                    "Slot {slot} ({}) | {link} | {remove}",
+                    possessions_slot_name(slot)
                 ),
             );
+            inventory_count += 1;
         }
         let bot_id = self.entity.npcs[&bot]
             .bot
@@ -89,7 +112,6 @@ impl Server {
                     c.as_deref().unwrap_or_default(),
                 )) as u32
             });
-        let inventory_count = 0u32;
         if inventory_count != database_count {
             self.bot_msg(
                 id,
@@ -153,19 +175,128 @@ impl Server {
             self.bot_msg(id, chat::WHITE, "Valid slots are 0 to 22.");
             return;
         }
-        // TODO(B4): GetBotItem(slot) is the bot's item; with none loaded the slot is empty
-        // slotShoulders, slotArms, slotHands, slotLegs, slotFeet
-        let verb = if matches!(slot, 6 | 7 | 12 | 18 | 19) {
-            "are"
-        } else {
-            "is"
+        let Some(inst) = self.bot_worn_instance(bot, slot as i16) else {
+            // slotShoulders, slotArms, slotHands, slotLegs, slotFeet
+            let verb = if matches!(slot, 6 | 7 | 12 | 18 | 19) {
+                "are"
+            } else {
+                "is"
+            };
+            self.bot_owner_message(
+                bot,
+                &format!(
+                    "My {} (Slot {slot}) {verb} already unequipped.",
+                    possessions_slot_name(slot as i16)
+                ),
+            );
+            return;
         };
+        let link = crate::inventory::item_link_inst(&inst);
+        let lore = |s: &Self, item: &eq_rof2::structs::emu::ItemData| {
+            s.entity
+                .clients
+                .get(&id)
+                .is_some_and(|c| crate::inventory::check_lore_conflict(&c.items.inv, item))
+        };
+        let conflict = lore(self, &inst.item)
+            || (0..crate::inventory_profile::invaug::SOCKET_COUNT)
+                .any(|m| inst.augment(m as u8).is_some_and(|a| lore(self, &a.item)));
+        if conflict {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!(
+                    "You cannot pick up {link} because it is a lore item you already possess."
+                ),
+            );
+            return;
+        }
+        self.push_item_on_cursor(id, inst.clone(), true).await;
+        if matches!(
+            slot as i16,
+            crate::inventory_profile::invslot::slotRange
+                | crate::inventory_profile::invslot::slotAmmo
+        ) && let Some(b) = self
+            .entity
+            .npcs
+            .get_mut(&bot)
+            .and_then(|n| n.bot.as_deref_mut())
+        {
+            // SetBotRangedSetting(false)
+            b.base_settings.ranged = false;
+        }
+        self.bot_remove_item_by_slot(bot, slot as i16).await;
+        self.bot_remove_equip_item(bot, slot as i16);
+        let cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        let text = self
+            .bot_commands
+            .owner_opts
+            .get(&(cid, 1))
+            .copied()
+            .unwrap_or(false);
+        self.bot_calc_bot_stats(bot, text);
         self.bot_owner_message(
             bot,
             &format!(
-                "My {} (Slot {slot}) {verb} already unequipped.",
+                "I have unequipped {link} from my {} (Slot {slot}).",
                 possessions_slot_name(slot as i16)
             ),
         );
+        // EVENT_UNEQUIP_ITEM_BOT: no bot script here
+    }
+
+    /// `bot_command_inventory_give` (bot_inventory.cpp:36): the item on the cursor goes to the bot (to the slot
+    /// asked for, else the first it fits).
+    pub(crate) async fn bot_command_inventory_give(&mut self, id: u16, sep: &Sep) {
+        if self.bot_alias_fail(id, "bot_command_inventory_give", &sep.a(0), "inventorygive") {
+            return;
+        }
+        if is_help_or_usage(&sep.a(1)) {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!(
+                    "Usage: {} ([actionable: target | byname] ([actionable_name])) [optional: slot ID]",
+                    sep.a(0)
+                ),
+            );
+            return;
+        }
+        let mut ab_arg = 1;
+        let mut slot_arg = 1;
+        let mut chosen_slot: i16 = -1;
+        let byname = sep.a(ab_arg) == "byname";
+        if byname {
+            slot_arg = ab_arg + 2;
+        }
+        if is_number(&sep.a(slot_arg)) {
+            chosen_slot = to_int(&sep.a(slot_arg)) as i16;
+            if !(0..=EQUIPMENT_END as i16).contains(&chosen_slot) {
+                self.bot_msg(id, chat::YELLOW, "Please enter a valid inventory slot.");
+                return;
+            }
+            if !byname {
+                ab_arg += 1;
+            }
+        }
+        let name = sep.a(ab_arg + 1);
+        let (t, sbl) = self.bot_populate_sbl(
+            id,
+            &sep.a(ab_arg),
+            abm::TARGET | abm::BY_NAME,
+            Some(&name),
+            0,
+        );
+        if t == AbType::None {
+            return;
+        }
+        let bot = sbl[0];
+        self.bot_finish_trade(
+            bot,
+            id,
+            crate::bot::trade::BotTradeType::ClientNoDropNoTrade,
+            chosen_slot,
+        )
+        .await;
     }
 }

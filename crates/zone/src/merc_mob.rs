@@ -818,6 +818,7 @@ impl Server {
         n.targetable = true;
         let name = String::from_utf8_lossy(&n.name).into_owned();
         let id = self.add_bot(n);
+        // (EntityList::AddMerc's EVENT_SPAWN is add_bot's)
         log!(Mercenaries, "Spawn Mercenary {}.", name);
         Some(id)
     }

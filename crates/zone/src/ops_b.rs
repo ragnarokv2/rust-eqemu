@@ -144,6 +144,15 @@ impl Server {
         if self.entity.clients.contains_key(&target) {
             self.process_inspect_request(target, id).await;
         }
+        // `if (tmp != 0 && tmp->IsBot()) Bot::ProcessBotInspectionRequest(tmp->CastToBot(), this)`
+        if self
+            .entity
+            .npcs
+            .get(&target)
+            .is_some_and(|n| n.bot.is_some())
+        {
+            self.bot_inspection_request(target, id);
+        }
     }
 
     /// `Handle_OP_InspectAnswer` (clients before SoF, which answer for themselves): the answer is built from

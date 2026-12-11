@@ -35,14 +35,14 @@ Character:WhiteModifier	present	crates/eq-formulas/src/rules.rs	-	int
 Character:YellowModifier	present	crates/eq-formulas/src/rules.rs	-	int
 Character:RedModifier	present	crates/eq-formulas/src/rules.rs	-	int
 Character:AutosaveIntervalS	present	crates/zone/src/client.rs	-	int
-Character:HPRegenMultiplier	present	crates/zone/src/bot/process.rs	-	int
-Character:ManaRegenMultiplier	present	crates/zone/src/bot/process.rs	-	int
-Character:EnduranceRegenMultiplier	present	crates/zone/src/bot/process.rs	-	int
+Character:HPRegenMultiplier	present	crates/zone/src/bot/calc.rs	-	int
+Character:ManaRegenMultiplier	present	crates/zone/src/bot/calc.rs	-	int
+Character:EnduranceRegenMultiplier	present	crates/zone/src/bot/calc.rs	-	int
 Character:OldMinMana	present	crates/zone/src/vitals.rs	-	bool
 Character:HealOnLevel	present	crates/zone/src/vitals.rs	-	bool
 Character:FeignKillsPet	present	crates/zone/src/feign.rs	-	bool
-Character:ItemManaRegenCap	present	crates/zone/src/merc_calc.rs	-	int
-Character:ItemHealthRegenCap	present	crates/zone/src/merc_calc.rs	-	int
+Character:ItemManaRegenCap	present	crates/zone/src/bot/calc.rs	-	int
+Character:ItemHealthRegenCap	present	crates/zone/src/bot/calc.rs	-	int
 Character:ItemDamageShieldCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemAccuracyCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemAvoidanceCap	present	crates/zone/src/bonuses.rs	-	int
@@ -57,7 +57,7 @@ Character:ItemHealAmtCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemSpellDmgCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemClairvoyanceCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemDSMitigationCap	present	crates/zone/src/bonuses.rs	-	int
-Character:ItemEnduranceRegenCap	present	crates/zone/src/merc_calc.rs	-	int
+Character:ItemEnduranceRegenCap	present	crates/zone/src/bot/calc.rs	-	int
 Character:ItemExtraDmgCap	present	crates/zone/src/bonuses.rs	-	int
 Character:HasteCap	present	crates/eq-formulas/src/rules.rs	-	int
 Character:Hastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int
@@ -127,7 +127,7 @@ Character:InvSnapshotMinIntervalM	present	crates/zone/src/gmcmd_rest26.rs	-	int
 Character:InvSnapshotMinRetryM	present	crates/zone/src/gmcmd_rest26.rs	-	int
 Character:InvSnapshotHistoryD	present	crates/world/src/db.rs	-	int
 Character:RestrictSpellScribing	present	crates/zone/src/spell_book.rs	-	bool
-Character:UseStackablePickPocketing	present	crates/zone/src/player_skills.rs	-	bool
+Character:UseStackablePickPocketing	present	crates/zone/src/bot/commands/skills.rs	-	bool
 Character:AllowMQTarget	present	crates/zone/src/cheat_manager.rs	-	bool
 Character:UseOldBindWound	present	crates/zone/src/mend.rs	-	bool
 Character:GrantHoTTOnCreate	present	crates/world/src/charcreate.rs	-	bool
@@ -697,15 +697,15 @@ Bots:BotCharacterLevel	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:CasterStopMeleeLevel	present	crates/zone/src/bot/commands/settings.rs	-	int
 Bots:AllowOwnerOptionAutoDefend	present	crates/zone/src/bot/auto_defend.rs	-	bool
 Bots:LeashDistance	present	crates/zone/src/bot/ai.rs	-	real
-Bots:AllowApplyPoisonCommand	missing		-	bool
+Bots:AllowApplyPoisonCommand	present	crates/zone/src/bot/commands/skills.rs	-	bool
 Bots:AllowApplyPotionCommand	missing		-	bool
 Bots:RestrictApplyPotionToRogue	missing		-	bool
 Bots:OldRaceRezEffects	missing		-	bool
 Bots:ResurrectionSickness	missing		-	bool
 Bots:OldResurrectionSicknessSpell	missing		-	int
 Bots:ResurrectionSicknessSpell	missing		-	int
-Bots:AllowPickpocketCommand	missing		-	bool
-Bots:BotHealOnLevel	present	crates/zone/src/bot/vitals.rs	-	bool
+Bots:AllowPickpocketCommand	present	crates/zone/src/bot/commands/skills.rs	-	bool
+Bots:BotHealOnLevel	present	crates/zone/src/bot/level.rs	-	bool
 Bots:AutosaveIntervalSeconds	present	crates/zone/src/bot/process.rs	-	int
 Bots:CazicTouchBotsOwner	missing		-	bool
 Bots:BotsClickItemsMinLvl	present	crates/zone/src/bot/commands/lists.rs	-	int

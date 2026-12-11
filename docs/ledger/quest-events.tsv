@@ -3,7 +3,7 @@ unit	state	rust	eq-bot	note
 EVENT_SAY	present	crates/zone/src/bot/commands/mod.rs	tests/common/mod.rs tests/diff_cpp.rs tests/full_flow.rs tests/ops_eq/chat_calls.rs tests/ops_eq/depop_timer.rs tests/ops_eq/harness.rs tests/ops_eq/proximity.rs tests/ops_eq/task_selector.rs tests/ops_eq/task_speak.rs tests/scenarios/bot_script.rs tests/scenarios/gm_events_points.rs tests/scenarios/merc_hire.rs tests/scenarios/uncovered.rs tests/soak.rs	event_say
 EVENT_TRADE	present	crates/zone/src/quest.rs	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_npc_handin.rs	event_trade
 EVENT_DEATH	present	crates/zone/src/death.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_g7b.rs	event_death
-EVENT_SPAWN	present	crates/zone/src/bot/spawn.rs	tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_harness.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/proximity.rs tests/scenarios/bot_script.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/quest_events_more_g7b.rs tests/soak.rs	event_spawn
+EVENT_SPAWN	present	crates/zone/src/bot/spawn.rs	tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_npc_state.rs tests/g7c/lua_npc_wander.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_harness.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/proximity.rs tests/scenarios/bot_script.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/merc_hire.rs tests/scenarios/quest_events_more_g7b.rs tests/soak.rs	event_spawn
 EVENT_ATTACK	present	crates/zone/src/death.rs	tests/scenarios/gm_events_npc_life.rs	event_attack
 EVENT_COMBAT	present	crates/zone/src/ai.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_g7b.rs	event_combat
 EVENT_AGGRO	present	crates/zone/src/ai.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_g7b.rs	event_aggro
@@ -20,7 +20,7 @@ EVENT_ENTER_ZONE	present	crates/zone/src/client_packet.rs	tests/soak.rs	event_en
 EVENT_CLICK_DOOR	present	crates/zone/src/doors.rs	tests/scenarios/gm_events_door_zone.rs	event_click_door
 EVENT_LOOT	present	crates/zone/src/corpse.rs	tests/scenarios/gm_events_loot.rs tests/scenarios/quest_events_more_g7b.rs	event_loot
 EVENT_ZONE	present	crates/zone/src/zoning.rs	tests/scenarios/gm_events_door_zone.rs	event_zone
-EVENT_LEVEL_UP	present	crates/zone/src/bot/vitals.rs	tests/scenarios/gm_events.rs tests/scenarios/gm_events_more.rs	event_level_up
+EVENT_LEVEL_UP	present	crates/zone/src/bot/level.rs	tests/scenarios/gm_events.rs tests/scenarios/gm_events_more.rs	event_level_up
 EVENT_KILLED_MERIT	present	crates/zone/src/quest.rs	tests/scenarios/quest_events_g7b.rs	event_killed_merit
 EVENT_CAST_ON	present	crates/zone/src/spell_effects.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_g7b.rs	event_cast_on
 EVENT_TASK_ACCEPTED	present	crates/zone/src/task_manager.rs	tests/scenarios/quest_events_more_g7b.rs	event_task_accepted
@@ -78,7 +78,7 @@ EVENT_AUGMENT_REMOVE	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_
 EVENT_ENTER_AREA	present	crates/zone/src/quest_prox.rs	tests/ops_eq/proximity.rs tests/scenarios/quest_events_more_g7b.rs	event_enter_area
 EVENT_LEAVE_AREA	present	crates/zone/src/quest_prox.rs	tests/ops_eq/proximity.rs tests/scenarios/quest_events_more_g7b.rs	event_leave_area
 EVENT_RESPAWN	present	crates/zone/src/respawn.rs	tests/scenarios/gm_events_respawn.rs	event_respawn
-EVENT_DEATH_COMPLETE	present	crates/zone/src/death.rs	tests/soak.rs	event_death_complete
+EVENT_DEATH_COMPLETE	present	crates/zone/src/bot/spawn.rs	tests/soak.rs	event_death_complete
 EVENT_UNHANDLED_OPCODE	present	crates/zone/src/client_packet.rs	tests/common/mod.rs	event_unhandled_opcode
 EVENT_TICK	present	crates/zone/src/quest.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_g7b.rs	event_tick
 EVENT_SPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_more_g7b.rs	event_spawn_zone
@@ -108,8 +108,8 @@ EVENT_AA_BUY	present	crates/zone/src/aa.rs	tests/scenarios/gm_events_skill_aa.rs
 EVENT_AA_GAIN	present	crates/zone/src/death.rs	tests/scenarios/gm_events_points.rs	event_aa_gain
 EVENT_AA_EXP_GAIN	present	crates/zone/src/death.rs	tests/scenarios/gm_events_points.rs	event_aa_exp_gain
 EVENT_EXP_GAIN	present	crates/zone/src/vitals.rs	tests/scenarios/gm_events_more.rs	event_exp_gain
-EVENT_PAYLOAD	present	crates/zone/src/quest_api.rs	tests/scenarios/gm_events_points.rs	event_payload
-EVENT_LEVEL_DOWN	present	crates/zone/src/bot/vitals.rs	tests/scenarios/gm_events_more.rs	event_level_down
+EVENT_PAYLOAD	present	crates/zone/src/merc_update.rs	tests/scenarios/gm_events_points.rs	event_payload
+EVENT_LEVEL_DOWN	present	crates/zone/src/bot/level.rs	tests/scenarios/gm_events_more.rs	event_level_down
 EVENT_GM_COMMAND	present	crates/zone/src/gmcmd.rs	tests/scenarios/gm_events.rs	event_gm_command
 EVENT_DESPAWN	present	crates/zone/src/zone_npcs.rs	tests/scenarios/gm_events_npc.rs	event_despawn
 EVENT_DESPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/scenarios/gm_events_npc.rs	event_despawn_zone

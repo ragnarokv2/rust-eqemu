@@ -333,6 +333,8 @@ pub struct Npc {
     pub spell_effects: Vec<(u16, i32, i32, i32)>,
     /// the spell list's attack, ranged and defensive procs (`PermaProcs`, `RangedProcs`, `DefensiveProcs`)
     pub innate_procs: crate::procs::InnateProcs,
+    /// the poison a rogue bot put on its weapon (`AddProcToWeapon(.., POISON_PROC)`, `^applypoison`); like `Client::poison_proc`
+    pub poison_proc: Option<crate::bandolier::PoisonProc>,
     /// the pet state when a client owns this NPC (pets.rs)
     pub pet: Option<crate::pets::PetState>,
     /// `Some` when this NPC is a `Bot` (bot/mod.rs); None for every NPC with `Bots:Enabled` false
@@ -642,6 +644,7 @@ impl Npc {
             spell_ai: None,
             spell_effects: vec![],
             innate_procs: Default::default(),
+            poison_proc: None,
             pet: None,
             bot: None,
             merc: None,

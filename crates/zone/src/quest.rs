@@ -154,6 +154,17 @@ enum Req {
         snap: Snapshot,
         reply: Sender<Back>,
     },
+    /// `EventMerc`: the NPC events of a merc go to `merc.lua` / `global_merc.lua`
+    Merc {
+        event: Event,
+        npc: u32,
+        init: Option<EntRef>,
+        data: String,
+        extra_data: u32,
+        extra: Vec<EntRef>,
+        snap: Snapshot,
+        reply: Sender<Back>,
+    },
     Player {
         event: Event,
         client: u32,
@@ -1512,6 +1523,26 @@ fn engine_thread(
                 },
                 reply,
             ),
+            Req::Merc {
+                event,
+                npc,
+                init,
+                data,
+                extra_data,
+                extra,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| {
+                    if e.merc_has_sub(event) {
+                        e.event_merc(event, npc, init, &data, extra_data, &extra)
+                    } else {
+                        0
+                    }
+                },
+                reply,
+            ),
             Req::Player {
                 event,
                 client,
@@ -2292,7 +2323,23 @@ impl Server {
         let is_bot = known
             .or_else(|| self.entity.npcs.get(&npc))
             .is_some_and(|n| n.bot.is_some());
-        let r = if is_bot {
+        // a merc's are `parse->EventMerc`: `merc.lua` (a merc is never `IsBot()`)
+        let is_merc = !is_bot
+            && known
+                .or_else(|| self.entity.npcs.get(&npc))
+                .is_some_and(|n| n.merc.is_some());
+        let r = if is_merc {
+            self.quest_call(|reply| Req::Merc {
+                event,
+                npc: npc as u32,
+                init,
+                data,
+                extra_data,
+                extra: extra_v,
+                snap,
+                reply,
+            })
+        } else if is_bot {
             self.quest_call(|reply| Req::Bot {
                 event,
                 npc: npc as u32,

@@ -40,9 +40,11 @@ pub enum ActOp {
         spell: i32,
         duration: i32,
     },
+    /// `Mob:SetBuffDuration(spell, duration[, level])`; `level` is the caster level of the refresh (-1: none)
     SetBuffDuration {
         spell: i32,
         duration: i32,
+        level: i32,
     },
     SetSeeInvisible {
         level: u8,
@@ -467,12 +469,13 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     );
     m.add_method(
         "SetBuffDuration",
-        |_, e, (spell, duration): (i32, Option<i32>)| {
+        |_, e, (spell, duration, level): (i32, Option<i32>, Option<i32>)| {
             act(
                 e,
                 ActOp::SetBuffDuration {
                     spell,
                     duration: duration.unwrap_or(0),
+                    level: level.unwrap_or(-1),
                 },
             );
             Ok(())

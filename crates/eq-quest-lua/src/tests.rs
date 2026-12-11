@@ -10362,7 +10362,8 @@ end"#,
             o,
             crate::ActOp::SetBuffDuration {
                 spell: 301,
-                duration: 9
+                duration: 9,
+                level: -1
             }
         )),
         2
@@ -12356,6 +12357,8 @@ fn overloads_the_cpp_binds_take_every_form() {
   e.self:GMMove(1, 2, 3, 4, false)
   e.other:AddEXP(100)
   e.other:AddEXP(200, 2, false)
+  e.self:SetBuffDuration(5, 10, 33)
+  e.self:SetBuffDuration(6, 11)
 end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);

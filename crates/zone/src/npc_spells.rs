@@ -1697,6 +1697,55 @@ mod tests {
         );
     }
 
+    /// `Mob:SetBuffDuration(spell, duration, level)` (lua_mob.cpp:2615): the buff lands again at the level given and keeps
+    /// the duration set.
+    #[tokio::test]
+    async fn set_buff_duration_with_a_level_lands_the_buff_at_that_level() {
+        let (mut s, _client, nid) = fixture();
+        let mut b = nuke(902);
+        b.formula.detrimental = false;
+        b.formula.good_effect = 1;
+        b.formula.target_type = 6;
+        b.formula.effect_id[0] = 1;
+        b.formula.base_value[0] = 10;
+        b.formula.buff_duration_formula = 3;
+        b.formula.buff_duration = 50;
+        s.spells.insert_for_test(b);
+        assert!(s.spell_on_target(nid, nid, 902).await);
+        let buff = |s: &Server| {
+            s.entity.npcs[&nid]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .find(|b| b.row.spell_id == 902)
+                .map(|b| (b.row.caster_level, b.row.ticsremaining))
+        };
+        let (level, _) = buff(&s).expect("the buff");
+        assert_ne!(level, 41);
+        s.quest_act(
+            nid,
+            eq_quest_lua::ActOp::SetBuffDuration {
+                spell: 902,
+                duration: 21,
+                level: 41,
+            },
+        )
+        .await;
+        assert_eq!(buff(&s), Some((41, 21)));
+        // no level: the buff stays as it is, with the new duration
+        s.quest_act(
+            nid,
+            eq_quest_lua::ActOp::SetBuffDuration {
+                spell: 902,
+                duration: 9,
+                level: -1,
+            },
+        )
+        .await;
+        assert_eq!(buff(&s), Some((41, 9)));
+    }
+
     #[tokio::test]
     async fn a_script_cast_runs_the_cast_time_on_an_npc_without_a_spell_list() {
         let (mut s, client, nid) = fixture();

@@ -93,7 +93,11 @@ impl Server {
                 }
             }
             // Mob::SetBuffDuration
-            ActOp::SetBuffDuration { spell, duration } => {
+            ActOp::SetBuffDuration {
+                spell,
+                duration,
+                level,
+            } => {
                 let d = match duration {
                     0 => 0,
                     d if d < -1 => PERMANENT_BUFF_DURATION,
@@ -103,17 +107,27 @@ impl Server {
                 if let Some(b) = self.buffs_mut(id) {
                     for buff in b.slots.iter_mut().flatten() {
                         if spell == -1 || i32::from(buff.row.spell_id) == spell {
-                            if d != 0 {
-                                buff.row.ticsremaining = d;
-                            } else {
-                                refresh.push(buff.row.spell_id);
-                            }
+                            refresh.push(buff.row.spell_id);
                         }
                     }
                 }
-                // duration 0: the buff's normal duration, by landing the spell on the mob again
+                // `SpellOnTarget(spell, this, .., level_override = level, duration_override = duration)` of each buff:
+                // the spell lands on the mob again, at the level given (when one is), and the duration is set
                 for s in refresh {
-                    self.spell_on_target(id, id, s).await;
+                    if level > 0 {
+                        self.reland_buff_at_level(id, s, level.min(255) as u8).await;
+                    } else if d == 0 {
+                        self.spell_on_target(id, id, s).await;
+                    }
+                    if d != 0
+                        && let Some(b) = self.buffs_mut(id)
+                    {
+                        for buff in b.slots.iter_mut().flatten() {
+                            if buff.row.spell_id == s {
+                                buff.row.ticsremaining = d;
+                            }
+                        }
+                    }
                 }
                 self.send_buffs_to_own_client(id);
             }
@@ -459,6 +473,18 @@ impl Server {
 }
 
 impl Server {
+    /// `SpellOnTarget(spell, mob, .., level_override)` on the mob itself: the spell lands again with its caster level set
+    async fn reland_buff_at_level(&mut self, id: u16, spell: u16, level: u8) {
+        let Some(entry) = self.spells.get(spell).cloned() else {
+            return;
+        };
+        let Some(mut m) = self.spell_mob_for(id, &entry) else {
+            return;
+        };
+        m.level = level;
+        self.land_spell(id, id, &m, &entry).await;
+    }
+
     /// `parse->EventMob(event, mob, init, ...)`: a client's player script or an NPC's script
     pub(crate) fn quest_event_mob(
         &mut self,

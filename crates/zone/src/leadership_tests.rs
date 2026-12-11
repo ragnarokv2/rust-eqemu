@@ -585,3 +585,42 @@ async fn the_ranks_are_saved_and_read_back() {
     )
     .await;
 }
+
+/// `Group::SplitExp` (exp.cpp:1121): the highest level and the member count are the group's, a bot's too. A bot of
+/// level 60 in a group of level 20 players makes a level 20 kill gray (nobody gets experience); at level 20 the
+/// bot counts as a fourth member in the split and the players get their shares.
+#[tokio::test]
+async fn a_bot_in_the_group_counts_for_the_split() {
+    let (mut s, [_, bee, _], _) = fixture();
+    let row = eq_db_repos::tables::bot_data::BotData {
+        bot_id: 7,
+        owner_id: 1,
+        name: "Botty".into(),
+        race: 1,
+        class_: 1,
+        level: 60,
+        ..Default::default()
+    };
+    let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+    s.groups
+        .groups
+        .get_mut(&1)
+        .unwrap()
+        .members
+        .push(crate::groups::GroupMember {
+            name: "Botty".into(),
+            character_id: 0,
+            is_merc: false,
+            roles: 0,
+        });
+    let base = s.entity.clients[&bee].pp.exp;
+    s.split_group_exp(1, &orc(), 3000, crate::death::EXP_SOURCE_KILL)
+        .await;
+    let exp = s.entity.clients[&bee].pp.exp;
+    assert_eq!(exp, base, "gray against the bot's level");
+    s.entity.npcs.get_mut(&bot).unwrap().level = 20;
+    s.split_group_exp(1, &orc(), 3000, crate::death::EXP_SOURCE_KILL)
+        .await;
+    let exp = s.entity.clients[&bee].pp.exp;
+    assert!(exp > base, "a white kill pays");
+}

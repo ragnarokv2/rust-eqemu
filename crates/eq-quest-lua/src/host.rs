@@ -2034,6 +2034,8 @@ pub enum ExpCall {
         name: String,
         min_players: u32,
         max_players: u32,
+        /// `disable_messages`: no request or "available" messages to the leader
+        disable_messages: bool,
     },
     Info(u32),
     Exists(u32),

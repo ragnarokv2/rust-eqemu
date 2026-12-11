@@ -51,6 +51,8 @@ mod lua_names_c;
 mod lua_names_d;
 #[path = "scenarios/lua_names_e.rs"]
 mod lua_names_e;
+#[path = "scenarios/lua_names_f.rs"]
+mod lua_names_f;
 #[path = "scenarios/merc_common.rs"]
 mod merc_common;
 #[path = "scenarios/merc_fight.rs"]

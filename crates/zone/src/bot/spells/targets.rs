@@ -221,7 +221,7 @@ impl Server {
             &m,
             spell.id,
             &spell.formula,
-            i32::from(spell.formula.mana),
+            spell.formula.mana,
             false,
             &mut rng,
         ))

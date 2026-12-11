@@ -77,6 +77,123 @@ impl Server {
         )
     }
 
+    /// `Bot::DoFinishedSpellGroupTarget` (bot.cpp:6282) as the list `SpellOnTarget` runs over: the caster first when
+    /// the spell was aimed at someone else; for a client or bot as the target, each of `GetBuffTargets(target)` (but
+    /// the caster again) with its pet when the pet affinity rule allows; for a pet target, the pet itself.
+    pub(crate) fn bot_group_spell_targets(&self, bot: u16, aim: u16) -> Vec<u16> {
+        let affinity = |o: u16| {
+            self.spell_mob(o).is_some_and(|m| {
+                m.aabonuses.more.give_pet_group_target
+                    || m.spellbonuses.more.give_pet_group_target
+                    || m.itembonuses.more.give_pet_group_target
+            })
+        };
+        let pet_ok = |o: u16| !self.rules.b("Bots:RequirePetAffinity") || affinity(o);
+        let mut out = vec![];
+        if aim != bot {
+            out.push(bot);
+        }
+        let of_client_bot = self.entity.clients.contains_key(&aim)
+            || self.entity.npcs.get(&aim).is_some_and(|n| n.bot.is_some());
+        if of_client_bot {
+            for m in self.bot_buff_targets(bot, Some(aim)) {
+                if m == bot && aim != bot {
+                    continue;
+                }
+                out.push(m);
+                if let Some(p) = self.pet_of(m).filter(|_| pet_ok(m)) {
+                    out.push(p);
+                }
+            }
+        } else if let Some(p) = self.entity.npcs.get(&aim).and_then(|n| n.pet.as_ref())
+            && p.pet_type != crate::pets::pet_type::FAMILIAR
+            && self.entity.mob_ref(p.owner).is_some()
+            && pet_ok(p.owner)
+        {
+            out.push(aim);
+        }
+        out
+    }
+
+    /// `Bot::DoFinishedSpellSingleTarget` (bot.cpp:6188) as the list `SpellOnTarget` runs over; None when the bot's
+    /// own landing is not replaced (not a bot, a bard, not in a group, a target that is neither client nor bot, or
+    /// `Bots:GroupBuffing` and `Bots:RaidBuffing` both off). Each spell of the bot's list that is this spell and of a
+    /// type that buffs the group is one landing on the target (so a spell listed twice lands twice), a failed
+    /// "GroupBuffing" HP check lands nothing; with no such entry every `GetBuffTargets` member lands it, with its pet.
+    ///
+    /// shortcut: an item click (`slotequal`, every list entry lands it) and the extra mana the loop takes from the
+    /// caster are not done, and a bot in a raid group without a group is not told apart from an ungrouped one.
+    pub(crate) fn bot_single_spell_targets(
+        &self,
+        bot: u16,
+        aim: u16,
+        spell: &crate::spell_data::SpellData,
+    ) -> Option<Vec<u16>> {
+        use crate::bot::spells::types as t;
+        let n = self.entity.npcs.get(&bot)?;
+        let b = n.bot.as_deref()?;
+        let grouped = self
+            .mob_latin1_name(bot)
+            .is_some_and(|me| self.groups.get_group_by_client_name(&me).is_some());
+        let of_client_bot = self.entity.clients.contains_key(&aim)
+            || self.entity.npcs.get(&aim).is_some_and(|n| n.bot.is_some());
+        if n.class_ == 8
+            || !grouped
+            || !of_client_bot
+            || !(self.rules.b("Bots:GroupBuffing") || self.rules.b("Bots:RaidBuffing"))
+        {
+            return None;
+        }
+        let mut out = vec![];
+        let mut stop = false;
+        let spells = b
+            .spell_ai
+            .lists
+            .as_ref()
+            .map(|l| l.spells.as_slice())
+            .unwrap_or_default();
+        for e in spells {
+            if e.spellid != spell.id {
+                continue;
+            }
+            let ty = e.r#type as u16;
+            let ok = matches!(ty, t::REGULAR_HEAL | t::ESCAPE | t::PET)
+                || (ty == t::BUFF && spell.formula.target_type == 6)
+                || (ty == t::IN_COMBAT_BUFF && n.class_ == 10);
+            if !ok {
+                continue;
+            }
+            let (e0, v0) = (spell.formula.effect_id[0], spell.formula.base_value[0]);
+            if e0 == 0
+                && v0 < 0
+                && self
+                    .mob_hp(aim)
+                    .is_some_and(|(hp, _)| hp < i64::from(-v0 + 100))
+            {
+                return Some(vec![]);
+            }
+            out.push(aim);
+            stop = true;
+        }
+        if !stop {
+            for m in self.bot_buff_targets(bot, Some(aim)) {
+                out.push(m);
+                let affinity = self.spell_mob(m).is_some_and(|x| {
+                    x.aabonuses.more.give_pet_group_target
+                        || x.spellbonuses.more.give_pet_group_target
+                        || x.itembonuses.more.give_pet_group_target
+                });
+                if let Some(p) = self
+                    .pet_of(m)
+                    .filter(|_| !self.rules.b("Bots:RequirePetAffinity") || affinity)
+                {
+                    out.push(p);
+                }
+            }
+        }
+        Some(out)
+    }
+
     /// `Bot::GetBuffTargets(spell_target)`
     pub fn bot_buff_targets(&self, bot: u16, spell_target: Option<u16>) -> Vec<u16> {
         if self.rules.b("Bots:RaidBuffing") {
@@ -143,5 +260,20 @@ mod tests {
         assert!(s.bot_gather_spell_targets(bot, false, None, false, true) == vec![bot]);
         assert!(!s.bot_is_target_already_receiving_spell(bot, npc, 900));
         assert!(s.bot_is_target_already_receiving_spell(bot, npc, 0));
+    }
+
+    /// bot.cpp:6282: a bot's group spell touches the bot first when aimed at another, and never the generic group's
+    /// members; an ungrouped bot's buff targets are itself.
+    #[tokio::test]
+    async fn a_bots_group_spell_lands_on_its_buff_targets() {
+        let (mut s, bot, _npc, owner) = world().await;
+        assert_eq!(s.bot_group_spell_targets(bot, bot), vec![bot]);
+        // aimed at the owner: the bot itself, then the targets of the owner (the owner is not in the bot's group)
+        let out = s.bot_group_spell_targets(bot, owner);
+        assert_eq!(out.first(), Some(&bot));
+        let mut sp = crate::spell_effects::tests::spell(600, 0, 1, 0, false);
+        sp.formula.target_type = 3;
+        s.spells.insert_for_test(sp.clone());
+        assert_eq!(s.spell_target_list(bot, bot, &sp), vec![bot]);
     }
 }

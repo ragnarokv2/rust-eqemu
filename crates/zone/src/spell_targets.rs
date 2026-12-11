@@ -472,7 +472,7 @@ impl Server {
         out
     }
 
-    /// `Mob::GetAOERange`: the area range, else the range, else 10; a beneficial bard song grows by the caster's
+    /// `Mob::GetAOERange` (and `Bot::GetAOERange`, bot.cpp:5860, the same): the area range, else the range, else 10; a beneficial bard song grows by the caster's
     /// `SongRange` (SE 270, percent). `GetActSpellRange` then applies the range focus.
     pub(crate) fn caster_aoe_range(&mut self, caster: u16, spell: &SpellData) -> f32 {
         let mut range = spell.aoe_range;
@@ -510,6 +510,21 @@ impl Server {
             return vec![aim];
         }
         let action = cast_action(f.target_type, spell.range);
+        // `Bot::DoFinishedSpellGroupTarget`: a bot's group spell lands on whom it says, not on `Group::CastGroupSpell`'s
+        if action == CastAction::Group
+            && self
+                .entity
+                .npcs
+                .get(&caster)
+                .is_some_and(|n| n.bot.is_some())
+        {
+            return self.bot_group_spell_targets(caster, aim);
+        }
+        if action == CastAction::Single
+            && let Some(out) = self.bot_single_spell_targets(caster, aim, spell)
+        {
+            return out;
+        }
         let (Some(cpos), Some(apos)) = (self.mob_pos(caster), self.mob_pos(aim)) else {
             return vec![];
         };

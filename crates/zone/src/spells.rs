@@ -425,6 +425,7 @@ impl Server {
         // the formulas read `GetCasterLevel(spell)` from this field (CalcBuffDuration, spells.cpp:2968); it was left at 1
         if let Some(m) = m.as_mut() {
             m.caster_level = m.caster_level();
+            m.is_bot = self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some());
         }
         m
     }

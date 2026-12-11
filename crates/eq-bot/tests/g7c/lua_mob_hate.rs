@@ -11,6 +11,8 @@ use crate::common::*;
 use mysql_async::prelude::Queryable;
 
 const TYPE: u32 = 1900111;
+/// a plain heal (effect 0 = current hp, base 10, no duration): the spell rows the scenario copies hold no real heal
+const HEAL: u32 = 59992;
 
 /// (phase, statements, check expression, expected text): a phase sets (the statements) and a second later reads
 const CASES: &[(u8, &str, &str, &str)] = &[
@@ -45,6 +47,19 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "1,0,1,1",
     ),
     (0, "", "tostring(e.self:CheckAggro(gm))", "true"),
+    // the spell hate figures and the focus / mod reads of an NPC with no gear and no spells
+    (
+        0,
+        "",
+        "type(e.self:CheckAggroAmount(59992)) .. ',' .. e.self:CheckHealAggroAmount(59992)",
+        "number,1",
+    ),
+    (
+        0,
+        "",
+        "e.self:GetMeleeDamageMod_SE(1) .. ',' .. e.self:GetMeleeMinDamageMod_SE(1) .. ',' .. e.self:GetFcDamageAmtIncoming(gm, 59992)",
+        "0,0,0",
+    ),
     (
         0,
         "",
@@ -70,6 +85,8 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "tostring(e.self:IsOnHatelist(gm)) .. ',' .. e.self:GetNPCHate(gm)",
         "false,0",
     ),
+    // no one on the list: no top damage dealer
+    (2, "", "tostring(e.self:GetHateDamageTop(gm).null)", "true"),
 ];
 
 #[test]
@@ -112,10 +129,16 @@ fn group7c_mob_hate_list_calls() {
     }
     script += "end\n";
     // a level 1 NPC that hits for at most 1 and does not aggro on its own
-    let tweaks = vec![format!(
-        "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) \
+    let tweaks = vec![
+        format!(
+            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) \
          VALUES ({TYPE}, 'HateNpc', 1, 1, 1, 100000, 0, 1, 0, 1)"
-    )];
+        ),
+        format!(
+            "INSERT INTO {{p}}spells_new (id,name,player_1,`range`,aoerange,cast_time,recovery_time,recast_time,mana,goodEffect,targettype,buffdurationformula,buffduration,skill,resisttype,effectid1,effect_base_value1,formula1) VALUES \
+             ({HEAL},'G7c Heal','PLAYER_1',100,0,0,0,0,0,1,5,0,0,24,0,0,10,100)"
+        ),
+    ];
     run_with(tweaks, |st| async move {
         std::fs::write(global.join("global_npc.lua"), script).unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;

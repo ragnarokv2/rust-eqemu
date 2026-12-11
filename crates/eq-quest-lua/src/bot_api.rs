@@ -315,8 +315,18 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         });
     }
-    // Client::CampAllBots: Bot::BotOrderCampAll finds none
-    m.add_method("CampAllBots", |_, _, _: Option<u8>| Ok(()));
+    // Client::CampAllBots: Bot::BotOrderCampAll
+    m.add_method("CampAllBots", |_, e, class_id: Option<u8>| {
+        if e.r.kind == EntKind::Client {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::BotCampAll {
+                    class_id: class_id.unwrap_or(0),
+                },
+            });
+        }
+        Ok(())
+    });
 }
 
 /// The calls `Lua_Bot` adds to `Lua_Mob` (zone/lua_bot.cpp), for the bots the zone holds; a call on anything else is the

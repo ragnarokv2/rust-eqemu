@@ -2914,3 +2914,68 @@ async fn camp_starts_the_bot_camp_timer_and_it_camps_every_bot() {
     s.bot_order_camp_all(id, 0).await;
     assert!(s.entity.npcs[&warrior].p_depop);
 }
+
+/// spell_effects.cpp:189 and :3920: a bot (which is not `IsNPC()`) raises EVENT_SPELL_EFFECT_BOT, and a non-zero return of
+/// the spell's script skips the spell's own effects (here a heal); without a script the heal lands.
+#[tokio::test]
+async fn a_spell_script_hears_a_spell_effect_on_a_bot() {
+    use crate::spell_effects::tests::spell;
+    let dir = std::env::temp_dir().join(format!("zz_bot_spell_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("global/spells")).unwrap();
+    std::fs::write(
+        dir.join("global/spells/4000.lua"),
+        "function event_spell_effect(e) return 1 end",
+    )
+    .unwrap();
+    for script in [false, true] {
+        let (mut s, id) = server();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let bot = spawned(&mut s, id, 1, "Bota", 1);
+        let heal = spell(4000, 0, 5, 0, false);
+        s.spells.insert_for_test(heal.clone());
+        if script {
+            s.quests = Some(crate::quest::Quests::start(
+                vec![dir.clone()],
+                vec![],
+                "qeynos2",
+                0,
+                s.spells.valid(),
+                std::collections::HashMap::new(),
+                (2, 0, "North Qeynos".into()),
+                None,
+            ));
+        }
+        {
+            let n = s.entity.npcs.get_mut(&bot).unwrap();
+            n.max_hp = 1000;
+            n.current_hp = 100;
+        }
+        let mob = s.spell_mob(id).unwrap();
+        s.land_spell(id, bot, &mob, &heal).await;
+        s.quest_flush().await;
+        let hp = s.entity.npcs[&bot].current_hp;
+        assert_eq!(hp > 100, !script, "script {script}: hp {hp}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// `Client:CampAllBots([class])` (Lua) is `Bot::BotOrderCampAll`: every bot of the owner (of one class when given) camps
+/// at once.
+#[tokio::test]
+async fn the_lua_camp_all_bots_camps_the_owners_bots_at_once() {
+    let (mut s, id) = server();
+    let warrior = spawned(&mut s, id, 1, "Bota", 1);
+    let cleric = spawned(&mut s, id, 2, "Botb", 2);
+    let camp = |class_id| eq_quest_lua::HostAction::MobOp {
+        id: u32::from(id),
+        op: eq_quest_lua::MobOp::BotCampAll { class_id },
+    };
+    s.quest_do(camp(2)).await;
+    assert!(!s.entity.npcs[&warrior].p_depop, "another class stays");
+    assert!(s.entity.npcs[&cleric].p_depop);
+    s.quest_do(camp(0)).await;
+    assert!(s.entity.npcs[&warrior].p_depop);
+}

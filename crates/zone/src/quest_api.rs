@@ -138,6 +138,48 @@ impl Server {
                 0
             },
             appearance: n.appearance,
+            // a merc's owner (Merc::GetOwner) and its group (Lua_Merc::GetGroup)
+            owner: n
+                .merc
+                .as_deref()
+                .filter(|m| self.entity.clients.contains_key(&m.owner))
+                .map_or(0, |m| u32::from(m.owner)),
+            group_id: n.merc.as_deref().map_or(0, |_| {
+                self.groups
+                    .get_group_by_client_name(&String::from_utf8_lossy(
+                        &crate::chat::clean_mob_name(&n.name),
+                    ))
+                    .map_or(0, |g| g.id)
+            }),
+            group_members: n.merc.as_deref().map_or(vec![], |_| {
+                self.groups
+                    .get_group_by_client_name(&String::from_utf8_lossy(
+                        &crate::chat::clean_mob_name(&n.name),
+                    ))
+                    .map(|g| {
+                        g.members
+                            .iter()
+                            .map(|m| {
+                                self.entity.by_name(m.name.as_bytes()).map_or_else(
+                                    || {
+                                        // a merc member is an NPC of the zone
+                                        self.entity
+                                            .npcs
+                                            .iter()
+                                            .find(|(_, o)| {
+                                                o.merc.is_some()
+                                                    && crate::chat::clean_mob_name(&o.name)
+                                                        .eq_ignore_ascii_case(m.name.as_bytes())
+                                            })
+                                            .map_or(0, |(i, _)| u32::from(*i))
+                                    },
+                                    u32::from,
+                                )
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            }),
             npc_stats: {
                 let c = &n.npc_type.combat;
                 let r = |i: usize| c.resists.get(i).copied().unwrap_or(0) as f32;

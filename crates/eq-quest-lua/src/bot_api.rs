@@ -232,7 +232,12 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         };
         mk(lua, &e.host, r)
     });
-    m.add_method("CastToMerc", |lua, e, ()| mk(lua, &e.host, null()));
+    // Entity::CastToMerc: the merc itself, a null object for anything else
+    m.add_method("CastToMerc", |lua, e, ()| {
+        let merc =
+            e.r.kind == EntKind::Npc && e.host.mob_get(e.r.id, "IsMerc", [0.0; 2]) == Some(1.0);
+        mk(lua, &e.host, if merc { e.r } else { null() })
+    });
     m.add_method("GetBotCreationLimit", |_, e, c: Option<u8>| {
         // a uint32: NO_BOT_LIMIT (-1) wraps
         Ok(limit(

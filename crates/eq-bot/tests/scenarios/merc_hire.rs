@@ -3,7 +3,8 @@
 //! its side in a group with it (`Client::SpawnMerc`, `Merc::MercJoinClientGroup`, zone/merc.cpp), and
 //! dismisses it (`Handle_OP_MercenaryDismiss`, :10625), which takes it away and deletes its row. The
 //! `merc_*` tables are made by `eq_db_repos::merc_scratch` (the PEQ dump has none); the liaison is a warrior
-//! npc type turned class 71. Skips without EQEMU_SERVER_DIR.
+//! npc type turned class 71. A quest script (lua_merc.cpp) then reads the merc through `IsMerc`, `CastToMerc` and
+//! the getters of `Lua_Merc` and sits it. Skips without EQEMU_SERVER_DIR.
 
 #[allow(dead_code, unused_imports)]
 use crate::common;
@@ -31,7 +32,19 @@ fn a_player_hires_and_dismisses_a_mercenary() {
         "UPDATE {p}npc_types SET class = 71 WHERE id = (SELECT merchant_id FROM {p}merc_merchant_entries WHERE merc_merchant_entry_id = 1)"
             .to_string(),
     );
-    run_with(tweaks, |st| async move {
+    // lua_merc.cpp: a script finds the merc in the entity list and reads and drives it
+    let quest = "function event_say(e)\n\
+  if e.message ~= 'mercinfo' and e.message ~= 'mercsit' then return end\n\
+  for _, mob in ipairs(eq.get_entity_list():GetMobList().entries) do\n\
+    if mob:IsMerc() then\n\
+      local m = mob:CastToMerc()\n\
+      if e.message == 'mercsit' then m:Sit() return end\n\
+      e.self:Message(15, string.format('MERC t=%d p=%d tier=%d caster=%s owner=%s sit=%s npc=%s', m:GetMercenaryTemplateID(), m:GetProficiencyID(), m:GetTierID(), tostring(m:IsMercenaryCaster()), tostring(m:GetMercenaryOwner():GetName() == e.self:GetName()), tostring(m:IsSitting()), tostring(e.self:CastToMerc().null)))\n\
+    end\n\
+  end\n\
+end\n";
+    let files = [("global/global_player.lua", quest.to_string())];
+    run_with_quests(tweaks, &files, |st| async move {
         let mut gm = st.new_gm("merchiregm", "Merchiregm").await;
         st.enter(&mut gm, "Merchiregm").await;
         let p = st.prefix.clone();
@@ -99,6 +112,23 @@ fn a_player_hires_and_dismisses_a_mercenary() {
             .unwrap();
         assert_eq!(rows.len(), 1, "the hire is saved");
         assert_eq!(rows[0].1, 0);
+
+        // lua_merc.cpp: Entity::IsMerc, CastToMerc and the getters of Lua_Merc; the template's class is a warrior
+        // (not a caster) of proficiency 1, tier 1; Sit sits it
+        // (the change a script asks for happens after its event: the Sit shows in the next one)
+        gm.say("mercsit");
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        gm.say("mercinfo");
+        gm.wait_until(
+            |m| {
+                m.texts
+                    .iter()
+                    .any(|t| t == "MERC t=1 p=1 tier=1 caster=false owner=true sit=true npc=true")
+            },
+            Duration::from_secs(10),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("the script's answer: {:?}", gm.model().texts));
 
         // OP_MercenaryDismiss: no payload
         gm.send_raw(ops::OP_MercenaryDismiss, vec![]);

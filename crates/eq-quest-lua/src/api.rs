@@ -3542,7 +3542,10 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         Ok(info(e).is_some_and(|i| i.raid_id != 0))
     });
     m.add_method("GetGroup", |lua, e, ()| {
-        client_only(e, "GetGroup")?;
+        // Lua_Client::GetGroup and Lua_Merc::GetGroup
+        if e.host.mob_get(e.r.id, "IsMerc", [0.0; 2]) != Some(1.0) {
+            client_only(e, "GetGroup")?;
+        }
         let g = info(e).filter(|i| i.group_id != 0);
         match g {
             Some(i) => Ok(Value::UserData(lua.create_userdata(Group {
@@ -4261,8 +4264,19 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         e.host.act(HostAction::SendSound { client: e.r.id });
         Ok(())
     });
-    // Mob::GoToBind is empty for everything but a client
-    m.add_method("GotoBind", |_, _, _: Variadic<Value>| Ok(()));
+    // Mob::GoToBind is empty for everything but a client; NPC::GoToBind moves the NPC to its spawn point
+    m.add_method("GotoBind", |_, e, _: Variadic<Value>| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::Set {
+                    key: "GotoBind",
+                    args: [0.0; 4],
+                },
+            });
+        }
+        Ok(())
+    });
     // SetInvul(on) / GetInvul(): an invulnerable NPC takes no damage
     m.add_method("SetInvul", |_, e, on: bool| {
         if matches!(e.r.kind, EntKind::Npc | EntKind::Client) {

@@ -2,17 +2,14 @@
 //! on a target (a pet's owner, or the target itself for the types that use its settings), and `Bot::PrecastChecks`
 //! (bot.cpp:9524).
 
-use super::settings::{Defaults, SpellSettings};
+use super::settings::SpellSettings;
 use super::types as t;
 use crate::Server;
 
-/// The holder of the settings a cast reads: a bot (entity id) or a client, whose settings are the class defaults.
-// shortcut: a client has no stored spell type settings in the port, so its settings are the Balanced stance defaults
-// for its class (what `Client::LoadDefaultBotSettings` gives before any `^` command changes them); give clients their
-// own storage when the client side of the bot commands exists.
+/// The holder of the settings a cast reads: a bot (entity id) or a client (entity id; `Client::m_bot_spell_settings`).
 enum Holder {
     Bot(u16),
-    Client(u8),
+    Client(u16),
 }
 
 impl Server {
@@ -28,14 +25,16 @@ impl Server {
                 .spell_ai
                 .type_setting(spell_type)
                 .cloned(),
-            Holder::Client(class) => Defaults {
-                class,
-                rules: &self.rules,
-                in_combat_buff_held: false,
+            Holder::Client(id) => {
+                let c = self.entity.clients.get(&id)?;
+                // loaded at zone-in; a client that has none yet reads the defaults
+                match c.bot_spell_settings.get(usize::from(spell_type)) {
+                    Some(s) => Some(s.clone()),
+                    None => crate::bot::client_settings::default_settings(c.class_)
+                        .into_iter()
+                        .find(|s| s.spell_type == spell_type),
+                }
             }
-            .spell_settings(crate::bot::stance::BALANCED)
-            .into_iter()
-            .find(|s| s.spell_type == spell_type),
         }
     }
 
@@ -43,9 +42,10 @@ impl Server {
         if self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some()) {
             return Some(Holder::Bot(id));
         }
-        self.spell_mob(id)
-            .filter(|_| self.entity.clients.contains_key(&id))
-            .map(|m| Holder::Client(m.class))
+        self.entity
+            .clients
+            .contains_key(&id)
+            .then_some(Holder::Client(id))
     }
 
     /// The holder and type of `GetUltimateSpellType*`: a pet's owner (with the pet type of the spell type), the

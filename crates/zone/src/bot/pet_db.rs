@@ -44,7 +44,7 @@ async fn pet_index(db: &Db, bot_id: u32) -> Option<u32> {
 
 /// `DeletePetItems`, `DeletePetBuffs`, `DeletePetStats` in that order (`SavePetStats` stops at the first that
 /// fails).
-async fn delete_pet(db: &Db, bot_id: u32) -> bool {
+pub async fn delete_pet(db: &Db, bot_id: u32) -> bool {
     let Some(idx) = pet_index(db, bot_id).await else {
         return false;
     };

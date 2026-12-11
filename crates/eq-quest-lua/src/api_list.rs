@@ -205,11 +205,14 @@ impl QuestHost for NoZone {
 /// Every name the bindings register, sorted and without duplicates.
 ///
 /// The object types and the luabind classes they stand for: one type serves `Entity`, `Mob`,
-/// `Client`, `NPC` and `Corpse` (which methods answer depends on the object at call time), so a
+/// `Client`, `NPC`, `Merc` and `Corpse` (which methods answer depends on the object at call time), so a
 /// method registered there is listed under all five.
 pub fn registered() -> Vec<Registered> {
     let mut out = Vec::new();
-    record::<crate::bindings::Ent>(&["Entity", "Mob", "Client", "NPC", "Corpse"], &mut out);
+    record::<crate::bindings::Ent>(
+        &["Entity", "Mob", "Client", "NPC", "Merc", "Corpse"],
+        &mut out,
+    );
     // the calls of `Lua_Bot`: what `add_bot_methods` registers
     {
         let mut r = Recorder::<crate::bindings::Ent> {

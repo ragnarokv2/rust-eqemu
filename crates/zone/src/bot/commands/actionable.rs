@@ -270,51 +270,8 @@ impl Server {
         sbl
     }
 
-    /// `Mob::IsInGroupOrRaid(other, same_raid_group)` for clients; a bot is in no group yet (B7).
+    /// `Mob::IsInGroupOrRaid(other, same_raid_group)` for a client or a bot (`bot_is_in_group_or_raid`).
     pub(crate) fn mob_in_group_or_raid(&self, a: u16, b: u16, same_raid_group: bool) -> bool {
-        let is_cbm = |s: &Self, id: u16| {
-            s.entity.clients.contains_key(&id)
-                || s.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some())
-        };
-        if !is_cbm(self, a) || !is_cbm(self, b) {
-            return false;
-        }
-        if a == b {
-            return true;
-        }
-        let (Some(ca), Some(cb)) = (self.entity.clients.get(&a), self.entity.clients.get(&b))
-        else {
-            // a bot is in the group the group rows give its name (its stored raid is B7's)
-            let gid = |s: &Self, id: u16| {
-                let name = s
-                    .entity
-                    .clients
-                    .get(&id)
-                    .map(|c| eq_db_repos::latin1_decode(&c.name))
-                    .or_else(|| {
-                        s.entity
-                            .npcs
-                            .get(&id)
-                            .map(|n| eq_db_repos::latin1_decode(&n.name))
-                    })?;
-                s.groups.get_group_by_client_name(&name).map(|g| g.id)
-            };
-            let (ga, gb) = (gid(self, a), gid(self, b));
-            return ga.is_some() && ga == gb;
-        };
-        let (na, nb) = (
-            String::from_utf8_lossy(&ca.name).into_owned(),
-            String::from_utf8_lossy(&cb.name).into_owned(),
-        );
-        if let Some(r) = self.raids.by_member(&na) {
-            let (Some(ra), Some(rb)) = (r.member(&na), r.member(&nb)) else {
-                return false;
-            };
-            return !(ra.group == crate::raids::RAID_GROUPLESS
-                || rb.group == crate::raids::RAID_GROUPLESS
-                || (same_raid_group && ra.group != rb.group));
-        }
-        let (ga, gb) = (self.group_id_of_client(a), self.group_id_of_client(b));
-        ga.is_some() && ga == gb
+        self.bot_is_in_group_or_raid(a, Some(b), same_raid_group)
     }
 }

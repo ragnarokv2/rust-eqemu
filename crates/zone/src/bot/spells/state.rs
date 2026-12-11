@@ -581,7 +581,9 @@ mod tests {
             expansion_bitmask: 0,
             orders: Default::default(),
             spell_ai: Default::default(),
+            blocked_buffs: vec![],
             base_settings: Default::default(),
+            raid: Default::default(),
             worn: Default::default(),
             process: Default::default(),
         };

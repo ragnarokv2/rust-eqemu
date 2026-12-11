@@ -21,7 +21,7 @@ unit	state	rust	eq-bot	note
 18 Lull	present	crates/zone/src/bot/commands/cast.rs	-	named constant
 19 AddFaction	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 20 Blind	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-21 Stun	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
+21 Stun	present	crates/zone/src/bot/commands/spell_family.rs	-	named constant
 22 Charm	present	crates/zone/src/bot/commands/cast.rs	-	named constant
 23 Fear	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
 24 Stamina	present	crates/zone/src/spell_bonuses.rs	-	match arm
@@ -33,7 +33,7 @@ unit	state	rust	eq-bot	note
 30 ChangeFrenzyRad	present	crates/zone/src/spell_bonuses.rs	-	match arm
 31 Mez	present	crates/zone/src/bot/commands/cast.rs	-	named constant
 32 SummonItem	present	crates/zone/src/quest_spell_preds.rs	-	match arm
-33 SummonPet	present	crates/zone/src/quest_spell_preds.rs	-	match arm
+33 SummonPet	present	crates/zone/src/bot/pets.rs	-	argument
 34 Confuse	excluded	no upstream code names it	-	
 35 DiseaseCounter	present	crates/zone/src/bot/buffs.rs	-	argument
 36 PoisonCounter	present	crates/zone/src/bot/buffs.rs	-	argument
@@ -83,7 +83,7 @@ unit	state	rust	eq-bot	note
 80 EnchantLight	excluded	no upstream code names it	-	
 81 Revive	present	crates/zone/src/bot/spells/cast.rs	-	SE_ constant
 82 SummonPC	present	crates/zone/src/quest_spell_preds.rs	-	match arm
-83 Teleport	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
+83 Teleport	present	crates/zone/src/bot/commands/pets.rs	-	named constant
 84 TossUp	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 85 WeaponProc	present	crates/zone/src/procs.rs	-	named constant
 86 Harmony	present	crates/zone/src/innates.rs	-	named constant
@@ -101,14 +101,14 @@ unit	state	rust	eq-bot	note
 98 AttackSpeed2	present	crates/zone/src/buffs.rs	-	comparison
 99 Root	present	crates/zone/src/bot/spells/immunity.rs	-	SE_ constant
 100 HealOverTime	present	crates/zone/src/bot/spells/selectors.rs	-	argument
-101 CompleteHeal	present	crates/zone/src/bot/heal_rotation.rs	-	named constant
+101 CompleteHeal	present	crates/zone/src/bot/client_settings.rs	-	named constant
 102 Fearless	present	crates/zone/src/aa_bonuses.rs	-	match arm
 103 CallPet	present	crates/zone/src/spell_effects.rs	-	match arm
 104 Translocate	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 105 AntiGate	present	crates/zone/src/bind_effects.rs	-	argument
 106 SummonBSTPet	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 107 AlterNPCLevel	present	crates/zone/src/spell_effects.rs	-	match arm
-108 Familiar	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
+108 Familiar	present	crates/zone/src/bot/pets.rs	-	SE_ constant
 109 SummonItemIntoBag	present	crates/zone/src/spell_effects.rs	-	match arm
 110 IncreaseArchery	present	crates/zone/src/aa_bonuses.rs	-	match arm
 111 ResistAll	present	crates/zone/src/bot/spells/spdat.rs	-	named constant

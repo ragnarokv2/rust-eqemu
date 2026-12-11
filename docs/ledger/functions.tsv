@@ -213,7 +213,7 @@ zone/bonuses.cpp Mob::CalcHeroicBonuses	present	crates/zone/src/bonuses.rs	-
 zone/bonuses.cpp Mob::CalcItemBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bonuses.cpp Mob::CalcRecommendedLevelBonus	present	crates/eq-formulas/src/formulas.rs	-	
 zone/bonuses.cpp Mob::CalcSpellBonuses	present	crates/eq-formulas/src/formulas.rs	-	
-zone/bonuses.cpp Mob::CheckHeroicBonusesDataBuckets	present	crates/zone/src/zone_entry.rs	-	
+zone/bonuses.cpp Mob::CheckHeroicBonusesDataBuckets	present	crates/zone/src/bot/mod.rs	-	
 zone/bonuses.cpp Mob::IsFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/bonuses.cpp Mob::NegateSpellEffectBonuses	present	crates/zone/src/spell_bonuses.rs	-	
 zone/bonuses.cpp Mob::ProcessItemCaps	present	crates/zone/src/bonuses.rs	-	
@@ -568,7 +568,7 @@ zone/bot.cpp Bot::TryFacingTarget	present	crates/zone/src/bot/ai.rs	-	evidence.t
 zone/bot.cpp Bot::TryFinishingBlow	present	crates/eq-formulas/src/combat.rs	-	
 zone/bot.cpp Bot::TryIdleChecks	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::TryItemClick	present	crates/zone/src/bot/click.rs	-	
-zone/bot.cpp Bot::TryMeditate	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
+zone/bot.cpp Bot::TryMeditate	present	crates/zone/src/bot/ai.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/bot.cpp Bot::TryNonCombatMovementChecks	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::TryPursueTarget	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::UpdateBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
@@ -7293,7 +7293,7 @@ zone/mob.cpp Mob::GetMobDescription	excluded	only log messages use it	-	evidence
 zone/mob.cpp Mob::GetMobTypeIdentifier	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob.cpp Mob::GetModSkillDmgTaken	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::GetModVulnerability	present	crates/zone/src/quest_mob_get.rs	-	
-zone/mob.cpp Mob::GetOwner	present	crates/zone/src/quest_mob_get.rs	-	
+zone/mob.cpp Mob::GetOwner	present	crates/zone/src/death.rs	-	
 zone/mob.cpp Mob::GetOwnerOrSelf	present	crates/zone/src/faction.rs	-	
 zone/mob.cpp Mob::GetPositionalDmgAmt	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetPositionalDmgTaken	present	crates/eq-formulas/src/combat.rs	-	
@@ -7313,7 +7313,7 @@ zone/mob.cpp Mob::GetSpecialFactionCon	present	crates/eq-formulas/src/formulas.r
 zone/mob.cpp Mob::GetSpellHPBonuses	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::GetSpellStat	excluded	only Perl calls it (Lua's get_spell_stat is GetSpellStatValue)	-	evidence.tsv
 zone/mob.cpp Mob::GetTargetDescription	present	crates/zone/src/gmcmd_cmds.rs	-	
-zone/mob.cpp Mob::GetUltimateOwner	present	crates/zone/src/pets.rs	-	
+zone/mob.cpp Mob::GetUltimateOwner	present	crates/zone/src/death.rs	-	
 zone/mob.cpp Mob::GetVulnerability	present	crates/zone/src/spell_crit.rs	-	
 zone/mob.cpp Mob::GetWeaponSpeedbyHand	present	crates/zone/src/procs.rs	-	
 zone/mob.cpp Mob::GetZoneID	excluded	forwards to the zone's id, which the Rust code reads directly	-	evidence.tsv
@@ -11237,7 +11237,7 @@ zone/water_map_v2.cpp WaterMapV2::Load	present	crates/eq-map/src/water.rs	-	evid
 zone/water_map_v2.cpp WaterMapV2::ReturnRegionType	present	crates/eq-map/src/water.rs	-	evidence.tsv
 zone/water_map_v2.cpp WaterMapV2::WaterMapV2	present	crates/eq-map/src/water.rs	-	evidence.tsv
 zone/water_map_v2.cpp WaterMapV2::~WaterMapV2	excluded	a destructor	-	evidence.tsv
-zone/waypoints.cpp Bot::RunTo	excluded	S1 bots	-	evidence.tsv
+zone/waypoints.cpp Bot::RunTo	present	crates/zone/src/bot/ai.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/waypoints.cpp Bot::WalkTo	excluded	S1 bots	-	evidence.tsv
 zone/waypoints.cpp Mob::CalculateDistance	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
 zone/waypoints.cpp Mob::FixZ	present	crates/zone/src/movement.rs	-	
@@ -11247,7 +11247,7 @@ zone/waypoints.cpp Mob::NavigateTo	present	crates/zone/src/movement.rs	-
 zone/waypoints.cpp Mob::RotateTo	present	crates/zone/src/movement.rs	-	
 zone/waypoints.cpp Mob::RotateToRunning	present	crates/zone/src/movement.rs	-	evidence.tsv
 zone/waypoints.cpp Mob::RotateToWalking	present	crates/zone/src/movement.rs	-	evidence.tsv
-zone/waypoints.cpp Mob::RunTo	present	crates/zone/src/movement.rs	-	evidence.tsv
+zone/waypoints.cpp Mob::RunTo	present	crates/zone/src/bot/ai.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/waypoints.cpp Mob::SendTo	present	crates/zone/src/movement.rs	-	
 zone/waypoints.cpp Mob::SendToFixZ	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
 zone/waypoints.cpp Mob::StopNavigation	present	crates/zone/src/movement.rs	-	evidence.tsv
@@ -12454,8 +12454,8 @@ common/classes.cpp IsCasterClass	present	crates/zone/src/bot/commands/itemuse.rs
 common/classes.cpp IsChainClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsClothClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsFighterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
-common/classes.cpp IsHeroicINTCasterClass	present	crates/zone/src/bonuses.rs	-	evidence.tsv
-common/classes.cpp IsHeroicWISCasterClass	present	crates/zone/src/bonuses.rs	-	evidence.tsv
+common/classes.cpp IsHeroicINTCasterClass	present	crates/zone/src/bot/process.rs	-	evidence.tsv entry not needed (the scan says present)
+common/classes.cpp IsHeroicWISCasterClass	present	crates/zone/src/bot/process.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsHybridClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/classes.cpp IsINTCasterClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsLeatherClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -14540,7 +14540,7 @@ common/spdat.cpp IsResistDebuffSpell	present	crates/zone/src/quest_spell_preds.r
 common/spdat.cpp IsResistableSpell	present	crates/zone/src/spell_effects.rs	-	
 common/spdat.cpp IsResistanceBuffSpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsResistanceOnlySpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
-common/spdat.cpp IsRestAllowedSpell	present	crates/zone/src/bot/process.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat.cpp IsRestAllowedSpell	present	crates/zone/src/client_process.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsResurrectSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/spdat.cpp IsResurrectionEffects	present	crates/zone/src/buffs.rs	-	
 common/spdat.cpp IsResurrectionSicknessSpell	present	crates/eq-formulas/src/formulas.rs	-	

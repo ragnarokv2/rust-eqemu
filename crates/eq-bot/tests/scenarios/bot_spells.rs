@@ -690,3 +690,119 @@ fn an_enchanter_bot_mesmerizes_an_add_that_the_owner_hit() {
             });
     });
 }
+
+/// A bot of `class` with `spell` (a real spell, free of mana) as its only `spell_type` spell fights a dummy its owner
+/// told it to attack: the owner sees the bot begin casting (OP_BeginCast). A new bot has almost no mana and regains
+/// it slowly, so the spell costs none here; the type's aggro check and resist limit are off.
+#[allow(clippy::too_many_arguments)]
+fn engaged_cast(
+    user: &'static str,
+    class: u32,
+    list: u32,
+    spell: u32,
+    spell_type: u32,
+    level: u32,
+    gid: u32,
+    dummy_id: u32,
+) {
+    let mut tweaks = base_tweaks();
+    tweaks.push(format!(
+        "INSERT IGNORE INTO {{p}}spells_new SELECT * FROM spells_new WHERE id = {spell}"
+    ));
+    tweaks.push(format!(
+        "UPDATE {{p}}spells_new SET mana = 0 WHERE id = {spell}"
+    ));
+    tweaks.push("CREATE TABLE IF NOT EXISTS {p}npc_spells LIKE npc_spells".to_string());
+    tweaks.push(format!(
+        "INSERT IGNORE INTO {{p}}npc_spells SELECT * FROM npc_spells WHERE id = {list}"
+    ));
+    tweaks.push(format!(
+        "INSERT INTO {{p}}bot_spells_entries (npc_spells_id, spell_id, type, minlevel, maxlevel, manacost, recast_delay, priority) \
+         VALUES ({list}, {spell}, {spell_type}, 1, 255, -1, -1, 1)"
+    ));
+    tweaks.extend(dummy(dummy_id, "Dummy_Engaged", 0));
+    run_with(tweaks, move |st| async move {
+        if st.zid == 3 {
+            eq_bot::skip("start zone 3 is the zone the owner zones to");
+            return;
+        }
+        // a character name starts with a capital
+        let name = format!("{}{}", user[..1].to_uppercase(), &user[1..]);
+        let (owner, bot_id) = owner_with_bot(&st, user, &name, class, gid).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        c.query_drop(format!(
+            "UPDATE {p}bot_data SET level = {level}, mana = 300 WHERE bot_id = {bot_id}"
+        ))
+        .await
+        .unwrap();
+        owner.zone_to(3, 0);
+        owner
+            .wait_until(
+                |m| m.me.zone_id == 3 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("the owner zoned");
+        owner
+            .wait_until(
+                |m| {
+                    m.spawns.values().any(|s| s.info.name.starts_with("Botone"))
+                        && m.spawn_by_name("Dummy_Engaged").is_some()
+                },
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the bot and the dummy are in the zone");
+        let dummy = owner.with_model(|m| m.spawn_by_name("Dummy_Engaged").unwrap().info.id as u16);
+        owner.say(&format!("^spellaggrochecks {spell_type} 0 spawned"));
+        owner.say(&format!("^spellresistlimits {spell_type} 0 spawned"));
+        // some types are held by default (the stock settings of the class): let this one go
+        owner.say(&format!("^spellholds {spell_type} 0 spawned"));
+        // a debuff is cast on a target of 20 to 99 percent of its hit points by default: any target will do
+        owner.say(&format!("^spellmaxthresholds {spell_type} 100 spawned"));
+        let begins = |m: &eq_bot::model::Model| {
+            m.op_counts
+                .get(&eq_rof2::ops::OP_BeginCast.0)
+                .copied()
+                .unwrap_or(0)
+        };
+        let before = owner.with_model(begins);
+        owner.target_id(dummy);
+        owner.say("^attack");
+        owner
+            .wait_until(|m| begins(m) > before, Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the bot begins casting spell {spell} of type {spell_type}: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.clone())
+                )
+            });
+    });
+}
+
+/// `Bot::BotCastLifetap`-type nukes (botspellsai.cpp): a necromancer bot casts its Lifetap (341) at its target.
+#[test]
+fn a_necromancer_bot_casts_its_lifetap() {
+    engaged_cast("lifetapowner", 11, 3011, 341, 6, 5, 912, 1900086);
+}
+
+/// A wizard bot roots its target with Root (230, wizard level 3), the root of its list (type 2).
+#[test]
+fn a_wizard_bot_casts_its_root() {
+    engaged_cast("rootowner", 12, 3012, 230, 2, 5, 913, 1900087);
+}
+
+/// A shaman bot casts Malaise (110, shaman level 18), the debuff of its list (type 14), at its target.
+#[test]
+fn a_shaman_bot_casts_its_debuff() {
+    engaged_cast("debuffowner", 10, 3010, 110, 14, 20, 914, 1900088);
+}
+
+/// A cleric bot buffs in combat: Courage (202, the real spell) is the in-combat buff of its list (type 10), cast while the
+/// bot, below its stop melee level, fights.
+#[test]
+fn a_cleric_bot_casts_its_in_combat_buff() {
+    engaged_cast("combatbuffowner", 2, 3002, 202, 10, 5, 915, 1900089);
+}

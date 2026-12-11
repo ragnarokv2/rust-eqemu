@@ -680,7 +680,7 @@ Range:MaxDistanceToClickDoors	present	crates/zone/src/doors.rs	-	int
 Bots:Enabled	present	crates/world/src/db.rs	-	bool
 Bots:BotExpansionSettings	present	crates/zone/src/bot/commands/manage.rs	-	int
 Bots:AllowCamelCaseNames	present	crates/zone/src/bot/commands/manage.rs	-	bool
-Bots:AllowBotEquipAnyRaceGear	present	crates/zone/src/bot/commands/itemuse.rs	-	bool
+Bots:AllowBotEquipAnyRaceGear	present	crates/zone/src/bot/commands/db.rs	-	bool
 Bots:CommandSpellRank	missing		-	int
 Bots:CreationLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:FinishBuffing	present	crates/zone/src/bot/spells/cast.rs	-	bool

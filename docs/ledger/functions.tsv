@@ -826,7 +826,7 @@ zone/botspellsai.cpp Bot::AI_Bot_Event_SpellCastFinished	present	crates/zone/src
 zone/botspellsai.cpp Bot::AI_EngagedCastCheck	present	crates/zone/src/bot/spells/ai_check.rs	-	
 zone/botspellsai.cpp Bot::AI_IdleCastCheck	present	crates/zone/src/bot/spells/ai_check.rs	-	
 zone/botspellsai.cpp Bot::AI_PursueCastCheck	present	crates/zone/src/bot/spells/ai_check.rs	-	
-zone/botspellsai.cpp Bot::AddSpellToBotEnforceList	unknown		-	
+zone/botspellsai.cpp Bot::AddSpellToBotEnforceList	present	crates/zone/src/bot/spells/list.rs	-	evidence.tsv
 zone/botspellsai.cpp Bot::AddSpellToBotList	present	crates/zone/src/bot/spells/list.rs	-	
 zone/botspellsai.cpp Bot::BotCastCure	present	crates/zone/src/bot/spells/cure.rs	-	
 zone/botspellsai.cpp Bot::BotCastHeal	present	crates/zone/src/bot/spells/ai_cast.rs	-	
@@ -837,20 +837,20 @@ zone/botspellsai.cpp Bot::CanUseBotSpell	present	crates/zone/src/bot/commands/di
 zone/botspellsai.cpp Bot::GetBestBotMagicianPetSpell	present	crates/zone/src/bot/pets.rs	-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForCharm	unknown		-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForCure	present	crates/zone/src/bot/spells/cure.rs	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForFastHeal	unknown		-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForGroupCompleteHeal	unknown		-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHeal	unknown		-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHealOverTime	unknown		-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForHealOverTime	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForFastHeal	present	crates/zone/src/bot/spells/selectors.rs	-	evidence.tsv
+zone/botspellsai.cpp Bot::GetBestBotSpellForGroupCompleteHeal	present	crates/zone/src/bot/spells/selectors.rs	-	evidence.tsv
+zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHeal	present	crates/zone/src/bot/spells/selectors.rs	-	evidence.tsv
+zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHealOverTime	present	crates/zone/src/bot/spells/selectors.rs	-	evidence.tsv
+zone/botspellsai.cpp Bot::GetBestBotSpellForHealOverTime	present	crates/zone/src/bot/spells/selectors.rs	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetBestBotSpellForMez	unknown		-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForNukeByBodyType	present	crates/zone/src/bot/spells/nukes.rs	-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForNukeByTargetType	present	crates/zone/src/bot/spells/nukes.rs	-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForPercentageHeal	present	crates/zone/src/bot/spells/selectors.rs	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForRegularSingleTargetHeal	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForRegularSingleTargetHeal	present	crates/zone/src/bot/spells/selectors.rs	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetBestBotSpellForResistDebuff	unknown		-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForRez	unknown		-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForStunByTargetType	present	crates/zone/src/bot/spells/nukes.rs	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForVeryFastHeal	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForVeryFastHeal	present	crates/zone/src/bot/spells/selectors.rs	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetBestBotWizardNukeSpellByTargetResists	present	crates/zone/src/bot/spells/nukes.rs	-	
 zone/botspellsai.cpp Bot::GetBotMagicianPetType	present	crates/zone/src/bot/pets.rs	-	
 zone/botspellsai.cpp Bot::GetBotSpellsBySpellType	present	crates/zone/src/bot/pets.rs	-	
@@ -864,7 +864,7 @@ zone/botspellsai.cpp Bot::GetFirstIncomingMobToMez	present	crates/zone/src/bot/s
 zone/botspellsai.cpp Bot::GetPrioritizedBotSpellsBySpellType	present	crates/zone/src/bot/spells/prioritized.rs	-	
 zone/botspellsai.cpp Bot::HasBotSpellEntry	unknown		-	
 zone/botspellsai.cpp Bot::IsValidSpellRange	present	crates/zone/src/bot/spells/immunity.rs	-	
-zone/botspellsai.cpp IsSpellInBotList	unknown		-	
+zone/botspellsai.cpp IsSpellInBotList	present	crates/zone/src/bot/spells/list.rs	-	evidence.tsv
 zone/botspellsai.cpp ZoneDatabase::GetBotSpells	present	crates/zone/src/bot/spells/list.rs	-	
 zone/cheat_manager.cpp CheatManager::CheatDetected	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cheat_manager.cpp CheatManager::CheckMemTimer	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv

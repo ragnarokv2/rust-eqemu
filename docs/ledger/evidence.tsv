@@ -4394,3 +4394,12 @@ functions	zone/merc.cpp NPC::GetMercenaryTypesList	present	crates/zone/src/merc.
 functions	zone/bot.cpp Bot::Signal	present	crates/zone/src/quest_api.rs	HostAction::SignalNpc { npc, signal }
 functions	zone/bot.cpp Bot::SendPayload	present	crates/zone/src/quest_api.rs	// EVENT_PAYLOAD with "payload_id payload_value"
 functions	zone/bot.cpp Bot::GetAOERange	present	crates/zone/src/spell_targets.rs	pub(crate) fn caster_aoe_range
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForFastHeal	present	crates/zone/src/bot/spells/selectors.rs	pub(crate) fn bot_best_single_heal(
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForRegularSingleTargetHeal	present	crates/zone/src/bot/spells/selectors.rs	pub(crate) fn bot_best_single_heal(
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForVeryFastHeal	present	crates/zone/src/bot/spells/selectors.rs	pub(crate) fn bot_best_single_heal(
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForHealOverTime	present	crates/zone/src/bot/spells/selectors.rs	pub(crate) fn bot_best_single_heal(
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHeal	present	crates/zone/src/bot/spells/selectors.rs	fn bot_best_group_heal(
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHealOverTime	present	crates/zone/src/bot/spells/selectors.rs	fn bot_best_group_heal(
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForGroupCompleteHeal	present	crates/zone/src/bot/spells/selectors.rs	fn bot_best_group_heal(
+functions	zone/botspellsai.cpp Bot::AddSpellToBotEnforceList	present	crates/zone/src/bot/spells/list.rs	// AddSpellToBotEnforceList stores `maxlevel`
+functions	zone/botspellsai.cpp IsSpellInBotList	present	crates/zone/src/bot/spells/list.rs	!spell_list.entries.iter().any(|s| s.spellid == e.spellid)

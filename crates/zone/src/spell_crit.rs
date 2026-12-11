@@ -420,6 +420,12 @@ impl Server {
         let wizard = client_class.is_some_and(|(is_wizard, level)| {
             is_wizard && i32::from(level) >= self.rules.i("Spells:WizCritLevel")
         });
+        // `(IsMerc() && GetClass() == CASTERDPS)` in the innate critical's branch (the entry test is not the merc's)
+        let merc_wizard = self.entity.npcs.get(&caster).is_some_and(|n| {
+            n.merc.is_some()
+                && n.class_ == crate::merc_ai::CASTERDPS
+                && i32::from(n.level) >= self.rules.i("Spells:WizCritLevel")
+        });
         let focus = i64::from(self.focus_effect(caster, FocusKind::Damage, spell));
         let fc = self.fc_damage(caster, target, spell, false);
         let extra = self.extra_spell_dmg_of(caster, spell, base);
@@ -441,7 +447,9 @@ impl Server {
                 critical = true;
                 ratio += self.crit_bonus_sum(caster, SPELL_CRIT_DMG_INCREASE);
                 ratio += self.bonus_limit_max(caster, CRITICAL_SPELL_CHANCE);
-            } else if wizard && self.roll_percent(i64::from(self.rules.i("Spells:WizCritChance"))) {
+            } else if (wizard || merc_wizard)
+                && self.roll_percent(i64::from(self.rules.i("Spells:WizCritChance")))
+            {
                 // the Wizard innate critical: a random ratio, not a set one
                 let (lo, hi) = (
                     self.rules.i("Spells:WizardCritMinimumRandomRatio"),

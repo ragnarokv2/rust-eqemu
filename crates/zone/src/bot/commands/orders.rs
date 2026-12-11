@@ -190,8 +190,10 @@ impl Server {
                 continue;
             }
             self.bot_wipe_hate_list(b);
-            // `!GetGroup() && !GetRaid()`; TODO(B7): a bot's group and raid, none until then
-            let grouped = false;
+            // `!GetGroup() && !GetRaid()`
+            let bot_name = self.mob_latin1_name(b).unwrap_or_default();
+            let grouped = self.groups.get_group_by_client_name(&bot_name).is_some()
+                || self.raid_id_of(&bot_name).is_some();
             if !grouped {
                 self.set_bot_follow(b, 0, false);
             } else if reset {
@@ -203,7 +205,11 @@ impl Server {
                 }
                 self.set_bot_follow(b, next, true);
             }
-            // TODO(B7): the bot's pet: WipeHateList and SetFollowID(the bot)
+            // the bot's pet: WipeHateList and SetFollowID(the bot)
+            if let Some(n) = self.pet_of(b).and_then(|p| self.entity.npcs.get_mut(&p)) {
+                n.combat.hate.clear();
+                n.follow_id = b;
+            }
         }
         if current || bot_count == 0 {
             return;

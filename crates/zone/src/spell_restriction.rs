@@ -678,8 +678,9 @@ impl Server {
         if matches!(entry.formula.target_type, 32 | 33) {
             return None;
         }
-        // IsClient() / IsBot() (`IsOfClientBotMerc`)
+        // `IsOfClientBotMerc`: a bot or a merc counts as a player here
         let pc = self.entity.clients.contains_key(&target)
+            || self.is_merc_entity(target)
             || self
                 .entity
                 .npcs

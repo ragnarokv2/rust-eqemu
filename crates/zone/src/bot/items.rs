@@ -133,7 +133,7 @@ impl Server {
         self.npc_update_light(bot);
     }
 
-    fn bot_id_of_entity(&self, bot: u16) -> u32 {
+    pub(crate) fn bot_id_of_entity(&self, bot: u16) -> u32 {
         self.entity
             .npcs
             .get(&bot)

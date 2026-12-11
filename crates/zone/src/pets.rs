@@ -1952,7 +1952,20 @@ impl Server {
             .filter(|(_, o)| self.entity.npcs.contains_key(o))
             .collect();
         for (pet, owner) in pairs {
+            // attack.cpp:3255-3270: a bot's pet is told of its owner's enemies only when it is not a familiar and
+            // the bot has it under control (`HasControllablePet(BotAnimEmpathy::Attack)`)
+            let bot_pet_listens = self.entity.npcs.get(&owner).is_none_or(|n| n.bot.is_none())
+                || (self.bot_has_controllable_pet(owner, 2)
+                    && self
+                        .entity
+                        .npcs
+                        .get(&pet)
+                        .and_then(|p| p.pet.as_ref())
+                        .is_some_and(|p| p.pet_type != pet_type::FAMILIAR));
             for (from, to) in [(owner, pet), (pet, owner)] {
+                if from == owner && !bot_pet_listens {
+                    continue;
+                }
                 let Some(top) = self
                     .entity
                     .npcs
@@ -3703,5 +3716,51 @@ mod tests {
         let p = s.pet_state_of(bot).unwrap();
         assert_eq!((p.spell_id, p.hp, p.mana), (5, 9, 4));
         assert!(s.pet_to_save(bot).is_none());
+    }
+
+    /// attack.cpp:3255-3270: what a bot hates its pet hates too, unless the pet is a familiar or the bot has no control
+    /// of it (an enchanter's animation pet without the AA).
+    #[tokio::test]
+    async fn a_bots_pet_hates_what_its_bot_hates_when_it_listens() {
+        let (mut s, bot, _npc, _owner) = crate::bot::spells::casting::tests::world().await;
+        let mut st = PetState::new(bot, b"Warbot".to_vec(), pet_type::NORMAL, 5, 0);
+        st.owner_npc = true;
+        st.owner_bot = true;
+        let mut pet = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+        pet.pet = Some(st);
+        let pet = s.add_npc(pet);
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .combat
+            .hate
+            .add(99, 5, 0);
+        s.npc_owned_pets_share_hate();
+        assert_eq!(s.entity.npcs[&pet].combat.hate.target(), Some(99));
+        // a familiar does not
+        s.entity.npcs.get_mut(&pet).unwrap().combat.hate.clear();
+        s.entity
+            .npcs
+            .get_mut(&pet)
+            .unwrap()
+            .pet
+            .as_mut()
+            .unwrap()
+            .pet_type = pet_type::FAMILIAR;
+        s.npc_owned_pets_share_hate();
+        assert!(s.entity.npcs[&pet].combat.hate.target().is_none());
+        // nor an animation pet of an enchanter
+        s.entity
+            .npcs
+            .get_mut(&pet)
+            .unwrap()
+            .pet
+            .as_mut()
+            .unwrap()
+            .pet_type = pet_type::ANIMATION;
+        s.entity.npcs.get_mut(&bot).unwrap().class_ = 14;
+        s.npc_owned_pets_share_hate();
+        assert!(s.entity.npcs[&pet].combat.hate.target().is_none());
     }
 }

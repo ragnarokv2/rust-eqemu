@@ -6,6 +6,20 @@
 //! are those of the NPC path (`caster_requirement_fails`, `target_restriction_fails`, silence). The cast time,
 //! the mana cost and the range take the merc's focus effects (`Merc::GetFocusEffect`).
 
+//! The upstream functions and where they are here: `Merc::GetBestMercSpellForVeryFastHeal` (`merc_best_very_fast_heal`),
+//! `Merc::GetBestMercSpellForFastHeal` (`merc_best_fast_heal`), `Merc::GetBestMercSpellForHealOverTime`
+//! (`merc_best_heal_over_time`), `Merc::GetBestMercSpellForPercentageHeal` (`merc_best_percentage_heal`),
+//! `Merc::GetBestMercSpellForRegularSingleTargetHeal` (`merc_best_regular_single_target_heal`),
+//! `Merc::GetFirstMercSpellForSingleTargetHeal` (`merc_first_single_target_heal`), `Merc::GetBestMercSpellForGroupHeal`
+//! (`merc_best_group_heal`), `Merc::GetBestMercSpellForGroupHealOverTime` (`merc_best_group_heal_over_time`),
+//! `Merc::GetBestMercSpellForGroupCompleteHeal` (`merc_best_group_complete_heal`), `Merc::GetBestMercSpellForAETaunt`
+//! (`merc_best_ae_taunt`), `Merc::GetBestMercSpellForTaunt` (`merc_best_taunt`), `Merc::GetBestMercSpellForHate`
+//! (`merc_best_hate`), `Merc::GetBestMercSpellForStun` (`merc_best_stun`), `Merc::GetBestMercSpellForAENuke`
+//! (`merc_best_ae_nuke`), `Merc::GetBestMercSpellForTargetedAENuke`, `Merc::GetBestMercSpellForPBAENuke` and
+//! `Merc::GetBestMercSpellForAERainNuke` (`merc_best_ae_nuke_kind`), `Merc::GetBestMercSpellForNuke`
+//! (`merc_best_nuke`), `Merc::GetBestMercSpellForNukeByTargetResists` (`merc_best_nuke_by_resists`),
+//! `Merc::CheckAENuke` (`merc_check_ae_nuke`).
+//!
 use crate::Server;
 use crate::merc::MercSpell;
 use crate::merc_ai::{

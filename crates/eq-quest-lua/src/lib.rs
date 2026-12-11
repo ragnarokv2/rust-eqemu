@@ -660,6 +660,9 @@ pub(crate) struct State {
     /// `bot.lua` / `global_bot.lua` (`GetQIByBotQuest`)
     bot: Option<bool>,
     global_bot: Option<bool>,
+    /// `merc.lua` / `global_merc.lua` (`GetQIByMercQuest`)
+    merc: Option<bool>,
+    global_merc: Option<bool>,
     global_npc: Option<bool>,
     /// `_zone_quest_status` / `_global_zone_quest_status`
     zone_script: Option<bool>,
@@ -984,6 +987,42 @@ impl QuestEngine {
         ret
     }
 
+    /// `QuestParserCollection::MercHasQuestSub`: `merc.lua` or `global_merc.lua` has the event's function.
+    pub fn merc_has_sub(&self, event: Event) -> bool {
+        let name = event.lua_name();
+        (self.0.ensure_merc(false) && self.0.has_function(name, "merc"))
+            || (self.0.ensure_merc(true) && self.0.has_function(name, "global_merc"))
+    }
+
+    /// `QuestParserCollection::EventMerc`: `merc.lua`, then `global_merc.lua` (first non-zero return wins).
+    /// The script's `e.self` is the merc; the other event fields are the NPC event's.
+    pub fn event_merc(
+        &self,
+        event: Event,
+        merc: u32,
+        init: Option<EntRef>,
+        data: &str,
+        extra_data: u32,
+        extra_pointers: &[EntRef],
+    ) -> i32 {
+        let a = NpcArgs {
+            event,
+            npc: merc,
+            init,
+            data,
+            extra_data,
+            extra_pointers,
+            trade: None,
+        };
+        let mut ret = 0;
+        for (global, package) in [(false, "merc"), (true, "global_merc")] {
+            if ret == 0 && self.0.ensure_merc(global) {
+                ret = self.0.call_npc(package, &a);
+            }
+        }
+        ret
+    }
+
     /// `QuestParserCollection::PlayerHasQuestSub`: `player.lua` or `global_player.lua` has the event's
     /// function, or an encounter registered a player handler for it.
     pub fn player_has_sub(&self, event: Event) -> bool {
@@ -1187,6 +1226,8 @@ impl Inner {
             st.global_player = None;
             st.bot = None;
             st.global_bot = None;
+            st.merc = None;
+            st.global_merc = None;
             st.global_npc = None;
             st.zone_script = None;
             st.global_zone = None;
@@ -1555,6 +1596,39 @@ impl Inner {
                 format!("{dir}/{zone}/bot_v{ver}"),
                 format!("{dir}/{zone}/bot"),
                 format!("{dir}/global/bot"),
+            ];
+            if let Some(p) = first_existing(&c) {
+                return Some(p);
+            }
+        }
+        None
+    }
+
+    fn ensure_merc(&self, global: bool) -> bool {
+        if global {
+            self.ensure_simple(
+                |s| &mut s.global_merc,
+                || self.find_global("global_merc"),
+                "global_merc",
+            )
+        } else {
+            self.ensure_simple(|s| &mut s.merc, || self.find_merc_script(), "merc")
+        }
+    }
+
+    /// `GetQIByMercQuest`
+    fn find_merc_script(&self) -> Option<PathBuf> {
+        if !self.host.zone_loaded() {
+            return None;
+        }
+        let zone = self.host.zone_short_name();
+        let ver = self.host.instance_version();
+        for dir in self.dirs() {
+            let c = [
+                format!("{dir}/{zone}/v{ver}/merc"),
+                format!("{dir}/{zone}/merc_v{ver}"),
+                format!("{dir}/{zone}/merc"),
+                format!("{dir}/global/merc"),
             ];
             if let Some(p) = first_existing(&c) {
                 return Some(p);

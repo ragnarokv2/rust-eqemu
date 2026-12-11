@@ -744,6 +744,8 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     let t = &n.npc_type.combat;
     let mut m = Mob {
         is_npc: true,
+        // IsMerc(): the `IsOfClientBotMerc` branches of the formulas, the merc haste caps
+        is_merc: n.merc.is_some(),
         ai_controlled: true,
         bodytype: n.bodytype,
         str: t.strength,
@@ -2017,6 +2019,7 @@ impl Server {
                     .add_hate(source, hate + i64::from(hit.damage_done < 0), dmg, rampage);
                 // a pet's target hates the pet's owner too (AddToHateList "if other is a pet")
                 self.pet_owner_joins_hate(source, target);
+                self.merc_owner_joins_hate(source, target);
             }
             if first_hate {
                 // EVENT_AGGRO and EVENT_COMBAT (joined) for the NPC that was just drawn into combat

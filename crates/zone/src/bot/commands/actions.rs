@@ -1,5 +1,5 @@
 //! `^summon`, `^taunt`, `^release`, `^suspend` (zone/bot_commands/bot_bot.cpp, bot_taunt.cpp, bot_release.cpp,
-//! bot_suspend.cpp). TODO(B7): the bots' pets (`HasPet`, `GetPet`) are not here yet; the pet branches are skipped.
+//! bot_suspend.cpp).
 
 use super::actionable::{AbType, abm};
 use super::chat;
@@ -53,7 +53,17 @@ impl Server {
                 crate::movement::teleport(n, pos[0], pos[1], pos[2], pos[3]);
             }
             self.do_anim(b, 0);
-            // TODO(B7): the pet is summoned with its owner
+            // HasPet: a pet that is controllable forgets its fight, then it is teleported to the client too
+            if let Some(pet) = self.pet_of(b) {
+                let wipe = self.bot_has_controllable_pet(b, 3);
+                if let Some(n) = self.entity.npcs.get_mut(&pet) {
+                    if wipe {
+                        n.combat.hate.clear();
+                        n.combat.target = None;
+                    }
+                    crate::movement::teleport(n, pos[0], pos[1], pos[2], pos[3]);
+                }
+            }
         }
         let text = if sbl.len() == 1 {
             format!("Summoned {} to you.", self.bot_name_of(sbl[0]))
@@ -183,13 +193,42 @@ impl Server {
                 count += 1;
             }
         }
-        // TODO(B7): pet taunting (`^taunt on pet`): the bot's pet
-        if count > 0 {
+        let mut pet_count = 0;
+        if pet {
+            for &b in &sbl {
+                let Some(pet_id) = self.pet_of(b) else {
+                    continue;
+                };
+                let Some((class, level)) =
+                    self.entity.npcs.get(&pet_id).map(|n| (n.class_, n.level))
+                else {
+                    continue;
+                };
+                // the pet's GetSkill(SkillTaunt)
+                if self.combat_data.cap(class, level, SKILL_TAUNT) == 0 {
+                    continue;
+                }
+                if let Some(n) = self.entity.npcs.get_mut(&pet_id) {
+                    n.taunting = state;
+                }
+                self.bot_raid_group_say(
+                    b,
+                    &format!(
+                        "My Pet is {} taunting.",
+                        if state { "now" } else { "no longer" }
+                    ),
+                );
+                pet_count += 1;
+            }
+        }
+        if count > 0 || pet_count > 0 {
             self.bot_msg(
                 id,
                 chat::GREEN,
                 &format!(
-                    "{count} of your bots are {} taunting.",
+                    "{} of your {} are {} taunting.",
+                    if count > 0 { count } else { pet_count },
+                    if count > 0 { "bots" } else { "bots' pets" },
                     if state { "now" } else { "no longer" }
                 ),
             );
@@ -232,13 +271,25 @@ impl Server {
             return;
         }
         for &b in &sbl {
-            if let Some(n) = self.entity.npcs.get_mut(&b) {
-                if !suspend {
-                    n.combat.hate.clear();
-                }
-                if let Some(s) = n.bot.as_deref_mut() {
-                    s.orders.pause_ai = suspend;
-                }
+            if !suspend && let Some(n) = self.entity.npcs.get_mut(&b) {
+                n.combat.hate.clear();
+            }
+            // bot_release.cpp: a pet that is controllable forgets its fight (the suspend has no pet branch)
+            if !suspend
+                && let Some(pet) = self.pet_of(b)
+                && self.bot_has_controllable_pet(b, 3)
+                && let Some(n) = self.entity.npcs.get_mut(&pet)
+            {
+                n.combat.hate.clear();
+                n.combat.target = None;
+            }
+            if let Some(s) = self
+                .entity
+                .npcs
+                .get_mut(&b)
+                .and_then(|n| n.bot.as_deref_mut())
+            {
+                s.orders.pause_ai = suspend;
             }
         }
         self.bot_msg(

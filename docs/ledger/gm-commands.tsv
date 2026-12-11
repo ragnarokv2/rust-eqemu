@@ -76,7 +76,7 @@ unit	state	rust	eq-bot	note
 #loc	present	crates/zone/src/gmcmd_more.rs	tests/scenarios/gm_commands.rs tests/scenarios/gm_destructive.rs tests/scenarios/gm_events.rs tests/scenarios/gm_sub_commands.rs tests/scenarios/zone_opcodes_g7b.rs tests/scenarios/zone_opcodes_happy_g7b.rs	command_loc
 #logs	present	crates/zone/src/gmcmd_rest16.rs	tests/scenarios/gm_commands.rs	command_logs
 #lootsim	present	crates/zone/src/gmcmd_rest26.rs	tests/scenarios/gm_commands.rs	command_lootsim
-#makepet	present	crates/zone/src/gmcmd_rest4.rs	tests/scenarios/gm_commands.rs	command_makepet
+#makepet	present	crates/zone/src/gmcmd_rest4.rs	tests/scenarios/corpse_gate.rs tests/scenarios/gm_commands.rs	command_makepet
 #memspell	present	crates/zone/src/gmcmd_cmds.rs	tests/scenarios/gm_commands.rs tests/scenarios/gm_events.rs	command_memspell
 #merchantshop	present	crates/zone/src/gmcmd_rest4.rs	tests/scenarios/gm_commands.rs	command_merchantshop
 #modifynpcstat	present	crates/zone/src/gmcmd_rest6.rs	tests/scenarios/gm_commands.rs	command_modifynpcstat

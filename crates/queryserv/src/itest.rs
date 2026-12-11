@@ -1,6 +1,6 @@
 //! Integration test: a fake world and fake zones talk to `serve` over localhost TCP; every write lands in
 //! zz_rustqs_* copies (CREATE TABLE ... LIKE the real ones), dropped afterwards even on failure.
-//! Skips (passes with a note) when the local database is not reachable.
+//! Skips (passes with a note) without `EQEMU_SERVER_DIR`; fails when it is set and its database is not reachable.
 
 use super::*;
 use mysql_async::prelude::*;
@@ -41,8 +41,9 @@ where
     };
     let db = Db::connect(&cfg.qs_db);
     let Ok(mut c) = db.pool.get_conn().await else {
-        eprintln!("database not reachable, skipping DB test");
-        return;
+        panic!(
+            "the queryserv database test: EQEMU_SERVER_DIR is set but its database is not reachable; start it (crates/eq-bot/acceptance-db.sh) or unset EQEMU_SERVER_DIR to skip the database tests"
+        );
     };
     for t in TABLES {
         let s = Tables::SCRATCH.name(t);

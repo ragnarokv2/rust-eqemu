@@ -541,8 +541,7 @@ async fn database_load_inject_rename_and_deprecated() {
     };
     let pool = mysql_async::Pool::new(opts);
     let Ok(mut c) = pool.get_conn().await else {
-        eprintln!("database not reachable, skipping db test");
-        return;
+        eq_db_repos::conn::database_unreachable("the eq-log database test");
     };
     let pre = format!("zz_{}_eqlog_", std::process::id());
     let (cats, hooks) = (

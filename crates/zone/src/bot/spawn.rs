@@ -456,6 +456,8 @@ impl Server {
             return;
         };
         let old_race = matches!(n.race, RACE_BARBARIAN | RACE_DWARF | RACE_TROLL | RACE_OGRE);
+        // `CalcBotStats(false)` comes first in the constructor: the maximums are the calculated ones, not the row's
+        self.bot_calc_vitals(bot);
         if self.rules.b("Spells:BuffsFadeOnDeath") {
             self.fade_non_persist_buffs(bot);
         }
@@ -965,8 +967,6 @@ mod tests {
         let dead = |s: &mut crate::Server| {
             let mut n = bot_from_data(&row(), None);
             n.current_hp = 0;
-            n.max_hp = 500;
-            n.max_mana = 80;
             n.mob.mana = 80;
             let _ = s;
             n
@@ -974,14 +974,16 @@ mod tests {
         s.rules.set("Bots:ResurrectionSickness", "false");
         let n = dead(&mut s);
         let id = s.bot_spawn(n, owner).await.unwrap();
-        assert_eq!(s.entity.npcs[&id].current_hp, 25);
-        assert_eq!(s.entity.npcs[&id].mob.mana, 4);
+        let (max_hp, max_mana) = (s.entity.npcs[&id].max_hp, s.entity.npcs[&id].max_mana);
+        assert!(max_hp > 0);
+        assert_eq!(s.entity.npcs[&id].current_hp, max_hp / 20);
+        assert_eq!(s.entity.npcs[&id].mob.mana, max_mana / 20);
         s.bot_depop(id);
         s.entity.npcs.remove(&id);
         s.rules.set("Bots:ResurrectionSickness", "true");
         let n = dead(&mut s);
         let id = s.bot_spawn(n, owner).await.unwrap();
-        assert_eq!(s.entity.npcs[&id].current_hp, 100);
+        assert_eq!(s.entity.npcs[&id].current_hp, s.entity.npcs[&id].max_hp / 5);
         assert_eq!(s.entity.npcs[&id].mob.mana, 0);
     }
 }

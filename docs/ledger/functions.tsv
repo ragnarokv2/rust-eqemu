@@ -2918,7 +2918,7 @@ zone/entity.cpp EntityList::GetRaidByClient	present	crates/eq-quest-lua/src/api.
 zone/entity.cpp EntityList::GetRaidByID	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetRaidByName	present	crates/zone/src/raids.rs	-	
 zone/entity.cpp EntityList::GetRandomBot	excluded	S1 bots	-	evidence.tsv
-zone/entity.cpp EntityList::GetRandomClient	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetRandomClient	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetRandomMob	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetRandomNPC	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetSpawnByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
@@ -3051,7 +3051,7 @@ zone/entity.cpp EntityList::UpdateQGlobal	excluded	the port keeps no quest globa
 zone/entity.cpp EntityList::UpdateWho	present	crates/zone/src/entity.rs	-	
 zone/entity.cpp EntityList::ZoneWho	present	crates/zone/src/chat.rs	-	
 zone/entity.cpp EntityList::~EntityList	excluded	a destructor: the entity list is dropped with the server	-	evidence.tsv
-zone/exp.cpp Client::AddEXP	present	crates/zone/src/death.rs	-	
+zone/exp.cpp Client::AddEXP	present	crates/eq-quest-lua/src/host.rs	-	
 zone/exp.cpp Client::AddLeadershipEXP	present	crates/zone/src/leadership.rs	-	
 zone/exp.cpp Client::AddLevelBasedExp	present	crates/zone/src/quest.rs	-	
 zone/exp.cpp Client::CalcEXP	present	crates/eq-formulas/src/formulas.rs	-	
@@ -3433,7 +3433,7 @@ zone/groups.cpp Group::GetAvgLevel	present	crates/eq-quest-lua/src/api.rs	-	evid
 zone/groups.cpp Group::GetBotList	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::GetClientList	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::GetClientNameByIndex	present	crates/zone/src/adventure.rs	-	evidence.tsv
-zone/groups.cpp Group::GetHighestLevel	present	crates/zone/src/groups.rs	-	evidence.tsv
+zone/groups.cpp Group::GetHighestLevel	present	crates/zone/src/groups.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/groups.cpp Group::GetLeaderName	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/groups.cpp Group::GetLowestLevel	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/groups.cpp Group::GetMemberList	excluded	S1 bots	-	evidence.tsv
@@ -7255,7 +7255,7 @@ zone/mob.cpp Mob::FaceTarget	present	crates/zone/src/quest_mob_ops.rs	-
 zone/mob.cpp Mob::FillSpawnStruct	present	crates/zone/src/client.rs	-	
 zone/mob.cpp Mob::FindDestGroundZ	present	crates/zone/src/movement.rs	-	
 zone/mob.cpp Mob::FindGroundZ	present	crates/eq-quest-lua/src/host.rs	-	
-zone/mob.cpp Mob::GMMove	present	crates/zone/src/ai.rs	-	2 definitions
+zone/mob.cpp Mob::GMMove	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
 zone/mob.cpp Mob::GetActSpellCasttime	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::GetAppearanceValue	present	crates/zone/src/npc.rs	-	
 zone/mob.cpp Mob::GetArchetype	present	crates/zone/src/bot/spells/casting.rs	-	
@@ -11239,7 +11239,7 @@ zone/water_map_v2.cpp WaterMapV2::WaterMapV2	present	crates/eq-map/src/water.rs	
 zone/water_map_v2.cpp WaterMapV2::~WaterMapV2	excluded	a destructor	-	evidence.tsv
 zone/waypoints.cpp Bot::RunTo	excluded	S1 bots	-	evidence.tsv
 zone/waypoints.cpp Bot::WalkTo	excluded	S1 bots	-	evidence.tsv
-zone/waypoints.cpp Mob::CalculateDistance	present	crates/zone/src/movement.rs	-	2 definitions
+zone/waypoints.cpp Mob::CalculateDistance	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
 zone/waypoints.cpp Mob::FixZ	present	crates/zone/src/movement.rs	-	
 zone/waypoints.cpp Mob::GetFixedZ	present	crates/zone/src/gmcmd_edit.rs	-	
 zone/waypoints.cpp Mob::GetZOffset	present	crates/zone/src/gmcmd_gap_a.rs	-	

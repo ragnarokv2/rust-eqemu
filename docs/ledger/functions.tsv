@@ -557,7 +557,7 @@ zone/bot.cpp Bot::Sit	unknown		-
 zone/bot.cpp Bot::Spawn	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot.cpp Bot::SpawnedBotCount	unknown		-	
 zone/bot.cpp Bot::SpellEffect	unknown		-	
-zone/bot.cpp Bot::SpellOnTarget	unknown		-	
+zone/bot.cpp Bot::SpellOnTarget	present	crates/zone/src/bot/spells/targets.rs	-	
 zone/bot.cpp Bot::SpellProcess	unknown		-	
 zone/bot.cpp Bot::Stand	unknown		-	
 zone/bot.cpp Bot::TargetValidation	present	crates/zone/src/bot/spells/casting.rs	-	
@@ -826,45 +826,45 @@ zone/botspellsai.cpp Bot::AI_Bot_Event_SpellCastFinished	present	crates/zone/src
 zone/botspellsai.cpp Bot::AI_EngagedCastCheck	present	crates/zone/src/bot/spells/ai_check.rs	-	
 zone/botspellsai.cpp Bot::AI_IdleCastCheck	present	crates/zone/src/bot/spells/ai_check.rs	-	
 zone/botspellsai.cpp Bot::AI_PursueCastCheck	present	crates/zone/src/bot/spells/ai_check.rs	-	
-zone/botspellsai.cpp Bot::AddSpellToBotEnforceList	unknown		-	
+zone/botspellsai.cpp Bot::AddSpellToBotEnforceList	present	crates/zone/src/bot/spells/list.rs	-	
 zone/botspellsai.cpp Bot::AddSpellToBotList	present	crates/zone/src/bot/spells/list.rs	-	
 zone/botspellsai.cpp Bot::BotCastCure	present	crates/zone/src/bot/spells/cure.rs	-	
 zone/botspellsai.cpp Bot::BotCastHeal	present	crates/zone/src/bot/spells/ai_cast.rs	-	
 zone/botspellsai.cpp Bot::BotCastMez	present	crates/zone/src/bot/spells/mez.rs	-	
 zone/botspellsai.cpp Bot::BotCastNuke	present	crates/zone/src/bot/spells/nukes.rs	-	
 zone/botspellsai.cpp Bot::BotCastPet	unknown		-	
-zone/botspellsai.cpp Bot::CanUseBotSpell	unknown		-	
+zone/botspellsai.cpp Bot::CanUseBotSpell	excluded	no caller: grep of CanUseBotSpell over zone/ world/ common/ finds only the definition and its declaration	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetBestBotMagicianPetSpell	unknown		-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForCharm	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForCharm	excluded	no caller: grep of GetBestBotSpellForCharm over zone/ world/ common/ finds only the definition and its declaration	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetBestBotSpellForCure	present	crates/zone/src/bot/spells/cure.rs	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForFastHeal	unknown		-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForGroupCompleteHeal	unknown		-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHeal	unknown		-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHealOverTime	unknown		-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForHealOverTime	unknown		-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForMez	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForFastHeal	present	crates/zone/src/bot/spells/selectors.rs	-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForGroupCompleteHeal	present	crates/zone/src/bot/spells/selectors.rs	-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHeal	present	crates/zone/src/bot/spells/selectors.rs	-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHealOverTime	present	crates/zone/src/bot/spells/selectors.rs	-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForHealOverTime	present	crates/zone/src/bot/spells/selectors.rs	-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForMez	excluded	no caller: grep of GetBestBotSpellForMez over zone/ world/ common/ finds only the definition and its declaration	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetBestBotSpellForNukeByBodyType	present	crates/zone/src/bot/spells/nukes.rs	-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForNukeByTargetType	present	crates/zone/src/bot/spells/nukes.rs	-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForPercentageHeal	present	crates/zone/src/bot/spells/selectors.rs	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForRegularSingleTargetHeal	unknown		-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForResistDebuff	unknown		-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForRez	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForRegularSingleTargetHeal	present	crates/zone/src/bot/spells/selectors.rs	-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForResistDebuff	excluded	no caller: grep of GetBestBotSpellForResistDebuff over zone/ world/ common/ finds only the definition and its declaration	-	evidence.tsv
+zone/botspellsai.cpp Bot::GetBestBotSpellForRez	excluded	no caller: grep of GetBestBotSpellForRez over zone/ world/ common/ finds only the definition and its declaration	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetBestBotSpellForStunByTargetType	present	crates/zone/src/bot/spells/nukes.rs	-	
-zone/botspellsai.cpp Bot::GetBestBotSpellForVeryFastHeal	unknown		-	
+zone/botspellsai.cpp Bot::GetBestBotSpellForVeryFastHeal	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/botspellsai.cpp Bot::GetBestBotWizardNukeSpellByTargetResists	present	crates/zone/src/bot/spells/nukes.rs	-	
 zone/botspellsai.cpp Bot::GetBotMagicianPetType	unknown		-	
 zone/botspellsai.cpp Bot::GetBotSpellsBySpellType	unknown		-	
 zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffect	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffectAndTargetType	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/botspellsai.cpp Bot::GetChanceToCastBySpellType	present	crates/zone/src/bot/spells/list.rs	-	
-zone/botspellsai.cpp Bot::GetDebuffBotSpell	unknown		-	
+zone/botspellsai.cpp Bot::GetDebuffBotSpell	excluded	no caller: grep of GetDebuffBotSpell over zone/ world/ common/ finds only the definition and its declaration	-	evidence.tsv
 zone/botspellsai.cpp Bot::GetFirstBotSpellBySpellType	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/botspellsai.cpp Bot::GetFirstBotSpellForSingleTargetHeal	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/botspellsai.cpp Bot::GetFirstIncomingMobToMez	present	crates/zone/src/bot/spells/mez.rs	-	
 zone/botspellsai.cpp Bot::GetPrioritizedBotSpellsBySpellType	present	crates/zone/src/bot/spells/prioritized.rs	-	
-zone/botspellsai.cpp Bot::HasBotSpellEntry	unknown		-	
+zone/botspellsai.cpp Bot::HasBotSpellEntry	present	crates/zone/src/bot/spells/state.rs	-	
 zone/botspellsai.cpp Bot::IsValidSpellRange	present	crates/zone/src/bot/spells/immunity.rs	-	
-zone/botspellsai.cpp IsSpellInBotList	unknown		-	
+zone/botspellsai.cpp IsSpellInBotList	present	crates/zone/src/bot/spells/list.rs	-	
 zone/botspellsai.cpp ZoneDatabase::GetBotSpells	present	crates/zone/src/bot/spells/list.rs	-	
 zone/cheat_manager.cpp CheatManager::CheatDetected	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cheat_manager.cpp CheatManager::CheckMemTimer	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv

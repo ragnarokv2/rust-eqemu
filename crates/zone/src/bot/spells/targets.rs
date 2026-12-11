@@ -317,7 +317,7 @@ mod tests {
     /// is a fair target.
     #[tokio::test]
     async fn a_bots_detrimental_spell_spares_clients_and_bots() {
-        let (mut s, bot, npc, owner) = world().await;
+        let (s, bot, npc, owner) = world().await;
         let nuke = crate::spell_effects::tests::spell(601, 0, -100, 0, true);
         let mut heal = crate::spell_effects::tests::spell(602, 0, 100, 0, false);
         heal.formula.good_effect = 1;

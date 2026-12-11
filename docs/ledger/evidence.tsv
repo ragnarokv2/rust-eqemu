@@ -4320,3 +4320,9 @@ rules	Spells:AvgSpellProcsPerMinute	excluded		upstream reads Casting:AvgSpellPro
 rules	TaskSystem:KeepOneRecordPerCompletedTask	excluded		upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c
 server-opcodes	zone ServerOP_QGlobalUpdate	excluded		the Rust zone keeps no quest-global cache to refresh: set_global writes quest_globals and every read queries the table (crates/zone/src/data_bucket.rs, DataCall::GlobalGet), so a change in one zone is seen by the next read in any other
 server-opcodes	zone ServerOP_QGlobalDelete	excluded		the Rust zone keeps no quest-global cache to refresh: delete_global deletes from quest_globals and every read queries the table (crates/zone/src/data_bucket.rs, DataCall::GlobalDelete), so a delete in one zone is seen by the next read in any other
+functions	zone/botspellsai.cpp Bot::CanUseBotSpell	excluded		no caller: grep of CanUseBotSpell over zone/ world/ common/ finds only the definition and its declaration
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForMez	excluded		no caller: grep of GetBestBotSpellForMez over zone/ world/ common/ finds only the definition and its declaration
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForCharm	excluded		no caller: grep of GetBestBotSpellForCharm over zone/ world/ common/ finds only the definition and its declaration
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForRez	excluded		no caller: grep of GetBestBotSpellForRez over zone/ world/ common/ finds only the definition and its declaration
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForResistDebuff	excluded		no caller: grep of GetBestBotSpellForResistDebuff over zone/ world/ common/ finds only the definition and its declaration
+functions	zone/botspellsai.cpp Bot::GetDebuffBotSpell	excluded		no caller: grep of GetDebuffBotSpell over zone/ world/ common/ finds only the definition and its declaration

@@ -244,7 +244,7 @@ zone/bot.cpp Bot::Bot	present	crates/zone/src/bot/commands/manage.rs	-	2 definit
 zone/bot.cpp Bot::BotAddEquipItem	unknown		-	
 zone/bot.cpp Bot::BotGetSpellsByType	present	crates/zone/src/bot/spells/list.rs	-	
 zone/bot.cpp Bot::BotHasEnoughMana	present	crates/zone/src/bot/spells/casting.rs	-	
-zone/bot.cpp Bot::BotMeditate	unknown		-	
+zone/bot.cpp Bot::BotMeditate	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::BotOrderCampAll	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::BotPassiveCheck	present	crates/zone/src/bot/commands/settings.rs	-	
 zone/bot.cpp Bot::BotProcessBlind	unknown		-	

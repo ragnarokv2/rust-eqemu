@@ -413,6 +413,11 @@ impl crate::Server {
             let moving_needed = dist2(n.position, goal) > follow;
             let casting = n.mob.casting.is_casting();
             let bard = n.class_ == 8;
+            // a sitting bot that has to move stands first
+            if moving_needed && !engaged && n.appearance == 1 {
+                self.bot_set_sitting(id, false);
+                continue;
+            }
             // CheckIfCasting
             if casting && !bard {
                 if !engaged && moving_needed {
@@ -424,6 +429,11 @@ impl crate::Server {
             // IsBotNonSpellFighter: warrior, monk, rogue, berserker (a bard is not one)
             let non_spell_fighter = matches!(n.class_, 1 | 7 | 9 | 16);
             if non_spell_fighter || !b.spell_ai.has_spells() {
+                // TryMeditate: a bot that does not cast sits and stands by the same rule
+                let idle = !engaged && !moving_needed && !n.moving;
+                if idle {
+                    self.bot_meditate(id);
+                }
                 continue;
             }
             if engaged {
@@ -480,13 +490,69 @@ impl crate::Server {
                     .get_mut(&id)
                     .is_some_and(|n| n.ai_think_timer.check());
                 if think {
-                    // (BotMeditate is B5d)
-                    self.bot_ai_idle_cast_check(id);
+                    // `if (!AI_IdleCastCheck() && !IsCasting()) BotMeditate(IsSitting())`
+                    let cast = self.bot_ai_idle_cast_check(id);
+                    let now_casting = self
+                        .entity
+                        .npcs
+                        .get(&id)
+                        .is_some_and(|n| n.mob.casting.is_casting());
+                    if !cast && !now_casting {
+                        self.bot_meditate(id);
+                    }
                     done.insert(id);
                 }
             }
         }
         done
+    }
+
+    /// `Sit()` or `Stand()` of a bot: the appearance and the packet to the clients.
+    fn bot_set_sitting(&mut self, id: u16, sit: bool) {
+        let a = u8::from(sit);
+        if let Some(n) = self.entity.npcs.get_mut(&id)
+            && n.appearance != a
+        {
+            n.appearance = a;
+            self.npc_appearance_packet(id, a, false);
+        }
+    }
+
+    /// `Bot::BotMeditate(IsSitting())` (bot.cpp:1828): sit to recover mana and health out of combat (or in it
+    /// with the `MedInCombat` setting below the sit percents), stand when there is no need.
+    pub(crate) fn bot_meditate(&mut self, id: u16) {
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        let Some(b) = n.bot.as_deref() else {
+            return;
+        };
+        let pct = |cur: i64, max: i64| {
+            if max <= 0 {
+                100
+            } else {
+                (cur * 100 / max) as i32
+            }
+        };
+        let (mana, hp) = (pct(n.mana, n.max_mana), pct(n.current_hp, n.max_hp));
+        let engaged = !n.combat.hate.is_empty() || n.combat.target.is_some();
+        let s = &b.base_settings;
+        let needs = (!engaged && (mana < 100 || hp < 100))
+            || (s.med_in_combat
+                // HasTargetReflection(): the target's target is the bot
+                && !n
+                    .combat
+                    .target
+                    .and_then(|t| self.entity.npcs.get(&t))
+                    .is_some_and(|t| t.combat.target == Some(id))
+                && (mana < i32::from(s.sit_mana_pct)
+                    || (hp < i32::from(s.sit_hp_pct) && n.level >= s.stop_melee_level)));
+        let sitting = n.appearance == 1;
+        if needs && !sitting {
+            self.bot_set_sitting(id, true);
+        } else if !needs && sitting {
+            self.bot_set_sitting(id, false);
+        }
     }
 
     /// What the bot `bot` reads of `tar` (`None` when it is not in the zone).
@@ -874,5 +940,31 @@ mod tests {
         // in a group but with no spell list: still nothing
         plans.insert(caster, plan(true, [0.0, 0.0, 0.0, 0.0]));
         assert!(s.bot_ai_cast_pass(&plans).is_empty());
+    }
+
+    /// bot.cpp:1828 `BotMeditate`, :2605 `TryMeditate`: an idle bot that is hurt sits, one that is whole stands, and a
+    /// sitting bot that has to follow stands first.
+    #[tokio::test]
+    async fn an_idle_bot_sits_to_recover_and_stands_to_follow() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        crate::timer::set_for_test(1000);
+        let mut b = bot();
+        b.mob.max_hp = 100;
+        b.mob.current_hp = 40;
+        let id = s.add_bot(b);
+        let mut plans = std::collections::HashMap::new();
+        plans.insert(id, plan(true, [0.0, 0.0, 0.0, 0.0]));
+        s.bot_ai_cast_pass(&plans);
+        assert_eq!(s.entity.npcs[&id].appearance, 1, "hurt: it sits");
+        s.entity.npcs.get_mut(&id).unwrap().mob.current_hp = 100;
+        s.bot_ai_cast_pass(&plans);
+        assert_eq!(s.entity.npcs[&id].appearance, 0, "whole: it stands");
+        // sitting again, then the owner walks off: it stands to follow
+        s.entity.npcs.get_mut(&id).unwrap().mob.current_hp = 40;
+        s.bot_ai_cast_pass(&plans);
+        assert_eq!(s.entity.npcs[&id].appearance, 1);
+        plans.insert(id, plan(true, [900.0, 0.0, 0.0, 0.0]));
+        s.bot_ai_cast_pass(&plans);
+        assert_eq!(s.entity.npcs[&id].appearance, 0);
     }
 }

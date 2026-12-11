@@ -697,8 +697,14 @@ impl Server {
             .npcs
             .get(&caster)
             .is_some_and(|n| n.pet.is_none());
+        // and a GM's: "GMs can cast on anything" (spells.cpp:4166 skips the whole check of SpellOnTarget)
+        let gm_caster = self
+            .entity
+            .clients
+            .get(&caster)
+            .is_some_and(|c| c.pp.gm != 0);
         out.retain(|&m| {
-            (action == CastAction::Single && (m == caster || plain_npc))
+            (action == CastAction::Single && (m == caster || plain_npc || gm_caster))
                 || self.spell_affects(caster, m, detrimental)
         });
         let max = if matches!(action, CastAction::AeCaster | CastAction::AeTarget) {
@@ -902,6 +908,20 @@ mod tests {
         s.spells.insert_for_test(plain.clone());
         s.spell_finished(caster, npc, &Arc::new(plain)).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 70);
+    }
+
+    /// `Mob::SpellOnTarget` (spells.cpp:4166): "GMs can cast on anything": a GM's beneficial single target spell is
+    /// cast on an NPC that is not on the players' side, a player's is not. Before, the target list dropped it.
+    #[tokio::test]
+    async fn a_gm_casts_a_beneficial_spell_on_an_npc() {
+        let (mut s, caster, npc) = crate::spell_effects::tests::zone_fixture();
+        let mut buff = crate::spell_effects::tests::spell(4102, 0, 5, 0, true);
+        buff.formula.target_type = st::TARGET;
+        buff.formula.detrimental = false;
+        let buff = Arc::new(buff);
+        assert!(s.spell_target_list(caster, npc, &buff).is_empty());
+        s.entity.clients.get_mut(&caster).unwrap().pp.gm = 1;
+        assert_eq!(s.spell_target_list(caster, npc, &buff), vec![npc]);
     }
 
     #[test]

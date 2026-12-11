@@ -408,7 +408,11 @@ impl Server {
     /// `Mob::CalcMaxMana` where the C++ calls it (CalcBonuses after a buff change, SetMana): the maximum follows the
     /// bonuses; the current mana is left as it is.
     pub(crate) fn npc_refresh_max_mana(&mut self, id: u16) {
-        if let Some(n) = self.entity.npcs.get_mut(&id) {
+        if let Some(n) = self.entity.npcs.get_mut(&id)
+            // Bot::CalcMaxMana and Merc::CalcMaxMana are their own (the bot and merc code keeps their maximum)
+            && n.bot.is_none()
+            && n.merc.is_none()
+        {
             n.mob.max_mana = Self::npc_calc_max_mana(n);
         }
     }

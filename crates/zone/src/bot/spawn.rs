@@ -962,7 +962,7 @@ mod tests {
         let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
         c.character_id = 42;
         let owner = s.entity.add_client(c);
-        let mut dead = |s: &mut crate::Server| {
+        let dead = |s: &mut crate::Server| {
             let mut n = bot_from_data(&row(), None);
             n.current_hp = 0;
             n.max_hp = 500;

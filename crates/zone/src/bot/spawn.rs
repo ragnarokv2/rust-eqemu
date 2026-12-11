@@ -148,6 +148,10 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
         raid: Default::default(),
         calc: Default::default(),
     }));
+    // NPC::NPC for a bot (npc.cpp:334): `Bot::AI_Bot_Init` (no roambox: a fresh `Npc` has none) and
+    // `Bot::AI_Bot_Start` (the autocast timer is the spell AI's, started when the spell lists load; the guard spot
+    // is where the bot stands now). `Bot::AI_Stop` is the depop: the AI has nothing else to stop.
+    n.save_guard_spot(n.position);
     n
 }
 
@@ -870,5 +874,15 @@ mod tests {
         assert!(!s.attack_allowed(owner, ids[0]), "the owner's own bot");
         assert!(!s.attack_allowed(ids[0], owner), "a bot vs its owner");
         assert!(!s.attack_allowed(ids[0], ids[1]), "bot vs bot");
+    }
+
+    /// npc.cpp:334 `AI_Bot_Start`: a bot's guard spot is where it stands when built (heading 0 stored as 0.0001).
+    #[test]
+    fn a_new_bot_guards_the_spot_it_was_built_at() {
+        let n = bot_from_data(&row(), None);
+        assert_eq!(
+            n.guard_point,
+            [n.position[0], n.position[1], n.position[2], 0.0001]
+        );
     }
 }

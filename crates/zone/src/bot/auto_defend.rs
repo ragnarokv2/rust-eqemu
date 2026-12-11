@@ -122,7 +122,7 @@ impl Server {
                 }
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.combat.hate.add(hater, 1, 0);
-                    n.combat.target = Some(hater);
+                    crate::bot::ai::set_target(n, hater);
                     if let Some(b) = n.bot.as_deref_mut() {
                         b.orders.attacking = true;
                         b.process.auto_defend.disable();

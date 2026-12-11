@@ -24,6 +24,7 @@ pub mod click;
 pub mod client_settings;
 pub mod commands;
 pub mod db;
+pub mod endurance;
 pub mod evade;
 pub mod group;
 pub mod heal_rotation;

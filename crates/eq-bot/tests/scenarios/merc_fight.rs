@@ -514,3 +514,35 @@ fn a_tank_merc_taunts_a_target_whose_hate_its_owner_holds() {
         gm.camp(Duration::from_millis(500)).await.expect("camp");
     });
 }
+
+#[test]
+fn a_melee_dps_merc_casts_its_in_combat_buff_on_itself_only_while_fighting() {
+    // Briarbark (8595, a self buff with a cast time) as the rogue's in-combat buff (spell type 1 << 10); a rogue
+    // casts it in `AI_EngagedCastCheck` only, so the owner sees no cast before the fight
+    let t = tweaks(&[
+        &dummy_type(1900078, "Dummy_MercCombatBuff"),
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 8595",
+        "INSERT IGNORE INTO {p}merc_spell_lists (merc_spell_list_id, class_id, proficiency_id, name) VALUES (4, 9, 1, 'rogue apprentice')",
+        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (10, 4, 8595, 1024, 0, 1, 255, 1, 0)",
+    ]);
+    crate::common::run_with(t, |st| async move {
+        let begun = |m: &eq_bot::Model| m.op_counts.get(&ops::OP_BeginCast.0).copied().unwrap_or(0);
+        let (mut gm, _merc, _name) = hire(&st, "merccombatbuff", "Merccombatbuff", 4).await;
+        let dummy = spawn_dummy(&mut gm, 1900078, "Dummy_MercCombatBuff").await;
+        // at rest for a while: no cast
+        tokio::time::sleep(Duration::from_secs(8)).await;
+        let before = gm.with_model(begun);
+        assert_eq!(before, 0, "no cast before the fight");
+        engage(&gm, dummy);
+        gm.wait_until(move |m| begun(m) > before, Duration::from_secs(90))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the rogue merc cast its buff in the fight: {e:?} {:?}",
+                    gm.with_model(|m| m.texts.clone())
+                )
+            });
+        gm.auto_attack(false);
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}

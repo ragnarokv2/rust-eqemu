@@ -4,7 +4,7 @@
 //! dummy (an NPC with a lot of hit points that does no damage and does not aggro). The bot summons its pet by itself;
 //! the owner targets the dummy and says `^attack`: the pet's damage shows on the dummy; `^release` is
 //! answered (the dummy hits back at whoever hits it, so the pet's fight does not end with it); `^botsummon` brings the
-//! pet to the owner. Only what the client sees is asserted. In this crate "bot" is the test
+//! pet to the owner; a camp and a spawn again bring back the same pet. Only what the client sees is asserted. In this crate "bot" is the test
 //! client: the EQEmu bot is Botmage. Skips without EQEMU_SERVER_DIR.
 
 #[allow(dead_code, unused_imports)]
@@ -199,6 +199,67 @@ fn a_magician_bot_summons_its_pet_and_the_pet_fights_and_follows() {
         );
         let pet = pet.0;
         assert_ne!(pet, bot);
+
+        // a camp saves the pet and takes it away with the bot (`Bot::SavePet`, depop); the next spawn makes the pet
+        // again at once, from its saved row (`Bot::LoadPet`), not by a cast of the AI that takes a while
+        owner.say("^camp spawned");
+        owner
+            .wait_until(
+                move |m| !m.spawns.contains_key(&bot) && !m.spawns.contains_key(&pet),
+                Duration::from_secs(15),
+            )
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the camp took the bot and its pet away: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.iter().rev().take(6).cloned().collect::<Vec<_>>())
+                )
+            });
+        let rows: Vec<u32> = c
+            .query(format!(
+                "SELECT pets_index FROM {p}bot_pets WHERE bot_id = {bot_id}"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1, "the pet is saved");
+        let spawned_at = std::time::Instant::now();
+        owner.say("^spawn Botmage");
+        owner
+            .wait_until(
+                |m| {
+                    m.spawns
+                        .values()
+                        .any(|s| s.info.name.starts_with("Botmage") && !s.info.is_npc)
+                        && m.spawns
+                            .values()
+                            .any(|s| s.info.name.starts_with("Botmage`s_pet"))
+                },
+                Duration::from_secs(20),
+            )
+            .await
+            .expect("the pet came back with the bot");
+        // the AI's own cast took about 10 s the first time; a pet loaded from its row is there within moments
+        assert!(
+            spawned_at.elapsed() < Duration::from_secs(4),
+            "the pet was loaded, not cast anew: {:?}",
+            spawned_at.elapsed()
+        );
+        let (bot, pet) = owner.with_model(|m| {
+            (
+                m.spawns
+                    .values()
+                    .find(|s| s.info.name.starts_with("Botmage") && !s.info.is_npc)
+                    .unwrap()
+                    .info
+                    .id as u16,
+                m.spawns
+                    .values()
+                    .find(|s| s.info.name.starts_with("Botmage`s_pet"))
+                    .unwrap()
+                    .info
+                    .id as u16,
+            )
+        });
 
         // the owner has the group attack the dummy: the pet joins the bot's fight and its swings show
         owner.target_id(dummy);

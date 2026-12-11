@@ -1036,6 +1036,25 @@ impl Server {
                         .collect::<Vec<_>>()
                         .join("\n"),
                 ),
+                // Group::GetMemberRole(name): "name<TAB>role" per member
+                "Group:MemberRoles" => {
+                    let g = self.groups.get_group(gid)?;
+                    let r = &g.roles;
+                    Some(
+                        g.members
+                            .iter()
+                            .map(|m| {
+                                let is = |n: &str| !n.is_empty() && n.eq_ignore_ascii_case(&m.name);
+                                let role = u8::from(is(&r.main_assist))
+                                    | (u8::from(is(&r.main_tank)) << 1)
+                                    | (u8::from(is(&r.puller)) << 2)
+                                    | (u8::from(is(&g.leader_name)) << 3);
+                                format!("{}\t{role}", m.name)
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    )
+                }
                 "Raid:GetLeaderName" => Some(self.raids.raids.get(&gid)?.leader.clone()),
                 "TaskName" => Some(self.quest_task_name(args[0] as i64 as u32)),
                 // eq.get_aa_name: Zone::GetAAName ("" without a zone)

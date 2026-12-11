@@ -572,6 +572,7 @@ Two	X	5	"
             return match (key, args[0] as u32) {
                 ("Group:GetLeader", 5) => Some(f64::from(CLIENT)),
                 ("Group:GetMemberRole", 5) => Some(args[1] + 100.0),
+                ("Raid:GetLeader", 9) => Some(f64::from(CLIENT)),
                 _ => None,
             };
         }
@@ -654,6 +655,7 @@ Two	X	5	"
             "Scroll_Effect" if item_id == 9001 => Some(Int(9002)),
             "Name" => Some(Str(format!("Item{item_id}"))),
             "AC" => Some(Int(40)),
+            "IsEquipableSlot:13" => Some(Bool(true)),
             "Magic" => Some(Bool(true)),
             "Weight" => Some(Float(1.5)),
             // 500 / 502: a socket of type 7 first (visible), 503 a type 3; 501 is a type 7 augment
@@ -723,6 +725,9 @@ Two	X	5	"
         match (id, key, args[0] as u32) {
             (0, "Group:GetLeaderName", 5) => Some("Leader".into()),
             (0, "Group:MemberNames", 5) => Some("Leader\nPc".into()),
+            (0, "Group:MemberRoles", 5) => Some("Leader\t8\nPc\t2".into()),
+            (0, "Raid:GetLeaderName", 9) => Some("Tester".into()),
+            (0, "Raid:GetGroupLeaderNames", 9) => Some("Guard_Bob00".into()),
             _ => None,
         }
     }
@@ -1438,6 +1443,39 @@ end"#,
         op: MobOp::BuffFadeByEffect { effect: 22, skip },
     };
     assert_eq!(host.actions(), vec![op(None), op(Some(3)), op(None)]);
+}
+
+// the name and the object forms the C++ binds (lua_group.cpp:37-44, 142-149, lua_raid.cpp:92-119,
+// lua_iteminst.cpp:76-84)
+#[test]
+fn group_raid_and_item_calls_take_the_name_and_the_object_forms() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local g = e.other:GetGroup()
+  local r = e.other:GetRaid()
+  e.self:Say(table.concat({
+    tostring(g:IsGroupMember("Pc")), tostring(g:IsGroupMember("pc")), tostring(g:IsGroupMember(e.other)),
+    g:GetMemberRole("pc"), g:GetMemberRole("Leader"), g:GetMemberRole("Nobody"),
+    tostring(r:IsLeader(e.other)), tostring(r:IsLeader(e.self)), tostring(r:IsLeader("Tester")),
+    tostring(r:IsGroupLeader("Guard_Bob00")), tostring(r:IsGroupLeader(e.other)), tostring(r:IsGroupLeader(e.self)),
+  }, " "))
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.group_id = 5;
+        c.group_members = vec![3, 8];
+        c.raid_id = 9;
+        c.raid_members = vec![("Tester".into(), 3, 0), ("Other".into(), 7, 1)];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()[0].ends_with("true false true 2 8 0 true false true true true false None"),
+        "{:?}",
+        host.calls()
+    );
 }
 
 #[test]
@@ -8993,7 +9031,7 @@ fn item_inst_reads_the_instance_data_and_the_item_columns() {
   out[#out + 1] = tostring(i:GetEvolveAmount()) .. "/" .. tostring(i:GetEvolveProgression()) .. "/" .. tostring(i:GetAugmentEvolveUniqueID(1))
   out[#out + 1] = tostring(i:GetTotalItemCount()) .. tostring(i:GetSerialNumber()) .. tostring(i:GetTaskDeliveredCount())
   out[#out + 1] = tostring(i:IsWeapon()) .. tostring(i:IsAmmo()) .. tostring(i:IsExpendable()) .. tostring(i:IsAugmentable()) .. tostring(i:IsType(0))
-  out[#out + 1] = tostring(i:IsEquipable(1, 1)) .. tostring(i:IsEvolving()) .. tostring(i:GetItemScriptID()) .. tostring(i:GetMaxEvolveLvl())
+  out[#out + 1] = tostring(i:IsEquipable(1, 1)) .. tostring(i:IsEquipable(13)) .. tostring(i:IsEquipable(14)) .. tostring(i:IsEvolving()) .. tostring(i:GetItemScriptID()) .. tostring(i:GetMaxEvolveLvl())
   out[#out + 1] = tostring(i:Clone():GetID()) .. tostring(i:GetUnscaledItem().null)
   e.self:Say(table.concat(out, ","))
 end"#,
@@ -9030,6 +9068,8 @@ end"#,
         said.contains("7truetrue,1|a^1^^b^2^,5/1.5/99,3120,"),
         "{said}"
     );
+    // IsEquipable(race, class) is false on this stub; the slot form reads the slot mask (13 yes, 14 no)
+    assert!(said.contains("falsetruefalsefalse"), "{said}");
     assert!(
         said.ends_with("1001false None") || said.contains("1001false"),
         "{said}"

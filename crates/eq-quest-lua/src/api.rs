@@ -417,11 +417,23 @@ impl UserData for Group {
                 },
             )
         });
-        m.add_method("IsGroupMember", |_, g, o: Option<AnyUserData>| {
-            let id = o
-                .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r.id))
-                .unwrap_or(0);
-            Ok(id != 0 && g.members.contains(&id))
+        // IsGroupMember(mob) / IsGroupMember(name) (lua_group.cpp:37-44): the name form is a strcmp
+        // over the group's member names, in the zone or not
+        m.add_method("IsGroupMember", |_, g, o: Value| {
+            Ok(match o {
+                Value::String(n) => {
+                    let n = n.to_str()?.to_string();
+                    g.id != 0
+                        && g.host
+                            .mob_get_str(0, "Group:MemberNames", [f64::from(g.id), 0.0])
+                            .is_some_and(|l| l.split('\n').any(|m| m == n))
+                }
+                Value::UserData(u) => {
+                    let id = u.borrow::<Ent>().map(|e| e.r.id).unwrap_or(0);
+                    id != 0 && g.members.contains(&id)
+                }
+                _ => false,
+            })
         });
     }
 }

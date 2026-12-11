@@ -1985,6 +1985,13 @@ impl Server {
                 self.gate(id, 0);
                 return;
             }
+            // NPC::GoToBind: GMMove to the spawn point (no message, no heal: that is Gate)
+            "GotoBind" => {
+                if let Some(spawn) = self.entity.npcs.get(&id).map(|n| n.spawn_point) {
+                    self.gm_move_npc(id, spawn);
+                }
+                return;
+            }
             // Mob::UnStun: a running stun timer stops (a client is told with OP_Stun 0)
             // NPC::UnStun is Mob::UnStun: the stun timer stops
             "UnStun" => {

@@ -36,6 +36,12 @@ pub struct Plan {
     pub engaged: bool,
     pub fight: bool,
     pub returning_move: bool,
+    /// what `pre_cast` found: the bot is at combat range of its target, it must wait (positioning, turning) before
+    /// it casts, shoots or swings, and a puller holds still in sight of its target
+    pub pre_done: bool,
+    pub at_range: bool,
+    pub busy: bool,
+    pub pull_hold: bool,
     /// `Bots:LeashDistance` (a squared distance)
     pub leash: f32,
     /// `Combat:HitBoxMod`, `Combat:MinRangedAttackDist`
@@ -518,6 +524,10 @@ pub(crate) fn prepare(n: &mut Npc, plan: &mut Plan) {
     plan.engaged = false;
     plan.fight = false;
     plan.returning_move = false;
+    plan.pre_done = false;
+    plan.at_range = false;
+    plan.busy = false;
+    plan.pull_hold = false;
     let (attack, pull) = n
         .bot
         .as_deref()
@@ -605,9 +615,12 @@ pub(crate) fn prepare(n: &mut Npc, plan: &mut Plan) {
     plan.fight = true;
 }
 
-/// The movement of the combat half (bot.cpp:2300-2480) for a bot that `prepare` left on the fight: combat
-/// range, the pull's waiting, positioning, facing and `TryPursueTarget`. True: the bot is dealt with.
-fn engaged_step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) -> bool {
+/// The combat half of `AI_Process` up to the casting (bot.cpp:2380-2430) for a bot that `prepare` left on the fight:
+/// combat range, the other bots' pull, the puller's waiting, `DoCombatPositioning` and turning to the target. It
+/// sets `plan.at_range`, `plan.busy` (the bot must not cast, shoot or swing this pass) and `plan.pull_hold`. The
+/// server runs it before the casting pass, as the C++ orders them; `engaged_step` runs it if it was not.
+pub(crate) fn pre_cast(ctx: &mut Ctx, n: &mut Npc, plan: &mut Plan, rng: &mut dyn ZoneRandom) {
+    plan.pre_done = true;
     let (ranged, stop_melee, max_melee, distance_ranged) = match n.bot.as_deref() {
         Some(b) => (
             b.base_settings.ranged,
@@ -615,17 +628,16 @@ fn engaged_step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom
             b.base_settings.max_melee_range,
             b.base_settings.distance_ranged as f32,
         ),
-        None => return false,
+        None => return,
     };
     let Some(t) = plan.target else {
-        return true;
+        return;
     };
     let has_los = t.has_los;
-    let tar_distance2 = {
+    let tar_distance = {
         let (dx, dy) = (n.position[0] - t.pos[0], n.position[1] - t.pos[1]);
-        dx * dx + dy * dy
+        (dx * dx + dy * dy).sqrt()
     };
-    let tar_distance = tar_distance2.sqrt();
     let range = evaluate_combat_range(
         n.size,
         n.race,
@@ -643,55 +655,88 @@ fn engaged_step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom
             min_ranged_dist: plan.min_ranged_dist,
         },
     );
-    // another of the owner's bots pulls: this one neither fights nor pursues (bot bot.cpp:2397)
+    plan.at_range = range.at_combat_range;
     let (pulling, returning) = n
         .bot
         .as_deref()
         .map_or((false, false), |b| (b.orders.pulling, b.orders.returning));
-    let other_pulling = plan.owner_pulling && !pulling && !returning;
-    if other_pulling {
-        return true;
+    // another of the owner's bots pulls: this one neither fights nor pursues (bot.cpp:2397)
+    if plan.owner_pulling && !pulling && !returning {
+        plan.busy = true;
+        plan.at_range = false;
+        return;
     }
     // PULLING FLAG (ACTIONABLE RANGE): at range and in sight the bot waits for its shot (the ranged pull is the
-    // cast pass's); else it goes to the target. Not yet: the spell pulls (`Bots:UseSpellPulling`,
-    // `Bots:AllowAISpellPulling`).
-    if pulling && range.at_combat_range && has_los {
-        if n.moving {
-            movement::stop_navigation(n);
-        }
-        return true;
-    }
-    if range.at_combat_range && !pulling {
-        // DoCombatPositioning; a bot that is moving to a new place waits for it
-        // InFrontMob(tar, x, y) / BehindMob(tar, x, y): the angle at the target between its facing and the bot
-        let angle = mob_angle(t.pos, n.position[0], n.position[1]);
-        let input = Positioning {
-            tar_distance,
-            range,
-            stop_melee_level: stop_melee,
-            has_los,
-            front_mob: angle < 56.0,
-            behind_mob: angle > 90.0,
-        };
-        if combat_positioning(ctx, n, &t, plan.jitter, input, rng) && n.moving {
-            return true;
-        }
-        // not sitting and not facing the target: face it
-        if n.appearance != 1 {
-            let h = eq_map::position::calculate_heading_angle_between_positions(
-                n.position[0],
-                n.position[1],
-                t.pos[0],
-                t.pos[1],
-            );
-            if !is_facing_mob(h, n.position[3]) {
-                // FaceTarget: an engaged mob turns running
-                movement::rotate_to(n, h, Mode::Running);
-                return true;
+    // cast pass's); else it goes to the target. Not yet: the spell pulls (`Bots:UseSpellPulling`).
+    if pulling {
+        if range.at_combat_range && has_los {
+            plan.pull_hold = true;
+            if n.moving {
+                movement::stop_navigation(n);
             }
         }
+        return;
+    }
+    if !range.at_combat_range {
+        return;
+    }
+    // DoCombatPositioning; a bot that is moving to a new place waits for it
+    // InFrontMob(tar, x, y) / BehindMob(tar, x, y): the angle at the target between its facing and the bot
+    let angle = mob_angle(t.pos, n.position[0], n.position[1]);
+    let input = Positioning {
+        tar_distance,
+        range,
+        stop_melee_level: stop_melee,
+        has_los,
+        front_mob: angle < 56.0,
+        behind_mob: angle > 90.0,
+    };
+    if combat_positioning(ctx, n, &t, plan.jitter, input, rng) && n.moving {
+        plan.busy = true;
+        return;
+    }
+    // not sitting and not facing the target: face it
+    if n.appearance != 1 {
+        let h = eq_map::position::calculate_heading_angle_between_positions(
+            n.position[0],
+            n.position[1],
+            t.pos[0],
+            t.pos[1],
+        );
+        if !is_facing_mob(h, n.position[3]) {
+            // FaceTarget: an engaged mob turns running
+            movement::rotate_to(n, h, Mode::Running);
+            plan.busy = true;
+        }
+    }
+}
+
+/// What is left of the combat half after `pre_cast` and the casting pass (bot.cpp:2430-2485): the swings are
+/// allowed where the bot stands ready (not ranged, below its stop melee level), else `TryPursueTarget`.
+/// True: the bot is dealt with.
+fn engaged_step(ctx: &mut Ctx, n: &mut Npc, mut plan: Plan, rng: &mut dyn ZoneRandom) -> bool {
+    if !plan.pre_done {
+        pre_cast(ctx, n, &mut plan, rng);
+    }
+    let Some(t) = plan.target else {
+        return true;
+    };
+    let (pulling, returning, ranged, stop_melee) = match n.bot.as_deref() {
+        Some(b) => (
+            b.orders.pulling,
+            b.orders.returning,
+            b.base_settings.ranged,
+            n.level >= b.base_settings.stop_melee_level,
+        ),
+        None => return false,
+    };
+    if (plan.owner_pulling && !pulling && !returning) || plan.pull_hold {
+        return true;
+    }
+    if plan.at_range && !pulling {
         // the casting pass (before the movement) found nothing to cast and a ranged bot shot there; the others swing
-        if !ranged
+        if !plan.busy
+            && !ranged
             && !stop_melee
             && let Some(b) = n.bot.as_deref_mut()
         {
@@ -699,6 +744,10 @@ fn engaged_step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom
         }
         return true;
     }
+    let tar_distance2 = {
+        let (dx, dy) = (n.position[0] - t.pos[0], n.position[1] - t.pos[1]);
+        dx * dx + dy * dy
+    };
     // TryPursueTarget: past the leash the bot gives up, else it runs to the target
     if !n.ai_movement_timer.check() {
         return true;
@@ -834,7 +883,52 @@ impl crate::Server {
                 }
             }
         }
+        // The heal rotation's share of `CheckIfIncapacitated`, `CheckIfCasting` and `HealRotationChecks`
+        // (bot.cpp:3350-3425), before the rest of the checks: the bots that cast for their rotation are done, and
+        // `was_casting` is what `CheckIfCasting` saw (a cast the rotation starts here is not one it saw).
+        let mut was_casting = std::collections::HashMap::new();
         for (&id, plan) in plans {
+            let Some(n) = self.entity.npcs.get_mut(&id) else {
+                continue;
+            };
+            let stunned = n.combat.stun.active();
+            let Some(b) = n.bot.as_deref() else {
+                continue;
+            };
+            if !plan.in_group {
+                continue;
+            }
+            if b.orders.pause_ai || stunned || n.buffs.mezzed || n.appearance == 3 {
+                self.bot_heal_rotation_incapacitated(id);
+                continue;
+            }
+            if b.orders.hold {
+                continue;
+            }
+            let class = n.class_;
+            let mut casting = n.mob.casting.is_casting();
+            if casting {
+                match self.bot_heal_rotation_check_if_casting(id) {
+                    crate::bot::heal_rotation::HrCasting::CastingForRotation => {
+                        done.insert(id);
+                        continue;
+                    }
+                    crate::bot::heal_rotation::HrCasting::Interrupted => casting = false,
+                    crate::bot::heal_rotation::HrCasting::Other => {}
+                }
+            } else {
+                self.bot_heal_rotation_not_casting(id);
+            }
+            was_casting.insert(id, casting);
+            // CheckIfCasting returns true for a casting bot that is not a bard: no rotation checks then
+            if !casting || class == 8 {
+                self.bot_heal_rotation_checks(id);
+            }
+        }
+        for (&id, plan) in plans {
+            if done.contains(&id) {
+                continue;
+            }
             let Some(n) = self.entity.npcs.get_mut(&id) else {
                 continue;
             };
@@ -868,7 +962,11 @@ impl crate::Server {
                 plan.follow_pos
             };
             let moving_needed = dist2(n.position, goal) > follow;
-            let casting = n.mob.casting.is_casting();
+            // what `CheckIfCasting` saw before the heal rotation's own cast
+            let casting = was_casting
+                .get(&id)
+                .copied()
+                .unwrap_or_else(|| n.mob.casting.is_casting());
             let ranged = b.base_settings.ranged;
             let bard = n.class_ == 8;
             // a sitting bot that has to move stands first
@@ -903,41 +1001,14 @@ impl crate::Server {
                 let Some(t) = plan.target else {
                     continue;
                 };
-                // only at combat range, facing the target (the loop turns the bot first)
-                let range = evaluate_combat_range(
-                    n.size,
-                    n.race,
-                    t.size,
-                    t.race,
-                    RangeInput {
-                        taunting: n.taunting,
-                        ranged: b.base_settings.ranged,
-                        ranged_value: plan.ranged_value,
-                        distance_ranged: b.base_settings.distance_ranged as f32,
-                        stop_melee_level: n.level >= b.base_settings.stop_melee_level,
-                        max_melee_range: b.base_settings.max_melee_range,
-                        target_distance: {
-                            let (dx, dy) = (n.position[0] - t.pos[0], n.position[1] - t.pos[1]);
-                            (dx * dx + dy * dy).sqrt()
-                        },
-                        hitbox_mod: plan.hitbox_mod,
-                        min_ranged_dist: plan.min_ranged_dist,
-                    },
-                );
-                let heading = eq_map::position::calculate_heading_angle_between_positions(
-                    n.position[0],
-                    n.position[1],
-                    t.pos[0],
-                    t.pos[1],
-                );
-                let facing = is_facing_mob(heading, n.position[3]);
-                if other_pulling {
+                // another bot's pull: this one neither casts nor shoots; a bot that must position or turn first waits
+                if other_pulling || plan.busy {
                     continue;
                 }
                 if pulling {
                     // bot.cpp:2327: a ranged bot pulls with its shot (`Bots:AllowRangedPulling`); the AI spell pull
                     // is the cast check (`Bots:AllowAISpellPulling`)
-                    if range.at_combat_range {
+                    if plan.pull_hold {
                         if ranged && allow_ranged_pull {
                             shots.push((id, t.id));
                             done.insert(id);
@@ -947,7 +1018,7 @@ impl crate::Server {
                     }
                     continue;
                 }
-                if range.at_combat_range && (facing || n.appearance == 1) {
+                if plan.at_range {
                     if casts && self.bot_ai_engaged_cast_check(id) {
                         done.insert(id);
                     } else if ranged && !self.bot_target_ranged_immune(t.id) {
@@ -1197,6 +1268,10 @@ impl crate::Server {
                 engaged: false,
                 fight: false,
                 returning_move: false,
+                pre_done: false,
+                at_range: false,
+                busy: false,
+                pull_hold: false,
                 leash: self.rules.r("Bots:LeashDistance"),
                 hitbox_mod: self.rules.r("Combat:HitBoxMod"),
                 min_ranged_dist: self.rules.i("Combat:MinRangedAttackDist") as f32,
@@ -1243,6 +1318,10 @@ mod tests {
             engaged: false,
             fight: false,
             returning_move: false,
+            pre_done: false,
+            at_range: false,
+            busy: false,
+            pull_hold: false,
             leash: 562_500.0,
             hitbox_mod: 1.0,
             min_ranged_dist: 25.0,

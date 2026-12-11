@@ -2235,7 +2235,9 @@ impl Server {
                     return None;
                 }
                 let w = weapon(c, hand);
-                if w.is_some_and(|w| !w.is_weapon() || matches!(w.item.ItemType, 5 | 7 | 19)) {
+                // Mob::Attack cancels for an item that is no weapon only (attack.cpp:1612); a bow or a thrown item
+                // swings on hand to hand (AttackAnimation's default)
+                if w.is_some_and(|w| !w.is_weapon()) {
                     return None;
                 }
                 let raw = w.map_or_else(

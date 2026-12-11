@@ -1348,15 +1348,36 @@ impl Server {
             })
             .collect();
         // the bots' AI plans (bot/ai.rs: group, follow mob)
-        let bot_plans = self.bot_ai_plans();
+        let mut bot_plans = self.bot_ai_plans();
+        let mut outcomes = vec![];
+        let mut appearance = vec![];
+        let mut updates = vec![];
+        // combat range, positioning and turning come before the casting (bot.cpp:2380-2430)
+        if let Some(z) = self.zone.as_mut() {
+            let sp = &mut z.spawns;
+            let mut ctx = Ctx {
+                map: sp.map.as_ref(),
+                water: sp.water.as_ref(),
+                pathing: sp.pathing.as_mut(),
+                rules: &self.rules,
+                frame_time: sp.frame_time,
+                now: current_time(),
+                out: &mut updates,
+            };
+            for (id, plan) in bot_plans.iter_mut() {
+                if plan.fight
+                    && !plan.returning_move
+                    && let Some(n) = self.entity.npcs.get_mut(id)
+                {
+                    crate::bot::ai::pre_cast(&mut ctx, n, plan, sp.random.as_mut());
+                }
+            }
+        }
         let mut shots = Vec::new();
         let bot_casting = self.bot_ai_cast_pass_shots(&bot_plans, &mut shots);
         for (bot, target) in shots {
             Box::pin(self.bot_ranged_attack(bot, target, false)).await;
         }
-        let mut outcomes = vec![];
-        let mut appearance = vec![];
-        let mut updates = vec![];
         {
             let Some(z) = self.zone.as_mut() else { return };
             let (idle_when_empty, secs_idle) = (z.idle_when_empty, z.seconds_before_idle);

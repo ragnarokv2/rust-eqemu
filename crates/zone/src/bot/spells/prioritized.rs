@@ -264,6 +264,57 @@ impl Server {
         count >= count_needed
     }
 
+    /// `Bot::GetBotSpellsBySpellType(caster, spell_type)` (botspellsai.cpp:1004): the ids of the bot's valid spells of
+    /// the type that are off recast and need no line of sight it lacks, last of the list first.
+    pub fn bot_spells_by_spell_type(&mut self, bot: u16, spell_type: u16) -> Vec<u16> {
+        let Some((list, has_los)) = self
+            .entity
+            .npcs
+            .get(&bot)
+            .and_then(|n| n.bot.as_deref())
+            .filter(|b| b.spell_ai.has_spells())
+            .map(|b| {
+                (
+                    b.spell_ai.spells_of_type(spell_type).to_vec(),
+                    b.spell_ai.has_los,
+                )
+            })
+        else {
+            return Vec::new();
+        };
+        let now = crate::timer::current_time();
+        let mut out = Vec::new();
+        for e in list.iter().rev() {
+            let id = e.spell.spellid;
+            let Some(spell) = self.spells.get(id).cloned() else {
+                continue;
+            };
+            if self.bot_requires_los_to_cast(spell_type, &spell) && !has_los {
+                continue;
+            }
+            let timer_id = spell.extra.ints.endur_timer_index as u32;
+            let ready = self
+                .entity
+                .npcs
+                .get_mut(&bot)
+                .and_then(|n| n.bot.as_deref_mut())
+                .is_some_and(|b| {
+                    b.spell_ai
+                        .timers
+                        .check_spell_recast_timer(id, timer_id, now)
+                });
+            let is_type = e.spell.r#type == u32::from(spell_type)
+                || e.spell.r#type == u32::from(t::parent_type(spell_type));
+            let valid_type = self.with_spell_ctx(|c| {
+                crate::bot::spells::spdat::is_valid_spell_type_by_spell_id(spell_type, &spell, c)
+            });
+            if ready && is_type && valid_type {
+                out.push(id);
+            }
+        }
+        out
+    }
+
     /// `Bot::GetPrioritizedBotSpellsBySpellType(caster, spell_type, tar, AE, sub_target_type, sub_type)`
     /// (botspellsai.cpp:1045): the spells of the type the bot may cast on the target now, lowest priority first.
     pub fn bot_prioritized_spells_by_type(

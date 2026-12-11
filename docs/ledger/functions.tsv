@@ -853,7 +853,7 @@ zone/botspellsai.cpp Bot::GetBestBotSpellForStunByTargetType	present	crates/zone
 zone/botspellsai.cpp Bot::GetBestBotSpellForVeryFastHeal	unknown		-	
 zone/botspellsai.cpp Bot::GetBestBotWizardNukeSpellByTargetResists	present	crates/zone/src/bot/spells/nukes.rs	-	
 zone/botspellsai.cpp Bot::GetBotMagicianPetType	unknown		-	
-zone/botspellsai.cpp Bot::GetBotSpellsBySpellType	unknown		-	
+zone/botspellsai.cpp Bot::GetBotSpellsBySpellType	present	crates/zone/src/bot/spells/prioritized.rs	-	
 zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffect	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffectAndTargetType	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/botspellsai.cpp Bot::GetChanceToCastBySpellType	present	crates/zone/src/bot/spells/list.rs	-	

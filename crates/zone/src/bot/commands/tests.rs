@@ -1462,3 +1462,147 @@ async fn cast_checks_its_arguments_and_reports_when_no_bot_can() {
     let (_, m) = run(&mut s, id, "^cast nukes").await;
     assert_eq!(m, vec!["You cannot attack [Other]."]);
 }
+
+/// The zone fixture of the bot spell tests with the owner "Owner" and the bot "Warbot" in one group.
+async fn grouped_world(class: u8) -> (Server, u16, u16) {
+    let (mut s, bot, _npc, owner) = crate::bot::spells::casting::tests::world().await;
+    crate::timer::set_for_test(1_000);
+    s.rules.set("Bots:Enabled", "true");
+    s.bot_commands = BotCommands::built_in();
+    s.bot_commands.loaded = true;
+    s.entity.clients.get_mut(&owner).unwrap().name = b"Owner".to_vec();
+    s.entity.npcs.get_mut(&bot).unwrap().class_ = class;
+    let mut g = crate::groups::Group::new(5, "Owner".into());
+    g.add_member("Owner".into(), 42, false);
+    s.groups.groups.insert(5, g);
+    let kind = crate::group_npc::GroupNpcKind::Bot { bot_id: 7 };
+    assert!(s.group_add_npc_member(5, bot, kind).await);
+    assert!(s.mob_in_group_or_raid(bot, owner, false), "grouped");
+    s.entity.clients.get_mut(&owner).unwrap().outbox.clear();
+    (s, bot, owner)
+}
+
+/// Gives the bot the spells (id, type) of its list.
+fn give_spells(s: &mut Server, bot: u16, list: &[(u16, u32)]) {
+    use crate::bot::spells::list::{BotSpell, BotSpellLists, assign_spells_to_types};
+    let lists = BotSpellLists {
+        spells: list
+            .iter()
+            .map(|&(spellid, r#type)| BotSpell {
+                spellid,
+                r#type,
+                recast_delay: -1,
+                minlevel: 1,
+                maxlevel: 255,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let b = s
+        .entity
+        .npcs
+        .get_mut(&bot)
+        .unwrap()
+        .bot
+        .as_deref_mut()
+        .unwrap();
+    b.spell_ai.by_type = assign_spells_to_types(&lists.spells);
+    b.spell_ai.lists = Some(lists);
+    b.spell_ai.has_los = true;
+}
+
+/// bot_pet.cpp:226-330, 282-410: a grouped Magician takes the pet type its summon spells allow (the lowest level of
+/// the spells named SumFire.. by `teleport_zone`), the type is the bot's `pet_chooser_id` setting, `current` reports
+/// it, a level below the spells' is passed over.
+#[tokio::test]
+async fn petsettype_sets_the_type_a_magician_can_summon() {
+    let (mut s, bot, owner) = grouped_world(13).await;
+    let mut fire = crate::spell_effects::tests::spell(970, 33, 1, 0, false);
+    fire.teleport_zone = "SumFire".into();
+    fire.formula.classes[12] = 10;
+    fire.formula.target_type = 6;
+    fire.formula.good_effect = 1;
+    s.spells.insert_for_test(fire);
+    give_spells(&mut s, bot, &[(970, 5)]);
+    // level 20 and the fire spell needs 10; no water spell: water is passed over
+    assert_eq!(
+        run(&mut s, owner, "^petsettype water spawned").await.1,
+        vec!["No bots were selected."]
+    );
+    assert_eq!(
+        run(&mut s, owner, "^petsettype fire spawned").await.1,
+        vec!["Warbot says, 'I will now summon fire pets.'"]
+    );
+    assert_eq!(
+        s.entity.npcs[&bot]
+            .bot
+            .as_deref()
+            .unwrap()
+            .base_settings
+            .pet_chooser_id,
+        2
+    );
+    assert_eq!(
+        run(&mut s, owner, "^petsettype current spawned").await.1,
+        vec!["Warbot says, 'I'm currently summoning fire pets.'"]
+    );
+    // a bot below the spell's level
+    s.entity.npcs.get_mut(&bot).unwrap().level = 9;
+    assert_eq!(
+        run(&mut s, owner, "^petsettype auto spawned").await.1,
+        vec!["No bots were selected."]
+    );
+}
+
+/// bot_depart.cpp:20-210: a grouped bot lists the destinations of its teleport spells, and casts the one named.
+#[tokio::test]
+async fn depart_lists_and_casts_a_teleport_spell() {
+    let (mut s, bot, owner) = grouped_world(13).await;
+    s.zone.as_mut().unwrap(); // the zone of the fixture
+    let mut port = crate::spell_effects::tests::spell(971, 83, 0, 0, false);
+    port.teleport_zone = "nexus".into();
+    port.name = "Port to Nexus".into();
+    port.formula.target_type = 5;
+    port.formula.good_effect = 1;
+    s.spells.insert_for_test(port);
+    give_spells(&mut s, bot, &[(971, 100)]);
+    // a client has buff slots; the stack check of the cast has none to give without
+    s.entity
+        .clients
+        .get_mut(&owner)
+        .unwrap()
+        .buffs
+        .slots
+        .resize(42, None);
+    s.entity.npcs.get_mut(&bot).unwrap().mob.mana = 500;
+    {
+        // the fixture bot's stance holds every type by default
+        use crate::bot::spells::settings::category as c;
+        let b = s
+            .entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap();
+        b.spell_ai.set_type_setting(c::SPELL_HOLD, 100, 0);
+    }
+    run(&mut s, owner, "^depart list single spawned").await;
+    let f = formatted(&mut s, owner);
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert_eq!(f[0].0, 1032, "GENERIC_SAY");
+    assert_eq!(f[0].2[0], "Warbot");
+    assert!(f[0].2[1].starts_with("I can port you to "), "{f:?}");
+    run(&mut s, owner, "^depart nexus single spawned").await;
+    let f = formatted(&mut s, owner);
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert_eq!(f[0].2[0], "Warbot");
+    // upstream quirk: Teleport (100) is no `IsValidBotSpellType`, so `GetSpellTypeNameByID` says UNKNOWN SPELLTYPE
+    assert_eq!(
+        f[0].2[1],
+        "Casting Port to Nexus [UNKNOWN SPELLTYPE] on Owner."
+    );
+    assert!(s.entity.npcs[&bot].mob.casting.is_casting());
+}

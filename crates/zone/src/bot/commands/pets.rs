@@ -1,8 +1,6 @@
 //! `^pet`, `^petgetlost`, `^petremove`, `^petsettype` (zone/bot_commands/bot_pet.cpp).
 //!
-//! TODO(B7): bot pets do not exist yet, so `^petgetlost` finds no pet. TODO(B6): `^petsettype` choosing a type
-//! needs the bot's pet spell list (`GetBotSpellsBySpellType(Pet)`) and `CastSpell(reclaim energy)`; a bot has to be
-//! in the owner's group first (B7), which none is, so the setting branch is not reached yet.
+//! TODO(B7): bot pets do not exist yet, so `^petgetlost` finds no pet and `^petsettype` cannot clear the old pet's link.
 
 use super::actionable::{AbType, abm};
 use super::chat;
@@ -239,38 +237,121 @@ impl Server {
         if t == AbType::None {
             return;
         }
-        let success = 0u32; // TODO(B6): counts the bots that took the type
+        let (mut success, mut first_found, mut current_type) = (0u32, None, "");
+        let epic_item = self.rules.i("Bots:RequiredMagicianEpicPetItemID");
         for &b in &sbl {
             if self.entity.npcs[&b].class_ != MAGICIAN || !self.mob_in_group_or_raid(b, id, false) {
                 continue;
+            }
+            if pet_type == 6 && epic_item > 0 {
+                let has_item = self.entity.npcs[&b].bot.as_deref().is_some_and(|s| {
+                    s.worn
+                        .iter()
+                        .any(|w| i64::from(w.item.ID) == i64::from(epic_item))
+                });
+                if !has_item {
+                    let link = match self.get_item(epic_item as u32) {
+                        Some(i) => crate::inventory::item_link(Some(&i)),
+                        None => "an item".into(),
+                    };
+                    let name = self.bot_name_of(b);
+                    self.bot_msg(
+                        id,
+                        chat::WHITE,
+                        &format!("{name} says, 'I require {link} to cast an epic pet which I do not currently possess.'"),
+                    );
+                    continue;
+                }
             }
             if current {
                 let chooser = self.entity.npcs[&b]
                     .bot
                     .as_deref()
-                    .map_or(0, |s| s.orders.pet_chooser);
+                    .map_or(0, |s| s.base_settings.pet_chooser_id);
+                current_type = chooser_name(chooser);
                 let name = self.bot_name_of(b);
                 self.bot_msg(
                     id,
                     chat::GREEN,
-                    &format!(
-                        "{name} says, 'I'm currently summoning {} pets.'",
-                        chooser_name(chooser)
-                    ),
+                    &format!("{name} says, 'I'm currently summoning {current_type} pets.'"),
                 );
                 continue;
             }
-            // TODO(B6): the epic pet item check, the minimum level from the bot's pet spells, the reclaim
-            // energy cast on the old pet; without the spell list no bot qualifies
-            let _ = pet_type;
+            // the lowest Magician level of each summon spell the bot knows, by the spell's teleport_zone name
+            let mut min = [255u8; 5];
+            for sid in self.bot_spells_by_spell_type(b, crate::bot::spells::types::PET) {
+                let Some(sp) = self.spells.get(sid) else {
+                    continue;
+                };
+                // SpellEffect::SummonPet
+                if !sp.formula.effect_id.contains(&33) {
+                    continue;
+                }
+                let lvl = sp.formula.classes[(MAGICIAN - 1) as usize];
+                let z = sp.teleport_zone.as_bytes();
+                let idx = [
+                    &b"SumWater"[..],
+                    b"SumFire",
+                    b"SumAir",
+                    b"SumEarth",
+                    b"MonsterSum",
+                ]
+                .iter()
+                .position(|p| z.starts_with(p));
+                if let Some(i) = idx
+                    && lvl < min[i]
+                {
+                    min[i] = lvl;
+                }
+            }
+            let level_req = match pet_type {
+                0 => *min.iter().min().unwrap_or(&255),
+                1..=5 => min[pet_type as usize - 1],
+                6 => self.rules.i("Bots:AllowMagicianEpicPetLevel") as u8,
+                _ => 255,
+            };
+            if self.entity.npcs[&b].level < level_req {
+                continue;
+            }
+            current_type = chooser_name(pet_type);
+            let pet = self.pet_of(b);
+            if let Some(s) = self
+                .entity
+                .npcs
+                .get_mut(&b)
+                .and_then(|n| n.bot.as_deref_mut())
+            {
+                s.base_settings.pet_chooser_id = pet_type;
+            }
+            // TODO(B7): SetPetID(0) before the cast, so the old pet is not counted as the bot's
+            if let Some(pet_id) = pet {
+                let reclaim = self.rules.i("Bots:ReclaimEnergySpellID") as u16;
+                self.bot_cast_spell(b, reclaim, pet_id, 1, -1, -1);
+            }
+            first_found.get_or_insert(b);
+            success += 1;
         }
         if current {
             return;
         }
         if success == 0 {
             self.bot_msg(id, chat::YELLOW, "No bots were selected.");
+            return;
         }
-        // TODO(B6): "I will now summon .. pets." / "N of your bots will now summon .. pets."
+        if let (1, Some(f)) = (success, first_found) {
+            let name = self.bot_name_of(f);
+            self.bot_msg(
+                id,
+                chat::GREEN,
+                &format!("{name} says, 'I will now summon {current_type} pets.'"),
+            );
+        } else {
+            self.bot_msg(
+                id,
+                chat::GREEN,
+                &format!("{success} of your bots will now summon {arg1} pets."),
+            );
+        }
     }
 
     /// `Bots:SendClassRaceOnHelp`: "Use ^classracelist for information about race/class IDs."
@@ -294,10 +375,6 @@ impl Server {
 
 impl Server {
     /// `bot_command_depart` (bot_depart.cpp:20).
-    ///
-    /// TODO(B6): the loop over `GetPrioritizedBotSpellsBySpellType(Teleport, tar)` (listing "I can port you to ..",
-    /// casting the spell for the destination) needs the bots' spell lists, which are not on `BotState` yet; until
-    /// then no bot has a port spell and the answer is the closing message.
     #[allow(clippy::field_reassign_with_default)]
     pub(crate) async fn bot_command_depart(&mut self, id: u16, sep: &Sep) {
         if self.bot_alias_fail(id, "bot_command_depart", &sep.a(0), "depart") {

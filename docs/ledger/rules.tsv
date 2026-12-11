@@ -695,7 +695,7 @@ Bots:SpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:BotLevelsWithOwner	missing		-	bool
 Bots:BotCharacterLevel	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:CasterStopMeleeLevel	present	crates/zone/src/bot/commands/settings.rs	-	int
-Bots:AllowOwnerOptionAutoDefend	present	crates/zone/src/bot/commands/manage.rs	-	bool
+Bots:AllowOwnerOptionAutoDefend	present	crates/zone/src/bot/auto_defend.rs	-	bool
 Bots:LeashDistance	present	crates/zone/src/bot/ai.rs	-	real
 Bots:AllowApplyPoisonCommand	missing		-	bool
 Bots:AllowApplyPotionCommand	missing		-	bool
@@ -809,7 +809,7 @@ Bots:AllowCommandedSummonCorpse	present	crates/zone/src/bot/commands/cast.rs	-	b
 Bots:AllowCommandedLull	present	crates/zone/src/bot/commands/cast.rs	-	bool
 Bots:CampTimer	missing		-	int
 Bots:SendClassRaceOnHelp	present	crates/zone/src/bot/commands/actions.rs	-	bool
-Bots:AllowCrossGroupRaidAssist	missing		-	bool
+Bots:AllowCrossGroupRaidAssist	present	crates/zone/src/bot/auto_defend.rs	-	bool
 Bots:AllowBotBlockedBuffs	present	crates/zone/src/bot/spells/casting.rs	-	bool
 Bots:ZonesWithSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
 Bots:ZoneSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string

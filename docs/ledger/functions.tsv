@@ -561,7 +561,7 @@ zone/bot.cpp Bot::SpellOnTarget	unknown		-
 zone/bot.cpp Bot::SpellProcess	unknown		-	
 zone/bot.cpp Bot::Stand	unknown		-	
 zone/bot.cpp Bot::TargetValidation	present	crates/zone/src/bot/spells/casting.rs	-	
-zone/bot.cpp Bot::TryAutoDefend	unknown		-	
+zone/bot.cpp Bot::TryAutoDefend	present	crates/zone/src/bot/auto_defend.rs	-	
 zone/bot.cpp Bot::TryBardMovementCasts	present	crates/zone/src/bot/spells/ai_check.rs	-	
 zone/bot.cpp Bot::TryEvade	present	crates/zone/src/bot/evade.rs	-	
 zone/bot.cpp Bot::TryFacingTarget	unknown		-	

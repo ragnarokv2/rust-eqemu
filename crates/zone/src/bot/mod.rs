@@ -14,6 +14,7 @@
 
 pub mod ai;
 pub mod attack_rounds;
+pub mod auto_defend;
 pub mod base_stats;
 pub mod buffs;
 pub mod class_attacks;

@@ -31,6 +31,8 @@ pub struct ProcessState {
     pub taunt: Timer,
     /// `m_rogue_evade_timer` and `m_monk_evade_timer` (started by `Bot::Bot` for a rogue and a monk, due at once)
     pub rogue_evade: Timer,
+    /// `m_auto_defend_timer`: disabled until `TryAutoDefend` starts it
+    pub auto_defend: Timer,
     pub monk_evade: Timer,
     /// what the AI step asks of the server (it has no say or spell of its own)
     pub events: Vec<AiEvent>,
@@ -71,6 +73,7 @@ impl Default for ProcessState {
             monk_attack: Timer::new(1000),
             taunt: Timer::new(1000),
             rogue_evade: started(),
+            auto_defend: Timer::disabled(),
             monk_evade: started(),
             events: Vec::new(),
             melee_ok: false,

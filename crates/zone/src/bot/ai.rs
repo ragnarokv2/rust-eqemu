@@ -678,6 +678,22 @@ pub(crate) fn pre_cast(ctx: &mut Ctx, n: &mut Npc, plan: &mut Plan, rng: &mut dy
         return;
     }
     if !range.at_combat_range {
+        // TryPursueTarget: a feared target and the movement timer not due: the bot turns to it for its casts
+        if t.feared
+            && !n.mob.casting.is_casting()
+            && !n.ai_movement_timer.check_reset(false)
+            && n.ai_think_timer.check_reset(false)
+        {
+            let h = eq_map::position::calculate_heading_angle_between_positions(
+                n.position[0],
+                n.position[1],
+                t.pos[0],
+                t.pos[1],
+            );
+            if !is_facing_mob(h, n.position[3]) {
+                movement::rotate_to(n, h, Mode::Running);
+            }
+        }
         return;
     }
     // DoCombatPositioning; a bot that is moving to a new place waits for it
@@ -933,6 +949,8 @@ impl crate::Server {
                 continue;
             };
             let stunned = n.combat.stun.active();
+            // `AI_movement_timer->Check()` is the movement half's to consume; the casts below run when it is not due
+            let move_ready = n.ai_movement_timer.check_reset(false);
             let n = &*n;
             let Some(b) = n.bot.as_deref() else {
                 continue;
@@ -970,6 +988,7 @@ impl crate::Server {
             let ranged = b.base_settings.ranged;
             let taunting = n.taunting;
             let bard = n.class_ == 8;
+            let (moving, passive_stance) = (n.moving, b.stance == crate::bot::stance::PASSIVE);
             // a sitting bot that has to move stands first
             if moving_needed && !engaged && n.appearance == 1 {
                 self.bot_set_sitting(id, false);
@@ -1026,6 +1045,25 @@ impl crate::Server {
                     done.insert(id);
                     continue;
                 }
+                // TryPursueTarget (bot.cpp:2822): out of combat range with a feared target and the movement timer
+                // not due, a bot that can cast gets a pursue cast check on the think timer's beat
+                if !plan.at_range
+                    && !other_pulling
+                    && !move_ready
+                    && t.feared
+                    && !casting
+                    && self
+                        .entity
+                        .npcs
+                        .get_mut(&id)
+                        .is_some_and(|n| n.ai_think_timer.check())
+                {
+                    if casts {
+                        self.bot_ai_pursue_cast_check(id);
+                    }
+                    done.insert(id);
+                    continue;
+                }
                 // another bot's pull: this one neither casts nor shoots; a bot that must position or turn first waits
                 if other_pulling || plan.busy {
                     continue;
@@ -1062,6 +1100,18 @@ impl crate::Server {
                     if !cast && !now_casting {
                         self.bot_meditate(id);
                     }
+                    done.insert(id);
+                }
+            }
+            // TryBardMovementCasts (bot.cpp:2491, after the movement checks that the due movement timer ran): a moving
+            // bard gets an idle cast check on the think timer's beat
+            if bard && moving && !move_ready && !casting && !passive_stance && !done.contains(&id) {
+                let think = self
+                    .entity
+                    .npcs
+                    .get_mut(&id)
+                    .is_some_and(|n| n.ai_think_timer.check());
+                if self.bot_try_bard_movement_casts(id, || think) {
                     done.insert(id);
                 }
             }
@@ -1297,6 +1347,10 @@ impl crate::Server {
                 && engaged_half_runs(n, &plan)
             {
                 prepare(n, &mut plan);
+                // DoOutOfCombatChecks: TryAutoDefend ends the bot's pass when it found an enemy to take
+                if !plan.engaged && self.bot_try_auto_defend(id, plan.leash) {
+                    plan.engaged = true;
+                }
             }
             plans.insert(id, plan);
         }

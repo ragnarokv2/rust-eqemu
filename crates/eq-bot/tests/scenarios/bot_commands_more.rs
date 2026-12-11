@@ -148,3 +148,107 @@ fn the_inventory_window_lists_the_cap_and_the_dye_changes_its_colour() {
         assert_eq!(color, Some(0x00FF_0000));
     });
 }
+
+/// `^botstance` (bot_stance.cpp) and `^bottogglehelm` (bot_toggle_helm.cpp) change the bot and are saved: the stance in
+/// `bot_stances`, the helm in `bot_settings`. A camp and a respawn bring them back, and `current` says them.
+#[test]
+fn a_bots_stance_and_helm_are_saved_and_come_back_after_a_camp() {
+    let mut tweaks = eq_db_repos::bot_scratch::statements("{p}");
+    tweaks.push(
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Bots:Enabled', 'true')"
+            .to_string(),
+    );
+    tweaks.push("UPDATE {p}bot_create_combinations SET classes = 65535".to_string());
+    run_with(tweaks, |st| async move {
+        let mut owner = st.new_character("stanceowner", "Stanceowner").await;
+        st.enter(&mut owner, "Stanceowner").await;
+        let wait = |needle: &'static str| {
+            let owner = &owner;
+            async move {
+                owner
+                    .wait_until(
+                        |m| m.texts.iter().any(|t| t.contains(needle)),
+                        Duration::from_secs(10),
+                    )
+                    .await
+                    .unwrap_or_else(|_| {
+                        panic!(
+                            "never heard {needle:?}: {:?}",
+                            owner.with_model(|m| m.texts.clone())
+                        )
+                    });
+            }
+        };
+        let spawn = || async {
+            owner.say("^spawn Botone");
+            owner
+                .wait_until(
+                    |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                    Duration::from_secs(10),
+                )
+                .await
+                .expect("the bot is in the zone");
+        };
+        owner.say("^create Botone 1 1 male");
+        wait("Bot Created | Name: Botone").await;
+        spawn().await;
+
+        owner.say("^botstance current byname Botone");
+        wait("My current stance is Aggressive (5).").await;
+        // settings belong to a stance (a stance change loads the new stance's own), so the stance comes first
+        owner.say("^botstance 2 byname Botone");
+        wait("I am now set to the stance [Balanced].").await;
+        owner.say("^bottogglehelm 0 byname Botone");
+        wait("I will no longer show my helm.").await;
+        owner.say("^bottogglehelm current byname Botone");
+        wait("I will not show my helm.").await;
+
+        owner.say("^camp spawned");
+        owner
+            .wait_until(
+                |m| !m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the bot is camped");
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        let stance: Option<u8> = c
+            .query_first(format!(
+                "SELECT stance_id FROM {p}bot_stances WHERE bot_id = 1"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(stance, Some(2));
+        // BotBaseSettings::ShowHelm differs from its default (1), so SaveBotSettings writes it for the stance
+        let helm: Option<i32> = c
+            .query_first(format!(
+                "SELECT value FROM {p}bot_settings WHERE bot_id = 1 AND stance = 2 AND setting_id = 1 AND setting_type = 0"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(helm, Some(0));
+
+        spawn().await;
+        owner.say("^botstance current byname Botone");
+        wait("My current stance is Balanced (2).").await;
+        let before = owner.with_model(|m| m.texts.len());
+        owner.say("^bottogglehelm current byname Botone");
+        owner
+            .wait_until(
+                |m| {
+                    m.texts[before..]
+                        .iter()
+                        .any(|x| x.contains("I will not show my helm."))
+                },
+                Duration::from_secs(10),
+            )
+            .await
+            .unwrap_or_else(|_| {
+                panic!(
+                    "the respawned bot shows its helm again: {:?}",
+                    owner.with_model(|m| m.texts[before..].to_vec())
+                )
+            });
+    });
+}

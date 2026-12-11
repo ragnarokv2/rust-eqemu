@@ -15,10 +15,12 @@
 pub mod ai;
 pub mod base_stats;
 pub mod buffs;
+pub mod calc;
 pub mod commands;
 pub mod db;
 pub mod group;
 pub mod heal_rotation;
+pub mod level;
 pub mod pet_db;
 pub mod pets;
 pub mod process;
@@ -100,6 +102,8 @@ pub struct BotState {
     pub base_settings: spells::settings::BaseSettings,
     /// `m_raid_grouped` (`SetRaidGrouped`), `m_stored_raid` (the raid's id), `m_verified_raid`
     pub raid: RaidLink,
+    /// what `CalcBonuses` leaves (calc.rs)
+    pub calc: calc::BotCalc,
 }
 
 /// What a bot keeps of its raid (`IsRaidGrouped`, `GetStoredRaid`, `GetVerifiedRaid`).

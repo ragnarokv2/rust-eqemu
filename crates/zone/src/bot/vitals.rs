@@ -92,9 +92,11 @@ pub fn base_mana(level: i32, class: u8, int_: i32, wis: i32, sod: bool) -> i32 {
 }
 
 impl crate::Server {
-    /// `Bot::CalcMaxHP` and `Bot::CalcMaxMana` for the bot `id` (the HP cap of `HPPercCap` and the group
-    /// leadership AA enhancements come with the AA and group phases).
+    /// `Bot::CalcMaxHP` and `Bot::CalcMaxMana` for the bot `id` (the HP cap of `HPPercCap` comes with the AA
+    /// phase).
     pub(crate) fn bot_calc_vitals(&mut self, id: u16) {
+        // CalcBonuses: the stats, resists, ATK and caps that go with the bonuses
+        self.bot_calc_bonuses(id);
         let sod = self.rules.b("Character:SoDClientUseSoDHPManaEnd");
         let Some(n) = self.entity.npcs.get(&id) else {
             return;
@@ -103,7 +105,12 @@ impl crate::Server {
             return;
         }
         let lm = self.rules.f().class_level_factor(&n.as_formula_mob());
-        let (hp, mana) = calc(n, lm, sod);
+        let (mut hp, mut mana) = calc(n, lm, sod);
+        // GroupLeadershipAAHealthEnhancement / ManaEnhancement (flat, a caster's mana only)
+        hp += i64::from(self.bot_group_aa_health_enhancement(id));
+        if matches!(n.class_, 5 | 8 | 11..=14 | 2..=4 | 6 | 10 | 15) {
+            mana += i64::from(self.bot_group_aa_mana_enhancement(id));
+        }
         let end = calc_end(n, sod);
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.mob.max_hp = hp;

@@ -836,6 +836,10 @@ impl crate::Server {
                 (crate::quest::Event::LevelDown, old_level - level)
             };
             self.quest_event_player(event, id, &by.to_string());
+            // Client::SetEXP: the bots level with their owner (the glow when it is one level up)
+            if self.rules.b("Bots:Enabled") && self.rules.b("Bots:BotLevelsWithOwner") {
+                self.bot_level_with_client(id, level, old_level + 1 == level);
+            }
         }
         if exp != old_exp {
             let change = u64::from(exp).wrapping_sub(u64::from(old_exp));

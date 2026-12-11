@@ -583,6 +583,7 @@ mod tests {
             spell_ai: Default::default(),
             base_settings: Default::default(),
             raid: Default::default(),
+            calc: Default::default(),
             worn: Default::default(),
             process: Default::default(),
         };

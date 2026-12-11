@@ -665,10 +665,7 @@ impl Server {
 
 impl Server {
     /// `bot_command_update` (bot_bot.cpp:1888): the spawned bots that are not fighting and not at the owner's level
-    /// take the owner's level (`Bot::CalcBotStats`), and clients are told (`AppearanceType::WhoLevel`).
-    ///
-    /// TODO(B4): the rest of `CalcBotStats` (skills at the new level, `CalcBonuses`, the stat report that the
-    /// `statsupdate` owner option adds).
+    /// take the owner's level (`Bot::CalcBotStats`, level.rs), and clients are told (`AppearanceType::WhoLevel`).
     pub(crate) fn bot_command_update(&mut self, id: u16, sep: &Sep) {
         if self.bot_alias_fail(id, "bot_command_update", &sep.a(0), "botupdate") {
             return;
@@ -689,11 +686,18 @@ impl Server {
             if n.is_engaged() || n.level == level {
                 continue;
             }
-            if let Some(n) = self.entity.npcs.get_mut(&b) {
-                n.level = level;
-            }
-            // SendAppearancePacket(WhoLevel, level, true, true)
-            self.send_appearance(b, 1, u32::from(level), false);
+            // CalcBotStats(c->GetBotOption(booStatsUpdate)): the level of the owner, CalcBonuses and the text
+            let cid = self.entity.clients[&id].character_id;
+            let text = self
+                .bot_commands
+                .owner_opts
+                .get(&(cid, 1))
+                .copied()
+                .unwrap_or(false);
+            self.bot_calc_bot_stats(b, text);
+            // SendAppearancePacket(WhoLevel, GetLevel(), true, true)
+            let now = self.entity.npcs[&b].level;
+            self.send_appearance(b, 1, u32::from(now), false);
             count += 1;
         }
         self.bot_msg(

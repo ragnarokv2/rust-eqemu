@@ -2,10 +2,8 @@
 //! regeneration of hit points, mana and endurance), the hit point update, and the autosave.
 //! `Bot::AI_Process` is B5b..d.
 //!
-//! shortcuts: the sitting mana regen reads the Meditate skill, which bots do not have until the skill caps
-//! are ported (0 here); `CalcRestState` does not look for a detrimental buff that forbids rest
-//! (`IsRestAllowedSpell`); the heroic hit point regen and the group leadership AA regen (`GroupLeadershipAA*`)
-//! are 0; the keep-alive position packet (`m_ping_timer`) is not sent.
+//! shortcuts: `CalcRestState` does not look for a detrimental buff that forbids rest
+//! (`IsRestAllowedSpell`); the heroic hit point regen is 0; the keep-alive position packet (`m_ping_timer`) is not sent.
 
 use crate::Server;
 use crate::stats_window::player_race_bit;
@@ -27,6 +25,8 @@ pub struct ProcessState {
     /// `BotCastPet` of a wizard: the familiar buff (spell, slot) whose `MakePet` runs in the next `Process`,
     /// which is async (the spell AI is not)
     pub pending_familiar: Option<(u16, usize)>,
+    /// `AI_AddBotSpells` after a level change (level.rs), run by the next `Process`
+    pub reload_spells: bool,
 }
 
 impl Default for ProcessState {
@@ -42,6 +42,7 @@ impl Default for ProcessState {
             hp_update: Timer::new(2000),
             last_hp_percent: 0,
             pending_familiar: None,
+            reload_spells: false,
         }
     }
 }
@@ -123,6 +124,15 @@ impl Server {
         if let Some((spell, slot)) = familiar {
             self.bot_make_familiar(id, spell, slot).await;
         }
+        let reload = self
+            .entity
+            .npcs
+            .get_mut(&id)
+            .and_then(|n| n.bot.as_deref_mut())
+            .is_some_and(|b| std::mem::take(&mut b.process.reload_spells));
+        if reload {
+            self.bot_load_spell_lists(id).await;
+        }
         let Some(n) = self.entity.npcs.get(&id) else {
             return;
         };
@@ -195,6 +205,11 @@ impl Server {
                 i64::from(z.newzone_data.fast_regen_endurance).max(1),
             ]
         });
+        let group_regen = i64::from(self.bot_group_aa_health_regeneration(id));
+        // GetSkill(Meditate): a bot's skills are the caps of its class and level
+        let meditate = self.entity.npcs.get(&id).map_or(0, |n| {
+            i32::from(self.bot_max_skill(crate::vitals::MEDITATE, n.class_, n.level))
+        });
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
@@ -228,7 +243,8 @@ impl Server {
         if n.mob.current_hp < n.mob.max_hp {
             let regen = level_regen(level, sitting, base_race, bonus_races)
                 + ib(|b| b.hp_regen)
-                + spell.hp_regen;
+                + spell.hp_regen
+                + group_regen;
             let regen = regen * i64::from(hp_mult) / 100;
             n.mob.current_hp = (n.mob.current_hp + regen + rest[0]).clamp(0, n.mob.max_hp);
         }
@@ -240,7 +256,7 @@ impl Server {
                 class,
                 sitting,
                 melee,
-                0,
+                meditate,
                 spell.more.mana_regen + ib(|b| b.more.mana_regen),
                 0,
                 mana_mult,
@@ -259,7 +275,7 @@ impl Server {
     }
 
     /// `Mob::SendHPUpdate` for a bot: the clients that target it, and its group, when the percent changed.
-    fn bot_send_hp_update(&mut self, id: u16) {
+    pub(crate) fn bot_send_hp_update(&mut self, id: u16) {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };

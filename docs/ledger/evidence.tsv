@@ -4320,3 +4320,27 @@ rules	Spells:AvgSpellProcsPerMinute	excluded		upstream reads Casting:AvgSpellPro
 rules	TaskSystem:KeepOneRecordPerCompletedTask	excluded		upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c
 server-opcodes	zone ServerOP_QGlobalUpdate	excluded		the Rust zone keeps no quest-global cache to refresh: set_global writes quest_globals and every read queries the table (crates/zone/src/data_bucket.rs, DataCall::GlobalGet), so a change in one zone is seen by the next read in any other
 server-opcodes	zone ServerOP_QGlobalDelete	excluded		the Rust zone keeps no quest-global cache to refresh: delete_global deletes from quest_globals and every read queries the table (crates/zone/src/data_bucket.rs, DataCall::GlobalDelete), so a delete in one zone is seen by the next read in any other
+functions	zone/bot.cpp Bot::CalcAGI	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
+functions	zone/bot.cpp Bot::CalcCHA	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
+functions	zone/bot.cpp Bot::CalcDEX	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
+functions	zone/bot.cpp Bot::CalcINT	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
+functions	zone/bot.cpp Bot::CalcSTA	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
+functions	zone/bot.cpp Bot::CalcWIS	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
+functions	zone/bot.cpp Bot::CalcCR	present	crates/zone/src/bot/calc.rs	pub fn calc_resist
+functions	zone/bot.cpp Bot::CalcCorrup	present	crates/zone/src/bot/calc.rs	pub fn calc_resist
+functions	zone/bot.cpp Bot::CalcDR	present	crates/zone/src/bot/calc.rs	pub fn calc_resist
+functions	zone/bot.cpp Bot::CalcFR	present	crates/zone/src/bot/calc.rs	pub fn calc_resist
+functions	zone/bot.cpp Bot::CalcPR	present	crates/zone/src/bot/calc.rs	pub fn calc_resist
+functions	zone/bot.cpp Bot::GetMaxAGI	present	crates/zone/src/bot/calc.rs	pub fn get_max_stat
+functions	zone/bot.cpp Bot::GetMaxCHA	present	crates/zone/src/bot/calc.rs	pub fn get_max_stat
+functions	zone/bot.cpp Bot::GetMaxDEX	present	crates/zone/src/bot/calc.rs	pub fn get_max_stat
+functions	zone/bot.cpp Bot::GetMaxINT	present	crates/zone/src/bot/calc.rs	pub fn get_max_stat
+functions	zone/bot.cpp Bot::GetMaxSTA	present	crates/zone/src/bot/calc.rs	pub fn get_max_stat
+functions	zone/bot.cpp Bot::GetMaxWIS	present	crates/zone/src/bot/calc.rs	pub fn get_max_stat
+functions	zone/bot.cpp Bot::GetMaxCR	present	crates/zone/src/bot/calc.rs	pub fn get_max_resist
+functions	zone/bot.cpp Bot::GetMaxCorrup	present	crates/zone/src/bot/calc.rs	pub fn get_max_resist
+functions	zone/bot.cpp Bot::GetMaxDR	present	crates/zone/src/bot/calc.rs	pub fn get_max_resist
+functions	zone/bot.cpp Bot::GetMaxFR	present	crates/zone/src/bot/calc.rs	pub fn get_max_resist
+functions	zone/bot.cpp Bot::GetMaxPR	present	crates/zone/src/bot/calc.rs	pub fn get_max_resist
+functions	zone/bot.cpp Bot::CalcHPRegen	present	crates/zone/src/bot/process.rs	+ group_regen
+functions	zone/bot.cpp Bot::CalcRestState	present	crates/zone/src/bot/process.rs	// CalcRestState

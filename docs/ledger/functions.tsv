@@ -213,7 +213,7 @@ zone/bonuses.cpp Mob::CalcHeroicBonuses	present	crates/zone/src/bonuses.rs	-
 zone/bonuses.cpp Mob::CalcItemBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bonuses.cpp Mob::CalcRecommendedLevelBonus	present	crates/eq-formulas/src/formulas.rs	-	
 zone/bonuses.cpp Mob::CalcSpellBonuses	present	crates/eq-formulas/src/formulas.rs	-	
-zone/bonuses.cpp Mob::CheckHeroicBonusesDataBuckets	present	crates/zone/src/zone_entry.rs	-	
+zone/bonuses.cpp Mob::CheckHeroicBonusesDataBuckets	present	crates/zone/src/bot/mod.rs	-	
 zone/bonuses.cpp Mob::IsFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/bonuses.cpp Mob::NegateSpellEffectBonuses	present	crates/zone/src/spell_bonuses.rs	-	
 zone/bonuses.cpp Mob::ProcessItemCaps	present	crates/zone/src/bonuses.rs	-	

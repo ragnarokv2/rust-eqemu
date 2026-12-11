@@ -600,11 +600,10 @@ impl Server {
             crate::buffs::NpcSlots::of(&self.rules)
                 .total
                 .max(buffs.slots.len())
-        } else if mob.is_bot {
-            // Bot::GetMaxTotalSlots (bot.h:689): TOTAL_BUFFS, the slots past the list are free
-            crate::buffs::TOTAL_SLOTS.max(buffs.slots.len())
         } else {
-            buffs.slots.len()
+            // Bot::GetMaxTotalSlots (bot.h:689) and Client::GetMaxTotalSlots (client.h:688): TOTAL_BUFFS; the slots past
+            // the list are free (a client's list is empty until it has had a buff)
+            crate::buffs::TOTAL_SLOTS.max(buffs.slots.len())
         };
         let new = crate::buffs::Buff {
             row: eq_db_repos::tables::character_buffs::CharacterBuffs {
@@ -1748,6 +1747,22 @@ mod tests {
                 "the nuke lands only for an NPC that stayed (moved: {moved})"
             );
         }
+    }
+
+    /// Client::GetMaxTotalSlots (client.h:688): a client that has had no buff yet has room for one (its list is empty).
+    #[tokio::test]
+    async fn a_client_without_buffs_has_room_for_a_buff() {
+        let (mut s, client, _nid) = fixture();
+        let mut b = nuke(902);
+        b.formula.detrimental = false;
+        b.formula.good_effect = 1;
+        b.formula.target_type = 5;
+        b.formula.effect_id[0] = 1;
+        b.formula.base_value[0] = 10;
+        b.formula.buff_duration_formula = 3;
+        b.formula.buff_duration = 50;
+        assert!(s.entity.clients[&client].buffs.slots.is_empty());
+        assert!(s.can_buff_stack(client, &b, 10, true));
     }
 
     #[tokio::test]

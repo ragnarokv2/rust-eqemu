@@ -4320,3 +4320,15 @@ rules	Spells:AvgSpellProcsPerMinute	excluded		upstream reads Casting:AvgSpellPro
 rules	TaskSystem:KeepOneRecordPerCompletedTask	excluded		upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c
 server-opcodes	zone ServerOP_QGlobalUpdate	excluded		the Rust zone keeps no quest-global cache to refresh: set_global writes quest_globals and every read queries the table (crates/zone/src/data_bucket.rs, DataCall::GlobalGet), so a change in one zone is seen by the next read in any other
 server-opcodes	zone ServerOP_QGlobalDelete	excluded		the Rust zone keeps no quest-global cache to refresh: delete_global deletes from quest_globals and every read queries the table (crates/zone/src/data_bucket.rs, DataCall::GlobalDelete), so a delete in one zone is seen by the next read in any other
+functions	zone/bot_database.cpp BotDatabase::LoadBotCommandSettings	present	crates/zone/src/bot/commands/mod.rs	SELECT `bot_command`, `access`, `aliases` FROM
+functions	zone/bot_database.cpp join_pair	present	crates/zone/src/bot/commands/mod.rs	REPLACE INTO `{table}`(`bot_command`, `access`) VALUES
+functions	zone/bot_database.cpp BotDatabase::UpdateInjectedBotCommandSettings	present	crates/zone/src/bot/commands/mod.rs	New Bot Command{} Added
+functions	zone/bot_database.cpp BotDatabase::UpdateOrphanedBotCommandSettings	present	crates/zone/src/bot/commands/mod.rs	Orphaned Bot Command{} Deleted
+functions	zone/bot_database.cpp BotDatabase::LoadHealRotationIDByBotID	present	crates/zone/src/bot/commands/heal_rotation.rs	`bot_id` = {bot_id} LIMIT 1
+functions	zone/bot_database.cpp BotDatabase::LoadHealRotationMembers	present	crates/zone/src/bot/commands/heal_rotation.rs	repo::<BotHealRotationMembers>()
+functions	zone/bot_database.cpp BotDatabase::LoadHealRotationTargets	present	crates/zone/src/bot/commands/heal_rotation.rs	repo::<BotHealRotationTargets>()
+functions	zone/bot_database.cpp BotDatabase::DeleteStance	present	crates/zone/src/bot/commands/db.rs	"bot_stances",
+functions	zone/bot_database.cpp BotDatabase::DeleteTimers	present	crates/zone/src/bot/commands/db.rs	"bot_timers",
+functions	zone/bot_database.cpp BotDatabase::DeleteBotSettings	present	crates/zone/src/bot/commands/db.rs	"bot_settings",
+functions	zone/bot_database.cpp BotDatabase::DeleteBotBlockedBuffs	present	crates/zone/src/bot/commands/db.rs	"bot_blocked_buffs",
+functions	zone/bot_database.cpp BotDatabase::GetSpellCastingChance	present	crates/zone/src/bot/spells/chances.rs	pub fn get(&self, spell_type: usize, class_id: u8

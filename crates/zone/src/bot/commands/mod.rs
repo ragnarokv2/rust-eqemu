@@ -154,12 +154,23 @@ impl Server {
                 .iter()
                 .map(|k| format!("'{}'", k.replace('\'', "''")))
                 .collect();
-            self.db
+            // UpdateOrphanedBotCommandSettings (bot_database.cpp:150): a failed delete is not logged
+            let deleted = self
+                .db
                 .raw_ok(&format!(
                     "DELETE FROM `{table}` WHERE `bot_command` IN ({})",
                     list.join(",")
                 ))
-                .await;
+                .await
+                .is_some();
+            if deleted {
+                crate::log!(
+                    Info,
+                    "[{}] Orphaned Bot Command{} Deleted",
+                    orphaned.len(),
+                    if orphaned.len() == 1 { "" } else { "s" }
+                );
+            }
         }
         self.bot_map_commanded_spell_type_min_levels().await;
         // the C++ walks a copy of the list, in name order: an alias added below is not walked
@@ -180,12 +191,23 @@ impl Server {
             }
         }
         if !injected.is_empty() {
-            self.db
+            // UpdateInjectedBotCommandSettings (bot_database.cpp:123), with join_pair's quoted pairs
+            let added = self
+                .db
                 .raw_ok(&format!(
                     "REPLACE INTO `{table}`(`bot_command`, `access`) VALUES {}",
                     injected.join(",")
                 ))
-                .await;
+                .await
+                .is_some();
+            if added {
+                crate::log!(
+                    Info,
+                    "[{}] New Bot Command{} Added",
+                    injected.len(),
+                    if injected.len() == 1 { "" } else { "s" }
+                );
+            }
         }
         self.bot_commands = cmds;
     }

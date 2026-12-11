@@ -736,8 +736,8 @@ zone/bot_database.cpp BotDatabase::CreateCloneBotInventory	unknown		-
 zone/bot_database.cpp BotDatabase::DeleteAllHealRotations	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
 zone/bot_database.cpp BotDatabase::DeleteAllInspectMessages	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteBot	present	crates/zone/src/bot/commands/db.rs	-	
-zone/bot_database.cpp BotDatabase::DeleteBotBlockedBuffs	unknown		-	
-zone/bot_database.cpp BotDatabase::DeleteBotSettings	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteBotBlockedBuffs	present	crates/zone/src/bot/commands/db.rs	-	evidence.tsv
+zone/bot_database.cpp BotDatabase::DeleteBotSettings	present	crates/zone/src/bot/commands/db.rs	-	evidence.tsv
 zone/bot_database.cpp BotDatabase::DeleteBuffs	present	crates/zone/src/bot/buffs.rs	-	
 zone/bot_database.cpp BotDatabase::DeleteHealRotation	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
 zone/bot_database.cpp BotDatabase::DeleteInspectMessage	unknown		-	
@@ -746,8 +746,8 @@ zone/bot_database.cpp BotDatabase::DeleteItems	present	crates/zone/src/bot/comma
 zone/bot_database.cpp BotDatabase::DeletePetBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::DeletePetItems	unknown		-	
 zone/bot_database.cpp BotDatabase::DeletePetStats	unknown		-	
-zone/bot_database.cpp BotDatabase::DeleteStance	unknown		-	
-zone/bot_database.cpp BotDatabase::DeleteTimers	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteStance	present	crates/zone/src/bot/commands/db.rs	-	evidence.tsv
+zone/bot_database.cpp BotDatabase::DeleteTimers	present	crates/zone/src/bot/commands/db.rs	-	evidence.tsv
 zone/bot_database.cpp BotDatabase::GetBotClassByID	unknown		-	
 zone/bot_database.cpp BotDatabase::GetBotExtraHasteByID	unknown		-	
 zone/bot_database.cpp BotDatabase::GetBotGenderByID	unknown		-	
@@ -757,10 +757,10 @@ zone/bot_database.cpp BotDatabase::GetBotNameByID	unknown		-
 zone/bot_database.cpp BotDatabase::GetBotRaceByID	unknown		-	
 zone/bot_database.cpp BotDatabase::GetOwnerID	unknown		-	
 zone/bot_database.cpp BotDatabase::GetRaceClassBitmask	present	crates/zone/src/bot/commands/db.rs	-	
-zone/bot_database.cpp BotDatabase::GetSpellCastingChance	unknown		-	
+zone/bot_database.cpp BotDatabase::GetSpellCastingChance	present	crates/zone/src/bot/spells/chances.rs	-	evidence.tsv
 zone/bot_database.cpp BotDatabase::LoadBot	present	crates/zone/src/bot/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotBlockedBuffs	unknown		-	
-zone/bot_database.cpp BotDatabase::LoadBotCommandSettings	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBotCommandSettings	present	crates/zone/src/bot/commands/mod.rs	-	evidence.tsv
 zone/bot_database.cpp BotDatabase::LoadBotID	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotSettings	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotSpellCastingChances	present	crates/zone/src/bot/spells/chances.rs	-	
@@ -768,9 +768,9 @@ zone/bot_database.cpp BotDatabase::LoadBotsList	present	crates/zone/src/bot/comm
 zone/bot_database.cpp BotDatabase::LoadBuffs	present	crates/zone/src/bot/buffs.rs	-	
 zone/bot_database.cpp BotDatabase::LoadGroupedBotsByGroupID	present	crates/zone/src/bot/zoned.rs	-	
 zone/bot_database.cpp BotDatabase::LoadHealRotation	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
-zone/bot_database.cpp BotDatabase::LoadHealRotationIDByBotID	unknown		-	
-zone/bot_database.cpp BotDatabase::LoadHealRotationMembers	unknown		-	
-zone/bot_database.cpp BotDatabase::LoadHealRotationTargets	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadHealRotationIDByBotID	present	crates/zone/src/bot/commands/heal_rotation.rs	-	evidence.tsv
+zone/bot_database.cpp BotDatabase::LoadHealRotationMembers	present	crates/zone/src/bot/commands/heal_rotation.rs	-	evidence.tsv
+zone/bot_database.cpp BotDatabase::LoadHealRotationTargets	present	crates/zone/src/bot/commands/heal_rotation.rs	-	evidence.tsv
 zone/bot_database.cpp BotDatabase::LoadInspectMessage	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadItemBySlot	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadItemSlots	unknown		-	
@@ -805,10 +805,10 @@ zone/bot_database.cpp BotDatabase::SavePetItems	unknown		-
 zone/bot_database.cpp BotDatabase::SavePetStats	present	crates/zone/src/bot/pet_db.rs	-	
 zone/bot_database.cpp BotDatabase::SaveStance	present	crates/zone/src/bot/db.rs	-	2 definitions
 zone/bot_database.cpp BotDatabase::SaveTimers	present	crates/zone/src/bot/spells/timers.rs	-	
-zone/bot_database.cpp BotDatabase::UpdateInjectedBotCommandSettings	unknown		-	
-zone/bot_database.cpp BotDatabase::UpdateOrphanedBotCommandSettings	unknown		-	
+zone/bot_database.cpp BotDatabase::UpdateInjectedBotCommandSettings	present	crates/zone/src/bot/commands/mod.rs	-	evidence.tsv
+zone/bot_database.cpp BotDatabase::UpdateOrphanedBotCommandSettings	present	crates/zone/src/bot/commands/mod.rs	-	evidence.tsv
 zone/bot_database.cpp ImplodePair	present	crates/eq-db-repos/src/ext/rules.rs	-	
-zone/bot_database.cpp join_pair	unknown		-	
+zone/bot_database.cpp join_pair	present	crates/zone/src/bot/commands/mod.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/bot_raid.cpp Bot::CreateBotRaid	unknown		-	
 zone/bot_raid.cpp Bot::ProcessBotGroupAdd	unknown		-	
 zone/bot_raid.cpp Bot::ProcessRaidInvite	unknown		-	
@@ -14400,7 +14400,7 @@ common/shareddb.cpp SharedDatabase::UpdateInventorySlot	present	crates/zone/src/
 common/shareddb.cpp SharedDatabase::UpdateOrphanedCommandSettings	present	crates/zone/src/gmcmd.rs	-	evidence.tsv
 common/shareddb.cpp SharedDatabase::UpdateSharedBankSlot	present	crates/zone/src/inventory_db.rs	-	
 common/shareddb.cpp SharedDatabase::VerifyInventory	present	crates/zone/src/inventory_db.rs	-	
-common/shareddb.cpp join_pair	excluded	C++ infrastructure: Rust uses std	-	evidence.tsv
+common/shareddb.cpp join_pair	present	crates/zone/src/bot/commands/mod.rs	-	evidence.tsv entry not needed (the scan says present)
 common/skill_caps.cpp SkillCaps::GetSkillCap	present	crates/eq-formulas/src/formulas.rs	-	
 common/skill_caps.cpp SkillCaps::GetSkillCapMaxLevel	present	crates/zone/src/tradeskills.rs	-	
 common/skill_caps.cpp SkillCaps::GetSkillTrainLevel	present	crates/zone/src/gm_training.rs	-	

@@ -49,7 +49,9 @@ fi
 sql peq -e "SELECT COUNT(*) AS tables FROM information_schema.tables WHERE table_schema = 'peq';
             SELECT version AS db_version FROM db_version"
 
-echo '{"server": {"database": {"host": "127.0.0.1", "port": "'"$port"'", "username": "eqemu", "password": "eqemu", "db": "peq"}}}' \
-  > "$dir/server/eqemu_config.json"
+# queryserv reads its own section (`qsdatabase`): without it its test finds no database (and, with
+# EQEMU_SERVER_DIR set, fails); here it is the same database
+db='{"host": "127.0.0.1", "port": "'"$port"'", "username": "eqemu", "password": "eqemu", "db": "peq"}'
+echo '{"server": {"database": '"$db"', "qsdatabase": '"$db"'}}' > "$dir/server/eqemu_config.json"
 echo
 echo "EQEMU_SERVER_DIR=$dir/server EQEMU_REQUIRE_SERVER=1 cargo test -p eq-bot --test full_flow --test coverage --no-fail-fast"

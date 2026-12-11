@@ -210,11 +210,10 @@ impl UserData for Ent {
             }
             Ok(())
         });
-        // AddEXP(exp[, conlevel[, resexp]]) (lua_client.cpp:271 .. 285). shortcut: `resexp` (resurrection experience) is not
-        // kept
+        // AddEXP(exp[, conlevel[, resexp]]) (lua_client.cpp:271 .. 285)
         m.add_method(
             "AddEXP",
-            |_, e, (exp, conlevel, _resexp): (u32, Option<i32>, Option<bool>)| {
+            |_, e, (exp, conlevel, resexp): (u32, Option<i32>, Option<bool>)| {
                 e.client_only("AddEXP")?;
                 match conlevel {
                     Some(c) => e.host.act(crate::host::HostAction::MobOp {
@@ -222,6 +221,7 @@ impl UserData for Ent {
                         op: crate::MobOp::AddExpCon {
                             exp,
                             conlevel: c as u8,
+                            resexp: resexp.unwrap_or(false),
                         },
                     }),
                     None => e.host.client_add_exp(e.r.id, exp),

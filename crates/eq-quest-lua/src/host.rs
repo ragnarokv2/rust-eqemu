@@ -1960,6 +1960,8 @@ pub enum MobOp {
     AddExpCon {
         exp: u32,
         conlevel: u8,
+        /// `resexp`: resurrection experience (no rate, modifiers or AA split)
+        resexp: bool,
     },
     /// `Client:CampAllBots([class_id])` (`Bot::BotOrderCampAll`): every bot of the client's (of the class, when given)
     BotCampAll {

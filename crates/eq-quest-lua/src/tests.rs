@@ -12359,6 +12359,7 @@ fn overloads_the_cpp_binds_take_every_form() {
   e.self:GMMove(1, 2, 3, 4, false)
   e.other:AddEXP(100)
   e.other:AddEXP(200, 2, false)
+  e.other:AddEXP(300, 255, true)
   e.self:SetBuffDuration(5, 10, 33)
   e.self:BuffFadeBySlot(2, false)
   e.self:Attack(e.other)

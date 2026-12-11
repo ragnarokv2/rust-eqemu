@@ -3069,6 +3069,19 @@ impl Server {
 
     /// `Client::AddEXP(source, exp, conlevel)`: `consider` is the con level of the kill (0xFF: none).
     pub(crate) async fn client_add_exp_con(&mut self, id: u16, exp: u32, consider: u8, source: u8) {
+        self.client_add_exp_rez(id, exp, consider, source, false)
+            .await;
+    }
+
+    /// `Client::AddEXP(source, exp, conlevel, resexp)`
+    pub(crate) async fn client_add_exp_rez(
+        &mut self,
+        id: u16,
+        exp: u32,
+        consider: u8,
+        source: u8,
+        resexp: bool,
+    ) {
         let Some(zone) = &self.zone else { return };
         let z = eq_formulas::exp::ExpZone {
             zone_exp_multiplier: zone.newzone_data.zone_exp_multiplier,
@@ -3089,7 +3102,7 @@ impl Server {
             return;
         };
         let (old_level, old_exp) = (c.level, c.pp.exp);
-        if crate::death::apply_exp(
+        if crate::death::apply_exp_rez(
             c,
             &self.combat_data,
             &self.rules,
@@ -3098,6 +3111,7 @@ impl Server {
             (source, consider),
             0,
             Default::default(),
+            resexp,
         ) {
             self.client_exp_changed(id, old_level, old_exp);
             self.process_evolve_exp(id, None).await;

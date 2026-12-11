@@ -1363,6 +1363,34 @@ pub(crate) fn apply_exp(
     bonus_pct: u32,
     mods: crate::hooks::KillExpMods,
 ) -> bool {
+    apply_exp_rez(
+        c,
+        data,
+        rules,
+        z,
+        raw,
+        (source, consider),
+        bonus_pct,
+        mods,
+        false,
+    )
+}
+
+/// [`apply_exp`] with the `resexp` flag of `Client::AddEXP(.., conlevel, resexp)`: resurrection experience skips the
+/// rate, the modifiers, the AA split and the leadership share (`CalculateExp`, exp.cpp:402) and is told to `SetEXP` as
+/// such.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn apply_exp_rez(
+    c: &mut crate::client::Client,
+    data: &crate::combat_data::CombatData,
+    rules: &crate::rules::Rules,
+    z: &ExpZone,
+    raw: u64,
+    (source, consider): (u8, u8),
+    bonus_pct: u32,
+    mods: crate::hooks::KillExpMods,
+    resexp: bool,
+) -> bool {
     let r = &rules.formula;
     let (exp_before, aa_before) = (c.pp.exp, (c.pp.aapoints, c.pp.expAA));
     let mut m = client_mob(c, data, rules);
@@ -1387,8 +1415,8 @@ pub(crate) fn apply_exp(
     (lead_zone.exp_modifier, lead_zone.aa_exp_modifier) = (c.exp_mod.1, c.exp_mod.0);
     let (mut xp, aa) = rules
         .f()
-        .calculate_exp(&m, r, &lead_zone, raw, consider, false);
-    if let Some(ctx) = lead {
+        .calculate_exp(&m, r, &lead_zone, raw, consider, resexp);
+    if let Some(ctx) = lead.filter(|_| !resexp) {
         crate::leadership::calculate_leadership_exp(c, rules, ctx);
     }
     // a fork's multiplier scales this kill's gain only, still within the per-kill percent cap
@@ -1411,11 +1439,11 @@ pub(crate) fn apply_exp(
     let mut aa = if rules.b("AA:NormalizedAAEnabled") {
         rules
             .f()
-            .calculate_normalized_aa_exp(&m, r, aa, consider, false)
+            .calculate_normalized_aa_exp(&m, r, aa, consider, resexp)
     } else {
         rules
             .f()
-            .calculate_standard_aa_exp(&m, r, &lead_zone, aa, consider, false)
+            .calculate_standard_aa_exp(&m, r, &lead_zone, aa, consider, resexp)
     };
     if mods.multiplier != 1.0 {
         aa = (aa as f64 * mods.multiplier) as u64;
@@ -1450,7 +1478,7 @@ pub(crate) fn apply_exp(
         source,
         (u64::from(c.pp.exp), xp),
         (u64::from(c.pp.expAA), aa),
-        false,
+        resexp,
     );
     let point_cap = rules.i("AA:UnusedAAPointCap");
     if point_cap >= 0 && aa > 0 && c.pp.aapoints >= point_cap as u32 {
@@ -2537,6 +2565,44 @@ mod tests {
         s.award_kill_exp(client, &npc).await;
         let c = &s.entity.clients[&client];
         assert_eq!((c.pp.exp, c.level), (14_242, 14));
+    }
+
+    /// `Client::AddEXP(.., conlevel, resexp)` (lua_client.cpp:281): resurrection experience skips the multipliers of
+    /// `CalculateExp` (exp.cpp:402), the experience of the plain call goes through them.
+    #[tokio::test]
+    async fn resurrection_experience_skips_the_exp_multipliers() {
+        use crate::client::Client;
+        use crate::itest::{dead_db, server, test_zone_row};
+
+        let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.rules.set("Character:ExpMultiplier", "2.0");
+        s.zone.as_mut().unwrap().newzone_data.zone_exp_multiplier = 1.0;
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.level = 10;
+        c.class_ = 1;
+        c.race = 1;
+        c.pp.race = 1;
+        c.pp.level = 10;
+        c.pp.level2 = 10;
+        c.pp.exp = 10_000;
+        c.epp.perAA = 0;
+        c.exp_enabled = true;
+        c.data_loaded = true;
+        let client = s.entity.add_client(c);
+        let exp = |s: &crate::Server| s.entity.clients[&client].pp.exp;
+        s.client_add_exp_rez(client, 1000, 0xFF, EXP_SOURCE_QUEST, false)
+            .await;
+        let plain = exp(&s) - 10_000;
+        let before = exp(&s);
+        s.client_add_exp_rez(client, 1000, 0xFF, EXP_SOURCE_QUEST, true)
+            .await;
+        let rez = exp(&s) - before;
+        assert_eq!(rez, 1000, "resurrection experience is the raw amount");
+        // doubled by the multiplier, and the 5% of a warrior (Character:UseRaceClassExpBonuses)
+        assert_eq!(plain, 2100, "the plain call goes through the multipliers");
     }
 
     /// `Client::AddEXP(source, ..)`: Lua mods see the `ExpSource` the caller gave: Quest (0), LDoNChest (5), Task (6),

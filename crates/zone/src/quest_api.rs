@@ -1191,12 +1191,17 @@ impl Server {
                     .await;
                     self.damage_opts = None;
                 }
-                eq_quest_lua::MobOp::AddExpCon { exp, conlevel } => {
-                    self.client_add_exp_con(
+                eq_quest_lua::MobOp::AddExpCon {
+                    exp,
+                    conlevel,
+                    resexp,
+                } => {
+                    self.client_add_exp_rez(
                         id as u16,
                         exp,
                         conlevel,
                         crate::death::EXP_SOURCE_QUEST,
+                        resexp,
                     )
                     .await;
                 }

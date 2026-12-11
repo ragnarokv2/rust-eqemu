@@ -226,10 +226,10 @@ zone/bonuses.cpp Mob::SetHeroicWisBonuses	present	crates/zone/src/bonuses.rs	-
 zone/bonuses.cpp NPC::CalcBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bot.cpp Bot::AI_Bot_Init	unknown		-	
 zone/bot.cpp Bot::AI_Bot_Start	unknown		-	
-zone/bot.cpp Bot::AI_Process	present	crates/zone/src/bot/ai.rs	-	
+zone/bot.cpp Bot::AI_Process	present	crates/zone/src/ai.rs	-	
 zone/bot.cpp Bot::AI_Stop	unknown		-	
 zone/bot.cpp Bot::AddBotItem	unknown		-	
-zone/bot.cpp Bot::AddBotSpellSetting	unknown		-	
+zone/bot.cpp Bot::AddBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::AddBotStartingItems	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::AddBotToGroup	present	crates/zone/src/bot/group.rs	-	
 zone/bot.cpp Bot::AdvanceHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
@@ -247,7 +247,7 @@ zone/bot.cpp Bot::BotHasEnoughMana	present	crates/zone/src/bot/spells/casting.rs
 zone/bot.cpp Bot::BotMeditate	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::BotOrderCampAll	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::BotPassiveCheck	present	crates/zone/src/bot/commands/settings.rs	-	
-zone/bot.cpp Bot::BotProcessBlind	unknown		-	
+zone/bot.cpp Bot::BotProcessBlind	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::BotPullerProcess	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::BotRangedAttack	present	crates/zone/src/bot/ranged.rs	-	
 zone/bot.cpp Bot::BotRemoveEquipItem	unknown		-	
@@ -282,7 +282,7 @@ zone/bot.cpp Bot::CalcSTA	unknown		-
 zone/bot.cpp Bot::CalcSTR	unknown		-	
 zone/bot.cpp Bot::CalcSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::CalcWIS	unknown		-	
-zone/bot.cpp Bot::Camp	present	crates/zone/src/bot/spawn.rs	-	
+zone/bot.cpp Bot::Camp	present	crates/eq-quest-lua/src/host.rs	-	
 zone/bot.cpp Bot::CanCastSpellType	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::CastChecks	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::CastSpell	present	crates/zone/src/bot/spells/cast.rs	-	
@@ -308,14 +308,14 @@ zone/bot.cpp Bot::ClearItemReuseTimer	present	crates/zone/src/bot/spells/timers.
 zone/bot.cpp Bot::ClearSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::CopyBotBlockedBuffs	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot.cpp Bot::CopyBotBlockedPetBuffs	unknown		-	
-zone/bot.cpp Bot::CopyBotSpellSettings	unknown		-	
+zone/bot.cpp Bot::CopyBotSpellSettings	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::CountBotItem	unknown		-	
 zone/bot.cpp Bot::CreateDefaultNPCTypeStructForBot	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::CreateHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::Damage	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::Death	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::DeleteBot	present	crates/zone/src/bot/commands/db.rs	-	
-zone/bot.cpp Bot::DeleteBotSpellSetting	unknown		-	
+zone/bot.cpp Bot::DeleteBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::DeletePet	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::Depop	present	crates/zone/src/bot/pets.rs	-	
 zone/bot.cpp Bot::DestroyHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
@@ -336,12 +336,12 @@ zone/bot.cpp Bot::DoRiposte	present	crates/zone/src/combat.rs	-
 zone/bot.cpp Bot::DoSpecialAttackDamage	present	crates/zone/src/special_attacks.rs	-	
 zone/bot.cpp Bot::DyeArmor	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot.cpp Bot::EquipBot	unknown		-	
-zone/bot.cpp Bot::Escape	unknown		-	
+zone/bot.cpp Bot::Escape	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::EvaluateCombatRange	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::FillNPCTypeStruct	present	crates/zone/src/bot/mod.rs	-	
 zone/bot.cpp Bot::FillSpawnStruct	present	crates/zone/src/npc.rs	-	
 zone/bot.cpp Bot::FinishTrade	unknown		-	
-zone/bot.cpp Bot::Fling	unknown		-	
+zone/bot.cpp Bot::Fling	present	crates/zone/src/bot/lua_ops.rs	-	
 zone/bot.cpp Bot::GatherSpellTargets	present	crates/zone/src/bot/spells/targets.rs	-	
 zone/bot.cpp Bot::GenerateAppearance	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::GenerateBaseHitPoints	present	crates/zone/src/bot/vitals.rs	-	
@@ -393,7 +393,7 @@ zone/bot.cpp Bot::GetDisciplineReuseTimer	present	crates/zone/src/bot/spells/tim
 zone/bot.cpp Bot::GetExpansionBitmask	unknown		-	
 zone/bot.cpp Bot::GetFirstBotInGroup	present	crates/zone/src/bot/group.rs	-	
 zone/bot.cpp Bot::GetHPRatioForSpellType	present	crates/zone/src/bot/spells/casting.rs	-	
-zone/bot.cpp Bot::GetHPString	unknown		-	
+zone/bot.cpp Bot::GetHPString	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::GetHandToHandDamage	unknown		-	
 zone/bot.cpp Bot::GetItemReuseRemainingTime	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::GetItemReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
@@ -415,12 +415,12 @@ zone/bot.cpp Bot::GetMaxWIS	unknown		-
 zone/bot.cpp Bot::GetNeedsCured	present	crates/zone/src/bot/spells/cure.rs	-	
 zone/bot.cpp Bot::GetNeedsHateRedux	present	crates/zone/src/bot/spells/ai_cast.rs	-	
 zone/bot.cpp Bot::GetNumberNeedingHealedInGroup	present	crates/zone/src/bot/spells/selectors.rs	-	
-zone/bot.cpp Bot::GetOwner	unknown		-	
+zone/bot.cpp Bot::GetOwner	present	crates/eq-quest-lua/src/api.rs	-	
 zone/bot.cpp Bot::GetOwnerOrSelf	unknown		-	
 zone/bot.cpp Bot::GetParentSpellType	present	crates/zone/src/bot/spells/types.rs	-	
 zone/bot.cpp Bot::GetPetBotSpellType	unknown		-	
 zone/bot.cpp Bot::GetPrimarySkillValue	unknown		-	
-zone/bot.cpp Bot::GetProcChances	unknown		-	
+zone/bot.cpp Bot::GetProcChances	present	crates/zone/src/bot/ranged.rs	-	
 zone/bot.cpp Bot::GetRawACNoShield	unknown		-	
 zone/bot.cpp Bot::GetRawItemAC	unknown		-	
 zone/bot.cpp Bot::GetReverseFactionCon	unknown		-	
@@ -460,7 +460,7 @@ zone/bot.cpp Bot::IsAIProcessValid	unknown		-
 zone/bot.cpp Bot::IsAtRange	unknown		-	
 zone/bot.cpp Bot::IsBlockedBuff	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot.cpp Bot::IsBlockedPetBuff	unknown		-	
-zone/bot.cpp Bot::IsBotAttackAllowed	unknown		-	
+zone/bot.cpp Bot::IsBotAttackAllowed	present	crates/zone/src/special_attacks.rs	-	
 zone/bot.cpp Bot::IsHealRotationActive	unknown		-	
 zone/bot.cpp Bot::IsHealRotationCaster	unknown		-	
 zone/bot.cpp Bot::IsHealRotationReady	unknown		-	
@@ -487,17 +487,17 @@ zone/bot.cpp Bot::JoinHealRotationMemberPool	present	crates/zone/src/bot/heal_ro
 zone/bot.cpp Bot::LeaveHealRotationMemberPool	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::LevelBotWithClient	present	crates/zone/src/bot/vitals.rs	-	
 zone/bot.cpp Bot::LevelRegen	present	crates/zone/src/bot/process.rs	-	
-zone/bot.cpp Bot::ListBotSpellSettings	unknown		-	
-zone/bot.cpp Bot::ListBotSpells	unknown		-	
+zone/bot.cpp Bot::ListBotSpellSettings	present	crates/zone/src/bot/commands/spell_settings.rs	-	
+zone/bot.cpp Bot::ListBotSpells	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::LoadAAs	unknown		-	
 zone/bot.cpp Bot::LoadAndSpawnAllZonedBots	present	crates/zone/src/bot/zoned.rs	-	
 zone/bot.cpp Bot::LoadBot	present	crates/zone/src/bot/spawn.rs	-	
-zone/bot.cpp Bot::LoadBotSpellSettings	present	crates/zone/src/bot/spells/list.rs	-	
+zone/bot.cpp Bot::LoadBotSpellSettings	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::LoadDefaultBotSettings	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::LoadPet	present	crates/zone/src/bot/pet_db.rs	-	
 zone/bot.cpp Bot::MakePet	present	crates/zone/src/bot/pets.rs	-	
 zone/bot.cpp Bot::MaxSkill	unknown		-	
-zone/bot.cpp Bot::OwnerMessage	present	crates/zone/src/bot/commands/manage.rs	-	
+zone/bot.cpp Bot::OwnerMessage	present	crates/eq-quest-lua/src/host.rs	-	
 zone/bot.cpp Bot::PerformTradeWithClient	unknown		-	
 zone/bot.cpp Bot::PlotBotPositionAroundTarget	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::PrecastChecks	present	crates/zone/src/bot/spells/ultimate.rs	-	
@@ -514,7 +514,7 @@ zone/bot.cpp Bot::RemoveBotFromRaid	present	crates/zone/src/bot/raid.rs	-
 zone/bot.cpp Bot::RemoveBotItem	unknown		-	
 zone/bot.cpp Bot::RemoveBotItemBySlot	unknown		-	
 zone/bot.cpp Bot::RequiresLoSForPositioning	present	crates/zone/src/bot/ai.rs	-	
-zone/bot.cpp Bot::ResetBotSpellSettings	unknown		-	
+zone/bot.cpp Bot::ResetBotSpellSettings	present	crates/zone/src/bot/commands/defaults.rs	-	
 zone/bot.cpp Bot::ReturningFlagChecks	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::RunToGoalWithJitter	unknown		-	
 zone/bot.cpp Bot::Save	present	crates/zone/src/bot/blocked_buffs.rs	-	
@@ -522,7 +522,7 @@ zone/bot.cpp Bot::SavePet	present	crates/zone/src/bot/pet_db.rs	-
 zone/bot.cpp Bot::SendPayload	unknown		-	
 zone/bot.cpp Bot::SendSpellAnim	unknown		-	
 zone/bot.cpp Bot::SetAttackTimer	present	crates/zone/src/combat.rs	-	
-zone/bot.cpp Bot::SetBerserkState	unknown		-	
+zone/bot.cpp Bot::SetBerserkState	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::SetBotBaseSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::SetBotBlockedBuff	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot.cpp Bot::SetBotBlockedPetBuff	unknown		-	
@@ -553,13 +553,13 @@ zone/bot.cpp Bot::SetSurname	unknown		-
 zone/bot.cpp Bot::SetTarget	unknown		-	
 zone/bot.cpp Bot::SetTitle	unknown		-	
 zone/bot.cpp Bot::Signal	unknown		-	
-zone/bot.cpp Bot::Sit	unknown		-	
+zone/bot.cpp Bot::Sit	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::Spawn	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot.cpp Bot::SpawnedBotCount	unknown		-	
 zone/bot.cpp Bot::SpellEffect	unknown		-	
 zone/bot.cpp Bot::SpellOnTarget	unknown		-	
 zone/bot.cpp Bot::SpellProcess	unknown		-	
-zone/bot.cpp Bot::Stand	unknown		-	
+zone/bot.cpp Bot::Stand	present	crates/eq-quest-lua/src/get_api.rs	-	
 zone/bot.cpp Bot::TargetValidation	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::TryAutoDefend	present	crates/zone/src/bot/auto_defend.rs	-	
 zone/bot.cpp Bot::TryBardMovementCasts	present	crates/zone/src/bot/spells/ai_check.rs	-	
@@ -571,7 +571,7 @@ zone/bot.cpp Bot::TryItemClick	present	crates/zone/src/bot/commands/lists.rs	-
 zone/bot.cpp Bot::TryMeditate	unknown		-	
 zone/bot.cpp Bot::TryNonCombatMovementChecks	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::TryPursueTarget	unknown		-	
-zone/bot.cpp Bot::UpdateBotSpellSetting	unknown		-	
+zone/bot.cpp Bot::UpdateBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::UpdateGroupCastingRoles	present	crates/zone/src/group_npc.rs	-	
 zone/bot.cpp Bot::UseDiscipline	unknown		-	
 zone/bot.cpp Bot::UseHealRotationAdaptiveTargeting	unknown		-	
@@ -580,8 +580,8 @@ zone/bot.cpp Bot::ValidStateCheck	present	crates/zone/src/bot/commands/orders.rs
 zone/bot.cpp Bot::Zone	unknown		-	
 zone/bot.cpp Bot::~Bot	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp EntityList::AddBot	present	crates/zone/src/bot/spawn.rs	-	
-zone/bot.cpp EntityList::GetBotByBotID	unknown		-	
-zone/bot.cpp EntityList::GetBotByBotName	present	crates/zone/src/bot/raid.rs	-	
+zone/bot.cpp EntityList::GetBotByBotID	present	crates/eq-quest-lua/src/bot_api.rs	-	
+zone/bot.cpp EntityList::GetBotByBotName	present	crates/zone/src/bot/commands/copy_settings.rs	-	
 zone/bot.cpp EntityList::GetBotOwnerByBotEntityID	unknown		-	
 zone/bot.cpp EntityList::GetBotOwnerByBotID	unknown		-	
 zone/bot.cpp EntityList::GetBotsByBotOwnerCharacterID	present	crates/zone/src/bot/commands/actionable.rs	-	
@@ -621,9 +621,9 @@ zone/bot_commands/bot_appearance.cpp bot_command_woad	present	crates/zone/src/bo
 zone/bot_commands/bot_apply_poison.cpp bot_command_apply_poison	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_apply_potion.cpp bot_command_apply_potion	unknown		-	
 zone/bot_commands/bot_attack.cpp bot_command_attack	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_commands/bot_behind_mob.cpp bot_command_behind_mob	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_buffs	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_pet_buffs	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_behind_mob.cpp bot_command_behind_mob	present	crates/zone/src/bot/commands/base_toggles.rs	-	
+zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_buffs	present	crates/zone/src/bot/commands/blocked_buffs_cmd.rs	-	
+zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_pet_buffs	present	crates/zone/src/bot/commands/blocked_buffs_cmd.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_bot	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_camp	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_clone	present	crates/zone/src/bot/commands/manage.rs	-	
@@ -640,16 +640,16 @@ zone/bot_commands/bot_bot.cpp bot_command_summon	present	crates/zone/src/bot/com
 zone/bot_commands/bot_bot.cpp bot_command_toggle_helm	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_toggle_ranged	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_update	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_commands/bot_bot_settings.cpp bot_command_bot_settings	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot_settings.cpp bot_command_bot_settings	present	crates/zone/src/bot/commands/misc.rs	-	
 zone/bot_commands/bot_cast.cpp bot_command_cast	present	crates/zone/src/bot/commands/cast.rs	-	
 zone/bot_commands/bot_class_race_list.cpp bot_command_class_race_list	present	crates/zone/src/bot/commands/lists.rs	-	
 zone/bot_commands/bot_click_item.cpp bot_command_click_item	present	crates/zone/src/bot/commands/lists.rs	-	
-zone/bot_commands/bot_copy_settings.cpp bot_command_copy_settings	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_default_settings.cpp bot_command_default_settings	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_copy_settings.cpp bot_command_copy_settings	present	crates/zone/src/bot/commands/copy_settings.rs	-	
+zone/bot_commands/bot_default_settings.cpp bot_command_default_settings	present	crates/zone/src/bot/commands/defaults.rs	-	
 zone/bot_commands/bot_depart.cpp bot_command_depart	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_discipline.cpp bot_command_discipline	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_distance_ranged.cpp bot_command_distance_ranged	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_find_aliases.cpp bot_command_find_aliases	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_distance_ranged.cpp bot_command_distance_ranged	present	crates/zone/src/bot/commands/base_toggles.rs	-	
+zone/bot_commands/bot_find_aliases.cpp bot_command_find_aliases	present	crates/zone/src/bot/commands/misc.rs	-	
 zone/bot_commands/bot_follow.cpp bot_command_follow	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_guard.cpp bot_command_guard	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
@@ -675,14 +675,14 @@ zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_start	present	
 zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_stop	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
 zone/bot_commands/bot_help.cpp bot_command_help	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_hold.cpp bot_command_hold	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_commands/bot_illusion_block.cpp bot_command_illusion_block	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_illusion_block.cpp bot_command_illusion_block	present	crates/zone/src/bot/commands/base_toggles.rs	-	
 zone/bot_commands/bot_inventory.cpp bot_command_inventory	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot_commands/bot_inventory.cpp bot_command_inventory_give	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_inventory.cpp bot_command_inventory_list	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot_commands/bot_inventory.cpp bot_command_inventory_remove	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot_commands/bot_inventory.cpp bot_command_inventory_window	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_item_use.cpp bot_command_item_use	present	crates/zone/src/bot/commands/itemuse.rs	-	
-zone/bot_commands/bot_max_melee_range.cpp bot_command_max_melee_range	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_max_melee_range.cpp bot_command_max_melee_range	present	crates/zone/src/bot/commands/base_toggles.rs	-	
 zone/bot_commands/bot_name.cpp bot_command_suffix	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_name.cpp bot_command_surname	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_name.cpp bot_command_title	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -693,21 +693,21 @@ zone/bot_commands/bot_pet.cpp bot_command_pet_remove	present	crates/zone/src/bot
 zone/bot_commands/bot_pet.cpp bot_command_pet_set_type	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_pick_lock.cpp bot_command_pick_lock	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_pickpocket.cpp bot_command_pickpocket	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_precombat.cpp bot_command_precombat	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_precombat.cpp bot_command_precombat	present	crates/zone/src/bot/commands/misc.rs	-	
 zone/bot_commands/bot_pull.cpp bot_command_pull	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_release.cpp bot_command_release	present	crates/zone/src/bot/commands/actions.rs	-	
-zone/bot_commands/bot_set_assistee.cpp bot_command_set_assistee	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_sit_hp_percent.cpp bot_command_sit_hp_percent	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_sit_in_combat.cpp bot_command_sit_in_combat	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_sit_mana_percent.cpp bot_command_sit_mana_percent	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell.cpp bot_command_enforce_spell_list	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_list	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_add	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_delete	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_list	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_toggle	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_update	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell.cpp bot_spell_info_dialogue_window	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_set_assistee.cpp bot_command_set_assistee	present	crates/zone/src/bot/commands/misc.rs	-	
+zone/bot_commands/bot_sit_hp_percent.cpp bot_command_sit_hp_percent	present	crates/zone/src/bot/commands/base_toggles.rs	-	
+zone/bot_commands/bot_sit_in_combat.cpp bot_command_sit_in_combat	present	crates/zone/src/bot/commands/base_toggles.rs	-	
+zone/bot_commands/bot_sit_mana_percent.cpp bot_command_sit_mana_percent	present	crates/zone/src/bot/commands/base_toggles.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_enforce_spell_list	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_list	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_add	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_delete	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_list	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_toggle	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_update	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell.cpp bot_spell_info_dialogue_window	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_spell_aggro_checks.cpp bot_command_spell_aggro_checks	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_spell_announce_cast.cpp bot_command_spell_announce_cast	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_spell_delays.cpp bot_command_spell_delays	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -727,7 +727,7 @@ zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_ids	present	crates/zo
 zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_names	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_suspend.cpp bot_command_suspend	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_taunt.cpp bot_command_taunt	present	crates/zone/src/bot/commands/actions.rs	-	
-zone/bot_commands/bot_timer.cpp bot_command_timer	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_timer.cpp bot_command_timer	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_track.cpp bot_command_track	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_view_combos.cpp bot_command_view_combos	present	crates/zone/src/bot/commands/lists.rs	-	
 zone/bot_database.cpp BotDatabase::CheckBotSpells	present	crates/zone/src/bot/spells/checks.rs	-	
@@ -989,7 +989,7 @@ zone/client.cpp Client::EnableAreaHPRegen	present	crates/zone/src/quest_mob_ops.
 zone/client.cpp Client::EnableAreaManaRegen	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/client.cpp Client::EnableAreaRegens	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/client.cpp Client::EnteringMessages	present	crates/zone/src/client_packet.rs	-	
-zone/client.cpp Client::Escape	present	crates/zone/src/spell_melee.rs	-	
+zone/client.cpp Client::Escape	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/client.cpp Client::ExpeditionSay	excluded	S3 Perl	-	evidence.tsv
 zone/client.cpp Client::FastQueuePacket	present	crates/zone/src/client.rs	-	evidence.tsv
 zone/client.cpp Client::FillSpawnStruct	present	crates/zone/src/client.rs	-	
@@ -1275,7 +1275,7 @@ zone/client.cpp Client::ShowSpells	present	crates/zone/src/gmcmd_rest8.rs	-	evid
 zone/client.cpp Client::ShowXTargets	present	crates/zone/src/gmcmd_rest3.rs	-	evidence.tsv
 zone/client.cpp Client::ShowZoneShardMenu	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::Signal	present	crates/zone/src/quest_api.rs	-	evidence.tsv
-zone/client.cpp Client::Sit	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
+zone/client.cpp Client::Sit	present	crates/eq-quest-lua/src/bot_api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client.cpp Client::SlotConvert	present	crates/zone/src/appearance_ops.rs	-	evidence.tsv
 zone/client.cpp Client::SlotConvert2	present	crates/zone/src/inventory.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client.cpp Client::SplitCommandHelpText	present	crates/zone/src/gmcmd_rest.rs	-	
@@ -6343,8 +6343,8 @@ zone/lua_parser_events.cpp handle_bot_damage	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_death	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_entity_variable	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_equip_item	excluded	S1 bots	-	evidence.tsv
-zone/lua_parser_events.cpp handle_bot_level_down	excluded	S1 bots	-	evidence.tsv
-zone/lua_parser_events.cpp handle_bot_level_up	excluded	S1 bots	-	evidence.tsv
+zone/lua_parser_events.cpp handle_bot_level_down	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/lua_parser_events.cpp handle_bot_level_up	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/lua_parser_events.cpp handle_bot_null	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_payload	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_popup_response	excluded	S1 bots	-	evidence.tsv
@@ -7059,7 +7059,7 @@ zone/merc.cpp Merc::AI_EngagedCastCheck	present	crates/zone/src/merc_cast.rs	-
 zone/merc.cpp Merc::AI_IdleCastCheck	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::AI_Process	present	crates/zone/src/combat.rs	-	
 zone/merc.cpp Merc::AI_Start	present	crates/zone/src/merc_ai.rs	-	
-zone/merc.cpp Merc::AI_Stop	unknown		-	
+zone/merc.cpp Merc::AI_Stop	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::AddItem	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::AddMercToGroup	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::Attack	present	crates/zone/src/merc_combat.rs	-	
@@ -7096,7 +7096,7 @@ zone/merc.cpp Merc::CalcSTR	present	crates/zone/src/merc_calc.rs	-
 zone/merc.cpp Merc::CalcUpkeepCost	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Merc::CalcWIS	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::CanHaveSkill	present	crates/zone/src/merc_calc.rs	-	
-zone/merc.cpp Merc::CheckAENuke	unknown		-	
+zone/merc.cpp Merc::CheckAENuke	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::CheckAETaunt	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::CheckConfidence	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::CheckDisciplineRecastTimers	present	crates/zone/src/merc_cast.rs	-	
@@ -7110,32 +7110,32 @@ zone/merc.cpp Merc::Depop	present	crates/zone/src/merc_mob.rs	-
 zone/merc.cpp Merc::DoClassAttacks	present	crates/zone/src/merc_combat.rs	-	
 zone/merc.cpp Merc::DoEnduranceUpkeep	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::FillSpawnStruct	present	crates/zone/src/npc.rs	-	
-zone/merc.cpp Merc::FindTarget	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForAENuke	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForAERainNuke	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForAETaunt	unknown		-	
+zone/merc.cpp Merc::FindTarget	present	crates/zone/src/merc_process.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForAENuke	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForAERainNuke	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForAETaunt	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetBestMercSpellForCure	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::GetBestMercSpellForFastHeal	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupCompleteHeal	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupHeal	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupHealOverTime	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForHate	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForHealOverTime	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForNuke	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForNukeByTargetResists	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForPBAENuke	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForPercentageHeal	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForRegularSingleTargetHeal	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForStun	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForTargetedAENuke	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForTaunt	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForVeryFastHeal	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForFastHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupCompleteHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupHealOverTime	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForHate	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForHealOverTime	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForNuke	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForNukeByTargetResists	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForPBAENuke	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForPercentageHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForRegularSingleTargetHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForStun	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForTargetedAENuke	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForTaunt	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForVeryFastHeal	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetChanceToCastBySpellType	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::GetDefaultSize	present	crates/zone/src/merc_calc.rs	-	
-zone/merc.cpp Merc::GetDisciplineRecastTimer	unknown		-	
-zone/merc.cpp Merc::GetDisciplineRemainingTime	unknown		-	
+zone/merc.cpp Merc::GetDisciplineRecastTimer	present	crates/zone/src/merc_ai.rs	-	
+zone/merc.cpp Merc::GetDisciplineRemainingTime	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::GetFirstMercSpellBySpellType	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::GetFirstMercSpellForSingleTargetHeal	unknown		-	
+zone/merc.cpp Merc::GetFirstMercSpellForSingleTargetHeal	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetFocusEffect	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetGroupMemberCorpse	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetMaxMeleeRangeToTarget	present	crates/zone/src/quest_merc.rs	-	
@@ -7156,8 +7156,8 @@ zone/merc.cpp Merc::GroupLeadershipAAOffenseEnhancement	present	crates/zone/src/
 zone/merc.cpp Merc::HasOrMayGetAggro	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::HasSkill	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::IsMercCasterCombatRange	present	crates/zone/src/merc_process.rs	-	
-zone/merc.cpp Merc::IsSitting	present	crates/zone/src/merc_update.rs	-	
-zone/merc.cpp Merc::IsStanding	present	crates/zone/src/merc_update.rs	-	
+zone/merc.cpp Merc::IsSitting	present	crates/zone/src/merc_process.rs	-	
+zone/merc.cpp Merc::IsStanding	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::LoadMercenary	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::LoadMercenarySpells	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Merc::MaxSkill	present	crates/zone/src/merc_calc.rs	-	
@@ -7171,7 +7171,7 @@ zone/merc.cpp Merc::RemoveMercFromGroup	present	crates/zone/src/merc_mob.rs	-
 zone/merc.cpp Merc::Save	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::ScaleStats	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::SendPayload	unknown		-	
-zone/merc.cpp Merc::SetDisciplineRecastTimer	unknown		-	
+zone/merc.cpp Merc::SetDisciplineRecastTimer	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::SetEndurance	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::SetMercData	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::SetSpellRecastTimer	present	crates/zone/src/merc_ai.rs	-	
@@ -7180,7 +7180,7 @@ zone/merc.cpp Merc::SetTarget	present	crates/zone/src/merc_combat.rs	-
 zone/merc.cpp Merc::Signal	unknown		-	
 zone/merc.cpp Merc::Sit	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::Spawn	present	crates/zone/src/merc_mob.rs	-	
-zone/merc.cpp Merc::Stand	unknown		-	
+zone/merc.cpp Merc::Stand	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::Suspend	present	crates/eq-quest-lua/src/get_api.rs	-	
 zone/merc.cpp Merc::TryHide	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::Unsuspend	present	crates/zone/src/merc_mob.rs	-	
@@ -7190,7 +7190,7 @@ zone/merc.cpp Merc::UpdateMercInfo	present	crates/zone/src/merc_mob.rs	-
 zone/merc.cpp Merc::UpdateMercStats	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::UseDiscipline	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/merc.cpp Merc::Zone	present	crates/zone/src/merc_update.rs	-	
-zone/merc.cpp Merc::~Merc	unknown		-	
+zone/merc.cpp Merc::~Merc	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp NPC::GetMercenariesList	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp NPC::GetMercenaryTypesList	present	crates/zone/src/merc.rs	-	evidence.tsv
 zone/merc.cpp NPC::GetNumMercenaryTypes	present	crates/zone/src/merc.rs	-	evidence.tsv
@@ -10112,7 +10112,7 @@ zone/pets.cpp ZoneDatabase::GetBeastlordPetData	present	crates/zone/src/pets.rs	
 zone/pets.cpp ZoneDatabase::GetPetEntry	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp ZoneDatabase::GetPoweredPetEntry	present	crates/zone/src/pets.rs	-	
 zone/position.cpp CalculateHeadingAngleBetweenPositions	present	crates/eq-map/src/position.rs	-	evidence.tsv
-zone/position.cpp Distance	present	crates/zone/src/cheat_manager.rs	-	3 definitions
+zone/position.cpp Distance	present	crates/zone/src/bot/commands/base_toggles.rs	-	3 definitions
 zone/position.cpp DistanceNoZ	present	crates/zone/src/quest.rs	-	2 definitions
 zone/position.cpp DistanceSquared	present	crates/zone/src/bot/ai.rs	-	3 definitions
 zone/position.cpp DistanceSquaredNoZ	present	crates/zone/src/pets.rs	-	2 definitions
@@ -10144,7 +10144,7 @@ zone/queryserv.cpp QueryServ::SendQuery	present	crates/zone/src/lib.rs	-
 zone/queryserv.cpp QueryServ::~QueryServ	excluded	a destructor	-	evidence.tsv
 zone/quest_db.cpp QuestDB::QuestDB	excluded	construction	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::AddVar	excluded	Perl only: only PerlembParser overrides it, QuestInterface::AddVar is empty for Lua (S3 Perl)	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSub	excluded	S1 bots	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSubGlobal	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSubLocal	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::ClearInterfaces	excluded	S3 Perl: the registry of quest interfaces (Perl and Lua); the port has Lua only	-	evidence.tsv
@@ -10155,7 +10155,7 @@ zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventNPC	present
 zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventPlayer	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventSpell	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventZone	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::EventBot	excluded	S1 bots	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::EventBot	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/quest_parser_collection.cpp QuestParserCollection::EventBotGlobal	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::EventBotLocal	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::EventBotMerc	excluded	S1 bots	-	evidence.tsv

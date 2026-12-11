@@ -3,6 +3,8 @@
 
 #[allow(dead_code, unused_imports)]
 mod common;
+#[path = "g7c/lua_client_book.rs"]
+mod lua_client_book_g7c;
 #[path = "g7c/lua_client_dz.rs"]
 mod lua_client_dz_g7c;
 #[path = "g7c/lua_client_msgs.rs"]

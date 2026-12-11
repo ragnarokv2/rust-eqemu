@@ -1,7 +1,7 @@
 # Zone client opcodes. Written by `eq-ledger write`; do not edit. See README.md.
 unit	state	rust	eq-bot	note
 OP_0x0193	present	crates/zone/src/ops_ad.rs	tests/ops_eq/zone_opcodes.rs	connected; no RoF2 number; upstream's handler reads nothing
-OP_AAAction	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x424e; upstream's handler tests app->size!=sizeof(AA_Action)
+OP_AAAction	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/scenarios/aa_rage.rs	connected; RoF2 0x424e; upstream's handler tests app->size!=sizeof(AA_Action)
 OP_AcceptNewTask	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x0a23; upstream's handler tests app->size!=sizeof(AcceptNewTask_Struct)
 OP_AdventureInfoRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x3cb0; upstream's handler tests app->size<sizeof(EntityId_Struct)
 OP_AdventureLeaderboardRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7093; upstream's handler tests app->size<sizeof(AdventureLeaderboardRequest_Struct)

@@ -1159,6 +1159,118 @@ mod tests {
         inst
     }
 
+    /// The Hammer of Holy Vengeance of the PEQ data (item 20627: combat proc 3881 "Hand of Retribution", ProcRate 530, delay
+    /// 25 = 2.5 s at the default rules): the chance of one swing is
+    /// 2500 ms * 2 procs a minute / 60000 * (1 + dex * 0.075 / 100) * (100 + 530) / 100, about a half, and the proc
+    /// (a random 75 to 150 of damage, formula 123) lands on the target.
+    #[tokio::test]
+    async fn the_hammer_of_holy_vengeance_procs_about_every_other_swing() {
+        let (mut s, client, npc) = world();
+        s.rules.set("Combat:AvgProcsPerMinute", "2");
+        s.rules.set("Combat:AvgDefProcsPerMinute", "0");
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .combat
+            .timers
+            .primary
+            .set_attack_delay(2500);
+        let mut sp = nuke(3881, 0);
+        sp.formula.base_value[0] = -75;
+        sp.formula.formula[0] = 123;
+        sp.formula.max_value[0] = 150;
+        sp.formula.effect_id[0] = 0; // SE_CurrentHP
+        sp.short_buff = false; // (the row default is a short buff)
+        sp.formula.buff_duration_formula = 0;
+        sp.formula.buff_duration = 0;
+        sp.formula.resist_type = 0;
+        s.spells.insert_for_test(sp);
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 20627;
+        d.Slots = 0x7f_ffff;
+        d.ItemType = 3;
+        d.Delay = 25;
+        d.Proc.Effect = 3881;
+        d.Proc.Type = ITEM_EFFECT_COMBAT_PROC;
+        d.ProcRate = 530;
+        let hammer = ItemInstance::new(Arc::new(d), 0, &mut Serials::default());
+        let dex = s.spell_mob(client).unwrap().dex as f32;
+        let expected = 2500.0 * 2.0 / 60000.0 * (1.0 + dex * 0.075 / 100.0) * 6.3;
+        let chance = s.proc_chances(client, 0.0, SLOT_PRIMARY) * 6.3;
+        assert!(
+            (chance - expected).abs() < 1e-4,
+            "{chance} against {expected}"
+        );
+        assert!(
+            chance > 0.3 && chance < 0.7,
+            "a swing procs about half the time: {chance}"
+        );
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        (n.max_hp, n.current_hp) = (1_000_000, 1_000_000);
+        // the spell itself lands
+        let hp = s.entity.npcs[&npc].current_hp;
+        s.exec_weapon_proc(client, 3881, npc).await;
+        assert!(s.entity.npcs[&npc].current_hp < hp, "the proc spell hits");
+        let mut procs = 0;
+        for _ in 0..60 {
+            let hp = s.entity.npcs[&npc].current_hp;
+            s.try_combat_procs(client, npc, SLOT_PRIMARY, Some(hammer.clone()))
+                .await;
+            let lost = hp - s.entity.npcs[&npc].current_hp;
+            if lost > 0 {
+                assert!((75..=150).contains(&lost), "the proc hit for {lost}");
+                procs += 1;
+            }
+        }
+        assert!(procs >= 10, "the hammer procced {procs} times in 60 swings");
+    }
+
+    /// The warrior AA Rage of Rallos Zek (aa 131, rank 8303, spell 21773 of the PEQ data: a self buff of 2 tics (formula 3)
+    /// with SE_ProcChance (200) 10000): while it is on, every weapon swing of the warrior procs, where an ordinary
+    /// swing of a 2.5 s weapon procs about one time in twelve.
+    #[tokio::test]
+    async fn rage_of_rallos_zek_makes_the_weapon_proc_every_swing() {
+        let (mut s, client, npc) = world();
+        s.rules.set("Combat:AvgProcsPerMinute", "2");
+        s.rules.set("Combat:AvgDefProcsPerMinute", "0");
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .combat
+            .timers
+            .primary
+            .set_attack_delay(2500);
+        s.spells.insert_for_test(nuke(800, 10));
+        let mut plain = 0;
+        for _ in 0..40 {
+            let hp = s.entity.npcs[&npc].current_hp;
+            s.try_combat_procs(client, npc, SLOT_PRIMARY, Some(weapon(800, 0, 0)))
+                .await;
+            plain += i32::from(s.entity.npcs[&npc].current_hp < hp);
+        }
+        assert!(
+            plain < 20,
+            "without the buff a swing seldom procs ({plain} of 40)"
+        );
+        let mut rage = crate::spell_effects::tests::spell(21773, 200, 10000, 2, false);
+        rage.formula.target_type = 6;
+        rage.formula.good_effect = 1;
+        let rage = Arc::new(rage);
+        s.spells.insert_for_test((*rage).clone());
+        s.spell_finished(client, client, &rage).await;
+        assert!(s.has_buff_effect(client, 200), "the rage is on");
+        let mut raged = 0;
+        for _ in 0..40 {
+            let hp = s.entity.npcs[&npc].current_hp;
+            s.try_combat_procs(client, npc, SLOT_PRIMARY, Some(weapon(800, 0, 0)))
+                .await;
+            raged += i32::from(s.entity.npcs[&npc].current_hp < hp);
+        }
+        assert_eq!(raged, 40, "with the rage on every swing procs");
+    }
+
     /// A weapon combat proc, an augment one when the weapon has none, and a proc that needs a higher level.
     #[tokio::test]
     async fn weapon_and_augment_procs_fire_and_a_low_level_is_told() {

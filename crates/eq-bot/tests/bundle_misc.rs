@@ -1,6 +1,8 @@
 //! The GM command, opcode and quest-event scenarios in one test binary; serialised by common::SERIAL.
 //! Run them with `cargo test -p eq-bot --test bundle_misc -- --nocapture`.
 
+#[path = "scenarios/aa_rage.rs"]
+mod aa_rage;
 #[path = "scenarios/bot_commands.rs"]
 mod bot_commands;
 #[path = "scenarios/bot_commands_more.rs"]

@@ -2892,8 +2892,9 @@ mod knight_tests {
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
         let now = crate::unix_now() as u32;
         let c = s.entity.clients.get_mut(&client).unwrap();
-        assert_eq!(c.ptimers.remaining(SPELL_START + 700, now), 60);
-        assert_eq!(c.ptimers.remaining(LINKED_SPELL_REUSE_START + 3, now), 60);
+        // 59 when the clock's second ticked between the cast and `now`
+        assert!((59..=60).contains(&c.ptimers.remaining(SPELL_START + 700, now)));
+        assert!((59..=60).contains(&c.ptimers.remaining(LINKED_SPELL_REUSE_START + 3, now)));
         let start = crate::timer::current_time() / 1000;
         let linked: Vec<_> = c
             .outbox

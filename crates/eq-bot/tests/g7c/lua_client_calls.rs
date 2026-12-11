@@ -56,12 +56,14 @@ function event_command(e)
     rec('class0', function() return me:GetClass() .. ',' .. me:GetClassAbbreviation() end)
     rec('skill0', function() return me:GetRawSkill(15) end)
     me:AddItem({{item_id = {WEAPON}, slot_id = 13}})
+    me:AddItem({{item_id = {WEAPON}, slot_id = 14}})
     me:SetBaseClass(4)
     me:CheckIncreaseSkill(15, nil, 100000)
   elseif e.command == 'g7cc2' then
     rec('class1', function() return me:GetClass() .. ',' .. me:GetClassAbbreviation() end)
     rec('skill1', function() return me:GetRawSkill(15) end)
     me:SetPrimaryWeaponOrnamentation(777)
+    me:SetSecondaryWeaponOrnamentation(888)
     me:SendOPTranslocateConfirm(me, 1422)
     me:SendOPTranslocateConfirm(me, 1422)
   end
@@ -116,12 +118,25 @@ end
         if ornament != Some(777) {
             bad.push(format!("ornament_idfile of the primary: {ornament:?}"));
         }
-        if !bot.with_model(|m| {
-            m.texts
-                .iter()
-                .any(|x| x.contains("Your primary weapon appearance has been modified."))
-        }) {
-            bad.push("no 'primary weapon appearance' line arrived".into());
+        let second: Option<u32> = c
+            .query_first(format!(
+                "SELECT ornament_idfile FROM {p}inventory WHERE slot_id = 14 AND character_id = (SELECT id FROM {p}character_data WHERE name = 'Callbot')"
+            ))
+            .await
+            .unwrap();
+        if second != Some(888) {
+            bad.push(format!("ornament_idfile of the secondary: {second:?}"));
+        }
+        for which in ["primary", "secondary"] {
+            if !bot.with_model(|m| {
+                m.texts.iter().any(|x| {
+                    x.contains(&format!(
+                        "Your {which} weapon appearance has been modified."
+                    ))
+                })
+            }) {
+                bad.push(format!("no '{which} weapon appearance' line arrived"));
+            }
         }
         let sent = bot.op_count(eq_rof2::ops::OP_Translocate) - translocates;
         if sent != 1 {

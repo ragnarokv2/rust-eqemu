@@ -116,15 +116,14 @@ impl Server {
     }
 
     /// `Bot::DoFinishedSpellSingleTarget` (bot.cpp:6188) as the list `SpellOnTarget` runs over; None when the bot's
-    /// own landing is not replaced (not a bot, a bard, not in a group, a target that is neither client nor bot, or
-    /// `Bots:GroupBuffing` and `Bots:RaidBuffing` both off). Each spell of the bot's list that is this spell and of a
-    /// type that buffs the group is one landing on the target (so a spell listed twice lands twice), a failed
-    /// "GroupBuffing" HP check lands nothing; with no such entry every `GetBuffTargets` member lands it, with its pet.
-    ///
-    /// shortcut: an item click (`slotequal`, every list entry lands it) and the extra mana the loop takes from the
-    /// caster are not done, and a bot in a raid group without a group is not told apart from an ungrouped one.
+    /// own landing is not replaced (not a bot, a bard, not in a group or a raid group, a target that is neither client
+    /// nor bot, or `Bots:GroupBuffing` and `Bots:RaidBuffing` both off). Each spell of the bot's list that is this
+    /// spell and of a type that buffs the group is one landing on the target (so a spell listed twice lands twice; an
+    /// item click lands once per entry of the list, whatever it is), a failed "GroupBuffing" HP check lands nothing;
+    /// with no such entry every `GetBuffTargets` member lands it, with its pet, and each of them costs the caster the
+    /// mana of the spell for the other members (an upstream quirk, taken once per member).
     pub(crate) fn bot_single_spell_targets(
-        &self,
+        &mut self,
         bot: u16,
         aim: u16,
         spell: &crate::spell_data::SpellData,
@@ -132,9 +131,14 @@ impl Server {
         use crate::bot::spells::types as t;
         let n = self.entity.npcs.get(&bot)?;
         let b = n.bot.as_deref()?;
-        let grouped = self
-            .mob_latin1_name(bot)
-            .is_some_and(|me| self.groups.get_group_by_client_name(&me).is_some());
+        let me = self.mob_latin1_name(bot);
+        let grouped = me.as_ref().is_some_and(|me| {
+            self.groups.get_group_by_client_name(me).is_some()
+                || self
+                    .raids
+                    .by_member(me)
+                    .is_some_and(|r| r.group_of(me) != crate::raids::RAID_GROUPLESS)
+        });
         let of_client_bot = self.entity.clients.contains_key(&aim)
             || self.entity.npcs.get(&aim).is_some_and(|n| n.bot.is_some());
         if n.class_ == 8
@@ -144,23 +148,27 @@ impl Server {
         {
             return None;
         }
+        let item_click = n
+            .mob
+            .casting
+            .active
+            .as_ref()
+            .is_some_and(|c| c.slot == super::cast::ITEM_SLOT);
+        let class = n.class_;
         let mut out = vec![];
-        let mut stop = false;
-        let spells = b
+        let mut no_group_spell = false;
+        let entries: Vec<(u16, u32)> = b
             .spell_ai
             .lists
             .as_ref()
-            .map(|l| l.spells.as_slice())
+            .map(|l| l.spells.iter().map(|e| (e.spellid, e.r#type)).collect())
             .unwrap_or_default();
-        for e in spells {
-            if e.spellid != spell.id {
-                continue;
-            }
-            let ty = e.r#type as u16;
+        for (id, ty) in entries {
+            let ty = ty as u16;
             let ok = matches!(ty, t::REGULAR_HEAL | t::ESCAPE | t::PET)
                 || (ty == t::BUFF && spell.formula.target_type == 6)
-                || (ty == t::IN_COMBAT_BUFF && n.class_ == 10);
-            if !ok {
+                || (ty == t::IN_COMBAT_BUFF && class == 10);
+            if !((id == spell.id || item_click) && (ok || item_click)) {
                 continue;
             }
             let (e0, v0) = (spell.formula.effect_id[0], spell.formula.base_value[0]);
@@ -173,10 +181,13 @@ impl Server {
                 return Some(vec![]);
             }
             out.push(aim);
-            stop = true;
+            no_group_spell = true;
         }
-        if !stop {
-            for m in self.bot_buff_targets(bot, Some(aim)) {
+        if !no_group_spell {
+            let targets = self.bot_buff_targets(bot, Some(aim));
+            let others = targets.len().saturating_sub(1) as i64;
+            let cost = self.bot_act_spell_cost(bot, spell);
+            for m in targets {
                 out.push(m);
                 let affinity = self.spell_mob(m).is_some_and(|x| {
                     x.aabonuses.more.give_pet_group_target
@@ -189,9 +200,31 @@ impl Server {
                 {
                     out.push(p);
                 }
+                if let Some(n) = self.entity.npcs.get_mut(&bot) {
+                    n.mob.mana = (n.mob.mana - cost * others).max(0);
+                }
             }
         }
         Some(out)
+    }
+
+    /// `GetActSpellCost(spell_id, spells[spell_id].mana)` of the bot.
+    fn bot_act_spell_cost(&mut self, bot: u16, spell: &crate::spell_data::SpellData) -> i64 {
+        let Some(m) = self.spell_mob(bot) else {
+            return 0;
+        };
+        let Some(z) = self.zone.as_mut() else {
+            return 0;
+        };
+        let mut rng = crate::combat::FormulaRandom(z.spawns.random.as_mut());
+        i64::from(self.rules.f().act_spell_cost(
+            &m,
+            spell.id,
+            &spell.formula,
+            i32::from(spell.formula.mana),
+            false,
+            &mut rng,
+        ))
     }
 
     /// `Bot::SpellOnTarget` (bot.cpp:5980): a bot's detrimental spell never lands on a client or a bot (a resurrection
@@ -329,5 +362,36 @@ mod tests {
             !s.bot_spell_on_target_refused(npc, owner, &nuke),
             "only a bot caster is held back"
         );
+    }
+
+    /// bot.cpp:6188: with `Bots:GroupBuffing` a grouped bot's single target spell lands on each group member and takes
+    /// the mana of the spell for each of the other members from each of them (an upstream quirk); an ungrouped bot, or
+    /// the rule off, leaves the landing alone.
+    #[tokio::test]
+    async fn a_grouped_bots_single_spell_lands_on_the_group() {
+        let (mut s, bot, _npc, owner) = world().await;
+        let mut sp = crate::spell_effects::tests::spell(603, 0, 1, 0, false);
+        sp.formula.mana = 10;
+        sp.formula.target_type = 5;
+        s.spells.insert_for_test(sp.clone());
+        s.rules.set("Bots:GroupBuffing", "true");
+        assert_eq!(
+            s.bot_single_spell_targets(bot, owner, &sp),
+            None,
+            "not in a group"
+        );
+        let me = s.mob_latin1_name(bot).unwrap();
+        let you = s.mob_latin1_name(owner).unwrap();
+        let mut g = crate::groups::Group::new(9, you.clone());
+        g.add_member(you, 1, false);
+        g.add_member(me, 2, false);
+        s.groups.groups.insert(9, g);
+        s.entity.npcs.get_mut(&bot).unwrap().mob.mana = 100;
+        let out = s.bot_single_spell_targets(bot, owner, &sp).unwrap();
+        assert!(out.contains(&bot) && out.contains(&owner), "{out:?}");
+        // two members: each costs the spell once for the other member
+        assert_eq!(s.entity.npcs[&bot].mob.mana, 80);
+        s.rules.set("Bots:GroupBuffing", "false");
+        assert_eq!(s.bot_single_spell_targets(bot, owner, &sp), None);
     }
 }

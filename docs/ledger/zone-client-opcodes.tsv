@@ -253,7 +253,7 @@ OP_RequestTitles	present	crates/zone/src/client_packet.rs	tests/scenarios/uncove
 OP_ResetAA	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1669; upstream's handler reads nothing
 OP_RespawnWindow	present	crates/zone/src/client_packet.rs	tests/diff_cpp.rs tests/scenarios/gm_events_respawn.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0ecb; upstream's handler tests app->size!=4
 OP_Rewind	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1745; upstream's handler reads nothing
-OP_RezzAnswer	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x701c; decoded by the RoF2 patch; upstream's handler tests VERIFY_PACKET_LENGTH(OP_RezzAnswer,app,Resurrect_Struct)
+OP_RezzAnswer	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/scenarios/bot_spells.rs	connected; RoF2 0x701c; decoded by the RoF2 patch; upstream's handler tests VERIFY_PACKET_LENGTH(OP_RezzAnswer,app,Resurrect_Struct)
 OP_Sacrifice	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1821; upstream's handler tests app->size!=sizeof(Sacrifice_Struct)
 OP_SafeFallSuccess	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x2219; upstream's handler reads nothing
 OP_SafePoint	present	crates/zone/src/client_packet.rs	tests/ops_eq/zone_opcodes.rs	connected; no RoF2 number; upstream's handler reads nothing

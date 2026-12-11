@@ -360,7 +360,7 @@ end\n";
         t,
         &[("global/global_player.lua", quest.to_string())],
         |st| async move {
-            let (mut gm, _merc, _name) = hire(&st, "merccure", "Merccure", 2).await;
+            let (gm, _merc, _name) = hire(&st, "merccure", "Merccure", 2).await;
             let answers = |m: &eq_bot::Model| {
                 m.texts
                     .iter()

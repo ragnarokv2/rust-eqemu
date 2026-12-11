@@ -15,6 +15,7 @@
 pub mod ai;
 pub mod base_stats;
 pub mod buffs;
+pub mod client_settings;
 pub mod commands;
 pub mod db;
 pub mod heal_rotation;

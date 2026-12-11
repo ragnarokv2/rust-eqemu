@@ -845,6 +845,14 @@ fn help_text(kind: Kind, arg0: &str) -> CommandHelp {
     p
 }
 
+fn fmt_is_plain(f: Fmt) -> bool {
+    matches!(f, Fmt::Plain)
+}
+
+fn s_category(kind: Kind) -> u8 {
+    spec(kind).category
+}
+
 fn replace(template: &str, pairs: &[(&str, String)]) -> String {
     let mut out = template.to_string();
     for (k, v) in pairs {
@@ -1017,12 +1025,50 @@ impl Server {
             actionable = "target".into();
         }
         if client_setting {
-            // TODO(B6): `Client::{Get,Set}SpellType*` (the client's own m_bot_spell_settings)
-            self.bot_msg(
-                id,
-                chat::YELLOW,
-                "Spell settings for yourself are not ported yet.",
-            );
+            // the owner targets themself: the settings are the client's own (`Client::m_bot_spell_settings`)
+            if let Some(c) = self.cl(id)
+                && c.bot_spell_settings.is_empty()
+            {
+                c.bot_spell_settings = crate::bot::client_settings::default_settings(c.class_);
+            }
+            let (what, fmt) = match kind {
+                Kind::Delays => ("spell delay", Fmt::Seconds),
+                Kind::MinThresholds => ("minimum threshold", Fmt::Plain),
+                _ => ("maximum threshold", Fmt::Plain),
+            };
+            let pct = if fmt_is_plain(fmt) { "%" } else { "" };
+            let ty_name = spell_type_name(spell_type);
+            let value_of = |s: &Self| {
+                s.entity
+                    .clients
+                    .get(&id)
+                    .and_then(|c| c.bot_spell_settings.get(usize::from(spell_type)))
+                    .and_then(|x| x.get(s_category(kind)))
+                    .map_or(0, i64::from)
+            };
+            if current_check {
+                let v = fmt_value(fmt, value_of(self));
+                let unit = if pct.is_empty() { " seconds" } else { "" };
+                self.bot_msg(
+                    id,
+                    chat::GREEN,
+                    &format!("Your [{ty_name}] {what} is currently [{v}{pct}]{unit}."),
+                );
+            } else {
+                if let Some(x) = self
+                    .cl(id)
+                    .and_then(|c| c.bot_spell_settings.get_mut(usize::from(spell_type)))
+                {
+                    x.set(s_category(kind), type_value as i32);
+                }
+                let v = fmt_value(fmt, value_of(self));
+                let unit = if pct.is_empty() { " seconds" } else { "" };
+                self.bot_msg(
+                    id,
+                    chat::GREEN,
+                    &format!("Your [{ty_name}] {what} was set to [{v}{pct}]{unit}."),
+                );
+            }
             return;
         }
         let class_race = actionable == "byclass" || actionable == "byrace";

@@ -1731,3 +1731,77 @@ async fn priority_list_needs_your_own_bot_targeted() {
         "the popup window"
     );
 }
+
+/// bot_spell_delays.cpp:165-188, bot_spell_min_thresholds.cpp:272-294, client_bot.cpp:233, 367-440: with the owner
+/// targeted the commands read and write the client's own settings (defaults: delay 100, max threshold 100; a
+/// Warrior's fast heal 2500ms and 40%), which the heals bots cast on the owner read.
+#[tokio::test]
+async fn the_clients_own_spell_settings() {
+    let (mut s, id) = server();
+    s.entity.clients.get_mut(&id).unwrap().class_ = 1;
+    target(&mut s, id, id);
+    assert_eq!(
+        run(&mut s, id, "^spelldelays fastheals current").await.1,
+        vec!["Your [Fast Heal] spell delay is currently [2.5] seconds."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^spelldelays fastheals 3000").await.1,
+        vec!["Your [Fast Heal] spell delay was set to [3] seconds."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^spellmaxthresholds fastheals current")
+            .await
+            .1,
+        vec!["Your [Fast Heal] maximum threshold is currently [40%]."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^spellminthresholds fastheals 10").await.1,
+        vec!["Your [Fast Heal] minimum threshold was set to [10%]."]
+    );
+    // a type no client has
+    let (_, m) = run(&mut s, id, "^spelldelays nukes 1000").await;
+    assert_eq!(m[0], "Invalid spell type for clients.");
+}
+
+/// bot_database.cpp:2255, 2319 (client): the delays and thresholds that differ from their defaults are saved in
+/// `bot_settings` by character (stance 0) and read back over the defaults.
+#[tokio::test]
+async fn the_clients_spell_settings_are_saved_and_loaded() {
+    let tables: &[(&str, &str)] = &[];
+    itest::with_scratch(tables, |db| async move {
+        let prefix = db.t("");
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+        for q in eq_db_repos::bot_scratch::statements(&prefix) {
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+        }
+        let (mut s, _) = itest::server(0, db.clone(), vec![]);
+        s.rules.set("Bots:Enabled", "true");
+        s.bot_commands = BotCommands::built_in();
+        s.bot_commands.loaded = true;
+        let id = client(&mut s, "Owner", 9_100_002, 0);
+        s.entity.clients.get_mut(&id).unwrap().class_ = 1;
+        s.client_load_bot_settings(id).await;
+        target(&mut s, id, id);
+        run(&mut s, id, "^spelldelays fastheals 3000").await;
+        assert!(s.client_save_bot_settings(id).await);
+        let r = db
+            .raw(&format!(
+                "SELECT `setting_id`, `setting_type`, `value` FROM `{prefix}bot_settings` WHERE `character_id` = 9100002"
+            ))
+            .await;
+        assert_eq!(r.len(), 1, "{r:?}");
+        // a new session of the character
+        s.entity.clients.get_mut(&id).unwrap().bot_spell_settings.clear();
+        s.client_load_bot_settings(id).await;
+        assert_eq!(
+            run(&mut s, id, "^spelldelays fastheals current").await.1,
+            vec!["Your [Fast Heal] spell delay is currently [3] seconds."]
+        );
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+    })
+    .await;
+}

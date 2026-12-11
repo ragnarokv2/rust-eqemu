@@ -101,7 +101,7 @@ unit	state	rust	eq-bot	note
 98 AttackSpeed2	present	crates/zone/src/buffs.rs	-	comparison
 99 Root	present	crates/zone/src/bot/spells/immunity.rs	-	SE_ constant
 100 HealOverTime	present	crates/zone/src/bot/spells/selectors.rs	-	argument
-101 CompleteHeal	present	crates/zone/src/bot/heal_rotation.rs	-	named constant
+101 CompleteHeal	present	crates/zone/src/bot/client_settings.rs	-	named constant
 102 Fearless	present	crates/zone/src/aa_bonuses.rs	-	match arm
 103 CallPet	present	crates/zone/src/spell_effects.rs	-	match arm
 104 Translocate	present	crates/zone/src/bot/spells/spdat.rs	-	named constant

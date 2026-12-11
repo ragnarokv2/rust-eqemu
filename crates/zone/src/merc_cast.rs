@@ -716,6 +716,7 @@ impl Server {
         );
         cast.slot = slot;
         cast.mana = i64::from(cost).clamp(0, n.mob.mana.max(0)) as u32;
+        cast.origin = n.position;
         n.mob.casting.active = Some(cast);
         let begin = eq_rof2::structs::emu::BeginCast_Struct {
             caster_id: id,
@@ -751,7 +752,13 @@ impl Server {
         let dist2 = if escape {
             0.0
         } else {
-            let t = self.mob_pos(tar)?;
+            // a corpse (the target of the resurrection) is a mob upstream
+            let t = self.mob_pos(tar).or_else(|| {
+                self.entity
+                    .corpses
+                    .get(&tar)
+                    .map(|c| [c.position[0], c.position[1], c.position[2], 0.0])
+            })?;
             (pos[0] - t[0]).powi(2) + (pos[1] - t[1]).powi(2) + (pos[2] - t[2]).powi(2)
         };
         let f = &spell.formula;

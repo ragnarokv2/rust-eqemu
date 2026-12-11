@@ -472,6 +472,10 @@ impl Server {
         if let Some(n) = self.entity.npcs.get_mut(&target) {
             let previous = mob_health(target, n.current_hp, n.max_hp);
             let new_hp = n.current_hp.saturating_sub(hit.damage_done.max(0));
+            // Mob::Damage: a melee hit on a casting mob counts against its concentration (attacked_count)
+            if hit.damage_done > 0 && spell.is_none() {
+                n.mob.casting.hit();
+            }
             n.set_hp_recorded(new_hp);
             if n.current_hp <= 0 {
                 Box::pin(self.npc_death(target, source, hit, death_spell)).await;

@@ -295,18 +295,18 @@ impl Server {
     }
 
     /// Is `cand` a legal victim (detrimental) or beneficiary of `caster`'s spell? Clients and their pets
-    /// (and bots) are one side, other NPCs the other; nobody hurts their own side.
-    fn spell_affects(&self, caster: u16, cand: u16, detrimental: bool) -> bool {
+    /// (and bots and mercs) are one side, other NPCs the other; nobody hurts their own side.
+    pub(crate) fn spell_affects(&self, caster: u16, cand: u16, detrimental: bool) -> bool {
         let side = |id: u16| -> Option<bool> {
             // true = the players' side
             if self.entity.clients.contains_key(&id) {
                 Some(true)
             } else {
-                // a bot is on its owner's side
+                // a merc and a bot fight on their owner's side, like a pet (`IsAttackAllowed`: `GetOwner()`)
                 self.entity
                     .npcs
                     .get(&id)
-                    .map(|n| n.pet.is_some() || n.bot.is_some())
+                    .map(|n| n.pet.is_some() || n.merc.is_some() || n.bot.is_some())
             }
         };
         let (Some(a), Some(b)) = (side(caster), side(cand)) else {

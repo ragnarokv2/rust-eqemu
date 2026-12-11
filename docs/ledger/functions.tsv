@@ -7428,7 +7428,7 @@ zone/mob.cpp Mob::TryFadeEffect	present	crates/zone/src/spell_cures.rs	-
 zone/mob.cpp Mob::TrySpellOnDeath	present	crates/zone/src/death.rs	-	
 zone/mob.cpp Mob::TrySpellOnKill	present	crates/zone/src/spell_kill.rs	-	
 zone/mob.cpp Mob::TrySpellTrigger	present	crates/zone/src/spell_triggers.rs	-	
-zone/mob.cpp Mob::TrySympatheticProc	present	crates/zone/src/spells.rs	-	
+zone/mob.cpp Mob::TrySympatheticProc	present	crates/zone/src/spell_mods.rs	-	
 zone/mob.cpp Mob::TryTriggerOnCastRequirement	present	crates/zone/src/spell_restriction.rs	-	
 zone/mob.cpp Mob::TryTwincast	present	crates/zone/src/spells.rs	-	
 zone/mob.cpp Mob::UpdateActiveLight	present	crates/zone/src/client_packet.rs	-	

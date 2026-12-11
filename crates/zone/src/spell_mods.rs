@@ -1303,13 +1303,27 @@ impl Server {
         } else {
             // `TrySympatheticProc` is for a client, bot or merc; a merc's items and AAs are read only for
             // `IsOfClientBot()` (`GetSympatheticFocusEffect`), so its buffs are all it has
-            &self
+            let n = self
                 .entity
                 .npcs
                 .get(&caster)
-                .filter(|n| n.merc.is_some())?
-                .mob
-                .buffs
+                .filter(|n| n.merc.is_some() || n.bot.is_some())?;
+            // a bot's worn items (`GetBotItem`) and their augments, like a client's
+            if let Some(b) = &n.bot {
+                for w in &b.worn {
+                    let own = (w.item.Focus.Effect, { w.item.ProcRate });
+                    let augs = (0..6u8)
+                        .filter_map(|i| w.inst.as_ref().and_then(|x| x.augment(i)))
+                        .map(|a| (a.item.Focus.Effect, { a.item.ProcRate }));
+                    foci.extend(
+                        std::iter::once(own)
+                            .chain(augs)
+                            .filter(|&(e, _)| e > 0)
+                            .map(|(e, r)| (e as u16, Some(r))),
+                    );
+                }
+            }
+            &n.mob.buffs
         };
         foci.extend(buffs.slots.iter().flatten().map(|b| (b.row.spell_id, None)));
         let mut list = vec![];
@@ -2828,6 +2842,57 @@ mod tests {
         let m = s.spell_mob(caster).unwrap();
         s.land_spell(caster, caster, &m, &focus).await;
         assert_eq!(s.sympathetic_proc(caster, &nuke), Some(331));
+    }
+
+    /// `Mob::TrySympatheticProc` is for a client, bot or merc: a bot's worn item with a sympathetic focus procs.
+    #[tokio::test]
+    async fn a_bots_worn_item_procs_a_sympathetic_spell() {
+        use crate::bot::spawn::bot_from_data;
+        use crate::spell_effects::tests::spell;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        s.zone = Some(z);
+        let mut nuke = spell(332, 0, -10, 0, true);
+        nuke.formula.cast_time = 2000;
+        let mut focus = spell(330, 383, 1000, 10, false);
+        focus.limit_value[0] = 331;
+        s.spells.insert_for_test(focus);
+        s.spells.insert_for_test(nuke.clone());
+        let row = BotData {
+            bot_id: 3,
+            owner_id: 42,
+            name: "Zapper".into(),
+            race: 1,
+            class_: 12,
+            level: 60,
+            hp: 500,
+            ..Default::default()
+        };
+        let bot = s.add_bot(bot_from_data(&row, None));
+        assert_eq!(s.sympathetic_proc(bot, &nuke), None, "no item, no buff");
+        let mut item: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        item.Focus.Effect = 330;
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_mut()
+            .unwrap()
+            .worn
+            .push(crate::bot::WornItem {
+                slot: 1,
+                item: std::sync::Arc::new(item),
+                color: 0,
+                inst: None,
+                charges: 1,
+            });
+        assert_eq!(s.sympathetic_proc(bot, &nuke), Some(331));
     }
 
     /// A focus limited by a maximum level loses `limit` percent per level over it (lvlModifier),

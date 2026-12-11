@@ -440,6 +440,49 @@ const ROUND18: &[(&str, &str, &str)] = &[(
     "false,0",
 )];
 
+/// Round 19: the packets and the cooldown, bandolier and belt reads of a client with nothing set (the bot counts the
+/// packets); an item cooldown set for 120 seconds reads back as about that
+const ROUND19: &[(&str, &str, &str)] = &[
+    (
+        "e.self:SendSound(); e.self:PlayMP3('g7c.mp3'); e.self:SendWebLink('http://g7c.invalid/'); e.self:SendMarqueeMessage(10, 510, 0, 3000, 3000, 'g7c-marquee2'); e.self:OpenLFGuildWindow(); e.self:SendZoneFlagInfo(e.self); e.self:SendPEQZoneFlagInfo(e.self)",
+        "'ok'",
+        "ok",
+    ),
+    (
+        "e.self:EnableAreaHPRegen(5); e.self:EnableAreaManaRegen(5); e.self:EnableAreaEndRegen(5); e.self:DisableAreaHPRegen(); e.self:DisableAreaManaRegen(); e.self:DisableAreaEndRegen(); e.self:EnableAreaRegens(5); e.self:DisableAreaRegens()",
+        "'ok'",
+        "ok",
+    ),
+    (
+        "e.self:ResetAllCastbarCooldowns(); e.self:ResetCastbarCooldownBySlot(0); e.self:ResetCastbarCooldownBySpellID(200)",
+        "'ok'",
+        "ok",
+    ),
+    (
+        "e.self:SetItemCooldown(1425, false, 120)",
+        "tostring(e.self:GetItemCooldown(1425) > 100 and e.self:GetItemCooldown(1425) <= 120) .. ',' .. e.self:GetItemCooldown(99999999)",
+        "true,0",
+    ),
+    // an empty bandolier and potion belt: no name, no item, no icon; out of range the same
+    (
+        "",
+        "e.self:GetBandolierName(0) .. ',' .. e.self:GetBandolierItemID(0, 0) .. ',' .. e.self:GetBandolierItemIcon(0, 0) .. ',' .. e.self:GetBandolierItemName(0, 0) .. ',' .. e.self:GetPotionBeltItemID(0) .. ',' .. e.self:GetPotionBeltItemIcon(0) .. ',' .. e.self:GetPotionBeltItemName(0) .. ',' .. e.self:GetBandolierItemID(9, 9) .. ',' .. e.self:GetPotionBeltItemID(9)",
+        ",0,0,,0,0,,0,0",
+    ),
+    (
+        "e.self:SetTint(2, 16711680); e.self:SetMaterial(0, 99999999); e.self:DyeArmorBySlot(2, 10, 20, 30, 1); e.self:Undye()",
+        "tostring(e.self:SendGMCommand('#version'))",
+        "true",
+    ),
+];
+
+/// Round 20: the item cooldown is gone again
+const ROUND20: &[(&str, &str, &str)] = &[(
+    "e.self:ResetItemCooldown(1425)",
+    "e.self:GetItemCooldown(1425)",
+    "0",
+)];
+
 fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     let mut s = String::from(
         "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_command(e)\n",
@@ -462,9 +505,9 @@ fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     s
 }
 
-const ALL_ROUNDS: [&[(&str, &str, &str)]; 18] = [
+const ALL_ROUNDS: [&[(&str, &str, &str)]; 20] = [
     ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6, ROUND7, ROUND8, ROUND9, ROUND10, ROUND11,
-    ROUND12, ROUND13, ROUND14, ROUND15, ROUND16, ROUND17, ROUND18,
+    ROUND12, ROUND13, ROUND14, ROUND15, ROUND16, ROUND17, ROUND18, ROUND19, ROUND20,
 ];
 
 #[test]
@@ -520,6 +563,15 @@ fn group7c_client_state_round_trips() {
         let mut have: HashMap<String, String> = HashMap::new();
         for (n, round) in ALL_ROUNDS.iter().enumerate() {
             let n = n + 1;
+            let watch = [
+                eq_rof2::ops::OP_Sound,
+                eq_rof2::ops::OP_PlayMP3,
+                eq_rof2::ops::OP_Weblink,
+                eq_rof2::ops::OP_Marquee,
+                eq_rof2::ops::OP_LFGuild,
+                eq_rof2::ops::OP_SpawnAppearance,
+            ];
+            let before = watch.map(|op| bot.op_count(op));
             bot.say(&format!("#g7cs{n}"));
             tokio::time::sleep(Duration::from_millis(2500)).await;
             bot.say(&format!("#g7cg{n}"));
@@ -552,6 +604,20 @@ fn group7c_client_state_round_trips() {
                     bad.push(format!(
                         "{setup} => {expr}: want {want:?} got {got:?} {err}"
                     ));
+                }
+            }
+            // round 19: one packet each of sound, mp3, web link, marquee and guild window, and one appearance packet
+            // for each of the twelve area regen calls
+            if n == 19 {
+                let need = [1, 1, 1, 1, 1, 12];
+                for (i, op) in watch.iter().enumerate() {
+                    assert!(
+                        bot.op_count(*op) >= before[i] + need[i],
+                        "round 19: opcode {} arrived {} times, wanted {}",
+                        op.0,
+                        bot.op_count(*op) - before[i],
+                        need[i]
+                    );
                 }
             }
             let errs: Vec<_> = have

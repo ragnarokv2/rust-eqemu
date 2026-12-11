@@ -565,7 +565,7 @@ zone/bot.cpp Bot::TryAutoDefend	present	crates/zone/src/bot/auto_defend.rs	-
 zone/bot.cpp Bot::TryBardMovementCasts	present	crates/zone/src/bot/spells/ai_check.rs	-	
 zone/bot.cpp Bot::TryEvade	present	crates/zone/src/bot/evade.rs	-	
 zone/bot.cpp Bot::TryFacingTarget	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
-zone/bot.cpp Bot::TryFinishingBlow	unknown		-	
+zone/bot.cpp Bot::TryFinishingBlow	present	crates/eq-formulas/src/combat.rs	-	
 zone/bot.cpp Bot::TryIdleChecks	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::TryItemClick	present	crates/zone/src/bot/click.rs	-	
 zone/bot.cpp Bot::TryMeditate	present	crates/zone/src/bot/ai.rs	-	evidence.tsv

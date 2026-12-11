@@ -257,3 +257,60 @@ fn a_merc_casts_its_burn_spell_only_in_the_burn_stance() {
         gm.camp(Duration::from_millis(500)).await.expect("camp");
     });
 }
+
+#[test]
+fn a_healer_merc_buffs_its_owner_when_idle() {
+    crate::common::run_with(tweaks(&[]), |st| async move {
+        let before =
+            |m: &eq_bot::Model| m.op_counts.get(&ops::OP_BuffCreate.0).copied().unwrap_or(0);
+        // the cleric template lists Courage (202) as a buff: at rest the merc casts it on the people it stands with
+        let (gm, _merc, _name) = hire(&st, "mercbuff", "Mercbuff", 2).await;
+        let start = gm.with_model(before);
+        gm.wait_until(move |m| before(m) > start, Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the merc buffed its owner: {e:?} {:?}",
+                    gm.with_model(|m| (before(m), m.texts.clone()))
+                )
+            });
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}
+
+#[test]
+fn a_merc_follows_its_owner() {
+    crate::common::run_with(tweaks(&[]), |st| async move {
+        let (gm, merc, _name) = hire(&st, "mercfollow", "Mercfollow", 1).await;
+        let (x0, y0, z0) = gm.with_model(|m| (m.me.x, m.me.y, m.me.z));
+        let (mx0, my0) = gm.with_model(|m| (m.spawns[&merc].info.x, m.spawns[&merc].info.y));
+        let dist = |m: &eq_bot::Model| {
+            m.spawns.get(&merc).map_or(f32::MAX, |s| {
+                ((s.info.x - m.me.x).powi(2) + (s.info.y - m.me.y).powi(2)).sqrt()
+            })
+        };
+        // the owner walks 400 units away: the merc, which stood beside it, has to come all that way after it
+        gm.move_to_and_wait(x0 + 400.0, y0, z0, Duration::from_secs(120))
+            .await
+            .expect("the owner moves");
+        gm.wait_until(move |m| dist(m) < 60.0, Duration::from_secs(90))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the merc followed: {e:?} {:?}",
+                    gm.with_model(|m| (
+                        dist(m),
+                        m.me.x,
+                        m.me.y,
+                        m.spawns.get(&merc).map(|s| (s.info.x, s.info.y))
+                    ))
+                )
+            });
+        let (mx, my) = gm.with_model(|m| (m.spawns[&merc].info.x, m.spawns[&merc].info.y));
+        assert!(
+            ((mx - mx0).powi(2) + (my - my0).powi(2)).sqrt() > 300.0,
+            "the merc walked the distance: ({mx0}, {my0}) to ({mx}, {my})"
+        );
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}

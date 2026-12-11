@@ -154,7 +154,6 @@ fn a_healer_merc_heals_a_wounded_group_member() {
 }
 
 #[test]
-#[ignore = "flaky: a caster merc's engaged cast check fires only every few seconds and often casts nothing (see the notes to the coordinator); run with --ignored"]
 fn a_caster_merc_nukes_what_its_owner_attacks() {
     let t = tweaks(&[&dummy_type(1900071, "Dummy_MercNuke")]);
     crate::common::run_with(t, |st| async move {
@@ -211,7 +210,6 @@ fn a_melee_dps_merc_swings_at_what_its_owner_attacks() {
 }
 
 #[test]
-#[ignore = "flaky: a caster merc's engaged cast check fires only every few seconds and often casts nothing (see the notes to the coordinator); run with --ignored"]
 fn a_merc_casts_its_burn_spell_only_in_the_burn_stance() {
     let t = tweaks(&[&dummy_type(1900073, "Dummy_MercBurn")]);
     crate::common::run_with(t, |st| async move {

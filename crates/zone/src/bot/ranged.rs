@@ -140,31 +140,36 @@ impl Server {
                     || avoid == 0
                     || (avoid < 100 && self.roll_int(0, 99) > avoid))
             {
-                self.bot_spend_ammo(id);
+                self.bot_spend_ammo(id).await;
             }
         } else {
             Box::pin(self.throwing_damage(id, target, range.id, &range, SLOT_RANGE as i16)).await;
             if self.rules.b("Bots:BotThrowingConsumesAmmo") {
-                self.bot_spend_ammo(id);
+                self.bot_spend_ammo(id).await;
             }
         }
         self.common_break_invisible_from_combat(id);
         true
     }
 
-    /// One charge of the ammo slot, and the item gone when none are left.
-    fn bot_spend_ammo(&mut self, id: u16) {
-        let Some(n) = self.entity.npcs.get_mut(&id) else {
+    /// One charge of the ammo slot; with none left the item goes: `RemoveBotItemBySlot` (its `bot_inventories` row
+    /// too) and `BotRemoveEquipItem`. The charge itself is not saved (only the memory changes, as upstream).
+    async fn bot_spend_ammo(&mut self, id: u16) {
+        let Some(b) = self
+            .entity
+            .npcs
+            .get_mut(&id)
+            .and_then(|n| n.bot.as_deref_mut())
+        else {
             return;
         };
-        let Some(b) = n.bot.as_deref_mut() else {
+        let Some(w) = b.worn.iter_mut().find(|w| w.slot as usize == SLOT_AMMO) else {
             return;
         };
-        if let Some(w) = b.worn.iter_mut().find(|w| w.slot as usize == SLOT_AMMO) {
-            w.charges -= 1;
-            if w.charges < 1 {
-                b.worn.retain(|w| w.slot as usize != SLOT_AMMO);
-            }
+        w.charges -= 1;
+        if w.charges < 1 {
+            self.bot_remove_item_by_slot(id, SLOT_AMMO as i16).await;
+            self.bot_remove_equip_item(id, SLOT_AMMO as i16);
         }
     }
 
@@ -469,5 +474,81 @@ mod tests {
         assert_eq!(n.equipment[13].as_ref().map(|i| i.ID), Some(2003));
         assert_eq!(n.equipment[14].as_ref().map(|i| i.ID), Some(2004));
         assert_eq!(wear(&mut s), vec![7, 8]);
+    }
+
+    /// bot.cpp:1971-1977: spending the last arrow of the ammo slot is `RemoveBotItemBySlot` (the `bot_inventories` row
+    /// goes, so the arrows do not come back at the next load) and `BotRemoveEquipItem`; an arrow that is not the last
+    /// only changes the charges in memory, the row keeps the count it has. Real database (skips without
+    /// `EQEMU_SERVER_DIR`).
+    #[tokio::test]
+    async fn the_last_arrow_takes_its_inventory_row_with_it() {
+        let tables: &[(&str, &str)] = &[];
+        crate::itest::with_scratch(tables, |db| async move {
+            let prefix = db.t("");
+            for t in eq_db_repos::bot_scratch::tables() {
+                db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+            }
+            for q in eq_db_repos::bot_scratch::statements(&prefix) {
+                assert!(db.raw_ok(&q).await.is_some(), "{q}");
+            }
+            let mut c = db.conn().await.unwrap();
+            db.repo::<eq_db_repos::tables::bot_inventories::BotInventories>()
+                .insert_one(
+                    &mut c,
+                    eq_db_repos::tables::bot_inventories::BotInventories {
+                        bot_id: 7,
+                        slot_id: SLOT_AMMO as u32,
+                        item_id: 2002,
+                        inst_charges: 2,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            drop(c);
+            let (mut s, _owner, _npc) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            let row = BotData {
+                bot_id: 7,
+                owner_id: 42,
+                name: "Archer".into(),
+                race: 1,
+                class_: 4,
+                level: 30,
+                ..Default::default()
+            };
+            let mut bot = bot_from_data(&row, None);
+            let w = item(2002, ITEM_ARROW, 5, 0, 2);
+            bot.bot.as_deref_mut().unwrap().worn.push(WornItem {
+                slot: SLOT_AMMO as i16,
+                ..w
+            });
+            let id = s.add_bot(bot);
+            let count = |db: crate::db::Db| async move {
+                use mysql_async::prelude::Queryable;
+                let mut c = db.conn().await.unwrap();
+                c.query_first::<u32, _>(format!(
+                    "SELECT COUNT(*) FROM {} WHERE bot_id = 7 AND slot_id = {SLOT_AMMO}",
+                    db.t("bot_inventories")
+                ))
+                .await
+                .unwrap()
+                .unwrap()
+            };
+            s.bot_spend_ammo(id).await;
+            assert_eq!(count(db.clone()).await, 1, "one arrow left: the row stays");
+            s.bot_spend_ammo(id).await;
+            assert_eq!(count(db.clone()).await, 0, "the last arrow: the row goes");
+            assert!(
+                s.entity.npcs[&id]
+                    .bot
+                    .as_deref()
+                    .unwrap()
+                    .worn
+                    .iter()
+                    .all(|w| w.slot as usize != SLOT_AMMO)
+            );
+        })
+        .await;
     }
 }

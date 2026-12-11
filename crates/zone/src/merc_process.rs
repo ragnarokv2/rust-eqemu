@@ -1302,4 +1302,17 @@ mod combat_tests {
         s.merc_stand(m);
         assert!(s.merc_is_standing(m) && !s.merc_is_sitting(m));
     }
+
+    /// spells.cpp:830: a spell for players only takes hold of a merc, and a spell for NPCs only does not.
+    #[test]
+    fn a_merc_is_a_player_for_the_pc_and_npc_only_spells() {
+        let (s, _o, m, npc) = world(1, vec![]);
+        let mut sp = heal(900, 1000);
+        sp.pcnpc_only = 1;
+        assert_eq!(s.pcnpc_refusal(m, &sp), None);
+        assert!(s.pcnpc_refusal(npc, &sp).is_some());
+        sp.pcnpc_only = 2;
+        assert!(s.pcnpc_refusal(m, &sp).is_some());
+        assert_eq!(s.pcnpc_refusal(npc, &sp), None);
+    }
 }

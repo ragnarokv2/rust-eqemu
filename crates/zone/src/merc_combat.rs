@@ -15,6 +15,11 @@ use crate::special_attacks::{
 };
 
 impl Server {
+    /// `IsMerc()` of an entity id
+    pub(crate) fn is_merc_entity(&self, id: u16) -> bool {
+        self.entity.npcs.get(&id).is_some_and(|n| n.merc.is_some())
+    }
+
     /// The mob `t` is still the merc's target and alive (`GetTarget()` after a swing that may have killed it).
     fn merc_still_targets(&self, id: u16, t: u16) -> bool {
         self.entity

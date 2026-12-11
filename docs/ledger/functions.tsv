@@ -226,7 +226,7 @@ zone/bonuses.cpp Mob::SetHeroicWisBonuses	present	crates/zone/src/bonuses.rs	-
 zone/bonuses.cpp NPC::CalcBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bot.cpp Bot::AI_Bot_Init	unknown		-	
 zone/bot.cpp Bot::AI_Bot_Start	unknown		-	
-zone/bot.cpp Bot::AI_Process	present	crates/zone/src/bot/commands/orders.rs	-	
+zone/bot.cpp Bot::AI_Process	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::AI_Stop	unknown		-	
 zone/bot.cpp Bot::AddBotItem	unknown		-	
 zone/bot.cpp Bot::AddBotSpellSetting	unknown		-	
@@ -256,7 +256,7 @@ zone/bot.cpp Bot::CalcAGI	unknown		-
 zone/bot.cpp Bot::CalcATK	unknown		-	
 zone/bot.cpp Bot::CalcBaseEndurance	present	crates/zone/src/bot/vitals.rs	-	
 zone/bot.cpp Bot::CalcBonuses	unknown		-	
-zone/bot.cpp Bot::CalcBotStats	unknown		-	
+zone/bot.cpp Bot::CalcBotStats	present	crates/zone/src/bot/commands/settings.rs	-	
 zone/bot.cpp Bot::CalcCHA	unknown		-	
 zone/bot.cpp Bot::CalcCR	unknown		-	
 zone/bot.cpp Bot::CalcCorrup	unknown		-	
@@ -569,7 +569,7 @@ zone/bot.cpp Bot::TryFinishingBlow	unknown		-
 zone/bot.cpp Bot::TryIdleChecks	unknown		-	
 zone/bot.cpp Bot::TryItemClick	present	crates/zone/src/bot/commands/lists.rs	-	
 zone/bot.cpp Bot::TryMeditate	unknown		-	
-zone/bot.cpp Bot::TryNonCombatMovementChecks	unknown		-	
+zone/bot.cpp Bot::TryNonCombatMovementChecks	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::TryPursueTarget	unknown		-	
 zone/bot.cpp Bot::UpdateBotSpellSetting	unknown		-	
 zone/bot.cpp Bot::UpdateGroupCastingRoles	present	crates/zone/src/group_npc.rs	-	
@@ -588,7 +588,7 @@ zone/bot.cpp EntityList::GetBotsByBotOwnerCharacterID	present	crates/zone/src/bo
 zone/bot.cpp EntityList::GetMobByBotID	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp EntityList::RemoveBot	unknown		-	
 zone/bot.cpp EntityList::ShowSpawnWindow	unknown		-	
-zone/bot_command.cpp SendSpellTypeWindow	unknown		-	
+zone/bot_command.cpp SendSpellTypeWindow	present	crates/zone/src/bot/commands/spelltypes.rs	-	
 zone/bot_command.cpp bot_command_add	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp bot_command_deinit	unknown		-	
 zone/bot_command.cpp bot_command_init	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -639,7 +639,7 @@ zone/bot_commands/bot_bot.cpp bot_command_stop_melee_level	present	crates/zone/s
 zone/bot_commands/bot_bot.cpp bot_command_summon	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_toggle_helm	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_toggle_ranged	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_bot.cpp bot_command_update	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_update	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot_settings.cpp bot_command_bot_settings	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_cast.cpp bot_command_cast	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_class_race_list.cpp bot_command_class_race_list	present	crates/zone/src/bot/commands/lists.rs	-	
@@ -723,8 +723,8 @@ zone/bot_commands/bot_spell_min_thresholds.cpp bot_command_spell_min_thresholds	
 zone/bot_commands/bot_spell_pursue_priority.cpp bot_command_spell_pursue_priority	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_spell_resist_limits.cpp bot_command_spell_resist_limits	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_spell_target_count.cpp bot_command_spell_target_count	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_ids	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_names	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_ids	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_names	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_suspend.cpp bot_command_suspend	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_taunt.cpp bot_command_taunt	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_timer.cpp bot_command_timer	present	crates/zone/src/bot/commands/table.rs	-	
@@ -10114,7 +10114,7 @@ zone/pets.cpp ZoneDatabase::GetPoweredPetEntry	present	crates/zone/src/pets.rs	-
 zone/position.cpp CalculateHeadingAngleBetweenPositions	present	crates/eq-map/src/position.rs	-	evidence.tsv
 zone/position.cpp Distance	present	crates/zone/src/cheat_manager.rs	-	3 definitions
 zone/position.cpp DistanceNoZ	present	crates/zone/src/quest.rs	-	2 definitions
-zone/position.cpp DistanceSquared	present	crates/zone/src/spell_tail.rs	-	3 definitions
+zone/position.cpp DistanceSquared	present	crates/zone/src/bot/ai.rs	-	3 definitions
 zone/position.cpp DistanceSquaredNoZ	present	crates/zone/src/pets.rs	-	2 definitions
 zone/position.cpp GetReciprocalHeading	present	crates/eq-map/src/position.rs	-	evidence.tsv
 zone/position.cpp IsHeadingEqual	present	crates/eq-map/src/position.rs	-	evidence.tsv

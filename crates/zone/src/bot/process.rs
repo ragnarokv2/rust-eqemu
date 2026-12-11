@@ -160,7 +160,9 @@ pub fn endurance_regen(level: i32, bonus: i64, multiplier: i32) -> i64 {
     ((level * 4 / 10 + 2) as i64 + bonus) * i64::from(multiplier) / 100
 }
 
-/// `Bot::CalcManaRegen` (bot.cpp:6761) before the final rate. `melee` is `GetArchetype() == Melee`.
+/// `Bot::CalcManaRegen` (bot.cpp:6761). `melee` is `GetArchetype() == Melee`; `heroic` is the heroic INT or WIS part
+/// (`HeroicINT * Character:HeroicIntelligenceMultiplier / 25`, a float added to the integer regen); `spell`, `item`,
+/// `aa` are the three `ManaRegen` bonuses.
 #[allow(clippy::too_many_arguments)]
 pub fn mana_regen(
     level: i32,
@@ -168,20 +170,23 @@ pub fn mana_regen(
     sitting: bool,
     melee: bool,
     meditate: i32,
-    spell_item_aa: i64,
-    heroic: i64,
+    (spell, item, aa): (i64, i64, i64),
+    heroic: f64,
     multiplier: i32,
     rate: f32,
 ) -> i64 {
-    // a bard: 2 sitting, else 1, plus the item and AA regen, and nothing else
+    // a bard: 2 sitting, else 1, plus the item and AA regen (not the spell's), and nothing else
     if class == 8 {
-        return (if sitting { 2 } else { 1 }) + spell_item_aa;
+        return (if sitting { 2 } else { 1 }) + item + aa;
     }
     let mut regen: i64 = 2;
     if sitting && !melee {
         regen = i64::from(((meditate / 10) + (level - (level / 4))) / 4 + 4);
     }
-    regen += spell_item_aa + heroic;
+    regen += spell + item;
+    // `regen += float` truncates the sum
+    regen = (regen as f64 + heroic) as i64;
+    regen += aa;
     regen = regen * i64::from(multiplier) / 100;
     (regen as f32 * rate) as i64
 }
@@ -318,6 +323,9 @@ impl Server {
         );
         let bonus_races = self.rules.i("Character:BaseHPRegenBonusRaces");
         let rate = self.rules.r("Bots:ManaRegen").max(0.0);
+        let heroic_int_mult = f64::from(self.rules.r("Character:HeroicIntelligenceMultiplier"));
+        let heroic_wis_mult = f64::from(self.rules.r("Character:HeroicWisdomMultiplier"));
+        let heroic_sta_mult = f64::from(self.rules.r("Character:HeroicStaminaMultiplier"));
         let fast = self.zone.as_ref().map(|z| {
             [
                 i64::from(z.newzone_data.fast_regen_hp).max(1),
@@ -357,6 +365,8 @@ impl Server {
         let (level, class) = (i32::from(n.level), n.class_);
         let item = n.item_bonuses.clone();
         let spell = n.mob.buffs.stats.clone();
+        // aabonuses (Bot::LoadAAs)
+        let aa = n.aa.as_ref().map(|a| a.bonuses.clone()).unwrap_or_default();
         let base_race = n.bot.as_deref().map_or(n.race, |b| b.base_race);
         let Some(b) = n.bot.as_deref_mut() else {
             return;
@@ -379,10 +389,16 @@ impl Server {
         }
         let rest = b.process.rest_regen;
         let ib = |f: fn(&eq_formulas::StatBonuses) -> i64| item.as_deref().map_or(0, f);
+        let ib_i32 = |f: fn(&eq_formulas::StatBonuses) -> i32| item.as_deref().map_or(0, f);
         if n.mob.current_hp < n.mob.max_hp {
+            // Mob::SetHeroicStaBonuses (CalcHeroicBonuses of Bot::CalcBonuses): `heroic_hp_regen`
+            let heroic_hp_regen =
+                (f64::from(ib_i32(|b| b.more.heroic_sta)) * heroic_sta_mult / 20.0) as i64;
             let regen = level_regen(level, sitting, base_race, bonus_races)
                 + ib(|b| b.hp_regen)
                 + spell.hp_regen
+                + heroic_hp_regen
+                + aa.hp_regen
                 + group_regen;
             let regen = regen * i64::from(hp_mult) / 100;
             n.mob.current_hp = (n.mob.current_hp + regen + rest[0]).clamp(0, n.mob.max_hp);
@@ -390,14 +406,26 @@ impl Server {
         if n.mob.mana < n.mob.max_mana {
             // Archetype::Melee: warrior, monk, rogue, berserker
             let melee = matches!(class, 1 | 7 | 9 | 16);
+            // IsHeroicINTCasterClass / IsHeroicWISCasterClass (classes.cpp:471)
+            let heroic = match class {
+                5 | 11..=14 => f64::from(ib_i32(|b| b.more.heroic_int)) * heroic_int_mult / 25.0,
+                2..=4 | 6 | 10 | 15 => {
+                    f64::from(ib_i32(|b| b.more.heroic_wis)) * heroic_wis_mult / 25.0
+                }
+                _ => 0.0,
+            };
             let regen = mana_regen(
                 level,
                 class,
                 sitting,
                 melee,
                 meditate,
-                spell.more.mana_regen + ib(|b| b.more.mana_regen),
-                0,
+                (
+                    spell.more.mana_regen,
+                    ib(|b| b.more.mana_regen),
+                    aa.more.mana_regen,
+                ),
+                heroic,
                 mana_mult,
                 rate,
             );
@@ -462,13 +490,35 @@ mod tests {
         assert_eq!(endurance_regen(20, 3, 100), 13); // 20 * 4 / 10 + 2 + 3
         assert_eq!(endurance_regen(20, 3, 50), 6);
         // a bard sitting
-        assert_eq!(mana_regen(30, 8, true, false, 0, 2, 0, 100, 2.0), 4);
+        assert_eq!(
+            mana_regen(30, 8, true, false, 0, (9, 1, 1), 0.0, 100, 2.0),
+            4
+        );
         // a caster standing: 2 + bonuses, times the rate
-        assert_eq!(mana_regen(30, 12, false, false, 0, 1, 0, 100, 2.0), 6);
+        assert_eq!(
+            mana_regen(30, 12, false, false, 0, (1, 0, 0), 0.0, 100, 2.0),
+            6
+        );
         // a caster sitting with 100 meditate: ((10 + 30 - 7) / 4) + 4 = 12, times the rate
-        assert_eq!(mana_regen(30, 12, true, false, 100, 0, 0, 100, 2.0), 24);
+        assert_eq!(
+            mana_regen(30, 12, true, false, 100, (0, 0, 0), 0.0, 100, 2.0),
+            24
+        );
+        // the heroic part is a float added to the integer regen (truncated), the AA part comes after it;
+        // a bard takes the item and AA regen only (bot.cpp:6772)
+        assert_eq!(
+            mana_regen(30, 12, false, false, 0, (1, 1, 2), 3.5, 100, 1.0),
+            9
+        );
+        assert_eq!(
+            mana_regen(30, 8, false, false, 0, (50, 1, 2), 3.5, 100, 1.0),
+            4
+        );
         // a melee class sitting keeps the standing value
-        assert_eq!(mana_regen(30, 1, true, true, 100, 0, 0, 100, 1.0), 2);
+        assert_eq!(
+            mana_regen(30, 1, true, true, 100, (0, 0, 0), 0.0, 100, 1.0),
+            2
+        );
     }
 
     /// bot.cpp:1672-1700 (`Process`): after the 6 s tic a hurt bot regenerates `LevelRegen` (a level 20
@@ -646,5 +696,40 @@ mod tests {
         crate::timer::set_for_test(20_000);
         s.bot_process(id).await;
         assert_eq!(pings(&mut s), 0);
+    }
+
+    /// bot.cpp:6752 (`CalcHPRegen`): the items' heroic STA / 20 (`SetHeroicStaBonuses`) and the AA hit point regen
+    /// join the level regen.
+    #[tokio::test]
+    async fn heroic_stamina_and_aa_add_to_the_hit_point_regen() {
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.mob.max_hp = 100;
+            n.mob.current_hp = 50;
+            n.bot.as_deref_mut().unwrap().owner = Some(1);
+            let mut item = eq_formulas::StatBonuses::default();
+            item.more.heroic_sta = 45; // 45 / 20 = 2
+            n.item_bonuses = Some(Box::new(item));
+            let mut aa = crate::aa::ClientAa::default();
+            aa.bonuses.hp_regen = 3;
+            n.aa = Some(Box::new(aa));
+        }
+        crate::timer::set_for_test(6001);
+        s.bot_process(id).await;
+        assert_eq!(s.entity.npcs[&id].mob.current_hp, 50 + 1 + 2 + 3);
     }
 }

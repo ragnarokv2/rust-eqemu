@@ -5,8 +5,7 @@
 //! bonus sets (`itembonuses`, `spellbonuses`, `aabonuses`); `Server::bot_calc_bonuses` reads the sets of a bot and
 //! keeps the result in `BotState::calc`.
 //!
-//! Not modelled: a bot's `aabonuses` (`Bot::LoadAAs` and `CalcAABonuses` are not ported: the set is empty),
-//! `heroic_hp_regen` and `heroic_mana_regen` of the items, and `CalcHeroicBonuses` (the item set is what the
+//! Not modelled: `CalcHeroicBonuses` beyond the heroic regen the regeneration reads (the item set is what the
 //! NPC item bonuses give).
 
 use eq_formulas::StatBonuses;
@@ -282,9 +281,9 @@ pub fn hp_regen_cap(rule_cap: i32, hp_mult: i32, b: Bonuses) -> i64 {
     cap * i64::from(hp_mult) / 100
 }
 
-/// `Bot::CalcManaRegenCap` (the heroic mana regen of the items is not modelled)
-pub fn mana_regen_cap(rule_cap: i32, mana_mult: i32, b: Bonuses) -> i64 {
-    let cap = i64::from(rule_cap) + i64::from(b.aa.more.item_mana_regen_cap);
+/// `Bot::CalcManaRegenCap`: `heroic_mana_regen` is the item set's (`Mob::SetHeroicIntBonuses`, `SetHeroicWisBonuses`).
+pub fn mana_regen_cap(rule_cap: i32, mana_mult: i32, heroic_mana_regen: i64, b: Bonuses) -> i64 {
+    let cap = i64::from(rule_cap) + i64::from(b.aa.more.item_mana_regen_cap) + heroic_mana_regen;
     cap * i64::from(mana_mult) / 100
 }
 
@@ -448,10 +447,11 @@ impl Server {
         let (level, class) = (i32::from(n.level), n.class_);
         let zero = StatBonuses::default();
         let item = n.item_bonuses.as_deref().unwrap_or(&zero);
+        // `aabonuses` (`Bot::LoadAAs` keeps them with the ranks)
         let bon = Bonuses {
             item,
             spell: &n.mob.buffs.stats,
-            aa: &zero,
+            aa: n.aa.as_ref().map_or(&zero, |a| &a.bonuses),
         };
         // an owner on SoF or later: the clients of this server are RoF2
         let sof = true;
@@ -474,9 +474,24 @@ impl Server {
             self.rules.i("Character:HPRegenMultiplier"),
             bon,
         );
+        // CalcHeroicBonuses of the item set: heroic INT / WIS mana regen for the casters of each
+        let heroic_mana_regen = match class {
+            5 | 11..=14 => {
+                (f64::from(item.more.heroic_int)
+                    * f64::from(self.rules.r("Character:HeroicIntelligenceMultiplier"))
+                    / 25.0) as i64
+            }
+            2..=4 | 6 | 10 | 15 => {
+                (f64::from(item.more.heroic_wis)
+                    * f64::from(self.rules.r("Character:HeroicWisdomMultiplier"))
+                    / 25.0) as i64
+            }
+            _ => 0,
+        };
         calc.mana_regen_cap = mana_regen_cap(
             self.rules.i("Character:ItemManaRegenCap"),
             self.rules.i("Character:ManaRegenMultiplier"),
+            heroic_mana_regen,
             bon,
         );
         calc.endurance_regen_cap = endurance_regen_cap(
@@ -659,7 +674,7 @@ mod tests {
         assert_eq!(hp_regen_cap(20, 200, b), 50);
         // 10 + 1 + 1 + 1 + 2 = 15
         assert_eq!(endurance_regen_cap(10, 100, b), 15);
-        assert_eq!(mana_regen_cap(15, 100, bon(&z, &z, &z)), 15);
+        assert_eq!(mana_regen_cap(15, 100, 0, bon(&z, &z, &z)), 15);
         assert_eq!(item_atk_cap(250, b), 260);
         let mut spell = StatBonuses::default();
         spell.more.packrat = 50;

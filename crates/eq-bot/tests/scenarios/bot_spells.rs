@@ -1097,3 +1097,113 @@ fn a_cleric_bot_resurrects_a_players_corpse() {
         assert_eq!(rezzed, Some(1), "the corpse is marked resurrected");
     });
 }
+
+/// `Bot::BotCastPet` (botspellsai.cpp:380): a necromancer bot summons its pet by itself with Cavorting Bones (338,
+/// SE_NecPet, the `skel_pet_1_` of the pets table), the pet spell of its list (type 5): a new NPC appears. `^petremove target`
+/// (bot_pet.cpp) takes it away again and sets the bot for charming.
+#[test]
+fn a_necromancer_bot_summons_its_pet_and_lets_it_go() {
+    let mut tweaks = base_tweaks();
+    tweaks.push(
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 338".to_string(),
+    );
+    tweaks.push("UPDATE {p}spells_new SET mana = 0 WHERE id = 338".to_string());
+    tweaks.push(
+        "INSERT IGNORE INTO {p}npc_types SELECT * FROM npc_types WHERE id IN (SELECT npcID FROM pets WHERE type = 'skel_pet_1_')"
+            .to_string(),
+    );
+    tweaks.push("UPDATE {p}npc_types SET hp = 400, mindmg = 1, maxdmg = 2 WHERE id IN (SELECT npcID FROM {p}pets WHERE type = 'skel_pet_1_')".to_string());
+    tweaks.push("CREATE TABLE IF NOT EXISTS {p}npc_spells LIKE npc_spells".to_string());
+    tweaks.push(
+        "INSERT IGNORE INTO {p}npc_spells SELECT * FROM npc_spells WHERE id = 3011".to_string(),
+    );
+    tweaks.push(
+        "INSERT INTO {p}bot_spells_entries (npc_spells_id, spell_id, type, minlevel, maxlevel, manacost, recast_delay, priority) \
+         VALUES (3011, 338, 5, 1, 255, -1, -1, 1)"
+            .to_string(),
+    );
+    run_with(tweaks, |st| async move {
+        if st.zid == 3 {
+            eq_bot::skip("start zone 3 is the zone the owner zones to");
+            return;
+        }
+        let (owner, bot_id) = owner_with_bot(&st, "necpetowner", "Necpetowner", 11, 925).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        c.query_drop(format!(
+            "UPDATE {p}bot_data SET level = 10, mana = 500 WHERE bot_id = {bot_id}"
+        ))
+        .await
+        .unwrap();
+        owner.zone_to(3, 0);
+        owner
+            .wait_until(
+                |m| m.me.zone_id == 3 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("the owner zoned");
+        let before = owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(15),
+            )
+            .await
+            .map(|_| {
+                owner.with_model(|m| {
+                    m.spawns
+                        .keys()
+                        .copied()
+                        .collect::<std::collections::BTreeSet<u16>>()
+                })
+            })
+            .expect("the bot zoned in with its owner");
+        // the necromancer casts its pet spell by itself: a new NPC appears (it is the only spawn the bot's cast makes)
+        let b = before.clone();
+        owner
+            .wait_until(
+                move |m| m.spawns.keys().any(|id| !b.contains(id)),
+                Duration::from_secs(60),
+            )
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the necromancer summoned a pet: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.clone())
+                )
+            });
+        let pet = owner.with_model(|m| {
+            m.spawns
+                .values()
+                .filter(|s| !before.contains(&(s.info.id as u16)))
+                .map(|s| (s.info.id as u16, s.info.is_npc))
+                .next()
+                .unwrap()
+        });
+        assert!(pet.1, "the new spawn is an NPC: {pet:?}");
+        // `^petremove` lets the pet go
+        let bot = owner.with_model(|m| {
+            m.spawns
+                .values()
+                .find(|s| s.info.name.starts_with("Botone"))
+                .unwrap()
+                .info
+                .id as u16
+        });
+        owner.target_id(bot);
+        owner.say("^petremove target");
+        let id = pet.0;
+        owner
+            .wait_until(
+                move |m| !m.spawns.contains_key(&id),
+                Duration::from_secs(30),
+            )
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "^petremove took the pet away: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.clone())
+                )
+            });
+    });
+}

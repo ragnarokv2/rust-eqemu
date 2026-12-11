@@ -68,6 +68,10 @@ pub enum AiEvent {
     Interrupt,
     /// `BotMeditate(IsSitting())` of `GetBotTarget`
     Meditate,
+    /// `Stand()` of `Bot::RunTo`: the appearance changed in the step, the server tells the clients
+    StoodUp,
+    /// `SendAddPlayerState(Aggressive)` (true) or `SendRemovePlayerState(Aggressive)` (false), after the state bit changed
+    Aggressive(bool),
     /// what the AI does to the bot's pet (bot.cpp: the `GetPet()` lines of `AI_Process`, `SetOwnerTarget`,
     /// `BotPullerProcess`, the flag checks and `IsValidTarget`); the server runs it (`Server::bot_pet_order`)
     Pet(PetAi),

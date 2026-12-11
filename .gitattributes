@@ -1,0 +1,8 @@
+# The files of docs/ledger written by `eq-ledger write`: a merge keeps this side's copy instead of conflicting,
+# and `cargo run -p eq-ledger -- write` then rewrites them from the merged source (CI's `check` fails until it
+# does). Needs once per clone: git config merge.ledger.driver true (without it, git merges them as text).
+# A number raised by hand in ratchet.tsv on the other side is not kept: `write` then refuses the worse count.
+docs/ledger/README.md merge=ledger
+docs/ledger/*.tsv merge=ledger
+# written by hand
+docs/ledger/evidence.tsv merge=text

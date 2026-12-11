@@ -708,21 +708,21 @@ zone/bot_commands/bot_spell.cpp bot_command_spell_settings_list	present	crates/z
 zone/bot_commands/bot_spell.cpp bot_command_spell_settings_toggle	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_spell.cpp bot_command_spell_settings_update	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_spell.cpp bot_spell_info_dialogue_window	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell_aggro_checks.cpp bot_command_spell_aggro_checks	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell_announce_cast.cpp bot_command_spell_announce_cast	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell_delays.cpp bot_command_spell_delays	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell_engaged_priority.cpp bot_command_spell_engaged_priority	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell_holds.cpp bot_command_spell_holds	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell_idle_priority.cpp bot_command_spell_idle_priority	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell_max_hp_pct.cpp bot_command_spell_max_hp_pct	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell_max_mana_pct.cpp bot_command_spell_max_mana_pct	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell_max_thresholds.cpp bot_command_spell_max_thresholds	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell_min_hp_pct.cpp bot_command_spell_min_hp_pct	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell_min_mana_pct.cpp bot_command_spell_min_mana_pct	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell_min_thresholds.cpp bot_command_spell_min_thresholds	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell_pursue_priority.cpp bot_command_spell_pursue_priority	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell_resist_limits.cpp bot_command_spell_resist_limits	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell_target_count.cpp bot_command_spell_target_count	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell_aggro_checks.cpp bot_command_spell_aggro_checks	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell_announce_cast.cpp bot_command_spell_announce_cast	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell_delays.cpp bot_command_spell_delays	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell_engaged_priority.cpp bot_command_spell_engaged_priority	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell_holds.cpp bot_command_spell_holds	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell_idle_priority.cpp bot_command_spell_idle_priority	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell_max_hp_pct.cpp bot_command_spell_max_hp_pct	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell_max_mana_pct.cpp bot_command_spell_max_mana_pct	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell_max_thresholds.cpp bot_command_spell_max_thresholds	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell_min_hp_pct.cpp bot_command_spell_min_hp_pct	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell_min_mana_pct.cpp bot_command_spell_min_mana_pct	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell_min_thresholds.cpp bot_command_spell_min_thresholds	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell_pursue_priority.cpp bot_command_spell_pursue_priority	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell_resist_limits.cpp bot_command_spell_resist_limits	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell_target_count.cpp bot_command_spell_target_count	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_ids	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_names	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_suspend.cpp bot_command_suspend	present	crates/zone/src/bot/commands/actions.rs	-	
@@ -762,7 +762,7 @@ zone/bot_database.cpp BotDatabase::LoadBot	present	crates/zone/src/bot/db.rs	-
 zone/bot_database.cpp BotDatabase::LoadBotBlockedBuffs	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotCommandSettings	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadBotID	present	crates/zone/src/bot/commands/db.rs	-	
-zone/bot_database.cpp BotDatabase::LoadBotSettings	present	crates/zone/src/bot/commands/manage.rs	-	
+zone/bot_database.cpp BotDatabase::LoadBotSettings	present	crates/zone/src/bot/client_settings.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotSpellCastingChances	present	crates/zone/src/bot/spells/chances.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotsList	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBuffs	present	crates/zone/src/bot/buffs.rs	-	
@@ -792,7 +792,7 @@ zone/bot_database.cpp BotDatabase::SaveAllArmorColors	unknown		-
 zone/bot_database.cpp BotDatabase::SaveAllInspectMessages	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveBot	present	crates/zone/src/bot/commands/settings.rs	-	
 zone/bot_database.cpp BotDatabase::SaveBotBlockedBuffs	present	crates/zone/src/bot/blocked_buffs.rs	-	
-zone/bot_database.cpp BotDatabase::SaveBotSettings	present	crates/zone/src/bot/spells/state.rs	-	
+zone/bot_database.cpp BotDatabase::SaveBotSettings	present	crates/zone/src/bot/client_settings.rs	-	
 zone/bot_database.cpp BotDatabase::SaveBuffs	present	crates/zone/src/bot/buffs.rs	-	
 zone/bot_database.cpp BotDatabase::SaveEquipmentColor	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveHealRotation	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
@@ -1314,11 +1314,11 @@ zone/client_bot.cpp Client::GetBotOption	present	crates/zone/src/bot/commands/ma
 zone/client_bot.cpp Client::GetBotRequiredLevel	present	crates/zone/src/bot/commands/manage.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client_bot.cpp Client::GetBotSetting	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::GetBotSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/client_bot.cpp Client::GetDefaultBotSettings	excluded	S1 bots	-	evidence.tsv
-zone/client_bot.cpp Client::GetDefaultSpellTypeDelay	excluded	S1 bots	-	evidence.tsv
-zone/client_bot.cpp Client::GetDefaultSpellTypeMaxThreshold	excluded	S1 bots	-	evidence.tsv
-zone/client_bot.cpp Client::GetDefaultSpellTypeMinThreshold	excluded	S1 bots	-	evidence.tsv
-zone/client_bot.cpp Client::LoadDefaultBotSettings	present	crates/zone/src/bot/spells/ultimate.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/client_bot.cpp Client::GetDefaultBotSettings	present	crates/zone/src/bot/client_settings.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/client_bot.cpp Client::GetDefaultSpellTypeDelay	present	crates/zone/src/bot/client_settings.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/client_bot.cpp Client::GetDefaultSpellTypeMaxThreshold	present	crates/zone/src/bot/client_settings.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/client_bot.cpp Client::GetDefaultSpellTypeMinThreshold	present	crates/zone/src/bot/client_settings.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/client_bot.cpp Client::LoadDefaultBotSettings	present	crates/zone/src/bot/client_settings.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client_bot.cpp Client::SendSpellTypePrompts	present	crates/zone/src/bot/commands/cast.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client_bot.cpp Client::SetBotCreationLimit	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::SetBotOption	present	crates/zone/src/bot/commands/owner.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -14514,7 +14514,7 @@ common/spdat.cpp IsIncreaseRangeSpell	present	crates/zone/src/quest_spell_preds.
 common/spdat.cpp IsInstantHealSpell	excluded	only other spell helpers of common/spdat.cpp call it, or nothing does (grep zone/ world/ common/)	-	evidence.tsv
 common/spdat.cpp IsInstrumentModifierAppliedToSpellEffect	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsInvisibleSpell	present	crates/zone/src/spell_restriction.rs	-	
-common/spdat.cpp IsInvulnerabilitySpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsInvulnerabilitySpell	present	crates/zone/src/bot/commands/pets.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsLDoNObjectSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsLichSpell	present	crates/zone/src/bot/spells/casting.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsLifetapSpell	present	crates/eq-formulas/src/formulas.rs	-	

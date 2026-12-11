@@ -16,6 +16,7 @@ pub mod ai;
 pub mod base_stats;
 pub mod blocked_buffs;
 pub mod buffs;
+pub mod client_settings;
 pub mod commands;
 pub mod db;
 pub mod group;

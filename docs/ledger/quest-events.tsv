@@ -148,5 +148,5 @@ EVENT_READ_ITEM	present	crates/zone/src/item_use.rs	tests/scenarios/gm_events_re
 EVENT_PET_COMMAND	excluded	upstream 1d9cb5c has the Lua handler but no call site raises it		evidence.tsv
 EVENT_CHARM_START	present	crates/zone/src/pet_kinds.rs	tests/scenarios/gm_events_charm.rs	event_charm_start
 EVENT_CHARM_END	present	crates/zone/src/pet_kinds.rs	tests/scenarios/gm_events_charm.rs	event_charm_end
-EVENT_SPELL_EFFECT_BOT	missing			: not a name in crates/eq-quest-lua
-EVENT_SPELL_EFFECT_BUFF_TIC_BOT	missing			: not a name in crates/eq-quest-lua
+EVENT_SPELL_EFFECT_BOT	present	crates/zone/src/spell_effects.rs		evidence.tsv
+EVENT_SPELL_EFFECT_BUFF_TIC_BOT	present	crates/zone/src/spell_effects.rs		evidence.tsv

@@ -11,6 +11,8 @@ mod bot_fight;
 mod bot_group;
 #[path = "scenarios/bot_guard.rs"]
 mod bot_guard;
+#[path = "scenarios/bot_heal_rotation.rs"]
+mod bot_heal_rotation;
 #[path = "scenarios/bot_inventory.rs"]
 mod bot_inventory;
 #[path = "scenarios/bot_leader.rs"]

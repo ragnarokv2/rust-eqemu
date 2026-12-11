@@ -5160,7 +5160,9 @@ end"#,
             target: 3,
             spell: 2000,
             resist_adjust: 0,
-            is_proc: false
+            is_proc: false,
+            slot: 22,
+            mana_used: 0
         }
     );
     assert_eq!(
@@ -11072,7 +11074,9 @@ end"#,
             target: CLIENT,
             spell: 2000,
             resist_adjust: 0,
-            is_proc: false
+            is_proc: false,
+            slot: 22,
+            mana_used: 0
         }]
     );
 }
@@ -12431,6 +12435,32 @@ end"#,
         host.calls()
     );
     let acts = host.actions();
+    // SpellFinished(2000, other, 10, 5, 0, 77, true): the slot and the mana used are kept; the short form has the C++
+    // defaults (the item slot 22, no mana)
+    assert!(
+        acts.iter().any(|a| matches!(
+            a,
+            HostAction::SpellFinished {
+                slot: 10,
+                mana_used: 5,
+                resist_adjust: 77,
+                is_proc: true,
+                ..
+            }
+        )),
+        "{acts:?}"
+    );
+    assert!(
+        acts.iter().any(|a| matches!(
+            a,
+            HostAction::SpellFinished {
+                slot: 22,
+                mana_used: 0,
+                ..
+            }
+        )),
+        "{acts:?}"
+    );
     assert!(
         acts.iter().any(
             |a| matches!(a, HostAction::Teleport { id: 7, pos } if *pos == [1.0, 2.0, 3.0, 4.0])

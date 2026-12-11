@@ -5,8 +5,7 @@
 //! bonus sets (`itembonuses`, `spellbonuses`, `aabonuses`); `Server::bot_calc_bonuses` reads the sets of a bot and
 //! keeps the result in `BotState::calc`.
 //!
-//! Not modelled: `CalcHeroicBonuses` beyond the heroic regen the regeneration reads (the item set is what the
-//! NPC item bonuses give).
+//! The item set carries `CalcHeroicBonuses` (zone_npcs.rs, with the bot's heroic data buckets).
 
 use eq_formulas::StatBonuses;
 
@@ -474,24 +473,10 @@ impl Server {
             self.rules.i("Character:HPRegenMultiplier"),
             bon,
         );
-        // CalcHeroicBonuses of the item set: heroic INT / WIS mana regen for the casters of each
-        let heroic_mana_regen = match class {
-            5 | 11..=14 => {
-                (f64::from(item.more.heroic_int)
-                    * f64::from(self.rules.r("Character:HeroicIntelligenceMultiplier"))
-                    / 25.0) as i64
-            }
-            2..=4 | 6 | 10 | 15 => {
-                (f64::from(item.more.heroic_wis)
-                    * f64::from(self.rules.r("Character:HeroicWisdomMultiplier"))
-                    / 25.0) as i64
-            }
-            _ => 0,
-        };
         calc.mana_regen_cap = mana_regen_cap(
             self.rules.i("Character:ItemManaRegenCap"),
             self.rules.i("Character:ManaRegenMultiplier"),
-            heroic_mana_regen,
+            item.heroic_mana_regen,
             bon,
         );
         calc.endurance_regen_cap = endurance_regen_cap(

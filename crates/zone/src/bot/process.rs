@@ -325,7 +325,6 @@ impl Server {
         let rate = self.rules.r("Bots:ManaRegen").max(0.0);
         let heroic_int_mult = f64::from(self.rules.r("Character:HeroicIntelligenceMultiplier"));
         let heroic_wis_mult = f64::from(self.rules.r("Character:HeroicWisdomMultiplier"));
-        let heroic_sta_mult = f64::from(self.rules.r("Character:HeroicStaminaMultiplier"));
         let fast = self.zone.as_ref().map(|z| {
             [
                 i64::from(z.newzone_data.fast_regen_hp).max(1),
@@ -391,9 +390,7 @@ impl Server {
         let ib = |f: fn(&eq_formulas::StatBonuses) -> i64| item.as_deref().map_or(0, f);
         let ib_i32 = |f: fn(&eq_formulas::StatBonuses) -> i32| item.as_deref().map_or(0, f);
         if n.mob.current_hp < n.mob.max_hp {
-            // Mob::SetHeroicStaBonuses (CalcHeroicBonuses of Bot::CalcBonuses): `heroic_hp_regen`
-            let heroic_hp_regen =
-                (f64::from(ib_i32(|b| b.more.heroic_sta)) * heroic_sta_mult / 20.0) as i64;
+            let heroic_hp_regen = ib(|b| b.heroic_hp_regen);
             let regen = level_regen(level, sitting, base_race, bonus_races)
                 + ib(|b| b.hp_regen)
                 + spell.hp_regen
@@ -722,7 +719,7 @@ mod tests {
             n.mob.current_hp = 50;
             n.bot.as_deref_mut().unwrap().owner = Some(1);
             let mut item = eq_formulas::StatBonuses::default();
-            item.more.heroic_sta = 45; // 45 / 20 = 2
+            item.heroic_hp_regen = 2; // CalcHeroicBonuses: heroic STA 45 / 20
             n.item_bonuses = Some(Box::new(item));
             let mut aa = crate::aa::ClientAa::default();
             aa.bonuses.hp_regen = 3;

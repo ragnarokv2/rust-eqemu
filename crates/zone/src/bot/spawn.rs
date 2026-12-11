@@ -135,6 +135,7 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
         show_helm: true,
         spawn_status: false,
         expansion_bitmask: e.expansion_bitmask,
+        heroic_buckets: Default::default(),
         orders: Default::default(),
         // Bot::Bot: `_castedSpellType` and `_tempSpellType` start at UINT16_MAX
         spell_ai: crate::bot::spells::state::BotSpellAi {
@@ -332,6 +333,28 @@ impl Server {
     ///
     /// Done so far: the save and its messages, the position and facing of the owner, the entity list and the
     /// spawn packet. Not yet: wear changes (B4), group and raid links (B7), the timers.
+    /// `Mob::CheckHeroicBonusesDataBuckets` for a bot (`GetScopedBucketKeys`: its `bot_id`): the buckets that scale the
+    /// heroic stats, read once at spawn when `Character:HeroicStatsUseDataBucketsToScale` is on (a value that is not a
+    /// number reads 0). The item bonuses are worked out again with them.
+    async fn bot_load_heroic_buckets(&mut self, id: u16, bot_id: u32) {
+        if !self.rules.b("Character:HeroicStatsUseDataBucketsToScale") {
+            return;
+        }
+        let mut buckets = std::collections::HashMap::new();
+        for name in crate::zone_entry::HEROIC_BUCKETS {
+            let v = crate::data_bucket::bot_bucket_get(&self.db, bot_id, name).await;
+            if let Ok(f) = v.trim().parse::<f32>() {
+                buckets.insert(name.to_string(), f);
+            }
+        }
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.item_key = 0;
+            if let Some(b) = n.bot.as_deref_mut() {
+                b.heroic_buckets = buckets;
+            }
+        }
+    }
+
     pub async fn bot_spawn(&mut self, mut n: Npc, owner: u16) -> Option<u16> {
         let (bot_id, owner_cid, name) = {
             let b = n.bot.as_deref()?;
@@ -400,6 +423,7 @@ impl Server {
         self.bot_load_spell_settings(id).await;
         self.bot_load_blocked_buffs(id).await;
         self.bot_load_aas(id);
+        self.bot_load_heroic_buckets(id, bot_id).await;
         if !self.bot_load_spell_lists(id).await {
             let text = format!(
                 "Failed to load spells for '{}' (ID {}).",

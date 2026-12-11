@@ -16,6 +16,7 @@ pub mod conn;
 pub mod copy_character;
 pub mod cparse;
 pub mod ext;
+pub mod merc_scratch;
 pub mod repo;
 pub mod scheduler;
 #[rustfmt::skip]

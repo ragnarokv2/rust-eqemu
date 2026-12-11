@@ -127,7 +127,7 @@ fn class_abbreviation(class: u8) -> &'static str {
 }
 
 /// `GetPlayerRaceBit(race)` for the races that have a bit (`races.cpp`): 1 << (index of the playable races)
-fn player_race_bit(race: u16) -> u32 {
+pub(crate) fn player_race_bit(race: u16) -> u32 {
     match race {
         1 => 1,
         2 => 2,

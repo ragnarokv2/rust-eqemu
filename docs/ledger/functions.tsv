@@ -312,8 +312,8 @@ zone/bot.cpp Bot::CopyBotSpellSettings	unknown		-
 zone/bot.cpp Bot::CountBotItem	unknown		-	
 zone/bot.cpp Bot::CreateDefaultNPCTypeStructForBot	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::CreateHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
-zone/bot.cpp Bot::Damage	unknown		-	
-zone/bot.cpp Bot::Death	unknown		-	
+zone/bot.cpp Bot::Damage	present	crates/zone/src/bot/spawn.rs	-	
+zone/bot.cpp Bot::Death	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::DeleteBot	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot.cpp Bot::DeleteBotSpellSetting	unknown		-	
 zone/bot.cpp Bot::DeletePet	unknown		-	
@@ -353,7 +353,7 @@ zone/bot.cpp Bot::GetATKRating	unknown		-
 zone/bot.cpp Bot::GetActSpellDuration	unknown		-	
 zone/bot.cpp Bot::GetApplySpellList	unknown		-	
 zone/bot.cpp Bot::GetBaseSettingIDByShortName	present	crates/zone/src/bot/spells/names.rs	-	
-zone/bot.cpp Bot::GetBaseSkillDamage	unknown		-	
+zone/bot.cpp Bot::GetBaseSkillDamage	present	crates/zone/src/bot/class_attacks.rs	-	
 zone/bot.cpp Bot::GetBotBaseSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::GetBotByBotClientOwnerAndBotName	unknown		-	
 zone/bot.cpp Bot::GetBotItem	present	crates/zone/src/bot/commands/inventory.rs	-	

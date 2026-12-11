@@ -585,12 +585,12 @@ Combat:SlayRateMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
 Combat:MaximumLevelStunsCripplingBlow	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 Combat:ArcheryBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
 Combat:BackstabBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
-Combat:BashBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
+Combat:BashBaseDamage	present	crates/zone/src/bot/class_attacks.rs	-	int
 Combat:DragonPunchBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
 Combat:EagleStrikeBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
 Combat:FlyingKickBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
 Combat:FrenzyBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
-Combat:KickBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
+Combat:KickBaseDamage	present	crates/zone/src/bot/class_attacks.rs	-	int
 Combat:RoundKickBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
 Combat:ThrowingBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
 Combat:TigerClawBaseDamage	present	crates/zone/src/special_attacks.rs	-	int

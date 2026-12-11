@@ -16,6 +16,7 @@ const SLOT_SHOULDERS: i16 = 7;
 const SLOT_FEET: i16 = 19;
 const SLOT_SECONDARY: usize = 14;
 const SLOT_PRIMARY: usize = 13;
+const SLOT_FEET_I: usize = 19;
 
 impl Server {
     /// `Bot::DoClassAttacks(target, IsRiposte)`
@@ -150,7 +151,7 @@ impl Server {
         };
         let _ = level;
         let cur_target = self.entity.npcs.get(&id).and_then(|n| n.combat.target);
-        let dmg = skill_to_use.map_or(0, |s| self.base_skill_damage_of(id, s));
+        let dmg = skill_to_use.map_or(0, |s| self.bot_base_skill_damage(id, s, target));
         match skill_to_use {
             Some(sk::BASH) if target != id => {
                 self.do_anim(id, ANIM_TAIL_RAKE);
@@ -220,6 +221,77 @@ impl Server {
         }
     }
 
+    /// `Bot::GetBaseSkillDamage(skill, target)` (bot.cpp:5160): the bot's worn boots, primary and shield count. A kick
+    /// has no skill steps and a capped boot bonus, a bash needs no shield or two hander to count, a round kick is 0.
+    pub(crate) fn bot_base_skill_damage(&mut self, id: u16, s: usize, target: u16) -> i64 {
+        use crate::special_attacks::{
+            DamageSource, ElemResists, base_skill_damage, resist_elemental_weapon_dmg,
+        };
+        let Some(m) = self.fighter(id) else { return 0 };
+        let sl = m.get_skill(s);
+        let level = m.level;
+        let primary = self.bot_item_view(id, SLOT_PRIMARY);
+        let feet_ac = self.bot_item_view(id, SLOT_FEET_I).map_or(0, |i| i.ac);
+        let rules = &self.rules;
+        let mut d = DamageSource {
+            level,
+            skill_level: sl,
+            is_client: true,
+            primary: primary.is_some(),
+            feet_ac,
+            ..Default::default()
+        };
+        match s {
+            sk::KICK => {
+                let skill_bonus = sl as f32 / 10.0;
+                let ac_bonus = (feet_ac as f32 / 25.0).min(skill_bonus);
+                i64::from(rules.i("Combat:KickBaseDamage"))
+                    + i64::from((ac_bonus + skill_bonus) as i32)
+            }
+            sk::BASH => {
+                let skill_bonus = sl as f32 / 10.0;
+                let shield = self
+                    .bot_item_view(id, SLOT_SECONDARY)
+                    .filter(|i| i.item_type == 8);
+                let two = primary.filter(|p| matches!(p.item_type, 1 | 4 | 35));
+                let ac = shield.or(two).map_or(0, |i| i.ac);
+                let ac_bonus = (ac as f32 / 25.0).min(skill_bonus);
+                i64::from(rules.i("Combat:BashBaseDamage"))
+                    + i64::from((ac_bonus + skill_bonus) as i32)
+            }
+            sk::ROUND_KICK => 0,
+            sk::BACKSTAB => {
+                if let Some(w) = primary.filter(|p| p.item_type == 2) {
+                    let mut base = if w.backstab != 0 {
+                        w.backstab
+                    } else {
+                        w.damage
+                    };
+                    if let Some(t) = self.fighter(target) {
+                        if w.elem.iter().any(|&e| e != 0) {
+                            let r = ElemResists {
+                                mr: t.mr,
+                                fr: t.fr,
+                                cr: t.cr,
+                                pr: t.pr,
+                                dr: t.dr,
+                                corrup: t.corrup,
+                                phr: t.phr,
+                            };
+                            base += i64::from(resist_elemental_weapon_dmg(w.elem, r, &mut || {
+                                self.roll_int(0, 200)
+                            }));
+                        }
+                        base += Self::bane_damage(&w, &t);
+                    }
+                    d.backstab_base = Some(base);
+                }
+                base_skill_damage(&self.rules, s, &d)
+            }
+            _ => base_skill_damage(rules, s, &d),
+        }
+    }
+
     /// Technique of Master Wu (SE 283): each success, at a quarter of the chance every time, is one more monk
     /// special attack on the bot's target (`Combat:ClassicMasterWu` picks a random one).
     async fn bot_master_wu(&mut self, id: u16, skill: usize) {
@@ -264,6 +336,7 @@ impl Server {
 mod tests {
     use crate::bot::spawn::bot_from_data;
     use crate::npc_types::NpcType;
+    use crate::special_attacks::sk;
     use eq_db_repos::tables::bot_data::BotData;
     use std::sync::Arc;
 
@@ -329,5 +402,35 @@ mod tests {
             first,
             "not ready: nothing done"
         );
+    }
+
+    /// bot.cpp:5160: a bot's kick is the rule's base plus a tenth of its skill (the boots add up to as much again);
+    /// a round kick is 0.
+    #[tokio::test]
+    async fn a_bots_kick_and_round_kick_damage() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        s.zone = Some(z);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Kicker".into(),
+            race: 1,
+            class_: 5,
+            level: 20,
+            hp: 500,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((5, 20, 30), 100);
+        let base = i64::from(s.rules.i("Combat:KickBaseDamage"));
+        assert_eq!(s.bot_base_skill_damage(id, sk::KICK, 99), base + 10);
+        assert_eq!(s.bot_base_skill_damage(id, sk::ROUND_KICK, 99), 0);
     }
 }

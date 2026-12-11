@@ -1893,4 +1893,47 @@ mod tests {
             vec![AiEvent::Meditate]
         );
     }
+
+    /// bot.cpp AI_Process: with no follow id the bot follows the leash owner, the leader of its group when that is a
+    /// client, and the leash is measured from that leader (`SetLeashOwner`, `SetFollowMob`); the follow id is then
+    /// the leader's, and a follow id that is here stays.
+    #[tokio::test]
+    async fn a_bot_without_a_follow_id_follows_the_leader_of_its_group() {
+        let (mut s, bot, _npc, owner) = crate::bot::spells::casting::tests::world().await;
+        s.entity.clients.get_mut(&owner).unwrap().name = b"Owner".to_vec();
+        s.entity.clients.get_mut(&owner).unwrap().position = [10.0, 10.0, 0.0, 0.0];
+        let mut l = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        l.client_state = crate::client::ClientState::Connected;
+        l.conn_state = crate::client::ConnState::ClientConnectFinished;
+        l.name = b"Leader".to_vec();
+        l.level = 20;
+        l.current_hp = 100;
+        l.max_hp = 100;
+        l.position = [200.0, 10.0, 0.0, 0.0];
+        let leader = s.entity.add_client(l);
+        let bot_name = s.bot_clean_name(bot);
+        let mut g = crate::groups::Group::new(2, "Leader".into());
+        g.add_member("Leader".into(), 1, false);
+        g.add_member("Owner".into(), 1, false);
+        g.add_member(bot_name, 0, false);
+        s.groups.groups.insert(2, g);
+        s.entity.npcs.get_mut(&bot).unwrap().follow_id = 0;
+        let plans = s.bot_ai_plans();
+        let p = &plans[&bot];
+        assert_eq!(
+            p.follow_pos[..2],
+            [200.0, 10.0],
+            "the follow goal is the leader"
+        );
+        assert_eq!(
+            p.owner_pos[..2],
+            [200.0, 10.0],
+            "the leash is measured from the leader"
+        );
+        assert_eq!(s.entity.npcs[&bot].follow_id, leader);
+        s.entity.npcs.get_mut(&bot).unwrap().follow_id = owner;
+        let plans = s.bot_ai_plans();
+        assert_eq!(plans[&bot].follow_pos[..2], [10.0, 10.0]);
+        assert_eq!(plans[&bot].owner_pos[..2], [200.0, 10.0]);
+    }
 }

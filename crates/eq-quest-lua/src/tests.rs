@@ -572,6 +572,10 @@ Two	X	5	"
         if key == "IsAttackAllowed" {
             return Some(1.0);
         }
+        // the bot's list has an entry for spell 200 only (Lua_Bot::HasBotSpellEntry)
+        if key == "HasBotSpellEntry" {
+            return Some(f64::from(u8::from(args[0] as u32 == 200)));
+        }
         // the NPC has Summon (1) and Enrage (2) only
         if id == NPC && key == "GetSpecialAbility" {
             return Some(f64::from(u8::from(matches!(args[0] as u32, 1 | 2))));
@@ -1313,11 +1317,11 @@ fn event_ids_match_upstream_enum() {
     let ids: Vec<(i32, &str)> = Event::ALL.iter().map(|e| (e.id(), e.lua_name())).collect();
     // the first entries are the events dispatched first; the rest of upstream's table follows
     assert_eq!(ids[..want.len()], want[..]);
-    assert_eq!(ids.len(), 148);
+    assert_eq!(ids.len(), 150);
     let mut uniq: Vec<i32> = ids.iter().map(|x| x.0).collect();
     uniq.sort();
     uniq.dedup();
-    assert_eq!(uniq.len(), 148);
+    assert_eq!(uniq.len(), 150);
     assert_eq!(Event::from_id(11), Some(Event::Timer));
     assert_eq!(Event::from_id(200), None);
 }
@@ -11946,6 +11950,8 @@ fn a_bot_in_the_zone_is_a_bot_to_a_script() {
     #l:GetBotListByCharacterID(55).entries, #l:GetBotListByCharacterID(56).entries,
     #l:GetBotListByClientName("Pc").entries, tostring(l:GetBotByName("Botty"):GetBotID()),
     l:GetBotOwnerByBotID(7):GetID(), l:GetBotOwnerByBotEntityID(9):GetID(), b:GetOwner():GetID(), b:GetBotID(), b:GetExpansionBitmask(),
+    tostring(b:HasBotSpellEntry(200)), tostring(b:HasBotSpellEntry(201)),
+    tostring(pcall(function() return e.other:HasBotSpellEntry(200) end)),
   }, ","))
   b:SetExpansionBitmask(5); b:Escape(); b:Sit(); b:Stand(); b:Camp(false); b:OwnerMessage("hi"); b:RaidGroupSay("go"); b:Fling(1, 2, 3)
 end"#,
@@ -11974,7 +11980,7 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let said = host.calls().join("\n");
     assert!(
-        said.contains("false,true,false,true,false,true,1,1,0,1,7,3,3,3,7,6"),
+        said.contains("false,true,false,true,false,true,1,1,0,1,7,3,3,3,7,6,true,false,false"),
         "{said}"
     );
     assert!(

@@ -12,11 +12,11 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 385 | 0 | 0 | not counted |
 | GM commands | `gm-commands.tsv` | 164 | 0 | 164 | 164 | 0 | 0 | 1 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 0 | 134 | 134 | 0 | 0 | 1 |
-| Quest events | `quest-events.tsv` | 150 | 2 | 148 | 146 | 2 | 0 | 4 |
-| Lua API | `lua-api.tsv` | 4680 | 9 | 4671 | 4610 | 61 | 0 | 128 |
+| Quest events | `quest-events.tsv` | 150 | 2 | 148 | 148 | 0 | 0 | 4 |
+| Lua API | `lua-api.tsv` | 4680 | 9 | 4671 | 4611 | 60 | 0 | 122 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 59 | 468 | 468 | 0 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 42 | 961 | 947 | 14 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 8276 | 6484 | 6481 | 0 | 3 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 8276 | 6484 | 6482 | 0 | 2 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 0 | 250 | 250 | 0 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 320 | 0 | 320 | 320 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -79,15 +79,13 @@ Unit: an event code of `zone/event_codes.h`. Present: `crates/eq-quest-lua` maps
 
 Excluded: upstream 1d9cb5c has the Lua handler but no call site raises it: 1; upstream 1d9cb5c never raises it (event_codes.h: "Unused, keeping so event IDs don't get out of wack"): 1.
 
-Missing (2): `EVENT_SPELL_EFFECT_BOT`, `EVENT_SPELL_EFFECT_BUFF_TIC_BOT`.
-
 ### Lua API (`lua-api.tsv`)
 
 Unit: a name a quest script can use, from the luabind registrations of `zone/lua_*.cpp`: a method or property of a class, a function of a namespace (`eq.x`), a constant (`Slot.x`). Overloads of one name are one unit. Present: the Rust bindings register that name: for a method or property, `eq_quest_lua::api_list` lists it for the class (it records what each binding's own registration code adds; `Entity`, `Mob`, `Client`, `NPC` and `Corpse` share one Rust type, so a name registered there counts for all five); for a function or constant, a fresh Lua state has it in the global table of that name. Bot: a string in an eq-bot file holds `:Name`, `.name` or `Table.name`.
 
 Excluded: S1 bots: a call about the bots of a hate list or an area: 9.
 
-Missing (61), by the first word of the unit: Bot 60, BotList 1.
+Missing (60), by the first word of the unit: Bot 59, BotList 1.
 
 ### Spell effect ids (`spell-effects.tsv`)
 

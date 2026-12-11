@@ -565,7 +565,7 @@ zone/bot.cpp Bot::TryAutoDefend	present	crates/zone/src/bot/auto_defend.rs	-
 zone/bot.cpp Bot::TryBardMovementCasts	present	crates/zone/src/bot/spells/ai_check.rs	-	
 zone/bot.cpp Bot::TryEvade	present	crates/zone/src/bot/evade.rs	-	
 zone/bot.cpp Bot::TryFacingTarget	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
-zone/bot.cpp Bot::TryFinishingBlow	unknown		-	
+zone/bot.cpp Bot::TryFinishingBlow	present	crates/eq-formulas/src/combat.rs	-	
 zone/bot.cpp Bot::TryIdleChecks	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::TryItemClick	present	crates/zone/src/bot/click.rs	-	
 zone/bot.cpp Bot::TryMeditate	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
@@ -862,7 +862,7 @@ zone/botspellsai.cpp Bot::GetFirstBotSpellBySpellType	present	crates/zone/src/bo
 zone/botspellsai.cpp Bot::GetFirstBotSpellForSingleTargetHeal	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/botspellsai.cpp Bot::GetFirstIncomingMobToMez	present	crates/zone/src/bot/spells/mez.rs	-	
 zone/botspellsai.cpp Bot::GetPrioritizedBotSpellsBySpellType	present	crates/zone/src/bot/spells/prioritized.rs	-	
-zone/botspellsai.cpp Bot::HasBotSpellEntry	present	crates/zone/src/bot/spells/state.rs	-	
+zone/botspellsai.cpp Bot::HasBotSpellEntry	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/botspellsai.cpp Bot::IsValidSpellRange	present	crates/zone/src/bot/spells/immunity.rs	-	
 zone/botspellsai.cpp IsSpellInBotList	present	crates/zone/src/bot/spells/list.rs	-	
 zone/botspellsai.cpp ZoneDatabase::GetBotSpells	present	crates/zone/src/bot/spells/list.rs	-	

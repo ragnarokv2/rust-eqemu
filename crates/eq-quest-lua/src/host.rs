@@ -1935,6 +1935,10 @@ pub enum MobOp {
     BotCamp {
         save: bool,
     },
+    /// `Client:CampAllBots([class_id])` (`Bot::BotOrderCampAll`): every bot of the client's (of the class, when given)
+    BotCampAll {
+        class_id: u8,
+    },
     /// `Bot:Sit()` and `Bot:Stand()` (`Bot::Sit`, `Bot::Stand`)
     BotSit {
         sit: bool,

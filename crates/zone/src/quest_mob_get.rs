@@ -217,6 +217,12 @@ impl Server {
         if crate::quest_merc::KEYS.contains(&key) {
             return self.quest_merc_get(id, key, args);
         }
+        // Lua_Bot::HasBotSpellEntry(spell_id)
+        if key == "HasBotSpellEntry" {
+            return Some(f64::from(u8::from(
+                self.bot_has_bot_spell_entry(id, args[0] as u16),
+            )));
+        }
         if matches!(
             key,
             "FirstTaskInSet"

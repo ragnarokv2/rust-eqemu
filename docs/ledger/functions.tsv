@@ -12454,8 +12454,8 @@ common/classes.cpp IsCasterClass	present	crates/zone/src/bot/commands/itemuse.rs
 common/classes.cpp IsChainClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsClothClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsFighterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
-common/classes.cpp IsHeroicINTCasterClass	present	crates/zone/src/bonuses.rs	-	evidence.tsv
-common/classes.cpp IsHeroicWISCasterClass	present	crates/zone/src/bonuses.rs	-	evidence.tsv
+common/classes.cpp IsHeroicINTCasterClass	present	crates/zone/src/bot/process.rs	-	evidence.tsv entry not needed (the scan says present)
+common/classes.cpp IsHeroicWISCasterClass	present	crates/zone/src/bot/process.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsHybridClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/classes.cpp IsINTCasterClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsLeatherClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)

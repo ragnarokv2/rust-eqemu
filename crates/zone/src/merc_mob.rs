@@ -323,6 +323,30 @@ impl Server {
         Some(mid)
     }
 
+    /// `Client::MercOnlyOrNoGroup` (zone/merc.cpp:5255): no group, or a group of the client and its own
+    /// merc (fewer than 3). Such a client can still be invited to a group.
+    pub fn merc_only_or_no_group(&self, id: u16) -> bool {
+        let name = self.name_of(id);
+        let Some(g) = self.groups.get_group_by_client_name(&name) else {
+            return true;
+        };
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        let merc_in_group = self
+            .entity
+            .npcs
+            .get(&c.merc_id)
+            .filter(|n| c.merc_id != 0 && !n.p_depop)
+            .filter(|n| n.merc.as_deref().is_some_and(|m| m.owner == id))
+            .is_some_and(|n| {
+                g.has_member(&String::from_utf8_lossy(&crate::chat::clean_mob_name(
+                    &n.name,
+                )))
+            });
+        merc_in_group && g.count() < 3
+    }
+
     fn merc_state(&self, merc: u16) -> Option<&MercState> {
         self.entity.npcs.get(&merc)?.merc.as_deref()
     }
@@ -849,7 +873,7 @@ impl Server {
 
     /// `Merc::RemoveMercFromGroup` (zone/merc.cpp:5395) for a merc that is not the leader (the owner
     /// leads its merc's group); a group of two or fewer is disbanded.
-    async fn merc_leave_group(&mut self, merc: u16) {
+    pub(crate) async fn merc_leave_group(&mut self, merc: u16) {
         let Some(n) = self.entity.npcs.get(&merc) else {
             return;
         };
@@ -1718,5 +1742,114 @@ mod tests {
         // no merc exists, and the slot is not taken
         assert!(s.entity.npcs.values().all(|n| n.merc.is_none()));
         assert_eq!(s.number_of_mercenaries(c), 0);
+    }
+
+    /// A hired merc of `owner` (entity id) standing in the zone, in a group with it.
+    async fn owner_with_merc(s: &mut Server) -> (u16, u16) {
+        let owner = client(s);
+        let t = NpcType {
+            name: "Soldier".into(),
+            ..Default::default()
+        };
+        let mut n = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        n.name = b"Soldier".to_vec();
+        n.merc = Some(Box::new(MercState {
+            merc_id: 5,
+            template_id: 1,
+            owner,
+            owner_character_id: 9,
+            ..Default::default()
+        }));
+        let m = s.entity.get_free_id();
+        n.id = m;
+        s.entity.npcs.insert(m, n);
+        s.cl(owner).unwrap().merc_id = m;
+        let mut g = Group::new(5, "Owner".into());
+        g.add_member("Owner".into(), 9, false);
+        g.add_member("Soldier".into(), 9, true);
+        s.groups.groups.insert(5, g);
+        (owner, m)
+    }
+
+    /// `Client::MercOnlyOrNoGroup` (zone/merc.cpp:5255): no group, or the client's own merc and nobody else.
+    #[tokio::test]
+    async fn a_client_with_only_its_merc_has_no_group() {
+        let mut s = server();
+        let (owner, _) = owner_with_merc(&mut s).await;
+        assert!(s.merc_only_or_no_group(owner));
+        s.groups
+            .get_group_mut(5)
+            .unwrap()
+            .add_member("Friend".into(), 3, false);
+        assert!(!s.merc_only_or_no_group(owner));
+        let lone = {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.name = b"Lone".to_vec();
+            s.entity.add_client(c)
+        };
+        assert!(s.merc_only_or_no_group(lone));
+    }
+
+    /// `Client::GroupFollow` (zone/client.cpp:5183-5216): a client with a merc joins another's group; the merc
+    /// leaves the old group first and joins the new one.
+    #[tokio::test]
+    async fn the_merc_follows_its_owner_into_another_group() {
+        let mut s = server();
+        s.rules.set("Mercs:AllowMercs", "true");
+        let (owner, merc) = owner_with_merc(&mut s).await;
+        let inviter = {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = b"Inviter".to_vec();
+            c.character_id = 77;
+            s.entity.add_client(c)
+        };
+        s.cl(owner).unwrap().pending_group_invite = Some("Inviter".into());
+        let mut gg: eq_rof2::structs::emu::GroupGeneric_Struct = crate::pod::zeroed();
+        crate::pod::strcpy(&mut gg.name1, b"Inviter");
+        crate::pod::strcpy(&mut gg.name2, b"Owner");
+        s.handle_group_follow(owner, crate::pod::bytes(&gg)).await;
+        let g = s
+            .groups
+            .get_group_by_client_name("Inviter")
+            .expect("a group");
+        let names: Vec<_> = g.members.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["Inviter", "Owner", "Soldier"]);
+        assert!(
+            s.groups
+                .get_group(5)
+                .is_none_or(|g| g.count() > 2 || g.id != 5)
+        );
+        assert_eq!(s.entity.npcs[&merc].follow_id, owner);
+        let _ = inviter;
+    }
+
+    /// `Client::GroupFollow` (zone/client.cpp:5062): a client that follows an inviter in a raid has its merc
+    /// suspended ("maybe a rule could be added for this").
+    #[tokio::test]
+    async fn the_merc_is_suspended_when_its_owner_joins_a_raid() {
+        let mut s = server();
+        s.rules.set("Mercs:AllowMercs", "true");
+        let (owner, merc) = owner_with_merc(&mut s).await;
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Inviter".to_vec();
+        s.entity.add_client(c);
+        let mut r = crate::raids::Raid::new(3, "Inviter");
+        r.members.push(crate::raids::RaidMember {
+            name: "Inviter".into(),
+            ..Default::default()
+        });
+        s.raids.raids.insert(3, r);
+        s.cl(owner).unwrap().pending_group_invite = Some("Inviter".into());
+        let mut gg: eq_rof2::structs::emu::GroupGeneric_Struct = crate::pod::zeroed();
+        crate::pod::strcpy(&mut gg.name1, b"Inviter");
+        crate::pod::strcpy(&mut gg.name2, b"Owner");
+        s.handle_group_follow(owner, crate::pod::bytes(&gg)).await;
+        assert!(s.entity.npcs[&merc].p_depop, "the merc is gone");
+        assert!(s.entity.npcs[&merc].merc.as_deref().unwrap().suspended);
+        assert!(s.get_merc(owner).is_none());
     }
 }

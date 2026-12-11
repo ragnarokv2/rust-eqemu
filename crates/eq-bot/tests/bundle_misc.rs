@@ -23,6 +23,8 @@ mod bot_lua_spells;
 mod bot_lua_timers;
 #[path = "scenarios/bot_pet.rs"]
 mod bot_pet;
+#[path = "scenarios/bot_pull.rs"]
+mod bot_pull;
 #[path = "scenarios/bot_raid.rs"]
 mod bot_raid;
 #[path = "scenarios/bot_script.rs"]

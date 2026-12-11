@@ -1777,7 +1777,7 @@ zone/combat_record.cpp CombatRecord::TimeInCombat	present	crates/zone/src/combat
 zone/command.cpp GetCommandStatus	present	crates/zone/src/gmcmd_find_data.rs	-	
 zone/command.cpp command_add	present	crates/zone/src/gmcmd.rs	-	
 zone/command.cpp command_apply_shared_memory	present	crates/zone/src/gmcmd_rest16.rs	-	
-zone/command.cpp command_bot	excluded	S1 bots	-	evidence.tsv
+zone/command.cpp command_bot	present	crates/zone/src/bot/commands/mod.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/command.cpp command_deinit	excluded	teardown of the command map; Rust drops it	-	evidence.tsv
 zone/command.cpp command_help	present	crates/zone/src/gmcmd.rs	-	
 zone/command.cpp command_hotfix	present	crates/zone/src/gmcmd_rest16.rs	-	

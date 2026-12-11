@@ -797,6 +797,8 @@ impl Server {
         n.targetable = true;
         let name = String::from_utf8_lossy(&n.name).into_owned();
         let id = self.add_bot(n);
+        // EntityList::AddMerc: EVENT_SPAWN
+        self.quest_event_npc(crate::quest::Event::Spawn, id, None, "", 0, &[]);
         log!(Mercenaries, "Spawn Mercenary {}.", name);
         Some(id)
     }

@@ -11994,3 +11994,30 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(h.calls().iter().any(|c| c.ends_with("done 8")));
 }
+
+/// `QuestParserCollection::EventMerc` (quest_parser_collection.cpp:916-960): `merc.lua`, then `global_merc.lua`.
+#[test]
+fn a_merc_event_runs_merc_lua_then_global_merc_lua() {
+    let d = Dir::new();
+    d.put(
+        "testzone/merc.lua",
+        "function event_spawn(e) e.self:Say('spawned') end\nfunction event_signal(e) e.self:Say('sig ' .. e.signal) return 0 end",
+    );
+    d.put(
+        "global/global_merc.lua",
+        "function event_signal(e) e.self:Say('global sig') return 1 end",
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(9, EntKind::Npc, "Soldier", [0.0; 4]);
+    assert!(q.merc_has_sub(Event::Spawn));
+    assert!(!q.merc_has_sub(Event::Say));
+    q.event_merc(Event::Spawn, 9, None, "", 0, &[]);
+    let r = q.event_merc(Event::Signal, 9, None, "5", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(r, 1);
+    let said = host.calls().join("\n");
+    assert!(
+        said.contains("spawned") && said.contains("sig 5") && said.contains("global sig"),
+        "{said}"
+    );
+}

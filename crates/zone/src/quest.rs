@@ -143,6 +143,17 @@ enum Req {
         snap: Snapshot,
         reply: Sender<Back>,
     },
+    /// `EventMerc`: the NPC events of a merc go to `merc.lua` / `global_merc.lua`
+    Merc {
+        event: Event,
+        npc: u32,
+        init: Option<EntRef>,
+        data: String,
+        extra_data: u32,
+        extra: Vec<EntRef>,
+        snap: Snapshot,
+        reply: Sender<Back>,
+    },
     Player {
         event: Event,
         client: u32,
@@ -1481,6 +1492,26 @@ fn engine_thread(
                 },
                 reply,
             ),
+            Req::Merc {
+                event,
+                npc,
+                init,
+                data,
+                extra_data,
+                extra,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| {
+                    if e.merc_has_sub(event) {
+                        e.event_merc(event, npc, init, &data, extra_data, &extra)
+                    } else {
+                        0
+                    }
+                },
+                reply,
+            ),
             Req::Player {
                 event,
                 client,
@@ -2257,17 +2288,34 @@ impl Server {
             snap.insert(npc as u32, self.npc_info(n));
         }
         let (data, extra_v) = (data.to_string(), extra.to_vec());
-        let r = self.quest_call(|reply| Req::Npc {
-            event,
-            npc: npc as u32,
-            init,
-            data,
-            extra_data,
-            extra: extra_v,
-            trade: None,
-            snap,
-            reply,
-        });
+        // a merc's events are `parse->EventMerc`: `merc.lua`, not the NPC scripts
+        let is_merc = known
+            .or_else(|| self.entity.npcs.get(&npc))
+            .is_some_and(|n| n.merc.is_some());
+        let r = if is_merc {
+            self.quest_call(|reply| Req::Merc {
+                event,
+                npc: npc as u32,
+                init,
+                data,
+                extra_data,
+                extra: extra_v,
+                snap,
+                reply,
+            })
+        } else {
+            self.quest_call(|reply| Req::Npc {
+                event,
+                npc: npc as u32,
+                init,
+                data,
+                extra_data,
+                extra: extra_v,
+                trade: None,
+                snap,
+                reply,
+            })
+        };
         self.quest_apply(r.actions);
         r.ret
     }

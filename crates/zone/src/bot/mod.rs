@@ -20,6 +20,7 @@ pub mod buffs;
 pub mod commands;
 pub mod db;
 pub mod heal_rotation;
+pub mod item_click;
 pub mod pet_db;
 pub mod process;
 pub mod spawn;
@@ -48,6 +49,8 @@ pub struct WornItem {
     pub item: std::sync::Arc<eq_rof2::structs::emu::ItemData>,
     /// `inst_color`, 0 for none (then the item's own color)
     pub color: u32,
+    /// `inst->GetCharges()` (a signed 16 bit value: -1 is unlimited, 0 is empty)
+    pub charges: u16,
 }
 
 /// What a `Bot` has beyond an `NPC` (zone/bot.h). Grows with the phases; the fields are the C++ names
@@ -97,6 +100,9 @@ pub struct BotState {
     pub spell_ai: spells::state::BotSpellAi,
     /// `bot_blocked_buffs`: the beneficial spells that may not land on the bot or its pet
     pub blocked_buffs: Vec<blocked_buffs::BlockedBuff>,
+    /// `is_using_item_click` and the slot of the click in progress (`casting_spell_inventory_slot`)
+    pub is_using_item_click: bool,
+    pub item_click_slot: i16,
     /// the base settings besides `show_helm` and the enforce flag (spells/settings.rs)
     pub base_settings: spells::settings::BaseSettings,
 }

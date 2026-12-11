@@ -143,6 +143,8 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
             ..Default::default()
         },
         blocked_buffs: vec![],
+        is_using_item_click: false,
+        item_click_slot: -1,
         base_settings: Default::default(),
     }));
     n
@@ -177,6 +179,7 @@ impl Server {
                         slot: r.slot_id as i16,
                         item,
                         color: r.inst_color,
+                        charges: r.inst_charges,
                     });
                 }
                 None => crate::log!(
@@ -579,11 +582,13 @@ mod tests {
             slot: 0,
             item: Arc::new(charm),
             color: 0,
+            charges: 0,
         });
         b.worn.push(crate::bot::WornItem {
             slot: 13,
             item: Arc::new(sword),
             color: 5,
+            charges: 0,
         });
         let ns = n.fill_spawn_struct(None, false);
         let e = &ns.spawn.equipment;

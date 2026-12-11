@@ -1274,6 +1274,8 @@ impl Server {
             return;
         };
         // Bot::AI_Bot_Event_SpellCastFinished: only the AI's own cast (gem slot 2) keeps a recast
+        let mut item_click = false;
+        let is_bot = n.bot.is_some();
         if let Some(b) = n.bot.as_deref_mut() {
             if cast.slot == crate::bot::spells::cast::AI_SLOT {
                 b.spell_ai.event_cast_finished(
@@ -1282,6 +1284,12 @@ impl Server {
                     cast.spell.formula.recast_time,
                     now,
                 );
+            }
+            item_click = cast.slot == crate::bot::spells::cast::ITEM_SLOT && b.is_using_item_click;
+        }
+        if is_bot {
+            if item_click {
+                self.bot_item_click_finished(id, ok, cast.spell.id);
             }
             return;
         }

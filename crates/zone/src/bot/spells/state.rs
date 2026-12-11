@@ -625,6 +625,8 @@ mod tests {
             orders: Default::default(),
             spell_ai: Default::default(),
             blocked_buffs: vec![],
+            is_using_item_click: false,
+            item_click_slot: -1,
             base_settings: Default::default(),
             worn: Default::default(),
             process: Default::default(),

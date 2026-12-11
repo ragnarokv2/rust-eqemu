@@ -407,4 +407,71 @@ mod tests {
         s.bot_raid_group_say(bot, "hello");
         assert_eq!(heard(&mut s), 1);
     }
+
+    /// `Group::AddMember` / `DelMember` / `DisbandGroup` for a bot: the `group_id` row of a bot has its `bot_id` and
+    /// no character, the leader has a `group_leaders` row; the bot leaving a group of two takes both away. Real database
+    /// (skips without `EQEMU_SERVER_DIR`).
+    #[tokio::test]
+    async fn the_group_rows_of_a_bot_follow_the_invite_and_the_disband() {
+        let tables: &[(&str, &str)] = &[("group_id", ""), ("group_leaders", "")];
+        crate::itest::with_scratch(tables, |db| async move {
+            let (mut s, bot, _npc, owner) = world().await;
+            s.db = db.clone();
+            // the rows go through the write-behind queue: its jobs run inline here
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            s.writer.set_sync(true);
+            s.rules.set("Bots:Enabled", "true");
+            s.entity.clients.get_mut(&owner).unwrap().name = b"Owner".to_vec();
+            let name = String::from_utf8_lossy(&s.entity.npcs[&bot].name).into_owned();
+            s.bot_process_group_invite(owner, &name).await;
+            let gid = s
+                .groups
+                .get_group_by_client_name("Owner")
+                .expect("the group")
+                .id;
+            let mut c = db.conn().await.unwrap();
+            use mysql_async::prelude::Queryable;
+            let rows: Vec<(String, u32, u32)> = c
+                .query(format!(
+                    "SELECT name, character_id, bot_id FROM {} WHERE group_id = {gid} ORDER BY name",
+                    db.t("group_id")
+                ))
+                .await
+                .unwrap();
+            assert_eq!(rows.len(), 2, "{rows:?}");
+            assert!(
+                rows.iter().any(|r| r.0 == name && r.1 == 0 && r.2 == 7),
+                "the bot has its bot id and no character: {rows:?}"
+            );
+            assert!(rows.iter().any(|r| r.0 == "Owner" && r.2 == 0), "{rows:?}");
+            let leader: Option<String> = c
+                .query_first(format!(
+                    "SELECT leadername FROM {} WHERE gid = {gid}",
+                    db.t("group_leaders")
+                ))
+                .await
+                .unwrap();
+            assert_eq!(leader.as_deref(), Some("Owner"));
+            drop(c);
+            s.bot_process_group_disband(owner, &name).await;
+            let mut c = db.conn().await.unwrap();
+            let left: Vec<(String,)> = c
+                .query(format!(
+                    "SELECT name FROM {} WHERE group_id = {gid}",
+                    db.t("group_id")
+                ))
+                .await
+                .unwrap();
+            assert!(left.is_empty(), "the group of two is gone: {left:?}");
+            let leader: Option<String> = c
+                .query_first(format!(
+                    "SELECT leadername FROM {} WHERE gid = {gid}",
+                    db.t("group_leaders")
+                ))
+                .await
+                .unwrap();
+            assert!(leader.is_none(), "the leader row went with the group");
+        })
+        .await;
+    }
 }

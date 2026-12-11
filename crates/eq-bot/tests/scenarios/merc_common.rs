@@ -13,7 +13,8 @@ use eq_rof2::ops;
 use mysql_async::prelude::Queryable;
 
 /// The tweaks of a merc scenario, then `extra`. Template 1 is the warrior of `merc_scratch`, template 2 a
-/// cleric (class 2, tier 1) with the one spell Minor Healing (200), both for a level 1 owner.
+/// cleric (class 2) with the one spell Minor Healing (200), template 3 a wizard (class 12) with the one nuke Blast of
+/// Cold (372), all for a level 1 owner.
 pub fn tweaks(extra: &[&str]) -> Vec<String> {
     let mut t = eq_db_repos::merc_scratch::statements("{p}");
     t.push(
@@ -43,6 +44,21 @@ pub fn tweaks(extra: &[&str]) -> Vec<String> {
         "INSERT IGNORE INTO {p}merc_spell_lists (merc_spell_list_id, class_id, proficiency_id, name) VALUES (1, 2, 1, 'cleric apprentice')",
         // spell_type 2 is SpellType_Heal; stance 0 serves every stance
         "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (1, 1, 200, 2, 0, 1, 255, 1, 0)",
+    ] {
+        t.push(s.to_string());
+    }
+    // the wizard (class 12): the caster DPS template, one nuke, Blast of Cold (372), spell type 1 (Nuke)
+    for s in [
+        "INSERT IGNORE INTO {p}merc_types (merc_type_id, race_id, proficiency_id, dbstring, clientversion) VALUES (3, 1, 1, '330000100', 0)",
+        "INSERT IGNORE INTO {p}merc_subtypes (merc_subtype_id, class_id, tier_id, confidence_id) VALUES (3, 12, 1, 1)",
+        "INSERT IGNORE INTO {p}merc_templates (merc_template_id, merc_type_id, merc_subtype_id, merc_npc_type_id, dbstring, name_type_id, clientversion) VALUES (3, 3, 3, 102, '330020105', 0, 0)",
+        "INSERT IGNORE INTO {p}merc_stance_entries (merc_stance_entry_id, class_id, proficiency_id, stance_id, isdefault) VALUES (4, 12, 1, 2, 1)",
+        "INSERT IGNORE INTO {p}merc_merchant_template_entries (merc_merchant_template_entry_id, merc_merchant_template_id, merc_template_id) VALUES (3, 1, 3)",
+        "INSERT IGNORE INTO {p}merc_stats (merc_npc_type_id, clientlevel, level, hp, mana, AC, ATK, mindmg, maxdmg, attack_delay, runspeed, statscale) VALUES (102, 1, 1, 100, 200, 10, 20, 1, 4, 30, 1.25, 100)",
+        "INSERT IGNORE INTO {p}merc_armorinfo (merc_npc_type_id, minlevel, maxlevel, texture) VALUES (102, 1, 255, 3)",
+        "INSERT IGNORE INTO {p}merc_weaponinfo (merc_npc_type_id, minlevel, maxlevel) VALUES (102, 1, 255)",
+        "INSERT IGNORE INTO {p}merc_spell_lists (merc_spell_list_id, class_id, proficiency_id, name) VALUES (2, 12, 1, 'wizard apprentice')",
+        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (2, 2, 372, 1, 0, 1, 255, 1, 0)",
     ] {
         t.push(s.to_string());
     }
@@ -140,7 +156,8 @@ pub async fn sees_heal(b: &Bot, jump: u8, secs: u64) -> bool {
     false
 }
 
-/// Minor Healing (200) from the real spell table: the scratch copy keeps only a few spell rows.
+/// Minor Healing (200) and Blast of Cold (372) from the real spell table: the scratch copy keeps only a few
+/// spell rows.
 pub fn minor_healing() -> String {
-    "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 200".to_string()
+    "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (200, 372)".to_string()
 }

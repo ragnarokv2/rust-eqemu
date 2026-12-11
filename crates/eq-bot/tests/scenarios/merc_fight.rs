@@ -153,3 +153,32 @@ fn a_healer_merc_heals_a_wounded_group_member() {
         b.camp(Duration::from_millis(500)).await.expect("camp");
     });
 }
+
+#[test]
+fn a_caster_merc_nukes_what_its_owner_attacks() {
+    let t = tweaks(&[&dummy_type(1900071, "Dummy_MercNuke")]);
+    crate::common::run_with(t, |st| async move {
+        let (mut gm, merc, _name) = hire(&st, "mercnukegm", "Mercnukegm", 3).await;
+        let dummy = spawn_npc(&mut gm, 1900071).await;
+        gm.target_id(dummy);
+        gm.auto_attack(true);
+        // a spell's damage packet (the third field is the spell id, 0 for a swing): Blast of Cold from the merc
+        gm.wait_until(
+            move |m| {
+                m.damage_seen
+                    .iter()
+                    .any(|&(t, s, spell, _)| t == dummy && s == merc && spell == 372)
+            },
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap_or_else(|e| {
+            panic!(
+                "the merc nuked the dummy: {e:?} {:?}",
+                gm.with_model(|m| (m.damage_seen.clone(), m.texts.clone()))
+            )
+        });
+        gm.auto_attack(false);
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}

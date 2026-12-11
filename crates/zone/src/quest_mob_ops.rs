@@ -483,6 +483,8 @@ impl Server {
                 }
             }
             MobOp::BotEscape => self.bot_escape(id),
+            // awaited in `quest_do` (`Bot::BotOrderCampAll` camps every bot at once)
+            MobOp::BotCampAll { .. } => {}
             MobOp::BotCamp { save } => {
                 // `Bot::Camp` saves (a database write): the bot's next Process does it
                 if let Some(b) = self

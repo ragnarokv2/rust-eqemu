@@ -1135,6 +1135,10 @@ impl Server {
                 .await;
             }
             HostAction::MobOp { id, op } => match op {
+                // `Client:CampAllBots`: `Bot::BotOrderCampAll` camps (and depops) the owner's bots at once
+                eq_quest_lua::MobOp::BotCampAll { class_id } => {
+                    self.bot_order_camp_all(id as u16, class_id).await;
+                }
                 eq_quest_lua::MobOp::AddDzLockout {
                     expedition,
                     event,

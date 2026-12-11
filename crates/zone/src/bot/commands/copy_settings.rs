@@ -272,6 +272,7 @@ impl Server {
             self.bot_copy_base(from, to).await;
             output = "miscellaneous settings were".into();
         } else if spell_settings {
+            // upstream bot_copy_settings.cpp:322 calls from->ResetBotSpellSettings() (data loss); not copied
             self.bot_copy_spell_settings(from, to).await;
             output = "^spellsettings were".into();
         } else if spell_type_settings {

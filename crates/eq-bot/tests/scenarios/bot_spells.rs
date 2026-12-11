@@ -770,6 +770,10 @@ fn engaged_cast(
         owner.say(&format!("^spellmaxhppct {spell_type} 100 spawned"));
         // a type without an engaged priority of its own (a fear, a charm) is never cast in a fight until it has one
         owner.say(&format!("^spellengagedpriority {spell_type} 1 spawned"));
+        // an area spell needs targets in its range: one will do
+        if (33..=46).contains(&spell_type) {
+            owner.say(&format!("^spelltargetcount {spell_type} 1 spawned"));
+        }
         let begins = |m: &eq_bot::model::Model| {
             m.op_counts
                 .get(&eq_rof2::ops::OP_BeginCast.0)
@@ -842,6 +846,25 @@ fn a_necromancer_bot_casts_its_fear() {
 #[test]
 fn an_enchanter_bot_casts_its_charm() {
     engaged_cast("charmowner", 14, 3014, 300, 12, 12, 920, 1900094, true);
+}
+
+/// A wizard bot casts Icestrike (377, wizard level 6, an area spell that lasts 7500 ms), the area rain of its list
+/// (type 34), at its target when the owner commands it.
+#[test]
+fn a_wizard_bot_casts_its_ae_rain() {
+    engaged_cast("aerainowner", 12, 3012, 377, 34, 8, 933, 1900098, true);
+}
+
+/// A necromancer bot casts Clinging Darkness (344, necromancer level 4), the damage over time of its list (type 8).
+#[test]
+fn a_necromancer_bot_casts_its_dot() {
+    engaged_cast("dotowner", 11, 3011, 344, 8, 6, 928, 1900096, false);
+}
+
+/// A wizard bot casts Column of Frost (380, wizard level 8), the area nuke of its list (type 33), at its target when the owner commands it (an area spell otherwise wants mobs that have the owner on their hate list).
+#[test]
+fn a_wizard_bot_casts_its_ae_nuke() {
+    engaged_cast("aenukeowner", 12, 3012, 380, 33, 10, 929, 1900097, true);
 }
 
 /// A cleric bot (level 60, in a group with its GM owner) with `spell` (a real spell, free of mana) as its only
@@ -1325,4 +1348,22 @@ fn owner_pet_cast(user: &'static str, gid: u32, spell: u32, spell_type: u32, hur
 #[test]
 fn a_cleric_bot_heals_its_owners_pet() {
     owner_pet_cast("petheal", 926, 200, 48, true);
+}
+
+/// A cleric bot heals its hurt owner with Minor Healing (200), the regular heal of its list (type 1).
+#[test]
+fn a_cleric_bot_casts_its_regular_heal() {
+    group_cast("regheal", 200, 1, 930, None);
+}
+
+/// A cleric bot heals its hurt owner with Light Healing (17), the fast heal of its list (type 27).
+#[test]
+fn a_cleric_bot_casts_its_fast_heal() {
+    group_cast("fastheal", 17, 27, 931, None);
+}
+
+/// A cleric bot heals its hurt owner with Complete Heal (13), the complete heal of its list (type 26).
+#[test]
+fn a_cleric_bot_casts_its_complete_heal() {
+    group_cast("compheal", 13, 26, 932, None);
 }

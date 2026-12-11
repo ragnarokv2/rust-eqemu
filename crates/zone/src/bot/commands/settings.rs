@@ -667,8 +667,7 @@ impl Server {
     /// `bot_command_update` (bot_bot.cpp:1888): the spawned bots that are not fighting and not at the owner's level
     /// take the owner's level (`Bot::CalcBotStats`), and clients are told (`AppearanceType::WhoLevel`).
     ///
-    /// TODO(B4): the rest of `CalcBotStats` (skills at the new level, `CalcBonuses`, the stat report that the
-    /// `statsupdate` owner option adds).
+    /// Not yet: `LoadAAs`, `GenerateSpecialAttacks` and the stat report that the `statsupdate` owner option adds.
     pub(crate) fn bot_command_update(&mut self, id: u16, sep: &Sep) {
         if self.bot_alias_fail(id, "bot_command_update", &sep.a(0), "botupdate") {
             return;
@@ -689,9 +688,8 @@ impl Server {
             if n.is_engaged() || n.level == level {
                 continue;
             }
-            if let Some(n) = self.entity.npcs.get_mut(&b) {
-                n.level = level;
-            }
+            // Bot::CalcBotStats (the owner's level, the timers, the maximums)
+            self.bot_calc_stats(b);
             // SendAppearancePacket(WhoLevel, level, true, true)
             self.send_appearance(b, 1, u32::from(level), false);
             count += 1;

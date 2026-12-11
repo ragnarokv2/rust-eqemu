@@ -145,6 +145,8 @@ pub struct Client {
     /// `merc_timer`: the upkeep of the spawned merc
     pub merc_timer: Timer,
     pub merc_id: u16,
+    /// `UpdateMercLevel` asked for by `SetLevel`, done on the next pass (it reads the database)
+    pub merc_level_update: bool,
     /// the expedition invitation waiting for an answer (dz.rs)
     pub pending_dz_invite: Option<crate::dz::PendingDzInvite>,
     pub guildrank: u8,
@@ -459,6 +461,7 @@ impl Client {
             merc_slot: 0,
             merc_timer: Timer::disabled(),
             merc_id: 0,
+            merc_level_update: false,
             pending_dz_invite: None,
             guildrank: 0,
             runmode: false,

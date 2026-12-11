@@ -183,7 +183,7 @@ OP_LDoNPickLock	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes
 OP_LDoNSenseTraps	present	crates/zone/src/client_packet.rs	tests/ops_eq/zone_opcodes.rs	connected; no RoF2 number; upstream's handler reads nothing
 OP_LFGCommand	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x6060; upstream's handler tests app->size!=sizeof(LFG_Struct)
 OP_LFGGetMatchesRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0340; upstream's handler tests app->size!=sizeof(LFGGetMatchesRequest_Struct)
-OP_LFGuild	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x3165; upstream's handler tests app->size<4
+OP_LFGuild	present	crates/zone/src/client_packet.rs	tests/g7c/lua_client_state.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x3165; upstream's handler tests app->size<4
 OP_LFPCommand	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x49a9; upstream's handler tests app->size!=sizeof(LFP_Struct)
 OP_LFPGetMatchesRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x4d7d; upstream's handler tests app->size!=sizeof(LFPGetMatchesRequest_Struct)
 OP_LeadershipExpToggle	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x74bd; upstream's handler tests app->size!=1
@@ -286,7 +286,7 @@ OP_ShopRequest	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs 
 OP_ShopRetrieveParcel	present	crates/zone/src/client_packet.rs	src/soak.rs tests/coverage.rs	connected; RoF2 0x7013; upstream's handler tests app->size!=sizeof(ParcelRetrieve_Struct)
 OP_ShopSendParcel	present	crates/zone/src/client_packet.rs	src/soak.rs tests/coverage.rs	connected; RoF2 0x3a5d; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Parcel_Struct)
 OP_Sneak	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x5d55; upstream's handler reads nothing
-OP_SpawnAppearance	present	crates/zone/src/client_packet.rs	src/model.rs	connected connecting; RoF2 0x0971; upstream's handler tests app->size!=sizeof(SpawnAppearance_Struct)
+OP_SpawnAppearance	present	crates/zone/src/client_packet.rs	src/model.rs tests/g7c/lua_client_state.rs	connected connecting; RoF2 0x0971; upstream's handler tests app->size!=sizeof(SpawnAppearance_Struct)
 OP_Split	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x3a54; upstream's handler tests app->size!=sizeof(Split_Struct)
 OP_Surname	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs tests/scenarios/zone_opcodes_happy_g7b.rs	connected; RoF2 0x0423; upstream's handler tests app->size!=sizeof(Surname_Struct)
 OP_SwapSpell	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0efa; upstream's handler tests app->size!=sizeof(SwapSpell_Struct)

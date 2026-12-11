@@ -140,7 +140,6 @@ impl BotCommands {
 impl Server {
     /// `bot_command_init` (bot_command.cpp:65-304): the table, then the access levels and aliases of
     /// `bot_command_settings`; commands without a row are inserted, rows without a command deleted.
-    /// Not yet: `Bots:RunSpellTypeChecksOnBoot`.
     pub async fn bot_command_init(&mut self) {
         let mut cmds = BotCommands::built_in();
         cmds.loaded = true;
@@ -181,12 +180,30 @@ impl Server {
                 .iter()
                 .map(|k| format!("'{}'", k.replace('\'', "''")))
                 .collect();
-            self.db
+            // UpdateOrphanedBotCommandSettings (bot_database.cpp:150): a failed delete is not logged
+            let deleted = self
+                .db
                 .raw_ok(&format!(
                     "DELETE FROM `{table}` WHERE `bot_command` IN ({})",
                     list.join(",")
                 ))
-                .await;
+                .await
+                .is_some();
+            if deleted {
+                crate::log!(
+                    Info,
+                    "[{}] Orphaned Bot Command{} Deleted",
+                    orphaned.len(),
+                    if orphaned.len() == 1 { "" } else { "s" }
+                );
+            }
+        }
+        if self.rules.b("Bots:RunSpellTypeChecksOnBoot") {
+            crate::log!(
+                BotSpellTypeChecks,
+                "Running SpellType checks. There may be some spells that are mislabeled as incorrect. Use this as a loose guideline."
+            );
+            self.bot_check_spells().await;
         }
         self.bot_map_commanded_spell_type_min_levels().await;
         // the C++ walks a copy of the list, in name order: an alias added below is not walked
@@ -207,12 +224,23 @@ impl Server {
             }
         }
         if !injected.is_empty() {
-            self.db
+            // UpdateInjectedBotCommandSettings (bot_database.cpp:123), with join_pair's quoted pairs
+            let added = self
+                .db
                 .raw_ok(&format!(
                     "REPLACE INTO `{table}`(`bot_command`, `access`) VALUES {}",
                     injected.join(",")
                 ))
-                .await;
+                .await
+                .is_some();
+            if added {
+                crate::log!(
+                    Info,
+                    "[{}] New Bot Command{} Added",
+                    injected.len(),
+                    if injected.len() == 1 { "" } else { "s" }
+                );
+            }
         }
         self.bot_commands = cmds;
     }
@@ -259,6 +287,7 @@ impl Server {
             "bot_command_help" => self.bot_command_help(id, sep),
             "bot_command_bot" => self.bot_command_bot(id, sep).await,
             "bot_command_camp" => self.bot_command_camp(id, sep).await,
+            "bot_command_clone" => self.bot_command_clone(id, sep).await,
             "bot_command_create" => self.bot_command_create(id, sep).await,
             "bot_command_delete" => self.bot_command_delete(id, sep).await,
             "bot_command_list_bots" => self.bot_command_list_bots(id, sep).await,

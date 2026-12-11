@@ -7070,7 +7070,7 @@ zone/merc.cpp Merc::CalcBaseEndurance	unknown		-
 zone/merc.cpp Merc::CalcBaseHP	unknown		-	
 zone/merc.cpp Merc::CalcBaseMana	unknown		-	
 zone/merc.cpp Merc::CalcBaseManaRegen	unknown		-	
-zone/merc.cpp Merc::CalcBonuses	unknown		-	
+zone/merc.cpp Merc::CalcBonuses	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::CalcCHA	unknown		-	
 zone/merc.cpp Merc::CalcCR	unknown		-	
 zone/merc.cpp Merc::CalcCorrup	unknown		-	
@@ -7086,8 +7086,8 @@ zone/merc.cpp Merc::CalcMR	unknown		-
 zone/merc.cpp Merc::CalcManaRegen	unknown		-	
 zone/merc.cpp Merc::CalcManaRegenCap	unknown		-	
 zone/merc.cpp Merc::CalcMaxEndurance	unknown		-	
-zone/merc.cpp Merc::CalcMaxHP	unknown		-	
-zone/merc.cpp Merc::CalcMaxMana	unknown		-	
+zone/merc.cpp Merc::CalcMaxHP	present	crates/zone/src/merc_mob.rs	-	
+zone/merc.cpp Merc::CalcMaxMana	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::CalcPR	unknown		-	
 zone/merc.cpp Merc::CalcPurchaseCost	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Merc::CalcRestState	unknown		-	
@@ -7184,7 +7184,7 @@ zone/merc.cpp Merc::Stand	unknown		-
 zone/merc.cpp Merc::Suspend	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::TryHide	unknown		-	
 zone/merc.cpp Merc::Unsuspend	present	crates/zone/src/merc_mob.rs	-	
-zone/merc.cpp Merc::UpdateEquipmentLight	unknown		-	
+zone/merc.cpp Merc::UpdateEquipmentLight	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::UpdateMercAppearance	unknown		-	
 zone/merc.cpp Merc::UpdateMercInfo	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::UpdateMercStats	unknown		-	
@@ -11548,7 +11548,7 @@ zone/zonedb.cpp ZoneDatabase::LoadCharacterTribute	present	crates/zone/src/zoned
 zone/zonedb.cpp ZoneDatabase::LoadCurrentMercenary	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zonedb.cpp ZoneDatabase::LoadFactionData	present	crates/zone/src/combat_data.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadMercenaryBuffs	excluded	S2 mercenaries	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::LoadMercenaryEquipment	excluded	S2 mercenaries	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::LoadMercenaryEquipment	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zonedb.cpp ZoneDatabase::LoadMercenaryInfo	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/zonedb.cpp ZoneDatabase::LoadNPCTypesData	present	crates/zone/src/npc_types.rs	-	
 zone/zonedb.cpp ZoneDatabase::LoadPetInfo	present	crates/zone/src/pets.rs	-	

@@ -119,7 +119,19 @@ fn liaison(s: &mut Server) -> u16 {
 #[tokio::test]
 async fn hire_and_dismiss_a_mercenary() {
     let Some(pool) = db_pool().await else { return };
+    // an item that gives health: the merc's equipment
+    let (item_id, item_hp): (u32, i64) = {
+        let mut c = pool.get_conn().await.unwrap();
+        c.query_first(
+            "SELECT id, hp FROM items WHERE hp > 0 AND hp < 500 AND itemclass = 0 LIMIT 1",
+        )
+        .await
+        .unwrap()
+        .expect("an item with hp")
+    };
+    let item_filter = format!("id = {item_id}");
     let tables = [
+        ("items", item_filter.as_str()),
         ("mercs", ""),
         ("merc_buffs", ""),
         ("group_id", ""),
@@ -136,6 +148,11 @@ async fn hire_and_dismiss_a_mercenary() {
         c.query_drop(format!(
             "UPDATE {PREFIX}merc_merchant_entries SET merchant_id = {}",
             LIAISON_TYPE - 9_000_000
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "INSERT INTO {PREFIX}merc_inventory (merc_subtype_id, item_id, min_level, max_level) VALUES (1, {item_id}, 1, 255)"
         ))
         .await
         .unwrap();
@@ -186,7 +203,9 @@ async fn hire_and_dismiss_a_mercenary() {
         let merc = s.get_merc(owner).expect("the merc is spawned");
         let n = &s.entity.npcs[&merc];
         assert_eq!((n.level, n.class_, n.race), (20, 1, 1));
-        assert_eq!(n.max_hp, 1000);
+        // LoadMercenaryEquipment: the item fills slot 0 and its health adds to the template's 1000
+        assert!(n.equipment[0].is_some(), "the merc wears the item");
+        assert_eq!(n.max_hp, 1000 + item_hp);
         assert_eq!(n.merc.as_deref().unwrap().owner, owner);
         // the owner and the merc are a group
         let g = s

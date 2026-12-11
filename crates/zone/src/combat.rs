@@ -1746,6 +1746,17 @@ impl Server {
         if m.special[DISABLE_MELEE] != 0 || n.combat.melee_disabled {
             return;
         }
+        // Bot::AI_Process (bot.cpp:2430): a ranged bot or one at its stop melee level does not swing; the class
+        // attacks wait for a taunting bot, no max melee range, or Bots:DisableSpecialAbilitiesAtMaxMelee off
+        let mut bot_class_attacks = true;
+        if let Some(b) = n.bot.as_deref() {
+            if b.base_settings.ranged || n.level >= b.base_settings.stop_melee_level {
+                return;
+            }
+            bot_class_attacks = n.taunting
+                || !b.base_settings.max_melee_range
+                || !self.rules.b("Bots:DisableSpecialAbilitiesAtMaxMelee");
+        }
         // NPC::SetAttackTimer: the type's delay, hasted, with Hundred Hands
         let haste = self.rules.f().haste(&m, &self.rules.formula, None);
         let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
@@ -1800,7 +1811,9 @@ impl Server {
             }
         }
         // now the special attacks (kick, bash, ...)
-        Box::pin(self.npc_class_attacks(id, target)).await;
+        if bot_class_attacks {
+            Box::pin(self.npc_class_attacks(id, target)).await;
+        }
     }
 
     fn npc_double_attack(&mut self, m: &Mob) -> bool {
@@ -4275,7 +4288,10 @@ mod tests {
             let n = s.entity.npcs.get_mut(&id).unwrap();
             n.combat.target = Some(npc);
             n.combat.hate.add(npc, 1, 1);
-            n.bot.as_deref_mut().unwrap().owner = Some(1);
+            let b = n.bot.as_deref_mut().unwrap();
+            b.owner = Some(1);
+            // GetDefaultBotBaseSetting: a melee class never stops meleeing (255)
+            b.base_settings.stop_melee_level = 255;
         }
         crate::timer::set_for_test(1001);
         s.npc_melee_tick(id).await;
@@ -4298,5 +4314,69 @@ mod tests {
         shield.Slots = 0xffff_ffff;
         s.entity.npcs.get_mut(&id).unwrap().equipment[14] = Some(Arc::new(shield));
         assert!(s.single_swing(id, npc, SLOT_SECONDARY, false).is_none());
+    }
+
+    /// bot.cpp:2430-2444: a ranged bot, or one at its stop melee level, does not swing in melee.
+    #[tokio::test]
+    async fn a_ranged_bot_or_one_past_its_stop_melee_level_does_not_melee() {
+        use crate::bot::spawn::bot_from_data;
+        use crate::npc_types::NpcType;
+        use eq_db_repos::tables::bot_data::BotData;
+        use std::sync::Arc;
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        crate::timer::set_for_test(1000);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            hp: 500,
+            ..Default::default()
+        };
+        let mut bot = bot_from_data(&row, None);
+        bot.position = [1.0, 2.0, 3.0, 0.0];
+        let id = s.add_bot(bot);
+        let t = NpcType {
+            class_: 1,
+            level: 20,
+            max_hp: 100_000,
+            current_hp: 100_000,
+            ..Default::default()
+        };
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.5, 2.0, 3.0, 0.0], None));
+        let set = |s: &mut crate::Server, ranged: bool, stop: u8| {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.combat.target = Some(npc);
+            n.combat.hate.add(npc, 1, 1);
+            let b = n.bot.as_deref_mut().unwrap();
+            b.owner = Some(1);
+            b.base_settings.ranged = ranged;
+            b.base_settings.stop_melee_level = stop;
+        };
+        set(&mut s, true, 255);
+        s.npc_melee_tick(id).await;
+        assert!(
+            !s.entity.npcs[&id].combat.timers.primary.enabled(),
+            "ranged: no melee"
+        );
+        set(&mut s, false, 20);
+        s.npc_melee_tick(id).await;
+        assert!(
+            !s.entity.npcs[&id].combat.timers.primary.enabled(),
+            "level 20 >= stop level 20"
+        );
+        set(&mut s, false, 255);
+        s.npc_melee_tick(id).await;
+        assert!(s.entity.npcs[&id].combat.timers.primary.enabled());
     }
 }

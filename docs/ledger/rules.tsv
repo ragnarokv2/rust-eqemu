@@ -775,7 +775,7 @@ Bots:BotArcheryConsumesAmmo	present	crates/zone/src/bot/ranged.rs	-	bool
 Bots:BotThrowingConsumesAmmo	present	crates/zone/src/bot/ranged.rs	-	bool
 Bots:StackSizeMin	present	crates/zone/src/bot/ranged.rs	-	int
 Bots:HasOrMayGetAggroThreshold	present	crates/zone/src/bot/spells/casting.rs	-	int
-Bots:DisableSpecialAbilitiesAtMaxMelee	missing		-	bool
+Bots:DisableSpecialAbilitiesAtMaxMelee	present	crates/zone/src/combat.rs	-	bool
 Bots:MinJitterTimer	present	crates/zone/src/bot/ai.rs	-	int
 Bots:MaxJitterTimer	present	crates/zone/src/bot/ai.rs	-	int
 Bots:PreventBotCampOnFD	missing		-	bool

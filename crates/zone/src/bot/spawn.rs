@@ -710,6 +710,26 @@ impl Server {
     }
 }
 
+/// The heroic scaling buckets of a bot, by name (a type-erased `Send` future: the callers sit in the async recursion of
+/// the zone's passes).
+pub(crate) fn read_heroic_buckets(
+    db: crate::db::Db,
+    bot_id: u32,
+) -> std::pin::Pin<
+    Box<dyn std::future::Future<Output = std::collections::HashMap<String, f32>> + Send>,
+> {
+    Box::pin(async move {
+        let mut buckets = std::collections::HashMap::new();
+        for name in crate::zone_entry::HEROIC_BUCKETS {
+            let v = crate::data_bucket::bot_bucket_get(&db, bot_id, name).await;
+            if let Ok(f) = v.trim().parse::<f32>() {
+                buckets.insert(name.to_string(), f);
+            }
+        }
+        buckets
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1135,24 +1155,4 @@ mod tests {
         assert_eq!(s.entity.npcs[&id].current_hp, s.entity.npcs[&id].max_hp / 5);
         assert_eq!(s.entity.npcs[&id].mob.mana, 0);
     }
-}
-
-/// The heroic scaling buckets of a bot, by name (a type-erased `Send` future: the callers sit in the async recursion of
-/// the zone's passes).
-pub(crate) fn read_heroic_buckets(
-    db: crate::db::Db,
-    bot_id: u32,
-) -> std::pin::Pin<
-    Box<dyn std::future::Future<Output = std::collections::HashMap<String, f32>> + Send>,
-> {
-    Box::pin(async move {
-        let mut buckets = std::collections::HashMap::new();
-        for name in crate::zone_entry::HEROIC_BUCKETS {
-            let v = crate::data_bucket::bot_bucket_get(&db, bot_id, name).await;
-            if let Ok(f) = v.trim().parse::<f32>() {
-                buckets.insert(name.to_string(), f);
-            }
-        }
-        buckets
-    })
 }

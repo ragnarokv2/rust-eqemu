@@ -712,6 +712,12 @@ impl Server {
                 return false;
             }
             self.feign_forget_tick(id);
+            if self
+                .cl(id)
+                .is_some_and(|c| std::mem::take(&mut c.merc_level_update))
+            {
+                Box::pin(self.client_update_merc_level(id)).await;
+            }
             // UpdateMercTimer and CheckMercSuspendTimer
             if self.entity.clients.get(&id).is_some_and(|c| c.merc_id != 0) {
                 Box::pin(self.update_merc_timer(id)).await;
@@ -985,6 +991,9 @@ impl Server {
             && let Some(h) = &self.handoffs
         {
             h.left(cid);
+        }
+        if self.rules.b("Bots:Enabled") {
+            self.bot_process_owner_ref_delete(id).await;
         }
         self.pet_owner_left(id).await;
         // ~Client: the horse goes with its rider

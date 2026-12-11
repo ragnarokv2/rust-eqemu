@@ -323,11 +323,9 @@ impl Server {
     /// `Bot::CheckSpawnLimit(c, bot_class)` (bot.cpp:8826)
     async fn bot_check_spawn_limit(&mut self, id: u16, class_id: u8) -> bool {
         let limit = self.bot_spawn_limit(id, class_id).await;
-        let spawned = self
-            .spawned_bots_of(id)
-            .into_iter()
-            .filter(|b| class_id == 0 || self.entity.npcs[b].class_ == class_id)
-            .count() as i64;
+        let cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        // Bot::SpawnedBotCount(c->CharacterID(), bot_class)
+        let spawned = i64::from(self.bot_spawned_count(cid, class_id));
         if limit >= 0 && spawned >= limit {
             let cls = if class_id != 0 {
                 class_name(class_id)
@@ -352,6 +350,132 @@ impl Server {
     pub(crate) async fn bot_valid_race_class(&self, race: u16, class: u8) -> bool {
         let classes = bdb::race_class_bitmask(&self.db, race).await;
         classes & u32::from(crate::item_data::player_class_bit(u16::from(class))) != 0
+    }
+
+    /// `bot_command_clone` (bot_bot.cpp:92)
+    pub(crate) async fn bot_command_clone(&mut self, id: u16, sep: &Sep) {
+        if self.bot_alias_fail(id, "bot_command_clone", &sep.a(0), "botclone") {
+            return;
+        }
+        if is_help_or_usage(&sep.a(1)) {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!("Usage: <target_bot> {} [clone_name]", sep.a(0)),
+            );
+            return;
+        }
+        let Some(bot) = self.bot_as_target(id) else {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                "You must target a bot that you own to use this command!",
+            );
+            return;
+        };
+        let name = self.bot_name_of(bot);
+        let bot_id = self.entity.npcs[&bot]
+            .bot
+            .as_deref()
+            .map_or(0, |b| b.bot_id);
+        if bot_id == 0 {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!("An unknown error has occured with {name} (Bot ID {bot_id})."),
+            );
+            return;
+        }
+        if sep.a(1).is_empty() || sep.is_number(1) {
+            self.bot_msg(id, chat::WHITE, "You must name your bot clone.");
+            return;
+        }
+        let mut clone_name = sep.a(1);
+        if !is_valid_name(&mut clone_name, self.rules.b("Bots:AllowCamelCaseNames")) {
+            let camel = if self.rules.b("Bots:AllowCamelCaseNames") {
+                "is"
+            } else {
+                "is not"
+            };
+            self.bot_msg(
+                id,
+                chat::YELLOW,
+                &format!(
+                    "'{clone_name}' is an invalid name. You may only use characters 'A-Z' or 'a-z' and it must be between 4 and 15 characters. Mixed case {camel} allowed."
+                ),
+            );
+            return;
+        }
+        // BotDatabase::QueryNameAvailability
+        let available = clone_name.len() <= 60
+            && crate::titles::check_name_filter(&self.db, &clone_name, false).await
+            && !self.is_name_used(&clone_name).await;
+        if !available {
+            self.bot_msg(
+                id,
+                chat::YELLOW,
+                &format!(
+                    "The name '{clone_name}' is already being used or prohibited. Please choose a different name"
+                ),
+            );
+            return;
+        }
+        let Some((owner_cid, class)) = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| c.character_id)
+            .zip(self.entity.npcs.get(&bot).map(|n| n.class_))
+        else {
+            return;
+        };
+        let Some((count, class_count)) = bdb::bot_count(&self.db, owner_cid, class).await else {
+            self.bot_msg(id, chat::YELLOW, "Failed to query bot count.");
+            return;
+        };
+        if !self.bot_check_create_limit(id, count, 0).await
+            || !self.bot_check_create_limit(id, class_count, class).await
+        {
+            return;
+        }
+        let Some(clone_id) = bdb::create_clone_bot(&self.db, bot_id, &clone_name).await else {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!("Failed to create clone bot '{clone_name}'."),
+            );
+            return;
+        };
+        let stance = match crate::bot::db::load_stance(&self.db, bot_id).await {
+            Some(s) => s,
+            None => {
+                self.bot_msg(
+                    id,
+                    chat::WHITE,
+                    &format!("Failed to load stance from '{name}'."),
+                );
+                crate::bot::stance::PASSIVE
+            }
+        };
+        if !crate::bot::db::save_stance(&self.db, clone_id, stance).await {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!("Failed to save stance for clone '{clone_name}'."),
+            );
+        }
+        if !bdb::create_clone_bot_inventory(&self.db, bot_id, clone_id).await {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!("Failed to create clone bot inventory for clone '{clone_name}'."),
+            );
+        }
+        self.bot_msg(
+            id,
+            chat::WHITE,
+            &format!("Bot Cloned | From: {name} To: {clone_name}"),
+        );
     }
 
     /// `bot_command_create` (bot_bot.cpp:234)

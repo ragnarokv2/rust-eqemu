@@ -55,7 +55,7 @@ mod zone_events;
 pub use act_api::{ActOp, NpcOp};
 pub use create_npc_api::NpcSpec;
 pub use host::ExpModScope;
-pub use host::{BagItem, SqlCall, SqlConn, SqlParam, SqlReply, SqlVal};
+pub use host::{BagItem, BotRow, SqlCall, SqlConn, SqlParam, SqlReply, SqlVal};
 pub use host::{
     BucketScope, BuffFadeKind, ClientOp, ClientSpells, CorpseInfo, CorpseOp, DataCall, DoorInfo,
     DoorOp, DzInfo, DzLocArg, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, FactionArgs, GroupOp,
@@ -651,6 +651,9 @@ pub(crate) struct State {
     npc: HashMap<u32, bool>,
     player: Option<bool>,
     global_player: Option<bool>,
+    /// `bot.lua` / `global_bot.lua` (`GetQIByBotQuest`)
+    bot: Option<bool>,
+    global_bot: Option<bool>,
     global_npc: Option<bool>,
     /// `_zone_quest_status` / `_global_zone_quest_status`
     zone_script: Option<bool>,
@@ -931,6 +934,42 @@ impl QuestEngine {
         self.0.event_player_all(event, client, data)
     }
 
+    /// `QuestParserCollection::BotHasQuestSub`: `bot.lua` or `global_bot.lua` has the event's function.
+    pub fn bot_has_sub(&self, event: Event) -> bool {
+        let name = event.lua_name();
+        (self.0.ensure_bot(false) && self.0.has_function(name, "bot"))
+            || (self.0.ensure_bot(true) && self.0.has_function(name, "global_bot"))
+    }
+
+    /// `QuestParserCollection::EventBot`: `bot.lua`, then `global_bot.lua` (first non-zero return wins).
+    /// The script's `e.self` is the bot; the other event fields are the NPC event's.
+    pub fn event_bot(
+        &self,
+        event: Event,
+        bot: u32,
+        init: Option<EntRef>,
+        data: &str,
+        extra_data: u32,
+        extra_pointers: &[EntRef],
+    ) -> i32 {
+        let a = NpcArgs {
+            event,
+            npc: bot,
+            init,
+            data,
+            extra_data,
+            extra_pointers,
+            trade: None,
+        };
+        let mut ret = 0;
+        for (global, package) in [(false, "bot"), (true, "global_bot")] {
+            if ret == 0 && self.0.ensure_bot(global) {
+                ret = self.0.call_npc(package, &a);
+            }
+        }
+        ret
+    }
+
     /// `QuestParserCollection::PlayerHasQuestSub`: `player.lua` or `global_player.lua` has the event's
     /// function, or an encounter registered a player handler for it.
     pub fn player_has_sub(&self, event: Event) -> bool {
@@ -1132,6 +1171,8 @@ impl Inner {
             st.npc.clear();
             st.player = None;
             st.global_player = None;
+            st.bot = None;
+            st.global_bot = None;
             st.global_npc = None;
             st.zone_script = None;
             st.global_zone = None;
@@ -1475,6 +1516,39 @@ impl Inner {
         )
     }
 
+    fn ensure_bot(&self, global: bool) -> bool {
+        if global {
+            self.ensure_simple(
+                |s| &mut s.global_bot,
+                || self.find_global("global_bot"),
+                "global_bot",
+            )
+        } else {
+            self.ensure_simple(|s| &mut s.bot, || self.find_bot_script(), "bot")
+        }
+    }
+
+    /// `GetQIByBotQuest`
+    fn find_bot_script(&self) -> Option<PathBuf> {
+        if !self.host.zone_loaded() {
+            return None;
+        }
+        let zone = self.host.zone_short_name();
+        let ver = self.host.instance_version();
+        for dir in self.dirs() {
+            let c = [
+                format!("{dir}/{zone}/v{ver}/bot"),
+                format!("{dir}/{zone}/bot_v{ver}"),
+                format!("{dir}/{zone}/bot"),
+                format!("{dir}/global/bot"),
+            ];
+            if let Some(p) = first_existing(&c) {
+                return Some(p);
+            }
+        }
+        None
+    }
+
     fn ensure_player(&self, pkg: PlayerPkg) -> bool {
         match pkg {
             PlayerPkg::Local => {
@@ -1751,6 +1825,9 @@ impl Inner {
                 t.set("wp", a.data.trim().parse::<i32>().unwrap_or(-1))?;
             }
             Event::Signal => t.set("signal", a.data.trim().parse::<i32>().unwrap_or(0))?,
+            // handle_bot_level_up / handle_bot_level_down
+            Event::LevelUp => t.set("levels_gained", a.data.trim().parse::<i32>().unwrap_or(0))?,
+            Event::LevelDown => t.set("levels_lost", a.data.trim().parse::<i32>().unwrap_or(0))?,
             Event::Hp => {
                 let v = a.data.trim().parse::<i32>().unwrap_or(0);
                 if a.extra_data == 1 {

@@ -20,6 +20,7 @@ pub mod auto_defend;
 pub mod base_stats;
 pub mod blocked_buffs;
 pub mod buffs;
+pub mod calc;
 pub mod class_attacks;
 pub mod client_settings;
 pub mod commands;
@@ -28,6 +29,10 @@ pub mod evade;
 pub mod group;
 pub mod heal_rotation;
 pub mod item_click;
+pub mod items;
+pub mod level;
+pub mod lua_ops;
+pub mod owner;
 pub mod pet_db;
 pub mod pets;
 pub mod process;
@@ -35,6 +40,7 @@ pub mod raid;
 pub mod ranged;
 pub mod spawn;
 pub mod spells;
+pub mod trade;
 pub mod vitals;
 pub mod zoned;
 
@@ -59,6 +65,8 @@ pub struct WornItem {
     pub item: std::sync::Arc<eq_rof2::structs::emu::ItemData>,
     /// `inst_color`, 0 for none (then the item's own color)
     pub color: u32,
+    /// the instance as `m_inv` holds it (charges, attunement, augments), for what is given back
+    pub inst: Option<std::sync::Arc<crate::item_instance::ItemInstance>>,
     /// the charges of the instance (`LoadItems`: 65535 -> -1, 0 of a stack -> 1); ammo is spent from here
     pub charges: i16,
 }
@@ -108,6 +116,8 @@ pub struct BotState {
     pub orders: commands::orders::Orders,
     /// the spell AI data: `AIBot_spells`, the spell type settings (spells/state.rs)
     pub spell_ai: spells::state::BotSpellAi,
+    /// `_botInspectMessage`: the text the bot's inspect window shows (`BotDatabase::LoadInspectMessage`)
+    pub inspect_message: String,
     /// `bot_blocked_buffs`: the beneficial spells that may not land on the bot or its pet
     pub blocked_buffs: Vec<blocked_buffs::BlockedBuff>,
     /// `is_using_item_click` and the slot of the click in progress (`casting_spell_inventory_slot`)
@@ -117,6 +127,8 @@ pub struct BotState {
     pub base_settings: spells::settings::BaseSettings,
     /// `m_raid_grouped` (`SetRaidGrouped`), `m_stored_raid` (the raid's id), `m_verified_raid`
     pub raid: RaidLink,
+    /// what `CalcBonuses` leaves (calc.rs)
+    pub calc: calc::BotCalc,
 }
 
 /// What a bot keeps of its raid (`IsRaidGrouped`, `GetStoredRaid`, `GetVerifiedRaid`).

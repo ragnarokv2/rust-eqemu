@@ -628,7 +628,9 @@ mod tests {
             is_using_item_click: false,
             item_click_slot: -1,
             base_settings: Default::default(),
+            inspect_message: String::new(),
             raid: Default::default(),
+            calc: Default::default(),
             worn: Default::default(),
             process: Default::default(),
         };

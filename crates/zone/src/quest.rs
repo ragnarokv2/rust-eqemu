@@ -143,6 +143,17 @@ enum Req {
         snap: Snapshot,
         reply: Sender<Back>,
     },
+    /// `EventBot`: the NPC events of a bot go to `bot.lua` / `global_bot.lua`
+    Bot {
+        event: Event,
+        npc: u32,
+        init: Option<EntRef>,
+        data: String,
+        extra_data: u32,
+        extra: Vec<EntRef>,
+        snap: Snapshot,
+        reply: Sender<Back>,
+    },
     Player {
         event: Event,
         client: u32,
@@ -1100,6 +1111,12 @@ impl QuestHost for ThreadHost {
     fn data_call(&self, call: eq_quest_lua::DataCall) -> Option<String> {
         self.instances.data(call)
     }
+    fn bot_row(&self, bot_id: u32) -> Option<eq_quest_lua::BotRow> {
+        self.instances.bot_row(bot_id)
+    }
+    fn bot_ids(&self, character_id: u32, class_id: u8) -> Vec<u32> {
+        self.instances.bot_ids(character_id, class_id)
+    }
     fn sql_call(&self, call: eq_quest_lua::SqlCall) -> Option<eq_quest_lua::SqlReply> {
         self.instances.sql(call)
     }
@@ -1472,6 +1489,26 @@ fn engine_thread(
                         e.event_npc_trade(npc, from, t)
                     }
                     _ => e.event_npc(event, npc, init, &data, extra_data, &extra),
+                },
+                reply,
+            ),
+            Req::Bot {
+                event,
+                npc,
+                init,
+                data,
+                extra_data,
+                extra,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| {
+                    if e.bot_has_sub(event) {
+                        e.event_bot(event, npc, init, &data, extra_data, &extra)
+                    } else {
+                        0
+                    }
                 },
                 reply,
             ),
@@ -2251,17 +2288,34 @@ impl Server {
             snap.insert(npc as u32, self.npc_info(n));
         }
         let (data, extra_v) = (data.to_string(), extra.to_vec());
-        let r = self.quest_call(|reply| Req::Npc {
-            event,
-            npc: npc as u32,
-            init,
-            data,
-            extra_data,
-            extra: extra_v,
-            trade: None,
-            snap,
-            reply,
-        });
+        // a bot's events are `parse->EventBot`: `bot.lua`, not the NPC scripts
+        let is_bot = known
+            .or_else(|| self.entity.npcs.get(&npc))
+            .is_some_and(|n| n.bot.is_some());
+        let r = if is_bot {
+            self.quest_call(|reply| Req::Bot {
+                event,
+                npc: npc as u32,
+                init,
+                data,
+                extra_data,
+                extra: extra_v,
+                snap,
+                reply,
+            })
+        } else {
+            self.quest_call(|reply| Req::Npc {
+                event,
+                npc: npc as u32,
+                init,
+                data,
+                extra_data,
+                extra: extra_v,
+                trade: None,
+                snap,
+                reply,
+            })
+        };
         self.quest_apply(r.actions);
         r.ret
     }

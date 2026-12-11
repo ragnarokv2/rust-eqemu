@@ -113,6 +113,9 @@ pub struct MobInfo {
     /// a client's account name (`Client::AccountName`)
     pub account_name: String,
     pub character_id: u32,
+    /// a bot's `bot_data.bot_id` and the character id of its owner (0, 0 for everything else): `Mob:IsBot`
+    pub bot_id: u32,
+    pub bot_owner_character_id: u32,
     pub gm: bool,
     /// a client's account status (`Client::Admin`)
     pub admin: i32,
@@ -1922,6 +1925,19 @@ pub enum MobOp {
         clip_through_walls: bool,
         calculate_speed: bool,
     },
+    /// `Bot:Escape()` (`Bot::Escape`)
+    BotEscape,
+    /// `Bot:Camp([save_to_database])` (`Bot::Camp`)
+    BotCamp {
+        save: bool,
+    },
+    /// `Bot:Sit()` and `Bot:Stand()` (`Bot::Sit`, `Bot::Stand`)
+    BotSit {
+        sit: bool,
+    },
+    /// `Bot:OwnerMessage(text)` (`Bot::OwnerMessage`) and `Bot:RaidGroupSay(text)` (`Mob::RaidGroupSay` of the bot)
+    BotOwnerMessage(String),
+    BotRaidGroupSay(String),
     /// `Mob:SpellEffect(caster, spell_id, partial)`: the spell's buff and effects on the mob at `partial`
     /// percent (no resist, no action packet); caster 0 is the mob itself
     SpellEffect {
@@ -2412,6 +2428,14 @@ pub trait QuestHost {
         None
     }
     /// `Database` of a script: run one statement (None: no database or the statement failed).
+    /// `BotDatabase::GetBot{Class,Gender,Level,Name,Race}ByID`: the row of `bot_data`, None for no bot
+    fn bot_row(&self, _bot_id: u32) -> Option<BotRow> {
+        None
+    }
+    /// `BotDatabase::GetBotIDsByCharacterID(character_id, class_id)` (class 0: every class)
+    fn bot_ids(&self, _character_id: u32, _class_id: u8) -> Vec<u32> {
+        vec![]
+    }
     fn sql_call(&self, _call: SqlCall) -> Option<SqlReply> {
         None
     }
@@ -2705,4 +2729,14 @@ pub trait QuestHost {
     fn quest_timing(&self, script: &str, event: &str, elapsed: std::time::Duration, failed: bool) {
         let _ = (script, event, elapsed, failed);
     }
+}
+
+/// What `eq.get_bot_*_by_id` read of a bot's `bot_data` row.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BotRow {
+    pub class: u8,
+    pub gender: u8,
+    pub level: u8,
+    pub name: String,
+    pub race: u16,
 }

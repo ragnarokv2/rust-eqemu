@@ -110,6 +110,8 @@ pub struct AiGates {
     pub dot: u32,
     pub root: u32,
     pub snare: u32,
+    /// `m_dont_cure_me_before` (a merc's cure)
+    pub cure: u32,
 }
 
 /// DBnpcspells_Struct (one list)
@@ -1290,6 +1292,27 @@ impl Server {
         if is_bot {
             if item_click {
                 self.bot_item_click_finished(id, ok, cast.spell.id);
+            }
+            return;
+        }
+        // NPC::AI_Event_SpellCastFinished of a merc: its `AIspells` are empty, so a finished cast of the AI's slot
+        // restarts the autocast timer at its `GetSetAtTrigger` (1000 ms) or the failed cast recast
+        if let Some(m) = n.merc.as_deref_mut() {
+            if cast.slot == crate::bot::spells::cast::AI_SLOT {
+                if ok {
+                    let recovery = crate::merc_ai::AUTOCAST_TRIGGER;
+                    m.ai.autocast.start_change(recovery, false);
+                } else {
+                    let fail = self.rules.i("Spells:AI_SpellCastFinishedFailRecast") as u32;
+                    if let Some(m) = self
+                        .entity
+                        .npcs
+                        .get_mut(&id)
+                        .and_then(|n| n.merc.as_deref_mut())
+                    {
+                        m.ai.autocast.start_change(fail, false);
+                    }
+                }
             }
             return;
         }

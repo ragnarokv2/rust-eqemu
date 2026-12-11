@@ -131,6 +131,8 @@ pub struct Client {
     pub tgb: bool,
     /// `Client::GetBotPrecombat` (`^precombat`): bots cast their pre-combat buffs while idle
     pub bot_precombat: bool,
+    /// `Client::SetAssistee` (`^setassistee`): the character id bots assist besides the owner (B5 reads it)
+    pub assistee: u32,
     /// `CanUseReport`: one /report per zone-in
     pub can_use_report: bool,
     /// Mob::m_player_state (OP_PlayerStateAdd / Remove)
@@ -143,6 +145,8 @@ pub struct Client {
     /// `merc_timer`: the upkeep of the spawned merc
     pub merc_timer: Timer,
     pub merc_id: u16,
+    /// `UpdateMercLevel` asked for by `SetLevel`, done on the next pass (it reads the database)
+    pub merc_level_update: bool,
     /// the expedition invitation waiting for an answer (dz.rs)
     pub pending_dz_invite: Option<crate::dz::PendingDzInvite>,
     pub guildrank: u8,
@@ -449,6 +453,7 @@ impl Client {
             filters: [1; crate::live_opcodes::FILTER_COUNT],
             tgb: false,
             bot_precombat: false,
+            assistee: 0,
             can_use_report: true,
             player_state: 0,
             controlling_boat_id: 0,
@@ -456,6 +461,7 @@ impl Client {
             merc_slot: 0,
             merc_timer: Timer::disabled(),
             merc_id: 0,
+            merc_level_update: false,
             pending_dz_invite: None,
             guildrank: 0,
             runmode: false,

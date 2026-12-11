@@ -15,26 +15,6 @@ pub enum ApplySpellType {
 const MAX_RAID_GROUPS: u32 = 12;
 
 impl Server {
-    /// `EntityList::GetBotListByCharacterID(character_id)`: the spawned bots of the character, by id.
-    fn bots_of_character(&self, character_id: u32) -> Vec<u16> {
-        if character_id == 0 {
-            return vec![];
-        }
-        let mut v: Vec<u16> = self
-            .entity
-            .npcs
-            .iter()
-            .filter(|(_, n)| {
-                n.bot
-                    .as_deref()
-                    .is_some_and(|b| b.owner.is_some() && b.owner_character_id == character_id)
-            })
-            .map(|(&id, _)| id)
-            .collect();
-        v.sort_unstable();
-        v
-    }
-
     /// `Bot::GetApplySpellList(apply_type, allow_pets, is_raid_group_only)`: for a raid (the bot in a raid group) the
     /// clients of the raid (of its group only with `is_raid_group_only`), each with its pet and its bots; for a
     /// group the clients of the group likewise; else the bot, its pet and the bots whose owner's character id is the
@@ -54,7 +34,7 @@ impl Server {
                 l.push(p);
             }
             if let Some(c) = s.entity.clients.get(&client) {
-                l.extend(s.bots_of_character(c.character_id));
+                l.extend(s.bots_of_character(c.character_id, 0));
             }
         };
         if apply_type == ApplySpellType::Raid
@@ -99,7 +79,7 @@ impl Server {
                 .get(&bot)
                 .and_then(|n| n.bot.as_deref())
                 .map_or(0, |b| b.bot_id);
-            l.extend(self.bots_of_character(bot_id));
+            l.extend(self.bots_of_character(bot_id, 0));
         }
         l
     }

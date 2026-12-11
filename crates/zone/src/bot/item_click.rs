@@ -259,6 +259,7 @@ mod tests {
                 .unwrap();
             b.worn.retain(|w| w.slot != 12);
             b.worn.push(WornItem {
+                inst: None,
                 slot: 12,
                 item: Arc::new(i),
                 color: 0,

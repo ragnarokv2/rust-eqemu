@@ -387,12 +387,12 @@ const ROUND16: &[(&str, &str, &str)] = &[
         "e.self:GetHealAmount() .. ',' .. e.self:GetSpellDamage() .. ',' .. e.self:GetInstrumentMod(200) .. ',' .. e.self:CalcATK() .. ',' .. tostring(e.self:CalcPriceMod(nil) == 1)",
         "0,0,10,0,true",
     ),
+    // the faction value of the character: its stored value (0) and the race (50) and deity (round 1 left deity 396,
+    // which has no entry) mods; 219 and an unknown faction have nothing
     (
-        "e.self:SetFactionLevel(e.self:CharacterID(), 0, 1, 1, 201); e.self:SetFactionLevel2(e.self:CharacterID(), 221, 1, 1, 201, 50, 0)",
+        "",
         "e.self:GetModCharacterFactionLevel(221) .. ',' .. e.self:GetModCharacterFactionLevel(219) .. ',' .. e.self:GetModCharacterFactionLevel(99999999)",
-        // 221 is 150 for the character (a base of 100 and 50 of its deity) until round 1 gives it another deity:
-        // 100 is what is left, 219 and an unknown faction have nothing; a GM is not moved by SetFactionLevel
-        "100,0,0",
+        "50,0,0",
     ),
     (
         "",
@@ -425,6 +425,12 @@ const ROUND17: &[(&str, &str, &str)] = &[
         "true",
     ),
     ("e.self:KeyRingClear()", "'ok'", "ok"),
+    // a GM is not moved by SetFactionLevel and SetFactionLevel2
+    (
+        "e.self:SetFactionLevel(e.self:CharacterID(), 0, 1, 1, 201); e.self:SetFactionLevel2(e.self:CharacterID(), 221, 1, 1, 201, 50, 0)",
+        "e.self:GetModCharacterFactionLevel(221)",
+        "50",
+    ),
 ];
 
 /// Round 18: the name change is cleared again, the key ring is empty
@@ -432,6 +438,110 @@ const ROUND18: &[(&str, &str, &str)] = &[(
     "e.self:ClearNameChange()",
     "tostring(e.self:IsNameChangeAllowed()) .. ',' .. #e.self:GetKeyRing()",
     "false,0",
+)];
+
+/// Round 19: the packets and the cooldown, bandolier and belt reads of a client with nothing set (the bot counts the
+/// packets); an item cooldown set for 120 seconds reads back as about that
+const ROUND19: &[(&str, &str, &str)] = &[
+    (
+        "e.self:SendSound(); e.self:PlayMP3('g7c.mp3'); e.self:SendWebLink('http://g7c.invalid/'); e.self:SendMarqueeMessage(10, 510, 0, 3000, 3000, 'g7c-marquee2'); e.self:OpenLFGuildWindow(); e.self:SendZoneFlagInfo(e.self); e.self:SendPEQZoneFlagInfo(e.self)",
+        "'ok'",
+        "ok",
+    ),
+    (
+        "e.self:EnableAreaHPRegen(5); e.self:EnableAreaManaRegen(5); e.self:EnableAreaEndRegen(5); e.self:DisableAreaHPRegen(); e.self:DisableAreaManaRegen(); e.self:DisableAreaEndRegen(); e.self:EnableAreaRegens(5); e.self:DisableAreaRegens()",
+        "'ok'",
+        "ok",
+    ),
+    (
+        "e.self:ResetAllCastbarCooldowns(); e.self:ResetCastbarCooldownBySlot(0); e.self:ResetCastbarCooldownBySpellID(200)",
+        "'ok'",
+        "ok",
+    ),
+    (
+        "e.self:SetItemCooldown(1425, false, 120)",
+        "tostring(e.self:GetItemCooldown(1425) > 100 and e.self:GetItemCooldown(1425) <= 120) .. ',' .. e.self:GetItemCooldown(99999999)",
+        "true,0",
+    ),
+    // an empty bandolier and potion belt: no name, no item, no icon; out of range the same
+    (
+        "",
+        "e.self:GetBandolierName(0) .. ',' .. e.self:GetBandolierItemID(0, 0) .. ',' .. e.self:GetBandolierItemIcon(0, 0) .. ',' .. e.self:GetBandolierItemName(0, 0) .. ',' .. e.self:GetPotionBeltItemID(0) .. ',' .. e.self:GetPotionBeltItemIcon(0) .. ',' .. e.self:GetPotionBeltItemName(0) .. ',' .. e.self:GetBandolierItemID(9, 9) .. ',' .. e.self:GetPotionBeltItemID(9)",
+        ",0,0,,0,0,,0,0",
+    ),
+    (
+        "e.self:SetTint(2, 16711680); e.self:SetMaterial(0, 99999999); e.self:DyeArmorBySlot(2, 10, 20, 30, 1); e.self:Undye()",
+        "tostring(e.self:SendGMCommand('#version'))",
+        "true",
+    ),
+];
+
+/// Round 20: the item cooldown is gone again
+const ROUND20: &[(&str, &str, &str)] = &[(
+    "e.self:ResetItemCooldown(1425)",
+    "e.self:GetItemCooldown(1425)",
+    "0",
+)];
+
+/// Round 21: the level and the points the alternate advancement rounds spend
+const ROUND21: &[(&str, &str, &str)] = &[(
+    "e.self:SetLevel(60); e.self:SetAAPoints(20)",
+    "e.self:GetLevel() .. ',' .. e.self:GetAAPoints()",
+    "60,20",
+)];
+
+/// Round 22: a grant of two ranks of ability 1 (Innate Strength: five ranks of cost 1 and level 51) costs two points
+const ROUND22: &[(&str, &str, &str)] = &[(
+    "e.self:GrantAlternateAdvancementAbility(1, 2, false)",
+    "e.self:GetAAByAAID(1) .. ',' .. e.self:GetAA(2) .. ',' .. e.self:GetAAPoints()",
+    "2,2,18",
+)];
+
+/// Round 23: IncrementAA takes a rank id and grants the next rank for free
+const ROUND23: &[(&str, &str, &str)] = &[(
+    "e.self:IncrementAA(2)",
+    "e.self:GetAAByAAID(1) .. ',' .. e.self:GetAAPoints()",
+    "3,18",
+)];
+
+/// Round 24: resetting the ability takes it away without a refund
+const ROUND24: &[(&str, &str, &str)] = &[(
+    "e.self:ResetAlternateAdvancementRank(1)",
+    "e.self:GetAAByAAID(1) .. ',' .. e.self:GetAAPoints()",
+    "0,18",
+)];
+
+/// Round 25: a free grant of three ranks keeps the points
+const ROUND25: &[(&str, &str, &str)] = &[(
+    "e.self:GrantAlternateAdvancementAbility(1, 3, true)",
+    "e.self:GetAAByAAID(1) .. ',' .. e.self:GetAAPoints()",
+    "3,18",
+)];
+
+/// Round 26: a refund takes every rank and gives the points back (more than before)
+const ROUND26: &[(&str, &str, &str)] = &[(
+    "e.self:RefundAA()",
+    "e.self:GetAAByAAID(1) .. ',' .. tostring(e.self:GetAAPoints() > 18)",
+    "0,true",
+)];
+
+/// Round 27: GrantAllAAPoints(70) grants every rank the class may have at that level for free; the leadership points
+/// of a group (type 0) and of a raid (type 1) add up; the title goes to the zone; a tome that is not there is
+/// refused; a discipline the client has not learned is not used
+const ROUND27: &[(&str, &str, &str)] = &[
+    (
+        "e.self:GrantAllAAPoints(70); e.self:UpdateGroupAAs(5, 0); e.self:UpdateGroupAAs(3, 1); e.self:SetAATitle('g7c title'); e.self:TrainDisc(99999999)",
+        "e.self:GetAAByAAID(1) .. ',' .. e.self:GetGroupPoints() .. ',' .. e.self:GetRaidPoints()",
+        "5,5,3",
+    ),
+    ("", "tostring(e.self:UseDiscipline(99999999, 0))", "false"),
+];
+
+/// Round 28: the leadership points are gone again
+const ROUND28: &[(&str, &str, &str)] = &[(
+    "e.self:ResetLeadershipAA()",
+    "e.self:GetGroupPoints() .. ',' .. e.self:GetRaidPoints()",
+    "0,0",
 )];
 
 fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
@@ -456,9 +566,10 @@ fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     s
 }
 
-const ALL_ROUNDS: [&[(&str, &str, &str)]; 18] = [
+const ALL_ROUNDS: [&[(&str, &str, &str)]; 28] = [
     ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6, ROUND7, ROUND8, ROUND9, ROUND10, ROUND11,
-    ROUND12, ROUND13, ROUND14, ROUND15, ROUND16, ROUND17, ROUND18,
+    ROUND12, ROUND13, ROUND14, ROUND15, ROUND16, ROUND17, ROUND18, ROUND19, ROUND20, ROUND21,
+    ROUND22, ROUND23, ROUND24, ROUND25, ROUND26, ROUND27, ROUND28,
 ];
 
 #[test]
@@ -468,6 +579,12 @@ fn group7c_client_state_round_trips() {
     std::fs::create_dir_all(&global).unwrap();
     let tweaks = vec![
         "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1425, 3646)".to_string(),
+        // one ability of five ranks (Innate Strength, level 51, cost 1) for the alternate advancement rounds; the loader
+        // wants a row in every AA table
+        "INSERT IGNORE INTO {p}aa_ability SELECT * FROM aa_ability WHERE id = 1".to_string(),
+        "INSERT IGNORE INTO {p}aa_ranks SELECT * FROM aa_ranks WHERE id BETWEEN 2 AND 6".to_string(),
+        "INSERT IGNORE INTO {p}aa_rank_effects SELECT * FROM aa_rank_effects WHERE rank_id BETWEEN 2 AND 6".to_string(),
+        "INSERT IGNORE INTO {p}aa_rank_prereqs SELECT * FROM aa_rank_prereqs LIMIT 1".to_string(),
         // the factions the character-level checks of round 16 read
         "INSERT IGNORE INTO {p}faction_list SELECT * FROM faction_list WHERE id IN (219, 221)".to_string(),
         "INSERT IGNORE INTO {p}faction_list_mod SELECT * FROM faction_list_mod WHERE faction_id IN (219, 221)".to_string(),
@@ -514,6 +631,15 @@ fn group7c_client_state_round_trips() {
         let mut have: HashMap<String, String> = HashMap::new();
         for (n, round) in ALL_ROUNDS.iter().enumerate() {
             let n = n + 1;
+            let watch = [
+                eq_rof2::ops::OP_Sound,
+                eq_rof2::ops::OP_PlayMP3,
+                eq_rof2::ops::OP_Weblink,
+                eq_rof2::ops::OP_Marquee,
+                eq_rof2::ops::OP_LFGuild,
+                eq_rof2::ops::OP_SpawnAppearance,
+            ];
+            let before = watch.map(|op| bot.op_count(op));
             bot.say(&format!("#g7cs{n}"));
             tokio::time::sleep(Duration::from_millis(2500)).await;
             bot.say(&format!("#g7cg{n}"));
@@ -548,6 +674,20 @@ fn group7c_client_state_round_trips() {
                     ));
                 }
             }
+            // round 19: one packet each of sound, mp3, web link, marquee and guild window, and one appearance packet
+            // for each of the twelve area regen calls
+            if n == 19 {
+                let need = [1, 1, 1, 1, 1, 12];
+                for (i, op) in watch.iter().enumerate() {
+                    assert!(
+                        bot.op_count(*op) >= before[i] + need[i],
+                        "round 19: opcode {} arrived {} times, wanted {}",
+                        op.0,
+                        bot.op_count(*op) - before[i],
+                        need[i]
+                    );
+                }
+            }
             let errs: Vec<_> = have
                 .iter()
                 .filter(|(k, _)| k.starts_with(&format!("e{n}_")))
@@ -559,6 +699,18 @@ fn group7c_client_state_round_trips() {
                 bad
             );
         }
+        // TrainDisc of an item that is not there is refused with a red line; SetAATitle tells the zone the title
+        assert!(
+            bot.with_model(|m| m
+                .texts
+                .iter()
+                .any(|x| x.contains("Unable to find the tome you turned in!"))),
+            "no tome line arrived"
+        );
+        assert!(
+            bot.op_count(eq_rof2::ops::OP_SetTitleReply) >= 1,
+            "no title reply arrived"
+        );
         // KeyRingList tells the client the keys it has
         assert!(
             bot.with_model(|m| m.texts.iter().any(|x| x.contains("Keys on Keyring:"))),

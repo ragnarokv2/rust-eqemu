@@ -200,6 +200,158 @@ impl Server {
         }
     }
 
+    /// `bot_command_toggle_ranged` (bot_bot.cpp:1511)
+    #[allow(clippy::field_reassign_with_default)]
+    pub(crate) async fn bot_command_toggle_ranged(&mut self, id: u16, sep: &Sep) {
+        if self.bot_alias_fail(
+            id,
+            "bot_command_toggle_ranged",
+            &sep.a(0),
+            "bottoggleranged",
+        ) {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                "note: Toggles a ranged bot between melee and ranged weapon use.",
+            );
+            return;
+        }
+        let arg0 = sep.a(0);
+        if is_help_or_usage(&sep.a(1)) {
+            let mut p = CommandHelp::default();
+            p.description =
+                vec!["Toggles a ranged bot between melee and ranged weapon use.".into()];
+            p.example_format = vec![format!("{arg0} [value] [actionable]")];
+            p.examples_one = vec![
+                "To set BotA to use their ranged:".into(),
+                format!("{arg0} 1 byname BotA"),
+            ];
+            p.examples_two = vec![
+                "To check the ranged status of all bots:".into(),
+                format!("{arg0} current spawned"),
+            ];
+            p.actionables = vec!["target, byname, ownergroup, ownerraid, targetgroup, namesgroup, healrotationtargets, mmr, byclass, byrace, spawned".into()];
+            let text = self.command_help_window(&p);
+            self.send_popup(id, &arg0, &format!("<table>{text}</table>"));
+            self.bot_class_race_hint(id).await;
+            return;
+        }
+        let arg1 = sep.a(1);
+        let mut ab_arg = 1;
+        let mut current = false;
+        let mut value = 0;
+        if sep.is_number(1) {
+            value = to_int(&arg1);
+            ab_arg += 1;
+            if !(0..=1).contains(&value) {
+                self.bot_msg(
+                    id,
+                    chat::YELLOW,
+                    "You must enter either 0 for disabled or 1 for enabled.",
+                );
+                return;
+            }
+        } else if arg1 == "current" {
+            ab_arg += 1;
+            current = true;
+        } else {
+            let link = crate::data_bucket::saylink_text(
+                &self.db,
+                &format!("{arg0} help"),
+                true,
+                &format!("{arg0} help"),
+            )
+            .await;
+            self.bot_msg(
+                id,
+                chat::YELLOW,
+                &format!("Incorrect argument, use {link} for information regarding this command."),
+            );
+            return;
+        }
+        let a = sep.a(ab_arg);
+        let class_race = a == "byclass" || a == "byrace";
+        let next = sep.a(ab_arg + 1);
+        let (t, sbl) = self.bot_populate_sbl(
+            id,
+            &a,
+            abm::TYPE1,
+            (!class_race).then_some(next.as_str()),
+            if class_race { to_int(&next) as u16 } else { 0 },
+        );
+        if t == AbType::None {
+            return;
+        }
+        let ranged_of = |s: &Self, b: u16| {
+            s.entity
+                .npcs
+                .get(&b)
+                .and_then(|n| n.bot.as_deref())
+                .is_some_and(|b| b.base_settings.ranged)
+        };
+        let (mut first, mut ok) = (None, 0);
+        for &b in &sbl {
+            if self.bot_passive_check(b) {
+                continue;
+            }
+            let name = self.bot_name_of(b);
+            if current {
+                let text = format!(
+                    "{name} says, 'I {} currently ranged.'",
+                    if ranged_of(self, b) {
+                        "am"
+                    } else {
+                        "am no longer"
+                    }
+                );
+                self.bot_msg(id, chat::GREEN, &text);
+                continue;
+            }
+            if self.bot_ranged_value(b) < self.rules.i("Combat:MinRangedAttackDist") as f32 {
+                self.bot_msg(
+                    id,
+                    chat::YELLOW,
+                    &format!("{name} does not have proper weapons or ammo to be at range."),
+                );
+                continue;
+            }
+            first.get_or_insert(b);
+            if let Some(s) = self
+                .entity
+                .npcs
+                .get_mut(&b)
+                .and_then(|n| n.bot.as_deref_mut())
+            {
+                s.base_settings.ranged = value != 0;
+            }
+            self.bot_change_ranged_weapons(b, value != 0);
+            ok += 1;
+        }
+        if current {
+            return;
+        }
+        let text = match first {
+            Some(f) if ok == 1 => format!(
+                "{} says, 'I {} ranged.'",
+                self.bot_name_of(f),
+                if ranged_of(self, f) {
+                    "am now"
+                } else {
+                    "am no longer"
+                }
+            ),
+            _ => format!(
+                "{ok} of your bots {} ranged.",
+                if value != 0 {
+                    "are now"
+                } else {
+                    "are no longer"
+                }
+            ),
+        };
+        self.bot_msg(id, chat::GREEN, &text);
+    }
+
     /// `bot_command_toggle_helm` (bot_bot.cpp:1674)
     #[allow(clippy::field_reassign_with_default)]
     pub(crate) async fn bot_command_toggle_helm(&mut self, id: u16, sep: &Sep) {
@@ -665,9 +817,7 @@ impl Server {
 
 impl Server {
     /// `bot_command_update` (bot_bot.cpp:1888): the spawned bots that are not fighting and not at the owner's level
-    /// take the owner's level (`Bot::CalcBotStats`), and clients are told (`AppearanceType::WhoLevel`).
-    ///
-    /// Not yet: `LoadAAs`, `GenerateSpecialAttacks` and the stat report that the `statsupdate` owner option adds.
+    /// take the owner's level (`Bot::CalcBotStats`, level.rs), and clients are told (`AppearanceType::WhoLevel`).
     pub(crate) fn bot_command_update(&mut self, id: u16, sep: &Sep) {
         if self.bot_alias_fail(id, "bot_command_update", &sep.a(0), "botupdate") {
             return;
@@ -688,10 +838,18 @@ impl Server {
             if n.is_engaged() || n.level == level {
                 continue;
             }
-            // Bot::CalcBotStats (the owner's level, the timers, the maximums)
-            self.bot_calc_stats(b);
-            // SendAppearancePacket(WhoLevel, level, true, true)
-            self.send_appearance(b, 1, u32::from(level), false);
+            // CalcBotStats(c->GetBotOption(booStatsUpdate)): the level of the owner, CalcBonuses and the text
+            let cid = self.entity.clients[&id].character_id;
+            let text = self
+                .bot_commands
+                .owner_opts
+                .get(&(cid, 1))
+                .copied()
+                .unwrap_or(false);
+            self.bot_calc_bot_stats(b, text);
+            // SendAppearancePacket(WhoLevel, GetLevel(), true, true)
+            let now = self.entity.npcs[&b].level;
+            self.send_appearance(b, 1, u32::from(now), false);
             count += 1;
         }
         self.bot_msg(

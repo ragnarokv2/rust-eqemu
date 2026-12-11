@@ -945,7 +945,11 @@ impl Server {
         let poison = if ranged {
             None
         } else {
-            self.entity.clients.get(&id).and_then(|c| c.poison_proc)
+            self.entity
+                .clients
+                .get(&id)
+                .and_then(|c| c.poison_proc)
+                .or_else(|| self.entity.npcs.get(&id).and_then(|n| n.poison_proc))
         };
         cap_spell_procs(
             &mut procs,
@@ -995,9 +999,11 @@ impl Server {
             };
             if self.proc_roll(c) {
                 Box::pin(self.exec_weapon_proc(id, pp.spell, on)).await;
+                // Mob::RemoveProcFromWeapon: a one-shot poison proc is gone once it fires
                 if one_shot && let Some(cl) = self.entity.clients.get_mut(&id) {
-                    // Mob::RemoveProcFromWeapon: a one-shot poison proc is gone once it fires
                     cl.poison_proc = None;
+                } else if one_shot && let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.poison_proc = None;
                 }
             }
         }

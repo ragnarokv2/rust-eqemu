@@ -1234,6 +1234,7 @@ impl Server {
     pub(crate) fn refresh_npc_item_bonuses(&mut self) {
         let non_pets = self.rules.b("NPC:UseItemBonusesForNonPets");
         let mut bot_ids = vec![];
+        let mut merc_ids = vec![];
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for id in ids {
             let Some(n) = self.entity.npcs.get(&id) else {
@@ -1284,8 +1285,8 @@ impl Server {
                     // Bot::CalcMaxHP / CalcMaxMana instead of the NPC's
                     bot_ids.push(id);
                 } else if n.merc.is_some() {
-                    // Merc::CalcMaxHP / CalcMaxMana
-                    crate::merc_mob::merc_calc_vitals(n);
+                    // Merc::CalcMaxHP / CalcMaxMana / CalcMaxEndurance
+                    merc_ids.push(id);
                 } else {
                     crate::spell_effects::npc_calc_max_hp(n);
                 }
@@ -1293,6 +1294,9 @@ impl Server {
         }
         for id in bot_ids {
             self.bot_calc_vitals(id);
+        }
+        for id in merc_ids {
+            self.merc_calc_vitals(id);
         }
     }
 
@@ -1316,6 +1320,8 @@ impl Server {
         for id in bots {
             self.bot_process(id).await;
         }
+        // Merc::Process (merc_process.rs): a merc is never given NPC::Process
+        Box::pin(self.merc_process_all()).await;
         self.scan_npc_aggro();
         self.npc_to_npc_aggro_scan();
         self.sync_aggro();
@@ -1327,8 +1333,11 @@ impl Server {
             if self.entity.npcs.get(&id).is_some_and(|n| n.aura.is_some()) {
                 continue;
             }
-            self.npc_engaged_upkeep(id);
-            self.npc_feign_memory_tick(id);
+            // Bot::Process does not run NPC::Process: no hate list ageing, enrage, tether or feign memory
+            if self.entity.npcs.get(&id).is_none_or(|n| n.bot.is_none()) {
+                self.npc_engaged_upkeep(id);
+                self.npc_feign_memory_tick(id);
+            }
             self.npc_melee_tick(id).await;
         }
         let numclients = self.numclients;
@@ -1411,6 +1420,10 @@ impl Server {
                     if n.moving {
                         movement::stop_navigation(n);
                     }
+                    continue;
+                }
+                // a merc's Process (merc_process.rs) ran before the loop; a depopping one goes through the removal
+                if n.merc.is_some() && !n.p_depop {
                     continue;
                 }
                 // Bot::AI_Process (bot/ai.rs): an engaged bot still falls through to the NPC code

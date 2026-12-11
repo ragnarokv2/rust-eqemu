@@ -19,6 +19,7 @@ pub mod actionable;
 pub mod actions;
 pub mod appearance;
 pub mod db;
+pub mod heal_rotation;
 pub mod inspect;
 pub mod inventory;
 pub mod itemuse;
@@ -28,6 +29,7 @@ pub mod orders;
 pub mod owner;
 pub mod pets;
 pub mod settings;
+pub mod spelltypes;
 pub mod table;
 
 #[cfg(test)]
@@ -243,6 +245,57 @@ impl Server {
             "bot_command_pet_get_lost" => self.bot_command_pet_get_lost(id, sep),
             "bot_command_pet_remove" => self.bot_command_pet_remove(id, sep),
             "bot_command_pet_set_type" => self.bot_command_pet_set_type(id, sep).await,
+            "bot_command_heal_rotation" => self.bot_command_heal_rotation(id, sep).await,
+            "bot_command_heal_rotation_adaptive_targeting" => {
+                self.bot_command_heal_rotation_adaptive_targeting(id, sep)
+            }
+            "bot_command_heal_rotation_add_member" => {
+                self.bot_command_heal_rotation_add_member(id, sep)
+            }
+            "bot_command_heal_rotation_add_target" => {
+                self.bot_command_heal_rotation_add_target(id, sep)
+            }
+            "bot_command_heal_rotation_adjust_critical" => {
+                self.bot_command_heal_rotation_adjust_critical(id, sep)
+            }
+            "bot_command_heal_rotation_adjust_safe" => {
+                self.bot_command_heal_rotation_adjust_safe(id, sep)
+            }
+            "bot_command_heal_rotation_casting_override" => {
+                self.bot_command_heal_rotation_casting_override(id, sep)
+            }
+            "bot_command_heal_rotation_change_interval" => {
+                self.bot_command_heal_rotation_change_interval(id, sep)
+            }
+            "bot_command_heal_rotation_clear_hot" => {
+                self.bot_command_heal_rotation_clear_hot(id, sep)
+            }
+            "bot_command_heal_rotation_clear_targets" => {
+                self.bot_command_heal_rotation_clear_targets(id, sep)
+            }
+            "bot_command_heal_rotation_create" => {
+                self.bot_command_heal_rotation_create(id, sep).await
+            }
+            "bot_command_heal_rotation_delete" => {
+                self.bot_command_heal_rotation_delete(id, sep).await
+            }
+            "bot_command_heal_rotation_fast_heals" => {
+                self.bot_command_heal_rotation_fast_heals(id, sep)
+            }
+            "bot_command_heal_rotation_list" => self.bot_command_heal_rotation_list(id, sep),
+            "bot_command_heal_rotation_remove_member" => {
+                self.bot_command_heal_rotation_remove_member(id, sep)
+            }
+            "bot_command_heal_rotation_remove_target" => {
+                self.bot_command_heal_rotation_remove_target(id, sep)
+            }
+            "bot_command_heal_rotation_reset_limits" => {
+                self.bot_command_heal_rotation_reset_limits(id, sep)
+            }
+            "bot_command_heal_rotation_save" => self.bot_command_heal_rotation_save(id, sep).await,
+            "bot_command_heal_rotation_set_hot" => self.bot_command_heal_rotation_set_hot(id, sep),
+            "bot_command_heal_rotation_start" => self.bot_command_heal_rotation_start(id, sep),
+            "bot_command_heal_rotation_stop" => self.bot_command_heal_rotation_stop(id, sep),
             "bot_command_depart" => self.bot_command_depart(id, sep).await,
             "bot_command_actionable" => self.bot_command_actionable(id, sep),
             "bot_command_class_race_list" => self.bot_command_class_race_list(id, sep),
@@ -290,6 +343,9 @@ impl Server {
             }
             "bot_command_woad" => self.bot_command_look(id, sep, appearance::Look::Woad).await,
             "bot_command_stop_melee_level" => self.bot_command_stop_melee_level(id, sep).await,
+            "bot_command_spelltype_ids" => self.bot_spell_type_window(id, sep, false),
+            "bot_command_spelltype_names" => self.bot_spell_type_window(id, sep, true),
+            "bot_command_update" => self.bot_command_update(id, sep),
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,
             "bot_command_release" => self.bot_release_or_suspend(id, sep, false),
             "bot_command_suspend" => self.bot_release_or_suspend(id, sep, true),

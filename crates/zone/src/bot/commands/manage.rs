@@ -670,7 +670,10 @@ impl Server {
                 class_name(class)
             ),
         );
-        // TODO(B8): EVENT_BOT_CREATE "name id race class gender"
+        if self.quest_player_has_sub(crate::quest::Event::BotCreate) {
+            let text = format!("{name} {bot_id} {race} {class} {gender}");
+            self.quest_event_player(crate::quest::Event::BotCreate, id, &text);
+        }
         self.bot_add_starting_items(bot_id, race, class).await;
         bot_id
     }

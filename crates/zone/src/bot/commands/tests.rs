@@ -442,10 +442,35 @@ async fn a_bot_is_created_spawned_listed_camped_and_deleted() {
             run(&mut s, id, "^create Alpha 1 1 9").await.1,
             vec!["Gender: Male (0) or Female (1)"]
         );
+        // bot_command.cpp:561-572: EVENT_BOT_CREATE comes after the "Bot Created" line, "name id race class gender"
+        let dir = std::env::temp_dir().join(format!("zz_botcreate_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("testzone")).unwrap();
+        std::fs::write(
+            dir.join("testzone").join("player_v0.lua"),
+            "function event_bot_create(e)
+  e.self:Message(15, string.format('made %s %d %d %d %d', e.bot_name, e.bot_id, e.bot_race, e.bot_class, e.bot_gender))
+end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "testzone",
+            0,
+            vec![],
+            std::collections::HashMap::new(),
+            (1, 0, "Test".into()),
+            None,
+        ));
         assert_eq!(
             run(&mut s, id, "^create Alpha 1 1 male").await.1,
-            vec!["Bot Created | Name: Alpha ID: 1 Race: Human Class: Warrior"]
+            vec![
+                "Bot Created | Name: Alpha ID: 1 Race: Human Class: Warrior",
+                "made Alpha 1 1 1 0"
+            ]
         );
+        let _ = std::fs::remove_dir_all(&dir);
         let rows = db
             .raw(&format!(
                 "SELECT `name`, `owner_id`, `class`, `race`, `gender`, `level`, `size` FROM `{prefix}bot_data`"
@@ -2693,4 +2718,44 @@ async fn a_new_bot_gets_its_starting_items() {
         }
     })
     .await;
+}
+
+/// client.cpp:1233-1238 and bot_help.cpp:45-49: a command the table lacks goes to a script's EVENT_BOT_COMMAND
+/// (`bot_command` without the `^`, the words after it in `args`); an answer of 1 or more keeps the "not
+/// recognized" line away, and `^help` adds the answer to its count. embparser.cpp:2147 and lua_parser_events.cpp:1267.
+#[tokio::test(flavor = "current_thread")]
+async fn a_script_answers_an_unknown_bot_command() {
+    let (mut s, id) = server();
+    let dir = std::env::temp_dir().join(format!("zz_botcmd_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("testzone")).unwrap();
+    std::fs::write(
+        dir.join("testzone").join("player_v0.lua"),
+        "function event_bot_command(e)
+  e.self:Message(15, 'bc ' .. e.bot_command .. ' ' .. tostring(e.args[2]))
+  return e.bot_command == 'frob' and 3 or (e.bot_command == 'help' and 2 or 0)
+end",
+    )
+    .unwrap();
+    s.quests = Some(crate::quest::Quests::start(
+        vec![dir.clone()],
+        vec![],
+        "testzone",
+        0,
+        vec![],
+        std::collections::HashMap::new(),
+        (1, 0, "Test".into()),
+        None,
+    ));
+    s.bot_chat_command(id, b"^frob one two").await;
+    assert_eq!(said(&mut s, id), vec!["bc frob two"]);
+    s.bot_chat_command(id, b"^other").await;
+    assert_eq!(
+        said(&mut s, id),
+        vec!["bc other nil", "Bot command '^other' not recognized."]
+    );
+    s.bot_chat_command(id, b"^help frob").await;
+    let t = said(&mut s, id);
+    assert!(t.iter().any(|l| l == "2 bot commands listed."), "{t:?}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

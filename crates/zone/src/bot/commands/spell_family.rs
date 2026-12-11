@@ -5,8 +5,6 @@
 //!
 //! The help text is generated from the C++ (`help_text`). The priority commands are `Bot::SetSpellTypePriority` and
 //! `Bot::GetSpellTypePriority` (bot.h:624) over `set_type_setting` and `SpellSettings::get`.
-//! TODO(B6): the settings a client has for itself (`^spelldelays` and the thresholds with the owner targeted) need
-//! `Client::m_bot_spell_settings`; the commands answer that it is not ported.
 
 use super::actionable::{AbType, abm};
 use super::chat;

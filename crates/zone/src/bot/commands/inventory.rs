@@ -1,10 +1,5 @@
 //! `^inventory`, `^inventorylist` and `^inventoryremove` (zone/bot_commands/bot_inventory.cpp).
 //!
-//! TODO(B4): a bot's inventory (`Bot::GetBotItem`, `m_inv`, `BotDatabase::LoadItems`) is not built yet. The
-//! parsing, the checks and the messages are ported; the slots read as empty, so `^inventorylist` lists 23
-//! empty slots (and the database count line when `bot_inventories` has rows), and `^inventoryremove` answers
-//! that the slot is already unequipped. The item link, the lore checks and the move to the owner's
-//! inventory of `^inventoryremove` come with B4.
 
 use super::actionable::{AbType, abm};
 use super::chat;

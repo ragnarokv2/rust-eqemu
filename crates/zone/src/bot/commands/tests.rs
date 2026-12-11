@@ -2556,3 +2556,141 @@ async fn botdyearmor_checks_its_arguments_and_dyes_a_worn_piece() {
     })
     .await;
 }
+
+/// bot_command.cpp:723-775: which classes can cast a type, from the commanded spell type minimum levels.
+#[tokio::test]
+async fn usage_required_bots_lists_the_classes_that_can_cast() {
+    let (mut s, id) = server();
+    s.bot_send_usage_required_bots(id, 0);
+    assert_eq!(
+        said(&mut s, id),
+        vec!["No bots are capable of casting this spell type."]
+    );
+    let mut map = crate::bot::spells::min_levels::MinLevels::new();
+    let e = map.entry(0).or_default();
+    for class in 1..=16u8 {
+        e.insert(class, crate::bot::spells::min_levels::MinLevel::default());
+    }
+    s.bot_min_levels = map.clone();
+    s.bot_send_usage_required_bots(id, 0);
+    assert_eq!(
+        said(&mut s, id),
+        vec!["No bots are capable of casting this spell type"]
+    );
+    map.get_mut(&0).unwrap().insert(
+        11,
+        crate::bot::spells::min_levels::MinLevel {
+            min_level: 5,
+            description: "Necromancer [11]: 5".into(),
+        },
+    );
+    s.bot_min_levels = map;
+    s.bot_send_usage_required_bots(id, 0);
+    assert_eq!(
+        said(&mut s, id),
+        vec![
+            "Required bots to cast: Class [Class ID]: [Level]",
+            "Necromancer [11]: 5"
+        ]
+    );
+}
+
+/// bot_item_use.cpp:167-300: a worn item in the slot makes the line "instead of my <item>" with the remove link; a
+/// lore conflict with something worn skips the bot.
+#[tokio::test]
+async fn itemuse_names_the_worn_item_and_skips_a_lore_conflict() {
+    let (mut s, id) = server();
+    let w = spawned(&mut s, id, 1, "Warbot", 1);
+    let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    d.ID = 1001;
+    d.Slots = 1 << 13;
+    d.Races = 0xFFFF;
+    d.Classes = 1;
+    let mut worn: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    worn.ID = 1002;
+    worn.Slots = 1 << 13;
+    worn.LoreGroup = 7;
+    let worn = std::sync::Arc::new(worn);
+    s.entity
+        .npcs
+        .get_mut(&w)
+        .unwrap()
+        .bot
+        .as_deref_mut()
+        .unwrap()
+        .worn
+        .push(crate::bot::WornItem {
+            slot: 13,
+            item: worn,
+            color: 0,
+            inst: None,
+            charges: 0,
+        });
+    let put = |s: &mut Server, d: crate::item_data::ItemData| {
+        let inst = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        let inv = &mut s.entity.clients.get_mut(&id).unwrap().items.inv;
+        inv.cursor.clear();
+        inv.push_cursor(inst);
+    };
+    put(&mut s, d);
+    let (_, m) = run(&mut s, id, "^itemuse").await;
+    assert_eq!(m.len(), 1, "{m:?}");
+    assert!(m[0].contains("for my Primary instead of my "), "{m:?}");
+    assert!(m[0].contains("remove my item"), "{m:?}");
+    // the same lore group as the worn item: the bot is skipped
+    let mut d2: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    d2.ID = 1003;
+    d2.Slots = 1 << 13;
+    d2.Races = 0xFFFF;
+    d2.Classes = 1;
+    d2.LoreGroup = 7;
+    put(&mut s, d2);
+    assert!(run(&mut s, id, "^itemuse").await.1.is_empty());
+}
+
+/// bot.cpp:8843: the starting items of the race and class that the bot can wear go to `bot_inventories`.
+#[tokio::test]
+async fn a_new_bot_gets_its_starting_items() {
+    let tables: &[(&str, &str)] = &[(
+        "items",
+        "classes = 65535 AND races = 65535 AND slots > 0 LIMIT 3",
+    )];
+    itest::with_scratch(tables, |db| async move {
+        let prefix = db.t("");
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+        for q in eq_db_repos::bot_scratch::statements(&prefix) {
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+        }
+        let item = db
+            .raw(&format!(
+                "SELECT `id` FROM `{prefix}items` WHERE `classes` = 65535 AND `races` = 65535 AND `slots` > 0 LIMIT 1"
+            ))
+            .await;
+        let item: u32 = String::from_utf8_lossy(item[0][0].as_deref().unwrap())
+            .parse()
+            .unwrap();
+        db.raw(&format!(
+            "INSERT INTO `{prefix}bot_starting_items` (`races`, `classes`, `item_id`, `slot_id`, `min_expansion`, `max_expansion`) VALUES (0, 0, {item}, 13, -1, -1), (0, 0, 999999999, 14, -1, -1)"
+        ))
+        .await;
+        let (mut s, _) = itest::server(0, db.clone(), vec![]);
+        s.bot_add_starting_items(77, 1, 1).await;
+        let rows = db
+            .raw(&format!(
+                "SELECT `slot_id`, `item_id` FROM `{prefix}bot_inventories` WHERE `bot_id` = 77"
+            ))
+            .await;
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0][0].as_deref(), Some(&b"13"[..]));
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+    })
+    .await;
+}

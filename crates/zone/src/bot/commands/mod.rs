@@ -557,7 +557,6 @@ impl Server {
             "bot_command_inventory_give" => self.bot_command_inventory_give(id, sep).await,
             "bot_command_inventory_list" => self.bot_command_inventory_list(id, sep).await,
             "bot_command_inventory_remove" => self.bot_command_inventory_remove(id, sep).await,
-            // TODO(B3): the rest of the table
             _ => {
                 if let Some(c) = self.cl(id) {
                     c.message(chat::YELLOW, UNPORTED);

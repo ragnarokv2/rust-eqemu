@@ -230,7 +230,7 @@ zone/bot.cpp Bot::AI_Process	present	crates/zone/src/ai.rs	-
 zone/bot.cpp Bot::AI_Stop	unknown		-	
 zone/bot.cpp Bot::AddBotItem	present	crates/zone/src/bot/items.rs	-	
 zone/bot.cpp Bot::AddBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
-zone/bot.cpp Bot::AddBotStartingItems	present	crates/zone/src/bot/commands/manage.rs	-	
+zone/bot.cpp Bot::AddBotStartingItems	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot.cpp Bot::AddBotToGroup	present	crates/zone/src/bot/group.rs	-	
 zone/bot.cpp Bot::AdvanceHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::AmICastingForHealRotation	unknown		-	
@@ -356,7 +356,7 @@ zone/bot.cpp Bot::GetBaseSettingIDByShortName	present	crates/zone/src/bot/spells
 zone/bot.cpp Bot::GetBaseSkillDamage	present	crates/zone/src/bot/class_attacks.rs	-	
 zone/bot.cpp Bot::GetBotBaseSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::GetBotByBotClientOwnerAndBotName	present	crates/zone/src/bot/owner.rs	-	
-zone/bot.cpp Bot::GetBotItem	present	crates/zone/src/bot/commands/inventory.rs	-	
+zone/bot.cpp Bot::GetBotItem	present	crates/zone/src/bot/items.rs	-	
 zone/bot.cpp Bot::GetBotItemBySlot	present	crates/zone/src/bot/items.rs	-	
 zone/bot.cpp Bot::GetBotItemSlots	present	crates/zone/src/bot/items.rs	-	
 zone/bot.cpp Bot::GetBotItems	present	crates/zone/src/bot/items.rs	-	
@@ -493,7 +493,7 @@ zone/bot.cpp Bot::LoadAAs	present	crates/zone/src/bot/calc.rs	-
 zone/bot.cpp Bot::LoadAndSpawnAllZonedBots	present	crates/zone/src/bot/zoned.rs	-	
 zone/bot.cpp Bot::LoadBot	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::LoadBotSpellSettings	present	crates/zone/src/bot/commands/spell_settings.rs	-	
-zone/bot.cpp Bot::LoadDefaultBotSettings	present	crates/zone/src/bot/spells/settings.rs	-	
+zone/bot.cpp Bot::LoadDefaultBotSettings	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::LoadPet	present	crates/zone/src/bot/pet_db.rs	-	
 zone/bot.cpp Bot::MakePet	present	crates/zone/src/bot/pets.rs	-	
 zone/bot.cpp Bot::MaxSkill	present	crates/zone/src/bot/calc.rs	-	
@@ -774,7 +774,7 @@ zone/bot_database.cpp BotDatabase::LoadHealRotationTargets	present	crates/zone/s
 zone/bot_database.cpp BotDatabase::LoadInspectMessage	present	crates/zone/src/bot/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadItemBySlot	present	crates/zone/src/bot/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadItemSlots	present	crates/zone/src/bot/db.rs	-	
-zone/bot_database.cpp BotDatabase::LoadItems	present	crates/zone/src/bot/commands/inventory.rs	-	
+zone/bot_database.cpp BotDatabase::LoadItems	present	crates/zone/src/bot/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadOwnerOptions	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_database.cpp BotDatabase::LoadPetBuffs	present	crates/zone/src/bot/pet_db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadPetIndex	present	crates/zone/src/bot/pet_db.rs	-	
@@ -7208,13 +7208,13 @@ zone/mob.cpp Mob::CalcMaxHP	present	crates/zone/src/spell_effects.rs	-
 zone/mob.cpp Mob::CalcMaxMana	excluded	Client, NPC (npc_init_mana), Bot and Merc override it; the base version serves no live mob	-	evidence.tsv
 zone/mob.cpp Mob::CalcSeeInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CameraEffect	present	crates/zone/src/quest_api.rs	-	
-zone/mob.cpp Mob::CanClassEquipItem	present	crates/zone/src/quest_mob_reads.rs	-	
+zone/mob.cpp Mob::CanClassEquipItem	present	crates/zone/src/bot/commands/db.rs	-	
 zone/mob.cpp Mob::CanOpenDoors	present	crates/zone/src/doors.rs	-	
-zone/mob.cpp Mob::CanRaceEquipItem	present	crates/zone/src/quest_mob_reads.rs	-	
+zone/mob.cpp Mob::CanRaceEquipItem	present	crates/zone/src/bot/commands/db.rs	-	
 zone/mob.cpp Mob::CanThisClassBlock	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::CanThisClassDodge	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::CanThisClassDoubleAttack	present	crates/eq-formulas/src/formulas.rs	-	
-zone/mob.cpp Mob::CanThisClassDualWield	present	crates/zone/src/quest_mob_reads.rs	-	
+zone/mob.cpp Mob::CanThisClassDualWield	present	crates/zone/src/bot/commands/itemuse.rs	-	
 zone/mob.cpp Mob::CanThisClassParry	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::CanThisClassRiposte	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::CanThisClassTripleAttack	present	crates/zone/src/bot/attack_rounds.rs	-	
@@ -13239,7 +13239,7 @@ common/ipc_mutex.cpp IPCMutex::IPCMutex	excluded	C++ infrastructure: Rust uses s
 common/ipc_mutex.cpp IPCMutex::Lock	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/ipc_mutex.cpp IPCMutex::Unlock	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/ipc_mutex.cpp IPCMutex::~IPCMutex	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
-common/item_data.cpp EQ::ItemData::CheckLoreConflict	excluded	the two-item form is only called by the bot ^itemuse command; the client's lore check is Client::CheckLoreConflict (inventory.rs)	-	evidence.tsv
+common/item_data.cpp EQ::ItemData::CheckLoreConflict	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/item_data.cpp EQ::ItemData::IsClassBag	present	crates/zone/src/item_data.rs	-	evidence.tsv
 common/item_data.cpp EQ::ItemData::IsClassBook	present	crates/zone/src/item_data.rs	-	evidence.tsv
 common/item_data.cpp EQ::ItemData::IsClassCommon	present	crates/zone/src/item_data.rs	-	evidence.tsv

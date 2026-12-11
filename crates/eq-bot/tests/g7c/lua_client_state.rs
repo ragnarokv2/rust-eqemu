@@ -124,6 +124,12 @@ const ROUND1: &[(&str, &str, &str)] = &[
         "e.self:CountItem(1425) .. ',' .. e.self:CountItem(3646)",
         "1,1",
     ),
+    // slot 23 holds the item just added, a bare slot is -1
+    (
+        "",
+        "e.self:GetItemIDAt(23) .. ',' .. e.self:GetItemIDAt(22)",
+        "3646,-1",
+    ),
     (
         "e.self:ScribeSpell(200, 0); e.self:MemSpell(200, 1)",
         "tostring(e.self:HasSpellScribed(200)) .. ',' .. e.self:FindSpellBookSlotBySpellID(200) .. ',' .. e.self:GetSpellIDByBookSlot(0) .. ',' .. e.self:FindMemmedSpellBySlot(1) .. ',' .. e.self:FindMemmedSpellBySpellID(200) .. ',' .. e.self:MemmedCount()",
@@ -351,6 +357,83 @@ const ROUND15: &[(&str, &str, &str)] = &[(
     "2,1,1",
 )];
 
+/// Round 16 (what a fresh GM warrior of level 1 answers; the harness character): no aggro, no points, an empty
+/// account flag table and auto login name, no items worn, no corpse, a key ring with the one key
+/// round 1 added, the figures of a client that has not cast, the base faction values of the character
+const ROUND16: &[(&str, &str, &str)] = &[
+    (
+        "e.self:Duck()",
+        "e.self:GetAggroCount() .. ',' .. e.self:GetGroupPoints() .. ',' .. e.self:GetRaidPoints() .. ',' .. tostring(e.self:GetEndurancePercent() >= 0) .. ',' .. tostring(e.self:IsCrouching())",
+        "0,0,0,true,false",
+    ),
+    (
+        "",
+        "tostring(e.self:GetAccountAge() >= 0) .. ',' .. tostring(e.self:IsNameChangeAllowed()) .. ',' .. '[' .. e.self:GetAutoLoginCharacterName() .. ']' .. ',' .. tostring(next(e.self:GetAccountFlags()) == nil)",
+        "true,false,[],true",
+    ),
+    (
+        "",
+        "e.self:GetItemIDAt(2) .. ',' .. e.self:GetAugmentIDAt(23, 0) .. ',' .. e.self:GetRawItemAC()",
+        // an empty slot and a slot without augment are -1
+        "-1,-1,0",
+    ),
+    (
+        "e.self:KeyRingList()",
+        "tostring(e.self:HasItemOnCorpse(1001)) .. ',' .. e.self:GetCorpseID(1) .. ',' .. e.self:GetCorpseItemAt(0, 0) .. ',' .. #e.self:GetKeyRing()",
+        "false,0,0,0",
+    ),
+    (
+        "",
+        "e.self:GetHealAmount() .. ',' .. e.self:GetSpellDamage() .. ',' .. e.self:GetInstrumentMod(200) .. ',' .. e.self:CalcATK() .. ',' .. tostring(e.self:CalcPriceMod(nil) == 1)",
+        "0,0,10,0,true",
+    ),
+    (
+        "e.self:SetFactionLevel(e.self:CharacterID(), 0, 1, 1, 201); e.self:SetFactionLevel2(e.self:CharacterID(), 221, 1, 1, 201, 50, 0)",
+        "e.self:GetModCharacterFactionLevel(221) .. ',' .. e.self:GetModCharacterFactionLevel(219) .. ',' .. e.self:GetModCharacterFactionLevel(99999999)",
+        // 221 is 150 for the character (a base of 100 and 50 of its deity) until round 1 gives it another deity:
+        // 100 is what is left, 219 and an unknown faction have nothing; a GM is not moved by SetFactionLevel
+        "100,0,0",
+    ),
+    (
+        "",
+        "e.self:GetFactionLevel(e.self:CharacterID(), 0, 1, 1, 201, 221, nil) .. ',' .. e.self:GetFactionLevel(e.self:CharacterID(), 0, 1, 1, 201, 219, nil)",
+        "4,5",
+    ),
+];
+
+/// Round 17: the name change, the auto login name, base stats, the skills, the GM and title calls
+const ROUND17: &[(&str, &str, &str)] = &[
+    (
+        "e.self:GrantNameChange(); e.self:GrantPetNameChange(); e.self:SetAutoLoginCharacterName('Cliauto')",
+        "tostring(e.self:IsNameChangeAllowed()) .. ',' .. e.self:GetAutoLoginCharacterName()",
+        "true,Cliauto",
+    ),
+    (
+        "e.self:SetStats(0, 77); e.self:SetStats(1, 50); e.self:IncStats(1, 5)",
+        "e.self:GetBaseSTR() .. ',' .. e.self:GetBaseSTA()",
+        "77,60",
+    ),
+    (
+        "e.self:SetSkill(7, 20); e.self:IncreaseSkill(7, 5); e.self:AddSkill(1, 500); e.self:MaxSkills()",
+        // AddSkill and MaxSkills raise a skill to its cap for the level (the cap depends on the level earlier rounds left)
+        "tostring(e.self:GetRawSkill(1) >= 10) .. ',' .. tostring(e.self:GetRawSkill(2) >= 10) .. ',' .. tostring(e.self:GetRawSkill(7) >= 21)",
+        "true,true,true",
+    ),
+    (
+        "e.self:SetGM(true); e.self:SetHideMe(false); e.self:SetTitleSuffix('g7c'); e.self:EnableTitleSet(1)",
+        "tostring(e.self:GetGM())",
+        "true",
+    ),
+    ("e.self:KeyRingClear()", "'ok'", "ok"),
+];
+
+/// Round 18: the name change is cleared again, the key ring is empty
+const ROUND18: &[(&str, &str, &str)] = &[(
+    "e.self:ClearNameChange()",
+    "tostring(e.self:IsNameChangeAllowed()) .. ',' .. #e.self:GetKeyRing()",
+    "false,0",
+)];
+
 fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     let mut s = String::from(
         "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_command(e)\n",
@@ -373,9 +456,9 @@ fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     s
 }
 
-const ALL_ROUNDS: [&[(&str, &str, &str)]; 15] = [
+const ALL_ROUNDS: [&[(&str, &str, &str)]; 18] = [
     ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6, ROUND7, ROUND8, ROUND9, ROUND10, ROUND11,
-    ROUND12, ROUND13, ROUND14, ROUND15,
+    ROUND12, ROUND13, ROUND14, ROUND15, ROUND16, ROUND17, ROUND18,
 ];
 
 #[test]
@@ -385,6 +468,9 @@ fn group7c_client_state_round_trips() {
     std::fs::create_dir_all(&global).unwrap();
     let tweaks = vec![
         "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1425, 3646)".to_string(),
+        // the factions the character-level checks of round 16 read
+        "INSERT IGNORE INTO {p}faction_list SELECT * FROM faction_list WHERE id IN (219, 221)".to_string(),
+        "INSERT IGNORE INTO {p}faction_list_mod SELECT * FROM faction_list_mod WHERE faction_id IN (219, 221)".to_string(),
         "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 200".to_string(),
         "INSERT INTO {p}alternate_currency (id, item_id) VALUES (1, 1425)".to_string(),
         // the disciplines of the warrior (and every other class) up to level 20
@@ -473,6 +559,11 @@ fn group7c_client_state_round_trips() {
                 bad
             );
         }
+        // KeyRingList tells the client the keys it has
+        assert!(
+            bot.with_model(|m| m.texts.iter().any(|x| x.contains("Keys on Keyring:"))),
+            "no key ring line arrived"
+        );
         let _ = std::fs::remove_file(global.join("global_player.lua"));
     });
 }

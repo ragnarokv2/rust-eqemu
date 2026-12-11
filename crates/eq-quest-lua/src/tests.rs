@@ -575,6 +575,15 @@ Two	X	5	"
         if id == NPC && key == "GetSpecialAbility" {
             return Some(f64::from(u8::from(matches!(args[0] as u32, 1 | 2))));
         }
+        // Mob::GetSkill reads the skill table of the mob
+        if key == "GetSkill" {
+            return self
+                .mobs
+                .borrow()
+                .get(&id)
+                .and_then(|i| i.skills.get(args[0] as usize))
+                .map(|v| f64::from(*v));
+        }
         if id == CLIENT && key == "GetWID" {
             return Some(42.0);
         }

@@ -87,7 +87,7 @@ Bot:GetSpellDamage	missing		tests/g7c/lua_client_state.rs	method
 Bot:GetSpellRecastTimer	missing			method, 2 overloads
 Bot:HasAugmentEquippedByID	missing		tests/g7c/lua_inventory.rs	method
 Bot:HasBotItem	missing			method
-Bot:HasBotSpellEntry	missing			method
+Bot:HasBotSpellEntry	present	crates/eq-quest-lua		method
 Bot:HasItemEquippedByID	missing		tests/g7c/lua_inventory.rs	method
 Bot:IsGrouped	missing		tests/g7c/lua_client_profile.rs	method
 Bot:IsSitting	present	crates/eq-quest-lua/src/api.rs	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs tests/scenarios/merc_hire.rs	evidence.tsv

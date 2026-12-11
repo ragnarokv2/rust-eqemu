@@ -439,7 +439,7 @@ mod tests {
     async fn a_moving_bard_checks_idle_casts() {
         let (mut s, bot, _, _) = world().await;
         let due = std::cell::Cell::new(0);
-        let mut go = |s: &mut crate::Server| {
+        let go = |s: &mut crate::Server| {
             s.bot_try_bard_movement_casts(bot, || {
                 due.set(due.get() + 1);
                 true

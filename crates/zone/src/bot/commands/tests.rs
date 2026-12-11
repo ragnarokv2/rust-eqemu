@@ -2912,16 +2912,20 @@ async fn camp_starts_the_bot_camp_timer_and_it_camps_every_bot() {
     assert!(s.entity.npcs[&warrior].p_depop);
 }
 
-/// `Client:CampAllBots([class])` (Lua) asks every bot of the owner (of one class when given) to camp on its next Process.
+/// `Client:CampAllBots([class])` (Lua) is `Bot::BotOrderCampAll`: every bot of the owner (of one class when given) camps
+/// at once.
 #[tokio::test]
-async fn the_lua_camp_all_bots_marks_the_owners_bots_to_camp() {
+async fn the_lua_camp_all_bots_camps_the_owners_bots_at_once() {
     let (mut s, id) = server();
     let warrior = spawned(&mut s, id, 1, "Bota", 1);
     let cleric = spawned(&mut s, id, 2, "Botb", 2);
-    let camp = |s: &Server, n: u16| s.entity.npcs[&n].bot.as_deref().unwrap().process.camp;
-    s.quest_mob_op(id, eq_quest_lua::MobOp::BotCampAll { class_id: 2 });
-    assert_eq!(camp(&s, warrior), None, "another class stays");
-    assert_eq!(camp(&s, cleric), Some(true));
-    s.quest_mob_op(id, eq_quest_lua::MobOp::BotCampAll { class_id: 0 });
-    assert_eq!(camp(&s, warrior), Some(true));
+    let camp = |class_id| eq_quest_lua::HostAction::MobOp {
+        id: u32::from(id),
+        op: eq_quest_lua::MobOp::BotCampAll { class_id },
+    };
+    s.quest_do(camp(2)).await;
+    assert!(!s.entity.npcs[&warrior].p_depop, "another class stays");
+    assert!(s.entity.npcs[&cleric].p_depop);
+    s.quest_do(camp(0)).await;
+    assert!(s.entity.npcs[&warrior].p_depop);
 }

@@ -483,21 +483,8 @@ impl Server {
                 }
             }
             MobOp::BotEscape => self.bot_escape(id),
-            // `Bot::BotOrderCampAll`: each bot of the owner (of the class) camps on its next Process, like `Bot:Camp()`
-            MobOp::BotCampAll { class_id } => {
-                let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
-                    return;
-                };
-                for n in self.entity.npcs.values_mut() {
-                    let class_ok = class_id == 0 || n.class_ == class_id;
-                    if let Some(b) = n.bot.as_deref_mut()
-                        && class_ok
-                        && b.owner_character_id == cid
-                    {
-                        b.process.camp = Some(true);
-                    }
-                }
-            }
+            // awaited in `quest_do` (`Bot::BotOrderCampAll` camps every bot at once)
+            MobOp::BotCampAll { .. } => {}
             MobOp::BotCamp { save } => {
                 // `Bot::Camp` saves (a database write): the bot's next Process does it
                 if let Some(b) = self

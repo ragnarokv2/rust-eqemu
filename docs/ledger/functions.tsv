@@ -622,8 +622,8 @@ zone/bot_commands/bot_apply_poison.cpp bot_command_apply_poison	present	crates/z
 zone/bot_commands/bot_apply_potion.cpp bot_command_apply_potion	unknown		-	
 zone/bot_commands/bot_attack.cpp bot_command_attack	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_behind_mob.cpp bot_command_behind_mob	present	crates/zone/src/bot/commands/base_toggles.rs	-	
-zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_buffs	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_pet_buffs	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_buffs	present	crates/zone/src/bot/commands/blocked_buffs_cmd.rs	-	
+zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_pet_buffs	present	crates/zone/src/bot/commands/blocked_buffs_cmd.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_bot	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_camp	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_clone	present	crates/zone/src/bot/commands/table.rs	-	

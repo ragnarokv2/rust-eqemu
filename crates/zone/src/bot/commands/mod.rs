@@ -19,6 +19,7 @@ pub mod actionable;
 pub mod actions;
 pub mod appearance;
 pub mod base_toggles;
+pub mod blocked_buffs_cmd;
 pub mod cast;
 pub mod copy_settings;
 pub mod db;
@@ -485,6 +486,8 @@ impl Server {
             "bot_command_copy_settings" => self.bot_command_copy_settings(id, sep).await,
             "bot_command_default_settings" => self.bot_command_default_settings(id, sep).await,
             "bot_command_timer" => self.bot_command_timer(id, sep),
+            "bot_command_blocked_buffs" => self.bot_command_blocked_buffs(id, sep, false).await,
+            "bot_command_blocked_pet_buffs" => self.bot_command_blocked_buffs(id, sep, true).await,
             "bot_command_update" => self.bot_command_update(id, sep),
             "bot_command_cast" => self.bot_command_cast(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,

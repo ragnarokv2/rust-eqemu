@@ -2171,3 +2171,49 @@ async fn a_bot_blocked_buff_list_is_saved_and_loaded() {
     })
     .await;
 }
+
+/// bot_blocked_buffs.cpp:20-473: spells are added to and removed from a grouped bot's blocked list, the list shows
+/// them with a link, wipe empties it; the pet list is separate; the rule turns the command off.
+#[tokio::test]
+async fn blockedbuffs_add_list_remove_and_wipe() {
+    let (mut s, bot, owner) = grouped_world(1).await;
+    s.rules.set("Bots:AllowBotBlockedBuffs", "false");
+    assert_eq!(
+        run(&mut s, owner, "^blockedbuffs list").await.1,
+        vec!["This command is disabled."]
+    );
+    s.rules.set("Bots:AllowBotBlockedBuffs", "true");
+    let mut sp = crate::spell_effects::tests::spell(202, 0, 1, 0, false);
+    sp.name = "Courage".into();
+    sp.formula.target_type = 5;
+    sp.formula.good_effect = 1;
+    s.spells.insert_for_test(sp);
+    target(&mut s, owner, bot);
+    assert_eq!(
+        run(&mut s, owner, "^blockedbuffs add 99999").await.1,
+        vec!["You must enter a valid spell ID."]
+    );
+    assert_eq!(
+        run(&mut s, owner, "^blockedbuffs add 202").await.1,
+        vec!["Warbot is now blocking Courage [#202]"]
+    );
+    assert!(s.bot_is_blocked_buff(bot, 202, false));
+    assert!(!s.bot_is_blocked_buff(bot, 202, true));
+    let (_, m) = run(&mut s, owner, "^blockedbuffs list").await;
+    assert!(
+        m[0].starts_with("Warbot says, 'Courage [#202] is currently blocked. ["),
+        "{m:?}"
+    );
+    assert_eq!(
+        run(&mut s, owner, "^blockedpetbuffs add 202").await.1,
+        vec!["Warbot is now blocking Courage [#202] on their pet."]
+    );
+    assert_eq!(
+        run(&mut s, owner, "^blockedbuffs wipe").await.1,
+        vec!["Warbot says, I have wiped my blocked buffs list.'"]
+    );
+    assert_eq!(
+        run(&mut s, owner, "^blockedbuffs list").await.1,
+        vec!["Warbot says, 'I am not currently blocking any buffs.'"]
+    );
+}

@@ -1,5 +1,4 @@
 //! `^copysettings` (zone/bot_commands/bot_copy_settings.cpp).
-//! TODO(B6): `CopyBotBlockedBuffs` / `CopyBotBlockedPetBuffs` wait for bot/blocked_buffs.rs.
 //! Upstream bug not copied: the `spellsettings` option calls `from->ResetBotSpellSettings()`, which wipes the
 //! source bot's spell settings and copies nothing; it copies them with `CopyBotSpellSettings` here.
 
@@ -266,7 +265,8 @@ impl Server {
                 }
             }
             self.bot_copy_spell_settings(from, to).await;
-            // TODO(B6): CopyBotBlockedBuffs, CopyBotBlockedPetBuffs
+            self.bot_copy_blocked_buffs(from, to, false);
+            self.bot_copy_blocked_buffs(from, to, true);
             output = "settings were".into();
         } else if misc {
             self.bot_copy_base(from, to).await;
@@ -289,8 +289,10 @@ impl Server {
                 }
                 output = "spell type settings were".into();
             }
-        } else if blocked || blocked_pet {
-            // TODO(B6): CopyBotBlockedBuffs / CopyBotBlockedPetBuffs
+        } else if blocked {
+            self.bot_copy_blocked_buffs(from, to, false);
+        } else if blocked_pet {
+            self.bot_copy_blocked_buffs(from, to, true);
         } else if setting_type != u16::MAX {
             let cat = setting_type as u8;
             let name = category_name(category_id_by_short_name(&option_arg) as u8);

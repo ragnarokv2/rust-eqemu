@@ -1,5 +1,4 @@
 //! `^defaultsettings` (zone/bot_commands/bot_default_settings.cpp): restores a bot's settings to their defaults.
-//! TODO(B6): `Bot::ClearBotBlockedBuffs` (the `all` option) waits for bot/blocked_buffs.rs.
 
 use super::actionable::{AbType, abm};
 use super::chat;
@@ -247,7 +246,15 @@ impl Server {
                     }
                 }
                 self.bot_reset_spell_settings(bot).await;
-                // TODO(B6): ClearBotBlockedBuffs
+                // Bot::ClearBotBlockedBuffs
+                if let Some(b) = self
+                    .entity
+                    .npcs
+                    .get_mut(&bot)
+                    .and_then(|n| n.bot.as_deref_mut())
+                {
+                    b.blocked_buffs.clear();
+                }
                 output = "settings were reset".into();
             } else if misc {
                 self.bot_default_base(bot, stance).await;

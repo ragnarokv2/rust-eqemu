@@ -627,22 +627,14 @@ impl Server {
                 } else {
                     12265
                 })
-            } else if self
-                .groups
-                .get_group_by_client_name(&invitee_name)
-                .is_some()
-            {
+            } else if !self.merc_only_or_no_group(invitee_id) {
                 self.rules
                     .b("Character:OnInviteReceiveAlreadyinGroupMessage")
                     .then_some(12265)
             } else {
                 None
             };
-            let refused = invitee_raid.is_some()
-                || self
-                    .groups
-                    .get_group_by_client_name(&invitee_name)
-                    .is_some();
+            let refused = invitee_raid.is_some() || !self.merc_only_or_no_group(invitee_id);
             if refused {
                 if let Some(m) = message
                     && let Some(c) = self.cl(id)
@@ -683,12 +675,7 @@ impl Server {
             .cl(id)
             .and_then(|c| c.pending_group_invite.take())
             .is_some_and(|p| p.eq_ignore_ascii_case(&inviter_name));
-        if !invited
-            || self
-                .groups
-                .get_group_by_client_name(&invitee_name)
-                .is_some()
-        {
+        if !invited || !self.merc_only_or_no_group(id) {
             return;
         }
         // Client::GroupFollow: an inviter in a raid takes the invitee into its raid group (the
@@ -697,6 +684,10 @@ impl Server {
         if let Some(inviter_id) = self.entity.by_name(inviter_name.as_bytes())
             && let Some(rid) = self.raid_of_client(inviter_id)
         {
+            // suspend the merc while in a raid (Client::GroupFollow, client.cpp:5062)
+            if let Some(m) = self.get_merc(id) {
+                self.merc_suspend(m).await;
+            }
             let Some(r) = self.raids.raids.get(&rid) else {
                 return;
             };
@@ -719,6 +710,11 @@ impl Server {
             }
         }
         if let Some(inviter_id) = self.entity.by_name(inviter_name.as_bytes()) {
+            // the merc leaves its old group before the client joins the new one (client.cpp:5183)
+            let merc = self.get_merc(id);
+            if let Some(m) = merc {
+                self.merc_leave_group(m).await;
+            }
             let inviter_char_id = self.cl(inviter_id).map_or(0, |c| c.character_id);
             let gid = if let Some(g) = self.groups.get_group_by_client_name(&inviter_name) {
                 g.id
@@ -739,6 +735,10 @@ impl Server {
             };
             if let Some(group) = self.groups.get_group_mut(gid) {
                 if !group.add_member(invitee_name.clone(), invitee_char_id, false) {
+                    // if the client could not join the new group it regroups with its merc
+                    if let Some(m) = merc {
+                        self.merc_join_client_group(m).await;
+                    }
                     return;
                 }
             }
@@ -785,6 +785,10 @@ impl Server {
             sj.gid = gid;
             strcpy(&mut sj.member_name, invitee_name.as_bytes());
             self.world.send(OP_GROUP_JOIN, pod::bytes(&sj));
+            // the merc joins the client's new group
+            if let Some(m) = self.get_merc(id) {
+                self.merc_join_client_group(m).await;
+            }
         } else {
             // Cross-zone follow
             let mut sgf: ServerGroupFollow_Struct = pod::zeroed();
@@ -1460,7 +1464,10 @@ impl Server {
                     return;
                 };
                 let invitee_name = cstr(&gi.invitee_name);
-                if let Some(invitee_id) = self.entity.by_name(&invitee_name) {
+                if let Some(invitee_id) = self.entity.by_name(&invitee_name)
+                    && self.merc_only_or_no_group(invitee_id)
+                    && self.raid_of_client(invitee_id).is_none()
+                {
                     let gg = GroupGeneric_Struct {
                         name1: gi.invitee_name,
                         name2: gi.inviter_name,

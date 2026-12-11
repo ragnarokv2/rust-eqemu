@@ -737,7 +737,7 @@ impl Server {
         // a pet's damage and kills belong to its owner (GetUltimateOwner)
         let credited = self
             .hate_damage_top(&n.combat.hate)
-            .map(|id| self.ultimate_owner(id));
+            .map(|id| self.exp_credit_of(id));
         let source_owner = self.ultimate_owner(source);
         self.entity.queue_clients(
             None,

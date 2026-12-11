@@ -759,7 +759,7 @@ impl Server {
     /// The `AI_target_check_timer` part of `AI_Process`: an NPC that is not an `npc_aggro` one
     /// wipes the NPCs from its hate list (to prevent a faction war) but keeps clients and
     /// client pets.
-    fn ai_target_check(&mut self, id: u16) {
+    pub(crate) fn ai_target_check(&mut self, id: u16) {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
@@ -776,13 +776,18 @@ impl Server {
             .ids()
             .filter(|h| !self.entity.clients.contains_key(h))
             .filter(|h| {
-                // the pet of a client stays on the list
-                !self
-                    .entity
-                    .npcs
-                    .get(h)
-                    .and_then(|o| o.pet.as_ref())
-                    .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
+                // a merc stays on the list (`IsOfClientBotMerc`), and so does the pet of a client or of a merc
+                !self.entity.npcs.get(h).is_some_and(|o| {
+                    o.merc.is_some()
+                        || o.pet.as_ref().is_some_and(|p| {
+                            self.entity.clients.contains_key(&p.owner)
+                                || self
+                                    .entity
+                                    .npcs
+                                    .get(&p.owner)
+                                    .is_some_and(|m| m.merc.is_some())
+                        })
+                })
             })
             .collect();
         if let Some(n) = self.entity.npcs.get_mut(&id) {

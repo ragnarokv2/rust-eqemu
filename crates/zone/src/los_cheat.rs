@@ -102,12 +102,12 @@ impl Server {
     /// `Mob::CheckDoorLoSCheat(other)`: false when a closed door that needs a key or a lockpick (or that NPCs never
     /// open) is between `id` and `other` in one of `Map:ZonesToCheckDoorCheat`.
     fn check_door_los_cheat(&self, id: u16, other: u16, a: Body, b: Body) -> bool {
-        // an NPC that has this mob on its hate list needs no door between them
+        // an NPC (not a merc: `!other->IsOfClientBotMerc()`) that has this mob on its hate list needs no door between them
         if self
             .entity
             .npcs
             .get(&other)
-            .is_some_and(|n| n.combat.hate.contains(id))
+            .is_some_and(|n| n.merc.is_none() && n.combat.hate.contains(id))
         {
             return true;
         }

@@ -1371,6 +1371,10 @@ impl Server {
         {
             n.mob.mana = (n.mob.mana - i64::from(c.mana)).max(0);
         }
+        // Mob::CastedSpellFinished: TrySympatheticProc (a merc's; an NPC's is no client, bot or merc)
+        if self.entity.npcs.get(&id).is_some_and(|n| n.merc.is_some()) {
+            self.try_sympathetic_proc(id, target, &spell).await;
+        }
         self.npc_cast_finished(id, true);
     }
 }

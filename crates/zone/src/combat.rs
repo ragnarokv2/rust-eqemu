@@ -2805,7 +2805,8 @@ impl Server {
                         body: n.into(),
                         // GetHP() * 100 / GetMaxHP() < 20
                         wounded: n.max_hp != 0 && n.current_hp * 100 / n.max_hp < 20,
-                        may_tank: n.ai.special[ALLOWED_TO_TANK] != 0,
+                        // a merc at the top of the list is a client type that holds the mob (hate_list.cpp:490)
+                        may_tank: n.ai.special[ALLOWED_TO_TANK] != 0 || n.merc.is_some(),
                     };
                     (id, hated)
                 })

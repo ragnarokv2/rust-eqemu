@@ -40,6 +40,7 @@ pub mod spell_settings;
 pub mod spelltypes;
 pub mod table;
 pub mod timer;
+pub mod track;
 
 #[cfg(test)]
 mod tests;
@@ -488,6 +489,7 @@ impl Server {
             "bot_command_timer" => self.bot_command_timer(id, sep),
             "bot_command_blocked_buffs" => self.bot_command_blocked_buffs(id, sep, false).await,
             "bot_command_blocked_pet_buffs" => self.bot_command_blocked_buffs(id, sep, true).await,
+            "bot_command_track" => self.bot_command_track(id, sep),
             "bot_command_update" => self.bot_command_update(id, sep),
             "bot_command_cast" => self.bot_command_cast(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,

@@ -2247,3 +2247,32 @@ async fn petgetlost_releases_summoned_pets_only() {
     assert!(s.entity.npcs[&pet].p_depop);
     assert!(s.pet_of(bot).is_none());
 }
+
+/// bot_track.cpp:20-89, bot.cpp:7608: the best tracker of the owner's bots is picked (a Ranger first, a Druid or Bard
+/// only without a scope), says its tracking, and the owner gets the window of the trackable mobs in range, named by
+/// their con colour.
+#[tokio::test]
+async fn track_shows_the_spawn_window_of_the_best_tracker() {
+    let (mut s, id) = server();
+    assert_eq!(
+        run(&mut s, id, "^track").await.1,
+        vec!["No bots are capable of performing this action"]
+    );
+    let _ranger = spawned(&mut s, id, 1, "Rangerbot", 4);
+    let mut t = crate::npc_types::NpcType::default();
+    t.trackable = true;
+    t.level = 10;
+    t.name = "a_rat".into();
+    let mut npc = crate::npc::Npc::new(std::sync::Arc::new(t), 0, [12.0, 22.0, 30.0, 0.0], None);
+    npc.name = b"a_rat".to_vec();
+    npc.level = 10;
+    s.add_npc(npc);
+    run(&mut s, id, "^track local").await;
+    let w = popups(&mut s, id);
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert_eq!(w[0].0, "Bot Tracking Window");
+    assert!(
+        w[0].1.contains("a rat<br>") && w[0].1.ends_with("</c>"),
+        "{w:?}"
+    );
+}

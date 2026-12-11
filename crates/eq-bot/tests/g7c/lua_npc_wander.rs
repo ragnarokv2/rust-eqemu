@@ -70,6 +70,42 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetBucket('g7c_k') .. ',' .. tostring(tonumber(e.self:GetBucketExpires('g7c_k')) > 1700000000) .. ',' .. tostring(tonumber(e.self:GetBucketRemaining('g7c_k')) >= 50 and tonumber(e.self:GetBucketRemaining('g7c_k')) <= 60) .. ',[' .. e.self:GetBucketKey() .. ']'",
         "v,true,true,[]",
     ),
+    // AI spells have no Lua readback (the calls must not break the NPC; ReloadSpells empties the list again), a slow
+    // mitigation of 0 is the default, the spawn point has the GM's heading
+    (
+        0,
+        "e.self:AddAISpell(0, 200, 2, 10, 1000, 0); e.self:RemoveAISpell(200); e.self:ReloadSpells()",
+        "e.self:GetNPCSpellsID() .. ',' .. e.self:GetSlowMitigation() .. ',' .. tostring(e.self:GetSpawnPointH() >= 0 and e.self:GetSpawnPointH() <= 512)",
+        "0,0,true",
+    ),
+    // a swarm timer does not depop a plain NPC
+    (
+        1,
+        "e.self:StartSwarmTimer(1000)",
+        "tostring(eq.get_entity_list():GetNPCByNPCTypeID(1900131).valid)",
+        "true",
+    ),
+    // RecalculateSkills: double attack (skill 20) is level * 5
+    (
+        2,
+        "e.self:RecalculateSkills()",
+        "tostring(e.self:GetSkill(20) == e.self:GetLevel() * 5)",
+        "true",
+    ),
+    // a roam box only stores the box (a roamer is an NPC on a grid)
+    (
+        5,
+        "e.self:SetSimpleRoamBox(100, 50, 5000); e.self:AI_SetRoambox(50, 100, -100, 100, -100); e.self:SetSaveWaypoint(1); e.self:SetWaypointPause()",
+        "tostring(e.self:IsRoamer())",
+        "false",
+    ),
+    // the chat lines go to the client (the bot checks them below); ScaleNPC sets the level
+    (
+        7,
+        "local gm = eq.get_entity_list():GetClientByName('Wandergm'); e.self:DisplayWaypointInfo(gm); e.self:DescribeSpecialAbilities(gm); e.self:PickPocket(gm); e.self:DoClassAttacks(gm); e.self:NextGuardPosition(); e.self:ScaleNPC(7)",
+        "e.self:GetLevel()",
+        "7",
+    ),
 ];
 
 #[test]
@@ -175,6 +211,13 @@ fn group7c_npc_wander_calls() {
             }
         }
         assert!(bad.is_empty(), "{} wrong: {:#?}", bad.len(), bad);
+        // DisplayWaypointInfo and DescribeSpecialAbilities talk to the client
+        for line in ["Waypoint Info for WanderNpc", "has no special abilities."] {
+            assert!(
+                gm.with_model(|m| m.texts.iter().any(|x| x.contains(line))),
+                "the client never got a line with {line:?}"
+            );
+        }
         let _ = std::fs::remove_file(global.join("global_npc.lua"));
     });
 }

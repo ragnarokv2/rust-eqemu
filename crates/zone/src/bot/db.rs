@@ -295,16 +295,15 @@ pub async fn save_all_armor_color_by_slot(db: &Db, owner_id: u32, slot_id: i16, 
     true
 }
 
-/// `BotDatabase::SaveAllArmorColors` (bot_database.cpp:1689). Upstream's query lists eight slots (Head, Chest,
-/// Arms, Wrist1, Wrist2, Hands, Legs, Feet) for seven `{}` and the owner `{}` after them: `fmt` takes the extra
-/// argument off the end, so the seven armour slots are coloured for the bots whose `owner_id` is 19 (`slotFeet`),
-/// not the owner's. Kept as it is.
+/// `BotDatabase::SaveAllArmorColors` (bot_database.cpp:1689): the colour of seven armour slots (Head, Chest,
+/// Arms, Wrist1, Wrist2, Hands, Legs) of every bot of the owner. Upstream lists eight slots for seven `{}` and
+/// the extra one lands in the owner's place (`owner_id = 19`: another player's bots); here the owner is the owner.
 pub async fn save_all_armor_colors(db: &Db, owner_id: u32, rgb: u32) -> bool {
     if owner_id == 0 {
         return false;
     }
     db.raw_ok(&format!(
-        "UPDATE `{}` SET `inst_color` = {rgb} WHERE `slot_id` IN (2, 17, 7, 9, 10, 12, 18) AND `bot_id` IN (SELECT `bot_id` FROM `{}` WHERE `owner_id` = 19)",
+        "UPDATE `{}` SET `inst_color` = {rgb} WHERE `slot_id` IN (2, 17, 7, 9, 10, 12, 18) AND `bot_id` IN (SELECT `bot_id` FROM `{}` WHERE `owner_id` = {owner_id})",
         db.t("bot_inventories"),
         db.t("bot_data")
     ))
@@ -318,7 +317,7 @@ mod inventory_tests {
     use crate::itest;
 
     /// bot_database.cpp:1075-1228, 1678-1696: the one-slot reads and writes of `bot_inventories`, the colour
-    /// updates, and the owner-wide colour calls (`SaveAllArmorColors` colours the bots of owner 19, see its doc).
+    /// updates, and the owner-wide colour calls.
     #[tokio::test]
     async fn the_slot_reads_writes_and_colours() {
         itest::with_scratch(&[], |db| async move {
@@ -387,10 +386,13 @@ mod inventory_tests {
             assert!(!save_all_armor_color_by_slot(&db, 0, 2, 5).await);
             assert!(save_all_armor_color_by_slot(&db, 5, 2, 99).await);
             assert_eq!((color(11, 2).await, color(12, 2).await, color(13, 2).await), ("99".into(), "99".into(), "0".into()));
-            // the quirk: the bots of owner 19 get it, whoever the owner is
+            // the owner's bots only, the seven slots (not 13, not another owner's)
             assert!(!save_all_armor_colors(&db, 0, 5).await);
             assert!(save_all_armor_colors(&db, 5, 55).await);
-            assert_eq!((color(13, 17).await, color(11, 17).await, color(13, 13).await), ("55".into(), "88".into(), "0".into()));
+            assert_eq!(
+                (color(11, 17).await, color(12, 17).await, color(13, 17).await, color(11, 13).await),
+                ("55".into(), "55".into(), "0".into(), "0".into())
+            );
         })
         .await;
     }

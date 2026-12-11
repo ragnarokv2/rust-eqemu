@@ -203,7 +203,16 @@ impl Server {
             AbType::OwnerRaid if has(abm::OWNER_RAID) => self.sbl_my_raid_bots(owner),
             AbType::TargetGroup if has(abm::TARGET_GROUP) => self.sbl_targets_grouped_bots(owner),
             AbType::NamesGroup if has(abm::NAMES_GROUP) => self.sbl_names_grouped_bots(owner, name),
-            // TODO(B6): Mmr: `GetMaxMeleeRange()` is a bot setting, default off
+            // PopulateSBL_ByAtMMR: the bots that stay at their max melee range (`GetMaxMeleeRange()`)
+            AbType::Mmr if has(abm::MMR) => spawned
+                .iter()
+                .copied()
+                .filter(|b| {
+                    self.entity.npcs[b].bot.as_deref().is_some_and(|s| {
+                        s.get_base_setting(crate::bot::spells::settings::base::MAX_MELEE_RANGE) != 0
+                    })
+                })
+                .collect(),
             _ => vec![],
         };
         if sbl.is_empty() && ab_type != AbType::All {

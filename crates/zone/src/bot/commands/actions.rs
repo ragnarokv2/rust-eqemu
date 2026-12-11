@@ -45,12 +45,13 @@ impl Server {
             return;
         }
         let pos = self.entity.clients[&id].position;
+        let now_s = crate::timer::current_time() as f64 / 1000.0;
         for &b in &sbl {
             if let Some(n) = self.entity.npcs.get_mut(&b) {
                 n.combat.hate.clear();
                 n.combat.target = None;
                 // Mob::Teleport(position): the heading too
-                crate::movement::teleport(n, pos[0], pos[1], pos[2], pos[3]);
+                crate::movement::teleport_to_follow_goal(n, pos[0], pos[1], pos[2], pos[3], now_s);
             }
             self.do_anim(b, 0);
             // HasPet: a pet that is controllable forgets its fight, then it is teleported to the client too
@@ -61,7 +62,9 @@ impl Server {
                         n.combat.hate.clear();
                         n.combat.target = None;
                     }
-                    crate::movement::teleport(n, pos[0], pos[1], pos[2], pos[3]);
+                    crate::movement::teleport_to_follow_goal(
+                        n, pos[0], pos[1], pos[2], pos[3], now_s,
+                    );
                 }
             }
         }

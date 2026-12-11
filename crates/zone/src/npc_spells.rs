@@ -1438,11 +1438,32 @@ impl Server {
             }
         }
         // SpellFinished: the mana is used up (a script's cast uses the item slot: free)
-        if let Some(n) = self.entity.npcs.get_mut(&id)
-            && let Some(c) = n.mob.casting.active.as_ref()
-            && c.ai_index != usize::MAX
-        {
-            n.mob.mana = (n.mob.mana - i64::from(c.mana)).max(0);
+        // through GetActSpellCost (the cost foci), never more than it has, or paid in hit points (SE_HPToMana)
+        let used = self
+            .entity
+            .npcs
+            .get(&id)
+            .and_then(|n| n.mob.casting.active.as_ref())
+            .filter(|c| c.ai_index != usize::MAX)
+            .map(|c| c.mana as i32);
+        if let Some(used) = used {
+            let cost = i64::from(self.rules.f().act_spell_cost(
+                &mob,
+                spell.id,
+                &spell.formula,
+                used,
+                false,
+                &mut crate::combat::FormulaRandom(
+                    self.zone.as_mut().unwrap().spawns.random.as_mut(),
+                ),
+            ));
+            let have = self.entity.npcs.get(&id).map_or(0, |n| n.mob.mana);
+            let cost = cost.min(have).max(0);
+            if !(cost > 0 && self.do_hp_to_mana_convert(id, cost))
+                && let Some(n) = self.entity.npcs.get_mut(&id)
+            {
+                n.mob.mana = (n.mob.mana - cost).max(0);
+            }
         }
         if is_bot && item_slot >= 0 {
             self.bot_item_click_finished(id, item_slot, charge_slot)
@@ -1969,6 +1990,34 @@ mod tests {
             s.entity.clients[&client].mana, 0,
             "never more than there is"
         );
+    }
+
+    /// The same for an NPC caster: it pays from its current mana (`mana_used` through the cost foci), never below 0.
+    #[tokio::test]
+    async fn a_script_spell_finished_takes_the_mana_used_of_an_npc() {
+        let (mut s, client, nid) = fixture();
+        s.spells.insert_for_test(nuke(906));
+        let finish = |slot, mana_used| eq_quest_lua::HostAction::SpellFinished {
+            caster: u32::from(nid),
+            target: u32::from(client),
+            spell: 906,
+            resist_adjust: 0,
+            is_proc: false,
+            slot,
+            mana_used,
+        };
+        {
+            let n = &mut s.entity.npcs.get_mut(&nid).unwrap().mob;
+            n.max_mana = 100;
+            n.mana = 100;
+        }
+        s.quest_do(finish(22, 30)).await;
+        assert_eq!(s.entity.npcs[&nid].mob.mana, 100, "an item slot takes none");
+        s.quest_do(finish(20, 30)).await;
+        let left = s.entity.npcs[&nid].mob.mana;
+        assert!((0..100).contains(&left), "an ability slot pays: {left}");
+        s.quest_do(finish(20, 5000)).await;
+        assert_eq!(s.entity.npcs[&nid].mob.mana, 0, "never more than it has");
     }
 
     #[tokio::test]

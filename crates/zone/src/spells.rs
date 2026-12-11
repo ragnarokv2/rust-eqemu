@@ -462,8 +462,8 @@ impl Server {
 
     /// The mana and endurance `Mob::SpellFinished` takes after the spell lands (spells.cpp:2753-2780): `mana_used`
     /// through the cost foci (twice for an MGB, never more than there is, not for an item or potion belt slot)
-    /// and the spell's endurance cost unless it is a proc. shortcut: a client caster only (an NPC's current mana
-    /// is not kept), and no recast timers (spells.cpp:2789-2840).
+    /// and, for a client, the spell's endurance cost unless it is a proc. shortcut: no endurance for an NPC and no
+    /// recast timers (spells.cpp:2789-2840).
     pub(crate) async fn script_spell_costs(
         &mut self,
         caster: u16,
@@ -474,13 +474,19 @@ impl Server {
     ) {
         const POTION_BELT: i32 = 21;
         const ITEM: i32 = 22;
-        if !self.entity.clients.contains_key(&caster) {
+        let is_client = self.entity.clients.contains_key(&caster);
+        if !is_client && !self.entity.npcs.contains_key(&caster) {
             return;
         }
         let Some(mob) = self.spell_mob_for(caster, entry) else {
             return;
         };
-        let mgb = entry.can_mgb && self.entity.clients[&caster].combat.mgb;
+        let have = if is_client {
+            self.entity.clients[&caster].mana
+        } else {
+            self.entity.npcs[&caster].mob.mana
+        };
+        let mgb = is_client && entry.can_mgb && self.entity.clients[&caster].combat.mgb;
         let mut cost = 0;
         if slot != ITEM && slot != POTION_BELT && mana_used > 0 {
             cost = i64::from(self.rules.f().act_spell_cost(
@@ -494,9 +500,16 @@ impl Server {
             if mgb {
                 cost *= 2;
             }
-            cost = cost.min(self.entity.clients[&caster].mana).max(0);
+            cost = cost.min(have).max(0);
         }
         let paid_in_hp = cost > 0 && self.do_hp_to_mana_convert(caster, cost);
+        if !is_client {
+            if cost > 0 && !paid_in_hp {
+                let n = self.entity.npcs.get_mut(&caster).unwrap();
+                n.mob.mana = (n.mob.mana - cost).max(0);
+            }
+            return;
+        }
         let end_cost = if is_proc {
             0
         } else {

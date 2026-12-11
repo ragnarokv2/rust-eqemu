@@ -104,11 +104,8 @@ impl Server {
         let min = self.rules.i("Bots:StackSizeMin");
         // bot.cpp:1925: the thrown item (not the ammo) must be a full stack or at least StackSizeMin
         let stack = self
-            .entity
-            .npcs
-            .get(&id)
-            .and_then(|n| n.equipment[SLOT_RANGE].as_ref())
-            .map_or(0, |i| i32::from(i.StackSize));
+            .bot_item(id, SLOT_RANGE as i16)
+            .map_or(0, |w| i32::from(w.item.StackSize));
         let usable = if bow {
             ammo.item_type == ITEM_ARROW
         } else {
@@ -154,7 +151,6 @@ impl Server {
             w.charges -= 1;
             if w.charges < 1 {
                 b.worn.retain(|w| w.slot as usize != SLOT_AMMO);
-                n.equipment[SLOT_AMMO] = None;
             }
         }
     }
@@ -276,7 +272,6 @@ mod tests {
                 (SLOT_RANGE, item(2001, ITEM_BOW, 0, 40, 1)),
                 (SLOT_AMMO, item(2002, ITEM_ARROW, 5, 0, 2)),
             ] {
-                n.equipment[slot] = Some(w.item.clone());
                 b.worn.push(WornItem {
                     slot: slot as i16,
                     ..w
@@ -309,7 +304,15 @@ mod tests {
             "the second shot of a double skips the delay"
         );
         let n = &s.entity.npcs[&id];
-        assert!(n.equipment[SLOT_AMMO].is_none(), "the last arrow is gone");
+        assert!(
+            n.bot
+                .as_deref()
+                .unwrap()
+                .worn
+                .iter()
+                .all(|w| w.slot as usize != SLOT_AMMO),
+            "the last arrow is gone"
+        );
         assert!(!s.bot_ranged_attack(id, npc, true).await, "no arrows");
     }
 

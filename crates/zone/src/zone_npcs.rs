@@ -1349,6 +1349,7 @@ impl Server {
             .collect();
         // the bots' AI plans (bot/ai.rs: group, follow mob)
         let bot_plans = self.bot_ai_plans();
+        let bot_casting = self.bot_ai_cast_pass(&bot_plans);
         let mut outcomes = vec![];
         let mut appearance = vec![];
         let mut updates = vec![];
@@ -1385,6 +1386,9 @@ impl Server {
                 }
                 // Bot::AI_Process (bot/ai.rs): an engaged bot still falls through to the NPC code
                 if let Some(plan) = bot_plans.get(&id).copied() {
+                    if bot_casting.contains(&id) {
+                        continue;
+                    }
                     if !n.p_depop && crate::bot::ai::step(&mut ctx, n, plan) {
                         continue;
                     }

@@ -15,6 +15,31 @@ pub enum ApplySpellType {
 const MAX_RAID_GROUPS: u32 = 12;
 
 impl Server {
+    /// `Bot::SendSpellAnim(target_id, spell_id)` (bot.cpp:8699): the spell's cast animation at the target, shown to the
+    /// clients near the bot (`Range:SpellParticles`).
+    pub fn bot_send_spell_anim(&mut self, bot: u16, target: u16, spell_id: u16) {
+        if target == 0 || !self.spells.is_valid(u32::from(spell_id)) {
+            return;
+        }
+        let Some(heading) = self.entity.npcs.get(&bot).map(|n| n.position[3]) else {
+            return;
+        };
+        let mut a: eq_rof2::structs::emu::Action_Struct = eq_rof2::pod::zeroed();
+        a.target = target;
+        a.source = bot;
+        a.r#type = 231;
+        a.spell = spell_id;
+        a.hit_heading = heading;
+        let range = self.rules.i("Range:SpellParticles") as f32;
+        self.entity.queue_close_clients(
+            bot,
+            false,
+            range,
+            eq_rof2::ops::OP_Action,
+            eq_rof2::pod::bytes(&a),
+        );
+    }
+
     /// `Bot::GetApplySpellList(apply_type, allow_pets, is_raid_group_only)`: for a raid (the bot in a raid group) the
     /// clients of the raid (of its group only with `is_raid_group_only`), each with its pet and its bots; for a
     /// group the clients of the group likewise; else the bot, its pet and the bots whose owner's character id is the
@@ -164,5 +189,24 @@ mod tests {
             l.contains(&bot),
             "the owner's bot comes with the owner: {l:?}"
         );
+    }
+
+    /// bot.cpp:8699: the animation goes to the clients near the bot, for a valid spell and a target.
+    #[tokio::test]
+    async fn a_spell_animation_reaches_the_clients_near() {
+        let (mut s, bot, npc, owner) = world().await;
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(7003, 0, -5, 0, true));
+        let seen = |s: &Server| {
+            s.entity.clients[&owner]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_Action)
+        };
+        s.bot_send_spell_anim(bot, 0, 7003);
+        s.bot_send_spell_anim(bot, npc, 9999);
+        assert!(!seen(&s), "no target, no spell: nothing");
+        s.bot_send_spell_anim(bot, npc, 7003);
+        assert!(seen(&s));
     }
 }

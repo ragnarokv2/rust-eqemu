@@ -10,31 +10,6 @@ pub(crate) fn is_valid_sub_type(sub_type: u16) -> bool {
 }
 
 impl Server {
-    /// `Bot::SendSpellAnim(target_id, spell_id)` (bot.cpp:8699): an OP_Action of type 231 for the spell, from the bot
-    /// to the target, to the clients within `Range:SpellParticles`.
-    pub(crate) fn bot_send_spell_anim(&mut self, id: u16, target: u16, spell: u16) {
-        if target == 0 || self.spells.get(spell).is_none() {
-            return;
-        }
-        let Some(heading) = self.entity.npcs.get(&id).map(|n| n.position[3]) else {
-            return;
-        };
-        let mut a: eq_rof2::structs::emu::Action_Struct = eq_rof2::pod::zeroed();
-        a.target = target;
-        a.source = id;
-        a.r#type = 231;
-        a.spell = spell;
-        a.hit_heading = heading;
-        let range = self.rules.i("Range:SpellParticles") as f32;
-        self.entity.queue_close_clients(
-            id,
-            false,
-            range,
-            eq_rof2::ops::OP_Action,
-            eq_rof2::pod::bytes(&a),
-        );
-    }
-
     /// `Bot::Escape`: the bot drops out of every hate list and goes invisible (no message, unlike a client's).
     pub(crate) fn bot_escape(&mut self, id: u16) {
         self.remove_from_targets(id, 0, false);

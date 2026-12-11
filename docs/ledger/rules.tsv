@@ -442,7 +442,7 @@ Spells:CompoundLifetapHeals	present	crates/zone/src/death.rs	-	bool
 Spells:UseFadingMemoriesMaxLevel	present	crates/zone/src/spell_melee.rs	-	bool
 Spells:FixBeaconHeading	present	crates/zone/src/beacons.rs	-	bool
 Spells:UseSpellImpliedTargeting	present	crates/zone/src/spells.rs	-	bool
-Spells:BuffsFadeOnDeath	present	crates/zone/src/death.rs	-	bool
+Spells:BuffsFadeOnDeath	present	crates/zone/src/bot/spawn.rs	-	bool
 Spells:IllusionsAlwaysPersist	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:UseItemCastMessage	present	crates/zone/src/spells.rs	-	bool
 Spells:TargetsTargetRequiresCombatRange	present	crates/zone/src/spell_targets.rs	-	bool
@@ -668,7 +668,7 @@ Range:Say	present	crates/zone/src/adventure.rs	-	int
 Range:Emote	present	crates/eq-formulas/src/rules.rs	-	int
 Range:BeginCast	present	crates/zone/src/bot/spells/cast.rs	-	int
 Range:Anims	present	crates/zone/src/combat.rs	-	int
-Range:SpellParticles	present	crates/zone/src/bot/lua_ops.rs	-	evidence.tsv entry not needed (the scan says present)
+Range:SpellParticles	present	crates/zone/src/bot/apply_spell.rs	-	evidence.tsv entry not needed (the scan says present)
 Range:DamageMessages	present	crates/zone/src/combat.rs	-	int
 Range:SpellMessages	present	crates/zone/src/bind_effects.rs	-	int
 Range:SongMessages	present	crates/zone/src/ops_skills.rs	-	int
@@ -681,7 +681,7 @@ Bots:Enabled	present	crates/world/src/db.rs	-	bool
 Bots:BotExpansionSettings	present	crates/zone/src/bot/commands/manage.rs	-	int
 Bots:AllowCamelCaseNames	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:AllowBotEquipAnyRaceGear	present	crates/zone/src/bot/commands/db.rs	-	bool
-Bots:CommandSpellRank	missing		-	int
+Bots:CommandSpellRank	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 Bots:CreationLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:FinishBuffing	present	crates/zone/src/bot/spells/cast.rs	-	bool
 Bots:GroupBuffing	present	crates/zone/src/bot/spells/targets.rs	-	bool
@@ -689,7 +689,7 @@ Bots:RaidBuffing	present	crates/zone/src/bot/spells/targets.rs	-	bool
 Bots:HealRotationMaxMembers	present	crates/zone/src/bot/heal_rotation.rs	-	int
 Bots:HealRotationMaxTargets	present	crates/zone/src/bot/heal_rotation.rs	-	int
 Bots:ManaRegen	present	crates/zone/src/bot/process.rs	-	real
-Bots:PreferNoManaCommandSpells	missing		-	bool
+Bots:PreferNoManaCommandSpells	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 Bots:QuestableSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:SpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:BotLevelsWithOwner	present	crates/zone/src/vitals.rs	-	bool
@@ -700,10 +700,10 @@ Bots:LeashDistance	present	crates/zone/src/bot/ai.rs	-	real
 Bots:AllowApplyPoisonCommand	present	crates/zone/src/bot/commands/skills.rs	-	bool
 Bots:AllowApplyPotionCommand	excluded	only bot_command_apply_potion reads it, which is declared in bot_command.h but never registered with bot_command_add, so no `^` line reaches it (grep zone/)	-	evidence.tsv
 Bots:RestrictApplyPotionToRogue	excluded	only bot_command_apply_potion reads it, which is declared in bot_command.h but never registered with bot_command_add, so no `^` line reaches it (grep zone/)	-	evidence.tsv
-Bots:OldRaceRezEffects	missing		-	bool
-Bots:ResurrectionSickness	missing		-	bool
-Bots:OldResurrectionSicknessSpell	missing		-	int
-Bots:ResurrectionSicknessSpell	missing		-	int
+Bots:OldRaceRezEffects	present	crates/zone/src/bot/spawn.rs	-	bool
+Bots:ResurrectionSickness	present	crates/zone/src/bot/spawn.rs	-	bool
+Bots:OldResurrectionSicknessSpell	present	crates/zone/src/bot/spawn.rs	-	int
+Bots:ResurrectionSicknessSpell	present	crates/zone/src/bot/spawn.rs	-	int
 Bots:AllowPickpocketCommand	present	crates/zone/src/bot/commands/skills.rs	-	bool
 Bots:BotHealOnLevel	present	crates/zone/src/bot/level.rs	-	bool
 Bots:AutosaveIntervalSeconds	present	crates/zone/src/bot/process.rs	-	int
@@ -750,10 +750,10 @@ Bots:MinDelayBetweenOutCombatCastAttempts	present	crates/zone/src/bot/spells/ai_
 Bots:MaxDelayBetweenOutCombatCastAttempts	present	crates/zone/src/bot/spells/ai_check.rs	-	int
 Bots:MezSuccessDelay	present	crates/zone/src/bot/spells/ai_cast.rs	-	int
 Bots:AEMezSuccessDelay	present	crates/zone/src/bot/spells/ai_cast.rs	-	int
-Bots:MezFailDelay	missing		-	int
-Bots:MezAEFailDelay	missing		-	int
-Bots:MinGroupHealTargets	missing		-	int
-Bots:MinGroupCureTargets	missing		-	int
+Bots:MezFailDelay	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+Bots:MezAEFailDelay	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+Bots:MinGroupHealTargets	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+Bots:MinGroupCureTargets	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 Bots:MinTargetsForAESpell	present	crates/zone/src/bot/spells/settings.rs	-	int
 Bots:MinTargetsForGroupSpell	present	crates/zone/src/bot/spells/settings.rs	-	int
 Bots:AllowBuffingHealingFamiliars	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
@@ -766,8 +766,8 @@ Bots:AllowMagicianEpicPetLevel	present	crates/zone/src/bot/commands/pets.rs	-	in
 Bots:RequiredMagicianEpicPetItemID	present	crates/zone/src/bot/commands/pets.rs	-	int
 Bots:EpicPetSpellName	present	crates/zone/src/bot/pets.rs	-	string
 Bots:ReclaimEnergySpellID	present	crates/zone/src/bot/commands/pets.rs	-	int
-Bots:UseSpellPulling	missing		-	bool
-Bots:PullSpellID	missing		-	int
+Bots:UseSpellPulling	present	crates/zone/src/bot/ai.rs	-	bool
+Bots:PullSpellID	present	crates/zone/src/bot/ai.rs	-	int
 Bots:AllowRangedPulling	present	crates/zone/src/bot/ai.rs	-	bool
 Bots:AllowAISpellPulling	present	crates/zone/src/bot/ai.rs	-	bool
 Bots:AllowBotEquipAnyClassGear	present	crates/zone/src/bot/commands/itemuse.rs	-	bool
@@ -787,8 +787,8 @@ Bots:AllowCopySettingsAnon	present	crates/zone/src/bot/commands/copy_settings.rs
 Bots:AllowCharmedPetBuffs	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
 Bots:AllowCharmedPetHeals	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
 Bots:AllowCharmedPetCures	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
-Bots:ShowResistMessagesToOwner	missing		-	bool
-Bots:BotBuffLevelRestrictions	missing		-	bool
+Bots:ShowResistMessagesToOwner	present	crates/zone/src/spell_effects.rs	-	bool
+Bots:BotBuffLevelRestrictions	present	crates/zone/src/spell_restriction.rs	-	bool
 Bots:BotsUseLiveBlockedMessage	present	crates/zone/src/buffs.rs	-	bool
 Bots:BotSoftDeletes	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:MinStatusToBypassSpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int

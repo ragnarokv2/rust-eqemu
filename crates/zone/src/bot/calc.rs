@@ -454,7 +454,10 @@ impl Server {
         };
         // an owner on SoF or later: the clients of this server are RoF2
         let sof = true;
-        let base = &b.base;
+        // `GenerateBaseStats` (run first by `CalcBonuses`): the raw base stats with the class and race adds, which
+        // `CalcSTR` ... start from (`STR`, not `_baseSTR`)
+        let base =
+            &crate::bot::base_stats::generate_base_stats(class, b.base_race, n.size, b.base).0;
         let base_stats = [
             base.str_, base.sta, base.agi, base.dex, base.int_, base.wis, base.cha,
         ];

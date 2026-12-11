@@ -12,7 +12,7 @@ use mysql_async::prelude::Queryable;
 
 const TYPE: u32 = 1900111;
 /// a plain heal (effect 0 = current hp, base 10, no duration): the spell rows the scenario copies hold no real heal
-const HEAL: u32 = 59992;
+const HEAL: u32 = 42002;
 /// a real self buff of the spell table ("Test6": effect 1, a duration of 5 ticks) the NPC casts on itself with
 /// `CastSpell`; the id must be one the zone knows (below the table's highest id, read at boot)
 const BUFF: u32 = 5050;
@@ -63,20 +63,20 @@ const CASES: &[(u8, &str, &str, &str)] = &[
     (
         0,
         "",
-        "math.floor(e.self:ResistSpell(0, 59992, nil)) .. ',' .. math.floor(e.self:ResistSpell(0, 59992, e.self)) .. ',' .. e.self:GetSpecializeSkillValue(59992)",
+        "math.floor(e.self:ResistSpell(0, 42002, nil)) .. ',' .. math.floor(e.self:ResistSpell(0, 42002, e.self)) .. ',' .. e.self:GetSpecializeSkillValue(42002)",
         "100,100,0",
     ),
     // the spell hate figures and the focus / mod reads of an NPC with no gear and no spells
     (
         0,
         "",
-        "type(e.self:CheckAggroAmount(59992)) .. ',' .. e.self:CheckHealAggroAmount(59992)",
+        "type(e.self:CheckAggroAmount(42002)) .. ',' .. e.self:CheckHealAggroAmount(42002)",
         "number,1",
     ),
     (
         0,
         "",
-        "e.self:GetMeleeDamageMod_SE(1) .. ',' .. e.self:GetMeleeMinDamageMod_SE(1) .. ',' .. e.self:GetFcDamageAmtIncoming(gm, 59992)",
+        "e.self:GetMeleeDamageMod_SE(1) .. ',' .. e.self:GetMeleeMinDamageMod_SE(1) .. ',' .. e.self:GetFcDamageAmtIncoming(gm, 42002)",
         "0,0,0",
     ),
     (

@@ -628,7 +628,11 @@ mod tests {
         s.recalculate_buffs(m);
         let n = &s.entity.npcs[&m];
         assert_eq!(n.max_hp, 1100, "the leadership still counts");
-        assert_eq!(n.max_end, 20 * 15 + 3 * 20 / 40, "the endurance is the merc's");
+        assert_eq!(
+            n.max_end,
+            20 * 15 + 3 * 20 / 40,
+            "the endurance is the merc's"
+        );
     }
 
     /// `GetSTR()` ... `GetCHA()` and the resists of a merc are what `Merc::CalcBonuses` left (the type, the items and

@@ -7070,7 +7070,7 @@ zone/merc.cpp Merc::CalcBaseEndurance	present	crates/zone/src/merc_calc.rs	-
 zone/merc.cpp Merc::CalcBaseHP	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::CalcBaseMana	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::CalcBaseManaRegen	present	crates/zone/src/merc_calc.rs	-	
-zone/merc.cpp Merc::CalcBonuses	present	crates/zone/src/merc_calc.rs	-	
+zone/merc.cpp Merc::CalcBonuses	present	crates/zone/src/combat.rs	-	
 zone/merc.cpp Merc::CalcCHA	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::CalcCR	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::CalcCorrup	present	crates/zone/src/merc_calc.rs	-	

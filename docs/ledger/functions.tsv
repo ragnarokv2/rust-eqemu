@@ -2791,7 +2791,7 @@ zone/entity.cpp Entity::CastToClient	present	crates/zone/src/entity.rs	-	evidenc
 zone/entity.cpp Entity::CastToCorpse	present	crates/eq-quest-lua/src/mob_api.rs	-	2 definitions
 zone/entity.cpp Entity::CastToDoors	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp Entity::CastToEncounter	excluded	encounters are not entities here: the Lua host keeps them	-	evidence.tsv
-zone/entity.cpp Entity::CastToMerc	excluded	S2 mercenaries	-	evidence.tsv
+zone/entity.cpp Entity::CastToMerc	present	crates/eq-quest-lua/src/bot_api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/entity.cpp Entity::CastToMob	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp Entity::CastToNPC	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp Entity::CastToObject	present	crates/zone/src/entity.rs	-	evidence.tsv
@@ -7057,7 +7057,7 @@ zone/merc.cpp Merc::AICastSpell	unknown		-
 zone/merc.cpp Merc::AIDoSpellCast	unknown		-	
 zone/merc.cpp Merc::AI_EngagedCastCheck	unknown		-	
 zone/merc.cpp Merc::AI_IdleCastCheck	unknown		-	
-zone/merc.cpp Merc::AI_Process	unknown		-	
+zone/merc.cpp Merc::AI_Process	present	crates/zone/src/quest_merc.rs	-	
 zone/merc.cpp Merc::AI_Start	unknown		-	
 zone/merc.cpp Merc::AI_Stop	unknown		-	
 zone/merc.cpp Merc::AddItem	unknown		-	
@@ -7138,14 +7138,14 @@ zone/merc.cpp Merc::GetFirstMercSpellBySpellType	unknown		-
 zone/merc.cpp Merc::GetFirstMercSpellForSingleTargetHeal	unknown		-	
 zone/merc.cpp Merc::GetFocusEffect	unknown		-	
 zone/merc.cpp Merc::GetGroupMemberCorpse	unknown		-	
-zone/merc.cpp Merc::GetMaxMeleeRangeToTarget	unknown		-	
+zone/merc.cpp Merc::GetMaxMeleeRangeToTarget	present	crates/zone/src/quest_merc.rs	-	
 zone/merc.cpp Merc::GetMercSpellBySpellID	unknown		-	
 zone/merc.cpp Merc::GetMercSpellsBySpellType	unknown		-	
 zone/merc.cpp Merc::GetMercSpellsForSpellEffect	unknown		-	
 zone/merc.cpp Merc::GetMercSpellsForSpellEffectAndTargetType	unknown		-	
 zone/merc.cpp Merc::GetMercenaryOwner	unknown		-	
 zone/merc.cpp Merc::GetNeedsCured	unknown		-	
-zone/merc.cpp Merc::GetOwner	unknown		-	
+zone/merc.cpp Merc::GetOwner	present	crates/zone/src/quest_api.rs	-	
 zone/merc.cpp Merc::GetOwnerOrSelf	unknown		-	
 zone/merc.cpp Merc::GetRandomName	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::GetSpellRecastTimer	unknown		-	
@@ -7153,7 +7153,7 @@ zone/merc.cpp Merc::GroupLeadershipAAHealthEnhancement	unknown		-
 zone/merc.cpp Merc::GroupLeadershipAAHealthRegeneration	unknown		-	
 zone/merc.cpp Merc::GroupLeadershipAAManaEnhancement	unknown		-	
 zone/merc.cpp Merc::GroupLeadershipAAOffenseEnhancement	unknown		-	
-zone/merc.cpp Merc::HasOrMayGetAggro	unknown		-	
+zone/merc.cpp Merc::HasOrMayGetAggro	present	crates/zone/src/quest_merc.rs	-	
 zone/merc.cpp Merc::HasSkill	unknown		-	
 zone/merc.cpp Merc::IsMercCasterCombatRange	unknown		-	
 zone/merc.cpp Merc::IsSitting	unknown		-	
@@ -7178,10 +7178,10 @@ zone/merc.cpp Merc::SetSpellRecastTimer	unknown		-
 zone/merc.cpp Merc::SetSpellTimeCanCast	unknown		-	
 zone/merc.cpp Merc::SetTarget	unknown		-	
 zone/merc.cpp Merc::Signal	unknown		-	
-zone/merc.cpp Merc::Sit	unknown		-	
+zone/merc.cpp Merc::Sit	present	crates/zone/src/quest_merc.rs	-	
 zone/merc.cpp Merc::Spawn	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::Stand	unknown		-	
-zone/merc.cpp Merc::Suspend	present	crates/zone/src/merc_mob.rs	-	
+zone/merc.cpp Merc::Suspend	present	crates/eq-quest-lua/src/get_api.rs	-	
 zone/merc.cpp Merc::TryHide	unknown		-	
 zone/merc.cpp Merc::Unsuspend	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::UpdateEquipmentLight	present	crates/zone/src/merc_mob.rs	-	

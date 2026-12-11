@@ -208,6 +208,15 @@ impl Server {
     }
 
     pub(crate) fn quest_mob_get(&self, id: u16, key: &str, args: [f64; 2]) -> Option<f64> {
+        // Entity::IsMerc, and the reads of Lua_Merc
+        if key == "IsMerc" {
+            return Some(f64::from(u8::from(
+                self.entity.npcs.get(&id).is_some_and(|n| n.merc.is_some()),
+            )));
+        }
+        if crate::quest_merc::KEYS.contains(&key) {
+            return self.quest_merc_get(id, key, args);
+        }
         if matches!(
             key,
             "FirstTaskInSet"
@@ -1189,6 +1198,12 @@ impl Server {
     pub async fn quest_mob_set_async(&mut self, id: u16, key: &'static str, a: [f64; 4]) {
         let n = a[0] as i64 as u32;
         match key {
+            // Lua_Merc::Suspend
+            "MercSuspend" => {
+                if self.entity.npcs.get(&id).is_some_and(|n| n.merc.is_some()) {
+                    self.merc_suspend(id).await;
+                }
+            }
             "AddEbonCrystals" | "AddRadiantCrystals" => {
                 let ebon = key == "AddEbonCrystals";
                 let rule = if ebon {
@@ -1657,6 +1672,10 @@ impl Server {
 
     /// `MobOp::Set`
     pub(crate) fn quest_mob_set(&mut self, id: u16, key: &str, a: [f64; 4]) {
+        // Sit, Stand and ScaleStats of a Merc
+        if self.quest_merc_set(id, key, a) {
+            return;
+        }
         // the clients' keys
         match key {
             // Client::BreakInvis: plain invisibility only; the vars drop, no buff fades

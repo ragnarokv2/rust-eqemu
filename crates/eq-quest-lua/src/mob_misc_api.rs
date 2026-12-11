@@ -99,14 +99,20 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             })
         });
     }
-    // bots and mercenaries are not part of this server: no entity is one (a client is the only
-    // "client or bot")
-    for name in ["IsBot", "IsMerc", "IsPetOwnerBot"] {
+    // bots are not part of this server yet: no entity is one (a client is the only "client or bot")
+    for name in ["IsBot", "IsPetOwnerBot"] {
         m.add_method(name, |_, _e, ()| Ok(false));
     }
-    for name in ["IsOfClientBot", "IsOfClientBotMerc"] {
-        m.add_method(name, |_, e, ()| Ok(e.r.kind == EntKind::Client));
-    }
+    // Entity::IsMerc: an NPC the zone made a mercenary of
+    m.add_method("IsMerc", |_, e, ()| {
+        Ok(e.r.kind == EntKind::Npc && e.host.mob_get(e.r.id, "IsMerc", [0.0; 2]) == Some(1.0))
+    });
+    m.add_method("IsOfClientBot", |_, e, ()| Ok(e.r.kind == EntKind::Client));
+    m.add_method("IsOfClientBotMerc", |_, e, ()| {
+        Ok(e.r.kind == EntKind::Client
+            || (e.r.kind == EntKind::Npc
+                && e.host.mob_get(e.r.id, "IsMerc", [0.0; 2]) == Some(1.0)))
+    });
     m.add_method("IsPetOwnerClientBot", |_, e, ()| {
         Ok(e.r.kind != EntKind::Null
             && e.host

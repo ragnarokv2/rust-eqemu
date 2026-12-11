@@ -941,3 +941,159 @@ fn a_cleric_bot_casts_its_group_cure() {
 fn a_magician_bot_casts_its_dispel() {
     engaged_cast("dispelowner", 13, 3013, 48, 9, 12, 923, 1900095, false);
 }
+
+/// `Bot::BotCastResurrect`-type commanded cast (bot_cast.cpp): a second player is killed by the GM owner (`#kill`), who targets its
+/// corpse and commands the cleric bot to resurrect it (`^cast 16`) with Reanimation (2168, cleric level 12), the
+/// resurrection of its list (type 16): the owner sees the bot begin casting (OP_BeginCast).
+#[test]
+fn a_cleric_bot_resurrects_a_players_corpse() {
+    let mut tweaks = base_tweaks();
+    tweaks.push(
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 2168".to_string(),
+    );
+    tweaks.push("UPDATE {p}spells_new SET mana = 0 WHERE id = 2168".to_string());
+    tweaks.push("CREATE TABLE IF NOT EXISTS {p}npc_spells LIKE npc_spells".to_string());
+    tweaks.push(
+        "INSERT IGNORE INTO {p}npc_spells SELECT * FROM npc_spells WHERE id = 3002".to_string(),
+    );
+    tweaks.push(
+        "INSERT INTO {p}bot_spells_entries (npc_spells_id, spell_id, type, minlevel, maxlevel, manacost, recast_delay, priority) \
+         VALUES (3002, 2168, 16, 1, 255, -1, -1, 1)"
+            .to_string(),
+    );
+    run_with(tweaks, |st| async move {
+        if st.zid == 3 {
+            eq_bot::skip("start zone 3 is the zone the owner zones to");
+            return;
+        }
+        let (owner, bot_id) = owner_with_bot_as(&st, "rezowner", "Rezowner", 2, 924, true).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        c.query_drop(format!(
+            "UPDATE {p}bot_data SET level = 20, mana = 1000 WHERE bot_id = {bot_id}"
+        ))
+        .await
+        .unwrap();
+        owner.zone_to(3, 0);
+        owner
+            .wait_until(
+                |m| m.me.zone_id == 3 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("the owner zoned");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the bot zoned in with its owner");
+        // a second player comes to the zone and is killed by the GM: its corpse stays (the player is sent to its bind)
+        let mut victim = st.new_character("rezvictim", "Rezvictim").await;
+        st.enter(&mut victim, "Rezvictim").await;
+        victim.zone_to(3, 0);
+        victim
+            .wait_until(
+                |m| m.me.zone_id == 3 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("the victim zoned");
+        owner
+            .wait_until(
+                |m| {
+                    m.spawns
+                        .values()
+                        .any(|s| s.info.name.starts_with("Rezvictim"))
+                },
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the owner sees the victim");
+        let victim_id = owner.with_model(|m| {
+            m.spawns
+                .values()
+                .find(|s| s.info.name.starts_with("Rezvictim"))
+                .unwrap()
+                .info
+                .id as u16
+        });
+        // where the victim dies is where its corpse lies, and where the resurrection puts it back
+        let (x0, y0) = victim.with_model(|m| (m.me.x, m.me.y));
+        owner.target_id(victim_id);
+        owner.say("#kill");
+        owner
+            .wait_until(
+                move |m| m.dead.contains_key(&victim_id),
+                Duration::from_secs(20),
+            )
+            .await
+            .expect("the victim died");
+        // the corpse keeps the entity id of the dead player (Corpse::Corpse)
+        let corpse = victim_id;
+        owner.target_id(corpse);
+        let begins = |m: &eq_bot::model::Model| {
+            m.op_counts
+                .get(&eq_rof2::ops::OP_BeginCast.0)
+                .copied()
+                .unwrap_or(0)
+        };
+        let before = owner.with_model(begins);
+        owner.say("^cast 16");
+        owner
+            .wait_until(|m| begins(m) > before, Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the bot begins casting its resurrection: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.clone())
+                )
+            });
+        // the spell lands: the dead player is asked to accept the resurrection (OP_RezzRequest)
+        victim
+            .wait_until(|m| !m.last_rezz_request.is_empty(), Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the victim is asked to accept the resurrection: {e:?} {:?}",
+                    victim.with_model(|m| (m.me.zone_id, m.texts.clone()))
+                )
+            });
+        // the offer back with action 1 (RoF2 Resurrect_Struct: action at 224): the player stands at the corpse again
+        let mut answer = victim.with_model(|m| m.last_rezz_request.clone());
+        assert!(
+            answer.len() >= 228,
+            "the offer is a Resurrect_Struct: {}",
+            answer.len()
+        );
+        answer[224..228].copy_from_slice(&1u32.to_le_bytes());
+        victim.send_raw(eq_rof2::ops::OP_RezzAnswer, answer);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        victim
+            .wait_until(|m| m.zoned_in(), Duration::from_secs(30))
+            .await
+            .expect("the victim is back in the zone");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let (x1, y1) = victim.with_model(|m| (m.me.x, m.me.y));
+        assert!(
+            ((x1 - x0).powi(2) + (y1 - y0).powi(2)).sqrt() < 30.0,
+            "the victim stands at the corpse again: ({x1}, {y1}) from ({x0}, {y0})"
+        );
+        // and the corpse is marked resurrected in the table (MarkCorpseAsResurrected)
+        let mut rezzed: Option<u8> = None;
+        for _ in 0..10 {
+            rezzed = c
+                .query_first(format!(
+                    "SELECT is_rezzed FROM {p}character_corpses WHERE charname = 'Rezvictim'"
+                ))
+                .await
+                .unwrap();
+            if rezzed == Some(1) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        assert_eq!(rezzed, Some(1), "the corpse is marked resurrected");
+    });
+}

@@ -123,7 +123,7 @@ impl Server {
         let Some(spell) = self.spells.get(spell_id).cloned() else {
             return false;
         };
-        let Some((a, b)) = self.combat_body(bot).zip(self.combat_body(tar)) else {
+        let Some((a, b)) = self.combat_body(bot).zip(self.combat_body_or_corpse(tar)) else {
             return false;
         };
         let f = &spell.formula;

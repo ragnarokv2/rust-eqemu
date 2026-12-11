@@ -69,7 +69,7 @@ unit	state	rust	eq-bot	note
 #invsnapshot	present	crates/zone/src/gmcmd_rest26.rs	tests/scenarios/gm_commands.rs	command_invsnapshot
 #ipban	present	crates/zone/src/gmcmd_rest2.rs	tests/scenarios/gm_commands.rs	command_ipban
 #kick	present	crates/zone/src/gmcmd_rest2.rs	tests/scenarios/gm_commands.rs	command_kick
-#kill	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/scenarios/merc_fight.rs tests/scenarios/quest_events_g7b.rs	command_kill
+#kill	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/scenarios/bot_spells.rs tests/scenarios/merc_fight.rs tests/scenarios/quest_events_g7b.rs	command_kill
 #killallnpcs	present	crates/zone/src/gmcmd_more.rs	tests/scenarios/gm_destructive.rs	command_killallnpcs
 #list	present	crates/zone/src/gmcmd_rest6.rs	tests/scenarios/gm_commands.rs	command_list
 #load_shared_memory	present	crates/zone/src/gmcmd_rest16.rs	tests/scenarios/gm_commands.rs	command_load_shared_memory

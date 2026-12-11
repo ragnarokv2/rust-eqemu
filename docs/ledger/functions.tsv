@@ -365,7 +365,7 @@ zone/bot.cpp Bot::GetBotSettingCategoryName	present	crates/zone/src/bot/spells/n
 zone/bot.cpp Bot::GetBotSpellCategoryIDByShortName	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetBotSpellCategoryName	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetBotSpellCategoryShortName	present	crates/zone/src/bot/spells/names.rs	-	
-zone/bot.cpp Bot::GetBotSpellSetting	unknown		-	
+zone/bot.cpp Bot::GetBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::GetBotTarget	unknown		-	
 zone/bot.cpp Bot::GetBuffTargets	present	crates/zone/src/bot/spells/targets.rs	-	
 zone/bot.cpp Bot::GetClassHPFactor	present	crates/zone/src/bot/vitals.rs	-	
@@ -432,7 +432,7 @@ zone/bot.cpp Bot::GetSpellRecastTimer	present	crates/zone/src/bot/spells/timers.
 zone/bot.cpp Bot::GetSpellTargetList	present	crates/zone/src/bot/spells/targets.rs	-	
 zone/bot.cpp Bot::GetSpellTypeIDByShortName	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetSpellTypeNameByID	present	crates/zone/src/bot/spells/names.rs	-	
-zone/bot.cpp Bot::GetSpellTypePriority	unknown		-	
+zone/bot.cpp Bot::GetSpellTypePriority	present	crates/zone/src/bot/commands/spell_family.rs	-	
 zone/bot.cpp Bot::GetSpellTypeShortNameByID	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetSpellTypesPrioritized	present	crates/zone/src/bot/spells/ai_check.rs	-	
 zone/bot.cpp Bot::GetSubTypeNameByID	present	crates/zone/src/bot/commands/cast.rs	-	
@@ -526,7 +526,7 @@ zone/bot.cpp Bot::SetBerserkState	present	crates/zone/src/bot/ai.rs	-
 zone/bot.cpp Bot::SetBotBaseSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::SetBotBlockedBuff	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot.cpp Bot::SetBotBlockedPetBuff	unknown		-	
-zone/bot.cpp Bot::SetBotEnforceSpellSetting	unknown		-	
+zone/bot.cpp Bot::SetBotEnforceSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::SetBotID	present	crates/zone/src/bot/spawn.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetBotSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::SetBotSpellID	present	crates/zone/src/bot/spawn.rs	-	evidence.tsv
@@ -547,7 +547,7 @@ zone/bot.cpp Bot::SetMyCastingForHealRotation	unknown		-
 zone/bot.cpp Bot::SetOwnerTarget	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::SetSpellDuration	unknown		-	
 zone/bot.cpp Bot::SetSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
-zone/bot.cpp Bot::SetSpellTypePriority	unknown		-	
+zone/bot.cpp Bot::SetSpellTypePriority	present	crates/zone/src/bot/commands/spell_family.rs	-	
 zone/bot.cpp Bot::SetSuffix	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetSurname	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetTarget	unknown		-	
@@ -590,7 +590,7 @@ zone/bot.cpp EntityList::RemoveBot	present	crates/zone/src/bot/owner.rs	-	eviden
 zone/bot.cpp EntityList::ShowSpawnWindow	present	crates/zone/src/bot/commands/track.rs	-	
 zone/bot_command.cpp SendSpellTypeWindow	present	crates/zone/src/bot/commands/spelltypes.rs	-	
 zone/bot_command.cpp bot_command_add	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_command.cpp bot_command_deinit	unknown		-	
+zone/bot_command.cpp bot_command_deinit	excluded	teardown of the command map; Rust drops the BotCommands table with the Server (bot/commands/mod.rs)	-	evidence.tsv
 zone/bot_command.cpp bot_command_init	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp bot_command_not_avail	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp bot_command_real_dispatch	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -598,9 +598,9 @@ zone/bot_command.cpp helper_bot_appearance_fail	present	crates/zone/src/bot/comm
 zone/bot_command.cpp helper_bot_appearance_form_final	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_command.cpp helper_bot_appearance_form_update	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_command.cpp helper_bot_create	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot_command.cpp helper_bot_follow_option_chain	unknown		-	
+zone/bot_command.cpp helper_bot_follow_option_chain	excluded	no caller: grep of zone/ world/ common/ finds only its definition	-	evidence.tsv
 zone/bot_command.cpp helper_command_alias_fail	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_command.cpp helper_command_disabled	unknown		-	
+zone/bot_command.cpp helper_command_disabled	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp helper_is_help_or_usage	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp helper_no_available_bots	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_command.cpp helper_send_available_subcommands	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -619,7 +619,7 @@ zone/bot_commands/bot_appearance.cpp bot_command_heritage	present	crates/zone/sr
 zone/bot_commands/bot_appearance.cpp bot_command_tattoo	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_woad	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_commands/bot_apply_poison.cpp bot_command_apply_poison	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_commands/bot_apply_potion.cpp bot_command_apply_potion	unknown		-	
+zone/bot_commands/bot_apply_potion.cpp bot_command_apply_potion	excluded	no caller: it is declared in bot_command.h but never registered with bot_command_add, so no `^` line reaches it (grep zone/)	-	evidence.tsv
 zone/bot_commands/bot_attack.cpp bot_command_attack	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_behind_mob.cpp bot_command_behind_mob	present	crates/zone/src/bot/commands/base_toggles.rs	-	
 zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_buffs	present	crates/zone/src/bot/commands/blocked_buffs_cmd.rs	-	
@@ -638,7 +638,7 @@ zone/bot_commands/bot_bot.cpp bot_command_stance	present	crates/zone/src/bot/com
 zone/bot_commands/bot_bot.cpp bot_command_stop_melee_level	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_summon	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_toggle_helm	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_commands/bot_bot.cpp bot_command_toggle_ranged	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_toggle_ranged	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_update	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot_settings.cpp bot_command_bot_settings	present	crates/zone/src/bot/commands/misc.rs	-	
 zone/bot_commands/bot_cast.cpp bot_command_cast	present	crates/zone/src/bot/commands/cast.rs	-	
@@ -2808,7 +2808,7 @@ zone/entity.cpp EntityList::AddEncounter	present	crates/eq-quest-lua/src/binding
 zone/entity.cpp EntityList::AddGroup	present	crates/zone/src/groups.rs	-	2 definitions
 zone/entity.cpp EntityList::AddHealAggro	present	crates/zone/src/spell_hate.rs	-	
 zone/entity.cpp EntityList::AddLootToNPCS	present	crates/zone/src/adventure.rs	-	evidence.tsv
-zone/entity.cpp EntityList::AddMerc	excluded	S2 mercenaries	-	evidence.tsv
+zone/entity.cpp EntityList::AddMerc	present	crates/zone/src/merc_mob.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/entity.cpp EntityList::AddNPC	present	crates/zone/src/zone_npcs.rs	-	
 zone/entity.cpp EntityList::AddObject	present	crates/zone/src/doors.rs	-	
 zone/entity.cpp EntityList::AddProximity	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
@@ -7059,7 +7059,7 @@ zone/merc.cpp Merc::AI_EngagedCastCheck	present	crates/zone/src/merc_cast.rs	-
 zone/merc.cpp Merc::AI_IdleCastCheck	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::AI_Process	present	crates/zone/src/combat.rs	-	
 zone/merc.cpp Merc::AI_Start	present	crates/zone/src/merc_ai.rs	-	
-zone/merc.cpp Merc::AI_Stop	unknown		-	
+zone/merc.cpp Merc::AI_Stop	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::AddItem	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::AddMercToGroup	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::Attack	present	crates/zone/src/merc_combat.rs	-	
@@ -7096,7 +7096,7 @@ zone/merc.cpp Merc::CalcSTR	present	crates/zone/src/merc_calc.rs	-
 zone/merc.cpp Merc::CalcUpkeepCost	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Merc::CalcWIS	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::CanHaveSkill	present	crates/zone/src/merc_calc.rs	-	
-zone/merc.cpp Merc::CheckAENuke	unknown		-	
+zone/merc.cpp Merc::CheckAENuke	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::CheckAETaunt	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::CheckConfidence	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::CheckDisciplineRecastTimers	present	crates/zone/src/merc_cast.rs	-	
@@ -7110,32 +7110,32 @@ zone/merc.cpp Merc::Depop	present	crates/zone/src/merc_mob.rs	-
 zone/merc.cpp Merc::DoClassAttacks	present	crates/zone/src/merc_combat.rs	-	
 zone/merc.cpp Merc::DoEnduranceUpkeep	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::FillSpawnStruct	present	crates/zone/src/npc.rs	-	
-zone/merc.cpp Merc::FindTarget	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForAENuke	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForAERainNuke	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForAETaunt	unknown		-	
+zone/merc.cpp Merc::FindTarget	present	crates/zone/src/merc_process.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForAENuke	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForAERainNuke	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForAETaunt	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetBestMercSpellForCure	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::GetBestMercSpellForFastHeal	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupCompleteHeal	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupHeal	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupHealOverTime	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForHate	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForHealOverTime	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForNuke	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForNukeByTargetResists	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForPBAENuke	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForPercentageHeal	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForRegularSingleTargetHeal	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForStun	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForTargetedAENuke	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForTaunt	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForVeryFastHeal	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForFastHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupCompleteHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupHealOverTime	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForHate	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForHealOverTime	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForNuke	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForNukeByTargetResists	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForPBAENuke	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForPercentageHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForRegularSingleTargetHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForStun	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForTargetedAENuke	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForTaunt	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForVeryFastHeal	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetChanceToCastBySpellType	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::GetDefaultSize	present	crates/zone/src/merc_calc.rs	-	
-zone/merc.cpp Merc::GetDisciplineRecastTimer	unknown		-	
-zone/merc.cpp Merc::GetDisciplineRemainingTime	unknown		-	
+zone/merc.cpp Merc::GetDisciplineRecastTimer	present	crates/zone/src/merc_ai.rs	-	
+zone/merc.cpp Merc::GetDisciplineRemainingTime	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::GetFirstMercSpellBySpellType	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::GetFirstMercSpellForSingleTargetHeal	unknown		-	
+zone/merc.cpp Merc::GetFirstMercSpellForSingleTargetHeal	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetFocusEffect	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetGroupMemberCorpse	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetMaxMeleeRangeToTarget	present	crates/zone/src/quest_merc.rs	-	
@@ -7156,8 +7156,8 @@ zone/merc.cpp Merc::GroupLeadershipAAOffenseEnhancement	present	crates/zone/src/
 zone/merc.cpp Merc::HasOrMayGetAggro	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::HasSkill	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::IsMercCasterCombatRange	present	crates/zone/src/merc_process.rs	-	
-zone/merc.cpp Merc::IsSitting	present	crates/zone/src/merc_update.rs	-	
-zone/merc.cpp Merc::IsStanding	present	crates/zone/src/merc_update.rs	-	
+zone/merc.cpp Merc::IsSitting	present	crates/zone/src/merc_process.rs	-	
+zone/merc.cpp Merc::IsStanding	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::LoadMercenary	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::LoadMercenarySpells	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Merc::MaxSkill	present	crates/zone/src/merc_calc.rs	-	
@@ -7170,17 +7170,17 @@ zone/merc.cpp Merc::ProcessClientZoneChange	present	crates/zone/src/merc_update.
 zone/merc.cpp Merc::RemoveMercFromGroup	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::Save	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::ScaleStats	present	crates/zone/src/merc_mob.rs	-	
-zone/merc.cpp Merc::SendPayload	unknown		-	
-zone/merc.cpp Merc::SetDisciplineRecastTimer	unknown		-	
+zone/merc.cpp Merc::SendPayload	present	crates/zone/src/merc_update.rs	-	
+zone/merc.cpp Merc::SetDisciplineRecastTimer	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::SetEndurance	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::SetMercData	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::SetSpellRecastTimer	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::SetSpellTimeCanCast	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::SetTarget	present	crates/zone/src/merc_combat.rs	-	
-zone/merc.cpp Merc::Signal	unknown		-	
+zone/merc.cpp Merc::Signal	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::Sit	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::Spawn	present	crates/zone/src/merc_mob.rs	-	
-zone/merc.cpp Merc::Stand	unknown		-	
+zone/merc.cpp Merc::Stand	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::Suspend	present	crates/eq-quest-lua/src/get_api.rs	-	
 zone/merc.cpp Merc::TryHide	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::Unsuspend	present	crates/zone/src/merc_mob.rs	-	
@@ -7190,7 +7190,7 @@ zone/merc.cpp Merc::UpdateMercInfo	present	crates/zone/src/merc_mob.rs	-
 zone/merc.cpp Merc::UpdateMercStats	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::UseDiscipline	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/merc.cpp Merc::Zone	present	crates/zone/src/merc_update.rs	-	
-zone/merc.cpp Merc::~Merc	unknown		-	
+zone/merc.cpp Merc::~Merc	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp NPC::GetMercenariesList	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp NPC::GetMercenaryTypesList	present	crates/zone/src/merc.rs	-	evidence.tsv
 zone/merc.cpp NPC::GetNumMercenaryTypes	present	crates/zone/src/merc.rs	-	evidence.tsv
@@ -10162,7 +10162,7 @@ zone/quest_parser_collection.cpp QuestParserCollection::EventBotMerc	excluded	S1
 zone/quest_parser_collection.cpp QuestParserCollection::EventBotMercNPC	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::EventEncounter	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/quest_parser_collection.cpp QuestParserCollection::EventItem	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/quest_parser_collection.cpp QuestParserCollection::EventMerc	excluded	S2 mercenaries	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::EventMerc	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/quest_parser_collection.cpp QuestParserCollection::EventMercGlobal	excluded	S2 mercenaries	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::EventMercLocal	excluded	S2 mercenaries	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::EventMercNPC	excluded	S2 mercenaries	-	evidence.tsv
@@ -10199,7 +10199,7 @@ zone/quest_parser_collection.cpp QuestParserCollection::Init	present	crates/eq-q
 zone/quest_parser_collection.cpp QuestParserCollection::ItemHasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::ItemHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/quest_parser_collection.cpp QuestParserCollection::LoadPerlEventExportSettings	excluded	S3 Perl	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSub	excluded	S2 mercenaries	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSubGlobal	excluded	S2 mercenaries	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSubLocal	excluded	S2 mercenaries	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::NPCHasEncounterSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv

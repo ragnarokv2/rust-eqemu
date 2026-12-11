@@ -139,6 +139,25 @@ impl BotCommands {
 }
 
 impl Server {
+    /// `helper_command_disabled(bot_owner, rule_value, command)` (bot_command.cpp:650): the line for a command a rule
+    /// turned off; true when it is off.
+    pub(crate) fn bot_command_disabled(
+        &mut self,
+        id: u16,
+        rule_value: bool,
+        command: &str,
+    ) -> bool {
+        if !rule_value {
+            self.bot_msg(
+                id,
+                chat::YELLOW,
+                &format!("Bot command {command} is not enabled on this server."),
+            );
+            return true;
+        }
+        false
+    }
+
     /// `bot_command_init` (bot_command.cpp:65-304): the table, then the access levels and aliases of
     /// `bot_command_settings`; commands without a row are inserted, rows without a command deleted.
     pub async fn bot_command_init(&mut self) {

@@ -3,7 +3,8 @@
 //! engaged_priority,pursue_priority,target_count,announce_cast}.cpp). The C++ files are one shape with their own
 //! texts, so one function runs them with a [`Spec`] each; every message and check is the file's own.
 //!
-//! The help text is generated from the C++ (`help_text`).
+//! The help text is generated from the C++ (`help_text`). The priority commands are `Bot::SetSpellTypePriority` and
+//! `Bot::GetSpellTypePriority` (bot.h:624) over `set_type_setting` and `SpellSettings::get`.
 //! TODO(B6): the settings a client has for itself (`^spelldelays` and the thresholds with the owner targeted) need
 //! `Client::m_bot_spell_settings`; the commands answer that it is not ported.
 

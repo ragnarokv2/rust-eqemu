@@ -1,5 +1,7 @@
 //! Buff slots, stacking and character_buffs round trips.
 
+const SPELL_FAILURE: u32 = 289;
+
 use eq_db_repos::tables::character_buffs::CharacterBuffs;
 use eq_formulas::{Mob, StatBonuses, rng::EqRandom, spells::se};
 use eq_rof2::{ops::OP_Buff, pod, structs::emu::SpellBuffPacket_Struct};
@@ -15,6 +17,8 @@ const LONG_SLOTS: usize = 42;
 const SHORT_SLOTS: usize = 20;
 /// RoF2 `DISC_BUFFS`: the one slot after the long and short ones (62) holds a discipline buff
 pub(crate) const DISC_SLOT: usize = LONG_SLOTS + SHORT_SLOTS;
+/// RoF2 `TOTAL_BUFFS`
+pub(crate) const TOTAL_SLOTS: usize = DISC_SLOT + 1;
 
 #[derive(Clone)]
 pub(crate) struct Buff {
@@ -524,6 +528,9 @@ impl Server {
             (DISC_SLOT, DISC_SLOT + 1)
         } else if spell.short_buff {
             (LONG_SLOTS, LONG_SLOTS + SHORT_SLOTS)
+        } else if mob.is_bot {
+            // Bot::GetMaxBuffSlots (bot.h:686) is LONG_BUFFS, not a client's level and AA limited count
+            (0, LONG_SLOTS)
         } else {
             (0, current_buff_slots(&mob))
         };
@@ -617,6 +624,32 @@ impl Server {
                             spell.name, target_name, blocker
                         ),
                     );
+                }
+            }
+            // Bots:BotsUseLiveBlockedMessage (spells.cpp:3604): a bot's owner is told, except for a bard
+            if self.rules.b("Bots:BotsUseLiveBlockedMessage")
+                && let Some(bot) = self
+                    .entity
+                    .npcs
+                    .get(&buff.caster)
+                    .filter(|n| n.bot.is_some() && n.class_ != 8)
+                && let Some(owner) = bot.bot.as_deref().and_then(|b| b.owner)
+                && let Some(blocker) = self.spells.get(blocking).map(|b| b.name.clone())
+                && let Some(target_name) = self.entity.mob_ref(id).map(|m| {
+                    String::from_utf8_lossy(&m.name)
+                        .trim_end_matches('\0')
+                        .to_string()
+                })
+            {
+                let text = format!(
+                    "{}'s {} did not take hold on {}. (Blocked by {}.)",
+                    self.bot_name_of(buff.caster),
+                    spell.name,
+                    target_name,
+                    blocker
+                );
+                if let Some(c) = self.entity.clients.get_mut(&owner) {
+                    c.message(SPELL_FAILURE, &text);
                 }
             }
             self.quest_spell_blocked(id, buff.caster, blocking, spell.id);

@@ -6,6 +6,8 @@ use crate::timer::current_time;
 
 /// `CastingSlot::Gem2`: the slot the spell AI casts from (`AI_Bot_Event_SpellCastFinished` runs for it).
 pub const AI_SLOT: u32 = 1;
+/// `CastingSlot::Item`: an item click
+pub const ITEM_SLOT: u32 = 22;
 
 impl Server {
     /// `IsBotNonSpellFighter`: a Warrior, Monk, Rogue or Berserker (a Bard is a spell caster).

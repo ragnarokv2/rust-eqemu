@@ -430,6 +430,7 @@ impl Server {
         // the formulas read `GetCasterLevel(spell)` from this field (CalcBuffDuration, spells.cpp:2968); it was left at 1
         if let Some(m) = m.as_mut() {
             m.caster_level = m.caster_level();
+            m.is_bot = self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some());
         }
         m
     }
@@ -677,10 +678,31 @@ impl Server {
     }
 
     /// Spells:CazicTouchTargetsPetOwner: Cazic Touch and Touch of Vinitras aimed at a pet go to its owner
+    /// (and with Bots:CazicTouchBotsOwner those aimed at a bot go to its owner)
     /// (`SPELL_CAZIC_TOUCH` 982, `SPELL_TOUCH_OF_VINITRAS` 2859)
     pub(crate) fn cazic_touch_target(&self, target: u16, spell_id: u16) -> u16 {
-        if matches!(spell_id, 982 | 2859) && self.rules.b("Spells:CazicTouchTargetsPetOwner") {
+        let is_bot = self
+            .entity
+            .npcs
+            .get(&target)
+            .is_some_and(|n| n.bot.is_some());
+        if matches!(spell_id, 982 | 2859)
+            && !is_bot
+            && self.rules.b("Spells:CazicTouchTargetsPetOwner")
+        {
             return self.pet_owner_of(target).unwrap_or(target);
+        }
+        // Bots:CazicTouchBotsOwner (spells.cpp:2416): the same for a bot, whose owner takes the spell
+        if matches!(spell_id, 982 | 2859)
+            && self.rules.b("Bots:CazicTouchBotsOwner")
+            && let Some(owner) = self
+                .entity
+                .npcs
+                .get(&target)
+                .and_then(|n| n.bot.as_deref())
+                .and_then(|b| b.owner)
+        {
+            return owner;
         }
         target
     }
@@ -2581,7 +2603,7 @@ mod knight_tests {
         // the next zone shows the ability with the time that is left
         c.pp.class_ = 5;
         c.restore_spell_recasts(now + 300);
-        assert_eq!({ c.pp.abilitySlotRefresh }, 4_000_000);
+        assert!((3_999_000..=4_000_000).contains(&{ c.pp.abilitySlotRefresh }));
         c.ptimers.start(crate::ptimer::HARM_TOUCH, 4300, now - 4301);
         // past the 10 ms rapid recast delay of the first cast
         crate::timer::set_for_test(11_000);

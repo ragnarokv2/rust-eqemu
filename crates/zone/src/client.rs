@@ -286,6 +286,8 @@ pub struct Client {
     /// Mob::mana_timer: CheckManaEndUpdate every 2 s
     pub mana_timer: Timer,
     pub camp_timer: Timer,
+    /// `bot_camp_timer` (client.h:2173): `Bots:CampTimer` seconds after /camp the owner's bots camp
+    pub bot_camp_timer: Timer,
     pub autosave_timer: Timer,
     /// ItemQuestTimer: how often the item script timers are checked (ItemTimerCheck)
     pub item_quest_timer: Timer,
@@ -553,6 +555,7 @@ impl Client {
             lazy_load_bank: false,
             lazy_sent_bank_slots: 0,
             camp_timer: Timer::new(29000),
+            bot_camp_timer: Timer::new((rules.i("Bots:CampTimer") as u32).wrapping_mul(1000)),
             item_quest_timer: Timer::new(500),
             autosave_timer: Timer::new(
                 (rules.i("Character:AutosaveIntervalS") as u32).wrapping_mul(1000),
@@ -605,6 +608,7 @@ impl Client {
         };
         c.linkdead_timer.disable();
         c.camp_timer.disable();
+        c.bot_camp_timer.disable();
         c.autosave_timer.disable();
         c
     }

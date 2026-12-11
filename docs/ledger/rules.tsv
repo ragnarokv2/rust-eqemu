@@ -684,7 +684,7 @@ Bots:AllowBotEquipAnyRaceGear	present	crates/zone/src/bot/commands/db.rs	-	bool
 Bots:CommandSpellRank	missing		-	int
 Bots:CreationLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:FinishBuffing	present	crates/zone/src/bot/spells/cast.rs	-	bool
-Bots:GroupBuffing	missing		-	bool
+Bots:GroupBuffing	present	crates/zone/src/bot/spells/targets.rs	-	bool
 Bots:RaidBuffing	present	crates/zone/src/bot/spells/targets.rs	-	bool
 Bots:HealRotationMaxMembers	present	crates/zone/src/bot/heal_rotation.rs	-	int
 Bots:HealRotationMaxTargets	present	crates/zone/src/bot/heal_rotation.rs	-	int

@@ -199,4 +199,23 @@ mod tests {
         s.spells.insert_for_test(near);
         assert!(!s.bot_is_valid_spell_range(bot, 924, bot));
     }
+
+    /// bot.cpp:6018: a bot is never "immune" to its own spell or a sacrifice, and an NPC's mez over its max level still
+    /// counts.
+    #[tokio::test]
+    async fn a_bot_is_immune_to_what_a_mob_would_be() {
+        let (mut s, bot, npc, owner) = world().await;
+        let mut mez = spell(930, 0, -20, 0, true);
+        mez.formula.effect_id[0] = 31;
+        mez.formula.max_value[0] = 5;
+        let mez = std::sync::Arc::new(mez);
+        // cast on itself: Bot::IsImmuneToSpell checks nothing
+        assert!(!s.is_immune_to_spell(bot, bot, &mez));
+        s.entity.npcs.get_mut(&bot).unwrap().level = 10;
+        // a client's mez over the bot's level (10 > 5) lands the generic check (an NPC caster ignores the max level)
+        assert!(s.is_immune_to_spell(owner, bot, &mez));
+        let mut sac = spell(931, 0, -20, 0, true);
+        sac.formula.effect_id[0] = 95;
+        assert!(!s.is_immune_to_spell(npc, bot, &sac));
+    }
 }

@@ -17,6 +17,8 @@ const LONG_SLOTS: usize = 42;
 const SHORT_SLOTS: usize = 20;
 /// RoF2 `DISC_BUFFS`: the one slot after the long and short ones (62) holds a discipline buff
 pub(crate) const DISC_SLOT: usize = LONG_SLOTS + SHORT_SLOTS;
+/// RoF2 `TOTAL_BUFFS`
+pub(crate) const TOTAL_SLOTS: usize = DISC_SLOT + 1;
 
 #[derive(Clone)]
 pub(crate) struct Buff {
@@ -526,6 +528,9 @@ impl Server {
             (DISC_SLOT, DISC_SLOT + 1)
         } else if spell.short_buff {
             (LONG_SLOTS, LONG_SLOTS + SHORT_SLOTS)
+        } else if mob.is_bot {
+            // Bot::GetMaxBuffSlots (bot.h:686) is LONG_BUFFS, not a client's level and AA limited count
+            (0, LONG_SLOTS)
         } else {
             (0, current_buff_slots(&mob))
         };

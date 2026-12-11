@@ -124,4 +124,86 @@ mod tests {
         s.bot_load_and_spawn_zoned(owner).await;
         assert!(s.entity.npcs.is_empty());
     }
+
+    /// `Bot::Camp` of a grouped bot (`Zone()`: `MemberZoned`, `Save`, `Depop`) keeps it in the group's rows, and the
+    /// owner's next zone-in (`Bot::LoadAndSpawnAllZonedBots`) brings it back into the zone, in the same group and
+    /// following the owner. Real database (skips without `EQEMU_SERVER_DIR`).
+    #[tokio::test]
+    async fn a_camped_grouped_bot_rejoins_with_its_owner() {
+        use crate::bot::spells::casting::tests::world;
+        use eq_db_repos::tables::bot_data::BotData;
+        let tables: &[(&str, &str)] = &[("group_id", ""), ("group_leaders", "")];
+        itest::with_scratch(tables, |db| async move {
+            let prefix = db.t("");
+            for t in eq_db_repos::bot_scratch::tables() {
+                db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+            }
+            for q in eq_db_repos::bot_scratch::statements(&prefix) {
+                assert!(db.raw_ok(&q).await.is_some(), "{q}");
+            }
+            let (mut s, bot, _npc, owner) = world().await;
+            s.db = db.clone();
+            s.writer = crate::writer::DbWriter::new(db.clone());
+            s.writer.set_sync(true);
+            s.rules.set("Bots:Enabled", "true");
+            s.entity.clients.get_mut(&owner).unwrap().name = b"Owner".to_vec();
+            let name = String::from_utf8_lossy(&s.entity.npcs[&bot].name).into_owned();
+            let mut c = db.conn().await.unwrap();
+            db.repo::<BotData>()
+                .insert_one(
+                    &mut c,
+                    BotData {
+                        bot_id: 7,
+                        owner_id: 42,
+                        name: name.clone(),
+                        class_: 1,
+                        race: 2,
+                        level: 20,
+                        hp: 500,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            drop(c);
+            s.bot_process_group_invite(owner, &name).await;
+            let gid = s
+                .groups
+                .get_group_by_client_name("Owner")
+                .expect("group")
+                .id;
+            // camped: depopped, saved, still in the group and its rows
+            s.bot_camp(bot, true).await;
+            assert!(s.entity.npcs[&bot].p_depop);
+            assert!(s.groups.get_group(gid).unwrap().has_member(&name));
+            use mysql_async::prelude::Queryable;
+            let mut c = db.conn().await.unwrap();
+            let n: Option<u32> = c
+                .query_first(format!(
+                    "SELECT COUNT(*) FROM {} WHERE group_id = {gid} AND bot_id = 7",
+                    db.t("group_id")
+                ))
+                .await
+                .unwrap();
+            assert_eq!(n, Some(1), "the camped bot keeps its group row");
+            drop(c);
+            // the owner zones in again: the grouped bot is loaded and spawned
+            s.entity.npcs.remove(&bot);
+            s.bot_load_and_spawn_zoned(owner).await;
+            let back = s
+                .entity
+                .npcs
+                .iter()
+                .find(|(_, n)| n.bot.as_deref().is_some_and(|b| b.bot_id == 7))
+                .map(|(&i, n)| (i, n.follow_id, n.bot.as_deref().unwrap().owner));
+            let (id, follow, bowner) = back.expect("the bot is back");
+            assert_eq!(
+                (follow, bowner),
+                (owner, Some(owner)),
+                "following its owner, id {id}"
+            );
+            assert!(s.groups.get_group(gid).unwrap().has_member(&name));
+        })
+        .await;
+    }
 }

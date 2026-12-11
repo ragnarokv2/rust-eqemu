@@ -206,3 +206,53 @@ mod getter_tests {
         .await;
     }
 }
+
+#[cfg(test)]
+mod clone_tests {
+    use super::*;
+    use crate::bot::commands::db::{create_clone_bot, create_clone_bot_inventory};
+    use crate::itest;
+
+    /// bot_database.cpp:1698-1740: the clone is the `bot_data` row under a new name and id, and every
+    /// `bot_inventories` row again for it with a new index; no rows is true; no name or id is false.
+    #[tokio::test]
+    async fn the_clone_copies_the_row_and_the_inventory() {
+        itest::with_scratch(&[], |db| async move {
+            let prefix = db.t("");
+            for t in eq_db_repos::bot_scratch::tables() {
+                db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+            }
+            for q in eq_db_repos::bot_scratch::statements(&prefix) {
+                assert!(db.raw_ok(&q).await.is_some(), "{q}");
+            }
+            let sql = format!(
+                "INSERT INTO `{prefix}bot_data` (`bot_id`, `owner_id`, `name`, `class`, `race`, `level`) VALUES (11, 5, 'Tanka', 1, 8, 30)"
+            );
+            assert!(db.raw_ok(&sql).await.is_some(), "{sql}");
+            for (slot, item) in [(0, 1001), (13, 1002)] {
+                let sql = format!(
+                    "INSERT INTO `{prefix}bot_inventories` (`bot_id`, `slot_id`, `item_id`) VALUES (11, {slot}, {item})"
+                );
+                assert!(db.raw_ok(&sql).await.is_some(), "{sql}");
+            }
+            assert_eq!(create_clone_bot(&db, 0, "Copy").await, None);
+            assert_eq!(create_clone_bot(&db, 11, "").await, None);
+            let clone = create_clone_bot(&db, 11, "Copya").await.unwrap();
+            assert_ne!(clone, 11);
+            let e = find_bot(&db, clone).await.unwrap();
+            assert_eq!((e.name.as_str(), e.owner_id, e.race, e.level), ("Copya", 5, 8, 30));
+            assert!(!create_clone_bot_inventory(&db, 0, clone).await);
+            assert!(!create_clone_bot_inventory(&db, 11, 0).await);
+            // a bot with no items clones to true with nothing inserted
+            assert!(create_clone_bot_inventory(&db, clone, 99).await);
+            assert!(create_clone_bot_inventory(&db, 11, clone).await);
+            let items = load_item_rows(&db, clone).await;
+            assert_eq!(
+                items.iter().map(|i| (i.slot_id, i.item_id)).collect::<Vec<_>>(),
+                [(0, 1001), (13, 1002)]
+            );
+            assert_eq!(load_item_rows(&db, 11).await.len(), 2);
+        })
+        .await;
+    }
+}

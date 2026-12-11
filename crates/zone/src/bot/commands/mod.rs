@@ -113,7 +113,6 @@ impl BotCommands {
 impl Server {
     /// `bot_command_init` (bot_command.cpp:65-304): the table, then the access levels and aliases of
     /// `bot_command_settings`; commands without a row are inserted, rows without a command deleted.
-    /// Not yet: `Bots:RunSpellTypeChecksOnBoot`.
     pub async fn bot_command_init(&mut self) {
         let mut cmds = BotCommands::built_in();
         cmds.loaded = true;
@@ -171,6 +170,13 @@ impl Server {
                     if orphaned.len() == 1 { "" } else { "s" }
                 );
             }
+        }
+        if self.rules.b("Bots:RunSpellTypeChecksOnBoot") {
+            crate::log!(
+                BotSpellTypeChecks,
+                "Running SpellType checks. There may be some spells that are mislabeled as incorrect. Use this as a loose guideline."
+            );
+            self.bot_check_spells().await;
         }
         self.bot_map_commanded_spell_type_min_levels().await;
         // the C++ walks a copy of the list, in name order: an alias added below is not walked
@@ -254,6 +260,7 @@ impl Server {
             "bot_command_help" => self.bot_command_help(id, sep),
             "bot_command_bot" => self.bot_command_bot(id, sep).await,
             "bot_command_camp" => self.bot_command_camp(id, sep).await,
+            "bot_command_clone" => self.bot_command_clone(id, sep).await,
             "bot_command_create" => self.bot_command_create(id, sep).await,
             "bot_command_delete" => self.bot_command_delete(id, sep).await,
             "bot_command_list_bots" => self.bot_command_list_bots(id, sep).await,

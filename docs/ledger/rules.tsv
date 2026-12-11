@@ -757,8 +757,8 @@ Bots:MinGroupCureTargets	missing		-	int
 Bots:MinTargetsForAESpell	present	crates/zone/src/bot/spells/settings.rs	-	int
 Bots:MinTargetsForGroupSpell	present	crates/zone/src/bot/spells/settings.rs	-	int
 Bots:AllowBuffingHealingFamiliars	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
-Bots:RunSpellTypeChecksOnBoot	missing		-	bool
-Bots:UseParentSpellTypeForChecks	missing		-	bool
+Bots:RunSpellTypeChecksOnBoot	present	crates/zone/src/bot/commands/mod.rs	-	bool
+Bots:UseParentSpellTypeForChecks	present	crates/zone/src/bot/spells/checks.rs	-	bool
 Bots:AllowForcedCastsBySpellID	present	crates/zone/src/bot/commands/cast.rs	-	bool
 Bots:AllowCastAAs	present	crates/zone/src/bot/commands/cast.rs	-	bool
 Bots:AllowMagicianEpicPet	present	crates/zone/src/bot/commands/pets.rs	-	bool

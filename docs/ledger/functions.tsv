@@ -626,7 +626,7 @@ zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_buffs	present	crates
 zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_pet_buffs	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_bot	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_camp	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot_commands/bot_bot.cpp bot_command_clone	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot.cpp bot_command_clone	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_create	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_delete	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_follow_distance	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -730,9 +730,9 @@ zone/bot_commands/bot_taunt.cpp bot_command_taunt	present	crates/zone/src/bot/co
 zone/bot_commands/bot_timer.cpp bot_command_timer	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_track.cpp bot_command_track	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_view_combos.cpp bot_command_view_combos	present	crates/zone/src/bot/commands/lists.rs	-	
-zone/bot_database.cpp BotDatabase::CheckBotSpells	unknown		-	
-zone/bot_database.cpp BotDatabase::CreateCloneBot	unknown		-	
-zone/bot_database.cpp BotDatabase::CreateCloneBotInventory	unknown		-	
+zone/bot_database.cpp BotDatabase::CheckBotSpells	present	crates/zone/src/bot/spells/checks.rs	-	
+zone/bot_database.cpp BotDatabase::CreateCloneBot	present	crates/zone/src/bot/commands/db.rs	-	
+zone/bot_database.cpp BotDatabase::CreateCloneBotInventory	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::DeleteAllHealRotations	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
 zone/bot_database.cpp BotDatabase::DeleteAllInspectMessages	present	crates/zone/src/bot/commands/inspect.rs	-	evidence.tsv
 zone/bot_database.cpp BotDatabase::DeleteBot	present	crates/zone/src/bot/commands/db.rs	-	
@@ -14575,7 +14575,7 @@ common/spdat_bot.cpp BotSpellTypeRequiresAEChecks	present	crates/zone/src/bot/sp
 common/spdat_bot.cpp BotSpellTypeRequiresLoS	present	crates/zone/src/bot/commands/cast.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat_bot.cpp BotSpellTypeRequiresTarget	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat_bot.cpp BotSpellTypeUsesTargetSettings	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
-common/spdat_bot.cpp GetCorrectBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
+common/spdat_bot.cpp GetCorrectBotSpellType	present	crates/zone/src/bot/spells/checks.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat_bot.cpp GetPetBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat_bot.cpp IsAEBotSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat_bot.cpp IsBotBuffSpellType	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)

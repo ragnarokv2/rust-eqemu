@@ -154,6 +154,8 @@ impl Server {
                         b.process.auto_defend.disable();
                     }
                 }
+                // HasControllablePet(Attack): the pet joins in
+                self.bot_pet_order(id, crate::bot::process::PetAi::Assist(hater));
                 return true;
             }
         }

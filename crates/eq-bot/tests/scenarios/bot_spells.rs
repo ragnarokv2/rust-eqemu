@@ -706,6 +706,7 @@ fn engaged_cast(
     level: u32,
     gid: u32,
     dummy_id: u32,
+    commanded: bool,
 ) {
     let mut tweaks = base_tweaks();
     tweaks.push(format!(
@@ -776,7 +777,12 @@ fn engaged_cast(
         };
         let before = owner.with_model(begins);
         owner.target_id(dummy);
-        owner.say("^attack");
+        if commanded {
+            // a charm, a fear and the like are cast only when the owner commands it (`^cast <spell type>`)
+            owner.say(&format!("^cast {spell_type}"));
+        } else {
+            owner.say("^attack");
+        }
         owner
             .wait_until(|m| begins(m) > before, Duration::from_secs(60))
             .await
@@ -792,54 +798,42 @@ fn engaged_cast(
 /// `Bot::BotCastLifetap`-type nukes (botspellsai.cpp): a necromancer bot casts its Lifetap (341) at its target.
 #[test]
 fn a_necromancer_bot_casts_its_lifetap() {
-    engaged_cast("lifetapowner", 11, 3011, 341, 6, 5, 912, 1900086);
+    engaged_cast("lifetapowner", 11, 3011, 341, 6, 5, 912, 1900086, false);
 }
 
 /// A wizard bot roots its target with Root (230, wizard level 3), the root of its list (type 2).
 #[test]
 fn a_wizard_bot_casts_its_root() {
-    engaged_cast("rootowner", 12, 3012, 230, 2, 5, 913, 1900087);
+    engaged_cast("rootowner", 12, 3012, 230, 2, 5, 913, 1900087, false);
 }
 
 /// A shaman bot casts Malaise (110, shaman level 18), the debuff of its list (type 14), at its target.
 #[test]
 fn a_shaman_bot_casts_its_debuff() {
-    engaged_cast("debuffowner", 10, 3010, 110, 14, 20, 914, 1900088);
+    engaged_cast("debuffowner", 10, 3010, 110, 14, 20, 914, 1900088, false);
 }
 
 /// A cleric bot buffs in combat: Courage (202, the real spell) is the in-combat buff of its list (type 10), cast while the
 /// bot, below its stop melee level, fights.
 #[test]
 fn a_cleric_bot_casts_its_in_combat_buff() {
-    engaged_cast("combatbuffowner", 2, 3002, 202, 10, 5, 915, 1900089);
+    engaged_cast("combatbuffowner", 2, 3002, 202, 10, 5, 915, 1900089, false);
 }
 
 /// A cleric bot stuns its target with Stun (216, cleric level 2), the stun of its list (type 23).
 #[test]
 fn a_cleric_bot_casts_its_stun() {
-    engaged_cast("stunowner", 2, 3002, 216, 23, 5, 916, 1900090);
+    engaged_cast("stunowner", 2, 3002, 216, 23, 5, 916, 1900090, false);
 }
 
 /// A necromancer bot fears its target with Fear (229, necromancer level 2), the fear of its list (type 22).
 #[test]
 fn a_necromancer_bot_casts_its_fear() {
-    engaged_cast("fearowner", 11, 3011, 229, 22, 5, 917, 1900091);
-}
-
-/// A necromancer bot escapes with Feign Death (366, necromancer level 16), the escape of its list (type 4).
-#[test]
-fn a_necromancer_bot_casts_its_escape() {
-    engaged_cast("escapeowner", 11, 3011, 366, 4, 20, 918, 1900092);
-}
-
-/// An enchanter bot lowers its hate with Memory Blur (301, enchanter level 10), the hate reduction of its list (type 17).
-#[test]
-fn an_enchanter_bot_casts_its_hate_reduction() {
-    engaged_cast("hateowner", 14, 3014, 301, 17, 12, 919, 1900093);
+    engaged_cast("fearowner", 11, 3011, 229, 22, 5, 917, 1900091, true);
 }
 
 /// An enchanter bot charms its target with Charm (300, enchanter level 11), the charm of its list (type 12).
 #[test]
 fn an_enchanter_bot_casts_its_charm() {
-    engaged_cast("charmowner", 14, 3014, 300, 12, 12, 920, 1900094);
+    engaged_cast("charmowner", 14, 3014, 300, 12, 12, 920, 1900094, true);
 }

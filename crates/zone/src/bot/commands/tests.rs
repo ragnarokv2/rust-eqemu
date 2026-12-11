@@ -1226,3 +1226,51 @@ async fn stopmeleelevel_sets_syncs_resets_and_reports() {
         vec!["2 of your bots set their stop melee level to 12.'"]
     );
 }
+
+/// bot_command.cpp:780 `SendSpellTypeWindow`: a range is required; the popup lists id or short name rows.
+#[tokio::test]
+async fn spelltype_windows_list_ids_and_short_names() {
+    let (mut s, id) = server();
+    assert_eq!(
+        run(&mut s, id, "^spelltypeids").await.1,
+        vec!["You must choose a valid range option"]
+    );
+    run(&mut s, id, "^spelltypeids 0-19").await;
+    let p = popups(&mut s, id);
+    assert_eq!(p[0].0, "Spell Types");
+    assert!(p[0].1.starts_with("<table><tr><td>"), "{}", p[0].1);
+    assert!(
+        p[0].1.contains(">Nuke<") && p[0].1.contains(">1<"),
+        "{}",
+        p[0].1
+    );
+    run(&mut s, id, "^spelltypenames commanded").await;
+    let p = popups(&mut s, id);
+    assert!(
+        p[0].1.contains("Short Name") && p[0].1.contains(">Lull<"),
+        "{}",
+        p[0].1
+    );
+    run(&mut s, id, "^spelltypeids client").await;
+    let all = popups(&mut s, id).remove(0).1;
+    assert!(!all.contains("Nuke"), "a nuke is no client spell type");
+}
+
+/// bot_bot.cpp:1888 `bot_command_update`: bots at another level than the owner (10) take it; those at the owner's
+/// level are skipped; none spawned is its own line.
+#[tokio::test]
+async fn botupdate_brings_bots_to_the_owners_level() {
+    let (mut s, id) = server();
+    assert_eq!(
+        run(&mut s, id, "^botupdate").await.1,
+        vec!["You currently have no spawned bots"]
+    );
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    let b = spawned(&mut s, id, 2, "Beta", 2);
+    s.entity.npcs.get_mut(&a).unwrap().level = 4;
+    assert_eq!(
+        run(&mut s, id, "^botupdate").await.1,
+        vec!["Updated 1 of your 2 spawned bots"]
+    );
+    assert_eq!((s.entity.npcs[&a].level, s.entity.npcs[&b].level), (10, 10));
+}

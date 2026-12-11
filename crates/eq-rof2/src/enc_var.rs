@@ -470,16 +470,17 @@ fn rs_size(v: u64) -> i64 {
 pub(super) fn mercenary_data_update(_: &Context, _op: EmuOp, d: &[u8], o: &mut Out) -> Result<()> {
     type T = emu::MercenaryDataUpdate_Struct;
     type En = emu::MercenaryData_Struct;
-    let emu: T = pod::read(d)?;
+    // only the head: the "no mercenary" packet is the 12 bytes of NoMercenaryHired_Struct
+    let (status, count): (i32, u32) = (at(d, 0)?, at(d, 4)?);
     let esz = pod::size::<En>();
     let off = |r: usize| offset_of!(T, MercData) + r * esz;
     let stance_sz = crate::structs_extra::MERCENARY_STANCE as u32;
     let mut w;
-    if emu.MercStatus >= 0 {
+    if status >= 0 {
         // per merc: the struct minus Stances[1] and MercUnk05, plus the real stances and name;
         // MercUnk05 is one trailing u32 after all mercs
         let mut size = rs_size(crate::consts::rof2::size::MercenaryDataUpdate_Struct) as u32;
-        for r in 0..emu.MercCount as usize {
+        for r in 0..count as usize {
             let m: En = at(d, off(r))?;
             size = size.wrapping_add(
                 crate::consts::rof2::size::MercenaryData_Struct as u32 - stance_sz - 4,
@@ -489,9 +490,9 @@ pub(super) fn mercenary_data_update(_: &Context, _op: EmuOp, d: &[u8], o: &mut O
         }
         size = size.wrapping_add(4);
         w = fixed(size as i64)?;
-        w.i32(emu.MercStatus)?;
-        w.u32(emu.MercCount)?;
-        for r in 0..emu.MercCount as usize {
+        w.i32(status)?;
+        w.u32(count)?;
+        for r in 0..count as usize {
             let m: En = at(d, off(r))?;
             for v in [
                 m.MercID,
@@ -525,8 +526,8 @@ pub(super) fn mercenary_data_update(_: &Context, _op: EmuOp, d: &[u8], o: &mut O
         w.u32(first.MercUnk05)?;
     } else {
         w = W::fixed(crate::consts::rof2::size::NoMercenaryHired_Struct as usize);
-        w.i32(emu.MercStatus)?;
-        w.u32(emu.MercCount)?;
+        w.i32(status)?;
+        w.u32(count)?;
         w.u32(1)?;
     }
     o.push((OP_MercenaryDataUpdate, w.into_vec()));

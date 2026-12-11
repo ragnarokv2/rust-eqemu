@@ -106,7 +106,6 @@ impl Server {
 
     /// `Bot::SetFollowMob(leash_owner)`: the mob the bot follows (`GetFollowID()` when it is here), else the leash
     /// owner, whom it then follows.
-    #[allow(dead_code)] // the Lua entity list (GetBotOwnerBy*), `GetOwnerOrSelf` and the AI (ai.rs: SetFollowMob, SetLeashOwner): no caller here yet
     pub(crate) fn bot_set_follow_mob(&mut self, bot: u16, leash_owner: u16) -> u16 {
         let follow = self.entity.npcs.get(&bot).map_or(0, |n| n.follow_id);
         if follow != 0 && self.entity.mob_ref(follow).is_some() {
@@ -120,7 +119,6 @@ impl Server {
 
     /// `Bot::SetLeashOwner(bot_owner, bot_group, raid, r_group)`: the leader of the raid group when it is a client,
     /// else the leader of the bot's group when it is a client, else the owner.
-    #[allow(dead_code)] // the Lua entity list (GetBotOwnerBy*), `GetOwnerOrSelf` and the AI (ai.rs: SetFollowMob, SetLeashOwner): no caller here yet
     pub(crate) fn bot_set_leash_owner(&self, bot: u16, bot_owner: u16) -> u16 {
         let name = self.mob_latin1_name(bot).unwrap_or_default();
         let leader_client = |leader: &str| self.entity.by_name(leader.as_bytes());

@@ -2,7 +2,7 @@
 //! that hates its owner (or the group's main assist) and fights it.
 //!
 //! The haters come in the order of the owner's xtarget auto list (`xtarget_haters`: by the first time one of the
-//! group got on the mob's hate list). Raid assisters are the owner's raid's. Not yet: `Client::GetAssistee` (the port has no such option).
+//! group got on the mob's hate list). Raid assisters are the owner's raid's. `Client::GetAssistee` is read.
 
 use crate::Server;
 
@@ -51,16 +51,42 @@ impl Server {
             return false;
         }
         // whose haters: the owner's, and the group's main assist's
-        let mut assistees: Vec<u16> = vec![];
+        // (whose xtarget haters, the member they are checked against): Client::GetAssistee's are the owner's
+        let mut assistees: Vec<(u16, u16)> = vec![];
         if self
             .entity
             .clients
             .get(&owner)
             .is_some_and(|c| c.vitals.aggro_count > 0)
         {
-            assistees.push(owner);
+            assistees.push((owner, owner));
         }
-        if self.rules.b("Bots:AllowCrossGroupRaidAssist") {
+        // `bot_owner->GetAssistee()` (`^setassistee`): a character in the zone
+        let assistee = self
+            .entity
+            .clients
+            .get(&owner)
+            .map(|c| c.assistee)
+            .filter(|&a| a != 0)
+            .and_then(|a| {
+                self.entity
+                    .clients
+                    .values()
+                    .find(|c| c.character_id == a)
+                    .map(|c| c.id)
+            });
+        // an assistee in the zone takes the place of the group's and raid's assisters
+        if let Some(c) = assistee {
+            if self.bot_is_in_group_or_raid(owner, Some(c), false)
+                && self
+                    .entity
+                    .clients
+                    .get(&c)
+                    .is_some_and(|c| c.vitals.aggro_count > 0)
+            {
+                assistees.push((owner, c));
+            }
+        } else if self.rules.b("Bots:AllowCrossGroupRaidAssist") {
             let name = eq_db_repos::latin1_decode(&self.entity.clients[&owner].name);
             // a raid: every client member with an aggro count that is a main assister
             if let Some(r) = self.raids.by_member(&name) {
@@ -71,9 +97,9 @@ impl Server {
                             .clients
                             .get(&c)
                             .is_some_and(|c| c.vitals.aggro_count > 0)
-                        && !assistees.contains(&c)
+                        && !assistees.contains(&(c, c))
                     {
-                        assistees.push(c);
+                        assistees.push((c, c));
                     }
                 }
             } else {
@@ -91,15 +117,15 @@ impl Server {
                         .clients
                         .get(&m)
                         .is_some_and(|c| c.vitals.aggro_count > 0)
-                    && !assistees.contains(&m)
+                    && !assistees.contains(&(m, m))
                 {
-                    assistees.push(m);
+                    assistees.push((m, m));
                 }
             }
         }
         let owner_pos = self.entity.clients[&owner].position;
-        for &member in &assistees {
-            for hater in self.xtarget_haters(member) {
+        for &(haters_of, member) in &assistees {
+            for hater in self.xtarget_haters(haters_of) {
                 // a member that is pulling its own target does not give it to us
                 let pulling = self.entity.npcs.values().any(|o| {
                     o.bot.as_deref().is_some_and(|b| {
@@ -177,5 +203,45 @@ mod tests {
         assert_eq!(n.combat.target, Some(npc));
         assert!(n.combat.hate.contains(npc));
         assert!(n.bot.as_deref().unwrap().orders.attacking);
+    }
+
+    /// bot.cpp:2640: with `^setassistee` naming a character in the zone (here the owner itself, who is in its own
+    /// group) the bot defends from that assistee's aggro even when the cross group rule is off, as the owner's
+    /// xtarget haters say; an assistee that is not in the zone is the same as none.
+    #[tokio::test]
+    async fn the_assistee_of_the_owner_is_read() {
+        let (mut s, owner, npc) = crate::spell_effects::tests::zone_fixture();
+        s.rules.set("Bots:AllowCrossGroupRaidAssist", "false");
+        crate::timer::set_for_test(1000);
+        {
+            let c = s.entity.clients.get_mut(&owner).unwrap();
+            c.character_id = 42;
+            c.assistee = 42;
+            c.vitals.aggro_count = 1;
+        }
+        let owner_pos = s.entity.clients[&owner].position;
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.position = owner_pos;
+            n.combat.hate.add(owner, 1, 1);
+        }
+        let row = eq_db_repos::tables::bot_data::BotData {
+            bot_id: 8,
+            owner_id: 42,
+            name: "Guardbot".into(),
+            class_: 1,
+            race: 1,
+            level: 20,
+            hp: 500,
+            ..Default::default()
+        };
+        let bot = s
+            .bot_spawn(crate::bot::spawn::bot_from_data(&row, None), owner)
+            .await
+            .unwrap();
+        assert!(s.bot_try_auto_defend(bot, 562_500.0));
+        crate::timer::set_for_test(5000);
+        assert!(s.bot_try_auto_defend(bot, 562_500.0));
+        assert_eq!(s.entity.npcs[&bot].combat.target, Some(npc));
     }
 }

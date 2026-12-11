@@ -4844,6 +4844,24 @@ end"#,
 }
 
 #[test]
+fn a_client_flings_even_with_the_bot_registration_of_the_method() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:Fling(10, 1, 2, 3)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().iter().any(|a| matches!(
+        a,
+        HostAction::MobOp {
+            id: CLIENT,
+            op: crate::MobOp::Fling { value, .. },
+        } if *value == 10.0
+    )));
+}
+
+#[test]
 fn key_ring_list_get_remove_clear() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

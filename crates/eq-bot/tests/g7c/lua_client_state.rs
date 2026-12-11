@@ -629,6 +629,70 @@ const ROUND40: &[(&str, &str, &str)] = &[(
     "83200000,true,0,0",
 )];
 
+/// Round 41: packets of the misc calls (the bot counts them below): fling, compass, appearance; food and drink; a GM may enter the zone
+const ROUND41: &[(&str, &str, &str)] = &[(
+    "e.self:Fling(10, 5, 5, 5); e.self:Freeze(); e.self:UnFreeze(); e.self:Escape(); e.self:BreakInvis(); e.self:ClearXTargets(); e.self:MarkSingleCompassLoc(1, 2, 3, 1); e.self:ClearCompassMark(); e.self:SetConsumption(1000, 2000); e.self:SendPath(nil)",
+    "e.self:GetHunger() .. ',' .. e.self:GetThirst() .. ',' .. tostring(e.self:CanEnterZone('qcat'))",
+    "1000,2000,true",
+)];
+
+/// Round 42: the zone asks the client to change zone (to this one); the bot follows
+const ROUND42: &[(&str, &str, &str)] = &[("e.self:MovePC(45, 100, 200, 30, 64)", "'ok'", "ok")];
+
+/// Round 43: the zone asks the client to change zone (to this one); the bot follows
+const ROUND43: &[(&str, &str, &str)] = &[("e.self:MoveZone('qcat', 11, 22, 33)", "'ok'", "ok")];
+
+/// Round 44: the zone asks the client to change zone (to this one); the bot follows
+const ROUND44: &[(&str, &str, &str)] = &[("e.self:MoveZoneGroup('qcat')", "'ok'", "ok")];
+
+/// Round 45: the zone asks the client to change zone (to this one); the bot follows
+const ROUND45: &[(&str, &str, &str)] = &[("e.self:MoveZoneRaid('qcat')", "'ok'", "ok")];
+
+/// Round 46: the zone asks the client to change zone (to this one); the bot follows
+const ROUND46: &[(&str, &str, &str)] = &[(
+    "e.self:TeleportToPlayerByName(e.self:GetCleanName())",
+    "'ok'",
+    "ok",
+)];
+
+/// Round 47: the zone asks the client to change zone (to this one); the bot follows
+const ROUND47: &[(&str, &str, &str)] = &[(
+    "e.self:TeleportToPlayerByCharID(e.self:CharacterID())",
+    "'ok'",
+    "ok",
+)];
+
+/// Round 48: the zone asks the client to change zone (to this one); the bot follows
+const ROUND48: &[(&str, &str, &str)] = &[(
+    "e.self:TeleportGroupToPlayerByName(e.self:GetCleanName())",
+    "'ok'",
+    "ok",
+)];
+
+/// Round 49: the zone asks the client to change zone (to this one); the bot follows
+const ROUND49: &[(&str, &str, &str)] = &[(
+    "e.self:TeleportGroupToPlayerByCharID(e.self:CharacterID())",
+    "'ok'",
+    "ok",
+)];
+
+/// Round 50: the zone asks the client to change zone (to this one); the bot follows
+const ROUND50: &[(&str, &str, &str)] = &[(
+    "e.self:TeleportRaidToPlayerByName(e.self:GetCleanName())",
+    "'ok'",
+    "ok",
+)];
+
+/// Round 51: the zone asks the client to change zone (to this one); the bot follows
+const ROUND51: &[(&str, &str, &str)] = &[(
+    "e.self:TeleportRaidToPlayerByCharID(e.self:CharacterID())",
+    "'ok'",
+    "ok",
+)];
+
+/// the rounds from here on ask the client to change zone: the bot answers the request and zones in again
+const FIRST_ZONING_ROUND: usize = 42;
+
 fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     let mut s = String::from(
         "local function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:e' .. k, tostring(v)) end\nend\nlocal function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:v' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nfunction event_command(e)\n",
@@ -651,11 +715,12 @@ fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     s
 }
 
-const ALL_ROUNDS: [&[(&str, &str, &str)]; 40] = [
+const ALL_ROUNDS: [&[(&str, &str, &str)]; 51] = [
     ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6, ROUND7, ROUND8, ROUND9, ROUND10, ROUND11,
     ROUND12, ROUND13, ROUND14, ROUND15, ROUND16, ROUND17, ROUND18, ROUND19, ROUND20, ROUND21,
     ROUND22, ROUND23, ROUND24, ROUND25, ROUND26, ROUND27, ROUND28, ROUND29, ROUND30, ROUND31,
-    ROUND32, ROUND33, ROUND34, ROUND35, ROUND36, ROUND37, ROUND38, ROUND39, ROUND40,
+    ROUND32, ROUND33, ROUND34, ROUND35, ROUND36, ROUND37, ROUND38, ROUND39, ROUND40, ROUND41,
+    ROUND42, ROUND43, ROUND44, ROUND45, ROUND46, ROUND47, ROUND48, ROUND49, ROUND50, ROUND51,
 ];
 
 #[test]
@@ -726,8 +791,20 @@ fn group7c_client_state_round_trips() {
                 eq_rof2::ops::OP_SpawnAppearance,
             ];
             let before = watch.map(|op| bot.op_count(op));
+            let before_zone = bot.op_count(eq_rof2::ops::OP_RequestClientZoneChange);
             bot.say(&format!("#g7cs{n}"));
             tokio::time::sleep(Duration::from_millis(2500)).await;
+            if n >= FIRST_ZONING_ROUND {
+                // the zone asked the client to change zone (a request at all: the bot answers it)
+                assert!(
+                    bot.op_count(eq_rof2::ops::OP_RequestClientZoneChange) > before_zone,
+                    "round {n}: no zone change request arrived"
+                );
+                bot.wait_until(|m| m.zoned_in(), Duration::from_secs(60))
+                    .await
+                    .unwrap_or_else(|_| panic!("round {n}: the bot never zoned in again"));
+                tokio::time::sleep(Duration::from_millis(1500)).await;
+            }
             bot.say(&format!("#g7cg{n}"));
             for _ in 0..60 {
                 let rows: Vec<(String, String)> = c
@@ -758,6 +835,17 @@ fn group7c_client_state_round_trips() {
                     bad.push(format!(
                         "{setup} => {expr}: want {want:?} got {got:?} {err}"
                     ));
+                }
+            }
+            // round 41: a fling, two compass updates (set and clear), food and drink, a path
+            if n == 41 {
+                for (op, what) in [
+                    (eq_rof2::ops::OP_Fling, "OP_Fling"),
+                    (eq_rof2::ops::OP_DzCompass, "OP_DzCompass"),
+                    (eq_rof2::ops::OP_Stamina, "OP_Stamina"),
+                    (eq_rof2::ops::OP_FindPersonReply, "OP_FindPersonReply"),
+                ] {
+                    assert!(bot.op_count(op) > 0, "round 41: no {what} arrived");
                 }
             }
             // round 19: one packet each of sound, mp3, web link, marquee and guild window, and one appearance packet

@@ -143,6 +143,7 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
             ..Default::default()
         },
         base_settings: Default::default(),
+        raid: Default::default(),
     }));
     n
 }

@@ -510,7 +510,7 @@ zone/bot.cpp Bot::ProcessClientZoneChange	unknown		-
 zone/bot.cpp Bot::PullingFlagChecks	unknown		-	
 zone/bot.cpp Bot::RaidGroupSay	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::RemoveBotFromGroup	unknown		-	
-zone/bot.cpp Bot::RemoveBotFromRaid	unknown		-	
+zone/bot.cpp Bot::RemoveBotFromRaid	present	crates/zone/src/bot/raid.rs	-	
 zone/bot.cpp Bot::RemoveBotItem	unknown		-	
 zone/bot.cpp Bot::RemoveBotItemBySlot	unknown		-	
 zone/bot.cpp Bot::RequiresLoSForPositioning	unknown		-	
@@ -581,7 +581,7 @@ zone/bot.cpp Bot::Zone	unknown		-
 zone/bot.cpp Bot::~Bot	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp EntityList::AddBot	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp EntityList::GetBotByBotID	unknown		-	
-zone/bot.cpp EntityList::GetBotByBotName	unknown		-	
+zone/bot.cpp EntityList::GetBotByBotName	present	crates/zone/src/bot/raid.rs	-	
 zone/bot.cpp EntityList::GetBotOwnerByBotEntityID	unknown		-	
 zone/bot.cpp EntityList::GetBotOwnerByBotID	unknown		-	
 zone/bot.cpp EntityList::GetBotsByBotOwnerCharacterID	present	crates/zone/src/bot/commands/actionable.rs	-	
@@ -809,15 +809,15 @@ zone/bot_database.cpp BotDatabase::UpdateInjectedBotCommandSettings	unknown		-
 zone/bot_database.cpp BotDatabase::UpdateOrphanedBotCommandSettings	unknown		-	
 zone/bot_database.cpp ImplodePair	present	crates/eq-db-repos/src/ext/rules.rs	-	
 zone/bot_database.cpp join_pair	unknown		-	
-zone/bot_raid.cpp Bot::CreateBotRaid	unknown		-	
-zone/bot_raid.cpp Bot::ProcessBotGroupAdd	unknown		-	
-zone/bot_raid.cpp Bot::ProcessRaidInvite	unknown		-	
-zone/bot_raid.cpp Client::SpawnRaidBotsOnConnect	unknown		-	
-zone/bot_raid.cpp Raid::GetRaidBotMembers	unknown		-	
-zone/bot_raid.cpp Raid::GetRaidGroupBotMembers	unknown		-	
-zone/bot_raid.cpp Raid::GetRaidGroupMembers	unknown		-	
-zone/bot_raid.cpp Raid::HandleBotGroupDisband	unknown		-	
-zone/bot_raid.cpp Raid::HandleOfflineBots	unknown		-	
+zone/bot_raid.cpp Bot::CreateBotRaid	present	crates/zone/src/bot/raid.rs	-	
+zone/bot_raid.cpp Bot::ProcessBotGroupAdd	present	crates/zone/src/bot/raid.rs	-	
+zone/bot_raid.cpp Bot::ProcessRaidInvite	present	crates/zone/src/bot/raid.rs	-	
+zone/bot_raid.cpp Client::SpawnRaidBotsOnConnect	present	crates/zone/src/bot/raid.rs	-	
+zone/bot_raid.cpp Raid::GetRaidBotMembers	present	crates/zone/src/bot/raid.rs	-	
+zone/bot_raid.cpp Raid::GetRaidGroupBotMembers	present	crates/zone/src/bot/raid.rs	-	
+zone/bot_raid.cpp Raid::GetRaidGroupMembers	present	crates/zone/src/bot/raid.rs	-	
+zone/bot_raid.cpp Raid::HandleBotGroupDisband	present	crates/zone/src/bot/raid.rs	-	
+zone/bot_raid.cpp Raid::HandleOfflineBots	present	crates/zone/src/bot/raid.rs	-	
 zone/botspellsai.cpp Bot::AICastSpell	present	crates/zone/src/bot/spells/ai_cast.rs	-	
 zone/botspellsai.cpp Bot::AIDoSpellCast	present	crates/zone/src/bot/spells/cast.rs	-	
 zone/botspellsai.cpp Bot::AIHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
@@ -3450,7 +3450,7 @@ zone/groups.cpp Group::HealGroup	present	crates/zone/src/spell_tail.rs	-	evidenc
 zone/groups.cpp Group::IsGroupMember	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::IsLeader	present	crates/eq-quest-lua/src/group_api.rs	-	
 zone/groups.cpp Group::IsNPCMarker	present	crates/zone/src/group_roles.rs	-	evidence.tsv
-zone/groups.cpp Group::JoinRaidXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
+zone/groups.cpp Group::JoinRaidXTarget	present	crates/zone/src/bot/raid.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/groups.cpp Group::LearnMembers	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::MarkNPC	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::MemberZoned	present	crates/zone/src/client_process.rs	-	
@@ -10527,7 +10527,7 @@ zone/questmgr.cpp QuestManager::whisper	present	crates/eq-quest-lua/src/eq_world
 zone/questmgr.cpp QuestManager::write	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::ze	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::~QuestManager	excluded	the quest state is held by the Lua host and the zone Server, not a QuestManager singleton	-	evidence.tsv
-zone/raids.cpp Raid::AddBot	excluded	S1 bots	-	evidence.tsv
+zone/raids.cpp Raid::AddBot	present	crates/zone/src/bot/raid.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/raids.cpp Raid::AddMember	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::AddRaidLooter	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::AnyMemberHasDzLockout	present	crates/eq-quest-lua/src/host.rs	-	
@@ -10579,7 +10579,7 @@ zone/raids.cpp Raid::RaidGroupSay	present	crates/zone/src/raids.rs	-	evidence.ts
 zone/raids.cpp Raid::RaidMarkNPC	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::RaidMessageString	present	crates/zone/src/corpse.rs	-	
 zone/raids.cpp Raid::RaidSay	present	crates/zone/src/raids.rs	-	evidence.tsv
-zone/raids.cpp Raid::RemoveMember	present	crates/zone/src/raids.rs	-	
+zone/raids.cpp Raid::RemoveMember	present	crates/zone/src/bot/raid.rs	-	
 zone/raids.cpp Raid::RemoveRaidDelegates	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::RemoveRaidLooter	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::SaveGroupLeaderAA	present	crates/zone/src/leadership.rs	-	
@@ -10591,7 +10591,7 @@ zone/raids.cpp Raid::SendAssistTarget	present	crates/zone/src/raid_roles.rs	-
 zone/raids.cpp Raid::SendBulkRaid	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::SendEndurancePacketFrom	present	crates/zone/src/party_health.rs	-	
 zone/raids.cpp Raid::SendGroupDisband	present	crates/zone/src/raids.rs	-	evidence.tsv
-zone/raids.cpp Raid::SendGroupLeadershipAA	present	crates/zone/src/leadership.rs	-	2 definitions
+zone/raids.cpp Raid::SendGroupLeadershipAA	present	crates/zone/src/bot/raid.rs	-	2 definitions
 zone/raids.cpp Raid::SendGroupUpdate	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendHPManaEndPacketsFrom	present	crates/zone/src/party_health.rs	-	
 zone/raids.cpp Raid::SendHPManaEndPacketsTo	present	crates/zone/src/party_health.rs	-	
@@ -10611,7 +10611,7 @@ zone/raids.cpp Raid::SendRaidCreate	present	crates/zone/src/raids.rs	-	evidence.
 zone/raids.cpp Raid::SendRaidDisband	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidDisbandAll	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidGroupAdd	excluded	trivial: builds a ServerOP_RaidGroupAdd packet and frees it without sending it, so the call has no effect	-	evidence.tsv
-zone/raids.cpp Raid::SendRaidGroupRemove	excluded	trivial: builds a ServerOP_RaidGroupRemove packet and frees it without sending it, so the call has no effect	-	evidence.tsv
+zone/raids.cpp Raid::SendRaidGroupRemove	present	crates/zone/src/bot/raid.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/raids.cpp Raid::SendRaidLock	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidLockTo	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidMOTD	present	crates/zone/src/raids.rs	-	evidence.tsv

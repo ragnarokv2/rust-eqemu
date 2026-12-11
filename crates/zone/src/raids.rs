@@ -129,6 +129,8 @@ pub struct RaidMember {
     pub is_group_leader: bool,
     pub is_raid_leader: bool,
     pub is_looter: bool,
+    /// `raid_members.bot_id`: a bot member (`is_bot`), whose `character_id` is 0
+    pub bot_id: u32,
     /// main assister slot 1 to 3 (0: none), `raid_members.is_assister`
     pub main_assister: u8,
     /// raid marker slot 1 to 3 (0: none), `raid_members.is_marker`
@@ -224,7 +226,7 @@ impl RaidManager {
     pub fn by_member(&self, name: &str) -> Option<&Raid> {
         self.raids.values().find(|r| r.member(name).is_some())
     }
-    fn next_id(&self) -> u32 {
+    pub(crate) fn next_id(&self) -> u32 {
         self.raids.keys().max().map_or(1, |m| m + 1)
     }
 }
@@ -297,6 +299,7 @@ pub(crate) fn db_member_row(rid: u32, m: &RaidMember) -> RaidMembers {
         isgroupleader: m.is_group_leader as i8,
         israidleader: m.is_raid_leader as i8,
         islooter: m.is_looter as i8,
+        bot_id: m.bot_id as i32,
         is_marker: m.main_marker,
         is_assister: m.main_assister,
         ..Default::default()
@@ -310,7 +313,7 @@ impl Server {
             .map_or((0, 0), |z| (z.zone_id, z.instance_id as u16))
     }
 
-    fn raid_world_send(&mut self, op: u16, rid: u32, gid: u32, name: &str) {
+    pub(crate) fn raid_world_send(&mut self, op: u16, rid: u32, gid: u32, name: &str) {
         let (zoneid, instance_id) = self.zone_ident();
         let mut r: ServerRaidGeneralAction_Struct = pod::zeroed();
         r.zoneid = zoneid;
@@ -351,7 +354,7 @@ impl Server {
         }
     }
 
-    fn send_raid_create(&mut self, rid: u32, to: u16) {
+    pub(crate) fn send_raid_create(&mut self, rid: u32, to: u16) {
         let Some(leader) = self.raids.raids.get(&rid).map(|r| r.leader.clone()) else {
             return;
         };
@@ -402,7 +405,7 @@ impl Server {
     }
 
     /// Raid::SendBulkRaid: everybody else, to one client
-    fn send_bulk_raid(&mut self, rid: u32, to: u16) {
+    pub(crate) fn send_bulk_raid(&mut self, rid: u32, to: u16) {
         let to_name = self.name_of(to);
         let Some(r) = self.raids.raids.get(&rid) else {
             return;
@@ -534,7 +537,7 @@ impl Server {
             .await;
     }
 
-    async fn raid_db_save_member(&self, rid: u32, m: &RaidMember) {
+    pub(crate) async fn raid_db_save_member(&self, rid: u32, m: &RaidMember) {
         self.connect_seq
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if let Ok(mut conn) = self.db.conn().await {
@@ -551,7 +554,7 @@ impl Server {
         }
     }
 
-    async fn raid_db_save_details(&self, r: &Raid) {
+    pub(crate) async fn raid_db_save_details(&self, r: &Raid) {
         self.connect_seq
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if let Ok(mut conn) = self.db.conn().await {
@@ -590,7 +593,7 @@ impl Server {
         }
     }
 
-    async fn raid_db_next_id(&self) -> u32 {
+    pub(crate) async fn raid_db_next_id(&self) -> u32 {
         if let Ok(mut conn) = self.db.conn().await {
             if let Ok(rows) = self
                 .db
@@ -647,6 +650,7 @@ impl Server {
                 is_group_leader: r.isgroupleader != 0,
                 is_raid_leader: r.israidleader != 0,
                 is_looter: r.islooter != 0,
+                bot_id: r.bot_id as u32,
                 main_assister: r.is_assister,
                 main_marker: r.is_marker,
             });
@@ -790,6 +794,8 @@ impl Server {
         }
         self.raid_db_delete_where(format!("name = '{}'", escape(name)))
             .await;
+        // Raid::RemoveMember: a bot follows its owner again
+        self.bot_left_raid(name);
         if let Some(n) = new_group_leader {
             self.raid_db_set_flags(rid, &n).await;
             self.raid_world_send(OP_RAID_GROUP_LEADER, rid, old_group, &n);
@@ -996,6 +1002,35 @@ impl Server {
         let my_raid = self.raid_id_of(&me);
         match action {
             CMD_INVITE_INTO_EXISTING | CMD_INVITE => {
+                if self.rules.b("Bots:Enabled")
+                    && let Some(bot) = self.bot_entity_by_name(&player)
+                {
+                    let in_group = self
+                        .groups
+                        .get_group_by_client_name(&player)
+                        .is_some_and(|g| g.has_member(&me));
+                    if in_group {
+                        // ALREADY_IN_PARTY
+                        if let Some(c) = self.cl(id) {
+                            c.message_string(chat::RED, 12272);
+                        }
+                        return;
+                    }
+                    let bot_name = self.name_of(bot);
+                    if self.entity.npcs[&bot]
+                        .bot
+                        .as_deref()
+                        .is_some_and(|b| b.raid.grouped)
+                    {
+                        // ALREADY_IN_RAID, Chat::White
+                        if let Some(c) = self.cl(id) {
+                            c.message_string_args(0, 5060, &[bot_name.as_bytes()]);
+                        }
+                        return;
+                    }
+                    self.bot_process_raid_invite(bot, id, false).await;
+                    return;
+                }
                 let Some(inv) = self.entity.by_name(player.as_bytes()) else {
                     return;
                 };
@@ -1039,6 +1074,18 @@ impl Server {
             CMD_ACCEPT_INVITE => self.raid_accept(id, &player, &leader_name).await,
             CMD_DISBAND => {
                 let Some(rid) = my_raid else { return };
+                if self.rules.b("Bots:Enabled") {
+                    if let Some(c) = self.entity.by_name(leader_name.as_bytes()) {
+                        // all the bots of the owner leave with it (they are not camped)
+                        let cid = self.entity.clients.get(&c).map_or(0, |c| c.character_id);
+                        self.raid_handle_bot_group_disband(rid, cid, RAID_GROUPLESS)
+                            .await;
+                        self.raid_handle_offline_bots(rid, cid).await;
+                    } else if let Some(b) = self.bot_entity_by_name(&leader_name) {
+                        self.raid_disband_bot(rid, id, b).await;
+                        return;
+                    }
+                }
                 self.raid_remove_member(rid, &leader_name).await;
             }
             CMD_MOVE_GROUP => {
@@ -1180,6 +1227,23 @@ impl Server {
         }
         let g_invitee = self.groups.get_group_by_client_name(invitee).cloned();
         let g_inviter = self.groups.get_group_by_client_name(inviter).cloned();
+        // two clients with one or both having groups with bots: the bot code invites
+        if self.rules.b("Bots:Enabled") {
+            let has_bot = |s: &Self, g: &Option<crate::groups::Group>, leader: &str| {
+                g.as_ref().is_some_and(|g| {
+                    g.is_leader(leader)
+                        && g.members
+                            .iter()
+                            .any(|m| s.bot_entity_by_name(&m.name).is_some())
+                })
+            };
+            // upstream sets `invitee_has_bot` for both groups (`invitor_has_bot` is never set)
+            if has_bot(self, &g_inviter, inviter) || has_bot(self, &g_invitee, invitee) {
+                self.bot_process_raid_invite(invitee_id, inviter_id, false)
+                    .await;
+                return;
+            }
+        }
         let existing = self.raid_id_of(inviter);
         // a group that was joined before the raid invite was taken: INVITE_GROUP_LEADER (only when the inviter has no
         // raid yet)
@@ -1301,6 +1365,9 @@ impl Server {
         let Some(rid) = self.raid_id_of(&name) else {
             return;
         };
+        if self.rules.b("Bots:Enabled") {
+            self.bot_spawn_raid_bots_on_connect(id, rid).await;
+        }
         // MemberZoned: refresh our copy of the entry, then show everything to the client
         if let Some(c) = self.entity.clients.get(&id) {
             let (lvl, cls) = (c.level, c.class_);

@@ -106,10 +106,12 @@ impl Server {
         {
             return false;
         }
-        let (Some(range), Some(ammo)) = (
-            self.bot_item_view(id, SLOT_RANGE),
-            self.bot_item_view(id, SLOT_AMMO),
-        ) else {
+        let Some(range) = self.bot_item_view(id, SLOT_RANGE) else {
+            return false;
+        };
+        // no ammo at all (the bow's own checks come with it)
+        let Some(ammo) = self.bot_item_view(id, SLOT_AMMO) else {
+            self.bot_alert_once(id, "I do not have any ammo!");
             return false;
         };
         let bow = range.item_type == ITEM_BOW;
@@ -128,6 +130,9 @@ impl Server {
                     || i32::from(range.charges) < min)
         };
         if !usable {
+            if ammo.charges < 1 {
+                self.bot_alert_once(id, "I do not have any ammo!");
+            }
             return false;
         }
         if bow {
@@ -140,31 +145,52 @@ impl Server {
                     || avoid == 0
                     || (avoid < 100 && self.roll_int(0, 99) > avoid))
             {
-                self.bot_spend_ammo(id);
+                self.bot_spend_ammo(id).await;
             }
         } else {
             Box::pin(self.throwing_damage(id, target, range.id, &range, SLOT_RANGE as i16)).await;
             if self.rules.b("Bots:BotThrowingConsumesAmmo") {
-                self.bot_spend_ammo(id);
+                self.bot_spend_ammo(id).await;
             }
         }
         self.common_break_invisible_from_combat(id);
         true
     }
 
-    /// One charge of the ammo slot, and the item gone when none are left.
-    fn bot_spend_ammo(&mut self, id: u16) {
-        let Some(n) = self.entity.npcs.get_mut(&id) else {
+    /// `if (!GetCombatRoundForAlerts()) { SetCombatRoundForAlerts(); RaidGroupSay(text); }`: a line a bot says once a
+    /// combat round.
+    pub(crate) fn bot_alert_once(&mut self, id: u16, text: &str) {
+        let Some(b) = self
+            .entity
+            .npcs
+            .get_mut(&id)
+            .and_then(|n| n.bot.as_deref_mut())
+        else {
             return;
         };
-        let Some(b) = n.bot.as_deref_mut() else {
+        if !std::mem::replace(&mut b.process.combat_round_alert, true) {
+            self.bot_raid_group_say(id, text);
+        }
+    }
+
+    /// One charge of the ammo slot; with none left the item goes: `RemoveBotItemBySlot` (its `bot_inventories` row
+    /// too) and `BotRemoveEquipItem`. The charge itself is not saved (only the memory changes, as upstream).
+    async fn bot_spend_ammo(&mut self, id: u16) {
+        let Some(b) = self
+            .entity
+            .npcs
+            .get_mut(&id)
+            .and_then(|n| n.bot.as_deref_mut())
+        else {
             return;
         };
-        if let Some(w) = b.worn.iter_mut().find(|w| w.slot as usize == SLOT_AMMO) {
-            w.charges -= 1;
-            if w.charges < 1 {
-                b.worn.retain(|w| w.slot as usize != SLOT_AMMO);
-            }
+        let Some(w) = b.worn.iter_mut().find(|w| w.slot as usize == SLOT_AMMO) else {
+            return;
+        };
+        w.charges -= 1;
+        if w.charges < 1 {
+            self.bot_remove_item_by_slot(id, SLOT_AMMO as i16).await;
+            self.bot_remove_equip_item(id, SLOT_AMMO as i16);
         }
     }
 
@@ -469,5 +495,170 @@ mod tests {
         assert_eq!(n.equipment[13].as_ref().map(|i| i.ID), Some(2003));
         assert_eq!(n.equipment[14].as_ref().map(|i| i.ID), Some(2004));
         assert_eq!(wear(&mut s), vec![7, 8]);
+    }
+
+    /// bot.cpp:1971-1977: spending the last arrow of the ammo slot is `RemoveBotItemBySlot` (the `bot_inventories` row
+    /// goes, so the arrows do not come back at the next load) and `BotRemoveEquipItem`; an arrow that is not the last
+    /// only changes the charges in memory, the row keeps the count it has. Real database (skips without
+    /// `EQEMU_SERVER_DIR`).
+    #[tokio::test]
+    async fn the_last_arrow_takes_its_inventory_row_with_it() {
+        let tables: &[(&str, &str)] = &[];
+        crate::itest::with_scratch(tables, |db| async move {
+            let prefix = db.t("");
+            for t in eq_db_repos::bot_scratch::tables() {
+                db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+            }
+            for q in eq_db_repos::bot_scratch::statements(&prefix) {
+                assert!(db.raw_ok(&q).await.is_some(), "{q}");
+            }
+            let mut c = db.conn().await.unwrap();
+            db.repo::<eq_db_repos::tables::bot_inventories::BotInventories>()
+                .insert_one(
+                    &mut c,
+                    eq_db_repos::tables::bot_inventories::BotInventories {
+                        bot_id: 7,
+                        slot_id: SLOT_AMMO as u32,
+                        item_id: 2002,
+                        inst_charges: 2,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            drop(c);
+            let (mut s, _owner, _npc) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            let row = BotData {
+                bot_id: 7,
+                owner_id: 42,
+                name: "Archer".into(),
+                race: 1,
+                class_: 4,
+                level: 30,
+                ..Default::default()
+            };
+            let mut bot = bot_from_data(&row, None);
+            let w = item(2002, ITEM_ARROW, 5, 0, 2);
+            bot.bot.as_deref_mut().unwrap().worn.push(WornItem {
+                slot: SLOT_AMMO as i16,
+                ..w
+            });
+            let id = s.add_bot(bot);
+            let count = |db: crate::db::Db| async move {
+                use mysql_async::prelude::Queryable;
+                let mut c = db.conn().await.unwrap();
+                c.query_first::<u32, _>(format!(
+                    "SELECT COUNT(*) FROM {} WHERE bot_id = 7 AND slot_id = {SLOT_AMMO}",
+                    db.t("bot_inventories")
+                ))
+                .await
+                .unwrap()
+                .unwrap()
+            };
+            s.bot_spend_ammo(id).await;
+            assert_eq!(count(db.clone()).await, 1, "one arrow left: the row stays");
+            s.bot_spend_ammo(id).await;
+            assert_eq!(count(db.clone()).await, 0, "the last arrow: the row goes");
+            assert!(
+                s.entity.npcs[&id]
+                    .bot
+                    .as_deref()
+                    .unwrap()
+                    .worn
+                    .iter()
+                    .all(|w| w.slot as usize != SLOT_AMMO)
+            );
+        })
+        .await;
+    }
+
+    /// bot.cpp:1936-1944 and special_attacks.cpp:728-740: a bot with no ammo says "I do not have any ammo!" once a
+    /// combat round (not once a shot), and a rogue bot without a one hand piercer says "I can't backstab with this
+    /// weapon!" once; the flag is cleared when the fight ends (`DoOutOfCombatChecks`).
+    #[tokio::test]
+    async fn a_bot_says_its_alerts_once_a_combat_round() {
+        let (mut s, owner, npc) = crate::spell_effects::tests::zone_fixture();
+        s.cl(owner).unwrap().client_state = crate::client::ClientState::Connected;
+        crate::timer::set_for_test(1000);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Archer".into(),
+            race: 1,
+            class_: 9,
+            level: 30,
+            ..Default::default()
+        };
+        let mut bot = bot_from_data(&row, None);
+        {
+            let b = bot.bot.as_deref_mut().unwrap();
+            b.owner = Some(owner);
+            b.stance = stance::AGGRESSIVE;
+            // a bow and no ammo; a one hand slasher in the primary hand
+            for (slot, w) in [
+                (SLOT_RANGE, item(2001, ITEM_BOW, 0, 40, 1)),
+                (13, item(2005, 0, 7, 30, 1)),
+            ] {
+                b.worn.push(WornItem {
+                    slot: slot as i16,
+                    ..w
+                });
+            }
+        }
+        let id = s.add_bot(bot);
+        let said = |s: &mut crate::Server, text: &str| {
+            let n = s
+                .cl(owner)
+                .unwrap()
+                .outbox
+                .iter()
+                .filter(|(_, d)| d.windows(text.len()).any(|w| w == text.as_bytes()))
+                .count();
+            s.cl(owner).unwrap().outbox.clear();
+            n
+        };
+        said(&mut s, "x");
+        for _ in 0..3 {
+            s.bot_alert_once(id, "I do not have any ammo!");
+        }
+        assert_eq!(
+            said(&mut s, "I do not have any ammo!"),
+            1,
+            "once, not per shot"
+        );
+        let clear = |s: &mut crate::Server| {
+            s.entity
+                .npcs
+                .get_mut(&id)
+                .unwrap()
+                .bot
+                .as_deref_mut()
+                .unwrap()
+                .process
+                .combat_round_alert = false
+        };
+        // one flag serves both lines: the ammo line above used this round's
+        clear(&mut s);
+        for _ in 0..3 {
+            s.try_backstab(id, npc, 9000).await;
+        }
+        assert_eq!(
+            said(&mut s, "I can't backstab with this weapon!"),
+            1,
+            "once a combat round"
+        );
+        // the fight is over: the flag is clear and the line is said again
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .process
+            .combat_round_alert = false;
+        s.try_backstab(id, npc, 9000).await;
+        assert_eq!(said(&mut s, "I can't backstab with this weapon!"), 1);
     }
 }

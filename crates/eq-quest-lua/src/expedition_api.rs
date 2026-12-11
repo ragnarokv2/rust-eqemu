@@ -299,6 +299,7 @@ fn create_from_table(
             name: string(get(&exp, "name").as_ref()),
             min_players: n(&exp, "min_players") as u32,
             max_players: n(&exp, "max_players") as u32,
+            disable_messages: matches!(get(&exp, "disable_messages"), Some(Value::Boolean(true))),
         })
         .id;
     if id != 0 {
@@ -359,6 +360,7 @@ fn create(lua: &Lua, host: &Rc<dyn QuestHost>, client: u32, a: &[Value]) -> mlua
             name: string(a.get(3)),
             min_players: a.get(4).map_or(0.0, num) as u32,
             max_players: a.get(5).map_or(0.0, num) as u32,
+            disable_messages: matches!(a.get(6), Some(Value::Boolean(true))),
         })
         .id;
     object(lua, host, id)

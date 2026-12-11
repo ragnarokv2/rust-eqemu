@@ -600,11 +600,10 @@ impl Server {
             crate::buffs::NpcSlots::of(&self.rules)
                 .total
                 .max(buffs.slots.len())
-        } else if mob.is_bot {
-            // Bot::GetMaxTotalSlots (bot.h:689): TOTAL_BUFFS, the slots past the list are free
-            crate::buffs::TOTAL_SLOTS.max(buffs.slots.len())
         } else {
-            buffs.slots.len()
+            // Bot::GetMaxTotalSlots (bot.h:689) and Client::GetMaxTotalSlots (client.h:688): TOTAL_BUFFS; the slots past
+            // the list are free (a client's list is empty until it has had a buff)
+            crate::buffs::TOTAL_SLOTS.max(buffs.slots.len())
         };
         let new = crate::buffs::Buff {
             row: eq_db_repos::tables::character_buffs::CharacterBuffs {
@@ -1020,6 +1019,7 @@ impl Server {
         } else {
             mana_cost.clamp(0, mana)
         }) as u32;
+        cast.origin = n.position;
         n.mob.casting.active = Some(cast);
         let begin = eq_rof2::structs::emu::BeginCast_Struct {
             caster_id: id,
@@ -1080,13 +1080,9 @@ impl Server {
             self.spell_finished(caster, target, &entry).await;
             return;
         }
-        n.mob.casting.active = Some(crate::spells::Cast::npc(
-            entry.clone(),
-            target,
-            ms,
-            usize::MAX,
-            0,
-        ));
+        let mut cast = crate::spells::Cast::npc(entry.clone(), target, ms, usize::MAX, 0);
+        cast.origin = n.position;
+        n.mob.casting.active = Some(cast);
         let begin = eq_rof2::structs::emu::BeginCast_Struct {
             caster_id: caster,
             spell_id: entry.id,
@@ -1334,8 +1330,60 @@ impl Server {
         }
     }
 
+    /// `Mob::CastedSpellFinished` (spells.cpp:1498): a non bard that was hit, or moved, while casting must regain its
+    /// concentration. A bot (`IsOfClientBot`) rolls on its Channeling skill and the channel bonuses, any other NPC on
+    /// 85 less a point per hit; moving away from the place the cast began costs 25 per squared unit, and 5 or more
+    /// units loses it. shortcut: a cast without a recorded start position (origin all 0) is not checked.
+    fn npc_regain_concentration_fails(
+        &mut self,
+        id: u16,
+        spell: &std::sync::Arc<crate::spell_data::SpellData>,
+        item_slot: i16,
+        origin: [f32; 4],
+        attacks: u8,
+    ) -> bool {
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return false;
+        };
+        if n.class_ == 8 || origin == [0.0; 4] || spell.uninterruptible {
+            return false;
+        }
+        let moved = n.position[0] != origin[0] || n.position[1] != origin[1];
+        if attacks == 0 && !moved {
+            return false;
+        }
+        let attacks = f32::from(attacks.min(15));
+        let mut chance = if n.bot.is_some() {
+            let skill = f32::from(self.bot_max_skill(
+                eq_formulas::mob::skill::CHANNELING,
+                n.class_,
+                n.level,
+            ));
+            let bonus = self.bonus_sum_limit(id, if item_slot >= 0 { 344 } else { 235 }, None);
+            let chance = 30.0 + skill / 400.0 * 100.0 - attacks * 2.0;
+            chance + chance * bonus as f32 / 100.0
+        } else {
+            85.0 - attacks
+        };
+        if moved {
+            let pos = self.entity.npcs[&id].position;
+            let dx = (pos[0].abs() - origin[0].abs()).abs();
+            let dy = (pos[1].abs() - origin[1].abs()).abs();
+            if dx < 5.0 && dy < 5.0 {
+                chance -= (dx * dx + dy * dy) * 25.0;
+            } else {
+                chance = 0.0;
+            }
+        }
+        let roll = self
+            .zone
+            .as_mut()
+            .map_or(0.0, |z| z.spawns.random.real(0.0, 100.0));
+        roll > f64::from(chance)
+    }
+
     pub(crate) async fn npc_finish_cast(&mut self, id: u16) {
-        let Some((spell, target, adjust, item_slot)) = self
+        let Some((spell, target, adjust, item_slot, origin, attacks)) = self
             .entity
             .npcs
             .get(&id)
@@ -1346,11 +1394,17 @@ impl Server {
                     c.target.unwrap_or(0),
                     c.resist_adjust,
                     c.inv_slot(),
+                    c.origin,
+                    c.attacks,
                 )
             })
         else {
             return;
         };
+        if self.npc_regain_concentration_fails(id, &spell, item_slot, origin, attacks) {
+            self.interrupt_active_spell(id);
+            return;
+        }
         // a bot's item click: the item a charge is taken from is found before the spell lands
         let is_bot = self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some());
         let charge_slot = if is_bot && item_slot >= 0 {
@@ -1358,7 +1412,9 @@ impl Server {
         } else {
             -1
         };
-        let (Some(mob), true) = (self.spell_mob(id), self.spell_mob(target).is_some()) else {
+        // (a corpse is a mob upstream: a bot's or a merc's resurrection lands on one; no other spell does)
+        let target_here = self.spell_mob(target).is_some() || self.rez_target(target, &spell);
+        let (Some(mob), true) = (self.spell_mob(id), target_here) else {
             self.npc_cast_finished(id, false);
             return;
         };
@@ -1659,6 +1715,90 @@ mod tests {
         crate::timer::set_for_test(15000);
         s.process_npc_spells().await;
         assert!(!s.entity.npcs[&nid].casting.is_casting());
+    }
+
+    /// spells.cpp:1498: an NPC that moved 5 or more units while casting loses its concentration and the spell; one that
+    /// stayed (and was not hit) casts it.
+    #[tokio::test]
+    async fn an_npc_that_moves_while_casting_loses_the_spell() {
+        let (mut s, client, nid) = fixture();
+        s.spells.insert_for_test(nuke(900));
+        for moved in [false, true] {
+            crate::timer::set_for_test(10000);
+            s.entity.npcs.get_mut(&nid).unwrap().position = [5.0, 5.0, 0.0, 0.0];
+            let hp = s.entity.clients[&client].combat_hp();
+            s.quest_do(eq_quest_lua::HostAction::CastSpell {
+                caster: u32::from(nid),
+                target: u32::from(client),
+                spell: 900,
+                cast_time: -1,
+            })
+            .await;
+            assert!(s.entity.npcs[&nid].casting.is_casting());
+            if moved {
+                s.entity.npcs.get_mut(&nid).unwrap().position[0] += 6.0;
+            }
+            crate::timer::set_for_test(11001);
+            s.process_npc_spells().await;
+            assert!(!s.entity.npcs[&nid].casting.is_casting());
+            assert_eq!(
+                s.entity.clients[&client].combat_hp() < hp,
+                !moved,
+                "the nuke lands only for an NPC that stayed (moved: {moved})"
+            );
+        }
+    }
+
+    /// Client::GetMaxTotalSlots (client.h:688): a client that has had no buff yet has room for one (its list is empty).
+    #[tokio::test]
+    async fn a_client_without_buffs_has_room_for_a_buff() {
+        let (mut s, client, _nid) = fixture();
+        let mut b = nuke(902);
+        b.formula.detrimental = false;
+        b.formula.good_effect = 1;
+        b.formula.target_type = 5;
+        b.formula.effect_id[0] = 1;
+        b.formula.base_value[0] = 10;
+        b.formula.buff_duration_formula = 3;
+        b.formula.buff_duration = 50;
+        assert!(s.entity.clients[&client].buffs.slots.is_empty());
+        assert!(s.can_buff_stack(client, &b, 10, true));
+    }
+
+    /// A script's `Mob:CastSpell(buff, self, 10, 4000)` on an NPC: a good self spell with a duration lands as a buff
+    /// once the cast time is up (NPC::CastSpell, SpellFinished, SpellOnTarget, AddBuff).
+    #[tokio::test]
+    async fn a_script_cast_of_a_self_buff_lands_a_buff() {
+        let (mut s, _client, nid) = fixture();
+        let mut b = nuke(901);
+        b.formula.detrimental = false;
+        b.formula.good_effect = 1;
+        b.formula.target_type = 6; // ST_Self
+        b.formula.effect_id[0] = 1;
+        b.formula.base_value[0] = 10;
+        b.formula.buff_duration_formula = 3;
+        b.formula.buff_duration = 50;
+        s.spells.insert_for_test(b);
+        s.quest_do(eq_quest_lua::HostAction::CastSpell {
+            caster: u32::from(nid),
+            target: u32::from(nid),
+            spell: 901,
+            cast_time: 4000,
+        })
+        .await;
+        assert!(s.entity.npcs[&nid].casting.is_casting());
+        crate::timer::set_for_test(15001);
+        s.process_npc_spells().await;
+        assert!(!s.entity.npcs[&nid].casting.is_casting());
+        assert!(
+            s.entity.npcs[&nid]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 901),
+            "the buff landed"
+        );
     }
 
     #[tokio::test]

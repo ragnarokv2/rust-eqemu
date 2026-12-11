@@ -1305,6 +1305,7 @@ impl Server {
         if member_count == 0 {
             return;
         }
+        let member_names: Vec<String> = group.members.iter().map(|m| m.name.clone()).collect();
 
         let in_zone_ids: Vec<u16> = group
             .members
@@ -1320,6 +1321,17 @@ impl Server {
         for &cid in &in_zone_ids {
             if let Some(c) = self.cl(cid) {
                 highest_level = highest_level.max(c.level);
+            }
+        }
+        // Group::GetHighestLevel: every member of the zone, a bot too (it takes no experience itself)
+        for name in &member_names {
+            if let Some(b) = self
+                .entity
+                .npcs
+                .values()
+                .find(|b| b.bot.is_some() && b.name.eq_ignore_ascii_case(name.as_bytes()))
+            {
+                highest_level = highest_level.max(b.level);
             }
         }
 

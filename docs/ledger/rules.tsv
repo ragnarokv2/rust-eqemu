@@ -698,8 +698,8 @@ Bots:CasterStopMeleeLevel	present	crates/zone/src/bot/commands/settings.rs	-	int
 Bots:AllowOwnerOptionAutoDefend	present	crates/zone/src/bot/auto_defend.rs	-	bool
 Bots:LeashDistance	present	crates/zone/src/bot/ai.rs	-	real
 Bots:AllowApplyPoisonCommand	present	crates/zone/src/bot/commands/skills.rs	-	bool
-Bots:AllowApplyPotionCommand	missing		-	bool
-Bots:RestrictApplyPotionToRogue	missing		-	bool
+Bots:AllowApplyPotionCommand	excluded	only bot_command_apply_potion reads it, which is declared in bot_command.h but never registered with bot_command_add, so no `^` line reaches it (grep zone/)	-	evidence.tsv
+Bots:RestrictApplyPotionToRogue	excluded	only bot_command_apply_potion reads it, which is declared in bot_command.h but never registered with bot_command_add, so no `^` line reaches it (grep zone/)	-	evidence.tsv
 Bots:OldRaceRezEffects	missing		-	bool
 Bots:ResurrectionSickness	missing		-	bool
 Bots:OldResurrectionSicknessSpell	missing		-	int
@@ -707,7 +707,7 @@ Bots:ResurrectionSicknessSpell	missing		-	int
 Bots:AllowPickpocketCommand	present	crates/zone/src/bot/commands/skills.rs	-	bool
 Bots:BotHealOnLevel	present	crates/zone/src/bot/level.rs	-	bool
 Bots:AutosaveIntervalSeconds	present	crates/zone/src/bot/process.rs	-	int
-Bots:CazicTouchBotsOwner	missing		-	bool
+Bots:CazicTouchBotsOwner	present	crates/zone/src/spells.rs	-	bool
 Bots:BotsClickItemsMinLvl	present	crates/zone/src/bot/commands/lists.rs	-	int
 Bots:BotsCanClickItems	present	crates/zone/src/bot/commands/lists.rs	-	bool
 Bots:CanClickMageEpicV1	present	crates/zone/src/bot/click.rs	-	bool
@@ -778,10 +778,10 @@ Bots:HasOrMayGetAggroThreshold	present	crates/zone/src/bot/spells/casting.rs	-	i
 Bots:DisableSpecialAbilitiesAtMaxMelee	present	crates/zone/src/bot/commands/base_toggles.rs	-	bool
 Bots:MinJitterTimer	present	crates/zone/src/bot/ai.rs	-	int
 Bots:MaxJitterTimer	present	crates/zone/src/bot/ai.rs	-	int
-Bots:PreventBotCampOnFD	missing		-	bool
+Bots:PreventBotCampOnFD	excluded	no reader: the rule is declared in common/ruletypes.h and nothing in zone/ world/ common/ reads it (grep)	-	evidence.tsv
 Bots:PreventBotSpawnOnFD	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:PreventBotSpawnOnEngaged	present	crates/zone/src/bot/commands/manage.rs	-	bool
-Bots:PreventBotCampOnEngaged	missing		-	bool
+Bots:PreventBotCampOnEngaged	excluded	no reader: the rule is declared in common/ruletypes.h and nothing in zone/ world/ common/ reads it (grep)	-	evidence.tsv
 Bots:CopySettingsOwnBotsOnly	present	crates/zone/src/bot/commands/copy_settings.rs	-	bool
 Bots:AllowCopySettingsAnon	present	crates/zone/src/bot/commands/copy_settings.rs	-	bool
 Bots:AllowCharmedPetBuffs	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
@@ -789,7 +789,7 @@ Bots:AllowCharmedPetHeals	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
 Bots:AllowCharmedPetCures	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
 Bots:ShowResistMessagesToOwner	missing		-	bool
 Bots:BotBuffLevelRestrictions	missing		-	bool
-Bots:BotsUseLiveBlockedMessage	missing		-	bool
+Bots:BotsUseLiveBlockedMessage	present	crates/zone/src/buffs.rs	-	bool
 Bots:BotSoftDeletes	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:MinStatusToBypassSpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:MinStatusBypassSpawnLimit	present	crates/eq-quest-lua/src/bot_api.rs	-	int
@@ -807,7 +807,7 @@ Bots:AllowCommandedMez	present	crates/zone/src/bot/commands/cast.rs	-	bool
 Bots:AllowCommandedResurrect	present	crates/zone/src/bot/commands/cast.rs	-	bool
 Bots:AllowCommandedSummonCorpse	present	crates/zone/src/bot/commands/cast.rs	-	bool
 Bots:AllowCommandedLull	present	crates/zone/src/bot/commands/cast.rs	-	bool
-Bots:CampTimer	missing		-	int
+Bots:CampTimer	present	crates/zone/src/client.rs	-	int
 Bots:SendClassRaceOnHelp	present	crates/zone/src/bot/commands/actions.rs	-	bool
 Bots:AllowCrossGroupRaidAssist	present	crates/zone/src/bot/auto_defend.rs	-	bool
 Bots:AllowBotBlockedBuffs	present	crates/zone/src/blocked_buffs.rs	-	bool

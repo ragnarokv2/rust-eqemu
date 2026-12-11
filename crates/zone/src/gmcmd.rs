@@ -208,19 +208,34 @@ impl Server {
             ..Default::default()
         };
         let mut order = vec![];
-        for (n, d, a, f) in COMMANDS {
-            if cmds.names.contains_key(*n) {
+        // command_init adds `bot` after `bugs` only with Bots:Enabled (command.cpp:109)
+        let mut list: Vec<(&str, &str, i16, &str)> = COMMANDS.to_vec();
+        if self.rules.b("Bots:Enabled")
+            && let Some(i) = list.iter().position(|c| c.0 == "bugs")
+        {
+            list.insert(
+                i + 1,
+                (
+                    "bot",
+                    "Type \"#bot help\" or \"^help\" to the see the list of available commands for bots.",
+                    0,
+                    "command_bot",
+                ),
+            );
+        }
+        for (n, d, a, f) in list {
+            if cmds.names.contains_key(n) {
                 log!(
                     Error,
                     "command_add() - Command [{n}] is a duplicate command name"
                 );
                 continue;
             }
-            cmds.names.insert((*n).to_string(), cmds.recs.len());
-            order.push((*n).to_string());
+            cmds.names.insert(n.to_string(), cmds.recs.len());
+            order.push(n.to_string());
             cmds.recs.push(Rec {
                 desc: d,
-                admin: *a,
+                admin: a,
                 func: f,
             });
         }

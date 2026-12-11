@@ -2,8 +2,7 @@
 //! regeneration of hit points, mana and endurance), the hit point update, and the autosave.
 //! `Bot::AI_Process` is B5b..d.
 //!
-//! shortcuts: `CalcRestState` does not look for a detrimental buff that forbids rest
-//! (`IsRestAllowedSpell`); the heroic hit point regen is 0; the keep-alive position packet (`m_ping_timer`) is not sent.
+//! shortcuts: the heroic hit point regen is 0; the keep-alive position packet (`m_ping_timer`) is not sent.
 
 use crate::Server;
 use crate::stats_window::player_race_bit;
@@ -298,6 +297,25 @@ impl Server {
             ]
         });
         let group_regen = i64::from(self.bot_group_aa_health_regeneration(id));
+        // CalcManaRegen (bot.cpp:6761): a sitting bot below full mana drops the buffs that do not allow sitting
+        if self
+            .entity
+            .npcs
+            .get(&id)
+            .is_some_and(|n| n.appearance == 1 && n.mob.mana < n.mob.max_mana)
+        {
+            self.fade_sit_modifier_buffs(id);
+        }
+        // CalcRestState (bot.cpp:6689): a detrimental buff with tics left that does not allow rest
+        let rest_blocked = self.entity.npcs.get(&id).is_some_and(|n| {
+            n.mob.buffs.slots.iter().flatten().any(|b| {
+                b.row.ticsremaining > 0
+                    && self
+                        .spells
+                        .get(b.row.spell_id)
+                        .is_some_and(|s| !s.is_beneficial() && s.extra.ints.allow_rest == 0)
+            })
+        });
         // GetSkill(Meditate): a bot's skills are the caps of its class and level
         let meditate = self.entity.npcs.get(&id).map_or(0, |n| {
             i32::from(self.bot_max_skill(crate::vitals::MEDITATE, n.class_, n.level))
@@ -321,7 +339,7 @@ impl Server {
         // CalcRestState
         if rest_enabled {
             b.process.rest_regen = [0; 3];
-            if !engaged && sitting && b.process.rest.check_reset(false) {
+            if !engaged && sitting && b.process.rest.check_reset(false) && !rest_blocked {
                 let f = fast.unwrap_or([1; 3]);
                 b.process.rest_regen = [
                     6 * (n.mob.max_hp / f[0]),
@@ -464,5 +482,88 @@ mod tests {
         crate::timer::set_for_test(12002);
         s.bot_process(other).await;
         assert_eq!(s.entity.npcs[&other].mob.current_hp, 5);
+    }
+
+    /// bot.cpp:6689 (`CalcRestState`): a sitting bot gets the rest regeneration unless a detrimental buff with tics
+    /// left forbids rest; bot.cpp:6761 (`CalcManaRegen`): a sitting bot below full mana drops its no-sit buffs.
+    #[tokio::test]
+    async fn a_detrimental_buff_stops_the_bots_rest_regen_and_sitting_drops_no_sit_buffs() {
+        use crate::bot::spawn::bot_from_data;
+        use crate::spell_effects::tests::{spell, zone_fixture};
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, caster, npc) = zone_fixture();
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            hp: 100,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.mob.max_hp = 100;
+            n.mob.current_hp = 50;
+            n.appearance = 1;
+            n.bot.as_deref_mut().unwrap().owner = Some(caster);
+            n.bot.as_deref_mut().unwrap().process.rest = crate::timer::Timer::new(1);
+            n.combat.hate.clear();
+        }
+        let mob = s.spell_mob(npc).unwrap();
+        let mut dot = spell(106, 0, -1, 5, true);
+        s.spells.insert_for_test(dot.clone());
+        s.land_spell(npc, id, &mob, &dot).await;
+        crate::timer::set_for_test(20_000);
+        s.bot_tic(id);
+        assert_eq!(
+            s.entity.npcs[&id]
+                .bot
+                .as_deref()
+                .unwrap()
+                .process
+                .rest_regen,
+            [0; 3]
+        );
+        dot.extra.ints.allow_rest = 1;
+        s.spells.insert_for_test(dot);
+        crate::timer::set_for_test(40_000);
+        s.bot_tic(id);
+        assert!(
+            s.entity.npcs[&id]
+                .bot
+                .as_deref()
+                .unwrap()
+                .process
+                .rest_regen[0]
+                > 0
+        );
+        // a no-sit buff fades while the bot sits below full mana
+        s.entity.npcs.get_mut(&id).unwrap().mob.max_mana = 100;
+        let mut buff = spell(108, 0, 1, 5, false);
+        buff.disallow_sit = true;
+        s.spells.insert_for_test(buff.clone());
+        s.land_spell(caster, id, &mob, &buff).await;
+        assert!(
+            s.entity.npcs[&id]
+                .mob
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 108)
+        );
+        s.bot_tic(id);
+        assert!(
+            !s.entity.npcs[&id]
+                .mob
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 108)
+        );
     }
 }

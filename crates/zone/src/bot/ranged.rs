@@ -58,6 +58,41 @@ impl Server {
         Some(view_of(&inst, n.race, n.class_, 0))
     }
 
+    /// `Bot::ChangeBotRangedWeapons(is_ranged)` (bot.cpp:626): the bow goes in the secondary hand with the arrows
+    /// in the ammo slot and the blades go away, or the other way round. The attack timer follows with the next swing.
+    pub(crate) fn bot_change_ranged_weapons(&mut self, id: u16, ranged: bool) {
+        const PRIMARY: usize = 13;
+        const SECONDARY: usize = 14;
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        let worn = |n: &crate::npc::Npc, slot: usize| {
+            n.bot
+                .as_deref()
+                .and_then(|b| b.worn.iter().find(|w| w.slot as usize == slot))
+                .map(|w| w.item.clone())
+        };
+        if ranged {
+            n.equipment[PRIMARY] = None;
+            n.equipment[SECONDARY] = None;
+            n.equipment[SLOT_AMMO] = worn(n, SLOT_AMMO);
+            n.equipment[SECONDARY] = worn(n, SLOT_RANGE);
+        } else {
+            n.equipment[PRIMARY] = worn(n, PRIMARY);
+            n.equipment[SECONDARY] = worn(n, SECONDARY);
+        }
+        self.send_mob_wear_change(id, 7, None);
+        self.send_mob_wear_change(id, 8, None);
+        self.bot_raid_group_say(
+            id,
+            if ranged {
+                "My blades are sheathed"
+            } else {
+                "My blade is ready"
+            },
+        );
+    }
+
     /// `Bot::BotRangedAttack(other, can_double_attack)`: true when a shot was fired.
     pub(crate) async fn bot_ranged_attack(
         &mut self,

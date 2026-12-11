@@ -663,7 +663,7 @@ impl Server {
             .get(&target)
             .is_some_and(|n| n.bot.is_some())
         {
-            Box::pin(self.bot_death(target, source)).await;
+            Box::pin(self.bot_death(target, source, hit, spell)).await;
         }
         let speaker = self.emote_mob(target);
         let Some(mut n) = self.take_npc(target) else {

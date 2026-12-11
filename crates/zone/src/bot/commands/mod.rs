@@ -361,6 +361,7 @@ impl Server {
             "bot_command_title" => self.bot_command_title(id, sep).await,
             "bot_command_suffix" => self.bot_command_suffix(id, sep).await,
             "bot_command_report" => self.bot_command_report(id, sep),
+            "bot_command_toggle_ranged" => self.bot_command_toggle_ranged(id, sep).await,
             "bot_command_toggle_helm" => self.bot_command_toggle_helm(id, sep).await,
             "bot_command_follow_distance" => self.bot_command_follow_distance(id, sep).await,
             "bot_command_owner_option" => self.bot_command_owner_option(id, sep).await,

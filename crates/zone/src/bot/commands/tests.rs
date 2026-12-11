@@ -2958,6 +2958,57 @@ async fn a_spell_script_hears_a_spell_effect_on_a_bot() {
         s.quest_flush().await;
         let hp = s.entity.npcs[&bot].current_hp;
         assert_eq!(hp > 100, !script, "script {script}: hp {hp}");
+        if script {
+            let raised = crate::quest::RAISED_SPELL_EVENTS.with(|v| v.borrow().clone());
+            assert_eq!(raised, [crate::quest::Event::SpellEffectBot]);
+        }
     }
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// spell_effects.cpp:3920: a bot's buff tic raises EVENT_SPELL_EFFECT_BUFF_TIC_BOT (not the NPC event), and a non-zero answer of the spell's script skips the tic's effects.
+#[tokio::test]
+async fn a_buff_tic_on_a_bot_raises_the_bot_event_and_can_skip_the_tic() {
+    use crate::spell_effects::tests::spell;
+    for (script, hp) in [(false, 93), (true, 100)] {
+        crate::timer::set_for_test(0);
+        let (mut s, id) = server();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let bot = spawned(&mut s, id, 1, "Bota", 1);
+        let dot = spell(100, 0, -7, 5, true);
+        s.spells.insert_for_test(dot.clone());
+        let dir = if script {
+            Some(crate::quest_events_raised::scripts(
+                &mut s,
+                &[(
+                    "global/spells/100.lua",
+                    "function event_spell_buff_tic(e) return 1 end",
+                )],
+            ))
+        } else {
+            None
+        };
+        {
+            let n = s.entity.npcs.get_mut(&bot).unwrap();
+            n.max_hp = 100;
+            n.current_hp = 100;
+        }
+        let mob = s.spell_mob(id).unwrap();
+        s.land_spell(id, bot, &mob, &dot).await;
+        crate::timer::set_for_test(6001);
+        s.process_spell_ticks().await;
+        s.quest_flush().await;
+        assert_eq!(s.entity.npcs[&bot].current_hp, hp, "script {script}");
+        if let Some(dir) = dir {
+            let raised = crate::quest::RAISED_SPELL_EVENTS.with(|v| v.borrow().clone());
+            assert!(
+                raised.contains(&crate::quest::Event::SpellEffectBuffTicBot)
+                    && !raised.contains(&crate::quest::Event::SpellEffectBuffTicNpc),
+                "{raised:?}"
+            );
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
 }

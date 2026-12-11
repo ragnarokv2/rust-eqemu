@@ -2755,6 +2755,9 @@ impl Server {
         spell_id: u16,
         data: &str,
     ) -> i32 {
+        // what a test reads to tell the BOT events from the NPC ones (both run the same script handler)
+        #[cfg(test)]
+        RAISED_SPELL_EVENTS.with(|v| v.borrow_mut().push(event));
         if self.quests.is_none() {
             return 0;
         };
@@ -3813,4 +3816,11 @@ function event_trade(e) error('boom') end",
         assert_eq!(*h.0.lock().unwrap(), vec!["mark 9 [\"a\"]".to_string()]);
         assert!(crate::hooks::Vanilla.lua_extension().is_none());
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The events `quest_event_spell` was called with on this thread (tests run on their own thread).
+    pub(crate) static RAISED_SPELL_EVENTS: std::cell::RefCell<Vec<Event>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }

@@ -234,7 +234,7 @@ zone/bot.cpp Bot::AddBotStartingItems	present	crates/zone/src/bot/commands/manag
 zone/bot.cpp Bot::AddBotToGroup	unknown		-	
 zone/bot.cpp Bot::AdvanceHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::AmICastingForHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
-zone/bot.cpp Bot::ApplySpell	unknown		-	
+zone/bot.cpp Bot::ApplySpell	present	crates/zone/src/bot/apply_spell.rs	-	
 zone/bot.cpp Bot::AssignBotSpellsToTypes	present	crates/zone/src/bot/spells/list.rs	-	
 zone/bot.cpp Bot::AttemptAACastSpell	present	crates/zone/src/bot/aas.rs	-	
 zone/bot.cpp Bot::AttemptAICastSpell	present	crates/zone/src/bot/spells/ai_check.rs	-	
@@ -351,7 +351,7 @@ zone/bot.cpp Bot::GenerateSpecialAttacks	unknown		-
 zone/bot.cpp Bot::GetAOERange	present	crates/zone/src/spell_targets.rs	-	
 zone/bot.cpp Bot::GetATKRating	unknown		-	
 zone/bot.cpp Bot::GetActSpellDuration	present	crates/eq-formulas/src/mob.rs	-	
-zone/bot.cpp Bot::GetApplySpellList	unknown		-	
+zone/bot.cpp Bot::GetApplySpellList	present	crates/zone/src/bot/apply_spell.rs	-	
 zone/bot.cpp Bot::GetBaseSettingIDByShortName	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetBaseSkillDamage	unknown		-	
 zone/bot.cpp Bot::GetBotBaseSetting	present	crates/zone/src/bot/spells/settings.rs	-	
@@ -545,7 +545,7 @@ zone/bot.cpp Bot::SetLeashOwner	unknown		-
 zone/bot.cpp Bot::SetLevel	unknown		-	
 zone/bot.cpp Bot::SetMyCastingForHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::SetOwnerTarget	present	crates/zone/src/bot/ai.rs	-	
-zone/bot.cpp Bot::SetSpellDuration	unknown		-	
+zone/bot.cpp Bot::SetSpellDuration	present	crates/zone/src/bot/apply_spell.rs	-	
 zone/bot.cpp Bot::SetSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::SetSpellTypePriority	unknown		-	
 zone/bot.cpp Bot::SetSuffix	unknown		-	
@@ -2866,7 +2866,7 @@ zone/entity.cpp EntityList::FindObject	excluded	nothing upstream calls it	-	evid
 zone/entity.cpp EntityList::ForceGroupUpdate	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GateAllClientsToSafeReturn	present	crates/zone/src/instance_zone.rs	-	
 zone/entity.cpp EntityList::GetBotList	excluded	S1 bots	-	evidence.tsv
-zone/entity.cpp EntityList::GetBotListByCharacterID	excluded	S1 bots	-	evidence.tsv
+zone/entity.cpp EntityList::GetBotListByCharacterID	present	crates/zone/src/bot/apply_spell.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/entity.cpp EntityList::GetBotListByClientName	excluded	S1 bots	-	evidence.tsv
 zone/entity.cpp EntityList::GetClientByAccID	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetClientByCharID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
@@ -10736,7 +10736,7 @@ zone/spell_effects.cpp Client::BreakFeignDeathWhenCastOn	present	crates/zone/src
 zone/spell_effects.cpp Client::BreakSneakWhenCastOn	present	crates/zone/src/bonus_consumers.rs	-	
 zone/spell_effects.cpp Mob::AffectedBySpellExcludingSlot	present	crates/zone/src/spell_misc.rs	-	
 zone/spell_effects.cpp Mob::ApplyIllusionToCorpse	present	crates/zone/src/spell_illusion.rs	-	
-zone/spell_effects.cpp Mob::ApplySpellBuff	present	crates/zone/src/czww.rs	-	
+zone/spell_effects.cpp Mob::ApplySpellBuff	present	crates/zone/src/bot/apply_spell.rs	-	
 zone/spell_effects.cpp Mob::ApplySpellEffectIllusion	present	crates/zone/src/spell_illusion.rs	-	
 zone/spell_effects.cpp Mob::BreakInvisibleSpells	present	crates/zone/src/spell_invis.rs	-	
 zone/spell_effects.cpp Mob::BuffFadeBySlot	present	crates/zone/src/buffs.rs	-	
@@ -10777,7 +10777,7 @@ zone/spell_effects.cpp Mob::PassLimitToSkill	present	crates/zone/src/procs.rs	-
 zone/spell_effects.cpp Mob::ResourceTap	present	crates/zone/src/spell_rest.rs	-	
 zone/spell_effects.cpp Mob::SendCastRestrictionMessage	present	crates/zone/src/spell_restriction.rs	-	
 zone/spell_effects.cpp Mob::SendIllusionWearChange	present	crates/zone/src/appearance_ops.rs	-	
-zone/spell_effects.cpp Mob::SetBuffDuration	present	crates/zone/src/quest_act.rs	-	
+zone/spell_effects.cpp Mob::SetBuffDuration	present	crates/zone/src/bot/apply_spell.rs	-	
 zone/spell_effects.cpp Mob::SetFocusProcLimitTimer	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::SetProcLimitTimer	present	crates/zone/src/procs.rs	-	
 zone/spell_effects.cpp Mob::SpellEffect	present	crates/zone/src/bind_effects.rs	-	

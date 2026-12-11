@@ -173,8 +173,13 @@ impl Server {
             match self.get_item(r.item_id) {
                 Some(item) => {
                     let inst = self.bot_instance_from_row(&item, &r);
-                    // the NPC's equipment[] feeds NPC::CalcBonuses (item bonuses)
-                    if let Some(e) = n.equipment.get_mut(r.slot_id as usize) {
+                    // EquipBot / BotAddEquipItem: equipment[] only for a slot that shows (a material slot); the item
+                    // bonuses and the light are made from the inventory (`Npc::item_source`)
+                    if crate::inventory_profile::InventoryProfile::calc_material_from_slot(
+                        r.slot_id as i16,
+                    ) != 255
+                        && let Some(e) = n.equipment.get_mut(r.slot_id as usize)
+                    {
                         *e = Some(item.clone());
                     }
                     // LoadItems: 32767 is unlimited (-1), no charges of a stackable item is one

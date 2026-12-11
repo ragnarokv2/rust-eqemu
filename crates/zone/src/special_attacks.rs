@@ -1894,6 +1894,19 @@ impl Server {
                 return;
             }
         }
+        // a bot needs a one hand piercer too, and says so once a combat round
+        if self
+            .entity
+            .npcs
+            .get(&source)
+            .is_some_and(|n| n.bot.is_some())
+            && !self
+                .bot_item_view(source, invslot::slotPrimary as usize)
+                .is_some_and(|w| w.item_type == ITEM_1H_PIERCING)
+        {
+            self.bot_alert_once(source, "I can't backstab with this weapon!");
+            return;
+        }
         let (Some(a), Some(b)) = (self.combat_body(source), self.combat_body(target)) else {
             return;
         };

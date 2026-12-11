@@ -981,6 +981,29 @@ async fn togglehelm_sets_and_reports() {
     );
 }
 
+/// bot_bot.cpp:1511 `bot_command_toggle_ranged`: the value check, `current`, and a bot without a bow and arrows
+/// refusing.
+#[tokio::test]
+async fn toggleranged_checks_and_refuses_without_weapons() {
+    let (mut s, id) = server();
+    let _a = spawned(&mut s, id, 1, "Alpha", 1);
+    assert_eq!(
+        run(&mut s, id, "^bottoggleranged 2 spawned").await.1,
+        vec!["You must enter either 0 for disabled or 1 for enabled."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^bottoggleranged current spawned").await.1,
+        vec!["Alpha says, 'I am no longer currently ranged.'"]
+    );
+    assert_eq!(
+        run(&mut s, id, "^bottoggleranged 1 spawned").await.1,
+        vec![
+            "Alpha does not have proper weapons or ammo to be at range.",
+            "0 of your bots are now ranged."
+        ]
+    );
+}
+
 /// bot_bot.cpp:455 `bot_command_follow_distance`: the range check, the squared distance on the bot, `current`
 /// (the square root) and `reset` to `Bots:DefaultFollowDistance` (20).
 #[tokio::test]

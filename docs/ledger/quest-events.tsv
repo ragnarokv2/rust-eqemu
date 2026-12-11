@@ -78,7 +78,7 @@ EVENT_AUGMENT_REMOVE	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_
 EVENT_ENTER_AREA	present	crates/zone/src/quest_prox.rs	tests/ops_eq/proximity.rs tests/scenarios/quest_events_more_g7b.rs	event_enter_area
 EVENT_LEAVE_AREA	present	crates/zone/src/quest_prox.rs	tests/ops_eq/proximity.rs tests/scenarios/quest_events_more_g7b.rs	event_leave_area
 EVENT_RESPAWN	present	crates/zone/src/respawn.rs	tests/scenarios/gm_events_respawn.rs	event_respawn
-EVENT_DEATH_COMPLETE	present	crates/zone/src/death.rs	tests/soak.rs	event_death_complete
+EVENT_DEATH_COMPLETE	present	crates/zone/src/bot/spawn.rs	tests/soak.rs	event_death_complete
 EVENT_UNHANDLED_OPCODE	present	crates/zone/src/client_packet.rs	tests/common/mod.rs	event_unhandled_opcode
 EVENT_TICK	present	crates/zone/src/quest.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_g7b.rs	event_tick
 EVENT_SPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_more_g7b.rs	event_spawn_zone

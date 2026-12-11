@@ -162,12 +162,8 @@ impl Server {
             return false;
         }
         match key {
-            "Sit" => {
-                self.quest_set_appearance(id, 1);
-            }
-            "Stand" => {
-                self.quest_set_appearance(id, 0);
-            }
+            "Sit" => self.merc_sit(id),
+            "Stand" => self.merc_stand(id),
             "ScaleStats" => {
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     scale_stats(n, a[0] as i64 as i32, a[1] != 0.0);

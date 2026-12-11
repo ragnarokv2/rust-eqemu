@@ -815,9 +815,11 @@ impl Server {
 
     /// pcnpc_only_flag: 1 = players only, 2 = NPCs only
     fn pc_npc_ok(&self, id: u16, spell: &SpellData) -> bool {
+        // a merc counts as a player here (`IsOfClientBotMerc`)
+        let pc = self.entity.clients.contains_key(&id) || self.is_merc_entity(id);
         match spell.pcnpc_only {
-            1 => self.entity.clients.contains_key(&id),
-            2 => !self.entity.clients.contains_key(&id),
+            1 => pc,
+            2 => !pc,
             _ => true,
         }
     }

@@ -7059,7 +7059,7 @@ zone/merc.cpp Merc::AI_EngagedCastCheck	present	crates/zone/src/merc_cast.rs	-
 zone/merc.cpp Merc::AI_IdleCastCheck	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::AI_Process	present	crates/zone/src/combat.rs	-	
 zone/merc.cpp Merc::AI_Start	present	crates/zone/src/merc_ai.rs	-	
-zone/merc.cpp Merc::AI_Stop	unknown		-	
+zone/merc.cpp Merc::AI_Stop	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::AddItem	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::AddMercToGroup	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::Attack	present	crates/zone/src/merc_combat.rs	-	
@@ -7096,7 +7096,7 @@ zone/merc.cpp Merc::CalcSTR	present	crates/zone/src/merc_calc.rs	-
 zone/merc.cpp Merc::CalcUpkeepCost	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Merc::CalcWIS	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::CanHaveSkill	present	crates/zone/src/merc_calc.rs	-	
-zone/merc.cpp Merc::CheckAENuke	unknown		-	
+zone/merc.cpp Merc::CheckAENuke	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::CheckAETaunt	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::CheckConfidence	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::CheckDisciplineRecastTimers	present	crates/zone/src/merc_cast.rs	-	
@@ -7110,32 +7110,32 @@ zone/merc.cpp Merc::Depop	present	crates/zone/src/merc_mob.rs	-
 zone/merc.cpp Merc::DoClassAttacks	present	crates/zone/src/merc_combat.rs	-	
 zone/merc.cpp Merc::DoEnduranceUpkeep	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::FillSpawnStruct	present	crates/zone/src/npc.rs	-	
-zone/merc.cpp Merc::FindTarget	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForAENuke	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForAERainNuke	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForAETaunt	unknown		-	
+zone/merc.cpp Merc::FindTarget	present	crates/zone/src/merc_process.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForAENuke	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForAERainNuke	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForAETaunt	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetBestMercSpellForCure	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::GetBestMercSpellForFastHeal	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupCompleteHeal	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupHeal	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForGroupHealOverTime	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForHate	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForHealOverTime	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForNuke	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForNukeByTargetResists	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForPBAENuke	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForPercentageHeal	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForRegularSingleTargetHeal	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForStun	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForTargetedAENuke	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForTaunt	unknown		-	
-zone/merc.cpp Merc::GetBestMercSpellForVeryFastHeal	unknown		-	
+zone/merc.cpp Merc::GetBestMercSpellForFastHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupCompleteHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForGroupHealOverTime	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForHate	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForHealOverTime	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForNuke	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForNukeByTargetResists	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForPBAENuke	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForPercentageHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForRegularSingleTargetHeal	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForStun	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForTargetedAENuke	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForTaunt	present	crates/zone/src/merc_cast.rs	-	
+zone/merc.cpp Merc::GetBestMercSpellForVeryFastHeal	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetChanceToCastBySpellType	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::GetDefaultSize	present	crates/zone/src/merc_calc.rs	-	
-zone/merc.cpp Merc::GetDisciplineRecastTimer	unknown		-	
-zone/merc.cpp Merc::GetDisciplineRemainingTime	unknown		-	
+zone/merc.cpp Merc::GetDisciplineRecastTimer	present	crates/zone/src/merc_ai.rs	-	
+zone/merc.cpp Merc::GetDisciplineRemainingTime	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::GetFirstMercSpellBySpellType	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::GetFirstMercSpellForSingleTargetHeal	unknown		-	
+zone/merc.cpp Merc::GetFirstMercSpellForSingleTargetHeal	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetFocusEffect	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetGroupMemberCorpse	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetMaxMeleeRangeToTarget	present	crates/zone/src/quest_merc.rs	-	
@@ -7156,8 +7156,8 @@ zone/merc.cpp Merc::GroupLeadershipAAOffenseEnhancement	present	crates/zone/src/
 zone/merc.cpp Merc::HasOrMayGetAggro	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::HasSkill	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::IsMercCasterCombatRange	present	crates/zone/src/merc_process.rs	-	
-zone/merc.cpp Merc::IsSitting	present	crates/zone/src/merc_update.rs	-	
-zone/merc.cpp Merc::IsStanding	present	crates/zone/src/merc_update.rs	-	
+zone/merc.cpp Merc::IsSitting	present	crates/zone/src/merc_process.rs	-	
+zone/merc.cpp Merc::IsStanding	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::LoadMercenary	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::LoadMercenarySpells	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp Merc::MaxSkill	present	crates/zone/src/merc_calc.rs	-	
@@ -7171,7 +7171,7 @@ zone/merc.cpp Merc::RemoveMercFromGroup	present	crates/zone/src/merc_mob.rs	-
 zone/merc.cpp Merc::Save	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::ScaleStats	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::SendPayload	present	crates/zone/src/merc_update.rs	-	
-zone/merc.cpp Merc::SetDisciplineRecastTimer	unknown		-	
+zone/merc.cpp Merc::SetDisciplineRecastTimer	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::SetEndurance	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::SetMercData	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::SetSpellRecastTimer	present	crates/zone/src/merc_ai.rs	-	
@@ -7180,7 +7180,7 @@ zone/merc.cpp Merc::SetTarget	present	crates/zone/src/merc_combat.rs	-
 zone/merc.cpp Merc::Signal	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::Sit	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::Spawn	present	crates/zone/src/merc_mob.rs	-	
-zone/merc.cpp Merc::Stand	unknown		-	
+zone/merc.cpp Merc::Stand	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::Suspend	present	crates/eq-quest-lua/src/get_api.rs	-	
 zone/merc.cpp Merc::TryHide	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::Unsuspend	present	crates/zone/src/merc_mob.rs	-	
@@ -7190,7 +7190,7 @@ zone/merc.cpp Merc::UpdateMercInfo	present	crates/zone/src/merc_mob.rs	-
 zone/merc.cpp Merc::UpdateMercStats	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::UseDiscipline	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/merc.cpp Merc::Zone	present	crates/zone/src/merc_update.rs	-	
-zone/merc.cpp Merc::~Merc	unknown		-	
+zone/merc.cpp Merc::~Merc	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp NPC::GetMercenariesList	present	crates/zone/src/merc.rs	-	
 zone/merc.cpp NPC::GetMercenaryTypesList	present	crates/zone/src/merc.rs	-	evidence.tsv
 zone/merc.cpp NPC::GetNumMercenaryTypes	present	crates/zone/src/merc.rs	-	evidence.tsv

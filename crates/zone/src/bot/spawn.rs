@@ -908,4 +908,115 @@ mod tests {
             [n.position[0], n.position[1], n.position[2], 0.0001]
         );
     }
+
+    /// `Bot::Spawn` -> change -> `Bot::Camp` -> `Bot::LoadBot` -> `Bot::Spawn` against a real database: the
+    /// `bot_data` row (level, name, spells id, hp), `bot_stances`, `bot_settings` and `bot_timers` are what the bot
+    /// had when it was camped and the respawned bot has them back. Skips without `EQEMU_SERVER_DIR`.
+    #[tokio::test]
+    async fn a_bot_keeps_its_state_through_camp_and_respawn() {
+        use crate::bot::spells::timers::BotTimer;
+        let tables: &[(&str, &str)] = &[];
+        itest::with_scratch(tables, |db| async move {
+            let prefix = db.t("");
+            for t in eq_db_repos::bot_scratch::tables() {
+                db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+            }
+            for q in eq_db_repos::bot_scratch::statements(&prefix) {
+                assert!(db.raw_ok(&q).await.is_some(), "{q}");
+            }
+            let mut c = db.conn().await.unwrap();
+            db.repo::<BotData>()
+                .insert_one(
+                    &mut c,
+                    BotData {
+                        bot_id: 9,
+                        owner_id: 42,
+                        name: "Roundbot".into(),
+                        class_: 1,
+                        race: 1,
+                        level: 10,
+                        hp: 100,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            drop(c);
+            let (mut s, owner, _npc) = crate::spell_effects::tests::zone_fixture();
+            s.db = db.clone();
+            s.rules.set("Bots:Enabled", "true");
+            s.entity.clients.get_mut(&owner).unwrap().character_id = 42;
+            s.spells
+                .insert_for_test(crate::spell_effects::tests::spell(901, 0, 1, 0, false));
+            let n = s.bot_load(9).await.expect("the bot loads");
+            let id = s.bot_spawn(n, owner).await.expect("the bot spawns");
+            {
+                let n = s.entity.npcs.get_mut(&id).unwrap();
+                n.level = 12;
+                n.mob.buffs.slots.push(Some(crate::buffs::Buff {
+                    row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                        spell_id: 901,
+                        caster_level: 30,
+                        ticsremaining: 12,
+                        ..Default::default()
+                    },
+                    caster: 0,
+                }));
+                let b = n.bot.as_deref_mut().unwrap();
+                b.stance = crate::bot::stance::BALANCED;
+                b.base_settings.ranged = true;
+                b.spell_ai.timers.0.push(BotTimer {
+                    timer_id: 3,
+                    timer_value: crate::timer::current_time() + 300_000,
+                    recast_time: 600_000,
+                    is_spell: true,
+                    is_disc: false,
+                    spell_id: 5,
+                    is_item: false,
+                    item_id: 0,
+                });
+            }
+            s.bot_camp(id, true).await;
+            // the rows
+            let mut c = db.conn().await.unwrap();
+            let level: u8 = db
+                .repo::<BotData>()
+                .find_one(&mut c, 9)
+                .await
+                .unwrap()
+                .level;
+            assert_eq!(level, 12, "bot_data");
+            drop(c);
+            assert_eq!(
+                crate::bot::db::load_stance(&db, 9).await,
+                Some(crate::bot::stance::BALANCED),
+                "bot_stances"
+            );
+            // the respawn
+            let n = s.bot_load(9).await.expect("the camped bot loads");
+            let id2 = s.bot_spawn(n, owner).await.expect("the bot spawns again");
+            let n = &s.entity.npcs[&id2];
+            let b = n.bot.as_deref().unwrap();
+            assert_eq!(n.level, 12);
+            assert_eq!(b.stance, crate::bot::stance::BALANCED);
+            assert!(b.base_settings.ranged, "bot_settings");
+            let buff = n
+                .mob
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .find(|b| b.row.spell_id == 901);
+            assert_eq!(buff.map(|b| b.row.ticsremaining), Some(12), "bot_buffs");
+            assert!(
+                b.spell_ai
+                    .timers
+                    .0
+                    .iter()
+                    .any(|t| t.spell_id == 5 && t.timer_id == 3),
+                "bot_timers"
+            );
+        })
+        .await;
+    }
 }

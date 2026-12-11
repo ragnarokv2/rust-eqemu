@@ -2,9 +2,12 @@
 //! regeneration of hit points, mana and endurance), the hit point update, and the autosave.
 //! `Bot::AI_Process` is B5b..d.
 //!
-//! shortcuts: the heroic hit point regen is 0; the keep-alive position packet (`m_ping_timer`) is not sent.
+//! shortcuts: the heroic hit point regen is 0.
 
 use crate::Server;
+
+/// `BOT_KEEP_ALIVE_INTERVAL` (bot.h:35)
+const BOT_KEEP_ALIVE_INTERVAL: u32 = 5000;
 use crate::stats_window::player_race_bit;
 use crate::timer::Timer;
 
@@ -48,6 +51,8 @@ pub struct ProcessState {
     /// `m_combat_round_alert_flag`: the "I do not have any ammo!" and "I can't backstab with this weapon!" lines
     /// are said once a combat round (`BotPullerProcess`, `IsValidTarget` failing and `DoOutOfCombatChecks` clear it)
     pub combat_round_alert: bool,
+    /// `m_ping_timer` (`BOT_KEEP_ALIVE_INTERVAL`, 5 s): off while the bot moves
+    pub ping: Timer,
 }
 
 /// A request of the AI step for the server.
@@ -121,6 +126,7 @@ impl Default for ProcessState {
             camp: None,
             melee_ok: false,
             combat_round_alert: false,
+            ping: Timer::disabled(),
         }
     }
 }
@@ -256,6 +262,29 @@ impl Server {
             .is_some_and(|b| b.process.hp_update.check_reset(false));
         if hp_due {
             self.bot_send_hp_update(id);
+        }
+        // m_ping_timer: a bot standing still repeats its position to the clients every 5 s (SentPositionPacket, no deltas)
+        let ping = self.entity.npcs.get_mut(&id).and_then(|n| {
+            let moving = n.moving;
+            let b = n.bot.as_deref_mut()?;
+            if moving {
+                b.process.ping.disable();
+                return None;
+            }
+            if !b.process.ping.enabled() {
+                b.process.ping.start(BOT_KEEP_ALIVE_INTERVAL);
+            }
+            let due = b.process.ping.check();
+            let mut u = crate::zone_npcs::npc_position_update(n);
+            u.set_delta_x(0);
+            u.set_delta_y(0);
+            u.set_delta_z(0);
+            u.set_delta_heading(0);
+            due.then(|| crate::pod::to_vec(&u))
+        });
+        if let Some(u) = ping {
+            self.entity
+                .queue_clients(Some(id), true, eq_rof2::ops::OP_ClientUpdate, &u);
         }
         // m_auto_save_timer
         let save_due = self
@@ -565,5 +594,57 @@ mod tests {
                 .flatten()
                 .any(|b| b.row.spell_id == 108)
         );
+    }
+
+    /// bot.cpp:1740-1752: a bot that stands still repeats its position (`OP_ClientUpdate`, no deltas) every 5 s;
+    /// a moving bot stops the timer.
+    #[tokio::test]
+    async fn a_standing_bot_pings_its_position_every_five_seconds() {
+        use crate::bot::spawn::bot_from_data;
+        use crate::spell_effects::tests::zone_fixture;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, owner, _npc) = zone_fixture();
+        crate::timer::set_for_test(1000);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .owner = Some(owner);
+        let pings = |s: &mut Server| {
+            let c = s.entity.clients.get_mut(&owner).unwrap();
+            let n = c
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_ClientUpdate)
+                .count();
+            c.outbox.clear();
+            n
+        };
+        s.bot_process(id).await;
+        pings(&mut s);
+        crate::timer::set_for_test(4000);
+        s.bot_process(id).await;
+        assert_eq!(pings(&mut s), 0, "not yet");
+        crate::timer::set_for_test(6100);
+        s.bot_process(id).await;
+        assert_eq!(pings(&mut s), 1, "5 s later");
+        // moving: the timer is off
+        s.entity.npcs.get_mut(&id).unwrap().moving = true;
+        crate::timer::set_for_test(20_000);
+        s.bot_process(id).await;
+        assert_eq!(pings(&mut s), 0);
     }
 }

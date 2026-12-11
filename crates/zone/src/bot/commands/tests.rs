@@ -1891,3 +1891,54 @@ async fn spell_settings_commands_keep_the_bots_rows() {
     })
     .await;
 }
+
+/// bot_behind_mob.cpp, bot_distance_ranged.cpp, bot_sit_mana_percent.cpp, bot_max_melee_range.cpp: the value is
+/// checked and stored as the base setting; one bot answers in its voice, several by count; upstream's stray quote
+/// at the end of the sit messages.
+#[tokio::test]
+async fn base_setting_commands_set_and_read() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 2);
+    assert_eq!(
+        run(&mut s, id, "^behindmob 2 spawned").await.1,
+        vec!["You must enter either 0 for disabled or 1 for enabled."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^behindmob 1 spawned").await.1,
+        vec!["Alpha says, 'I will now stay behind mobs.'"]
+    );
+    assert_eq!(
+        run(&mut s, id, "^behindmob current spawned").await.1,
+        vec!["Alpha says, 'I will stay behind mobs.'"]
+    );
+    assert_eq!(
+        run(&mut s, id, "^distanceranged 301 spawned").await.1,
+        vec!["You must enter a value within the range of 0 - 300."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^distanceranged x").await.1,
+        vec!["Incorrect argument, use ^distanceranged help for a list of options."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^distanceranged 120 spawned").await.1,
+        vec!["Alpha says, 'My Distance Ranged was set to 120.'"]
+    );
+    let b = spawned(&mut s, id, 2, "Bravo", 2);
+    let _ = b;
+    assert_eq!(
+        run(&mut s, id, "^sitmanapercent 35 spawned").await.1,
+        vec!["2 of your bots will now sit in combat whem at or below [35%] mana.'"]
+    );
+    assert_eq!(
+        s.entity.npcs[&a]
+            .bot
+            .as_deref()
+            .unwrap()
+            .get_base_setting(crate::bot::spells::settings::base::SIT_MANA_PCT),
+        35
+    );
+    assert_eq!(
+        run(&mut s, id, "^maxmeleerange 0 spawned").await.1,
+        vec!["2 of your bots will no longer stay at max melee range."]
+    );
+}

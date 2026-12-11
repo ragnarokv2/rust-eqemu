@@ -775,7 +775,7 @@ Bots:BotArcheryConsumesAmmo	missing		-	bool
 Bots:BotThrowingConsumesAmmo	missing		-	bool
 Bots:StackSizeMin	missing		-	int
 Bots:HasOrMayGetAggroThreshold	present	crates/zone/src/bot/spells/casting.rs	-	int
-Bots:DisableSpecialAbilitiesAtMaxMelee	missing		-	bool
+Bots:DisableSpecialAbilitiesAtMaxMelee	present	crates/zone/src/bot/commands/base_toggles.rs	-	bool
 Bots:MinJitterTimer	missing		-	int
 Bots:MaxJitterTimer	missing		-	int
 Bots:PreventBotCampOnFD	missing		-	bool
@@ -800,7 +800,7 @@ Bots:EnableBotTGB	present	crates/zone/src/bot/spells/cast.rs	-	bool
 Bots:DoResponseAnimations	present	crates/zone/src/bot/commands/itemuse.rs	-	bool
 Bots:DefaultFollowDistance	present	crates/zone/src/bot/commands/settings.rs	-	int
 Bots:MaxFollowDistance	present	crates/zone/src/bot/commands/settings.rs	-	int
-Bots:MaxDistanceRanged	missing		-	int
+Bots:MaxDistanceRanged	present	crates/zone/src/bot/commands/base_toggles.rs	-	int
 Bots:AllowAIMez	present	crates/zone/src/bot/spells/ai_check.rs	-	bool
 Bots:AllowCommandedCharm	present	crates/zone/src/bot/commands/cast.rs	-	bool
 Bots:AllowCommandedMez	present	crates/zone/src/bot/commands/cast.rs	-	bool

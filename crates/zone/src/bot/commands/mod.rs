@@ -18,6 +18,7 @@ use crate::gmcmd::Sep;
 pub mod actionable;
 pub mod actions;
 pub mod appearance;
+pub mod base_toggles;
 pub mod cast;
 pub mod db;
 pub mod heal_rotation;
@@ -428,6 +429,34 @@ impl Server {
             }
             "bot_spell_info_dialogue_window" => self.bot_spell_info_window(id, sep).await,
             "bot_command_enforce_spell_list" => self.bot_command_enforce_spell_list(id, sep).await,
+            "bot_command_behind_mob" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::BehindMob)
+                    .await
+            }
+            "bot_command_max_melee_range" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::MaxMeleeRange)
+                    .await
+            }
+            "bot_command_illusion_block" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::IllusionBlock)
+                    .await
+            }
+            "bot_command_distance_ranged" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::DistanceRanged)
+                    .await
+            }
+            "bot_command_sit_hp_percent" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::SitHpPercent)
+                    .await
+            }
+            "bot_command_sit_in_combat" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::SitInCombat)
+                    .await
+            }
+            "bot_command_sit_mana_percent" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::SitManaPercent)
+                    .await
+            }
             "bot_command_update" => self.bot_command_update(id, sep),
             "bot_command_cast" => self.bot_command_cast(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,

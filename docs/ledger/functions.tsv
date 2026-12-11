@@ -621,7 +621,7 @@ zone/bot_commands/bot_appearance.cpp bot_command_woad	present	crates/zone/src/bo
 zone/bot_commands/bot_apply_poison.cpp bot_command_apply_poison	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_apply_potion.cpp bot_command_apply_potion	unknown		-	
 zone/bot_commands/bot_attack.cpp bot_command_attack	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_commands/bot_behind_mob.cpp bot_command_behind_mob	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_behind_mob.cpp bot_command_behind_mob	present	crates/zone/src/bot/commands/base_toggles.rs	-	
 zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_buffs	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_blocked_buffs.cpp bot_command_blocked_pet_buffs	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_bot	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -648,7 +648,7 @@ zone/bot_commands/bot_copy_settings.cpp bot_command_copy_settings	present	crates
 zone/bot_commands/bot_default_settings.cpp bot_command_default_settings	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_depart.cpp bot_command_depart	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_discipline.cpp bot_command_discipline	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_distance_ranged.cpp bot_command_distance_ranged	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_distance_ranged.cpp bot_command_distance_ranged	present	crates/zone/src/bot/commands/base_toggles.rs	-	
 zone/bot_commands/bot_find_aliases.cpp bot_command_find_aliases	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_follow.cpp bot_command_follow	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_guard.cpp bot_command_guard	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -675,14 +675,14 @@ zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_start	present	
 zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_stop	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
 zone/bot_commands/bot_help.cpp bot_command_help	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_hold.cpp bot_command_hold	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_commands/bot_illusion_block.cpp bot_command_illusion_block	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_illusion_block.cpp bot_command_illusion_block	present	crates/zone/src/bot/commands/base_toggles.rs	-	
 zone/bot_commands/bot_inventory.cpp bot_command_inventory	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot_commands/bot_inventory.cpp bot_command_inventory_give	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_inventory.cpp bot_command_inventory_list	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot_commands/bot_inventory.cpp bot_command_inventory_remove	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot_commands/bot_inventory.cpp bot_command_inventory_window	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_item_use.cpp bot_command_item_use	present	crates/zone/src/bot/commands/itemuse.rs	-	
-zone/bot_commands/bot_max_melee_range.cpp bot_command_max_melee_range	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_max_melee_range.cpp bot_command_max_melee_range	present	crates/zone/src/bot/commands/base_toggles.rs	-	
 zone/bot_commands/bot_name.cpp bot_command_suffix	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_name.cpp bot_command_surname	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_name.cpp bot_command_title	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -697,9 +697,9 @@ zone/bot_commands/bot_precombat.cpp bot_command_precombat	present	crates/zone/sr
 zone/bot_commands/bot_pull.cpp bot_command_pull	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_release.cpp bot_command_release	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_set_assistee.cpp bot_command_set_assistee	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_sit_hp_percent.cpp bot_command_sit_hp_percent	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_sit_in_combat.cpp bot_command_sit_in_combat	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_sit_mana_percent.cpp bot_command_sit_mana_percent	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_sit_hp_percent.cpp bot_command_sit_hp_percent	present	crates/zone/src/bot/commands/base_toggles.rs	-	
+zone/bot_commands/bot_sit_in_combat.cpp bot_command_sit_in_combat	present	crates/zone/src/bot/commands/base_toggles.rs	-	
+zone/bot_commands/bot_sit_mana_percent.cpp bot_command_sit_mana_percent	present	crates/zone/src/bot/commands/base_toggles.rs	-	
 zone/bot_commands/bot_spell.cpp bot_command_enforce_spell_list	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_spell.cpp bot_command_spell_list	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_spell.cpp bot_command_spell_settings_add	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -10112,7 +10112,7 @@ zone/pets.cpp ZoneDatabase::GetBeastlordPetData	present	crates/zone/src/pets.rs	
 zone/pets.cpp ZoneDatabase::GetPetEntry	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp ZoneDatabase::GetPoweredPetEntry	present	crates/zone/src/pets.rs	-	
 zone/position.cpp CalculateHeadingAngleBetweenPositions	present	crates/eq-map/src/position.rs	-	evidence.tsv
-zone/position.cpp Distance	present	crates/zone/src/cheat_manager.rs	-	3 definitions
+zone/position.cpp Distance	present	crates/zone/src/bot/commands/base_toggles.rs	-	3 definitions
 zone/position.cpp DistanceNoZ	present	crates/zone/src/quest.rs	-	2 definitions
 zone/position.cpp DistanceSquared	present	crates/zone/src/bot/ai.rs	-	3 definitions
 zone/position.cpp DistanceSquaredNoZ	present	crates/zone/src/pets.rs	-	2 definitions

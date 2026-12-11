@@ -12358,6 +12358,8 @@ fn overloads_the_cpp_binds_take_every_form() {
   e.other:AddEXP(100)
   e.other:AddEXP(200, 2, false)
   e.self:SetBuffDuration(5, 10, 33)
+  e.self:BuffFadeBySlot(2, false)
+  e.self:BuffFadeBySlot(3)
   e.self:SetBuffDuration(6, 11)
 end"#,
     );

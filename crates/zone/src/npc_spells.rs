@@ -1746,6 +1746,52 @@ mod tests {
         assert_eq!(buff(&s), Some((41, 9)));
     }
 
+    /// `Mob:BuffFadeBySlot(slot, recalc_bonuses)` (lua_mob.cpp:2183): without the recalculation the faded root still holds
+    /// the mob until the next one.
+    #[tokio::test]
+    async fn buff_fade_by_slot_without_recalc_keeps_the_old_bonuses() {
+        use eq_quest_lua::BuffFadeKind as K;
+        let (mut s, _client, nid) = fixture();
+        let mut b = nuke(903);
+        b.formula.effect_id[0] = 99; // SE_Root
+        b.formula.base_value[0] = 0;
+        b.formula.buff_duration_formula = 3;
+        b.formula.buff_duration = 50;
+        s.spells.insert_for_test(b);
+        assert!(s.spell_on_target(nid, nid, 903).await);
+        let slot = s.entity.npcs[&nid]
+            .buffs
+            .slots
+            .iter()
+            .position(|b| b.as_ref().is_some_and(|b| b.row.spell_id == 903))
+            .expect("the root buff");
+        assert!(s.entity.npcs[&nid].buffs.rooted, "rooted by the buff");
+        s.quest_mob_op(
+            nid,
+            eq_quest_lua::MobOp::BuffFade(K::SlotNoRecalc(slot as u32)),
+        );
+        assert!(
+            s.entity.npcs[&nid].buffs.slots[slot].is_none(),
+            "the buff is gone"
+        );
+        assert!(
+            s.entity.npcs[&nid].buffs.rooted,
+            "the bonuses were not recalculated"
+        );
+        s.recalculate_buffs(nid);
+        assert!(!s.entity.npcs[&nid].buffs.rooted);
+        // and with the recalculation (the default form) the root is gone at once
+        assert!(s.spell_on_target(nid, nid, 903).await);
+        let slot = s.entity.npcs[&nid]
+            .buffs
+            .slots
+            .iter()
+            .position(|b| b.as_ref().is_some_and(|b| b.row.spell_id == 903))
+            .expect("the root buff again");
+        s.quest_mob_op(nid, eq_quest_lua::MobOp::BuffFade(K::Slot(slot as u32)));
+        assert!(!s.entity.npcs[&nid].buffs.rooted);
+    }
+
     #[tokio::test]
     async fn a_script_cast_runs_the_cast_time_on_an_npc_without_a_spell_list() {
         let (mut s, client, nid) = fixture();

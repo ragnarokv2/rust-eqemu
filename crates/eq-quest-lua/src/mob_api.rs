@@ -978,12 +978,21 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         });
     }
-    m.add_method("BuffFadeBySlot", move |_, e, slot: i64| {
-        if let Ok(slot) = u32::try_from(slot) {
-            op(e, MobOp::BuffFade(BuffFadeKind::Slot(slot)));
-        }
-        Ok(())
-    });
+    // BuffFadeBySlot(slot[, recalc_bonuses = true]) (lua_mob.cpp:2178, 2183)
+    m.add_method(
+        "BuffFadeBySlot",
+        move |_, e, (slot, recalc): (i64, Option<bool>)| {
+            if let Ok(slot) = u32::try_from(slot) {
+                let kind = if recalc.unwrap_or(true) {
+                    BuffFadeKind::Slot(slot)
+                } else {
+                    BuffFadeKind::SlotNoRecalc(slot)
+                };
+                op(e, MobOp::BuffFade(kind));
+            }
+            Ok(())
+        },
+    );
     m.add_method(
         "BuffFadeDetrimentalByCaster",
         move |_, e, caster: Option<AnyUserData>| {

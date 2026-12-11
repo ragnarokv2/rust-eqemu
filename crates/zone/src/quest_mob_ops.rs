@@ -778,7 +778,7 @@ impl Server {
                     let song = entry.formula.classes[7] < u8::MAX
                         && !self.rules.f().is_discipline(spell, &entry.formula);
                     let hit = match kind {
-                        K::Slot(s) => s as usize == slot,
+                        K::Slot(s) | K::SlotNoRecalc(s) => s as usize == slot,
                         // Mob::BuffFadeBeneficial
                         K::Beneficial => beneficial,
                         // Mob::BuffFadeDetrimental
@@ -789,7 +789,7 @@ impl Server {
                         K::Songs => song,
                     };
                     if hit {
-                        self.fade_spell_buff(id, slot);
+                        self.fade_spell_buff_recalc(id, slot, !matches!(kind, K::SlotNoRecalc(_)));
                     }
                 }
             }

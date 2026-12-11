@@ -1262,6 +1262,8 @@ pub struct SpawnInfo {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum BuffFadeKind {
     Slot(u32),
+    /// `BuffFadeBySlot(slot, false)`: no recalculation of the bonuses afterwards
+    SlotNoRecalc(u32),
     Beneficial,
     Detrimental,
     DetrimentalByCaster(u32),

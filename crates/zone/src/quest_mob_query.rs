@@ -136,6 +136,14 @@ impl Server {
             n.combat.add_hate(from, damage, dmg, rampage);
         }
         Box::pin(self.apply_damage(from, to, &hit, spell, buff_tic)).await;
+        // Mob::CommonDamage: a valid spell that is not a tic may break the target's root (attack.cpp:4466-4469)
+        if let Some((sp, _)) = spell
+            && !buff_tic
+            && from != to
+        {
+            let slot = self.damage_opts.map_or(-1, |o| o.1);
+            self.break_root_from_damage(from, to, sp, Some(slot));
+        }
     }
 
     /// `EntityList::DamageArea`: every client / NPC other than the sender, within `distance` (0 = all of the zone;

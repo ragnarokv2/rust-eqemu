@@ -5,6 +5,8 @@
 mod bot_commands;
 #[path = "scenarios/bot_fight.rs"]
 mod bot_fight;
+#[path = "scenarios/bot_group.rs"]
+mod bot_group;
 #[path = "scenarios/bot_inventory.rs"]
 mod bot_inventory;
 #[path = "scenarios/bot_script.rs"]

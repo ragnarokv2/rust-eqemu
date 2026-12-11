@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use eq_rof2::ops;
 
-use crate::merc_common::{dummy_type, hire, spawn_npc, tweaks};
+use crate::merc_common::{dummy_type, hire, sees_heal, spawn_npc, tweaks};
 
 #[test]
 fn a_tank_merc_fights_what_its_owner_attacks() {
@@ -61,16 +61,12 @@ fn a_healer_merc_heals_its_wounded_owner() {
                     gm.with_model(|m| (m.me.hp_pct, m.texts.clone()))
                 )
             });
-        let low = gm.with_model(|m| m.me.hp_pct);
-        // the healer casts Minor Healing on it: the hit points come back
-        gm.wait_until(move |m| m.me.hp_pct > low, Duration::from_secs(60))
-            .await
-            .unwrap_or_else(|e| {
-                panic!(
-                    "the merc healed its owner: {e:?} {:?}",
-                    gm.with_model(|m| (low, m.me.hp_pct, m.texts.clone()))
-                )
-            });
+        // the healer casts Minor Healing on it: the hit points jump (regeneration is slow)
+        assert!(
+            sees_heal(&gm, 10, 60).await,
+            "the merc healed its owner: {:?}",
+            gm.with_model(|m| (m.me.hp_pct, m.texts.clone()))
+        );
         gm.camp(Duration::from_millis(500)).await.expect("camp");
     });
 }
@@ -147,16 +143,12 @@ fn a_healer_merc_heals_a_wounded_group_member() {
                     b.with_model(|m| m.me.hp_pct)
                 )
             });
-        let low = b.with_model(|m| m.me.hp_pct);
-        // the merc heals the member, not only its owner: the member's hit points come back
-        b.wait_until(move |m| m.me.hp_pct > low, Duration::from_secs(60))
-            .await
-            .unwrap_or_else(|e| {
-                panic!(
-                    "the merc healed the member: {e:?} {:?}",
-                    b.with_model(|m| (low, m.me.hp_pct, m.texts.clone()))
-                )
-            });
+        // the merc heals the member, not only its owner: the hit points jump (regeneration is slow)
+        assert!(
+            sees_heal(&b, 10, 60).await,
+            "the merc healed the member: {:?}",
+            b.with_model(|m| (m.me.hp_pct, m.texts.clone()))
+        );
         gm.camp(Duration::from_millis(500)).await.expect("camp");
         b.camp(Duration::from_millis(500)).await.expect("camp");
     });

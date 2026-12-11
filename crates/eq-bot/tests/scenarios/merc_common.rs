@@ -46,6 +46,7 @@ pub fn tweaks(extra: &[&str]) -> Vec<String> {
     ] {
         t.push(s.to_string());
     }
+    t.push(minor_healing());
     t.extend(extra.iter().map(|s| s.to_string()));
     t
 }
@@ -121,4 +122,25 @@ pub async fn hire(st: &Stack, user: &str, name: &str, template: u32) -> (Bot, u1
     .await
     .expect("the group update lists the mercenary");
     (gm, id, merc_name)
+}
+
+/// Watch the player's hit point percent for `secs`: true when it jumps by `jump` points or more between two
+/// looks half a second apart. Natural regeneration moves it about 5 points every 6 seconds, a heal of Minor Healing
+/// about 15 at once, so a jump is a heal and a slow rise is not.
+pub async fn sees_heal(b: &Bot, jump: u8, secs: u64) -> bool {
+    let mut prev = b.with_model(|m| m.me.hp_pct);
+    for _ in 0..secs * 2 {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let cur = b.with_model(|m| m.me.hp_pct);
+        if cur >= prev.saturating_add(jump) {
+            return true;
+        }
+        prev = cur;
+    }
+    false
+}
+
+/// Minor Healing (200) from the real spell table: the scratch copy keeps only a few spell rows.
+pub fn minor_healing() -> String {
+    "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 200".to_string()
 }

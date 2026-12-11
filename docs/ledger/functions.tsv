@@ -435,7 +435,7 @@ zone/bot.cpp Bot::GetSpellTypeNameByID	present	crates/zone/src/bot/spells/names.
 zone/bot.cpp Bot::GetSpellTypePriority	unknown		-	
 zone/bot.cpp Bot::GetSpellTypeShortNameByID	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetSpellTypesPrioritized	present	crates/zone/src/bot/spells/ai_check.rs	-	
-zone/bot.cpp Bot::GetSubTypeNameByID	unknown		-	
+zone/bot.cpp Bot::GetSubTypeNameByID	present	crates/zone/src/bot/commands/cast.rs	-	
 zone/bot.cpp Bot::GetTotalATK	unknown		-	
 zone/bot.cpp Bot::GetTotalPlayTime	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::GetUltimateSpellTypeDelay	present	crates/zone/src/bot/spells/ultimate.rs	-	
@@ -604,7 +604,7 @@ zone/bot_command.cpp helper_command_disabled	unknown		-
 zone/bot_command.cpp helper_is_help_or_usage	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp helper_no_available_bots	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_command.cpp helper_send_available_subcommands	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_command.cpp helper_send_usage_required_bots	unknown		-	
+zone/bot_command.cpp helper_send_usage_required_bots	present	crates/zone/src/bot/commands/cast.rs	-	
 zone/bot_commands/bot_actionable.cpp bot_command_actionable	present	crates/zone/src/bot/commands/lists.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_appearance	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_beard_color	present	crates/zone/src/bot/commands/appearance.rs	-	
@@ -641,7 +641,7 @@ zone/bot_commands/bot_bot.cpp bot_command_toggle_helm	present	crates/zone/src/bo
 zone/bot_commands/bot_bot.cpp bot_command_toggle_ranged	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_update	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot_settings.cpp bot_command_bot_settings	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_cast.cpp bot_command_cast	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_cast.cpp bot_command_cast	present	crates/zone/src/bot/commands/cast.rs	-	
 zone/bot_commands/bot_class_race_list.cpp bot_command_class_race_list	present	crates/zone/src/bot/commands/lists.rs	-	
 zone/bot_commands/bot_click_item.cpp bot_command_click_item	present	crates/zone/src/bot/commands/lists.rs	-	
 zone/bot_commands/bot_copy_settings.cpp bot_command_copy_settings	present	crates/zone/src/bot/commands/table.rs	-	
@@ -1319,7 +1319,7 @@ zone/client_bot.cpp Client::GetDefaultSpellTypeDelay	excluded	S1 bots	-	evidence
 zone/client_bot.cpp Client::GetDefaultSpellTypeMaxThreshold	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::GetDefaultSpellTypeMinThreshold	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::LoadDefaultBotSettings	present	crates/zone/src/bot/spells/ultimate.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/client_bot.cpp Client::SendSpellTypePrompts	excluded	S1 bots	-	evidence.tsv
+zone/client_bot.cpp Client::SendSpellTypePrompts	present	crates/zone/src/bot/commands/cast.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client_bot.cpp Client::SetBotCreationLimit	excluded	S1 bots	-	evidence.tsv
 zone/client_bot.cpp Client::SetBotOption	present	crates/zone/src/bot/commands/owner.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client_bot.cpp Client::SetBotRequiredLevel	excluded	S1 bots	-	evidence.tsv
@@ -14572,7 +14572,7 @@ common/spdat.cpp SpellBreaksMez	excluded	S1 bots: the spell type helpers of bots
 common/spdat.cpp SpellEffectsCount	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/spdat_bot.cpp BotRequiresLoSToCast	present	crates/zone/src/bot/spells/prioritized.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat_bot.cpp BotSpellTypeRequiresAEChecks	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
-common/spdat_bot.cpp BotSpellTypeRequiresLoS	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat_bot.cpp BotSpellTypeRequiresLoS	present	crates/zone/src/bot/commands/cast.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat_bot.cpp BotSpellTypeRequiresTarget	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat_bot.cpp BotSpellTypeUsesTargetSettings	present	crates/zone/src/bot/spells/types.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat_bot.cpp GetCorrectBotSpellType	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv

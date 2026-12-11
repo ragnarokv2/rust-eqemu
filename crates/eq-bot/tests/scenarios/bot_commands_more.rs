@@ -1138,3 +1138,66 @@ fn the_report_taunt_and_pull_commands_answer_the_owner() {
         wait("Your current target is not attackable!").await;
     });
 }
+
+/// `^hold` and `^guard` on one bot (bot_hold.cpp:60-73, bot_guard.cpp:60-73): the bot says its answer through
+/// `RaidGroupSay`, a GENERIC_SAY (string 1032) formatted message with the bot's name and the text; `clear` undoes it.
+#[test]
+fn hold_and_guard_are_said_by_the_bot() {
+    let mut tweaks = eq_db_repos::bot_scratch::statements("{p}");
+    tweaks.push(
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Bots:Enabled', 'true')"
+            .to_string(),
+    );
+    tweaks.push("UPDATE {p}bot_create_combinations SET classes = 65535".to_string());
+    run_with(tweaks, |st| async move {
+        let mut owner = st.new_character("holdowner", "Holdowner").await;
+        st.enter(&mut owner, "Holdowner").await;
+        owner.say("^create Botone 1 1 male");
+        owner
+            .wait_until(
+                |m| {
+                    m.texts
+                        .iter()
+                        .any(|t| t.contains("Bot Created | Name: Botone"))
+                },
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("created");
+        owner.say("^spawn Botone");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("spawned");
+        for (line, said) in [
+            ("^hold byname Botone", "Holding my attacks."),
+            ("^hold clear byname Botone", "No longer holding my attacks."),
+            ("^guard byname Botone", "Guarding this position."),
+            (
+                "^guard clear byname Botone",
+                "No longer guarding this position.",
+            ),
+        ] {
+            owner.say(line);
+            owner
+                .wait_until(
+                    move |m| {
+                        m.formatted
+                            .iter()
+                            .any(|(id, args)| *id == 1032 && args.iter().any(|a| a == said))
+                    },
+                    Duration::from_secs(10),
+                )
+                .await
+                .unwrap_or_else(|_| {
+                    panic!(
+                        "{line}: the bot never said {said:?}: {:?}",
+                        owner.with_model(|m| m.formatted.clone())
+                    )
+                });
+        }
+    });
+}

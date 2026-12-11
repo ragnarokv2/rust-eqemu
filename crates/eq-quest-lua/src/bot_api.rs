@@ -348,8 +348,8 @@ pub(crate) fn add_bot_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
+    // Fling is the Client's and the Bot's: this later registration of the same method must take clients too
     m.add_method("Fling", |_, e, a: Variadic<mlua::Value>| {
-        bot_only(e, "Fling")?;
         crate::api::fling_call(e, a)
     });
     m.add_method("Camp", move |_, e, save: Option<bool>| {

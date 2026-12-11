@@ -334,7 +334,7 @@ zone/bot.cpp Bot::DoResistCheck	present	crates/zone/src/bot/spells/casting.rs	-
 zone/bot.cpp Bot::DoResistCheckBySpellType	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::DoRiposte	present	crates/zone/src/combat.rs	-	
 zone/bot.cpp Bot::DoSpecialAttackDamage	present	crates/zone/src/special_attacks.rs	-	
-zone/bot.cpp Bot::DyeArmor	present	crates/zone/src/bot/commands/appearance.rs	-	
+zone/bot.cpp Bot::DyeArmor	present	crates/zone/src/bot/commands/dye.rs	-	
 zone/bot.cpp Bot::EquipBot	present	crates/zone/src/bot/items.rs	-	
 zone/bot.cpp Bot::Escape	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::EvaluateCombatRange	present	crates/zone/src/bot/ai.rs	-	
@@ -6408,8 +6408,8 @@ zone/lua_parser_events.cpp handle_player_alt_currency_merchant	present	crates/eq
 zone/lua_parser_events.cpp handle_player_area	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_augment_insert	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_augment_remove	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_bot_command	excluded	S1 bots	-	evidence.tsv
-zone/lua_parser_events.cpp handle_player_bot_create	excluded	S1 bots	-	evidence.tsv
+zone/lua_parser_events.cpp handle_player_bot_command	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/lua_parser_events.cpp handle_player_bot_create	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/lua_parser_events.cpp handle_player_cast	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_click_door	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser_events.cpp handle_player_click_object	present	crates/eq-quest-lua/src/lib.rs	-	

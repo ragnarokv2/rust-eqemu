@@ -1312,11 +1312,11 @@ fn event_ids_match_upstream_enum() {
     let ids: Vec<(i32, &str)> = Event::ALL.iter().map(|e| (e.id(), e.lua_name())).collect();
     // the first entries are the events dispatched first; the rest of upstream's table follows
     assert_eq!(ids[..want.len()], want[..]);
-    assert_eq!(ids.len(), 144);
+    assert_eq!(ids.len(), 146);
     let mut uniq: Vec<i32> = ids.iter().map(|x| x.0).collect();
     uniq.sort();
     uniq.dedup();
-    assert_eq!(uniq.len(), 144);
+    assert_eq!(uniq.len(), 146);
     assert_eq!(Event::from_id(11), Some(Event::Timer));
     assert_eq!(Event::from_id(200), None);
 }

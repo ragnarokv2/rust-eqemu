@@ -589,6 +589,13 @@ impl Server {
                     return;
                 }
                 Some(t) if self.entity.clients.contains_key(&t) => invitee_name = self.name_of(t),
+                // GetTarget() is any mob: a bot can be invited
+                Some(t)
+                    if self.rules.b("Bots:Enabled")
+                        && self.entity.npcs.get(&t).is_some_and(|n| n.bot.is_some()) =>
+                {
+                    invitee_name = self.name_of(t)
+                }
                 Some(_) => return,
             }
         }
@@ -600,6 +607,28 @@ impl Server {
             if let Some(c) = self.cl(id) {
                 c.message_string(7, 12270);
             }
+            return;
+        }
+        if self.rules.b("Bots:Enabled")
+            && let Some(bot) = self.bot_entity_by_name(&invitee_name)
+        {
+            // `invitee->IsBot()` (client_packet.cpp:7495): a raid-grouped inviter takes the bot into its raid
+            // group, a bot in a raid is refused
+            let inviter = self.entity.by_name(&cstr(&gg.name2));
+            let bot_in_raid = self.raid_id_of(&invitee_name).is_some();
+            let inviter_in_raid = inviter.is_some_and(|i| {
+                let n = self.name_of(i);
+                self.raid_id_of(&n).is_some()
+            });
+            if let (Some(inviter), true, false) = (inviter, inviter_in_raid, bot_in_raid) {
+                self.bot_process_raid_invite(bot, inviter, true).await;
+            } else if bot_in_raid {
+                // ALREADY_IN_RAID, Chat::LightGray
+                if let Some(c) = self.cl(id) {
+                    c.message_string_args(7, 5060, &[invitee_name.as_bytes()]);
+                }
+            }
+            // else Bot::ProcessBotGroupInvite(this, name): the group invite of a bot is not ported yet
             return;
         }
         if let Some(invitee_id) = self.entity.by_name(invitee_name.as_bytes()) {

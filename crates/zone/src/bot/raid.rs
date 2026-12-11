@@ -669,4 +669,47 @@ mod tests {
         })
         .await;
     }
+    /// client_packet.cpp:7495: a raid-grouped client that invites a bot (OP_GroupInvite) takes it into its raid
+    /// group; a bot that is in a raid already is refused (ALREADY_IN_RAID).
+    #[tokio::test]
+    async fn a_raid_grouped_client_group_invites_a_bot_into_its_raid_group() {
+        use eq_rof2::structs::emu::GroupGeneric_Struct;
+        let (mut s, bot, _npc, owner) = world().await;
+        s.rules.set("Bots:Enabled", "true");
+        s.entity.clients.get_mut(&owner).unwrap().name = b"Owner".to_vec();
+        let name = String::from_utf8_lossy(&s.entity.npcs[&bot].name).into_owned();
+        let mut r = Raid::new(1, "Owner");
+        r.members.push(RaidMember {
+            name: "Owner".into(),
+            group: 0,
+            is_group_leader: true,
+            is_raid_leader: true,
+            ..Default::default()
+        });
+        s.raids.raids.insert(1, r);
+        let mut gg: GroupGeneric_Struct = crate::pod::zeroed();
+        crate::pod::strcpy(&mut gg.name1, name.as_bytes());
+        crate::pod::strcpy(&mut gg.name2, b"Owner");
+        let d = crate::pod::bytes(&gg).to_vec();
+        s.handle_group_invite(owner, eq_rof2::ops::OP_GroupInvite, &d)
+            .await;
+        let m = s.raids.raids[&1]
+            .member(&name)
+            .expect("the bot joined the raid")
+            .clone();
+        // group_invite: into the inviter's raid group
+        assert_eq!((m.bot_id, m.group), (7, 0));
+        // GatherSpellTargets (bot.cpp:12824): the raid group's members here
+        let mut t = s.bot_gather_spell_targets(bot, false, None, false, false);
+        t.sort_unstable();
+        let mut want = vec![bot, owner];
+        want.sort_unstable();
+        assert_eq!(t, want);
+        // a bot in a raid is refused
+        s.entity.clients.get_mut(&owner).unwrap().outbox.clear();
+        s.handle_group_invite(owner, eq_rof2::ops::OP_GroupInvite, &d)
+            .await;
+        assert_eq!(s.raids.raids[&1].count(), 2);
+        assert!(!s.entity.clients[&owner].outbox.is_empty());
+    }
 }

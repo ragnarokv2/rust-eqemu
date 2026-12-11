@@ -503,7 +503,7 @@ zone/bot.cpp Bot::PlotBotPositionAroundTarget	unknown		-
 zone/bot.cpp Bot::PrecastChecks	present	crates/zone/src/bot/spells/ultimate.rs	-	
 zone/bot.cpp Bot::Process	present	crates/zone/src/bot/mod.rs	-	
 zone/bot.cpp Bot::ProcessBotGroupDisband	unknown		-	
-zone/bot.cpp Bot::ProcessBotGroupInvite	unknown		-	
+zone/bot.cpp Bot::ProcessBotGroupInvite	present	crates/zone/src/groups.rs	-	
 zone/bot.cpp Bot::ProcessBotInspectionRequest	unknown		-	
 zone/bot.cpp Bot::ProcessBotOwnerRefDelete	unknown		-	
 zone/bot.cpp Bot::ProcessClientZoneChange	unknown		-	

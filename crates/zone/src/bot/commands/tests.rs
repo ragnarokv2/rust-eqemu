@@ -2961,3 +2961,21 @@ async fn a_spell_script_hears_a_spell_effect_on_a_bot() {
     }
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// `Client:CampAllBots([class])` (Lua) is `Bot::BotOrderCampAll`: every bot of the owner (of one class when given) camps
+/// at once.
+#[tokio::test]
+async fn the_lua_camp_all_bots_camps_the_owners_bots_at_once() {
+    let (mut s, id) = server();
+    let warrior = spawned(&mut s, id, 1, "Bota", 1);
+    let cleric = spawned(&mut s, id, 2, "Botb", 2);
+    let camp = |class_id| eq_quest_lua::HostAction::MobOp {
+        id: u32::from(id),
+        op: eq_quest_lua::MobOp::BotCampAll { class_id },
+    };
+    s.quest_do(camp(2)).await;
+    assert!(!s.entity.npcs[&warrior].p_depop, "another class stays");
+    assert!(s.entity.npcs[&cleric].p_depop);
+    s.quest_do(camp(0)).await;
+    assert!(s.entity.npcs[&warrior].p_depop);
+}

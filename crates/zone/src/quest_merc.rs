@@ -94,8 +94,8 @@ impl Server {
         };
         Some(match key {
             "GetCostFormula" => f64::from(m.cost_formula),
-            // `_hatedCount` is raised by Merc::AI_Process (the merc AI, not ported)
-            "GetHatedCount" => 0.0,
+            // `_hatedCount`, raised by Merc::AI_Process
+            "GetHatedCount" => f64::from(m.ai.hated_count),
             "GetMaxMeleeRangeToTarget" => match other(args[0]) {
                 Some((size, race, _)) => f64::from(max_melee_range(n.size, n.race, size, race)),
                 None => 0.0,
@@ -124,7 +124,7 @@ impl Server {
                 None => 0.0,
             },
             "MercHasOwner" => b(owner_in_zone),
-            // Lua_Merc::UseDiscipline is the merc's spell code (the merc AI, not ported)
+            // Lua_Merc::UseDiscipline casts, so it is `quest_mob_query_mut`'s (`MobQuery::UseDiscipline`)
             "UseDiscipline" => 0.0,
             _ => return None,
         })

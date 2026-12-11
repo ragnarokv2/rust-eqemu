@@ -67,6 +67,8 @@ mod lua_names_f;
 mod merc_common;
 #[path = "scenarios/merc_fight.rs"]
 mod merc_fight;
+#[path = "scenarios/merc_gear.rs"]
+mod merc_gear;
 #[path = "scenarios/merc_hire.rs"]
 mod merc_hire;
 #[path = "scenarios/merc_zoned.rs"]

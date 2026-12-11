@@ -348,7 +348,7 @@ impl Server {
         false
     }
 
-    /// `SetCastedSpellType(spell_type)`
+    /// `Bot::SetCastedSpellType(spell_type)` (bot.cpp:12056)
     pub(crate) fn bot_set_casted_spell_type(&mut self, bot: u16, spell_type: u16) {
         if let Some(b) = self
             .entity

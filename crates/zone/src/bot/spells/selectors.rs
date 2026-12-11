@@ -129,7 +129,8 @@ impl Server {
     }
 
     /// The first of the spells with `effect` for which `pred` holds and `CastChecks` passes
-    /// (`GetBestBotSpellForVeryFastHeal`, `...FastHeal`, `...HealOverTime`, `...RegularSingleTargetHeal`).
+    /// (`Bot::GetBestBotSpellForVeryFastHeal`, `Bot::GetBestBotSpellForFastHeal`, `Bot::GetBestBotSpellForHealOverTime`,
+    /// `Bot::GetBestBotSpellForRegularSingleTargetHeal`).
     pub(crate) fn bot_best_single_heal(
         &mut self,
         bot: u16,
@@ -233,7 +234,8 @@ impl Server {
         BotSpellPick::default()
     }
 
-    /// `GetBestBotSpellForGroupHeal`, `...GroupHealOverTime`, `...GroupCompleteHeal`: the first group spell of its kind
+    /// `Bot::GetBestBotSpellForGroupHeal`, `Bot::GetBestBotSpellForGroupHealOverTime`,
+    /// `Bot::GetBestBotSpellForGroupCompleteHeal`: the first group spell of its kind
     /// (not commanded: with enough in the group needing it).
     fn bot_best_group_heal(
         &mut self,

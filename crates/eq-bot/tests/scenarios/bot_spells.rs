@@ -352,3 +352,78 @@ fn a_cleric_bot_buffs_its_owner() {
             });
     });
 }
+
+/// `Bot::BotCastSlow` (botspellsai.cpp): an engaged shaman bot slows its target with Drowsy (the real spell, as a slow of
+/// its list): the owner sees the bot begin casting (OP_BeginCast) while the fight is on.
+#[test]
+fn a_shaman_bot_casts_its_slow_at_the_target() {
+    let mut tweaks = base_tweaks();
+    tweaks.push(
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 270".to_string(),
+    );
+    tweaks.push("CREATE TABLE IF NOT EXISTS {p}npc_spells LIKE npc_spells".to_string());
+    tweaks.push(
+        "INSERT IGNORE INTO {p}npc_spells SELECT * FROM npc_spells WHERE id = 3010".to_string(),
+    );
+    tweaks.push(
+        "INSERT INTO {p}bot_spells_entries (npc_spells_id, spell_id, type, minlevel, maxlevel, manacost, recast_delay, priority) \
+         VALUES (3010, 270, 13, 1, 255, -1, -1, 1)"
+            .to_string(),
+    );
+    tweaks.extend(dummy(1900082, "Dummy_Slow", 0));
+    run_with(tweaks, |st| async move {
+        if st.zid == 3 {
+            eq_bot::skip("start zone 3 is the zone the owner zones to");
+            return;
+        }
+        let (owner, bot_id) = owner_with_bot(&st, "slowowner", "Slowowner", 10, 908).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        c.query_drop(format!(
+            "UPDATE {p}bot_data SET level = 5, mana = 300 WHERE bot_id = {bot_id}"
+        ))
+        .await
+        .unwrap();
+        owner.zone_to(3, 0);
+        owner
+            .wait_until(
+                |m| m.me.zone_id == 3 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("the owner zoned");
+        owner
+            .wait_until(
+                |m| {
+                    m.spawns.values().any(|s| s.info.name.starts_with("Botone"))
+                        && m.spawns
+                            .values()
+                            .any(|s| s.info.name.contains("Dummy_Slow"))
+                },
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the bot and the dummy are in the zone");
+        let dummy = owner.with_model(|m| m.spawn_by_name("Dummy_Slow").unwrap().info.id as u16);
+        owner.say("^spellaggrochecks 13 0 spawned");
+        owner.say("^spellresistlimits 13 0 spawned");
+        let begins = |m: &eq_bot::model::Model| {
+            m.op_counts
+                .get(&eq_rof2::ops::OP_BeginCast.0)
+                .copied()
+                .unwrap_or(0)
+        };
+        let before = owner.with_model(begins);
+        owner.target_id(dummy);
+        owner.say("^attack");
+        owner
+            .wait_until(|m| begins(m) > before, Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the bot begins casting its slow: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.clone())
+                )
+            });
+    });
+}

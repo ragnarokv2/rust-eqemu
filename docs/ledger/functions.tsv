@@ -7062,7 +7062,7 @@ zone/merc.cpp Merc::AI_Start	present	crates/zone/src/merc_ai.rs	-
 zone/merc.cpp Merc::AI_Stop	unknown		-	
 zone/merc.cpp Merc::AddItem	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::AddMercToGroup	present	crates/zone/src/merc_mob.rs	-	
-zone/merc.cpp Merc::Attack	unknown		-	
+zone/merc.cpp Merc::Attack	present	crates/zone/src/merc_combat.rs	-	
 zone/merc.cpp Merc::CalcAC	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::CalcAGI	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::CalcATK	present	crates/zone/src/merc_calc.rs	-	
@@ -7104,10 +7104,10 @@ zone/merc.cpp Merc::CheckHateList	present	crates/zone/src/merc_process.rs	-
 zone/merc.cpp Merc::CheckSpellRecastTimers	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::CheckStance	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::CheckTaunt	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::Damage	unknown		-	
-zone/merc.cpp Merc::Death	unknown		-	
+zone/merc.cpp Merc::Damage	present	crates/zone/src/merc_combat.rs	-	
+zone/merc.cpp Merc::Death	present	crates/zone/src/death.rs	-	
 zone/merc.cpp Merc::Depop	present	crates/zone/src/merc_mob.rs	-	
-zone/merc.cpp Merc::DoClassAttacks	unknown		-	
+zone/merc.cpp Merc::DoClassAttacks	present	crates/zone/src/merc_combat.rs	-	
 zone/merc.cpp Merc::DoEnduranceUpkeep	present	crates/zone/src/merc_calc.rs	-	
 zone/merc.cpp Merc::FillSpawnStruct	present	crates/zone/src/npc.rs	-	
 zone/merc.cpp Merc::FindTarget	unknown		-	
@@ -7136,7 +7136,7 @@ zone/merc.cpp Merc::GetDisciplineRecastTimer	unknown		-
 zone/merc.cpp Merc::GetDisciplineRemainingTime	unknown		-	
 zone/merc.cpp Merc::GetFirstMercSpellBySpellType	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetFirstMercSpellForSingleTargetHeal	unknown		-	
-zone/merc.cpp Merc::GetFocusEffect	unknown		-	
+zone/merc.cpp Merc::GetFocusEffect	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetGroupMemberCorpse	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::GetMaxMeleeRangeToTarget	present	crates/zone/src/quest_merc.rs	-	
 zone/merc.cpp Merc::GetMercSpellBySpellID	present	crates/zone/src/merc_cast.rs	-	
@@ -7176,13 +7176,13 @@ zone/merc.cpp Merc::SetEndurance	present	crates/zone/src/merc_calc.rs	-
 zone/merc.cpp Merc::SetMercData	present	crates/zone/src/merc_update.rs	-	
 zone/merc.cpp Merc::SetSpellRecastTimer	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::SetSpellTimeCanCast	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::SetTarget	present	crates/zone/src/merc_process.rs	-	
+zone/merc.cpp Merc::SetTarget	present	crates/zone/src/merc_combat.rs	-	
 zone/merc.cpp Merc::Signal	unknown		-	
 zone/merc.cpp Merc::Sit	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::Spawn	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::Stand	unknown		-	
 zone/merc.cpp Merc::Suspend	present	crates/eq-quest-lua/src/get_api.rs	-	
-zone/merc.cpp Merc::TryHide	unknown		-	
+zone/merc.cpp Merc::TryHide	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::Unsuspend	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::UpdateEquipmentLight	present	crates/zone/src/merc_mob.rs	-	
 zone/merc.cpp Merc::UpdateMercAppearance	present	crates/zone/src/merc_update.rs	-	
@@ -7379,7 +7379,7 @@ zone/mob.cpp Mob::SendSpellEffect	present	crates/zone/src/quest_api.rs	-
 zone/mob.cpp Mob::SendStatsWindow	present	crates/zone/src/stats_window.rs	-	
 zone/mob.cpp Mob::SendTargetable	present	crates/zone/src/client_packet.rs	-	
 zone/mob.cpp Mob::SendWearChangeAndLighting	present	crates/zone/src/client_packet.rs	-	
-zone/mob.cpp Mob::SentPositionPacket	present	crates/zone/src/spell_corpse.rs	-	
+zone/mob.cpp Mob::SentPositionPacket	present	crates/zone/src/merc_process.rs	-	
 zone/mob.cpp Mob::SetAppearance	present	crates/zone/src/pets.rs	-	
 zone/mob.cpp Mob::SetAppearanceEffects	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/mob.cpp Mob::SetBodyType	present	crates/zone/src/spell_rest.rs	-	
@@ -7614,7 +7614,7 @@ zone/npc.cpp NPC::SetNPCTintIndex	present	crates/zone/src/quest_mob_get.rs	-
 zone/npc.cpp NPC::SetRecordLootStats	excluded	#lootsim counts the loot of a throwaway NPC; no record flag is needed	-	evidence.tsv
 zone/npc.cpp NPC::SetSimpleRoamBox	present	crates/zone/src/quest_act_npc.rs	-	
 zone/npc.cpp NPC::SetSwarmTarget	present	crates/zone/src/quest_act_npc.rs	-	
-zone/npc.cpp NPC::SetTarget	present	crates/zone/src/merc_process.rs	-	
+zone/npc.cpp NPC::SetTarget	present	crates/zone/src/merc_combat.rs	-	
 zone/npc.cpp NPC::SetTaunting	present	crates/zone/src/pets.rs	-	
 zone/npc.cpp NPC::SignalNPC	present	crates/zone/src/zone_npcs.rs	-	
 zone/npc.cpp NPC::SpawnGridNodeNPC	present	crates/zone/src/gmcmd_rest33.rs	-	

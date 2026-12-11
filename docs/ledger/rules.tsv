@@ -476,7 +476,7 @@ Spells:AllowFocusOnSkillDamageSpells	present	crates/zone/src/spell_effects.rs	-	
 Spells:AlwaysStackSpells	present	crates/zone/src/buffs.rs	-	string
 Combat:AERampageMaxDistance	present	crates/zone/src/special_attacks.rs	-	real
 Combat:PetBaseCritChance	present	crates/zone/src/bonus_consumers.rs	-	int
-Combat:NPCBashKickLevel	present	crates/zone/src/special_attacks.rs	-	int
+Combat:NPCBashKickLevel	present	crates/zone/src/merc_combat.rs	-	int
 Combat:NPCKickStunLevel	present	crates/zone/src/bash_stun.rs	-	int
 Combat:PCKickStunLevel	present	crates/zone/src/bash_stun.rs	-	int
 Combat:MeleeCritDifficulty	present	crates/eq-formulas/src/rules.rs	-	int

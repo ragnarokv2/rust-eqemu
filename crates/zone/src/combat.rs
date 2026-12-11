@@ -1715,8 +1715,8 @@ impl Server {
         {
             return;
         }
-        // Merc::AI_Process swings only for a merc that is no caster (`!IsMercCaster()`)
-        if n.merc.is_some() && matches!(n.class_, 2 | 12) {
+        // a merc swings in Merc::AI_Process (merc_combat.rs)
+        if n.merc.is_some() {
             return;
         }
         let a: Body = (&*n).into();
@@ -1858,13 +1858,31 @@ impl Server {
         )
     }
 
-    pub(crate) async fn melee_swing(&mut self, mut source: u16, mut target: u16, mut hand: i32) {
+    pub(crate) fn melee_swing(
+        &mut self,
+        source: u16,
+        target: u16,
+        hand: i32,
+    ) -> impl std::future::Future<Output = ()> + '_ {
+        self.melee_swing_ex(source, target, hand, false)
+    }
+
+    /// `Mob::Attack(other, Hand, bRiposte)`: `b_riposte` makes the first swing a riposte's (the hit resolved as one,
+    /// and no weapon or spell procs after it). A merc's double, triple and quad attacks pass it.
+    pub(crate) async fn melee_swing_ex(
+        &mut self,
+        mut source: u16,
+        mut target: u16,
+        mut hand: i32,
+        b_riposte: bool,
+    ) {
         let first = (source, target, hand);
         let mut pending = Vec::new();
         let mut skill_ripostes = Vec::new();
         // Resolve ripostes before applying their suspended swings. Classic chains must stay bounded.
         for depth in 0..16 {
-            let Some(swing) = self.single_swing(source, target, hand, depth != 0) else {
+            let Some(swing) = self.single_swing(source, target, hand, depth != 0 || b_riposte)
+            else {
                 break;
             };
             // Mob::DoRiposte asks whether the riposter faces the attacker; Bot::DoRiposte (bot.cpp:5139) does not
@@ -1925,6 +1943,7 @@ impl Server {
         }
         // NPC::Attack: a landed hit tries the NPC's weapon and buff procs
         if first_hit
+            && !b_riposte
             && self.entity.npcs.contains_key(&first.0)
             && self.combat_body(first.1).is_some()
         {

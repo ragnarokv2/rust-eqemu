@@ -62,10 +62,10 @@ pub(crate) mod spec {
 }
 
 // common/features.h: the reuse times, in seconds
-const TAUNT_REUSE: i32 = 5;
-const BASH_REUSE: i32 = 5;
-const BACKSTAB_REUSE: i32 = 9;
-const KICK_REUSE: i32 = 5;
+pub(crate) const TAUNT_REUSE: i32 = 5;
+pub(crate) const BASH_REUSE: i32 = 5;
+pub(crate) const BACKSTAB_REUSE: i32 = 9;
+pub(crate) const KICK_REUSE: i32 = 5;
 const TAIL_RAKE_REUSE: i32 = 6;
 const EAGLE_STRIKE_REUSE: i32 = 5;
 const ROUND_KICK_REUSE: i32 = 9;

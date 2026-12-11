@@ -1824,4 +1824,32 @@ mod tests {
         assert_eq!(s.entity.npcs[&merc].follow_id, owner);
         let _ = inviter;
     }
+
+    /// `Client::GroupFollow` (zone/client.cpp:5062): a client that follows an inviter in a raid has its merc
+    /// suspended ("maybe a rule could be added for this").
+    #[tokio::test]
+    async fn the_merc_is_suspended_when_its_owner_joins_a_raid() {
+        let mut s = server();
+        s.rules.set("Mercs:AllowMercs", "true");
+        let (owner, merc) = owner_with_merc(&mut s).await;
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Inviter".to_vec();
+        s.entity.add_client(c);
+        let mut r = crate::raids::Raid::new(3, "Inviter");
+        r.members.push(crate::raids::RaidMember {
+            name: "Inviter".into(),
+            ..Default::default()
+        });
+        s.raids.raids.insert(3, r);
+        s.cl(owner).unwrap().pending_group_invite = Some("Inviter".into());
+        let mut gg: eq_rof2::structs::emu::GroupGeneric_Struct = crate::pod::zeroed();
+        crate::pod::strcpy(&mut gg.name1, b"Inviter");
+        crate::pod::strcpy(&mut gg.name2, b"Owner");
+        s.handle_group_follow(owner, crate::pod::bytes(&gg)).await;
+        assert!(s.entity.npcs[&merc].p_depop, "the merc is gone");
+        assert!(s.entity.npcs[&merc].merc.as_deref().unwrap().suspended);
+        assert!(s.get_merc(owner).is_none());
+    }
 }

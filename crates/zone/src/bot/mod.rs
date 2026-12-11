@@ -13,8 +13,11 @@
 //! With `Bots:Enabled` false nothing here runs: no `Npc` ever gets a `BotState`.
 
 pub mod base_stats;
+pub mod buffs;
 pub mod commands;
 pub mod db;
+pub mod pet_db;
+pub mod process;
 pub mod spawn;
 pub mod spells;
 pub mod vitals;
@@ -73,6 +76,8 @@ pub struct BotState {
     pub base_ac: i32,
     /// `m_inv`: the worn items (`BotDatabase::LoadItems`, slots 0..=22 only), by slot
     pub worn: Vec<WornItem>,
+    /// what `Bot::Process` keeps (process.rs)
+    pub process: process::ProcessState,
     /// `_botStance`
     pub stance: u8,
     /// `_showHelm`: true by default (`GetDefaultBotBaseSetting`)

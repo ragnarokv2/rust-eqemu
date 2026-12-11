@@ -24,6 +24,17 @@ pub struct BotSpellAi {
     pub commanded_spell: bool,
     /// `Bot::_pullingSpell` (`IsPullingSpell`)
     pub pulling_spell: bool,
+    /// `casting_spell_AIindex`: the entry of `AIBot_spells` the AI is casting (None: `AIBot_spells.size()`)
+    pub casting_index: Option<usize>,
+    /// `AIautocastspell_timer`: when it fires (ms), whether it runs, and `GetSetAtTrigger` (500, 1000 without spells)
+    pub autocast_at: u32,
+    pub autocast_enabled: bool,
+    pub autocast_trigger: u32,
+    /// `SetCastedSpellType` / `SetTempSpellType` (u16::MAX: none)
+    pub casted_spell_type: u16,
+    pub temp_spell_type: u16,
+    /// `Bot::_hasLoS` (`HasLoS`): set by the AI loop from its line of sight to the target
+    pub has_los: bool,
     /// `AIBot_spells`, `AIBot_spells_enforced`, `AISpellVar` and the procs (`AI_AddBotSpells`)
     pub lists: Option<BotSpellLists>,
     /// `AIBot_spells_by_type`
@@ -84,6 +95,48 @@ impl BotSpellAi {
         self.type_ai_ready
             .get(usize::from(spell_type))
             .is_none_or(|&ready| ready <= now)
+    }
+
+    /// `AIautocastspell_timer->Start(ms, false)`
+    pub fn start_autocast(&mut self, ms: u32, now: u32) {
+        self.autocast_at = now.wrapping_add(ms);
+        self.autocast_enabled = true;
+    }
+
+    /// `AIautocastspell_timer->Check(false)`: enabled and due.
+    pub fn autocast_due(&self, now: u32) -> bool {
+        self.autocast_enabled && now.wrapping_sub(self.autocast_at) < u32::MAX / 2
+    }
+
+    /// `Bot::AI_Bot_Event_SpellCastFinished` (botspellsai.cpp:2679) for the AI's own cast (gem slot 2): the list
+    /// entry's recast and the autocast timer.
+    pub fn event_cast_finished(
+        &mut self,
+        ok: bool,
+        spell_recovery: u32,
+        spell_recast: u32,
+        now: u32,
+    ) {
+        let index = self.casting_index.take();
+        let Some(lists) = self.lists.as_mut() else {
+            return;
+        };
+        if !ok {
+            let fail = lists.spell_var.fail_recast;
+            self.start_autocast(fail, now);
+            return;
+        }
+        if let Some(s) = index.and_then(|i| lists.spells.get_mut(i)) {
+            if s.recast_delay >= 0 {
+                if s.recast_delay < 10000 {
+                    s.time_cancast = now.wrapping_add(s.recast_delay as u32 * 1000);
+                }
+            } else {
+                s.time_cancast = now.wrapping_add(spell_recast);
+            }
+        }
+        let recovery = spell_recovery.max(self.autocast_trigger);
+        self.start_autocast(recovery, now);
     }
 
     /// `Bot::SetBotSetting(category, type, value)` for the spell type categories.
@@ -399,6 +452,18 @@ impl Server {
         };
         let lists = build_lists(&input, &list, parent.as_ref());
         let by_type = assign_spells_to_types(&lists.spells);
+        // Bot::AI_Start: the autocast timer is 500 ms and starts after a random 0..300 with spells, else 1000 ms off
+        let delay = self
+            .zone
+            .as_mut()
+            .map_or(0, |z| z.spawns.random.int(0, 300) as u32);
+        let now = crate::timer::current_time();
+        // AI_AddBotSpells: AddProcToWeapon, AddRangedProc (+100) and AddDefensiveProc (+100) for a valid spell
+        let procs = innate_procs(&lists.procs, &|id| self.spells.is_valid(id));
+        if let Some(n) = self.entity.npcs.get_mut(&bot) {
+            // (`Spells:NPCInnateProcOverride` makes the attack proc the innate one: the same slot here)
+            n.innate_procs = procs;
+        }
         if let Some(b) = self
             .entity
             .npcs
@@ -411,6 +476,13 @@ impl Server {
             } else {
                 SpellsByType::new()
             };
+            if lists.has_spells() {
+                b.spell_ai.autocast_trigger = 500;
+                b.spell_ai.start_autocast(delay, now);
+            } else {
+                b.spell_ai.autocast_trigger = 1000;
+                b.spell_ai.autocast_enabled = false;
+            }
             b.spell_ai.lists = Some(lists);
         }
         true
@@ -511,6 +583,7 @@ mod tests {
             spell_ai: Default::default(),
             base_settings: Default::default(),
             worn: Default::default(),
+            process: Default::default(),
         };
         for i in base::START..=base::END {
             b.set_base_setting(i, defaults.base_setting(i, b.stance), rules);
@@ -615,5 +688,44 @@ mod tests {
             !ai.spell_type_ai_delay_check(t::DOT, 1200)
                 && ai.spell_type_ai_delay_check(t::DOT, 1500)
         );
+    }
+}
+
+/// The procs `AI_AddBotSpells` puts on the bot: the attack proc, and the ranged and defensive ones with their 100 added,
+/// each only for a valid spell.
+pub fn innate_procs(
+    p: &super::list::BotProcs,
+    is_valid: &dyn Fn(u32) -> bool,
+) -> crate::procs::InnateProcs {
+    let valid = |id: i32| u16::try_from(id).ok().filter(|&i| is_valid(u32::from(i)));
+    crate::procs::InnateProcs {
+        melee: valid(p.attack_proc).map(|i| (i, p.proc_chance)),
+        ranged: valid(p.range_proc).map(|i| (i, p.rproc_chance + 100)),
+        defensive: valid(p.defensive_proc).map(|i| (i, p.dproc_chance + 100)),
+    }
+}
+
+#[cfg(test)]
+mod proc_tests {
+    use super::*;
+
+    /// botspellsai.cpp:2432-2447: only a valid spell is a proc; ranged and defensive chances have 100 added.
+    #[test]
+    fn the_list_procs_become_innate_procs() {
+        let p = super::super::list::BotProcs {
+            attack_proc: 5,
+            proc_chance: 20,
+            range_proc: 6,
+            rproc_chance: 10,
+            defensive_proc: -1,
+            dproc_chance: 30,
+        };
+        let r = innate_procs(&p, &|id| id != 6);
+        assert_eq!(
+            (r.melee, r.ranged, r.defensive),
+            (Some((5, 20)), None, None)
+        );
+        let r = innate_procs(&p, &|_| true);
+        assert_eq!(r.ranged, Some((6, 110)));
     }
 }

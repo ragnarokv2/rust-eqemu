@@ -22,7 +22,7 @@ const CAST_ON_RUNE_FADE: i32 = 333;
 const CHAT_SPELLS: u32 = 264;
 
 /// `Calculate<Poison|Disease|Curse|Corruption>Counters`: the positive base values of one counter effect.
-fn counters_of(spell: &SpellData, effect: i32) -> i32 {
+pub(crate) fn counters_of(spell: &SpellData, effect: i32) -> i32 {
     let f = &spell.formula;
     (0..f.effect_id.len())
         .filter(|&i| f.effect_id[i] == effect && f.base_value[i] > 0)

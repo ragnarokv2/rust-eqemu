@@ -24,6 +24,8 @@ pub struct Orders {
     pub charmer: bool,
     /// `GetPetChooserID` (`^petsettype`): 0 auto, 1 water .. 6 epic
     pub pet_chooser: u8,
+    /// `_botInspectMessage` (`^botinspectmessage`)
+    pub inspect_message: Vec<u8>,
 }
 
 /// `Mob::bot_attack_flag_timer` (10000)

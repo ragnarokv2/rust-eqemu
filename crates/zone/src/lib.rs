@@ -219,6 +219,7 @@ pub mod pvp;
 #[cfg(test)]
 mod quest_snap_tests;
 pub mod quest_spawn2;
+pub mod race_appearance;
 pub mod raid_roles;
 pub mod respawn;
 mod run_speed;

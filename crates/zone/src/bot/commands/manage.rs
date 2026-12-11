@@ -1054,6 +1054,9 @@ impl Server {
     /// `Client::GetBotOption(boo)`: the defaults of `Client::Client` (client.cpp:360), then the owner's
     /// `bot_owner_options` rows (`BotDatabase::LoadOwnerOptions`, read when it is asked).
     pub(crate) async fn owner_option(&self, owner_cid: u32, option: u16) -> bool {
+        if let Some(&v) = self.bot_commands.owner_opts.get(&(owner_cid, option)) {
+            return v;
+        }
         let rows = self
             .db
             .raw(&format!(
@@ -1091,7 +1094,20 @@ impl Server {
     /// `Bot::RaidGroupSay(msg)` (bot.cpp:7943): GENERIC_SAY in `Chat::PetResponse` to the raid or group's
     /// clients, else to the owner. TODO(B7): the group and raid of a bot; its owner only until then.
     pub(crate) fn bot_raid_group_say(&mut self, bot: u16, text: &str) {
-        // GetTempSpellType() != UINT16_MAX && !GetSpellTypeAnnounceCast(..): no spell is being cast here
+        // GetTempSpellType() != UINT16_MAX && !GetSpellTypeAnnounceCast(GetTempSpellType()): silent
+        if let Some(ai) = self
+            .entity
+            .npcs
+            .get(&bot)
+            .and_then(|n| n.bot.as_deref())
+            .map(|b| &b.spell_ai)
+            && ai.temp_spell_type != u16::MAX
+            && ai
+                .type_setting(ai.temp_spell_type)
+                .is_none_or(|s| s.announce_cast == 0)
+        {
+            return;
+        }
         let Some(owner) = self
             .entity
             .npcs

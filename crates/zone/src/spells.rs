@@ -226,7 +226,7 @@ impl CastingState {
     }
 }
 
-fn distance(a: Body, b: Body) -> f32 {
+pub(crate) fn distance(a: Body, b: Body) -> f32 {
     (a.pos[0] - b.pos[0]).powi(2) + (a.pos[1] - b.pos[1]).powi(2) + (a.pos[2] - b.pos[2]).powi(2)
 }
 

@@ -16,7 +16,7 @@ OP_AltCurrencyPurchase	present	crates/zone/src/client_packet.rs	tests/scenarios/
 OP_AltCurrencyReclaim	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x0339; upstream's handler tests VERIFY_PACKET_LENGTH(OP_AltCurrencyReclaim,app,AltCurrencyReclaim_Struct)
 OP_AltCurrencySell	present	crates/zone/src/client_packet.rs	tests/scenarios/gm_events_alt_merchant.rs tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x40b6; decoded by the RoF2 patch; upstream's handler tests VERIFY_PACKET_LENGTH(OP_AltCurrencySell,app,AltCurrencySellItem_Struct)
 OP_AltCurrencySellSelection	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x532a; decoded by the RoF2 patch; upstream's handler tests VERIFY_PACKET_LENGTH(OP_AltCurrencySellSelection,app,AltCurrencySelectItem_Struct)
-OP_Animation	present	crates/zone/src/ops_w3.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7177; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Animation_Struct)
+OP_Animation	present	crates/zone/src/ops_w3.rs	tests/g7c/lua_mob_npc.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7177; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Animation_Struct)
 OP_ApplyPoison	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x31e6; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(ApplyPoison_Struct)
 OP_ApproveZone	present	crates/zone/src/client_packet.rs	tests/ops_eq/zone_opcodes.rs	connecting; no RoF2 number; upstream's handler tests app->size!=sizeof(ApproveZone_Struct)
 OP_Assist	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x4478; upstream's handler tests app->size!=sizeof(EntityId_Struct)
@@ -69,7 +69,7 @@ OP_CrashDump	present	crates/zone/src/ops_ad.rs	tests/coverage.rs	connected; no R
 OP_CrystalCreate	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x7aee; upstream's handler tests VERIFY_PACKET_LENGTH(OP_CrystalCreate,app,CrystalReclaim_Struct)
 OP_CrystalReclaim	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x2439; upstream's handler reads nothing
 OP_Damage	present	crates/zone/src/ops_w3.rs	src/model.rs src/soak.rs tests/coverage.rs tests/full_flow.rs	connected; RoF2 0x6f15; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(CombatDamage_Struct)
-OP_Death	present	crates/zone/src/ops_w3.rs	src/model.rs tests/coverage.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/scenarios/gm_destructive.rs tests/scenarios/quest_events_more_g7b.rs	connected; RoF2 0x6517; upstream's handler tests app->size!=sizeof(Death_Struct)
+OP_Death	present	crates/zone/src/ops_w3.rs	src/model.rs tests/coverage.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_mob_npc.rs tests/scenarios/gm_destructive.rs tests/scenarios/quest_events_more_g7b.rs	connected; RoF2 0x6517; upstream's handler tests app->size!=sizeof(Death_Struct)
 OP_DelegateAbility	present	crates/zone/src/client_packet.rs	src/model.rs	connected; RoF2 0x76b8; upstream's handler tests app->size!=sizeof(DelegateAbility_Struct)
 OP_DeleteItem	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x18ad; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(DeleteItem_Struct)
 OP_DeleteSpawn	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected; RoF2 0x7280; upstream's handler reads nothing
@@ -320,7 +320,7 @@ OP_UpdateAA	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connectin
 OP_UpdateAura	present	crates/zone/src/ops_w3.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1456; upstream's handler tests app->size!=sizeof(AuraDestory_Struct)
 OP_VetClaimRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1126; decoded by the RoF2 patch; upstream's handler tests app->size<sizeof(VeteranClaim)
 OP_VoiceMacroIn	present	crates/zone/src/ops_w3.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x17fd; upstream's handler tests app->size!=sizeof(VoiceMacroIn_Struct)
-OP_WearChange	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected connecting; RoF2 0x7994; upstream's handler tests app->size!=sizeof(WearChange_Struct)
+OP_WearChange	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/g7c/lua_mob_npc.rs	connected connecting; RoF2 0x7994; upstream's handler tests app->size!=sizeof(WearChange_Struct)
 OP_WhoAllRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs tests/scenarios/zone_opcodes_happy_g7b.rs	connected; RoF2 0x674b; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Who_All_Struct)
 OP_WorldObjectsSent	present	crates/zone/src/client_packet.rs	src/bot.rs	connecting; RoF2 0x5ae2; upstream's handler reads nothing
 OP_WorldUnknown001	present	crates/zone/src/ops_ad.rs	tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x2301; upstream's handler reads nothing

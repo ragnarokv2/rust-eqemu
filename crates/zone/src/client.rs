@@ -129,6 +129,8 @@ pub struct Client {
     pub filters: [u8; crate::live_opcodes::FILTER_COUNT],
     /// Client::tgb (target group buff)
     pub tgb: bool,
+    /// `Client::GetBotPrecombat` (`^precombat`): bots cast their pre-combat buffs while idle
+    pub bot_precombat: bool,
     /// `CanUseReport`: one /report per zone-in
     pub can_use_report: bool,
     /// Mob::m_player_state (OP_PlayerStateAdd / Remove)
@@ -444,6 +446,7 @@ impl Client {
             horse_id: 0,
             filters: [1; crate::live_opcodes::FILTER_COUNT],
             tgb: false,
+            bot_precombat: false,
             can_use_report: true,
             player_state: 0,
             controlling_boat_id: 0,

@@ -3139,3 +3139,37 @@ async fn the_npc_only_gm_commands_refuse_a_bot_target() {
         "a plain NPC depops"
     );
 }
+
+/// client_packet.cpp:5139-5185 `Handle_OP_Consider`: faction, the feigning answer and the "threatening" answer of a hate list are
+/// for `t->IsNPC()`; a bot (which is not) always answers faction 1, even when the considering client is on its hate list.
+#[tokio::test]
+async fn considering_a_bot_answers_faction_one() {
+    use crate::spell_effects::tests::zone_fixture;
+    use eq_rof2::structs::emu::Consider_Struct;
+    let (mut s, me, npc) = zone_fixture();
+    let owner = client(&mut s, "BotOwner", 77, 0);
+    let bot = spawned(&mut s, owner, 1, "Bota", 1);
+    for t in [npc, bot] {
+        s.entity.npcs.get_mut(&t).unwrap().combat.hate.add(me, 1, 1);
+    }
+    let faction_of = |s: &mut Server, target: u16| {
+        s.entity.clients.get_mut(&me).unwrap().outbox.clear();
+        let mut req: Consider_Struct = eq_rof2::pod::zeroed();
+        req.playerid = u32::from(me);
+        req.targetid = u32::from(target);
+        s.handle_consider(me, eq_rof2::pod::bytes(&req));
+        let c = &s.entity.clients[&me];
+        let (_, p) = c
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_Consider)
+            .expect("an answer");
+        u32::from_le_bytes(p[8..12].try_into().unwrap())
+    };
+    assert_eq!(faction_of(&mut s, bot), 1);
+    assert_ne!(
+        faction_of(&mut s, npc),
+        1,
+        "an NPC that hates the client is threatening"
+    );
+}

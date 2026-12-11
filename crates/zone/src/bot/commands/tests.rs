@@ -2911,3 +2911,17 @@ async fn camp_starts_the_bot_camp_timer_and_it_camps_every_bot() {
     s.bot_order_camp_all(id, 0).await;
     assert!(s.entity.npcs[&warrior].p_depop);
 }
+
+/// `Client:CampAllBots([class])` (Lua) asks every bot of the owner (of one class when given) to camp on its next Process.
+#[tokio::test]
+async fn the_lua_camp_all_bots_marks_the_owners_bots_to_camp() {
+    let (mut s, id) = server();
+    let warrior = spawned(&mut s, id, 1, "Bota", 1);
+    let cleric = spawned(&mut s, id, 2, "Botb", 2);
+    let camp = |s: &Server, n: u16| s.entity.npcs[&n].bot.as_deref().unwrap().process.camp;
+    s.quest_mob_op(id, eq_quest_lua::MobOp::BotCampAll { class_id: 2 });
+    assert_eq!(camp(&s, warrior), None, "another class stays");
+    assert_eq!(camp(&s, cleric), Some(true));
+    s.quest_mob_op(id, eq_quest_lua::MobOp::BotCampAll { class_id: 0 });
+    assert_eq!(camp(&s, warrior), Some(true));
+}

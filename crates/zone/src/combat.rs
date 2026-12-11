@@ -2663,7 +2663,14 @@ impl Server {
         if pet_percent != 0.0 && n.pet.is_some() {
             force += force * pet_percent;
         }
-        if !self.rules.b("Combat:NPCtoNPCPush") && self.entity.npcs.contains_key(&source) {
+        // `attacker->IsNPC()`: a bot's push is not disabled (attack.cpp:4540)
+        if !self.rules.b("Combat:NPCtoNPCPush")
+            && self
+                .entity
+                .npcs
+                .get(&source)
+                .is_some_and(|n| n.bot.is_none())
+        {
             return 0.0;
         }
         force *= 0.10;

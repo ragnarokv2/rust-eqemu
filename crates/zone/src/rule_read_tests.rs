@@ -726,6 +726,65 @@ fn a_players_swing_adds_the_bane_and_elemental_damage_of_the_weapon() {
     assert_eq!(base(&mut s), plain + 15, "a bane weapon");
 }
 
+/// Lord Inquisitor Seru of sseru (npc 159691: race 236, bodytype 16, "melee immune except bane" and the other
+/// immunities of the stock PEQ row) against a Yttrium Long Sword (item 22904: damage 13, delay 21, magic, bane damage
+/// 6 against race 236, no bane body): the sword hurts him, a plain sword does not.
+#[test]
+fn a_yttrium_weapon_hurts_lord_seru() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    s.rules.set("Combat:LevelToStopDamageCaps", "1");
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.level = 65;
+    c.class_ = 1;
+    c.pp.race = 1;
+    let me = s.entity.add_client(c);
+    let foe = s.add_npc(Npc::new(
+        Arc::new(NpcType {
+            class_: 1,
+            race: 236,
+            bodytype: 16,
+            level: 66,
+            max_hp: 1_201_500,
+            current_hp: 1_201_500,
+            special_abilities: "1,1^2,1^5,1^8,1^13,1^14,1^15,1^16,1^17,1^21,1^22,1^31,1".into(),
+            ..Default::default()
+        }),
+        0,
+        [0.0; 4],
+        None,
+    ));
+    let wield = |s: &mut Server, bane_race: u32, bane_amt: u32| {
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 22904;
+        d.ItemType = 0;
+        d.Damage = 13;
+        d.Delay = 21;
+        d.Magic = 1;
+        d.BaneDmgRace = bane_race;
+        d.BaneDmgRaceAmt = bane_amt;
+        d.Slots = 0xffff_ffff;
+        d.Races = 0xffff;
+        d.Classes = 413;
+        let inst =
+            crate::item_instance::ItemInstance::create_base(Arc::new(d), 1, &mut s.items.serials);
+        let inv = &mut s.entity.clients.get_mut(&me).unwrap().items.inv;
+        inv.pop_item(13);
+        inv.put_item(13, inst);
+    };
+    let base = |s: &mut Server| {
+        s.single_swing(me, foe, 13, false)
+            .map_or(-99, |(h, _)| h.base_damage)
+    };
+    wield(&mut s, 0, 0);
+    assert_eq!(base(&mut s), -1, "a plain sword does nothing");
+    wield(&mut s, 236, 6);
+    let hit = base(&mut s);
+    assert!(hit >= 19, "the Yttrium sword hurts him: {hit}");
+}
+
 /// `Client::GetSkill`: a worn item's skill modifier raises the skill by its percent (combat reads it through
 /// the fighter's skills; fishing, forage and a tradeskill combine through `modded_skill`); a modifier below
 /// zero changes nothing. Before, the modifiers were collected and read by nothing.

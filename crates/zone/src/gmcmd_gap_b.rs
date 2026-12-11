@@ -48,7 +48,7 @@ impl Server {
     /// command_fleeinfo (gm_commands/fleeinfo.cpp) and Mob::FleeInfo (fearpath.cpp): whether the targeted
     /// NPC would flee from the caller, and why.
     fn cmd_fleeinfo(&mut self, id: u16) {
-        let Some(Tgt::Npc(nid)) = self.gm_target(id) else {
+        let Some(Tgt::Npc(nid)) = self.gm_npc_target(id) else {
             self.gap_b_msg(id, CHAT_RED, "Please target a NPC to use this command on.");
             return;
         };
@@ -413,7 +413,7 @@ impl Server {
     /// upstream there is no usage text: other arguments answer nothing. Differs from upstream in one
     /// point: a corpse is not found as the spell's target (EntityList::GetMob falls back to corpses).
     async fn cmd_npccast(&mut self, id: u16, sep: &Sep) {
-        let Some(Tgt::Npc(npc)) = self.gm_target(id) else {
+        let Some(Tgt::Npc(npc)) = self.gm_npc_target(id) else {
             self.gm_msg(id, "You must target an NPC to use this command.");
             return;
         };

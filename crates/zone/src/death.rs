@@ -510,14 +510,24 @@ impl Server {
                     // Mob::TrySpellOnDeath, then the killing NPC's TrySpellOnKill
                     Box::pin(self.try_spell_on_death(target)).await;
                     // (read again: the spell on death ran in between)
-                    if self.entity.npcs.contains_key(&source)
+                    // `killer->IsNPC()`: a bot is none (attack.cpp:1920)
+                    if self
+                        .entity
+                        .npcs
+                        .get(&source)
+                        .is_some_and(|n| n.bot.is_none())
                         && let Some(level) = self.entity.clients.get(&target).map(|c| c.level)
                     {
                         Box::pin(self.try_spell_on_kill(source, level, death_spell)).await;
                     }
                     let target =
                         Box::pin(self.client_melee_death(target, source, hit, death_spell)).await;
-                    if self.entity.npcs.contains_key(&source) {
+                    if self
+                        .entity
+                        .npcs
+                        .get(&source)
+                        .is_some_and(|n| n.bot.is_none())
+                    {
                         // EVENT_SLAY: an NPC killed a player
                         self.quest_event_npc(
                             crate::quest::Event::Slay,
@@ -667,7 +677,9 @@ impl Server {
         }
         // EVENT_NPC_SLAY on the NPC that killed it (a pet's owner)
         let slayer = self.ultimate_owner(source);
-        if self.entity.npcs.contains_key(&slayer) && slayer != target {
+        // `owner_or_self->IsNPC()`: a bot is none (attack.cpp:2480)
+        let slayer_npc = |s: &Self| s.entity.npcs.get(&slayer).is_some_and(|n| n.bot.is_none());
+        if slayer_npc(self) && slayer != target {
             self.quest_event_npc(
                 crate::quest::Event::NpcSlay,
                 slayer,
@@ -720,7 +732,7 @@ impl Server {
                 killer.as_ref(),
             );
             if let Some(sl) = self.emote_mob(slayer)
-                && self.entity.npcs.contains_key(&slayer)
+                && slayer_npc(self)
                 && slayer != target
             {
                 let sl_emote = self.entity.npcs[&slayer].npc_type.emoteid;
@@ -801,7 +813,13 @@ impl Server {
                 Box::pin(self.do_faction_hits(&n)).await;
             }
         }
-        if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
+        // NPC::Death of a bot: no experience (`!GetOwner()->IsOfClientBot()`, attack.cpp:2752), no task or adventure
+        // credit (a bot has no npc type), no corpse (`!HasOwner()`, attack.cpp:2790) and no EVENT_DEATH_COMPLETE
+        // of an NPC script (Bot::Death raised the bot's own)
+        let is_bot = n.bot.is_some();
+        if let Some(winner) =
+            credited.filter(|&id| self.entity.clients.contains_key(&id) && !is_bot)
+        {
             if n.npc_type.merchanttype == 0 && n.class_ != 62 {
                 Box::pin(self.award_kill_exp(winner, &n)).await;
                 // the XP path's own TrySpellOnKill: the raid's or the group's split, or the solo award (not for
@@ -861,6 +879,10 @@ impl Server {
             }
         }
         self.release_entity_id(target, 1);
+        if is_bot {
+            self.quest_flush().await;
+            return;
+        }
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
             self.pe_killed_npc(&n, winner);
             self.quest_npc_killed_merit(&n, winner);

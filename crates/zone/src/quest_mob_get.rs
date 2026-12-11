@@ -1221,7 +1221,9 @@ impl Server {
             | "SetLDoNPoints" | "SetAAEXPPercentage" | "RemoveAAPoints" | "ClearFeignAggro"
             | "OpenDoorsNear" | "SetAFK" | "SetFeigned" | "SetClientMaxLevel"
             | "SetConsumption" | "SetEXPEnabled" | "SetBindPoint" | "SetSkillPoints"
-            | "IncreaseSkill" | "SetBaseClass" => self.quest_mob_more_set(id, key, a).await,
+            | "IncreaseSkill" | "SetBaseClass" | "TrainDisc" | "UseDiscipline" => {
+                self.quest_mob_more_set(id, key, a).await
+            }
             // Client::SetPrimary/SecondaryWeaponOrnamentation(model): the held weapon takes the ornament's model,
             // is saved and resent, and the look goes to the zone. shortcut: the C++ also needs the slot's
             // inventory row to exist already; here the save writes it.

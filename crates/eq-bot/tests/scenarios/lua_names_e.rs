@@ -144,7 +144,7 @@ fn hand_ins_collected_items_and_the_item_and_spell_of_a_script() {
             give(&st, name, 28, 7883, 5).await;
             st.enter(&mut gm, name).await;
             let dummy = spawn_dummy(&mut gm, 1900094, "Dummy_NamesE").await;
-            gm.target_id(u16::from(dummy));
+            gm.target_id(dummy);
             tokio::time::sleep(Duration::from_secs(1)).await;
             // the ration is taken by eq.handin, the flask is not on its list; the script goes on after
             // eq.send_player_handin_event both times

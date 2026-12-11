@@ -611,6 +611,51 @@ mod tests {
         assert_eq!(calc_stats(n, 0).str_, 1, "a stat is not under 1");
     }
 
+    /// A buff change (`Mob::CalcBonuses`) runs `Merc::CalcMaxHP` and the rest, with the group leadership: before, it ran
+    /// the NPC's and the maximum fell back to the type's.
+    #[test]
+    fn a_buff_change_keeps_the_mercs_maxima() {
+        let (mut s, _o, m, _n) = crate::merc_process::tests::world(1, vec![]);
+        s.groups
+            .groups
+            .get_mut(&5)
+            .unwrap()
+            .add_member("Third".into(), 11, false);
+        s.groups.groups.get_mut(&5).unwrap().leader_aas
+            [crate::leadership::GROUP_AA_HEALTH_ENHANCEMENT] = 3;
+        s.merc_calc_vitals(m);
+        assert_eq!(s.entity.npcs[&m].max_hp, 1100);
+        s.recalculate_buffs(m);
+        let n = &s.entity.npcs[&m];
+        assert_eq!(n.max_hp, 1100, "the leadership still counts");
+        assert_eq!(n.max_end, 20 * 15 + 3 * 20 / 40, "the endurance is the merc's");
+    }
+
+    /// `GetSTR()` ... `GetCHA()` and the resists of a merc are what `Merc::CalcBonuses` left (the type, the items and
+    /// the buffs, not under 1): before, combat read the NPC row's.
+    #[test]
+    fn a_mercs_combat_stats_are_the_calculated_ones() {
+        let (mut s, _o, m, _n) = crate::merc_process::tests::world(1, vec![]);
+        {
+            let n = s.entity.npcs.get_mut(&m).unwrap();
+            let t = &mut std::sync::Arc::make_mut(&mut n.npc_type).combat;
+            t.strength = 80;
+            t.resists[0] = 30;
+            n.mob.buffs.stats.str = 10;
+            n.mob.buffs.stats.mr = 2;
+            n.item_bonuses = Some(Box::new(StatBonuses {
+                str: 5,
+                mr: 3,
+                ..Default::default()
+            }));
+        }
+        let n = &s.entity.npcs[&m];
+        let mob = crate::combat::npc_mob(n, &s.combat_data, &s.rules);
+        assert_eq!(mob.str, 95);
+        assert_eq!(mob.mr, 35);
+        assert_eq!(mob.sta, 1, "a stat is not under 1");
+    }
+
     /// merc.cpp:873-905: after the tic a hurt merc regains its hit point regen, and its endurance
     /// `level * 4 / 10 + 2`.
     #[test]

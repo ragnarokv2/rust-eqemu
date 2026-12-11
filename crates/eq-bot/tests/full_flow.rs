@@ -1661,10 +1661,7 @@ end
         bots[0].say("expinfo");
         let want = format!("expinfo {dz_id} {dz_id} {dz_id} 0");
         bots[0]
-            .wait_until(
-                |m| m.texts.iter().any(|t| *t == want),
-                Duration::from_secs(10),
-            )
+            .wait_until(|m| m.texts.contains(&want), Duration::from_secs(10))
             .await
             .unwrap_or_else(|_| {
                 panic!(

@@ -8,6 +8,7 @@
 
 use crate::movement::{self, Ctx, Mode};
 use crate::npc::Npc;
+use crate::random::ZoneRandom;
 
 /// What the pass over the zone's bots works out for one bot before the movement loop (it needs the
 /// clients and the groups, which the loop does not hold).
@@ -28,6 +29,8 @@ pub struct Plan {
     /// `Combat:HitBoxMod`, `Combat:MinRangedAttackDist`
     pub hitbox_mod: f32,
     pub min_ranged_dist: f32,
+    /// `Bots:MinJitterTimer`, `Bots:MaxJitterTimer`
+    pub jitter: (i32, i32),
 }
 
 /// What the AI reads of a mob it fights: gathered by the server before the movement loop.
@@ -50,6 +53,10 @@ pub struct Target {
     pub owned_by_player: bool,
     /// `tar->CheckAggro(this)`: the bot is on the target's hate list
     pub aggro_on_bot: bool,
+    /// `IsEnraged()` of the target
+    pub enraged: bool,
+    /// `HasTargetReflection()`: the target's own target is the bot
+    pub reflects: bool,
 }
 
 /// `CombatRangeOutput` (zone/bot.h)
@@ -211,11 +218,189 @@ fn set_owner_target(n: &mut Npc, plan: &Plan) {
     }
 }
 
+/// `Mob::MobAngle(other, ourx, oury)` of the mob at `pos` (x, y, z, heading) towards the point.
+fn mob_angle(pos: [f32; 4], ourx: f32, oury: f32) -> f32 {
+    crate::ops_skills::mob_angle(pos, ourx, oury)
+}
+
+/// `CombatPositioningInput` (zone/bot.h) beyond the target.
+#[derive(Clone, Copy)]
+struct Positioning {
+    tar_distance: f32,
+    range: CombatRange,
+    stop_melee_level: bool,
+    has_los: bool,
+    /// the bot stands in front of / behind the target (`InFrontMob(tar, x, y)`, `BehindMob(tar, x, y)`)
+    front_mob: bool,
+    behind_mob: bool,
+}
+
+/// `FindPositionInput`
+#[derive(Clone, Copy)]
+struct FindPosition {
+    distance_min: f32,
+    distance_max: f32,
+    behind_only: bool,
+    front_only: bool,
+}
+
+/// `Bot::RequiresLoSForPositioning` (bot.cpp:12249): a caster below the stop melee level, or a bot with
+/// a spell type (other than a heal or the PBAE nuke) that is not on hold.
+fn requires_los_for_positioning(n: &Npc) -> bool {
+    let Some(b) = n.bot.as_deref() else {
+        return false;
+    };
+    n.level < b.base_settings.stop_melee_level
+        || b.spell_ai.type_settings.iter().any(|s| {
+            !crate::bot::spells::types::is_heal(s.spell_type)
+                && s.spell_type != crate::bot::spells::types::PBAE_NUKE
+                && !s.hold
+        })
+}
+
+/// `Bot::PlotBotPositionAroundTarget` (bot.cpp:12158): up to 50 random points around the target that are
+/// on the ground, within the distance band, in front of or behind it as asked and in line of sight; the bot
+/// then runs to the first (`RunToGoalWithJitter`).
+fn plot_position(
+    ctx: &mut Ctx,
+    n: &mut Npc,
+    t: &Target,
+    f: FindPosition,
+    jitter: (i32, i32),
+    rng: &mut dyn ZoneRandom,
+) -> bool {
+    use eq_map::{BEST_Z_INVALID, Vec3};
+    let needs_los = requires_los_for_positioning(n);
+    for _ in 0..50 {
+        let x = t.pos[0] + rng.real(-f64::from(f.distance_max), f64::from(f.distance_max)) as f32;
+        let y = t.pos[1] + rng.real(-f64::from(f.distance_max), f64::from(f.distance_max)) as f32;
+        let z = movement::get_fixed_z(ctx, n, Vec3::new(x, y, t.pos[2]), 5);
+        if z == BEST_Z_INVALID {
+            continue;
+        }
+        let d = ((t.pos[0] - x).powi(2) + (t.pos[1] - y).powi(2) + (t.pos[2] - z).powi(2)).sqrt();
+        if d > f.distance_max || d < f.distance_min.max(f.distance_max * 0.75) {
+            continue;
+        }
+        // (the C++: `if (front_only && !InFront) continue; else if (behind_only && !Behind) continue;`)
+        let angle = mob_angle(t.pos, x, y);
+        if (f.front_only && angle >= 56.0) || (f.behind_only && angle <= 90.0) {
+            continue;
+        }
+        if needs_los
+            && let Some(map) = ctx.map
+            && !eq_map::map::check_los_fn(
+                map,
+                Vec3::new(x, y, z),
+                n.size,
+                Vec3::new(t.pos[0], t.pos[1], t.pos[2]),
+                t.size,
+            )
+        {
+            continue;
+        }
+        // RunToGoalWithJitter: RunTo, then SetCombatJitter
+        movement::navigate_to(ctx, n, x, y, z, Mode::Running);
+        if jitter.1 > 0
+            && let Some(b) = n.bot.as_deref_mut()
+        {
+            b.process
+                .jitter
+                .start_change(rng.int(jitter.0, jitter.1) as u32, true);
+        }
+        return true;
+    }
+    false
+}
+
+/// `Bot::DoCombatPositioning` (bot.cpp:12071): true when the bot is out of place; then it looks for a place
+/// (when it may: not moving, the jitter timer up, not casting unless a bard), else it stands where it is.
+fn combat_positioning(
+    ctx: &mut Ctx,
+    n: &mut Npc,
+    t: &Target,
+    jitter: (i32, i32),
+    i: Positioning,
+    rng: &mut dyn ZoneRandom,
+) -> bool {
+    let Some(b) = n.bot.as_deref() else {
+        return false;
+    };
+    let (ranged, behind_setting) = (b.base_settings.ranged, b.base_settings.behind_mob);
+    let taunting = n.taunting;
+    let is_too_close = i.tar_distance < i.range.melee_distance_min;
+    let los_adjust = requires_los_for_positioning(n) && !i.has_los;
+    let behind_mob_set = !i.stop_melee_level && !ranged && behind_setting;
+    let bard = n.class_ == 8;
+    let casting = n.mob.casting.is_casting();
+    let jitter_ready = n
+        .bot
+        .as_deref_mut()
+        .is_some_and(|b| b.process.jitter.check_reset(false));
+    let allowed = !n.moving && jitter_ready && (!casting || bard);
+    let is_melee = !i.stop_melee_level && !ranged;
+    let mut f = FindPosition {
+        distance_min: i.range.melee_distance_min,
+        distance_max: i.range.melee_distance_max,
+        behind_only: behind_mob_set,
+        front_only: taunting,
+    };
+    let needed;
+    if t.rooted && !taunting {
+        // move non-taunting melee out of range of a rooted target
+        needed = i.tar_distance <= i.range.melee_distance_max && t.reflects;
+        if needed && allowed {
+            f.distance_min = i.range.melee_distance_max + 1.0;
+            f.distance_max = i.range.melee_distance_max * 1.25;
+            plot_position(ctx, n, t, f, jitter, rng);
+        }
+    } else if t.feared {
+        needed = los_adjust;
+        if needed && allowed {
+            f.distance_min = i.range.melee_distance_min;
+            f.distance_max = i.range.melee_distance;
+            f.behind_only = false;
+            f.front_only = false;
+            plot_position(ctx, n, t, f, jitter, rng);
+        }
+    } else if taunting || t.reflects {
+        needed = (taunting && is_too_close) || los_adjust || (is_melee && !i.front_mob);
+        if needed && allowed {
+            f.distance_min = i.range.melee_distance_min;
+            f.distance_max = i.range.melee_distance;
+            f.behind_only = false;
+            f.front_only = true;
+            plot_position(ctx, n, t, f, jitter, rng);
+        }
+    } else if t.enraged && is_melee {
+        // melee bots go behind an enraged target
+        needed = !behind_mob_set || is_too_close || los_adjust;
+        if needed && allowed {
+            f.distance_min = i.range.melee_distance_min;
+            f.distance_max = i.range.melee_distance;
+            f.behind_only = true;
+            f.front_only = false;
+            plot_position(ctx, n, t, f, jitter, rng);
+        }
+    } else {
+        needed = is_too_close || los_adjust || (behind_mob_set && !i.behind_mob);
+        if needed && allowed {
+            f.distance_min = i.range.melee_distance_min;
+            f.distance_max = i.range.melee_distance;
+            plot_position(ctx, n, t, f, jitter, rng);
+        }
+    }
+    if !needed && n.moving {
+        movement::stop_navigation(n);
+    }
+    needed
+}
+
 /// The part of `AI_Process` after `IsEngaged()` (bot.cpp:2218-2485) that is ported: `GetBotTarget`,
 /// `IsValidTarget`, `EvaluateCombatRange`, facing the target at combat range and `TryPursueTarget` out of
 /// it. True: the bot is dealt with. Positioning around the target, ranged attacks, class attacks and the
 /// casting checks are the rest of B5c/d; the swings are the NPC melee tick's meanwhile.
-fn engaged_step(ctx: &mut Ctx, n: &mut Npc, plan: Plan) -> bool {
+fn engaged_step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) -> bool {
     let (passive, attacking, ranged, stop_melee, max_melee, distance_ranged, hold) =
         match n.bot.as_deref() {
             Some(b) => (
@@ -287,6 +472,20 @@ fn engaged_step(ctx: &mut Ctx, n: &mut Npc, plan: Plan) -> bool {
         },
     );
     if range.at_combat_range {
+        // DoCombatPositioning; a bot that is moving to a new place waits for it
+        // InFrontMob(tar, x, y) / BehindMob(tar, x, y): the angle at the target between its facing and the bot
+        let angle = mob_angle(t.pos, n.position[0], n.position[1]);
+        let input = Positioning {
+            tar_distance,
+            range,
+            stop_melee_level: stop_melee,
+            has_los,
+            front_mob: angle < 56.0,
+            behind_mob: angle > 90.0,
+        };
+        if combat_positioning(ctx, n, &t, plan.jitter, input, rng) && n.moving {
+            return true;
+        }
         // not sitting and not facing the target: face it
         if n.appearance != 1 {
             let h = eq_map::position::calculate_heading_angle_between_positions(
@@ -333,7 +532,7 @@ fn clear_fight(n: &mut Npc) {
 
 /// One pass of the bot's AI for the part ported so far. True when the bot has been dealt with (the NPC
 /// code must not move it); false for an engaged bot, which the NPC code still moves.
-pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan) -> bool {
+pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) -> bool {
     // IsAIProcessValid: no group, no AI
     if !plan.in_group {
         return true;
@@ -361,7 +560,7 @@ pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan) -> bool {
     }
     let engaged = !n.combat.hate.is_empty() || n.combat.target.is_some();
     if engaged {
-        return engaged_step(ctx, n, plan);
+        return engaged_step(ctx, n, plan, rng);
     }
     // DoOutOfCombatChecks: the attack, pull and return orders end, the target goes
     if let Some(b) = n.bot.as_deref_mut() {
@@ -581,6 +780,8 @@ impl crate::Server {
             attack_allowed: allowed,
             owned_by_player,
             aggro_on_bot: npc.is_some_and(|n| n.combat.hate.contains(bot)),
+            enraged: npc.is_some_and(|n| n.combat.enraged),
+            reflects: npc.is_some_and(|n| n.combat.target == Some(bot)),
         })
     }
 
@@ -680,6 +881,10 @@ impl crate::Server {
                     leash: self.rules.r("Bots:LeashDistance"),
                     hitbox_mod: self.rules.r("Combat:HitBoxMod"),
                     min_ranged_dist: self.rules.i("Combat:MinRangedAttackDist") as f32,
+                    jitter: (
+                        self.rules.i("Bots:MinJitterTimer"),
+                        self.rules.i("Bots:MaxJitterTimer"),
+                    ),
                 },
             );
         }
@@ -710,6 +915,7 @@ mod tests {
             leash: 562_500.0,
             hitbox_mod: 1.0,
             min_ranged_dist: 25.0,
+            jitter: (500, 2500),
         }
     }
 
@@ -747,7 +953,8 @@ mod tests {
             now,
             out: &mut out,
         };
-        let r = step(&mut ctx, n, plan);
+        let mut rng = crate::random::StdRandom::default();
+        let r = step(&mut ctx, n, plan, &mut rng);
         (r, n.mv.commands.len())
     }
 
@@ -809,6 +1016,8 @@ mod tests {
             attack_allowed: true,
             owned_by_player: false,
             aggro_on_bot: false,
+            enraged: false,
+            reflects: false,
         }
     }
 
@@ -966,5 +1175,38 @@ mod tests {
         plans.insert(id, plan(true, [900.0, 0.0, 0.0, 0.0]));
         s.bot_ai_cast_pass(&plans);
         assert_eq!(s.entity.npcs[&id].appearance, 0);
+    }
+
+    /// bot.cpp:12071 `DoCombatPositioning` and 12158 `PlotBotPositionAroundTarget`: a melee bot standing inside
+    /// the minimum distance of its target looks for a place (in the band of the melee distances, in front when
+    /// taunting or when the target faces it) and runs there; one that stands well stays still.
+    #[test]
+    fn a_bot_too_close_to_its_target_moves_to_a_better_place() {
+        let mut t = target(1.0);
+        t.size = 6.0;
+        let engaged = |x: f32| {
+            let mut n = bot();
+            n.position = [0.0, 0.0, 0.0, 0.0];
+            n.combat.target = Some(9);
+            n.combat.hate.add(9, 1, 1);
+            let mut p = plan(true, [0.0, 0.0, 0.0, 0.0]);
+            let mut tt = t;
+            tt.pos = [x, 0.0, 0.0, 0.0];
+            p.target = Some(tt);
+            (n, p)
+        };
+        crate::timer::set_for_test(5_000);
+        // 1 unit away: inside the 3.6 minimum of a size 6 pair
+        let (mut n, p) = engaged(1.0);
+        let (handled, cmds) = run(&mut n, p, 5_000);
+        assert!(handled);
+        assert!(cmds > 0, "it runs to a place in the band");
+        // 7 units away: between the minimum and the melee distance: nothing to adjust
+        let (mut n, p) = engaged(7.0);
+        crate::timer::set_for_test(9_000);
+        let (handled, cmds) = run(&mut n, p, 9_000);
+        assert!(handled);
+        assert!(cmds <= 1, "at most the turn to face the target");
+        assert!(!n.moving);
     }
 }

@@ -324,7 +324,7 @@ zone/bot.cpp Bot::DoAttackRounds	unknown		-
 zone/bot.cpp Bot::DoBuffTic	unknown		-	
 zone/bot.cpp Bot::DoCastSpell	present	crates/zone/src/bot/spells/cast.rs	-	
 zone/bot.cpp Bot::DoClassAttacks	unknown		-	
-zone/bot.cpp Bot::DoCombatPositioning	unknown		-	
+zone/bot.cpp Bot::DoCombatPositioning	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::DoEnduranceUpkeep	unknown		-	
 zone/bot.cpp Bot::DoFinishedSpellGroupTarget	unknown		-	
 zone/bot.cpp Bot::DoFinishedSpellSingleTarget	unknown		-	
@@ -499,7 +499,7 @@ zone/bot.cpp Bot::MakePet	unknown		-
 zone/bot.cpp Bot::MaxSkill	unknown		-	
 zone/bot.cpp Bot::OwnerMessage	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::PerformTradeWithClient	unknown		-	
-zone/bot.cpp Bot::PlotBotPositionAroundTarget	unknown		-	
+zone/bot.cpp Bot::PlotBotPositionAroundTarget	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::PrecastChecks	present	crates/zone/src/bot/spells/ultimate.rs	-	
 zone/bot.cpp Bot::Process	present	crates/zone/src/bot/mod.rs	-	
 zone/bot.cpp Bot::ProcessBotGroupDisband	unknown		-	
@@ -513,7 +513,7 @@ zone/bot.cpp Bot::RemoveBotFromGroup	unknown		-
 zone/bot.cpp Bot::RemoveBotFromRaid	unknown		-	
 zone/bot.cpp Bot::RemoveBotItem	unknown		-	
 zone/bot.cpp Bot::RemoveBotItemBySlot	unknown		-	
-zone/bot.cpp Bot::RequiresLoSForPositioning	unknown		-	
+zone/bot.cpp Bot::RequiresLoSForPositioning	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::ResetBotSpellSettings	unknown		-	
 zone/bot.cpp Bot::ReturningFlagChecks	unknown		-	
 zone/bot.cpp Bot::RunToGoalWithJitter	unknown		-	

@@ -1389,7 +1389,7 @@ impl Server {
                     if bot_casting.contains(&id) {
                         continue;
                     }
-                    if !n.p_depop && crate::bot::ai::step(&mut ctx, n, plan) {
+                    if !n.p_depop && crate::bot::ai::step(&mut ctx, n, plan, sp.random.as_mut()) {
                         continue;
                     }
                 } else if n.bot.is_some() && !n.p_depop {

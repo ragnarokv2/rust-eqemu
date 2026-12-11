@@ -24,6 +24,8 @@ pub struct ProcessState {
     pub hp_update: Timer,
     /// `last_hp_percent`
     pub last_hp_percent: i32,
+    /// `m_combat_jitter_timer`: a default `Timer` (0 ms) that `Bot::Bot` (the load constructor) starts
+    pub jitter: Timer,
 }
 
 impl Default for ProcessState {
@@ -38,6 +40,7 @@ impl Default for ProcessState {
             auto_save,
             hp_update: Timer::new(2000),
             last_hp_percent: 0,
+            jitter: Timer::new(0),
         }
     }
 }

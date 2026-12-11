@@ -28,6 +28,10 @@ handles, a rule read by name (`"Category:Name"`), a table of `crates/eq-db-repos
 or a name in a file of `crates/eq-bot` (the ledger also counts which units a bot scenario names). When in
 doubt, run it: without a change to count it leaves the files as they are.
 
+Merging a branch: run `git config merge.ledger.driver true` once in the clone. `.gitattributes` then makes a
+merge keep this side's generated ledger files instead of conflicting on them (README.md, ratchet.tsv and
+the rest); run `write` after the merge to rewrite them from the merged source. `evidence.tsv` merges as text.
+
 `write` never accepts a count that got worse (more `missing`, more `unknown`, more units no bot names).
 It prints the count and exits with 1. Fix the cause; raise a number in `docs/ledger/ratchet.tsv` by hand
 only when the worse count is intended, in the same commit.

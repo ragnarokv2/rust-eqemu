@@ -43,6 +43,7 @@ pub mod abm {
     pub const TARGET_GROUP: u32 = bit(AbType::TargetGroup);
     pub const NAMES_GROUP: u32 = bit(AbType::NamesGroup);
     pub const HEAL_ROTATION: u32 = bit(AbType::HealRotation);
+    pub const HEAL_ROTATION_MEMBERS: u32 = bit(AbType::HealRotationMembers);
     pub const HEAL_ROTATION_TARGETS: u32 = bit(AbType::HealRotationTargets);
     pub const MMR: u32 = bit(AbType::Mmr);
     pub const CLASS: u32 = bit(AbType::Class);
@@ -187,7 +188,17 @@ impl Server {
                 })
                 .collect(),
             AbType::Spawned | AbType::All if has(abm::SPAWNED_ALL) => spawned,
-            // TODO(B7): OwnerGroup, OwnerRaid, TargetGroup, NamesGroup, HealRotation*: bots are in no group yet
+            // PopulateSBL_ByHealRotation / ...Members / ...Targets
+            AbType::HealRotation if has(abm::HEAL_ROTATION) => {
+                self.hr_actionable(owner, name, true, true)
+            }
+            AbType::HealRotationMembers if has(abm::HEAL_ROTATION_MEMBERS) => {
+                self.hr_actionable(owner, name, true, false)
+            }
+            AbType::HealRotationTargets if has(abm::HEAL_ROTATION_TARGETS) => {
+                self.hr_actionable(owner, name, false, true)
+            }
+            // TODO(B7): OwnerGroup, OwnerRaid, TargetGroup, NamesGroup: bots are in no group yet
             // TODO(B6): Mmr: `GetMaxMeleeRange()` is a bot setting, default off
             _ => vec![],
         };
@@ -220,6 +231,43 @@ impl Server {
             return (AbType::None, vec![]);
         }
         (ab_type, sbl)
+    }
+
+    /// `PopulateSBL_ByHealRotation*`: the bots of the owner among the members and/or targets of the rotation of the
+    /// named (else targeted) bot.
+    fn hr_actionable(
+        &self,
+        owner: u16,
+        name: Option<&str>,
+        members: bool,
+        targets: bool,
+    ) -> Vec<u16> {
+        if name.is_none() && self.cmd_target(owner).is_none() {
+            return vec![];
+        }
+        let bot = match name {
+            Some(n) => self
+                .spawned_bots_of(owner)
+                .into_iter()
+                .find(|&b| self.bot_name_of(b).eq_ignore_ascii_case(n)),
+            None => self.bot_as_target(owner),
+        };
+        let Some(r) = bot
+            .and_then(|b| self.heal_rotations.member_of(b))
+            .and_then(|id| self.heal_rotations.get(id))
+        else {
+            return vec![];
+        };
+        let mut sbl = vec![];
+        let mut add =
+            |ids: &[u16]| sbl.extend(ids.iter().copied().filter(|&i| self.is_my_bot(owner, i)));
+        if members {
+            add(&r.member_pool);
+        }
+        if targets {
+            add(&r.target_pool);
+        }
+        sbl
     }
 
     /// `Mob::IsInGroupOrRaid(other, same_raid_group)` for clients; a bot is in no group yet (B7).

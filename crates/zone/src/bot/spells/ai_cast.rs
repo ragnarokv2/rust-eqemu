@@ -460,9 +460,9 @@ impl Server {
             return false;
         }
         let _ = b;
-        let hp = self.bot_hp_ratio(tar);
-        hp > self.bot_ultimate_min_threshold(bot, t::HATE_REDUX, Some(tar))
-            && hp < self.bot_ultimate_max_threshold(bot, t::HATE_REDUX, Some(tar))
+        let hp = self.bot_hp_ratio_f32(tar);
+        hp > f32::from(self.bot_ultimate_min_threshold(bot, t::HATE_REDUX, Some(tar)))
+            && hp < f32::from(self.bot_ultimate_max_threshold(bot, t::HATE_REDUX, Some(tar)))
     }
 }
 
@@ -720,5 +720,89 @@ mod tests {
         let now = crate::timer::current_time();
         assert!(!ai.spell_type_recast_check(t::REGULAR_HEAL, now + delay - 1));
         assert!(ai.spell_type_recast_check(t::REGULAR_HEAL, now + delay));
+    }
+
+    /// botspellsai.cpp:296-330: the types without a picker of their own (buff, snare, DoT, ...) cast the first spell of
+    /// their prioritized list at their target.
+    #[tokio::test]
+    async fn the_generic_types_cast_from_the_prioritized_list() {
+        let (mut s, bot, npc, _) = world().await;
+        s.zone.as_mut().unwrap().can_combat = true;
+        crate::timer::set_for_test(11_000);
+        for name in ["Snare", "DOT", "Buff"] {
+            assert!(
+                s.rules
+                    .set(&format!("Bots:PercentChanceToCast{name}"), "100")
+            );
+        }
+        // (id, spell type, effect, value, duration, detrimental, target type, at)
+        let cases = [
+            (971u16, t::SNARE, 3, -30, 0u32, true, 5, 0u8),
+            (972, t::DOT, 0, -10, 20, true, 5, 0),
+            (973, t::BUFF, 55, 100, 20, false, 6, 1),
+        ];
+        for (id, ty, effect, value, duration, detrimental, target_type, at_self) in cases {
+            s.entity.npcs.get_mut(&bot).unwrap().mob.casting.active = None;
+            s.entity.mob_mut(bot).unwrap().mana = 100;
+            let mut sp = spell(id, effect, value, duration, detrimental);
+            sp.range = 1000.0;
+            sp.formula.mana = 10;
+            sp.formula.target_type = target_type;
+            sp.formula.good_effect = i8::from(!detrimental);
+            s.spells.insert_for_test(sp);
+            let lists = BotSpellLists {
+                spells: vec![BotSpell {
+                    spellid: id,
+                    r#type: u32::from(ty),
+                    manacost: -1,
+                    priority: 1,
+                    recast_delay: -1,
+                    minlevel: 1,
+                    maxlevel: 255,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            {
+                use crate::bot::spells::settings::category as c;
+                let b = s
+                    .entity
+                    .npcs
+                    .get_mut(&bot)
+                    .unwrap()
+                    .bot
+                    .as_deref_mut()
+                    .unwrap();
+                b.spell_ai.by_type = assign_spells_to_types(&lists.spells);
+                b.spell_ai.lists = Some(lists);
+                b.spell_ai.has_los = true;
+                for (cat, v) in [
+                    (c::SPELL_HOLD, 0),
+                    (c::SPELL_MIN_THRESHOLD, 0),
+                    (c::SPELL_MAX_THRESHOLD, 100),
+                    (c::SPELL_TYPE_MIN_HP_PCT, 0),
+                    (c::SPELL_TYPE_MAX_HP_PCT, 100),
+                    (c::SPELL_TYPE_MIN_MANA_PCT, 0),
+                    (c::SPELL_TYPE_MAX_MANA_PCT, 100),
+                    (c::SPELL_TYPE_AGGRO_CHECK, 0),
+                ] {
+                    b.spell_ai.set_type_setting(cat, ty, v);
+                }
+            }
+            let tar = if at_self == 1 { bot } else { npc };
+            assert!(
+                s.bot_ai_cast_spell(bot, tar, 100, ty, u16::MAX, u16::MAX),
+                "type {ty}"
+            );
+            assert_eq!(
+                s.entity.npcs[&bot]
+                    .mob
+                    .casting
+                    .active
+                    .as_ref()
+                    .map(|c| c.spell.id),
+                Some(id)
+            );
+        }
     }
 }

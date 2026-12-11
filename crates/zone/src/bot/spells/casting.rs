@@ -18,10 +18,15 @@ impl Server {
             .is_some_and(|n| n.appearance == crate::npc::EA_DEAD || n.current_hp < 0)
     }
 
-    /// `Mob::GetHPRatio`: whole percent of the maximum, 0 for a mob without maximum or below 0 hit points.
+    /// `Mob::GetHPRatio` as the float it is (`current_hp * 100 / max_hp`).
+    pub(crate) fn bot_hp_ratio_f32(&self, id: u16) -> f32 {
+        // the combat `Mob` carries the ratio for a client and an NPC alike
+        self.spell_mob(id).map_or(0.0, |m| m.hp_ratio)
+    }
+
+    /// The ratio as `uint8` (what `GetHPRatioForSpellType` returns).
     pub(super) fn bot_hp_ratio(&self, id: u16) -> u8 {
-        // the combat `Mob` carries the ratio (`current_hp * 100 / max_hp`) for a client and an NPC alike
-        self.spell_mob(id).map_or(0, |m| m.hp_ratio.max(0.0) as u8)
+        self.bot_hp_ratio_f32(id).max(0.0) as u8
     }
 
     /// `Bot::TargetValidation` (bot.cpp:3249): neither the bot nor the other is dead.

@@ -130,7 +130,7 @@ impl Server {
 
     /// The first of the spells with `effect` for which `pred` holds and `CastChecks` passes
     /// (`GetBestBotSpellForVeryFastHeal`, `...FastHeal`, `...HealOverTime`, `...RegularSingleTargetHeal`).
-    fn bot_best_single_heal(
+    pub(crate) fn bot_best_single_heal(
         &mut self,
         bot: u16,
         tar: u16,
@@ -148,9 +148,56 @@ impl Server {
         BotSpellPick::default()
     }
 
+    /// `Bot::GetFirstBotSpellBySpellType(caster, spell_type)` (botspellsai.cpp:1132): the last spell of the type that is
+    /// valid for it and ready.
+    pub fn bot_first_spell_by_type(&mut self, bot: u16, spell_type: u16) -> BotSpellPick {
+        let Some((list, has_los)) = self
+            .entity
+            .npcs
+            .get(&bot)
+            .and_then(|n| n.bot.as_deref())
+            .filter(|b| b.spell_ai.has_spells())
+            .map(|b| {
+                (
+                    b.spell_ai.spells_of_type(spell_type).to_vec(),
+                    b.spell_ai.has_los,
+                )
+            })
+        else {
+            return BotSpellPick::default();
+        };
+        for e in list.iter().rev() {
+            let id = e.spell.spellid;
+            let Some(spell) = self.spells.get(id).cloned() else {
+                continue;
+            };
+            if self.bot_requires_los_to_cast(spell_type, &spell) && !has_los {
+                continue;
+            }
+            let type_ok = e.spell.r#type == u32::from(spell_type)
+                || e.spell.r#type == u32::from(t::parent_type(spell_type));
+            let valid_type = self.with_spell_ctx(|c| {
+                crate::bot::spells::spdat::is_valid_spell_type_by_spell_id(spell_type, &spell, c)
+            });
+            if self.bot_check_spell_recast_timer(bot, id) && type_ok && valid_type {
+                return BotSpellPick {
+                    spell_id: id,
+                    spell_index: e.index,
+                    mana_cost: e.spell.manacost,
+                };
+            }
+        }
+        BotSpellPick::default()
+    }
+
     /// `Bot::GetBestBotSpellForPercentageHeal` (botspellsai.cpp:1236): the list from the end, a complete heal that
     /// passes the checks.
-    fn bot_best_percentage_heal(&mut self, bot: u16, tar: u16, spell_type: u16) -> BotSpellPick {
+    pub(crate) fn bot_best_percentage_heal(
+        &mut self,
+        bot: u16,
+        tar: u16,
+        spell_type: u16,
+    ) -> BotSpellPick {
         let Some(list) = self
             .entity
             .npcs

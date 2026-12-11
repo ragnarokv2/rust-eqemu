@@ -302,4 +302,109 @@ mod tests {
         assert!(!s.bot_add_to_group(bot, 5).await);
         assert!(!s.bot_add_to_group(bot, 6).await);
     }
+
+    /// bot_command.h:114-330: `ownergroup`, `ownerraid`, `targetgroup` and `namesgroup` pick the owner's bots of its
+    /// group (or raid group), its raid, the target's group and the named bot's group.
+    #[tokio::test]
+    async fn the_group_and_raid_actionables_pick_the_owners_bots() {
+        use crate::raids::{RAID_GROUPLESS, Raid, RaidMember};
+        let (mut s, bot, _npc, owner) = world().await;
+        s.rules.set("Bots:Enabled", "true");
+        s.entity.clients.get_mut(&owner).unwrap().name = b"Owner".to_vec();
+        let name = String::from_utf8_lossy(&s.entity.npcs[&bot].name).into_owned();
+        let pick =
+            |s: &mut Server, arg: &str| s.bot_populate_sbl(owner, arg, u32::MAX, Some(&name), 0).1;
+        // no group, no raid: none
+        for arg in ["ownergroup", "ownerraid", "namesgroup"] {
+            assert!(pick(&mut s, arg).is_empty(), "{arg}");
+        }
+        s.bot_process_group_invite(owner, &name).await;
+        s.entity.clients.get_mut(&owner).unwrap().combat.target = Some(bot);
+        for arg in ["ownergroup", "targetgroup", "namesgroup"] {
+            assert_eq!(pick(&mut s, arg), vec![bot], "{arg}");
+        }
+        assert!(pick(&mut s, "ownerraid").is_empty());
+        // no target: none for `targetgroup`
+        s.entity.clients.get_mut(&owner).unwrap().combat.target = None;
+        assert!(pick(&mut s, "targetgroup").is_empty());
+
+        // in a raid: the raid group of the owner (or target, or named bot), the whole raid for `ownerraid`
+        let mut r = Raid::new(1, "Owner");
+        for (n, bot_id, group) in [("Owner", 0, 3), (name.as_str(), 7, 3)] {
+            r.members.push(RaidMember {
+                name: n.into(),
+                bot_id,
+                group,
+                ..Default::default()
+            });
+        }
+        s.raids.raids.insert(1, r);
+        for arg in ["ownergroup", "ownerraid", "namesgroup"] {
+            assert_eq!(pick(&mut s, arg), vec![bot], "{arg}");
+        }
+        s.entity.clients.get_mut(&owner).unwrap().combat.target = Some(bot);
+        assert_eq!(pick(&mut s, "targetgroup"), vec![bot]);
+        // the owner in no raid group selects none for `ownergroup`, the raid still has the bot
+        s.raids
+            .raids
+            .get_mut(&1)
+            .unwrap()
+            .member_mut("Owner")
+            .unwrap()
+            .group = RAID_GROUPLESS;
+        assert!(pick(&mut s, "ownergroup").is_empty());
+        assert_eq!(pick(&mut s, "ownerraid"), vec![bot]);
+    }
+
+    /// bot.cpp:7943 `RaidGroupSay`: the clients of the bot's raid (stored raid first) or group hear it, else the owner.
+    #[tokio::test]
+    async fn a_bot_says_it_to_its_raid_or_group() {
+        use crate::raids::{Raid, RaidMember};
+        let (mut s, bot, _npc, owner) = world().await;
+        s.rules.set("Bots:Enabled", "true");
+        s.entity.clients.get_mut(&owner).unwrap().name = b"Owner".to_vec();
+        let name = String::from_utf8_lossy(&s.entity.npcs[&bot].name).into_owned();
+        let heard = |s: &mut Server| {
+            let c = s.entity.clients.get_mut(&owner).unwrap();
+            let n = c.outbox.len();
+            c.outbox.clear();
+            n
+        };
+        s.entity.clients.get_mut(&owner).unwrap().outbox.clear();
+        // no group: the owner
+        s.bot_raid_group_say(bot, "hello");
+        assert_eq!(heard(&mut s), 1);
+        // a group with the owner in it
+        s.bot_process_group_invite(owner, &name).await;
+        heard(&mut s);
+        s.bot_raid_group_say(bot, "hello");
+        assert_eq!(heard(&mut s), 1);
+        // raid grouped: the clients of the stored raid; one of other names only is not heard here
+        let mut r = Raid::new(1, "Elsewhere");
+        r.members.push(RaidMember {
+            name: "Elsewhere".into(),
+            ..Default::default()
+        });
+        s.raids.raids.insert(1, r);
+        {
+            let b = s
+                .entity
+                .npcs
+                .get_mut(&bot)
+                .unwrap()
+                .bot
+                .as_deref_mut()
+                .unwrap();
+            b.raid.grouped = true;
+            b.raid.stored_raid = Some(1);
+        }
+        s.bot_raid_group_say(bot, "hello");
+        assert_eq!(heard(&mut s), 0);
+        s.raids.raids.get_mut(&1).unwrap().members.push(RaidMember {
+            name: "Owner".into(),
+            ..Default::default()
+        });
+        s.bot_raid_group_say(bot, "hello");
+        assert_eq!(heard(&mut s), 1);
+    }
 }

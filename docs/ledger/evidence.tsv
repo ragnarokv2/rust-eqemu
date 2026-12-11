@@ -4328,6 +4328,26 @@ functions	zone/botspellsai.cpp Bot::GetDebuffBotSpell	excluded		no caller: grep 
 functions	zone/bot.cpp Bot::UseDiscipline	excluded		no caller: grep of UseDiscipline over zone/ world/ common/ finds only the definition and its declaration (the ^discipline command goes through AttemptForcedCastSpell)
 functions	zone/bot.cpp Bot::DoBuffTic	excluded		only forwards to Mob::DoBuffTic
 functions	zone/bot.cpp Bot::SpellProcess	present	crates/zone/src/npc_spells.rs	npc_cast_finished
+functions	zone/bot.cpp Bot::DoOutOfCombatChecks	present	crates/zone/src/bot/ai.rs	// DoOutOfCombatChecks: the orders end, the target goes
+functions	zone/bot.cpp Bot::GetBotTarget	present	crates/zone/src/bot/ai.rs	// GetBotTarget: no target, or passive: the fight is off
+functions	zone/bot.cpp Bot::IsValidTarget	present	crates/zone/src/bot/ai.rs	    // IsValidTarget
+functions	zone/bot.cpp Bot::IsAIProcessValid	present	crates/zone/src/bot/ai.rs	// IsAIProcessValid: no group, no AI
+functions	zone/bot.cpp Bot::TryIdleChecks	present	crates/zone/src/bot/ai.rs	// TryIdleChecks: standing within the follow distance
+functions	zone/bot.cpp Bot::TryMeditate	present	crates/zone/src/bot/ai.rs	// TryMeditate: a bot that does not cast sits and stands by the same rule
+functions	zone/bot.cpp Bot::TryPursueTarget	present	crates/zone/src/bot/ai.rs	// TryPursueTarget: past the leash the bot gives up, else it runs to the target
+functions	zone/bot.cpp Bot::TryFacingTarget	present	crates/zone/src/bot/ai.rs	// FaceTarget: an engaged mob turns running
+functions	zone/bot.cpp Bot::RunToGoalWithJitter	present	crates/zone/src/bot/ai.rs	// RunToGoalWithJitter: RunTo, then SetCombatJitter
+functions	zone/bot.cpp Bot::SetCombatJitter	present	crates/zone/src/bot/ai.rs	// RunToGoalWithJitter: RunTo, then SetCombatJitter
+functions	zone/bot.cpp Bot::HasRequiredLoSForPositioning	present	crates/zone/src/bot/ai.rs	let los_adjust = requires_los_for_positioning(n) && !i.has_los;
+functions	zone/bot.cpp Bot::Sit	present	crates/zone/src/bot/ai.rs	fn bot_set_sitting(&mut self, id: u16, sit: bool)
+functions	zone/bot.cpp Bot::Stand	present	crates/zone/src/bot/ai.rs	fn bot_set_sitting(&mut self, id: u16, sit: bool)
+functions	zone/bot.cpp Bot::IsSitting	present	crates/zone/src/bot/ai.rs	fn bot_set_sitting(&mut self, id: u16, sit: bool)
+functions	zone/bot.cpp Bot::IsStanding	present	crates/zone/src/bot/ai.rs	fn bot_set_sitting(&mut self, id: u16, sit: bool)
+functions	zone/bot.cpp Bot::GetProcChances	present	crates/zone/src/procs.rs	fn proc_chances(&self, id: u16, bonus: f32, hand: i32)
+functions	zone/bot.cpp Bot::GetHandToHandDamage	present	crates/zone/src/combat.rs	pub(crate) fn fist_of(
+lua-api	Bot:IsSitting	present	crates/eq-quest-lua/src/api.rs	read!("IsSitting"
+lua-api	Bot:IsStanding	present	crates/eq-quest-lua/src/api.rs	m.add_method("IsStanding"
+lua-api	Bot:GetOwner	present	crates/eq-quest-lua/src/api.rs	a bot's owner is the client of its owner's character
 functions	zone/bot.cpp Bot::CalcAGI	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
 functions	zone/bot.cpp Bot::CalcCHA	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
 functions	zone/bot.cpp Bot::CalcDEX	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
@@ -4379,3 +4399,5 @@ functions	zone/merc.cpp Merc::MercGroupSay	present	crates/zone/src/merc_cast.rs	
 functions	zone/merc.cpp NPC::GetNumMercenaryTypes	present	crates/zone/src/merc.rs	async fn merchant_merc_rows
 functions	zone/merc.cpp NPC::GetNumberOfMercenaries	present	crates/zone/src/merc.rs	async fn merchant_merc_rows
 functions	zone/merc.cpp NPC::GetMercenaryTypesList	present	crates/zone/src/merc.rs	async fn merchant_merc_rows
+functions	zone/bot.cpp Bot::Signal	present	crates/zone/src/quest_api.rs	HostAction::SignalNpc { npc, signal }
+functions	zone/bot.cpp Bot::SendPayload	present	crates/zone/src/quest_api.rs	// EVENT_PAYLOAD with "payload_id payload_value"

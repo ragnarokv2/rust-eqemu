@@ -744,6 +744,8 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     let t = &n.npc_type.combat;
     let mut m = Mob {
         is_npc: true,
+        // IsMerc(): the `IsOfClientBotMerc` branches of the formulas, the merc haste caps
+        is_merc: n.merc.is_some(),
         ai_controlled: true,
         bodytype: n.bodytype,
         str: t.strength,
@@ -803,6 +805,10 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     m.use_double_melee_round_dmg_bonus = n.bot.is_some() && n.combat.double_melee_round;
     // a bot's frenzy (`Bot::SetBerserkState`)
     m.berserk = n.bot.is_some() && n.combat.berserk;
+    // `Bot::IsNPC()` is false and `IsBot()` true: the IsOfClientBot / IsOfClientBotMerc branches of the formulas
+    m.is_bot = n.bot.is_some();
+    // Bot::IsNPC() (bot.h:326)
+    m.is_npc = n.bot.is_none();
     // what its equipment gives (`NPC::CalcBonuses`, cached by `refresh_npc_item_bonuses`)
     if let Some(b) = &n.item_bonuses {
         let mut item = (**b).clone();
@@ -2015,6 +2021,7 @@ impl Server {
                     .add_hate(source, hate + i64::from(hit.damage_done < 0), dmg, rampage);
                 // a pet's target hates the pet's owner too (AddToHateList "if other is a pet")
                 self.pet_owner_joins_hate(source, target);
+                self.merc_owner_joins_hate(source, target);
             }
             if first_hate {
                 // EVENT_AGGRO and EVENT_COMBAT (joined) for the NPC that was just drawn into combat
@@ -2784,6 +2791,7 @@ impl Server {
             body: Body,
             wounded: bool,
             may_tank: bool,
+            is_bot: bool,
         }
         let npc_fights = self.entity.npcs.values().any(|n| {
             n.pet.is_some()
@@ -2802,7 +2810,9 @@ impl Server {
                         body: n.into(),
                         // GetHP() * 100 / GetMaxHP() < 20
                         wounded: n.max_hp != 0 && n.current_hp * 100 / n.max_hp < 20,
-                        may_tank: n.ai.special[ALLOWED_TO_TANK] != 0,
+                        // HateList::GetMobWithMostHateOnList: a bot at the top counts as a client type
+                        may_tank: n.ai.special[ALLOWED_TO_TANK] != 0 || n.bot.is_some(),
+                        is_bot: n.bot.is_some(),
                     };
                     (id, hated)
                 })
@@ -3034,6 +3044,17 @@ impl Server {
             n.combat.target = if pet_on_top {
                 let mut in_reach: Option<(u16, i64)> = None;
                 for (id, _, hate) in n.combat.hate.entries() {
+                    // a bot in reach is a client type too (`IsOfClientBot`)
+                    if let Some(o) = alive.get(&id).filter(|o| o.is_bot)
+                        && owner != Some(id)
+                    {
+                        if in_range(a, o.body, hitbox, true)
+                            && in_reach.is_none_or(|(_, best)| hate > best)
+                        {
+                            in_reach = Some((id, hate));
+                        }
+                        continue;
+                    }
                     let Some(c) = self.entity.clients.get(&id).filter(|c| {
                         owner != Some(id)
                             && c.connected()

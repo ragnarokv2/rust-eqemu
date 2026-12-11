@@ -234,6 +234,8 @@ pub enum Event {
     GmCommand = 110,
     Despawn = 111,
     DespawnZone = 112,
+    EquipItemBot = 116,
+    UnequipItemBot = 117,
     AugmentInsertClient = 114,
     AugmentRemoveClient = 115,
     DamageGiven = 118,
@@ -266,7 +268,7 @@ pub enum Event {
 }
 
 impl Event {
-    pub const ALL: [Event; 144] = [
+    pub const ALL: [Event; 146] = [
         Event::Say,
         Event::Trade,
         Event::Death,
@@ -382,6 +384,8 @@ impl Event {
         Event::GmCommand,
         Event::Despawn,
         Event::DespawnZone,
+        Event::EquipItemBot,
+        Event::UnequipItemBot,
         Event::AugmentInsertClient,
         Event::AugmentRemoveClient,
         Event::DamageGiven,
@@ -535,6 +539,8 @@ impl Event {
             Event::ExpGain => "event_exp_gain",
             Event::Payload => "event_payload",
             Event::LevelDown => "event_level_down",
+            Event::EquipItemBot => "event_equip_item_bot",
+            Event::UnequipItemBot => "event_unequip_item_bot",
             Event::GmCommand => "event_gm_command",
             Event::Despawn => "event_despawn",
             Event::DespawnZone => "event_despawn_zone",
@@ -654,6 +660,9 @@ pub(crate) struct State {
     /// `bot.lua` / `global_bot.lua` (`GetQIByBotQuest`)
     bot: Option<bool>,
     global_bot: Option<bool>,
+    /// `merc.lua` / `global_merc.lua` (`GetQIByMercQuest`)
+    merc: Option<bool>,
+    global_merc: Option<bool>,
     global_npc: Option<bool>,
     /// `_zone_quest_status` / `_global_zone_quest_status`
     zone_script: Option<bool>,
@@ -691,6 +700,9 @@ pub(crate) struct Inner {
     pub extra_items: RefCell<Vec<ItemInfo>>,
     /// the augment ids of the item of the EVENT_LOOT_ADDED being run
     pub loot_augments: std::cell::Cell<[u32; 6]>,
+    /// the items of the bot event being run: the trade slots (null where empty) of EVENT_TRADE, the item of
+    /// EVENT_EQUIP_ITEM_BOT / EVENT_UNEQUIP_ITEM_BOT
+    pub bot_items: RefCell<Vec<Option<ItemInfo>>>,
 }
 
 /// The engine. Single-threaded (the zone loop owns it); `Lua` is not `Send`.
@@ -734,6 +746,7 @@ impl QuestEngine {
             player_ed: std::cell::Cell::new(0),
             extra_items: RefCell::new(vec![]),
             loot_augments: std::cell::Cell::new([0; 6]),
+            bot_items: RefCell::new(vec![]),
         });
         let e = QuestEngine(inner);
         e.0.reload(false);
@@ -943,6 +956,7 @@ impl QuestEngine {
 
     /// `QuestParserCollection::EventBot`: `bot.lua`, then `global_bot.lua` (first non-zero return wins).
     /// The script's `e.self` is the bot; the other event fields are the NPC event's.
+    #[allow(clippy::too_many_arguments)]
     pub fn event_bot(
         &self,
         event: Event,
@@ -951,7 +965,9 @@ impl QuestEngine {
         data: &str,
         extra_data: u32,
         extra_pointers: &[EntRef],
+        items: Vec<Option<ItemInfo>>,
     ) -> i32 {
+        self.0.bot_items.replace(items);
         let a = NpcArgs {
             event,
             npc: bot,
@@ -964,6 +980,43 @@ impl QuestEngine {
         let mut ret = 0;
         for (global, package) in [(false, "bot"), (true, "global_bot")] {
             if ret == 0 && self.0.ensure_bot(global) {
+                ret = self.0.call_npc(package, &a);
+            }
+        }
+        self.0.bot_items.replace(vec![]);
+        ret
+    }
+
+    /// `QuestParserCollection::MercHasQuestSub`: `merc.lua` or `global_merc.lua` has the event's function.
+    pub fn merc_has_sub(&self, event: Event) -> bool {
+        let name = event.lua_name();
+        (self.0.ensure_merc(false) && self.0.has_function(name, "merc"))
+            || (self.0.ensure_merc(true) && self.0.has_function(name, "global_merc"))
+    }
+
+    /// `QuestParserCollection::EventMerc`: `merc.lua`, then `global_merc.lua` (first non-zero return wins).
+    /// The script's `e.self` is the merc; the other event fields are the NPC event's.
+    pub fn event_merc(
+        &self,
+        event: Event,
+        merc: u32,
+        init: Option<EntRef>,
+        data: &str,
+        extra_data: u32,
+        extra_pointers: &[EntRef],
+    ) -> i32 {
+        let a = NpcArgs {
+            event,
+            npc: merc,
+            init,
+            data,
+            extra_data,
+            extra_pointers,
+            trade: None,
+        };
+        let mut ret = 0;
+        for (global, package) in [(false, "merc"), (true, "global_merc")] {
+            if ret == 0 && self.0.ensure_merc(global) {
                 ret = self.0.call_npc(package, &a);
             }
         }
@@ -1173,6 +1226,8 @@ impl Inner {
             st.global_player = None;
             st.bot = None;
             st.global_bot = None;
+            st.merc = None;
+            st.global_merc = None;
             st.global_npc = None;
             st.zone_script = None;
             st.global_zone = None;
@@ -1549,6 +1604,39 @@ impl Inner {
         None
     }
 
+    fn ensure_merc(&self, global: bool) -> bool {
+        if global {
+            self.ensure_simple(
+                |s| &mut s.global_merc,
+                || self.find_global("global_merc"),
+                "global_merc",
+            )
+        } else {
+            self.ensure_simple(|s| &mut s.merc, || self.find_merc_script(), "merc")
+        }
+    }
+
+    /// `GetQIByMercQuest`
+    fn find_merc_script(&self) -> Option<PathBuf> {
+        if !self.host.zone_loaded() {
+            return None;
+        }
+        let zone = self.host.zone_short_name();
+        let ver = self.host.instance_version();
+        for dir in self.dirs() {
+            let c = [
+                format!("{dir}/{zone}/v{ver}/merc"),
+                format!("{dir}/{zone}/merc_v{ver}"),
+                format!("{dir}/{zone}/merc"),
+                format!("{dir}/global/merc"),
+            ];
+            if let Some(p) = first_existing(&c) {
+                return Some(p);
+            }
+        }
+        None
+    }
+
     fn ensure_player(&self, pkg: PlayerPkg) -> bool {
         match pkg {
             PlayerPkg::Local => {
@@ -1797,6 +1885,32 @@ impl Inner {
                     trade.set("self", self.ent(lua, EntRef::npc(a.npc))?)?;
                     trade.set("other", self.ent(lua, other)?)?;
                     t.set("trade", trade)?;
+                } else {
+                    // handle_bot_trade: the items of the bot's trade (null slots kept), the coin 0
+                    let trade = lua.create_table()?;
+                    for (i, it) in self.bot_items.borrow().iter().enumerate() {
+                        let inst = api::ItemInst {
+                            info: it.clone(),
+                            trade_slot: Some(i as u8),
+                            ..Default::default()
+                        };
+                        trade.set(format!("item{}", i + 1), lua.create_userdata(inst)?)?;
+                    }
+                    for coin in ["platinum", "gold", "silver", "copper"] {
+                        trade.set(coin, 0)?;
+                    }
+                    t.set("trade", trade)?;
+                }
+            }
+            // handle_bot_equip_item
+            Event::EquipItemBot | Event::UnequipItemBot => {
+                let mut f = a.data.split_whitespace();
+                let mut next = || f.next().and_then(|s| s.parse::<i32>().ok()).unwrap_or(0);
+                t.set("item_id", a.extra_data)?;
+                t.set("item_quantity", next())?;
+                t.set("slot_id", next())?;
+                if let Some(Some(i)) = self.bot_items.borrow().first() {
+                    t.set("item", lua.create_userdata(api::ItemInst::new(i.clone()))?)?;
                 }
             }
             Event::DamageGiven | Event::DamageTaken => {

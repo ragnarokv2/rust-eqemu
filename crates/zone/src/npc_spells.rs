@@ -600,6 +600,9 @@ impl Server {
             crate::buffs::NpcSlots::of(&self.rules)
                 .total
                 .max(buffs.slots.len())
+        } else if mob.is_bot {
+            // Bot::GetMaxTotalSlots (bot.h:689): TOTAL_BUFFS, the slots past the list are free
+            crate::buffs::TOTAL_SLOTS.max(buffs.slots.len())
         } else {
             buffs.slots.len()
         };
@@ -1276,8 +1279,6 @@ impl Server {
             return;
         };
         // Bot::AI_Bot_Event_SpellCastFinished: only the AI's own cast (gem slot 2) keeps a recast
-        let mut item_click = false;
-        let is_bot = n.bot.is_some();
         if let Some(b) = n.bot.as_deref_mut() {
             if cast.slot == crate::bot::spells::cast::AI_SLOT {
                 b.spell_ai.event_cast_finished(
@@ -1286,12 +1287,6 @@ impl Server {
                     cast.spell.formula.recast_time,
                     now,
                 );
-            }
-            item_click = cast.slot == crate::bot::spells::cast::ITEM_SLOT && b.is_using_item_click;
-        }
-        if is_bot {
-            if item_click {
-                self.bot_item_click_finished(id, ok, cast.spell.id);
             }
             return;
         }
@@ -1339,15 +1334,29 @@ impl Server {
         }
     }
 
-    async fn npc_finish_cast(&mut self, id: u16) {
-        let Some((spell, target, adjust)) = self
+    pub(crate) async fn npc_finish_cast(&mut self, id: u16) {
+        let Some((spell, target, adjust, item_slot)) = self
             .entity
             .npcs
             .get(&id)
             .and_then(|n| n.mob.casting.active.as_ref())
-            .map(|c| (c.spell.clone(), c.target.unwrap_or(0), c.resist_adjust))
+            .map(|c| {
+                (
+                    c.spell.clone(),
+                    c.target.unwrap_or(0),
+                    c.resist_adjust,
+                    c.inv_slot(),
+                )
+            })
         else {
             return;
+        };
+        // a bot's item click: the item a charge is taken from is found before the spell lands
+        let is_bot = self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some());
+        let charge_slot = if is_bot && item_slot >= 0 {
+            self.bot_item_slot_to_consume_charge(id, spell.id, item_slot)
+        } else {
+            -1
         };
         let (Some(mob), true) = (self.spell_mob(id), self.spell_mob(target).is_some()) else {
             self.npc_cast_finished(id, false);
@@ -1378,6 +1387,10 @@ impl Server {
             && c.ai_index != usize::MAX
         {
             n.mob.mana = (n.mob.mana - i64::from(c.mana)).max(0);
+        }
+        if is_bot && item_slot >= 0 {
+            self.bot_item_click_finished(id, item_slot, charge_slot)
+                .await;
         }
         self.npc_cast_finished(id, true);
     }

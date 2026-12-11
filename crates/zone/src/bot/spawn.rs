@@ -143,8 +143,6 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
             ..Default::default()
         },
         blocked_buffs: vec![],
-        is_using_item_click: false,
-        item_click_slot: -1,
         base_settings: Default::default(),
         inspect_message: String::new(),
         raid: Default::default(),

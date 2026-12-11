@@ -775,14 +775,22 @@ impl Server {
             .hate
             .ids()
             .filter(|h| !self.entity.clients.contains_key(h))
+            // a bot (`IsOfClientBotMerc`) stays on the list, as the pet of a client or a bot does
+            .filter(|h| self.entity.npcs.get(h).is_none_or(|o| o.bot.is_none()))
             .filter(|h| {
-                // the pet of a client stays on the list
                 !self
                     .entity
                     .npcs
                     .get(h)
                     .and_then(|o| o.pet.as_ref())
-                    .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
+                    .is_some_and(|p| {
+                        self.entity.clients.contains_key(&p.owner)
+                            || self
+                                .entity
+                                .npcs
+                                .get(&p.owner)
+                                .is_some_and(|o| o.bot.is_some())
+                    })
             })
             .collect();
         if let Some(n) = self.entity.npcs.get_mut(&id) {
@@ -1042,6 +1050,97 @@ mod tests {
                 "swarm {swarm}"
             );
         }
+    }
+
+    /// `AI_Process` target check (mob_ai.cpp:1067) -> `HateList::WipeHateList(npc_only)` (hate_list.cpp:50): a bot
+    /// (`IsOfClientBotMerc`) and the pet of a bot stay on an NPC's hate list while another NPC is wiped from it.
+    #[tokio::test]
+    async fn a_bot_and_its_pet_stay_on_an_npcs_hate_list_at_the_target_check() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let mk = |s: &mut Server| {
+            s.add_npc(crate::npc::Npc::new(
+                std::sync::Arc::new(crate::npc_types::NpcType {
+                    class_: 1,
+                    level: 10,
+                    max_hp: 100,
+                    current_hp: 100,
+                    ..Default::default()
+                }),
+                0,
+                [0.0; 4],
+                None,
+            ))
+        };
+        let (foe, bot, pet) = (mk(&mut s), mk(&mut s), mk(&mut s));
+        let row = eq_db_repos::tables::bot_data::BotData {
+            bot_id: 9,
+            owner_id: 42,
+            name: "Botty".into(),
+            race: 1,
+            class_: 1,
+            level: 10,
+            ..Default::default()
+        };
+        s.entity.npcs.get_mut(&bot).unwrap().bot = crate::bot::spawn::bot_from_data(&row, None).bot;
+        let mut st = crate::pets::PetState::new(bot, b"Botty".to_vec(), 0, 1, 0);
+        (st.owner_npc, st.owner_bot) = (true, true);
+        s.entity.npcs.get_mut(&pet).unwrap().pet = Some(st);
+        crate::timer::set_for_test(1000);
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        for h in [foe, bot, pet, client] {
+            n.combat.hate.add(h, 10, 0);
+        }
+        n.ai.target_check = crate::timer::Timer::new(1);
+        crate::timer::set_for_test(60_000);
+        s.ai_target_check(npc);
+        let hate = &s.entity.npcs[&npc].combat.hate;
+        assert!(!hate.contains(foe), "an ordinary NPC is wiped");
+        assert!(hate.contains(bot) && hate.contains(pet) && hate.contains(client));
+    }
+
+    /// attack.cpp:3188 `AddToHateList`: a bot that hits brings its owner client onto the NPC's hate list (hate 0);
+    /// a bot counts as a player for `pcnpc_only_flag` (spells.cpp:830); the formulas see it as `IsBot()`.
+    #[tokio::test]
+    async fn a_bot_is_a_player_to_the_hate_list_and_the_spell_checks() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        s.rules.set("Bots:Enabled", "true");
+        let bot = s.add_npc(crate::npc::Npc::new(
+            std::sync::Arc::new(crate::npc_types::NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        let row = eq_db_repos::tables::bot_data::BotData {
+            bot_id: 9,
+            owner_id: 42,
+            name: "Botty".into(),
+            race: 1,
+            class_: 1,
+            level: 10,
+            ..Default::default()
+        };
+        let mut st = crate::bot::spawn::bot_from_data(&row, None).bot;
+        st.as_deref_mut().unwrap().owner = Some(client);
+        s.entity.npcs.get_mut(&bot).unwrap().bot = st;
+        s.pet_owner_joins_hate(bot, npc);
+        assert!(s.entity.npcs[&npc].combat.hate.contains(client));
+        let mut heal = crate::spell_effects::tests::spell(356, 0, 40, 0, false);
+        heal.pcnpc_only = 2;
+        assert_eq!(
+            s.pcnpc_refusal(bot, &heal),
+            Some("This spell only works on NPCs.")
+        );
+        heal.pcnpc_only = 1;
+        assert_eq!(s.pcnpc_refusal(bot, &heal), None);
+        let n = &s.entity.npcs[&bot];
+        let m = crate::combat::npc_mob(n, &s.combat_data, &s.rules);
+        assert!(m.is_bot);
     }
 
     /// `CheckFlee`: a casting NPC does not start to flee.

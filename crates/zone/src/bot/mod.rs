@@ -22,13 +22,13 @@ pub mod blocked_buffs;
 pub mod buffs;
 pub mod calc;
 pub mod class_attacks;
+pub mod click;
 pub mod client_settings;
 pub mod commands;
 pub mod db;
 pub mod evade;
 pub mod group;
 pub mod heal_rotation;
-pub mod item_click;
 pub mod items;
 pub mod level;
 pub mod lua_ops;
@@ -120,9 +120,6 @@ pub struct BotState {
     pub inspect_message: String,
     /// `bot_blocked_buffs`: the beneficial spells that may not land on the bot or its pet
     pub blocked_buffs: Vec<blocked_buffs::BlockedBuff>,
-    /// `is_using_item_click` and the slot of the click in progress (`casting_spell_inventory_slot`)
-    pub is_using_item_click: bool,
-    pub item_click_slot: i16,
     /// the base settings besides `show_helm` and the enforce flag (spells/settings.rs)
     pub base_settings: spells::settings::BaseSettings,
     /// `m_raid_grouped` (`SetRaidGrouped`), `m_stored_raid` (the raid's id), `m_verified_raid`

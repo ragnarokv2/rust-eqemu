@@ -151,6 +151,18 @@ enum Req {
         data: String,
         extra_data: u32,
         extra: Vec<EntRef>,
+        items: Vec<Option<ItemInfo>>,
+        snap: Snapshot,
+        reply: Sender<Back>,
+    },
+    /// `EventMerc`: the NPC events of a merc go to `merc.lua` / `global_merc.lua`
+    Merc {
+        event: Event,
+        npc: u32,
+        init: Option<EntRef>,
+        data: String,
+        extra_data: u32,
+        extra: Vec<EntRef>,
         snap: Snapshot,
         reply: Sender<Back>,
     },
@@ -197,6 +209,7 @@ enum Req {
     ZoneHasSub(Event, Sender<bool>),
     /// QuestParserCollection::PlayerHasQuestSub
     PlayerHasSub(Event, Sender<bool>),
+    BotHasSub(Event, Sender<bool>),
     /// QuestParserCollection::EventZone
     Zone {
         event: Event,
@@ -1499,13 +1512,34 @@ fn engine_thread(
                 data,
                 extra_data,
                 extra,
+                items,
                 snap,
                 reply,
             } => run(
                 snap,
                 &|e| {
                     if e.bot_has_sub(event) {
-                        e.event_bot(event, npc, init, &data, extra_data, &extra)
+                        e.event_bot(event, npc, init, &data, extra_data, &extra, items.clone())
+                    } else {
+                        0
+                    }
+                },
+                reply,
+            ),
+            Req::Merc {
+                event,
+                npc,
+                init,
+                data,
+                extra_data,
+                extra,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| {
+                    if e.merc_has_sub(event) {
+                        e.event_merc(event, npc, init, &data, extra_data, &extra)
                     } else {
                         0
                     }
@@ -1549,6 +1583,9 @@ fn engine_thread(
             }
             Req::PlayerHasSub(event, reply) => {
                 let _ = reply.send(engine.player_has_sub(event));
+            }
+            Req::BotHasSub(event, reply) => {
+                let _ = reply.send(engine.bot_has_sub(event));
             }
             Req::Zone {
                 event,
@@ -2056,6 +2093,20 @@ impl Quests {
         sent && rx.recv().unwrap_or(false)
     }
 
+    /// `BotHasQuestSub`
+    pub(crate) fn bot_has_sub(&self, event: Event) -> bool {
+        if self.dead.load(Ordering::Relaxed) {
+            return false;
+        }
+        let (tx, rx) = channel();
+        let sent = self
+            .tx
+            .lock()
+            .map(|t| t.send(Req::BotHasSub(event, tx)).is_ok())
+            .unwrap_or(false);
+        sent && rx.recv().unwrap_or(false)
+    }
+
     /// `ItemHasQuestSub` (loads the item's script on first use).
     pub(crate) fn item_has_sub(&self, item_id: u32, script: &str, event: Event) -> bool {
         if self.dead.load(Ordering::Relaxed) {
@@ -2246,6 +2297,41 @@ impl Server {
         Some(out)
     }
 
+    /// `parse->EventBot(event, bot, init, data, extra_data, &items)` with the items the event carries (the trade
+    /// slots of EVENT_TRADE with null where empty, the item of EVENT_EQUIP_ITEM_BOT / EVENT_UNEQUIP_ITEM_BOT).
+    pub(crate) fn quest_event_bot_items(
+        &mut self,
+        event: Event,
+        bot: u16,
+        init: Option<EntRef>,
+        data: &str,
+        extra_data: u32,
+        items: Vec<Option<ItemInfo>>,
+    ) -> i32 {
+        if self.quests.is_none() {
+            return 0;
+        }
+        let mut snap = self.snap_begin();
+        self.snap_add(&mut snap, u32::from(bot));
+        if let Some(i) = init {
+            self.snap_add(&mut snap, i.id);
+        }
+        let data = data.to_string();
+        let r = self.quest_call(|reply| Req::Bot {
+            event,
+            npc: u32::from(bot),
+            init,
+            data,
+            extra_data,
+            extra: vec![],
+            items,
+            snap,
+            reply,
+        });
+        self.quest_apply(r.actions);
+        r.ret
+    }
+
     pub fn quest_event_npc(
         &mut self,
         event: Event,
@@ -2292,7 +2378,23 @@ impl Server {
         let is_bot = known
             .or_else(|| self.entity.npcs.get(&npc))
             .is_some_and(|n| n.bot.is_some());
-        let r = if is_bot {
+        // a merc's are `parse->EventMerc`: `merc.lua` (a merc is never `IsBot()`)
+        let is_merc = !is_bot
+            && known
+                .or_else(|| self.entity.npcs.get(&npc))
+                .is_some_and(|n| n.merc.is_some());
+        let r = if is_merc {
+            self.quest_call(|reply| Req::Merc {
+                event,
+                npc: npc as u32,
+                init,
+                data,
+                extra_data,
+                extra: extra_v,
+                snap,
+                reply,
+            })
+        } else if is_bot {
             self.quest_call(|reply| Req::Bot {
                 event,
                 npc: npc as u32,
@@ -2300,6 +2402,7 @@ impl Server {
                 data,
                 extra_data,
                 extra: extra_v,
+                items: vec![],
                 snap,
                 reply,
             })

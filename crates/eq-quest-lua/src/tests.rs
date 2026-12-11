@@ -1312,11 +1312,11 @@ fn event_ids_match_upstream_enum() {
     let ids: Vec<(i32, &str)> = Event::ALL.iter().map(|e| (e.id(), e.lua_name())).collect();
     // the first entries are the events dispatched first; the rest of upstream's table follows
     assert_eq!(ids[..want.len()], want[..]);
-    assert_eq!(ids.len(), 144);
+    assert_eq!(ids.len(), 146);
     let mut uniq: Vec<i32> = ids.iter().map(|x| x.0).collect();
     uniq.sort();
     uniq.dedup();
-    assert_eq!(uniq.len(), 144);
+    assert_eq!(uniq.len(), 146);
     assert_eq!(Event::from_id(11), Some(Event::Timer));
     assert_eq!(Event::from_id(200), None);
 }
@@ -11974,13 +11974,64 @@ fn a_bot_event_runs_bot_lua_then_global_bot_lua() {
     host.add_mob(9, EntKind::Npc, "Botty", [0.0; 4]);
     assert!(q.bot_has_sub(Event::LevelUp));
     assert!(!q.bot_has_sub(Event::Say));
-    q.event_bot(Event::LevelUp, 9, None, "3", 0, &[]);
-    let r = q.event_bot(Event::Signal, 9, None, "5", 0, &[]);
+    q.event_bot(Event::LevelUp, 9, None, "3", 0, &[], vec![]);
+    let r = q.event_bot(Event::Signal, 9, None, "5", 0, &[], vec![]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert_eq!(r, 1);
     let said = host.calls().join("\n");
     assert!(
         said.contains("up 3") && said.contains("sig 5") && said.contains("global sig"),
+        "{said}"
+    );
+}
+
+#[test]
+fn bot_trade_and_equip_events_carry_their_items() {
+    let d = Dir::new();
+    d.put(
+        "global/global_bot.lua",
+        "function event_trade(e) e.self:Say('trade ' .. tostring(e.trade.item1.null) .. ' ' .. e.trade.item2:GetID() .. ' ' .. e.trade.platinum) end\n\
+function event_equip_item_bot(e) e.self:Say('equip ' .. e.item_id .. ' ' .. e.item_quantity .. ' ' .. e.slot_id .. ' ' .. e.item:GetID()) end\n\
+function event_unequip_item_bot(e) e.self:Say('unequip ' .. e.slot_id) end",
+    );
+    d.put("testzone/x.lua", "");
+    let (q, host) = engine(&d);
+    host.add_mob(9, EntKind::Npc, "Botty", [0.0; 4]);
+    host.add_mob(3, EntKind::Client, "Tester", [0.0; 4]);
+    let who = Some(EntRef::client(3));
+    q.event_bot(
+        Event::Trade,
+        9,
+        who,
+        "",
+        0,
+        &[],
+        vec![None, Some(item(77, 1))],
+    );
+    q.event_bot(
+        Event::EquipItemBot,
+        9,
+        None,
+        "1 13",
+        77,
+        &[],
+        vec![Some(item(77, 1))],
+    );
+    q.event_bot(
+        Event::UnequipItemBot,
+        9,
+        None,
+        "1 13",
+        77,
+        &[],
+        vec![Some(item(77, 1))],
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let said = host.calls().join("\n");
+    assert!(
+        said.contains("trade true 77 0")
+            && said.contains("equip 77 1 13 77")
+            && said.contains("unequip 13"),
         "{said}"
     );
 }
@@ -12063,4 +12114,55 @@ end"#,
     q.event_player(Event::UnhandledOpcode, CLIENT, "1 77 1 00", 1);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(h.calls().iter().any(|c| c.ends_with("done 8")));
+}
+
+/// `QuestParserCollection::EventMerc` (quest_parser_collection.cpp:916-960): `merc.lua`, then `global_merc.lua`.
+#[test]
+fn a_merc_event_runs_merc_lua_then_global_merc_lua() {
+    let d = Dir::new();
+    d.put(
+        "testzone/merc.lua",
+        "function event_spawn(e) e.self:Say('spawned') end\nfunction event_signal(e) e.self:Say('sig ' .. e.signal) return 0 end",
+    );
+    d.put(
+        "global/global_merc.lua",
+        "function event_signal(e) e.self:Say('global sig') return 1 end",
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(9, EntKind::Npc, "Soldier", [0.0; 4]);
+    assert!(q.merc_has_sub(Event::Spawn));
+    assert!(!q.merc_has_sub(Event::Say));
+    q.event_merc(Event::Spawn, 9, None, "", 0, &[]);
+    let r = q.event_merc(Event::Signal, 9, None, "5", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(r, 1);
+    let said = host.calls().join("\n");
+    assert!(
+        said.contains("spawned") && said.contains("sig 5") && said.contains("global sig"),
+        "{said}"
+    );
+}
+
+/// `EventBot` and `EventMerc` are separate parsers (quest_parser_collection.cpp:1810-1880): `bot.lua` never
+/// hears a merc's event and `merc.lua` never a bot's.
+#[test]
+fn a_merc_event_does_not_reach_bot_lua_and_a_bot_event_does_not_reach_merc_lua() {
+    let d = Dir::new();
+    d.put(
+        "testzone/bot.lua",
+        "function event_signal(e) e.self:Say('bot lua') return 0 end",
+    );
+    d.put(
+        "testzone/merc.lua",
+        "function event_signal(e) e.self:Say('merc lua') return 0 end",
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(9, EntKind::Npc, "Soldier", [0.0; 4]);
+    q.event_merc(Event::Signal, 9, None, "1", 0, &[]);
+    assert_eq!(host.calls().join("\n").matches("merc lua").count(), 1);
+    assert!(!host.calls().join("\n").contains("bot lua"));
+    q.event_bot(Event::Signal, 9, None, "1", 0, &[], vec![]);
+    let said = host.calls().join("\n");
+    assert_eq!(said.matches("merc lua").count(), 1, "{said}");
+    assert_eq!(said.matches("bot lua").count(), 1, "{said}");
 }

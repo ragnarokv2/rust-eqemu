@@ -371,7 +371,7 @@ pub fn is_pulling(t: u16) -> bool {
     )
 }
 
-/// `GetPetBotSpellType` (spdat_bot.cpp:464), and `Bot::GetPetBotSpellType` (bot.cpp:12880), which is the same table
+/// `GetPetBotSpellType` (spdat_bot.cpp:464) and `Bot::GetPetBotSpellType` (bot.cpp:12880), the same table
 pub fn pet_type(t: u16) -> u16 {
     match t {
         BUFF => PET_BUFFS,

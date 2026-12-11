@@ -376,26 +376,41 @@ impl Server {
             .extend(own.iter().filter(|e| ok(e)).map(row));
     }
 
-    /// NPC::CalcMaxMana (no spell or item mana bonuses): the type's `mana`, or (stat / 2 + 1) * level for a
-    /// caster class; zero for the other classes. The NPC spawns with full mana.
-    pub(crate) fn npc_init_mana(&self, n: &mut Npc) {
+    /// NPC::CalcMaxMana (npc.cpp:2705): the type's `mana`, or (stat / 2 + 1) * level for a caster class, plus
+    /// `spellbonuses.Mana` and `itembonuses.Mana`; zero for the other classes, never below 0. shortcut: the INT / WIS
+    /// are the type's (the port's `npc_mob` takes no stat buffs either).
+    pub(crate) fn npc_calc_max_mana(n: &Npc) -> i64 {
         let t = &n.npc_type.combat;
         let level = i64::from(n.level);
-        let max = match n.class_ {
+        let bonus = n.mob.buffs.stats.mana + n.item_bonuses.as_deref().map_or(0, |b| b.mana as i64);
+        match n.class_ {
             5 | 8 | 11..=14 | 24 | 27 | 30..=33 if t.mana == 0 => {
-                (i64::from(t.intelligence) / 2 + 1) * level
+                (i64::from(t.intelligence) / 2 + 1) * level + bonus
             }
             2..=4 | 6 | 10 | 15 | 21..=23 | 25 | 29 | 34 if t.mana == 0 => {
-                (i64::from(t.wisdom) / 2 + 1) * level
+                (i64::from(t.wisdom) / 2 + 1) * level + bonus
             }
             5 | 8 | 11..=14 | 24 | 27 | 30..=33 | 2..=4 | 6 | 10 | 15 | 21..=23 | 25 | 29 | 34 => {
-                t.mana
+                t.mana + bonus
             }
             _ => 0,
         }
-        .max(0);
+        .max(0)
+    }
+
+    /// The NPC spawns with full mana.
+    pub(crate) fn npc_init_mana(&self, n: &mut Npc) {
+        let max = Self::npc_calc_max_mana(n);
         n.mob.max_mana = max;
         n.mob.mana = max;
+    }
+
+    /// `Mob::CalcMaxMana` where the C++ calls it (CalcBonuses after a buff change, SetMana): the maximum follows the
+    /// bonuses; the current mana is left as it is.
+    pub(crate) fn npc_refresh_max_mana(&mut self, id: u16) {
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.mob.max_mana = Self::npc_calc_max_mana(n);
+        }
     }
 
     /// NPC::Process `tic_timer` mana regen: `mana_regen` plus, with `NPC:UseMeditateBasedManaRegen`, 2
@@ -1989,6 +2004,31 @@ mod tests {
         assert_eq!(
             s.entity.clients[&client].mana, 0,
             "never more than there is"
+        );
+    }
+
+    /// `NPC::CalcMaxMana` (npc.cpp:2705): (INT / 2 + 1) * level for an INT caster plus `spellbonuses.Mana` (SE 97) and
+    /// `itembonuses.Mana`, never below 0, and 0 for a class that casts no mana; it follows a buff change and `SetMana`.
+    #[tokio::test]
+    async fn an_npcs_max_mana_follows_the_mana_bonuses() {
+        let (mut s, _client, nid) = fixture();
+        s.npc_refresh_max_mana(nid);
+        assert_eq!(s.entity.npcs[&nid].mob.max_mana, 20, "(0 / 2 + 1) * 20");
+        s.entity.npcs.get_mut(&nid).unwrap().mob.buffs.stats.mana = 50;
+        s.npc_refresh_max_mana(nid);
+        assert_eq!(s.entity.npcs[&nid].mob.max_mana, 70, "plus the spell bonus");
+        s.entity.npcs.get_mut(&nid).unwrap().mob.buffs.stats.mana = -500;
+        s.npc_refresh_max_mana(nid);
+        assert_eq!(s.entity.npcs[&nid].mob.max_mana, 0, "never below 0");
+        // SetMana(60) runs CalcMaxMana first and clamps to the new maximum
+        s.entity.npcs.get_mut(&nid).unwrap().mob.buffs.stats.mana = 50;
+        s.quest_mob_set(nid, "SetMana", [60.0, 0.0, 0.0, 0.0]);
+        let m = &s.entity.npcs[&nid].mob;
+        assert_eq!((m.max_mana, m.mana), (70, 60));
+        s.quest_mob_set(nid, "SetMana", [500.0, 0.0, 0.0, 0.0]);
+        assert_eq!(
+            s.entity.npcs[&nid].mob.mana, 70,
+            "clamped to the new maximum"
         );
     }
 

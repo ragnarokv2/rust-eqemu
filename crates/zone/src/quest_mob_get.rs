@@ -1996,6 +1996,8 @@ impl Server {
                 return;
             }
             "RestoreMana" | "SetMana" | "RestoreEndurance" => {
+                // Mob::SetMana runs CalcMaxMana first
+                self.npc_refresh_max_mana(id);
                 if let Some(m) = self.mob_mut(id) {
                     let (v, cap) = match key {
                         "SetMana" => (a[0] as i64, m.max_mana),

@@ -235,6 +235,11 @@ impl Server {
         };
         let was_mezzed = buffs.mezzed;
         buffs.stats = bonus;
+        // CalcBonuses -> CalcMaxMana
+        self.npc_refresh_max_mana(id);
+        let Some(buffs) = self.buffs_mut(id) else {
+            return;
+        };
         buffs.mana_regen = mana_regen;
         buffs.rooted = rooted;
         buffs.lich = lich;

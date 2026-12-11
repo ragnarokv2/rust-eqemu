@@ -2045,6 +2045,18 @@ impl Server {
         Box::pin(self.flush_skill_saves()).await;
     }
 
+    /// [`Self::combat_body`], or a corpse (an entity of the list that a resurrection is cast at): where it lies, the
+    /// size of its race.
+    pub(crate) fn combat_body_or_corpse(&self, id: u16) -> Option<Body> {
+        self.combat_body(id).or_else(|| {
+            self.entity.corpses.get(&id).map(|c| Body {
+                size: c.spawn.spawn.size,
+                race: c.spawn.spawn.race as u16,
+                ..Body::at(c.position)
+            })
+        })
+    }
+
     pub(crate) fn combat_body(&self, id: u16) -> Option<Body> {
         self.entity
             .clients

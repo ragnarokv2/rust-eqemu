@@ -33,7 +33,8 @@ impl Server {
         let Some(entry) = self.spells.get(spell_id).cloned() else {
             return false;
         };
-        if self.spell_mob(target).is_none() {
+        // a resurrection is cast at a corpse, which is no mob of a spell's caster or target kind here
+        if self.spell_mob(target).is_none() && !self.entity.corpses.contains_key(&target) {
             return false;
         }
         let Some(n) = self.entity.npcs.get_mut(&bot) else {

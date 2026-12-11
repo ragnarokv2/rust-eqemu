@@ -576,6 +576,17 @@ pub(crate) fn add_bot_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             .mob_get(e.r.id, "GetRawItemAC", [0.0; 2])
             .map_or(0, |v| v as i64))
     });
+    // the buckets of a bot are under its bot id (`Mob::GetScopedBucketKeys`)
+    crate::data_api::add_bucket_methods(m);
+    // ReloadBotDataBuckets / ReloadBotOwnerDataBuckets (`Mob::LoadDataBucketsCache`)
+    for name in ["ReloadBotDataBuckets", "ReloadBotOwnerDataBuckets"] {
+        m.add_method(name, move |_, e, ()| {
+            bot_only(e, name)?;
+            Ok(e.host
+                .mob_get(e.r.id, name, [0.0; 2])
+                .is_some_and(|v| v != 0.0))
+        });
+    }
     m.add_method("GetBotID", |_, e, ()| {
         Ok(crate::api::info(e).map_or(0, |i| i.bot_id))
     });

@@ -7260,7 +7260,7 @@ zone/mob.cpp Mob::GetActSpellCasttime	present	crates/eq-formulas/src/formulas.rs
 zone/mob.cpp Mob::GetAppearanceValue	present	crates/zone/src/npc.rs	-	
 zone/mob.cpp Mob::GetArchetype	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/mob.cpp Mob::GetArchetypeName	present	crates/zone/src/quest_mob_get.rs	-	
-zone/mob.cpp Mob::GetBucket	present	crates/zone/src/zonedb.rs	-	
+zone/mob.cpp Mob::GetBucket	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::GetBucketExpires	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::GetBucketRemaining	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::GetClassPlural	present	crates/zone/src/npc_emotes.rs	-	
@@ -7299,7 +7299,7 @@ zone/mob.cpp Mob::GetPositionalDmgAmt	present	crates/eq-formulas/src/combat.rs	-
 zone/mob.cpp Mob::GetPositionalDmgTaken	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetPositionalDmgTakenAmt	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetRacePlural	present	crates/zone/src/npc_emotes.rs	-	
-zone/mob.cpp Mob::GetScopedBucketKeys	present	crates/eq-quest-lua/src/data_api.rs	-	
+zone/mob.cpp Mob::GetScopedBucketKeys	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/mob.cpp Mob::GetSeeInvisibleLevelFromNPCStat	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::GetSkillByItemType	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::GetSkillDmgAmt	present	crates/eq-formulas/src/combat.rs	-	

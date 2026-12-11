@@ -217,6 +217,18 @@ impl Server {
         if crate::quest_merc::KEYS.contains(&key) {
             return self.quest_merc_get(id, key, args);
         }
+        // Lua_Bot::ReloadBotDataBuckets / ReloadBotOwnerDataBuckets: `Mob::LoadDataBucketsCache` is true for a bot with
+        // an id (the zone keeps no cache in front of the table, so there is nothing to reload); the owner's also needs an owner
+        if matches!(key, "ReloadBotDataBuckets" | "ReloadBotOwnerDataBuckets")
+            && let Some(b) = self.entity.npcs.get(&id).and_then(|n| n.bot.as_deref())
+        {
+            let owned = b
+                .owner
+                .is_some_and(|o| self.entity.clients.contains_key(&o));
+            return Some(f64::from(u8::from(
+                b.bot_id != 0 && (key == "ReloadBotDataBuckets" || owned),
+            )));
+        }
         // Bot::GetRawItemAC: the common items worn in the bonus slots (the ammo slot is skipped)
         if key == "GetRawItemAC"
             && let Some(b) = self.entity.npcs.get(&id).and_then(|n| n.bot.as_deref())

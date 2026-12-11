@@ -2177,6 +2177,7 @@ pub struct BucketScope {
     pub account_id: u32,
     pub character_id: u32,
     pub npc_id: u32,
+    pub bot_id: u32,
     pub zone_id: u32,
     pub instance_id: u32,
 }

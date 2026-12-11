@@ -322,13 +322,13 @@ zone/bot.cpp Bot::DestroyHealRotation	present	crates/zone/src/bot/heal_rotation.
 zone/bot.cpp Bot::DetermineSpellTargets	unknown		-	
 zone/bot.cpp Bot::DoAttackRounds	unknown		-	
 zone/bot.cpp Bot::DoBuffTic	unknown		-	
-zone/bot.cpp Bot::DoCastSpell	present	crates/zone/src/bot/spells/cast.rs	-	
+zone/bot.cpp Bot::DoCastSpell	present	crates/zone/src/bot/item_click.rs	-	
 zone/bot.cpp Bot::DoClassAttacks	unknown		-	
 zone/bot.cpp Bot::DoCombatPositioning	unknown		-	
 zone/bot.cpp Bot::DoEnduranceUpkeep	unknown		-	
 zone/bot.cpp Bot::DoFinishedSpellGroupTarget	present	crates/zone/src/bot/spells/targets.rs	-	
 zone/bot.cpp Bot::DoFinishedSpellSingleTarget	present	crates/zone/src/bot/spells/targets.rs	-	
-zone/bot.cpp Bot::DoItemClick	unknown		-	
+zone/bot.cpp Bot::DoItemClick	present	crates/zone/src/bot/item_click.rs	-	
 zone/bot.cpp Bot::DoOutOfCombatChecks	unknown		-	
 zone/bot.cpp Bot::DoResistCheck	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::DoResistCheckBySpellType	present	crates/zone/src/bot/spells/casting.rs	-	
@@ -369,7 +369,7 @@ zone/bot.cpp Bot::GetBotSpellSetting	unknown		-
 zone/bot.cpp Bot::GetBotTarget	unknown		-	
 zone/bot.cpp Bot::GetBuffTargets	present	crates/zone/src/bot/spells/targets.rs	-	
 zone/bot.cpp Bot::GetClassHPFactor	present	crates/zone/src/bot/vitals.rs	-	
-zone/bot.cpp Bot::GetClickItem	unknown		-	
+zone/bot.cpp Bot::GetClickItem	present	crates/zone/src/bot/item_click.rs	-	
 zone/bot.cpp Bot::GetDefaultBotBaseSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::GetDefaultSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::GetDefaultSpellTypeAEOrGroupTargetCount	present	crates/zone/src/bot/spells/settings.rs	-	
@@ -797,7 +797,7 @@ zone/bot_database.cpp BotDatabase::SaveBuffs	present	crates/zone/src/bot/buffs.r
 zone/bot_database.cpp BotDatabase::SaveEquipmentColor	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveHealRotation	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
 zone/bot_database.cpp BotDatabase::SaveInspectMessage	present	crates/zone/src/bot/commands/inspect.rs	-	
-zone/bot_database.cpp BotDatabase::SaveItemBySlot	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveItemBySlot	present	crates/zone/src/bot/item_click.rs	-	
 zone/bot_database.cpp BotDatabase::SaveNewBot	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::SaveOwnerOption	present	crates/zone/src/bot/commands/owner.rs	-	2 definitions
 zone/bot_database.cpp BotDatabase::SavePetBuffs	unknown		-	
@@ -10865,7 +10865,7 @@ zone/spells.cpp Mob::CalcFearResistChance	present	crates/eq-formulas/src/formula
 zone/spells.cpp Mob::CalcResistChanceBonus	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spells.cpp Mob::CanBuffStack	present	crates/zone/src/npc_spells.rs	-	
 zone/spells.cpp Mob::CastSpell	present	crates/zone/src/bot/spells/cast.rs	-	
-zone/spells.cpp Mob::CastedSpellFinished	present	crates/zone/src/spells.rs	-	
+zone/spells.cpp Mob::CastedSpellFinished	present	crates/zone/src/bot/item_click.rs	-	
 zone/spells.cpp Mob::CheckFizzle	present	crates/zone/src/bot/spells/cast.rs	-	
 zone/spells.cpp Mob::CheckItemRaceClassDietyRestrictionsOnCast	present	crates/zone/src/item_use.rs	-	
 zone/spells.cpp Mob::CheckSpellLevelRestriction	present	crates/zone/src/spell_restriction.rs	-	
@@ -10889,7 +10889,7 @@ zone/spells.cpp Mob::GetBuffSpellIDs	present	crates/eq-quest-lua/src/mob_api.rs	
 zone/spells.cpp Mob::GetCasterLevel	present	crates/eq-formulas/src/mob.rs	-	
 zone/spells.cpp Mob::GetCombatRecord	present	crates/zone/src/mob.rs	-	
 zone/spells.cpp Mob::GetFirstBuffSlot	present	crates/zone/src/buffs.rs	-	
-zone/spells.cpp Mob::GetItemSlotToConsumeCharge	present	crates/zone/src/spells.rs	-	
+zone/spells.cpp Mob::GetItemSlotToConsumeCharge	present	crates/zone/src/bot/item_click.rs	-	
 zone/spells.cpp Mob::GetLastBuffSlot	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Mob::GetResist	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spells.cpp Mob::GetSpecializeSkillValue	present	crates/eq-formulas/src/formulas.rs	-	

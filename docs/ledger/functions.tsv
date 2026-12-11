@@ -562,7 +562,7 @@ zone/bot.cpp Bot::SpellProcess	unknown		-
 zone/bot.cpp Bot::Stand	unknown		-	
 zone/bot.cpp Bot::TargetValidation	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::TryAutoDefend	unknown		-	
-zone/bot.cpp Bot::TryBardMovementCasts	unknown		-	
+zone/bot.cpp Bot::TryBardMovementCasts	present	crates/zone/src/bot/spells/ai_check.rs	-	
 zone/bot.cpp Bot::TryEvade	unknown		-	
 zone/bot.cpp Bot::TryFacingTarget	unknown		-	
 zone/bot.cpp Bot::TryFinishingBlow	unknown		-	
@@ -783,7 +783,7 @@ zone/bot_database.cpp BotDatabase::LoadPetSpellID	unknown		-
 zone/bot_database.cpp BotDatabase::LoadPetStats	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadStance	present	crates/zone/src/bot/db.rs	-	2 definitions
 zone/bot_database.cpp BotDatabase::LoadTimers	present	crates/zone/src/bot/spells/timers.rs	-	
-zone/bot_database.cpp BotDatabase::MapCommandedSpellTypeMinLevels	unknown		-	
+zone/bot_database.cpp BotDatabase::MapCommandedSpellTypeMinLevels	present	crates/zone/src/bot/spells/min_levels.rs	-	
 zone/bot_database.cpp BotDatabase::QueryBotCount	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::QueryInventoryCount	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot_database.cpp BotDatabase::QueryNameAvailability	present	crates/zone/src/bot/commands/manage.rs	-	

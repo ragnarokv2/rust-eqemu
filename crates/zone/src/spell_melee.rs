@@ -301,7 +301,7 @@ impl Server {
 
     /// `EntityList::RemoveFromTargetsFadingMemories` / `RemoveFromTargets`: the NPCs (of level `max_level` and
     /// under when it is not 0, never the memory fade immune ones) drop `who` from their hate and rampage lists.
-    fn remove_from_targets(&mut self, who: u16, max_level: i64, fading: bool) {
+    pub(crate) fn remove_from_targets(&mut self, who: u16, max_level: i64, fading: bool) {
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for nid in ids {
             let Some(n) = self.entity.npcs.get_mut(&nid) else {
@@ -401,7 +401,7 @@ impl Server {
     }
 
     /// `SetInvisible(Invisibility::Invisible)`: the permanent (non-buff) invisibility, sent to the clients.
-    fn set_invisible_plain(&mut self, id: u16) {
+    pub(crate) fn set_invisible_plain(&mut self, id: u16) {
         if let Some(m) = self.entity.mob_mut(id) {
             m.nobuff_invisible = 1;
         }

@@ -366,6 +366,9 @@ impl Server {
         if has_buffs {
             self.recalculate_buffs(id);
         }
+        // Bot::Bot: `LoadDefaultBotSettings` (and for a loaded bot `LoadBotSettings`) come before the Save of Spawn, so
+        // the Save writes the bot's settings, not an empty set
+        self.bot_load_spell_settings(id).await;
         let saved = self.bot_save(id).await;
         let text = format!(
             "{} {}",
@@ -428,6 +431,8 @@ impl Server {
             self.npcs.ts_first_spawn = Some(crate::timer::current_time());
         }
         self.entity.npcs.insert(id, n);
+        // EntityList::AddBot: EVENT_SPAWN (before SetSpawned)
+        self.quest_event_npc(crate::quest::Event::Spawn, id, None, "", 0, &[]);
         id
     }
 
@@ -793,5 +798,25 @@ mod tests {
         assert_eq!(n.level, 30);
         assert!(n.max_hp > before, "{} > {before}", n.max_hp);
         assert!(n.current_hp <= n.max_hp);
+    }
+
+    /// aggro.cpp:766 `IsAttackAllowed` with bots: a bot fights NPCs and NPCs fight it; it never fights its owner or
+    /// another bot, and its owner never fights it.
+    #[tokio::test]
+    async fn who_may_attack_a_bot() {
+        let (mut s, owner, npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&owner).unwrap().character_id = 42;
+        let mut ids = vec![];
+        for (i, name) in ["Onebot", "Twobot"].into_iter().enumerate() {
+            let mut r = row();
+            r.bot_id = 30 + i as u32;
+            r.name = name.into();
+            ids.push(s.bot_spawn(bot_from_data(&r, None), owner).await.unwrap());
+        }
+        assert!(s.attack_allowed(ids[0], npc), "bot vs NPC");
+        assert!(s.attack_allowed(npc, ids[0]), "NPC vs bot");
+        assert!(!s.attack_allowed(owner, ids[0]), "the owner's own bot");
+        assert!(!s.attack_allowed(ids[0], owner), "a bot vs its owner");
+        assert!(!s.attack_allowed(ids[0], ids[1]), "bot vs bot");
     }
 }

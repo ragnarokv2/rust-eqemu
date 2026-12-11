@@ -18,21 +18,28 @@ use crate::gmcmd::Sep;
 pub mod actionable;
 pub mod actions;
 pub mod appearance;
+pub mod base_toggles;
+pub mod blocked_buffs_cmd;
 pub mod cast;
+pub mod copy_settings;
 pub mod db;
+pub mod defaults;
 pub mod heal_rotation;
 pub mod inspect;
 pub mod inventory;
 pub mod itemuse;
 pub mod lists;
 pub mod manage;
+pub mod misc;
 pub mod orders;
 pub mod owner;
 pub mod pets;
 pub mod settings;
 pub mod spell_family;
+pub mod spell_settings;
 pub mod spelltypes;
 pub mod table;
+pub mod timer;
 
 #[cfg(test)]
 mod tests;
@@ -103,6 +110,22 @@ impl BotCommands {
             });
         }
         cmds
+    }
+
+    /// `bot_command_aliases.find(arg)` and the aliases of its command: (the command's name when known, the
+    /// aliases of that command in map order, its access).
+    pub fn aliases_of(&self, arg: &str) -> Option<(Option<String>, Vec<String>, i16)> {
+        let target = self.aliases.get(arg)?;
+        let Some(&i) = self.list.get(target).filter(|_| !target.is_empty()) else {
+            return Some((None, Vec::new(), 0));
+        };
+        let shown = self
+            .aliases
+            .iter()
+            .filter(|(_, v)| v.eq_ignore_ascii_case(target))
+            .map(|(k, _)| k.clone())
+            .collect();
+        Some((Some(target.clone()), shown, self.recs[i].access))
     }
 
     /// The access level of a command by name (tests).
@@ -274,7 +297,7 @@ impl Server {
             "bot_command_summon" => self.bot_command_summon(id, sep),
             "bot_command_pull" => self.bot_command_pull(id, sep),
             "bot_command_pet" => self.bot_command_pet(id, sep).await,
-            "bot_command_pet_get_lost" => self.bot_command_pet_get_lost(id, sep),
+            "bot_command_pet_get_lost" => self.bot_command_pet_get_lost(id, sep).await,
             "bot_command_pet_remove" => self.bot_command_pet_remove(id, sep),
             "bot_command_pet_set_type" => self.bot_command_pet_set_type(id, sep).await,
             "bot_command_heal_rotation" => self.bot_command_heal_rotation(id, sep).await,
@@ -437,6 +460,63 @@ impl Server {
                 self.bot_command_spell_family(id, sep, spell_family::Kind::AnnounceCast)
                     .await
             }
+            "bot_command_spell_list" => self.bot_command_spell_list(id, sep).await,
+            "bot_command_spell_settings_add" => {
+                self.bot_command_spell_settings_add_update(id, sep, false)
+                    .await
+            }
+            "bot_command_spell_settings_update" => {
+                self.bot_command_spell_settings_add_update(id, sep, true)
+                    .await
+            }
+            "bot_command_spell_settings_delete" => {
+                self.bot_command_spell_settings_delete(id, sep).await
+            }
+            "bot_command_spell_settings_list" => {
+                self.bot_command_spell_settings_list(id, sep).await
+            }
+            "bot_command_spell_settings_toggle" => {
+                self.bot_command_spell_settings_toggle(id, sep).await
+            }
+            "bot_spell_info_dialogue_window" => self.bot_spell_info_window(id, sep).await,
+            "bot_command_enforce_spell_list" => self.bot_command_enforce_spell_list(id, sep).await,
+            "bot_command_behind_mob" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::BehindMob)
+                    .await
+            }
+            "bot_command_max_melee_range" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::MaxMeleeRange)
+                    .await
+            }
+            "bot_command_illusion_block" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::IllusionBlock)
+                    .await
+            }
+            "bot_command_distance_ranged" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::DistanceRanged)
+                    .await
+            }
+            "bot_command_sit_hp_percent" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::SitHpPercent)
+                    .await
+            }
+            "bot_command_sit_in_combat" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::SitInCombat)
+                    .await
+            }
+            "bot_command_sit_mana_percent" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::SitManaPercent)
+                    .await
+            }
+            "bot_command_find_aliases" => self.bot_command_find_aliases(id, sep),
+            "bot_command_bot_settings" => self.bot_command_bot_settings(id, sep).await,
+            "bot_command_precombat" => self.bot_command_precombat(id, sep),
+            "bot_command_set_assistee" => self.bot_command_set_assistee(id, sep),
+            "bot_command_copy_settings" => self.bot_command_copy_settings(id, sep).await,
+            "bot_command_default_settings" => self.bot_command_default_settings(id, sep).await,
+            "bot_command_timer" => self.bot_command_timer(id, sep),
+            "bot_command_blocked_buffs" => self.bot_command_blocked_buffs(id, sep, false).await,
+            "bot_command_blocked_pet_buffs" => self.bot_command_blocked_buffs(id, sep, true).await,
             "bot_command_update" => self.bot_command_update(id, sep),
             "bot_command_cast" => self.bot_command_cast(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,

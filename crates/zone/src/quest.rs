@@ -143,6 +143,17 @@ enum Req {
         snap: Snapshot,
         reply: Sender<Back>,
     },
+    /// `EventBot`: the NPC events of a bot go to `bot.lua` / `global_bot.lua`
+    Bot {
+        event: Event,
+        npc: u32,
+        init: Option<EntRef>,
+        data: String,
+        extra_data: u32,
+        extra: Vec<EntRef>,
+        snap: Snapshot,
+        reply: Sender<Back>,
+    },
     /// `EventMerc`: the NPC events of a merc go to `merc.lua` / `global_merc.lua`
     Merc {
         event: Event,
@@ -1492,6 +1503,26 @@ fn engine_thread(
                 },
                 reply,
             ),
+            Req::Bot {
+                event,
+                npc,
+                init,
+                data,
+                extra_data,
+                extra,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| {
+                    if e.bot_has_sub(event) {
+                        e.event_bot(event, npc, init, &data, extra_data, &extra)
+                    } else {
+                        0
+                    }
+                },
+                reply,
+            ),
             Req::Merc {
                 event,
                 npc,
@@ -2288,12 +2319,28 @@ impl Server {
             snap.insert(npc as u32, self.npc_info(n));
         }
         let (data, extra_v) = (data.to_string(), extra.to_vec());
-        // a merc's events are `parse->EventMerc`: `merc.lua`, not the NPC scripts
-        let is_merc = known
+        // a bot's events are `parse->EventBot`: `bot.lua`, not the NPC scripts
+        let is_bot = known
             .or_else(|| self.entity.npcs.get(&npc))
-            .is_some_and(|n| n.merc.is_some());
+            .is_some_and(|n| n.bot.is_some());
+        // a merc's are `parse->EventMerc`: `merc.lua` (a merc is never `IsBot()`)
+        let is_merc = !is_bot
+            && known
+                .or_else(|| self.entity.npcs.get(&npc))
+                .is_some_and(|n| n.merc.is_some());
         let r = if is_merc {
             self.quest_call(|reply| Req::Merc {
+                event,
+                npc: npc as u32,
+                init,
+                data,
+                extra_data,
+                extra: extra_v,
+                snap,
+                reply,
+            })
+        } else if is_bot {
+            self.quest_call(|reply| Req::Bot {
                 event,
                 npc: npc as u32,
                 init,

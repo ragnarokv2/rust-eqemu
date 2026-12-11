@@ -50,6 +50,13 @@ function event_say(e) eq.zone_emote(15, 'merc script heard ' .. e.message) end\n
     let files = [
         ("global/global_player.lua", quest.to_string()),
         ("global/global_merc.lua", merc_script.to_string()),
+        // a merc is never IsBot(): global_bot.lua hears none of its events
+        (
+            "global/global_bot.lua",
+            "function event_spawn(e) eq.zone_emote(15, 'BOT SCRIPT HEARD A MERC') end\n\
+function event_say(e) eq.zone_emote(15, 'BOT SCRIPT HEARD A MERC') end\n"
+                .to_string(),
+        ),
     ];
     run_with_quests(tweaks, &files, |st| async move {
         let mut gm = st.new_gm("merchiregm", "Merchiregm").await;
@@ -139,6 +146,14 @@ function event_say(e) eq.zone_emote(15, 'merc script heard ' .. e.message) end\n
         )
         .await
         .unwrap_or_else(|_| panic!("the merc script's spawn: {:?}", gm.model().texts));
+        assert!(
+            !gm.model()
+                .texts
+                .iter()
+                .any(|t| t.contains("BOT SCRIPT HEARD A MERC")),
+            "{:?}",
+            gm.model().texts
+        );
         // lua_merc.cpp: Entity::IsMerc, CastToMerc and the getters of Lua_Merc; the template's class is a warrior
         // (not a caster) of proficiency 1, tier 1; Sit sits it
         // (the change a script asks for happens after its event: the Sit shows in the next one)

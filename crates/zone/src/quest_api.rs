@@ -97,6 +97,8 @@ impl Server {
             cur_wp_id: n.wp.cur_wp,
             texture: n.texture,
             lastname: String::from_utf8_lossy(&crate::pod::cstr_u8(&n.lastname)).into_owned(),
+            bot_id: n.bot.as_deref().map_or(0, |b| b.bot_id),
+            bot_owner_character_id: n.bot.as_deref().map_or(0, |b| b.owner_character_id),
             eyes: [n.npc_type.eyecolor1, n.npc_type.eyecolor2],
             beard: n.npc_type.beard,
             drakkin: [

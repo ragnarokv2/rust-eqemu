@@ -11916,6 +11916,76 @@ end"#,
 }
 
 #[test]
+fn a_bot_in_the_zone_is_a_bot_to_a_script() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local l = eq.get_entity_list()
+  local b = l:GetBotByID(7)
+  e.self:Say(table.concat({
+    tostring(b.null), tostring(b:IsBot()), tostring(b:CastToBot().null), tostring(b:IsOfClientBot()),
+    tostring(e.other:IsBot()), tostring(e.other:CastToBot().null), #l:GetBotList().entries,
+    #l:GetBotListByCharacterID(55).entries, #l:GetBotListByCharacterID(56).entries,
+    #l:GetBotListByClientName("Pc").entries, tostring(l:GetBotByName("Botty"):GetBotID()),
+    l:GetBotOwnerByBotID(7):GetID(), l:GetBotOwnerByBotEntityID(9):GetID(), b:GetOwner():GetID(), b:GetBotID(),
+  }, ","))
+  b:Escape(); b:Sit(); b:Stand(); b:Camp(false); b:OwnerMessage("hi"); b:RaidGroupSay("go"); b:Fling(1, 2, 3)
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            character_id: 55,
+            ..Default::default()
+        },
+    );
+    host.mobs.borrow_mut().insert(
+        9,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            name: "Botty".into(),
+            bot_id: 7,
+            bot_owner_character_id: 55,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let said = host.calls().join("\n");
+    assert!(
+        said.contains("false,true,false,true,false,true,1,1,0,1,7,3,3,3,7"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_bot_event_runs_bot_lua_then_global_bot_lua() {
+    let d = Dir::new();
+    d.put(
+        "testzone/bot.lua",
+        "function event_level_up(e) e.self:Say('up ' .. e.levels_gained) end\nfunction event_signal(e) e.self:Say('sig ' .. e.signal) return 0 end",
+    );
+    d.put(
+        "global/global_bot.lua",
+        "function event_signal(e) e.self:Say('global sig') return 1 end",
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(9, EntKind::Npc, "Botty", [0.0; 4]);
+    assert!(q.bot_has_sub(Event::LevelUp));
+    assert!(!q.bot_has_sub(Event::Say));
+    q.event_bot(Event::LevelUp, 9, None, "3", 0, &[]);
+    let r = q.event_bot(Event::Signal, 9, None, "5", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(r, 1);
+    let said = host.calls().join("\n");
+    assert!(
+        said.contains("up 3") && said.contains("sig 5") && said.contains("global sig"),
+        "{said}"
+    );
+}
+
+#[test]
 fn is_focus_limit_is_the_whole_cpp_switch() {
     // IsFocusLimit of spdat.cpp: the limit effects 134..=144 and the ones after them
     let (q, host, _d) = setup(
@@ -12020,4 +12090,28 @@ fn a_merc_event_runs_merc_lua_then_global_merc_lua() {
         said.contains("spawned") && said.contains("sig 5") && said.contains("global sig"),
         "{said}"
     );
+}
+
+/// `EventBot` and `EventMerc` are separate parsers (quest_parser_collection.cpp:1810-1880): `bot.lua` never
+/// hears a merc's event and `merc.lua` never a bot's.
+#[test]
+fn a_merc_event_does_not_reach_bot_lua_and_a_bot_event_does_not_reach_merc_lua() {
+    let d = Dir::new();
+    d.put(
+        "testzone/bot.lua",
+        "function event_signal(e) e.self:Say('bot lua') return 0 end",
+    );
+    d.put(
+        "testzone/merc.lua",
+        "function event_signal(e) e.self:Say('merc lua') return 0 end",
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(9, EntKind::Npc, "Soldier", [0.0; 4]);
+    q.event_merc(Event::Signal, 9, None, "1", 0, &[]);
+    assert_eq!(host.calls().join("\n").matches("merc lua").count(), 1);
+    assert!(!host.calls().join("\n").contains("bot lua"));
+    q.event_bot(Event::Signal, 9, None, "1", 0, &[]);
+    let said = host.calls().join("\n");
+    assert_eq!(said.matches("merc lua").count(), 1, "{said}");
+    assert_eq!(said.matches("bot lua").count(), 1, "{said}");
 }

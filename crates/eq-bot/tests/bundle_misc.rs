@@ -5,6 +5,8 @@
 mod bot_commands;
 #[path = "scenarios/bot_fight.rs"]
 mod bot_fight;
+#[path = "scenarios/bot_script.rs"]
+mod bot_script;
 #[path = "scenarios/bot_zoned.rs"]
 mod bot_zoned;
 #[allow(dead_code, unused_imports)]

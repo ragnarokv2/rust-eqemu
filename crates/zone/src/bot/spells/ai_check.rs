@@ -152,6 +152,29 @@ impl Server {
         self.bot_ai_cast_check(bot, Check::Engaged)
     }
 
+    /// `Bot::TryBardMovementCasts` (bot.cpp:2491): a moving bard that is not held or passive gets an idle cast
+    /// check on each `AI_think_timer` beat. `think_due` is the result of that timer's `Check()`, taken by the
+    /// caller when everything before it in the condition holds (the timer is only checked then).
+    pub fn bot_try_bard_movement_casts(
+        &mut self,
+        bot: u16,
+        think_due: impl FnOnce() -> bool,
+    ) -> bool {
+        let ok = self.entity.npcs.get(&bot).is_some_and(|n| {
+            n.class_ == 8
+                && n.moving
+                && !n.mob.casting.is_casting()
+                && n.bot
+                    .as_deref()
+                    .is_some_and(|b| !b.orders.hold && b.stance != crate::bot::stance::PASSIVE)
+        });
+        if !(ok && think_due()) {
+            return false;
+        }
+        self.bot_ai_idle_cast_check(bot);
+        true
+    }
+
     /// Whether the bot has the owner's pre-combat setting on: its group leader's (a client), else its owner's.
     fn bot_precombat(&self, bot: u16) -> bool {
         let leader = self
@@ -409,5 +432,47 @@ mod tests {
         // after the pass, which it is, so it runs again after a random delay)
         let ai = &s.entity.npcs[&bot].bot.as_deref().unwrap().spell_ai;
         assert!(ai.autocast_enabled);
+    }
+
+    /// bot.cpp:2491: only a moving bard that is not held or passive, with the think timer due, checks idle casts.
+    #[tokio::test]
+    async fn a_moving_bard_checks_idle_casts() {
+        let (mut s, bot, _, _) = world().await;
+        let due = std::cell::Cell::new(0);
+        let mut go = |s: &mut crate::Server| {
+            s.bot_try_bard_movement_casts(bot, || {
+                due.set(due.get() + 1);
+                true
+            })
+        };
+        assert!(!go(&mut s), "a warrior");
+        {
+            let n = s.entity.npcs.get_mut(&bot).unwrap();
+            n.class_ = 8;
+            n.moving = true;
+            n.bot.as_deref_mut().unwrap().orders.hold = false;
+            n.bot.as_deref_mut().unwrap().stance = crate::bot::stance::BALANCED;
+        }
+        assert!(go(&mut s));
+        assert_eq!(due.get(), 1);
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .orders
+            .hold = true;
+        assert!(!go(&mut s), "held");
+        let n = s.entity.npcs.get_mut(&bot).unwrap();
+        n.bot.as_deref_mut().unwrap().orders.hold = false;
+        n.bot.as_deref_mut().unwrap().stance = crate::bot::stance::PASSIVE;
+        assert!(!go(&mut s), "passive");
+        assert_eq!(
+            due.get(),
+            1,
+            "the timer is not checked when a condition before it fails"
+        );
     }
 }

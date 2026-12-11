@@ -734,10 +734,22 @@ impl Server {
         if caster_client.is_some_and(|c| c.pp.gm != 0) {
             return true;
         }
-        let restricted = if caster_client.is_some() {
-            // only a player recipient is restricted by a player caster
-            self.entity.clients.contains_key(&target)
-                && self.rules.b("Spells:BuffLevelRestrictions")
+        let caster_bot = self
+            .entity
+            .npcs
+            .get(&caster)
+            .is_some_and(|n| n.bot.is_some());
+        let restricted = if caster_client.is_some() || caster_bot {
+            // a client or a bot caster: only a player recipient (`Spells:BuffLevelRestrictions`) or a bot recipient
+            // (`Bots:BotBuffLevelRestrictions`) is restricted
+            (self.entity.clients.contains_key(&target)
+                && self.rules.b("Spells:BuffLevelRestrictions"))
+                || (self
+                    .entity
+                    .npcs
+                    .get(&target)
+                    .is_some_and(|n| n.bot.is_some())
+                    && self.rules.b("Bots:BotBuffLevelRestrictions"))
         } else {
             self.rules.b("Spells:NPCBuffLevelRestrictions")
         };

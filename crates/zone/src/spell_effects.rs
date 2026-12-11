@@ -582,6 +582,26 @@ impl Server {
             if let Some(c) = self.entity.clients.get_mut(&target) {
                 c.message_string_args(289, 426, &[name]);
             }
+            // a bot's resisted (not physical) spell: "<target> resisted <bot>'s spell: <spell>." to its owner
+            if s.resist_type != RESIST_PHYSICAL
+                && self.rules.b("Bots:ShowResistMessagesToOwner")
+                && let Some(owner) = self
+                    .entity
+                    .npcs
+                    .get(&caster)
+                    .and_then(|n| n.bot.as_deref())
+                    .and_then(|b| b.owner)
+            {
+                let text = format!(
+                    "{} resisted {}'s spell: {}.",
+                    String::from_utf8_lossy(&self.clean_name(target)),
+                    String::from_utf8_lossy(&self.clean_name(caster)),
+                    entry.name
+                );
+                if let Some(c) = self.entity.clients.get_mut(&owner) {
+                    c.message(289, &text);
+                }
+            }
             return;
         }
         // SpellOnTarget: the target must be high enough level for a buff

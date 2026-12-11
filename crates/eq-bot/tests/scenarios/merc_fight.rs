@@ -162,7 +162,7 @@ fn a_caster_merc_nukes_what_its_owner_attacks() {
         let dummy = spawn_npc(&mut gm, 1900071).await;
         gm.target_id(dummy);
         gm.auto_attack(true);
-        // a spell's damage packet (the third field is the spell id, 0 for a swing): Blast of Cold from the merc
+        // a spell's damage packet (the third field is the spell id, 65535 for a swing): Blast of Cold from the merc
         gm.wait_until(
             move |m| {
                 m.damage_seen
@@ -178,6 +178,75 @@ fn a_caster_merc_nukes_what_its_owner_attacks() {
                 gm.with_model(|m| (m.damage_seen.clone(), m.texts.clone()))
             )
         });
+        gm.auto_attack(false);
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}
+
+#[test]
+fn a_melee_dps_merc_swings_at_what_its_owner_attacks() {
+    let t = tweaks(&[&dummy_type(1900072, "Dummy_MercMelee")]);
+    crate::common::run_with(t, |st| async move {
+        // template 4: a rogue (class 9, melee DPS)
+        let (mut gm, merc, _name) = hire(&st, "mercrogue", "Mercrogue", 4).await;
+        let dummy = spawn_npc(&mut gm, 1900072).await;
+        gm.target_id(dummy);
+        gm.auto_attack(true);
+        gm.wait_until(
+            move |m| {
+                m.damage_seen
+                    .iter()
+                    .any(|&(t, s, spell, _)| t == dummy && s == merc && spell == 0xFFFF)
+            },
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap_or_else(|e| {
+            panic!(
+                "the rogue merc swung at the dummy: {e:?} {:?}",
+                gm.with_model(|m| (m.damage_seen.clone(), m.texts.clone()))
+            )
+        });
+        gm.auto_attack(false);
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}
+
+#[test]
+fn a_merc_casts_its_burn_spell_only_in_the_burn_stance() {
+    let t = tweaks(&[&dummy_type(1900073, "Dummy_MercBurn")]);
+    crate::common::run_with(t, |st| async move {
+        // template 5: a wizard whose only spell is listed for stance 7 (Burn); it hires in Balanced
+        let (mut gm, merc, _name) = hire(&st, "mercburn", "Mercburn", 5).await;
+        let dummy = spawn_npc(&mut gm, 1900073).await;
+        gm.target_id(dummy);
+        gm.auto_attack(true);
+        let nuked = move |m: &eq_bot::Model| {
+            m.damage_seen
+                .iter()
+                .any(|&(t, s, spell, _)| t == dummy && s == merc && spell == 372)
+        };
+        // in Balanced the spell is not on the merc's list: nothing is cast while the fight goes on
+        tokio::time::sleep(Duration::from_secs(15)).await;
+        assert!(
+            !gm.with_model(nuked),
+            "the merc nuked in the Balanced stance: {:?}",
+            gm.with_model(|m| m.damage_seen.clone())
+        );
+        // OP_MercenaryCommand: the second stance slot of the template, Burn
+        let mut cmd = Vec::new();
+        for v in [1u32, 1] {
+            cmd.extend_from_slice(&v.to_le_bytes());
+        }
+        gm.send_raw(ops::OP_MercenaryCommand, cmd);
+        gm.wait_until(nuked, Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the merc nuked in the Burn stance: {e:?} {:?}",
+                    gm.with_model(|m| (m.damage_seen.clone(), m.texts.clone()))
+                )
+            });
         gm.auto_attack(false);
         gm.camp(Duration::from_millis(500)).await.expect("camp");
     });

@@ -278,10 +278,16 @@ pub fn free_udp() -> u16 {
         .unwrap()
         .port()
 }
-/// the first port of `n` consecutive free UDP ports, well above what free_udp hands out next
+/// the first port of `n` consecutive free UDP ports. Each test process looks first at a block of its own (a few ports
+/// of a range cut up by process id), so two processes that run at once do not take the same one between this
+/// looking and the zone's bind; the ports of a free_udp neighbour come only when that block is not free.
 fn free_udp_block(n: u16) -> u16 {
+    let own = 20000 + (std::process::id() % 2000) as u16 * 16;
+    let mut next = Some(own);
     loop {
-        let base = free_udp().saturating_add(300);
+        let base = next
+            .take()
+            .unwrap_or_else(|| free_udp().saturating_add(300));
         if base > 60000 {
             continue;
         }
@@ -299,6 +305,24 @@ fn free_tcp() -> u16 {
         .local_addr()
         .unwrap()
         .port()
+}
+
+/// `wait_for` that says false instead of panicking, and at once when rust-login says a port is taken.
+async fn wait_for_start(
+    rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>,
+    needle: &str,
+    secs: u64,
+) -> bool {
+    let end = tokio::time::Instant::now() + Duration::from_secs(secs);
+    while let Ok(Some(l)) = tokio::time::timeout_at(end, rx.recv()).await {
+        if l.contains(needle) {
+            return true;
+        }
+        if l.contains("Address already in use") {
+            return false;
+        }
+    }
+    false
 }
 
 pub async fn wait_for(
@@ -385,13 +409,12 @@ pub async fn boot(
         .unwrap();
 
     // ---- world, loaded from the scratch tables, to pick a start zone that has NPCs
-    let wcfg_ls_port = free_tcp();
     let zone_ports = free_udp_block(9);
     let wdb = WorldDb::with_scratch_prefix(pool.clone(), &prefix);
     let json = format!(
         r#"{{"server":{{"world":{{"shortname":"tst","longname":"Bot Test World","key":"{KEY}",
         "address":"127.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
-        "loginserver1":{{"host":"127.0.0.1","port":"{wcfg_ls_port}","account":"a","password":"p"}}}},
+        "loginserver1":{{"host":"127.0.0.1","port":"1","account":"a","password":"p"}}}},
         "ucs":{{"host":"127.0.0.1","port":"7778"}},
         "zones":{{"ports":{{"low":"{zone_ports}","high":"{}"}}}}}}}}"#,
         zone_ports + 8
@@ -538,19 +561,6 @@ pub async fn boot(
         serde_json::from_str(&std::fs::read_to_string(format!("{dir}/eqemu_config.json")).unwrap())
             .unwrap();
     let d = &ec["server"]["database"];
-    let sod = free_udp();
-    let login_cfg = serde_json::json!({
-        "database": {"host": d["host"], "port": d["port"].as_str().and_then(|p| p.parse::<u16>().ok()).unwrap_or(3306),
-                     "db": d["db"], "user": d["username"], "password": d["password"]},
-        "account": {"auto_create_accounts": true},
-        "worldservers": {"unregistered_allowed": true, "show_player_count": true},
-        "web_api": {"enabled": false},
-        "security": {"mode": 14},
-        "general": {"listen_port": wcfg_ls_port, "bind_address": "127.0.0.1"},
-        "client_configuration": {"titanium_port": free_udp(), "sod_port": sod, "larion_port": free_udp(),
-                                 "display_expansions": true, "max_expansions_mask": 524287}
-    });
-    std::fs::write(tmp.join("login.json"), login_cfg.to_string()).unwrap();
     std::fs::write(
         tmp.join("login_opcodes.conf"),
         "OP_SessionReady=0x0001\nOP_Login=0x0002\nOP_ServerListRequest=0x0004\nOP_PlayEverquestRequest=0x000d\nOP_PlayEverquestResponse=0x0021\nOP_ChatMessage=0x0016\nOP_LoginAccepted=0x0017\nOP_ServerListResponse=0x0018\n",
@@ -559,22 +569,57 @@ pub async fn boot(
     let sodconf = include_str!("../../../loginserver/tests/sod_opcodes.conf");
     std::fs::write(tmp.join("login_opcodes_sod.conf"), sodconf).unwrap();
     std::fs::write(tmp.join("login_opcodes_larion.conf"), sodconf).unwrap();
-    let mut child = Command::new(login_binary())
-        .arg(&tmp)
-        .env("RUST_LOGIN_TABLE_PREFIX", &prefix)
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let out = child.stdout.take().unwrap();
-    let _login = Child_(child);
+    // free_udp finds a port by binding it and letting it go, so a parallel test may take it before rust-login binds it:
+    // rust-login then logs "Address already in use" (or never says it started), and is started again on new ports
     let (ltx, mut lrx) = tokio::sync::mpsc::unbounded_channel();
-    std::thread::spawn(move || {
-        for l in BufReader::new(out).lines().map_while(Result::ok) {
-            eprintln!("login: {l}");
-            let _ = ltx.send(l);
+    let mut login_child = None;
+    let mut sod = 0;
+    let mut ls_port = 0;
+    for attempt in 1..=3 {
+        sod = free_udp();
+        // (the world config names a login port only for show: world::ls_client is given the real one)
+        ls_port = free_tcp();
+        let login_cfg = serde_json::json!({
+            "database": {"host": d["host"], "port": d["port"].as_str().and_then(|p| p.parse::<u16>().ok()).unwrap_or(3306),
+                         "db": d["db"], "user": d["username"], "password": d["password"]},
+            "account": {"auto_create_accounts": true},
+            "worldservers": {"unregistered_allowed": true, "show_player_count": true},
+            "web_api": {"enabled": false},
+            "security": {"mode": 14},
+            "general": {"listen_port": ls_port, "bind_address": "127.0.0.1"},
+            "client_configuration": {"titanium_port": free_udp(), "sod_port": sod, "larion_port": free_udp(),
+                                     "display_expansions": true, "max_expansions_mask": 524287}
+        });
+        std::fs::write(tmp.join("login.json"), login_cfg.to_string()).unwrap();
+        let mut child = Command::new(login_binary())
+            .arg(&tmp)
+            .env("RUST_LOGIN_TABLE_PREFIX", &prefix)
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let out = child.stdout.take().unwrap();
+        let guard = Child_(child);
+        let (atx, mut arx) = tokio::sync::mpsc::unbounded_channel::<String>();
+        let ltx = ltx.clone();
+        std::thread::spawn(move || {
+            for l in BufReader::new(out).lines().map_while(Result::ok) {
+                eprintln!("login: {l}");
+                let _ = ltx.send(l.clone());
+                let _ = atx.send(l);
+            }
+        });
+        if wait_for_start(&mut arx, "[main] server started", 20).await {
+            login_child = Some(guard);
+            break;
         }
-    });
-    wait_for(&mut lrx, "[main] server started", 20).await;
+        assert!(
+            attempt < 3,
+            "rust-login never logged \"[main] server started\" in 3 tries"
+        );
+        eprintln!("login: start {attempt} failed (port taken?), starting again on new ports");
+        drop(guard);
+    }
+    let _login = login_child.expect("rust-login started");
     let _ = std::fs::remove_dir_all(&tmp);
 
     // ---- world
@@ -588,12 +633,7 @@ pub async fn boot(
         KEY.as_bytes().to_vec(),
         tx.clone(),
     ));
-    tokio::spawn(world::ls_client(
-        0,
-        "127.0.0.1".into(),
-        wcfg_ls_port,
-        tx.clone(),
-    ));
+    tokio::spawn(world::ls_client(0, "127.0.0.1".into(), ls_port, tx.clone()));
     if adventures {
         w.adventure_load().await;
     }
@@ -1022,8 +1062,7 @@ where
         };
         let pool = mysql_async::Pool::new(opts);
         let Ok(mut c) = pool.get_conn().await else {
-            eq_bot::skip("database not reachable");
-            return;
+            eq_db_repos::conn::database_unreachable("the eq-bot scenario");
         };
         let prefix = format!("zz_rustzone_eqbot{}_", std::process::id());
         let p2 = pool.clone();

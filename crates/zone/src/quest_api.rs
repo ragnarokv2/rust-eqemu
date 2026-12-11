@@ -99,6 +99,7 @@ impl Server {
             lastname: String::from_utf8_lossy(&crate::pod::cstr_u8(&n.lastname)).into_owned(),
             bot_id: n.bot.as_deref().map_or(0, |b| b.bot_id),
             bot_owner_character_id: n.bot.as_deref().map_or(0, |b| b.owner_character_id),
+            bot_expansion_bitmask: n.bot.as_deref().map_or(0, |b| b.expansion_bitmask),
             eyes: [n.npc_type.eyecolor1, n.npc_type.eyecolor2],
             beard: n.npc_type.beard,
             drakkin: [
@@ -1135,6 +1136,10 @@ impl Server {
                 .await;
             }
             HostAction::MobOp { id, op } => match op {
+                // `Client:CampAllBots`: `Bot::BotOrderCampAll` camps (and depops) the owner's bots at once
+                eq_quest_lua::MobOp::BotCampAll { class_id } => {
+                    self.bot_order_camp_all(id as u16, class_id).await;
+                }
                 eq_quest_lua::MobOp::AddDzLockout {
                     expedition,
                     event,

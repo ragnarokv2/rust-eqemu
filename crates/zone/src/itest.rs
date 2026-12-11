@@ -380,10 +380,8 @@ pub async fn db_pool() -> Option<mysql_async::Pool> {
     let pool = Db::connect(&cfg.db).pool?;
     match pool.get_conn().await {
         Ok(_) => Some(pool),
-        Err(e) => {
-            eprintln!("database not reachable ({e}), skipping database test");
-            None
-        }
+        // EQEMU_SERVER_DIR names the server: a database that does not answer is a failure, not a skip
+        Err(e) => eq_db_repos::conn::database_unreachable(&format!("database test ({e})")),
     }
 }
 

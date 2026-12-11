@@ -315,8 +315,18 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         });
     }
-    // Client::CampAllBots: Bot::BotOrderCampAll finds none
-    m.add_method("CampAllBots", |_, _, _: Option<u8>| Ok(()));
+    // Client::CampAllBots: Bot::BotOrderCampAll
+    m.add_method("CampAllBots", |_, e, class_id: Option<u8>| {
+        if e.r.kind == EntKind::Client {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::BotCampAll {
+                    class_id: class_id.unwrap_or(0),
+                },
+            });
+        }
+        Ok(())
+    });
 }
 
 /// The calls `Lua_Bot` adds to `Lua_Mob` (zone/lua_bot.cpp), for the bots the zone holds; a call on anything else is the
@@ -388,6 +398,22 @@ pub(crate) fn add_bot_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("RaidGroupSay", move |_, e, text: String| {
         bot_only(e, "RaidGroupSay")?;
         op(e, MobOp::BotRaidGroupSay(text));
+        Ok(())
+    });
+    // HasBotSpellEntry(spell_id): the bot's own spell list has an entry for the spell (`Bot::HasBotSpellEntry`)
+    m.add_method("HasBotSpellEntry", move |_, e, spell_id: u32| {
+        bot_only(e, "HasBotSpellEntry")?;
+        Ok(e.host
+            .mob_get(e.r.id, "HasBotSpellEntry", [f64::from(spell_id), 0.0])
+            .is_some_and(|v| v != 0.0))
+    });
+    m.add_method("GetExpansionBitmask", |_, e, ()| {
+        bot_only(e, "GetExpansionBitmask")?;
+        Ok(crate::api::info(e).map_or(0, |i| i.bot_expansion_bitmask))
+    });
+    m.add_method("SetExpansionBitmask", move |_, e, mask: i32| {
+        bot_only(e, "SetExpansionBitmask")?;
+        op(e, MobOp::BotSetExpansionBitmask(mask));
         Ok(())
     });
     m.add_method("GetBotID", |_, e, ()| {

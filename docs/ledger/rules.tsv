@@ -127,7 +127,7 @@ Character:InvSnapshotMinIntervalM	present	crates/zone/src/gmcmd_rest26.rs	-	int
 Character:InvSnapshotMinRetryM	present	crates/zone/src/gmcmd_rest26.rs	-	int
 Character:InvSnapshotHistoryD	present	crates/world/src/db.rs	-	int
 Character:RestrictSpellScribing	present	crates/zone/src/spell_book.rs	-	bool
-Character:UseStackablePickPocketing	present	crates/zone/src/player_skills.rs	-	bool
+Character:UseStackablePickPocketing	present	crates/zone/src/bot/commands/skills.rs	-	bool
 Character:AllowMQTarget	present	crates/zone/src/cheat_manager.rs	-	bool
 Character:UseOldBindWound	present	crates/zone/src/mend.rs	-	bool
 Character:GrantHoTTOnCreate	present	crates/world/src/charcreate.rs	-	bool
@@ -704,7 +704,7 @@ Bots:OldRaceRezEffects	missing		-	bool
 Bots:ResurrectionSickness	missing		-	bool
 Bots:OldResurrectionSicknessSpell	missing		-	int
 Bots:ResurrectionSicknessSpell	missing		-	int
-Bots:AllowPickpocketCommand	missing		-	bool
+Bots:AllowPickpocketCommand	present	crates/zone/src/bot/commands/skills.rs	-	bool
 Bots:BotHealOnLevel	missing		-	bool
 Bots:AutosaveIntervalSeconds	present	crates/zone/src/bot/process.rs	-	int
 Bots:CazicTouchBotsOwner	missing		-	bool

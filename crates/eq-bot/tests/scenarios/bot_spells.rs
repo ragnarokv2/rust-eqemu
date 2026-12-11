@@ -319,6 +319,8 @@ fn a_cleric_bot_buffs_its_owner() {
     tweaks.push(
         "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 202".to_string(),
     );
+    // a new bot has no mana to speak of and regains it slowly: Courage costs none here (the scenario was timing on it)
+    tweaks.push("UPDATE {p}spells_new SET mana = 0 WHERE id = 202".to_string());
     tweaks.push("CREATE TABLE IF NOT EXISTS {p}npc_spells LIKE npc_spells".to_string());
     tweaks.push(
         "INSERT IGNORE INTO {p}npc_spells SELECT * FROM npc_spells WHERE id = 3002".to_string(),
@@ -337,7 +339,7 @@ fn a_cleric_bot_buffs_its_owner() {
         let mut c = st.conn().await;
         let p = st.prefix.clone();
         c.query_drop(format!(
-            "UPDATE {p}bot_data SET mana = 300 WHERE bot_id = {bot_id}"
+            "UPDATE {p}bot_data SET level = 5, mana = 300 WHERE bot_id = {bot_id}"
         ))
         .await
         .unwrap();

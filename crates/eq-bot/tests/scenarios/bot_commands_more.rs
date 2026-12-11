@@ -1088,3 +1088,53 @@ fn copysettings_and_defaultsettings_change_what_is_saved() {
         );
     });
 }
+
+/// `^report` (the bot's health, mana and endurance), `^taunt on` and `^pull` without a target answer the owner
+/// (bot_report.cpp, bot_taunt.cpp, bot_pull.cpp). `^hold` and `^guard` say their answer through the bot's own `RaidGroupSay`
+/// (a chat line the model does not record), so they are not here.
+#[test]
+fn the_report_taunt_and_pull_commands_answer_the_owner() {
+    let mut tweaks = eq_db_repos::bot_scratch::statements("{p}");
+    tweaks.push(
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Bots:Enabled', 'true')"
+            .to_string(),
+    );
+    tweaks.push("UPDATE {p}bot_create_combinations SET classes = 65535".to_string());
+    run_with(tweaks, |st| async move {
+        let mut owner = st.new_character("orderowner", "Orderowner").await;
+        st.enter(&mut owner, "Orderowner").await;
+        let wait = |needle: &'static str| {
+            let owner = &owner;
+            async move {
+                owner
+                    .wait_until(
+                        |m| m.texts.iter().any(|t| t.contains(needle)),
+                        Duration::from_secs(15),
+                    )
+                    .await
+                    .unwrap_or_else(|_| {
+                        panic!(
+                            "never heard {needle:?}: {:?}",
+                            owner.with_model(|m| m.texts.clone())
+                        )
+                    });
+            }
+        };
+        owner.say("^create Botone 1 1 male");
+        wait("Bot Created | Name: Botone").await;
+        owner.say("^spawn Botone");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("spawned");
+        owner.say("^report spawned");
+        wait("Warrior Botone reports: 100.0% health").await;
+        owner.say("^taunt on byname Botone");
+        wait("1 of your bots are now taunting.").await;
+        owner.say("^pull spawned");
+        wait("Your current target is not attackable!").await;
+    });
+}

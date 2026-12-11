@@ -568,7 +568,7 @@ zone/bot.cpp Bot::TryFacingTarget	present	crates/zone/src/bot/ai.rs	-	evidence.t
 zone/bot.cpp Bot::TryFinishingBlow	present	crates/eq-formulas/src/combat.rs	-	
 zone/bot.cpp Bot::TryIdleChecks	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::TryItemClick	present	crates/zone/src/bot/click.rs	-	
-zone/bot.cpp Bot::TryMeditate	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
+zone/bot.cpp Bot::TryMeditate	present	crates/zone/src/bot/ai.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/bot.cpp Bot::TryNonCombatMovementChecks	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::TryPursueTarget	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::UpdateBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
@@ -11237,7 +11237,7 @@ zone/water_map_v2.cpp WaterMapV2::Load	present	crates/eq-map/src/water.rs	-	evid
 zone/water_map_v2.cpp WaterMapV2::ReturnRegionType	present	crates/eq-map/src/water.rs	-	evidence.tsv
 zone/water_map_v2.cpp WaterMapV2::WaterMapV2	present	crates/eq-map/src/water.rs	-	evidence.tsv
 zone/water_map_v2.cpp WaterMapV2::~WaterMapV2	excluded	a destructor	-	evidence.tsv
-zone/waypoints.cpp Bot::RunTo	excluded	S1 bots	-	evidence.tsv
+zone/waypoints.cpp Bot::RunTo	present	crates/zone/src/bot/ai.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/waypoints.cpp Bot::WalkTo	excluded	S1 bots	-	evidence.tsv
 zone/waypoints.cpp Mob::CalculateDistance	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
 zone/waypoints.cpp Mob::FixZ	present	crates/zone/src/movement.rs	-	
@@ -11247,7 +11247,7 @@ zone/waypoints.cpp Mob::NavigateTo	present	crates/zone/src/movement.rs	-
 zone/waypoints.cpp Mob::RotateTo	present	crates/zone/src/movement.rs	-	
 zone/waypoints.cpp Mob::RotateToRunning	present	crates/zone/src/movement.rs	-	evidence.tsv
 zone/waypoints.cpp Mob::RotateToWalking	present	crates/zone/src/movement.rs	-	evidence.tsv
-zone/waypoints.cpp Mob::RunTo	present	crates/zone/src/movement.rs	-	evidence.tsv
+zone/waypoints.cpp Mob::RunTo	present	crates/zone/src/bot/ai.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/waypoints.cpp Mob::SendTo	present	crates/zone/src/movement.rs	-	
 zone/waypoints.cpp Mob::SendToFixZ	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
 zone/waypoints.cpp Mob::StopNavigation	present	crates/zone/src/movement.rs	-	evidence.tsv

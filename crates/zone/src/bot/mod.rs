@@ -112,6 +112,9 @@ pub struct BotState {
     pub spawn_status: bool,
     /// `SetExpansionBitmask`
     pub expansion_bitmask: i32,
+    /// the bot's `HeroicBonusBucket` data buckets (`Mob::CheckHeroicBonusesDataBuckets`), read when it spawns with
+    /// `Character:HeroicStatsUseDataBucketsToScale` on
+    pub heroic_buckets: std::collections::HashMap<String, f32>,
     /// `m_guard_flag`, `m_hold_flag`, `m_attack_flag`, `m_manual_follow` (the `^guard`, `^hold`, `^attack` and
     /// `^follow` orders; commands/orders.rs)
     pub orders: commands::orders::Orders,

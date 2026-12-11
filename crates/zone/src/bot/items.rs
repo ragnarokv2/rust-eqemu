@@ -656,4 +656,22 @@ mod tests {
         })
         .await;
     }
+
+    /// bot.cpp:6326 (`CalcBonuses`): the bot's item bonuses carry `CalcHeroicBonuses` (heroic STA 45: 450 hit points and
+    /// 45 / 20 regen at a multiplier of 1).
+    #[tokio::test]
+    async fn the_items_of_a_bot_carry_their_heroic_bonuses() {
+        let (mut s, bot, owner) = gear().await;
+        let mut heroic = item(5005, 1 << invslot::slotPrimary, 0);
+        heroic.HeroicSta = 45;
+        let mut src = DbItems::default();
+        src.insert(heroic);
+        s.items.source = Box::new(src);
+        s.load_items(vec![5005]).await;
+        give(&mut s, bot, owner, 5005, invslot::slotPrimary).await;
+        s.refresh_npc_item_bonuses();
+        let b = s.entity.npcs[&bot].item_bonuses.clone().expect("bonuses");
+        assert_eq!(b.heroic_max_hp, 450);
+        assert_eq!(b.heroic_hp_regen, 2);
+    }
 }

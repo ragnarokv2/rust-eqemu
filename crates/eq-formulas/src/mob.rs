@@ -202,6 +202,8 @@ input_struct! {
         "heroic_max_hp" heroic_max_hp: i64 = 0,
         "heroic_max_mana" heroic_max_mana: i64 = 0,
         "heroic_max_end" heroic_max_end: i64 = 0,
+        "heroic_hp_regen" heroic_hp_regen: i64 = 0,
+        "heroic_mana_regen" heroic_mana_regen: i64 = 0,
         /// `[RESOURCE_PERCENT_CAP, RESOURCE_AMOUNT_CAP]`
         "HPPercCap" hp_perc_cap: [i32; 2] = [0; 2],
         "ManaPercCap" mana_perc_cap: [i32; 2] = [0; 2],

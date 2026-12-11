@@ -1,6 +1,8 @@
 //! The GM command, opcode and quest-event scenarios in one test binary; serialised by common::SERIAL.
 //! Run them with `cargo test -p eq-bot --test bundle_misc -- --nocapture`.
 
+#[path = "scenarios/bot_bard.rs"]
+mod bot_bard;
 #[path = "scenarios/bot_commands.rs"]
 mod bot_commands;
 #[path = "scenarios/bot_commands_more.rs"]
@@ -9,6 +11,10 @@ mod bot_commands_more;
 mod bot_fight;
 #[path = "scenarios/bot_group.rs"]
 mod bot_group;
+#[path = "scenarios/bot_guard.rs"]
+mod bot_guard;
+#[path = "scenarios/bot_heal_rotation.rs"]
+mod bot_heal_rotation;
 #[path = "scenarios/bot_inventory.rs"]
 mod bot_inventory;
 #[path = "scenarios/bot_leader.rs"]
@@ -25,6 +31,8 @@ mod bot_lua_spells;
 mod bot_lua_timers;
 #[path = "scenarios/bot_pet.rs"]
 mod bot_pet;
+#[path = "scenarios/bot_pull.rs"]
+mod bot_pull;
 #[path = "scenarios/bot_raid.rs"]
 mod bot_raid;
 #[path = "scenarios/bot_script.rs"]
@@ -35,6 +43,8 @@ mod bot_spells;
 mod bot_zoned;
 #[allow(dead_code, unused_imports)]
 mod common;
+#[path = "scenarios/corpse_gate.rs"]
+mod corpse_gate;
 #[path = "scenarios/gm_commands.rs"]
 mod gm_commands;
 #[path = "scenarios/gm_destructive.rs"]

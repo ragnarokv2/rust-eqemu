@@ -17,6 +17,8 @@ use crate::random::ZoneRandom;
 pub struct Plan {
     /// the bot is a member of a group (`!bot_group && !raid` makes `IsAIProcessValid` false)
     pub in_group: bool,
+    /// the bot is in a raid but in none of its groups (`raid && r_group == RAID_GROUPLESS`): it only follows, as if held
+    pub raid_groupless: bool,
     /// where the follow mob stands (`follow_mob->GetPosition()`)
     pub follow_pos: [f32; 4],
     /// where the owner stands (the leash is measured from it)
@@ -207,7 +209,7 @@ fn non_combat_movement(ctx: &mut Ctx, n: &mut Npc, follow_pos: [f32; 4], casting
                 b.process.rest.disable();
             }
             // RunTo
-            movement::navigate_to(ctx, n, goal[0], goal[1], goal[2], Mode::Running);
+            run_to(ctx, n, goal[0], goal[1], goal[2]);
             return true;
         }
     } else if n.moving {
@@ -215,6 +217,40 @@ fn non_combat_movement(ctx: &mut Ctx, n: &mut Npc, follow_pos: [f32; 4], casting
         return true;
     }
     false
+}
+
+/// `Bot::RunTo` (waypoints.cpp:1275): a sitting bot stands first (`if (IsSitting()) Stand()`), then `Mob::RunTo`.
+fn run_to(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32) {
+    if n.appearance == 1 && !n.moving {
+        n.appearance = 0;
+        if let Some(b) = n.bot.as_deref_mut() {
+            b.process.events.push(AiEvent::StoodUp);
+        }
+    }
+    movement::navigate_to(ctx, n, x, y, z, Mode::Running);
+}
+
+/// `PlayerState::Aggressive`
+const AGGRESSIVE_STATE: u32 = 4;
+
+/// `if (!(m_PlayerState & Aggressive)) SendAddPlayerState(Aggressive)` (bot.cpp:2278, 2795): the packet is the server's.
+fn add_aggressive(n: &mut Npc) {
+    if n.player_state & AGGRESSIVE_STATE == 0 {
+        n.player_state |= AGGRESSIVE_STATE;
+        if let Some(b) = n.bot.as_deref_mut() {
+            b.process.events.push(AiEvent::Aggressive(true));
+        }
+    }
+}
+
+/// `if (m_PlayerState & Aggressive) SendRemovePlayerState(Aggressive)` (bot.cpp:2588, 3340)
+fn remove_aggressive(n: &mut Npc) {
+    if n.player_state & AGGRESSIVE_STATE != 0 {
+        n.player_state &= !AGGRESSIVE_STATE;
+        if let Some(b) = n.bot.as_deref_mut() {
+            b.process.events.push(AiEvent::Aggressive(false));
+        }
+    }
 }
 
 /// An order to the bot's pet, for the server's pass (`Server::bot_pet_order`); a bot with no pet ignores it there.
@@ -282,8 +318,8 @@ fn puller_process(n: &mut Npc, plan: &Plan) -> Option<Target> {
 
 /// `Bot::PullingFlagChecks` (bot.cpp:3309): false when the checks ended the pull (no target: the fight is
 /// off; a target that has someone on its hate list: the pull worked and the bot returns).
-/// The pet follows again, or is held back from (or joins) the fight that the pull started. Not yet:
-/// `SendRemovePlayerState(Aggressive)`.
+/// The pet follows again, or is held back from (or joins) the fight that the pull started, and the bot is no longer
+/// aggressive.
 fn pulling_flag_checks(n: &mut Npc, plan: &Plan) -> bool {
     let Some(t) = plan.target else {
         clear_fight(n);
@@ -296,6 +332,7 @@ fn pulling_flag_checks(n: &mut Npc, plan: &Plan) -> bool {
             b.orders.returning = true;
         }
         pet(n, PetAi::PullHated(t.id));
+        remove_aggressive(n);
         return false;
     }
     true
@@ -424,7 +461,7 @@ fn plot_position(
             continue;
         }
         // RunToGoalWithJitter: RunTo, then SetCombatJitter
-        movement::navigate_to(ctx, n, x, y, z, Mode::Running);
+        run_to(ctx, n, x, y, z);
         if jitter.1 > 0
             && let Some(b) = n.bot.as_deref_mut()
         {
@@ -530,6 +567,7 @@ pub(crate) fn engaged_half_runs(n: &Npc, plan: &Plan) -> bool {
     plan.in_group
         && !b.orders.pause_ai
         && !b.orders.hold
+        && !plan.raid_groupless
         && !n.combat.stun.is_active()
         && !n.buffs.mezzed
         && n.appearance != 3
@@ -581,7 +619,7 @@ pub(crate) fn prepare(n: &mut Npc, plan: &mut Plan) {
             b.orders.returning,
             b.stance == crate::bot::stance::PASSIVE,
             b.orders.attacking,
-            b.orders.hold,
+            b.orders.hold || plan.raid_groupless,
         ),
         None => return,
     };
@@ -660,6 +698,7 @@ pub(crate) fn prepare(n: &mut Npc, plan: &mut Plan) {
     if n.buffs.divine_aura {
         return;
     }
+    add_aggressive(n);
     plan.fight = true;
 }
 
@@ -827,7 +866,7 @@ fn engaged_step(ctx: &mut Ctx, n: &mut Npc, mut plan: Plan, rng: &mut dyn ZoneRa
         return true;
     }
     if tar_distance2 + (n.position[2] - t.pos[2]).powi(2) <= plan.leash {
-        movement::navigate_to(ctx, n, t.pos[0], t.pos[1], t.pos[2], Mode::Running);
+        run_to(ctx, n, t.pos[0], t.pos[1], t.pos[2]);
     } else {
         n.combat.hate.clear();
         n.combat.target = None;
@@ -860,7 +899,7 @@ fn blind_move(ctx: &mut Ctx, n: &mut Npc, plan: &Plan, rng: &mut dyn ZoneRandom)
         return false;
     }
     let goal = plan.target.map_or(plan.owner_pos, |t| t.pos);
-    movement::navigate_to(ctx, n, goal[0], goal[1], goal[2], Mode::Running);
+    run_to(ctx, n, goal[0], goal[1], goal[2]);
     if plan.jitter.1 > 0
         && let Some(b) = n.bot.as_deref_mut()
     {
@@ -883,7 +922,7 @@ pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) ->
         return true;
     }
     let (pause, hold) = match n.bot.as_deref() {
-        Some(b) => (b.orders.pause_ai, b.orders.hold),
+        Some(b) => (b.orders.pause_ai, b.orders.hold || plan.raid_groupless),
         None => return false,
     };
     // CheckIfIncapacitated: a paused, stunned, mezzed or dead bot (it stops casting: the server's pass); a rooted
@@ -906,7 +945,7 @@ pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) ->
                     crate::ai::calculate_new_fearpoint(ctx, n, rng);
                 }
                 let t = n.ai.fear_target;
-                movement::navigate_to(ctx, n, t[0], t[1], t[2], Mode::Running);
+                run_to(ctx, n, t[0], t[1], t[2]);
             }
             return true;
         }
@@ -929,7 +968,7 @@ pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) ->
             } else {
                 plan.follow_pos
             };
-            movement::navigate_to(ctx, n, goal[0], goal[1], goal[2], Mode::Running);
+            run_to(ctx, n, goal[0], goal[1], goal[2]);
         }
         return true;
     }
@@ -949,6 +988,7 @@ pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) ->
         pet(n, PetAi::FollowClearGuard);
     }
     pet(n, PetAi::BackOff);
+    remove_aggressive(n);
     n.combat.target = None;
     if let Some(b) = n.bot.as_deref_mut() {
         b.process.combat_round_alert = false;
@@ -1034,6 +1074,19 @@ impl crate::Server {
                     }
                     crate::bot::process::AiEvent::Interrupt => self.interrupt_active_spell(id),
                     crate::bot::process::AiEvent::Meditate => self.bot_meditate(id),
+                    crate::bot::process::AiEvent::StoodUp => {
+                        self.npc_appearance_packet(id, 0, false)
+                    }
+                    crate::bot::process::AiEvent::Aggressive(on) => {
+                        let op = if on {
+                            eq_rof2::ops::OP_PlayerStateAdd
+                        } else {
+                            eq_rof2::ops::OP_PlayerStateRemove
+                        };
+                        let mut b = u32::from(id).to_le_bytes().to_vec();
+                        b.extend(AGGRESSIVE_STATE.to_le_bytes());
+                        self.entity.queue_clients(None, false, op, &b);
+                    }
                     crate::bot::process::AiEvent::Pet(o) => self.bot_pet_order(id, o),
                 }
             }
@@ -1061,7 +1114,7 @@ impl crate::Server {
                 self.bot_heal_rotation_incapacitated(id);
                 continue;
             }
-            if b.orders.hold {
+            if b.orders.hold || plan.raid_groupless {
                 continue;
             }
             let class = n.class_;
@@ -1108,7 +1161,11 @@ impl crate::Server {
                 continue;
             }
             // IsAIProcessValid, HOLDING: no casting checks; a feared, fleeing bot only runs
-            if !plan.in_group || b.orders.hold || (n.ai.currently_fleeing && n.buffs.feared) {
+            if !plan.in_group
+                || b.orders.hold
+                || plan.raid_groupless
+                || (n.ai.currently_fleeing && n.buffs.feared)
+            {
                 continue;
             }
             let engaged = plan.engaged;
@@ -1152,7 +1209,7 @@ impl crate::Server {
                 // TryMeditate: a bot that does not cast sits and stands by the same rule
                 let idle = !moving_needed && !n.moving;
                 if idle {
-                    self.bot_meditate(id);
+                    self.bot_try_meditate(id);
                 }
                 continue;
             }
@@ -1291,8 +1348,29 @@ impl crate::Server {
                     done.insert(id);
                 }
             }
+            // TryMeditate (bot.cpp:2788): what is left once the idle checks did not take the pass, for a bot that stands
+            // still and is not casting (a caster whose think timer was not due, a bard that is not moving)
+            if !done.contains(&id) && !moving && !casting && !moving_needed {
+                self.bot_try_meditate(id);
+            }
         }
         done
+    }
+
+    /// `Bot::TryMeditate` (bot.cpp:2788) for a bot that stands still and is not casting: `BotMeditate(IsSitting())`, then the
+    /// bot is aggressive again (`SendAddPlayerState`: it was made not aggressive by `DoOutOfCombatChecks` this same pass).
+    fn bot_try_meditate(&mut self, id: u16) {
+        self.bot_meditate(id);
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if n.player_state & AGGRESSIVE_STATE == 0 {
+            n.player_state |= AGGRESSIVE_STATE;
+            let mut b = u32::from(id).to_le_bytes().to_vec();
+            b.extend(AGGRESSIVE_STATE.to_le_bytes());
+            self.entity
+                .queue_clients(None, false, eq_rof2::ops::OP_PlayerStateAdd, &b);
+        }
     }
 
     /// `Bot::SetBerserkState` (bot.cpp:3477): a warrior or berserker goes berserk below `Combat:BerserkerFrenzyStart`
@@ -1306,22 +1384,19 @@ impl crate::Server {
         if !matches!(n.class_, 1 | 16) {
             return;
         }
-        let (berserk, name) = (n.combat.berserk, n.name.clone());
+        let (mut berserk, name) = (n.combat.berserk, n.name.clone());
         let ratio = self.fighter_hp_ratio(id);
-        let change = if !berserk && ratio < self.rules.i("Combat:BerserkerFrenzyStart") as f32 {
-            Some((true, BERSERK_START))
-        } else if berserk && ratio > self.rules.i("Combat:BerserkerFrenzyEnd") as f32 {
-            Some((false, BERSERK_END))
-        } else {
-            None
-        };
-        if let Some((on, string_id)) = change {
-            if let Some(body) = self.combat_body(id) {
+        // two ifs in a row, as upstream: a start above the end makes the bot go berserk and stop in the same call
+        let start = !berserk && ratio < self.rules.i("Combat:BerserkerFrenzyStart") as f32;
+        berserk |= start;
+        let stop = berserk && ratio > self.rules.i("Combat:BerserkerFrenzyEnd") as f32;
+        for (happened, string_id) in [(start, BERSERK_START), (stop, BERSERK_END)] {
+            if happened && let Some(body) = self.combat_body(id) {
                 self.message_close_string(body, 200.0, 0, string_id, &[&name]);
             }
-            if let Some(n) = self.entity.npcs.get_mut(&id) {
-                n.combat.berserk = on;
-            }
+        }
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.combat.berserk = berserk && !stop;
         }
     }
 
@@ -1448,12 +1523,17 @@ impl crate::Server {
                 continue;
             };
             let name = eq_db_repos::latin1_decode(&n.name);
-            let in_group = self.groups.get_group_by_client_name(&name).is_some();
+            // IsAIProcessValid: `!bot_group && !raid` ends the AI; a raid member in none of its groups only follows
+            let raid = self.raids.by_member(&name);
+            let raid_groupless =
+                raid.is_some_and(|r| r.group_of(&name) == crate::raids::RAID_GROUPLESS);
+            let in_group = raid.is_some() || self.groups.get_group_by_client_name(&name).is_some();
             let Some(oc) = self.entity.clients.get(&owner) else {
                 continue;
             };
             let owner_client_pos = oc.position;
-            if oc.combat.dead {
+            // IsAIProcessValid: the dead owner is looked at only for a bot of a group or a raid
+            if in_group && oc.combat.dead {
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.combat.target = None;
                     if let Some(b) = n.bot.as_deref_mut() {
@@ -1513,6 +1593,7 @@ impl crate::Server {
             });
             let mut plan = Plan {
                 in_group,
+                raid_groupless,
                 follow_pos,
                 owner_pos,
                 owner_attack,
@@ -1568,6 +1649,7 @@ mod tests {
     fn plan(in_group: bool, follow: [f32; 4]) -> Plan {
         Plan {
             in_group,
+            raid_groupless: false,
             follow_pos: follow,
             owner_pos: follow,
             owner_attack: None,
@@ -1906,7 +1988,9 @@ mod tests {
                 AiEvent::Pet(PetAi::FollowClearGuard),
                 AiEvent::Pulling(9),
                 AiEvent::Interrupt,
-                AiEvent::Pet(PetAi::PullGuard)
+                AiEvent::Pet(PetAi::PullGuard),
+                // bot.cpp:2278: the bot is aggressive once it fights
+                AiEvent::Aggressive(true)
             ]
         );
         n.bot.as_deref_mut().unwrap().process.events.clear();
@@ -1926,6 +2010,8 @@ mod tests {
                 .events
                 .contains(&AiEvent::Pet(PetAi::PullHated(9)))
         );
+        // and it is no longer aggressive (bot.cpp:3341)
+        assert!(b.process.events.contains(&AiEvent::Aggressive(false)));
         n.bot.as_deref_mut().unwrap().process.events.clear();
         // back at the follow mob with the target within 75 (bot.cpp:3262): the flags and the fight are over
         n.position = [0.0, 0.0, 0.0, 0.0];
@@ -2133,5 +2219,156 @@ mod tests {
         let n = &s.entity.npcs[&bot];
         assert!((n.mv.nav[0] as f32 - n.position[0]).abs() < 20.0);
         assert_ne!(n.mv.nav[0], 1.0, "the goal followed the teleport");
+    }
+
+    /// bot.cpp:3477: a warrior goes berserk below the start percent and stops above the end percent; the two checks run
+    /// one after the other, so a start above the end leaves the bot not berserk.
+    #[tokio::test]
+    async fn a_warrior_bot_goes_berserk_and_stops_by_two_checks() {
+        use crate::bot::spawn::bot_from_data;
+        use crate::spell_effects::tests::zone_fixture;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, _owner, _npc) = zone_fixture();
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        s.rules.set("Combat:BerserkerFrenzyStart", "30");
+        s.rules.set("Combat:BerserkerFrenzyEnd", "50");
+        let hp = |s: &mut crate::Server, v: i64| {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.mob.max_hp = 100;
+            n.mob.current_hp = v;
+        };
+        hp(&mut s, 20);
+        s.bot_set_berserk_state(id);
+        assert!(s.entity.npcs[&id].combat.berserk);
+        hp(&mut s, 40);
+        s.bot_set_berserk_state(id);
+        assert!(s.entity.npcs[&id].combat.berserk, "between the two");
+        hp(&mut s, 60);
+        s.bot_set_berserk_state(id);
+        assert!(!s.entity.npcs[&id].combat.berserk);
+        // a start above the end: on and off in the same call
+        s.rules.set("Combat:BerserkerFrenzyStart", "50");
+        s.rules.set("Combat:BerserkerFrenzyEnd", "40");
+        hp(&mut s, 45);
+        s.bot_set_berserk_state(id);
+        assert!(!s.entity.npcs[&id].combat.berserk);
+    }
+
+    /// bot.cpp:3364 (`IsAIProcessValid`: `!bot_group && !raid` ends the AI) and bot.cpp:2186 (a raid member in none of the
+    /// raid's groups only follows): a bot of a raid has its AI, a bot of no group and no raid has not.
+    #[tokio::test]
+    async fn a_bot_of_a_raid_has_its_ai_and_a_groupless_one_only_follows() {
+        use crate::spell_effects::tests::zone_fixture;
+        let (mut s, owner, _npc) = zone_fixture();
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Botty".into(),
+            race: 1,
+            class_: 2,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .owner = Some(owner);
+        let plan = |s: &mut crate::Server| s.bot_ai_plans().remove(&id).unwrap();
+        let p = plan(&mut s);
+        assert!(!p.in_group && !p.raid_groupless, "no group, no raid");
+        let mut r = crate::raids::Raid::new(3, "Aay");
+        r.members.push(crate::raids::RaidMember {
+            name: "Botty".into(),
+            group: 1,
+            bot_id: 7,
+            ..Default::default()
+        });
+        s.raids.raids.insert(3, r);
+        let p = plan(&mut s);
+        assert!(p.in_group && !p.raid_groupless, "in a raid group");
+        s.raids.raids.get_mut(&3).unwrap().members[0].group = crate::raids::RAID_GROUPLESS;
+        let p = plan(&mut s);
+        assert!(
+            p.in_group && p.raid_groupless,
+            "in the raid, in none of its groups"
+        );
+    }
+
+    /// bot.cpp:2588 and 2795: out of combat the bot is made not aggressive (`DoOutOfCombatChecks`), and `TryMeditate`
+    /// makes it aggressive again (once, when it is not).
+    #[tokio::test]
+    async fn an_idle_bot_is_made_not_aggressive_and_meditating_makes_it_so_again() {
+        use crate::spell_effects::tests::zone_fixture;
+        let (mut s, owner, _npc) = zone_fixture();
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        // out of combat, aggressive: the step takes the state away (an event for the server)
+        let mut n = bot();
+        n.player_state = 4;
+        let (handled, _) = run(&mut n, plan(true, [0.0, 0.0, 0.0, 0.0]), 70_000);
+        assert!(handled);
+        assert_eq!(n.player_state & 4, 0);
+        assert!(
+            n.bot
+                .as_deref()
+                .unwrap()
+                .process
+                .events
+                .contains(&AiEvent::Aggressive(false))
+        );
+        // TryMeditate: the state comes back, and the clients are told once
+        s.cl(owner).unwrap().outbox.clear();
+        s.bot_try_meditate(id);
+        s.bot_try_meditate(id);
+        let adds = s
+            .cl(owner)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_PlayerStateAdd)
+            .count();
+        assert_eq!(adds, 1);
+        assert_eq!(s.entity.npcs[&id].player_state & 4, 4);
+    }
+
+    /// waypoints.cpp:1275 (`Bot::RunTo`): a sitting bot stands up when it runs, whatever sent it.
+    #[test]
+    fn a_bot_that_runs_stands_up_first() {
+        let mut n = bot();
+        n.appearance = 1;
+        crate::timer::set_for_test(80_000);
+        let (handled, cmds) = run(&mut n, plan(true, [500.0, 0.0, 0.0, 0.0]), 80_000);
+        assert!(handled && cmds > 0, "it runs to the follow mob");
+        assert_eq!(n.appearance, 0);
+        assert!(
+            n.bot
+                .as_deref()
+                .unwrap()
+                .process
+                .events
+                .contains(&AiEvent::StoodUp)
+        );
     }
 }

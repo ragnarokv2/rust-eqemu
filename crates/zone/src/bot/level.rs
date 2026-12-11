@@ -23,6 +23,17 @@ impl Server {
         }
     }
 
+    /// `Bot::GenerateSpecialAttacks` (bot.cpp:6183): a monk, warrior, ranger or berserker of level 60 or more
+    /// has the triple attack special ability.
+    pub(crate) fn bot_generate_special_attacks(&mut self, bot: u16) {
+        if let Some(n) = self.entity.npcs.get_mut(&bot)
+            && matches!(n.class_, 1 | 4 | 7 | 16)
+            && n.level >= 60
+        {
+            n.ai.special[crate::special_attacks::spec::TRIPLE_ATTACK] = 1;
+        }
+    }
+
     /// `Bot::CalcBotStats(showtext)`: the bot takes its owner's level, its skills are the caps of the level (read
     /// from the caps where they are used), and the stats, resists and hit points are calculated again.
     pub(crate) fn bot_calc_bot_stats(&mut self, bot: u16, showtext: bool) {
@@ -59,6 +70,8 @@ impl Server {
                 }
             }
         }
+        // LoadAAs, GenerateSpecialAttacks
+        self.bot_generate_special_attacks(bot);
         // CalcBonuses
         self.bot_calc_vitals(bot);
         if showtext {
@@ -154,6 +167,26 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use crate::bot::spells::casting::tests::world;
+
+    /// bot.cpp:6183 `Bot::GenerateSpecialAttacks`: triple attack for a monk, warrior, ranger or berserker of level 60+.
+    #[tokio::test]
+    async fn a_bot_of_level_60_gets_triple_attack_by_class() {
+        use crate::special_attacks::spec::TRIPLE_ATTACK;
+        let (mut s, bot, _npc, _owner) = world().await;
+        let set = |s: &mut crate::Server, class: u8, level: u8| {
+            let n = s.entity.npcs.get_mut(&bot).unwrap();
+            n.ai.special[TRIPLE_ATTACK] = 0;
+            n.class_ = class;
+            n.level = level;
+            s.bot_generate_special_attacks(bot);
+            s.entity.npcs[&bot].ai.special[TRIPLE_ATTACK]
+        };
+        assert_eq!(set(&mut s, 7, 59), 0);
+        assert_eq!(set(&mut s, 2, 60), 0, "a cleric never");
+        for class in [1, 4, 7, 16] {
+            assert_eq!(set(&mut s, class, 60), 1);
+        }
+    }
 
     /// bot.cpp:3811, 4002, 7355, exp.cpp:827: a level of 0 is ignored; a client that levels takes its spawned bots with
     /// it (with `Bots:BotLevelsWithOwner`): the level, the maximum hit points, the heal rule, the who-level

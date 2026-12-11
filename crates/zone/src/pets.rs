@@ -3763,4 +3763,94 @@ mod tests {
         s.npc_owned_pets_share_hate();
         assert!(s.entity.npcs[&pet].combat.hate.target().is_none());
     }
+
+    /// bot.cpp:2258-3600: what the AI of a bot orders its pet. A pet that listens is told to attack, to stand back, to
+    /// guard where the bot pulls from and to follow again; an enchanter's animation pet (no Animation Empathy) is told
+    /// nothing of the fight but what `HasPet` alone allows.
+    #[tokio::test]
+    async fn the_ai_of_a_bot_orders_its_pet() {
+        use crate::bot::process::PetAi;
+        let (mut s, bot, _npc, _owner) = crate::bot::spells::casting::tests::world().await;
+        let mut st = PetState::new(bot, b"Warbot".to_vec(), pet_type::NORMAL, 5, 0);
+        st.owner_npc = true;
+        st.owner_bot = true;
+        let mut pet = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+        pet.pet = Some(st);
+        let pet = s.add_npc(pet);
+        let bot_pos = s.entity.npcs[&bot].position;
+        let hate = |s: &Server| s.entity.npcs[&pet].combat.hate.target();
+        let target = |s: &Server| s.entity.npcs[&pet].combat.target;
+        let order = |s: &Server| s.entity.npcs[&pet].pet.as_ref().unwrap().order;
+
+        // the pet is sent after what the bot attacks (the pet's hate list is wiped first)
+        s.entity
+            .npcs
+            .get_mut(&pet)
+            .unwrap()
+            .combat
+            .hate
+            .add(50, 1, 0);
+        s.bot_pet_order(bot, PetAi::Attack(7));
+        assert_eq!((hate(&s), target(&s)), (Some(7), Some(7)));
+        assert!(!s.entity.npcs[&pet].combat.hate.contains(50));
+        // assist adds, target only points
+        s.bot_pet_order(bot, PetAi::Assist(8));
+        assert!(
+            s.entity.npcs[&pet].combat.hate.contains(7)
+                && s.entity.npcs[&pet].combat.hate.contains(8)
+        );
+        assert_eq!(target(&s), Some(8));
+        s.bot_pet_order(bot, PetAi::Target(7));
+        assert_eq!(target(&s), Some(7));
+        // an invalid target leaves the lists
+        s.bot_pet_order(bot, PetAi::Drop(7));
+        assert!(!s.entity.npcs[&pet].combat.hate.contains(7));
+        assert_eq!(target(&s), None);
+        // a pull: the pet forgets the fight and guards where the bot stands
+        s.bot_pet_order(bot, PetAi::PullGuard);
+        assert_eq!(hate(&s), None);
+        assert_eq!(order(&s), crate::pets::PetOrder::Guard);
+        assert_eq!(s.entity.npcs[&pet].guard_point[..3], bot_pos[..3]);
+        // the pull worked: the pet that listens stands back
+        s.entity
+            .npcs
+            .get_mut(&pet)
+            .unwrap()
+            .combat
+            .hate
+            .add(9, 1, 0);
+        s.bot_pet_order(bot, PetAi::PullHated(9));
+        assert_eq!(hate(&s), None);
+        // and the flags end: it follows, the guard spot cleared
+        s.bot_pet_order(bot, PetAi::FollowClearGuard);
+        assert_eq!(order(&s), crate::pets::PetOrder::Follow);
+        assert_eq!(s.entity.npcs[&pet].guard_point, [0.0; 4]);
+
+        // an enchanter's animation pet is not controllable: it is not sent, held back or told to guard; it joins a
+        // pull that worked
+        s.entity.npcs.get_mut(&bot).unwrap().class_ = 14;
+        s.entity
+            .npcs
+            .get_mut(&pet)
+            .unwrap()
+            .pet
+            .as_mut()
+            .unwrap()
+            .pet_type = pet_type::ANIMATION;
+        s.bot_pet_order(bot, PetAi::Attack(7));
+        assert_eq!(hate(&s), None);
+        s.bot_pet_order(bot, PetAi::PullGuard);
+        assert_eq!(order(&s), crate::pets::PetOrder::Follow);
+        s.bot_pet_order(bot, PetAi::PullHated(9));
+        assert_eq!((hate(&s), target(&s)), (Some(9), Some(9)));
+        s.bot_pet_order(bot, PetAi::BackOff);
+        assert_eq!(
+            hate(&s),
+            Some(9),
+            "no back off for a pet that does not obey"
+        );
+        // stand down is the bot's own call (HasPet)
+        s.bot_pet_order(bot, PetAi::StandDown);
+        assert_eq!(hate(&s), None);
+    }
 }

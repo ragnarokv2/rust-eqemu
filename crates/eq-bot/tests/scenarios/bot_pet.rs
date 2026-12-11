@@ -4,7 +4,7 @@
 //! dummy (an NPC with a lot of hit points that does no damage and does not aggro). The bot summons its pet by itself;
 //! the owner targets the dummy and says `^attack`: the pet's damage shows on the dummy; `^release` is
 //! answered (the dummy hits back at whoever hits it, so the pet's fight does not end with it); `^botsummon` brings the
-//! pet to the owner; a camp and a spawn again bring back the pet;
+//! pet to the owner; a camp and a spawn again bring back the pet, and so does zoning with the owner;
 //! `^petsettype` reclaims the pet
 //! and the magician summons a new one, `^petgetlost` lets it go. Only what the client sees is asserted. In this crate "bot" is the test
 //! client: the EQEmu bot is Botmage. Skips without EQEMU_SERVER_DIR.
@@ -50,6 +50,12 @@ fn a_magician_bot_summons_its_pet_and_the_pet_fights_and_follows() {
     tweaks.push(
         "INSERT INTO {p}bot_spells_entries (npc_spells_id, spell_id, type, minlevel, maxlevel, manacost, recast_delay, priority) \
          SELECT 3013, id, 5, classes13, 255, -1, -1, 1 FROM spells_new WHERE effectid1 = 33 AND classes13 <= 20"
+            .to_string(),
+    );
+    // and a zone point back from zone 3 to the start zone
+    tweaks.push(
+        "INSERT INTO {p}zone_points (zone, number, y, x, z, heading, target_zone_id, target_x, target_y, target_z, target_heading, client_version_mask) \
+         SELECT short_name, 91, 10, 10, 3, 0, {zid}, 10, 10, 3, 0, 4294967295 FROM {p}zone WHERE zoneidnumber = 3 AND version = 0 LIMIT 1"
             .to_string(),
     );
     // the dummy of zone 3: many hit points, no damage, no aggro radius
@@ -483,5 +489,36 @@ fn a_magician_bot_summons_its_pet_and_the_pet_fights_and_follows() {
                     ))
                 )
             });
+
+        // zoning: the bot goes with its owner (it is in its group) and takes its pet along: `Bot::Zone` saves the pet,
+        // the new zone loads it again at once, where the AI would take about 10 s to cast one
+        owner.zone_to(st.zid as u16, 0);
+        owner
+            .wait_until(
+                move |m| m.me.zone_id == st.zid as u16 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("the owner zoned back");
+        let arrived = std::time::Instant::now();
+        owner
+            .wait_until(
+                |m| {
+                    m.spawns
+                        .values()
+                        .any(|s| s.info.name.starts_with("Botmage") && !s.info.is_npc)
+                        && m.spawns
+                            .values()
+                            .any(|s| s.info.name.starts_with("Botmage`s_pet"))
+                },
+                Duration::from_secs(20),
+            )
+            .await
+            .expect("the bot and its pet zoned in with the owner");
+        assert!(
+            arrived.elapsed() < Duration::from_secs(6),
+            "the pet was loaded, not cast anew: {:?}",
+            arrived.elapsed()
+        );
     });
 }

@@ -2432,3 +2432,80 @@ async fn applypoison_checks_the_target_and_the_cursor() {
         vec!["No item found on cursor!"]
     );
 }
+
+/// bot_inventory.cpp:338-396: the window lists the 23 equipment slots, worn items green and empty slots yellow.
+#[tokio::test]
+async fn inventorywindow_lists_every_equipment_slot() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 1);
+    target(&mut s, id, a);
+    run(&mut s, id, "^inventorywindow").await;
+    let w = popups(&mut s, id);
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert_eq!(w[0].0, "Alpha's Inventory");
+    assert_eq!(w[0].1.matches("<tr>").count(), 23);
+    assert!(w[0].1.contains("<c \"#FFFF00\">Empty</c>"));
+}
+
+/// bot_appearance.cpp:155-318, bot.cpp:8175: bad arguments answer with their own line; a worn piece takes the colour,
+/// the bot's row is saved; upstream's `*` is no number, so the usage answers it.
+#[tokio::test]
+async fn botdyearmor_checks_its_arguments_and_dyes_a_worn_piece() {
+    let (mut s, id) = server();
+    let (_, m) = run(&mut s, id, "^botdyearmor *").await;
+    assert!(
+        m[0].starts_with("Usage: ^botdyearmor [Material Slot]"),
+        "{m:?}"
+    );
+    assert_eq!(
+        run(&mut s, id, "^botdyearmor 9 1 2 3").await.1,
+        vec![
+            "Valid material slots for this command are:",
+            "Material Slots: * (All), 0 (Head), 1 (Chest), 2 (Arms), 3 (Wrists), 4 (Hands), 5 (Legs), 6 (Feet)"
+        ]
+    );
+    assert_eq!(
+        run(&mut s, id, "^botdyearmor 0 x 2 3").await.1,
+        vec!["Valid Red values for this command are 0 to 255."]
+    );
+    let tables: &[(&str, &str)] = &[];
+    itest::with_scratch(tables, |db| async move {
+        let prefix = db.t("");
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+        for q in eq_db_repos::bot_scratch::statements(&prefix) {
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+        }
+        let (mut s, _) = itest::server(0, db.clone(), vec![]);
+        s.rules.set("Bots:Enabled", "true");
+        s.bot_commands = BotCommands::built_in();
+        s.bot_commands.loaded = true;
+        let id = client(&mut s, "Owner", 9_100_004, 0);
+        let a = spawned(&mut s, id, 41, "Alpha", 1);
+        target(&mut s, id, a);
+        s.entity
+            .npcs
+            .get_mut(&a)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .worn
+            .push(crate::bot::WornItem {
+                slot: 2,
+                item: std::sync::Arc::new(eq_rof2::pod::zeroed()),
+                color: 0,
+                inst: None,
+                charges: 0,
+            });
+        // slot 0 is the head (inventory slot 2)
+        run(&mut s, id, "^botdyearmor 0 255 0 16 target").await;
+        let w = &s.entity.npcs[&a].bot.as_deref().unwrap().worn[0];
+        assert_eq!(w.color, 0x00ff_0010);
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+    })
+    .await;
+}

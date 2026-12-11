@@ -610,7 +610,7 @@ zone/bot_commands/bot_appearance.cpp bot_command_appearance	present	crates/zone/
 zone/bot_commands/bot_appearance.cpp bot_command_beard_color	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_beard_style	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_details	present	crates/zone/src/bot/commands/appearance.rs	-	
-zone/bot_commands/bot_appearance.cpp bot_command_dye_armor	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_appearance.cpp bot_command_dye_armor	present	crates/zone/src/bot/commands/dye.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_eyes	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_face	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_hair_color	present	crates/zone/src/bot/commands/appearance.rs	-	
@@ -680,7 +680,7 @@ zone/bot_commands/bot_inventory.cpp bot_command_inventory	present	crates/zone/sr
 zone/bot_commands/bot_inventory.cpp bot_command_inventory_give	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot_commands/bot_inventory.cpp bot_command_inventory_list	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot_commands/bot_inventory.cpp bot_command_inventory_remove	present	crates/zone/src/bot/commands/inventory.rs	-	
-zone/bot_commands/bot_inventory.cpp bot_command_inventory_window	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_inventory.cpp bot_command_inventory_window	present	crates/zone/src/bot/commands/misc.rs	-	
 zone/bot_commands/bot_item_use.cpp bot_command_item_use	present	crates/zone/src/bot/commands/itemuse.rs	-	
 zone/bot_commands/bot_max_melee_range.cpp bot_command_max_melee_range	present	crates/zone/src/bot/commands/base_toggles.rs	-	
 zone/bot_commands/bot_name.cpp bot_command_suffix	present	crates/zone/src/bot/commands/mod.rs	-	

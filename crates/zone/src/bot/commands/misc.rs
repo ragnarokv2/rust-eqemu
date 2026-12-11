@@ -6,6 +6,7 @@ use super::is_help_or_usage;
 use crate::Server;
 use crate::gmcmd::Sep;
 use crate::gmcmd_rest::CommandHelp;
+use crate::item_data::ItemDataExt;
 
 impl Server {
     /// `bot_command_find_aliases` (bot_find_aliases.cpp:20)
@@ -201,5 +202,54 @@ impl Server {
             chat::YELLOW,
             "You can only set your bots to assist clients that are in your group or raid.",
         );
+    }
+}
+
+impl Server {
+    /// `bot_command_inventory_window` (bot_inventory.cpp:338)
+    pub(super) fn bot_command_inventory_window(&mut self, id: u16, sep: &Sep) {
+        use super::actionable::{AbType, abm};
+        if self.bot_alias_fail(
+            id,
+            "bot_command_inventory_window",
+            &sep.a(0),
+            "inventorywindow",
+        ) {
+            return;
+        }
+        if is_help_or_usage(&sep.a(1)) {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!("Usage: {} [actionable: target]", sep.a(0)),
+            );
+            return;
+        }
+        let (ty, sbl) = self.bot_populate_sbl(id, &sep.a(1), abm::TARGET, Some(&sep.a(2)), 0);
+        if ty == AbType::None {
+            return;
+        }
+        // upstream takes sbl.front() of a list that PopulateSBL left non-empty
+        let Some(&bot) = sbl.first() else {
+            self.bot_msg(id, chat::WHITE, "ActionableBots returned 'nullptr'");
+            return;
+        };
+        let title = format!("{}'s Inventory", self.bot_name_of(bot));
+        let mut text = String::from("<table>");
+        for slot in 0..=22i16 {
+            let item = self.bot_item(bot, slot).map(|w| w.item.name());
+            text += &format!(
+                "<tr><td>{}</td><td>{}{}</c></td></tr>",
+                crate::inventory::possessions_slot_name(slot),
+                if item.is_some() {
+                    "<c \"#00FF00\">"
+                } else {
+                    "<c \"#FFFF00\">"
+                },
+                item.as_deref().unwrap_or("Empty")
+            );
+        }
+        text += "</table>";
+        self.send_popup(id, &title, &text);
     }
 }

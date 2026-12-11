@@ -1308,6 +1308,7 @@ impl Server {
                 .npcs
                 .get(&caster)
                 .filter(|n| n.merc.is_some() || n.bot.is_some())?;
+            // shortcut: no AA foci for a bot (`aa_ranks` of `GetSympatheticFocusEffect`), bots hold no AA state; add them with it
             // a bot's worn items (`GetBotItem`) and their augments, like a client's
             if let Some(b) = &n.bot {
                 for w in &b.worn {

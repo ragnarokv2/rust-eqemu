@@ -13,6 +13,8 @@ use mysql_async::prelude::Queryable;
 const TYPE: u32 = 1900101;
 /// a second NPC next to the first (pets, combat range)
 const OTHER: u32 = 1900102;
+/// a third NPC that has nothing to fight (the first one has always_aggro and keeps to the GM), for the movement calls
+const MOVER: u32 = 1900103;
 
 /// (phase, statements, check expression, expected text): phase 0 is read when the NPC spawns plus a second, phase 1 is
 /// set after that and read a second later
@@ -314,12 +316,12 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetMana() .. ',' .. e.self:GetEndurance()",
         "200,0",
     ),
-    // SetCurrentWP reads back through GetWaypointID; Mesmerize mezzes; the rest only sends packets or has no getter
+    // a free NPC for the movement calls (this one keeps to the GM); SetCurrentWP reads back through GetWaypointID; the rest only sends packets or has no getter
     (
         3,
-        "e.self:SetCurrentWP(3); e.self:Mesmerize(); e.self:SetFlyMode(1); e.self:SetOOCRegen(5); e.self:InterruptSpell(); e.self:RandomizeFeatures(false, false)",
-        "e.self:GetWaypointID() .. ',' .. tostring(e.self:IsMezzed())",
-        "3,true",
+        "eq.spawn2(1900103, 0, 0, e.self:GetX() + 10, e.self:GetY(), e.self:GetZ(), 0); e.self:SetCurrentWP(3); e.self:SetFlyMode(1); e.self:SetOOCRegen(5); e.self:InterruptSpell(); e.self:RandomizeFeatures(false, false)",
+        "e.self:GetWaypointID()",
+        "3",
     ),
     // OP_WearChange and OP_Animation go to the client (the bot counts them below)
     (
@@ -334,6 +336,46 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "m:Kill()",
         "tostring(eq.get_entity_list():GetNPCByNPCTypeID(1900102).valid)",
         "false",
+    ),
+    // RemoveNimbusEffect zeroes the matching slot; SendToFixZ moves at once (no map: z + 0.1); the visual calls only
+    // send packets (the bot counts them below; Opcode checks below)
+    (
+        4,
+        "e.self:RemoveNimbusEffect(5); g7sx, g7sy, g7sz = mv:GetX(), mv:GetY(), mv:GetZ(); mv:SendToFixZ(g7sx + 2, g7sy, g7sz); e.self:SendAppearanceEffect(1, 0, 0, 0, 0); e.self:SendSpellEffect(2, 1000, 0, false, 0); e.self:CameraEffect(500, 1.0); e.self:SendBeginCast(200, 1000); e.self:ProjectileAnimation(gm, 0, true, 1.0)",
+        "e.self:GetNimbusEffect1() .. ',' .. e.self:GetNimbusEffect2() .. ',' .. e.self:GetNimbusEffect3() .. ',' .. tostring(mv:GetX() - g7sx > 1)",
+        "0,8,0,true",
+    ),
+    // RunTo, WalkTo and NavigateTo each send the NPC toward a new point (a command to the same place is ignored while
+    // it walks; none replans within half a second); a few seconds later it has moved
+    (
+        5,
+        "g7x0, g7y0 = mv:GetX(), mv:GetY(); mv:RunTo(g7x0 + 30, g7y0, mv:GetZ())",
+        "'run'",
+        "run",
+    ),
+    (6, "mv:WalkTo(g7x0 + 60, g7y0, mv:GetZ())", "'walk'", "walk"),
+    (
+        7,
+        "mv:NavigateTo(g7x0 + 90, g7y0, mv:GetZ())",
+        "'navigate'",
+        "navigate",
+    ),
+    (8, "", "tostring(math.abs(mv:GetX() - g7x0) > 0.05)", "true"),
+    // StopNavigation: the NPC stands where it was a second later (within a step)
+    (9, "g7x1 = mv:GetX(); mv:StopNavigation()", "'stop'", "stop"),
+    (10, "", "tostring(math.abs(mv:GetX() - g7x1) < 3)", "true"),
+    // TryMoveAlong moves the NPC along its heading; RemoveAllNimbusEffects clears the slots; Mesmerize mezzes
+    (
+        11,
+        "g7px, g7py = mv:GetX(), mv:GetY(); mv:TryMoveAlong(10, 0, false)",
+        "math.floor(math.sqrt((mv:GetX() - g7px) ^ 2 + (mv:GetY() - g7py) ^ 2)) > 5 and 'moved' or 'stayed'",
+        "moved",
+    ),
+    (
+        12,
+        "e.self:RemoveAllNimbusEffects(); e.self:Mesmerize()",
+        "e.self:GetNimbusEffect1() .. ',' .. e.self:GetNimbusEffect2() .. ',' .. e.self:GetNimbusEffect3() .. ',' .. tostring(e.self:IsMezzed())",
+        "0,0,0,true",
     ),
 ];
 
@@ -364,7 +406,7 @@ fn group7c_mob_calls_on_an_npc() {
     let last = CASES.iter().map(|c| c.0).max().unwrap();
     script += &setups(0);
     script += &format!(
-        "  eq.set_timer('t0', 1000)\nend\nfunction event_timer(e)\n  local gm = eq.get_entity_list():GetClientByName('Mobnpcgm')\n  local m = eq.get_entity_list():GetNPCByNPCTypeID({OTHER})\n"
+        "  eq.set_timer('t0', 1000)\nend\nfunction event_timer(e)\n  local gm = eq.get_entity_list():GetClientByName('Mobnpcgm')\n  local m = eq.get_entity_list():GetNPCByNPCTypeID({OTHER})\n  local mv = eq.get_entity_list():GetNPCByNPCTypeID({MOVER})\n"
     );
     for p in 0..=last {
         script += &format!("  if e.timer == 't{p}' then\n  eq.stop_timer('t{p}')\n");
@@ -386,6 +428,9 @@ fn group7c_mob_calls_on_an_npc() {
         ),
         format!(
             "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) VALUES ({OTHER}, 'MobOther', 1, 1, 1, 1000, 0, 1, 0, 1)"
+        ),
+        format!(
+            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg, runspeed, walkspeed) VALUES ({MOVER}, 'MobMover', 1, 1, 1, 1000, 0, 1, 0, 1, 1.25, 0.7)"
         ),
         "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 200".to_string(),
     ];
@@ -431,6 +476,11 @@ fn group7c_mob_calls_on_an_npc() {
             (eq_rof2::ops::OP_WearChange, "OP_WearChange"),
             (eq_rof2::ops::OP_Animation, "OP_Animation"),
             (eq_rof2::ops::OP_Death, "OP_Death"),
+            (eq_rof2::ops::OP_LevelAppearance, "OP_LevelAppearance"),
+            (eq_rof2::ops::OP_SpellEffect, "OP_SpellEffect"),
+            (eq_rof2::ops::OP_CameraEffect, "OP_CameraEffect"),
+            (eq_rof2::ops::OP_BeginCast, "OP_BeginCast"),
+            (eq_rof2::ops::OP_RemoveNimbusEffect, "OP_RemoveNimbusEffect"),
         ] {
             assert!(gm.op_count(op) >= 1, "no {what} arrived");
         }

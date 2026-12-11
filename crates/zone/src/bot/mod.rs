@@ -14,6 +14,7 @@
 
 pub mod aas;
 pub mod ai;
+pub mod apply_spell;
 pub mod base_stats;
 pub mod blocked_buffs;
 pub mod buffs;

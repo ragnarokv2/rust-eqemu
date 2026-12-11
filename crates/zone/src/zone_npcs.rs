@@ -1302,6 +1302,16 @@ impl Server {
         self.refresh_pet_owner_bonuses();
         self.npc_regen_tick();
         self.refresh_npc_item_bonuses();
+        let bots: Vec<u16> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| n.bot.is_some())
+            .map(|(&i, _)| i)
+            .collect();
+        for id in bots {
+            self.bot_process(id).await;
+        }
         self.scan_npc_aggro();
         self.npc_to_npc_aggro_scan();
         self.sync_aggro();

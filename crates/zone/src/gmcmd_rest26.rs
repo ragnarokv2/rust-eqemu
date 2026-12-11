@@ -642,12 +642,24 @@ impl Server {
         } else {
             return false;
         };
-        if !crate::npc::is_player_race(race) {
-            return false;
-        }
-        let Some(z) = self.zone.as_mut() else {
+        let Some(a) = self.roll_features(race, gender) else {
             return false;
         };
+        self.send_illusion(t, &a);
+        true
+    }
+
+    /// The draws of `Mob::RandomizeFeatures` for a mob of `race` and `gender`, without applying them
+    /// (`set_variables` and `send_illusion` are the caller's): None for a race that is no player race.
+    pub(crate) fn roll_features(
+        &mut self,
+        race: u16,
+        gender: u8,
+    ) -> Option<crate::illusion::Appearance> {
+        if !crate::npc::is_player_race(race) {
+            return None;
+        }
+        let z = self.zone.as_mut()?;
         let rng = z.spawns.random.as_mut();
         let mut r = |lo: i32, hi: i32| rng.int(lo, hi);
         let max = u8::MAX;
@@ -753,25 +765,21 @@ impl Server {
             }
             _ => {}
         }
-        self.send_illusion(
-            t,
-            &crate::illusion::Appearance {
-                beard,
-                beard_color: bc,
-                drakkin_details: details,
-                drakkin_heritage: heritage,
-                drakkin_tattoo: tattoo,
-                eye_color_one: eye1,
-                eye_color_two: eye2,
-                face,
-                gender_id: gender,
-                hair: hs,
-                hair_color: hc,
-                race_id: race,
-                ..Default::default()
-            },
-        );
-        true
+        Some(crate::illusion::Appearance {
+            beard,
+            beard_color: bc,
+            drakkin_details: details,
+            drakkin_heritage: heritage,
+            drakkin_tattoo: tattoo,
+            eye_color_one: eye1,
+            eye_color_two: eye2,
+            face,
+            gender_id: gender,
+            hair: hs,
+            hair_color: hc,
+            race_id: race,
+            ..Default::default()
+        })
     }
 }
 

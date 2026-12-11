@@ -135,6 +135,8 @@ pub struct Zone {
     pub spawns: Box<crate::zone_npcs::ZoneSpawns>,
     /// Zone::aa_abilities and aa_ranks (LoadAlternateAdvancement)
     pub aa: std::sync::Arc<crate::aa::AaData>,
+    /// `Zone::merc_templates` and `merc_stance_list` (read with `Mercs:AllowMercs`)
+    pub merc: crate::merc::MercTemplates,
 }
 
 impl Zone {
@@ -217,6 +219,7 @@ impl Zone {
             last_ucss_update: 0,
             spawns: Box::default(),
             aa: Default::default(),
+            merc: Default::default(),
         };
         let id = store.zone_id(&short_name);
         if let Some(r) = store.zone_with_fallback(rules, id, instance_version as i32) {

@@ -24,6 +24,7 @@ pub mod cast;
 pub mod copy_settings;
 pub mod db;
 pub mod defaults;
+pub mod discipline;
 pub mod heal_rotation;
 pub mod inspect;
 pub mod inventory;
@@ -490,6 +491,7 @@ impl Server {
             "bot_command_blocked_buffs" => self.bot_command_blocked_buffs(id, sep, false).await,
             "bot_command_blocked_pet_buffs" => self.bot_command_blocked_buffs(id, sep, true).await,
             "bot_command_track" => self.bot_command_track(id, sep),
+            "bot_command_discipline" => self.bot_command_discipline(id, sep).await,
             "bot_command_update" => self.bot_command_update(id, sep),
             "bot_command_cast" => self.bot_command_cast(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,

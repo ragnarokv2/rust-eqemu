@@ -2259,10 +2259,12 @@ async fn track_shows_the_spawn_window_of_the_best_tracker() {
         vec!["No bots are capable of performing this action"]
     );
     let _ranger = spawned(&mut s, id, 1, "Rangerbot", 4);
-    let mut t = crate::npc_types::NpcType::default();
-    t.trackable = true;
-    t.level = 10;
-    t.name = "a_rat".into();
+    let t = crate::npc_types::NpcType {
+        trackable: true,
+        level: 10,
+        name: "a_rat".into(),
+        ..Default::default()
+    };
     let mut npc = crate::npc::Npc::new(std::sync::Arc::new(t), 0, [12.0, 22.0, 30.0, 0.0], None);
     npc.name = b"a_rat".to_vec();
     npc.level = 10;
@@ -2275,4 +2277,29 @@ async fn track_shows_the_spawn_window_of_the_best_tracker() {
         w[0].1.contains("a rat<br>") && w[0].1.ends_with("</c>"),
         "{w:?}"
     );
+}
+
+/// bot_discipline.cpp:20-275: a grouped bot with an aggressive discipline in its list uses it on the owner's command
+/// (self target), is told when the discipline is on its timer, and the answer counts the bots.
+#[tokio::test]
+async fn discipline_uses_the_bots_aggressive_discipline() {
+    let (mut s, bot, owner) = grouped_world(1).await;
+    assert!(
+        run(&mut s, owner, "^discipline nonsense").await.1[0].starts_with("Incorrect argument")
+    );
+    assert_eq!(
+        run(&mut s, owner, "^discipline aggressive spawned").await.1,
+        vec![
+            "No bots were capable of doing that. This could be because they don't have the ability or things like Line of Sight, range, endurance, etc."
+        ]
+    );
+    let mut sp = crate::spell_effects::tests::spell(1200, 0, 1, 0, false);
+    sp.name = "Fury".into();
+    sp.formula.target_type = 6;
+    sp.formula.good_effect = 1;
+    s.spells.insert_for_test(sp);
+    give_spells(&mut s, bot, &[(1200, 201)]);
+    s.entity.npcs.get_mut(&bot).unwrap().mob.endurance = 1000;
+    let (_, m) = run(&mut s, owner, "^discipline aggressive spawned").await;
+    assert_eq!(m, vec!["Warbot used an aggressive discipline."], "{m:?}");
 }

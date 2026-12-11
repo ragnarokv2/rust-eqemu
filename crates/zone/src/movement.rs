@@ -516,6 +516,16 @@ pub fn teleport(n: &mut Npc, x: f32, y: f32, z: f32, heading: f32) {
     push_teleport(n, x, y, z, heading);
 }
 
+/// `Mob::Teleport` of a mob that follows something to where it follows: the queued teleport has to run before the
+/// AI's `NavigateTo` replaces it. In the C++ the AI thinks only now and then, so the next movement pass (every frame)
+/// runs it first; here the AI runs every pass, and its first `NavigateTo` after the owner has moved (the navigation
+/// goal is the old one) clears the commands. The goal is set to the teleport's end, so `NavigateTo` sees the same
+/// goal and a command waiting and leaves it.
+pub fn teleport_to_follow_goal(n: &mut Npc, x: f32, y: f32, z: f32, heading: f32, now_s: f64) {
+    teleport(n, x, y, z, heading);
+    n.mv.nav = [x as f64, y as f64, z as f64, 0.0, now_s];
+}
+
 /// MobMovementManager::StopNavigation
 pub fn stop_navigation(n: &mut Npc) {
     n.mv.nav[..4].fill(0.0);

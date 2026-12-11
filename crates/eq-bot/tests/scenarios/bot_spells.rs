@@ -710,7 +710,7 @@ fn engaged_cast(
 ) {
     let mut tweaks = base_tweaks();
     tweaks.push(format!(
-        "INSERT IGNORE INTO {{p}}spells_new SELECT * FROM spells_new WHERE id = {spell}"
+        "INSERT IGNORE INTO {{p}}spells_new SELECT * FROM spells_new WHERE id IN ({spell}, 202)"
     ));
     tweaks.push(format!(
         "UPDATE {{p}}spells_new SET mana = 0 WHERE id = {spell}"
@@ -731,7 +731,8 @@ fn engaged_cast(
         }
         // a character name starts with a capital
         let name = format!("{}{}", user[..1].to_uppercase(), &user[1..]);
-        let (owner, bot_id) = owner_with_bot(&st, user, &name, class, gid).await;
+        let (owner, bot_id) =
+            owner_with_bot_as(&st, user, &name, class, gid, spell_type == 9).await;
         let mut c = st.conn().await;
         let p = st.prefix.clone();
         c.query_drop(format!(
@@ -775,8 +776,13 @@ fn engaged_cast(
                 .copied()
                 .unwrap_or(0)
         };
-        let before = owner.with_model(begins);
         owner.target_id(dummy);
+        if spell_type == 9 {
+            // a dispel needs a buff on its target: the GM owner puts Courage (202) on the dummy (a GM may cast on anything)
+            owner.say("#castspell 202");
+            tokio::time::sleep(Duration::from_secs(3)).await;
+        }
+        let before = owner.with_model(begins);
         if commanded {
             // a charm, a fear and the like are cast only when the owner commands it (`^cast <spell type>`)
             owner.say(&format!("^cast {spell_type}"));
@@ -836,4 +842,102 @@ fn a_necromancer_bot_casts_its_fear() {
 #[test]
 fn an_enchanter_bot_casts_its_charm() {
     engaged_cast("charmowner", 14, 3014, 300, 12, 12, 920, 1900094, true);
+}
+
+/// A cleric bot (level 60, in a group with its GM owner) with `spell` (a real spell, free of mana) as its only
+/// `spell_type` spell, a group type that needs one member in need (`^spelltargetcount`): the owner is hurt (`#damage`)
+/// or poisoned (`ailment`, a real spell: Tainted Breath, 277, a poison on the owner), and the owner sees the bot begin casting (OP_BeginCast).
+fn group_cast(user: &'static str, spell: u32, spell_type: u32, gid: u32, ailment: Option<u32>) {
+    let mut tweaks = base_tweaks();
+    tweaks.push(format!(
+        "INSERT IGNORE INTO {{p}}spells_new SELECT * FROM spells_new WHERE id IN ({spell}, {})",
+        ailment.unwrap_or(0)
+    ));
+    tweaks.push(format!(
+        "UPDATE {{p}}spells_new SET mana = 0 WHERE id = {spell}"
+    ));
+    tweaks.push("CREATE TABLE IF NOT EXISTS {p}npc_spells LIKE npc_spells".to_string());
+    tweaks.push(
+        "INSERT IGNORE INTO {p}npc_spells SELECT * FROM npc_spells WHERE id = 3002".to_string(),
+    );
+    tweaks.push(format!(
+        "INSERT INTO {{p}}bot_spells_entries (npc_spells_id, spell_id, type, minlevel, maxlevel, manacost, recast_delay, priority) \
+         VALUES (3002, {spell}, {spell_type}, 1, 255, -1, -1, 1)"
+    ));
+    run_with(tweaks, move |st| async move {
+        if st.zid == 3 {
+            eq_bot::skip("start zone 3 is the zone the owner zones to");
+            return;
+        }
+        let name = format!("{}{}", user[..1].to_uppercase(), &user[1..]);
+        let (owner, bot_id) = owner_with_bot_as(&st, user, &name, 2, gid, true).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        c.query_drop(format!(
+            "UPDATE {p}bot_data SET level = 60, mana = 1000 WHERE bot_id = {bot_id}"
+        ))
+        .await
+        .unwrap();
+        owner.zone_to(3, 0);
+        owner
+            .wait_until(
+                |m| m.me.zone_id == 3 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("the owner zoned");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the bot zoned in with its owner");
+        owner.say(&format!("^spelltargetcount {spell_type} 1 spawned"));
+        owner.say(&format!("^spellholds {spell_type} 0 spawned"));
+        owner.say(&format!("^spellmaxthresholds {spell_type} 100 spawned"));
+        owner.say(&format!("^spellaggrochecks {spell_type} 0 spawned"));
+        let begins = |m: &eq_bot::model::Model| {
+            m.op_counts
+                .get(&eq_rof2::ops::OP_BeginCast.0)
+                .copied()
+                .unwrap_or(0)
+        };
+        let me = owner.with_model(|m| m.me.id);
+        owner.target_id(me);
+        let b0 = owner.with_model(begins);
+        owner.say(&match ailment {
+            Some(id) => format!("#castspell {id}"),
+            None => "#damage 6".to_string(),
+        });
+        owner
+            .wait_until(|m| begins(m) > b0, Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the bot begins casting spell {spell} of type {spell_type}: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.clone())
+                )
+            });
+    });
+}
+
+/// `Bot::BotCastHeal` (botspellsai.cpp:514): a cleric bot heals its hurt group with Word of Healing (136), the group heal of
+/// its list (type 29).
+#[test]
+fn a_cleric_bot_casts_its_group_heal() {
+    group_cast("grphealowner", 136, 29, 921, None);
+}
+
+/// `Bot::BotCastCure`: a cleric bot cures its poisoned group with Word of Restoration (1521), the group cure of its
+/// list (type 25).
+#[test]
+fn a_cleric_bot_casts_its_group_cure() {
+    group_cast("grpcureowner", 1521, 25, 922, Some(277));
+}
+
+/// A magician bot dispels the buff of its target with Cancel Magic (48, magician level 10), the dispel of its list (type 9).
+#[test]
+fn a_magician_bot_casts_its_dispel() {
+    engaged_cast("dispelowner", 13, 3013, 48, 9, 12, 923, 1900095, false);
 }

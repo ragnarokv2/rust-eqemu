@@ -450,3 +450,89 @@ fn a_yttrium_weapon_hurts_lord_seru() {
         me_bot.with_model(|m| assert!(!swings(m).contains(&-5), "{:?}", swings(m)));
     });
 }
+
+/// `^bottitle`, `^botsuffix`, `^botsurname` (bot_name.cpp) set the target bot's names and save them (`bot_data.title`,
+/// `suffix`, `last_name`; `_` is a space), and `^botclone` (bot_bot.cpp:92) makes a second bot of the same class and race
+/// under a new name for the same owner, with the same titles.
+#[test]
+fn a_bots_names_are_saved_and_a_clone_copies_them() {
+    let mut tweaks = eq_db_repos::bot_scratch::statements("{p}");
+    tweaks.push(
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Bots:Enabled', 'true')"
+            .to_string(),
+    );
+    tweaks.push("UPDATE {p}bot_create_combinations SET classes = 65535".to_string());
+    run_with(tweaks, |st| async move {
+        // ^botclone needs a GM account (its default access level is GMMgmt)
+        let mut owner = st.new_gm("nameowner", "Nameowner").await;
+        st.enter(&mut owner, "Nameowner").await;
+        let wait = |needle: &'static str| {
+            let owner = &owner;
+            async move {
+                owner
+                    .wait_until(
+                        |m| m.texts.iter().any(|t| t.contains(needle)),
+                        Duration::from_secs(15),
+                    )
+                    .await
+                    .unwrap_or_else(|_| {
+                        panic!(
+                            "never heard {needle:?}: {:?}",
+                            owner.with_model(|m| m.texts.clone())
+                        )
+                    });
+            }
+        };
+        owner.say("^create Botone 1 1 male");
+        wait("Bot Created | Name: Botone").await;
+        owner.say("^spawn Botone");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the bot is in the zone");
+        assert!(owner.target_name("Botone"));
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        owner.say("^bottitle Sir");
+        wait("Bot Title Saved.").await;
+        owner.say("^botsuffix the_Bold");
+        wait("Bot Suffix Saved.").await;
+        owner.say("^botsurname Smith");
+        wait("Bot Surname Saved.").await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        let row: Option<(String, String, String)> = c
+            .query_first(format!(
+                "SELECT title, suffix, last_name FROM {p}bot_data WHERE name = 'Botone'"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            row,
+            Some(("Sir".into(), "the Bold".into(), "Smith".into())),
+            "title, suffix and surname are saved"
+        );
+        owner.say("^botclone Bottwo");
+        let mut clone = None;
+        for _ in 0..50 {
+            clone = c
+                .query_first::<(u8, i16, String, String), _>(format!(
+                    "SELECT class, race, title, suffix FROM {p}bot_data WHERE name = 'Bottwo'"
+                ))
+                .await
+                .unwrap();
+            if clone.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        assert_eq!(
+            clone,
+            Some((1, 1, "Sir".into(), "the Bold".into())),
+            "the clone is a Human Warrior with the same titles: {:?}",
+            owner.with_model(|m| m.texts.clone())
+        );
+    });
+}

@@ -21,6 +21,7 @@ pub mod cure;
 pub mod immunity;
 pub mod list;
 pub mod mez;
+pub mod min_levels;
 pub mod names;
 pub mod nukes;
 pub mod prioritized;

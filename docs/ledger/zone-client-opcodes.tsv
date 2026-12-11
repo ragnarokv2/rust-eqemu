@@ -309,7 +309,7 @@ OP_TradeSkillRecipeInspect	present	crates/zone/src/ops_w3.rs	tests/scenarios/unc
 OP_Trader	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x4ef5; decoded by the RoF2 patch
 OP_TraderBuy	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; no RoF2 number; decoded by the RoF2 patch
 OP_TraderShop	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x31df; decoded by the RoF2 patch
-OP_Translocate	present	crates/zone/src/client_packet.rs	tests/scenarios/gm_events_translocate.rs tests/scenarios/opcodes.rs	connected; RoF2 0x6580; upstream's handler tests app->size!=sizeof(Translocate_Struct)
+OP_Translocate	present	crates/zone/src/client_packet.rs	tests/g7c/lua_client_calls.rs tests/scenarios/gm_events_translocate.rs tests/scenarios/opcodes.rs	connected; RoF2 0x6580; upstream's handler tests app->size!=sizeof(Translocate_Struct)
 OP_TributeItem	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x4f3e; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(TributeItem_Struct)
 OP_TributeMoney	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x58fb; upstream's handler tests app->size!=sizeof(TributeMoney_Struct)
 OP_TributeNPC	present	crates/zone/src/client_packet.rs	tests/ops_eq/zone_opcodes.rs	connected; no RoF2 number

@@ -1994,6 +1994,22 @@ pub enum MobOp {
     },
     /// `Bot:RemoveBotItem(item_id)` (`Bot::RemoveBotItem`)
     BotRemoveItem(u32),
+    /// `Bot:ApplySpell`, `ApplySpellGroup`, `ApplySpellRaid` (`Bot::ApplySpell`) and `SetSpellDuration`, ...`Group`,
+    /// ...`Raid` (`Bot::SetSpellDuration`, with `set_duration`): `kind` 0 solo, 1 group, 2 raid
+    BotApplySpell {
+        spell: i32,
+        duration: i32,
+        level: i32,
+        kind: u8,
+        allow_pets: bool,
+        raid_group_only: bool,
+        set_duration: bool,
+    },
+    /// `Bot:DeleteBot()` (`Bot::DeleteBot`), `Bot:ReloadBotSpells()` (`AI_AddBotSpells`) and `Bot:ReloadBotSpellSettings()`
+    /// (`LoadBotSpellSettings`): `what` 0, 1, 2
+    BotReload {
+        what: u8,
+    },
     /// `Bot:GetSpellRecastTimer` and its siblings (the owner is told of a bad id), `Set...Timer` and `Clear...Timer`:
     /// `op` 0 get (the message only), 1 set, 2 clear; `kind` 0 spell recast, 1 discipline reuse, 2 item reuse; `id` the
     /// spell or item (0: all); `value` the delay in ms (0: the spell's or item's own)

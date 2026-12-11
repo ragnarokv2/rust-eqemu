@@ -858,7 +858,32 @@ impl Server {
             .bot
             .as_deref()
             .map_or(0, |b| b.bot_id);
-        // Bot::DeleteBot: the bot leaves its group and raid
+        if !self.bot_delete_bot(bot).await {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!("Failed to delete '{name}' due to database error"),
+            );
+            return;
+        }
+        self.bot_camp(bot, false).await;
+        self.bot_msg(
+            id,
+            chat::WHITE,
+            &format!("Successfully deleted bot '{name}' (id: {bot_id})"),
+        );
+    }
+
+    /// `Bot::DeleteBot`: the bot leaves its group and raid, its rows go and its pet is let go (the camp that follows
+    /// is the caller's: `^botdelete` camps, `Lua_Bot::DeleteBot` does not). False when the database refuses.
+    pub(crate) async fn bot_delete_bot(&mut self, bot: u16) -> bool {
+        let name = self.bot_name_of(bot);
+        let bot_id = self
+            .entity
+            .npcs
+            .get(&bot)
+            .and_then(|n| n.bot.as_deref())
+            .map_or(0, |b| b.bot_id);
         let bot_name = self.mob_latin1_name(bot).unwrap_or_default();
         if let Some(gid) = self
             .groups
@@ -871,21 +896,11 @@ impl Server {
             self.bot_remove_from_raid(bot).await;
         }
         if !bdb::delete_bot(&self.db, bot_id, &name, self.rules.b("Bots:BotSoftDeletes")).await {
-            self.bot_msg(
-                id,
-                chat::WHITE,
-                &format!("Failed to delete '{name}' due to database error"),
-            );
-            return;
+            return false;
         }
         // Bot::DeletePet lets the pet go before the camp, which then finds none to depop
         self.bot_orphan_pet(bot);
-        self.bot_camp(bot, false).await;
-        self.bot_msg(
-            id,
-            chat::WHITE,
-            &format!("Successfully deleted bot '{name}' (id: {bot_id})"),
-        );
+        true
     }
 
     /// `bot_command_camp` (bot_bot.cpp:48)

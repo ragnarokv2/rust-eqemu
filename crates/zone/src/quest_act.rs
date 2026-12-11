@@ -131,8 +131,32 @@ impl Server {
                 }
                 self.send_buffs_to_own_client(id);
             }
-            ActOp::Attack { target, hand } => {
-                self.melee_swing(id, target as u16, hand).await;
+            ActOp::Attack {
+                target,
+                hand,
+                from_riposte,
+                opts,
+            } => {
+                // the options table of `Mob:Attack` is the `ExtraAttackOptions` of the swing
+                let saved = opts.map(|o| {
+                    std::mem::replace(
+                        &mut self.attack_ctx,
+                        crate::special_attacks::AttackCtx {
+                            damage_percent: o.damage_percent,
+                            damage_flat: o.damage_flat,
+                            armor_pen_percent: o.armor_pen_percent,
+                            armor_pen_flat: o.armor_pen_flat,
+                            hate_percent: o.hate_percent,
+                            hate_flat: o.hate_flat,
+                            ..Default::default()
+                        },
+                    )
+                });
+                self.melee_swing_ex(id, target as u16, hand, from_riposte)
+                    .await;
+                if let Some(s) = saved {
+                    self.attack_ctx = s;
+                }
             }
             ActOp::RangedAttack { target, throwing } => {
                 let target = target as u16;
@@ -586,6 +610,45 @@ mod tests {
         };
         assert_eq!(interrupt(&mut s, 4200), [12686]);
         assert_eq!(interrupt(&mut s, 0), [439]);
+    }
+
+    /// `Mob:Attack(other, hand, from_riposte, .., options)`: the swing runs with the options table as its
+    /// `ExtraAttackOptions` and the attack context is back to the default afterwards.
+    #[tokio::test]
+    async fn a_script_attack_runs_with_its_options_and_restores_the_context() {
+        let (mut s, c, n) = zone_fixture();
+        s.quest_act(
+            n,
+            ActOp::Attack {
+                target: u32::from(c),
+                hand: 13,
+                from_riposte: false,
+                opts: Some(eq_quest_lua::AttackOptions {
+                    damage_percent: 2.0,
+                    hate_percent: 3.0,
+                    hate_flat: 7,
+                    ..Default::default()
+                }),
+            },
+        )
+        .await;
+        assert_eq!(
+            s.attack_ctx,
+            crate::special_attacks::AttackCtx::default(),
+            "the options of the call do not outlive it"
+        );
+        // a plain swing leaves the context as it was too
+        s.quest_act(
+            c as u16,
+            ActOp::Attack {
+                target: u32::from(n),
+                hand: 13,
+                from_riposte: false,
+                opts: None,
+            },
+        )
+        .await;
+        assert_eq!(s.attack_ctx, crate::special_attacks::AttackCtx::default());
     }
 
     #[tokio::test]

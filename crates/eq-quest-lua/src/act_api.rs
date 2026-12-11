@@ -50,10 +50,13 @@ pub enum ActOp {
         level: u8,
         undead: bool,
     },
-    /// `Mob:Attack(other[, hand])`
+    /// `Mob:Attack(other[, hand[, from_riposte[, is_strikethrough[, is_from_spell[, options]]]]])`
     Attack {
         target: u32,
         hand: i32,
+        from_riposte: bool,
+        /// the `ExtraAttackOptions` table of the 6th argument
+        opts: Option<AttackOptions>,
     },
     /// `Mob:RangedAttack(other)` (false) / `ThrowingAttack(other)` (true)
     RangedAttack {
@@ -189,6 +192,31 @@ pub(crate) fn area_op(host: &std::rc::Rc<dyn crate::host::QuestHost>, who: EntRe
 }
 
 /// `(affect_caster, resist_adjust, max_targets)` of an `AreaSpell` call
+/// The `ExtraAttackOptions` of `Mob:Attack`'s table (lua_mob.cpp:134): damage, armor penetration and hate; the table also
+/// reads `crit_percent` and `crit_flat`, which no attack code reads upstream.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AttackOptions {
+    pub damage_percent: f32,
+    pub damage_flat: i64,
+    pub armor_pen_percent: f32,
+    pub armor_pen_flat: i32,
+    pub hate_percent: f32,
+    pub hate_flat: i32,
+}
+
+impl Default for AttackOptions {
+    fn default() -> Self {
+        Self {
+            damage_percent: 1.0,
+            damage_flat: 0,
+            armor_pen_percent: 0.0,
+            armor_pen_flat: 0,
+            hate_percent: 1.0,
+            hate_flat: 0,
+        }
+    }
+}
+
 pub(crate) type AreaSpellRest = (Option<bool>, Option<i32>, Option<i32>);
 
 pub(crate) fn area_spell_op(center: EntRef, spell: u32, rest: AreaSpellRest) -> ActOp {
@@ -320,19 +348,56 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         });
     }
+    // Attack(other[, hand[, from_riposte[, is_strikethrough[, is_from_spell[, options]]]]]) (lua_mob.cpp:109 .. 134);
+    // shortcut: is_strikethrough and is_from_spell are read and dropped
+    #[allow(clippy::type_complexity)]
     m.add_method(
         "Attack",
-        |_, e, (o, hand): (Option<AnyUserData>, Option<i32>)| {
+        |_,
+         e,
+         (o, hand, from_riposte, _strikethrough, _from_spell, options): (
+            Option<AnyUserData>,
+            Option<i32>,
+            Option<bool>,
+            Option<bool>,
+            Option<bool>,
+            Option<mlua::Table>,
+        )| {
             let t = other(o);
             // shortcut: true when the target is a live mob other than this one, the engine's own checks
             // (reach, immunity) decide the swing
             let ok = t.kind != EntKind::Null && t.id != e.r.id && e.r.kind != EntKind::Null;
             if ok {
+                let opts = options.map(|t| {
+                    let mut o = AttackOptions::default();
+                    // a key of the wrong type keeps its default, as a failed `object_cast` does
+                    if let Ok(Some(v)) = t.get::<Option<f32>>("damage_percent") {
+                        o.damage_percent = v;
+                    }
+                    if let Ok(Some(v)) = t.get::<Option<i64>>("damage_flat") {
+                        o.damage_flat = v;
+                    }
+                    if let Ok(Some(v)) = t.get::<Option<f32>>("armor_pen_percent") {
+                        o.armor_pen_percent = v;
+                    }
+                    if let Ok(Some(v)) = t.get::<Option<i32>>("armor_pen_flat") {
+                        o.armor_pen_flat = v;
+                    }
+                    if let Ok(Some(v)) = t.get::<Option<f32>>("hate_percent") {
+                        o.hate_percent = v;
+                    }
+                    if let Ok(Some(v)) = t.get::<Option<i32>>("hate_flat") {
+                        o.hate_flat = v;
+                    }
+                    o
+                });
                 act(
                     e,
                     ActOp::Attack {
                         target: t.id,
                         hand: hand.unwrap_or(13),
+                        from_riposte: from_riposte.unwrap_or(false),
+                        opts,
                     },
                 );
             }

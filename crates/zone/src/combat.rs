@@ -2482,6 +2482,11 @@ impl Server {
             base =
                 (base as f32 * self.attack_ctx.damage_percent) as i64 + self.attack_ctx.damage_flat;
         }
+        // ... and hate_percent, then hate_flat (attack.cpp:1708)
+        if self.attack_ctx != crate::special_attacks::AttackCtx::default() {
+            hate = (hate as f32 * self.attack_ctx.hate_percent) as i64
+                + i64::from(self.attack_ctx.hate_flat);
+        }
         // ShieldEquipDmgMod (SPA 349): more base damage and hate for a primary hand hit with a shield on
         let shield_inc = a.spellbonuses.more.shield_equip_dmg_mod
             + a.itembonuses.more.shield_equip_dmg_mod

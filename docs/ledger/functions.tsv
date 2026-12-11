@@ -6343,8 +6343,8 @@ zone/lua_parser_events.cpp handle_bot_damage	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_death	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_entity_variable	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_equip_item	excluded	S1 bots	-	evidence.tsv
-zone/lua_parser_events.cpp handle_bot_level_down	excluded	S1 bots	-	evidence.tsv
-zone/lua_parser_events.cpp handle_bot_level_up	excluded	S1 bots	-	evidence.tsv
+zone/lua_parser_events.cpp handle_bot_level_down	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/lua_parser_events.cpp handle_bot_level_up	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/lua_parser_events.cpp handle_bot_null	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_payload	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_popup_response	excluded	S1 bots	-	evidence.tsv
@@ -10144,7 +10144,7 @@ zone/queryserv.cpp QueryServ::SendQuery	present	crates/zone/src/lib.rs	-
 zone/queryserv.cpp QueryServ::~QueryServ	excluded	a destructor	-	evidence.tsv
 zone/quest_db.cpp QuestDB::QuestDB	excluded	construction	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::AddVar	excluded	Perl only: only PerlembParser overrides it, QuestInterface::AddVar is empty for Lua (S3 Perl)	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSub	excluded	S1 bots	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSubGlobal	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSubLocal	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::ClearInterfaces	excluded	S3 Perl: the registry of quest interfaces (Perl and Lua); the port has Lua only	-	evidence.tsv
@@ -10155,7 +10155,7 @@ zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventNPC	present
 zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventPlayer	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventSpell	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::DispatchEventZone	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
-zone/quest_parser_collection.cpp QuestParserCollection::EventBot	excluded	S1 bots	-	evidence.tsv
+zone/quest_parser_collection.cpp QuestParserCollection::EventBot	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/quest_parser_collection.cpp QuestParserCollection::EventBotGlobal	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::EventBotLocal	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::EventBotMerc	excluded	S1 bots	-	evidence.tsv

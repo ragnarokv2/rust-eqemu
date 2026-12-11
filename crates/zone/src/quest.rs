@@ -143,6 +143,17 @@ enum Req {
         snap: Snapshot,
         reply: Sender<Back>,
     },
+    /// `EventBot`: the NPC events of a bot go to `bot.lua` / `global_bot.lua`
+    Bot {
+        event: Event,
+        npc: u32,
+        init: Option<EntRef>,
+        data: String,
+        extra_data: u32,
+        extra: Vec<EntRef>,
+        snap: Snapshot,
+        reply: Sender<Back>,
+    },
     Player {
         event: Event,
         client: u32,
@@ -1475,6 +1486,26 @@ fn engine_thread(
                 },
                 reply,
             ),
+            Req::Bot {
+                event,
+                npc,
+                init,
+                data,
+                extra_data,
+                extra,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| {
+                    if e.bot_has_sub(event) {
+                        e.event_bot(event, npc, init, &data, extra_data, &extra)
+                    } else {
+                        0
+                    }
+                },
+                reply,
+            ),
             Req::Player {
                 event,
                 client,
@@ -2251,17 +2282,34 @@ impl Server {
             snap.insert(npc as u32, self.npc_info(n));
         }
         let (data, extra_v) = (data.to_string(), extra.to_vec());
-        let r = self.quest_call(|reply| Req::Npc {
-            event,
-            npc: npc as u32,
-            init,
-            data,
-            extra_data,
-            extra: extra_v,
-            trade: None,
-            snap,
-            reply,
-        });
+        // a bot's events are `parse->EventBot`: `bot.lua`, not the NPC scripts
+        let is_bot = known
+            .or_else(|| self.entity.npcs.get(&npc))
+            .is_some_and(|n| n.bot.is_some());
+        let r = if is_bot {
+            self.quest_call(|reply| Req::Bot {
+                event,
+                npc: npc as u32,
+                init,
+                data,
+                extra_data,
+                extra: extra_v,
+                snap,
+                reply,
+            })
+        } else {
+            self.quest_call(|reply| Req::Npc {
+                event,
+                npc: npc as u32,
+                init,
+                data,
+                extra_data,
+                extra: extra_v,
+                trade: None,
+                snap,
+                reply,
+            })
+        };
         self.quest_apply(r.actions);
         r.ret
     }

@@ -279,6 +279,7 @@ impl Server {
         let mod_hit;
         let hit = {
             use eq_quest_lua::ModVal::{Bool, Num};
+            let opts = self.damage_opts;
             let e = |s: &Server| {
                 vec![
                     ("self", s.mod_mob(target)),
@@ -286,8 +287,8 @@ impl Server {
                     ("value", Num(hit.damage_done as f64)),
                     ("spell_id", Num(f64::from(spell.map_or(0, |s| s.0)))),
                     ("skill_used", Num(hit.skill as f64)),
-                    ("avoidable", Bool(spell.is_none())),
-                    ("buff_slot", Num(-1.0)),
+                    ("avoidable", Bool(opts.map_or(spell.is_none(), |o| o.0))),
+                    ("buff_slot", Num(opts.map_or(-1.0, |o| f64::from(o.1)))),
                     ("buff_tic", Bool(dot)),
                     ("special", Num(0.0)),
                 ]

@@ -1712,7 +1712,23 @@ mod tests {
                 .any(|(id, dmg, _)| id == a && dmg == 10),
             "the script's attacker is on the hate list"
         );
-        s.quest_damage_area(a, 20, 10, 2, false).await;
+        // Mob:Damage(.., avoidable, buffslot, buff_tic): the extra arguments are carried and cleared again
+        s.quest_do(eq_quest_lua::HostAction::MobOp {
+            id: u32::from(near),
+            op: MobOp::Damage {
+                from: u32::from(a),
+                damage: 10,
+                spell_id: 0,
+                skill: 1,
+                avoidable: false,
+                buffslot: 2,
+                buff_tic: true,
+            },
+        })
+        .await;
+        assert_eq!(hp(&s, near), 980);
+        assert_eq!(s.damage_opts, None, "the call's flags do not outlive it");
+        s.quest_damage_area(a, 10, 10, 2, false).await;
         assert_eq!((hp(&s, near), hp(&s, far)), (970, 1000), "within 10 only");
         s.quest_damage_area(a, 5, 0, 2, true).await;
         assert_eq!(

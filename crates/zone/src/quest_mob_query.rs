@@ -95,6 +95,20 @@ impl Server {
         spell_id: i32,
         skill: i32,
     ) {
+        self.quest_damage_dot(from, to, damage, spell_id, skill, false)
+            .await;
+    }
+
+    /// `Mob::Damage` of a script, `buff_tic` as the `iBuffTic` of the C++ (a damage over time tick)
+    pub(crate) async fn quest_damage_dot(
+        &mut self,
+        from: u16,
+        to: u16,
+        damage: i64,
+        spell_id: i32,
+        skill: i32,
+        buff_tic: bool,
+    ) {
         let hit = eq_formulas::combat::DamageHitInfo {
             damage_done: damage,
             skill: usize::try_from(skill).unwrap_or(0),
@@ -121,7 +135,7 @@ impl Server {
             let dmg = damage.min(n.current_hp);
             n.combat.add_hate(from, damage, dmg, rampage);
         }
-        Box::pin(self.apply_damage(from, to, &hit, spell, false)).await;
+        Box::pin(self.apply_damage(from, to, &hit, spell, buff_tic)).await;
     }
 
     /// `EntityList::DamageArea`: every client / NPC other than the sender, within `distance` (0 = all of the zone;

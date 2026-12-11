@@ -619,6 +619,8 @@ pub struct Server {
     /// script task selectors (client, mob, tasks, ignore cooldown) waiting for their shared task levels
     /// (quest.rs `quest_process`)
     pub pending_task_selectors: Vec<(u16, u16, Vec<u32>, bool)>,
+    /// `(avoidable, buffslot)` of the `Mob:Damage` call in progress, for the CommonDamage mod hook
+    pub(crate) damage_opts: Option<(bool, i32)>,
     /// write-behind queue of the database saves
     pub writer: writer::DbWriter,
     /// characters whose last session was saved without waiting for the writer (a drop that was
@@ -786,6 +788,7 @@ impl Server {
             discovered_items: Default::default(),
             signal_timers: Vec::new(),
             pending_task_selectors: Vec::new(),
+            damage_opts: None,
             quest_prox: Default::default(),
             afk: Default::default(),
             tradeskills: tradeskills::State::default(),

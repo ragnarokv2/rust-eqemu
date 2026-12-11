@@ -785,7 +785,17 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     // Mob::Damage(from, damage, spell_id, skill[, avoidable[, buffslot[, buff_tic]]])
     m.add_method(
         "Damage",
-        move |_, e, (from, damage, spell_id, skill): (Option<AnyUserData>, i64, i32, i32)| {
+        move |_,
+              e,
+              (from, damage, spell_id, skill, avoidable, buffslot, buff_tic): (
+            Option<AnyUserData>,
+            i64,
+            i32,
+            i32,
+            Option<bool>,
+            Option<i32>,
+            Option<bool>,
+        )| {
             op(
                 e,
                 MobOp::Damage {
@@ -793,6 +803,9 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                     damage,
                     spell_id,
                     skill,
+                    avoidable: avoidable.unwrap_or(true),
+                    buffslot: buffslot.unwrap_or(-1),
+                    buff_tic: buff_tic.unwrap_or(false),
                 },
             );
             Ok(())

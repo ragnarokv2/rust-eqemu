@@ -1587,12 +1587,16 @@ pub enum DoorOp {
 /// What a script changes about one mob (`HostAction::MobOp`), applied by the zone after the event.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MobOp {
-    /// `Mob:Damage(from, damage, spell_id, skill)`: `Mob::Damage` with the entity `from` (0 = none)
+    /// `Mob:Damage(from, damage, spell_id, skill[, avoidable[, buffslot[, buff_tic]]])`: `Mob::Damage` with the entity
+    /// `from` (0 = none); the defaults of mob.h:553 are `true`, -1 and `false`
     Damage {
         from: u32,
         damage: i64,
         spell_id: i32,
         skill: i32,
+        avoidable: bool,
+        buffslot: i32,
+        buff_tic: bool,
     },
     /// `Mob:BuffFadeBySlot(slot)` and the `BuffFadeBeneficial` / `BuffFadeDetrimental` /
     /// `BuffFadeDetrimentalByCaster(caster)` / `BuffFadeSongs` sweeps

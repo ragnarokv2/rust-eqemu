@@ -7963,6 +7963,7 @@ fn mob_damage_heal_area_melee_and_nimbus_send_their_ops() {
         r#"function event_say(e)
   local o, me = e.other, e.self
   me:Damage(o, 50, 0, 1)
+  me:Damage(o, 7, 5, 2, false, 3, true)
   me:HealDamage(9)
   me:HealDamage(7, o)
   me:DamageArea(5)
@@ -7996,7 +7997,19 @@ end"#,
                 from: CLIENT,
                 damage: 50,
                 spell_id: 0,
-                skill: 1
+                skill: 1,
+                avoidable: true,
+                buffslot: -1,
+                buff_tic: false
+            }),
+            op(MobOp::Damage {
+                from: CLIENT,
+                damage: 7,
+                spell_id: 5,
+                skill: 2,
+                avoidable: false,
+                buffslot: 3,
+                buff_tic: true
             }),
             op(MobOp::HealDamage {
                 amount: 9,

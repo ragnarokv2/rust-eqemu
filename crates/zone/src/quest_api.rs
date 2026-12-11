@@ -1174,9 +1174,22 @@ impl Server {
                     damage,
                     spell_id,
                     skill,
+                    avoidable,
+                    buffslot,
+                    buff_tic,
                 } => {
-                    Box::pin(self.quest_damage(from as u16, id as u16, damage, spell_id, skill))
-                        .await;
+                    // `Mob::Damage(.., avoidable, buffslot, iBuffTic)`: the flags reach CommonDamage
+                    self.damage_opts = Some((avoidable, buffslot));
+                    Box::pin(self.quest_damage_dot(
+                        from as u16,
+                        id as u16,
+                        damage,
+                        spell_id,
+                        skill,
+                        buff_tic,
+                    ))
+                    .await;
+                    self.damage_opts = None;
                 }
                 eq_quest_lua::MobOp::AddExpCon { exp, conlevel } => {
                     self.client_add_exp_con(

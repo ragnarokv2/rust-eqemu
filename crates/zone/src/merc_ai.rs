@@ -65,6 +65,10 @@ pub struct MercAi {
     pub rest_regen: [i64; 3],
     /// `m_player_state` (`PlayerState::Aggressive` is the only bit the AI sets)
     pub player_state: u32,
+    /// `last_hp_percent` (`Mob::SendHPUpdate`)
+    pub last_hp_percent: i32,
+    /// `hidden` (`Merc::TryHide`)
+    pub hidden: bool,
     /// `evade_timer`: a rogue's, started by the constructor (`Start()`: due at once)
     pub evade: Timer,
     /// `timers`: recast timers by `timer_id` (type, spell id, the time the timer allows a cast)
@@ -89,6 +93,8 @@ impl Default for MercAi {
             lost_confidence: false,
             rest_regen: [0; 3],
             player_state: 0,
+            hidden: false,
+            last_hp_percent: 0,
             evade: Timer::disabled(),
             timers: HashMap::new(),
         }

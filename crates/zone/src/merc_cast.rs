@@ -2,10 +2,9 @@
 //! pickers, the recast timers, `AIDoSpellCast`, `AICastSpell`, `UseDiscipline`, `AI_EngagedCastCheck`,
 //! `AI_IdleCastCheck` and `EntityList::Merc_AICheckCloseBeneficialSpells`. `id` is the merc's entity id.
 //!
-//! shortcut: the cast starts like an NPC's spell (`Cast::npc`, the cast time of the spell unmodified by focus
-//! effects, the NPC cast finish); the checks `Mob::CastSpell` makes of a client's casting state are those of
-//! the NPC path (`caster_requirement_fails`, `target_restriction_fails`, silence). Upgrade with the merc spell
-//! phase when `Mob::CastSpell` itself is ported for every caster.
+//! shortcut: the cast starts like an NPC's spell (`Cast::npc`, the NPC cast finish); the checks of `Mob::CastSpell`
+//! are those of the NPC path (`caster_requirement_fails`, `target_restriction_fails`, silence). The cast time,
+//! the mana cost and the range take the merc's focus effects (`Merc::GetFocusEffect`).
 
 use crate::Server;
 use crate::merc::MercSpell;
@@ -551,14 +550,15 @@ impl Server {
     }
 
     /// `Merc::CheckAETaunt` (zone/merc.cpp:3694)
-    pub(crate) fn merc_check_ae_taunt(&self, id: u16) -> bool {
+    pub(crate) fn merc_check_ae_taunt(&mut self, id: u16) -> bool {
         let Some(s) = self.merc_best_ae_taunt(id) else {
             return false;
         };
         let (Some(me), Some(sp)) = (self.mob_pos(id), self.spells.get(s.spell_id)) else {
             return false;
         };
-        let range = self.act_spell_range_of(id, sp.range) as i32;
+        let sp = sp.clone();
+        let range = self.act_spell_range_of(id, &sp) as i32;
         let range = (range * range) as f32;
         let target = self.entity.npcs.get(&id).and_then(|n| n.combat.target);
         let group = self.merc_group_ids(id);
@@ -583,11 +583,12 @@ impl Server {
         result >= 1
     }
 
-    /// `GetActSpellRange(spell_id, range)` for the merc
-    fn act_spell_range_of(&self, id: u16, range: f32) -> f32 {
-        // the focus effects of range are the spell phase's: the base range
-        let _ = id;
-        range
+    /// `GetActSpellRange(spell_id, range)` for the merc: the range focus effects on the spell's range.
+    fn act_spell_range_of(&mut self, id: u16, spell: &crate::spell_data::SpellData) -> f32 {
+        match self.spell_mob_for(id, spell) {
+            Some(mob) => self.rules.f().act_spell_range(&mob, spell.range),
+            None => spell.range,
+        }
     }
 
     /// `Merc::GetGroupMemberCorpse` (zone/merc.cpp:3736): the first unrezzed player corpse of a client in the group
@@ -626,9 +627,18 @@ impl Server {
             .await;
     }
 
-    /// The part of `Mob::CastSpell` that starts a cast of the merc: the checks the NPC path makes, the cast
-    /// timer and OP_BeginCast. `slot` is 1 for `Gem2`, the AI's own; false when no cast starts.
-    fn merc_begin_cast(&mut self, id: u16, spell_id: u16, tar: u16, slot: u32) -> bool {
+    /// The part of `Mob::CastSpell(spell_id, target, slot, -1, mana_cost)` that starts a cast of the merc: the
+    /// checks the NPC path makes, the cast time through `GetActSpellCasttime` and the mana through
+    /// `GetActSpellCost` (both with the merc's focus effects: `Merc::GetFocusEffect`), the cast timer and
+    /// OP_BeginCast. `mana_cost` -1 is the spell's own. `slot` is 1 for `Gem2`, the AI's own.
+    fn merc_begin_cast(
+        &mut self,
+        id: u16,
+        spell_id: u16,
+        tar: u16,
+        slot: u32,
+        mana_cost: i32,
+    ) -> bool {
         let Some(entry) = self.spells.get(spell_id).cloned() else {
             return false;
         };
@@ -641,22 +651,57 @@ impl Server {
         {
             return false;
         }
-        let Some(n) = self.entity.npcs.get_mut(&id) else {
+        let Some(n) = self.entity.npcs.get(&id) else {
             return false;
         };
         if n.mob.casting.is_casting() || n.current_hp <= 0 || n.p_depop || n.buffs.silenced {
             return false;
         }
+        let Some(mob) = self.spell_mob_for(id, &entry) else {
+            return false;
+        };
+        let f = self.rules.f();
+        let cast_ms = f
+            .act_spell_casttime(
+                &mob,
+                &self.rules.formula,
+                &entry.formula,
+                entry.formula.cast_time as i32,
+            )
+            .max(0) as u32;
+        let base_mana = if mana_cost == -1 {
+            entry.formula.mana
+        } else {
+            mana_cost
+        };
+        let cost = match self.zone.as_mut() {
+            Some(z) => self
+                .rules
+                .f()
+                .act_spell_cost(
+                    &mob,
+                    entry.id,
+                    &entry.formula,
+                    base_mana,
+                    false,
+                    &mut crate::combat::FormulaRandom(z.spawns.random.as_mut()),
+                )
+                .max(0),
+            None => base_mana.max(0),
+        };
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return false;
+        };
         let mut cast = crate::spells::Cast::npc(
             entry.clone(),
             tar,
-            entry.formula.cast_time.max(1),
+            cast_ms.max(1),
             // not an entry of the NPC's own list: the mana is paid when the cast finishes
             0,
             0,
         );
         cast.slot = slot;
-        cast.mana = i64::from(entry.formula.mana).clamp(0, n.mob.mana.max(0)) as u32;
+        cast.mana = i64::from(cost).clamp(0, n.mob.mana.max(0)) as u32;
         n.mob.casting.active = Some(cast);
         let begin = eq_rof2::structs::emu::BeginCast_Struct {
             caster_id: id,
@@ -702,16 +747,35 @@ impl Server {
                 f.target_type,
                 target::AE_CASTER | target::GROUP | target::AE_BARD
             );
-        let range = self.act_spell_range_of(id, spell.range);
+        let range = self.act_spell_range_of(id, &spell);
         // `mana_cost <= GetMana()`: the argument, not the cost it stands for (-1 passes)
         let reach = (group && dist2 <= spell.aoe_range * spell.aoe_range) || dist2 <= range * range;
         let mut finish = None;
         if reach && (i64::from(mana_cost) <= has_mana || has_mana == max_mana) {
+            // SetRunAnimSpeed(0); SentPositionPacket(0, 0, 0, 0, 0); SetMoving(false)
+            self.merc_sent_position_packet(id);
             if let Some(n) = self.entity.npcs.get_mut(&id) {
-                crate::movement::stop_navigation(n);
+                n.moving = false;
             }
-            if self.merc_begin_cast(id, spell_id, tar, crate::bot::spells::cast::AI_SLOT) {
-                finish = Some(current_time().wrapping_add(f.cast_time).wrapping_add(100));
+            let started = self.merc_begin_cast(
+                id,
+                spell_id,
+                tar,
+                crate::bot::spells::cast::AI_SLOT,
+                mana_cost,
+            );
+            if started {
+                // `*oSpellWillFinish = now + cast_time + 100`, the cast time as the cast takes it
+                let ms = self
+                    .entity
+                    .npcs
+                    .get(&id)
+                    .and_then(|n| n.mob.casting.active.as_ref().map(|c| c.timer.duration()));
+                finish = Some(
+                    current_time()
+                        .wrapping_add(ms.unwrap_or(f.cast_time))
+                        .wrapping_add(100),
+                );
                 if let Some(n) = self.entity.npcs.get_mut(&id)
                     && n.appearance == 1
                 {
@@ -796,7 +860,7 @@ impl Server {
             self.interrupt_active_spell(id);
         }
         // CastSpell(spell_id, target, CastingSlot::Discipline): the discipline slot is no AI slot
-        self.merc_begin_cast(id, spell_id, tar, 23);
+        self.merc_begin_cast(id, spell_id, tar, 23, -1);
         true
     }
 
@@ -1071,7 +1135,12 @@ impl Server {
                 }
             }
             st::IN_COMBAT_BUFF => {
-                let hidden = false;
+                let hidden = self
+                    .entity
+                    .npcs
+                    .get(&id)
+                    .and_then(|n| n.merc.as_deref())
+                    .is_some_and(|m| m.ai.hidden);
                 for s in self.merc_spells_by_type(id, st::IN_COMBAT_BUFF) {
                     let Some(sp) = self.spells.get(s.spell_id).cloned() else {
                         continue;

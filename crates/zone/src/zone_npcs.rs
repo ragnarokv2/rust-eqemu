@@ -1317,7 +1317,7 @@ impl Server {
             self.bot_process(id).await;
         }
         // Merc::Process (merc_process.rs): a merc is never given NPC::Process
-        self.merc_process_all().await;
+        Box::pin(self.merc_process_all()).await;
         self.scan_npc_aggro();
         self.npc_to_npc_aggro_scan();
         self.sync_aggro();

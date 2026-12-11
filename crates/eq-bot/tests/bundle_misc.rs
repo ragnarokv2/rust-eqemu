@@ -11,6 +11,8 @@ mod bot_fight;
 mod bot_group;
 #[path = "scenarios/bot_inventory.rs"]
 mod bot_inventory;
+#[path = "scenarios/bot_pet.rs"]
+mod bot_pet;
 #[path = "scenarios/bot_script.rs"]
 mod bot_script;
 #[path = "scenarios/bot_zoned.rs"]

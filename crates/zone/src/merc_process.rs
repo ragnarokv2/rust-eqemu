@@ -2,7 +2,8 @@
 //! `FindTarget`, `MercMeditate`, `Sit`/`Stand` and `EntityList::GetHatedCount`. Run once per pass over the zone's
 //! mercs before the NPC loop (which leaves a merc alone: `Merc::Process` never calls `NPC::Process`).
 //!
-//! The swings and `DoClassAttacks` are merc_combat.rs's; the regeneration of the 6 second tic, the hit point
+//! `Merc::FindTarget` is the top of the hate list; `Merc::AI_Stop` and `Merc::~Merc` only end the AI timers, which
+//! the Rust NPC drops with it. The swings and `DoClassAttacks` are merc_combat.rs's; the regeneration of the 6 second tic, the hit point
 //! update and `DoEnduranceUpkeep` are merc_calc.rs's. shortcut: `SetRunAnimSpeed` is not modeled.
 
 use crate::Server;
@@ -401,29 +402,60 @@ impl Server {
         !self.merc_roll(loss)
     }
 
-    /// `Merc::Sit` and `Stand`, `Merc::MercMeditate` (zone/merc.cpp:3869)
+    /// `Merc::IsSitting` (zone/merc.cpp:3914): sitting and not moving
+    pub(crate) fn merc_is_sitting(&self, id: u16) -> bool {
+        self.entity
+            .npcs
+            .get(&id)
+            .is_some_and(|n| n.appearance == 1 && !n.moving)
+    }
+
+    /// `Merc::IsStanding` (zone/merc.cpp:3923)
+    #[allow(dead_code)] // upstream defines it and never calls it
+    pub(crate) fn merc_is_standing(&self, id: u16) -> bool {
+        self.entity
+            .npcs
+            .get(&id)
+            .is_some_and(|n| n.appearance == EA_STANDING)
+    }
+
+    /// `Merc::Sit` (zone/merc.cpp:3899): a moving merc stops (and the clients get its position), then sits.
+    pub(crate) fn merc_sit(&mut self, id: u16) {
+        if let Some(n) = self.entity.npcs.get_mut(&id)
+            && n.moving
+        {
+            n.moved = false;
+            movement::stop_navigation(n);
+            self.merc_sent_position_packet(id);
+            if let Some(n) = self.entity.npcs.get_mut(&id) {
+                n.moving = false;
+            }
+        }
+        self.quest_set_appearance(id, 1);
+    }
+
+    /// `Merc::Stand` (zone/merc.cpp:3910)
+    pub(crate) fn merc_stand(&mut self, id: u16) {
+        self.quest_set_appearance(id, u32::from(EA_STANDING));
+    }
+
+    /// `Merc::MercMeditate(isSitting)` (zone/merc.cpp:3869): a caster that is not full of mana sits, anything else
+    /// that sits stands.
     fn merc_meditate(&mut self, id: u16, sit: bool) {
         let Some(n) = self.entity.npcs.get(&id) else {
             return;
         };
+        // don't try to meditate if engaged or dead
         if n.is_engaged() || n.appearance == EA_DEAD {
             return;
         }
-        let sitting = n.appearance == 1 && !n.moving;
-        let ratio = self.merc_mana_ratio_pub(id);
-        if sit && ratio < 99.0 {
+        let sitting = self.merc_is_sitting(id);
+        if sit && self.merc_mana_ratio_pub(id) < 99.0 {
             if !sitting {
-                // Sit: a moving merc stops first
-                if let Some(n) = self.entity.npcs.get_mut(&id)
-                    && n.moving
-                {
-                    n.moved = false;
-                    movement::stop_navigation(n);
-                }
-                self.quest_set_appearance(id, 1);
+                self.merc_sit(id);
             }
         } else if sitting {
-            self.quest_set_appearance(id, u32::from(EA_STANDING));
+            self.merc_stand(id);
         }
     }
 
@@ -1234,5 +1266,53 @@ mod combat_tests {
         crate::timer::set_for_test(1000);
         let until = s.merc_ai_do_spell_cast(m, 900, owner, -1);
         assert_eq!(until, Some(1000 + 3000 + 100));
+    }
+
+    /// attack.cpp:3217: a merc that hits an NPC puts its owner on the NPC's hate list (a feigning owner in its feign
+    /// memory instead); mob.cpp: the formulas see a merc as a client, bot or merc.
+    #[test]
+    fn a_mercs_target_hates_its_owner_and_the_formulas_know_a_merc() {
+        let (mut s, owner, m, npc) = world(1, vec![]);
+        s.merc_owner_joins_hate(m, npc);
+        assert!(s.entity.npcs[&npc].combat.hate.contains(owner));
+        assert_eq!(s.entity.npcs[&npc].combat.hate.hate_of(owner), 0);
+        let (mut s, owner, m, npc) = world(1, vec![]);
+        s.entity.clients.get_mut(&owner).unwrap().combat.feigned = true;
+        s.merc_owner_joins_hate(m, npc);
+        assert!(!s.entity.npcs[&npc].combat.hate.contains(owner));
+        assert!(s.entity.npcs[&npc].combat.feign_memory.contains(&owner));
+        let n = &s.entity.npcs[&m];
+        assert!(crate::combat::npc_mob(n, &s.combat_data, &s.rules).is_of_client_bot_merc());
+        assert!(
+            !crate::combat::npc_mob(&s.entity.npcs[&npc], &s.combat_data, &s.rules)
+                .is_of_client_bot_merc()
+        );
+    }
+
+    /// zone/merc.cpp:3899-3925: a moving merc that sits stops first; sitting needs a merc that does not move.
+    #[test]
+    fn a_merc_sits_and_stands() {
+        let (mut s, _o, m, _n) = world(2, vec![]);
+        s.entity.npcs.get_mut(&m).unwrap().moving = true;
+        assert!(!s.merc_is_sitting(m));
+        s.merc_sit(m);
+        let n = &s.entity.npcs[&m];
+        assert!(!n.moving && n.appearance == 1);
+        assert!(s.merc_is_sitting(m));
+        s.merc_stand(m);
+        assert!(s.merc_is_standing(m) && !s.merc_is_sitting(m));
+    }
+
+    /// spells.cpp:830: a spell for players only takes hold of a merc, and a spell for NPCs only does not.
+    #[test]
+    fn a_merc_is_a_player_for_the_pc_and_npc_only_spells() {
+        let (s, _o, m, npc) = world(1, vec![]);
+        let mut sp = heal(900, 1000);
+        sp.pcnpc_only = 1;
+        assert_eq!(s.pcnpc_refusal(m, &sp), None);
+        assert!(s.pcnpc_refusal(npc, &sp).is_some());
+        sp.pcnpc_only = 2;
+        assert!(s.pcnpc_refusal(m, &sp).is_some());
+        assert_eq!(s.pcnpc_refusal(npc, &sp), None);
     }
 }

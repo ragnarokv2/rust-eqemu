@@ -3,9 +3,8 @@
 //! `Client::InitializeMercInfo`, `Merc::GetMercenaryOwner`, `Merc::GetOwnerOrSelf`, `Merc::IsSitting`,
 //! `Merc::IsStanding`, `Merc::AddItem`, `Merc::SetMercData`, `Merc::Zone` and `Merc::ProcessClientZoneChange`.
 //!
-//! Not here: the signal and payload events of the merc quest scripts (`EVENT_SIGNAL`, `EVENT_PAYLOAD`: the port
-//! has no merc quest event dispatch yet), the wear change pass of the appearance update (upstream's only call
-//! is commented out) and the name type of the template (nothing reads it).
+//! Not here: the name type of the template (nothing reads it). Upstream's only call of
+//! `Merc::UpdateMercAppearance` is commented out.
 
 use std::sync::Arc;
 
@@ -88,6 +87,30 @@ impl Server {
             }
         }
         self.npc_update_light(merc);
+    }
+
+    /// `Merc::Signal` (merc.cpp:5968): EVENT_SIGNAL of the merc with the signal id.
+    pub fn merc_signal(&mut self, merc: u16, signal_id: i32) {
+        self.quest_event_npc(
+            crate::quest::Event::Signal,
+            merc,
+            None,
+            &signal_id.to_string(),
+            0,
+            &[],
+        );
+    }
+
+    /// `Merc::SendPayload` (merc.cpp:5975): EVENT_PAYLOAD of the merc with "id value".
+    pub fn merc_send_payload(&mut self, merc: u16, payload_id: i32, payload_value: &str) {
+        self.quest_event_npc(
+            crate::quest::Event::Payload,
+            merc,
+            None,
+            &format!("{payload_id} {payload_value}"),
+            0,
+            &[],
+        );
     }
 
     /// `Merc::Zone` (merc.cpp:5364): save, then depop.

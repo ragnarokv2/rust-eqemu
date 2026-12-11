@@ -968,6 +968,7 @@ impl crate::Server {
                 .copied()
                 .unwrap_or_else(|| n.mob.casting.is_casting());
             let ranged = b.base_settings.ranged;
+            let taunting = n.taunting;
             let bard = n.class_ == 8;
             // a sitting bot that has to move stands first
             if moving_needed && !engaged && n.appearance == 1 {
@@ -1001,10 +1002,6 @@ impl crate::Server {
                 let Some(t) = plan.target else {
                     continue;
                 };
-                // another bot's pull: this one neither casts nor shoots; a bot that must position or turn first waits
-                if other_pulling || plan.busy {
-                    continue;
-                }
                 if pulling {
                     // bot.cpp:2327: a ranged bot pulls with its shot (`Bots:AllowRangedPulling`); the AI spell pull
                     // is the cast check (`Bots:AllowAISpellPulling`)
@@ -1016,6 +1013,21 @@ impl crate::Server {
                             done.insert(id);
                         }
                     }
+                    continue;
+                }
+                // TryEvade (bot.cpp:2385): the target looks at the bot, which is not taunting
+                let fleeing = self
+                    .entity
+                    .npcs
+                    .get(&t.id)
+                    .is_some_and(|x| x.ai.currently_fleeing);
+                if t.reflects && !taunting && !fleeing && !t.feared && self.bot_try_evade(id, t.id)
+                {
+                    done.insert(id);
+                    continue;
+                }
+                // another bot's pull: this one neither casts nor shoots; a bot that must position or turn first waits
+                if other_pulling || plan.busy {
                     continue;
                 }
                 if plan.at_range {
@@ -1347,6 +1359,8 @@ mod tests {
             .unwrap()
             .base_settings
             .follow_distance_squared = 184 * 184;
+        // GetDefaultBotBaseSetting: a melee class never stops meleeing
+        n.bot.as_deref_mut().unwrap().base_settings.stop_melee_level = 255;
         n
     }
 

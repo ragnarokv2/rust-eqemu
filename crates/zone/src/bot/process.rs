@@ -29,6 +29,9 @@ pub struct ProcessState {
     /// `monkattack_timer(1000)` and `taunt_timer` (started at 1000 by `CalcBotStats`)
     pub monk_attack: Timer,
     pub taunt: Timer,
+    /// `m_rogue_evade_timer` and `m_monk_evade_timer` (started by `Bot::Bot` for a rogue and a monk, due at once)
+    pub rogue_evade: Timer,
+    pub monk_evade: Timer,
     /// what the AI step asks of the server (it has no say or spell of its own)
     pub events: Vec<AiEvent>,
     /// the AI step reached the melee swings (bot.cpp:2455: at combat range, facing, no cast, not ranged, below
@@ -45,6 +48,13 @@ pub enum AiEvent {
     Interrupt,
 }
 
+/// `Timer t; t.Start();` with the default period of 0: enabled and due at once (`Timer::new(0)` is a disabled one).
+fn started() -> Timer {
+    let mut t = Timer::new(0);
+    t.start(0);
+    t
+}
+
 impl Default for ProcessState {
     fn default() -> Self {
         let mut rest = Timer::new(1);
@@ -57,9 +67,11 @@ impl Default for ProcessState {
             auto_save,
             hp_update: Timer::new(2000),
             last_hp_percent: 0,
-            jitter: Timer::new(0),
+            jitter: started(),
             monk_attack: Timer::new(1000),
             taunt: Timer::new(1000),
+            rogue_evade: started(),
+            monk_evade: started(),
             events: Vec::new(),
             melee_ok: false,
         }

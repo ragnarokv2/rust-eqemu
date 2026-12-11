@@ -176,7 +176,7 @@ impl TimerState {
 
 /// The `ExtraAttackChance` bonuses of the three sources: (summed chance, most attacks); `kind` 0 is the two
 /// hander's (SE 266), 1 the one handed primary (498), 2 the secondary (499).
-fn extra_attacks(m: &Mob, kind: u8) -> (i32, i32) {
+pub(crate) fn extra_attacks(m: &Mob, kind: u8) -> (i32, i32) {
     let pick = |b: &eq_formulas::mob::StatBonuses| match kind {
         0 => b.extra_attack_chance,
         1 => b.extra_attack_chance_primary,
@@ -465,6 +465,15 @@ pub(crate) fn skill_by_item_type(itemtype: u8) -> usize {
 /// None for an NPC that is no bot.
 fn bot_attack_units(n: &Npc, m: &Mob, rules: &Rules) -> Option<(i32, i32)> {
     n.bot.as_ref()?;
+    Some((
+        bot_slot_units(n, m, rules, SLOT_PRIMARY as usize),
+        bot_slot_units(n, m, rules, SLOT_SECONDARY as usize),
+    ))
+}
+
+/// `Bot::SetAttackTimer`'s delay units of one slot (the range slot too): the item's `Delay` times 100 when it is
+/// a common item with a damage and a delay and a weapon type, else the hand to hand delay.
+pub(crate) fn bot_slot_units(n: &Npc, m: &Mob, rules: &Rules, slot: usize) -> i32 {
     let hth = fist_of(
         (
             n.class_,
@@ -477,16 +486,13 @@ fn bot_attack_units(n: &Npc, m: &Mob, rules: &Rules) -> Option<(i32, i32)> {
         rules,
     )
     .1;
-    let units = |slot: usize| {
-        let w = n.equipment.get(slot).and_then(|e| e.as_ref()).filter(|w| {
-            w.ItemClass == 0
-                && w.Damage != 0
-                && w.Delay != 0
-                && (w.ItemType <= 7 || matches!(w.ItemType, 35 | 45))
-        });
-        100 * w.map_or(hth, |w| i32::from(w.Delay))
-    };
-    Some((units(SLOT_PRIMARY as usize), units(SLOT_SECONDARY as usize)))
+    let w = n.equipment.get(slot).and_then(|e| e.as_ref()).filter(|w| {
+        w.ItemClass == 0
+            && w.Damage != 0
+            && w.Delay != 0
+            && (w.ItemType <= 7 || matches!(w.ItemType, 35 | 45))
+    });
+    100 * w.map_or(hth, |w| i32::from(w.Delay))
 }
 
 /// The gate of `Mob::DoOffHandAttackRounds` for an NPC: the DualWield ability, the QuadrupleAttack ability under
@@ -793,6 +799,8 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
             m.skill[skill::DUAL_WIELD] = m.skill[skill::DOUBLE_ATTACK];
         }
     }
+    // the last TryDoubleMeleeRoundEffect of a bot (its second round's damage bonus)
+    m.use_double_melee_round_dmg_bonus = n.bot.is_some() && n.combat.double_melee_round;
     // what its equipment gives (`NPC::CalcBonuses`, cached by `refresh_npc_item_bonuses`)
     if let Some(b) = &n.item_bonuses {
         let mut item = (**b).clone();
@@ -1799,9 +1807,13 @@ impl Server {
         } else if dual && is_bot {
             n.combat.timers.secondary.set_attack_delay(delay2);
         }
+        if is_bot {
+            // Bot::AI_Process's swings (bot/attack_rounds.rs), not the NPC's rounds and specials
+            Box::pin(self.bot_melee(id, target, dual, bot_class_attacks)).await;
+            return;
+        }
         let primary = n.combat.timers.primary.check();
-        let secondary =
-            dual && n.combat.timers.secondary.check() && (is_bot || npc_dual_wields(n, &m, live));
+        let secondary = dual && n.combat.timers.secondary.check() && npc_dual_wields(n, &m, live);
         let doubles = self.rules.f().can_this_class_double_attack(&m);
         self.npc_engaged_start(id);
         if primary {

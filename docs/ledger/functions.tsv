@@ -287,7 +287,7 @@ zone/bot.cpp Bot::CanCastSpellType	present	crates/zone/src/bot/spells/casting.rs
 zone/bot.cpp Bot::CastChecks	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::CastSpell	present	crates/zone/src/bot/spells/cast.rs	-	
 zone/bot.cpp Bot::ChangeBotRangedWeapons	unknown		-	
-zone/bot.cpp Bot::CheckBotDoubleAttack	unknown		-	
+zone/bot.cpp Bot::CheckBotDoubleAttack	present	crates/zone/src/bot/attack_rounds.rs	-	
 zone/bot.cpp Bot::CheckCampSpawnConditions	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::CheckCreateLimit	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::CheckDataBucket	present	crates/zone/src/bot/spells/state.rs	-	
@@ -300,7 +300,7 @@ zone/bot.cpp Bot::CheckItemReuseTimer	present	crates/zone/src/bot/spells/timers.
 zone/bot.cpp Bot::CheckLoreConflict	unknown		-	
 zone/bot.cpp Bot::CheckSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::CheckSpellRecastTimer	present	crates/zone/src/bot/spells/selectors.rs	-	
-zone/bot.cpp Bot::CheckTripleAttack	unknown		-	
+zone/bot.cpp Bot::CheckTripleAttack	present	crates/zone/src/bot/attack_rounds.rs	-	
 zone/bot.cpp Bot::CleanBotBlockedBuffs	unknown		-	
 zone/bot.cpp Bot::ClearDisciplineReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::ClearExpiredTimers	present	crates/zone/src/bot/spells/timers.rs	-	
@@ -320,7 +320,7 @@ zone/bot.cpp Bot::DeletePet	unknown		-
 zone/bot.cpp Bot::Depop	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::DestroyHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::DetermineSpellTargets	unknown		-	
-zone/bot.cpp Bot::DoAttackRounds	unknown		-	
+zone/bot.cpp Bot::DoAttackRounds	present	crates/zone/src/bot/attack_rounds.rs	-	
 zone/bot.cpp Bot::DoBuffTic	unknown		-	
 zone/bot.cpp Bot::DoCastSpell	present	crates/zone/src/bot/spells/cast.rs	-	
 zone/bot.cpp Bot::DoClassAttacks	present	crates/zone/src/bot/class_attacks.rs	-	
@@ -563,7 +563,7 @@ zone/bot.cpp Bot::Stand	unknown		-
 zone/bot.cpp Bot::TargetValidation	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::TryAutoDefend	unknown		-	
 zone/bot.cpp Bot::TryBardMovementCasts	unknown		-	
-zone/bot.cpp Bot::TryEvade	unknown		-	
+zone/bot.cpp Bot::TryEvade	present	crates/zone/src/bot/evade.rs	-	
 zone/bot.cpp Bot::TryFacingTarget	unknown		-	
 zone/bot.cpp Bot::TryFinishingBlow	unknown		-	
 zone/bot.cpp Bot::TryIdleChecks	unknown		-	
@@ -7217,7 +7217,7 @@ zone/mob.cpp Mob::CanThisClassDoubleAttack	present	crates/eq-formulas/src/formul
 zone/mob.cpp Mob::CanThisClassDualWield	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::CanThisClassParry	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::CanThisClassRiposte	present	crates/eq-formulas/src/formulas.rs	-	
-zone/mob.cpp Mob::CanThisClassTripleAttack	present	crates/zone/src/combat.rs	-	
+zone/mob.cpp Mob::CanThisClassTripleAttack	present	crates/zone/src/bot/attack_rounds.rs	-	
 zone/mob.cpp Mob::CancelSneakHide	present	crates/zone/src/aa.rs	-	
 zone/mob.cpp Mob::CastOnCure	present	crates/zone/src/spell_cures.rs	-	
 zone/mob.cpp Mob::CastOnCurer	present	crates/zone/src/spell_cures.rs	-	
@@ -7423,7 +7423,7 @@ zone/mob.cpp Mob::TarGlobal	present	crates/eq-quest-lua/src/data_api.rs	-
 zone/mob.cpp Mob::Teleport	present	crates/zone/src/bot/commands/actions.rs	-	2 definitions
 zone/mob.cpp Mob::TempName	present	crates/zone/src/gmcmd_rest25.rs	-	
 zone/mob.cpp Mob::TriggerDefensiveProcs	present	crates/zone/src/procs.rs	-	
-zone/mob.cpp Mob::TryDoubleMeleeRoundEffect	present	crates/zone/src/combat.rs	-	
+zone/mob.cpp Mob::TryDoubleMeleeRoundEffect	present	crates/zone/src/bot/attack_rounds.rs	-	
 zone/mob.cpp Mob::TryFadeEffect	present	crates/zone/src/spell_cures.rs	-	
 zone/mob.cpp Mob::TrySpellOnDeath	present	crates/zone/src/death.rs	-	
 zone/mob.cpp Mob::TrySpellOnKill	present	crates/zone/src/spell_kill.rs	-	

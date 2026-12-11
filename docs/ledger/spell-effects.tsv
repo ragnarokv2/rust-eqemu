@@ -74,7 +74,7 @@ unit	state	rust	eq-bot	note
 71 NecPet	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 72 PreserveCorpse	excluded	no upstream code names it	-	
 73 BindSight	present	crates/zone/src/spell_client_ops.rs	-	named constant
-74 FeignDeath	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
+74 FeignDeath	present	crates/zone/src/bot/evade.rs	-	named constant
 75 VoiceGraft	present	crates/zone/src/spell_data.rs	-	named constant
 76 Sentinel	present	crates/zone/src/spell_effects.rs	-	match arm
 77 LocateCorpse	present	crates/zone/src/spell_effects.rs	-	match arm

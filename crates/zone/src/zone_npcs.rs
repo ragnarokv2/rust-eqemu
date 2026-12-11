@@ -1376,7 +1376,7 @@ impl Server {
         let mut shots = Vec::new();
         let bot_casting = self.bot_ai_cast_pass_shots(&bot_plans, &mut shots);
         for (bot, target) in shots {
-            Box::pin(self.bot_ranged_attack(bot, target, false)).await;
+            Box::pin(self.bot_ranged_volley(bot, target)).await;
         }
         {
             let Some(z) = self.zone.as_mut() else { return };

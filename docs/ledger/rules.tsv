@@ -410,7 +410,7 @@ Spells:AI_IdleNoSpellMaxRecast	present	crates/zone/src/bot/spells/list.rs	-	int
 Spells:AI_IdleBeneficialChance	present	crates/zone/src/bot/spells/list.rs	-	int
 Spells:AI_HealHPPct	present	crates/zone/src/npc_spells.rs	-	int
 Spells:SHDProcIDOffByOne	present	crates/zone/src/procs.rs	-	bool
-Spells:Jun182014HundredHandsRevamp	present	crates/zone/src/combat.rs	-	bool
+Spells:Jun182014HundredHandsRevamp	present	crates/zone/src/bot/ranged.rs	-	bool
 Spells:SwarmPetTargetLock	present	crates/zone/src/pet_kinds.rs	-	bool
 Spells:NPC_UseFocusFromSpells	present	crates/zone/src/spell_mods.rs	-	bool
 Spells:NPC_UseFocusFromItems	present	crates/zone/src/bonuses.rs	-	bool

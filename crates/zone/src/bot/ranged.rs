@@ -77,8 +77,11 @@ impl Server {
             || n.combat.stun.active()
             || n.buffs.mezzed
             || n.appearance == 3;
-        // the ranged timer: a shot still in its delay waits unless it is the second of a double
-        let waiting = !can_double && n.combat.ranged.active();
+        // bot.cpp:1872: a shot waits while the primary attack timer runs, or the ranged timer (`Check` restarts it
+        // when due, the AI starts it again), unless it is the second of a double
+        let waiting = !can_double
+            && ((n.combat.timers.primary.enabled() && !n.combat.timers.primary.check_reset(false))
+                || n.combat.ranged.active());
         if blocked || waiting || !self.attack_allowed(id, target) {
             return false;
         }
@@ -117,7 +120,6 @@ impl Server {
         if !usable {
             return false;
         }
-        self.bot_start_ranged_timer(id, range.delay);
         if bow {
             Box::pin(self.do_archery_attack_damage(id, target, &range, &ammo, SLOT_AMMO as i16))
                 .await;
@@ -157,17 +159,45 @@ impl Server {
         }
     }
 
-    /// The range slot's attack delay, hasted: `SetAttackTimer`.
-    fn bot_start_ranged_timer(&mut self, id: u16, delay: i32) {
+    /// `ranged_timer.Start()` after a shot of the AI (bot.cpp:2435): the period `SetAttackTimer` gave it, the range
+    /// slot's delay (hand to hand when the item has no damage), hasted, with Hundred Hands.
+    pub(crate) fn bot_start_ranged_timer(&mut self, id: u16) {
         let Some(m) = self.fighter(id) else { return };
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        let units = crate::combat::bot_slot_units(n, &m, &self.rules, SLOT_RANGE);
         let haste = self.rules.f().haste(&m, &self.rules.formula, None);
-        let min = self.rules.i("Combat:MinHastedDelay");
-        let ms = (crate::combat::delay_ms(100 * delay, haste, 1) as i32)
-            .max(min)
-            .max(1);
+        let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
+        let ms = crate::combat::hundred_hands_delay(
+            units,
+            crate::combat::delay_ms(units, haste, 1),
+            hh,
+            self.rules.b("Spells:Jun182014HundredHandsRevamp"),
+        )
+        .max(self.rules.i("Combat:MinHastedDelay").max(1) as u32);
         if let Some(n) = self.entity.npcs.get_mut(&id) {
-            n.combat.ranged.start(ms);
+            n.combat.ranged.start(ms as i32);
         }
+    }
+
+    /// The shot of the AI: `ranged_timer.Check(false)`, `BotRangedAttack(tar) && CheckDoubleRangedAttack()` then
+    /// `BotRangedAttack(tar, true)`, and `ranged_timer.Start()` whatever came of it.
+    pub(crate) async fn bot_ranged_volley(&mut self, id: u16, target: u16) {
+        if self
+            .entity
+            .npcs
+            .get_mut(&id)
+            .is_none_or(|n| n.combat.ranged.active())
+        {
+            return;
+        }
+        if Box::pin(self.bot_ranged_attack(id, target, false)).await
+            && self.check_double_ranged_attack(id)
+        {
+            Box::pin(self.bot_ranged_attack(id, target, true)).await;
+        }
+        self.bot_start_ranged_timer(id);
     }
 }
 
@@ -250,7 +280,8 @@ mod tests {
                 });
             }
         }
-        assert!(s.bot_ranged_attack(id, npc, false).await);
+        // the AI's volley: the shot, then the timer
+        s.bot_ranged_volley(id, npc).await;
         let n = s.entity.npcs.get_mut(&id).unwrap();
         assert_eq!(
             n.bot
@@ -268,6 +299,8 @@ mod tests {
             !s.bot_ranged_attack(id, npc, false).await,
             "still in the delay"
         );
+        // a bow with no damage takes the hand to hand delay (bot.cpp:5797)
+        assert!(n_delay_is_positive(&s, id));
         assert!(
             s.bot_ranged_attack(id, npc, true).await,
             "the second shot of a double skips the delay"
@@ -275,5 +308,9 @@ mod tests {
         let n = &s.entity.npcs[&id];
         assert!(n.equipment[SLOT_AMMO].is_none(), "the last arrow is gone");
         assert!(!s.bot_ranged_attack(id, npc, true).await, "no arrows");
+    }
+
+    fn n_delay_is_positive(s: &crate::Server, id: u16) -> bool {
+        s.entity.npcs[&id].combat.ranged.remaining() > 0
     }
 }

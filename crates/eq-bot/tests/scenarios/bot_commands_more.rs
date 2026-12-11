@@ -1002,3 +1002,89 @@ fn the_spell_type_settings_of_a_bot_are_saved() {
         );
     });
 }
+
+/// `^copysettings` (bot_copy_settings.cpp) copies the settings of a spawned bot to another of the owner's and
+/// `^defaultsettings` (bot_default_settings.cpp) restores them; both show in `bot_settings` after the camp's save.
+#[test]
+fn copysettings_and_defaultsettings_change_what_is_saved() {
+    let mut tweaks = eq_db_repos::bot_scratch::statements("{p}");
+    tweaks.push(
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Bots:Enabled', 'true')"
+            .to_string(),
+    );
+    tweaks.push("UPDATE {p}bot_create_combinations SET classes = 65535".to_string());
+    run_with(tweaks, |st| async move {
+        let mut owner = st.new_character("copyowner", "Copyowner").await;
+        st.enter(&mut owner, "Copyowner").await;
+        let wait = |needle: &'static str| {
+            let owner = &owner;
+            async move {
+                owner
+                    .wait_until(
+                        |m| m.texts.iter().any(|t| t.contains(needle)),
+                        Duration::from_secs(15),
+                    )
+                    .await
+                    .unwrap_or_else(|_| {
+                        panic!(
+                            "never heard {needle:?}: {:?}",
+                            owner.with_model(|m| m.texts.clone())
+                        )
+                    });
+            }
+        };
+        for (name, n) in [("Botone", 1), ("Bottwo", 2)] {
+            owner.say(&format!("^create {name} 2 1 male"));
+            let created: &'static str =
+                Box::leak(format!("Bot Created | Name: {name} ID: {n}").into_boxed_str());
+            wait(created).await;
+            owner.say(&format!("^spawn {name}"));
+            owner
+                .wait_until(
+                    move |m| m.spawns.values().any(|s| s.info.name.starts_with(name)),
+                    Duration::from_secs(10),
+                )
+                .await
+                .expect("the bot is in the zone");
+            owner.say(&format!("^botstance 2 byname {name}"));
+            let stanced: &'static str = Box::leak(
+                format!("{name} says, 'I am now set to the stance [Balanced].'").into_boxed_str(),
+            );
+            wait(stanced).await;
+        }
+        owner.say("^distanceranged 77 byname Botone");
+        wait("My Distance Ranged was set to 77.").await;
+        owner.say("^spellholds dots 1 byname Botone");
+        wait("My [DoT] spell hold was [enabled].").await;
+        owner.say("^copysettings Botone Bottwo all");
+        wait("Botone's settings were copied to Bottwo.").await;
+        owner.say("^defaultsettings all byname Botone");
+        wait("My settings were reset.").await;
+        owner.say("^camp spawned");
+        owner
+            .wait_until(
+                |m| {
+                    m.texts
+                        .iter()
+                        .any(|t| t.contains("2 of your bots have been camped."))
+                },
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("both camp");
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        let rows: Vec<(u32, u8, u16, i32)> = c
+            .query(format!(
+                "SELECT bot_id, setting_type, setting_id, value FROM {p}bot_settings WHERE stance = 2 ORDER BY bot_id, setting_type"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            rows,
+            [(2, 0, 8, 77), (2, 1, 8, 1)],
+            "Bottwo has the settings of Botone (distance ranged 77, DoT held); Botone is back at the defaults: {:?}",
+            owner.with_model(|m| m.texts.clone())
+        );
+    });
+}

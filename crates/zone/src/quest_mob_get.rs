@@ -217,6 +217,15 @@ impl Server {
         if crate::quest_merc::KEYS.contains(&key) {
             return self.quest_merc_get(id, key, args);
         }
+        // Lua_Bot::GetSpellRecastTimer / GetDisciplineReuseTimer / GetItemReuseTimer: the time left, in ms
+        if key == "BotTimerRemaining" && self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some())
+        {
+            return Some(f64::from(self.lua_timer_remaining(
+                id,
+                crate::bot::lua_ops::TimerKind::from_code(args[0] as u8),
+                args[1] as u32,
+            )));
+        }
         // Lua_Bot::ReloadBotDataBuckets / ReloadBotOwnerDataBuckets: `Mob::LoadDataBucketsCache` is true for a bot with
         // an id (the zone keeps no cache in front of the table, so there is nothing to reload); the owner's also needs an owner
         if matches!(key, "ReloadBotDataBuckets" | "ReloadBotOwnerDataBuckets")

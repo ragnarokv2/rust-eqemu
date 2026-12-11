@@ -427,7 +427,7 @@ zone/bot.cpp Bot::GetReverseFactionCon	present	crates/zone/src/faction.rs	-
 zone/bot.cpp Bot::GetSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::GetSpellByAA	present	crates/zone/src/bot/aas.rs	-	
 zone/bot.cpp Bot::GetSpellByHealType	present	crates/zone/src/bot/spells/selectors.rs	-	
-zone/bot.cpp Bot::GetSpellRecastRemainingTime	present	crates/zone/src/bot/spells/timers.rs	-	
+zone/bot.cpp Bot::GetSpellRecastRemainingTime	present	crates/zone/src/bot/lua_ops.rs	-	
 zone/bot.cpp Bot::GetSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::GetSpellTargetList	present	crates/zone/src/bot/spells/targets.rs	-	
 zone/bot.cpp Bot::GetSpellTypeIDByShortName	present	crates/zone/src/bot/spells/names.rs	-	
@@ -546,7 +546,7 @@ zone/bot.cpp Bot::SetLevel	present	crates/zone/src/bot/level.rs	-
 zone/bot.cpp Bot::SetMyCastingForHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::SetOwnerTarget	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::SetSpellDuration	present	crates/zone/src/bot/apply_spell.rs	-	
-zone/bot.cpp Bot::SetSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
+zone/bot.cpp Bot::SetSpellRecastTimer	present	crates/zone/src/bot/lua_ops.rs	-	
 zone/bot.cpp Bot::SetSpellTypePriority	present	crates/zone/src/bot/commands/spell_family.rs	-	
 zone/bot.cpp Bot::SetSuffix	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetSurname	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv

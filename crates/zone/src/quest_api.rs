@@ -1182,6 +1182,23 @@ impl Server {
                     self.bot_add_item(id as u16, slot as i16, item_id, charges, attuned, augments)
                         .await;
                 }
+                eq_quest_lua::MobOp::BotTimer {
+                    op,
+                    kind,
+                    id: item,
+                    value,
+                } => {
+                    if kind == 2 && item != 0 {
+                        self.load_items(vec![item]).await;
+                    }
+                    self.bot_timer_op(
+                        id as u16,
+                        op,
+                        crate::bot::lua_ops::TimerKind::from_code(kind),
+                        item,
+                        value,
+                    );
+                }
                 eq_quest_lua::MobOp::BotRemoveItem(item_id) => {
                     self.bot_remove_item(id as u16, item_id).await;
                 }

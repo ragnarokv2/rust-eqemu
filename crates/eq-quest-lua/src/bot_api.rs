@@ -587,6 +587,75 @@ pub(crate) fn add_bot_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 .is_some_and(|v| v != 0.0))
         });
     }
+    // the recast and reuse timers of a bot: Get...Timer([id]) is the time left in ms, Set...Timer(id[, ms]) starts one
+    // (0 ms: the spell's or item's own), Clear...Timer([id]) ends one (no id: all of the kind)
+    for (get, set, clear, kind) in [
+        (
+            "GetSpellRecastTimer",
+            "SetSpellRecastTimer",
+            "ClearSpellRecastTimer",
+            0u8,
+        ),
+        (
+            "GetDisciplineReuseTimer",
+            "SetDisciplineReuseTimer",
+            "ClearDisciplineReuseTimer",
+            1,
+        ),
+        (
+            "GetItemReuseTimer",
+            "SetItemReuseTimer",
+            "ClearItemReuseTimer",
+            2,
+        ),
+    ] {
+        m.add_method(get, move |_, e, id: Option<u32>| {
+            bot_only(e, get)?;
+            let id = id.unwrap_or(0);
+            op(
+                e,
+                MobOp::BotTimer {
+                    op: 0,
+                    kind,
+                    id,
+                    value: 0,
+                },
+            );
+            Ok(e.host
+                .mob_get(
+                    e.r.id,
+                    "BotTimerRemaining",
+                    [f64::from(kind), f64::from(id)],
+                )
+                .map_or(0, |v| v as u32))
+        });
+        m.add_method(set, move |_, e, (id, ms): (u32, Option<u32>)| {
+            bot_only(e, set)?;
+            op(
+                e,
+                MobOp::BotTimer {
+                    op: 1,
+                    kind,
+                    id,
+                    value: ms.unwrap_or(0),
+                },
+            );
+            Ok(())
+        });
+        m.add_method(clear, move |_, e, id: Option<u32>| {
+            bot_only(e, clear)?;
+            op(
+                e,
+                MobOp::BotTimer {
+                    op: 2,
+                    kind,
+                    id: id.unwrap_or(0),
+                    value: 0,
+                },
+            );
+            Ok(())
+        });
+    }
     m.add_method("GetBotID", |_, e, ()| {
         Ok(crate::api::info(e).map_or(0, |i| i.bot_id))
     });

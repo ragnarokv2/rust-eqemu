@@ -13,7 +13,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | GM commands | `gm-commands.tsv` | 164 | 0 | 164 | 164 | 0 | 0 | 0 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 0 | 134 | 134 | 0 | 0 | 0 |
 | Quest events | `quest-events.tsv` | 150 | 2 | 148 | 148 | 0 | 0 | 2 |
-| Lua API | `lua-api.tsv` | 4680 | 9 | 4671 | 4636 | 35 | 0 | 67 |
+| Lua API | `lua-api.tsv` | 4680 | 9 | 4671 | 4645 | 26 | 0 | 58 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 59 | 468 | 468 | 0 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 47 | 956 | 956 | 0 | 0 | not counted |
 | Upstream functions | `functions.tsv` | 14760 | 8275 | 6485 | 6485 | 0 | 0 | not counted |
@@ -85,7 +85,7 @@ Unit: a name a quest script can use, from the luabind registrations of `zone/lua
 
 Excluded: S1 bots: a call about the bots of a hate list or an area: 9.
 
-Missing (35): `Bot:ApplySpell`, `Bot:ApplySpellGroup`, `Bot:ApplySpellRaid`, `Bot:ClearDisciplineReuseTimer`, `Bot:ClearItemReuseTimer`, `Bot:ClearSpellRecastTimer`, `Bot:DeleteBot`, `Bot:GetBaseAGI`, `Bot:GetBaseCHA`, `Bot:GetBaseDEX`, `Bot:GetBaseINT`, `Bot:GetBaseSTA`, `Bot:GetBaseSTR`, `Bot:GetBaseWIS`, `Bot:GetClassAbbreviation`, `Bot:GetDisciplineReuseTimer`, `Bot:GetGroup`, `Bot:GetHealAmount`, `Bot:GetInstrumentMod`, `Bot:GetItemReuseTimer`, `Bot:GetRaceAbbreviation`, `Bot:GetSpellDamage`, `Bot:GetSpellRecastTimer`, `Bot:IsGrouped`, `Bot:ReloadBotSpellSettings`, `Bot:ReloadBotSpells`, `Bot:SendPayload`, `Bot:SetDisciplineReuseTimer`, `Bot:SetItemReuseTimer`, `Bot:SetSpellDuration`, `Bot:SetSpellDurationGroup`, `Bot:SetSpellDurationRaid`, `Bot:SetSpellRecastTimer`, `Bot:Signal`, `BotList.entries (property)`.
+Missing (26): `Bot:ApplySpell`, `Bot:ApplySpellGroup`, `Bot:ApplySpellRaid`, `Bot:DeleteBot`, `Bot:GetBaseAGI`, `Bot:GetBaseCHA`, `Bot:GetBaseDEX`, `Bot:GetBaseINT`, `Bot:GetBaseSTA`, `Bot:GetBaseSTR`, `Bot:GetBaseWIS`, `Bot:GetClassAbbreviation`, `Bot:GetGroup`, `Bot:GetHealAmount`, `Bot:GetInstrumentMod`, `Bot:GetRaceAbbreviation`, `Bot:GetSpellDamage`, `Bot:IsGrouped`, `Bot:ReloadBotSpellSettings`, `Bot:ReloadBotSpells`, `Bot:SendPayload`, `Bot:SetSpellDuration`, `Bot:SetSpellDurationGroup`, `Bot:SetSpellDurationRaid`, `Bot:Signal`, `BotList.entries (property)`.
 
 ### Spell effect ids (`spell-effects.tsv`)
 

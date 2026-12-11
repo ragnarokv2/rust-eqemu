@@ -469,3 +469,48 @@ fn a_melee_dps_merc_casts_its_escape_spell_when_it_holds_the_hate() {
         gm.camp(Duration::from_millis(500)).await.expect("camp");
     });
 }
+
+#[test]
+fn a_tank_merc_taunts_a_target_whose_hate_its_owner_holds() {
+    // Mercenary Taunt (17189) as the warrior's nuke (spell type 1): a tank taunts when it is not the top of the
+    // target's hate list (`Merc::CheckTaunt`); the warrior's own list (class 1, proficiency 1) has nothing else
+    let t = tweaks(&[
+        &dummy_type(1900077, "Dummy_MercTaunt"),
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 17189",
+        "INSERT IGNORE INTO {p}merc_spell_lists (merc_spell_list_id, class_id, proficiency_id, name) VALUES (5, 1, 1, 'warrior apprentice')",
+        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (9, 5, 17189, 1, 0, 1, 255, 1, 0)",
+    ]);
+    crate::common::run_with(t, |st| async move {
+        let begun = |m: &eq_bot::Model| m.op_counts.get(&ops::OP_BeginCast.0).copied().unwrap_or(0);
+        let (mut gm, merc, _name) = hire(&st, "merctank", "Merctank", 1).await;
+        let dummy = spawn_dummy(&mut gm, 1900077, "Dummy_MercTaunt").await;
+        // the merc joins the fight and, its swings making the most hate, holds the top of the dummy's hate list
+        gm.target_id(dummy);
+        gm.say("#damage 1");
+        gm.wait_until(
+            move |m| {
+                m.damage_seen
+                    .iter()
+                    .any(|&(t, s, spell, _)| t == dummy && s == merc && spell == 0xFFFF)
+            },
+            Duration::from_secs(60),
+        )
+        .await
+        .expect("the merc fights");
+        // (the merc's own taunt recasts after 6 s: wait that out first)
+        tokio::time::sleep(Duration::from_secs(8)).await;
+        let before = gm.with_model(begun);
+        // the owner's own taunt takes the top of the hate list: the tank has to take it back (the owner's own cast
+        // is no packet to itself, so the one it sees is the merc's)
+        gm.say("#castspell 17189");
+        gm.wait_until(move |m| begun(m) > before, Duration::from_secs(30))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the tank merc taunted: {e:?} {:?}",
+                    gm.with_model(|m| m.texts.clone())
+                )
+            });
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}

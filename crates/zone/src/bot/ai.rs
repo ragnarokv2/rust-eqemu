@@ -570,6 +570,10 @@ pub(crate) fn prepare(n: &mut Npc, plan: &mut Plan) {
         .filter(|_| n.combat.target.is_some() && !passive)
     else {
         clear_fight(n);
+        // `BotMeditate(IsSitting())`, for the server's pass
+        if let Some(b) = n.bot.as_deref_mut() {
+            b.process.events.push(AiEvent::Meditate);
+        }
         plan.target = None;
         plan.engaged = false;
         return;
@@ -939,6 +943,7 @@ impl crate::Server {
                         self.bot_raid_group_say(id, &text);
                     }
                     crate::bot::process::AiEvent::Interrupt => self.interrupt_active_spell(id),
+                    crate::bot::process::AiEvent::Meditate => self.bot_meditate(id),
                 }
             }
         }
@@ -1224,7 +1229,8 @@ impl crate::Server {
             }
         };
         let (mana, hp) = (pct(n.mana, n.max_mana), pct(n.current_hp, n.max_hp));
-        let engaged = !n.combat.hate.is_empty() || n.combat.target.is_some();
+        // IsEngaged: the hate list
+        let engaged = !n.combat.hate.is_empty();
         let s = &b.base_settings;
         let needs = (!engaged && (mana < 100 || hp < 100))
             || (s.med_in_combat
@@ -1886,5 +1892,22 @@ mod tests {
         assert!(handled);
         assert!(cmds > 0, "it runs");
         assert!(!n.bot.as_deref().unwrap().process.melee_ok);
+    }
+
+    /// bot.cpp:3218 `GetBotTarget`: a passive bot with a fight drops it and meditates (`BotMeditate`).
+    #[test]
+    fn a_passive_bot_drops_its_fight_and_meditates() {
+        let mut n = bot();
+        n.bot.as_deref_mut().unwrap().stance = crate::bot::stance::PASSIVE;
+        n.combat.target = Some(9);
+        n.combat.hate.add(9, 1, 1);
+        let mut p = plan(true, [0.0, 0.0, 0.0, 0.0]);
+        p.target = Some(target(5.0));
+        prepare(&mut n, &mut p);
+        assert!(!p.engaged && n.combat.target.is_none() && n.combat.hate.is_empty());
+        assert_eq!(
+            n.bot.as_deref().unwrap().process.events,
+            vec![AiEvent::Meditate]
+        );
     }
 }

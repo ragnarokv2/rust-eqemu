@@ -48,6 +48,8 @@ pub enum AiEvent {
     Pulling(u16),
     /// `InterruptSpell`
     Interrupt,
+    /// `BotMeditate(IsSitting())` of `GetBotTarget`
+    Meditate,
 }
 
 /// `Timer t; t.Start();` with the default period of 0: enabled and due at once (`Timer::new(0)` is a disabled one).

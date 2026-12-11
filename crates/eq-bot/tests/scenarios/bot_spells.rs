@@ -223,3 +223,75 @@ fn a_bot_camped_dead_rises_with_a_fifth_of_its_health() {
         );
     });
 }
+
+/// An NPC's script casts a self buff (the real spell 5050 "Test6", formula 11, 5 tics) with `Mob:CastSpell`
+/// (NPC::CastSpell, SpellFinished, SpellOnTarget, AddBuff): the NPC has the buff after the cast. Only the dummy
+/// casts: the script runs for every NPC of the zone, and SpellOnTarget refuses an untargetable one (body type 11).
+#[test]
+fn an_npc_script_casts_a_self_buff_and_has_it() {
+    const SCRIPT: &str = r#"
+local step = 0
+function event_spawn(e)
+  if e.self:GetName():find("Dummy_Buff") then
+    eq.set_timer("t", 1000)
+  end
+end
+function event_timer(e)
+  step = step + 1
+  if step == 1 then
+    e.self:CastSpell(5050, e.self:GetID(), 10, 4000)
+  elseif step == 25 then
+    eq.zone_emote(13, "selfbuff " .. tostring(e.self:FindBuff(5050)) .. " " .. #e.self:GetBuffs())
+    eq.stop_timer("t")
+  end
+end
+"#;
+    let mut tweaks = base_tweaks();
+    tweaks.push(
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 5050".to_string(),
+    );
+    tweaks.extend(dummy(1900081, "Dummy_Buff", 0));
+    run_with_quests(
+        tweaks,
+        &[("global/global_npc.lua", SCRIPT.to_string())],
+        |st| async move {
+            if st.zid == 3 {
+                eq_bot::skip("start zone 3 is the zone the owner zones to");
+                return;
+            }
+            let mut owner = st.new_character("buffowner", "Buffowner").await;
+            st.enter(&mut owner, "Buffowner").await;
+            owner.zone_to(3, 0);
+            owner
+                .wait_until(
+                    |m| m.me.zone_id == 3 && m.zoned_in(),
+                    Duration::from_secs(30),
+                )
+                .await
+                .expect("the owner zoned");
+            owner
+                .wait_until(
+                    |m| m.texts.iter().any(|t| t.contains("selfbuff")),
+                    Duration::from_secs(40),
+                )
+                .await
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "the NPC reports: {e:?} {:?}",
+                        owner.with_model(|m| m.texts.clone())
+                    )
+                });
+            let said = owner.with_model(|m| {
+                m.texts
+                    .iter()
+                    .find(|t| t.contains("selfbuff"))
+                    .cloned()
+                    .unwrap()
+            });
+            assert!(
+                said.contains("selfbuff true"),
+                "the NPC has the buff: {said}"
+            );
+        },
+    );
+}

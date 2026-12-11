@@ -143,6 +143,8 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
             ..Default::default()
         },
         base_settings: Default::default(),
+        inspect_message: String::new(),
+        blocked_buffs: vec![],
     }));
     n
 }
@@ -191,6 +193,18 @@ impl Server {
         let rows = super::buffs::load_rows(&self.db, bot_id).await;
         if !rows.is_empty() {
             n.mob.buffs.slots = super::buffs::load_slots(&rows, &self.spells);
+        }
+        // Bot::Bot: LoadInspectMessage
+        if let Some(m) = db::load_inspect_message(&self.db, bot_id).await
+            && let Some(b) = n.bot.as_deref_mut()
+        {
+            b.inspect_message = m;
+        }
+        // Bot::Bot: LoadBotBlockedBuffs with Bots:AllowBotBlockedBuffs
+        if self.rules.b("Bots:AllowBotBlockedBuffs")
+            && let Some(b) = n.bot.as_deref_mut()
+        {
+            b.blocked_buffs = super::blocked_buffs::load(&self.db, bot_id).await;
         }
         Some(n)
     }
@@ -280,6 +294,17 @@ impl Server {
         // Bot::Save: SaveBotSettings (the spell lists and the settings of the bot)
         self.bot_save_settings(bot).await;
         self.bot_save_timers(bot).await;
+        // SaveBotBlockedBuffs
+        if self.rules.b("Bots:AllowBotBlockedBuffs") {
+            let list = self
+                .entity
+                .npcs
+                .get(&bot)
+                .and_then(|n| n.bot.as_deref())
+                .map(|b| b.blocked_buffs.clone())
+                .unwrap_or_default();
+            super::blocked_buffs::save(&self.db, bot_id, &list).await;
+        }
         true
     }
 

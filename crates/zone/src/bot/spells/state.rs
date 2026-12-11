@@ -582,6 +582,8 @@ mod tests {
             orders: Default::default(),
             spell_ai: Default::default(),
             base_settings: Default::default(),
+            inspect_message: String::new(),
+            blocked_buffs: vec![],
             worn: Default::default(),
             process: Default::default(),
         };

@@ -73,6 +73,26 @@ pub async fn get_bot_extra_haste_by_id(db: &Db, bot_id: u32) -> i32 {
     find_bot(db, bot_id).await.map_or(0, |e| e.extra_haste)
 }
 
+/// `BotDatabase::LoadInspectMessage` (bot_database.cpp:1592): the text of `bot_inspect_messages` cut to 255
+/// bytes; None for a bot with no row (the message stays empty).
+pub async fn load_inspect_message(db: &Db, bot_id: u32) -> Option<String> {
+    if bot_id == 0 {
+        return None;
+    }
+    let mut c = db.conn().await.ok()?;
+    let e = db
+        .repo::<eq_db_repos::tables::bot_inspect_messages::BotInspectMessages>()
+        .find_one(&mut c, bot_id)
+        .await
+        .ok()?;
+    if e.bot_id == 0 {
+        return None;
+    }
+    let mut bytes = eq_db_repos::latin1_encode(&e.inspect_message);
+    bytes.truncate(255);
+    Some(eq_db_repos::latin1_decode(&bytes))
+}
+
 /// `BotDatabase::LoadStance`: the saved stance, None when the bot has no `bot_stances` row.
 pub async fn load_stance(db: &Db, bot_id: u32) -> Option<u8> {
     let mut c = db.conn().await.ok()?;
@@ -149,6 +169,14 @@ mod getter_tests {
                 );
                 assert!(db.raw_ok(&sql).await.is_some(), "{sql}");
             }
+            // LoadInspectMessage: no row, then a full length (255) text (the column holds no more)
+            assert_eq!(load_inspect_message(&db, 11).await, None);
+            let long = "x".repeat(255);
+            let sql = format!(
+                "INSERT INTO `{prefix}bot_inspect_messages` (`bot_id`, `inspect_message`) VALUES (11, '{long}')"
+            );
+            assert!(db.raw_ok(&sql).await.is_some(), "{sql}");
+            assert_eq!(load_inspect_message(&db, 11).await.unwrap().len(), 255);
             assert_eq!(get_owner_id(&db, 11).await, 5);
             assert_eq!(get_bot_class_by_id(&db, 12).await, 2);
             assert_eq!(get_bot_gender_by_id(&db, 12).await, 1);

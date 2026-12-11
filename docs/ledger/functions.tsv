@@ -301,7 +301,7 @@ zone/bot.cpp Bot::CheckLoreConflict	unknown		-
 zone/bot.cpp Bot::CheckSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::CheckSpellRecastTimer	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/bot.cpp Bot::CheckTripleAttack	unknown		-	
-zone/bot.cpp Bot::CleanBotBlockedBuffs	unknown		-	
+zone/bot.cpp Bot::CleanBotBlockedBuffs	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot.cpp Bot::ClearDisciplineReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::ClearExpiredTimers	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::ClearItemReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
@@ -458,8 +458,8 @@ zone/bot.cpp Bot::HealRotationPokeTarget	present	crates/zone/src/bot/heal_rotati
 zone/bot.cpp Bot::HealRotationTarget	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::IsAIProcessValid	unknown		-	
 zone/bot.cpp Bot::IsAtRange	unknown		-	
-zone/bot.cpp Bot::IsBlockedBuff	unknown		-	
-zone/bot.cpp Bot::IsBlockedPetBuff	unknown		-	
+zone/bot.cpp Bot::IsBlockedBuff	present	crates/zone/src/bot/blocked_buffs.rs	-	
+zone/bot.cpp Bot::IsBlockedPetBuff	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot.cpp Bot::IsBotAttackAllowed	unknown		-	
 zone/bot.cpp Bot::IsHealRotationActive	unknown		-	
 zone/bot.cpp Bot::IsHealRotationCaster	unknown		-	
@@ -759,7 +759,7 @@ zone/bot_database.cpp BotDatabase::GetOwnerID	present	crates/zone/src/bot/db.rs	
 zone/bot_database.cpp BotDatabase::GetRaceClassBitmask	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::GetSpellCastingChance	present	crates/zone/src/bot/spells/chances.rs	-	evidence.tsv
 zone/bot_database.cpp BotDatabase::LoadBot	present	crates/zone/src/bot/db.rs	-	
-zone/bot_database.cpp BotDatabase::LoadBotBlockedBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadBotBlockedBuffs	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotCommandSettings	present	crates/zone/src/bot/commands/mod.rs	-	evidence.tsv
 zone/bot_database.cpp BotDatabase::LoadBotID	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBotSettings	present	crates/zone/src/bot/commands/manage.rs	-	
@@ -771,7 +771,7 @@ zone/bot_database.cpp BotDatabase::LoadHealRotation	present	crates/zone/src/bot/
 zone/bot_database.cpp BotDatabase::LoadHealRotationIDByBotID	present	crates/zone/src/bot/commands/heal_rotation.rs	-	evidence.tsv
 zone/bot_database.cpp BotDatabase::LoadHealRotationMembers	present	crates/zone/src/bot/commands/heal_rotation.rs	-	evidence.tsv
 zone/bot_database.cpp BotDatabase::LoadHealRotationTargets	present	crates/zone/src/bot/commands/heal_rotation.rs	-	evidence.tsv
-zone/bot_database.cpp BotDatabase::LoadInspectMessage	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadInspectMessage	present	crates/zone/src/bot/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadItemBySlot	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadItemSlots	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadItems	present	crates/zone/src/bot/commands/inventory.rs	-	
@@ -791,7 +791,7 @@ zone/bot_database.cpp BotDatabase::SaveAllArmorColorBySlot	unknown		-
 zone/bot_database.cpp BotDatabase::SaveAllArmorColors	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveAllInspectMessages	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveBot	present	crates/zone/src/bot/commands/settings.rs	-	
-zone/bot_database.cpp BotDatabase::SaveBotBlockedBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveBotBlockedBuffs	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot_database.cpp BotDatabase::SaveBotSettings	present	crates/zone/src/bot/spells/state.rs	-	
 zone/bot_database.cpp BotDatabase::SaveBuffs	present	crates/zone/src/bot/buffs.rs	-	
 zone/bot_database.cpp BotDatabase::SaveEquipmentColor	unknown		-	

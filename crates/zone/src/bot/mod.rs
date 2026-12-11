@@ -14,6 +14,7 @@
 
 pub mod ai;
 pub mod base_stats;
+pub mod blocked_buffs;
 pub mod buffs;
 pub mod commands;
 pub mod db;
@@ -93,6 +94,10 @@ pub struct BotState {
     pub orders: commands::orders::Orders,
     /// the spell AI data: `AIBot_spells`, the spell type settings (spells/state.rs)
     pub spell_ai: spells::state::BotSpellAi,
+    /// `_botInspectMessage`: the text the bot's inspect window shows (`BotDatabase::LoadInspectMessage`)
+    pub inspect_message: String,
+    /// `bot_blocked_buffs` (`Bots:AllowBotBlockedBuffs`): the buffs blocked on the bot and on its pet
+    pub blocked_buffs: Vec<blocked_buffs::BotBlockedBuff>,
     /// the base settings besides `show_helm` and the enforce flag (spells/settings.rs)
     pub base_settings: spells::settings::BaseSettings,
 }

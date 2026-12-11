@@ -421,7 +421,267 @@ pub(crate) fn add_bot_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         op(e, MobOp::BotSetExpansionBitmask(mask));
         Ok(())
     });
+    // the Inventory reads of `Bot::GetInv()`: the client's calls, answered for a bot too (`api.rs`)
+    m.add_method("CountItemEquippedByID", |_, e, id: u32| {
+        crate::api::count_item_equipped(e, id)
+    });
+    m.add_method("CountAugmentEquippedByID", |_, e, id: u32| {
+        crate::api::count_augment_equipped(e, id)
+    });
+    m.add_method("HasAugmentEquippedByID", |_, e, id: u32| {
+        crate::api::has_augment_equipped(e, id)
+    });
+    m.add_method("HasItemEquippedByID", |_, e, id: u32| {
+        crate::api::has_item_equipped(e, id)
+    });
+    m.add_method("GetItemIDAt", |_, e, slot: i32| {
+        crate::api::item_id_at(e, slot)
+    });
+    m.add_method("GetAugmentIDAt", |_, e, (slot, aug): (i32, usize)| {
+        crate::api::augment_id_at(e, slot, aug)
+    });
+    m.add_method("GetAugmentIDsBySlotID", |lua, e, slot: i32| {
+        crate::api::augment_ids_by_slot(lua, e, slot)
+    });
+    // GetBotItemIDBySlot(slot): the item id in the slot, 0 for none (`Bot::GetBotItemBySlot`)
+    m.add_method("GetBotItemIDBySlot", |_, e, slot: u16| {
+        bot_only(e, "GetBotItemIDBySlot")?;
+        Ok(crate::api::info(e).map_or(0, |i| {
+            i.slot_items
+                .iter()
+                .find(|s| s.0 == slot as i16)
+                .map_or(0, |s| s.1)
+        }))
+    });
+    // CountBotItem(item_id): the equipment slots (0 ..= 22) that hold the item; HasBotItem: the first such slot or -1
+    m.add_method("CountBotItem", |_, e, id: u32| {
+        bot_only(e, "CountBotItem")?;
+        Ok(crate::api::worn_of(e).iter().filter(|s| s.1 == id).count() as u32)
+    });
+    m.add_method("HasBotItem", |_, e, id: u32| {
+        bot_only(e, "HasBotItem")?;
+        Ok(crate::api::worn_of(e)
+            .iter()
+            .filter(|s| s.1 == id)
+            .map(|s| i64::from(s.0))
+            .min()
+            .unwrap_or(-1))
+    });
+    m.add_method("RemoveBotItem", move |_, e, id: u32| {
+        bot_only(e, "RemoveBotItem")?;
+        op(e, MobOp::BotRemoveItem(id));
+        Ok(())
+    });
+    // AddBotItem(slot, item_id[, charges[, attuned[, augment_one .. augment_six]]]) (`Bot::AddBotItem`, charges -1)
+    m.add_method("AddBotItem", move |_, e, args: Variadic<mlua::Value>| {
+        bot_only(e, "AddBotItem")?;
+        let n = |i: usize| match args.get(i) {
+            Some(mlua::Value::Integer(v)) => *v,
+            Some(mlua::Value::Number(v)) => *v as i64,
+            _ => 0,
+        };
+        let mut augments = [0u32; 6];
+        for (k, a) in augments.iter_mut().enumerate() {
+            *a = u32::try_from(n(4 + k)).unwrap_or(0);
+        }
+        op(
+            e,
+            MobOp::BotAddItem {
+                slot: u16::try_from(n(0)).unwrap_or(0),
+                item_id: u32::try_from(n(1)).unwrap_or(0),
+                charges: if args.len() > 2 {
+                    i16::try_from(n(2)).unwrap_or(-1)
+                } else {
+                    -1
+                },
+                attuned: matches!(args.get(3), Some(mlua::Value::Boolean(true))),
+                augments,
+            },
+        );
+        Ok(())
+    });
+    // AddItem({item_id = , charges = , slot_id = , attuned = , augment_one = ...}): a slot up to the ammo slot is
+    // `Bot::AddBotItem`, any other the owner's `SummonItem`; a client, an NPC and a corpse answer as before
+    m.add_method("AddItem", move |_, e, args: mlua::MultiValue| {
+        if !crate::api::info(e).is_some_and(|i| i.bot_id != 0) {
+            return crate::api::add_item(e, args);
+        }
+        let Some(mlua::Value::Table(t)) = args.into_iter().next() else {
+            return Ok(());
+        };
+        let get = |k: &str| t.get::<Option<u32>>(k).ok().flatten();
+        let Some(item_id) = get("item_id") else {
+            return Ok(());
+        };
+        let mut augments = [0u32; 6];
+        for (a, n) in augments.iter_mut().zip([
+            "augment_one",
+            "augment_two",
+            "augment_three",
+            "augment_four",
+            "augment_five",
+            "augment_six",
+        ]) {
+            *a = get(n).unwrap_or(0);
+        }
+        let attuned = t
+            .get::<Option<bool>>("attuned")
+            .ok()
+            .flatten()
+            .unwrap_or(false);
+        // EQ::invslot::slotCursor, slotAmmo
+        let slot = t.get::<Option<u32>>("slot_id").ok().flatten().unwrap_or(33);
+        let charges = i16::try_from(get("charges").unwrap_or(0)).unwrap_or(i16::MAX);
+        if slot <= 22 {
+            op(
+                e,
+                MobOp::BotAddItem {
+                    slot: slot as u16,
+                    item_id,
+                    charges,
+                    attuned,
+                    augments,
+                },
+            );
+        } else if let Some(owner) = crate::api::info(e)
+            .map(|i| client_of(&e.host, i.bot_owner_character_id))
+            .filter(|r| r.id != 0)
+        {
+            e.host.act(HostAction::AddItem {
+                client: owner.id,
+                item_id,
+                charges,
+                augments,
+                attuned,
+                slot: slot as i32,
+            });
+        }
+        Ok(())
+    });
+    // GetBotItem(slot) and GetItemAt(slot): the item instance in the slot (`Bot::GetInv`), null for none;
+    // GetAugmentAt(slot, index): the one in the socket
+    m.add_method("GetBotItem", |lua, e, slot: i32| {
+        bot_item_inst(lua, e, slot, None)
+    });
+    m.add_method("GetItemAt", |lua, e, slot: i32| {
+        bot_item_inst(lua, e, slot, None)
+    });
+    m.add_method("GetAugmentAt", |lua, e, (slot, index): (i32, usize)| {
+        bot_item_inst(lua, e, slot, Some(index))
+    });
+    // GetRawItemAC: the AC of the common items worn, a client's (`Client::GetRawItemAC`) or a bot's (`Bot::GetRawItemAC`)
+    m.add_method("GetRawItemAC", |_, e, ()| {
+        crate::api::client_or_bot(e, "GetRawItemAC")?;
+        Ok(e.host
+            .mob_get(e.r.id, "GetRawItemAC", [0.0; 2])
+            .map_or(0, |v| v as i64))
+    });
+    // the buckets of a bot are under its bot id (`Mob::GetScopedBucketKeys`)
+    crate::data_api::add_bucket_methods(m);
+    // ReloadBotDataBuckets / ReloadBotOwnerDataBuckets (`Mob::LoadDataBucketsCache`)
+    for name in ["ReloadBotDataBuckets", "ReloadBotOwnerDataBuckets"] {
+        m.add_method(name, move |_, e, ()| {
+            bot_only(e, name)?;
+            Ok(e.host
+                .mob_get(e.r.id, name, [0.0; 2])
+                .is_some_and(|v| v != 0.0))
+        });
+    }
+    // the recast and reuse timers of a bot: Get...Timer([id]) is the time left in ms, Set...Timer(id[, ms]) starts one
+    // (0 ms: the spell's or item's own), Clear...Timer([id]) ends one (no id: all of the kind)
+    for (get, set, clear, kind) in [
+        (
+            "GetSpellRecastTimer",
+            "SetSpellRecastTimer",
+            "ClearSpellRecastTimer",
+            0u8,
+        ),
+        (
+            "GetDisciplineReuseTimer",
+            "SetDisciplineReuseTimer",
+            "ClearDisciplineReuseTimer",
+            1,
+        ),
+        (
+            "GetItemReuseTimer",
+            "SetItemReuseTimer",
+            "ClearItemReuseTimer",
+            2,
+        ),
+    ] {
+        m.add_method(get, move |_, e, id: Option<u32>| {
+            bot_only(e, get)?;
+            let id = id.unwrap_or(0);
+            op(
+                e,
+                MobOp::BotTimer {
+                    op: 0,
+                    kind,
+                    id,
+                    value: 0,
+                },
+            );
+            Ok(e.host
+                .mob_get(
+                    e.r.id,
+                    "BotTimerRemaining",
+                    [f64::from(kind), f64::from(id)],
+                )
+                .map_or(0, |v| v as u32))
+        });
+        m.add_method(set, move |_, e, (id, ms): (u32, Option<u32>)| {
+            bot_only(e, set)?;
+            op(
+                e,
+                MobOp::BotTimer {
+                    op: 1,
+                    kind,
+                    id,
+                    value: ms.unwrap_or(0),
+                },
+            );
+            Ok(())
+        });
+        m.add_method(clear, move |_, e, id: Option<u32>| {
+            bot_only(e, clear)?;
+            op(
+                e,
+                MobOp::BotTimer {
+                    op: 2,
+                    kind,
+                    id: id.unwrap_or(0),
+                    value: 0,
+                },
+            );
+            Ok(())
+        });
+    }
     m.add_method("GetBotID", |_, e, ()| {
         Ok(crate::api::info(e).map_or(0, |i| i.bot_id))
     });
+}
+
+/// The item (or the augment of a socket) a bot holds in a slot as a script's item instance; a null one for none.
+fn bot_item_inst(
+    lua: &Lua,
+    e: &Ent,
+    slot: i32,
+    socket: Option<usize>,
+) -> mlua::Result<mlua::AnyUserData> {
+    use crate::api::ItemInst;
+    let bot = (e.r.kind == EntKind::Npc && crate::api::info(e).is_some_and(|i| i.bot_id != 0))
+        .then(|| e.host.bot_item_at(e.r.id, slot as i16))
+        .flatten();
+    lua.create_userdata(match (bot, socket) {
+        (Some(s), None) => ItemInst {
+            info: Some(s.item),
+            augments: s.augments,
+            ..Default::default()
+        },
+        (Some(s), Some(i)) => ItemInst {
+            info: s.augments.into_iter().nth(i).flatten(),
+            ..Default::default()
+        },
+        (None, _) => ItemInst::default(),
+    })
 }

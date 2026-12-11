@@ -679,3 +679,69 @@ fn a_merc_defends_its_owner_against_an_npc_that_aggros_it() {
         helper.camp(Duration::from_millis(500)).await.expect("camp");
     });
 }
+
+#[test]
+fn a_script_reads_what_a_merc_knows_about_itself_and_its_fight() {
+    // lua_merc.cpp: the getters a script has of a merc (its template ids and cost formula, its owner, its hate and
+    // reach), `ScaleStats` and `Suspend`
+    let quest = "function event_say(e)\n\
+  if e.message ~= 'mercstate' and e.message ~= 'mercsuspend' then return end\n\
+  for _, mob in ipairs(eq.get_entity_list():GetMobList().entries) do\n\
+    if mob:IsMerc() then\n\
+      local m = mob:CastToMerc()\n\
+      if e.message == 'mercsuspend' then e.self:Message(15, 'SUSPENDED ' .. tostring(m:Suspend())) return end\n\
+      m:ScaleStats(50)\n\
+      m:ScaleStats(100, true)\n\
+      local d = e.self:GetTarget()\n\
+      e.self:Message(15, string.format('MERCSTATE id=%d char=%d type=%d sub=%d name=%d cost=%d hated=%d owner=%s aggro=%s caster=%s reach=%s', m:GetMercenaryID(), m:GetMercenaryCharacterID(), m:GetMercenaryType(), m:GetMercenarySubtype(), m:GetMercenaryNameType(), m:GetCostFormula(), m:GetHatedCount(), tostring(m:GetOwnerOrSelf():GetName() == e.self:GetName()), tostring(m:HasOrMayGetAggro()), tostring(m:IsMercenaryCasterCombatRange(d)), tostring(m:GetMaxMeleeRangeToTarget(d) > 0)))\n\
+    end\n\
+  end\n\
+end\n";
+    let t = tweaks(&[&dummy_type(1900083, "Dummy_MercState")]);
+    crate::common::run_with_quests(
+        t,
+        &[("global/global_player.lua", quest.to_string())],
+        |st| async move {
+            let (mut gm, merc, _name) = hire(&st, "mercstate", "Mercstate", 2).await;
+            let dummy = spawn_dummy(&mut gm, 1900083, "Dummy_MercState").await;
+            gm.target_id(dummy);
+            gm.say("mercstate");
+            gm.wait_until(
+                |m| m.texts.iter().any(|t| t.starts_with("MERCSTATE ")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the script answers");
+            // (the type and subtype are the template's dbstrings: upstream's query names them `merc_type_id` and
+            // `merc_subtype_id`)
+            let line = gm.with_model(|m| {
+                m.texts
+                    .iter()
+                    .find(|t| t.starts_with("MERCSTATE "))
+                    .cloned()
+                    .unwrap()
+            });
+            assert!(
+                line.starts_with("MERCSTATE id=1 ")
+                    && line.ends_with(
+                        "type=330000100 sub=330020105 name=0 cost=0 hated=0 owner=true aggro=false caster=true reach=true"
+                    ),
+                "{line}"
+            );
+            gm.say("mercsuspend");
+            gm.wait_until(
+                |m| m.texts.iter().any(|t| t.starts_with("SUSPENDED ")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the script suspends it");
+            gm.wait_until(
+                move |m| !m.spawns.contains_key(&merc),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the suspended merc leaves the zone");
+            gm.camp(Duration::from_millis(500)).await.expect("camp");
+        },
+    );
+}

@@ -54,7 +54,22 @@ async fn owner_with_bot(
     class: u32,
     gid: u32,
 ) -> (eq_bot::Bot, u32) {
-    let mut owner = st.new_character(user, name).await;
+    owner_with_bot_as(st, user, name, class, gid, false).await
+}
+
+async fn owner_with_bot_as(
+    st: &Stack,
+    user: &str,
+    name: &str,
+    class: u32,
+    gid: u32,
+    gm: bool,
+) -> (eq_bot::Bot, u32) {
+    let mut owner = if gm {
+        st.new_gm(user, name).await
+    } else {
+        st.new_character(user, name).await
+    };
     st.enter(&mut owner, name).await;
     owner.say(&format!("^create Botone {class} 1 male"));
     owner
@@ -304,6 +319,8 @@ fn a_cleric_bot_buffs_its_owner() {
     tweaks.push(
         "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 202".to_string(),
     );
+    // a new bot has no mana to speak of and regains it slowly: Courage costs none here (the scenario was timing on it)
+    tweaks.push("UPDATE {p}spells_new SET mana = 0 WHERE id = 202".to_string());
     tweaks.push("CREATE TABLE IF NOT EXISTS {p}npc_spells LIKE npc_spells".to_string());
     tweaks.push(
         "INSERT IGNORE INTO {p}npc_spells SELECT * FROM npc_spells WHERE id = 3002".to_string(),
@@ -322,7 +339,7 @@ fn a_cleric_bot_buffs_its_owner() {
         let mut c = st.conn().await;
         let p = st.prefix.clone();
         c.query_drop(format!(
-            "UPDATE {p}bot_data SET mana = 300 WHERE bot_id = {bot_id}"
+            "UPDATE {p}bot_data SET level = 5, mana = 300 WHERE bot_id = {bot_id}"
         ))
         .await
         .unwrap();
@@ -426,4 +443,397 @@ fn a_shaman_bot_casts_its_slow_at_the_target() {
                 )
             });
     });
+}
+
+/// `Bot::BotCastSnare` (botspellsai.cpp): an engaged druid bot snares its target with Snare (the real spell, as the snare of
+/// its list): the owner sees the bot begin casting (OP_BeginCast) while the fight is on.
+#[test]
+fn a_druid_bot_casts_its_snare_at_the_target() {
+    let mut tweaks = base_tweaks();
+    tweaks.push(
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 242".to_string(),
+    );
+    // a new bot has no mana to speak of and regains it slowly: the snare costs none here
+    tweaks.push("UPDATE {p}spells_new SET mana = 0 WHERE id = 242".to_string());
+    tweaks.push("CREATE TABLE IF NOT EXISTS {p}npc_spells LIKE npc_spells".to_string());
+    tweaks.push(
+        "INSERT IGNORE INTO {p}npc_spells SELECT * FROM npc_spells WHERE id = 3006".to_string(),
+    );
+    tweaks.push(
+        "INSERT INTO {p}bot_spells_entries (npc_spells_id, spell_id, type, minlevel, maxlevel, manacost, recast_delay, priority) \
+         VALUES (3006, 242, 7, 1, 255, -1, -1, 1)"
+            .to_string(),
+    );
+    tweaks.extend(dummy(1900085, "Dummy_Snare", 0));
+    run_with(tweaks, |st| async move {
+        if st.zid == 3 {
+            eq_bot::skip("start zone 3 is the zone the owner zones to");
+            return;
+        }
+        let (owner, bot_id) = owner_with_bot(&st, "snareowner", "Snareowner", 6, 911).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        c.query_drop(format!(
+            "UPDATE {p}bot_data SET level = 5, mana = 300 WHERE bot_id = {bot_id}"
+        ))
+        .await
+        .unwrap();
+        owner.zone_to(3, 0);
+        owner
+            .wait_until(
+                |m| m.me.zone_id == 3 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("the owner zoned");
+        owner
+            .wait_until(
+                |m| {
+                    m.spawns.values().any(|s| s.info.name.starts_with("Botone"))
+                        && m.spawns
+                            .values()
+                            .any(|s| s.info.name.contains("Dummy_Snare"))
+                },
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the bot and the dummy are in the zone");
+        let dummy = owner.with_model(|m| m.spawn_by_name("Dummy_Snare").unwrap().info.id as u16);
+        owner.say("^spellaggrochecks 7 0 spawned");
+        owner.say("^spellresistlimits 7 0 spawned");
+        let begins = |m: &eq_bot::model::Model| {
+            m.op_counts
+                .get(&eq_rof2::ops::OP_BeginCast.0)
+                .copied()
+                .unwrap_or(0)
+        };
+        let before = owner.with_model(begins);
+        owner.target_id(dummy);
+        owner.say("^attack");
+        owner
+            .wait_until(|m| begins(m) > before, Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the bot begins casting its snare: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.clone())
+                )
+            });
+    });
+}
+
+/// `Bot::BotCastCure` (botspellsai.cpp): a cleric bot cures its poisoned owner with Cure Poison (the real spell, as the
+/// cure of its list). The owner is poisoned by a GM cast of Spider Venom (a real damage over time with a poison
+/// counter); the bot then begins casting (OP_BeginCast, the only spell its list has).
+#[test]
+fn a_cleric_bot_cures_a_poisoned_owner() {
+    let mut tweaks = base_tweaks();
+    tweaks.push(
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (203, 6621)"
+            .to_string(),
+    );
+    // a new bot has no mana to speak of and regains it slowly: the cure costs none here
+    tweaks.push("UPDATE {p}spells_new SET mana = 0 WHERE id = 203".to_string());
+    tweaks.push("CREATE TABLE IF NOT EXISTS {p}npc_spells LIKE npc_spells".to_string());
+    tweaks.push(
+        "INSERT IGNORE INTO {p}npc_spells SELECT * FROM npc_spells WHERE id = 3002".to_string(),
+    );
+    tweaks.push(
+        "INSERT INTO {p}bot_spells_entries (npc_spells_id, spell_id, type, minlevel, maxlevel, manacost, recast_delay, priority) \
+         VALUES (3002, 203, 15, 1, 255, -1, -1, 1)"
+            .to_string(),
+    );
+    run_with(tweaks, |st| async move {
+        if st.zid == 3 {
+            eq_bot::skip("start zone 3 is the zone the owner zones to");
+            return;
+        }
+        let (owner, bot_id) = owner_with_bot_as(&st, "cureowner", "Cureowner", 2, 910, true).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        c.query_drop(format!(
+            "UPDATE {p}bot_data SET level = 5, mana = 300 WHERE bot_id = {bot_id}"
+        ))
+        .await
+        .unwrap();
+        owner.zone_to(3, 0);
+        owner
+            .wait_until(
+                |m| m.me.zone_id == 3 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("the owner zoned");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the bot zoned in with its owner");
+        let creates = |m: &eq_bot::model::Model| {
+            m.op_counts
+                .get(&eq_rof2::ops::OP_BuffCreate.0)
+                .copied()
+                .unwrap_or(0)
+        };
+        let begins = |m: &eq_bot::model::Model| {
+            m.op_counts
+                .get(&eq_rof2::ops::OP_BeginCast.0)
+                .copied()
+                .unwrap_or(0)
+        };
+        // the owner is poisoned
+        let me = owner.with_model(|m| m.me.id);
+        owner.target_id(me);
+        let (c0, b0) = owner.with_model(|m| (creates(m), begins(m)));
+        owner.say("#castspell 6621");
+        owner
+            .wait_until(|m| creates(m) > c0, Duration::from_secs(20))
+            .await
+            .expect("the owner is poisoned");
+        let b1 = owner.with_model(begins).max(b0);
+        owner
+            .wait_until(|m| begins(m) > b1, Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the bot begins casting its cure: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.clone())
+                )
+            });
+    });
+}
+
+/// `Bot::BotCastMez` (botspellsai.cpp): an enchanter bot fighting one dummy mesmerizes an add that has its owner on its
+/// hate list, with Mesmerize (the real spell, as the mez of its list): the owner, who hits the add while the bot fights
+/// the other dummy, sees the bot begin casting.
+#[test]
+fn an_enchanter_bot_mesmerizes_an_add_that_the_owner_hit() {
+    let mut tweaks = base_tweaks();
+    tweaks.push(
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 292".to_string(),
+    );
+    // a new bot has no mana to speak of and regains it slowly: the mez costs none here
+    tweaks.push("UPDATE {p}spells_new SET mana = 0 WHERE id = 292".to_string());
+    tweaks.push("CREATE TABLE IF NOT EXISTS {p}npc_spells LIKE npc_spells".to_string());
+    tweaks.push(
+        "INSERT IGNORE INTO {p}npc_spells SELECT * FROM npc_spells WHERE id = 3014".to_string(),
+    );
+    tweaks.push(
+        "INSERT INTO {p}bot_spells_entries (npc_spells_id, spell_id, type, minlevel, maxlevel, manacost, recast_delay, priority) \
+         VALUES (3014, 292, 11, 1, 255, -1, -1, 1)"
+            .to_string(),
+    );
+    tweaks.extend(dummy(1900083, "Dummy_Target", 0));
+    tweaks.extend(dummy(1900084, "Dummy_Add", 0));
+    run_with(tweaks, |st| async move {
+        if st.zid == 3 {
+            eq_bot::skip("start zone 3 is the zone the owner zones to");
+            return;
+        }
+        let (owner, bot_id) = owner_with_bot_as(&st, "mezowner", "Mezowner", 14, 909, true).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        c.query_drop(format!(
+            "UPDATE {p}bot_data SET level = 5, mana = 300 WHERE bot_id = {bot_id}"
+        ))
+        .await
+        .unwrap();
+        owner.zone_to(3, 0);
+        owner
+            .wait_until(
+                |m| m.me.zone_id == 3 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("the owner zoned");
+        owner
+            .wait_until(
+                |m| {
+                    m.spawns.values().any(|s| s.info.name.starts_with("Botone"))
+                        && m.spawn_by_name("Dummy_Target").is_some()
+                        && m.spawn_by_name("Dummy_Add").is_some()
+                },
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the bot and both dummies are in the zone");
+        let (target, add) = owner.with_model(|m| {
+            (
+                m.spawn_by_name("Dummy_Target").unwrap().info.id as u16,
+                m.spawn_by_name("Dummy_Add").unwrap().info.id as u16,
+            )
+        });
+        owner.say("^spellaggrochecks 11 0 spawned");
+        owner.say("^spellresistlimits 11 0 spawned");
+        let begins = |m: &eq_bot::model::Model| {
+            m.op_counts
+                .get(&eq_rof2::ops::OP_BeginCast.0)
+                .copied()
+                .unwrap_or(0)
+        };
+        let before = owner.with_model(begins);
+        // the bot fights the target, the owner hits the add
+        owner.target_id(target);
+        owner.say("^attack");
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        // (a mob a group member is attacking is engaged: the GM owner hurts the add once, which puts it on the add's hate list)
+        owner.target_id(add);
+        owner.say("#damage 1");
+        owner
+            .wait_until(|m| begins(m) > before, Duration::from_secs(90))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the bot begins casting its mez: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.clone())
+                )
+            });
+    });
+}
+
+/// A bot of `class` with `spell` (a real spell, free of mana) as its only `spell_type` spell fights a dummy its owner
+/// told it to attack: the owner sees the bot begin casting (OP_BeginCast). A new bot has almost no mana and regains
+/// it slowly, so the spell costs none here; the type's aggro check and resist limit are off.
+#[allow(clippy::too_many_arguments)]
+fn engaged_cast(
+    user: &'static str,
+    class: u32,
+    list: u32,
+    spell: u32,
+    spell_type: u32,
+    level: u32,
+    gid: u32,
+    dummy_id: u32,
+    commanded: bool,
+) {
+    let mut tweaks = base_tweaks();
+    tweaks.push(format!(
+        "INSERT IGNORE INTO {{p}}spells_new SELECT * FROM spells_new WHERE id = {spell}"
+    ));
+    tweaks.push(format!(
+        "UPDATE {{p}}spells_new SET mana = 0 WHERE id = {spell}"
+    ));
+    tweaks.push("CREATE TABLE IF NOT EXISTS {p}npc_spells LIKE npc_spells".to_string());
+    tweaks.push(format!(
+        "INSERT IGNORE INTO {{p}}npc_spells SELECT * FROM npc_spells WHERE id = {list}"
+    ));
+    tweaks.push(format!(
+        "INSERT INTO {{p}}bot_spells_entries (npc_spells_id, spell_id, type, minlevel, maxlevel, manacost, recast_delay, priority) \
+         VALUES ({list}, {spell}, {spell_type}, 1, 255, -1, -1, 1)"
+    ));
+    tweaks.extend(dummy(dummy_id, "Dummy_Engaged", 0));
+    run_with(tweaks, move |st| async move {
+        if st.zid == 3 {
+            eq_bot::skip("start zone 3 is the zone the owner zones to");
+            return;
+        }
+        // a character name starts with a capital
+        let name = format!("{}{}", user[..1].to_uppercase(), &user[1..]);
+        let (owner, bot_id) = owner_with_bot(&st, user, &name, class, gid).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        c.query_drop(format!(
+            "UPDATE {p}bot_data SET level = {level}, mana = 300 WHERE bot_id = {bot_id}"
+        ))
+        .await
+        .unwrap();
+        owner.zone_to(3, 0);
+        owner
+            .wait_until(
+                |m| m.me.zone_id == 3 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("the owner zoned");
+        owner
+            .wait_until(
+                |m| {
+                    m.spawns.values().any(|s| s.info.name.starts_with("Botone"))
+                        && m.spawn_by_name("Dummy_Engaged").is_some()
+                },
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the bot and the dummy are in the zone");
+        let dummy = owner.with_model(|m| m.spawn_by_name("Dummy_Engaged").unwrap().info.id as u16);
+        owner.say(&format!("^spellaggrochecks {spell_type} 0 spawned"));
+        owner.say(&format!("^spellresistlimits {spell_type} 0 spawned"));
+        // some types are held by default (the stock settings of the class): let this one go
+        owner.say(&format!("^spellholds {spell_type} 0 spawned"));
+        // a debuff is cast on a target of 20 to 99 percent of its hit points by default: any target will do
+        owner.say(&format!("^spellmaxthresholds {spell_type} 100 spawned"));
+        // and one for the bot's own hit points (an escape is for a bot in danger): any will do
+        owner.say(&format!("^spellminhppct {spell_type} 0 spawned"));
+        owner.say(&format!("^spellmaxhppct {spell_type} 100 spawned"));
+        // a type without an engaged priority of its own (a fear, a charm) is never cast in a fight until it has one
+        owner.say(&format!("^spellengagedpriority {spell_type} 1 spawned"));
+        let begins = |m: &eq_bot::model::Model| {
+            m.op_counts
+                .get(&eq_rof2::ops::OP_BeginCast.0)
+                .copied()
+                .unwrap_or(0)
+        };
+        let before = owner.with_model(begins);
+        owner.target_id(dummy);
+        if commanded {
+            // a charm, a fear and the like are cast only when the owner commands it (`^cast <spell type>`)
+            owner.say(&format!("^cast {spell_type}"));
+        } else {
+            owner.say("^attack");
+        }
+        owner
+            .wait_until(|m| begins(m) > before, Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the bot begins casting spell {spell} of type {spell_type}: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.clone())
+                )
+            });
+    });
+}
+
+/// `Bot::BotCastLifetap`-type nukes (botspellsai.cpp): a necromancer bot casts its Lifetap (341) at its target.
+#[test]
+fn a_necromancer_bot_casts_its_lifetap() {
+    engaged_cast("lifetapowner", 11, 3011, 341, 6, 5, 912, 1900086, false);
+}
+
+/// A wizard bot roots its target with Root (230, wizard level 3), the root of its list (type 2).
+#[test]
+fn a_wizard_bot_casts_its_root() {
+    engaged_cast("rootowner", 12, 3012, 230, 2, 5, 913, 1900087, false);
+}
+
+/// A shaman bot casts Malaise (110, shaman level 18), the debuff of its list (type 14), at its target.
+#[test]
+fn a_shaman_bot_casts_its_debuff() {
+    engaged_cast("debuffowner", 10, 3010, 110, 14, 20, 914, 1900088, false);
+}
+
+/// A cleric bot buffs in combat: Courage (202, the real spell) is the in-combat buff of its list (type 10), cast while the
+/// bot, below its stop melee level, fights.
+#[test]
+fn a_cleric_bot_casts_its_in_combat_buff() {
+    engaged_cast("combatbuffowner", 2, 3002, 202, 10, 5, 915, 1900089, false);
+}
+
+/// A cleric bot stuns its target with Stun (216, cleric level 2), the stun of its list (type 23).
+#[test]
+fn a_cleric_bot_casts_its_stun() {
+    engaged_cast("stunowner", 2, 3002, 216, 23, 5, 916, 1900090, false);
+}
+
+/// A necromancer bot fears its target with Fear (229, necromancer level 2), the fear of its list (type 22).
+#[test]
+fn a_necromancer_bot_casts_its_fear() {
+    engaged_cast("fearowner", 11, 3011, 229, 22, 5, 917, 1900091, true);
+}
+
+/// An enchanter bot charms its target with Charm (300, enchanter level 11), the charm of its list (type 12).
+#[test]
+fn an_enchanter_bot_casts_its_charm() {
+    engaged_cast("charmowner", 14, 3014, 300, 12, 12, 920, 1900094, true);
 }

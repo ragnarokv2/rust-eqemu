@@ -555,6 +555,22 @@ impl QuestHost for ThreadHost {
         })
         .flatten()
     }
+    fn bot_item_at(&self, bot: u32, slot: i16) -> Option<eq_quest_lua::SlotItem> {
+        self.ask(move |s| {
+            let inst = s.bot_worn_instance(bot as u16, slot)?;
+            let info = |i: &crate::item_instance::ItemInstance| crate::item_scripts::item_info(i);
+            let augments = if inst.is_class_common() {
+                (0..6u8).map(|i| inst.get(i).map(info)).collect()
+            } else {
+                Vec::new()
+            };
+            Some(eq_quest_lua::SlotItem {
+                item: info(&inst),
+                augments,
+            })
+        })
+        .flatten()
+    }
     fn class_name_level(&self, class: u8, level: u8) -> String {
         crate::names::class_name_level(class, level).to_string()
     }

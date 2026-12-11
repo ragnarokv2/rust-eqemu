@@ -501,6 +501,10 @@ impl Server {
             MobOp::BotOwnerMessage(text) => self.bot_owner_message(id, &text),
             MobOp::BotRaidGroupSay(text) => self.bot_raid_group_say(id, &text),
             MobOp::BotSetExpansionBitmask(mask) => self.bot_set_expansion_bitmask(id, mask),
+            // awaited in `quest_do` (the item rows are saved and deleted)
+            MobOp::BotAddItem { .. } | MobOp::BotRemoveItem(_) => {}
+            // awaited in `quest_do` (an item is loaded first)
+            MobOp::BotTimer { .. } => {}
             MobOp::UpdateGroupAas { points, kind } => {
                 // Client::UpdateGroupAAs
                 if let Some(c) = self.entity.clients.get_mut(&id) {

@@ -117,6 +117,8 @@ pub struct MercState {
     /// `merc_spells` (`Merc::LoadMercenarySpells`): the spells of the merc's class, proficiency and level,
     /// the highest slot first
     pub spells: Vec<MercSpell>,
+    /// the AI's timers and counters (merc_ai.rs)
+    pub ai: crate::merc_ai::MercAi,
 }
 
 /// zone/zonedb.h `MercSpellEntry`: a row of `merc_spell_list_entries` of a class and proficiency

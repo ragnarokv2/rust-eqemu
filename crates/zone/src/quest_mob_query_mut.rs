@@ -180,7 +180,15 @@ impl Server {
                 self.weapon_damage_rolled(id, &d, view.as_ref(), gm)
             }
             // Client::UseDiscipline up to its CastSpell (the cast follows as the "UseDiscipline" set)
-            MobQuery::UseDiscipline { spell: sp, .. } => {
+            MobQuery::UseDiscipline { spell: sp, target } => {
+                // Lua_Merc::UseDiscipline: `Merc::UseDiscipline(spell_id, target_id)` (uint16 arguments)
+                if self.entity.npcs.get(&id).is_some_and(|n| n.merc.is_some()) {
+                    return Some(i64::from(self.merc_use_discipline(
+                        id,
+                        sp as u16,
+                        target as u16,
+                    )));
+                }
                 if !self.entity.clients.contains_key(&id) {
                     return Some(0);
                 }

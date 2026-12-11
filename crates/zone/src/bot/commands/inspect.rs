@@ -85,6 +85,7 @@ impl Server {
                 if bot_id == 0 {
                     return;
                 }
+                // (DeleteInspectMessage, then the insert upstream forgets: a data-loss guard, see the header)
                 self.db
                     .raw_ok(&format!("DELETE FROM `{table}` WHERE `bot_id` = {bot_id}"))
                     .await;

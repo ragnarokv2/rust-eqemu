@@ -1715,6 +1715,10 @@ impl Server {
         {
             return;
         }
+        // Merc::AI_Process swings only for a merc that is no caster (`!IsMercCaster()`)
+        if n.merc.is_some() && matches!(n.class_, 2 | 12) {
+            return;
+        }
         let a: Body = (&*n).into();
         let los = z.spawns.map.is_none()
             || crate::movement::check_los_fn(

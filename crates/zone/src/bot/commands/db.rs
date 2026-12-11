@@ -3,6 +3,7 @@
 
 use eq_db_repos::tables::bot_create_combinations::BotCreateCombinations;
 use eq_db_repos::tables::bot_data::BotData;
+use eq_db_repos::tables::bot_inventories::BotInventories;
 
 use crate::db::Db;
 
@@ -68,6 +69,46 @@ pub async fn insert_bot(db: &Db, e: BotData) -> Option<u32> {
     let mut c = db.conn().await.ok()?;
     let e = crate::db::ok(db.repo::<BotData>().insert_one(&mut c, e).await, "bot_data");
     (e.bot_id != 0).then_some(e.bot_id)
+}
+
+/// `BotDatabase::CreateCloneBot` (bot_database.cpp:1698): the `bot_data` row of `bot_id` inserted again under
+/// the new name (a new id); the new id, None for no id, an empty name or a failed insert. A bot with no row
+/// is cloned as `NewEntity` is (all zero), as `FindOne` gives upstream.
+pub async fn create_clone_bot(db: &Db, bot_id: u32, clone_name: &str) -> Option<u32> {
+    if bot_id == 0 || clone_name.is_empty() {
+        return None;
+    }
+    let mut c = db.conn().await.ok()?;
+    let mut e = crate::db::ok(
+        db.repo::<BotData>().find_one(&mut c, bot_id).await,
+        "bot_data",
+    );
+    e.bot_id = 0;
+    e.name = clone_name.to_string();
+    insert_bot(db, e).await
+}
+
+/// `BotDatabase::CreateCloneBotInventory` (bot_database.cpp:1720): every `bot_inventories` row of `bot_id`
+/// inserted again for `clone_id` (new `inventories_index`); true for no rows.
+pub async fn create_clone_bot_inventory(db: &Db, bot_id: u32, clone_id: u32) -> bool {
+    if bot_id == 0 || clone_id == 0 {
+        return false;
+    }
+    let Ok(mut c) = db.conn().await else {
+        return false;
+    };
+    let r = db.repo::<BotInventories>();
+    let Ok(mut l) = r.get_where(&mut c, &format!("`bot_id` = {bot_id}")).await else {
+        return false;
+    };
+    if l.is_empty() {
+        return true;
+    }
+    for e in &mut l {
+        e.inventories_index = 0;
+        e.bot_id = clone_id;
+    }
+    r.insert_many(&mut c, &l).await.is_ok()
 }
 
 /// `BotDatabase::LoadBotID`: (bot_id, class) of the first bot of that name that is not deleted; (0, 0)

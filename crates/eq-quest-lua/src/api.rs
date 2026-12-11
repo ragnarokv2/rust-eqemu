@@ -2714,6 +2714,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 .iter()
                 .find(|s| i32::from(s.0) == slot)
                 .and_then(|s| s.2.get(aug))
+                .filter(|a| **a != 0)
                 .map_or(-1, |a| i64::from(*a))
         }))
     });

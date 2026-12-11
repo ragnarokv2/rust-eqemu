@@ -249,6 +249,17 @@ async fn hire_and_dismiss_a_mercenary() {
         assert_eq!((rows[0].1, rows[0].2), (OWNER_CHARACTER, 1));
         assert!(!rows[0].3.is_empty());
 
+        // UpdateMercLevel: the owner is level 21 and the type has a row for it
+        c.query_drop(format!(
+            "INSERT INTO {PREFIX}merc_stats (merc_npc_type_id, clientlevel, level, hp, mana, AC, ATK, mindmg, maxdmg, attack_delay, runspeed, statscale) VALUES (100, 21, 21, 2000, 0, 50, 100, 5, 20, 30, 1.25, 100)"
+        ))
+        .await
+        .unwrap();
+        s.entity.clients.get_mut(&owner).unwrap().level = 21;
+        s.client_update_merc_level(owner).await;
+        let n = &s.entity.npcs[&merc];
+        assert_eq!((n.level, n.max_hp), (21, 2000 + item_hp));
+
         // a buff the merc carries is saved with it and comes back
         s.entity.npcs.get_mut(&merc).unwrap().mob.buffs.slots = vec![Some(crate::buffs::Buff {
             row: eq_db_repos::tables::character_buffs::CharacterBuffs {

@@ -65,7 +65,7 @@ pub(crate) struct Cast {
     pub(crate) ai_index: usize,
     pub(crate) resist_adjust: i32,
     /// the inventory slot an item click cast from (a charge is used when the cast lands), else -1
-    item_slot: i16,
+    pub(crate) item_slot: i16,
     /// the AA rank a cast activates (casting_spell_aa_id), 0 for none
     pub(crate) aa_rank: i32,
     /// the persistent timer a finished cast starts (casting_spell_timer, duration in seconds)

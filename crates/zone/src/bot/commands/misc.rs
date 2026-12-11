@@ -6,6 +6,7 @@ use super::is_help_or_usage;
 use crate::Server;
 use crate::gmcmd::Sep;
 use crate::gmcmd_rest::CommandHelp;
+use crate::item_data::ItemDataExt;
 
 impl Server {
     /// `bot_command_find_aliases` (bot_find_aliases.cpp:20)
@@ -201,5 +202,204 @@ impl Server {
             chat::YELLOW,
             "You can only set your bots to assist clients that are in your group or raid.",
         );
+    }
+
+    /// `bot_command_toggle_ranged` (bot_bot.cpp:1511)
+    #[allow(clippy::field_reassign_with_default)]
+    pub(super) async fn bot_command_toggle_ranged(&mut self, id: u16, sep: &Sep) {
+        use super::actionable::{AbType, abm};
+        use crate::bot::spells::settings::base;
+        use crate::gmcmd::to_int;
+        if self.bot_alias_fail(
+            id,
+            "bot_command_toggle_ranged",
+            &sep.a(0),
+            "bottoggleranged",
+        ) {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                "note: Toggles a ranged bot between melee and ranged weapon use.",
+            );
+            return;
+        }
+        let arg0 = sep.a(0);
+        if is_help_or_usage(&sep.a(1)) {
+            let mut p = CommandHelp::default();
+            p.description =
+                vec!["Toggles a ranged bot between melee and ranged weapon use.".into()];
+            p.example_format = vec![format!("{arg0} [value] [actionable]")];
+            p.examples_one = vec![
+                "To set BotA to use their ranged:".into(),
+                format!("{arg0} 1 byname BotA"),
+            ];
+            // upstream assigns examples_two twice: the second replaces the first
+            p.examples_two = vec![
+                "To check the ranged status of all bots:".into(),
+                format!("{arg0} current spawned"),
+            ];
+            p.actionables = vec!["target, byname, ownergroup, ownerraid, targetgroup, namesgroup, healrotationtargets, mmr, byclass, byrace, spawned".into()];
+            let text = self.command_help_window(&p);
+            self.send_popup(id, &arg0, &format!("<table>{text}</table>"));
+            self.bot_class_race_hint(id).await;
+            return;
+        }
+        let arg1 = sep.a(1);
+        let mut ab_arg = 1;
+        let (mut current_check, mut type_value) = (false, 0u32);
+        if sep.is_number(1) {
+            type_value = to_int(&arg1) as u32;
+            ab_arg += 1;
+            if type_value > 1 {
+                self.bot_msg(
+                    id,
+                    chat::YELLOW,
+                    "You must enter either 0 for disabled or 1 for enabled.",
+                );
+                return;
+            }
+        } else if arg1 == "current" {
+            ab_arg += 1;
+            current_check = true;
+        } else {
+            let link = crate::data_bucket::saylink_text(
+                &self.db,
+                &format!("{arg0} help"),
+                true,
+                &format!("{arg0} help"),
+            )
+            .await;
+            self.bot_msg(
+                id,
+                chat::YELLOW,
+                &format!("Incorrect argument, use {link} for information regarding this command."),
+            );
+            return;
+        }
+        let actionable = sep.a(ab_arg);
+        let class_race = actionable == "byclass" || actionable == "byrace";
+        let next = sep.a(ab_arg + 1);
+        let (ty, sbl) = self.bot_populate_sbl(
+            id,
+            &actionable,
+            abm::TYPE1,
+            (!class_race).then_some(next.as_str()),
+            if class_race { to_int(&next) as u16 } else { 0 },
+        );
+        if ty == AbType::None {
+            return;
+        }
+        let ranged_now = |s: &Self, bot: u16| {
+            s.entity
+                .npcs
+                .get(&bot)
+                .and_then(|n| n.bot.as_deref())
+                .is_some_and(|b| b.get_base_setting(base::RANGED_SETTING) != 0)
+        };
+        let (mut success, mut first_found) = (0u32, None);
+        for &bot in &sbl {
+            if self.bot_passive_check(bot) {
+                continue;
+            }
+            let name = self.bot_name_of(bot);
+            if current_check {
+                let am = if ranged_now(self, bot) {
+                    "am"
+                } else {
+                    "am no longer"
+                };
+                self.bot_msg(
+                    id,
+                    chat::GREEN,
+                    &format!("{name} says, 'I {am} currently ranged.'"),
+                );
+            } else {
+                if self.bot_ranged_value(bot) < self.rules.i("Combat:MinRangedAttackDist") as f32 {
+                    self.bot_msg(
+                        id,
+                        chat::YELLOW,
+                        &format!("{name} does not have proper weapons or ammo to be at range."),
+                    );
+                    continue;
+                }
+                first_found.get_or_insert(bot);
+                self.bot_set_base_setting(bot, base::RANGED_SETTING, type_value as i32)
+                    .await;
+                let r = ranged_now(self, bot);
+                self.bot_change_ranged_weapons(bot, r);
+                success += 1;
+            }
+        }
+        if current_check {
+            return;
+        }
+        let text = if let (1, Some(f)) = (success, first_found) {
+            let name = self.bot_name_of(f);
+            let am = if ranged_now(self, f) {
+                "am now"
+            } else {
+                "am no longer"
+            };
+            format!("{name} says, 'I {am} ranged.'")
+        } else {
+            format!(
+                "{success} of your bots {} ranged.",
+                if type_value != 0 {
+                    "are now"
+                } else {
+                    "are no longer"
+                }
+            )
+        };
+        self.bot_msg(id, chat::GREEN, &text);
+    }
+}
+
+impl Server {
+    /// `bot_command_inventory_window` (bot_inventory.cpp:338)
+    pub(super) fn bot_command_inventory_window(&mut self, id: u16, sep: &Sep) {
+        use super::actionable::{AbType, abm};
+        if self.bot_alias_fail(
+            id,
+            "bot_command_inventory_window",
+            &sep.a(0),
+            "inventorywindow",
+        ) {
+            return;
+        }
+        if is_help_or_usage(&sep.a(1)) {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!("Usage: {} [actionable: target]", sep.a(0)),
+            );
+            return;
+        }
+        let (ty, sbl) = self.bot_populate_sbl(id, &sep.a(1), abm::TARGET, Some(&sep.a(2)), 0);
+        if ty == AbType::None {
+            return;
+        }
+        // upstream takes sbl.front() of a list that PopulateSBL left non-empty
+        let Some(&bot) = sbl.first() else {
+            self.bot_msg(id, chat::WHITE, "ActionableBots returned 'nullptr'");
+            return;
+        };
+        let title = format!("{}'s Inventory", self.bot_name_of(bot));
+        let mut text = String::from("<table>");
+        for slot in 0..=22i16 {
+            let item = self.bot_item(bot, slot).map(|w| w.item.name());
+            text += &format!(
+                "<tr><td>{}</td><td>{}{}</c></td></tr>",
+                crate::inventory::possessions_slot_name(slot),
+                if item.is_some() {
+                    "<c \"#00FF00\">"
+                } else {
+                    "<c \"#FFFF00\">"
+                },
+                item.as_deref().unwrap_or("Empty")
+            );
+        }
+        text += "</table>";
+        self.send_popup(id, &title, &text);
     }
 }

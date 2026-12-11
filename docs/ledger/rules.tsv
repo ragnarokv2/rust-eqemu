@@ -35,14 +35,14 @@ Character:WhiteModifier	present	crates/eq-formulas/src/rules.rs	-	int
 Character:YellowModifier	present	crates/eq-formulas/src/rules.rs	-	int
 Character:RedModifier	present	crates/eq-formulas/src/rules.rs	-	int
 Character:AutosaveIntervalS	present	crates/zone/src/client.rs	-	int
-Character:HPRegenMultiplier	present	crates/zone/src/bot/process.rs	-	int
-Character:ManaRegenMultiplier	present	crates/zone/src/bot/process.rs	-	int
-Character:EnduranceRegenMultiplier	present	crates/zone/src/bot/process.rs	-	int
+Character:HPRegenMultiplier	present	crates/zone/src/bot/calc.rs	-	int
+Character:ManaRegenMultiplier	present	crates/zone/src/bot/calc.rs	-	int
+Character:EnduranceRegenMultiplier	present	crates/zone/src/bot/calc.rs	-	int
 Character:OldMinMana	present	crates/zone/src/vitals.rs	-	bool
 Character:HealOnLevel	present	crates/zone/src/vitals.rs	-	bool
 Character:FeignKillsPet	present	crates/zone/src/feign.rs	-	bool
-Character:ItemManaRegenCap	present	crates/zone/src/merc_calc.rs	-	int
-Character:ItemHealthRegenCap	present	crates/zone/src/merc_calc.rs	-	int
+Character:ItemManaRegenCap	present	crates/zone/src/bot/calc.rs	-	int
+Character:ItemHealthRegenCap	present	crates/zone/src/bot/calc.rs	-	int
 Character:ItemDamageShieldCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemAccuracyCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemAvoidanceCap	present	crates/zone/src/bonuses.rs	-	int
@@ -57,7 +57,7 @@ Character:ItemHealAmtCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemSpellDmgCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemClairvoyanceCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemDSMitigationCap	present	crates/zone/src/bonuses.rs	-	int
-Character:ItemEnduranceRegenCap	present	crates/zone/src/merc_calc.rs	-	int
+Character:ItemEnduranceRegenCap	present	crates/zone/src/bot/calc.rs	-	int
 Character:ItemExtraDmgCap	present	crates/zone/src/bonuses.rs	-	int
 Character:HasteCap	present	crates/eq-formulas/src/rules.rs	-	int
 Character:Hastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int
@@ -476,7 +476,7 @@ Spells:AllowFocusOnSkillDamageSpells	present	crates/zone/src/spell_effects.rs	-	
 Spells:AlwaysStackSpells	present	crates/zone/src/buffs.rs	-	string
 Combat:AERampageMaxDistance	present	crates/zone/src/special_attacks.rs	-	real
 Combat:PetBaseCritChance	present	crates/zone/src/bonus_consumers.rs	-	int
-Combat:NPCBashKickLevel	present	crates/zone/src/special_attacks.rs	-	int
+Combat:NPCBashKickLevel	present	crates/zone/src/merc_combat.rs	-	int
 Combat:NPCKickStunLevel	present	crates/zone/src/bash_stun.rs	-	int
 Combat:PCKickStunLevel	present	crates/zone/src/bash_stun.rs	-	int
 Combat:MeleeCritDifficulty	present	crates/eq-formulas/src/rules.rs	-	int
@@ -519,8 +519,8 @@ Combat:ClassicTauntSystem	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:TauntSkillFalloff	present	crates/zone/src/special_attacks.rs	-	real
 Combat:EXPFromDmgShield	present	crates/zone/src/death.rs	-	bool
 Combat:QuiverHasteCap	present	crates/zone/src/special_attacks.rs	-	int
-Combat:BerserkerFrenzyStart	present	crates/zone/src/client_process.rs	-	int
-Combat:BerserkerFrenzyEnd	present	crates/zone/src/bot/heal_rotation.rs	-	int
+Combat:BerserkerFrenzyStart	present	crates/zone/src/bot/ai.rs	-	int
+Combat:BerserkerFrenzyEnd	present	crates/zone/src/bot/ai.rs	-	int
 Combat:OneProcPerWeapon	present	crates/zone/src/procs.rs	-	bool
 Combat:ProjectileDmgOnImpact	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:MeleePush	present	crates/zone/src/combat.rs	-	bool
@@ -705,7 +705,7 @@ Bots:ResurrectionSickness	missing		-	bool
 Bots:OldResurrectionSicknessSpell	missing		-	int
 Bots:ResurrectionSicknessSpell	missing		-	int
 Bots:AllowPickpocketCommand	present	crates/zone/src/bot/commands/skills.rs	-	bool
-Bots:BotHealOnLevel	present	crates/zone/src/bot/vitals.rs	-	bool
+Bots:BotHealOnLevel	present	crates/zone/src/bot/level.rs	-	bool
 Bots:AutosaveIntervalSeconds	present	crates/zone/src/bot/process.rs	-	int
 Bots:CazicTouchBotsOwner	missing		-	bool
 Bots:BotsClickItemsMinLvl	present	crates/zone/src/bot/commands/lists.rs	-	int
@@ -818,7 +818,7 @@ Bots:ZoneForcedSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
 Bots:AICastSpellTypeDelay	present	crates/zone/src/bot/spells/ai_check.rs	-	int
 Bots:AICastSpellTypeHeldDelay	present	crates/zone/src/bot/spells/ultimate.rs	-	int
 Bots:BotsRequireLoS	present	crates/zone/src/bot/commands/actions.rs	-	bool
-Bots:BlindMoveChance	missing		-	int
+Bots:BlindMoveChance	present	crates/zone/src/bot/ai.rs	-	int
 Chat:ServerWideOOC	present	crates/world/src/console_cmds.rs	-	bool
 Chat:ServerWideAuction	present	crates/world/src/console_cmds.rs	-	bool
 Chat:EnableVoiceMacros	present	crates/world/src/client.rs	-	bool

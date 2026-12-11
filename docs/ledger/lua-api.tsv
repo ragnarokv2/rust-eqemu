@@ -4676,7 +4676,7 @@ eq.world_wide_signal_client	present	crates/eq-quest-lua	tests/ops_eq/cross_zone.
 eq.world_wide_signal_npc	present	crates/eq-quest-lua	tests/ops_eq/cross_zone.rs	function
 eq.world_wide_update_activity	present	crates/eq-quest-lua	tests/ops_eq/cross_zone.rs	function, 4 overloads
 eq.zone	present	crates/eq-quest-lua		function
-eq.zone_emote	present	crates/eq-quest-lua	tests/ops_eq/world_effects.rs	function
+eq.zone_emote	present	crates/eq-quest-lua	tests/ops_eq/world_effects.rs tests/scenarios/merc_hire.rs	function
 eq.zone_group	present	crates/eq-quest-lua		function
 eq.zone_marquee	present	crates/eq-quest-lua	tests/ops_eq/world_effects.rs	function, 3 overloads
 eq.zone_raid	present	crates/eq-quest-lua		function

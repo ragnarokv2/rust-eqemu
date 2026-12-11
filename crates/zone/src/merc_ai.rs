@@ -111,7 +111,7 @@ impl MercAi {
         ai
     }
 
-    /// `Merc::SetSpellRecastTimer` / `SetDisciplineRecastTimer`: a timer id of 0 sets nothing.
+    /// `Merc::SetSpellRecastTimer` / `Merc::SetDisciplineRecastTimer`: a timer id of 0 sets nothing.
     pub fn set_timer(&mut self, kind: u8, timer_id: u16, spell_id: u16, delay: u32, now: u32) {
         if timer_id > 0 {
             self.timers
@@ -119,12 +119,22 @@ impl MercAi {
         }
     }
 
-    /// `Merc::GetSpellRecastTimer` / `GetDisciplineRecastTimer`: when the timer allows a cast, 0 for none.
+    /// `Merc::GetSpellRecastTimer` / `Merc::GetDisciplineRecastTimer`: when the timer allows a cast, 0 for none.
     pub fn timer_time(&self, timer_id: u16) -> i32 {
         if timer_id == 0 {
             return 0;
         }
         self.timers.get(&timer_id).map_or(0, |t| t.2 as i32)
+    }
+
+    /// `Merc::GetDisciplineRemainingTime` (zone/merc.cpp:3653): the milliseconds left on the discipline's timer.
+    pub fn discipline_remaining(&self, timer_id: u16, now: u32) -> u32 {
+        let at = self.timer_time(timer_id) as u32;
+        if timer_id > 0 && at > now {
+            at - now
+        } else {
+            0
+        }
     }
 }
 
@@ -202,6 +212,20 @@ pub fn ae_nuke_min_targets(merc_stance: u32) -> (u8, u8, u8) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// merc.cpp:3599-3670: a timer id of 0 holds nothing; a set timer allows a cast at its time and reports what is
+    /// left of it.
+    #[test]
+    fn the_recast_timers_hold_their_time() {
+        let mut ai = MercAi::default();
+        ai.set_timer(TIMER_DISCIPLINE, 0, 5, 1000, 100);
+        assert!(ai.timers.is_empty());
+        ai.set_timer(TIMER_DISCIPLINE, 7, 5, 1000, 100);
+        assert_eq!(ai.timer_time(7), 1100);
+        assert_eq!(ai.discipline_remaining(7, 600), 500);
+        assert_eq!(ai.discipline_remaining(7, 1100), 0);
+        assert_eq!(ai.discipline_remaining(8, 600), 0);
+    }
 
     /// merc.cpp:2450: stance 0 is every stance, +n only n, -n all but n.
     #[test]

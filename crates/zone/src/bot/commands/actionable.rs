@@ -8,6 +8,7 @@
 
 use super::chat;
 use crate::Server;
+use crate::raids::{MAX_RAID_GROUPS, RAID_GROUPLESS};
 
 /// `ActionableBots::ABType`
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -198,7 +199,10 @@ impl Server {
             AbType::HealRotationTargets if has(abm::HEAL_ROTATION_TARGETS) => {
                 self.hr_actionable(owner, name, false, true)
             }
-            // TODO(B7): OwnerGroup, OwnerRaid, TargetGroup, NamesGroup: bots are in no group yet
+            AbType::OwnerGroup if has(abm::OWNER_GROUP) => self.sbl_my_grouped_bots(owner),
+            AbType::OwnerRaid if has(abm::OWNER_RAID) => self.sbl_my_raid_bots(owner),
+            AbType::TargetGroup if has(abm::TARGET_GROUP) => self.sbl_targets_grouped_bots(owner),
+            AbType::NamesGroup if has(abm::NAMES_GROUP) => self.sbl_names_grouped_bots(owner, name),
             // TODO(B6): Mmr: `GetMaxMeleeRange()` is a bot setting, default off
             _ => vec![],
         };
@@ -231,6 +235,125 @@ impl Server {
             return (AbType::None, vec![]);
         }
         (ab_type, sbl)
+    }
+
+    /// The bots of the owner among the members of the raid (every group of it, or the one `gid` names), in raid order.
+    fn sbl_raid_bots(&self, owner: u16, rid: u32, gid: Option<u32>) -> Vec<u16> {
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return vec![];
+        };
+        r.members
+            .iter()
+            .filter(|m| gid.is_none_or(|g| m.group == g))
+            .filter_map(|m| self.bot_entity_by_name(&m.name))
+            .filter(|&b| self.is_my_bot(owner, b))
+            .collect()
+    }
+
+    /// `bot_owner->GetGroup()->GetBotList` filtered by `IsMyBot`. shortcut: the C++ dereferences the owner's group
+    /// without a check, which crashes for an owner with no group (a raid only); here it selects none.
+    fn sbl_owner_group_bots(&self, owner: u16) -> Vec<u16> {
+        let name = self.name_of(owner);
+        self.groups
+            .get_group_by_client_name(&name)
+            .map(|g| {
+                g.members
+                    .iter()
+                    .filter_map(|m| self.bot_entity_by_name(&m.name))
+                    .filter(|&b| self.is_my_bot(owner, b))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// `MyBots::PopulateSBL_ByMyGroupedBots`: the owner's raid group (a raid member) or group.
+    fn sbl_my_grouped_bots(&self, owner: u16) -> Vec<u16> {
+        let name = self.name_of(owner);
+        if self.groups.get_group_by_client_name(&name).is_none() && self.raid_id_of(&name).is_none()
+        {
+            return vec![];
+        }
+        match self.raid_id_of(&name) {
+            Some(rid) => {
+                let gid = self
+                    .raids
+                    .raids
+                    .get(&rid)
+                    .map_or(RAID_GROUPLESS, |r| r.group_of(&name));
+                if gid >= MAX_RAID_GROUPS {
+                    return vec![];
+                }
+                self.sbl_raid_bots(owner, rid, Some(gid))
+            }
+            None => self.sbl_owner_group_bots(owner),
+        }
+    }
+
+    /// `MyBots::PopulateSBL_ByMyRaidBots`: the bots of the owner in its raid.
+    fn sbl_my_raid_bots(&self, owner: u16) -> Vec<u16> {
+        let name = self.name_of(owner);
+        self.raid_id_of(&name)
+            .map(|rid| self.sbl_raid_bots(owner, rid, None))
+            .unwrap_or_default()
+    }
+
+    /// The bots of the owner in the group of `member` (a client or bot with a group or raid): a raid's group of that
+    /// member when the owner is in a raid (`only_mine`: and the member is the owner's bot), else the owner's group.
+    fn sbl_grouped_with(&self, owner: u16, member: u16, only_mine: bool) -> Vec<u16> {
+        let is_client_or_bot = self.entity.clients.contains_key(&member)
+            || self
+                .entity
+                .npcs
+                .get(&member)
+                .is_some_and(|n| n.bot.is_some());
+        let mname = self.mob_latin1_name(member).unwrap_or_default();
+        if !is_client_or_bot
+            || (self.groups.get_group_by_client_name(&mname).is_none()
+                && self.raid_id_of(&mname).is_none())
+        {
+            return vec![];
+        }
+        let oname = self.name_of(owner);
+        match self.raid_id_of(&oname) {
+            Some(rid) => {
+                if only_mine && !self.is_my_bot(owner, member) {
+                    return vec![];
+                }
+                let gid = self
+                    .raids
+                    .raids
+                    .get(&rid)
+                    .map_or(RAID_GROUPLESS, |r| r.group_of(&mname));
+                if gid >= MAX_RAID_GROUPS {
+                    return vec![];
+                }
+                self.sbl_raid_bots(owner, rid, Some(gid))
+            }
+            None => self.sbl_owner_group_bots(owner),
+        }
+    }
+
+    /// `MyBots::PopulateSBL_ByTargetsGroupedBots`
+    fn sbl_targets_grouped_bots(&self, owner: u16) -> Vec<u16> {
+        match self.cmd_target(owner) {
+            Some(t) => self.sbl_grouped_with(owner, t, true),
+            None => vec![],
+        }
+    }
+
+    /// `MyBots::PopulateSBL_ByNamesGroupedBots`: the named mob has to be one of the owner's bots.
+    fn sbl_names_grouped_bots(&self, owner: u16, name: Option<&str>) -> Vec<u16> {
+        let Some(name) = name else {
+            return vec![];
+        };
+        match self
+            .spawned_bots_of(owner)
+            .into_iter()
+            .find(|&b| self.bot_name_of(b).eq_ignore_ascii_case(name))
+        {
+            Some(b) => self.sbl_grouped_with(owner, b, false),
+            None => vec![],
+        }
     }
 
     /// `PopulateSBL_ByHealRotation*`: the bots of the owner among the members and/or targets of the rotation of the

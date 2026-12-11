@@ -1,7 +1,7 @@
 //! The bots of the zone and their owners: `EntityList::GetBotByBotID`, `GetBotOwnerByBotEntityID`,
 //! `GetBotOwnerByBotID`, `Bot::SpawnedBotCount`, `GetBotByBotClientOwnerAndBotName`, `GetOwner`, `GetOwnerOrSelf`,
 //! `SetFollowMob`, `SetLeashOwner`; a client leaving (`ProcessClientZoneChange`, `ProcessBotOwnerRefDelete`) and a bot
-//! zoning (`Bot::Zone`, `Bot::Camp`); `ProcessBotInspectionRequest`; `EntityList::ShowSpawnWindow`.
+//! zoning (`Bot::Zone`, `Bot::Camp`); `ProcessBotInspectionRequest`; `ShowSpawnWindow` is in commands/track.rs.
 //!
 //! The bot list of the C++ is the NPC list here (a bot is an NPC with `bot` set), so `EntityList::RemoveBot` is
 //! the removal of the entity (entity.rs).
@@ -9,11 +9,6 @@
 use crate::Server;
 use crate::inventory_profile::invslot;
 
-/// (id, position, level, name, clean name, trackable, bot or pet or client)
-type TrackedMob = (u16, [f32; 4], u8, String, String, bool, bool);
-
-/// `ConsiderColor::DarkBlue`
-const CON_DARK_BLUE: u32 = 4;
 /// `InspectResponse_Struct`: {TargetID, playerid, itemnames[23][64], itemicons[23], text[288]}
 const INSPECT_RESPONSE: usize = 1860;
 const INSPECT_ICONS: usize = 1480;
@@ -227,211 +222,6 @@ impl Server {
             self.bot_zone(b).await;
         }
     }
-
-    /// `EntityList::ShowSpawnWindow(client, distance, named_only)`: the tracking window, the mobs of the zone
-    /// within `distance` of the client by their level color.
-    #[allow(dead_code)] // `^track` (bot_track.cpp) is the commands worker's
-    pub(crate) fn bot_show_spawn_window(&mut self, client: u16, distance: i32, named_only: bool) {
-        const PREFIXES: &[&str] = &[
-            "a_",
-            "an_",
-            "Innkeep_",
-            "Barkeep_",
-            "Guard_",
-            "Merchant_",
-            "Lieutenant_",
-            "Banker_",
-            "Centaur_",
-            "Aviak_",
-            "Baker_",
-            "Sir_",
-            "Armorer_",
-            "Deathfist_",
-            "Deputy_",
-            "Sentry_",
-            "Sentinel_",
-            "Leatherfoot_",
-            "Corporal_",
-            "goblin_",
-            "Bouncer_",
-            "Captain_",
-            "orc_",
-            "fire_",
-            "inferno_",
-            "young_",
-            "cinder_",
-            "flame_",
-            "gnomish_",
-            "CWG_",
-            "sonic_",
-            "greater_",
-            "ice_",
-            "dry_",
-            "Priest_",
-            "dark-boned_",
-            "Tentacle_",
-            "Basher_",
-            "Dar_",
-            "Greenblood_",
-            "clockwork_",
-            "guide_",
-            "rogue_",
-            "minotaur_",
-            "brownie_",
-            "Teir'",
-            "dark_",
-            "tormented_",
-            "mortuary_",
-            "lesser_",
-            "giant_",
-            "infected_",
-            "wharf_",
-            "Apprentice_",
-            "Scout_",
-            "Recruit_",
-            "Spiritist_",
-            "Pit_",
-            "Royal_",
-            "scalebone_",
-            "carrion_",
-            "Crusader_",
-            "Trooper_",
-            "hunter_",
-            "decaying_",
-            "iksar_",
-            "klok_",
-            "templar_",
-            "lord_",
-            "froglok_",
-            "war_",
-            "large_",
-            "charbone_",
-            "icebone_",
-            "Vicar_",
-            "Cavalier_",
-            "Heretic_",
-            "Reaver_",
-            "venomous_",
-            "Sheildbearer_",
-            "pond_",
-            "mountain_",
-            "plaguebone_",
-            "Brother_",
-            "great_",
-            "strathbone_",
-            "briarweb_",
-            "strathbone_",
-            "skeletal_",
-            "minion_",
-            "spectral_",
-            "myconid_",
-            "spurbone_",
-            "sabretooth_",
-            "Tin_",
-            "Iron_",
-            "Erollisi_",
-            "Petrifier_",
-            "Burynai_",
-            "undead_",
-            "decayed_",
-            "You_",
-            "smoldering_",
-            "gyrating_",
-            "lumpy_",
-            "Marshal_",
-            "Sheriff_",
-            "Chief_",
-            "Risen_",
-            "lascar_",
-            "tribal_",
-            "fungi_",
-            "Xi_",
-            "Legionnaire_",
-            "Centurion_",
-            "Zun_",
-            "Diabo_",
-            "Scribe_",
-            "Defender_",
-            "Capt_",
-            "blazing_",
-            "Solusek_",
-            "imp_",
-            "hexbone_",
-            "elementalbone_",
-            "stone_",
-            "lava_",
-            "_",
-        ];
-        let Some(c) = self.entity.clients.get(&client) else {
-            return;
-        };
-        let (cpos, clevel) = (c.position, c.level);
-        let mut text = String::new();
-        let mut last_con: i64 = -1;
-        let mut mobs: Vec<TrackedMob> = vec![];
-        for (&id, n) in &self.entity.npcs {
-            let extras = n.bot.is_some() || n.pet.is_some();
-            mobs.push((
-                id,
-                n.position,
-                n.level,
-                eq_db_repos::latin1_decode(&n.name),
-                eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(&n.name)),
-                n.npc_type.trackable,
-                extras,
-            ));
-        }
-        for (&id, c) in &self.entity.clients {
-            mobs.push((
-                id,
-                c.position,
-                c.level,
-                eq_db_repos::latin1_decode(&c.name),
-                eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(&c.name)),
-                true,
-                true,
-            ));
-        }
-        mobs.sort_by_key(|m| m.0);
-        for (_, pos, level, name, clean, trackable, extras) in mobs {
-            let d = ((pos[0] - cpos[0]).powi(2) + (pos[1] - cpos[1]).powi(2)).sqrt();
-            if d > distance as f32 || !trackable {
-                continue;
-            }
-            // named only: the mobs with a generic prefix (and bots, pets and clients) are skipped
-            if named_only
-                && (extras
-                    || PREFIXES
-                        .iter()
-                        .any(|p| name.to_lowercase().starts_with(&p.to_lowercase())))
-            {
-                continue;
-            }
-            let con = i64::from(self.rules.f().level_con(&self.rules.formula, clevel, level));
-            if con != last_con {
-                if last_con != -1 {
-                    text += "</c>";
-                }
-                last_con = con;
-                text += match con as u32 {
-                    eq_formulas::exp::con::GREEN => "<c \"#00FF00\">",
-                    eq_formulas::exp::con::LIGHT_BLUE => "<c \"#8080FF\">",
-                    CON_DARK_BLUE => "<c \"#2020FF\">",
-                    eq_formulas::exp::con::YELLOW => "<c \"#FFFF00\">",
-                    eq_formulas::exp::con::RED => "<c \"#FF0000\">",
-                    _ => "<c \"#FFFFFF\">",
-                };
-            }
-            text += &clean;
-            text += "<br>";
-            if text.len() > 4000 {
-                text += "</c><br><br>List truncated... too many mobs to display";
-                break;
-            }
-        }
-        text += "</c>";
-        self.send_popup(client, "Bot Tracking Window", &text);
-    }
 }
 
 #[cfg(test)]
@@ -586,18 +376,5 @@ mod tests {
         s.bot_process_owner_ref_delete(owner).await;
         let n = &s.entity.npcs[&bot];
         assert!(n.p_depop && n.bot.as_deref().unwrap().owner.is_none());
-    }
-
-    /// entity.cpp ShowSpawnWindow: the mobs within the distance, by their color, in the popup.
-    #[tokio::test]
-    async fn the_tracking_window_lists_the_mobs_by_color() {
-        let (mut s, _bot, _npc, owner) = world().await;
-        s.entity.clients.get_mut(&owner).unwrap().level = 20;
-        s.entity.clients.get_mut(&owner).unwrap().outbox.clear();
-        s.bot_show_spawn_window(owner, 100_000, false);
-        let popup = s.entity.clients[&owner].outbox.iter().any(|(op, b)| {
-            *op == eq_rof2::ops::OP_OnLevelMessage && b.windows(12).any(|w| w == b"Bot Tracking")
-        });
-        assert!(popup);
     }
 }

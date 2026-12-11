@@ -203,6 +203,29 @@ impl Server {
         pet_db::save_pet(&self.db, bot_id, &saved, &self.spells).await
     }
 
+    /// `Bot::HasControllablePet(ranks_required)` (bot.cpp:13475): a pet, and for an enchanter's animation pet the
+    /// Animation Empathy AA at that rank (`BotAnimEmpathy`: Guard 1, Attack 2, BackOff 3). Bot AAs come with
+    /// `Bot::LoadAAs`; until then an enchanter's animation pet is not controllable.
+    pub(crate) fn bot_has_controllable_pet(&self, bot: u16, ranks_required: u8) -> bool {
+        const ENCHANTER: u8 = 14;
+        /// `aaAnimationEmpathy`
+        const AA_ANIMATION_EMPATHY: u32 = 580;
+        let Some(pet) = self.pet_of(bot) else {
+            return false;
+        };
+        self.entity
+            .npcs
+            .get(&bot)
+            .is_some_and(|n| n.class_ != ENCHANTER)
+            || self
+                .entity
+                .npcs
+                .get(&pet)
+                .and_then(|p| p.pet.as_ref())
+                .is_some_and(|p| p.pet_type != pet_type::ANIMATION)
+            || self.aa_ranks_of(bot, AA_ANIMATION_EMPATHY) >= i64::from(ranks_required)
+    }
+
     /// `Bot::DeletePet`: the rows go (`DeletePetItems`, `DeletePetBuffs`, `DeletePetStats`), then the live pet
     /// is let go: its owner link is cleared and the bot has no pet (it is not depopped, as upstream).
     pub(crate) async fn bot_delete_pet(&mut self, bot: u16) -> bool {

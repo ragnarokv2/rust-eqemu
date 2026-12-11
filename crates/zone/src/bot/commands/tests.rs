@@ -2270,3 +2270,165 @@ async fn petgetlost_releases_summoned_pets_only() {
     assert!(s.entity.npcs[&pet].p_depop);
     assert!(s.pet_of(bot).is_none());
 }
+
+/// bot_track.cpp:20-89, bot.cpp:7608: the best tracker of the owner's bots is picked (a Ranger first, a Druid or Bard
+/// only without a scope), says its tracking, and the owner gets the window of the trackable mobs in range, named by
+/// their con colour.
+#[tokio::test]
+async fn track_shows_the_spawn_window_of_the_best_tracker() {
+    let (mut s, id) = server();
+    assert_eq!(
+        run(&mut s, id, "^track").await.1,
+        vec!["No bots are capable of performing this action"]
+    );
+    let _ranger = spawned(&mut s, id, 1, "Rangerbot", 4);
+    let t = crate::npc_types::NpcType {
+        trackable: true,
+        level: 10,
+        name: "a_rat".into(),
+        ..Default::default()
+    };
+    let mut npc = crate::npc::Npc::new(std::sync::Arc::new(t), 0, [12.0, 22.0, 30.0, 0.0], None);
+    npc.name = b"a_rat".to_vec();
+    npc.level = 10;
+    s.add_npc(npc);
+    run(&mut s, id, "^track local").await;
+    let w = popups(&mut s, id);
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert_eq!(w[0].0, "Bot Tracking Window");
+    assert!(
+        w[0].1.contains("a rat<br>") && w[0].1.ends_with("</c>"),
+        "{w:?}"
+    );
+}
+
+/// bot_discipline.cpp:20-275: a grouped bot with an aggressive discipline in its list uses it on the owner's command
+/// (self target), is told when the discipline is on its timer, and the answer counts the bots.
+#[tokio::test]
+async fn discipline_uses_the_bots_aggressive_discipline() {
+    let (mut s, bot, owner) = grouped_world(1).await;
+    assert!(
+        run(&mut s, owner, "^discipline nonsense").await.1[0].starts_with("Incorrect argument")
+    );
+    assert_eq!(
+        run(&mut s, owner, "^discipline aggressive spawned").await.1,
+        vec![
+            "No bots were capable of doing that. This could be because they don't have the ability or things like Line of Sight, range, endurance, etc."
+        ]
+    );
+    let mut sp = crate::spell_effects::tests::spell(1200, 0, 1, 0, false);
+    sp.name = "Fury".into();
+    sp.formula.target_type = 6;
+    sp.formula.good_effect = 1;
+    s.spells.insert_for_test(sp);
+    give_spells(&mut s, bot, &[(1200, 201)]);
+    s.entity.npcs.get_mut(&bot).unwrap().mob.endurance = 1000;
+    let (_, m) = run(&mut s, owner, "^discipline aggressive spawned").await;
+    assert_eq!(m, vec!["Warbot used an aggressive discipline."], "{m:?}");
+}
+
+/// bot_pick_lock.cpp:20-76, bot_command.h:982-1019: the best lock picker of the owner's Rogues and Bards (by class
+/// cap at its level) opens the closed doors within reach whose lock it can pick, and says so for the others.
+#[tokio::test]
+async fn picklock_opens_doors_the_best_picker_can() {
+    let (mut s, id) = server();
+    s.entity.clients.get_mut(&id).unwrap().admin = 255;
+    assert_eq!(
+        run(&mut s, id, "^picklock").await.1,
+        vec!["No bots are capable of performing this action"]
+    );
+    let _rogue = spawned(&mut s, id, 1, "Rogbot", 9);
+    std::sync::Arc::make_mut(&mut s.combat_data)
+        .caps
+        .insert((9, 10, 35), 100);
+    let mk = |lock: i16| {
+        crate::doors::Door::new(eq_db_repos::tables::doors::Doors {
+            lockpick: lock,
+            pos_x: 10.0,
+            pos_y: 20.0,
+            pos_z: 30.0,
+            ..Default::default()
+        })
+    };
+    s.add_door(mk(60));
+    s.add_door(mk(150));
+    let (_, m) = run(&mut s, id, "^picklock").await;
+    assert_eq!(m, vec!["2 doors attempted - 1 door successful"]);
+    let open: Vec<bool> = s.entity.doors.values().map(|d| d.open).collect();
+    assert_eq!(open.iter().filter(|&&o| o).count(), 1);
+}
+
+/// bot_pickpocket.cpp:20-215: the rule, a Rogue of 7, an attackable NPC target within reach and not far above the
+/// bot's level are required, each with its own answer.
+#[tokio::test]
+async fn pickpocket_checks_before_it_rolls() {
+    let (mut s, id) = server();
+    s.rules.set("Bots:AllowPickpocketCommand", "false");
+    assert_eq!(
+        run(&mut s, id, "^pickpocket").await.1,
+        vec!["Bot command pickpocket is not enabled on this server."]
+    );
+    s.rules.set("Bots:AllowPickpocketCommand", "true");
+    assert_eq!(
+        run(&mut s, id, "^pickpocket").await.1,
+        vec!["No bots are capable of performing this action"]
+    );
+    s.entity.clients.get_mut(&id).unwrap().current_hp = 100;
+    let _rogue = spawned(&mut s, id, 1, "Rogbot", 9);
+    // the rogue bot is level 10; a Rogue of 7 is there, no target
+    assert_eq!(
+        run(&mut s, id, "^pickpocket").await.1,
+        vec!["You must <target> an enemy to use this command"]
+    );
+    let mk = |s: &mut Server, pos: [f32; 4], level: u8| {
+        let t = crate::npc_types::NpcType {
+            level,
+            ..Default::default()
+        };
+        let mut n = crate::npc::Npc::new(std::sync::Arc::new(t), 0, pos, None);
+        n.level = level;
+        n.current_hp = 50;
+        n.max_hp = 50;
+        s.add_npc(n)
+    };
+    let far = mk(&mut s, [100.0, 20.0, 30.0, 0.0], 10);
+    target(&mut s, id, far);
+    assert_eq!(
+        run(&mut s, id, "^pickpocket").await.1,
+        vec!["You must be closer to an enemy to use this command"]
+    );
+    let high = mk(&mut s, [10.0, 20.0, 30.0, 0.0], 40);
+    target(&mut s, id, high);
+    assert_eq!(
+        run(&mut s, id, "^pickpocket").await.1,
+        vec!["You are too inexperienced to pick pocket this target"]
+    );
+}
+
+/// bot_apply_poison.cpp:20-122: the rule, an owned Rogue bot of 18 as the target, a poison on the cursor, its race
+/// and level are each refused with their own line.
+#[tokio::test]
+async fn applypoison_checks_the_target_and_the_cursor() {
+    let (mut s, id) = server();
+    s.rules.set("Bots:AllowApplyPoisonCommand", "false");
+    assert_eq!(
+        run(&mut s, id, "^applypoison").await.1,
+        vec!["Bot command applypoison is not enabled on this server."]
+    );
+    s.rules.set("Bots:AllowApplyPoisonCommand", "true");
+    assert_eq!(
+        run(&mut s, id, "^applypoison").await.1,
+        vec!["You must target a rogue bot that you own to use this command!"]
+    );
+    let rogue = spawned(&mut s, id, 1, "Rogbot", 9);
+    target(&mut s, id, rogue);
+    assert_eq!(
+        run(&mut s, id, "^applypoison").await.1,
+        vec!["Your rogue bot must be level 18 before he can apply poison!"]
+    );
+    s.entity.npcs.get_mut(&rogue).unwrap().level = 20;
+    assert_eq!(
+        run(&mut s, id, "^applypoison").await.1,
+        vec!["No item found on cursor!"]
+    );
+}

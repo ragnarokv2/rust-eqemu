@@ -1274,3 +1274,140 @@ async fn botupdate_brings_bots_to_the_owners_level() {
     );
     assert_eq!((s.entity.npcs[&a].level, s.entity.npcs[&b].level), (10, 10));
 }
+
+/// bot_heal_rotation.cpp without a database: a cleric creates a rotation, adds its owner as a target, changes its
+/// settings, lists it and starts and stops it; a warrior cannot create one.
+#[tokio::test]
+async fn heal_rotation_commands_create_configure_and_start() {
+    let (mut s, id) = server();
+    let _w = spawned(&mut s, id, 1, "Warbot", 1);
+    let c = spawned(&mut s, id, 2, "Hotty", 2);
+    let (_, m) = run(&mut s, id, "^healrotationcreate Warbot").await;
+    assert_eq!(
+        m,
+        vec!["Failed to add Warbot as a current member to a new Heal Rotation"]
+    );
+    let (_, m) = run(&mut s, id, "^healrotationcreate Hotty 10 on on off").await;
+    assert_eq!(
+        m,
+        vec!["Successfully added Hotty as a current member to a new Heal Rotation"]
+    );
+    let (_, m) = run(&mut s, id, "^healrotationcreate Hotty").await;
+    assert_eq!(
+        m,
+        vec!["Hotty is already a current member of a Heal Rotation"]
+    );
+    let (_, m) = run(&mut s, id, "^healrotationaddtarget Owner Hotty").await;
+    assert_eq!(
+        m,
+        vec!["Successfully added heal target Owner to Hotty's Heal Rotation"]
+    );
+    let (_, m) = run(&mut s, id, "^healrotationfastheals Hotty").await;
+    assert_eq!(
+        m,
+        vec!["Fast heals are currently 'on' for Hotty's Heal Rotation"]
+    );
+    let (_, m) = run(&mut s, id, "^healrotationfastheals Hotty off").await;
+    assert_eq!(
+        m,
+        vec!["Fast heals are now 'off' for Hotty's Heal Rotation"]
+    );
+    let (_, m) = run(&mut s, id, "^healrotationchangeinterval Hotty 99").await;
+    assert_eq!(
+        m,
+        vec!["Casting interval is now '5' seconds for Hotty's Heal Rotation"]
+    );
+    let (_, m) = run(&mut s, id, "^healrotationadjustsafe 1 + Hotty").await;
+    assert_eq!(
+        m,
+        vec!["Class Armor Type 1 safe value 100.0% set for Hotty's Heal Rotation"]
+    );
+    let (_, m) = run(&mut s, id, "^healrotationadjustcritical 1 99 Hotty").await;
+    assert_eq!(
+        m,
+        vec!["Class Armor Type 1 critical value 99.0% set for Hotty's Heal Rotation"]
+    );
+    // adding a target runs valid_state, whose cycle_refresh makes the rotation active (kept)
+    let (_, m) = run(&mut s, id, "^healrotationstart Hotty").await;
+    assert_eq!(m, vec!["Hotty's Heal Rotation is already active"]);
+    let (_, m) = run(&mut s, id, "^healrotationlist Hotty").await;
+    assert_eq!(m[0], "Heal Rotation Settings:");
+    assert_eq!(m[1], "Current state: active");
+    assert!(
+        m.contains(&"(1) Hotty".to_string()) && m.contains(&"(1) Owner".to_string()),
+        "{m:?}"
+    );
+    let (_, m) = run(&mut s, id, "^healrotationstop Hotty").await;
+    assert_eq!(m, vec!["Hotty's Heal Rotation is now inactive"]);
+    let (_, m) = run(&mut s, id, "^healrotationstart Hotty").await;
+    assert_eq!(m, vec!["Hotty's Heal Rotation is now active"]);
+    let (_, m) = run(&mut s, id, "^healrotationremovemember Hotty").await;
+    assert_eq!(m, vec!["Hotty has been removed from their Heal Rotation"]);
+    assert!(s.heal_rotations.member_of(c).is_none());
+}
+
+/// Hits the database: bot_database.cpp:2006 `SaveHealRotation`, 1898 `LoadHealRotation` and 2095
+/// `DeleteHealRotation` through `^healrotationsave`, `^healrotationcreate` (which loads a saved rotation) and
+/// `^healrotationdelete`.
+#[tokio::test]
+async fn a_heal_rotation_is_saved_loaded_and_deleted() {
+    itest::with_scratch(&[], |db| async move {
+        let prefix = db.t("");
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+        for q in eq_db_repos::bot_scratch::statements(&prefix) {
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+        }
+        let (mut s, _) = itest::server(0, db.clone(), vec![]);
+        s.rules.set("Bots:Enabled", "true");
+        s.bot_commands = BotCommands::built_in();
+        s.bot_commands.loaded = true;
+        let id = client(&mut s, "Owner", 9_100_001, 0);
+        let _cleric = spawned(&mut s, id, 2, "Hotty", 2);
+        run(&mut s, id, "^healrotationcreate Hotty 7 on off on").await;
+        run(&mut s, id, "^healrotationaddtarget Owner Hotty").await;
+        run(&mut s, id, "^healrotationadjustsafe 2 85 Hotty").await;
+        let (_, m) = run(&mut s, id, "^healrotationsave Hotty").await;
+        assert_eq!(m, vec!["Succeeded in saving Hotty's heal rotation"]);
+        let rows = db
+            .raw(&format!(
+                "SELECT `bot_id`, `interval`, `fast_heals`, `adaptive_targeting`, `casting_override`, `safe_hp_leather` FROM `{prefix}bot_heal_rotations`"
+            ))
+            .await;
+        assert_eq!(rows.len(), 1);
+        let cell = |r: usize, c: usize| String::from_utf8_lossy(rows[r][c].as_deref().unwrap_or_default()).into_owned();
+        assert_eq!(
+            (cell(0, 0), cell(0, 1), cell(0, 2), cell(0, 3), cell(0, 4)),
+            ("2".into(), "7".into(), "1".into(), "0".into(), "1".into())
+        );
+        assert_eq!(cell(0, 5), "85");
+        let members = db.raw(&format!("SELECT `bot_id` FROM `{prefix}bot_heal_rotation_members`")).await;
+        let targets = db.raw(&format!("SELECT `target_name` FROM `{prefix}bot_heal_rotation_targets`")).await;
+        assert_eq!((members.len(), targets.len()), (1, 1));
+        // a second save replaces the rows
+        run(&mut s, id, "^healrotationsave Hotty").await;
+        let again = db.raw(&format!("SELECT 1 FROM `{prefix}bot_heal_rotations`")).await;
+        assert_eq!(again.len(), 1);
+        // the rotation goes, and a new one with the same creator loads what was saved
+        run(&mut s, id, "^healrotationremovemember Hotty").await;
+        let (_, m) = run(&mut s, id, "^healrotationcreate Hotty").await;
+        assert_eq!(m, vec!["Successfully loaded Hotty's Heal Rotation"]);
+        let (_, m) = run(&mut s, id, "^healrotationlist Hotty").await;
+        assert!(m.contains(&"Casting interval: 7 seconds".to_string()), "{m:?}");
+        // upstream's FindOne reads the first six columns only (the float limits stay 0): the safe limits then fail
+        // their set (below the critical ones), the critical ones become 0
+        assert!(m.contains(&"Leather hp limits - critical: 0.0%, safe: 90.0%".to_string()), "{m:?}");
+        assert!(m.contains(&"(1) Owner".to_string()), "{m:?}");
+        // ^healrotationdelete takes the rows
+        let (_, m) = run(&mut s, id, "^healrotationdelete Hotty").await;
+        assert_eq!(m, vec!["Succeeded in deleting Hotty's heal rotation"]);
+        for t in ["bot_heal_rotations", "bot_heal_rotation_members", "bot_heal_rotation_targets"] {
+            assert!(db.raw(&format!("SELECT 1 FROM `{prefix}{t}`")).await.is_empty(), "{t}");
+        }
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+    })
+    .await;
+}

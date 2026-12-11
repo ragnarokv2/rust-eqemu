@@ -232,7 +232,7 @@ zone/bot.cpp Bot::AddBotItem	unknown		-
 zone/bot.cpp Bot::AddBotSpellSetting	unknown		-	
 zone/bot.cpp Bot::AddBotStartingItems	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::AddBotToGroup	unknown		-	
-zone/bot.cpp Bot::AdvanceHealRotation	unknown		-	
+zone/bot.cpp Bot::AdvanceHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::AmICastingForHealRotation	unknown		-	
 zone/bot.cpp Bot::ApplySpell	unknown		-	
 zone/bot.cpp Bot::AssignBotSpellsToTypes	present	crates/zone/src/bot/spells/list.rs	-	
@@ -294,8 +294,8 @@ zone/bot.cpp Bot::CheckDataBucket	present	crates/zone/src/bot/spells/state.rs	-
 zone/bot.cpp Bot::CheckDisciplineReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::CheckDoubleRangedAttack	unknown		-	
 zone/bot.cpp Bot::CheckHighEnoughLevelForBots	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot.cpp Bot::CheckIfCasting	unknown		-	
-zone/bot.cpp Bot::CheckIfIncapacitated	unknown		-	
+zone/bot.cpp Bot::CheckIfCasting	present	crates/zone/src/bot/heal_rotation.rs	-	
+zone/bot.cpp Bot::CheckIfIncapacitated	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::CheckItemReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::CheckLoreConflict	unknown		-	
 zone/bot.cpp Bot::CheckSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	
@@ -311,14 +311,14 @@ zone/bot.cpp Bot::CopyBotBlockedPetBuffs	unknown		-
 zone/bot.cpp Bot::CopyBotSpellSettings	unknown		-	
 zone/bot.cpp Bot::CountBotItem	unknown		-	
 zone/bot.cpp Bot::CreateDefaultNPCTypeStructForBot	present	crates/zone/src/bot/spawn.rs	-	
-zone/bot.cpp Bot::CreateHealRotation	unknown		-	
+zone/bot.cpp Bot::CreateHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::Damage	unknown		-	
 zone/bot.cpp Bot::Death	unknown		-	
 zone/bot.cpp Bot::DeleteBot	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot.cpp Bot::DeleteBotSpellSetting	unknown		-	
 zone/bot.cpp Bot::DeletePet	unknown		-	
 zone/bot.cpp Bot::Depop	present	crates/zone/src/bot/spawn.rs	-	
-zone/bot.cpp Bot::DestroyHealRotation	unknown		-	
+zone/bot.cpp Bot::DestroyHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::DetermineSpellTargets	unknown		-	
 zone/bot.cpp Bot::DoAttackRounds	unknown		-	
 zone/bot.cpp Bot::DoBuffTic	unknown		-	
@@ -453,9 +453,9 @@ zone/bot.cpp Bot::HasControllablePet	unknown		-
 zone/bot.cpp Bot::HasOrMayGetAggro	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::HasRequiredLoSForPositioning	unknown		-	
 zone/bot.cpp Bot::HasValidAETarget	present	crates/zone/src/bot/spells/prioritized.rs	-	
-zone/bot.cpp Bot::HealRotationChecks	unknown		-	
-zone/bot.cpp Bot::HealRotationPokeTarget	unknown		-	
-zone/bot.cpp Bot::HealRotationTarget	unknown		-	
+zone/bot.cpp Bot::HealRotationChecks	present	crates/zone/src/bot/heal_rotation.rs	-	
+zone/bot.cpp Bot::HealRotationPokeTarget	present	crates/zone/src/bot/heal_rotation.rs	-	
+zone/bot.cpp Bot::HealRotationTarget	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::IsAIProcessValid	unknown		-	
 zone/bot.cpp Bot::IsAtRange	unknown		-	
 zone/bot.cpp Bot::IsBlockedBuff	unknown		-	
@@ -467,7 +467,7 @@ zone/bot.cpp Bot::IsHealRotationReady	unknown		-
 zone/bot.cpp Bot::IsImmuneToBotSpell	present	crates/zone/src/bot/spells/immunity.rs	-	
 zone/bot.cpp Bot::IsImmuneToSpell	unknown		-	
 zone/bot.cpp Bot::IsMobEngagedByAnyone	present	crates/zone/src/bot/spells/mez.rs	-	
-zone/bot.cpp Bot::IsMyHealRotationSet	unknown		-	
+zone/bot.cpp Bot::IsMyHealRotationSet	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::IsSitting	unknown		-	
 zone/bot.cpp Bot::IsStanding	unknown		-	
 zone/bot.cpp Bot::IsTargetAlreadyReceivingSpell	present	crates/zone/src/bot/spells/targets.rs	-	
@@ -483,8 +483,8 @@ zone/bot.cpp Bot::IsValidSpellTypeSubType	present	crates/zone/src/bot/spells/pri
 zone/bot.cpp Bot::IsValidSubType	unknown		-	
 zone/bot.cpp Bot::IsValidTarget	unknown		-	
 zone/bot.cpp Bot::IsValidTargetType	present	crates/zone/src/bot/spells/casting.rs	-	
-zone/bot.cpp Bot::JoinHealRotationMemberPool	unknown		-	
-zone/bot.cpp Bot::LeaveHealRotationMemberPool	unknown		-	
+zone/bot.cpp Bot::JoinHealRotationMemberPool	present	crates/zone/src/bot/heal_rotation.rs	-	
+zone/bot.cpp Bot::LeaveHealRotationMemberPool	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::LevelBotWithClient	unknown		-	
 zone/bot.cpp Bot::LevelRegen	present	crates/zone/src/bot/process.rs	-	
 zone/bot.cpp Bot::ListBotSpellSettings	unknown		-	
@@ -578,7 +578,7 @@ zone/bot.cpp Bot::UseHealRotationAdaptiveTargeting	unknown		-
 zone/bot.cpp Bot::UseHealRotationFastHeals	unknown		-	
 zone/bot.cpp Bot::ValidStateCheck	present	crates/zone/src/bot/commands/orders.rs	-	
 zone/bot.cpp Bot::Zone	unknown		-	
-zone/bot.cpp Bot::~Bot	unknown		-	
+zone/bot.cpp Bot::~Bot	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp EntityList::AddBot	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp EntityList::GetBotByBotID	unknown		-	
 zone/bot.cpp EntityList::GetBotByBotName	unknown		-	
@@ -652,27 +652,27 @@ zone/bot_commands/bot_distance_ranged.cpp bot_command_distance_ranged	present	cr
 zone/bot_commands/bot_find_aliases.cpp bot_command_find_aliases	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_follow.cpp bot_command_follow	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_guard.cpp bot_command_guard	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adaptive_targeting	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_add_member	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_add_target	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adjust_critical	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adjust_safe	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_casting_override	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_change_interval	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_clear_hot	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_clear_targets	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_create	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_delete	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_fast_heals	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_list	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_remove_member	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_remove_target	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_reset_limits	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_save	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_set_hot	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_start	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_stop	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adaptive_targeting	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_add_member	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_add_target	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adjust_critical	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_adjust_safe	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_casting_override	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_change_interval	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_clear_hot	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_clear_targets	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_create	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_delete	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_fast_heals	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_list	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_remove_member	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_remove_target	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_reset_limits	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_save	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_set_hot	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_start	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
+zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation_stop	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
 zone/bot_commands/bot_help.cpp bot_command_help	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_hold.cpp bot_command_hold	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_illusion_block.cpp bot_command_illusion_block	present	crates/zone/src/bot/commands/table.rs	-	
@@ -733,13 +733,13 @@ zone/bot_commands/bot_view_combos.cpp bot_command_view_combos	present	crates/zon
 zone/bot_database.cpp BotDatabase::CheckBotSpells	unknown		-	
 zone/bot_database.cpp BotDatabase::CreateCloneBot	unknown		-	
 zone/bot_database.cpp BotDatabase::CreateCloneBotInventory	unknown		-	
-zone/bot_database.cpp BotDatabase::DeleteAllHealRotations	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteAllHealRotations	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
 zone/bot_database.cpp BotDatabase::DeleteAllInspectMessages	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteBot	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::DeleteBotBlockedBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteBotSettings	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteBuffs	present	crates/zone/src/bot/buffs.rs	-	
-zone/bot_database.cpp BotDatabase::DeleteHealRotation	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteHealRotation	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
 zone/bot_database.cpp BotDatabase::DeleteInspectMessage	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteItemBySlot	unknown		-	
 zone/bot_database.cpp BotDatabase::DeleteItems	present	crates/zone/src/bot/commands/db.rs	-	
@@ -767,7 +767,7 @@ zone/bot_database.cpp BotDatabase::LoadBotSpellCastingChances	present	crates/zon
 zone/bot_database.cpp BotDatabase::LoadBotsList	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadBuffs	present	crates/zone/src/bot/buffs.rs	-	
 zone/bot_database.cpp BotDatabase::LoadGroupedBotsByGroupID	present	crates/zone/src/bot/zoned.rs	-	
-zone/bot_database.cpp BotDatabase::LoadHealRotation	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadHealRotation	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
 zone/bot_database.cpp BotDatabase::LoadHealRotationIDByBotID	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadHealRotationMembers	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadHealRotationTargets	unknown		-	
@@ -795,7 +795,7 @@ zone/bot_database.cpp BotDatabase::SaveBotBlockedBuffs	unknown		-
 zone/bot_database.cpp BotDatabase::SaveBotSettings	present	crates/zone/src/bot/spells/state.rs	-	
 zone/bot_database.cpp BotDatabase::SaveBuffs	present	crates/zone/src/bot/buffs.rs	-	
 zone/bot_database.cpp BotDatabase::SaveEquipmentColor	unknown		-	
-zone/bot_database.cpp BotDatabase::SaveHealRotation	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveHealRotation	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
 zone/bot_database.cpp BotDatabase::SaveInspectMessage	present	crates/zone/src/bot/commands/inspect.rs	-	
 zone/bot_database.cpp BotDatabase::SaveItemBySlot	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveNewBot	present	crates/zone/src/bot/commands/db.rs	-	
@@ -820,7 +820,7 @@ zone/bot_raid.cpp Raid::HandleBotGroupDisband	unknown		-
 zone/bot_raid.cpp Raid::HandleOfflineBots	unknown		-	
 zone/botspellsai.cpp Bot::AICastSpell	present	crates/zone/src/bot/spells/ai_cast.rs	-	
 zone/botspellsai.cpp Bot::AIDoSpellCast	present	crates/zone/src/bot/spells/cast.rs	-	
-zone/botspellsai.cpp Bot::AIHealRotation	unknown		-	
+zone/botspellsai.cpp Bot::AIHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/botspellsai.cpp Bot::AI_AddBotSpells	present	crates/zone/src/bot/spells/list.rs	-	
 zone/botspellsai.cpp Bot::AI_Bot_Event_SpellCastFinished	present	crates/zone/src/bot/spells/state.rs	-	
 zone/botspellsai.cpp Bot::AI_EngagedCastCheck	present	crates/zone/src/bot/spells/ai_check.rs	-	
@@ -858,8 +858,8 @@ zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffect	present	crates/zone/src/bot
 zone/botspellsai.cpp Bot::GetBotSpellsForSpellEffectAndTargetType	present	crates/zone/src/bot/spells/selectors.rs	-	
 zone/botspellsai.cpp Bot::GetChanceToCastBySpellType	present	crates/zone/src/bot/spells/list.rs	-	
 zone/botspellsai.cpp Bot::GetDebuffBotSpell	unknown		-	
-zone/botspellsai.cpp Bot::GetFirstBotSpellBySpellType	unknown		-	
-zone/botspellsai.cpp Bot::GetFirstBotSpellForSingleTargetHeal	unknown		-	
+zone/botspellsai.cpp Bot::GetFirstBotSpellBySpellType	present	crates/zone/src/bot/spells/selectors.rs	-	
+zone/botspellsai.cpp Bot::GetFirstBotSpellForSingleTargetHeal	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/botspellsai.cpp Bot::GetFirstIncomingMobToMez	present	crates/zone/src/bot/spells/mez.rs	-	
 zone/botspellsai.cpp Bot::GetPrioritizedBotSpellsBySpellType	present	crates/zone/src/bot/spells/prioritized.rs	-	
 zone/botspellsai.cpp Bot::HasBotSpellEntry	unknown		-	
@@ -3620,13 +3620,13 @@ zone/heal_rotation.cpp HealRotation::ArmorTypeSafeHPRatio	excluded	S1 bots: the 
 zone/heal_rotation.cpp HealRotation::CastingMember	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::CastingTarget	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::ClearHOTTarget	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
-zone/heal_rotation.cpp HealRotation::ClearMemberPool	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
-zone/heal_rotation.cpp HealRotation::ClearTargetPool	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::ClearMemberPool	present	crates/zone/src/bot/heal_rotation.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/heal_rotation.cpp HealRotation::ClearTargetPool	present	crates/zone/src/bot/heal_rotation.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/heal_rotation.cpp HealRotation::ExtendedHealCount	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::ExtendedHealFrequency	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::HealCount	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::HealFrequency	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
-zone/heal_rotation.cpp HealRotation::HealRotation	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::HealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/heal_rotation.cpp HealRotation::IsHOTTarget	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::IsMemberInPool	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::IsTargetInPool	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
@@ -3652,8 +3652,8 @@ zone/heal_rotation.cpp HealRotation::cycle_refresh	excluded	S1 bots: the heal ro
 zone/heal_rotation.cpp HealRotation::healable_target	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::valid_state	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::validate_hot	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
-zone/heal_rotation.cpp IsHealRotationMemberClass	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
-zone/heal_rotation.cpp IsHealRotationTargetMobType	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp IsHealRotationMemberClass	present	crates/zone/src/bot/heal_rotation.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/heal_rotation.cpp IsHealRotationTargetMobType	present	crates/zone/src/bot/heal_rotation.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/horse.cpp Client::SetHorseId	present	crates/zone/src/horse.rs	-	
 zone/horse.cpp Client::SummonHorse	present	crates/zone/src/horse.rs	-	
 zone/horse.cpp Horse::BuildHorseType	present	crates/zone/src/horse.rs	-	
@@ -7343,9 +7343,9 @@ zone/mob.cpp Mob::IsPureMeleeClass	present	crates/zone/src/bot/spells/settings.r
 zone/mob.cpp Mob::IsTargetedFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/mob.cpp Mob::IsWarriorClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsWisdomCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
-zone/mob.cpp Mob::JoinHealRotationTargetPool	excluded	bot heal rotations only	-	evidence.tsv
+zone/mob.cpp Mob::JoinHealRotationTargetPool	present	crates/zone/src/bot/heal_rotation.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::Kill	present	crates/zone/src/gm_opcodes.rs	-	
-zone/mob.cpp Mob::LeaveHealRotationTargetPool	excluded	bot heal rotations only	-	evidence.tsv
+zone/mob.cpp Mob::LeaveHealRotationTargetPool	present	crates/zone/src/bot/heal_rotation.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::ListAppearanceEffects	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/mob.cpp Mob::LoadDataBucketsCache	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::MakeSpawnUpdate	present	crates/zone/src/client.rs	-	
@@ -7437,7 +7437,7 @@ zone/mob.cpp Mob::ZeroInvisibleVars	present	crates/zone/src/combat.rs	-
 zone/mob.cpp Mob::_GetFearSpeed	present	crates/zone/src/ai.rs	-	
 zone/mob.cpp Mob::_GetRunSpeed	present	crates/zone/src/run_speed.rs	-	
 zone/mob.cpp Mob::_GetWalkSpeed	present	crates/zone/src/npc.rs	-	
-zone/mob.cpp Mob::~Mob	present	crates/zone/src/client_process.rs	-	
+zone/mob.cpp Mob::~Mob	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/mob_ai.cpp Client::AI_Init	excluded	only sets a fighting delay the client fear run never reads	-	evidence.tsv
 zone/mob_ai.cpp Client::AI_Process	present	crates/zone/src/client_charm.rs	-	
 zone/mob_ai.cpp Client::AI_SpellCast	present	crates/zone/src/client.rs	-	
@@ -12445,7 +12445,7 @@ common/base_packet.cpp DumpPacketHex	excluded	C++ infrastructure: Rust uses byte
 common/bazaar.cpp Bazaar::GetSearchResults	present	crates/zone/src/bazaar.rs	-	
 common/bodytypes.cpp BodyType::GetName	present	crates/zone/src/gm_names.rs	-	evidence.tsv
 common/bodytypes.cpp BodyType::IsValid	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
-common/classes.cpp ClassArmorType	excluded	S1 bots: only the bot heal rotations call it	-	evidence.tsv
+common/classes.cpp ClassArmorType	present	crates/zone/src/bot/heal_rotation.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp GetClassIDName	present	crates/eq-quest-lua/src/api.rs	-	
 common/classes.cpp GetPlayerClassAbbreviation	present	crates/zone/src/quest_mob_get.rs	-	
 common/classes.cpp GetPlayerClassBit	present	crates/eq-formulas/src/formulas.rs	-	

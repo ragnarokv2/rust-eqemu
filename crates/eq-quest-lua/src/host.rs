@@ -1953,6 +1953,16 @@ pub enum MobOp {
     BotRaidGroupSay(String),
     /// `Bot:SetExpansionBitmask(mask)` (`Bot::SetExpansionBitmask`: the AAs are loaded again)
     BotSetExpansionBitmask(i32),
+    /// `Bot:AddBotItem(slot, item_id, charges, attuned, augments)` (`Bot::AddBotItem`): saved in the slot and put on
+    BotAddItem {
+        slot: u16,
+        item_id: u32,
+        charges: i16,
+        attuned: bool,
+        augments: [u32; 6],
+    },
+    /// `Bot:RemoveBotItem(item_id)` (`Bot::RemoveBotItem`)
+    BotRemoveItem(u32),
     /// `Mob:SpellEffect(caster, spell_id, partial)`: the spell's buff and effects on the mob at `partial`
     /// percent (no resist, no action packet); caster 0 is the mob itself
     SpellEffect {
@@ -2476,6 +2486,10 @@ pub trait QuestHost {
     fn zone_loaded(&self) -> bool;
     /// `Inventory:GetItem(slot[, bag_index])` of a client (the live inventory); None: no item.
     fn client_item_at(&self, _client: u32, _slot: i16, _bag: Option<u8>) -> Option<SlotItem> {
+        None
+    }
+    /// `Bot:GetBotItem(slot)` / `GetItemAt(slot)`: the item a bot holds in a slot (`Bot::GetInv`); None: no item.
+    fn bot_item_at(&self, _bot: u32, _slot: i16) -> Option<SlotItem> {
         None
     }
     /// `GetClassIDName(class, level)` (the title by level).

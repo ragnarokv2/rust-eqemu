@@ -824,7 +824,7 @@ functions	zone/inventory.cpp Client::FindNumberOfFreeInventorySlotsWithSizeCheck
 functions	zone/inventory.cpp Client::GetAugmentIDAt	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetAugmentIDAt", |_, e, (slot, aug): (i32, usize)| {
 functions	zone/inventory.cpp Client::GetEquipmentColor	present	crates/zone/src/client.rs	s.equipment_tint.Slot[m].Color = if tint != 0 { tint } else { item.Color };
 functions	zone/inventory.cpp Client::GetEquippedItemFromTextureSlot	present	crates/zone/src/client.rs	.get(InventoryProfile::calc_slot_from_material(m as u8));
-functions	zone/inventory.cpp Client::GetItemIDAt	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetItemIDAt", |_, e, slot: i32| {
+functions	zone/inventory.cpp Client::GetItemIDAt	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetItemIDAt", |_, e, slot: i32| item_id_at(e, slot));
 functions	zone/inventory.cpp Client::GetItemLinkHash	excluded		no caller: the body is compiled out under #if 0 and its only call (MakeItemLink) is commented out (grep zone/ world/ common/)
 functions	zone/inventory.cpp Client::InterrogateInventory_	present	crates/zone/src/gmcmd_rest26.rs	fn walk<'a>(
 functions	zone/inventory.cpp Client::PutItemInInventoryWithStacking	present	crates/zone/src/barter.rs	async fn barter_give(

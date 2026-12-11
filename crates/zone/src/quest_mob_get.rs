@@ -217,6 +217,12 @@ impl Server {
         if crate::quest_merc::KEYS.contains(&key) {
             return self.quest_merc_get(id, key, args);
         }
+        // Bot::GetRawItemAC: the common items worn in the bonus slots (the ammo slot is skipped)
+        if key == "GetRawItemAC"
+            && let Some(b) = self.entity.npcs.get(&id).and_then(|n| n.bot.as_deref())
+        {
+            return Some(f64::from(crate::bot::calc::raw_item_ac(&b.worn)));
+        }
         // Lua_Bot::HasBotSpellEntry(spell_id)
         if key == "HasBotSpellEntry" {
             return Some(f64::from(u8::from(

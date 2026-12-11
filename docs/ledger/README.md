@@ -13,7 +13,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | GM commands | `gm-commands.tsv` | 164 | 0 | 164 | 164 | 0 | 0 | 0 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 0 | 134 | 134 | 0 | 0 | 0 |
 | Quest events | `quest-events.tsv` | 150 | 2 | 148 | 148 | 0 | 0 | 2 |
-| Lua API | `lua-api.tsv` | 4680 | 9 | 4671 | 4612 | 59 | 0 | 77 |
+| Lua API | `lua-api.tsv` | 4680 | 9 | 4671 | 4629 | 42 | 0 | 69 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 59 | 468 | 468 | 0 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 47 | 956 | 956 | 0 | 0 | not counted |
 | Upstream functions | `functions.tsv` | 14760 | 8275 | 6485 | 6485 | 0 | 0 | not counted |
@@ -85,7 +85,7 @@ Unit: a name a quest script can use, from the luabind registrations of `zone/lua
 
 Excluded: S1 bots: a call about the bots of a hate list or an area: 9.
 
-Missing (59), by the first word of the unit: Bot 58, BotList 1.
+Missing (42), by the first word of the unit: Bot 41, BotList 1.
 
 ### Spell effect ids (`spell-effects.tsv`)
 

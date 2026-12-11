@@ -262,7 +262,6 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetAA", Mob, Int),
     ("GetAAByAAID", Mob, Int),
     ("GetSkillTrainLevel", Client, Int),
-    ("GetRawItemAC", Client, Int),
     ("GetHunger", Client, Int),
     ("GetThirst", Client, Int),
     ("GetIntoxication", Client, Int),

@@ -1406,6 +1406,7 @@ impl Server {
         c.combat.sitting = parameter == 110;
         if parameter == 100 {
             c.camp_timer.disable();
+            c.bot_camp_timer.disable();
         }
         // sitting down or crouching breaks a cast that is not a bard's song (UseBardSpellLogic), lying down
         // breaks any; with no cast in the air a pulsing song ends without a word (InterruptSpell in song mode)

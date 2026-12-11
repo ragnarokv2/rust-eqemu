@@ -2759,3 +2759,155 @@ end",
     assert!(t.iter().any(|l| l == "2 bot commands listed."), "{t:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// command.cpp:109 and :768-795: `#bot` exists only with `Bots:Enabled`; `#bot help` runs `^help` (the characters of
+/// "#bot" are skipped, the next one becomes the `^`), and what no table knows is "Bot command '..' not recognized.".
+#[tokio::test]
+async fn the_gm_command_bot_runs_a_bot_command() {
+    let (mut s, id) = server();
+    s.rules.set("Bots:Enabled", "false");
+    assert_eq!(s.command_dispatch(id, b"#bot help", false).await, -2);
+    s.gm_commands.loaded = false;
+    s.rules.set("Bots:Enabled", "true");
+    assert_eq!(s.command_dispatch(id, b"#bot help zzzqq", false).await, 0);
+    let t = said(&mut s, id);
+    assert!(t.iter().any(|l| l == "0 bot commands listed."), "{t:?}");
+    assert_eq!(s.command_dispatch(id, b"#bot nosuch x", false).await, 0);
+    assert_eq!(
+        said(&mut s, id),
+        vec!["Bot command '^nosuch x' not recognized."]
+    );
+}
+
+/// gm_commands/find/find_bot.cpp: `#find bot <id>` names the bot or says it does not exist; a name search lists the
+/// matches (a `-deleted-` name is left out) and counts them; with none, upstream prints "No bots found" and then
+/// still goes on to "0 Bots found".
+#[tokio::test]
+async fn find_bot_looks_up_by_id_and_by_name() {
+    itest::with_scratch(&[], |db| async move {
+        let prefix = db.t("");
+        for q in eq_db_repos::bot_scratch::statements(&prefix) {
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+        }
+        db.raw(&format!("INSERT INTO `{prefix}bot_data` (`bot_id`, `owner_id`, `name`) VALUES (5, 1, 'Alpha'), (6, 1, 'Alphabet'), (7, 1, 'Alpha-deleted-7'), (1234, 1, 'Beta')")).await;
+        let (mut s, _) = itest::server(0, db.clone(), vec![]);
+        let id = client(&mut s, "Gm", 1, 255);
+        let mut run = async |cmd: &str| {
+            s.command_dispatch(id, cmd.as_bytes(), false).await;
+            said(&mut s, id)
+        };
+        assert_eq!(run("#find bot 5").await, ["Bot ID 5 | Alpha"]);
+        assert_eq!(run("#find bot 9").await, ["Bot ID 9 does not exist or is invalid."]);
+        assert_eq!(
+            run("#find bot ALPHA").await,
+            ["Bot ID 5 | Alpha", "Bot ID 6 | Alphabet", "2 Bots found matching 'ALPHA'."]
+        );
+        assert_eq!(run("#find bot beta").await, ["Bot ID 1,234 | Beta", "1 Bot found matching 'beta'."]);
+        assert_eq!(
+            run("#find bot zzz").await,
+            ["No bots found matching 'zzz'.", "0 Bots found matching 'zzz'."]
+        );
+    })
+    .await;
+}
+
+/// spells.cpp:2416: with `Bots:CazicTouchBotsOwner` Cazic Touch (982) and Touch of Vinitras (2859) aimed at a bot go
+/// to its owner; no other spell, and not with the rule off.
+#[tokio::test]
+async fn cazic_touch_aimed_at_a_bot_goes_to_its_owner() {
+    let (mut s, id) = server();
+    let bot = spawned(&mut s, id, 1, "Bota", 1);
+    s.rules.set("Bots:CazicTouchBotsOwner", "false");
+    assert_eq!(s.cazic_touch_target(bot, 982), bot);
+    s.rules.set("Bots:CazicTouchBotsOwner", "true");
+    assert_eq!(s.cazic_touch_target(bot, 982), id);
+    assert_eq!(s.cazic_touch_target(bot, 2859), id);
+    assert_eq!(s.cazic_touch_target(bot, 1), bot, "another spell");
+}
+
+/// spells.cpp:3604: a bot's buff that a stronger one blocks tells its owner (Chat::SpellFailure) with
+/// `Bots:BotsUseLiveBlockedMessage`, unless the bot is a bard.
+#[tokio::test]
+async fn a_bots_blocked_buff_is_told_to_its_owner() {
+    use crate::buffs::Buff;
+    use crate::spell_effects::tests::spell;
+    for (value, class, expect) in [("false", 1, false), ("true", 1, true), ("true", 8, false)] {
+        let (mut s, id) = server();
+        let bot = spawned(&mut s, id, 1, "Bota", class);
+        s.rules.set("Bots:BotsUseLiveBlockedMessage", value);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .buffs
+            .slots
+            .resize(42, None);
+        let (strong, weak) = (
+            spell(990, 1, 100, 100, false),
+            spell(991, 1, 10, 100, false),
+        );
+        s.spells.insert_for_test(strong.clone());
+        s.spells.insert_for_test(weak.clone());
+        let row = |spell_id| eq_db_repos::tables::character_buffs::CharacterBuffs {
+            spell_id,
+            caster_level: 30,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        assert!(
+            s.add_spell_buff(
+                id,
+                &strong,
+                Buff {
+                    row: row(990),
+                    caster: bot
+                }
+            )
+            .is_some()
+        );
+        said(&mut s, id);
+        let got = s.add_spell_buff(
+            id,
+            &weak,
+            Buff {
+                row: row(991),
+                caster: bot,
+            },
+        );
+        assert!(got.is_none(), "the weaker buff is blocked");
+        let t = said(&mut s, id);
+        assert_eq!(
+            t.iter().any(|l| l.contains("did not take hold on")),
+            expect,
+            "{value} {class}: {t:?}"
+        );
+    }
+}
+
+/// client_packet.cpp:4297, client_process.cpp:187, client_packet.cpp:14813 and bot.cpp:5723: /camp starts the owner's
+/// bot camp timer (`Bots:CampTimer` seconds) when `Bots:Enabled`; standing up stops it; when it runs out
+/// `Bot::BotOrderCampAll` camps every bot of the owner (of one class when asked).
+#[tokio::test]
+async fn camp_starts_the_bot_camp_timer_and_it_camps_every_bot() {
+    let (mut s, id) = server();
+    s.rules.set("Bots:CampTimer", "7");
+    s.rules.set("Bots:Enabled", "false");
+    s.handle_camp(id).await;
+    assert!(!s.entity.clients[&id].bot_camp_timer.enabled());
+    s.rules.set("Bots:Enabled", "true");
+    s.handle_camp(id).await;
+    let t = &s.entity.clients[&id].bot_camp_timer;
+    assert!(t.enabled());
+    assert_eq!(t.duration(), 7000);
+
+    let warrior = spawned(&mut s, id, 1, "Bota", 1);
+    let cleric = spawned(&mut s, id, 2, "Botb", 2);
+    s.bot_order_camp_all(id, 2).await;
+    assert!(!s.entity.npcs[&warrior].p_depop, "another class stays");
+    assert!(s.entity.npcs[&cleric].p_depop);
+    s.bot_order_camp_all(id, 0).await;
+    assert!(s.entity.npcs[&warrior].p_depop);
+}

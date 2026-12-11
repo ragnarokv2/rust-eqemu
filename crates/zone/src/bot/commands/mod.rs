@@ -594,6 +594,42 @@ impl Server {
         }
     }
 
+    /// `command_bot` (command.cpp:768): `#bot help` is `^help`. `#bot` alone is `^bot`; otherwise the characters of
+    /// "#bot" are skipped (`find_first_not_of("#bot")`) and the next one is made the `^`. An unknown command goes to
+    /// EVENT_BOT_COMMAND only (no EVENT_SAY here), and its answer of 0 is the error line.
+    pub(crate) async fn command_bot(&mut self, id: u16, sep: &Sep) {
+        if !self.rules.b("Bots:Enabled") {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "Bots are disabled on this server.");
+            }
+            return;
+        }
+        let mut msg = sep.msg.clone();
+        if msg != b"#bot" {
+            let Some(i) = msg.iter().position(|b| !b"#bot".contains(b)) else {
+                return;
+            };
+            msg.drain(..i);
+        }
+        msg[0] = b'^';
+        if self.bot_command_dispatch(id, &msg).await != -2 {
+            return;
+        }
+        let text = eq_db_repos::latin1_decode(&msg);
+        let suppress = self.rules.b("Chat:SuppressCommandErrors");
+        let unanswered = if self.quest_player_has_sub(crate::quest::Event::BotCommand) {
+            self.quest_event_player(crate::quest::Event::BotCommand, id, &text) == 0
+        } else {
+            true
+        };
+        if unanswered
+            && !suppress
+            && let Some(c) = self.cl(id)
+        {
+            c.message(chat::RED, &format!("Bot command '{text}' not recognized."));
+        }
+    }
+
     /// `helper_command_alias_fail` (bot_command.cpp:711): true (and the message) when `alias`
     /// (`^create`) is not an alias of `command`.
     pub(crate) fn bot_alias_fail(

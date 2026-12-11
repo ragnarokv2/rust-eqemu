@@ -558,6 +558,13 @@ impl Server {
             }
         } else {
             c.camp_timer.start(29000);
+            // client_packet.cpp:4297
+            let ms = (self.rules.i("Bots:CampTimer") as u32).wrapping_mul(1000);
+            if self.rules.b("Bots:Enabled")
+                && let Some(c) = self.cl(id)
+            {
+                c.bot_camp_timer.start(ms);
+            }
         }
     }
 
@@ -729,6 +736,12 @@ impl Server {
                 self.check_merc_suspend_timer(id);
             }
             Box::pin(self.bind_wound_tick(id)).await;
+            let bots_on = self.rules.b("Bots:Enabled");
+            let Some(c) = self.cl(id) else { return false };
+            // client_process.cpp:187: the bots camp when their timer runs out
+            if bots_on && c.bot_camp_timer.check() {
+                self.bot_order_camp_all(id, 0).await;
+            }
             let Some(c) = self.cl(id) else { return false };
             if c.camp_timer.check() {
                 // LeaveGroup, then Save

@@ -24,6 +24,7 @@ impl Server {
     pub(crate) async fn run_command_rest16(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
         match func {
             "command_logs" => self.cmd_logs(id, sep).await,
+            "command_bot" => self.command_bot(id, sep).await,
             "command_worldshutdown" => self.cmd_worldshutdown(id, sep),
             "command_shutdown" => self.cmd_shutdown(id, sep),
             "command_hotfix" | "command_load_shared_memory" | "command_apply_shared_memory" => {

@@ -252,3 +252,115 @@ fn a_bots_stance_and_helm_are_saved_and_come_back_after_a_camp() {
             });
     });
 }
+
+/// A GM's `#bot help` (command_bot, command.cpp:768: it runs `^help`), `#find bot` (FindBot, find_bot.cpp: by id and
+/// by name), and a bot script (`global/global_bot.lua`) hearing the bot's own events: EVENT_EQUIP_ITEM_BOT and
+/// EVENT_UNEQUIP_ITEM_BOT (bot.cpp PerformTradeWithClient, bot_inventory.cpp) with the item id, quantity and slot, and
+/// the bot's spell script (`global/spells/202.lua`) hearing EVENT_SPELL_EFFECT_BOT and EVENT_SPELL_EFFECT_BUFF_TIC_BOT
+/// (spell_effects.cpp:189, :3920; both run `event_spell_effect` / `event_spell_buff_tic`, ConvertLuaEvent) when
+/// Courage (202), cut to two tics, lands on the bot.
+#[test]
+fn a_gm_uses_the_bot_commands_and_the_bot_scripts_hear_the_item_and_spell_events() {
+    const BOT_SCRIPT: &str = r#"
+function event_equip_item_bot(e)
+  e.self:OwnerMessage("script equip " .. e.item_id .. " " .. e.item_quantity .. " " .. e.slot_id)
+end
+function event_unequip_item_bot(e)
+  e.self:OwnerMessage("script unequip " .. e.item_id .. " " .. e.item_quantity .. " " .. e.slot_id)
+end
+"#;
+    const SPELL_SCRIPT: &str = r#"
+function event_spell_effect(e)
+  eq.set_data("botspell:effect:" .. e.target:GetName(), e.spell_id .. " " .. e.buff_slot)
+end
+function event_spell_buff_tic(e)
+  eq.set_data("botspell:tic:" .. e.target:GetName(), e.spell_id)
+end
+"#;
+    let mut tweaks = eq_db_repos::bot_scratch::statements("{p}");
+    tweaks.push(
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Bots:Enabled', 'true')"
+            .to_string(),
+    );
+    tweaks.push("UPDATE {p}bot_create_combinations SET classes = 65535".to_string());
+    tweaks.push(
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 202".to_string(),
+    );
+    tweaks.push(
+        "UPDATE {p}spells_new SET buffdurationformula = 3, buffduration = 2 WHERE id = 202"
+            .to_string(),
+    );
+    run_with_quests(
+        tweaks,
+        &[
+            ("global/global_bot.lua", BOT_SCRIPT.to_string()),
+            ("global/spells/202.lua", SPELL_SCRIPT.to_string()),
+        ],
+        |st| async move {
+            let mut gm = st.new_gm("botgmowner", "Botgmowner").await;
+            // a Cloth Cap on the cursor when the GM enters
+            give(&st, "Botgmowner", 33, 1001, 1).await;
+            st.enter(&mut gm, "Botgmowner").await;
+            let wait = |needle: &'static str| {
+                let gm = &gm;
+                async move {
+                    gm.wait_until(
+                        |m| m.texts.iter().any(|t| t.contains(needle)),
+                        Duration::from_secs(20),
+                    )
+                    .await
+                    .unwrap_or_else(|_| {
+                        panic!(
+                            "never heard {needle:?}: {:?}",
+                            gm.with_model(|m| m.texts.clone())
+                        )
+                    });
+                }
+            };
+            gm.say("#bot help");
+            wait("Available EQEMu bot commands:").await;
+            wait("bot commands listed.").await;
+
+            gm.say("^create Botone 1 1 male");
+            wait("Bot Created | Name: Botone").await;
+            gm.say("#find bot 1");
+            wait("Bot ID 1 | Botone").await;
+            gm.say("#find bot botone");
+            wait("1 Bot found matching 'botone'.").await;
+            gm.say("#find bot 77");
+            wait("Bot ID 77 does not exist or is invalid.").await;
+
+            gm.say("^spawn Botone");
+            gm.wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the bot is in the zone");
+            gm.say("^inventorygive byname Botone");
+            wait("script equip 1001 1 2").await;
+            gm.say("^inventoryremove 2 byname Botone");
+            wait("script unequip 1001 1 2").await;
+
+            assert!(gm.target_name("Botone"));
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            gm.say("#castspell 202");
+            let p = st.prefix.clone();
+            let mut c = st.conn().await;
+            for (ev, want) in [("effect", "202 0"), ("tic", "202")] {
+                let q = format!(
+                    "SELECT `value` FROM {p}data_buckets WHERE `key` LIKE '%botspell:{ev}:Botone%' LIMIT 1"
+                );
+                let mut v: Option<String> = None;
+                for _ in 0..150 {
+                    v = c.query_first(q.clone()).await.unwrap();
+                    if v.is_some() {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+                assert_eq!(v.as_deref(), Some(want), "{ev}");
+            }
+        },
+    );
+}

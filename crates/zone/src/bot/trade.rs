@@ -661,7 +661,7 @@ impl Server {
 
     /// `parse->EventBot(EVENT_EQUIP_ITEM_BOT / EVENT_UNEQUIP_ITEM_BOT, bot, nullptr, "<quantity> <slot>", item id,
     /// &{item})`
-    fn bot_item_event(
+    pub(crate) fn bot_item_event(
         &mut self,
         bot: u16,
         event: crate::quest::Event,

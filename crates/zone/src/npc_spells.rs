@@ -1715,8 +1715,6 @@ mod tests {
         assert!(!s.entity.npcs[&nid].casting.is_casting());
     }
 
-    /// A script's `Mob:CastSpell(buff, self, 10, 4000)` on an NPC: a good self spell with a duration lands as a buff
-    /// once the cast time is up (NPC::CastSpell, SpellFinished, SpellOnTarget, AddBuff).
     /// spells.cpp:1498: an NPC that moved 5 or more units while casting loses its concentration and the spell; one that
     /// stayed (and was not hit) casts it.
     #[tokio::test]
@@ -1765,6 +1763,8 @@ mod tests {
         assert!(s.can_buff_stack(client, &b, 10, true));
     }
 
+    /// A script's `Mob:CastSpell(buff, self, 10, 4000)` on an NPC: a good self spell with a duration lands as a buff
+    /// once the cast time is up (NPC::CastSpell, SpellFinished, SpellOnTarget, AddBuff).
     #[tokio::test]
     async fn a_script_cast_of_a_self_buff_lands_a_buff() {
         let (mut s, _client, nid) = fixture();

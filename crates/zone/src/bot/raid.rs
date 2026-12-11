@@ -3,8 +3,9 @@
 //! `Client::SpawnRaidBotsOnConnect`) with the `Raid::AddBot` (raids.cpp:207) and `Bot::RemoveBotFromRaid`
 //! (bot.cpp:7243) they use, on the raid model of raids.rs (names) and the group code (groups.rs).
 //!
-//! Not done: `Group::JoinRaidXTarget` (the auto xtarget manager is not shared with the raid here, as for a
-//! client group that joins a raid) and `Raid::SendRaidGroupRemove` (upstream builds its packet and never sends it).
+//! `Group::JoinRaidXTarget` needs no code here: the haters of a raid are worked out from its members by name
+//! (`xtarget_haters`, xtargets.rs), so there is no manager to merge. `Raid::SendRaidGroupRemove` is not sent
+//! (upstream builds its packet and never sends it).
 
 use super::commands::db as bdb;
 use crate::Server;

@@ -443,6 +443,29 @@ async fn poison_procs_are_one_shot_unless_extended() {
     );
 }
 
+/// `AddProcToWeapon(.., POISON_PROC)` on an NPC (a rogue bot, `^applypoison`): the poison is the NPC's own and a
+/// one-shot poison is used up by its first proc, as a client's.
+#[tokio::test]
+async fn an_npcs_poison_proc_is_one_shot_unless_extended() {
+    use crate::bandolier::PoisonProc;
+    let mut s = fixture();
+    let attacker = npc(&mut s, 30, "");
+    let target = npc(&mut s, 30, "");
+    let mut dagger: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    dagger.ItemType = 2;
+    let dagger = Arc::new(dagger);
+    s.entity.npcs.get_mut(&attacker).unwrap().poison_proc = Some(PoisonProc {
+        spell: 555,
+        chance: 0,
+    });
+    s.rules.set("Combat:UseExtendedPoisonProcs", "true");
+    s.try_spell_proc(attacker, target, 13, Some(&dagger)).await;
+    assert!(s.entity.npcs[&attacker].poison_proc.is_some());
+    s.rules.set("Combat:UseExtendedPoisonProcs", "false");
+    s.try_spell_proc(attacker, target, 13, Some(&dagger)).await;
+    assert!(s.entity.npcs[&attacker].poison_proc.is_none());
+}
+
 /// `Client::GetQuiverHaste`: a quiver with weight reduction in the general slots takes
 /// `BagWR * 0.0025 * delay + 1` ms off; no quiver, no haste.
 #[test]

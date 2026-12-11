@@ -9312,6 +9312,37 @@ end"#,
     );
 }
 
+/// The bot twins of the hate list reads: a bot on the list is no NPC (`Bot::IsNPC` is false) and is counted, listed
+/// and picked by the `Bot` calls.
+#[test]
+fn hate_list_bot_reads_take_only_bots() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local out = {}
+  out[#out + 1] = tostring(e.self:GetHateListBotCount()) .. tostring(e.self:GetHateListNPCCount()) .. tostring(e.self:GetHateListClientCount())
+  out[#out + 1] = tostring(#e.self:GetHateListBots().entries) .. tostring(#e.self:GetHateListNPCs().entries)
+  out[#out + 1] = e.self:GetHateTopBot():GetID() .. "," .. e.self:GetHateRandomBot():GetID() .. "," .. e.self:GetHateClosestBot():GetID()
+  out[#out + 1] = tostring(e.self:GetHateTopNPC().null)
+  e.self:DamageHateListBots(5); e.self:DamageHateListBotsPercentage(5, 100); e.self:DamageAreaBots(5); e.self:DamageAreaBotsPercentage(5, 100)
+  e.self:Say(table.concat(out, ";"))
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        m.get_mut(&8).unwrap().bot_id = 4;
+        let n = m.get_mut(&7).unwrap();
+        n.hate_list = vec![3, 8];
+        n.hate_entries = vec![(3, 10, 50), (8, 5, 20)];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("101;10;8,8,8;true")),
+        "{:?}",
+        host.calls()
+    );
+}
+
 #[test]
 fn timer_start_pause_resume_and_stop_events_reach_the_owner() {
     let d = Dir::new();

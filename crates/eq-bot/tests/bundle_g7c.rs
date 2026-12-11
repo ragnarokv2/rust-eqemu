@@ -15,6 +15,8 @@ mod lua_client_kick_g7c;
 mod lua_client_msgs_g7c;
 #[path = "g7c/lua_db_random.rs"]
 mod lua_db_random_g7c;
+#[path = "g7c/lua_hate_bots.rs"]
+mod lua_hate_bots_g7c;
 #[path = "g7c/lua_inventory.rs"]
 mod lua_inventory_g7c;
 #[path = "g7c/lua_item.rs"]

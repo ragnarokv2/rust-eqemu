@@ -8,13 +8,41 @@ use crate::api::{info, iterable, kind_of, mk, null};
 use crate::bindings::Ent;
 use crate::host::{EntKind, EntRef};
 
-/// The entries of the list in order, the kind filter applied.
+/// The entries of the list in order, the kind filter applied. A bot is no NPC here: `Bot::IsNPC` is false upstream
+/// (bot.h:326), so the NPC filter leaves bots out and `entries_bots` picks them.
 fn entries(e: &Ent, kind: Option<EntKind>) -> Vec<(u32, i64, i64)> {
     info(e)
         .map(|i| i.hate_entries.clone())
         .unwrap_or_default()
         .into_iter()
-        .filter(|(id, _, _)| kind.is_none_or(|k| e.host.mob(*id).and_then(|m| m.kind) == Some(k)))
+        .filter(|(id, _, _)| {
+            kind.is_none_or(|k| {
+                e.host
+                    .mob(*id)
+                    .is_some_and(|m| m.kind == Some(k) && (k != EntKind::Npc || m.bot_id == 0))
+            })
+        })
+        .collect()
+}
+
+/// The bots of the list (`HateList::GetFilteredHateList(EntityFilterType::Bots[, distance])`): the distance is
+/// measured without z from the list's owner
+fn entries_bots(e: &Ent, distance: u32) -> Vec<(u32, i64, i64)> {
+    let me = info(e).map(|i| i.pos);
+    info(e)
+        .map(|i| i.hate_entries.clone())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(id, _, _)| {
+            let Some(m) = e.host.mob(*id).filter(|m| m.bot_id != 0) else {
+                return false;
+            };
+            distance == 0
+                || me.is_some_and(|me| {
+                    let d = f64::from(distance);
+                    f64::from((m.pos[0] - me[0]).powi(2) + (m.pos[1] - me[1]).powi(2)) <= d * d
+                })
+        })
         .collect()
 }
 
@@ -89,6 +117,42 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     ] {
         m.add_method(name, move |lua, e, ()| list_table(lua, e, entries(e, kind)));
     }
+    // the bot twins of the lists and picks above (lua_mob.cpp: GetHateListBotCount, GetHateListBots([distance]),
+    // GetHateTopBot, GetHateRandomBot, GetHateClosestBot([skip_mezzed]))
+    m.add_method("GetHateListBotCount", |_, e, ()| {
+        Ok(entries_bots(e, 0).len() as u32)
+    });
+    m.add_method("GetHateListBots", |lua, e, distance: Option<u32>| {
+        list_table(lua, e, entries_bots(e, distance.unwrap_or(0)))
+    });
+    m.add_method("GetHateTopBot", |lua, e, ()| {
+        let t = entries_bots(e, 0).first().map(|x| x.0);
+        mk(lua, &e.host, t.map_or_else(null, |t| kind_of(&e.host, t)))
+    });
+    m.add_method("GetHateRandomBot", |lua, e, ()| {
+        let v = entries_bots(e, 0);
+        // shortcut: the pick is by the clock, not the zone's random
+        let t = (!v.is_empty()).then(|| v[(e.host.now_ms() as usize) % v.len()].0);
+        mk(lua, &e.host, t.map_or_else(null, |t| kind_of(&e.host, t)))
+    });
+    m.add_method("GetHateClosestBot", |lua, e, _skip_mezzed: Option<bool>| {
+        let Some(me) = info(e) else {
+            return mk(lua, &e.host, null());
+        };
+        let mut best: Option<(u32, f32)> = None;
+        for (id, _, _) in entries_bots(e, 0) {
+            let Some(i) = e.host.mob(id) else { continue };
+            let d = (i.pos[0] - me.pos[0]).powi(2) + (i.pos[1] - me.pos[1]).powi(2);
+            if best.is_none_or(|(_, bd)| d <= bd) {
+                best = Some((id, d));
+            }
+        }
+        mk(
+            lua,
+            &e.host,
+            best.map_or_else(null, |(id, _)| kind_of(&e.host, id)),
+        )
+    });
     // GetCloseMobList([distance[, ignore_self]]): a mob list like EntityList's
     m.add_method(
         "GetCloseMobList",

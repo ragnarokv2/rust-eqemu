@@ -1598,7 +1598,7 @@ pub enum MobOp {
         amount: u64,
         caster: u32,
     },
-    /// `Mob:DamageArea*`: `EntityList::DamageArea` around the mob; filter 0 = every mob, 1 = clients, 2 = NPCs
+    /// `Mob:DamageArea*`: `EntityList::DamageArea` around the mob; filter 0 = every mob, 1 = clients, 2 = NPCs (no bots), 3 = bots
     DamageArea {
         damage: i64,
         distance: u32,

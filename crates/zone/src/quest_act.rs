@@ -438,9 +438,12 @@ impl Server {
                 continue;
             };
             let is_client = self.entity.clients.contains_key(&t);
+            // `Bot::IsNPC` is false upstream: the NPC filter leaves bots out, the bot filter takes only them
+            let is_bot = self.entity.npcs.get(&t).is_some_and(|n| n.bot.is_some());
             if (distance != 0 && f64::from((p[0] - me[0]).powi(2) + (p[1] - me[1]).powi(2)) > d * d)
                 || (filter == 1 && !is_client)
-                || (filter == 2 && is_client)
+                || (filter == 2 && (is_client || is_bot))
+                || (filter == 3 && !is_bot)
             {
                 continue;
             }

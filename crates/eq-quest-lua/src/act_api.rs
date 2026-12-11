@@ -16,7 +16,7 @@ pub enum ActOp {
         pos: [f32; 4],
         scope: u8,
     },
-    /// `Mob:DamageHateList*`: filter 0 every mob, 1 clients, 2 NPCs
+    /// `Mob:DamageHateList*`: filter 0 every mob, 1 clients, 2 NPCs (no bots), 3 bots
     DamageHateList {
         damage: i64,
         distance: u32,
@@ -286,6 +286,9 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         ("DamageHateListClientsPercentage", 1, true),
         ("DamageHateListNPCs", 2, false),
         ("DamageHateListNPCsPercentage", 2, true),
+        ("DamageHateListBots", 3, false),
+        // QUIRK: lua_mob.cpp:3677 binds DamageHateListBotsPercentage to the plain DamageHateListBots
+        ("DamageHateListBotsPercentage", 3, false),
     ] {
         m.add_method(name, move |_, e, (damage, distance): (i64, Option<u32>)| {
             act(

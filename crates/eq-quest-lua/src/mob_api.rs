@@ -812,7 +812,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
-    // Mob::DamageArea*(damage[, distance]): every mob (0), the clients (1) or the NPCs (2) around
+    // Mob::DamageArea*(damage[, distance]): every mob (0), the clients (1), the NPCs (2, no bots) or the bots (3) around
     for (name, filter, percent) in [
         ("DamageArea", 0u8, false),
         ("DamageAreaPercentage", 0, true),
@@ -820,6 +820,8 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         ("DamageAreaClientsPercentage", 1, true),
         ("DamageAreaNPCs", 2, false),
         ("DamageAreaNPCsPercentage", 2, true),
+        ("DamageAreaBots", 3, false),
+        ("DamageAreaBotsPercentage", 3, true),
     ] {
         m.add_method(name, move |_, e, (damage, distance): (i64, Option<u32>)| {
             op(

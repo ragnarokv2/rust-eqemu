@@ -145,7 +145,7 @@ impl Server {
             distance == 0 || f64::from((p[0] - me[0]).powi(2) + (p[1] - me[1]).powi(2)) <= d * d
         };
         let mut targets: Vec<u16> = Vec::new();
-        if filter != 2 {
+        if filter == 0 || filter == 1 {
             targets.extend(
                 self.entity
                     .clients
@@ -155,11 +155,20 @@ impl Server {
             );
         }
         if filter != 1 {
+            // `Bot::IsNPC` is false upstream: the NPC filter (2) leaves bots out, the bot filter (3) takes only them
             targets.extend(
                 self.entity
                     .npcs
                     .iter()
-                    .filter(|(i, n)| **i != sender && near(n.position))
+                    .filter(|(i, n)| {
+                        **i != sender
+                            && near(n.position)
+                            && match filter {
+                                2 => n.bot.is_none(),
+                                3 => n.bot.is_some(),
+                                _ => true,
+                            }
+                    })
                     .map(|(&i, _)| i),
             );
         }

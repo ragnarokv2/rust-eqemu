@@ -150,6 +150,7 @@ impl Server {
                 eq_quest_lua::ActOp::SetBuffDuration {
                     spell: spell_id,
                     duration,
+                    level: -1,
                 },
             )
             .await;

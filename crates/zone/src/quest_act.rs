@@ -93,7 +93,11 @@ impl Server {
                 }
             }
             // Mob::SetBuffDuration
-            ActOp::SetBuffDuration { spell, duration } => {
+            ActOp::SetBuffDuration {
+                spell,
+                duration,
+                level,
+            } => {
                 let d = match duration {
                     0 => 0,
                     d if d < -1 => PERMANENT_BUFF_DURATION,
@@ -103,22 +107,56 @@ impl Server {
                 if let Some(b) = self.buffs_mut(id) {
                     for buff in b.slots.iter_mut().flatten() {
                         if spell == -1 || i32::from(buff.row.spell_id) == spell {
-                            if d != 0 {
+                            refresh.push(buff.row.spell_id);
+                        }
+                    }
+                }
+                // `SpellOnTarget(spell, this, .., level_override = level, duration_override = duration)` of each buff:
+                // the spell lands on the mob again, at the level given (when one is), and the duration is set
+                for s in refresh {
+                    if level > 0 {
+                        self.reland_buff_at_level(id, s, level.min(255) as u8).await;
+                    } else if d == 0 {
+                        self.spell_on_target(id, id, s).await;
+                    }
+                    if d != 0
+                        && let Some(b) = self.buffs_mut(id)
+                    {
+                        for buff in b.slots.iter_mut().flatten() {
+                            if buff.row.spell_id == s {
                                 buff.row.ticsremaining = d;
-                            } else {
-                                refresh.push(buff.row.spell_id);
                             }
                         }
                     }
                 }
-                // duration 0: the buff's normal duration, by landing the spell on the mob again
-                for s in refresh {
-                    self.spell_on_target(id, id, s).await;
-                }
                 self.send_buffs_to_own_client(id);
             }
-            ActOp::Attack { target, hand } => {
-                self.melee_swing(id, target as u16, hand).await;
+            ActOp::Attack {
+                target,
+                hand,
+                from_riposte,
+                opts,
+            } => {
+                // the options table of `Mob:Attack` is the `ExtraAttackOptions` of the swing
+                let saved = opts.map(|o| {
+                    std::mem::replace(
+                        &mut self.attack_ctx,
+                        crate::special_attacks::AttackCtx {
+                            damage_percent: o.damage_percent,
+                            damage_flat: o.damage_flat,
+                            armor_pen_percent: o.armor_pen_percent,
+                            armor_pen_flat: o.armor_pen_flat,
+                            hate_percent: o.hate_percent,
+                            hate_flat: o.hate_flat,
+                            ..Default::default()
+                        },
+                    )
+                });
+                self.melee_swing_ex(id, target as u16, hand, from_riposte)
+                    .await;
+                if let Some(s) = saved {
+                    self.attack_ctx = s;
+                }
             }
             ActOp::RangedAttack { target, throwing } => {
                 let target = target as u16;
@@ -438,9 +476,12 @@ impl Server {
                 continue;
             };
             let is_client = self.entity.clients.contains_key(&t);
+            // `Bot::IsNPC` is false upstream: the NPC filter leaves bots out, the bot filter takes only them
+            let is_bot = self.entity.npcs.get(&t).is_some_and(|n| n.bot.is_some());
             if (distance != 0 && f64::from((p[0] - me[0]).powi(2) + (p[1] - me[1]).powi(2)) > d * d)
                 || (filter == 1 && !is_client)
-                || (filter == 2 && is_client)
+                || (filter == 2 && (is_client || is_bot))
+                || (filter == 3 && !is_bot)
             {
                 continue;
             }
@@ -456,6 +497,18 @@ impl Server {
 }
 
 impl Server {
+    /// `SpellOnTarget(spell, mob, .., level_override)` on the mob itself: the spell lands again with its caster level set
+    async fn reland_buff_at_level(&mut self, id: u16, spell: u16, level: u8) {
+        let Some(entry) = self.spells.get(spell).cloned() else {
+            return;
+        };
+        let Some(mut m) = self.spell_mob_for(id, &entry) else {
+            return;
+        };
+        m.level = level;
+        self.land_spell(id, id, &m, &entry).await;
+    }
+
     /// `parse->EventMob(event, mob, init, ...)`: a client's player script or an NPC's script
     pub(crate) fn quest_event_mob(
         &mut self,
@@ -557,6 +610,45 @@ mod tests {
         };
         assert_eq!(interrupt(&mut s, 4200), [12686]);
         assert_eq!(interrupt(&mut s, 0), [439]);
+    }
+
+    /// `Mob:Attack(other, hand, from_riposte, .., options)`: the swing runs with the options table as its
+    /// `ExtraAttackOptions` and the attack context is back to the default afterwards.
+    #[tokio::test]
+    async fn a_script_attack_runs_with_its_options_and_restores_the_context() {
+        let (mut s, c, n) = zone_fixture();
+        s.quest_act(
+            n,
+            ActOp::Attack {
+                target: u32::from(c),
+                hand: 13,
+                from_riposte: false,
+                opts: Some(eq_quest_lua::AttackOptions {
+                    damage_percent: 2.0,
+                    hate_percent: 3.0,
+                    hate_flat: 7,
+                    ..Default::default()
+                }),
+            },
+        )
+        .await;
+        assert_eq!(
+            s.attack_ctx,
+            crate::special_attacks::AttackCtx::default(),
+            "the options of the call do not outlive it"
+        );
+        // a plain swing leaves the context as it was too
+        s.quest_act(
+            c,
+            ActOp::Attack {
+                target: u32::from(n),
+                hand: 13,
+                from_riposte: false,
+                opts: None,
+            },
+        )
+        .await;
+        assert_eq!(s.attack_ctx, crate::special_attacks::AttackCtx::default());
     }
 
     #[tokio::test]

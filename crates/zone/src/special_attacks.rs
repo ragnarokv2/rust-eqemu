@@ -438,6 +438,9 @@ pub(crate) struct AttackCtx {
     /// `ExtraAttackOptions::armor_pen_percent` (0..1) and `armor_pen_flat` (parameters 4 and 5)
     pub armor_pen_percent: f32,
     pub armor_pen_flat: i32,
+    /// `ExtraAttackOptions::hate_percent` and `hate_flat`
+    pub hate_percent: f32,
+    pub hate_flat: i32,
 }
 impl Default for AttackCtx {
     fn default() -> Self {
@@ -448,6 +451,8 @@ impl Default for AttackCtx {
             spec_mod: 0,
             armor_pen_percent: 0.0,
             armor_pen_flat: 0,
+            hate_percent: 1.0,
+            hate_flat: 0,
         }
     }
 }

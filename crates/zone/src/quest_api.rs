@@ -943,12 +943,24 @@ impl Server {
                 caster,
                 target,
                 spell,
+                resist_adjust,
+                is_proc,
+                slot,
+                mana_used,
             } => {
                 if let Some(entry) = u16::try_from(spell)
                     .ok()
                     .and_then(|s| self.spells.get(s).cloned())
                 {
-                    self.spell_finished(caster as u16, target as u16, &entry)
+                    // `Mob::SpellFinished(.., resist_adjust, isproc)` of a script: the adjust given (0 by default)
+                    // is what the spell lands with, not the spell's resist difficulty
+                    self.script_resist_adjust = Some(resist_adjust);
+                    crate::client_packet::heap(|| {
+                        self.spell_finished_ex(caster as u16, target as u16, &entry, is_proc)
+                    })
+                    .await;
+                    self.script_resist_adjust = None;
+                    self.script_spell_costs(caster as u16, &entry, slot, mana_used, is_proc)
                         .await;
                 }
             }
@@ -1174,9 +1186,36 @@ impl Server {
                     damage,
                     spell_id,
                     skill,
+                    avoidable,
+                    buffslot,
+                    buff_tic,
                 } => {
-                    Box::pin(self.quest_damage(from as u16, id as u16, damage, spell_id, skill))
-                        .await;
+                    // `Mob::Damage(.., avoidable, buffslot, iBuffTic)`: the flags reach CommonDamage
+                    self.damage_opts = Some((avoidable, buffslot));
+                    Box::pin(self.quest_damage_dot(
+                        from as u16,
+                        id as u16,
+                        damage,
+                        spell_id,
+                        skill,
+                        buff_tic,
+                    ))
+                    .await;
+                    self.damage_opts = None;
+                }
+                eq_quest_lua::MobOp::AddExpCon {
+                    exp,
+                    conlevel,
+                    resexp,
+                } => {
+                    self.client_add_exp_rez(
+                        id as u16,
+                        exp,
+                        conlevel,
+                        crate::death::EXP_SOURCE_QUEST,
+                        resexp,
+                    )
+                    .await;
                 }
                 eq_quest_lua::MobOp::DamageArea {
                     damage,
@@ -2198,8 +2237,12 @@ impl Server {
             }
             HostAction::GroupOp(op) => match op {
                 eq_quest_lua::GroupOp::Disband(gid) => self.disband_group(gid, true).await,
-                eq_quest_lua::GroupOp::Message { sender, msg } => {
-                    self.send_group_chat(sender as u16, 0, 100, msg.as_bytes())
+                eq_quest_lua::GroupOp::Message {
+                    sender,
+                    language,
+                    msg,
+                } => {
+                    self.send_group_chat(sender as u16, language, 100, msg.as_bytes())
                         .await;
                 }
                 eq_quest_lua::GroupOp::SplitMoney { splitter, coin } => {

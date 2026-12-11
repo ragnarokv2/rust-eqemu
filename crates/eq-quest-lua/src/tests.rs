@@ -173,8 +173,15 @@ impl QuestHost for Fake {
     }
     fn client_summon_item(&self, id: u32, i: &SummonItem) {
         self.rec(format!(
-            "summon {id} {} {} {:?}",
-            i.item_id, i.charges, i.augments
+            "summon {id} {} {} {:?}{}",
+            i.item_id,
+            i.charges,
+            i.augments,
+            if i.attuned || i.to_slot != -1 {
+                format!(" attuned {} slot {}", i.attuned, i.to_slot)
+            } else {
+                String::new()
+            }
         ));
     }
     fn mob_info(&self, id: u32) -> Option<MobInfo> {
@@ -565,6 +572,7 @@ Two	X	5	"
             return match (key, args[0] as u32) {
                 ("Group:GetLeader", 5) => Some(f64::from(CLIENT)),
                 ("Group:GetMemberRole", 5) => Some(args[1] + 100.0),
+                ("Raid:GetLeader", 9) => Some(f64::from(CLIENT)),
                 _ => None,
             };
         }
@@ -647,6 +655,7 @@ Two	X	5	"
             "Scroll_Effect" if item_id == 9001 => Some(Int(9002)),
             "Name" => Some(Str(format!("Item{item_id}"))),
             "AC" => Some(Int(40)),
+            "IsEquipableSlot:13" => Some(Bool(true)),
             "Magic" => Some(Bool(true)),
             "Weight" => Some(Float(1.5)),
             // 500 / 502: a socket of type 7 first (visible), 503 a type 3; 501 is a type 7 augment
@@ -716,6 +725,9 @@ Two	X	5	"
         match (id, key, args[0] as u32) {
             (0, "Group:GetLeaderName", 5) => Some("Leader".into()),
             (0, "Group:MemberNames", 5) => Some("Leader\nPc".into()),
+            (0, "Group:MemberRoles", 5) => Some("Leader\t8\nPc\t2".into()),
+            (0, "Raid:GetLeaderName", 9) => Some("Tester".into()),
+            (0, "Raid:GetGroupLeaderNames", 9) => Some("Guard_Bob00".into()),
             _ => None,
         }
     }
@@ -1431,6 +1443,39 @@ end"#,
         op: MobOp::BuffFadeByEffect { effect: 22, skip },
     };
     assert_eq!(host.actions(), vec![op(None), op(Some(3)), op(None)]);
+}
+
+// the name and the object forms the C++ binds (lua_group.cpp:37-44, 142-149, lua_raid.cpp:92-119,
+// lua_iteminst.cpp:76-84)
+#[test]
+fn group_raid_and_item_calls_take_the_name_and_the_object_forms() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local g = e.other:GetGroup()
+  local r = e.other:GetRaid()
+  e.self:Say(table.concat({
+    tostring(g:IsGroupMember("Pc")), tostring(g:IsGroupMember("pc")), tostring(g:IsGroupMember(e.other)),
+    g:GetMemberRole("pc"), g:GetMemberRole("Leader"), g:GetMemberRole("Nobody"),
+    tostring(r:IsLeader(e.other)), tostring(r:IsLeader(e.self)), tostring(r:IsLeader("Tester")),
+    tostring(r:IsGroupLeader("Guard_Bob00")), tostring(r:IsGroupLeader(e.other)), tostring(r:IsGroupLeader(e.self)),
+  }, " "))
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.group_id = 5;
+        c.group_members = vec![3, 8];
+        c.raid_id = 9;
+        c.raid_members = vec![("Tester".into(), 3, 0), ("Other".into(), 7, 1)];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()[0].ends_with("true false true 2 8 0 true false true true true false None"),
+        "{:?}",
+        host.calls()
+    );
 }
 
 #[test]
@@ -2162,9 +2207,17 @@ end"#,
                 value: 5,
                 temp: 0
             },
+            // Mob::GMMove(x, y, z): the heading 0.01 and the NPC's guard spot saved (mob.h:734)
             A::Teleport {
                 id: 7,
-                pos: [9.0, 8.0, 7.0, 128.0]
+                pos: [9.0, 8.0, 7.0, 0.01]
+            },
+            A::MobOp {
+                id: 7,
+                op: MobOp::SaveGuardSpot {
+                    pos: Some([9.0, 8.0, 7.0, 0.01]),
+                    clear: false
+                }
             },
         ]
     );
@@ -5105,7 +5158,11 @@ end"#,
         A::SpellFinished {
             caster: 7,
             target: 3,
-            spell: 2000
+            spell: 2000,
+            resist_adjust: 0,
+            is_proc: false,
+            slot: 22,
+            mana_used: 0
         }
     );
     assert_eq!(
@@ -7948,6 +8005,7 @@ fn mob_damage_heal_area_melee_and_nimbus_send_their_ops() {
         r#"function event_say(e)
   local o, me = e.other, e.self
   me:Damage(o, 50, 0, 1)
+  me:Damage(o, 7, 5, 2, false, 3, true)
   me:HealDamage(9)
   me:HealDamage(7, o)
   me:DamageArea(5)
@@ -7981,7 +8039,19 @@ end"#,
                 from: CLIENT,
                 damage: 50,
                 spell_id: 0,
-                skill: 1
+                skill: 1,
+                avoidable: true,
+                buffslot: -1,
+                buff_tic: false
+            }),
+            op(MobOp::Damage {
+                from: CLIENT,
+                damage: 7,
+                spell_id: 5,
+                skill: 2,
+                avoidable: false,
+                buffslot: 3,
+                buff_tic: true
             }),
             op(MobOp::HealDamage {
                 amount: 9,
@@ -8963,7 +9033,7 @@ fn item_inst_reads_the_instance_data_and_the_item_columns() {
   out[#out + 1] = tostring(i:GetEvolveAmount()) .. "/" .. tostring(i:GetEvolveProgression()) .. "/" .. tostring(i:GetAugmentEvolveUniqueID(1))
   out[#out + 1] = tostring(i:GetTotalItemCount()) .. tostring(i:GetSerialNumber()) .. tostring(i:GetTaskDeliveredCount())
   out[#out + 1] = tostring(i:IsWeapon()) .. tostring(i:IsAmmo()) .. tostring(i:IsExpendable()) .. tostring(i:IsAugmentable()) .. tostring(i:IsType(0))
-  out[#out + 1] = tostring(i:IsEquipable(1, 1)) .. tostring(i:IsEvolving()) .. tostring(i:GetItemScriptID()) .. tostring(i:GetMaxEvolveLvl())
+  out[#out + 1] = tostring(i:IsEquipable(1, 1)) .. tostring(i:IsEquipable(13)) .. tostring(i:IsEquipable(14)) .. tostring(i:IsEvolving()) .. tostring(i:GetItemScriptID()) .. tostring(i:GetMaxEvolveLvl())
   out[#out + 1] = tostring(i:Clone():GetID()) .. tostring(i:GetUnscaledItem().null)
   e.self:Say(table.concat(out, ","))
 end"#,
@@ -9000,6 +9070,8 @@ end"#,
         said.contains("7truetrue,1|a^1^^b^2^,5/1.5/99,3120,"),
         "{said}"
     );
+    // IsEquipable(race, class) is false on this stub; the slot form reads the slot mask (13 yes, 14 no)
+    assert!(said.contains("falsetruefalsefalse"), "{said}");
     assert!(
         said.ends_with("1001false None") || said.contains("1001false"),
         "{said}"
@@ -9040,6 +9112,7 @@ fn group_leader_roles_disband_and_message() {
   out[#out + 1] = tostring(g:GetMemberRole(e.self))
   out[#out + 1] = tostring(g:IsLeader("nobody"))
   g:GroupMessage(e.other, "hello group")
+  g:GroupMessage(e.other, 3, "with a language")
   g:GroupMessage(e.self, "an npc cannot")
   g:DisbandGroup()
   e.self:Say(table.concat(out, ","))
@@ -9061,13 +9134,20 @@ end"#,
     assert!(a.contains(&HostAction::GroupOp(GroupOp::Disband(5))));
     assert!(a.contains(&HostAction::GroupOp(GroupOp::Message {
         sender: CLIENT,
+        language: 0,
         msg: "hello group".into()
+    })));
+    // GroupMessage(sender, language, message): the third argument is the line, not the language number
+    assert!(a.contains(&HostAction::GroupOp(GroupOp::Message {
+        sender: CLIENT,
+        language: 3,
+        msg: "with a language".into()
     })));
     assert_eq!(
         a.iter()
             .filter(|x| matches!(x, HostAction::GroupOp(_)))
             .count(),
-        2
+        3
     );
     assert!(
         host.calls().iter().any(|c| c.contains("mob3,107,false")),
@@ -9307,6 +9387,37 @@ end"#,
     // the client (3) is at distance 2 in x and y from the NPC, the other NPC (8) at 1: 8 is the closest
     assert!(
         host.calls().iter().any(|c| c.contains(";8,8")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+/// The bot twins of the hate list reads: a bot on the list is no NPC (`Bot::IsNPC` is false) and is counted, listed
+/// and picked by the `Bot` calls.
+#[test]
+fn hate_list_bot_reads_take_only_bots() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local out = {}
+  out[#out + 1] = tostring(e.self:GetHateListBotCount()) .. tostring(e.self:GetHateListNPCCount()) .. tostring(e.self:GetHateListClientCount())
+  out[#out + 1] = tostring(#e.self:GetHateListBots().entries) .. tostring(#e.self:GetHateListNPCs().entries)
+  out[#out + 1] = e.self:GetHateTopBot():GetID() .. "," .. e.self:GetHateRandomBot():GetID() .. "," .. e.self:GetHateClosestBot():GetID()
+  out[#out + 1] = tostring(e.self:GetHateTopNPC().null)
+  e.self:DamageHateListBots(5); e.self:DamageHateListBotsPercentage(5, 100); e.self:DamageAreaBots(5); e.self:DamageAreaBotsPercentage(5, 100)
+  e.self:Say(table.concat(out, ";"))
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        m.get_mut(&8).unwrap().bot_id = 4;
+        let n = m.get_mut(&7).unwrap();
+        n.hate_list = vec![3, 8];
+        n.hate_entries = vec![(3, 10, 50), (8, 5, 20)];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("101;10;8,8,8;true")),
         "{:?}",
         host.calls()
     );
@@ -10297,7 +10408,8 @@ end"#,
             o,
             crate::ActOp::SetBuffDuration {
                 spell: 301,
-                duration: 9
+                duration: 9,
+                level: -1
             }
         )),
         2
@@ -10960,7 +11072,11 @@ end"#,
         vec![HostAction::SpellFinished {
             caster: NPC,
             target: CLIENT,
-            spell: 2000
+            spell: 2000,
+            resist_adjust: 0,
+            is_proc: false,
+            slot: 22,
+            mana_used: 0
         }]
     );
 }
@@ -12272,6 +12388,95 @@ fn a_merc_event_does_not_reach_bot_lua_and_a_bot_event_does_not_reach_merc_lua()
     let said = host.calls().join("\n");
     assert_eq!(said.matches("merc lua").count(), 1, "{said}");
     assert_eq!(said.matches("bot lua").count(), 1, "{said}");
+}
+
+/// Overloads the C++ binds that the Rust took in one form only: `Client:SummonItem` with the attuned flag and the slot
+/// (lua_client.cpp:976, 981), `Mob:CalculateDistance(mob)` (lua_mob.cpp:3599), `EntityList:GetRandomClient` with a
+/// client to leave out and a spot at 0, 0 meaning the whole zone (lua_entity_list.cpp:923, entity.cpp:1903),
+/// `Group:GroupMessage(sender, language, message)` (lua_group.cpp:62) and `Mob:GMMove(x, y, z, heading, save_guard_spot)`.
+#[test]
+fn overloads_the_cpp_binds_take_every_form() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:SummonItem(1001, 1, 0, 0, 0, 0, 0, true, 5)
+  local d = e.self:CalculateDistance(e.other)
+  local d3 = e.self:CalculateDistance(12, 22, 32)
+  local all = eq.get_entity_list():GetRandomClient(0, 0, 0, 1, e.other)
+  local other = eq.get_entity_list():GetRandomClient(0, 0, 0, 1)
+  e.self:Say(string.format("%.1f %.1f %s %s", d, d3, tostring(all.null), tostring(other.valid)))
+  e.self:GMMove(1, 2, 3, 4, false)
+  e.other:AddEXP(100)
+  e.other:AddEXP(200, 2, false)
+  e.other:AddEXP(300, 255, true)
+  e.self:SetBuffDuration(5, 10, 33)
+  e.self:BuffFadeBySlot(2, false)
+  e.self:Attack(e.other)
+  e.self:Attack(e.other, 14, true, false, false, {damage_percent = 2, hate_flat = 5, armor_pen_flat = 'x'})
+  e.self:BuffFadeBySlot(3)
+  e.self:SpellFinished(2000, e.other)
+  e.self:SpellFinished(2000, e.other, 10, 5, 0, 77, true)
+  e.self:SetBuffDuration(6, 11)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // the NPC at (10, 20, 30) and the client at (12, 22, 32): 3.5 apart; the lone client is the zone's only one, left out
+    // SummonItem(item, charges, aug1 .. aug5, attuned, to_slot): the flag and the slot come through
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c == "summon 3 1001 1 [0, 0, 0, 0, 0] attuned true slot 5"),
+        "{:?}",
+        host.calls()
+    );
+    assert!(
+        host.calls().iter().any(|c| c.contains("3.5 3.5 true true")),
+        "{:?}",
+        host.calls()
+    );
+    let acts = host.actions();
+    // SpellFinished(2000, other, 10, 5, 0, 77, true): the slot and the mana used are kept; the short form has the C++
+    // defaults (the item slot 22, no mana)
+    assert!(
+        acts.iter().any(|a| matches!(
+            a,
+            HostAction::SpellFinished {
+                slot: 10,
+                mana_used: 5,
+                resist_adjust: 77,
+                is_proc: true,
+                ..
+            }
+        )),
+        "{acts:?}"
+    );
+    assert!(
+        acts.iter().any(|a| matches!(
+            a,
+            HostAction::SpellFinished {
+                slot: 22,
+                mana_used: 0,
+                ..
+            }
+        )),
+        "{acts:?}"
+    );
+    assert!(
+        acts.iter().any(
+            |a| matches!(a, HostAction::Teleport { id: 7, pos } if *pos == [1.0, 2.0, 3.0, 4.0])
+        ),
+        "{acts:?}"
+    );
+    assert!(
+        !acts.iter().any(|a| matches!(
+            a,
+            HostAction::MobOp {
+                op: MobOp::SaveGuardSpot { .. },
+                ..
+            }
+        )),
+        "no guard spot when the flag is false: {acts:?}"
+    );
 }
 
 /// `Bot::IsNPC()` is false and a bot is in `mob_list` and `bot_list`, not `npc_list`: `GetNPCList`, `GetNPCByID`,

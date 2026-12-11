@@ -271,7 +271,7 @@ OP_SetRunMode	present	crates/zone/src/ops_ad.rs	tests/scenarios/zone_opcodes_g7b
 OP_SetServerFilter	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs tests/scenarios/zone_opcodes_happy_g7b.rs	connected connecting; RoF2 0x444d; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(SetServerFilter_Struct)
 OP_SetStartCity	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs	connected; RoF2 0x6326; upstream's handler tests app->size<1
 OP_SetTitle	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x6527; upstream's handler tests app->size!=sizeof(SetTitle_Struct)
-OP_SharedTaskAcceptNew	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x6646
+OP_SharedTaskAcceptNew	present	crates/zone/src/client_packet.rs	src/bot.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x6646
 OP_SharedTaskAddPlayer	present	crates/zone/src/client_packet.rs	tests/full_flow.rs	connected; RoF2 0x36e8; upstream's handler tests app->size!=sizeof(SharedTaskAddPlayer_Struct)
 OP_SharedTaskInviteResponse	present	crates/zone/src/client_packet.rs	tests/full_flow.rs	connected; RoF2 0x7582; upstream's handler tests app->size!=sizeof(SharedTaskInviteResponse_Struct)
 OP_SharedTaskMakeLeader	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x37f2; upstream's handler tests app->size!=sizeof(SharedTaskMakeLeader_Struct)

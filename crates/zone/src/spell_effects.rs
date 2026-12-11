@@ -235,6 +235,11 @@ impl Server {
         };
         let was_mezzed = buffs.mezzed;
         buffs.stats = bonus;
+        // CalcBonuses -> CalcMaxMana
+        self.npc_refresh_max_mana(id);
+        let Some(buffs) = self.buffs_mut(id) else {
+            return;
+        };
         buffs.mana_regen = mana_regen;
         buffs.rooted = rooted;
         buffs.lich = lich;
@@ -1659,7 +1664,7 @@ impl Server {
             self.apply_spell_damage(caster, target, damage, spell, tick)
                 .await;
             if !tick {
-                self.break_root_from_damage(caster, target, spell);
+                self.break_root_from_damage(caster, target, spell, None);
             }
         } else if amount > 0 {
             // LuaMod::HealDamage: a Lua mod may set the amount (ignore_default + return_value)
@@ -1721,7 +1726,15 @@ impl Server {
         self.spell_mob(id).map(|m| m.level)
     }
 
-    fn break_root_from_damage(&mut self, caster: u16, target: u16, spell: u16) {
+    /// `buffslot` is `Mob::Damage`'s own (a script's call): the root in that slot is not broken by it; a
+    /// cast passes None and the root of the casting spell is skipped.
+    pub(crate) fn break_root_from_damage(
+        &mut self,
+        caster: u16,
+        target: u16,
+        spell: u16,
+        buffslot: Option<i32>,
+    ) {
         let Some((from, to)) = self
             .spell_mob_level(caster)
             .zip(self.spell_mob_level(target))
@@ -1746,7 +1759,9 @@ impl Server {
         }) else {
             return;
         };
-        if !root.formula.detrimental || root.id == spell {
+        if !root.formula.detrimental
+            || buffslot.map_or(root.id == spell, |b| i32::try_from(slot) == Ok(b))
+        {
             return;
         }
         let scale = match i32::from(from) - i32::from(to) {
@@ -3728,6 +3743,45 @@ pub(crate) mod tests {
             vec![(npc, 104)],
             "the root's SE_CastOnFadeEffectAlways"
         );
+    }
+
+    /// `Mob:Damage(from, dmg, spell, skill, avoidable, buffslot)` with a valid spell goes through
+    /// `TryRootFadeByDamage(buffslot, ..)`: the root in `buffslot` stays, any other buff slot breaks it.
+    #[tokio::test]
+    async fn a_script_damage_with_a_spell_breaks_the_root_unless_it_is_the_roots_slot() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.rules.set("Spells:RootBreakFromSpells", "100");
+        let mob = s.spell_mob(caster).unwrap();
+        let root = spell(101, ROOT, 0, 1, true);
+        s.spells.insert_for_test(root.clone());
+        s.spells.insert_for_test(spell(105, 0, -10, 0, true));
+        s.land_spell(caster, npc, &mob, &root).await;
+        assert!(s.entity.npcs[&npc].buffs.rooted);
+        let slot = s.entity.npcs[&npc]
+            .buffs
+            .slots
+            .iter()
+            .position(|b| b.as_ref().is_some_and(|b| b.row.spell_id == 101))
+            .unwrap() as i32;
+        let dmg = |buffslot, buff_tic| eq_quest_lua::MobOp::Damage {
+            from: u32::from(caster),
+            damage: 1,
+            spell_id: 105,
+            skill: 1,
+            avoidable: false,
+            buffslot,
+            buff_tic,
+        };
+        let op = |op| eq_quest_lua::HostAction::MobOp {
+            id: u32::from(npc),
+            op,
+        };
+        s.quest_do(op(dmg(slot, false))).await;
+        assert!(s.entity.npcs[&npc].buffs.rooted, "the root's own slot");
+        s.quest_do(op(dmg(-1, true))).await;
+        assert!(s.entity.npcs[&npc].buffs.rooted, "a tic does not break it");
+        s.quest_do(op(dmg(-1, false))).await;
+        assert!(!s.entity.npcs[&npc].buffs.rooted);
     }
 
     /// `Mob::DoBuffTic` (SE_Root, SE_Fear): a root or fear the tic's resist check breaks fades through

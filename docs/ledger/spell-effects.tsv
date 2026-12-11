@@ -108,7 +108,7 @@ unit	state	rust	eq-bot	note
 105 AntiGate	present	crates/zone/src/bind_effects.rs	-	argument
 106 SummonBSTPet	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 107 AlterNPCLevel	present	crates/zone/src/spell_effects.rs	-	match arm
-108 Familiar	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
+108 Familiar	present	crates/zone/src/bot/pets.rs	-	SE_ constant
 109 SummonItemIntoBag	present	crates/zone/src/spell_effects.rs	-	match arm
 110 IncreaseArchery	present	crates/zone/src/aa_bonuses.rs	-	match arm
 111 ResistAll	present	crates/zone/src/bot/spells/spdat.rs	-	named constant

@@ -19,6 +19,7 @@ pub mod commands;
 pub mod db;
 pub mod heal_rotation;
 pub mod pet_db;
+pub mod pets;
 pub mod process;
 pub mod spawn;
 pub mod spells;

@@ -316,8 +316,8 @@ zone/bot.cpp Bot::Damage	unknown		-
 zone/bot.cpp Bot::Death	unknown		-	
 zone/bot.cpp Bot::DeleteBot	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot.cpp Bot::DeleteBotSpellSetting	unknown		-	
-zone/bot.cpp Bot::DeletePet	unknown		-	
-zone/bot.cpp Bot::Depop	present	crates/zone/src/bot/spawn.rs	-	
+zone/bot.cpp Bot::DeletePet	present	crates/zone/src/bot/commands/manage.rs	-	
+zone/bot.cpp Bot::Depop	present	crates/zone/src/bot/pets.rs	-	
 zone/bot.cpp Bot::DestroyHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::DetermineSpellTargets	unknown		-	
 zone/bot.cpp Bot::DoAttackRounds	unknown		-	
@@ -495,7 +495,7 @@ zone/bot.cpp Bot::LoadBot	present	crates/zone/src/bot/spawn.rs	-
 zone/bot.cpp Bot::LoadBotSpellSettings	present	crates/zone/src/bot/spells/list.rs	-	
 zone/bot.cpp Bot::LoadDefaultBotSettings	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::LoadPet	present	crates/zone/src/bot/pet_db.rs	-	
-zone/bot.cpp Bot::MakePet	unknown		-	
+zone/bot.cpp Bot::MakePet	present	crates/zone/src/bot/pets.rs	-	
 zone/bot.cpp Bot::MaxSkill	unknown		-	
 zone/bot.cpp Bot::OwnerMessage	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::PerformTradeWithClient	unknown		-	
@@ -776,7 +776,7 @@ zone/bot_database.cpp BotDatabase::LoadItemBySlot	unknown		-
 zone/bot_database.cpp BotDatabase::LoadItemSlots	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadItems	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot_database.cpp BotDatabase::LoadOwnerOptions	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot_database.cpp BotDatabase::LoadPetBuffs	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadPetBuffs	present	crates/zone/src/bot/pets.rs	-	
 zone/bot_database.cpp BotDatabase::LoadPetIndex	present	crates/zone/src/bot/pet_db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadPetItems	unknown		-	
 zone/bot_database.cpp BotDatabase::LoadPetSpellID	unknown		-	
@@ -10098,12 +10098,12 @@ zone/petitions.cpp ZoneDatabase::UpdatePetitionToDB	present	crates/zone/src/peti
 zone/pets.cpp GetRandPetName	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp Mob::GetPet	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp Mob::HasPet	present	crates/eq-quest-lua/src/get_api.rs	-	evidence.tsv
-zone/pets.cpp Mob::MakePet	present	crates/zone/src/pets.rs	-	evidence.tsv
+zone/pets.cpp Mob::MakePet	present	crates/zone/src/bot/pets.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/pets.cpp Mob::MakePoweredPet	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp Mob::SetPet	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp Mob::SetPetID	present	crates/zone/src/pets.rs	-	evidence.tsv
-zone/pets.cpp NPC::GetPetState	present	crates/zone/src/pets.rs	-	
-zone/pets.cpp NPC::SetPetState	present	crates/zone/src/pets.rs	-	
+zone/pets.cpp NPC::GetPetState	present	crates/zone/src/bot/pets.rs	-	
+zone/pets.cpp NPC::SetPetState	present	crates/zone/src/bot/pets.rs	-	
 zone/pets.cpp NPC::TryDepopTargetLockedPets	present	crates/zone/src/combat.rs	-	
 zone/pets.cpp Pet::CheckSpellLevelRestriction	present	crates/zone/src/spell_restriction.rs	-	
 zone/pets.cpp Pet::Pet	present	crates/zone/src/pets.rs	-	

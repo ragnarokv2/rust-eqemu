@@ -2429,8 +2429,15 @@ impl Server {
 
     /// NPC::SetPetState: the saved buffs (no duplicates, valid spells, charm / rune / illusion /
     /// negate dropped) and the saved equipment (no-drop items only when the rule allows).
-    fn set_pet_state(&mut self, pet: u16, p: &SavedPet) {
-        let can_take_no_drop = self.rules.b("Pets:CanTakeNoDrop");
+    pub(crate) fn set_pet_state(&mut self, pet: u16, p: &SavedPet) {
+        // `RuleB(Pets, CanTakeNoDrop) && _CLIENTPET(this)`: the pet of a bot or an NPC takes no no-drop item
+        let can_take_no_drop = self.rules.b("Pets:CanTakeNoDrop")
+            && self
+                .entity
+                .npcs
+                .get(&pet)
+                .and_then(|n| n.pet.as_ref())
+                .is_some_and(|p| !p.owner_npc);
         let mut buffs: Vec<(u16, Buff)> = vec![];
         for &(slot, spell, level, tics, counters, imod) in &p.buffs {
             let Some(sp) = self.spells.get(spell) else {

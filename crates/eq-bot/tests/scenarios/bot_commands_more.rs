@@ -536,3 +536,166 @@ fn a_bots_names_are_saved_and_a_clone_copies_them() {
         );
     });
 }
+
+/// `^suspend` and `^release` (bot_suspend.cpp, bot_release.cpp) count the bots they paused or released, and `^owneroption`
+/// (bot_owner_option.cpp) saves its toggles for the owner (`bot_owner_options`): "death marquee" enabled, then "buff counter"
+/// toggled on, then "death marquee" disabled again.
+#[test]
+fn suspend_release_and_the_owner_options_are_saved() {
+    let mut tweaks = eq_db_repos::bot_scratch::statements("{p}");
+    tweaks.push(
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Bots:Enabled', 'true')"
+            .to_string(),
+    );
+    tweaks.push("UPDATE {p}bot_create_combinations SET classes = 65535".to_string());
+    run_with(tweaks, |st| async move {
+        let mut owner = st.new_character("optowner", "Optowner").await;
+        st.enter(&mut owner, "Optowner").await;
+        let wait = |needle: &'static str| {
+            let owner = &owner;
+            async move {
+                owner
+                    .wait_until(
+                        |m| m.texts.iter().any(|t| t.contains(needle)),
+                        Duration::from_secs(15),
+                    )
+                    .await
+                    .unwrap_or_else(|_| {
+                        panic!(
+                            "never heard {needle:?}: {:?}",
+                            owner.with_model(|m| m.texts.clone())
+                        )
+                    });
+            }
+        };
+        owner.say("^create Botone 1 1 male");
+        wait("Bot Created | Name: Botone").await;
+        owner.say("^spawn Botone");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the bot is in the zone");
+        owner.say("^suspend spawned");
+        wait("1 of your bots is suspended.").await;
+        owner.say("^release spawned");
+        wait("1 of your bots is released.").await;
+
+        owner.say("^owneroption deathmarquee enable");
+        wait("Bot 'death marquee' is now enabled.").await;
+        owner.say("^owneroption buffcounter");
+        wait("Bot 'buff counter' is now enabled.").await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        async fn rows(c: &mut mysql_async::Conn, p: &str) -> Vec<(u16, u8)> {
+            c.query(format!(
+                "SELECT option_type, option_value FROM {p}bot_owner_options ORDER BY option_type"
+            ))
+            .await
+            .unwrap()
+        }
+        let saved = rows(&mut c, &p).await;
+        assert_eq!(saved.len(), 2, "both options are saved: {saved:?}");
+        assert!(saved.iter().all(|&(_, v)| v == 1), "{saved:?}");
+        owner.say("^owneroption deathmarquee disable");
+        wait("Bot 'death marquee' is now disabled.").await;
+        // the row of the disabled option holds 0 now
+        let mut after = rows(&mut c, &p).await;
+        for _ in 0..20 {
+            if after.iter().filter(|&&(_, v)| v == 1).count() == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            after = rows(&mut c, &p).await;
+        }
+        assert_eq!(
+            after.iter().filter(|&&(_, v)| v == 1).count(),
+            1,
+            "only the buff counter stays on: {after:?}"
+        );
+    });
+}
+
+/// `^bothaircolor`, `^bothairstyle` and `^boteyes` (bot_appearance.cpp) change the target bot's looks and save them
+/// (`bot_data.hair_color` and `hair_style` at once, `eye_color_1` and `eye_color_2` with the camp's save).
+#[test]
+fn a_bots_looks_are_saved() {
+    let mut tweaks = eq_db_repos::bot_scratch::statements("{p}");
+    tweaks.push(
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Bots:Enabled', 'true')"
+            .to_string(),
+    );
+    tweaks.push("UPDATE {p}bot_create_combinations SET classes = 65535".to_string());
+    run_with(tweaks, |st| async move {
+        let mut owner = st.new_character("lookowner", "Lookowner").await;
+        st.enter(&mut owner, "Lookowner").await;
+        owner.say("^create Botone 1 1 male");
+        owner
+            .wait_until(
+                |m| {
+                    m.texts
+                        .iter()
+                        .any(|t| t.contains("Bot Created | Name: Botone"))
+                },
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the bot is created");
+        owner.say("^spawn Botone");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the bot is in the zone");
+        assert!(owner.target_name("Botone"));
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        owner.say("^bothaircolor 7");
+        owner.say("^bothairstyle 3");
+        owner.say("^boteyes 4");
+        // the eye colour has no save of its own: the camp's save writes it ("update the next time your bot is spawned")
+        owner
+            .wait_until(
+                |m| {
+                    m.texts.iter().any(|t| {
+                        t.contains("This feature will update the next time your bot is spawned")
+                    })
+                },
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the eyes answer");
+        owner.say("^camp spawned");
+        owner
+            .wait_until(
+                |m| !m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the bot is camped");
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        let mut looks: Option<(i32, i32, i32, i32)> = None;
+        for _ in 0..50 {
+            looks = c
+                .query_first(format!(
+                    "SELECT hair_color, hair_style, eye_color_1, eye_color_2 FROM {p}bot_data WHERE name = 'Botone'"
+                ))
+                .await
+                .unwrap();
+            if looks == Some((7, 3, 4, 4)) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        assert_eq!(
+            looks,
+            Some((7, 3, 4, 4)),
+            "the looks are saved: {:?}",
+            owner.with_model(|m| m.texts.clone())
+        );
+    });
+}

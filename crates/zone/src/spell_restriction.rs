@@ -678,7 +678,13 @@ impl Server {
         if matches!(entry.formula.target_type, 32 | 33) {
             return None;
         }
-        let pc = self.entity.clients.contains_key(&target);
+        // IsClient() / IsBot() (`IsOfClientBotMerc`)
+        let pc = self.entity.clients.contains_key(&target)
+            || self
+                .entity
+                .npcs
+                .get(&target)
+                .is_some_and(|n| n.bot.is_some());
         match entry.pcnpc_only {
             1 if !pc => Some("This spell only works on other PCs"),
             2 if pc => Some("This spell only works on NPCs."),

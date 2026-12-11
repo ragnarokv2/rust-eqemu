@@ -364,3 +364,87 @@ end
         },
     );
 }
+
+/// Lord Inquisitor Seru of sseru, the phase that only bane weapons hurt (stock PEQ npc 159691: race 236, bodytype 16,
+/// special abilities with 22 "melee immune except bane"), and a Yttrium Long Sword (item 22904: bane damage 6 against
+/// race 236): a player who wields it and attacks him does damage (`Mob::GetWeaponDamage`, attack.cpp:1336). His own damage
+/// is turned off here so the test character lives; he stands at the start point of the character.
+#[test]
+fn a_yttrium_weapon_hurts_lord_seru() {
+    let tweaks = vec![
+        "INSERT IGNORE INTO {p}npc_types SELECT * FROM npc_types WHERE id = 159691".to_string(),
+        "UPDATE {p}npc_types SET mindmg = 0, maxdmg = 0, aggroradius = 0, assistradius = 0, runspeed = 0, hp = 1000000 WHERE id = 159691"
+            .to_string(),
+        "INSERT INTO {p}spawngroup (id, name) VALUES (1590000, 'seruattack1590000')".to_string(),
+        "INSERT INTO {p}spawnentry (spawngroupID, npcID, chance) VALUES (1590000, 159691, 100)"
+            .to_string(),
+        "INSERT INTO {p}spawn2 (id, spawngroupID, zone, version, x, y, z, heading, respawntime, variance) \
+         SELECT 1590000, 1590000, '{short}', 0, x + 4, y, z, 0, 600, 0 FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1"
+            .to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        let mut me_bot = st.new_character("seruattacker", "Seruattacker").await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        // the test character swings the sword whatever its class and race
+        give(&st, "Seruattacker", 13, 22904, 1).await;
+        c.query_drop(format!(
+            "UPDATE {p}items SET classes = 65535, races = 65535, reqlevel = 0, reclevel = 0 WHERE id = 22904"
+        ))
+        .await
+        .unwrap();
+        // a level 65 fighter, so the swings land often enough for the test
+        c.query_drop(format!(
+            "UPDATE {p}character_data SET level = 65 WHERE name = 'Seruattacker'"
+        ))
+        .await
+        .unwrap();
+        st.enter(&mut me_bot, "Seruattacker").await;
+        me_bot
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.contains("Seru")),
+                Duration::from_secs(20),
+            )
+            .await
+            .expect("Seru spawned");
+        let (seru, me) = me_bot.with_model(|m| {
+            let s = m
+                .spawns
+                .values()
+                .find(|s| s.info.name.contains("Seru"))
+                .unwrap();
+            (s.info.id as u16, m.me.id)
+        });
+        me_bot.target_id(seru);
+        me_bot
+            .wait_until(|m| m.target == Some(seru), Duration::from_secs(5))
+            .await
+            .expect("target");
+        me_bot.auto_attack(true);
+        let swings = |m: &eq_bot::Model| {
+            m.damage_seen
+                .iter()
+                .filter(|&&(t, s, _, _)| t == seru && s == me)
+                .map(|&(_, _, _, d)| d)
+                .collect::<Vec<_>>()
+        };
+        me_bot
+            .wait_until(
+                |m| swings(m).iter().any(|&d| d > 0),
+                Duration::from_secs(40),
+            )
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the Yttrium sword never hurt Seru: {e:?} swings {:?} {:?}",
+                    me_bot.with_model(|m| swings(m)),
+                    me_bot.with_model(|m| (
+                        m.texts.clone(),
+                        (m.me.x, m.me.y, m.me.z),
+                        m.spawns[&seru].info.x,
+                        m.spawns[&seru].info.y
+                    ))
+                )
+            });
+    });
+}

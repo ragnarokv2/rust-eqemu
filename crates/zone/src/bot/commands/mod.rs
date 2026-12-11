@@ -38,6 +38,7 @@ pub mod spell_family;
 pub mod spell_settings;
 pub mod spelltypes;
 pub mod table;
+pub mod timer;
 
 #[cfg(test)]
 mod tests;
@@ -482,6 +483,7 @@ impl Server {
             "bot_command_set_assistee" => self.bot_command_set_assistee(id, sep),
             "bot_command_copy_settings" => self.bot_command_copy_settings(id, sep).await,
             "bot_command_default_settings" => self.bot_command_default_settings(id, sep).await,
+            "bot_command_timer" => self.bot_command_timer(id, sep),
             "bot_command_update" => self.bot_command_update(id, sep),
             "bot_command_cast" => self.bot_command_cast(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,

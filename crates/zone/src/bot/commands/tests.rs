@@ -2083,3 +2083,39 @@ async fn copysettings_copies_a_type_between_bots() {
     };
     assert_eq!(delay(&s, b), 7000);
 }
+
+/// bot_timer.cpp:20-211, bot.cpp:8896-9350: a spell timer is set for a number of ms, read back as the time left,
+/// and cleared; 'all' is for clearing only.
+#[tokio::test]
+async fn timer_sets_reads_and_clears() {
+    let (mut s, id) = server();
+    crate::timer::set_for_test(10_000);
+    s.entity.clients.get_mut(&id).unwrap().admin = 255;
+    let _a = spawned(&mut s, id, 1, "Alpha", 2);
+    let mut sp = crate::spell_effects::tests::spell(1100, 0, 0, 0, false);
+    sp.name = "Timed".into();
+    s.spells.insert_for_test(sp);
+    assert_eq!(
+        run(&mut s, id, "^timer has spell all spawned").await.1,
+        vec!["You can only use 'all' for clearing timers."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^timer set spell 1100 90000 spawned")
+            .await
+            .1,
+        vec!["Alpha says, 'Setting Spell timer for 1100 to 90000.'"]
+    );
+    let (_, m) = run(&mut s, id, "^timer has spell 1100 spawned").await;
+    assert!(
+        m[0].starts_with("Alpha says, 'I have ") && m[0].ends_with(" remaining.'"),
+        "{m:?}"
+    );
+    assert_eq!(
+        run(&mut s, id, "^timer clear spell all spawned").await.1,
+        vec!["Alpha says, 'Clearing Spell timers.'"]
+    );
+    assert_eq!(
+        run(&mut s, id, "^timer has spell 1100 spawned").await.1,
+        vec!["Alpha says, 'I do not have that timer currently.'"]
+    );
+}

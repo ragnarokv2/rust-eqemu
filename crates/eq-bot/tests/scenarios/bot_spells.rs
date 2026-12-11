@@ -710,7 +710,11 @@ fn engaged_cast(
 ) {
     let mut tweaks = base_tweaks();
     tweaks.push(format!(
+<<<<<<< HEAD
         "INSERT IGNORE INTO {{p}}spells_new SELECT * FROM spells_new WHERE id IN ({spell}, 202)"
+=======
+        "INSERT IGNORE INTO {{p}}spells_new SELECT * FROM spells_new WHERE id = {spell}"
+>>>>>>> origin/main
     ));
     tweaks.push(format!(
         "UPDATE {{p}}spells_new SET mana = 0 WHERE id = {spell}"
@@ -731,8 +735,12 @@ fn engaged_cast(
         }
         // a character name starts with a capital
         let name = format!("{}{}", user[..1].to_uppercase(), &user[1..]);
+<<<<<<< HEAD
         let (owner, bot_id) =
             owner_with_bot_as(&st, user, &name, class, gid, spell_type == 9).await;
+=======
+        let (owner, bot_id) = owner_with_bot(&st, user, &name, class, gid).await;
+>>>>>>> origin/main
         let mut c = st.conn().await;
         let p = st.prefix.clone();
         c.query_drop(format!(
@@ -776,6 +784,7 @@ fn engaged_cast(
                 .copied()
                 .unwrap_or(0)
         };
+<<<<<<< HEAD
         owner.target_id(dummy);
         if spell_type == 9 {
             // a dispel needs a buff on its target: the GM owner puts Courage (202) on the dummy (a GM may cast on anything)
@@ -783,6 +792,10 @@ fn engaged_cast(
             tokio::time::sleep(Duration::from_secs(3)).await;
         }
         let before = owner.with_model(begins);
+=======
+        let before = owner.with_model(begins);
+        owner.target_id(dummy);
+>>>>>>> origin/main
         if commanded {
             // a charm, a fear and the like are cast only when the owner commands it (`^cast <spell type>`)
             owner.say(&format!("^cast {spell_type}"));
@@ -843,6 +856,7 @@ fn a_necromancer_bot_casts_its_fear() {
 fn an_enchanter_bot_casts_its_charm() {
     engaged_cast("charmowner", 14, 3014, 300, 12, 12, 920, 1900094, true);
 }
+<<<<<<< HEAD
 
 /// A cleric bot (level 60, in a group with its GM owner) with `spell` (a real spell, free of mana) as its only
 /// `spell_type` spell, a group type that needs one member in need (`^spelltargetcount`): the owner is hurt (`#damage`)
@@ -941,3 +955,5 @@ fn a_cleric_bot_casts_its_group_cure() {
 fn a_magician_bot_casts_its_dispel() {
     engaged_cast("dispelowner", 13, 3013, 48, 9, 12, 923, 1900095, false);
 }
+=======
+>>>>>>> origin/main

@@ -1,5 +1,5 @@
 //! A bot's spell list: `ZoneDatabase::GetBotSpells` (botspellsai.cpp:2538), `Bot::AI_AddBotSpells`
-//! (botspellsai.cpp:2187), `Bot::AddSpellToBotList` / `AddSpellToBotEnforceList`, `Bot::LoadBotSpellSettings`
+//! (botspellsai.cpp:2187), `Bot::AddSpellToBotList` / `Bot::AddSpellToBotEnforceList`, `Bot::LoadBotSpellSettings`
 //! (bot.cpp:8474) and `Bot::GetChanceToCastBySpellType` (botspellsai.cpp:2106).
 //!
 //! The functions here are pure on their inputs (the database rows, the bot's level, the rules), so the
@@ -300,7 +300,7 @@ pub fn build_lists(
         for e in &p.entries {
             if (e.minlevel..=e.maxlevel).contains(&input.level)
                 && e.spellid != 0
-                && !spell_list.entries.iter().any(|s| s.spellid == e.spellid)
+                && !is_spell_in_bot_list(spell_list, e.spellid)
             {
                 add_entry(input, e, &mut spells, &mut enforced);
             }
@@ -399,6 +399,11 @@ pub fn build_lists(
         spell_var,
         procs,
     }
+}
+
+/// `IsSpellInBotList` (botspellsai.cpp:2489): the list has an entry for the spell.
+pub fn is_spell_in_bot_list(list: &BotSpellList, spell_id: u16) -> bool {
+    list.entries.iter().any(|s| s.spellid == spell_id)
 }
 
 /// One entry of a list: the data bucket, the bot's own spell setting (which beats the entry), then the list

@@ -398,6 +398,7 @@ impl Server {
         // the owner is told when the bot has no spells (bot.cpp:3666)
         self.bot_load_spell_settings(id).await;
         self.bot_load_blocked_buffs(id).await;
+        self.bot_load_aas(id);
         if !self.bot_load_spell_lists(id).await {
             let text = format!(
                 "Failed to load spells for '{}' (ID {}).",
@@ -573,6 +574,28 @@ impl Server {
         self.quest_event_npc(crate::quest::Event::DeathComplete, bot, init, &data, 0, &[]);
         // Zone(): Save, Depop
         self.bot_camp(bot, true).await;
+    }
+
+    /// `Bot::BotOrderCampAll(c, class_id)` (bot.cpp:5723): every bot of the owner (of the class, when one is given) camps.
+    pub async fn bot_order_camp_all(&mut self, owner: u16, class_id: u8) {
+        let Some(cid) = self.entity.clients.get(&owner).map(|c| c.character_id) else {
+            return;
+        };
+        let bots: Vec<u16> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| {
+                n.bot
+                    .as_deref()
+                    .is_some_and(|b| b.owner_character_id == cid)
+                    && (class_id == 0 || n.class_ == class_id)
+            })
+            .map(|(&id, _)| id)
+            .collect();
+        for b in bots {
+            self.bot_camp(b, true).await;
+        }
     }
 
     /// `Bot::Camp(save_to_database)` (bot.cpp:6981): the bot sits, leaves its heal rotation, is saved when asked,

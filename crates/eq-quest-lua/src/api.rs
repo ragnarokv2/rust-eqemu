@@ -96,14 +96,8 @@ impl UserData for Spawn {
             });
             Ok(())
         });
-        // NPCPointerValid(): the spawn point has an NPC out
-        m.add_method("NPCPointerValid", |_, s, ()| {
-            Ok(s.host.entities(EntKind::Npc).into_iter().any(|r| {
-                s.host
-                    .mob_info(r.id)
-                    .is_some_and(|i| i.spawn_point_id == s.id)
-            }))
-        });
+        // NPCPointerValid(): the point's `npcthis` is set (Reset, Depop and the NPC's death clear it)
+        read!("NPCPointerValid", |i| i.npc_pointer);
         // Repop() / Repop(delay)
         m.add_method("Repop", |_, s, delay: Option<u32>| {
             s.host.act(HostAction::SpawnOp {

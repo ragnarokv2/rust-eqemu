@@ -11,26 +11,6 @@ use crate::gmcmd_rest::CommandHelp;
 use crate::strings::seconds_to_time;
 
 impl Server {
-    /// `Bot::CanUseBotSpell` (botspellsai.cpp:2723)
-    fn bot_can_use_bot_spell(&self, bot: u16, spell_id: u16) -> bool {
-        let Some(n) = self.entity.npcs.get(&bot) else {
-            return false;
-        };
-        let Some(lists) = n.bot.as_deref().and_then(|b| b.spell_ai.lists.as_ref()) else {
-            return false;
-        };
-        for s in &lists.spells {
-            if !self.spells.is_valid(u32::from(s.spellid)) {
-                return false;
-            }
-            if s.spellid != spell_id {
-                continue;
-            }
-            return s.minlevel <= n.level;
-        }
-        false
-    }
-
     /// The checks both ways share: the reuse timer (with its owner message), endurance and the divine aura.
     /// `this_kind` is the word of the message ("discipline" or "item").
     fn bot_disc_ready(&mut self, bot: u16, spell_id: u16, this_kind: &str) -> bool {

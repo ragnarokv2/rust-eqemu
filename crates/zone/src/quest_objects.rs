@@ -42,6 +42,7 @@ impl Server {
             condition_id: u32::from(s.condition_id),
             kill_count: s.killcount,
             enabled: s.enabled,
+            npc_pointer: s.npc.is_some(),
         })
     }
 

@@ -805,3 +805,200 @@ fn botupdate_brings_a_lower_bot_to_the_owners_level() {
         assert_eq!(saved, Some(10), "the bot is saved at the owner's level");
     });
 }
+
+/// The base settings commands (`^behindmob`, `^maxmeleerange`, `^sitincombat`, `^distanceranged`, `^botfollowdistance`,
+/// `^botstopmeleelevel`, `^sithppercent`, `^sitmanapercent`) change what the bot does and `Bot::Save` writes the ones that
+/// differ from the stance's defaults to `bot_settings` (`BotDatabase::SaveBotSettings`, bot_database.cpp:2319); a camp and a
+/// respawn bring them back. A Balanced bot, since nothing of a passive bot's settings is saved.
+#[test]
+fn the_base_settings_of_a_bot_are_saved_and_come_back() {
+    let mut tweaks = eq_db_repos::bot_scratch::statements("{p}");
+    tweaks.push(
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Bots:Enabled', 'true')"
+            .to_string(),
+    );
+    tweaks.push("UPDATE {p}bot_create_combinations SET classes = 65535".to_string());
+    run_with(tweaks, |st| async move {
+        let mut owner = st.new_character("baseowner", "Baseowner").await;
+        st.enter(&mut owner, "Baseowner").await;
+        let wait = |needle: &'static str| {
+            let owner = &owner;
+            async move {
+                owner
+                    .wait_until(
+                        |m| m.texts.iter().any(|t| t.contains(needle)),
+                        Duration::from_secs(15),
+                    )
+                    .await
+                    .unwrap_or_else(|_| {
+                        panic!(
+                            "never heard {needle:?}: {:?}",
+                            owner.with_model(|m| m.texts.clone())
+                        )
+                    });
+            }
+        };
+        owner.say("^create Botone 1 1 male");
+        wait("Bot Created | Name: Botone").await;
+        owner.say("^spawn Botone");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the bot is in the zone");
+        owner.say("^botstance 2 byname Botone");
+        wait("I am now set to the stance [Balanced].").await;
+        for line in [
+            "^behindmob 1 byname Botone",
+            "^maxmeleerange 1 byname Botone",
+            "^sitincombat 1 byname Botone",
+            "^distanceranged 77 byname Botone",
+            "^botfollowdistance set 12 byname Botone",
+            "^botstopmeleelevel 20 byname Botone",
+            "^sithppercent 65 byname Botone",
+            "^sitmanapercent 45 byname Botone",
+        ] {
+            owner.say(line);
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        owner.say("^camp spawned");
+        owner
+            .wait_until(
+                |m| !m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the bot is camped");
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        let rows: Vec<(String, i32)> = c
+            .query(format!(
+                "SELECT setting_name, value FROM {p}bot_settings WHERE bot_id = 1 AND stance = 2 AND setting_type = 0 ORDER BY setting_id"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            rows,
+            [
+                ("FollowDistance".to_string(), 12),
+                ("StopMeleeLevel".to_string(), 20),
+                ("BehindMob".to_string(), 1),
+                ("DistanceRanged".to_string(), 77),
+                ("MaxMeleeRange".to_string(), 1),
+                ("MedInCombat".to_string(), 1),
+                ("SitHPPct".to_string(), 65),
+                ("SitManaPct".to_string(), 45),
+            ],
+            "the settings that differ from the Balanced defaults are saved: {:?}",
+            owner.with_model(|m| m.texts.clone())
+        );
+        // a respawn loads them again (Bot::LoadBotSettings): the same camp writes the same rows
+        owner.say("^spawn Botone");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the bot is back");
+        owner.say("^camp spawned");
+        owner
+            .wait_until(
+                |m| !m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the bot is camped again");
+        let again: Vec<(String, i32)> = c
+            .query(format!(
+                "SELECT setting_name, value FROM {p}bot_settings WHERE bot_id = 1 AND stance = 2 AND setting_type = 0 ORDER BY setting_id"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(again, rows, "a respawn and a second camp keep the settings");
+    });
+}
+
+/// The per spell type settings commands (`^spellholds`, `^spelldelays`, `^spellminthresholds`, `^spellmaxhppct`,
+/// bot_spell_*.cpp) change one value of one spell type of the bot and `SaveBotSettings` writes the ones that differ from the
+/// stance's defaults (`bot_settings`, setting_type = the command's category, setting_id = the spell type); a Cleric bot.
+#[test]
+fn the_spell_type_settings_of_a_bot_are_saved() {
+    let mut tweaks = eq_db_repos::bot_scratch::statements("{p}");
+    tweaks.push(
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Bots:Enabled', 'true')"
+            .to_string(),
+    );
+    tweaks.push("UPDATE {p}bot_create_combinations SET classes = 65535".to_string());
+    run_with(tweaks, |st| async move {
+        let mut owner = st.new_character("typeowner", "Typeowner").await;
+        st.enter(&mut owner, "Typeowner").await;
+        let wait = |needle: &'static str| {
+            let owner = &owner;
+            async move {
+                owner
+                    .wait_until(
+                        |m| m.texts.iter().any(|t| t.contains(needle)),
+                        Duration::from_secs(15),
+                    )
+                    .await
+                    .unwrap_or_else(|_| {
+                        panic!(
+                            "never heard {needle:?}: {:?}",
+                            owner.with_model(|m| m.texts.clone())
+                        )
+                    });
+            }
+        };
+        owner.say("^create Botone 2 1 male");
+        wait("Bot Created | Name: Botone").await;
+        owner.say("^spawn Botone");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the bot is in the zone");
+        owner.say("^botstance 2 byname Botone");
+        wait("I am now set to the stance [Balanced].").await;
+        for line in [
+            "^spellholds dots 1 byname Botone",
+            "^spelldelays dots 9000 byname Botone",
+            "^spellminthresholds dots 11 byname Botone",
+            "^spellmaxhppct dots 77 byname Botone",
+        ] {
+            owner.say(line);
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        owner.say("^camp spawned");
+        owner
+            .wait_until(
+                |m| !m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the bot is camped");
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        let rows: Vec<(u8, u16, i32, String)> = c
+            .query(format!(
+                "SELECT setting_type, setting_id, value, setting_name FROM {p}bot_settings WHERE bot_id = 1 AND stance = 2 AND setting_type > 0 ORDER BY setting_type"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            rows,
+            [
+                (1, 8, 1, "DoT".to_string()),
+                (2, 8, 9000, "DoT".to_string()),
+                (3, 8, 11, "DoT".to_string()),
+                (10, 8, 77, "DoT".to_string()),
+            ],
+            "hold, delay (ms), minimum threshold and maximum HP percent of the DoT type: {:?}",
+            owner.with_model(|m| m.texts.clone())
+        );
+    });
+}

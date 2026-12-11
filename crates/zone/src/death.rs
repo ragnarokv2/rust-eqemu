@@ -132,6 +132,57 @@ impl Server {
         best
     }
 
+    /// `Mob::GetOwner()` of an entity id: a pet's owner, a swarm pet's owner (from its swarm info), a bot's, a merc's
+    /// owner client, the charmer of a charmed client; None when that mob is gone.
+    pub(crate) fn mob_owner_of(&self, id: u16) -> Option<u16> {
+        let owner = if let Some(c) = self.entity.clients.get(&id) {
+            c.charmed_by
+        } else {
+            let n = self.entity.npcs.get(&id)?;
+            n.pet
+                .as_ref()
+                .map(|p| p.owner)
+                .or_else(|| n.bot.as_deref().and_then(|b| b.owner))
+                .or_else(|| n.merc.as_deref().map(|m| m.owner))
+                .or_else(|| n.swarm.as_ref().map(|s| s.owner))
+        };
+        owner.filter(|&o| self.mob_exists(o))
+    }
+
+    /// `Mob::HasOwner()`: its owner id names a mob that is here. A swarm pet has none (the owner is in its swarm info).
+    pub(crate) fn mob_has_owner(&self, id: u16) -> bool {
+        if let Some(c) = self.entity.clients.get(&id) {
+            return c.charmed_by.is_some_and(|o| self.mob_exists(o));
+        }
+        self.entity.npcs.get(&id).is_some_and(|n| {
+            n.pet.is_some()
+                || n.bot.as_deref().is_some_and(|b| b.owner.is_some())
+                || n.merc.is_some()
+        }) && self.mob_owner_of(id).is_some()
+    }
+
+    /// `Mob::GetUltimateOwner()`: the owner's owner's ... up to the first mob with no owner, however many pets deep; the
+    /// mob itself without one.
+    pub(crate) fn cpp_ultimate_owner(&self, id: u16) -> u16 {
+        let Some(mut m) = self.mob_owner_of(id) else {
+            return id;
+        };
+        for _ in 0..32 {
+            if !self.mob_has_owner(m) {
+                return m;
+            }
+            match self.mob_owner_of(m) {
+                Some(o) => m = o,
+                None => return id,
+            }
+        }
+        m
+    }
+
+    fn mob_exists(&self, id: u16) -> bool {
+        self.entity.clients.contains_key(&id) || self.entity.npcs.contains_key(&id)
+    }
+
     pub(crate) async fn apply_melee_damage(
         &mut self,
         source: u16,
@@ -768,10 +819,8 @@ impl Server {
                 .queue_clients(None, false, OP_Animation, eq_rof2::pod::bytes(&a));
         }
         // a pet's damage and kills belong to its owner (GetUltimateOwner)
-        let credited = self
-            .hate_damage_top(&n.combat.hate)
-            .map(|id| self.exp_credit_of(id));
-        let source_owner = self.ultimate_owner(source);
+        let leader = self.hate_damage_top(&n.combat.hate);
+        let credited = leader.map(|id| self.exp_credit_of(id));
         self.entity.queue_clients(
             None,
             false,
@@ -831,52 +880,93 @@ impl Server {
             }
             Box::pin(self.handle_task_kill(winner, &n)).await;
             self.adventure_npc_killed(n.npc_type.npc_id);
-            if (!merchant || self.rules.b("Merchant:AllowCorpse")) && n.pet.is_none() {
-                let mut spawn = n.create_spawn_packet(&self.rules);
-                spawn.spawn.NPC = 2;
-                spawn.spawn.max_hp = 120;
-                spawn.spawn.curHp = 0;
-                pod::strn0cpy(&mut spawn.spawn.name, &corpse_name(&n, b'`'));
-                // the killer (a client) gets the loot; trivial items are dropped for a non-GM
-                let killer_id = [source_owner, winner]
-                    .into_iter()
-                    .find(|id| self.entity.clients.contains_key(id));
-                let killer = killer_id.and_then(|id| self.entity.clients.get(&id));
-                if let Some(k) = killer.filter(|k| !k.get_gm()) {
-                    crate::loot::check_trivial_min_max_level_drop(&mut n, u16::from(k.level));
+        }
+        // NPC::Death's corpse (attack.cpp:2780): not for an NPC with an owner (a pet, a bot), a merc or a swarm pet, a
+        // merchant only with `Merchant:AllowCorpse`, and only when the mob with the top damage (`killer`) is a client,
+        // has an owner whose ultimate owner is a client, or is a swarm pet of a client; or an LDoN chest anybody
+        // opened. The kill's XP is a different question: a pet's pet leaves a corpse nobody may loot.
+        let has_owner = n.pet.as_ref().is_some_and(|p| self.mob_exists(p.owner));
+        let leader_ok = leader.is_some_and(|k| {
+            self.entity.clients.contains_key(&k)
+                || (self.mob_has_owner(k)
+                    && self
+                        .entity
+                        .clients
+                        .contains_key(&self.cpp_ultimate_owner(k)))
+                || self
+                    .entity
+                    .npcs
+                    .get(&k)
+                    .and_then(|m| m.swarm.as_ref())
+                    .is_some_and(|sw| self.entity.clients.contains_key(&sw.owner))
+        });
+        let killer_mob = self.mob_exists(source).then_some(source);
+        let ldon = n.class_ == crate::ldon::CLASS_LDON_TREASURE && killer_mob.is_some();
+        if !is_bot
+            && !has_owner
+            && n.merc.is_none()
+            && n.swarm.is_none()
+            && (!merchant || self.rules.b("Merchant:AllowCorpse"))
+            && (leader_ok || ldon)
+        {
+            let mut spawn = n.create_spawn_packet(&self.rules);
+            spawn.spawn.NPC = 2;
+            spawn.spawn.max_hp = 120;
+            spawn.spawn.curHp = 0;
+            pod::strn0cpy(&mut spawn.spawn.name, &corpse_name(&n, b'`'));
+            // `killer` becomes its owner when that is a client (a pet, a swarm pet, a bot's owner); only a client
+            // is given the loot and its trivial-drop check
+            let mut killer = leader;
+            if let Some(o) = leader
+                .and_then(|k| self.mob_owner_of(k))
+                .filter(|o| self.entity.clients.contains_key(o))
+            {
+                killer = Some(o);
+            }
+            let killer_id = killer.filter(|k| self.entity.clients.contains_key(k));
+            let killer_client = killer_id.and_then(|id| self.entity.clients.get(&id));
+            if let Some(k) = killer_client.filter(|k| !k.get_gm()) {
+                crate::loot::check_trivial_min_max_level_drop(&mut n, u16::from(k.level));
+            }
+            let times = crate::corpse::decay_times(&self.vars);
+            let (mut loot, delay) =
+                crate::corpse::CorpseLoot::from_npc(&mut n, &self.rules, &times);
+            if let Some(k) = killer_client {
+                loot.allow_player_loot(0, k.character_id);
+                let kname = String::from_utf8_lossy(&k.name).to_string();
+                for (slot, cid) in self.corpse_group_raid_looters(&kname) {
+                    loot.allow_player_loot(slot, cid);
                 }
-                let times = crate::corpse::decay_times(&self.vars);
-                let (mut loot, delay) =
-                    crate::corpse::CorpseLoot::from_npc(&mut n, &self.rules, &times);
-                if let Some(k) = killer {
-                    loot.allow_player_loot(0, k.character_id);
-                    let kname = String::from_utf8_lossy(&k.name).to_string();
-                    for (slot, cid) in self.corpse_group_raid_looters(&kname) {
-                        loot.allow_player_loot(slot, cid);
-                    }
+            } else if let Some(km) = killer_mob.filter(|_| ldon) {
+                // the chest's opener, through its owners
+                let owner = self.cpp_ultimate_owner(km);
+                if let Some(c) = self.entity.clients.get(&owner) {
+                    loot.allow_player_loot(0, c.character_id);
                 }
-                self.entity.corpses.insert(
-                    target,
-                    Corpse {
-                        position: n.position,
-                        spawn,
-                        decay: Timer::new(delay),
-                        loot,
-                        player: None,
-                    },
-                );
-                self.hooks
-                    .clone()
-                    .npc_corpse_created(self, target, killer_id)
-                    .await;
-                self.entity
-                    .queue_clients(None, false, OP_MobRename, &rename_packet(&n));
+            }
+            self.entity.corpses.insert(
+                target,
+                Corpse {
+                    position: n.position,
+                    spawn,
+                    decay: Timer::new(delay),
+                    loot,
+                    player: None,
+                },
+            );
+            self.hooks
+                .clone()
+                .npc_corpse_created(self, target, killer_id)
+                .await;
+            self.entity
+                .queue_clients(None, false, OP_MobRename, &rename_packet(&n));
+            if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
                 self.pe_killed_npc(&n, winner);
                 self.quest_npc_killed_merit(&n, winner);
-                self.quest_npc_death_complete(&n, Some(source), hit, Some(target));
-                self.quest_flush().await;
-                return;
             }
+            self.quest_npc_death_complete(&n, Some(source), hit, Some(target));
+            self.quest_flush().await;
+            return;
         }
         self.release_entity_id(target, 1);
         if is_bot {
@@ -3058,5 +3148,96 @@ mod tests {
             1 << 20,
             npc_death_clears_limit_and_position_without_freeing_corpse_id,
         );
+    }
+
+    /// NPC::Death's corpse gate (attack.cpp:2780-2850) and its loot rights, by the mob with the top damage: the pet of a
+    /// client's pet leaves a corpse nobody may loot; a client's pet and a client's swarm pet leave one the client may
+    /// loot; a swarm pet of a client's pet leaves none (its swarm owner is no client and it has no owner of its own);
+    /// a swarm pet that dies leaves none.
+    #[tokio::test]
+    async fn the_corpse_gate_follows_the_top_damage_dealer() {
+        use crate::client::Client;
+        use crate::itest::{dead_db, server};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = server(0, dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.character_id = 77;
+        let owner = s.entity.add_client(c);
+        let mk = |s: &mut crate::Server| {
+            s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None))
+        };
+        let pet1 = mk(&mut s);
+        s.entity.npcs.get_mut(&pet1).unwrap().pet = Some(crate::pets::PetState::new(
+            owner,
+            b"Owner".to_vec(),
+            0,
+            0,
+            0,
+        ));
+        let pet2 = mk(&mut s);
+        s.entity.npcs.get_mut(&pet2).unwrap().pet =
+            Some(crate::pets::PetState::new(pet1, b"pet".to_vec(), 0, 0, 0));
+        let swarm = |s: &mut crate::Server, of: u16| {
+            let id = mk(s);
+            s.entity.npcs.get_mut(&id).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
+                owner: of,
+                owner_bonus: Default::default(),
+                duration: crate::timer::Timer::new(60_000),
+                target: 0,
+            });
+            id
+        };
+        // a bot of the client (in no group: no XP, but the client's bot still leaves its client the loot)
+        let bot = {
+            let row = eq_db_repos::tables::bot_data::BotData {
+                bot_id: 7,
+                owner_id: 77,
+                name: "Botty".into(),
+                race: 1,
+                class_: 1,
+                level: 20,
+                ..Default::default()
+            };
+            let mut b = crate::bot::spawn::bot_from_data(&row, None);
+            b.bot.as_deref_mut().unwrap().owner = Some(owner);
+            s.add_bot(b)
+        };
+        let swarm_of_client = swarm(&mut s, owner);
+        let swarm_of_pet = swarm(&mut s, pet1);
+        let hit = DamageHitInfo {
+            damage_done: 1,
+            ..Default::default()
+        };
+        // killer, a corpse, who may loot it
+        let cases = [
+            (pet1, true, 77u32),
+            (pet2, true, 0),
+            (bot, true, 77),
+            (swarm_of_client, true, 77),
+            (swarm_of_pet, false, 0),
+        ];
+        for (killer, corpse, looter) in cases {
+            let victim = mk(&mut s);
+            let n = s.entity.npcs.get_mut(&victim).unwrap();
+            n.current_hp = 1;
+            n.combat.hate.add(killer, 1, 1);
+            s.apply_melee_damage(killer, victim, &hit).await;
+            assert_eq!(
+                s.entity.corpses.contains_key(&victim),
+                corpse,
+                "killer {killer}"
+            );
+            if let Some(c) = s.entity.corpses.get(&victim) {
+                assert_eq!(c.loot.allowed_looters[0], looter, "killer {killer}");
+            }
+        }
+        // a swarm pet that dies leaves no corpse, whoever killed it
+        let n = s.entity.npcs.get_mut(&swarm_of_client).unwrap();
+        n.current_hp = 1;
+        n.combat.hate.add(owner, 1, 1);
+        s.apply_melee_damage(owner, swarm_of_client, &hit).await;
+        assert!(!s.entity.corpses.contains_key(&swarm_of_client));
     }
 }

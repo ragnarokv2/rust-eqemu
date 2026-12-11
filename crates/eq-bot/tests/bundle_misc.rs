@@ -33,6 +33,8 @@ mod bot_spells;
 mod bot_zoned;
 #[allow(dead_code, unused_imports)]
 mod common;
+#[path = "scenarios/corpse_gate.rs"]
+mod corpse_gate;
 #[path = "scenarios/gm_commands.rs"]
 mod gm_commands;
 #[path = "scenarios/gm_destructive.rs"]

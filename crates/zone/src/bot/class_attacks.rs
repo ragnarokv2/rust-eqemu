@@ -151,7 +151,10 @@ impl Server {
         };
         let _ = level;
         let cur_target = self.entity.npcs.get(&id).and_then(|n| n.combat.target);
-        let dmg = skill_to_use.map_or(0, |s| self.bot_base_skill_damage(id, s, target));
+        let dmg = skill_to_use.map_or(0, |s| {
+            // bot.cpp:5441 GetBaseSkillDamage(skill, GetTarget()): not the riposte's attacker
+            self.bot_base_skill_damage(id, s, cur_target.unwrap_or(0))
+        });
         match skill_to_use {
             Some(sk::BASH) if target != id => {
                 self.do_anim(id, ANIM_TAIL_RAKE);

@@ -17,6 +17,8 @@ use crate::random::ZoneRandom;
 pub struct Plan {
     /// the bot is a member of a group (`!bot_group && !raid` makes `IsAIProcessValid` false)
     pub in_group: bool,
+    /// the bot is in a raid but in none of its groups (`raid && r_group == RAID_GROUPLESS`): it only follows, as if held
+    pub raid_groupless: bool,
     /// where the follow mob stands (`follow_mob->GetPosition()`)
     pub follow_pos: [f32; 4],
     /// where the owner stands (the leash is measured from it)
@@ -530,6 +532,7 @@ pub(crate) fn engaged_half_runs(n: &Npc, plan: &Plan) -> bool {
     plan.in_group
         && !b.orders.pause_ai
         && !b.orders.hold
+        && !plan.raid_groupless
         && !n.combat.stun.is_active()
         && !n.buffs.mezzed
         && n.appearance != 3
@@ -581,7 +584,7 @@ pub(crate) fn prepare(n: &mut Npc, plan: &mut Plan) {
             b.orders.returning,
             b.stance == crate::bot::stance::PASSIVE,
             b.orders.attacking,
-            b.orders.hold,
+            b.orders.hold || plan.raid_groupless,
         ),
         None => return,
     };
@@ -883,7 +886,7 @@ pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) ->
         return true;
     }
     let (pause, hold) = match n.bot.as_deref() {
-        Some(b) => (b.orders.pause_ai, b.orders.hold),
+        Some(b) => (b.orders.pause_ai, b.orders.hold || plan.raid_groupless),
         None => return false,
     };
     // CheckIfIncapacitated: a paused, stunned, mezzed or dead bot (it stops casting: the server's pass); a rooted
@@ -1061,7 +1064,7 @@ impl crate::Server {
                 self.bot_heal_rotation_incapacitated(id);
                 continue;
             }
-            if b.orders.hold {
+            if b.orders.hold || plan.raid_groupless {
                 continue;
             }
             let class = n.class_;
@@ -1108,7 +1111,11 @@ impl crate::Server {
                 continue;
             }
             // IsAIProcessValid, HOLDING: no casting checks; a feared, fleeing bot only runs
-            if !plan.in_group || b.orders.hold || (n.ai.currently_fleeing && n.buffs.feared) {
+            if !plan.in_group
+                || b.orders.hold
+                || plan.raid_groupless
+                || (n.ai.currently_fleeing && n.buffs.feared)
+            {
                 continue;
             }
             let engaged = plan.engaged;
@@ -1306,22 +1313,19 @@ impl crate::Server {
         if !matches!(n.class_, 1 | 16) {
             return;
         }
-        let (berserk, name) = (n.combat.berserk, n.name.clone());
+        let (mut berserk, name) = (n.combat.berserk, n.name.clone());
         let ratio = self.fighter_hp_ratio(id);
-        let change = if !berserk && ratio < self.rules.i("Combat:BerserkerFrenzyStart") as f32 {
-            Some((true, BERSERK_START))
-        } else if berserk && ratio > self.rules.i("Combat:BerserkerFrenzyEnd") as f32 {
-            Some((false, BERSERK_END))
-        } else {
-            None
-        };
-        if let Some((on, string_id)) = change {
-            if let Some(body) = self.combat_body(id) {
+        // two ifs in a row, as upstream: a start above the end makes the bot go berserk and stop in the same call
+        let start = !berserk && ratio < self.rules.i("Combat:BerserkerFrenzyStart") as f32;
+        berserk |= start;
+        let stop = berserk && ratio > self.rules.i("Combat:BerserkerFrenzyEnd") as f32;
+        for (happened, string_id) in [(start, BERSERK_START), (stop, BERSERK_END)] {
+            if happened && let Some(body) = self.combat_body(id) {
                 self.message_close_string(body, 200.0, 0, string_id, &[&name]);
             }
-            if let Some(n) = self.entity.npcs.get_mut(&id) {
-                n.combat.berserk = on;
-            }
+        }
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.combat.berserk = berserk && !stop;
         }
     }
 
@@ -1448,12 +1452,17 @@ impl crate::Server {
                 continue;
             };
             let name = eq_db_repos::latin1_decode(&n.name);
-            let in_group = self.groups.get_group_by_client_name(&name).is_some();
+            // IsAIProcessValid: `!bot_group && !raid` ends the AI; a raid member in none of its groups only follows
+            let raid = self.raids.by_member(&name);
+            let raid_groupless =
+                raid.is_some_and(|r| r.group_of(&name) == crate::raids::RAID_GROUPLESS);
+            let in_group = raid.is_some() || self.groups.get_group_by_client_name(&name).is_some();
             let Some(oc) = self.entity.clients.get(&owner) else {
                 continue;
             };
             let owner_client_pos = oc.position;
-            if oc.combat.dead {
+            // IsAIProcessValid: the dead owner is looked at only for a bot of a group or a raid
+            if in_group && oc.combat.dead {
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.combat.target = None;
                     if let Some(b) = n.bot.as_deref_mut() {
@@ -1513,6 +1522,7 @@ impl crate::Server {
             });
             let mut plan = Plan {
                 in_group,
+                raid_groupless,
                 follow_pos,
                 owner_pos,
                 owner_attack,
@@ -1568,6 +1578,7 @@ mod tests {
     fn plan(in_group: bool, follow: [f32; 4]) -> Plan {
         Plan {
             in_group,
+            raid_groupless: false,
             follow_pos: follow,
             owner_pos: follow,
             owner_attack: None,
@@ -2133,5 +2144,92 @@ mod tests {
         let n = &s.entity.npcs[&bot];
         assert!((n.mv.nav[0] as f32 - n.position[0]).abs() < 20.0);
         assert_ne!(n.mv.nav[0], 1.0, "the goal followed the teleport");
+    }
+
+    /// bot.cpp:3477: a warrior goes berserk below the start percent and stops above the end percent; the two checks run
+    /// one after the other, so a start above the end leaves the bot not berserk.
+    #[tokio::test]
+    async fn a_warrior_bot_goes_berserk_and_stops_by_two_checks() {
+        use crate::bot::spawn::bot_from_data;
+        use crate::spell_effects::tests::zone_fixture;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, _owner, _npc) = zone_fixture();
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        s.rules.set("Combat:BerserkerFrenzyStart", "30");
+        s.rules.set("Combat:BerserkerFrenzyEnd", "50");
+        let hp = |s: &mut crate::Server, v: i64| {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.mob.max_hp = 100;
+            n.mob.current_hp = v;
+        };
+        hp(&mut s, 20);
+        s.bot_set_berserk_state(id);
+        assert!(s.entity.npcs[&id].combat.berserk);
+        hp(&mut s, 40);
+        s.bot_set_berserk_state(id);
+        assert!(s.entity.npcs[&id].combat.berserk, "between the two");
+        hp(&mut s, 60);
+        s.bot_set_berserk_state(id);
+        assert!(!s.entity.npcs[&id].combat.berserk);
+        // a start above the end: on and off in the same call
+        s.rules.set("Combat:BerserkerFrenzyStart", "50");
+        s.rules.set("Combat:BerserkerFrenzyEnd", "40");
+        hp(&mut s, 45);
+        s.bot_set_berserk_state(id);
+        assert!(!s.entity.npcs[&id].combat.berserk);
+    }
+
+    /// bot.cpp:3364 (`IsAIProcessValid`: `!bot_group && !raid` ends the AI) and bot.cpp:2186 (a raid member in none of the
+    /// raid's groups only follows): a bot of a raid has its AI, a bot of no group and no raid has not.
+    #[tokio::test]
+    async fn a_bot_of_a_raid_has_its_ai_and_a_groupless_one_only_follows() {
+        use crate::spell_effects::tests::zone_fixture;
+        let (mut s, owner, _npc) = zone_fixture();
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Botty".into(),
+            race: 1,
+            class_: 2,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .owner = Some(owner);
+        let plan = |s: &mut crate::Server| s.bot_ai_plans().remove(&id).unwrap();
+        let p = plan(&mut s);
+        assert!(!p.in_group && !p.raid_groupless, "no group, no raid");
+        let mut r = crate::raids::Raid::new(3, "Aay");
+        r.members.push(crate::raids::RaidMember {
+            name: "Botty".into(),
+            group: 1,
+            bot_id: 7,
+            ..Default::default()
+        });
+        s.raids.raids.insert(3, r);
+        let p = plan(&mut s);
+        assert!(p.in_group && !p.raid_groupless, "in a raid group");
+        s.raids.raids.get_mut(&3).unwrap().members[0].group = crate::raids::RAID_GROUPLESS;
+        let p = plan(&mut s);
+        assert!(
+            p.in_group && p.raid_groupless,
+            "in the raid, in none of its groups"
+        );
     }
 }

@@ -646,6 +646,7 @@ mod tests {
             show_helm: true,
             spawn_status: false,
             expansion_bitmask: 0,
+            heroic_buckets: Default::default(),
             orders: Default::default(),
             spell_ai: Default::default(),
             blocked_buffs: vec![],

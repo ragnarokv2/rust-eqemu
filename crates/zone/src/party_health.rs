@@ -22,12 +22,16 @@ impl Server {
     /// The other clients in the zone that share the raid group of client `id` (`Raid::GetGroup`: the
     /// members outside the raid's groups share one), else its group.
     pub(crate) fn party_of(&self, id: u16) -> Vec<u16> {
-        let Some(c) = self.entity.clients.get(&id) else {
+        // a bot (`Mob::SendHPUpdate`: `IsGrouped()`, then `Group::SendHPPacketsFrom`) reaches its group only
+        let (name, client) = if let Some(c) = self.entity.clients.get(&id) {
+            (eq_db_repos::latin1_decode(&c.name), true)
+        } else if let Some(n) = self.entity.npcs.get(&id).filter(|n| n.bot.is_some()) {
+            (eq_db_repos::latin1_decode(&n.name), false)
+        } else {
             return vec![];
         };
-        let name = eq_db_repos::latin1_decode(&c.name);
         let in_zone = |n: &str| self.entity.by_name(n.as_bytes()).filter(|&m| m != id);
-        if let Some(r) = self.raids.by_member(&name) {
+        if let Some(r) = self.raids.by_member(&name).filter(|_| client) {
             let gid = r.group_of(&name);
             r.members
                 .iter()
@@ -43,7 +47,23 @@ impl Server {
 
     /// `Mob::CreateHPPacket` and the two percent packets of client `of`
     fn party_packets(&self, of: u16) -> Option<[(EmuOp, Vec<u8>); 3]> {
-        let c = self.entity.clients.get(&of)?;
+        let Some(c) = self.entity.clients.get(&of) else {
+            let n = self.entity.npcs.get(&of)?;
+            return Some([
+                (
+                    OP_MobHealth,
+                    crate::combat::mob_health(of, n.current_hp, n.max_hp),
+                ),
+                (
+                    OP_MobManaUpdate,
+                    short(of, percent(n.mob.mana, n.mob.max_mana)),
+                ),
+                (
+                    OP_MobEnduranceUpdate,
+                    short(of, percent(n.mob.endurance, n.mob.max_end)),
+                ),
+            ]);
+        };
         Some([
             (
                 OP_MobHealth,
@@ -69,6 +89,105 @@ impl Server {
             return;
         };
         for other in party {
+            if let Some(c) = self.entity.clients.get_mut(&other) {
+                for (op, body) in &packets {
+                    c.queue_connected(*op, body.clone());
+                }
+            }
+        }
+    }
+
+    /// `Group::SendManaPacketFrom` then `Group::SendEndurancePacketFrom` of a bot (`Bot::Process`, after its hit point
+    /// update): the clients of its group get its mana and endurance percent.
+    pub(crate) fn send_bot_group_mana_end(&mut self, id: u16) {
+        let Some([_, mana, end]) = self.party_packets(id) else {
+            return;
+        };
+        let party = self.party_of(id);
+        for packet in [mana, end] {
+            for other in &party {
+                if let Some(c) = self.entity.clients.get_mut(other) {
+                    c.queue_connected(packet.0, packet.1.clone());
+                }
+            }
+        }
+    }
+
+    /// `Raid::SendHPManaEndPacketsFrom(bot)`: a bot is not a client, so every client of its raid (not the bots) gets its
+    /// health, mana and endurance percent, whatever raid group it is in.
+    pub(crate) fn send_bot_raid_hp_mana_end(&mut self, id: u16) {
+        let Some(packets) = self.party_packets(id) else {
+            return;
+        };
+        let Some(name) = self
+            .entity
+            .npcs
+            .get(&id)
+            .map(|n| eq_db_repos::latin1_decode(&n.name))
+        else {
+            return;
+        };
+        let to: Vec<u16> = self
+            .raids
+            .by_member(&name)
+            .map(|r| {
+                r.members
+                    .iter()
+                    .filter(|m| m.bot_id == 0)
+                    .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for other in to {
+            if let Some(c) = self.entity.clients.get_mut(&other) {
+                for (op, body) in &packets {
+                    c.queue_connected(*op, body.clone());
+                }
+            }
+        }
+    }
+
+    /// The tail of `Mob::SendHPUpdate` for the pet of a bot (`GetOwner()->IsBot()`): the bot's owner gets the health, the
+    /// owner's group (`Group::SendHPPacketsFrom`: the pet is no member, so every client of it) gets the three percents,
+    /// and so does every client of the owner's raid (`Raid::SendHPManaEndPacketsFrom`).
+    pub(crate) fn send_bot_pet_packets(&mut self, pet: u16, owner: u16) {
+        let Some(packets) = self.party_packets(pet) else {
+            return;
+        };
+        let Some(name) = self
+            .entity
+            .clients
+            .get(&owner)
+            .map(|c| eq_db_repos::latin1_decode(&c.name))
+        else {
+            return;
+        };
+        if let Some(c) = self.entity.clients.get_mut(&owner) {
+            c.queue_connected(packets[0].0, packets[0].1.clone());
+        }
+        let mut to: Vec<u16> = self
+            .groups
+            .get_group_by_client_name(&name)
+            .map(|g| {
+                g.members
+                    .iter()
+                    .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        to.extend(
+            self.raids
+                .by_member(&name)
+                .map(|r| {
+                    r.members
+                        .iter()
+                        .filter(|m| m.bot_id == 0)
+                        .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default(),
+        );
+        for other in to {
             if let Some(c) = self.entity.clients.get_mut(&other) {
                 for (op, body) in &packets {
                     c.queue_connected(*op, body.clone());
@@ -279,5 +398,74 @@ mod tests {
             vec![(OP_MobEnduranceUpdate, vec![alo, ahi, 25])]
         );
         assert!(got(&mut s, c).is_empty());
+    }
+
+    /// A bot's health, mana and endurance percent reach the clients of its group (`Mob::SendHPUpdate`, `Bot::Process`),
+    /// and every client of its raid when it tells the raid (`Raid::SendHPManaEndPacketsFrom`: a bot is no client, so
+    /// the raid groups do not matter).
+    #[test]
+    fn a_bots_percents_reach_its_group_and_its_raid() {
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, ids) = world(&["Aay", "Cee"]);
+        let (a, c) = (ids[0], ids[1]);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 1,
+            name: "Botty".into(),
+            race: 1,
+            class_: 2,
+            level: 20,
+            ..Default::default()
+        };
+        let bot = s.add_bot(bot_from_data(&row, None));
+        {
+            let n = s.entity.npcs.get_mut(&bot).unwrap();
+            n.mob.max_hp = 200;
+            n.mob.current_hp = 100;
+            n.mob.max_mana = 100;
+            n.mob.mana = 40;
+            n.mob.max_end = 100;
+            n.mob.endurance = 25;
+        }
+        let mut g = Group::new(1, "Aay".into());
+        for (i, n) in ["Aay", "Botty"].iter().enumerate() {
+            g.members.push(GroupMember {
+                name: (*n).into(),
+                character_id: i as u32,
+                is_merc: false,
+                roles: 0,
+            });
+        }
+        s.groups.groups.insert(1, g);
+        for id in [a, c] {
+            got(&mut s, id);
+        }
+        let [blo, bhi] = bot.to_le_bytes();
+        s.send_hp_packets_from(bot);
+        assert_eq!(
+            got(&mut s, a),
+            vec![
+                (OP_MobHealth, vec![blo, bhi, 50]),
+                (OP_MobManaUpdate, vec![blo, bhi, 40]),
+                (OP_MobEnduranceUpdate, vec![blo, bhi, 25]),
+            ]
+        );
+        assert!(got(&mut s, c).is_empty(), "not in the group");
+        // the raid: both clients, the raid groups do not matter
+        let mut r = crate::raids::Raid::new(3, "Aay");
+        for (n, group, bot_id) in [("Aay", 0, 0), ("Cee", 1, 0), ("Botty", 0, 7)] {
+            r.members.push(crate::raids::RaidMember {
+                name: n.into(),
+                group,
+                bot_id,
+                ..Default::default()
+            });
+        }
+        s.raids.raids.insert(3, r);
+        s.send_bot_raid_hp_mana_end(bot);
+        for id in [a, c] {
+            assert_eq!(got(&mut s, id).len(), 3);
+        }
     }
 }

@@ -140,10 +140,10 @@ impl Server {
                 .await;
             // Endless Quiver (ConsumeProjectile): 100 never spends an arrow
             let avoid = self.bonus_sum(id, 251) as i32;
+            // bot.cpp:1966: the draw is made whenever the chance is under 100, expendable arrow or not
+            let failed_avoid = avoid < 100 && self.roll_int(0, 99) > avoid;
             if self.rules.b("Bots:BotArcheryConsumesAmmo")
-                && (range.expendable_arrow != 0
-                    || avoid == 0
-                    || (avoid < 100 && self.roll_int(0, 99) > avoid))
+                && (range.expendable_arrow != 0 || avoid == 0 || failed_avoid)
             {
                 self.bot_spend_ammo(id).await;
             }

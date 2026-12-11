@@ -766,6 +766,8 @@ impl ItemBonuses {
             heroic_max_hp: self.heroic_max_hp,
             heroic_max_mana: self.heroic_max_mana,
             heroic_max_end: self.heroic_max_end,
+            heroic_hp_regen: self.heroic_hp_regen,
+            heroic_mana_regen: self.heroic_mana_regen,
             heroic_str_shield_ac: self.heroic_str_shield_ac,
             heroic_agi_avoidance: self.heroic_agi_avoidance,
             heroic_str_melee_damage: self.heroic_str_melee_damage,

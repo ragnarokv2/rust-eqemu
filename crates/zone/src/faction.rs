@@ -588,7 +588,8 @@ impl Server {
         let (target_level, npc) = if let Some(t) = self.entity.clients.get(&target) {
             (t.level, None)
         } else if let Some(n) = self.entity.npcs.get(&target) {
-            (n.level, Some(n))
+            // `t->IsNPC()` is false for a bot: faction 1, no feign or hate list override (client_packet.cpp:5139)
+            (n.level, n.bot.is_none().then_some(n))
         } else {
             return;
         };

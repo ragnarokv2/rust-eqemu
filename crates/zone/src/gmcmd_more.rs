@@ -563,7 +563,7 @@ impl Server {
 
     /// #npcsay, #npcshout, #npcemote: the targeted NPC speaks (GENERIC_SAY / SHOUT / EMOTE)
     fn cmd_npc_speech(&mut self, id: u16, sep: &Sep, func: &str) {
-        let Some(Tgt::Npc(n)) = self.gm_target(id) else {
+        let Some(Tgt::Npc(n)) = self.gm_npc_target(id) else {
             self.gm_msg(id, "You must target an NPC to use this command.");
             return;
         };
@@ -614,7 +614,7 @@ impl Server {
     }
 
     fn cmd_attack(&mut self, id: u16, sep: &Sep) {
-        let Some(Tgt::Npc(n)) = self.gm_target(id) else {
+        let Some(Tgt::Npc(n)) = self.gm_npc_target(id) else {
             self.gm_msg(id, "You must target an NPC to use this command.");
             return;
         };
@@ -661,7 +661,9 @@ impl Server {
             .npcs
             .values()
             .filter(|n| {
-                (search.is_empty()
+                // `!entity->IsNPC()` skips a bot (killallnpcs.cpp:31)
+                n.bot.is_none()
+                    && (search.is_empty()
                     || String::from_utf8_lossy(&n.name)
                         .to_lowercase()
                         .contains(&search))

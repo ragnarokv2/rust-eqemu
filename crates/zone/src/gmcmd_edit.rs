@@ -15,7 +15,7 @@ impl Server {
 
     /// The targeted NPC (entity id), else the "You must target an NPC" answer
     pub(crate) fn target_npc(&mut self, id: u16) -> Option<u16> {
-        if let Some(Tgt::Npc(n)) = self.gm_target(id) {
+        if let Some(Tgt::Npc(n)) = self.gm_npc_target(id) {
             return Some(n);
         }
         self.gm_msg(id, "You must target an NPC to use this command.");
@@ -166,7 +166,7 @@ impl Server {
     }
 
     pub(crate) async fn cmd_wpadd(&mut self, id: u16, sep: &Sep) {
-        let Some(Tgt::Npc(nid)) = self.gm_target(id) else {
+        let Some(Tgt::Npc(nid)) = self.gm_npc_target(id) else {
             self.gm_msg(id, "You must target an NPC to use this.");
             return;
         };

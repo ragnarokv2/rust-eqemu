@@ -1462,3 +1462,398 @@ async fn cast_checks_its_arguments_and_reports_when_no_bot_can() {
     let (_, m) = run(&mut s, id, "^cast nukes").await;
     assert_eq!(m, vec!["You cannot attack [Other]."]);
 }
+
+/// `BotDatabase::SaveBotBlockedBuffs` / `LoadBotBlockedBuffs` (bot_database.cpp:2466-2571): the entries that
+/// block something are saved and come back; a list with nothing in it leaves no rows.
+#[tokio::test]
+async fn a_bot_blocked_buff_list_is_saved_and_loaded() {
+    itest::with_scratch(&[], |db| async move {
+        let prefix = db.t("");
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+        for q in eq_db_repos::bot_scratch::statements(&prefix) {
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+        }
+        let (mut s, _) = itest::server(0, db.clone(), vec![]);
+        s.rules.set("Bots:Enabled", "true");
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(500, 0, 1, 0, false));
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(501, 0, 1, 0, false));
+        let id = client(&mut s, "Owner", 9_100_003, 0);
+        let bot = spawned(&mut s, id, 4, "Blocky", 2);
+        s.bot_set_blocked_buff(bot, 500, true, false);
+        s.bot_set_blocked_buff(bot, 501, true, true);
+        assert!(s.bot_save_blocked_buffs(bot).await);
+        let rows = db
+            .raw(&format!(
+                "SELECT `spell_id` FROM `{prefix}bot_blocked_buffs` WHERE `bot_id` = 4"
+            ))
+            .await;
+        assert_eq!(rows.len(), 2);
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .blocked_buffs
+            .clear();
+        s.bot_load_blocked_buffs(bot).await;
+        assert!(s.bot_is_blocked_buff(bot, 500, false) && s.bot_is_blocked_buff(bot, 501, true));
+        // nothing blocked: the rows go and nothing is written
+        s.bot_set_blocked_buff(bot, 500, false, false);
+        s.bot_set_blocked_buff(bot, 501, false, true);
+        assert!(s.bot_save_blocked_buffs(bot).await);
+        let rows = db
+            .raw(&format!("SELECT 1 FROM `{prefix}bot_blocked_buffs`"))
+            .await;
+        assert!(rows.is_empty());
+    })
+    .await;
+}
+
+/// The zone fixture of the bot spell tests with the owner "Owner" and the bot "Warbot" in one group.
+async fn grouped_world(class: u8) -> (Server, u16, u16) {
+    let (mut s, bot, _npc, owner) = crate::bot::spells::casting::tests::world().await;
+    crate::timer::set_for_test(1_000);
+    s.rules.set("Bots:Enabled", "true");
+    s.bot_commands = BotCommands::built_in();
+    s.bot_commands.loaded = true;
+    s.entity.clients.get_mut(&owner).unwrap().name = b"Owner".to_vec();
+    s.entity.npcs.get_mut(&bot).unwrap().class_ = class;
+    let mut g = crate::groups::Group::new(5, "Owner".into());
+    g.add_member("Owner".into(), 42, false);
+    s.groups.groups.insert(5, g);
+    let kind = crate::group_npc::GroupNpcKind::Bot { bot_id: 7 };
+    assert!(s.group_add_npc_member(5, bot, kind).await);
+    assert!(s.mob_in_group_or_raid(bot, owner, false), "grouped");
+    s.entity.clients.get_mut(&owner).unwrap().outbox.clear();
+    (s, bot, owner)
+}
+
+/// Gives the bot the spells (id, type) of its list.
+fn give_spells(s: &mut Server, bot: u16, list: &[(u16, u32)]) {
+    use crate::bot::spells::list::{BotSpell, BotSpellLists, assign_spells_to_types};
+    let lists = BotSpellLists {
+        spells: list
+            .iter()
+            .map(|&(spellid, r#type)| BotSpell {
+                spellid,
+                r#type,
+                recast_delay: -1,
+                minlevel: 1,
+                maxlevel: 255,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let b = s
+        .entity
+        .npcs
+        .get_mut(&bot)
+        .unwrap()
+        .bot
+        .as_deref_mut()
+        .unwrap();
+    b.spell_ai.by_type = assign_spells_to_types(&lists.spells);
+    b.spell_ai.lists = Some(lists);
+    b.spell_ai.has_los = true;
+}
+
+/// bot_pet.cpp:226-330, 282-410: a grouped Magician takes the pet type its summon spells allow (the lowest level of
+/// the spells named SumFire.. by `teleport_zone`), the type is the bot's `pet_chooser_id` setting, `current` reports
+/// it, a level below the spells' is passed over.
+#[tokio::test]
+async fn petsettype_sets_the_type_a_magician_can_summon() {
+    let (mut s, bot, owner) = grouped_world(13).await;
+    let mut fire = crate::spell_effects::tests::spell(970, 33, 1, 0, false);
+    fire.teleport_zone = "SumFire".into();
+    fire.formula.classes[12] = 10;
+    fire.formula.target_type = 6;
+    fire.formula.good_effect = 1;
+    s.spells.insert_for_test(fire);
+    give_spells(&mut s, bot, &[(970, 5)]);
+    // level 20 and the fire spell needs 10; no water spell: water is passed over
+    assert_eq!(
+        run(&mut s, owner, "^petsettype water spawned").await.1,
+        vec!["No bots were selected."]
+    );
+    assert_eq!(
+        run(&mut s, owner, "^petsettype fire spawned").await.1,
+        vec!["Warbot says, 'I will now summon fire pets.'"]
+    );
+    assert_eq!(
+        s.entity.npcs[&bot]
+            .bot
+            .as_deref()
+            .unwrap()
+            .base_settings
+            .pet_chooser_id,
+        2
+    );
+    assert_eq!(
+        run(&mut s, owner, "^petsettype current spawned").await.1,
+        vec!["Warbot says, 'I'm currently summoning fire pets.'"]
+    );
+    // a bot below the spell's level
+    s.entity.npcs.get_mut(&bot).unwrap().level = 9;
+    assert_eq!(
+        run(&mut s, owner, "^petsettype auto spawned").await.1,
+        vec!["No bots were selected."]
+    );
+}
+
+/// bot_depart.cpp:20-210: a grouped bot lists the destinations of its teleport spells, and casts the one named.
+#[tokio::test]
+async fn depart_lists_and_casts_a_teleport_spell() {
+    let (mut s, bot, owner) = grouped_world(13).await;
+    s.zone.as_mut().unwrap(); // the zone of the fixture
+    let mut port = crate::spell_effects::tests::spell(971, 83, 0, 0, false);
+    port.teleport_zone = "nexus".into();
+    port.name = "Port to Nexus".into();
+    port.formula.target_type = 5;
+    port.formula.good_effect = 1;
+    s.spells.insert_for_test(port);
+    give_spells(&mut s, bot, &[(971, 100)]);
+    // a client has buff slots; the stack check of the cast has none to give without
+    s.entity
+        .clients
+        .get_mut(&owner)
+        .unwrap()
+        .buffs
+        .slots
+        .resize(42, None);
+    s.entity.npcs.get_mut(&bot).unwrap().mob.mana = 500;
+    {
+        // the fixture bot's stance holds every type by default
+        use crate::bot::spells::settings::category as c;
+        let b = s
+            .entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap();
+        b.spell_ai.set_type_setting(c::SPELL_HOLD, 100, 0);
+    }
+    run(&mut s, owner, "^depart list single spawned").await;
+    let f = formatted(&mut s, owner);
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert_eq!(f[0].0, 1032, "GENERIC_SAY");
+    assert_eq!(f[0].2[0], "Warbot");
+    assert!(f[0].2[1].starts_with("I can port you to "), "{f:?}");
+    run(&mut s, owner, "^depart nexus single spawned").await;
+    let f = formatted(&mut s, owner);
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert_eq!(f[0].2[0], "Warbot");
+    // upstream quirk: Teleport (100) is no `IsValidBotSpellType`, so `GetSpellTypeNameByID` says UNKNOWN SPELLTYPE
+    assert_eq!(
+        f[0].2[1],
+        "Casting Port to Nexus [UNKNOWN SPELLTYPE] on Owner."
+    );
+    assert!(s.entity.npcs[&bot].mob.casting.is_casting());
+}
+
+/// bot_spell_holds.cpp:20-210, bot_spell_aggro_checks.cpp, bot_spell_delays.cpp, bot_spell_min_hp_pct.cpp,
+/// bot_spell_announce_cast.cpp: the value is checked against the file's own range and message, `current` reads
+/// the setting, one bot answers in its own voice, several by count (aggro_checks puts the type where the verb is).
+#[tokio::test]
+async fn spell_setting_commands_set_and_read_by_type() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 2);
+    let with_settings = |s: &mut Server, bot: u16| {
+        let class = s.entity.npcs[&bot].class_;
+        let defaults = crate::bot::spells::settings::Defaults {
+            class,
+            rules: &s.rules,
+            in_combat_buff_held: false,
+        };
+        let list = defaults.spell_settings(crate::bot::stance::BALANCED);
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .spell_ai
+            .type_settings = list;
+    };
+    with_settings(&mut s, a);
+    let get = |s: &Server, cat: u8, ty: u16| {
+        s.entity.npcs[&a]
+            .bot
+            .as_deref()
+            .unwrap()
+            .spell_ai
+            .type_setting(ty)
+            .unwrap()
+            .get(cat)
+            .unwrap()
+    };
+    use crate::bot::spells::settings::category as c;
+    // dot is type 8
+    assert_eq!(
+        run(&mut s, id, "^spellholds dots 2 spawned").await.1,
+        vec!["You must enter either 0 for disabled or 1 for enabled."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^spellholds dots 1 spawned").await.1,
+        vec!["Alpha says, 'My [DoT] spell hold was [enabled].'"]
+    );
+    assert_eq!(get(&s, c::SPELL_HOLD, 8), 1);
+    assert_eq!(
+        run(&mut s, id, "^spellholds 8 current spawned").await.1,
+        vec!["Alpha says, 'My [DoT] spell hold is currently [enabled].'"]
+    );
+    assert!(
+        run(&mut s, id, "^spellholds 99 1 spawned").await.1[0]
+            .starts_with("You must choose a valid spell type. Spell types range from 0 to ")
+    );
+    // two bots: the count message
+    let b = spawned(&mut s, id, 2, "Bravo", 2);
+    with_settings(&mut s, b);
+    assert_eq!(
+        run(&mut s, id, "^spellholds dots 0 spawned").await.1,
+        vec!["2 of your bots [disabled] their [DoT] spell hold."]
+    );
+    // upstream quirk: the aggro check names the type where the verb is
+    assert_eq!(
+        run(&mut s, id, "^spellaggrochecks dots 1 spawned").await.1,
+        vec!["2 of your bots [DoT] their [enabled] aggro check."]
+    );
+    // delays: 100..60000, shown in seconds; the default actionable is the target
+    assert_eq!(
+        run(&mut s, id, "^spelldelays dots 50 spawned").await.1,
+        vec!["You must enter a value between 100-60000 (100ms to 60s)."]
+    );
+    target(&mut s, id, a);
+    assert_eq!(
+        run(&mut s, id, "^spelldelays dots 2500").await.1,
+        vec!["Alpha says, 'My [DoT] spell delay was set to [2.5] seconds.'"]
+    );
+    // percent commands: min HP says "of mana" upstream
+    assert_eq!(
+        run(&mut s, id, "^spellminhppct dots 101 spawned").await.1,
+        vec!["You must enter a value between 0-100 (0% to 100% of mana)."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^spellminhppct dots 40").await.1,
+        vec!["Alpha says, 'My [DoT] minimum HP was set to [40%].'"]
+    );
+    // announce all
+    assert_eq!(
+        run(&mut s, id, "^spellannouncecasts all 1").await.1,
+        vec!["Alpha says, 'I will now announce [all] casts.'"]
+    );
+    assert_eq!(get(&s, c::SPELL_TYPE_ANNOUNCE_CAST, 20), 1);
+    assert_eq!(
+        run(&mut s, id, "^spellannouncecasts all current").await.1,
+        vec!["You must specify a single type to check the current state of."]
+    );
+    // priorities: set, current
+    assert_eq!(
+        run(&mut s, id, "^spellengagedpriority dots 3").await.1,
+        vec!["Alpha says, 'My [DoT] engaged cast priority was set to [3].'"]
+    );
+    assert_eq!(get(&s, c::SPELL_TYPE_ENGAGED_PRIORITY, 8), 3);
+}
+
+/// bot_spell_engaged_priority.cpp:158: `list` needs the owner's own bot targeted.
+#[tokio::test]
+async fn priority_list_needs_your_own_bot_targeted() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 2);
+    assert_eq!(
+        run(&mut s, id, "^spellengagedpriority list").await.1,
+        vec!["You must target your own bot to list priorities."]
+    );
+    target(&mut s, id, a);
+    run(&mut s, id, "^spellengagedpriority list").await;
+    assert!(
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .any(|(op, _)| *op == eq_rof2::ops::OP_OnLevelMessage),
+        "the popup window"
+    );
+}
+
+/// bot_spell_delays.cpp:165-188, bot_spell_min_thresholds.cpp:272-294, client_bot.cpp:233, 367-440: with the owner
+/// targeted the commands read and write the client's own settings (defaults: delay 100, max threshold 100; a
+/// Warrior's fast heal 2500ms and 40%), which the heals bots cast on the owner read.
+#[tokio::test]
+async fn the_clients_own_spell_settings() {
+    let (mut s, id) = server();
+    s.entity.clients.get_mut(&id).unwrap().class_ = 1;
+    target(&mut s, id, id);
+    assert_eq!(
+        run(&mut s, id, "^spelldelays fastheals current").await.1,
+        vec!["Your [Fast Heal] spell delay is currently [2.5] seconds."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^spelldelays fastheals 3000").await.1,
+        vec!["Your [Fast Heal] spell delay was set to [3] seconds."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^spellmaxthresholds fastheals current")
+            .await
+            .1,
+        vec!["Your [Fast Heal] maximum threshold is currently [40%]."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^spellminthresholds fastheals 10").await.1,
+        vec!["Your [Fast Heal] minimum threshold was set to [10%]."]
+    );
+    // a type no client has
+    let (_, m) = run(&mut s, id, "^spelldelays nukes 1000").await;
+    assert_eq!(m[0], "Invalid spell type for clients.");
+}
+
+/// bot_database.cpp:2255, 2319 (client): the delays and thresholds that differ from their defaults are saved in
+/// `bot_settings` by character (stance 0) and read back over the defaults.
+#[tokio::test]
+async fn the_clients_spell_settings_are_saved_and_loaded() {
+    let tables: &[(&str, &str)] = &[];
+    itest::with_scratch(tables, |db| async move {
+        let prefix = db.t("");
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+        for q in eq_db_repos::bot_scratch::statements(&prefix) {
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+        }
+        let (mut s, _) = itest::server(0, db.clone(), vec![]);
+        s.rules.set("Bots:Enabled", "true");
+        s.bot_commands = BotCommands::built_in();
+        s.bot_commands.loaded = true;
+        let id = client(&mut s, "Owner", 9_100_002, 0);
+        s.entity.clients.get_mut(&id).unwrap().class_ = 1;
+        s.client_load_bot_settings(id).await;
+        target(&mut s, id, id);
+        run(&mut s, id, "^spelldelays fastheals 3000").await;
+        assert!(s.client_save_bot_settings(id).await);
+        let r = db
+            .raw(&format!(
+                "SELECT `setting_id`, `setting_type`, `value` FROM `{prefix}bot_settings` WHERE `character_id` = 9100002"
+            ))
+            .await;
+        assert_eq!(r.len(), 1, "{r:?}");
+        // a new session of the character
+        s.entity.clients.get_mut(&id).unwrap().bot_spell_settings.clear();
+        s.client_load_bot_settings(id).await;
+        assert_eq!(
+            run(&mut s, id, "^spelldelays fastheals current").await.1,
+            vec!["Your [Fast Heal] spell delay is currently [3] seconds."]
+        );
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+    })
+    .await;
+}

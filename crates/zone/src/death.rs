@@ -301,6 +301,16 @@ impl Server {
                 self.quest_event_npc(crate::quest::Event::Attack, target, init, "", 0, &[]);
             }
         }
+        // Bot::Damage: the bots of a damaged bot's group take the attacker on their hate lists
+        if source != target
+            && self
+                .entity
+                .npcs
+                .get(&target)
+                .is_some_and(|n| n.bot.is_some())
+        {
+            self.bot_group_aggro(target, source);
+        }
         // Mob::CommonDamage: an invulnerable mob takes the hit as an invulnerable one (`invulnerable_hit`)
         let invul_hit = self.invulnerable_hit(target, hit, spell);
         let hit = invul_hit.as_ref().unwrap_or(hit);
@@ -645,6 +655,15 @@ impl Server {
                 0,
                 &[],
             );
+        }
+        // Bot::Death: what comes after NPC::Death (its save and depop need the bot, which the rest of this flow takes)
+        if self
+            .entity
+            .npcs
+            .get(&target)
+            .is_some_and(|n| n.bot.is_some())
+        {
+            Box::pin(self.bot_death(target, source)).await;
         }
         // Merc::Death: a merc makes no corpse; it is saved and suspended, or goes
         if self

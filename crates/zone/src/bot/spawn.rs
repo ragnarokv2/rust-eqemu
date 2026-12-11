@@ -142,7 +142,10 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
             temp_spell_type: u16::MAX,
             ..Default::default()
         },
+        blocked_buffs: vec![],
         base_settings: Default::default(),
+        inspect_message: String::new(),
+        raid: Default::default(),
     }));
     n
 }
@@ -172,10 +175,19 @@ impl Server {
                     if let Some(e) = n.equipment.get_mut(r.slot_id as usize) {
                         *e = Some(item.clone());
                     }
+                    // LoadItems: 32767 is unlimited (-1), no charges of a stackable item is one
+                    let charges = if r.inst_charges == i16::MAX as u16 {
+                        -1
+                    } else if r.inst_charges == 0 && item.Stackable != 0 {
+                        1
+                    } else {
+                        r.inst_charges as i16
+                    };
                     b.worn.push(super::WornItem {
                         slot: r.slot_id as i16,
                         item,
                         color: r.inst_color,
+                        charges,
                     });
                 }
                 None => crate::log!(
@@ -191,6 +203,12 @@ impl Server {
         let rows = super::buffs::load_rows(&self.db, bot_id).await;
         if !rows.is_empty() {
             n.mob.buffs.slots = super::buffs::load_slots(&rows, &self.spells);
+        }
+        // Bot::Bot: LoadInspectMessage
+        if let Some(m) = db::load_inspect_message(&self.db, bot_id).await
+            && let Some(b) = n.bot.as_deref_mut()
+        {
+            b.inspect_message = m;
         }
         Some(n)
     }
@@ -280,6 +298,20 @@ impl Server {
         // Bot::Save: SaveBotSettings (the spell lists and the settings of the bot)
         self.bot_save_settings(bot).await;
         self.bot_save_timers(bot).await;
+        self.bot_save_blocked_buffs(bot).await;
+        // `if (!SavePet()) bot_owner->Message(Chat::White, "Failed to save pet for '%s'", GetCleanName())`
+        if !self.bot_save_pet(bot).await {
+            let name = self.bot_name_of(bot);
+            let owner = self
+                .entity
+                .npcs
+                .get(&bot)
+                .and_then(|n| n.bot.as_deref())
+                .and_then(|b| b.owner);
+            if let Some(c) = owner.and_then(|o| self.entity.clients.get_mut(&o)) {
+                c.message(CHAT_WHITE, &format!("Failed to save pet for '{name}'"));
+            }
+        }
         true
     }
 
@@ -287,7 +319,7 @@ impl Server {
     /// or owner, or `owner` is not its owner (bot.cpp:3617-3740). Returns the new entity id.
     ///
     /// Done so far: the save and its messages, the position and facing of the owner, the entity list and the
-    /// spawn packet. Not yet: spells, pet, wear changes (B4), group and raid links (B7), the timers.
+    /// spawn packet. Not yet: wear changes (B4), group and raid links (B7), the timers.
     pub async fn bot_spawn(&mut self, mut n: Npc, owner: u16) -> Option<u16> {
         let (bot_id, owner_cid, name) = {
             let b = n.bot.as_deref()?;
@@ -350,6 +382,7 @@ impl Server {
         // Bot::Spawn: LoadDefaultBotSettings / LoadBotSettings (spell types), LoadBotSpellSettings, AI_AddBotSpells;
         // the owner is told when the bot has no spells (bot.cpp:3666)
         self.bot_load_spell_settings(id).await;
+        self.bot_load_blocked_buffs(id).await;
         if !self.bot_load_spell_lists(id).await {
             let text = format!(
                 "Failed to load spells for '{}' (ID {}).",
@@ -370,6 +403,8 @@ impl Server {
                 c.message(CHAT_WHITE, &text);
             }
         }
+        // Load pet
+        self.bot_load_pet(id).await;
         if let Some(b) = self
             .entity
             .npcs
@@ -396,9 +431,10 @@ impl Server {
         id
     }
 
-    /// `Bot::Depop` (bot.cpp:3595) for the part that exists so far: the owner link goes and the entity is
-    /// marked for removal (`NPC::Depop(false)`).
+    /// `Bot::Depop` (bot.cpp:3595) for the part that exists so far: the pet goes (a charmed one is let go), the
+    /// owner link goes and the entity is marked for removal (`NPC::Depop(false)`).
     pub fn bot_depop(&mut self, bot: u16) {
+        self.depop_pet_of(bot);
         if let Some(n) = self.entity.npcs.get_mut(&bot)
             && let Some(b) = n.bot.as_deref_mut()
         {
@@ -406,6 +442,95 @@ impl Server {
             b.owner_character_id = 0;
             n.p_depop = true;
         }
+    }
+
+    /// The end of `Bot::Damage` (bot.cpp:5036): every bot of the damaged bot's group that does not have `from` on its
+    /// hate list and may attack it puts it there (hate 1).
+    pub(crate) fn bot_group_aggro(&mut self, bot: u16, from: u16) {
+        let Some(name) = self
+            .entity
+            .npcs
+            .get(&bot)
+            .map(|n| eq_db_repos::latin1_decode(&n.name))
+        else {
+            return;
+        };
+        let Some(g) = self.groups.get_group_by_client_name(&name) else {
+            return;
+        };
+        let members: Vec<u16> = g
+            .members
+            .iter()
+            .filter_map(|m| {
+                self.entity
+                    .npcs
+                    .values()
+                    .find(|n| {
+                        n.bot.is_some()
+                            && eq_db_repos::latin1_decode(&n.name).eq_ignore_ascii_case(&m.name)
+                    })
+                    .map(|n| n.id)
+            })
+            .collect();
+        for m in members {
+            let known = self
+                .entity
+                .npcs
+                .get(&m)
+                .is_some_and(|n| n.combat.hate.contains(from));
+            // `members[i]->IsAttackAllowed(from)`
+            if !known
+                && self.attack_allowed(m, from)
+                && let Some(n) = self.entity.npcs.get_mut(&m)
+            {
+                n.combat.hate.add(from, 1, 0);
+            }
+        }
+    }
+
+    /// The part of `Bot::Death` (bot.cpp:4944) after `NPC::Death`: the owner's death marquee, the heal rotation member
+    /// pool, then `Zone()` (save and depop; the corpse an NPC death makes does not exist for a bot with an owner).
+    /// Not yet: `EVENT_DEATH_COMPLETE` (B8) and the group's `MemberZoned` (B7).
+    pub(crate) async fn bot_death(&mut self, bot: u16, killer: u16) {
+        let Some(owner) = self
+            .entity
+            .npcs
+            .get(&bot)
+            .and_then(|n| n.bot.as_deref())
+            .and_then(|b| b.owner)
+        else {
+            return;
+        };
+        let cid = self
+            .entity
+            .clients
+            .get(&owner)
+            .map_or(0, |c| c.character_id);
+        if cid != 0
+            && self
+                .owner_option(cid, crate::bot::commands::manage::OPTION_DEATH_MARQUEE)
+                .await
+        {
+            let name = eq_db_repos::latin1_decode(&self.clean_name(bot));
+            let text = if self.entity.npcs.contains_key(&killer)
+                || self.entity.clients.contains_key(&killer)
+            {
+                format!(
+                    "{name} has been slain by {}",
+                    eq_db_repos::latin1_decode(&self.clean_name(killer))
+                )
+            } else {
+                format!("{name} has been slain")
+            };
+            if let Some(b) = crate::czww::marquee_packet(0, 510, 0, 1000, 3000, &text)
+                && let Some(c) = self.entity.clients.get_mut(&owner)
+            {
+                c.queue(eq_rof2::ops::OP_Marquee, b);
+            }
+        }
+        self.bot_leave_heal_rotation_member_pool(bot);
+        // Zone(): Save, Depop
+        self.bot_camp(bot, true).await;
     }
 
     /// `Bot::Camp(save_to_database)` (bot.cpp:6981): save, then depop (zoning with a group or raid comes
@@ -575,11 +700,13 @@ mod tests {
             slot: 0,
             item: Arc::new(charm),
             color: 0,
+            charges: 1,
         });
         b.worn.push(crate::bot::WornItem {
             slot: 13,
             item: Arc::new(sword),
             color: 5,
+            charges: 1,
         });
         let ns = n.fill_spawn_struct(None, false);
         let e = &ns.spawn.equipment;
@@ -587,5 +714,84 @@ mod tests {
         assert_eq!({ ns.spawn.equipment_tint.Slot[0].Color }, 0x00ff00);
         assert_eq!({ e.Slot[7].Material }, 63);
         assert_eq!({ ns.spawn.equipment_tint.Slot[7].Color }, 5);
+    }
+
+    /// bot.cpp:4944 `Bot::Death`: the owner's death marquee, then the bot leaves (no corpse stays).
+    #[tokio::test]
+    async fn a_dead_bot_leaves_with_a_marquee_for_its_owner() {
+        let (mut s, owner, npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&owner).unwrap().character_id = 42;
+        s.bot_commands.owner_opts.insert(
+            (42, crate::bot::commands::manage::OPTION_DEATH_MARQUEE),
+            true,
+        );
+        let bot = s
+            .bot_spawn(bot_from_data(&row(), None), owner)
+            .await
+            .unwrap();
+        s.entity.npcs.get_mut(&bot).unwrap().current_hp = 0;
+        let hit = eq_formulas::combat::DamageHitInfo::default();
+        s.npc_death(bot, npc, &hit, None).await;
+        assert!(!s.entity.npcs.contains_key(&bot));
+        assert!(s.entity.corpses.is_empty());
+        let c = &s.entity.clients[&owner];
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(_, b)| b.windows(14).any(|w| w == b"has been slain")),
+            "the marquee"
+        );
+    }
+
+    /// bot.cpp:5036: a hit on a bot makes its group's other bots take the attacker on their hate lists.
+    #[tokio::test]
+    async fn a_hit_on_a_bot_calls_its_groups_bots() {
+        let (mut s, owner, npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&owner).unwrap().character_id = 42;
+        let owner_name = eq_db_repos::latin1_decode(&s.entity.clients[&owner].name);
+        let mut ids = vec![];
+        for (i, name) in ["Tankbot", "Healbot"].into_iter().enumerate() {
+            let mut r = row();
+            r.bot_id = 20 + i as u32;
+            r.name = name.into();
+            let id = s.bot_spawn(bot_from_data(&r, None), owner).await.unwrap();
+            ids.push(id);
+        }
+        let mut g = crate::groups::Group::new(5, owner_name.clone());
+        g.add_member(owner_name, 42, false);
+        g.add_member("Tankbot".into(), 0, false);
+        g.add_member("Healbot".into(), 0, false);
+        s.groups.groups.insert(5, g);
+        for id in &ids {
+            s.entity
+                .npcs
+                .get_mut(id)
+                .unwrap()
+                .bot
+                .as_deref_mut()
+                .unwrap()
+                .owner = Some(owner);
+        }
+        s.bot_group_aggro(ids[0], npc);
+        assert!(s.entity.npcs[&ids[1]].combat.hate.contains(npc));
+    }
+
+    /// bot.cpp:4002 `LevelBotWithClient` with `CalcBotStats`: the bots of a client that levelled take its level and
+    /// their maximums follow (a heal on level only with `Bots:BotHealOnLevel`).
+    #[tokio::test]
+    async fn a_bot_follows_its_owner_to_a_new_level() {
+        let (mut s, owner, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&owner).unwrap().character_id = 42;
+        let bot = s
+            .bot_spawn(bot_from_data(&row(), None), owner)
+            .await
+            .unwrap();
+        s.entity.clients.get_mut(&owner).unwrap().level = 30;
+        let before = s.entity.npcs[&bot].max_hp;
+        s.bot_level_with_client(owner, 30);
+        let n = &s.entity.npcs[&bot];
+        assert_eq!(n.level, 30);
+        assert!(n.max_hp > before, "{} > {before}", n.max_hp);
+        assert!(n.current_hp <= n.max_hp);
     }
 }

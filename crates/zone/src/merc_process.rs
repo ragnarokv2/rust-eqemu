@@ -2,9 +2,8 @@
 //! `FindTarget`, `MercMeditate`, `Sit`/`Stand` and `EntityList::GetHatedCount`. Run once per pass over the zone's
 //! mercs before the NPC loop (which leaves a merc alone: `Merc::Process` never calls `NPC::Process`).
 //!
-//! shortcuts: the regeneration of the 6 second tic reads the merc's stats from its NPC type and bonuses (the
-//! `Calc*` family of the merc stats phase will give them); `SetRunAnimSpeed` is not modeled. The swings are
-//! `merc_combat.rs`.
+//! The swings and `DoClassAttacks` are merc_combat.rs's; the regeneration of the 6 second tic, the hit point
+//! update and `DoEnduranceUpkeep` are merc_calc.rs's. shortcut: `SetRunAnimSpeed` is not modeled.
 
 use crate::Server;
 use crate::merc_ai::{CASTERDPS, HEALER};
@@ -81,6 +80,10 @@ impl Server {
             return;
         }
         let owner = m.owner;
+        if m.ai.confidence.check() {
+            m.ai.check_confidence = true;
+        }
+        let (stunned, mezzed) = (n.combat.stun.active(), n.buffs.mezzed);
         let follow_id = n.follow_id;
         // `HasGroup() && GetMercenaryOwner() && GetFollowID() == 0`
         if follow_id == 0
@@ -90,7 +93,7 @@ impl Server {
         {
             n.follow_id = owner;
         }
-        // tic_timer: 6 seconds, or whatever the rule is
+        // tic_timer: the rest state and the regeneration
         if self
             .entity
             .npcs
@@ -99,135 +102,11 @@ impl Server {
         {
             self.merc_tic(id);
         }
-        let Some(n) = self.entity.npcs.get_mut(&id) else {
-            return;
-        };
-        let (stunned, mezzed) = (n.combat.stun.active(), n.buffs.mezzed);
-        let Some(m) = n.merc.as_deref_mut() else {
-            return;
-        };
-        if m.ai.confidence.check() {
-            m.ai.check_confidence = true;
-        }
-        let hp_due = m.ai.hp_update.check_reset(false);
-        let upkeep_due = m.ai.endupkeep.check();
-        if hp_due {
-            self.merc_send_hp_update(id);
-        }
-        if upkeep_due && self.entity.npcs.get(&id).is_some_and(|n| n.current_hp > 0) {
-            self.merc_do_endurance_upkeep(id);
-        }
+        self.merc_timers(id);
         if stunned || mezzed {
             return;
         }
         Box::pin(self.merc_ai_process(id)).await;
-    }
-
-    /// The tic of `Merc::Process` (zone/merc.cpp:874-897): the rest timer, `CalcRestState`, then the regeneration of
-    /// hit points, mana and endurance. (`BuffProcess` is the zone's buff tic, `process_spell_ticks`; the position
-    /// packet `SentPositionPacket` that goes out here when not engaged only repeats the last one.)
-    fn merc_tic(&mut self, id: u16) {
-        // not engaged: the clients get the position (SentPositionPacket) before the rest timer starts
-        if self.entity.npcs.get(&id).is_some_and(|n| !n.is_engaged()) {
-            self.merc_sent_position_packet(id);
-        }
-        let rest_enabled = self.rules.b("Character:RestRegenEnabled");
-        let rest_secs = self.rules.i("Character:RestRegenTimeToActivate");
-        let mult = [
-            i64::from(self.rules.i("Character:HPRegenMultiplier")),
-            i64::from(self.rules.i("Character:ManaRegenMultiplier")),
-            i64::from(self.rules.i("Character:EnduranceRegenMultiplier")),
-        ];
-        // crash guard: upstream divides by the zone's fast regen values unchecked
-        let fast = self.zone.as_ref().map_or([1; 3], |z| {
-            [
-                i64::from(z.newzone_data.fast_regen_hp).max(1),
-                i64::from(z.newzone_data.fast_regen_mana).max(1),
-                i64::from(z.newzone_data.fast_regen_endurance).max(1),
-            ]
-        });
-        let group_regen = self.merc_group_regen_aa(id);
-        let sitting_now = self
-            .entity
-            .npcs
-            .get(&id)
-            .is_some_and(|n| n.appearance == 1 && !n.moving);
-        if sitting_now {
-            // CalcManaRegen: BuffFadeBySitModifier
-            self.fade_sit_modifier_buffs(id);
-        }
-        let Some(n) = self.entity.npcs.get(&id) else {
-            return;
-        };
-        let engaged = n.is_engaged();
-        let (level, class) = (n.level, n.class_);
-        let item = n.item_bonuses.clone();
-        let spell = n.mob.buffs.stats.clone();
-        let (hp_regen, mana_regen) = (n.npc_type.combat.hp_regen, n.npc_type.combat.mana_regen);
-        let sitting = n.appearance == 1 && !n.moving;
-        let detrimental_blocks_rest = n.mob.buffs.slots.iter().flatten().any(|b| {
-            b.row.ticsremaining > 0
-                && self.spells.get(b.row.spell_id).is_some_and(|sp| {
-                    sp.formula.detrimental
-                        && !self.merc_spell_is_pub("is_rest_allowed_spell", sp.id)
-                })
-        });
-        let Some(n) = self.entity.npcs.get_mut(&id) else {
-            return;
-        };
-        let Some(m) = n.merc.as_deref_mut() else {
-            return;
-        };
-        // not engaged: the rest timer starts if it is not running
-        if !engaged && !m.ai.rest.enabled() {
-            m.ai.rest.start((rest_secs as u32).wrapping_mul(1000));
-        }
-        // CalcRestState
-        if rest_enabled {
-            m.ai.rest_regen = [0; 3];
-            if !engaged && sitting && m.ai.rest.check_reset(false) && !detrimental_blocks_rest {
-                m.ai.rest_regen = [
-                    6 * (n.mob.max_hp / fast[0]),
-                    6 * (n.mob.max_mana / fast[1]),
-                    6 * (n.mob.max_end / fast[2]),
-                ];
-            }
-        }
-        let rest = m.ai.rest_regen;
-        let ib = |f: fn(&eq_formulas::StatBonuses) -> i64| item.as_deref().map_or(0, f);
-        if n.mob.current_hp < n.mob.max_hp {
-            // CalcHPRegen
-            let regen =
-                (hp_regen + ib(|b| b.hp_regen) + spell.hp_regen + group_regen) * mult[0] / 100;
-            n.mob.current_hp = (n.mob.current_hp + regen + rest[0]).clamp(0, n.mob.max_hp);
-        }
-        if n.mob.mana < n.mob.max_mana {
-            // CalcManaRegen: only the caster classes regenerate by it
-            let meditate = if sitting {
-                i64::from(self.combat_data.cap(class, level, 31) / 10)
-            } else {
-                0
-            };
-            let base = mana_regen + spell.more.mana_regen + ib(|b| b.more.mana_regen);
-            let regen = if matches!(class, 5 | 8 | 11 | 12 | 13 | 14 | 2 | 3 | 4 | 6 | 10 | 15) {
-                (meditate + base) * mult[1] / 100
-            } else {
-                0
-            };
-            let n = self.entity.npcs.get_mut(&id).expect("merc");
-            n.mob.mana = (n.mob.mana + regen + rest[1]).clamp(0, n.mob.max_mana);
-        }
-        let Some(n) = self.entity.npcs.get_mut(&id) else {
-            return;
-        };
-        if n.mob.endurance < n.mob.max_end {
-            // CalcEnduranceRegen
-            let regen =
-                (i64::from(level) * 4 / 10 + 2 + spell.endurance_regen + ib(|b| b.endurance_regen))
-                    * mult[2]
-                    / 100;
-            n.mob.endurance = (n.mob.endurance + regen + rest[2]).clamp(0, n.mob.max_end);
-        }
     }
 
     /// `Mob::SentPositionPacket(0, 0, 0, 0, 0)`: where the merc stands, to every client (it never moves them by it).
@@ -249,111 +128,6 @@ impl Server {
             eq_rof2::ops::OP_ClientUpdate,
             crate::pod::bytes(&u),
         );
-    }
-
-    /// `Merc::GroupLeadershipAAHealthRegeneration` (zone/merc.cpp:246)
-    fn merc_group_regen_aa(&self, id: u16) -> i64 {
-        let Some(g) = self
-            .mob_latin1_name(id)
-            .and_then(|nm| self.groups.get_group_by_client_name(&nm))
-        else {
-            return 0;
-        };
-        if g.count() < 3 {
-            return 0;
-        }
-        match g.leader_aas[crate::leadership::GROUP_AA_HEALTH_REGENERATION] {
-            1 => 4,
-            2 => 6,
-            3 => 8,
-            _ => 0,
-        }
-    }
-
-    fn merc_spell_is_pub(&self, name: &str, id: u16) -> bool {
-        self.bot_spell_is(name, id)
-    }
-
-    /// `Mob::SendHPUpdate` of a merc (the 2 s `send_hp_update_timer`): the clients that target it and its group
-    /// hear of a change in the percent.
-    fn merc_send_hp_update(&mut self, id: u16) {
-        let Some(n) = self.entity.npcs.get_mut(&id) else {
-            return;
-        };
-        let pct = (n.current_hp.max(0) * 100 / n.max_hp.max(1)) as i32;
-        let (hp, max) = (n.current_hp, n.max_hp);
-        let Some(m) = n.merc.as_deref_mut() else {
-            return;
-        };
-        m.ai.hp_update.start(0);
-        if pct == m.ai.last_hp_percent {
-            return;
-        }
-        m.ai.last_hp_percent = pct;
-        let packet = crate::combat::mob_health(id, hp, max);
-        for c in self.entity.clients.values_mut() {
-            if c.combat.target == Some(id) {
-                c.queue(eq_rof2::ops::OP_MobHealth, packet.clone());
-            }
-        }
-        self.send_hp_packets_from(id);
-    }
-
-    /// `Merc::DoEnduranceUpkeep` (zone/merc.cpp:717): as `Client::DoEnduranceUpkeep`, on the merc's endurance.
-    fn merc_do_endurance_upkeep(&mut self, id: u16) {
-        let Some(n) = self.entity.npcs.get(&id) else {
-            return;
-        };
-        if !n.buffs.endur_upkeep {
-            return;
-        }
-        let reduction = n.buffs.stats.endurance_reduction
-            + n.item_bonuses
-                .as_deref()
-                .map_or(0, |b| b.endurance_reduction);
-        let endurance = n.mob.endurance;
-        let upkeeps: Vec<(usize, i64)> = n
-            .buffs
-            .slots
-            .iter()
-            .enumerate()
-            .filter_map(|(slot, b)| {
-                let u = i64::from(
-                    self.spells
-                        .get(b.as_ref()?.row.spell_id)?
-                        .formula
-                        .endurance_upkeep,
-                );
-                (u > 0).then_some((slot, u))
-            })
-            .collect();
-        let has_effect = !upkeeps.is_empty();
-        let (mut sum, mut unpaid) = (0i64, vec![]);
-        for (slot, mut upkeep) in upkeeps {
-            if reduction > 0 {
-                if upkeep <= reduction {
-                    continue;
-                }
-                upkeep -= reduction;
-            }
-            if upkeep + sum > endurance {
-                // they do not have enough to keep this one going
-                unpaid.push(slot);
-            } else {
-                sum += upkeep;
-            }
-        }
-        for slot in unpaid {
-            self.fade_spell_buff(id, slot);
-        }
-        if let Some(n) = self.entity.npcs.get_mut(&id) {
-            if sum != 0 {
-                n.mob.endurance = (n.mob.endurance - sum).clamp(0, n.mob.max_end);
-            }
-            if !has_effect {
-                n.buffs.endur_upkeep = false;
-            }
-        }
     }
 
     /// Runs `f` with the movement context of the zone and the merc; the position updates it queues go out.
@@ -1382,31 +1156,6 @@ pub(crate) mod tests {
 mod combat_tests {
     use super::tests::{entry, heal, world};
     use crate::merc_ai::spell_type as st;
-
-    /// zone/merc.cpp:874-897: after the 6 s tic a hurt merc regenerates its type's hit point regen, a caster its
-    /// mana, and every merc its endurance.
-    #[tokio::test]
-    async fn the_tic_regenerates_the_merc() {
-        let (mut s, _o, m, _n) = world(2, vec![]);
-        {
-            let n = s.entity.npcs.get_mut(&m).unwrap();
-            std::sync::Arc::make_mut(&mut n.npc_type).combat.hp_regen = 5;
-            std::sync::Arc::make_mut(&mut n.npc_type).combat.mana_regen = 3;
-            n.mob.current_hp = 500;
-            n.mob.mana = 100;
-            n.mob.max_end = 100;
-            n.mob.endurance = 10;
-        }
-        crate::timer::set_for_test(6500);
-        s.merc_process(m).await;
-        let n = &s.entity.npcs[&m];
-        assert_eq!(n.mob.current_hp, 505);
-        assert_eq!(n.mob.mana, 103);
-        assert_eq!(n.mob.endurance, 10 + (20 * 4 / 10 + 2));
-        // no tic yet: nothing more
-        s.merc_process(m).await;
-        assert_eq!(s.entity.npcs[&m].mob.current_hp, 505);
-    }
 
     /// zone/merc.cpp:3977: a warrior merc of level 6 and up kicks or bashes and its class attack timer takes the reuse.
     #[tokio::test]

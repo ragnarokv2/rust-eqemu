@@ -1839,6 +1839,7 @@ impl Server {
                 }
                 let name = self.name_of(id).into_bytes();
                 let owner_npc = !self.entity.clients.contains_key(&id);
+                let owner_bot = self.entity.npcs.get(&id).is_some_and(|o| o.bot.is_some());
                 if let Some(n) = self.entity.npcs.get_mut(&new) {
                     let st = n.pet.get_or_insert_with(|| {
                         crate::pets::PetState::new(
@@ -1852,6 +1853,7 @@ impl Server {
                     st.owner = id;
                     st.owner_name = name;
                     st.owner_npc = owner_npc;
+                    st.owner_bot = owner_bot;
                 }
             }
             "SetAllowBeneficial" => {
@@ -1981,6 +1983,13 @@ impl Server {
             // Mob::Gate(): the bind (a client) or the spawn point (an NPC)
             "Gate" => {
                 self.gate(id, 0);
+                return;
+            }
+            // NPC::GoToBind: GMMove to the spawn point (no message, no heal: that is Gate)
+            "GotoBind" => {
+                if let Some(spawn) = self.entity.npcs.get(&id).map(|n| n.spawn_point) {
+                    self.gm_move_npc(id, spawn);
+                }
                 return;
             }
             // Mob::UnStun: a running stun timer stops (a client is told with OP_Stun 0)

@@ -57,6 +57,8 @@ pub struct MercAi {
     pub check_target: Timer,
     /// `send_hp_update_timer(2000)`
     pub hp_update: Timer,
+    /// `last_hp_percent` of `SendHPUpdate`
+    pub last_hp_percent: i32,
     /// `_hatedCount`, `_check_confidence`, `_lost_confidence`
     pub hated_count: i32,
     pub check_confidence: bool,
@@ -65,8 +67,6 @@ pub struct MercAi {
     pub rest_regen: [i64; 3],
     /// `m_player_state` (`PlayerState::Aggressive` is the only bit the AI sets)
     pub player_state: u32,
-    /// `last_hp_percent` (`Mob::SendHPUpdate`)
-    pub last_hp_percent: i32,
     /// `hidden` (`Merc::TryHide`)
     pub hidden: bool,
     /// `evade_timer`: a rogue's, started by the constructor (`Start()`: due at once)
@@ -88,13 +88,13 @@ impl Default for MercAi {
             confidence: Timer::new(6000),
             check_target: Timer::new(2000),
             hp_update: Timer::new(2000),
+            last_hp_percent: 0,
             hated_count: 0,
             check_confidence: false,
             lost_confidence: false,
             rest_regen: [0; 3],
             player_state: 0,
             hidden: false,
-            last_hp_percent: 0,
             evade: Timer::disabled(),
             timers: HashMap::new(),
         }

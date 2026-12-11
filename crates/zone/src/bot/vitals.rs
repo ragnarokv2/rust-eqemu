@@ -92,6 +92,68 @@ pub fn base_mana(level: i32, class: u8, int_: i32, wis: i32, sod: bool) -> i32 {
 }
 
 impl crate::Server {
+    /// `Bot::CalcBotStats(false)` (bot.cpp:7355) for what exists here: the bot takes its owner's level, its taunt timer
+    /// (and a monk's tiger claw timer) start, the maximums are worked out again. The skills are the class caps of
+    /// the level wherever they are read. Not yet: `LoadAAs`, `GenerateSpecialAttacks`, the `statsupdate` report.
+    pub(crate) fn bot_calc_stats(&mut self, id: u16) {
+        let Some(owner) = self
+            .entity
+            .npcs
+            .get(&id)
+            .and_then(|n| n.bot.as_deref())
+            .and_then(|b| b.owner)
+        else {
+            return;
+        };
+        let level = self.entity.clients.get(&owner).map(|c| c.level);
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            if let Some(l) = level {
+                n.level = l;
+            }
+            let (monk, lv) = (n.class_ == 7, n.level);
+            if let Some(b) = n.bot.as_deref_mut() {
+                b.process.taunt.start(1000);
+                if monk && lv >= 10 {
+                    b.process.monk_attack.start(1000);
+                }
+            }
+        }
+        self.bot_calc_vitals(id);
+    }
+
+    /// `Bot::LevelBotWithClient` (bot.cpp:4002): the bots of a client that levelled follow it (the caller checks
+    /// `Bots:Enabled` and `Bots:BotLevelsWithOwner`). Not yet: `EVENT_LEVEL_UP`/`DOWN` of the bot (B8),
+    /// `SendLevelAppearance`, `AI_AddBotSpells`.
+    pub(crate) fn bot_level_with_client(&mut self, owner: u16, new_level: u8) {
+        let Some(owner_level) = self.entity.clients.get(&owner).map(|c| c.level) else {
+            return;
+        };
+        let bots: Vec<u16> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| {
+                n.bot.as_deref().is_some_and(|b| b.owner == Some(owner)) && n.level != owner_level
+            })
+            .map(|(&i, _)| i)
+            .collect();
+        for b in bots {
+            self.bot_calc_stats(b);
+            let heal = self.rules.b("Bots:BotHealOnLevel");
+            if let Some(n) = self.entity.npcs.get_mut(&b) {
+                if heal {
+                    n.mob.current_hp = n.mob.max_hp;
+                    n.mob.mana = n.mob.max_mana;
+                } else {
+                    n.mob.current_hp = n.mob.current_hp.min(n.mob.max_hp);
+                }
+            }
+            self.bot_send_hp_update(b);
+            // SendAppearancePacket(WhoLevel, new_level, true, true)
+            self.send_appearance(b, 1, u32::from(new_level), false);
+        }
+    }
+
     /// `Bot::CalcMaxHP` and `Bot::CalcMaxMana` for the bot `id` (the HP cap of `HPPercCap` and the group
     /// leadership AA enhancements come with the AA and group phases).
     pub(crate) fn bot_calc_vitals(&mut self, id: u16) {

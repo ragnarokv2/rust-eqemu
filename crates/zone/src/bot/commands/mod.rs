@@ -30,6 +30,7 @@ pub mod orders;
 pub mod owner;
 pub mod pets;
 pub mod settings;
+pub mod spell_family;
 pub mod spelltypes;
 pub mod table;
 
@@ -113,7 +114,6 @@ impl BotCommands {
 impl Server {
     /// `bot_command_init` (bot_command.cpp:65-304): the table, then the access levels and aliases of
     /// `bot_command_settings`; commands without a row are inserted, rows without a command deleted.
-    /// Not yet: `Bots:RunSpellTypeChecksOnBoot`.
     pub async fn bot_command_init(&mut self) {
         let mut cmds = BotCommands::built_in();
         cmds.loaded = true;
@@ -154,12 +154,30 @@ impl Server {
                 .iter()
                 .map(|k| format!("'{}'", k.replace('\'', "''")))
                 .collect();
-            self.db
+            // UpdateOrphanedBotCommandSettings (bot_database.cpp:150): a failed delete is not logged
+            let deleted = self
+                .db
                 .raw_ok(&format!(
                     "DELETE FROM `{table}` WHERE `bot_command` IN ({})",
                     list.join(",")
                 ))
-                .await;
+                .await
+                .is_some();
+            if deleted {
+                crate::log!(
+                    Info,
+                    "[{}] Orphaned Bot Command{} Deleted",
+                    orphaned.len(),
+                    if orphaned.len() == 1 { "" } else { "s" }
+                );
+            }
+        }
+        if self.rules.b("Bots:RunSpellTypeChecksOnBoot") {
+            crate::log!(
+                BotSpellTypeChecks,
+                "Running SpellType checks. There may be some spells that are mislabeled as incorrect. Use this as a loose guideline."
+            );
+            self.bot_check_spells().await;
         }
         self.bot_map_commanded_spell_type_min_levels().await;
         // the C++ walks a copy of the list, in name order: an alias added below is not walked
@@ -180,12 +198,23 @@ impl Server {
             }
         }
         if !injected.is_empty() {
-            self.db
+            // UpdateInjectedBotCommandSettings (bot_database.cpp:123), with join_pair's quoted pairs
+            let added = self
+                .db
                 .raw_ok(&format!(
                     "REPLACE INTO `{table}`(`bot_command`, `access`) VALUES {}",
                     injected.join(",")
                 ))
-                .await;
+                .await
+                .is_some();
+            if added {
+                crate::log!(
+                    Info,
+                    "[{}] New Bot Command{} Added",
+                    injected.len(),
+                    if injected.len() == 1 { "" } else { "s" }
+                );
+            }
         }
         self.bot_commands = cmds;
     }
@@ -232,6 +261,7 @@ impl Server {
             "bot_command_help" => self.bot_command_help(id, sep),
             "bot_command_bot" => self.bot_command_bot(id, sep).await,
             "bot_command_camp" => self.bot_command_camp(id, sep).await,
+            "bot_command_clone" => self.bot_command_clone(id, sep).await,
             "bot_command_create" => self.bot_command_create(id, sep).await,
             "bot_command_delete" => self.bot_command_delete(id, sep).await,
             "bot_command_list_bots" => self.bot_command_list_bots(id, sep).await,
@@ -347,6 +377,66 @@ impl Server {
             "bot_command_stop_melee_level" => self.bot_command_stop_melee_level(id, sep).await,
             "bot_command_spelltype_ids" => self.bot_spell_type_window(id, sep, false),
             "bot_command_spelltype_names" => self.bot_spell_type_window(id, sep, true),
+            "bot_command_spell_holds" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::Holds)
+                    .await
+            }
+            "bot_command_spell_delays" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::Delays)
+                    .await
+            }
+            "bot_command_spell_min_thresholds" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MinThresholds)
+                    .await
+            }
+            "bot_command_spell_max_thresholds" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MaxThresholds)
+                    .await
+            }
+            "bot_command_spell_resist_limits" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::ResistLimits)
+                    .await
+            }
+            "bot_command_spell_aggro_checks" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::AggroChecks)
+                    .await
+            }
+            "bot_command_spell_min_mana_pct" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MinManaPct)
+                    .await
+            }
+            "bot_command_spell_max_mana_pct" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MaxManaPct)
+                    .await
+            }
+            "bot_command_spell_min_hp_pct" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MinHpPct)
+                    .await
+            }
+            "bot_command_spell_max_hp_pct" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MaxHpPct)
+                    .await
+            }
+            "bot_command_spell_idle_priority" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::IdlePriority)
+                    .await
+            }
+            "bot_command_spell_engaged_priority" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::EngagedPriority)
+                    .await
+            }
+            "bot_command_spell_pursue_priority" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::PursuePriority)
+                    .await
+            }
+            "bot_command_spell_target_count" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::TargetCount)
+                    .await
+            }
+            "bot_command_spell_announce_cast" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::AnnounceCast)
+                    .await
+            }
             "bot_command_update" => self.bot_command_update(id, sep),
             "bot_command_cast" => self.bot_command_cast(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,

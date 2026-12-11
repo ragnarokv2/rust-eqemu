@@ -56,6 +56,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("IsControllableBoat", Mob, Bool),
     ("IsHorse", Mob, Bool),
     ("IsPetOwnerNPC", Mob, Bool),
+    ("IsPetOwnerBot", Mob, Bool),
     ("IsPetOwnerOfClientBot", Mob, Bool),
     ("HasSpellEffect", Mob, Bool),
     ("HasProcs", Mob, Bool),

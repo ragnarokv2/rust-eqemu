@@ -270,35 +270,8 @@ impl Server {
         sbl
     }
 
-    /// `Mob::IsInGroupOrRaid(other, same_raid_group)` for clients; a bot is in no group yet (B7).
+    /// `Mob::IsInGroupOrRaid(other, same_raid_group)` for a client or a bot (`bot_is_in_group_or_raid`).
     pub(crate) fn mob_in_group_or_raid(&self, a: u16, b: u16, same_raid_group: bool) -> bool {
-        let is_cbm = |s: &Self, id: u16| {
-            s.entity.clients.contains_key(&id)
-                || s.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some())
-        };
-        if !is_cbm(self, a) || !is_cbm(self, b) {
-            return false;
-        }
-        if a == b {
-            return true;
-        }
-        let (Some(ca), Some(cb)) = (self.entity.clients.get(&a), self.entity.clients.get(&b))
-        else {
-            return false; // TODO(B7): a bot's group and stored raid
-        };
-        let (na, nb) = (
-            String::from_utf8_lossy(&ca.name).into_owned(),
-            String::from_utf8_lossy(&cb.name).into_owned(),
-        );
-        if let Some(r) = self.raids.by_member(&na) {
-            let (Some(ra), Some(rb)) = (r.member(&na), r.member(&nb)) else {
-                return false;
-            };
-            return !(ra.group == crate::raids::RAID_GROUPLESS
-                || rb.group == crate::raids::RAID_GROUPLESS
-                || (same_raid_group && ra.group != rb.group));
-        }
-        let (ga, gb) = (self.group_id_of_client(a), self.group_id_of_client(b));
-        ga.is_some() && ga == gb
+        self.bot_is_in_group_or_raid(a, Some(b), same_raid_group)
     }
 }

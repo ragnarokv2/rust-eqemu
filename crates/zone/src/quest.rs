@@ -1100,6 +1100,12 @@ impl QuestHost for ThreadHost {
     fn data_call(&self, call: eq_quest_lua::DataCall) -> Option<String> {
         self.instances.data(call)
     }
+    fn bot_row(&self, bot_id: u32) -> Option<eq_quest_lua::BotRow> {
+        self.instances.bot_row(bot_id)
+    }
+    fn bot_ids(&self, character_id: u32, class_id: u8) -> Vec<u32> {
+        self.instances.bot_ids(character_id, class_id)
+    }
     fn sql_call(&self, call: eq_quest_lua::SqlCall) -> Option<eq_quest_lua::SqlReply> {
         self.instances.sql(call)
     }

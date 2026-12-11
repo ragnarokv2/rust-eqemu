@@ -589,6 +589,13 @@ impl Server {
                     return;
                 }
                 Some(t) if self.entity.clients.contains_key(&t) => invitee_name = self.name_of(t),
+                // GetTarget() is any mob: a bot can be invited
+                Some(t)
+                    if self.rules.b("Bots:Enabled")
+                        && self.entity.npcs.get(&t).is_some_and(|n| n.bot.is_some()) =>
+                {
+                    invitee_name = self.mob_latin1_name(t).unwrap_or_default()
+                }
                 Some(_) => return,
             }
         }
@@ -599,6 +606,29 @@ impl Server {
             // GROUP_INVITEE_SELF, Chat::LightGray
             if let Some(c) = self.cl(id) {
                 c.message_string(7, 12270);
+            }
+            return;
+        }
+        if self.rules.b("Bots:Enabled")
+            && let Some(bot) = self.bot_entity_by_name(&invitee_name)
+        {
+            // `invitee->IsBot()` (client_packet.cpp:7495): a raid-grouped inviter takes the bot into its raid
+            // group, a bot in a raid is refused
+            let inviter = self.entity.by_name(&cstr(&gg.name2));
+            let bot_in_raid = self.raid_id_of(&invitee_name).is_some();
+            let inviter_in_raid = inviter.is_some_and(|i| {
+                let n = self.name_of(i);
+                self.raid_id_of(&n).is_some()
+            });
+            if let (Some(inviter), true, false) = (inviter, inviter_in_raid, bot_in_raid) {
+                self.bot_process_raid_invite(bot, inviter, true).await;
+            } else if bot_in_raid {
+                // ALREADY_IN_RAID, Chat::LightGray
+                if let Some(c) = self.cl(id) {
+                    c.message_string_args(7, 5060, &[invitee_name.as_bytes()]);
+                }
+            } else if !bot_in_raid {
+                self.bot_process_group_invite(id, &invitee_name).await;
             }
             return;
         }
@@ -817,15 +847,45 @@ impl Server {
         }
     }
 
-    pub async fn handle_group_disband(&mut self, id: u16, _d: &[u8]) {
+    pub async fn handle_group_disband(&mut self, id: u16, d: &[u8]) {
         let client_name = self.name_of(id);
-        let Some(gid) = self
+        let Some(mut gid) = self
             .groups
             .get_group_by_client_name(&client_name)
             .map(|g| g.id)
         else {
             return;
         };
+        // client_packet.cpp:7257: more control over how the bots of a group are zoned or camped
+        if self.rules.b("Bots:Enabled") && self.bot_group_has_bot(gid) {
+            let group = self.groups.get_group(gid).cloned();
+            if let Some(group) = group.filter(|g| g.is_leader(&client_name)) {
+                let target = self.cl(id).and_then(|c| c.combat.target);
+                if target.is_none_or(|t| t == id) || group.count() < 3 {
+                    self.bot_process_group_disband(id, "").await;
+                } else {
+                    // Name1 is the target being disbanded
+                    let name1 = pod::read::<GroupGeneric_Struct>(d)
+                        .map(|g| String::from_utf8_lossy(&cstr(&g.name1)).to_string())
+                        .unwrap_or_default();
+                    if let Some(b) = self.bot_entity_by_name(&name1) {
+                        self.bot_remove_from_group(b, gid).await;
+                        // a leader that is looking for players is listed alone from here
+                        self.update_lfp(id).await;
+                        return;
+                    }
+                }
+            }
+            // group = GetGroup(): the group may be gone
+            match self
+                .groups
+                .get_group_by_client_name(&client_name)
+                .map(|g| g.id)
+            {
+                Some(g) => gid = g,
+                None => return,
+            }
+        }
         let Some(group) = self.groups.get_group(gid).cloned() else {
             return;
         };

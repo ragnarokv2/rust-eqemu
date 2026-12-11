@@ -499,6 +499,7 @@ impl Server {
             MobOp::BotSit { sit } => self.bot_set_sitting(id, sit),
             MobOp::BotOwnerMessage(text) => self.bot_owner_message(id, &text),
             MobOp::BotRaidGroupSay(text) => self.bot_raid_group_say(id, &text),
+            MobOp::BotSetExpansionBitmask(mask) => self.bot_set_expansion_bitmask(id, mask),
             MobOp::UpdateGroupAas { points, kind } => {
                 // Client::UpdateGroupAAs
                 if let Some(c) = self.entity.clients.get_mut(&id) {

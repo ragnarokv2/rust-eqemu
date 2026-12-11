@@ -49,10 +49,7 @@ async fn pool_with(charset: Option<&str>) -> Option<Pool> {
     let pool = Pool::new(opts);
     match pool.get_conn().await {
         Ok(_) => Some(pool),
-        Err(_) => {
-            eprintln!("database not reachable, skipping live test");
-            None
-        }
+        Err(_) => conn::database_unreachable("the live test"),
     }
 }
 

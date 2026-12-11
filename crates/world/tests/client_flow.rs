@@ -97,10 +97,7 @@ fn login_create_enter_world() {
         let Some(pool) = pool() else { return };
         let mut c = match pool.get_conn().await {
             Ok(c) => c,
-            Err(e) => {
-                eprintln!("database not reachable ({e}), skipping");
-                return;
-            }
+            Err(e) => eq_db_repos::conn::database_unreachable(&format!("the client flow ({e})")),
         };
         drop_all(&mut c).await;
         for t in COPY {

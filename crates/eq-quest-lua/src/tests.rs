@@ -11949,11 +11949,11 @@ fn a_bot_in_the_zone_is_a_bot_to_a_script() {
     tostring(e.other:IsBot()), tostring(e.other:CastToBot().null), #l:GetBotList().entries,
     #l:GetBotListByCharacterID(55).entries, #l:GetBotListByCharacterID(56).entries,
     #l:GetBotListByClientName("Pc").entries, tostring(l:GetBotByName("Botty"):GetBotID()),
-    l:GetBotOwnerByBotID(7):GetID(), l:GetBotOwnerByBotEntityID(9):GetID(), b:GetOwner():GetID(), b:GetBotID(),
+    l:GetBotOwnerByBotID(7):GetID(), l:GetBotOwnerByBotEntityID(9):GetID(), b:GetOwner():GetID(), b:GetBotID(), b:GetExpansionBitmask(),
     tostring(b:HasBotSpellEntry(200)), tostring(b:HasBotSpellEntry(201)),
     tostring(pcall(function() return e.other:HasBotSpellEntry(200) end)),
   }, ","))
-  b:Escape(); b:Sit(); b:Stand(); b:Camp(false); b:OwnerMessage("hi"); b:RaidGroupSay("go"); b:Fling(1, 2, 3)
+  b:SetExpansionBitmask(5); b:Escape(); b:Sit(); b:Stand(); b:Camp(false); b:OwnerMessage("hi"); b:RaidGroupSay("go"); b:Fling(1, 2, 3)
 end"#,
     );
     host.mobs.borrow_mut().insert(
@@ -11972,6 +11972,7 @@ end"#,
             name: "Botty".into(),
             bot_id: 7,
             bot_owner_character_id: 55,
+            bot_expansion_bitmask: 6,
             ..Default::default()
         },
     );
@@ -11979,8 +11980,19 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let said = host.calls().join("\n");
     assert!(
-        said.contains("false,true,false,true,false,true,1,1,0,1,7,3,3,3,7,true,false,false"),
+        said.contains("false,true,false,true,false,true,1,1,0,1,7,3,3,3,7,6,true,false,false"),
         "{said}"
+    );
+    assert!(
+        host.actions().iter().any(|a| matches!(
+            a,
+            HostAction::MobOp {
+                id: 9,
+                op: crate::MobOp::BotSetExpansionBitmask(5)
+            }
+        )),
+        "{:?}",
+        host.actions()
     );
 }
 

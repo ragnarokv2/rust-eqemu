@@ -359,6 +359,9 @@ impl Server {
         resist_adjust: Option<i32>,
         reflect_effectiveness: i32,
     ) {
+        if self.bot_spell_on_target_refused(caster, target, entry) {
+            return;
+        }
         // a revive spell on a player corpse
         if self.entity.corpses.contains_key(&target) {
             Box::pin(self.corpse_land(caster, target, entry)).await;

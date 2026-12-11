@@ -194,6 +194,42 @@ impl Server {
         Some(out)
     }
 
+    /// `Bot::SpellOnTarget` (bot.cpp:5980): a bot's detrimental spell never lands on a client or a bot (a resurrection
+    /// effect excepted), and an illusion never lands on a pet.
+    pub(crate) fn bot_spell_on_target_refused(
+        &self,
+        caster: u16,
+        target: u16,
+        spell: &crate::spell_data::SpellData,
+    ) -> bool {
+        if self
+            .entity
+            .npcs
+            .get(&caster)
+            .is_none_or(|n| n.bot.is_none())
+        {
+            return false;
+        }
+        let client_or_bot = self.entity.clients.contains_key(&target)
+            || self
+                .entity
+                .npcs
+                .get(&target)
+                .is_some_and(|n| n.bot.is_some());
+        if !spell.is_beneficial()
+            && client_or_bot
+            && !self.bot_spell_is("is_resurrection_effects", spell.id)
+        {
+            return true;
+        }
+        const SE_ILLUSION: i32 = 58;
+        self.entity
+            .npcs
+            .get(&target)
+            .is_some_and(|n| n.pet.is_some())
+            && spell.formula.effect_id.contains(&SE_ILLUSION)
+    }
+
     /// `Bot::GetBuffTargets(spell_target)`
     pub fn bot_buff_targets(&self, bot: u16, spell_target: Option<u16>) -> Vec<u16> {
         if self.rules.b("Bots:RaidBuffing") {
@@ -275,5 +311,23 @@ mod tests {
         sp.formula.target_type = 3;
         s.spells.insert_for_test(sp.clone());
         assert_eq!(s.spell_target_list(bot, bot, &sp), vec![bot]);
+    }
+
+    /// bot.cpp:5980: a bot's detrimental spell does not land on a client or a bot, a beneficial one does, and an NPC
+    /// is a fair target.
+    #[tokio::test]
+    async fn a_bots_detrimental_spell_spares_clients_and_bots() {
+        let (mut s, bot, npc, owner) = world().await;
+        let nuke = crate::spell_effects::tests::spell(601, 0, -100, 0, true);
+        let mut heal = crate::spell_effects::tests::spell(602, 0, 100, 0, false);
+        heal.formula.good_effect = 1;
+        assert!(s.bot_spell_on_target_refused(bot, owner, &nuke));
+        assert!(s.bot_spell_on_target_refused(bot, bot, &nuke));
+        assert!(!s.bot_spell_on_target_refused(bot, owner, &heal));
+        assert!(!s.bot_spell_on_target_refused(bot, npc, &nuke));
+        assert!(
+            !s.bot_spell_on_target_refused(npc, owner, &nuke),
+            "only a bot caster is held back"
+        );
     }
 }

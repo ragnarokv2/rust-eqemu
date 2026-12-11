@@ -236,6 +236,8 @@ pub enum Event {
     Despawn = 111,
     DespawnZone = 112,
     BotCreate = 113,
+    EquipItemBot = 116,
+    UnequipItemBot = 117,
     AugmentInsertClient = 114,
     AugmentRemoveClient = 115,
     DamageGiven = 118,
@@ -268,7 +270,7 @@ pub enum Event {
 }
 
 impl Event {
-    pub const ALL: [Event; 146] = [
+    pub const ALL: [Event; 148] = [
         Event::Say,
         Event::Trade,
         Event::Death,
@@ -386,6 +388,8 @@ impl Event {
         Event::Despawn,
         Event::DespawnZone,
         Event::BotCreate,
+        Event::EquipItemBot,
+        Event::UnequipItemBot,
         Event::AugmentInsertClient,
         Event::AugmentRemoveClient,
         Event::DamageGiven,
@@ -540,6 +544,8 @@ impl Event {
             Event::ExpGain => "event_exp_gain",
             Event::Payload => "event_payload",
             Event::LevelDown => "event_level_down",
+            Event::EquipItemBot => "event_equip_item_bot",
+            Event::UnequipItemBot => "event_unequip_item_bot",
             Event::GmCommand => "event_gm_command",
             Event::Despawn => "event_despawn",
             Event::DespawnZone => "event_despawn_zone",
@@ -700,6 +706,9 @@ pub(crate) struct Inner {
     pub extra_items: RefCell<Vec<ItemInfo>>,
     /// the augment ids of the item of the EVENT_LOOT_ADDED being run
     pub loot_augments: std::cell::Cell<[u32; 6]>,
+    /// the items of the bot event being run: the trade slots (null where empty) of EVENT_TRADE, the item of
+    /// EVENT_EQUIP_ITEM_BOT / EVENT_UNEQUIP_ITEM_BOT
+    pub bot_items: RefCell<Vec<Option<ItemInfo>>>,
 }
 
 /// The engine. Single-threaded (the zone loop owns it); `Lua` is not `Send`.
@@ -743,6 +752,7 @@ impl QuestEngine {
             player_ed: std::cell::Cell::new(0),
             extra_items: RefCell::new(vec![]),
             loot_augments: std::cell::Cell::new([0; 6]),
+            bot_items: RefCell::new(vec![]),
         });
         let e = QuestEngine(inner);
         e.0.reload(false);
@@ -952,6 +962,7 @@ impl QuestEngine {
 
     /// `QuestParserCollection::EventBot`: `bot.lua`, then `global_bot.lua` (first non-zero return wins).
     /// The script's `e.self` is the bot; the other event fields are the NPC event's.
+    #[allow(clippy::too_many_arguments)]
     pub fn event_bot(
         &self,
         event: Event,
@@ -960,7 +971,9 @@ impl QuestEngine {
         data: &str,
         extra_data: u32,
         extra_pointers: &[EntRef],
+        items: Vec<Option<ItemInfo>>,
     ) -> i32 {
+        self.0.bot_items.replace(items);
         let a = NpcArgs {
             event,
             npc: bot,
@@ -976,6 +989,7 @@ impl QuestEngine {
                 ret = self.0.call_npc(package, &a);
             }
         }
+        self.0.bot_items.replace(vec![]);
         ret
     }
 
@@ -1877,6 +1891,32 @@ impl Inner {
                     trade.set("self", self.ent(lua, EntRef::npc(a.npc))?)?;
                     trade.set("other", self.ent(lua, other)?)?;
                     t.set("trade", trade)?;
+                } else {
+                    // handle_bot_trade: the items of the bot's trade (null slots kept), the coin 0
+                    let trade = lua.create_table()?;
+                    for (i, it) in self.bot_items.borrow().iter().enumerate() {
+                        let inst = api::ItemInst {
+                            info: it.clone(),
+                            trade_slot: Some(i as u8),
+                            ..Default::default()
+                        };
+                        trade.set(format!("item{}", i + 1), lua.create_userdata(inst)?)?;
+                    }
+                    for coin in ["platinum", "gold", "silver", "copper"] {
+                        trade.set(coin, 0)?;
+                    }
+                    t.set("trade", trade)?;
+                }
+            }
+            // handle_bot_equip_item
+            Event::EquipItemBot | Event::UnequipItemBot => {
+                let mut f = a.data.split_whitespace();
+                let mut next = || f.next().and_then(|s| s.parse::<i32>().ok()).unwrap_or(0);
+                t.set("item_id", a.extra_data)?;
+                t.set("item_quantity", next())?;
+                t.set("slot_id", next())?;
+                if let Some(Some(i)) = self.bot_items.borrow().first() {
+                    t.set("item", lua.create_userdata(api::ItemInst::new(i.clone()))?)?;
                 }
             }
             Event::DamageGiven | Event::DamageTaken => {

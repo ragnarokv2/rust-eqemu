@@ -468,6 +468,53 @@ mod tests {
         assert_eq!(s.bot_item_by_slot(bot, invslot::slotSecondary), 0);
     }
 
+    /// bot.cpp:4376 `trade_event_exists`: with a `global_bot.lua` that has `event_trade`, an item the bot cannot
+    /// take (here a lore ring it already wears) goes to the script, with the item in `e.trade`, and is not
+    /// returned to the owner (the script gives the owner a sword to show it ran).
+    #[tokio::test]
+    async fn a_bot_script_takes_the_item_the_bot_refuses() {
+        let (mut s, bot, owner) = gear().await;
+        give(&mut s, bot, owner, 5004, -1).await;
+        assert_eq!(s.bot_has_item(bot, 5004), 15);
+        let dir = std::env::temp_dir().join(format!("zz_bottrade_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_bot.lua"),
+            "function event_trade(e) if e.trade.item1:GetID() == 5004 then e.other:SummonItem(5001) end end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        give(&mut s, bot, owner, 5004, -1).await;
+        s.quest_flush().await;
+        let c = s.cl(owner).unwrap();
+        assert!(
+            c.items.inv.get(invslot::slotCursor).is_none()
+                || c.items.inv.has_item(5004, 0, !0) == -1
+        );
+        assert!(
+            c.items.inv.has_item(5001, 0, !0) != -1,
+            "the script ran with the item"
+        );
+        assert_eq!(
+            c.items.inv.has_item(5004, 0, !0),
+            -1,
+            "the ring is not returned"
+        );
+        assert_eq!(s.bot_count_item(bot, 5004), 1);
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// bot.cpp:4266: a trade from the window is cancelled as upstream (the trade is `Trading`), a stranger's trade
     /// is too, and an engaged owner may not trade.
     #[tokio::test]

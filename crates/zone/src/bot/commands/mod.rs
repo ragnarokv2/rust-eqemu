@@ -18,6 +18,7 @@ use crate::gmcmd::Sep;
 pub mod actionable;
 pub mod actions;
 pub mod appearance;
+pub mod cast;
 pub mod db;
 pub mod heal_rotation;
 pub mod inspect;
@@ -346,6 +347,7 @@ impl Server {
             "bot_command_spelltype_ids" => self.bot_spell_type_window(id, sep, false),
             "bot_command_spelltype_names" => self.bot_spell_type_window(id, sep, true),
             "bot_command_update" => self.bot_command_update(id, sep),
+            "bot_command_cast" => self.bot_command_cast(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,
             "bot_command_release" => self.bot_release_or_suspend(id, sep, false),
             "bot_command_suspend" => self.bot_release_or_suspend(id, sep, true),

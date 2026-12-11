@@ -1971,3 +1971,49 @@ async fn findaliases_precombat_and_setassistee() {
         "Available botsettings management subcommands:"
     );
 }
+
+/// bot_default_settings.cpp:20-332: an option restores the defaults of the bot's class and stance, for one spell
+/// type or all; an unknown option names the help; one bot answers in its voice.
+#[tokio::test]
+async fn defaultsettings_restores_the_defaults() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 2);
+    let class = s.entity.npcs[&a].class_;
+    let defaults = crate::bot::spells::settings::Defaults {
+        class,
+        rules: &s.rules,
+        in_combat_buff_held: false,
+    };
+    let list = defaults.spell_settings(crate::bot::stance::BALANCED);
+    let default_delay = list[8].delay;
+    s.entity
+        .npcs
+        .get_mut(&a)
+        .unwrap()
+        .bot
+        .as_deref_mut()
+        .unwrap()
+        .spell_ai
+        .type_settings = list;
+    let delay = |s: &Server| {
+        s.entity.npcs[&a]
+            .bot
+            .as_deref()
+            .unwrap()
+            .spell_ai
+            .type_setting(8)
+            .unwrap()
+            .delay
+    };
+    run(&mut s, id, "^spelldelays dots 9000 spawned").await;
+    assert_eq!(delay(&s), 9000);
+    let (_, m) = run(&mut s, id, "^defaultsettings nonsense spawned").await;
+    assert!(m[0].starts_with("Incorrect argument, use "), "{m:?}");
+    assert_eq!(
+        run(&mut s, id, "^defaultsettings spelldelays dots spawned")
+            .await
+            .1,
+        vec!["Alpha says, 'My [DoT] Spell Delays were reset.'"]
+    );
+    assert_eq!(delay(&s), default_delay);
+}

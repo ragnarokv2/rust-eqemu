@@ -105,7 +105,7 @@ impl Server {
     }
 
     /// `Bot::DeleteBotSpellSetting` (bot.cpp:8330)
-    async fn bot_delete_spell_setting(&mut self, bot: u16, spell_id: u16) -> bool {
+    pub(super) async fn bot_delete_spell_setting(&mut self, bot: u16, spell_id: u16) -> bool {
         if !self.bot_valid_spell(spell_id) || self.bot_setting_of(bot, spell_id).is_none() {
             return false;
         }

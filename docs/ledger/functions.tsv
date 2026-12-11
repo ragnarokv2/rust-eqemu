@@ -514,7 +514,7 @@ zone/bot.cpp Bot::RemoveBotFromRaid	unknown		-
 zone/bot.cpp Bot::RemoveBotItem	unknown		-	
 zone/bot.cpp Bot::RemoveBotItemBySlot	unknown		-	
 zone/bot.cpp Bot::RequiresLoSForPositioning	unknown		-	
-zone/bot.cpp Bot::ResetBotSpellSettings	unknown		-	
+zone/bot.cpp Bot::ResetBotSpellSettings	present	crates/zone/src/bot/commands/defaults.rs	-	
 zone/bot.cpp Bot::ReturningFlagChecks	unknown		-	
 zone/bot.cpp Bot::RunToGoalWithJitter	unknown		-	
 zone/bot.cpp Bot::Save	present	crates/zone/src/bot/commands/manage.rs	-	
@@ -645,7 +645,7 @@ zone/bot_commands/bot_cast.cpp bot_command_cast	present	crates/zone/src/bot/comm
 zone/bot_commands/bot_class_race_list.cpp bot_command_class_race_list	present	crates/zone/src/bot/commands/lists.rs	-	
 zone/bot_commands/bot_click_item.cpp bot_command_click_item	present	crates/zone/src/bot/commands/lists.rs	-	
 zone/bot_commands/bot_copy_settings.cpp bot_command_copy_settings	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_default_settings.cpp bot_command_default_settings	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_default_settings.cpp bot_command_default_settings	present	crates/zone/src/bot/commands/defaults.rs	-	
 zone/bot_commands/bot_depart.cpp bot_command_depart	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_discipline.cpp bot_command_discipline	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_distance_ranged.cpp bot_command_distance_ranged	present	crates/zone/src/bot/commands/base_toggles.rs	-	

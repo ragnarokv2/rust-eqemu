@@ -21,6 +21,7 @@ pub mod appearance;
 pub mod base_toggles;
 pub mod cast;
 pub mod db;
+pub mod defaults;
 pub mod heal_rotation;
 pub mod inspect;
 pub mod inventory;
@@ -478,6 +479,7 @@ impl Server {
             "bot_command_bot_settings" => self.bot_command_bot_settings(id, sep).await,
             "bot_command_precombat" => self.bot_command_precombat(id, sep),
             "bot_command_set_assistee" => self.bot_command_set_assistee(id, sep),
+            "bot_command_default_settings" => self.bot_command_default_settings(id, sep).await,
             "bot_command_update" => self.bot_command_update(id, sep),
             "bot_command_cast" => self.bot_command_cast(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,

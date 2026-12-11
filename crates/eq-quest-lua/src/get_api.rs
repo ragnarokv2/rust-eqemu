@@ -40,6 +40,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetReverseFactionCon", Mob, Int),
     ("IsEliteMaterialItem", Mob, Int),
     ("GetHerosForgeModel", Mob, Int),
+    ("GetSkill", Mob, Int),
     ("GetSkillDmgAmt", Mob, Int),
     ("GetMeleeDamageMod_SE", Mob, Int),
     ("GetMeleeMinDamageMod_SE", Mob, Int),

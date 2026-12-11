@@ -403,6 +403,12 @@ impl Server {
             n.innate_procs.melee = Some((p.spell_id, i32::from(p.proc_chance)));
         }
         if let Some(ms) = n.merc.as_deref_mut() {
+            // an empty list disables the AI's autocast timer; a loaded one fires it at once
+            if spells.is_empty() {
+                ms.ai.autocast.disable();
+            } else {
+                ms.ai.autocast.trigger();
+            }
             ms.spells = spells;
         }
     }
@@ -621,6 +627,7 @@ impl Server {
             suspended: update_from_db && i.is_suspended,
             stance: STANCE_BALANCED,
             spells: vec![],
+            ai: crate::merc_ai::MercAi::new(n.class_),
         }));
         self.merc_load_equipment(&mut n).await;
         // LoadMercenaryBuffs: with a merc id the saved buffs come back and their rows are deleted

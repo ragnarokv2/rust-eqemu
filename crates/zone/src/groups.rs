@@ -1132,6 +1132,19 @@ impl Server {
     /// the language from it, the speaker too), unless they hide group chat; the other zones get it by world.
     pub async fn send_group_chat(&mut self, id: u16, language: u8, lang_skill: u8, message: &[u8]) {
         let sender_name = self.name_of(id);
+        self.group_chat_from(id, sender_name, language, lang_skill, message)
+            .await;
+    }
+
+    /// [`Self::send_group_chat`] for a speaker that is no client (a merc's `MercGroupSay`): the name is the speaker's.
+    pub(crate) async fn group_chat_from(
+        &mut self,
+        id: u16,
+        sender_name: String,
+        language: u8,
+        lang_skill: u8,
+        message: &[u8],
+    ) {
         let Some(gid) = self
             .groups
             .get_group_by_client_name(&sender_name)

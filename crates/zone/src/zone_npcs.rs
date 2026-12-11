@@ -1316,6 +1316,8 @@ impl Server {
         for id in bots {
             self.bot_process(id).await;
         }
+        // Merc::Process (merc_process.rs): a merc is never given NPC::Process
+        self.merc_process_all().await;
         self.scan_npc_aggro();
         self.npc_to_npc_aggro_scan();
         self.sync_aggro();
@@ -1386,6 +1388,10 @@ impl Server {
                     if n.moving {
                         movement::stop_navigation(n);
                     }
+                    continue;
+                }
+                // a merc's Process (merc_process.rs) ran before the loop; a depopping one goes through the removal
+                if n.merc.is_some() && !n.p_depop {
                     continue;
                 }
                 // Bot::AI_Process (bot/ai.rs): an engaged bot still falls through to the NPC code

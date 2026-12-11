@@ -12,16 +12,15 @@ use std::time::Duration;
 
 use eq_rof2::ops;
 
-use crate::merc_common::{dummy_type, hire, sees_heal, spawn_npc, tweaks};
+use crate::merc_common::{dummy_type, engage, hire, hire_at, sees_heal, spawn_dummy, tweaks};
 
 #[test]
 fn a_tank_merc_fights_what_its_owner_attacks() {
     let t = tweaks(&[&dummy_type(1900070, "Dummy_MercFight")]);
     crate::common::run_with(t, |st| async move {
         let (mut gm, merc, _name) = hire(&st, "mercfightgm", "Mercfightgm", 1).await;
-        let dummy = spawn_npc(&mut gm, 1900070).await;
-        gm.target_id(dummy);
-        gm.auto_attack(true);
+        let dummy = spawn_dummy(&mut gm, 1900070, "Dummy_MercFight").await;
+        engage(&gm, dummy);
         // the merc joins the fight: damage from its entity on the dummy
         gm.wait_until(
             move |m| {
@@ -151,5 +150,110 @@ fn a_healer_merc_heals_a_wounded_group_member() {
         );
         gm.camp(Duration::from_millis(500)).await.expect("camp");
         b.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}
+
+#[test]
+fn a_caster_merc_nukes_what_its_owner_attacks() {
+    let t = tweaks(&[&dummy_type(1900071, "Dummy_MercNuke")]);
+    crate::common::run_with(t, |st| async move {
+        let (mut gm, merc, _name) = hire_at(&st, "mercnukegm", "Mercnukegm", 3, 20).await;
+        let dummy = spawn_dummy(&mut gm, 1900071, "Dummy_MercNuke").await;
+        engage(&gm, dummy);
+        // a spell's damage packet (the third field is the spell id, 65535 for a swing): Blast of Cold from the merc
+        gm.wait_until(
+            move |m| {
+                m.damage_seen
+                    .iter()
+                    .any(|&(t, s, spell, _)| t == dummy && s == merc && spell == 372)
+            },
+            Duration::from_secs(90),
+        )
+        .await
+        .unwrap_or_else(|e| {
+            panic!(
+                "the merc nuked the dummy: {e:?} {:?}",
+                gm.with_model(|m| (m.damage_seen.clone(), m.texts.clone()))
+            )
+        });
+        gm.auto_attack(false);
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}
+
+#[test]
+fn a_melee_dps_merc_swings_at_what_its_owner_attacks() {
+    let t = tweaks(&[&dummy_type(1900072, "Dummy_MercMelee")]);
+    crate::common::run_with(t, |st| async move {
+        // template 4: a rogue (class 9, melee DPS)
+        let (mut gm, merc, _name) = hire(&st, "mercrogue", "Mercrogue", 4).await;
+        let dummy = spawn_dummy(&mut gm, 1900072, "Dummy_MercMelee").await;
+        engage(&gm, dummy);
+        gm.wait_until(
+            move |m| {
+                m.damage_seen
+                    .iter()
+                    .any(|&(t, s, spell, _)| t == dummy && s == merc && spell == 0xFFFF)
+            },
+            Duration::from_secs(90),
+        )
+        .await
+        .unwrap_or_else(|e| {
+            panic!(
+                "the rogue merc swung at the dummy: {e:?} {:?}",
+                gm.with_model(|m| (m.damage_seen.clone(), m.texts.clone()))
+            )
+        });
+        gm.auto_attack(false);
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}
+
+#[test]
+fn a_merc_casts_its_burn_spell_only_in_the_burn_stance() {
+    let t = tweaks(&[&dummy_type(1900073, "Dummy_MercBurn")]);
+    crate::common::run_with(t, |st| async move {
+        // template 5: a wizard with Blast of Cold (372) for every stance and Frost Bolt (54) for stance 7 (Burn)
+        // only; it hires in Balanced
+        let (mut gm, merc, _name) = hire_at(&st, "mercburn", "Mercburn", 5, 20).await;
+        let dummy = spawn_dummy(&mut gm, 1900073, "Dummy_MercBurn").await;
+        engage(&gm, dummy);
+        let cast = move |spell: u32| {
+            move |m: &eq_bot::Model| {
+                m.damage_seen
+                    .iter()
+                    .any(|&(t, s, sp, _)| t == dummy && s == merc && sp == spell)
+            }
+        };
+        // in Balanced the merc casts Blast of Cold, and Frost Bolt is not on its list
+        gm.wait_until(cast(372), Duration::from_secs(90))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the merc nuked in Balanced: {e:?} {:?}",
+                    gm.with_model(|m| m.damage_seen.clone())
+                )
+            });
+        assert!(
+            !gm.with_model(cast(54)),
+            "the merc cast the Burn spell in Balanced: {:?}",
+            gm.with_model(|m| m.damage_seen.clone())
+        );
+        // OP_MercenaryCommand: the second stance slot of the template, Burn
+        let mut cmd = Vec::new();
+        for v in [1u32, 1] {
+            cmd.extend_from_slice(&v.to_le_bytes());
+        }
+        gm.send_raw(ops::OP_MercenaryCommand, cmd);
+        gm.wait_until(cast(54), Duration::from_secs(90))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the merc cast Frost Bolt in Burn: {e:?} {:?}",
+                    gm.with_model(|m| m.damage_seen.clone())
+                )
+            });
+        gm.auto_attack(false);
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
     });
 }

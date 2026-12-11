@@ -621,11 +621,12 @@ const ROUND39: &[(&str, &str, &str)] = &[(
     "4321",
 )];
 
-/// Round 40: experience by the level (its effect on GetEXP is not asserted: see the notes), a warrior has no spells to scribe, the random calls only must not break
+/// Round 40: experience by the level (level 60 is over the maximum level of the rules, so the experience becomes the
+/// maximum level's: 83200000), a warrior has no spells to scribe, the random calls only must not break
 const ROUND40: &[(&str, &str, &str)] = &[(
-    "g7e0 = e.self:GetEXP(); e.self:AddLevelBasedExp(50); e.self:LearnRecipe(99999999); e.self:CheckSpecializeIncrease(200); e.self:ForageItem(); e.self:GoFish()",
-    "tostring(e.self:CalcEXP(60) >= 0) .. ',' .. #e.self:GetScribeableSpells(1, 60) .. ',' .. e.self:ScribeSpells(1, 60)",
-    "true,0,0",
+    "e.self:AddLevelBasedExp(50); e.self:LearnRecipe(99999999); e.self:CheckSpecializeIncrease(200); e.self:ForageItem(); e.self:GoFish()",
+    "e.self:GetEXP() .. ',' .. tostring(e.self:CalcEXP(60) >= 0) .. ',' .. #e.self:GetScribeableSpells(1, 60) .. ',' .. e.self:ScribeSpells(1, 60)",
+    "83200000,true,0,0",
 )];
 
 fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {

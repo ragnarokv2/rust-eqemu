@@ -587,6 +587,36 @@ async fn level_based_exp_mods_and_the_task_reward_rule() {
     assert_eq!(rule_off, full);
 }
 
+// Client::AddLevelBasedExp is SetEXP(GetEXP() + award): over the maximum level of the rules the experience is the
+// maximum level's, or with Character:KeepLevelOverMax within the level the character has.
+#[tokio::test]
+async fn level_based_exp_over_the_maximum_level() {
+    use crate::spell_effects::tests::zone_fixture;
+    let gained = |keep: &'static str| async move {
+        let (mut s, c, _) = zone_fixture();
+        s.rules.set("Character:KeepLevelOverMax", keep);
+        s.rules.set("Character:MaxExpLevel", "40");
+        {
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.exp_enabled = true;
+            cl.data_loaded = true;
+            cl.pp.race = 1;
+            cl.level = 60;
+            cl.pp.level = 60;
+            cl.pp.exp = 616_137_024;
+        }
+        s.client_add_level_based_exp(c, 50, 0, false, crate::death::EXP_SOURCE_QUEST)
+            .await;
+        let m = crate::combat::client_mob(&s.entity.clients[&c], &s.combat_data, &s.rules);
+        let exp_for = |l: u16| s.rules.f().exp_for_level(&m, &s.rules.formula, l);
+        (s.entity.clients[&c].pp.exp, exp_for(41), exp_for(61))
+    };
+    let (exp, at_max, _) = gained("false").await;
+    assert_eq!(exp, at_max);
+    let (exp, _, next) = gained("true").await;
+    assert_eq!(exp, next);
+}
+
 // Mob::DoSpecialAttackDamage's backstab: Combat:RogueBackstabHasteCorrection scales the accuracy by the ratio of the
 // button's cooldown (spell haste only) to the intended one (spell and worn haste).
 #[test]

@@ -1449,7 +1449,13 @@ impl Server {
         }
         if check > max_level {
             check = max_level;
-            set_exp = exp_for(max_level);
+            // Client::SetEXP: over the maximum level the experience stays within the current level when
+            // Character:KeepLevelOverMax is on, else it is the maximum level's
+            set_exp = if self.rules.b("Character:KeepLevelOverMax") {
+                exp_for(u16::from(c.level) + 1)
+            } else {
+                exp_for(max_level)
+            };
         }
         c.pp.exp = set_exp;
         if u16::from(c.level) != check && check < max_level {

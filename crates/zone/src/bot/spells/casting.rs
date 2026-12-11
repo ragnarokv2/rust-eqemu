@@ -542,10 +542,8 @@ impl Server {
         if !self.check_spell_level_restriction(tar, bot, &spell) {
             return false;
         }
-        if beneficial {
-            if self.is_blocked_buff(tar, spell_id) {
-                return false;
-            }
+        if beneficial && self.is_blocked_buff(tar, spell_id) {
+            return false;
         }
         if !self.bot_can_cast_spell_type(bot, spell_type, spell_id, tar) {
             return false;

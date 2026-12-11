@@ -223,7 +223,7 @@ mod tests {
     /// the copies clear the whole list of the target first and copy one flag.
     #[tokio::test]
     async fn a_bot_blocks_the_buffs_it_lists() {
-        let (mut s, bot, npc, _) = world().await;
+        let (mut s, bot, _, _) = world().await;
         s.spells.insert_for_test(spell(500, 0, 1, 0, false));
         s.spells.insert_for_test(spell(501, 0, 1, 0, false));
         s.rules.set("Bots:AllowBotBlockedBuffs", "true");

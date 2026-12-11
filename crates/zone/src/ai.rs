@@ -548,8 +548,9 @@ impl Server {
         let Some(n) = self.entity.npcs.get(&id) else {
             return;
         };
-        // (a bot has Bot::AI_Process of its own: bot/ai.rs)
-        if !n.spawned || n.p_depop || n.pet.is_some() || n.bot.is_some() {
+        // (a bot has Bot::AI_Process of its own: bot/ai.rs; a merc has Merc::AI_Process, merc_process.rs: the NPC-only
+        // hate wipe of NPC::AI_Process never runs for it, or a merc would lose the NPC it fights within a pass)
+        if !n.spawned || n.p_depop || n.pet.is_some() || n.bot.is_some() || n.merc.is_some() {
             return;
         }
         let engaged = !n.combat.hate.is_empty();

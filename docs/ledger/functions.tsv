@@ -565,7 +565,7 @@ zone/bot.cpp Bot::TryAutoDefend	present	crates/zone/src/bot/auto_defend.rs	-
 zone/bot.cpp Bot::TryBardMovementCasts	present	crates/zone/src/bot/spells/ai_check.rs	-	
 zone/bot.cpp Bot::TryEvade	present	crates/zone/src/bot/evade.rs	-	
 zone/bot.cpp Bot::TryFacingTarget	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
-zone/bot.cpp Bot::TryFinishingBlow	unknown		-	
+zone/bot.cpp Bot::TryFinishingBlow	present	crates/eq-formulas/src/combat.rs	-	
 zone/bot.cpp Bot::TryIdleChecks	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::TryItemClick	present	crates/zone/src/bot/click.rs	-	
 zone/bot.cpp Bot::TryMeditate	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
@@ -7057,7 +7057,7 @@ zone/merc.cpp Merc::AICastSpell	present	crates/zone/src/merc_cast.rs	-
 zone/merc.cpp Merc::AIDoSpellCast	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::AI_EngagedCastCheck	present	crates/zone/src/merc_cast.rs	-	
 zone/merc.cpp Merc::AI_IdleCastCheck	present	crates/zone/src/merc_cast.rs	-	
-zone/merc.cpp Merc::AI_Process	present	crates/zone/src/combat.rs	-	
+zone/merc.cpp Merc::AI_Process	present	crates/zone/src/ai.rs	-	
 zone/merc.cpp Merc::AI_Start	present	crates/zone/src/merc_ai.rs	-	
 zone/merc.cpp Merc::AI_Stop	present	crates/zone/src/merc_process.rs	-	
 zone/merc.cpp Merc::AddItem	present	crates/zone/src/merc_update.rs	-	

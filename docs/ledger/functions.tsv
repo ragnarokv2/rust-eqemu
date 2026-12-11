@@ -537,11 +537,11 @@ zone/bot.cpp Bot::SetDefaultBotStance	present	crates/zone/src/bot/mod.rs	-
 zone/bot.cpp Bot::SetDisciplineReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::SetEndurance	present	crates/zone/src/bot/endurance.rs	-	
 zone/bot.cpp Bot::SetExpansionBitmask	present	crates/zone/src/bot/spawn.rs	-	evidence.tsv
-zone/bot.cpp Bot::SetFollowMob	present	crates/zone/src/bot/owner.rs	-	
+zone/bot.cpp Bot::SetFollowMob	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::SetGuardMode	present	crates/zone/src/bot/commands/orders.rs	-	
 zone/bot.cpp Bot::SetHoldMode	present	crates/zone/src/bot/commands/orders.rs	-	
 zone/bot.cpp Bot::SetItemReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
-zone/bot.cpp Bot::SetLeashOwner	present	crates/zone/src/bot/owner.rs	-	
+zone/bot.cpp Bot::SetLeashOwner	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::SetLevel	present	crates/zone/src/bot/level.rs	-	
 zone/bot.cpp Bot::SetMyCastingForHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::SetOwnerTarget	present	crates/zone/src/bot/ai.rs	-	
@@ -573,7 +573,7 @@ zone/bot.cpp Bot::TryNonCombatMovementChecks	present	crates/zone/src/bot/ai.rs	-
 zone/bot.cpp Bot::TryPursueTarget	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::UpdateBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::UpdateGroupCastingRoles	present	crates/zone/src/group_npc.rs	-	
-zone/bot.cpp Bot::UseDiscipline	unknown		-	
+zone/bot.cpp Bot::UseDiscipline	excluded	called by nothing upstream (grep zone/); lua_bot does not bind it	-	evidence.tsv
 zone/bot.cpp Bot::UseHealRotationAdaptiveTargeting	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::UseHealRotationFastHeals	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::ValidStateCheck	present	crates/zone/src/bot/commands/orders.rs	-	

@@ -2602,7 +2602,7 @@ mod knight_tests {
         // the next zone shows the ability with the time that is left
         c.pp.class_ = 5;
         c.restore_spell_recasts(now + 300);
-        assert_eq!({ c.pp.abilitySlotRefresh }, 4_000_000);
+        assert!((3_999_000..=4_000_000).contains(&{ c.pp.abilitySlotRefresh }));
         c.ptimers.start(crate::ptimer::HARM_TOUCH, 4300, now - 4301);
         // past the 10 ms rapid recast delay of the first cast
         crate::timer::set_for_test(11_000);

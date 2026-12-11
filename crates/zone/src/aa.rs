@@ -497,6 +497,36 @@ impl<'a> Env<'a> {
         true
     }
 
+    /// `Bot::LoadAAs` (bot.cpp:1307): the ranks a mob of this level, class, race and expansions can use, by the
+    /// points of each ability (expendables and abilities without a first rank are skipped), and their bonuses.
+    pub fn load_bot_aas(&self) -> ClientAa {
+        let mut state = ClientAa::default();
+        let level = i32::from(self.who.level);
+        for a in self.data.abilities.values() {
+            let Some(first) = self.data.rank(a.first_rank_id) else {
+                continue;
+            };
+            if a.charges > 0 || first.level_req > level {
+                continue;
+            }
+            let mut points = 0;
+            let mut current = Some(first);
+            let mut seen = HashSet::new();
+            while let Some(r) = current {
+                if !seen.insert(r.id) || r.level_req > level || !self.can_use(Some(r)) {
+                    break;
+                }
+                current = self.data.next_of(r);
+                points += 1;
+            }
+            if points > 0 {
+                self.set_aa(&mut state, first.id, points, 0);
+            }
+        }
+        state.bonuses = self.calc_bonuses(&state);
+        state
+    }
+
     /// Ability::GetMaxLevel
     pub fn max_level(&self, ability: &Ability) -> i32 {
         let mut max = 0;
@@ -748,11 +778,14 @@ impl Server {
     pub(crate) fn aa_subject(&self, id: u16) -> Option<Subject> {
         match self.entity.clients.get(&id) {
             Some(c) => Some(Subject::of(c)),
-            None => self
-                .entity
-                .npcs
-                .get(&id)
-                .map(|n| Subject::of_npc(n, self.rules.i("World:ExpansionSettings") as u32)),
+            None => self.entity.npcs.get(&id).map(|n| match n.bot.as_deref() {
+                // Mob::CanUseAlternateAdvancementRank: a bot's expansions and its own race
+                Some(b) => Subject {
+                    base_race: b.base_race,
+                    ..Subject::of_npc(n, b.expansion_bitmask as u32)
+                },
+                None => Subject::of_npc(n, self.rules.i("World:ExpansionSettings") as u32),
+            }),
         }
     }
 
@@ -1055,12 +1088,24 @@ impl Server {
     }
 
     /// Mob::GetAlternateAdvancementCooldownReduction: HastenedAASkill effects of the owned ranks
-    fn aa_cooldown_reduction(&self, data: &AaData, id: u16, ability_id: i32) -> i32 {
-        let Some(c) = self.entity.clients.get(&id) else {
+    pub(crate) fn aa_cooldown_reduction(&self, data: &AaData, id: u16, ability_id: i32) -> i32 {
+        let Some(ranks) = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| &c.aa.ranks)
+            .or_else(|| {
+                self.entity
+                    .npcs
+                    .get(&id)
+                    .and_then(|n| n.aa.as_ref())
+                    .map(|a| &a.ranks)
+            })
+        else {
             return 0;
         };
         let mut total = 0i32;
-        for (&aa, &(value, _)) in &c.aa.ranks {
+        for (&aa, &(value, _)) in ranks {
             let Some((_, rank)) = data.ability_and_rank(aa, value as i32) else {
                 continue;
             };

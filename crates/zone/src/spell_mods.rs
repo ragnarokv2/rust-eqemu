@@ -1457,6 +1457,27 @@ impl Server {
             m.focus[k] = v;
         }
         m.base_effect_focus = base_effect_focus;
+        if m.is_bot {
+            // Bot::GetActSpellDuration's AAs
+            use crate::bot::aas::*;
+            let points = |s: &Self, rank: i32| s.bot_get_aa(id, rank) as i32;
+            if spell.is_beneficial() {
+                let mastery = points(self, AA_SPELL_CASTING_REINFORCEMENT_MASTERY);
+                m.bot_aa_dur_increase += match points(self, AA_SPELL_CASTING_REINFORCEMENT) {
+                    1 => 5,
+                    2 => 15,
+                    3 => 30 + if mastery == 1 { 20 } else { 0 },
+                    _ => 0,
+                };
+                if mastery != 0 {
+                    m.bot_aa_dur_increase += 20;
+                }
+            }
+            // IsMesmerizeSpell: SE_Mez (31)
+            if spell.formula.effect_id.contains(&31) {
+                m.bot_aa_dur_tics += points(self, AA_MESMERIZATION_MASTERY);
+            }
+        }
         if let Some(v) = base {
             m.focus[focus::FC_BASE_EFFECTS] = v;
         }

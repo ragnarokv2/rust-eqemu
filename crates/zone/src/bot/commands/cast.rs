@@ -1,7 +1,5 @@
 //! `^cast` (zone/bot_commands/bot_cast.cpp): commands bots to force cast a spell type or one spell.
 //!
-//! TODO(AA): `^cast aa #`, `harmtouch` and `layonhands` (`Bot::GetAA`, `GetSpellByAA`, `AttemptAACastSpell`): bots
-//! have no alternate advancement yet, so no bot qualifies and the closing message follows.
 //! TODO(B6): `helper_send_usage_required_bots` reads the commanded spell type minimum levels
 //! (`MapCommandedSpellTypeMinLevels`), not built yet: it answers as for an empty map.
 //! Upstream UB not copied: `c->CastToBot()->GetNeedsCured(tar)` casts the client to a bot; the cure check asks the
@@ -234,6 +232,7 @@ impl Server {
         let mut ab_arg = 2;
         let (mut spell_type, mut sub_type, mut sub_target_type) = (u16::MAX, u16::MAX, u16::MAX);
         let (mut aa_type, mut by_spell_id, mut chosen) = (false, false, u16::MAX);
+        let mut aa_id = 0i32;
         if matches!(arg1.as_str(), "aa" | "harmtouch" | "layonhands") {
             if !self.rules.b("Bots:AllowCastAAs") {
                 self.bot_msg(
@@ -243,13 +242,28 @@ impl Server {
                 );
                 return;
             }
-            // TODO(AA): the AA of harmtouch / layonhands by rank, and `zone->GetAlternateAdvancementAbility(id)`
-            if arg1 == "aa" {
-                if !sep.is_number(2) || self.zone.is_none() {
-                    self.bot_msg(id, chat::YELLOW, "You must enter an AA ID.");
-                    return;
-                }
+            // aaHarmTouch, aaLayonHands (the rank ids)
+            let by_rank = |s: &Self, rank: i32| {
+                s.zone
+                    .as_ref()
+                    .and_then(|z| z.aa.ability_by_rank(rank))
+                    .map_or(0, |a| a.id)
+            };
+            if arg1 == "harmtouch" {
+                aa_id = by_rank(self, 7800);
+            } else if arg1 == "layonhands" {
+                aa_id = by_rank(self, 7850);
+            } else if !sep.is_number(2)
+                || !self
+                    .zone
+                    .as_ref()
+                    .is_some_and(|z| z.aa.ability(to_int(&arg2) as i32).is_some())
+            {
+                self.bot_msg(id, chat::YELLOW, "You must enter an AA ID.");
+                return;
+            } else {
                 ab_arg += 1;
+                aa_id = to_int(&arg2) as i32;
             }
             aa_type = true;
         }
@@ -461,25 +475,46 @@ impl Server {
                 }
             }
             if aa_type {
-                // TODO(AA): GetAA / GetSpellByAA / AttemptAACastSpell
+                let first_rank = self
+                    .zone
+                    .as_ref()
+                    .and_then(|z| z.aa.ability(aa_id))
+                    .map_or(0, |a| a.first_rank_id);
+                if self.bot_get_aa(b, first_rank) == 0 {
+                    continue;
+                }
+                let Some((spell_id, rank)) = self.bot_spell_by_aa(b, aa_id) else {
+                    continue;
+                };
+                if !self.valid_spell(i32::from(spell_id)) {
+                    continue;
+                }
+                let requires_los = !self.spells.get(spell_id).is_some_and(|sp| {
+                    self.with_spell_ctx(|c| {
+                        crate::bot::spells::spdat::is_any_heal(sp, c)
+                            && !crate::bot::spells::spdat::is_pbae(sp, c)
+                    })
+                });
+                let nt = new_tar.unwrap_or(b);
+                let los = !requires_los || self.do_los_checks(b, nt);
+                if let Some(s) = self
+                    .entity
+                    .npcs
+                    .get_mut(&b)
+                    .and_then(|n| n.bot.as_deref_mut())
+                {
+                    s.spell_ai.has_los = los;
+                }
+                if !self.bot_attempt_aa_cast_spell(b, tar, spell_id, &rank) {
+                    continue;
+                }
+                first.get_or_insert(b);
+                success += 1;
                 continue;
             }
             if by_spell_id {
-                let can = self
-                    .entity
-                    .npcs
-                    .get(&b)
-                    .and_then(|n| n.bot.as_deref())
-                    .and_then(|s| s.spell_ai.lists.as_ref())
-                    .is_some_and(|l| {
-                        l.spells.iter().any(|s| s.spellid == chosen)
-                            && l.spells
-                                .iter()
-                                .find(|s| s.spellid == chosen)
-                                .is_some_and(|s| {
-                                    i32::from(s.minlevel) <= i32::from(self.entity.npcs[&b].level)
-                                })
-                    });
+                // Bot::CanUseBotSpell
+                let can = self.bot_can_use_bot_spell(b, chosen);
                 if !can {
                     continue;
                 }
@@ -522,8 +557,12 @@ impl Server {
             }
         }
         let type_name = if aa_type {
-            // TODO(AA): the AA's name
-            "AA".to_string()
+            let first_rank = self
+                .zone
+                .as_ref()
+                .and_then(|z| z.aa.ability(aa_id))
+                .map_or(0, |a| a.first_rank_id);
+            self.aa_name(first_rank)
         } else if by_spell_id {
             "Forced".to_string()
         } else if sub_type == u16::MAX {

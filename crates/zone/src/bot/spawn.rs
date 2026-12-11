@@ -353,6 +353,7 @@ impl Server {
         // the owner is told when the bot has no spells (bot.cpp:3666)
         self.bot_load_spell_settings(id).await;
         self.bot_load_blocked_buffs(id).await;
+        self.bot_load_aas(id);
         if !self.bot_load_spell_lists(id).await {
             let text = format!(
                 "Failed to load spells for '{}' (ID {}).",

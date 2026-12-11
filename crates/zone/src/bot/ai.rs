@@ -6,7 +6,7 @@
 //! (`GetBotTarget`, combat range, positioning, `DoClassAttacks`). Not yet here: `TryAutoDefend`,
 //! `TryIdleChecks` (idle casting and meditation, B6) and `SetOwnerTarget` (the attack flag, B5c).
 
-use crate::bot::process::AiEvent;
+use crate::bot::process::{AiEvent, PetAi};
 use crate::movement::{self, Ctx, Mode};
 use crate::npc::Npc;
 use crate::random::ZoneRandom;
@@ -217,11 +217,22 @@ fn non_combat_movement(ctx: &mut Ctx, n: &mut Npc, follow_pos: [f32; 4], casting
     false
 }
 
-/// `Bot::SetOwnerTarget` (bot.cpp:3518) without the pet: the orders end; unless holding or passive, the
-/// owner's flagged target becomes the only enemy and the target.
+/// An order to the bot's pet, for the server's pass (`Server::bot_pet_order`); a bot with no pet ignores it there.
+fn pet(n: &mut Npc, order: PetAi) {
+    if let Some(b) = n.bot.as_deref_mut() {
+        b.process.events.push(AiEvent::Pet(order));
+    }
+}
+
+/// `Bot::SetOwnerTarget` (bot.cpp:3518): the orders end (a pet that pulled or returned follows again); unless
+/// holding or passive, the owner's flagged target becomes the only enemy and the target, and a pet that listens
+/// attacks it.
 fn set_owner_target(n: &mut Npc, plan: &Plan) -> Option<Target> {
     let b = n.bot.as_deref_mut()?;
     b.process.combat_round_alert = false;
+    if b.orders.pulling || b.orders.returning {
+        b.process.events.push(AiEvent::Pet(PetAi::Follow));
+    }
     b.orders.attack = false;
     b.orders.attacking = false;
     b.orders.pull = false;
@@ -238,13 +249,14 @@ fn set_owner_target(n: &mut Npc, plan: &Plan) -> Option<Target> {
         if let Some(b) = n.bot.as_deref_mut() {
             b.orders.attacking = true;
         }
+        pet(n, PetAi::Attack(t.id));
         return Some(t);
     }
     None
 }
 
-/// `Bot::BotPullerProcess` (bot.cpp:3549) without the pet: the pull order ends; unless holding or passive, the
-/// owner's target is announced, becomes the only enemy and the target, and this bot pulls.
+/// `Bot::BotPullerProcess` (bot.cpp:3549): the pull order ends and the pet follows again; unless holding or passive,
+/// the owner's target is announced, becomes the only enemy and the target, and this bot pulls (the pet stands by).
 fn puller_process(n: &mut Npc, plan: &Plan) -> Option<Target> {
     let b = n.bot.as_deref_mut()?;
     b.orders.attack = false;
@@ -252,6 +264,7 @@ fn puller_process(n: &mut Npc, plan: &Plan) -> Option<Target> {
     b.orders.pull = false;
     b.orders.pulling = false;
     b.orders.returning = false;
+    b.process.events.push(AiEvent::Pet(PetAi::FollowClearGuard));
     let (hold, passive) = (b.orders.hold, b.stance == crate::bot::stance::PASSIVE);
     if hold || passive {
         return None;
@@ -263,15 +276,18 @@ fn puller_process(n: &mut Npc, plan: &Plan) -> Option<Target> {
     n.combat.hate.clear();
     n.combat.hate.add(t.id, 1, 1);
     set_target(n, t.id);
+    pet(n, PetAi::PullGuard);
     Some(t)
 }
 
 /// `Bot::PullingFlagChecks` (bot.cpp:3309): false when the checks ended the pull (no target: the fight is
 /// off; a target that has someone on its hate list: the pull worked and the bot returns).
-/// Not yet: the pet and `SendRemovePlayerState(Aggressive)`.
+/// The pet follows again, or is held back from (or joins) the fight that the pull started. Not yet:
+/// `SendRemovePlayerState(Aggressive)`.
 fn pulling_flag_checks(n: &mut Npc, plan: &Plan) -> bool {
     let Some(t) = plan.target else {
         clear_fight(n);
+        pet(n, PetAi::FollowClearGuard);
         return false;
     };
     if t.has_hate {
@@ -279,6 +295,7 @@ fn pulling_flag_checks(n: &mut Npc, plan: &Plan) -> bool {
             b.orders.pulling = false;
             b.orders.returning = true;
         }
+        pet(n, PetAi::PullHated(t.id));
         return false;
     }
     true
@@ -305,6 +322,8 @@ fn returning_flag_checks(n: &mut Npc, plan: &Plan) -> bool {
     };
     if target_check && returned {
         clear_fight(n);
+        pet(n, PetAi::FollowClearGuard);
+        pet(n, PetAi::BackOff);
         return false;
     }
     true
@@ -579,6 +598,10 @@ pub(crate) fn prepare(n: &mut Npc, plan: &mut Plan) {
         .target
         .filter(|_| n.combat.target.is_some() && !passive)
     else {
+        // GetBotTarget: the flags of a pull end and the pet follows again
+        if pulling || returning {
+            pet(n, PetAi::FollowClearGuard);
+        }
         clear_fight(n);
         // `BotMeditate(IsSitting())`, for the server's pass
         if let Some(b) = n.bot.as_deref_mut() {
@@ -608,7 +631,11 @@ pub(crate) fn prepare(n: &mut Npc, plan: &mut Plan) {
         || (!attacking && !t.has_los)
         || !t.attack_allowed
     {
-        // RemoveFromHateList(tar), SetTarget(nullptr), the flags go; a puller's too
+        // RemoveFromHateList(tar), SetTarget(nullptr), the flags go; a puller's too (and the pet follows again)
+        pet(n, PetAi::Drop(t.id));
+        if pulling || returning {
+            pet(n, PetAi::FollowClearGuard);
+        }
         n.combat.hate.remove(t.id);
         n.combat.target = None;
         if let Some(b) = n.bot.as_deref_mut() {
@@ -624,6 +651,10 @@ pub(crate) fn prepare(n: &mut Npc, plan: &mut Plan) {
             movement::stop_navigation(n);
         }
         return;
+    }
+    // "This causes conflicts with default pet handler": a pet that listens takes the target, but not in a pull
+    if !pulling && !returning {
+        pet(n, PetAi::Target(t.id));
     }
     // DivineAura: a bot under it does not fight
     if n.buffs.divine_aura {
@@ -769,6 +800,10 @@ fn engaged_step(ctx: &mut Ctx, n: &mut Npc, mut plan: Plan, rng: &mut dyn ZoneRa
     if (plan.owner_pulling && !pulling && !returning) || plan.pull_hold {
         return true;
     }
+    // "End not in combat range": while the owner's bots pull, the pet of one that fights stands down
+    if plan.owner_pulling {
+        pet(n, PetAi::StandDown);
+    }
     if plan.at_range && !pulling {
         // the casting pass (before the movement) found nothing to cast and a ranged bot shot there; the others swing
         if !plan.busy
@@ -796,6 +831,7 @@ fn engaged_step(ctx: &mut Ctx, n: &mut Npc, mut plan: Plan, rng: &mut dyn ZoneRa
     } else {
         n.combat.hate.clear();
         n.combat.target = None;
+        pet(n, PetAi::BackOff);
     }
     true
 }
@@ -903,7 +939,16 @@ pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) ->
     if plan.engaged {
         return true;
     }
-    // DoOutOfCombatChecks: the orders end, the target goes
+    // DoOutOfCombatChecks: the flags of a pull end (and the pet follows again) when it was this bot's or nobody's, the
+    // target goes, and a pet that is held back forgets the fight
+    if n.bot
+        .as_deref()
+        .is_some_and(|b| b.orders.pulling || b.orders.returning)
+        || !plan.owner_pulling
+    {
+        pet(n, PetAi::FollowClearGuard);
+    }
+    pet(n, PetAi::BackOff);
     n.combat.target = None;
     if let Some(b) = n.bot.as_deref_mut() {
         b.process.combat_round_alert = false;
@@ -989,6 +1034,7 @@ impl crate::Server {
                     }
                     crate::bot::process::AiEvent::Interrupt => self.interrupt_active_spell(id),
                     crate::bot::process::AiEvent::Meditate => self.bot_meditate(id),
+                    crate::bot::process::AiEvent::Pet(o) => self.bot_pet_order(id, o),
                 }
             }
         }
@@ -1853,10 +1899,17 @@ mod tests {
         let b = n.bot.as_deref().unwrap();
         assert!(handled && b.orders.pulling && !b.orders.pull);
         assert_eq!(n.combat.target, Some(9));
+        // the pet follows again (bot.cpp:3556), then the pull is told, then the pet stands by (bot.cpp:3581)
         assert_eq!(
             b.process.events,
-            vec![AiEvent::Pulling(9), AiEvent::Interrupt]
+            vec![
+                AiEvent::Pet(PetAi::FollowClearGuard),
+                AiEvent::Pulling(9),
+                AiEvent::Interrupt,
+                AiEvent::Pet(PetAi::PullGuard)
+            ]
         );
+        n.bot.as_deref_mut().unwrap().process.events.clear();
         assert!(cmds > 0, "it goes to the target");
         // the target has aggro on someone: the pull worked, the bot returns
         let mut p = plan(true, [0.0, 0.0, 0.0, 0.0]);
@@ -1867,6 +1920,13 @@ mod tests {
         run(&mut n, p, 40_000);
         let b = n.bot.as_deref().unwrap();
         assert!(!b.orders.pulling && b.orders.returning);
+        // the pull worked: the pet that listens stands back, the one that does not joins (bot.cpp:3328)
+        assert!(
+            b.process
+                .events
+                .contains(&AiEvent::Pet(PetAi::PullHated(9)))
+        );
+        n.bot.as_deref_mut().unwrap().process.events.clear();
         // back at the follow mob with the target within 75 (bot.cpp:3262): the flags and the fight are over
         n.position = [0.0, 0.0, 0.0, 0.0];
         let mut t = target(50.0);
@@ -1877,6 +1937,13 @@ mod tests {
         run(&mut n, p, 50_000);
         let b = n.bot.as_deref().unwrap();
         assert!(!b.orders.returning && n.combat.target.is_none());
+        // the pet follows again and stands back (bot.cpp:3273)
+        assert!(
+            b.process
+                .events
+                .contains(&AiEvent::Pet(PetAi::FollowClearGuard))
+        );
+        assert!(b.process.events.contains(&AiEvent::Pet(PetAi::BackOff)));
         // another bot's pull: this bot stands aside
         let mut n = bot();
         n.combat.target = Some(9);

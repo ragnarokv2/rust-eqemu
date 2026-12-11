@@ -226,6 +226,93 @@ impl Server {
             || self.aa_ranks_of(bot, AA_ANIMATION_EMPATHY) >= i64::from(ranks_required)
     }
 
+    /// What the AI of a bot orders its pet (the `GetPet()` lines of bot.cpp: `AI_Process`, `SetOwnerTarget`,
+    /// `BotPullerProcess`, `PullingFlagChecks`, `ReturningFlagChecks`, `IsValidTarget`, `TryAutoDefend`): a bot with
+    /// no pet, or whose pet would not obey (`HasControllablePet`), does nothing.
+    pub(crate) fn bot_pet_order(&mut self, bot: u16, order: crate::bot::process::PetAi) {
+        use crate::bot::process::PetAi;
+        use crate::pets::PetOrder;
+        let Some(pet) = self.pet_of(bot) else {
+            return;
+        };
+        // BotAnimEmpathy: Guard 1, Attack 2, BackOff 3
+        let controls = |s: &Self, ranks: u8| s.bot_has_controllable_pet(bot, ranks);
+        let bot_position = self.entity.npcs.get(&bot).map(|n| n.position);
+        let wipe = |s: &mut Self| {
+            if let Some(n) = s.entity.npcs.get_mut(&pet) {
+                n.combat.hate = Default::default();
+                n.combat.target = None;
+            }
+        };
+        match order {
+            PetAi::Follow | PetAi::FollowClearGuard => {
+                if let Some(n) = self.entity.npcs.get_mut(&pet) {
+                    if let Some(p) = n.pet.as_mut() {
+                        p.order = PetOrder::Follow;
+                    }
+                    if order == PetAi::FollowClearGuard {
+                        // SaveGuardSpot(true)
+                        n.guard_point = [0.0; 4];
+                    }
+                }
+            }
+            PetAi::BackOff => {
+                if controls(self, 3) {
+                    wipe(self);
+                }
+            }
+            PetAi::StandDown => wipe(self),
+            PetAi::Attack(t) | PetAi::Assist(t) => {
+                if controls(self, 2) {
+                    if matches!(order, PetAi::Attack(_)) {
+                        wipe(self);
+                    }
+                    if let Some(n) = self.entity.npcs.get_mut(&pet) {
+                        n.combat.hate.add(t, 1, 0);
+                        n.combat.target = Some(t);
+                    }
+                }
+            }
+            PetAi::Target(t) => {
+                if controls(self, 2)
+                    && let Some(n) = self.entity.npcs.get_mut(&pet)
+                {
+                    n.combat.target = Some(t);
+                }
+            }
+            PetAi::Drop(t) => {
+                if let Some(n) = self.entity.npcs.get_mut(&pet) {
+                    n.combat.hate.remove(t);
+                    n.combat.target = None;
+                }
+            }
+            PetAi::PullHated(t) => {
+                if controls(self, 3) {
+                    wipe(self);
+                } else if let Some(n) = self.entity.npcs.get_mut(&pet) {
+                    n.combat.hate.add(t, 1, 0);
+                    n.combat.target = Some(t);
+                }
+            }
+            PetAi::PullGuard => {
+                wipe(self);
+                if controls(self, 1)
+                    && let Some(mut at) = bot_position
+                    && let Some(n) = self.entity.npcs.get_mut(&pet)
+                {
+                    // SaveGuardSpot(pos): the heading of 0 is made 0.0001 ("IsGuarding" is a heading that is not 0)
+                    if at[3] == 0.0 {
+                        at[3] = 0.0001;
+                    }
+                    n.guard_point = at;
+                    if let Some(p) = n.pet.as_mut() {
+                        p.order = PetOrder::Guard;
+                    }
+                }
+            }
+        }
+    }
+
     /// `Bot::DeletePet`: the rows go (`DeletePetItems`, `DeletePetBuffs`, `DeletePetStats`), then the live pet
     /// is let go: its owner link is cleared and the bot has no pet (it is not depopped, as upstream).
     pub(crate) async fn bot_delete_pet(&mut self, bot: u16) -> bool {

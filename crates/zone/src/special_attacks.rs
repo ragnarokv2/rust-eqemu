@@ -936,10 +936,20 @@ impl Server {
             return 0;
         };
         let fist = |s: &Self| {
-            s.entity
-                .clients
-                .get(&attacker)
-                .map_or(1, |c| crate::combat::fist_damage(c, &s.rules).max(1))
+            s.entity.clients.get(&attacker).map_or_else(
+                // an NPC's fist is `Mob::GetHandToHandDamage` too (2 for a class that is no monk or beastlord)
+                || {
+                    crate::combat::fist_of(
+                        (a.class, a.level, a.race),
+                        a.get_skill(eq_formulas::mob::skill::HAND_TO_HAND),
+                        false,
+                        &s.rules,
+                    )
+                    .0
+                    .max(1)
+                },
+                |c| crate::combat::fist_damage(c, &s.rules).max(1),
+            )
         };
         if gm_invul || against.special[spec::MELEE_IMMUNITY] != 0 {
             return 0;

@@ -62,7 +62,8 @@ pub fn tweaks(extra: &[&str]) -> Vec<String> {
     ] {
         t.push(s.to_string());
     }
-    // a rogue (class 9, melee DPS), and a wizard of proficiency 2 whose one nuke is for the Burn stance (7) only: its
+    // a rogue (class 9, melee DPS), and a wizard of proficiency 2 with Blast of Cold for every stance and Frost Bolt (54, the higher slot) for the Burn
+    // stance (7) only: its
     // template has the stances Balanced (default) and Burn, so the second stance slot is Burn
     for s in [
         "INSERT IGNORE INTO {p}merc_types (merc_type_id, race_id, proficiency_id, dbstring, clientversion) VALUES (5, 1, 2, '330000100', 0)",
@@ -71,10 +72,12 @@ pub fn tweaks(extra: &[&str]) -> Vec<String> {
         "INSERT IGNORE INTO {p}merc_stance_entries (merc_stance_entry_id, class_id, proficiency_id, stance_id, isdefault) VALUES (5, 9, 1, 2, 1), (6, 12, 2, 2, 1), (7, 12, 2, 7, 0)",
         "INSERT IGNORE INTO {p}merc_merchant_template_entries (merc_merchant_template_entry_id, merc_merchant_template_id, merc_template_id) VALUES (4, 1, 4), (5, 1, 5)",
         "INSERT IGNORE INTO {p}merc_stats (merc_npc_type_id, clientlevel, level, hp, mana, AC, ATK, mindmg, maxdmg, attack_delay, runspeed, statscale) VALUES (103, 1, 1, 100, 0, 10, 20, 1, 4, 30, 1.25, 100), (104, 1, 1, 100, 200, 10, 20, 1, 4, 30, 1.25, 100)",
+        // the same casters for a level 20 owner: above level 12 a caster merc keeps its combat range and casts
+        "INSERT IGNORE INTO {p}merc_stats (merc_npc_type_id, clientlevel, level, hp, mana, AC, ATK, mindmg, maxdmg, attack_delay, runspeed, statscale) VALUES (102, 20, 20, 500, 800, 30, 60, 3, 12, 30, 1.25, 100), (104, 20, 20, 500, 800, 30, 60, 3, 12, 30, 1.25, 100)",
         "INSERT IGNORE INTO {p}merc_armorinfo (merc_npc_type_id, minlevel, maxlevel, texture) VALUES (103, 1, 255, 3), (104, 1, 255, 3)",
         "INSERT IGNORE INTO {p}merc_weaponinfo (merc_npc_type_id, minlevel, maxlevel) VALUES (103, 1, 255), (104, 1, 255)",
         "INSERT IGNORE INTO {p}merc_spell_lists (merc_spell_list_id, class_id, proficiency_id, name) VALUES (3, 12, 2, 'wizard burn')",
-        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (3, 3, 372, 1, 7, 1, 255, 1, 0)",
+        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (3, 3, 372, 1, 0, 1, 255, 1, 0), (4, 3, 54, 1, 7, 1, 255, 2, 0)",
     ] {
         t.push(s.to_string());
     }
@@ -108,7 +111,28 @@ pub async fn spawn_npc(gm: &mut Bot, npc_type: u32) -> u16 {
 
 /// A GM in the zone who hires the merc of `template`: the id and the name of its spawn, once the group lists it.
 pub async fn hire(st: &Stack, user: &str, name: &str, template: u32) -> (Bot, u16, String) {
+    hire_at(st, user, name, template, 1).await
+}
+
+/// `hire` for an owner of `level` (the merc takes the stats rows of its owner's level).
+pub async fn hire_at(
+    st: &Stack,
+    user: &str,
+    name: &str,
+    template: u32,
+    level: u8,
+) -> (Bot, u16, String) {
     let mut gm = st.new_gm(user, name).await;
+    if level != 1 {
+        let p = &st.prefix;
+        st.conn()
+            .await
+            .query_drop(format!(
+                "UPDATE {p}character_data SET level = {level} WHERE name = '{name}'"
+            ))
+            .await
+            .unwrap();
+    }
     st.enter(&mut gm, name).await;
     let p = st.prefix.clone();
     let mut c = st.conn().await;
@@ -172,8 +196,26 @@ pub async fn sees_heal(b: &Bot, jump: u8, secs: u64) -> bool {
     false
 }
 
-/// Minor Healing (200) and Blast of Cold (372) from the real spell table: the scratch copy keeps only a few
+/// Minor Healing (200), Blast of Cold (372) and Frost Bolt (54) from the real spell table: the scratch copy keeps only a few
 /// spell rows.
 pub fn minor_healing() -> String {
-    "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (200, 372)".to_string()
+    "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (54, 200, 372)"
+        .to_string()
+}
+
+/// `spawn_npc` for a dummy of `dummy_type(_, name)`: the id of the spawn of that name (any other spawn that turns up
+/// in the zone meanwhile is not it).
+pub async fn spawn_dummy(gm: &mut Bot, npc_type: u32, name: &str) -> u16 {
+    gm.say(&format!("#npctypespawn {npc_type}"));
+    gm.wait_until(|m| m.spawn_by_name(name).is_some(), Duration::from_secs(10))
+        .await
+        .expect("the dummy spawns");
+    gm.with_model(|m| m.spawn_by_name(name).unwrap().info.id as u16)
+}
+
+/// The GM targets the dummy and auto-attacks it: the merc takes up the fight (a warrior within two seconds; a
+/// caster casts when its spell chance and timers come round, which has taken up to about a minute).
+pub fn engage(gm: &Bot, dummy: u16) {
+    gm.target_id(dummy);
+    gm.auto_attack(true);
 }

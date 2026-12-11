@@ -124,6 +124,7 @@ mod gmcmd_show2;
 mod gmcmd_sub_gap;
 mod gmcmd_table;
 mod gravity;
+pub mod group_npc;
 pub mod group_roles;
 pub mod groups;
 pub mod guild_hall;
@@ -159,6 +160,8 @@ mod itest_mailkey;
 #[cfg(test)]
 mod itest_merchants;
 #[cfg(test)]
+mod itest_mercs;
+#[cfg(test)]
 mod itest_npcs;
 #[cfg(test)]
 mod itest_parcels;
@@ -183,6 +186,8 @@ pub mod live_opcodes;
 pub mod log_relay;
 pub mod loop_stats;
 pub mod loot;
+pub mod merc;
+pub mod merc_mob;
 pub mod merchant;
 pub mod metrics;
 pub mod misc_ops;

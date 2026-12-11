@@ -390,6 +390,13 @@ pub fn cell(row: &[Option<Vec<u8>>], i: usize) -> Option<String> {
         .map(eq_db_repos::latin1_decode)
 }
 
+/// `Strings::ToUnsignedInt(row[i])` (a NULL cell is 0 as well)
+pub fn cell_u32(row: &[Option<Vec<u8>>], i: usize) -> u32 {
+    row.get(i)
+        .and_then(|c| c.as_deref())
+        .map_or(0, eq_db_repos::cparse::strtoul)
+}
+
 #[cfg(test)]
 mod pool_tests {
     use super::*;

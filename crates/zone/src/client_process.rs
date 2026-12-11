@@ -88,6 +88,7 @@ impl Server {
         self.inv_snapshot_if_due(id).await;
         let full_mana = self.rules.b("Character:FullManaOnDeath");
         let full_end = self.rules.b("Character:FullEndurOnDeath");
+        let merc_upkeep_ms = self.rules.i("Mercs:UpkeepIntervalMS").max(0) as u32;
         let Some(c) = self.cl(id) else { return false };
         if !c.lock_save_position {
             c.pp.x = c.position[0];
@@ -114,6 +115,18 @@ impl Server {
         c.pp.timePlayedMin = c.total_seconds_played / 60;
         // RestTimer: GetRestTimer() (the saved value while a mob hates us, else the time left)
         c.pp.RestTimer = c.get_rest_timer();
+        // Save Mercs: the timer the merc's row keeps, and no mercenary info for a dead owner or one without
+        // a merc
+        let slot = c.merc_slot as usize;
+        if c.merc_info[slot].merc_timer_remaining > merc_upkeep_ms {
+            c.merc_info[slot].merc_timer_remaining = merc_upkeep_ms;
+        }
+        if c.merc_timer.enabled() {
+            c.merc_info[slot].merc_timer_remaining = c.merc_timer.remaining();
+        }
+        if c.combat.dead || (c.merc_id == 0 && !c.merc_info[slot].is_suspended) {
+            c.merc_info = Default::default();
+        }
         c.pp.lastlogin = now as u32;
         c.tribute_save_state();
         if c.pp.hunger_level < 0 {
@@ -691,15 +704,27 @@ impl Server {
             let Some(c) = self.cl(id) else { return false };
             if c.linkdead_timer.check() {
                 Box::pin(self.client_save(id, 0)).await;
+                self.merc_save_and_depop(id).await;
                 return false;
             }
             self.feign_forget_tick(id);
+            // UpdateMercTimer and CheckMercSuspendTimer
+            if self.entity.clients.get(&id).is_some_and(|c| c.merc_id != 0) {
+                Box::pin(self.update_merc_timer(id)).await;
+            }
+            if self.entity.clients.get(&id).is_some_and(|c| {
+                let i = &c.merc_info[c.merc_slot as usize];
+                i.merc_template_id != 0 && i.is_suspended
+            }) {
+                self.check_merc_suspend_timer(id);
+            }
             Box::pin(self.bind_wound_tick(id)).await;
             let Some(c) = self.cl(id) else { return false };
             if c.camp_timer.check() {
                 // LeaveGroup, then Save
                 Box::pin(self.client_leave_group(id)).await;
                 Box::pin(self.client_save(id, 0)).await;
+                self.merc_save_and_depop(id).await;
                 let Some(c) = self.cl(id) else { return false };
                 c.instalog = true;
                 c.camp_timer.disable();

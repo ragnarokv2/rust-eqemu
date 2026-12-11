@@ -1083,7 +1083,7 @@ pub(crate) struct CommandHelp {
 }
 
 /// DialogueWindow::ColorMessage
-fn help_color(name: &str, text: &str) -> String {
+pub(crate) fn help_color(name: &str, text: &str) -> String {
     if text.is_empty() {
         return String::new();
     }

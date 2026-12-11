@@ -464,6 +464,37 @@ pub(crate) fn skill_by_item_type(itemtype: u8) -> usize {
 /// swing is cancelled), else the skill its item type gives (a bow archery, a throwing item throwing).
 /// The gate of `Mob::DoOffHandAttackRounds` for an NPC: the DualWield ability, the QuadrupleAttack ability under
 /// `Combat:UseLiveCombatRounds`, or a weapon in the secondary slot (`GetEquippedItemFromTextureSlot`).
+/// `Bot::SetAttackTimer`'s delay units of the two hands (`Delay` in tenths of a second times 100, as a client's
+/// `refresh_client_attack_timers`; hand to hand when the hand holds no weapon that has a damage and a delay):
+/// None for an NPC that is no bot.
+fn bot_attack_units(n: &Npc, m: &Mob, rules: &Rules) -> Option<(i32, i32)> {
+    n.bot.as_ref()?;
+    let hth = fist_of(
+        (
+            n.class_,
+            n.level,
+            n.bot.as_ref().map_or(n.race, |b| b.base_race),
+        ),
+        i32::from(m.skill[skill::HAND_TO_HAND]),
+        n.equipment
+            .get(12)
+            .and_then(|e| e.as_ref())
+            .is_some_and(|i| i.ID == 10652),
+        rules,
+    )
+    .1;
+    let units = |slot: usize| {
+        let w = n.equipment.get(slot).and_then(|e| e.as_ref()).filter(|w| {
+            w.ItemClass == 0
+                && w.Damage != 0
+                && w.Delay != 0
+                && (w.ItemType <= 28 || matches!(w.ItemType, 35 | 45))
+        });
+        100 * w.map_or(hth, |w| i32::from(w.Delay))
+    };
+    Some((units(SLOT_PRIMARY as usize), units(SLOT_SECONDARY as usize)))
+}
+
 pub(crate) fn npc_dual_wields(n: &Npc, m: &Mob, live: bool) -> bool {
     m.special[8] != 0
         || (live && m.special[7] != 0)
@@ -757,9 +788,12 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     for (i, v) in m.skill.iter_mut().take(HIGHEST_SKILL + 1).enumerate() {
         *v = db.cap(n.class_, n.level, i);
     }
-    m.skill[skill::DOUBLE_ATTACK] = u16::from(n.level).min(50) * 5;
-    if n.level > 3 {
-        m.skill[skill::DUAL_WIELD] = m.skill[skill::DOUBLE_ATTACK];
+    // an NPC's double attack and dual wield come from its level; a bot's are its class's skill caps
+    if n.bot.is_none() {
+        m.skill[skill::DOUBLE_ATTACK] = u16::from(n.level).min(50) * 5;
+        if n.level > 3 {
+            m.skill[skill::DUAL_WIELD] = m.skill[skill::DOUBLE_ATTACK];
+        }
     }
     // what its equipment gives (`NPC::CalcBonuses`, cached by `refresh_npc_item_bonuses`)
     if let Some(b) = &n.item_bonuses {
@@ -1714,15 +1748,22 @@ impl Server {
         }
         // NPC::SetAttackTimer: the type's delay, hasted, with Hundred Hands
         let haste = self.rules.f().haste(&m, &self.rules.formula, None);
-        let units = n.npc_type.combat.attack_delay as i32;
         let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
-        let delay = hundred_hands_delay(
-            units,
-            delay_ms(units, haste, 1),
-            hh,
-            self.rules.b("Spells:Jun182014HundredHandsRevamp"),
-        )
-        .max(self.rules.i("Combat:MinHastedDelay").max(1) as u32);
+        let revamp = self.rules.b("Spells:Jun182014HundredHandsRevamp");
+        let min_delay = self.rules.i("Combat:MinHastedDelay").max(1) as u32;
+        let hasted = |units: i32| {
+            hundred_hands_delay(units, delay_ms(units, haste, 1), hh, revamp).max(min_delay)
+        };
+        // a bot's hands take the delay of what they hold (`Bot::SetAttackTimer`), an NPC's the type's
+        let (units, units2) = match bot_attack_units(n, &m, &self.rules) {
+            Some(u) => u,
+            None => {
+                let u = n.npc_type.combat.attack_delay as i32;
+                (u, u)
+            }
+        };
+        let delay = hasted(units);
+        let delay2 = hasted(units2);
         if !n.combat.timers.primary.enabled() {
             n.combat.timers.primary.start(delay);
             n.combat.timers.primary.trigger();
@@ -1732,7 +1773,7 @@ impl Server {
         // never has a two hander equipped, `has_two_hander_equipped`)
         let dual = m.get_skill(skill::DUAL_WIELD) > 0;
         if dual && !n.combat.timers.secondary.enabled() {
-            n.combat.timers.secondary.start(delay);
+            n.combat.timers.secondary.start(delay2);
             n.combat.timers.secondary.trigger();
         }
         let primary = n.combat.timers.primary.check();
@@ -1930,6 +1971,190 @@ impl Server {
             .or_else(|| self.entity.npcs.get(&id).map(Body::from))
     }
 
+    /// The damage of a weapon for its wielder, as `Mob::GetWeaponDamage` (and `Mob::Attack`) have it: -1 when
+    /// the wielder may not use it (`equipable` false: its class or race, or a level below the item's
+    /// requirement), the recommended level bonus when the wielder is below the item's recommended level.
+    /// Shared by a client's swing and a bot's (`bot_swing`).
+    pub(crate) fn weapon_raw_damage(&self, w: &ItemInstance, level: u8, equipable: bool) -> i64 {
+        let damage = i64::from(w.item.Damage)
+            + (0..6)
+                .filter_map(|i| w.augment(i))
+                .map(|a| i64::from(a.item.Damage))
+                .sum::<i64>();
+        // GetItemRequiredLevel(true): the highest requirement of the item and its augments
+        let req = (0..6)
+            .filter_map(|i| w.augment(i))
+            .map(|a| a.item.ReqLevel)
+            .fold(w.item.ReqLevel, u8::max);
+        if req > level || !equipable {
+            return -1;
+        }
+        if level < w.item.RecLevel {
+            return i64::from(self.rules.f().calc_recommended_level_bonus(
+                level,
+                w.item.RecLevel,
+                damage as i32,
+            ))
+            .max(1);
+        }
+        damage
+    }
+
+    /// The damage bonus of the hand (`Mob::Attack`: `GetWeaponDamageBonus` of a warrior class from level 28,
+    /// and the off hand's with Sinister Strikes), for the wielder `m`.
+    pub(crate) fn weapon_hand_bonus(
+        &self,
+        m: &Mob,
+        level: u8,
+        w: Option<&ItemInstance>,
+        hand: i32,
+    ) -> i64 {
+        if hand == SLOT_PRIMARY
+            && level >= 28
+            && self.rules.f().is_warrior_class(m, &self.rules.formula)
+        {
+            weapon_damage_bonus(level, w)
+        } else if hand == SLOT_SECONDARY
+            && (m.aabonuses.more.secondary_dmg_inc
+                || m.spellbonuses.more.secondary_dmg_inc
+                || m.itembonuses.more.secondary_dmg_inc)
+        {
+            // Sinister Strikes: the offhand gets a weapon damage bonus too
+            weapon_damage_bonus_offhand(
+                level,
+                w,
+                self.rules.b("Skills:UseAltSinisterStrikeFormula"),
+            )
+        } else {
+            0
+        }
+    }
+
+    /// What a bot's swing takes from its worn weapon (`Mob::Attack` for a bot: `GetBotItem` of the hand, then
+    /// `GetWeaponDamage` with the class and race checks that `Bots:AllowBotEquipAnyClassGear` and
+    /// `AllowBotEquipAnyRaceGear` relax). The same helpers as a client's swing build it
+    /// (`weapon_raw_damage`, `weapon_hand_bonus`); None when the bot or its defender is not in the zone or
+    /// the hand holds no weapon that swings.
+    #[allow(clippy::type_complexity)]
+    fn bot_swing(
+        &self,
+        source: u16,
+        target: u16,
+        hand: i32,
+    ) -> Option<(
+        Mob,
+        Mob,
+        Body,
+        Body,
+        i64,
+        i64,
+        i64,
+        usize,
+        bool,
+        Option<(i64, u8, u8, crate::special_attacks::ItemView)>,
+    )> {
+        let n = self
+            .entity
+            .npcs
+            .get(&source)
+            .filter(|n| n.bot.is_some() && !n.p_depop && n.current_hp > 0)?;
+        let b = n.bot.as_deref()?;
+        let (d, to, gminvul) = self
+            .entity
+            .clients
+            .get(&target)
+            .filter(|c| c.connected() && !c.combat.dead)
+            .map(|c| {
+                (
+                    client_mob(c, &self.combat_data, &self.rules),
+                    Body::from(c),
+                    c.gminvul,
+                )
+            })
+            .or_else(|| {
+                self.entity
+                    .npcs
+                    .get(&target)
+                    .filter(|t| t.id != n.id && !t.p_depop && t.current_hp > 0)
+                    .map(|t| {
+                        (
+                            npc_mob(t, &self.combat_data, &self.rules),
+                            Body::from(t),
+                            false,
+                        )
+                    })
+            })?;
+        let inst = usize::try_from(hand)
+            .ok()
+            .and_then(|h| n.equipment.get(h))
+            .and_then(|e| e.clone())
+            .map(|it| ItemInstance::new(it, 0, &mut crate::item_instance::Serials::default()));
+        let w = inst.as_ref();
+        if w.is_some_and(|w| !w.is_weapon() || matches!(w.item.ItemType, 5 | 7 | 19)) {
+            return None;
+        }
+        let (level, class, race) = (n.level, n.class_, b.base_race);
+        let a = npc_mob(n, &self.combat_data, &self.rules);
+        let allow_class = self.rules.b("Bots:AllowBotEquipAnyClassGear");
+        let allow_race = self.rules.b("Bots:AllowBotEquipAnyRaceGear");
+        let equipable = |w: &ItemInstance| {
+            w.item.Slots != 0
+                && (allow_class
+                    || w.item.Classes
+                        & u32::from(crate::item_data::player_class_bit(u16::from(class)))
+                        != 0)
+                && (allow_race
+                    || w.item.Races & u32::from(crate::item_data::player_race_bit(race)) != 0)
+        };
+        let hands = n.equipment.get(12).and_then(|e| e.as_ref());
+        let fist = || {
+            fist_of(
+                (class, level, race),
+                i32::from(a.skill[skill::HAND_TO_HAND]),
+                hands.is_some_and(|i| i.ID == 10652),
+                &self.rules,
+            )
+            .0
+        };
+        let raw = w.map_or_else(fist, |w| self.weapon_raw_damage(w, level, equipable(w)));
+        let magical = w.is_some_and(|w| {
+            w.item.Magic != 0
+                || (0..6)
+                    .filter_map(|i| w.augment(i))
+                    .any(|a| a.item.Magic != 0)
+                || a.spellbonuses.more.magic_weapon
+                || a.itembonuses.more.magic_weapon
+        }) || (w.is_none()
+            && (hands.is_some_and(|i| i.Magic != 0)
+                || (level >= 30 && matches!(class, class::MONK | class::BEASTLORD))));
+        let bonus = self.weapon_hand_bonus(&a, level, w, hand);
+        let weapon = w.map(|w| {
+            (
+                raw,
+                level,
+                class,
+                crate::special_attacks::view_of(w, race, class, 0),
+            )
+        });
+        let skill = w.map_or(skill::HAND_TO_HAND, |w| weapon_skill(w.item.ItemType));
+        let base = damage_cap(level, class, raw, &self.rules);
+        let hate = w.map_or(raw.max(0), |w| {
+            i64::from(w.item.Damage) + i64::from(w.item.ElemDmgAmt)
+        }) + bonus;
+        Some((
+            a,
+            d,
+            n.into(),
+            to,
+            if gminvul { -1 } else { base },
+            bonus,
+            hate,
+            skill,
+            magical,
+            weapon,
+        ))
+    }
+
     pub(crate) fn single_swing(
         &mut self,
         source: u16,
@@ -1972,34 +2197,11 @@ impl Server {
                 let raw = w.map_or_else(
                     || fist(c, &self.rules).0,
                     |w| {
-                        let damage = i64::from(w.item.Damage)
-                            + (0..6)
-                                .filter_map(|i| w.augment(i))
-                                .map(|a| i64::from(a.item.Damage))
-                                .sum::<i64>();
-                        // GetItemRequiredLevel(true): the highest requirement of the item and its augments
-                        let req = (0..6)
-                            .filter_map(|i| w.augment(i))
-                            .map(|a| a.item.ReqLevel)
-                            .fold(w.item.ReqLevel, u8::max);
-                        if req > c.level
-                            || !w.is_equipable_by(
-                                c.pp.race as u16,
-                                u16::from(c.class_),
-                                c.class_mask,
-                            )
-                        {
-                            return -1;
-                        }
-                        if c.level < w.item.RecLevel {
-                            return i64::from(self.rules.f().calc_recommended_level_bonus(
-                                c.level,
-                                w.item.RecLevel,
-                                damage as i32,
-                            ))
-                            .max(1);
-                        }
-                        damage
+                        self.weapon_raw_damage(
+                            w,
+                            c.level,
+                            w.is_equipable_by(c.pp.race as u16, u16::from(c.class_), c.class_mask),
+                        )
                     },
                 );
                 client_weapon = w.map(|w| {
@@ -2025,25 +2227,7 @@ impl Server {
                 }) || (w.is_none()
                     && (c.items.inv.get(12).is_some_and(|i| i.item.Magic != 0)
                         || (c.level >= 30 && matches!(c.class_, class::MONK | class::BEASTLORD))));
-                let bonus = if hand == SLOT_PRIMARY
-                    && c.level >= 28
-                    && self.rules.f().is_warrior_class(&m, &self.rules.formula)
-                {
-                    weapon_damage_bonus(c.level, w)
-                } else if hand == SLOT_SECONDARY
-                    && (m.aabonuses.more.secondary_dmg_inc
-                        || m.spellbonuses.more.secondary_dmg_inc
-                        || m.itembonuses.more.secondary_dmg_inc)
-                {
-                    // Sinister Strikes: the offhand gets a weapon damage bonus too
-                    weapon_damage_bonus_offhand(
-                        c.level,
-                        w,
-                        self.rules.b("Skills:UseAltSinisterStrikeFormula"),
-                    )
-                } else {
-                    0
-                };
+                let bonus = self.weapon_hand_bonus(&m, c.level, w, hand);
                 (
                     m,
                     d,
@@ -2057,6 +2241,15 @@ impl Server {
                     s,
                     magical,
                 )
+            } else if let Some((a, d, from, to, base, min, hate, s, magical, weapon)) =
+                self.bot_swing(source, target, hand)
+            {
+                // a bot swings with its worn weapon (bot_swing), not with an NPC type's damage
+                client_weapon = weapon;
+                (a, d, from, to, base, min, hate, s, magical)
+            } else if npc(source).is_some_and(|n| n.bot.is_some()) {
+                // a bot whose hand holds nothing that swings does not swing (never with an NPC's damage)
+                return None;
             } else if let Some(n) = npc(source)
                 && let Some((d, to, gminvul)) = client(target)
                     .map(|c| {
@@ -4023,5 +4216,87 @@ mod tests {
         let packet = &c.outbox.iter().find(|(op, _)| *op == OP_Damage).unwrap().1;
         let hit = pod::read::<CombatDamage_Struct>(packet).unwrap();
         assert_eq!(i64::from(hit.damage as i32), DMG_INVULNERABLE);
+    }
+
+    /// `Mob::Attack` for a bot (attack.cpp:1564-1700, bot.cpp:5800 `Bot::SetAttackTimer`): a bot swings with the
+    /// weapon in its hand, with its delay and damage, not with an NPC type's (a bot's has none); with nothing
+    /// that swings in the hand it does not swing. The other results of this module (clients and NPCs) are the
+    /// proof that the shared path is unchanged for them.
+    #[tokio::test]
+    async fn a_bot_swings_with_the_delay_and_damage_of_its_weapon() {
+        use crate::bot::spawn::bot_from_data;
+        use crate::npc_types::NpcType;
+        use eq_db_repos::tables::bot_data::BotData;
+        use std::sync::Arc;
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        crate::timer::set_for_test(1000);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            hp: 500,
+            ..Default::default()
+        };
+        let mut bot = bot_from_data(&row, None);
+        bot.position = [1.0, 2.0, 3.0, 0.0];
+        let id = s.add_bot(bot);
+        let t = NpcType {
+            class_: 1,
+            level: 20,
+            max_hp: 100_000,
+            current_hp: 100_000,
+            ..Default::default()
+        };
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.5, 2.0, 3.0, 0.0], None));
+        // no weapon in the hand: hand to hand (a warrior's fists)
+        // a long sword: delay 30 (3 s), damage 20
+        let mut sword: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        sword.ID = 1001;
+        sword.ItemClass = 0;
+        sword.ItemType = 0;
+        sword.Damage = 20;
+        sword.Delay = 30;
+        sword.Slots = 0xffff_ffff;
+        sword.Classes = 0xffff;
+        sword.Races = 0xffff;
+        s.entity.npcs.get_mut(&id).unwrap().equipment[13] = Some(Arc::new(sword));
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.combat.target = Some(npc);
+            n.combat.hate.add(npc, 1, 1);
+            n.bot.as_deref_mut().unwrap().owner = Some(1);
+        }
+        crate::timer::set_for_test(1001);
+        s.npc_melee_tick(id).await;
+        let n = &s.entity.npcs[&id];
+        let delay = n.combat.timers.primary.duration();
+        assert_eq!(delay, 3000, "the sword's delay of 30 tenths of a second");
+        let hp0 = s.entity.npcs[&npc].current_hp;
+        for i in 0..60 {
+            crate::timer::set_for_test(10_000 + i);
+            s.melee_swing(id, npc, SLOT_PRIMARY).await;
+        }
+        assert!(
+            s.entity.npcs[&npc].current_hp < hp0,
+            "the bot hurt its target with the sword (an NPC type with no damage deals none)"
+        );
+        // a hand that holds something that is no weapon (a shield) does not swing, and never with an NPC's damage
+        let mut shield: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        shield.ID = 1002;
+        shield.ItemType = 8;
+        shield.Slots = 0xffff_ffff;
+        s.entity.npcs.get_mut(&id).unwrap().equipment[14] = Some(Arc::new(shield));
+        assert!(s.single_swing(id, npc, SLOT_SECONDARY, false).is_none());
     }
 }

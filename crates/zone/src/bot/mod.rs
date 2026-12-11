@@ -18,9 +18,12 @@ pub mod blocked_buffs;
 pub mod buffs;
 pub mod commands;
 pub mod db;
+pub mod group;
 pub mod heal_rotation;
 pub mod pet_db;
+pub mod pets;
 pub mod process;
+pub mod raid;
 pub mod spawn;
 pub mod spells;
 pub mod vitals;
@@ -98,6 +101,16 @@ pub struct BotState {
     pub blocked_buffs: Vec<blocked_buffs::BlockedBuff>,
     /// the base settings besides `show_helm` and the enforce flag (spells/settings.rs)
     pub base_settings: spells::settings::BaseSettings,
+    /// `m_raid_grouped` (`SetRaidGrouped`), `m_stored_raid` (the raid's id), `m_verified_raid`
+    pub raid: RaidLink,
+}
+
+/// What a bot keeps of its raid (`IsRaidGrouped`, `GetStoredRaid`, `GetVerifiedRaid`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RaidLink {
+    pub grouped: bool,
+    pub stored_raid: Option<u32>,
+    pub verified: bool,
 }
 
 impl BotState {

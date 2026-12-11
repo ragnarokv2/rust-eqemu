@@ -762,9 +762,9 @@ Bots:UseParentSpellTypeForChecks	missing		-	bool
 Bots:AllowForcedCastsBySpellID	present	crates/zone/src/bot/commands/cast.rs	-	bool
 Bots:AllowCastAAs	present	crates/zone/src/bot/commands/cast.rs	-	bool
 Bots:AllowMagicianEpicPet	present	crates/zone/src/bot/commands/pets.rs	-	bool
-Bots:AllowMagicianEpicPetLevel	missing		-	int
-Bots:RequiredMagicianEpicPetItemID	missing		-	int
-Bots:EpicPetSpellName	missing		-	string
+Bots:AllowMagicianEpicPetLevel	present	crates/zone/src/bot/pets.rs	-	int
+Bots:RequiredMagicianEpicPetItemID	present	crates/zone/src/bot/pets.rs	-	int
+Bots:EpicPetSpellName	present	crates/zone/src/bot/pets.rs	-	string
 Bots:ReclaimEnergySpellID	missing		-	int
 Bots:UseSpellPulling	missing		-	bool
 Bots:PullSpellID	missing		-	int

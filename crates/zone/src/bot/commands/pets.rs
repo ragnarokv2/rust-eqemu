@@ -358,7 +358,9 @@ impl Server {
                 s.base_settings.pet_chooser_id = pet_type;
             }
             if let Some(pet_id) = pet {
-                self.bot_orphan_pet(b);
+                // `SetPetID(0)` only clears the bot's own link in the C++; the pet keeps its owner, which is what lets
+                // Reclaim Energy land on it (SE_ReclaimPet wants the caster to be the pet's owner). Here the one link
+                // is the pet's owner, so it stays and the pet goes with the reclaim.
                 let reclaim = self.rules.i("Bots:ReclaimEnergySpellID") as u16;
                 self.bot_cast_spell(b, reclaim, pet_id, 1, -1, -1);
             }

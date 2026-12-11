@@ -1216,6 +1216,31 @@ mod combat_tests {
         );
     }
 
+    /// mob_ai.cpp `NPC::AI_Process` is not run for a merc (`Merc::AI_Process` is its own): the NPC-only hate wipe of
+    /// the target check timer must leave the NPC a merc fights on its hate list, or a caster merc that never swings
+    /// is engaged for a single frame every two seconds (the check_target timer adds the owner's target, the wipe
+    /// takes it) and its engaged cast check hardly ever fires.
+    #[tokio::test]
+    async fn a_mercs_fight_is_not_wiped_by_the_npc_ai_pass() {
+        let (mut s, _o, m, npc) = world(12, vec![entry(372, st::NUKE, 1)]);
+        {
+            let n = s.entity.npcs.get_mut(&m).unwrap();
+            n.spawned = true;
+            n.combat.hate.add(npc, 1, 0);
+            n.ai.target_check = crate::timer::Timer::new(1);
+        }
+        s.zone.as_mut().unwrap().can_combat = true;
+        for i in 1..20u32 {
+            crate::timer::set_for_test(i * 1000);
+            s.ai_events();
+        }
+        assert!(
+            s.entity.npcs[&m].combat.hate.contains(npc),
+            "the merc still hates the NPC it fights"
+        );
+        assert!(s.entity.npcs[&m].is_engaged());
+    }
+
     /// zone/merc.cpp:1215-1330: a merc at combat range swings (the target loses hit points over some rounds); a
     /// caster merc never does.
     #[tokio::test]

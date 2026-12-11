@@ -42,8 +42,8 @@ async fn pet_index(db: &Db, bot_id: u32) -> Option<u32> {
     Some(l.first().map_or(0, |e| e.pets_index))
 }
 
-/// `DeletePetItems`, `DeletePetBuffs`, `DeletePetStats` in that order (`SavePetStats` stops at the first that
-/// fails).
+/// `BotDatabase::DeletePetItems`, `BotDatabase::DeletePetBuffs`, `BotDatabase::DeletePetStats` in that order
+/// (`SavePetStats` stops at the first that fails).
 pub async fn delete_pet(db: &Db, bot_id: u32) -> bool {
     let Some(idx) = pet_index(db, bot_id).await else {
         return false;
@@ -66,7 +66,8 @@ pub async fn delete_pet(db: &Db, bot_id: u32) -> bool {
         .is_ok_and(|n| n == 1)
 }
 
-/// `BotDatabase::SavePetStats`, `SavePetBuffs(delete_flag false)`, `SavePetItems(delete_flag false)` as
+/// `BotDatabase::SavePetStats`, `BotDatabase::SavePetBuffs(delete_flag false)`,
+/// `BotDatabase::SavePetItems(delete_flag false)` as
 /// `Bot::SavePet` calls them. `spell_records` is `SPDAT_RECORDS`.
 pub async fn save_pet(db: &Db, bot_id: u32, pet: &SavedBotPet, spells: &Spells) -> bool {
     if bot_id == 0
@@ -145,7 +146,8 @@ pub async fn save_pet(db: &Db, bot_id: u32, pet: &SavedBotPet, spells: &Spells) 
     true
 }
 
-/// `LoadPetIndex`, `LoadPetStats`, `LoadPetBuffs`, `LoadPetItems`: None for no pet row or a failed read.
+/// `BotDatabase::LoadPetIndex`, `BotDatabase::LoadPetStats`, `BotDatabase::LoadPetSpellID` (the stats row has the spell),
+/// `BotDatabase::LoadPetBuffs`, `BotDatabase::LoadPetItems`: None for no pet row or a failed read.
 pub async fn load_pet(db: &Db, bot_id: u32) -> Option<SavedBotPet> {
     let idx = pet_index(db, bot_id).await.filter(|&i| i != 0)?;
     let mut c = db.conn().await.ok()?;

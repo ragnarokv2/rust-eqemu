@@ -1,6 +1,6 @@
 //! `^actionable`, `^classracelist`, `^viewcombos` and `^clickitem` (zone/bot_commands/bot_actionable.cpp,
 //! bot_class_race_list.cpp, bot_view_combos.cpp, bot_click_item.cpp).
-//! TODO(B4): `^clickitem` clicks the item in the bot's slot (`Bot::TryItemClick`), which needs the bot's inventory.
+//! `^clickitem` clicks the item in the bot's slot (`Bot::TryItemClick`, bot/click.rs).
 
 use super::actionable::{AbType, abm};
 use super::chat;
@@ -224,7 +224,7 @@ impl Server {
                 continue;
             }
             success = true;
-            // TODO(B4): Bot::TryItemClick(slot)
+            self.bot_try_item_click(b, slot as i16);
         }
         if !success {
             self.bot_msg(

@@ -20,6 +20,7 @@ pub mod blocked_buffs;
 pub mod buffs;
 pub mod calc;
 pub mod class_attacks;
+pub mod click;
 pub mod client_settings;
 pub mod commands;
 pub mod db;

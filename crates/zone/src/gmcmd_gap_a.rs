@@ -45,7 +45,7 @@ impl Server {
     /// apply to; the item links carry no augments.
     async fn cmd_petitems(&mut self, id: u16) {
         let mut t = self.pet_of(id);
-        if let Some(Tgt::Npc(n)) = self.gm_target(id) {
+        if let Some(Tgt::Npc(n)) = self.gm_npc_target(id) {
             t = Some(n);
         }
         let Some((t, owner)) = t.and_then(|t| Some((t, self.pet_owner_of(t)?))) else {

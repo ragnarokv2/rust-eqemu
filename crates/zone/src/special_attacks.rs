@@ -3993,6 +3993,207 @@ mod tests {
         assert_eq!(Server::bane_damage(&w, &m), 15);
     }
 
+    /// Lord Inquisitor Seru's second phase has "melee immune except bane" (special 22, race 236, bodytype 16). Against him
+    /// `GetWeaponDamage` (attack.cpp:1179) gives a plain bow and a plain arrow 0, so a shot with both is DMG_INVULNERABLE
+    /// (special_attacks.cpp:1091-1127), but the Yttrium-Imbued Oak Bow (item 9243: bane damage 10 against race 236) alone
+    /// is enough: the arrow's 0 changes nothing. A thrown item with bane damage hurts him, a plain one does not.
+    #[test]
+    fn a_yttrium_bow_and_a_thrown_bane_item_hurt_a_target_that_only_bane_hurts() {
+        let mut s = server_with_zone(&[]);
+        let me = add_client(&mut s, 1, 65, [0.0; 4]);
+        let seru = add_npc(&mut s, 66, 1_000_000, "22,1", [5.0, 0.0, 0.0, 0.0]);
+        {
+            let n = s.entity.npcs.get_mut(&seru).unwrap();
+            n.race = 236;
+            n.bodytype = 16;
+        }
+        let d = s.fighter(seru).unwrap();
+        let mut ids = Serials::default();
+        let mut view = |s: &mut Server, id: u32, f: &dyn Fn(&mut crate::item_data::ItemData)| {
+            let item = test_item(id, |d| {
+                d.Damage = 30;
+                d.Delay = 35;
+                d.Magic = 1;
+                d.Slots = 0xffff_ffff;
+                d.Races = 0xffff;
+                d.Classes = 0xffff;
+                f(d);
+            });
+            let _ = &s;
+            view_of(&ItemInstance::new(item, 0, &mut ids), 1, 1, 0)
+        };
+        let bow_plain = view(&mut s, 9000, &|d| d.ItemType = 5);
+        let bow_yttrium = view(&mut s, 9243, &|d| {
+            d.ItemType = 5;
+            d.BaneDmgRace = 236;
+            d.BaneDmgRaceAmt = 10;
+        });
+        let arrow = view(&mut s, 9001, &|d| {
+            d.ItemType = 27;
+            d.Damage = 8;
+            d.Delay = 0;
+        });
+        let thrown_bane = view(&mut s, 9002, &|d| {
+            d.ItemType = 11;
+            d.BaneDmgRace = 236;
+            d.BaneDmgRaceAmt = 7;
+        });
+        let thrown_plain = view(&mut s, 9003, &|d| d.ItemType = 11);
+        let dmg = |s: &mut Server, w: &ItemView| s.weapon_damage_rolled(me, &d, Some(w), false);
+        // plain bow and arrow: nothing from either, the shot is invulnerable
+        assert_eq!(dmg(&mut s, &bow_plain), 0);
+        assert_eq!(dmg(&mut s, &arrow), 0);
+        // the Yttrium bow: its damage and its bane (30 + 10), whatever the arrow gives
+        assert_eq!(dmg(&mut s, &bow_yttrium), 40);
+        // thrown items
+        assert_eq!(dmg(&mut s, &thrown_plain), 0);
+        assert_eq!(dmg(&mut s, &thrown_bane), 37);
+    }
+
+    /// special_attacks.cpp:238: against a target that only bane hurts (special 22) a kick is DMG_INVULNERABLE whatever
+    /// the foot wears, but a backstab (`skill != SkillBackstab`) goes on: with a piercer that has bane damage against the
+    /// target it hurts, with a plain one it never starts (`GetWeaponDamage` is 0).
+    #[tokio::test]
+    async fn against_a_bane_only_target_a_kick_is_invulnerable_and_a_bane_backstab_hurts() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::ROGUE, 50, NEAR);
+        let k = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        give_skill(&mut s, k, sk::KICK, 100, 200);
+        give_skill(&mut s, c, sk::BACKSTAB, 100, 200);
+        let n = add_npc(&mut s, 50, 100_000, "22,1", npc_at(2.0, 0.0));
+        s.entity.npcs.get_mut(&n).unwrap().race = 236;
+        let from = Body::from(&s.entity.clients[&c]);
+        let behind_heading = [0.0f32, 256.0]
+            .into_iter()
+            .find(|&h| {
+                let mut to = Body::from(&s.entity.npcs[&n]);
+                to.pos[3] = h;
+                behind(from, to)
+            })
+            .expect("one of the two headings is behind");
+        s.entity.npcs.get_mut(&n).unwrap().position[3] = behind_heading;
+        target(&mut s, c, n);
+        let wield = |s: &mut Server, bane: bool| {
+            give_item(s, c, invslot::slotPrimary, 1, |d| {
+                d.ItemType = ITEM_1H_PIERCING;
+                d.Damage = 10;
+                d.BackstabDmg = 20;
+                d.Delay = 20;
+                if bane {
+                    d.BaneDmgRace = 236;
+                    d.BaneDmgRaceAmt = 6;
+                }
+            });
+        };
+        // the kick: invulnerable
+        target(&mut s, k, n);
+        s.op_combat_ability(k, u32::from(n), 100, sk::KICK).await;
+        let kick = damage_packets(&mut s, k)
+            .into_iter()
+            .find(|h| h.source == k)
+            .expect("the kick");
+        assert_eq!({ kick.damage } as i32, -5, "DMG_INVULNERABLE");
+        // a plain piercer: no backstab at all
+        clear(&mut s, c);
+        crate::timer::set_for_test(20_000);
+        wield(&mut s, false);
+        s.op_combat_ability(c, u32::from(n), 100, sk::BACKSTAB)
+            .await;
+        assert!(
+            damage_packets(&mut s, c)
+                .iter()
+                .all(|h| h.source != c || h.r#type != 8),
+            "no backstab with a plain weapon"
+        );
+        // a bane piercer: the backstab hurts
+        clear(&mut s, c);
+        crate::timer::set_for_test(40_000);
+        wield(&mut s, true);
+        s.op_combat_ability(c, u32::from(n), 100, sk::BACKSTAB)
+            .await;
+        let stab = damage_packets(&mut s, c)
+            .into_iter()
+            .find(|h| h.source == c && h.r#type == 8)
+            .expect("the backstab");
+        assert!({ stab.damage } as i32 > 0, "the backstab hurts: {}", {
+            stab.damage
+        });
+    }
+
+    /// The whole shot (`DoArcheryAttackDmg`, special_attacks.cpp:1091-1127) at Seru: a plain bow and arrow is DMG_INVULNERABLE, the
+    /// Yttrium-Imbued Oak Bow (bane damage against race 236) hurts. Ranged hits go through `DoAttack`, not
+    /// `DoSpecialAttackDamage`, so special 22 does not make the shot invulnerable by itself.
+    #[tokio::test]
+    async fn a_shot_at_a_bane_only_target_hurts_only_with_a_bane_bow() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::RANGER, 65, NEAR);
+        give_skill(&mut s, c, sk::ARCHERY, 200, 240);
+        let n = add_npc(&mut s, 66, 1_000_000, "22,1", npc_at(5.0, 128.0));
+        s.entity.npcs.get_mut(&n).unwrap().race = 236;
+        s.entity.npcs.get_mut(&n).unwrap().bodytype = 16;
+        target(&mut s, c, n);
+        let mut ids = Serials::default();
+        let mut view = |id: u32, f: &dyn Fn(&mut crate::item_data::ItemData)| {
+            let item = test_item(id, |d| {
+                d.Magic = 1;
+                d.Slots = 0xffff_ffff;
+                d.Races = 0xffff;
+                d.Classes = 0xffff;
+                f(d);
+            });
+            view_of(&ItemInstance::new(item, 0, &mut ids), 1, class::RANGER, 0)
+        };
+        let plain = view(9000, &|d| {
+            d.ItemType = 5;
+            d.Damage = 30;
+            d.Delay = 35;
+        });
+        let yttrium = view(9243, &|d| {
+            d.ItemType = 5;
+            d.Damage = 30;
+            d.Delay = 35;
+            d.BaneDmgRace = 236;
+            d.BaneDmgRaceAmt = 10;
+        });
+        let arrow = view(9001, &|d| {
+            d.ItemType = 27;
+            d.Damage = 8;
+        });
+        async fn shot(
+            s: &mut Server,
+            c: u16,
+            n: u16,
+            bow: &ItemView,
+            arrow: &ItemView,
+        ) -> Vec<i32> {
+            s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+            s.do_archery_attack_damage(c, n, bow, arrow, 21).await;
+            super::tests::damage_packets(s, c)
+                .into_iter()
+                .filter(|h| h.source == c)
+                .map(|h| { h.damage } as i32)
+                .collect()
+        }
+        let none = shot(&mut s, c, n, &plain, &arrow).await;
+        assert!(
+            none.iter().all(|&d| d == -5),
+            "a plain shot is invulnerable: {none:?}"
+        );
+        let mut landed = false;
+        for _ in 0..60 {
+            crate::timer::set_for_test(10_000);
+            if shot(&mut s, c, n, &yttrium, &arrow)
+                .await
+                .iter()
+                .any(|&d| d > 0)
+            {
+                landed = true;
+                break;
+            }
+        }
+        assert!(landed, "the Yttrium bow hurts him");
+    }
+
     // ---- fixtures -------------------------------------------------------------------------
 
     use crate::client::{ClientState, ConnState};

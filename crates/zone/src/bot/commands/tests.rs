@@ -3059,3 +3059,117 @@ async fn a_clients_single_target_buff_lands_on_its_bot() {
     s.spells.insert_for_test(blast.clone());
     assert!(!s.spell_target_list(id, bot, &blast).contains(&bot));
 }
+
+/// entity.cpp:3135 `EntityList::Depop` and gm_commands/list.cpp:169: a bot is no NPC of `npc_list`, so a zone depop
+/// leaves it (and its pet) where it is, and `#list npcs` does not show it.
+#[tokio::test]
+async fn a_bot_is_no_npc_of_the_zone_depop_and_the_npc_list() {
+    use crate::spell_effects::tests::zone_fixture;
+    let (mut s, gm, npc) = zone_fixture();
+    s.entity.clients.get_mut(&gm).unwrap().admin = 255;
+    let bot = spawned(&mut s, gm, 1, "Bota", 1);
+    s.command_dispatch(gm, b"#list npcs", false).await;
+    let listed = said(&mut s, gm).join("|");
+    assert!(
+        listed.contains(&format!("({npc})")) || listed.contains(&npc.to_string()),
+        "{listed}"
+    );
+    assert!(!listed.contains("Bota"), "{listed}");
+    s.zone_depop(false).await;
+    assert!(
+        s.entity.npcs.get(&npc).is_none_or(|n| n.p_depop),
+        "the plain NPC depops"
+    );
+    assert!(
+        s.entity.npcs.get(&bot).is_some_and(|n| !n.p_depop),
+        "the bot stays"
+    );
+}
+
+/// attack.cpp:2752 and :2790, `NPC::Death` of a bot with an owner: the client that killed it gets no experience, and no
+/// corpse is left (`!HasOwner()`); the bot is gone (`Bot::Death`).
+#[tokio::test]
+async fn a_bot_killed_by_a_client_gives_no_experience_and_leaves_no_corpse() {
+    use crate::spell_effects::tests::zone_fixture;
+    let (mut s, killer, _npc) = zone_fixture();
+    let owner = client(&mut s, "BotOwner", 77, 0);
+    let bot = spawned(&mut s, owner, 1, "Bota", 1);
+    {
+        let n = s.entity.npcs.get_mut(&bot).unwrap();
+        n.current_hp = 1;
+        n.combat.hate.add(killer, 1, 1);
+    }
+    let exp0 = { s.entity.clients[&killer].pp.exp };
+    let hit = eq_formulas::combat::DamageHitInfo {
+        damage_done: 1,
+        ..Default::default()
+    };
+    s.apply_melee_damage(killer, bot, &hit).await;
+    assert!(
+        s.entity.corpses.is_empty(),
+        "{:?}",
+        s.entity.corpses.keys().collect::<Vec<_>>()
+    );
+    assert!(!s.entity.npcs.contains_key(&bot));
+    let exp1 = { s.entity.clients[&killer].pp.exp };
+    assert_eq!(exp0, exp1);
+}
+
+/// gm_commands/depop.cpp:23, npcsay.cpp:22, attack.cpp:22 and the other NPC-only commands: `!target->IsNPC()` rejects a bot
+/// as a target, so `#depop` leaves it standing and `#npcsay` says nothing for it; `gm_npc_target` is their one check.
+#[tokio::test]
+async fn the_npc_only_gm_commands_refuse_a_bot_target() {
+    use crate::spell_effects::tests::zone_fixture;
+    let (mut s, gm, npc) = zone_fixture();
+    s.entity.clients.get_mut(&gm).unwrap().admin = 255;
+    let bot = spawned(&mut s, gm, 1, "Bota", 1);
+    s.entity.clients.get_mut(&gm).unwrap().combat.target = Some(bot);
+    assert!(s.gm_npc_target(gm).is_none());
+    s.command_dispatch(gm, b"#depop", false).await;
+    s.command_dispatch(gm, b"#npcsay hello", false).await;
+    assert!(
+        s.entity.npcs.get(&bot).is_some_and(|n| !n.p_depop),
+        "the bot stays"
+    );
+    s.entity.clients.get_mut(&gm).unwrap().combat.target = Some(npc);
+    assert!(s.gm_npc_target(gm).is_some());
+    s.command_dispatch(gm, b"#depop", false).await;
+    assert!(
+        s.entity.npcs.get(&npc).is_none_or(|n| n.p_depop),
+        "a plain NPC depops"
+    );
+}
+
+/// client_packet.cpp:5139-5185 `Handle_OP_Consider`: faction, the feigning answer and the "threatening" answer of a hate list are
+/// for `t->IsNPC()`; a bot (which is not) always answers faction 1, even when the considering client is on its hate list.
+#[tokio::test]
+async fn considering_a_bot_answers_faction_one() {
+    use crate::spell_effects::tests::zone_fixture;
+    use eq_rof2::structs::emu::Consider_Struct;
+    let (mut s, me, npc) = zone_fixture();
+    let owner = client(&mut s, "BotOwner", 77, 0);
+    let bot = spawned(&mut s, owner, 1, "Bota", 1);
+    for t in [npc, bot] {
+        s.entity.npcs.get_mut(&t).unwrap().combat.hate.add(me, 1, 1);
+    }
+    let faction_of = |s: &mut Server, target: u16| {
+        s.entity.clients.get_mut(&me).unwrap().outbox.clear();
+        let mut req: Consider_Struct = eq_rof2::pod::zeroed();
+        req.playerid = u32::from(me);
+        req.targetid = u32::from(target);
+        s.handle_consider(me, eq_rof2::pod::bytes(&req));
+        let c = &s.entity.clients[&me];
+        let (_, p) = c
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_Consider)
+            .expect("an answer");
+        u32::from_le_bytes(p[8..12].try_into().unwrap())
+    };
+    assert_eq!(faction_of(&mut s, bot), 1);
+    assert_ne!(
+        faction_of(&mut s, npc),
+        1,
+        "an NPC that hates the client is threatening"
+    );
+}

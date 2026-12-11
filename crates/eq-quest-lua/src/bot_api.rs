@@ -135,10 +135,14 @@ fn limit(e: &Ent, what: &str, class: u8, rule: &str, bypass: (&str, Option<&str>
 }
 
 pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
-    // Entity::CastToBot / CastToMerc: no bot or mercenary exists
-    for n in ["CastToBot", "CastToMerc"] {
-        m.add_method(n, |lua, e, ()| mk(lua, &e.host, null()));
-    }
+    // Entity::CastToBot: no bot exists
+    m.add_method("CastToBot", |lua, e, ()| mk(lua, &e.host, null()));
+    // Entity::CastToMerc: the merc itself, a null object for anything else
+    m.add_method("CastToMerc", |lua, e, ()| {
+        let merc =
+            e.r.kind == EntKind::Npc && e.host.mob_get(e.r.id, "IsMerc", [0.0; 2]) == Some(1.0);
+        mk(lua, &e.host, if merc { e.r } else { null() })
+    });
     m.add_method("GetBotCreationLimit", |_, e, c: Option<u8>| {
         // a uint32: NO_BOT_LIMIT (-1) wraps
         Ok(limit(

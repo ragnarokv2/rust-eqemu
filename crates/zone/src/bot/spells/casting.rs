@@ -542,18 +542,8 @@ impl Server {
         if !self.check_spell_level_restriction(tar, bot, &spell) {
             return false;
         }
-        let owner = self.pet_owner_of(tar);
-        let is_bot = |id: u16| self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some());
-        if beneficial {
-            // shortcut: a bot's own blocked buff list (`bot_blocked_buffs`) is not loaded yet, so only a client's (and
-            // a client's pet's) list blocks
-            let blocks = |id: u16| {
-                (self.rules.b("Spells:EnableBlockedBuffs") && self.entity.clients.contains_key(&id))
-                    || (self.rules.b("Bots:AllowBotBlockedBuffs") && is_bot(id))
-            };
-            if (blocks(tar) || owner.is_some_and(blocks)) && self.is_blocked_buff(tar, spell_id) {
-                return false;
-            }
+        if beneficial && self.is_blocked_buff(tar, spell_id) {
+            return false;
         }
         if !self.bot_can_cast_spell_type(bot, spell_type, spell_id, tar) {
             return false;

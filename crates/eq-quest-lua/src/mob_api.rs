@@ -505,6 +505,10 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     // Client::UseDiscipline(spell_id, target_id): false when the client may not use it now; else the
     // discipline is cast at the target (its reuse timer starts with the cast)
     m.add_method("UseDiscipline", move |_, e, (spell, target): (u32, u32)| {
+        // Lua_Merc::UseDiscipline casts through the merc's spell code (the merc AI, not ported): false
+        if e.r.kind == EntKind::Npc && e.host.mob_get(e.r.id, "IsMerc", [0.0; 2]) == Some(1.0) {
+            return Ok(false);
+        }
         crate::api::client_only(e, "UseDiscipline")?;
         let ok = ask(e, MobQuery::UseDiscipline { spell, target }) != 0;
         if ok {

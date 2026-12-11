@@ -3532,7 +3532,10 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         Ok(info(e).is_some_and(|i| i.raid_id != 0))
     });
     m.add_method("GetGroup", |lua, e, ()| {
-        client_only(e, "GetGroup")?;
+        // Lua_Client::GetGroup and Lua_Merc::GetGroup
+        if e.host.mob_get(e.r.id, "IsMerc", [0.0; 2]) != Some(1.0) {
+            client_only(e, "GetGroup")?;
+        }
         let g = info(e).filter(|i| i.group_id != 0);
         match g {
             Some(i) => Ok(Value::UserData(lua.create_userdata(Group {

@@ -393,3 +393,50 @@ end\n";
         },
     );
 }
+
+#[test]
+fn a_healer_merc_resurrects_a_dead_group_member() {
+    // Reanimation (2168, 150 mana, 6 s) as the cleric's resurrection (spell type 1 << 16)
+    // (the rule `Mercs:ResurrectRadius` is a squared distance, 50 by default: the merc, which stands a few
+    // steps from its owner, would be too far from a corpse beside the owner)
+    let t = tweaks(&[
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 2168",
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Mercs:ResurrectRadius', '10000')",
+        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (7, 1, 2168, 65536, 0, 1, 255, 3, 0)",
+    ]);
+    crate::common::run_with(t, |st| async move {
+        // the owner's own death suspends its merc (`Client::Death`): another member of the group dies instead
+        let (gm, _merc, merc_name) = hire(&st, "mercreza", "Mercreza", 2).await;
+        let mut b = st.new_character("mercrezb", "Mercrezb").await;
+        st.enter(&mut b, "Mercrezb").await;
+        let mut ev_b = b.events();
+        gm.group_invite("Mercrezb");
+        ev_b.wait_for(
+            |e| matches!(e, eq_bot::Event::GroupInvite { .. }),
+            Duration::from_secs(10),
+        )
+        .await
+        .expect("the group invite");
+        b.group_accept("Mercreza");
+        b.wait_until(
+            |m| m.group_members.iter().any(|n| n == &merc_name),
+            Duration::from_secs(15),
+        )
+        .await
+        .expect("the member's group lists the merc");
+        let since = b.op_count(ops::OP_RezzRequest);
+        let b_id = b.with_model(|m| m.me.id);
+        gm.target_id(b_id);
+        gm.say("#kill");
+        let offered = b
+            .wait_op(ops::OP_RezzRequest, since, Duration::from_secs(60))
+            .await;
+        assert!(
+            offered,
+            "the merc offered the dead member a resurrection: {:?}",
+            b.with_model(|m| m.texts.clone())
+        );
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+        b.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}

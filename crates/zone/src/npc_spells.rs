@@ -1358,7 +1358,10 @@ impl Server {
         } else {
             -1
         };
-        let (Some(mob), true) = (self.spell_mob(id), self.spell_mob(target).is_some()) else {
+        // (a corpse is a mob upstream: a bot's or a merc's resurrection lands on one)
+        let target_here =
+            self.spell_mob(target).is_some() || self.entity.corpses.contains_key(&target);
+        let (Some(mob), true) = (self.spell_mob(id), target_here) else {
             self.npc_cast_finished(id, false);
             return;
         };

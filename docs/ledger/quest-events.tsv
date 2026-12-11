@@ -20,7 +20,7 @@ EVENT_ENTER_ZONE	present	crates/zone/src/client_packet.rs	tests/soak.rs	event_en
 EVENT_CLICK_DOOR	present	crates/zone/src/doors.rs	tests/scenarios/gm_events_door_zone.rs	event_click_door
 EVENT_LOOT	present	crates/zone/src/corpse.rs	tests/scenarios/gm_events_loot.rs tests/scenarios/quest_events_more_g7b.rs	event_loot
 EVENT_ZONE	present	crates/zone/src/zoning.rs	tests/scenarios/gm_events_door_zone.rs	event_zone
-EVENT_LEVEL_UP	present	crates/zone/src/bot/vitals.rs	tests/scenarios/gm_events.rs tests/scenarios/gm_events_more.rs	event_level_up
+EVENT_LEVEL_UP	present	crates/zone/src/bot/level.rs	tests/scenarios/gm_events.rs tests/scenarios/gm_events_more.rs	event_level_up
 EVENT_KILLED_MERIT	present	crates/zone/src/quest.rs	tests/scenarios/quest_events_g7b.rs	event_killed_merit
 EVENT_CAST_ON	present	crates/zone/src/spell_effects.rs	tests/scenarios/gm_events_npc_life.rs tests/scenarios/quest_events_g7b.rs	event_cast_on
 EVENT_TASK_ACCEPTED	present	crates/zone/src/task_manager.rs	tests/scenarios/quest_events_more_g7b.rs	event_task_accepted
@@ -109,7 +109,7 @@ EVENT_AA_GAIN	present	crates/zone/src/death.rs	tests/scenarios/gm_events_points.
 EVENT_AA_EXP_GAIN	present	crates/zone/src/death.rs	tests/scenarios/gm_events_points.rs	event_aa_exp_gain
 EVENT_EXP_GAIN	present	crates/zone/src/vitals.rs	tests/scenarios/gm_events_more.rs	event_exp_gain
 EVENT_PAYLOAD	present	crates/zone/src/quest_api.rs	tests/scenarios/gm_events_points.rs	event_payload
-EVENT_LEVEL_DOWN	present	crates/zone/src/bot/vitals.rs	tests/scenarios/gm_events_more.rs	event_level_down
+EVENT_LEVEL_DOWN	present	crates/zone/src/bot/level.rs	tests/scenarios/gm_events_more.rs	event_level_down
 EVENT_GM_COMMAND	present	crates/zone/src/gmcmd.rs	tests/scenarios/gm_events.rs	event_gm_command
 EVENT_DESPAWN	present	crates/zone/src/zone_npcs.rs	tests/scenarios/gm_events_npc.rs	event_despawn
 EVENT_DESPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/scenarios/gm_events_npc.rs	event_despawn_zone

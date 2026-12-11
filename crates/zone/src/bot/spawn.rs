@@ -146,6 +146,7 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
         base_settings: Default::default(),
         inspect_message: String::new(),
         raid: Default::default(),
+        calc: Default::default(),
     }));
     n
 }
@@ -171,6 +172,7 @@ impl Server {
         for r in rows {
             match self.get_item(r.item_id) {
                 Some(item) => {
+                    let inst = self.bot_instance_from_row(&item, &r);
                     // the NPC's equipment[] feeds NPC::CalcBonuses (item bonuses)
                     if let Some(e) = n.equipment.get_mut(r.slot_id as usize) {
                         *e = Some(item.clone());
@@ -187,6 +189,7 @@ impl Server {
                         slot: r.slot_id as i16,
                         item,
                         color: r.inst_color,
+                        inst: Some(std::sync::Arc::new(inst)),
                         charges,
                     });
                 }
@@ -408,6 +411,16 @@ impl Server {
         }
         // Load pet
         self.bot_load_pet(id).await;
+        // `if (IsBotRanged()) ChangeBotRangedWeapons(true)`
+        if self
+            .entity
+            .npcs
+            .get(&id)
+            .and_then(|n| n.bot.as_deref())
+            .is_some_and(|b| b.base_settings.ranged)
+        {
+            self.bot_change_ranged_weapons(id, true);
+        }
         if let Some(b) = self
             .entity
             .npcs
@@ -538,13 +551,30 @@ impl Server {
         self.bot_camp(bot, true).await;
     }
 
-    /// `Bot::Camp(save_to_database)` (bot.cpp:6981): save, then depop (zoning with a group or raid comes
-    /// with B7).
+    /// `Bot::Camp(save_to_database)` (bot.cpp:6981): the bot sits, leaves its heal rotation, is saved when asked,
+    /// then zones when it is in a group or a raid (`Bot::Zone`: saved again, then depopped), else depops.
     pub async fn bot_camp(&mut self, bot: u16, save_to_database: bool) {
+        // Sit(): the bot stops and sits down
+        if let Some(n) = self.entity.npcs.get_mut(&bot) {
+            n.appearance = 1;
+        }
+        self.send_appearance(
+            bot,
+            crate::npc::APPEARANCE_ANIMATION,
+            crate::npc::appearance_value(1),
+            false,
+        );
+        self.bot_leave_heal_rotation_member_pool(bot);
         if save_to_database {
             self.bot_save(bot).await;
         }
-        self.bot_depop(bot);
+        let name = self.mob_latin1_name(bot).unwrap_or_default();
+        if self.groups.get_group_by_client_name(&name).is_some() || self.raid_id_of(&name).is_some()
+        {
+            self.bot_zone(bot).await;
+        } else {
+            self.bot_depop(bot);
+        }
     }
 }
 
@@ -705,12 +735,14 @@ mod tests {
             slot: 0,
             item: Arc::new(charm),
             color: 0,
+            inst: None,
             charges: 1,
         });
         b.worn.push(crate::bot::WornItem {
             slot: 13,
             item: Arc::new(sword),
             color: 5,
+            inst: None,
             charges: 1,
         });
         let ns = n.fill_spawn_struct(None, false);
@@ -793,7 +825,7 @@ mod tests {
             .unwrap();
         s.entity.clients.get_mut(&owner).unwrap().level = 30;
         let before = s.entity.npcs[&bot].max_hp;
-        s.bot_level_with_client(owner, 30);
+        s.bot_level_with_client(owner, 30, false);
         let n = &s.entity.npcs[&bot];
         assert_eq!(n.level, 30);
         assert!(n.max_hp > before, "{} > {before}", n.max_hp);

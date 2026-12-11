@@ -225,6 +225,7 @@ mod tests {
             slot: 0,
             item: Arc::new(i),
             color: 0,
+            inst: None,
             charges,
         }
     }

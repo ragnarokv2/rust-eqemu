@@ -8,7 +8,7 @@
 //!
 //! Trades between two players are in `trade_pc.rs`; this file keeps the `TradeState` both use.
 //!
-//! Not ported: bot trades. A pet equips what it is handed (`pet_takes_items`). `eq.handin` /
+//! A bot of the client takes what it is given in `bot/trade.rs`. A pet equips what it is handed (`pet_takes_items`). `eq.handin` /
 //! multiquest is eq-quest-lua's, task hand-ins are `update_tasks_on_deliver` (`UpdateTasksOnDeliver`), the trade
 //! logs and the NPC_HANDIN player event are `pe_handin`, and `OP_MoveCoin` converts between different coin types, from the
 //! inventory too (`handle_move_coin`).
@@ -244,6 +244,19 @@ impl Server {
         let Some(npc) = c.trade.with else { return };
         if self.entity.clients.contains_key(&npc) {
             self.trade_accept_clients(id, npc, d).await;
+            return;
+        }
+        // a bot of the client: OP_FinishTrade, then Bot::FinishTrade (which cancels what the window holds, as
+        // upstream: the trade is still `Trading`), then Trade::Reset
+        if self.entity.npcs.get(&npc).is_some_and(|n| n.bot.is_some()) {
+            if let Some(c) = self.cl(id) {
+                c.queue(OP_FinishTrade, vec![]);
+            }
+            self.bot_finish_trade(npc, id, crate::bot::trade::BotTradeType::ClientNormal, -1)
+                .await;
+            if let Some(c) = self.cl(id) {
+                c.trade = TradeState::default();
+            }
             return;
         }
         let Some(c) = self.cl(id) else { return };

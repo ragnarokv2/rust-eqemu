@@ -992,6 +992,9 @@ impl Server {
         {
             h.left(cid);
         }
+        if self.rules.b("Bots:Enabled") {
+            self.bot_process_owner_ref_delete(id).await;
+        }
         self.pet_owner_left(id).await;
         // ~Client: the horse goes with its rider
         self.set_horse_id(id, 0);

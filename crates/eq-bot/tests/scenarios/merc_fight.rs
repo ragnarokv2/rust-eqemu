@@ -314,3 +314,31 @@ fn a_merc_follows_its_owner() {
         gm.camp(Duration::from_millis(500)).await.expect("camp");
     });
 }
+
+#[test]
+fn a_merc_takes_up_a_fight_its_owner_started_without_auto_attack() {
+    let t = tweaks(&[&dummy_type(1900075, "Dummy_MercJoin")]);
+    crate::common::run_with(t, |st| async move {
+        let (mut gm, merc, _name) = hire(&st, "mercjoin", "Mercjoin", 1).await;
+        let dummy = spawn_dummy(&mut gm, 1900075, "Dummy_MercJoin").await;
+        // CheckHateList: the owner's target hates the owner (a hit of `#damage`, no auto attack): the merc joins in
+        gm.target_id(dummy);
+        gm.say("#damage 1");
+        gm.wait_until(
+            move |m| {
+                m.damage_seen
+                    .iter()
+                    .any(|&(t, s, spell, _)| t == dummy && s == merc && spell == 0xFFFF)
+            },
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap_or_else(|e| {
+            panic!(
+                "the merc joined the owner's fight: {e:?} {:?}",
+                gm.with_model(|m| m.damage_seen.clone())
+            )
+        });
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}

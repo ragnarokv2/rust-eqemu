@@ -726,4 +726,29 @@ mod tests {
         assert!(s.raid_id_of("Owner").is_none());
         assert!(s.raid_id_of(&name).is_none());
     }
+    /// Raid::SetNewRaidLeader: a bot never becomes the raid leader when the leader leaves.
+    #[tokio::test]
+    async fn a_bot_never_inherits_the_raid() {
+        let (mut s, bot, _npc, owner) = world().await;
+        s.entity.clients.get_mut(&owner).unwrap().name = b"Owner".to_vec();
+        let name = String::from_utf8_lossy(&s.entity.npcs[&bot].name).into_owned();
+        let mut r = Raid::new(1, "Owner");
+        for (n, bot_id, gl, rl) in [
+            ("Owner", 0, false, true),
+            (name.as_str(), 7, true, false),
+            ("Pal", 0, false, false),
+        ] {
+            r.members.push(RaidMember {
+                name: n.into(),
+                bot_id,
+                group: 0,
+                is_group_leader: gl,
+                is_raid_leader: rl,
+                ..Default::default()
+            });
+        }
+        s.raids.raids.insert(1, r);
+        s.raid_remove_member(1, "Owner").await;
+        assert_eq!(s.raids.raids[&1].leader, "Pal");
+    }
 }

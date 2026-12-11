@@ -778,12 +778,13 @@ impl Server {
                     }
                 }
                 if was.is_raid_leader {
-                    // Raid::SetNewRaidLeader: next group leader, else anybody
+                    // Raid::SetNewRaidLeader: next group leader, else anybody (a bot never leads: `m.is_bot` is
+                    // skipped)
                     let pick = r
                         .members
                         .iter()
-                        .position(|m| m.is_group_leader)
-                        .or(if r.members.is_empty() { None } else { Some(0) });
+                        .position(|m| m.is_group_leader && m.bot_id == 0)
+                        .or_else(|| r.members.iter().position(|m| m.bot_id == 0));
                     if let Some(p) = pick {
                         r.members[p].is_raid_leader = true;
                         r.leader = r.members[p].name.clone();

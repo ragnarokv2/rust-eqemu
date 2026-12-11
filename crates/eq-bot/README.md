@@ -115,7 +115,8 @@ creation, zone-in with NPC spawns, say, move, target and camp, then runs the sce
 
 `EQEMU_SERVER_DIR` is a folder with an `eqemu_config.json` whose `server.database` names a PEQ database. The variables the tests read are listed in the [main README](../../README.md#build-and-test).
 Without it the tests that need a database skip themselves; with `EQEMU_REQUIRE_SERVER` set as well, a
-test that would skip fails instead. The Acceptance workflow (`.github/workflows/acceptance.yml`) runs
+test that would skip fails instead. With it set, a database that does not answer fails the test (it does not skip:
+a dead local database must not look like a pass). The Acceptance workflow (`.github/workflows/acceptance.yml`) runs
 all `eq-bot` test binaries sharded across four jobs (checked by `.github/check-bot-shards.sh`), two soak
 runs, the crate database tests, the `diff_cpp` differential scenarios (with C++ built with Lua enabled)
 and the `compare_cpp` load comparison against a MariaDB with the PEQ dump on Linux arm64 on every push. On

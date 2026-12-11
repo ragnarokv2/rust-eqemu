@@ -125,6 +125,9 @@ pub struct BotSpellLists {
     pub enforced: Vec<BotSpell>,
     pub spell_var: AiSpellVar,
     pub procs: BotProcs,
+    /// the spell of every entry of the bot's own list (`GetBotSpells(GetBotSpellID())`, not the parent's), whatever the
+    /// entry's levels: what `Bot::HasBotSpellEntry` looks through
+    pub entry_ids: Vec<u16>,
 }
 
 impl BotSpellLists {
@@ -398,6 +401,7 @@ pub fn build_lists(
         enforced,
         spell_var,
         procs,
+        entry_ids: spell_list.entries.iter().map(|e| e.spellid).collect(),
     }
 }
 
@@ -661,6 +665,10 @@ mod tests {
         assert_eq!(ids, vec![(12, 50), (20, 8), (10, 5)]);
         assert_eq!(got.spells[0].min_hp, 3);
         assert!(got.has_spells() && got.enforced.is_empty());
+        // Bot::HasBotSpellEntry reads the bot's own list, whatever the levels (11 is for level 20), not the parent's
+        let mut ids = got.entry_ids.clone();
+        ids.sort_unstable();
+        assert_eq!(ids, vec![10, 11, 12]);
     }
 
     /// botspellsai.cpp:2335-2340, 2368, 2663: with ^enforce on the entries go to the enforced list, which keeps the

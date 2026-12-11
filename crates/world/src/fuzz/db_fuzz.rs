@@ -218,8 +218,7 @@ fn world_handlers_survive_extreme_rows() {
     crate::run_big_stack(async move {
         let pool = mysql_async::Pool::new(opts);
         if pool.get_conn().await.is_err() {
-            eprintln!("database not reachable, skipping");
-            return;
+            eq_db_repos::conn::database_unreachable("the world database fuzz");
         }
         let prefix = format!("zz_rustworldfuzz{}_", std::process::id());
         let mut found: BTreeMap<String, (u32, String)> = BTreeMap::new();
@@ -260,8 +259,7 @@ fn a_name_filter_that_matches_everything_does_not_hang_the_random_name() {
     crate::run_big_stack(async move {
         let pool = mysql_async::Pool::new(opts);
         let Ok(mut c) = pool.get_conn().await else {
-            eprintln!("database not reachable, skipping");
-            return;
+            eq_db_repos::conn::database_unreachable("the world name test");
         };
         let prefix = format!("zz_rustworldname{}_", std::process::id());
         for t in ["name_filter", "character_data"] {

@@ -2966,6 +2966,24 @@ async fn a_spell_script_hears_a_spell_effect_on_a_bot() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// `Client:CampAllBots([class])` (Lua) is `Bot::BotOrderCampAll`: every bot of the owner (of one class when given) camps
+/// at once.
+#[tokio::test]
+async fn the_lua_camp_all_bots_camps_the_owners_bots_at_once() {
+    let (mut s, id) = server();
+    let warrior = spawned(&mut s, id, 1, "Bota", 1);
+    let cleric = spawned(&mut s, id, 2, "Botb", 2);
+    let camp = |class_id| eq_quest_lua::HostAction::MobOp {
+        id: u32::from(id),
+        op: eq_quest_lua::MobOp::BotCampAll { class_id },
+    };
+    s.quest_do(camp(2)).await;
+    assert!(!s.entity.npcs[&warrior].p_depop, "another class stays");
+    assert!(s.entity.npcs[&cleric].p_depop);
+    s.quest_do(camp(0)).await;
+    assert!(s.entity.npcs[&warrior].p_depop);
+}
+
 /// spell_effects.cpp:3920: a bot's buff tic raises EVENT_SPELL_EFFECT_BUFF_TIC_BOT (not the NPC event), and a non-zero answer of the spell's script skips the tic's effects.
 #[tokio::test]
 async fn a_buff_tic_on_a_bot_raises_the_bot_event_and_can_skip_the_tic() {
@@ -3011,4 +3029,21 @@ async fn a_buff_tic_on_a_bot_raises_the_bot_event_and_can_skip_the_tic() {
             let _ = std::fs::remove_dir_all(dir);
         }
     }
+}
+
+/// `Mob::SpellOnTarget` (spells.cpp): a client's beneficial single target spell lands on its bot, as on any mob it is
+/// aimed at; a bot is on its owner's side, so the target list keeps it.
+#[tokio::test]
+async fn a_clients_single_target_buff_lands_on_its_bot() {
+    use crate::spell_effects::tests::spell;
+    let (mut s, id) = server();
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    let bot = spawned(&mut s, id, 1, "Bota", 1);
+    let mut buff = spell(4000, 1, 5, 10, false);
+    buff.formula.target_type = 5;
+    buff.range = 100.0;
+    s.spells.insert_for_test(buff.clone());
+    assert_eq!(s.spell_target_list(id, bot, &buff), [bot]);
 }

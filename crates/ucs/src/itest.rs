@@ -496,8 +496,9 @@ async fn end_to_end_against_scratch_tables() {
         return;
     };
     if pool.get_conn().await.is_err() {
-        eprintln!("database not reachable, skipping DB test");
-        return;
+        panic!(
+            "the ucs database test: EQEMU_SERVER_DIR is set but its database is not reachable; start it (crates/eq-bot/acceptance-db.sh) or unset EQEMU_SERVER_DIR to skip the database tests"
+        );
     }
     let result = tokio::spawn(body(pool.clone())).await;
     teardown(&pool).await;

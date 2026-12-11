@@ -282,7 +282,7 @@ zone/bot.cpp Bot::CalcSTA	present	crates/zone/src/bot/calc.rs	-	evidence.tsv
 zone/bot.cpp Bot::CalcSTR	present	crates/zone/src/bot/calc.rs	-	
 zone/bot.cpp Bot::CalcSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::CalcWIS	present	crates/zone/src/bot/calc.rs	-	evidence.tsv
-zone/bot.cpp Bot::Camp	present	crates/zone/src/bot/spawn.rs	-	
+zone/bot.cpp Bot::Camp	present	crates/zone/src/bot/owner.rs	-	
 zone/bot.cpp Bot::CanCastSpellType	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::CastChecks	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::CastSpell	present	crates/zone/src/bot/spells/cast.rs	-	
@@ -355,7 +355,7 @@ zone/bot.cpp Bot::GetApplySpellList	unknown		-
 zone/bot.cpp Bot::GetBaseSettingIDByShortName	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetBaseSkillDamage	unknown		-	
 zone/bot.cpp Bot::GetBotBaseSetting	present	crates/zone/src/bot/spells/settings.rs	-	
-zone/bot.cpp Bot::GetBotByBotClientOwnerAndBotName	unknown		-	
+zone/bot.cpp Bot::GetBotByBotClientOwnerAndBotName	present	crates/zone/src/bot/owner.rs	-	
 zone/bot.cpp Bot::GetBotItem	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot.cpp Bot::GetBotItemBySlot	present	crates/zone/src/bot/items.rs	-	
 zone/bot.cpp Bot::GetBotItemSlots	present	crates/zone/src/bot/items.rs	-	
@@ -390,7 +390,7 @@ zone/bot.cpp Bot::GetDefaultSpellTypePursuePriority	present	crates/zone/src/bot/
 zone/bot.cpp Bot::GetDefaultSpellTypeResistLimit	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::GetDisciplineReuseRemainingTime	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::GetDisciplineReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
-zone/bot.cpp Bot::GetExpansionBitmask	unknown		-	
+zone/bot.cpp Bot::GetExpansionBitmask	present	crates/zone/src/bot/spawn.rs	-	evidence.tsv
 zone/bot.cpp Bot::GetFirstBotInGroup	present	crates/zone/src/bot/group.rs	-	
 zone/bot.cpp Bot::GetHPRatioForSpellType	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::GetHPString	unknown		-	
@@ -415,8 +415,8 @@ zone/bot.cpp Bot::GetMaxWIS	present	crates/zone/src/bot/calc.rs	-	evidence.tsv
 zone/bot.cpp Bot::GetNeedsCured	present	crates/zone/src/bot/spells/cure.rs	-	
 zone/bot.cpp Bot::GetNeedsHateRedux	present	crates/zone/src/bot/spells/ai_cast.rs	-	
 zone/bot.cpp Bot::GetNumberNeedingHealedInGroup	present	crates/zone/src/bot/spells/selectors.rs	-	
-zone/bot.cpp Bot::GetOwner	unknown		-	
-zone/bot.cpp Bot::GetOwnerOrSelf	unknown		-	
+zone/bot.cpp Bot::GetOwner	present	crates/zone/src/bot/owner.rs	-	
+zone/bot.cpp Bot::GetOwnerOrSelf	present	crates/zone/src/bot/owner.rs	-	
 zone/bot.cpp Bot::GetParentSpellType	present	crates/zone/src/bot/spells/types.rs	-	
 zone/bot.cpp Bot::GetPetBotSpellType	unknown		-	
 zone/bot.cpp Bot::GetPrimarySkillValue	present	crates/zone/src/bot/calc.rs	-	
@@ -504,9 +504,9 @@ zone/bot.cpp Bot::PrecastChecks	present	crates/zone/src/bot/spells/ultimate.rs	-
 zone/bot.cpp Bot::Process	present	crates/zone/src/bot/mod.rs	-	
 zone/bot.cpp Bot::ProcessBotGroupDisband	present	crates/zone/src/bot/group.rs	-	
 zone/bot.cpp Bot::ProcessBotGroupInvite	present	crates/zone/src/bot/group.rs	-	
-zone/bot.cpp Bot::ProcessBotInspectionRequest	unknown		-	
-zone/bot.cpp Bot::ProcessBotOwnerRefDelete	unknown		-	
-zone/bot.cpp Bot::ProcessClientZoneChange	unknown		-	
+zone/bot.cpp Bot::ProcessBotInspectionRequest	present	crates/zone/src/bot/owner.rs	-	
+zone/bot.cpp Bot::ProcessBotOwnerRefDelete	present	crates/zone/src/bot/owner.rs	-	
+zone/bot.cpp Bot::ProcessClientZoneChange	present	crates/zone/src/bot/owner.rs	-	
 zone/bot.cpp Bot::PullingFlagChecks	unknown		-	
 zone/bot.cpp Bot::RaidGroupSay	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::RemoveBotFromGroup	present	crates/zone/src/bot/group.rs	-	
@@ -519,7 +519,7 @@ zone/bot.cpp Bot::ReturningFlagChecks	unknown		-
 zone/bot.cpp Bot::RunToGoalWithJitter	unknown		-	
 zone/bot.cpp Bot::Save	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::SavePet	present	crates/zone/src/bot/pet_db.rs	-	
-zone/bot.cpp Bot::SendPayload	unknown		-	
+zone/bot.cpp Bot::SendPayload	excluded	EVENT_PAYLOAD of a bot needs a bot script (EventBot); this server runs no bot scripts	-	evidence.tsv
 zone/bot.cpp Bot::SendSpellAnim	unknown		-	
 zone/bot.cpp Bot::SetAttackTimer	present	crates/zone/src/combat.rs	-	
 zone/bot.cpp Bot::SetBerserkState	unknown		-	
@@ -527,35 +527,35 @@ zone/bot.cpp Bot::SetBotBaseSetting	present	crates/zone/src/bot/spells/settings.
 zone/bot.cpp Bot::SetBotBlockedBuff	unknown		-	
 zone/bot.cpp Bot::SetBotBlockedPetBuff	unknown		-	
 zone/bot.cpp Bot::SetBotEnforceSpellSetting	unknown		-	
-zone/bot.cpp Bot::SetBotID	unknown		-	
+zone/bot.cpp Bot::SetBotID	present	crates/zone/src/bot/spawn.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetBotSetting	present	crates/zone/src/bot/spells/settings.rs	-	
-zone/bot.cpp Bot::SetBotSpellID	unknown		-	
+zone/bot.cpp Bot::SetBotSpellID	present	crates/zone/src/bot/spawn.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetBotSpellRecastTimer	present	crates/zone/src/bot/spells/ai_cast.rs	-	
 zone/bot.cpp Bot::SetCastedSpellType	unknown		-	
 zone/bot.cpp Bot::SetCombatJitter	unknown		-	
 zone/bot.cpp Bot::SetDefaultBotStance	present	crates/zone/src/bot/mod.rs	-	
 zone/bot.cpp Bot::SetDisciplineReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::SetEndurance	unknown		-	
-zone/bot.cpp Bot::SetExpansionBitmask	unknown		-	
-zone/bot.cpp Bot::SetFollowMob	unknown		-	
+zone/bot.cpp Bot::SetExpansionBitmask	present	crates/zone/src/bot/spawn.rs	-	evidence.tsv
+zone/bot.cpp Bot::SetFollowMob	present	crates/zone/src/bot/owner.rs	-	
 zone/bot.cpp Bot::SetGuardMode	present	crates/zone/src/bot/commands/orders.rs	-	
 zone/bot.cpp Bot::SetHoldMode	present	crates/zone/src/bot/commands/orders.rs	-	
 zone/bot.cpp Bot::SetItemReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
-zone/bot.cpp Bot::SetLeashOwner	unknown		-	
+zone/bot.cpp Bot::SetLeashOwner	present	crates/zone/src/bot/owner.rs	-	
 zone/bot.cpp Bot::SetLevel	present	crates/zone/src/bot/level.rs	-	
 zone/bot.cpp Bot::SetMyCastingForHealRotation	unknown		-	
 zone/bot.cpp Bot::SetOwnerTarget	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::SetSpellDuration	unknown		-	
 zone/bot.cpp Bot::SetSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::SetSpellTypePriority	unknown		-	
-zone/bot.cpp Bot::SetSuffix	unknown		-	
-zone/bot.cpp Bot::SetSurname	unknown		-	
+zone/bot.cpp Bot::SetSuffix	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
+zone/bot.cpp Bot::SetSurname	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetTarget	unknown		-	
-zone/bot.cpp Bot::SetTitle	unknown		-	
-zone/bot.cpp Bot::Signal	unknown		-	
+zone/bot.cpp Bot::SetTitle	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
+zone/bot.cpp Bot::Signal	excluded	EVENT_SIGNAL of a bot needs a bot script (EventBot); this server runs no bot scripts	-	evidence.tsv
 zone/bot.cpp Bot::Sit	unknown		-	
 zone/bot.cpp Bot::Spawn	present	crates/zone/src/bot/commands/db.rs	-	
-zone/bot.cpp Bot::SpawnedBotCount	unknown		-	
+zone/bot.cpp Bot::SpawnedBotCount	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::SpellEffect	unknown		-	
 zone/bot.cpp Bot::SpellOnTarget	unknown		-	
 zone/bot.cpp Bot::SpellProcess	unknown		-	
@@ -577,17 +577,17 @@ zone/bot.cpp Bot::UseDiscipline	unknown		-
 zone/bot.cpp Bot::UseHealRotationAdaptiveTargeting	unknown		-	
 zone/bot.cpp Bot::UseHealRotationFastHeals	unknown		-	
 zone/bot.cpp Bot::ValidStateCheck	present	crates/zone/src/bot/commands/orders.rs	-	
-zone/bot.cpp Bot::Zone	unknown		-	
+zone/bot.cpp Bot::Zone	present	crates/zone/src/bot/owner.rs	-	
 zone/bot.cpp Bot::~Bot	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp EntityList::AddBot	present	crates/zone/src/bot/spawn.rs	-	
-zone/bot.cpp EntityList::GetBotByBotID	unknown		-	
+zone/bot.cpp EntityList::GetBotByBotID	present	crates/zone/src/bot/owner.rs	-	
 zone/bot.cpp EntityList::GetBotByBotName	present	crates/zone/src/bot/raid.rs	-	
-zone/bot.cpp EntityList::GetBotOwnerByBotEntityID	unknown		-	
-zone/bot.cpp EntityList::GetBotOwnerByBotID	unknown		-	
+zone/bot.cpp EntityList::GetBotOwnerByBotEntityID	present	crates/zone/src/bot/owner.rs	-	
+zone/bot.cpp EntityList::GetBotOwnerByBotID	present	crates/zone/src/bot/owner.rs	-	
 zone/bot.cpp EntityList::GetBotsByBotOwnerCharacterID	present	crates/zone/src/bot/commands/actionable.rs	-	
 zone/bot.cpp EntityList::GetMobByBotID	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot.cpp EntityList::RemoveBot	unknown		-	
-zone/bot.cpp EntityList::ShowSpawnWindow	unknown		-	
+zone/bot.cpp EntityList::RemoveBot	present	crates/zone/src/bot/owner.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/bot.cpp EntityList::ShowSpawnWindow	present	crates/zone/src/bot/owner.rs	-	
 zone/bot_command.cpp SendSpellTypeWindow	present	crates/zone/src/bot/commands/spelltypes.rs	-	
 zone/bot_command.cpp bot_command_add	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp bot_command_deinit	unknown		-	
@@ -2866,7 +2866,7 @@ zone/entity.cpp EntityList::FindObject	excluded	nothing upstream calls it	-	evid
 zone/entity.cpp EntityList::ForceGroupUpdate	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GateAllClientsToSafeReturn	present	crates/zone/src/instance_zone.rs	-	
 zone/entity.cpp EntityList::GetBotList	excluded	S1 bots	-	evidence.tsv
-zone/entity.cpp EntityList::GetBotListByCharacterID	excluded	S1 bots	-	evidence.tsv
+zone/entity.cpp EntityList::GetBotListByCharacterID	present	crates/zone/src/bot/owner.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/entity.cpp EntityList::GetBotListByClientName	excluded	S1 bots	-	evidence.tsv
 zone/entity.cpp EntityList::GetClientByAccID	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetClientByCharID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv

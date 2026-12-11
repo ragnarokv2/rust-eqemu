@@ -4344,3 +4344,13 @@ functions	zone/bot.cpp Bot::GetMaxFR	present	crates/zone/src/bot/calc.rs	pub fn 
 functions	zone/bot.cpp Bot::GetMaxPR	present	crates/zone/src/bot/calc.rs	pub fn get_max_resist
 functions	zone/bot.cpp Bot::CalcHPRegen	present	crates/zone/src/bot/process.rs	+ group_regen
 functions	zone/bot.cpp Bot::CalcRestState	present	crates/zone/src/bot/process.rs	// CalcRestState
+functions	zone/bot.cpp Bot::SetSurname	present	crates/zone/src/bot/commands/settings.rs	Name::Surname => b.surname = text.clone()
+functions	zone/bot.cpp Bot::SetTitle	present	crates/zone/src/bot/commands/settings.rs	Name::Title => b.title = text.clone()
+functions	zone/bot.cpp Bot::SetSuffix	present	crates/zone/src/bot/commands/settings.rs	Name::Suffix => b.suffix = text.clone()
+functions	zone/bot.cpp Bot::GetExpansionBitmask	present	crates/zone/src/bot/spawn.rs	e.expansion_bitmask = b.expansion_bitmask
+functions	zone/bot.cpp Bot::SetExpansionBitmask	present	crates/zone/src/bot/spawn.rs	expansion_bitmask: e.expansion_bitmask
+functions	zone/bot.cpp Bot::SetBotID	present	crates/zone/src/bot/spawn.rs	bot_id: e.bot_id
+functions	zone/bot.cpp Bot::SetBotSpellID	present	crates/zone/src/bot/spawn.rs	spells_id: spell_id
+functions	zone/bot.cpp EntityList::RemoveBot	excluded		the bot list is the NPC list: a bot leaves it with its entity (remove_entity), there is no second list to erase from
+functions	zone/bot.cpp Bot::Signal	excluded		EVENT_SIGNAL of a bot needs a bot script (EventBot); this server runs no bot scripts
+functions	zone/bot.cpp Bot::SendPayload	excluded		EVENT_PAYLOAD of a bot needs a bot script (EventBot); this server runs no bot scripts

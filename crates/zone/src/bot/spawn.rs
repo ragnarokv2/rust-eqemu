@@ -438,13 +438,30 @@ impl Server {
         }
     }
 
-    /// `Bot::Camp(save_to_database)` (bot.cpp:6981): save, then depop (zoning with a group or raid comes
-    /// with B7).
+    /// `Bot::Camp(save_to_database)` (bot.cpp:6981): the bot sits, leaves its heal rotation, is saved when asked,
+    /// then zones when it is in a group or a raid (`Bot::Zone`: saved again, then depopped), else depops.
     pub async fn bot_camp(&mut self, bot: u16, save_to_database: bool) {
+        // Sit(): the bot stops and sits down
+        if let Some(n) = self.entity.npcs.get_mut(&bot) {
+            n.appearance = 1;
+        }
+        self.send_appearance(
+            bot,
+            crate::npc::APPEARANCE_ANIMATION,
+            crate::npc::appearance_value(1),
+            false,
+        );
+        self.bot_leave_heal_rotation_member_pool(bot);
         if save_to_database {
             self.bot_save(bot).await;
         }
-        self.bot_depop(bot);
+        let name = self.mob_latin1_name(bot).unwrap_or_default();
+        if self.groups.get_group_by_client_name(&name).is_some() || self.raid_id_of(&name).is_some()
+        {
+            self.bot_zone(bot).await;
+        } else {
+            self.bot_depop(bot);
+        }
     }
 }
 

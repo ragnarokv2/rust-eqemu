@@ -368,12 +368,12 @@ end
 /// Lord Inquisitor Seru of sseru, the phase that only bane weapons hurt (stock PEQ npc 159691: race 236, bodytype 16,
 /// special abilities with 22 "melee immune except bane"), and a Yttrium Long Sword (item 22904: bane damage 6 against
 /// race 236): a player who wields it and attacks him does damage (`Mob::GetWeaponDamage`, attack.cpp:1336). His own damage
-/// is turned off here so the test character lives; he stands at the start point of the character.
+/// is turned off here (and his level and AC lowered so the swings land) so the test character lives; he stands at the start point of the character.
 #[test]
 fn a_yttrium_weapon_hurts_lord_seru() {
     let tweaks = vec![
         "INSERT IGNORE INTO {p}npc_types SELECT * FROM npc_types WHERE id = 159691".to_string(),
-        "UPDATE {p}npc_types SET mindmg = 0, maxdmg = 0, aggroradius = 0, assistradius = 0, runspeed = 0, AC = 0, hp = 1000000 WHERE id = 159691"
+        "UPDATE {p}npc_types SET mindmg = 0, maxdmg = 0, aggroradius = 0, assistradius = 0, runspeed = 0, AC = 0, level = 20, hp = 1000000 WHERE id = 159691"
             .to_string(),
         "INSERT INTO {p}spawngroup (id, name) VALUES (1590000, 'seruattack1590000')".to_string(),
         "INSERT INTO {p}spawnentry (spawngroupID, npcID, chance) VALUES (1590000, 159691, 100)"

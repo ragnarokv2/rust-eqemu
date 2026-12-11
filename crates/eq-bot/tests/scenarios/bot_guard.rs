@@ -123,12 +123,9 @@ fn a_bot_on_guard_stays_where_it_is_and_one_that_is_not_follows_its_owner() {
         owner.say("^guard clear byname Botone");
         owner
             .wait_until(
-                {
-                    let bot = bot;
-                    move |m| {
-                        let (b, me) = (&m.spawns[&bot].info, &m.me);
-                        ((b.x - me.x).powi(2) + (b.y - me.y).powi(2)).sqrt() < 40.0
-                    }
+                move |m| {
+                    let (b, me) = (&m.spawns[&bot].info, &m.me);
+                    ((b.x - me.x).powi(2) + (b.y - me.y).powi(2)).sqrt() < 40.0
                 },
                 Duration::from_secs(90),
             )

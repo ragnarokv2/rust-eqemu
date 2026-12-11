@@ -33,7 +33,7 @@ unit	state	rust	eq-bot	note
 30 ChangeFrenzyRad	present	crates/zone/src/spell_bonuses.rs	-	match arm
 31 Mez	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
 32 SummonItem	present	crates/zone/src/quest_spell_preds.rs	-	match arm
-33 SummonPet	present	crates/zone/src/quest_spell_preds.rs	-	match arm
+33 SummonPet	present	crates/zone/src/bot/pets.rs	-	argument
 34 Confuse	excluded	no upstream code names it	-	
 35 DiseaseCounter	present	crates/zone/src/bot/buffs.rs	-	argument
 36 PoisonCounter	present	crates/zone/src/bot/buffs.rs	-	argument

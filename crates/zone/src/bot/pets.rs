@@ -2,6 +2,8 @@
 //! `pet_db` (the `bot_pets*` rows) and `Server::make_powered_pet` (`Bot::MakePet` is `Mob::MakePet`).
 
 use super::pet_db::{self, EQUIPMENT_COUNT, PET_BUFF_COUNT, SavedBotPet};
+use super::spells::selectors::BotSpellPick;
+use super::spells::types as t;
 use crate::Server;
 use crate::pets::{SavedPet, pet_type};
 use crate::spell_cures::calculate_counters;
@@ -12,6 +14,17 @@ const CLASS_WIZARD: u8 = 12;
 const SE_FAMILIAR: i32 = 108;
 /// `Chat::White`
 const CHAT_WHITE: u32 = 0;
+/// `SpellEffect::SummonPet`
+const SE_SUMMON_PET: i32 = 33;
+/// `Class::Magician`
+const CLASS_MAGICIAN: u8 = 13;
+/// `bot.h:43`: the `^petsettype` ids
+const SUM_WATER: u8 = 1;
+const SUM_FIRE: u8 = 2;
+const SUM_AIR: u8 = 3;
+const SUM_EARTH: u8 = 4;
+const MONSTER_SUM: u8 = 5;
+const SUM_MAGE_MULTI_ELEMENT: u8 = 6;
 
 /// What `BotDatabase::LoadPetBuffs` and `LoadPetItems` hand `NPC::SetPetState`: the buffs in row order from slot
 /// 0 with the counters of the spell (poison, disease, curse, corruption: the first that has any), no bard
@@ -219,6 +232,267 @@ impl Server {
     }
 }
 
+impl Server {
+    /// `Bot::GetBotSpellsBySpellType(caster, spell_type)` (botspellsai.cpp:1004): the valid, ready spells of the type,
+    /// from the end of the list.
+    pub(crate) fn bot_spells_by_spell_type(
+        &mut self,
+        bot: u16,
+        spell_type: u16,
+    ) -> Vec<BotSpellPick> {
+        let Some((list, has_owner, has_los)) = self
+            .entity
+            .npcs
+            .get(&bot)
+            .and_then(|n| n.bot.as_deref())
+            .filter(|b| b.spell_ai.has_spells())
+            .map(|b| {
+                (
+                    b.spell_ai.spells_of_type(spell_type).to_vec(),
+                    b.owner.is_some(),
+                    b.spell_ai.has_los,
+                )
+            })
+        else {
+            return vec![];
+        };
+        let mut result = vec![];
+        if !has_owner {
+            return result;
+        }
+        for e in list.iter().rev() {
+            let id = e.spell.spellid;
+            let Some(spell) = self.spells.get(id).cloned() else {
+                continue;
+            };
+            if self.bot_requires_los_to_cast(spell_type, &spell) && !has_los {
+                continue;
+            }
+            let type_ok = e.spell.r#type == u32::from(spell_type)
+                || e.spell.r#type == u32::from(t::parent_type(spell_type));
+            let valid_type = self.with_spell_ctx(|c| {
+                super::spells::spdat::is_valid_spell_type_by_spell_id(spell_type, &spell, c)
+            });
+            if self.bot_check_spell_recast_timer(bot, id) && type_ok && valid_type {
+                result.push(BotSpellPick {
+                    spell_id: id,
+                    spell_index: e.index,
+                    mana_cost: e.spell.manacost,
+                });
+            }
+        }
+        result
+    }
+
+    /// `Bot::GetBotMagicianPetType(caster)` (botspellsai.cpp:1572): the `teleport_zone` prefix of the pet spells the
+    /// magician may cast: the one it was told to (`^petsettype`), else a random element it has the level for, or
+    /// the epic pet when the rules allow it. Empty for none.
+    pub(crate) fn bot_magician_pet_type(&mut self, bot: u16) -> String {
+        let Some(n) = self.entity.npcs.get(&bot) else {
+            return String::new();
+        };
+        let Some(b) = n.bot.as_deref() else {
+            return String::new();
+        };
+        let (pet_type, level) = (b.base_settings.pet_chooser_id, n.level);
+        let mut epic_name = self.rules.s("Bots:EpicPetSpellName").to_string();
+        if epic_name.is_empty() {
+            epic_name = "SumMageMultiElement".into();
+        }
+        let mut epic_allowed = false;
+        if self.rules.b("Bots:AllowMagicianEpicPet")
+            && i32::from(level) >= self.rules.i("Bots:AllowMagicianEpicPetLevel")
+        {
+            let item = self.rules.i("Bots:RequiredMagicianEpicPetItemID");
+            // HasBotItem: a worn item of that id
+            epic_allowed = item == 0
+                || b.worn
+                    .iter()
+                    .any(|w| i64::from(w.item.ID) == i64::from(item));
+        }
+        if pet_type > 0 {
+            return match pet_type {
+                SUM_WATER => "SumWater".into(),
+                SUM_FIRE => "SumFire".into(),
+                SUM_AIR => "SumAir".into(),
+                SUM_EARTH => "SumEarth".into(),
+                MONSTER_SUM => "MonsterSum".into(),
+                SUM_MAGE_MULTI_ELEMENT if epic_allowed => epic_name,
+                SUM_MAGE_MULTI_ELEMENT => {
+                    if let Some(b) = self
+                        .entity
+                        .npcs
+                        .get_mut(&bot)
+                        .and_then(|n| n.bot.as_deref_mut())
+                    {
+                        b.base_settings.pet_chooser_id = 0;
+                    }
+                    String::new()
+                }
+                _ => String::new(),
+            };
+        }
+        // the lowest Magician level of each kind of pet in the bot's Pet list
+        let mut min = [255u8; 6]; // air, fire, water, earth, monster, epic
+        for s in self.bot_spells_by_spell_type(bot, t::PET) {
+            let Some(sp) = self.spells.get(s.spell_id) else {
+                continue;
+            };
+            if !sp.formula.effect_id.contains(&SE_SUMMON_PET) {
+                continue;
+            }
+            let lvl = sp.formula.classes[usize::from(CLASS_MAGICIAN) - 1];
+            let z = sp.teleport_zone.as_str();
+            let slot = if z.starts_with("SumWater") {
+                2
+            } else if z.starts_with("SumFire") {
+                1
+            } else if z.starts_with("SumAir") {
+                0
+            } else if z.starts_with("SumEarth") {
+                3
+            } else if z.starts_with("MonsterSum") {
+                4
+            } else if z.starts_with(&epic_name) {
+                5
+            } else {
+                continue;
+            };
+            if lvl < min[slot] {
+                min[slot] = lvl;
+            }
+        }
+        if epic_allowed {
+            let epic_min = i32::from(min[5]).max(self.rules.i("Bots:AllowMagicianEpicPetLevel"));
+            return if i32::from(level) >= epic_min {
+                epic_name
+            } else {
+                String::new()
+            };
+        }
+        let mut result = String::new();
+        let mut count = 0;
+        let mut found = false;
+        while count <= 4 && !found {
+            let counter = self.zone.as_mut().map_or(1, |z| z.spawns.random.int(1, 4)) as u8;
+            let (kind, name) = match counter {
+                SUM_WATER => (2, "SumWater"),
+                SUM_FIRE => (1, "SumFire"),
+                SUM_AIR => (0, "SumAir"),
+                SUM_EARTH => (3, "SumEarth"),
+                _ => {
+                    count += 1;
+                    continue;
+                }
+            };
+            if level >= min[kind] {
+                result = name.into();
+            }
+            found = true;
+            count += 1;
+        }
+        result
+    }
+
+    /// `Bot::GetBestBotMagicianPetSpell(caster, spell_type)` (botspellsai.cpp:1543): the first SummonPet spell of the
+    /// type that is ready and of the kind `GetBotMagicianPetType` names.
+    pub(crate) fn bot_magician_pet_spell(&mut self, bot: u16, spell_type: u16) -> BotSpellPick {
+        let list = self.bot_spells_for_spell_effect(bot, spell_type, SE_SUMMON_PET);
+        let pet_type = self.bot_magician_pet_type(bot);
+        for s in list {
+            if self.bot_spell_is("is_summon_pet_spell", s.spell_id)
+                && self.bot_check_spell_recast_timer(bot, s.spell_id)
+                && self
+                    .spells
+                    .get(s.spell_id)
+                    .is_some_and(|sp| sp.teleport_zone.starts_with(&pet_type))
+            {
+                return s;
+            }
+        }
+        BotSpellPick::default()
+    }
+
+    /// `Bot::BotCastPet(tar, bot_class, bot_spell, spell_type)` (botspellsai.cpp:380): a wizard whose familiar buff
+    /// is up but whose pet is gone makes it again (and loses the buff when that fails: `bot_make_familiar`, at the
+    /// next `Process`); otherwise the pet spell of the class is cast.
+    pub(crate) fn bot_cast_pet(&mut self, bot: u16, tar: u16, class: u8, spell_type: u16) -> bool {
+        let pick = if class == CLASS_WIZARD {
+            let familiar = self.entity.npcs.get(&bot).and_then(|n| {
+                n.mob.buffs.slots.iter().enumerate().find_map(|(i, b)| {
+                    let id = b.as_ref()?.row.spell_id;
+                    self.spells
+                        .get(id)?
+                        .formula
+                        .effect_id
+                        .contains(&SE_FAMILIAR)
+                        .then_some((id, i))
+                })
+            });
+            if let Some(f) = familiar {
+                if let Some(b) = self
+                    .entity
+                    .npcs
+                    .get_mut(&bot)
+                    .and_then(|n| n.bot.as_deref_mut())
+                {
+                    b.process.pending_familiar = Some(f);
+                }
+                return false;
+            }
+            self.bot_first_spell_by_type(bot, spell_type)
+        } else if class == CLASS_MAGICIAN {
+            self.bot_magician_pet_spell(bot, spell_type)
+        } else {
+            self.bot_first_spell_by_type(bot, spell_type)
+        };
+        if !self.spell_is_valid(u32::from(pick.spell_id)) {
+            return false;
+        }
+        let Some(spell) = self.spells.get(pick.spell_id).cloned() else {
+            return false;
+        };
+        let has_los = self
+            .entity
+            .npcs
+            .get(&bot)
+            .and_then(|n| n.bot.as_deref())
+            .is_some_and(|b| b.spell_ai.has_los);
+        if self.bot_requires_los_to_cast(spell_type, &spell) && !has_los {
+            return false;
+        }
+        if self
+            .bot_ai_do_spell_cast(
+                bot,
+                pick.spell_index as usize,
+                tar,
+                i32::from(pick.mana_cost),
+            )
+            .is_none()
+        {
+            return false;
+        }
+        self.bot_set_casted_spell_type(bot, spell_type);
+        let text = format!("Summoning a pet [{}].", spell.name);
+        self.bot_raid_group_say(bot, &text);
+        true
+    }
+
+    /// The `MakePet(familiar buff)` of `BotCastPet`, then `BuffFadeBySlot` when there is still no pet.
+    pub(crate) async fn bot_make_familiar(&mut self, bot: u16, spell: u16, slot: usize) {
+        let Some(zone) = self.spells.get(spell).map(|s| s.teleport_zone.clone()) else {
+            return;
+        };
+        if self.pet_of(bot).is_none() {
+            self.make_powered_pet(bot, spell, &zone, -1, None, 0.0)
+                .await;
+        }
+        if self.pet_of(bot).is_none() {
+            self.fade_spell_buff(bot, slot);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -369,5 +643,195 @@ mod tests {
             assert!(said);
         })
         .await;
+    }
+    /// A bot whose list holds the given pet spells (id, teleport_zone, magician level); the fixture bot's class is
+    /// `class`.
+    async fn pet_caster(class: u8, spells: &[(u16, &str, u8)]) -> (Server, u16, u16) {
+        use crate::bot::spells::list::{BotSpell, BotSpellLists, assign_spells_to_types};
+        use crate::bot::spells::settings::category as c;
+        use crate::spell_effects::tests::spell;
+        let (mut s, bot, _npc, owner) = crate::bot::spells::casting::tests::world().await;
+        s.zone.as_mut().unwrap().can_combat = true;
+        crate::timer::set_for_test(11_000);
+        let mut entries = vec![];
+        for &(id, zone, level) in spells {
+            let mut sp = spell(id, SE_SUMMON_PET, 1, 0, false);
+            sp.name = format!("Pet {id}");
+            sp.teleport_zone = zone.into();
+            sp.formula.mana = 10;
+            sp.formula.target_type = 6;
+            sp.formula.good_effect = 1;
+            sp.formula.classes[usize::from(CLASS_MAGICIAN) - 1] = level;
+            s.spells.insert_for_test(sp);
+            entries.push(BotSpell {
+                spellid: id,
+                r#type: u32::from(t::PET),
+                manacost: -1,
+                priority: 1,
+                recast_delay: -1,
+                minlevel: 1,
+                maxlevel: 255,
+                ..Default::default()
+            });
+        }
+        s.spells.records = 1000;
+        let lists = BotSpellLists {
+            spells: entries,
+            ..Default::default()
+        };
+        let n = s.entity.npcs.get_mut(&bot).unwrap();
+        n.class_ = class;
+        n.mob.class_ = class;
+        n.mob.mana = 100;
+        let b = n.bot.as_deref_mut().unwrap();
+        b.spell_ai.by_type = assign_spells_to_types(&lists.spells);
+        b.spell_ai.lists = Some(lists);
+        b.spell_ai.has_los = true;
+        b.spell_ai.set_type_setting(c::SPELL_HOLD, t::PET, 0);
+        (s, bot, owner)
+    }
+
+    /// botspellsai.cpp:1543-1640: a magician told a pet kind casts only that kind, and `epic` without the rule is
+    /// reset to automatic; a level under every kind's minimum has no kind.
+    #[tokio::test]
+    async fn a_magician_picks_the_kind_of_pet_it_was_told() {
+        let (mut s, bot, _) = pet_caster(
+            CLASS_MAGICIAN,
+            &[
+                (970, "SumFire", 1),
+                (971, "SumWater", 1),
+                (972, "SumEarth", 1),
+            ],
+        )
+        .await;
+        let set = |s: &mut Server, v: u8| {
+            s.entity
+                .npcs
+                .get_mut(&bot)
+                .unwrap()
+                .bot
+                .as_deref_mut()
+                .unwrap()
+                .base_settings
+                .pet_chooser_id = v;
+        };
+        set(&mut s, SUM_WATER);
+        assert_eq!(s.bot_magician_pet_type(bot), "SumWater");
+        assert_eq!(s.bot_magician_pet_spell(bot, t::PET).spell_id, 971);
+        set(&mut s, SUM_FIRE);
+        assert_eq!(s.bot_magician_pet_spell(bot, t::PET).spell_id, 970);
+        // the epic pet is not allowed: the setting goes back to 0
+        set(&mut s, SUM_MAGE_MULTI_ELEMENT);
+        assert_eq!(s.bot_magician_pet_type(bot), "");
+        assert_eq!(
+            s.entity.npcs[&bot]
+                .bot
+                .as_deref()
+                .unwrap()
+                .base_settings
+                .pet_chooser_id,
+            0
+        );
+        // automatic: a random element it has the level for (the spell list has no air spell: none, or one of three)
+        for _ in 0..20 {
+            let k = s.bot_magician_pet_type(bot);
+            assert!(
+                ["", "SumFire", "SumWater", "SumEarth", "SumAir"].contains(&k.as_str()),
+                "{k}"
+            );
+        }
+    }
+
+    /// botspellsai.cpp:380-433 and 196-202: a bot with a pet spell in its list summons the pet (the cast starts, the
+    /// bot says so, the type is remembered); not while it has a pet or is a charmer.
+    #[tokio::test]
+    async fn a_bot_casts_its_pet_spell_unless_it_has_a_pet() {
+        let (mut s, bot, _) = pet_caster(2, &[(970, "SumFire", 1)]).await;
+        let mut st = crate::pets::PetState::new(bot, b"Warbot".to_vec(), pet_type::NORMAL, 5, 0);
+        st.owner_bot = true;
+        let mut pet =
+            crate::npc::Npc::new(std::sync::Arc::new(Default::default()), 0, [0.0; 4], None);
+        pet.pet = Some(st);
+        let pet = s.add_npc(pet);
+        assert!(!s.bot_ai_cast_spell(bot, bot, 100, t::PET, u16::MAX, u16::MAX));
+        s.entity.npcs.get_mut(&pet).unwrap().pet = None;
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .orders
+            .charmer = true;
+        assert!(!s.bot_ai_cast_spell(bot, bot, 100, t::PET, u16::MAX, u16::MAX));
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .orders
+            .charmer = false;
+        assert!(s.bot_ai_cast_spell(bot, bot, 100, t::PET, u16::MAX, u16::MAX));
+        let ai = &s.entity.npcs[&bot].bot.as_deref().unwrap().spell_ai;
+        assert_eq!(ai.casted_spell_type, t::PET);
+        assert_eq!(
+            s.entity.npcs[&bot]
+                .mob
+                .casting
+                .active
+                .as_ref()
+                .unwrap()
+                .spell
+                .id,
+            970
+        );
+    }
+
+    /// botspellsai.cpp:380-400: a wizard with a familiar buff and no pet makes the familiar again at its next
+    /// `Process` (no cast); when no pet comes the buff is faded.
+    #[tokio::test]
+    async fn a_wizard_with_a_familiar_buff_loses_it_when_no_pet_comes() {
+        let (mut s, bot, _) = pet_caster(CLASS_WIZARD, &[]).await;
+        let mut fam = crate::spell_effects::tests::spell(980, SE_FAMILIAR, 1, 0, false);
+        fam.name = "Familiar".into();
+        fam.teleport_zone = "no_such_pet".into();
+        s.spells.insert_for_test(fam);
+        {
+            let n = s.entity.npcs.get_mut(&bot).unwrap();
+            n.mob.buffs.slots.resize_with(2, || None);
+            n.mob.buffs.slots[1] = Some(crate::buffs::Buff {
+                row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                    spell_id: 980,
+                    caster_level: 20,
+                    ticsremaining: 50,
+                    ..Default::default()
+                },
+                caster: 0,
+            });
+        }
+        assert!(!s.bot_cast_pet(bot, bot, CLASS_WIZARD, t::PET));
+        assert_eq!(
+            s.entity.npcs[&bot]
+                .bot
+                .as_deref()
+                .unwrap()
+                .process
+                .pending_familiar,
+            Some((980, 1))
+        );
+        s.bot_process(bot).await;
+        assert!(
+            s.entity.npcs[&bot]
+                .bot
+                .as_deref()
+                .unwrap()
+                .process
+                .pending_familiar
+                .is_none()
+        );
+        assert!(s.entity.npcs[&bot].mob.buffs.slots[1].is_none());
     }
 }

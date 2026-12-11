@@ -17,6 +17,8 @@ mod bot_leader;
 mod bot_lua_buckets;
 #[path = "scenarios/bot_lua_items.rs"]
 mod bot_lua_items;
+#[path = "scenarios/bot_lua_misc.rs"]
+mod bot_lua_misc;
 #[path = "scenarios/bot_lua_spells.rs"]
 mod bot_lua_spells;
 #[path = "scenarios/bot_lua_timers.rs"]

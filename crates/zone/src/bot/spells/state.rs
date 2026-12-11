@@ -302,6 +302,19 @@ impl Server {
         false
     }
 
+    /// `Bot::HasBotSpellEntry` for a script (`Lua_Bot::HasBotSpellEntry`, which cannot wait for the database): the
+    /// entries of the list as `AI_AddBotSpells` read it, false before the bot has loaded one.
+    // shortcut: the list is read when the bot's spells load, not again at each call; a change of the table in between
+    // shows at the next load
+    pub fn bot_has_bot_spell_entry(&self, bot: u16, spell_id: u16) -> bool {
+        self.entity
+            .npcs
+            .get(&bot)
+            .and_then(|n| n.bot.as_deref())
+            .and_then(|b| b.spell_ai.lists.as_ref())
+            .is_some_and(|l| l.entry_ids.contains(&spell_id))
+    }
+
     /// `Bot::HasBotSpellEntry` (botspellsai.cpp:2706): the bot's own spell list (not its parent's) has an entry for the
     /// spell, whatever the entry's levels.
     pub async fn bot_has_spell_entry(&self, bot: u16, spell_id: u16) -> bool {
@@ -596,6 +609,38 @@ impl Server {
 mod tests {
     use super::*;
     use crate::bot::spells::types as t;
+
+    /// botspellsai.cpp:2706 and lua_bot.cpp:146: a script asks whether the bot's own list has an entry for a spell:
+    /// true for an entry of any level, false for another spell and before the list is loaded; a mob that is no bot
+    /// has none.
+    #[tokio::test]
+    async fn a_bot_has_a_spell_entry_when_its_list_names_the_spell() {
+        let (mut s, bot, _npc, _owner) = crate::bot::spells::casting::tests::world().await;
+        assert!(!s.bot_has_bot_spell_entry(bot, 200), "no list is loaded");
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .and_then(|n| n.bot.as_deref_mut())
+            .unwrap()
+            .spell_ai
+            .lists = Some(crate::bot::spells::list::BotSpellLists {
+            entry_ids: vec![200, 331],
+            ..Default::default()
+        });
+        assert!(s.bot_has_bot_spell_entry(bot, 200));
+        assert!(s.bot_has_bot_spell_entry(bot, 331));
+        assert!(!s.bot_has_bot_spell_entry(bot, 201));
+        assert!(!s.bot_has_bot_spell_entry(9999, 200));
+        // the Lua getter asks for it through mob_get
+        assert_eq!(
+            s.quest_mob_get(bot, "HasBotSpellEntry", [200.0, 0.0]),
+            Some(1.0)
+        );
+        assert_eq!(
+            s.quest_mob_get(bot, "HasBotSpellEntry", [201.0, 0.0]),
+            Some(0.0)
+        );
+    }
 
     fn bot(class: u8, rules: &crate::rules::Rules) -> crate::bot::BotState {
         let defaults = Defaults {

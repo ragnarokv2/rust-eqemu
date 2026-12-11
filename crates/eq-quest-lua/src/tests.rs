@@ -572,6 +572,10 @@ Two	X	5	"
         if key == "IsAttackAllowed" {
             return Some(1.0);
         }
+        // the bot's list has an entry for spell 200 only (Lua_Bot::HasBotSpellEntry)
+        if key == "HasBotSpellEntry" {
+            return Some(f64::from(u8::from(args[0] as u32 == 200)));
+        }
         // the NPC has Summon (1) and Enrage (2) only
         if id == NPC && key == "GetSpecialAbility" {
             return Some(f64::from(u8::from(matches!(args[0] as u32, 1 | 2))));
@@ -11946,6 +11950,8 @@ fn a_bot_in_the_zone_is_a_bot_to_a_script() {
     #l:GetBotListByCharacterID(55).entries, #l:GetBotListByCharacterID(56).entries,
     #l:GetBotListByClientName("Pc").entries, tostring(l:GetBotByName("Botty"):GetBotID()),
     l:GetBotOwnerByBotID(7):GetID(), l:GetBotOwnerByBotEntityID(9):GetID(), b:GetOwner():GetID(), b:GetBotID(),
+    tostring(b:HasBotSpellEntry(200)), tostring(b:HasBotSpellEntry(201)),
+    tostring(pcall(function() return e.other:HasBotSpellEntry(200) end)),
   }, ","))
   b:Escape(); b:Sit(); b:Stand(); b:Camp(false); b:OwnerMessage("hi"); b:RaidGroupSay("go"); b:Fling(1, 2, 3)
 end"#,
@@ -11973,7 +11979,7 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let said = host.calls().join("\n");
     assert!(
-        said.contains("false,true,false,true,false,true,1,1,0,1,7,3,3,3,7"),
+        said.contains("false,true,false,true,false,true,1,1,0,1,7,3,3,3,7,true,false,false"),
         "{said}"
     );
 }

@@ -14540,7 +14540,7 @@ common/spdat.cpp IsResistDebuffSpell	present	crates/zone/src/quest_spell_preds.r
 common/spdat.cpp IsResistableSpell	present	crates/zone/src/spell_effects.rs	-	
 common/spdat.cpp IsResistanceBuffSpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsResistanceOnlySpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
-common/spdat.cpp IsRestAllowedSpell	present	crates/zone/src/bot/process.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat.cpp IsRestAllowedSpell	present	crates/zone/src/client_process.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsResurrectSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/spdat.cpp IsResurrectionEffects	present	crates/zone/src/buffs.rs	-	
 common/spdat.cpp IsResurrectionSicknessSpell	present	crates/eq-formulas/src/formulas.rs	-	

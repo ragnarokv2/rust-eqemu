@@ -1,0 +1,205 @@
+//! `^findaliases`, `^botsettings`, `^precombat`, `^setassistee` (zone/bot_commands/bot_find_aliases.cpp,
+//! bot_bot_settings.cpp, bot_precombat.cpp, bot_set_assistee.cpp).
+
+use super::chat;
+use super::is_help_or_usage;
+use crate::Server;
+use crate::gmcmd::Sep;
+use crate::gmcmd_rest::CommandHelp;
+
+impl Server {
+    /// `bot_command_find_aliases` (bot_find_aliases.cpp:20)
+    pub(super) fn bot_command_find_aliases(&mut self, id: u16, sep: &Sep) {
+        if self.bot_alias_fail(id, "bot_command_find_aliases", &sep.a(0), "findaliases") {
+            return;
+        }
+        if is_help_or_usage(&sep.a(1)) {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!("usage: {} [alias | command]", sep.a(0)),
+            );
+            return;
+        }
+        let arg1 = sep.a(1);
+        let Some((name, shown, access)) = self.bot_commands.aliases_of(&arg1) else {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!("No bot commands or aliases match '{arg1}'"),
+            );
+            return;
+        };
+        let Some(name) = name else {
+            self.bot_msg(id, chat::WHITE, "An unknown condition has occurred...");
+            return;
+        };
+        let admin = self.cl(id).map_or(0, |c| c.admin);
+        self.bot_msg(
+            id,
+            chat::WHITE,
+            &format!("Available bot command aliases for '{name}':"),
+        );
+        let mut count = 0;
+        if admin >= access {
+            for alias in shown {
+                self.bot_msg(id, chat::WHITE, &format!("^{alias}"));
+                count += 1;
+            }
+        }
+        self.bot_msg(
+            id,
+            chat::WHITE,
+            &format!(
+                "{count} bot command alias{} listed.",
+                if count != 1 { "es" } else { "" }
+            ),
+        );
+    }
+
+    /// `bot_command_bot_settings` (bot_bot_settings.cpp:20)
+    pub(super) async fn bot_command_bot_settings(&mut self, id: u16, sep: &Sep) {
+        if self.bot_alias_fail(id, "bot_command_bot_settings", &sep.a(0), "botsettings") {
+            return;
+        }
+        self.bot_send_subcommands(
+            id,
+            "botsettings",
+            &[
+                "behindmob",
+                "blockedbuffs",
+                "blockedpetbuffs",
+                "distanceranged",
+                "copysettings",
+                "defaultsettings",
+                "enforcespelllist",
+                "follow",
+                "followdistance",
+                "illusionblock",
+                "maxmeleerange",
+                "owneroption",
+                "petsettype",
+                "sithppercent",
+                "sitincombat",
+                "sitmanapercent",
+                "spellaggrochecks",
+                "spellannouncecasts",
+                "spelldelays",
+                "spellengagedpriority",
+                "spellholds",
+                "spellidlepriority",
+                "spellmaxhppct",
+                "spellmaxmanapct",
+                "spellmaxthresholds",
+                "spellminhppct",
+                "spellminmanapct",
+                "spellminthresholds",
+                "spellpursuepriority",
+                "spellresistlimits",
+                "spelltargetcount",
+                "spelllist",
+                "stance",
+                "togglehelm",
+                "bottoggleranged",
+            ],
+        )
+        .await;
+    }
+
+    /// `bot_command_precombat` (bot_precombat.cpp:20)
+    pub(super) fn bot_command_precombat(&mut self, id: u16, sep: &Sep) {
+        if self.bot_alias_fail(id, "bot_command_precombat", &sep.a(0), "precombat") {
+            return;
+        }
+        if is_help_or_usage(&sep.a(1)) {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!("usage: {} ([set | clear])", sep.a(0)),
+            );
+            return;
+        }
+        let Some(target) = self
+            .cmd_target(id)
+            .filter(|&t| self.is_attack_allowed(id, t))
+        else {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                "This command requires an attackable target.",
+            );
+            return;
+        };
+        if self.rules.b("Bots:BotsRequireLoS") && !self.do_los_checks(id, target) {
+            self.bot_msg(
+                id,
+                chat::RED,
+                "You must have Line of Sight to use this command.",
+            );
+            return;
+        }
+        let arg1 = sep.a(1);
+        let Some(c) = self.cl(id) else { return };
+        c.bot_precombat = match arg1.as_str() {
+            "set" => true,
+            "clear" => false,
+            _ => !c.bot_precombat,
+        };
+        let text = format!(
+            "Precombat flag is now {}.",
+            if c.bot_precombat { "set" } else { "clear" }
+        );
+        self.bot_msg(id, chat::WHITE, &text);
+    }
+
+    /// `bot_command_set_assistee` (bot_set_assistee.cpp:20)
+    #[allow(clippy::field_reassign_with_default)]
+    pub(super) fn bot_command_set_assistee(&mut self, id: u16, sep: &Sep) {
+        if self.bot_alias_fail(id, "bot_command_set_assistee", &sep.a(0), "setassistee") {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                "note: Sets your bots to assist your target in addition to yourself.",
+            );
+            return;
+        }
+        if is_help_or_usage(&sep.a(1)) {
+            let mut p = CommandHelp::default();
+            p.description =
+                vec!["Sets your bots to assist your target in addition to yourself.".into()];
+            p.notes = vec![
+                "- Your target must be another player in your group or raid.".into(),
+                "- This needs to be set on every zone/camp you do.".into(),
+                "- If a Raid or Group assist is set and you do not want your bots to auto assist that person, set yourself as the assistee.".into(),
+            ];
+            let text = self.command_help_window(&p);
+            self.send_popup(id, &sep.a(0), &format!("<table>{text}</table>"));
+            return;
+        }
+        let assistee = self.cmd_target(id).and_then(|t| {
+            let c = self.entity.clients.get(&t)?;
+            self.bot_is_in_group_or_raid(id, Some(t), false).then(|| {
+                (
+                    c.character_id,
+                    String::from_utf8_lossy(&crate::chat::clean_mob_name(&c.name)).into_owned(),
+                )
+            })
+        });
+        if let Some((cid, name)) = assistee {
+            if let Some(c) = self.cl(id) {
+                c.assistee = cid;
+            }
+            self.bot_msg(
+                id,
+                chat::GREEN,
+                &format!("Your bots will now assist {name}."),
+            );
+            return;
+        }
+        self.bot_msg(
+            id,
+            chat::YELLOW,
+            "You can only set your bots to assist clients that are in your group or raid.",
+        );
+    }
+}

@@ -1942,3 +1942,32 @@ async fn base_setting_commands_set_and_read() {
         vec!["2 of your bots will no longer stay at max melee range."]
     );
 }
+
+/// bot_find_aliases.cpp:20, bot_precombat.cpp:20, bot_set_assistee.cpp:40: the aliases of a command, the
+/// attackable-target check, and assistees only from the group or raid.
+#[tokio::test]
+async fn findaliases_precombat_and_setassistee() {
+    let (mut s, id) = server();
+    assert_eq!(
+        run(&mut s, id, "^findaliases nothing").await.1,
+        vec!["No bot commands or aliases match 'nothing'"]
+    );
+    let (_, m) = run(&mut s, id, "^findaliases botfollowdistance").await;
+    assert_eq!(
+        m[0],
+        "Available bot command aliases for 'botfollowdistance':"
+    );
+    assert_eq!(m.last().unwrap(), "1 bot command alias listed.");
+    assert_eq!(
+        run(&mut s, id, "^precombat").await.1,
+        vec!["This command requires an attackable target."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^setassistee").await.1,
+        vec!["You can only set your bots to assist clients that are in your group or raid."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^botsettings").await.1[0],
+        "Available botsettings management subcommands:"
+    );
+}

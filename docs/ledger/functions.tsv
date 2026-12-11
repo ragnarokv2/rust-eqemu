@@ -640,7 +640,7 @@ zone/bot_commands/bot_bot.cpp bot_command_summon	present	crates/zone/src/bot/com
 zone/bot_commands/bot_bot.cpp bot_command_toggle_helm	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_toggle_ranged	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_bot.cpp bot_command_update	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_commands/bot_bot_settings.cpp bot_command_bot_settings	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_bot_settings.cpp bot_command_bot_settings	present	crates/zone/src/bot/commands/misc.rs	-	
 zone/bot_commands/bot_cast.cpp bot_command_cast	present	crates/zone/src/bot/commands/cast.rs	-	
 zone/bot_commands/bot_class_race_list.cpp bot_command_class_race_list	present	crates/zone/src/bot/commands/lists.rs	-	
 zone/bot_commands/bot_click_item.cpp bot_command_click_item	present	crates/zone/src/bot/commands/lists.rs	-	
@@ -649,7 +649,7 @@ zone/bot_commands/bot_default_settings.cpp bot_command_default_settings	present	
 zone/bot_commands/bot_depart.cpp bot_command_depart	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_discipline.cpp bot_command_discipline	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_distance_ranged.cpp bot_command_distance_ranged	present	crates/zone/src/bot/commands/base_toggles.rs	-	
-zone/bot_commands/bot_find_aliases.cpp bot_command_find_aliases	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_find_aliases.cpp bot_command_find_aliases	present	crates/zone/src/bot/commands/misc.rs	-	
 zone/bot_commands/bot_follow.cpp bot_command_follow	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_guard.cpp bot_command_guard	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_heal_rotation.cpp bot_command_heal_rotation	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
@@ -693,10 +693,10 @@ zone/bot_commands/bot_pet.cpp bot_command_pet_remove	present	crates/zone/src/bot
 zone/bot_commands/bot_pet.cpp bot_command_pet_set_type	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_pick_lock.cpp bot_command_pick_lock	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_pickpocket.cpp bot_command_pickpocket	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_precombat.cpp bot_command_precombat	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_precombat.cpp bot_command_precombat	present	crates/zone/src/bot/commands/misc.rs	-	
 zone/bot_commands/bot_pull.cpp bot_command_pull	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_release.cpp bot_command_release	present	crates/zone/src/bot/commands/actions.rs	-	
-zone/bot_commands/bot_set_assistee.cpp bot_command_set_assistee	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_set_assistee.cpp bot_command_set_assistee	present	crates/zone/src/bot/commands/misc.rs	-	
 zone/bot_commands/bot_sit_hp_percent.cpp bot_command_sit_hp_percent	present	crates/zone/src/bot/commands/base_toggles.rs	-	
 zone/bot_commands/bot_sit_in_combat.cpp bot_command_sit_in_combat	present	crates/zone/src/bot/commands/base_toggles.rs	-	
 zone/bot_commands/bot_sit_mana_percent.cpp bot_command_sit_mana_percent	present	crates/zone/src/bot/commands/base_toggles.rs	-	

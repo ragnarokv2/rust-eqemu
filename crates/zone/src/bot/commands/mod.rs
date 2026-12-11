@@ -27,6 +27,7 @@ pub mod inventory;
 pub mod itemuse;
 pub mod lists;
 pub mod manage;
+pub mod misc;
 pub mod orders;
 pub mod owner;
 pub mod pets;
@@ -105,6 +106,22 @@ impl BotCommands {
             });
         }
         cmds
+    }
+
+    /// `bot_command_aliases.find(arg)` and the aliases of its command: (the command's name when known, the
+    /// aliases of that command in map order, its access).
+    pub fn aliases_of(&self, arg: &str) -> Option<(Option<String>, Vec<String>, i16)> {
+        let target = self.aliases.get(arg)?;
+        let Some(&i) = self.list.get(target).filter(|_| !target.is_empty()) else {
+            return Some((None, Vec::new(), 0));
+        };
+        let shown = self
+            .aliases
+            .iter()
+            .filter(|(_, v)| v.eq_ignore_ascii_case(target))
+            .map(|(k, _)| k.clone())
+            .collect();
+        Some((Some(target.clone()), shown, self.recs[i].access))
     }
 
     /// The access level of a command by name (tests).
@@ -457,6 +474,10 @@ impl Server {
                 self.bot_command_base_toggle(id, sep, base_toggles::Kind::SitManaPercent)
                     .await
             }
+            "bot_command_find_aliases" => self.bot_command_find_aliases(id, sep),
+            "bot_command_bot_settings" => self.bot_command_bot_settings(id, sep).await,
+            "bot_command_precombat" => self.bot_command_precombat(id, sep),
+            "bot_command_set_assistee" => self.bot_command_set_assistee(id, sep),
             "bot_command_update" => self.bot_command_update(id, sep),
             "bot_command_cast" => self.bot_command_cast(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,

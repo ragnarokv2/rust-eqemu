@@ -50,9 +50,19 @@ impl Server {
         if n.aura.is_some() {
             return None;
         }
+        // a bot is `!IsNPC()`: the player side, like a client (entity.cpp:5646-5683)
+        if n.bot.is_some() {
+            return Some(Kind::Client);
+        }
         let owner_npc = match (&n.pet, &n.swarm) {
-            (Some(p), _) => Some(p.owner_npc),
-            (None, Some(sw)) => Some(self.entity.npcs.contains_key(&sw.owner)),
+            // IsPetOwnerNPC: a bot owner is no NPC
+            (Some(p), _) => Some(p.owner_npc && !p.owner_bot),
+            (None, Some(sw)) => Some(
+                self.entity
+                    .npcs
+                    .get(&sw.owner)
+                    .is_some_and(|o| o.bot.is_none()),
+            ),
             _ => None,
         };
         Some(match owner_npc {
@@ -221,6 +231,26 @@ mod tests {
     use crate::npc_types::NpcType;
     use crate::spell_effects::tests::{spell, zone_fixture};
     use std::sync::Arc;
+
+    /// `EntityList::GetTargetsForVirusEffect` (entity.cpp:5646): a bot is `!IsNPC()`, so it spreads like a player
+    /// (to everything that is no NPC), not like an NPC.
+    #[test]
+    fn a_bot_is_on_the_players_side_of_a_virus() {
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, _caster, npc) = zone_fixture();
+        let row = BotData {
+            bot_id: 1,
+            owner_id: 42,
+            name: "Bota".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let bot = s.add_bot(crate::bot::spawn::bot_from_data(&row, None));
+        assert!(matches!(s.virus_kind(bot), Some(super::Kind::Client)));
+        assert!(matches!(s.virus_kind(npc), Some(super::Kind::Npc)));
+    }
 
     /// A detrimental virus on an NPC spreads after its spread time to another NPC in range (with the time the
     /// carrier's buff has left), not to one out of range, and the client caster is not a target for it.

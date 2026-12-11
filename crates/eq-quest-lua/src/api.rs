@@ -945,6 +945,14 @@ pub(crate) fn info(e: &Ent) -> Option<Rc<MobInfo>> {
     }
 }
 
+/// `EntityList::npc_list`: the NPCs without the bots (`Bot::IsNPC()` is false; a bot is in `bot_list` and `mob_list`)
+fn npc_list(h: &Rc<dyn QuestHost>) -> Vec<EntRef> {
+    h.entities(EntKind::Npc)
+        .into_iter()
+        .filter(|r| h.mob(r.id).is_none_or(|i| i.bot_id == 0))
+        .collect()
+}
+
 pub(crate) fn mk(lua: &Lua, host: &Rc<dyn QuestHost>, r: EntRef) -> mlua::Result<AnyUserData> {
     lua.create_userdata(Ent {
         r,
@@ -1356,7 +1364,10 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         Ok(if e.r.kind != EntKind::Null { e.r.id } else { 0 })
     });
     m.add_method("IsClient", |_, e, ()| Ok(e.r.kind == EntKind::Client));
-    m.add_method("IsNPC", |_, e, ()| Ok(e.r.kind == EntKind::Npc));
+    // Bot::IsNPC() is false
+    m.add_method("IsNPC", |_, e, ()| {
+        Ok(e.r.kind == EntKind::Npc && e.host.mob(e.r.id).is_none_or(|i| i.bot_id == 0))
+    });
     m.add_method("IsCorpse", |_, e, ()| Ok(e.r.kind == EntKind::Corpse));
     // Corpse:Delete(): Corpse::Delete
     m.add_method("Delete", |_, e, ()| {
@@ -4460,9 +4471,7 @@ impl UserData for EntityList {
             })
         });
         m.add_method("GetNPCByID", |lua, l, id: u32| {
-            let r = l
-                .host
-                .entities(EntKind::Npc)
+            let r = npc_list(&l.host)
                 .into_iter()
                 .find(|r| id != 0 && r.id == id);
             mk(lua, &l.host, r.unwrap_or(null()))
@@ -4518,7 +4527,8 @@ impl UserData for EntityList {
             mk(lua, &l.host, by_type(&l.host, id).unwrap_or(null()))
         });
         m.add_method("GetNPCByNPCTypeID", move |lua, l, id: u32| {
-            mk(lua, &l.host, by_type(&l.host, id).unwrap_or(null()))
+            let r = by_type(&l.host, id).filter(|r| npc_list(&l.host).contains(r));
+            mk(lua, &l.host, r.unwrap_or(null()))
         });
         m.add_method("IsMobSpawnedByNpcTypeID", move |_, l, id: u32| {
             Ok(by_type(&l.host, id).is_some())
@@ -4621,7 +4631,7 @@ impl UserData for EntityList {
         }
         // GetNPCBySpawnID(id): EntityList::GetNPCBySpawnID matches the NPC's spawn GROUP id, and 0 finds none
         m.add_method("GetNPCBySpawnID", |lua, l, spawn_id: u32| {
-            let found = l.host.entities(EntKind::Npc).into_iter().find(|r| {
+            let found = npc_list(&l.host).into_iter().find(|r| {
                 spawn_id != 0
                     && l.host
                         .mob_info(r.id)
@@ -4738,9 +4748,7 @@ impl UserData for EntityList {
             });
             mk(lua, &l.host, r.unwrap_or(null()))
         });
-        m.add_method("GetNPCList", |lua, l, ()| {
-            l.list(lua, l.host.entities(EntKind::Npc))
-        });
+        m.add_method("GetNPCList", |lua, l, ()| l.list(lua, npc_list(&l.host)));
         m.add_method("GetClientList", |lua, l, ()| {
             l.list(lua, l.host.entities(EntKind::Client))
         });

@@ -988,6 +988,7 @@ impl Server {
             .values()
             .filter(|n| {
                 n.id != center
+                    && n.bot.is_none()
                     && n.pet.is_none()
                     && n.npc_type.class_ != 62
                     && n.bodytype != 11

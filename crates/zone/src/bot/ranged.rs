@@ -18,6 +18,32 @@ const ITEM_LARGE_THROWING: u8 = 7;
 const ITEM_SMALL_THROWING: u8 = 19;
 
 impl Server {
+    /// `tar->GetSpecialAbility(SpecialAbility::RangedAttackImmunity)`
+    pub(crate) fn bot_target_ranged_immune(&self, target: u16) -> bool {
+        self.fighter(target)
+            .is_some_and(|m| m.special[crate::special_attacks::spec::RANGED_ATTACK_IMMUNITY] != 0)
+    }
+
+    /// `Bot::GetBotRangedValue` (bot.cpp:574): the bow's range and the arrow's, a thrown item's own range when
+    /// the same item is in the ammo slot; 0 without a usable pair.
+    pub(crate) fn bot_ranged_value(&self, id: u16) -> f32 {
+        let (Some(range), Some(ammo)) = (
+            self.bot_item_view(id, SLOT_RANGE),
+            self.bot_item_view(id, SLOT_AMMO),
+        ) else {
+            return 0.0;
+        };
+        match range.item_type {
+            ITEM_BOW if ammo.item_type == ITEM_ARROW => {
+                f32::from(range.range) + f32::from(ammo.range)
+            }
+            ITEM_SMALL_THROWING | ITEM_LARGE_THROWING if range.id == ammo.id => {
+                f32::from(range.range)
+            }
+            _ => 0.0,
+        }
+    }
+
     /// The view of what a bot wears in `slot`, as the damage formulas read it.
     pub(crate) fn bot_item_view(&self, id: u16, slot: usize) -> Option<ItemView> {
         let n = self.entity.npcs.get(&id)?;

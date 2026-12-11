@@ -1746,16 +1746,13 @@ impl Server {
         if m.special[DISABLE_MELEE] != 0 || n.combat.melee_disabled {
             return;
         }
-        // Bot::AI_Process (bot.cpp:2430): a ranged bot or one at its stop melee level does not swing; the class
-        // attacks wait for a taunting bot, no max melee range, or Bots:DisableSpecialAbilitiesAtMaxMelee off
+        // Bot::AI_Process (bot.cpp:2455): a bot swings only where its AI step reached the swings (at combat range,
+        // facing, nothing cast, not ranged, below its stop melee level), and Mob::Attack cancels while casting
+        // (attack.cpp:1579); the class attacks wait for a taunting bot, no max melee range, or
+        // Bots:DisableSpecialAbilitiesAtMaxMelee off
         let mut bot_class_attacks = true;
         if let Some(b) = n.bot.as_deref() {
-            if b.base_settings.ranged
-                || n.level >= b.base_settings.stop_melee_level
-                || b.process.stand_aside
-                || b.orders.pulling
-                || b.orders.returning
-            {
+            if !b.process.melee_ok || n.mob.casting.is_casting() {
                 return;
             }
             bot_class_attacks = n.taunting
@@ -4301,6 +4298,8 @@ mod tests {
             b.owner = Some(1);
             // GetDefaultBotBaseSetting: a melee class never stops meleeing (255)
             b.base_settings.stop_melee_level = 255;
+            // the AI step reached the swings
+            b.process.melee_ok = true;
         }
         crate::timer::set_for_test(1001);
         s.npc_melee_tick(id).await;
@@ -4325,9 +4324,9 @@ mod tests {
         assert!(s.single_swing(id, npc, SLOT_SECONDARY, false).is_none());
     }
 
-    /// bot.cpp:2430-2444: a ranged bot, or one at its stop melee level, does not swing in melee.
+    /// bot.cpp:2455: a bot swings only where its AI step allowed it (`melee_ok`).
     #[tokio::test]
-    async fn a_ranged_bot_or_one_past_its_stop_melee_level_does_not_melee() {
+    async fn a_bot_swings_only_where_the_ai_step_allows() {
         use crate::bot::spawn::bot_from_data;
         use crate::npc_types::NpcType;
         use eq_db_repos::tables::bot_data::BotData;
@@ -4372,19 +4371,21 @@ mod tests {
             b.base_settings.ranged = ranged;
             b.base_settings.stop_melee_level = stop;
         };
-        set(&mut s, true, 255);
-        s.npc_melee_tick(id).await;
-        assert!(
-            !s.entity.npcs[&id].combat.timers.primary.enabled(),
-            "ranged: no melee"
-        );
-        set(&mut s, false, 20);
-        s.npc_melee_tick(id).await;
-        assert!(
-            !s.entity.npcs[&id].combat.timers.primary.enabled(),
-            "level 20 >= stop level 20"
-        );
         set(&mut s, false, 255);
+        s.npc_melee_tick(id).await;
+        assert!(
+            !s.entity.npcs[&id].combat.timers.primary.enabled(),
+            "the AI step has not allowed the swings"
+        );
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .process
+            .melee_ok = true;
         s.npc_melee_tick(id).await;
         assert!(s.entity.npcs[&id].combat.timers.primary.enabled());
     }

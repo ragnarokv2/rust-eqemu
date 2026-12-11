@@ -29,6 +29,13 @@ pub struct Plan {
     /// pulls or returns
     pub owner_target: Option<Target>,
     pub owner_pulling: bool,
+    /// `GetBotRangedValue()` (bow range + arrow range, 0 without a usable pair)
+    pub ranged_value: f32,
+    /// what `prepare` found: the hate list holds someone (`IsEngaged`), the target passed the checks up to
+    /// combat range (`IsValidTarget`, divine aura), and the bot is on its way back from a pull
+    pub engaged: bool,
+    pub fight: bool,
+    pub returning_move: bool,
     /// `Bots:LeashDistance` (a squared distance)
     pub leash: f32,
     /// `Combat:HitBoxMod`, `Combat:MinRangedAttackDist`
@@ -64,6 +71,8 @@ pub struct Target {
     pub reflects: bool,
     /// `GetHateList().size()` of the target is not 0
     pub has_hate: bool,
+    /// `DoLosChecks(target)` from the bot
+    pub has_los: bool,
 }
 
 /// `CombatRangeOutput` (zone/bot.h)
@@ -266,9 +275,10 @@ fn pulling_flag_checks(n: &mut Npc, plan: &Plan) -> bool {
     true
 }
 
-/// `Bot::ReturningFlagChecks` (bot.cpp:3261): true while the bot is still on its way back. Back (near the follow
-/// mob or the guard point, and the target far or gone) clears the flags so the other bots join in.
-fn returning_flag_checks(ctx: &mut Ctx, n: &mut Npc, plan: &Plan) -> bool {
+/// `Bot::ReturningFlagChecks` (bot.cpp:3261): true while the bot is still on its way back (the step runs it
+/// home). Back (near the follow mob or the guard point, and the target within 75 or gone) clears the flags so the
+/// other bots join in.
+fn returning_flag_checks(n: &mut Npc, plan: &Plan) -> bool {
     let Some(b) = n.bot.as_deref() else {
         return false;
     };
@@ -288,15 +298,20 @@ fn returning_flag_checks(ctx: &mut Ctx, n: &mut Npc, plan: &Plan) -> bool {
         clear_fight(n);
         return false;
     }
-    if !n.moving {
-        let goal = if guarding {
-            n.guard_point
-        } else {
-            plan.follow_pos
-        };
-        movement::navigate_to(ctx, n, goal[0], goal[1], goal[2], Mode::Running);
-    }
     true
+}
+
+/// `Mob::IsFacingMob` (mob.cpp:7599): the heading angle to the mob within 80 of the heading; it wraps around 0
+/// only for a heading below 40 with an angle above 472 (and the reverse), as the C++ does.
+pub(crate) fn is_facing_mob(angle: f32, heading: f32) -> bool {
+    let mut angle = angle;
+    if angle > 472.0 && heading < 40.0 {
+        angle = heading;
+    }
+    if angle < 40.0 && heading > 472.0 {
+        angle = heading;
+    }
+    (angle - heading).abs() <= 80.0
 }
 
 /// `Mob::MobAngle(other, ourx, oury)` of the mob at `pos` (x, y, z, heading) towards the point.
@@ -477,63 +492,139 @@ fn combat_positioning(
     needed
 }
 
-/// The part of `AI_Process` after `IsEngaged()` (bot.cpp:2218-2485) that is ported: `GetBotTarget`,
-/// `IsValidTarget`, `EvaluateCombatRange`, facing the target at combat range and `TryPursueTarget` out of
-/// it. True: the bot is dealt with. Positioning around the target, ranged attacks, class attacks and the
-/// casting checks are the rest of B5c/d; the swings are the NPC melee tick's meanwhile.
-fn engaged_step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) -> bool {
-    let (passive, attacking, ranged, stop_melee, max_melee, distance_ranged, hold) =
-        match n.bot.as_deref() {
-            Some(b) => (
-                b.stance == crate::bot::stance::PASSIVE,
-                b.orders.attacking,
-                b.base_settings.ranged,
-                n.level >= b.base_settings.stop_melee_level,
-                b.base_settings.max_melee_range,
-                b.base_settings.distance_ranged as f32,
-                b.orders.hold,
-            ),
-            None => return false,
-        };
+/// `Bot::CheckIfIncapacitated`, `HOLDING` and `CheckIfCasting` for the engaged half: the AI works on the owner's
+/// orders and the target only for a bot in a group that is not paused, stunned, mezzed, dead, held or casting
+/// (a bard casts on).
+pub(crate) fn engaged_half_runs(n: &Npc, plan: &Plan) -> bool {
+    let Some(b) = n.bot.as_deref() else {
+        return false;
+    };
+    plan.in_group
+        && !b.orders.pause_ai
+        && !b.orders.hold
+        && !n.combat.stun.is_active()
+        && !n.buffs.mezzed
+        && n.appearance != 3
+        && !(n.mob.casting.is_casting() && n.class_ != 8)
+}
+
+/// The first half of `AI_Process` past the casting checks (bot.cpp:2204-2300), in the C++ order: `SetOwnerTarget`
+/// or `BotPullerProcess`, `IsEngaged` (the hate list only), `PullingFlagChecks`, `ReturningFlagChecks`,
+/// `GetBotTarget`, the attacking flag, `IsValidTarget` and the divine aura. It sets `plan.engaged`, `plan.fight`
+/// (the checks passed: combat range comes next), `plan.returning_move` and the refreshed `plan.target`. The checks
+/// end a fight by what they remove (the target from the hate list, not the whole list). Run by the server before
+/// its casting pass and again by `step`; the second run finds nothing to change.
+pub(crate) fn prepare(n: &mut Npc, plan: &mut Plan) {
+    plan.engaged = false;
+    plan.fight = false;
+    plan.returning_move = false;
+    let (attack, pull) = n
+        .bot
+        .as_deref()
+        .map_or((false, false), |b| (b.orders.attack, b.orders.pull));
+    if attack {
+        if let Some(t) = set_owner_target(n, plan) {
+            plan.target = Some(t);
+        }
+    } else if pull && let Some(t) = puller_process(n, plan) {
+        plan.target = Some(t);
+    }
+    // the target the hate list does not know is not engaged (`IsEngaged`)
+    plan.engaged = !n.combat.hate.is_empty();
+    if !plan.engaged {
+        return;
+    }
+    let (pulling, returning, passive, attacking, hold) = match n.bot.as_deref() {
+        Some(b) => (
+            b.orders.pulling,
+            b.orders.returning,
+            b.stance == crate::bot::stance::PASSIVE,
+            b.orders.attacking,
+            b.orders.hold,
+        ),
+        None => return,
+    };
+    if pulling && !pulling_flag_checks(n, plan) {
+        plan.engaged = !n.combat.hate.is_empty();
+        return;
+    }
+    if returning && returning_flag_checks(n, plan) {
+        plan.returning_move = true;
+        return;
+    }
     // GetBotTarget: no target, or passive: the fight is off
-    let Some(t) = plan.target.filter(|_| !passive) else {
+    let Some(t) = plan
+        .target
+        .filter(|_| n.combat.target.is_some() && !passive)
+    else {
         clear_fight(n);
-        return true;
+        plan.target = None;
+        plan.engaged = false;
+        return;
     };
     // ATTACKING FLAG (HATE VALIDATION)
-    if attacking
-        && t.aggro_on_bot
-        && let Some(b) = n.bot.as_deref_mut()
-    {
-        b.orders.attacking = false;
+    let attacking = attacking && !t.aggro_on_bot;
+    if let Some(b) = n.bot.as_deref_mut() {
+        b.orders.attacking = attacking;
     }
-    let attacking = n.bot.as_deref().is_some_and(|b| b.orders.attacking);
     let tar_distance2 = {
         let (dx, dy) = (n.position[0] - t.pos[0], n.position[1] - t.pos[1]);
         dx * dx + dy * dy
     };
     // IsValidTarget
     let lo_distance = dist2(n.position, plan.owner_pos);
-    let has_los = movement::check_los_fn(ctx.map, n, t.pos[0], t.pos[1], t.pos[2], t.size);
     if hold
         || !t.is_npc
         || (t.mezzed && !t.attack_flagged)
         || t.owned_by_player /* !Charmed(): a bot is never charmed */
         || lo_distance > plan.leash
         || tar_distance2 > plan.leash
-        || (!attacking && !has_los)
+        || (!attacking && !t.has_los)
         || !t.attack_allowed
     {
-        clear_fight(n);
+        // RemoveFromHateList(tar), SetTarget(nullptr), the flags go; a puller's too
+        n.combat.hate.remove(t.id);
+        n.combat.target = None;
+        if let Some(b) = n.bot.as_deref_mut() {
+            b.orders.attack = false;
+            b.orders.attacking = false;
+            b.orders.pulling = false;
+            b.orders.returning = false;
+        }
+        plan.target = None;
+        plan.engaged = !n.combat.hate.is_empty();
         if n.moving {
             movement::stop_navigation(n);
         }
-        return true;
+        return;
     }
     // DivineAura: a bot under it does not fight
     if n.buffs.divine_aura {
-        return true;
+        return;
     }
+    plan.fight = true;
+}
+
+/// The movement of the combat half (bot.cpp:2300-2480) for a bot that `prepare` left on the fight: combat
+/// range, the pull's waiting, positioning, facing and `TryPursueTarget`. True: the bot is dealt with.
+fn engaged_step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) -> bool {
+    let (ranged, stop_melee, max_melee, distance_ranged) = match n.bot.as_deref() {
+        Some(b) => (
+            b.base_settings.ranged,
+            n.level >= b.base_settings.stop_melee_level,
+            b.base_settings.max_melee_range,
+            b.base_settings.distance_ranged as f32,
+        ),
+        None => return false,
+    };
+    let Some(t) = plan.target else {
+        return true;
+    };
+    let has_los = t.has_los;
+    let tar_distance2 = {
+        let (dx, dy) = (n.position[0] - t.pos[0], n.position[1] - t.pos[1]);
+        dx * dx + dy * dy
+    };
     let tar_distance = tar_distance2.sqrt();
     let range = evaluate_combat_range(
         n.size,
@@ -543,7 +634,7 @@ fn engaged_step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom
         RangeInput {
             taunting: n.taunting,
             ranged,
-            ranged_value: 0.0,
+            ranged_value: plan.ranged_value,
             distance_ranged,
             stop_melee_level: stop_melee,
             max_melee_range: max_melee,
@@ -558,9 +649,6 @@ fn engaged_step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom
         .as_deref()
         .map_or((false, false), |b| (b.orders.pulling, b.orders.returning));
     let other_pulling = plan.owner_pulling && !pulling && !returning;
-    if let Some(b) = n.bot.as_deref_mut() {
-        b.process.stand_aside = other_pulling;
-    }
     if other_pulling {
         return true;
     }
@@ -596,10 +684,18 @@ fn engaged_step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom
                 t.pos[0],
                 t.pos[1],
             );
-            let diff = (h - n.position[3]).rem_euclid(512.0);
-            if diff.min(512.0 - diff) > 80.0 {
-                movement::rotate_to(n, h, Mode::Walking);
+            if !is_facing_mob(h, n.position[3]) {
+                // FaceTarget: an engaged mob turns running
+                movement::rotate_to(n, h, Mode::Running);
+                return true;
             }
+        }
+        // the casting pass (before the movement) found nothing to cast and a ranged bot shot there; the others swing
+        if !ranged
+            && !stop_melee
+            && let Some(b) = n.bot.as_deref_mut()
+        {
+            b.process.melee_ok = true;
         }
         return true;
     }
@@ -635,6 +731,10 @@ fn clear_fight(n: &mut Npc) {
 /// One pass of the bot's AI for the part ported so far. True when the bot has been dealt with (the NPC
 /// code must not move it); false for an engaged bot, which the NPC code still moves.
 pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) -> bool {
+    let mut plan = plan;
+    if let Some(b) = n.bot.as_deref_mut() {
+        b.process.melee_ok = false;
+    }
     // IsAIProcessValid: no group, no AI
     if !plan.in_group {
         return true;
@@ -643,7 +743,8 @@ pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) ->
         Some(b) => (b.orders.pause_ai, b.orders.hold),
         None => return false,
     };
-    // CheckIfIncapacitated: a paused, stunned, mezzed or dead bot; a rooted bot stops moving
+    // CheckIfIncapacitated: a paused, stunned, mezzed or dead bot (it stops casting: the server's pass); a rooted
+    // bot stops moving
     if pause || n.combat.stun.active() || n.buffs.mezzed || n.appearance == 3 {
         return true;
     }
@@ -656,38 +757,34 @@ pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) ->
         non_combat_movement(ctx, n, plan.follow_pos, false);
         return true;
     }
-    // SetOwnerTarget: the attack order puts the owner's target on the hate list; else BotPullerProcess for the
-    // pull order. The target they set is the one the rest of the pass reads.
-    let mut plan = plan;
-    let (attack, pull) = n
-        .bot
-        .as_deref()
-        .map_or((false, false), |b| (b.orders.attack, b.orders.pull));
-    if attack {
-        if let Some(t) = set_owner_target(n, &plan) {
-            plan.target = Some(t);
+    prepare(n, &mut plan);
+    if plan.returning_move {
+        // ReturningFlagChecks: the bot is not home yet and runs there
+        if !n.moving {
+            let guarding = n.bot.as_deref().is_some_and(|b| b.orders.guard);
+            let goal = if guarding {
+                n.guard_point
+            } else {
+                plan.follow_pos
+            };
+            movement::navigate_to(ctx, n, goal[0], goal[1], goal[2], Mode::Running);
         }
-    } else if pull && let Some(t) = puller_process(n, &plan) {
-        plan.target = Some(t);
+        return true;
     }
-    let engaged = !n.combat.hate.is_empty() || n.combat.target.is_some();
-    if engaged {
-        let (pulling, returning) = n
-            .bot
-            .as_deref()
-            .map_or((false, false), |b| (b.orders.pulling, b.orders.returning));
-        if pulling && !pulling_flag_checks(n, &plan) {
-            return true;
-        }
-        if returning && returning_flag_checks(ctx, n, &plan) {
-            return true;
-        }
+    if plan.fight {
         return engaged_step(ctx, n, plan, rng);
     }
-    // DoOutOfCombatChecks: the attack, pull and return orders end, the target goes
+    if plan.engaged {
+        return true;
+    }
+    // DoOutOfCombatChecks: the orders end, the target goes
+    n.combat.target = None;
     if let Some(b) = n.bot.as_deref_mut() {
         b.orders.attack = false;
+        b.orders.attacking = false;
         b.orders.pull = false;
+        b.orders.pulling = false;
+        b.orders.returning = false;
     }
     non_combat_movement(ctx, n, plan.follow_pos, false);
     true
@@ -746,17 +843,20 @@ impl crate::Server {
             let Some(b) = n.bot.as_deref() else {
                 continue;
             };
-            // IsAIProcessValid, CheckIfIncapacitated, HOLDING: no casting checks
-            if !plan.in_group
-                || b.orders.pause_ai
-                || b.orders.hold
-                || stunned
-                || n.buffs.mezzed
-                || n.appearance == 3
+            // CheckIfIncapacitated: a paused, stunned, mezzed or dead bot stops casting
+            if plan.in_group
+                && (b.orders.pause_ai || stunned || n.buffs.mezzed || n.appearance == 3)
             {
+                if n.mob.casting.is_casting() {
+                    self.interrupt_active_spell(id);
+                }
                 continue;
             }
-            let engaged = !n.combat.hate.is_empty() || n.combat.target.is_some();
+            // IsAIProcessValid, HOLDING: no casting checks
+            if !plan.in_group || b.orders.hold {
+                continue;
+            }
+            let engaged = plan.engaged;
             let (pulling, returning) = (b.orders.pulling, b.orders.returning);
             // the engaged casting of a bot that pulls (ranged or spell pulls) or stands aside for a puller
             let other_pulling = plan.owner_pulling && !pulling && !returning;
@@ -786,15 +886,20 @@ impl crate::Server {
             }
             // IsBotNonSpellFighter: warrior, monk, rogue, berserker (a bard is not one)
             let non_spell_fighter = matches!(n.class_, 1 | 7 | 9 | 16);
-            if non_spell_fighter || !b.spell_ai.has_spells() {
+            let casts = !non_spell_fighter && b.spell_ai.has_spells();
+            if !casts && !engaged {
                 // TryMeditate: a bot that does not cast sits and stands by the same rule
-                let idle = !engaged && !moving_needed && !n.moving;
+                let idle = !moving_needed && !n.moving;
                 if idle {
                     self.bot_meditate(id);
                 }
                 continue;
             }
             if engaged {
+                // a bot that is on its way back from a pull, or whose target failed the checks, does not cast
+                if !plan.fight || plan.returning_move {
+                    continue;
+                }
                 let Some(t) = plan.target else {
                     continue;
                 };
@@ -807,7 +912,7 @@ impl crate::Server {
                     RangeInput {
                         taunting: n.taunting,
                         ranged: b.base_settings.ranged,
-                        ranged_value: 0.0,
+                        ranged_value: plan.ranged_value,
                         distance_ranged: b.base_settings.distance_ranged as f32,
                         stop_melee_level: n.level >= b.base_settings.stop_melee_level,
                         max_melee_range: b.base_settings.max_melee_range,
@@ -825,8 +930,7 @@ impl crate::Server {
                     t.pos[0],
                     t.pos[1],
                 );
-                let diff = (heading - n.position[3]).rem_euclid(512.0);
-                let facing = diff.min(512.0 - diff) <= 80.0;
+                let facing = is_facing_mob(heading, n.position[3]);
                 if other_pulling {
                     continue;
                 }
@@ -837,19 +941,18 @@ impl crate::Server {
                         if ranged && allow_ranged_pull {
                             shots.push((id, t.id));
                             done.insert(id);
-                        } else if allow_spell_pull && self.bot_ai_engaged_cast_check(id) {
+                        } else if casts && allow_spell_pull && self.bot_ai_engaged_cast_check(id) {
                             done.insert(id);
                         }
                     }
                     continue;
                 }
-                if range.at_combat_range
-                    && (facing || n.appearance == 1)
-                    && self.bot_ai_engaged_cast_check(id)
-                {
-                    done.insert(id);
-                } else if range.at_combat_range && ranged {
-                    shots.push((id, t.id));
+                if range.at_combat_range && (facing || n.appearance == 1) {
+                    if casts && self.bot_ai_engaged_cast_check(id) {
+                        done.insert(id);
+                    } else if ranged && !self.bot_target_ranged_immune(t.id) {
+                        shots.push((id, t.id));
+                    }
                 }
                 continue;
             }
@@ -960,6 +1063,7 @@ impl crate::Server {
             enraged: npc.is_some_and(|n| n.combat.enraged),
             reflects: npc.is_some_and(|n| n.combat.target == Some(bot)),
             has_hate: npc.is_some_and(|n| !n.combat.hate.is_empty()),
+            has_los: self.do_los_checks(bot, tar),
         })
     }
 
@@ -975,6 +1079,17 @@ impl crate::Server {
             .map(|(&i, _)| i)
             .collect();
         let mut plans = std::collections::HashMap::new();
+        for &id in &ids {
+            // the swings are the AI step's to allow, every pass
+            if let Some(b) = self
+                .entity
+                .npcs
+                .get_mut(&id)
+                .and_then(|n| n.bot.as_deref_mut())
+            {
+                b.process.melee_ok = false;
+            }
+        }
         for id in ids {
             let Some(n) = self.entity.npcs.get(&id) else {
                 continue;
@@ -1070,25 +1185,33 @@ impl crate::Server {
                     b.owner == Some(owner) && (b.orders.pulling || b.orders.returning)
                 })
             });
-            plans.insert(
-                id,
-                Plan {
-                    in_group,
-                    follow_pos,
-                    owner_pos,
-                    owner_attack,
-                    target,
-                    owner_target,
-                    owner_pulling,
-                    leash: self.rules.r("Bots:LeashDistance"),
-                    hitbox_mod: self.rules.r("Combat:HitBoxMod"),
-                    min_ranged_dist: self.rules.i("Combat:MinRangedAttackDist") as f32,
-                    jitter: (
-                        self.rules.i("Bots:MinJitterTimer"),
-                        self.rules.i("Bots:MaxJitterTimer"),
-                    ),
-                },
-            );
+            let mut plan = Plan {
+                in_group,
+                follow_pos,
+                owner_pos,
+                owner_attack,
+                target,
+                owner_target,
+                owner_pulling,
+                ranged_value: self.bot_ranged_value(id),
+                engaged: false,
+                fight: false,
+                returning_move: false,
+                leash: self.rules.r("Bots:LeashDistance"),
+                hitbox_mod: self.rules.r("Combat:HitBoxMod"),
+                min_ranged_dist: self.rules.i("Combat:MinRangedAttackDist") as f32,
+                jitter: (
+                    self.rules.i("Bots:MinJitterTimer"),
+                    self.rules.i("Bots:MaxJitterTimer"),
+                ),
+            };
+            // the owner's orders, the hate list and the target checks come before any casting (bot.cpp:2204-2300)
+            if let Some(n) = self.entity.npcs.get_mut(&id)
+                && engaged_half_runs(n, &plan)
+            {
+                prepare(n, &mut plan);
+            }
+            plans.insert(id, plan);
         }
         plans
     }
@@ -1116,6 +1239,10 @@ mod tests {
             target: None,
             owner_target: None,
             owner_pulling: false,
+            ranged_value: 0.0,
+            engaged: false,
+            fight: false,
+            returning_move: false,
             leash: 562_500.0,
             hitbox_mod: 1.0,
             min_ranged_dist: 25.0,
@@ -1223,6 +1350,7 @@ mod tests {
             enraged: false,
             reflects: false,
             has_hate: false,
+            has_los: true,
         }
     }
 
@@ -1463,6 +1591,57 @@ mod tests {
         p.owner_pulling = true;
         crate::timer::set_for_test(60_000);
         run(&mut n, p, 60_000);
-        assert!(n.bot.as_deref().unwrap().process.stand_aside);
+        assert!(
+            !n.bot.as_deref().unwrap().process.melee_ok,
+            "another bot pulls: no swings"
+        );
+    }
+
+    /// bot.cpp:2204-2300: the owner's target is set before the target checks (an attack order with no prior target
+    /// engages), `IsEngaged` is the hate list alone, and a target that fails `IsValidTarget` leaves the hate list
+    /// (only it) before anything casts.
+    #[test]
+    fn prepare_follows_the_cpp_order() {
+        crate::timer::set_for_test(70_000);
+        let mut n = bot();
+        let mut p = plan(true, [0.0, 0.0, 0.0, 0.0]);
+        p.owner_attack = Some(target(20.0));
+        n.bot.as_deref_mut().unwrap().orders.attack = true;
+        prepare(&mut n, &mut p);
+        assert!(
+            p.engaged && p.fight,
+            "no prior target: the attack order still engages"
+        );
+        assert_eq!(n.combat.target, Some(9));
+        // a target without a hate list is not engaged
+        let mut n = bot();
+        n.combat.target = Some(9);
+        let mut p = plan(true, [0.0, 0.0, 0.0, 0.0]);
+        p.target = Some(target(20.0));
+        prepare(&mut n, &mut p);
+        assert!(!p.engaged && !p.fight);
+        // a mezzed target is dropped alone, before any cast: the other enemy stays on the list
+        let mut n = bot();
+        n.combat.target = Some(9);
+        n.combat.hate.add(9, 1, 1);
+        n.combat.hate.add(10, 1, 1);
+        let mut t = target(20.0);
+        t.mezzed = true;
+        let mut p = plan(true, [0.0, 0.0, 0.0, 0.0]);
+        p.target = Some(t);
+        prepare(&mut n, &mut p);
+        assert!(!p.fight && n.combat.target.is_none());
+        assert!(!n.combat.hate.contains(9) && n.combat.hate.contains(10));
+    }
+
+    /// mob.cpp:7599: the heading wraps around 0 only for a heading below 40 with an angle above 472 (and the reverse).
+    #[test]
+    fn facing_wraps_only_at_the_ends() {
+        assert!(is_facing_mob(100.0, 150.0));
+        assert!(!is_facing_mob(100.0, 200.0));
+        assert!(is_facing_mob(500.0, 10.0));
+        assert!(is_facing_mob(10.0, 500.0));
+        // the true circular distance (500 to 100 is 112) does not wrap here
+        assert!(!is_facing_mob(500.0, 100.0));
     }
 }

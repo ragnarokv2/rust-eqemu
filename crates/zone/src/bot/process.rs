@@ -31,9 +31,9 @@ pub struct ProcessState {
     pub taunt: Timer,
     /// what the AI step asks of the server (it has no say or spell of its own)
     pub events: Vec<AiEvent>,
-    /// `other_bot_pulling` (bot.cpp:2397) of the last AI step: another of the owner's bots pulls, this one
-    /// stands aside (no melee, no casting)
-    pub stand_aside: bool,
+    /// the AI step reached the melee swings (bot.cpp:2455: at combat range, facing, no cast, not ranged, below
+    /// the stop melee level): the NPC melee tick swings only then
+    pub melee_ok: bool,
 }
 
 /// A request of the AI step for the server.
@@ -61,7 +61,7 @@ impl Default for ProcessState {
             monk_attack: Timer::new(1000),
             taunt: Timer::new(1000),
             events: Vec::new(),
-            stand_aside: false,
+            melee_ok: false,
         }
     }
 }

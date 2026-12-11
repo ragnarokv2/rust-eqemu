@@ -50,6 +50,7 @@ pub(crate) mod spec {
     pub const BANE_ATTACK: usize = 9;
     pub const MAGICAL_ATTACK: usize = 10;
     pub const RANGED_ATTACK: usize = 11;
+    pub const RANGED_ATTACK_IMMUNITY: usize = 46;
     pub const MELEE_IMMUNITY: usize = 19;
     pub const MELEE_IMMUNITY_EXCEPT_BANE: usize = 22;
     pub const MELEE_IMMUNITY_EXCEPT_MAGICAL: usize = 23;

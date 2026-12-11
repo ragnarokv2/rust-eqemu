@@ -477,7 +477,7 @@ fn a_tank_merc_taunts_a_target_whose_hate_its_owner_holds() {
     // target's hate list (`Merc::CheckTaunt`); the warrior's own list (class 1, proficiency 1) has nothing else
     let t = tweaks(&[
         &dummy_type(1900077, "Dummy_MercTaunt"),
-        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 17189",
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (17189, 30698)",
         "INSERT IGNORE INTO {p}merc_spell_lists (merc_spell_list_id, class_id, proficiency_id, name) VALUES (5, 1, 1, 'warrior apprentice')",
         "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (9, 5, 17189, 1, 0, 1, 255, 1, 0)",
     ]);
@@ -501,9 +501,10 @@ fn a_tank_merc_taunts_a_target_whose_hate_its_owner_holds() {
         // (the merc's own taunt recasts after 6 s: wait that out first)
         tokio::time::sleep(Duration::from_secs(8)).await;
         let before = gm.with_model(begun);
-        // the owner's own taunt takes the top of the hate list: the tank has to take it back (the owner's own cast
-        // is no packet to itself, so the one it sees is the merc's)
-        gm.say("#castspell 17189");
+        // the owner's own taunt (Ageless Enmity, 1000 hate) takes the top of the hate list whatever the merc's
+        // swings made: the tank has to take it back (the owner's own cast is no packet to itself, so the one it
+        // sees is the merc's)
+        gm.say("#castspell 30698");
         gm.wait_until(move |m| begun(m) > before, Duration::from_secs(30))
             .await
             .unwrap_or_else(|e| {

@@ -1805,3 +1805,89 @@ async fn the_clients_spell_settings_are_saved_and_loaded() {
     })
     .await;
 }
+
+/// bot_spell.cpp:44-583, bot.cpp:8292-8545: a spell setting is added, listed, toggled, updated and deleted
+/// through `bot_spell_settings`; `^spells` says a bot with no list has no AI spells; `^enforcespellsettings`
+/// toggles.
+#[tokio::test]
+async fn spell_settings_commands_keep_the_bots_rows() {
+    let tables: &[(&str, &str)] = &[];
+    itest::with_scratch(tables, |db| async move {
+        let prefix = db.t("");
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+        for q in eq_db_repos::bot_scratch::statements(&prefix) {
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+        }
+        let (mut s, _) = itest::server(0, db.clone(), vec![]);
+        s.rules.set("Bots:Enabled", "true");
+        s.bot_commands = BotCommands::built_in();
+        s.bot_commands.loaded = true;
+        let id = client(&mut s, "Owner", 9_100_003, 0);
+        let a = spawned(&mut s, id, 31, "Alpha", 2);
+        let mut sp = crate::spell_effects::tests::spell(1000, 0, 0, 0, false);
+        sp.name = "Test Heal".into();
+        s.spells.insert_for_test(sp);
+        assert_eq!(
+            run(&mut s, id, "^spellsettings").await.1,
+            vec!["You must target a bot that you own to use this command."]
+        );
+        target(&mut s, id, a);
+        assert_eq!(
+            run(&mut s, id, "^spellsettingsadd 1000 5 10 90").await.1,
+            vec![
+                "Successfully added spell setting for Alpha.",
+                "Spell Setting Added | Spell: Test Heal (1000) ",
+                "Spell Setting Added | Priority: 5 Health: 10% to 90%",
+            ]
+        );
+        let rows = db
+            .raw(&format!(
+                "SELECT `spell_id`, `priority`, `is_enabled` FROM `{prefix}bot_spell_settings` WHERE `bot_id` = 31"
+            ))
+            .await;
+        assert_eq!(rows.len(), 1);
+        let (_, m) = run(&mut s, id, "^spellsettingsadd 1000 5 10 90").await;
+        assert!(m[0].starts_with("Alpha already has a spell setting for Test Heal (1000), trying using "), "{m:?}");
+        assert_eq!(
+            run(&mut s, id, "^spellsettingsadd 65000 5 10 90").await.1,
+            vec!["Spell ID 65000 is invalid or could not be found."]
+        );
+        let (_, m) = run(&mut s, id, "^spellsettings").await;
+        assert!(m[0].starts_with("Setting 1 | Spell: "), "{m:?}");
+        assert_eq!(m[1], "Alpha has 1 spell setting.");
+        assert_eq!(
+            run(&mut s, id, "^spellsettingstoggle 1000 false").await.1,
+            vec!["Successfully disabled spell for Alpha.", "Spell Disabled | Spell: Test Heal (1000)"]
+        );
+        let rows = db
+            .raw(&format!("SELECT `is_enabled` FROM `{prefix}bot_spell_settings` WHERE `bot_id` = 31"))
+            .await;
+        assert_eq!(rows[0][0].as_deref(), Some(&b"0"[..]));
+        assert_eq!(
+            run(&mut s, id, "^spellsettingsupdate 1000 3 0 0").await.1[2],
+            "Spell Setting Updated | Priority: 3 Health: Any"
+        );
+        assert_eq!(
+            run(&mut s, id, "^spellsettingsdelete 1000").await.1,
+            vec!["Successfully deleted spell setting for Alpha.", "Spell Setting Deleted | Spell: Test Heal (1000)"]
+        );
+        assert_eq!(
+            run(&mut s, id, "^spellsettings").await.1,
+            vec!["Alpha does not have any spell settings."]
+        );
+        assert_eq!(
+            run(&mut s, id, "^spells").await.1,
+            vec!["Alpha has no AI Spells."]
+        );
+        assert_eq!(
+            run(&mut s, id, "^enforcespellsettings").await.1,
+            vec!["Alpha's Spell Settings List entries are now enforced."]
+        );
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+    })
+    .await;
+}

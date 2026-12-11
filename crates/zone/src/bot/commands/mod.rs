@@ -31,6 +31,7 @@ pub mod owner;
 pub mod pets;
 pub mod settings;
 pub mod spell_family;
+pub mod spell_settings;
 pub mod spelltypes;
 pub mod table;
 
@@ -407,6 +408,26 @@ impl Server {
                 self.bot_command_spell_family(id, sep, spell_family::Kind::AnnounceCast)
                     .await
             }
+            "bot_command_spell_list" => self.bot_command_spell_list(id, sep).await,
+            "bot_command_spell_settings_add" => {
+                self.bot_command_spell_settings_add_update(id, sep, false)
+                    .await
+            }
+            "bot_command_spell_settings_update" => {
+                self.bot_command_spell_settings_add_update(id, sep, true)
+                    .await
+            }
+            "bot_command_spell_settings_delete" => {
+                self.bot_command_spell_settings_delete(id, sep).await
+            }
+            "bot_command_spell_settings_list" => {
+                self.bot_command_spell_settings_list(id, sep).await
+            }
+            "bot_command_spell_settings_toggle" => {
+                self.bot_command_spell_settings_toggle(id, sep).await
+            }
+            "bot_spell_info_dialogue_window" => self.bot_spell_info_window(id, sep).await,
+            "bot_command_enforce_spell_list" => self.bot_command_enforce_spell_list(id, sep).await,
             "bot_command_update" => self.bot_command_update(id, sep),
             "bot_command_cast" => self.bot_command_cast(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,

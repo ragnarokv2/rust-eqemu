@@ -229,7 +229,7 @@ zone/bot.cpp Bot::AI_Bot_Start	unknown		-
 zone/bot.cpp Bot::AI_Process	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::AI_Stop	unknown		-	
 zone/bot.cpp Bot::AddBotItem	unknown		-	
-zone/bot.cpp Bot::AddBotSpellSetting	unknown		-	
+zone/bot.cpp Bot::AddBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::AddBotStartingItems	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::AddBotToGroup	unknown		-	
 zone/bot.cpp Bot::AdvanceHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
@@ -315,7 +315,7 @@ zone/bot.cpp Bot::CreateHealRotation	present	crates/zone/src/bot/heal_rotation.r
 zone/bot.cpp Bot::Damage	unknown		-	
 zone/bot.cpp Bot::Death	unknown		-	
 zone/bot.cpp Bot::DeleteBot	present	crates/zone/src/bot/commands/db.rs	-	
-zone/bot.cpp Bot::DeleteBotSpellSetting	unknown		-	
+zone/bot.cpp Bot::DeleteBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::DeletePet	unknown		-	
 zone/bot.cpp Bot::Depop	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::DestroyHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
@@ -393,7 +393,7 @@ zone/bot.cpp Bot::GetDisciplineReuseTimer	present	crates/zone/src/bot/spells/tim
 zone/bot.cpp Bot::GetExpansionBitmask	unknown		-	
 zone/bot.cpp Bot::GetFirstBotInGroup	unknown		-	
 zone/bot.cpp Bot::GetHPRatioForSpellType	present	crates/zone/src/bot/spells/casting.rs	-	
-zone/bot.cpp Bot::GetHPString	unknown		-	
+zone/bot.cpp Bot::GetHPString	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::GetHandToHandDamage	unknown		-	
 zone/bot.cpp Bot::GetItemReuseRemainingTime	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::GetItemReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
@@ -487,12 +487,12 @@ zone/bot.cpp Bot::JoinHealRotationMemberPool	present	crates/zone/src/bot/heal_ro
 zone/bot.cpp Bot::LeaveHealRotationMemberPool	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::LevelBotWithClient	unknown		-	
 zone/bot.cpp Bot::LevelRegen	present	crates/zone/src/bot/process.rs	-	
-zone/bot.cpp Bot::ListBotSpellSettings	unknown		-	
-zone/bot.cpp Bot::ListBotSpells	unknown		-	
+zone/bot.cpp Bot::ListBotSpellSettings	present	crates/zone/src/bot/commands/spell_settings.rs	-	
+zone/bot.cpp Bot::ListBotSpells	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::LoadAAs	unknown		-	
 zone/bot.cpp Bot::LoadAndSpawnAllZonedBots	present	crates/zone/src/bot/zoned.rs	-	
 zone/bot.cpp Bot::LoadBot	present	crates/zone/src/bot/spawn.rs	-	
-zone/bot.cpp Bot::LoadBotSpellSettings	present	crates/zone/src/bot/spells/list.rs	-	
+zone/bot.cpp Bot::LoadBotSpellSettings	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::LoadDefaultBotSettings	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::LoadPet	present	crates/zone/src/bot/pet_db.rs	-	
 zone/bot.cpp Bot::MakePet	unknown		-	
@@ -571,7 +571,7 @@ zone/bot.cpp Bot::TryItemClick	present	crates/zone/src/bot/commands/lists.rs	-
 zone/bot.cpp Bot::TryMeditate	unknown		-	
 zone/bot.cpp Bot::TryNonCombatMovementChecks	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::TryPursueTarget	unknown		-	
-zone/bot.cpp Bot::UpdateBotSpellSetting	unknown		-	
+zone/bot.cpp Bot::UpdateBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::UpdateGroupCastingRoles	present	crates/zone/src/group_npc.rs	-	
 zone/bot.cpp Bot::UseDiscipline	unknown		-	
 zone/bot.cpp Bot::UseHealRotationAdaptiveTargeting	unknown		-	
@@ -700,14 +700,14 @@ zone/bot_commands/bot_set_assistee.cpp bot_command_set_assistee	present	crates/z
 zone/bot_commands/bot_sit_hp_percent.cpp bot_command_sit_hp_percent	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_sit_in_combat.cpp bot_command_sit_in_combat	present	crates/zone/src/bot/commands/table.rs	-	
 zone/bot_commands/bot_sit_mana_percent.cpp bot_command_sit_mana_percent	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell.cpp bot_command_enforce_spell_list	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_list	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_add	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_delete	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_list	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_toggle	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell.cpp bot_command_spell_settings_update	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_spell.cpp bot_spell_info_dialogue_window	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_enforce_spell_list	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_list	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_add	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_delete	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_list	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_toggle	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell.cpp bot_command_spell_settings_update	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_spell.cpp bot_spell_info_dialogue_window	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_spell_aggro_checks.cpp bot_command_spell_aggro_checks	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_spell_announce_cast.cpp bot_command_spell_announce_cast	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_spell_delays.cpp bot_command_spell_delays	present	crates/zone/src/bot/commands/mod.rs	-	

@@ -3610,7 +3610,7 @@ zone/hate_list.cpp HateList::RemoveEntFromHateList	present	crates/zone/src/hate_
 zone/hate_list.cpp HateList::RemoveStaleEntries	present	crates/zone/src/hate_list.rs	-	
 zone/hate_list.cpp HateList::SetHateAmountOnEnt	present	crates/zone/src/hate_list.rs	-	
 zone/hate_list.cpp HateList::SpellCast	present	crates/zone/src/spell_targets.rs	-	evidence.tsv
-zone/hate_list.cpp HateList::WipeHateList	present	crates/zone/src/hate_list.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::WipeHateList	present	crates/zone/src/ai.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/hate_list.cpp HateList::~HateList	excluded	a destructor: the list is dropped with its mob	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::AddMemberToPool	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::AddTargetToPool	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv

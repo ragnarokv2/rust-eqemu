@@ -2759,3 +2759,22 @@ end",
     assert!(t.iter().any(|l| l == "2 bot commands listed."), "{t:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// command.cpp:109 and :768-795: `#bot` exists only with `Bots:Enabled`; `#bot help` runs `^help` (the characters of
+/// "#bot" are skipped, the next one becomes the `^`), and what no table knows is "Bot command '..' not recognized.".
+#[tokio::test]
+async fn the_gm_command_bot_runs_a_bot_command() {
+    let (mut s, id) = server();
+    s.rules.set("Bots:Enabled", "false");
+    assert_eq!(s.command_dispatch(id, b"#bot help", false).await, -2);
+    s.gm_commands.loaded = false;
+    s.rules.set("Bots:Enabled", "true");
+    assert_eq!(s.command_dispatch(id, b"#bot help zzzqq", false).await, 0);
+    let t = said(&mut s, id);
+    assert!(t.iter().any(|l| l == "0 bot commands listed."), "{t:?}");
+    assert_eq!(s.command_dispatch(id, b"#bot nosuch x", false).await, 0);
+    assert_eq!(
+        said(&mut s, id),
+        vec!["Bot command '^nosuch x' not recognized."]
+    );
+}

@@ -799,7 +799,10 @@ impl Server {
             }
             None
         };
-        try_arc(heading).or_else(|| try_arc(heading + (3.141592 / 2.0) as f32))
+        // upstream's literal for pi/2's pi, kept
+        #[allow(clippy::approx_constant)]
+        let quarter = (3.141592 / 2.0) as f32;
+        try_arc(heading).or_else(|| try_arc(heading + quarter))
     }
 
     /// `NPC::AI_PursueCastCheck` of a merc: its `AIspells` are empty, so nothing is cast and the timer restarts.

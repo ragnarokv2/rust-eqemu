@@ -338,7 +338,7 @@ impl Server {
             if with_counters == 1
                 && (b.row.ticsremaining < 2
                     || b.row.counters == 0
-                    || (b.row.ticsremaining.wrapping_mul(6) as i32 / b.row.counters as i32) < 2)
+                    || (b.row.ticsremaining.wrapping_mul(6) / b.row.counters as i32) < 2)
             {
                 return false;
             }
@@ -491,16 +491,15 @@ impl Server {
 
     /// `GetBestMercSpellForNuke`: a pure nuke that is not an area one, each with a 50% roll.
     pub(crate) fn merc_best_nuke(&mut self, id: u16) -> Option<MercSpell> {
-        for s in self.merc_spells_by_type(id, st::NUKE) {
-            if self.merc_spell_is("is_pure_nuke_spell", s.spell_id)
-                && !self.merc_spell_is("is_ae_nuke_spell", s.spell_id)
-                && self.merc_roll(50)
-                && self.merc_recast_ok(id, s.spell_id)
-            {
-                return Some(s);
-            }
-        }
-        None
+        // each candidate rolls its own 50 percent before the recast check, in list order
+        self.merc_spells_by_type(id, st::NUKE)
+            .into_iter()
+            .find(|s| {
+                self.merc_spell_is("is_pure_nuke_spell", s.spell_id)
+                    && !self.merc_spell_is("is_ae_nuke_spell", s.spell_id)
+                    && self.merc_roll(50)
+                    && self.merc_recast_ok(id, s.spell_id)
+            })
     }
 
     /// `GetBestMercSpellForNukeByTargetResists` (zone/merc.cpp:3440)
@@ -508,7 +507,7 @@ impl Server {
         const LURE: i32 = -100;
         const MAX_RESIST: i32 = 300;
         let m = self.spell_mob(target)?;
-        let (mr, fr, cr) = (i32::from(m.mr), i32::from(m.fr), i32::from(m.cr));
+        let (mr, fr, cr) = (m.mr, m.fr, m.cr);
         let lure = mr > MAX_RESIST && cr > MAX_RESIST && fr > MAX_RESIST;
         for s in self.merc_spells_by_type(id, st::NUKE) {
             let Some(sp) = self.spells.get(s.spell_id) else {
@@ -835,6 +834,7 @@ impl Server {
     }
 
     /// `Merc::AI_EngagedCastCheck` (zone/merc.cpp:1410)
+    #[allow(clippy::collapsible_match)] // the awaited casts cannot move into a match guard
     pub(crate) async fn merc_engaged_cast_check(&mut self, id: u16) -> bool {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return false;

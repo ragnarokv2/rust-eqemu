@@ -2410,29 +2410,6 @@ async fn applypoison_checks_the_target_and_the_cursor() {
     );
 }
 
-/// bot_bot.cpp:1511-1650: a bot without a bow and ammo (ranged value 0) is refused with its own line, `current`
-/// reads the setting, a bad value names the range.
-#[tokio::test]
-async fn togglranged_needs_a_ranged_weapon_pair() {
-    let (mut s, id) = server();
-    let _a = spawned(&mut s, id, 1, "Alpha", 4);
-    assert_eq!(
-        run(&mut s, id, "^bottoggleranged 2 spawned").await.1,
-        vec!["You must enter either 0 for disabled or 1 for enabled."]
-    );
-    assert_eq!(
-        run(&mut s, id, "^bottoggleranged 1 spawned").await.1,
-        vec![
-            "Alpha does not have proper weapons or ammo to be at range.",
-            "0 of your bots are now ranged."
-        ]
-    );
-    assert_eq!(
-        run(&mut s, id, "^bottoggleranged current spawned").await.1,
-        vec!["Alpha says, 'I am no longer currently ranged.'"]
-    );
-}
-
 /// bot_inventory.cpp:338-396: the window lists the 23 equipment slots, worn items green and empty slots yellow.
 #[tokio::test]
 async fn inventorywindow_lists_every_equipment_slot() {

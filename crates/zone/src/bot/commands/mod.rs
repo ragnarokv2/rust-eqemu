@@ -526,7 +526,6 @@ impl Server {
             "bot_command_pick_lock" => self.bot_command_pick_lock(id, sep),
             "bot_command_pickpocket" => self.bot_command_pickpocket(id, sep).await,
             "bot_command_apply_poison" => self.bot_command_apply_poison(id, sep).await,
-            "bot_command_toggle_ranged" => self.bot_command_toggle_ranged(id, sep).await,
             "bot_command_dye_armor" => self.bot_command_dye_armor(id, sep).await,
             "bot_command_inventory_window" => self.bot_command_inventory_window(id, sep),
             "bot_command_update" => self.bot_command_update(id, sep),

@@ -763,6 +763,11 @@ fn engaged_cast(
         owner.say(&format!("^spellholds {spell_type} 0 spawned"));
         // a debuff is cast on a target of 20 to 99 percent of its hit points by default: any target will do
         owner.say(&format!("^spellmaxthresholds {spell_type} 100 spawned"));
+        // and one for the bot's own hit points (an escape is for a bot in danger): any will do
+        owner.say(&format!("^spellminhppct {spell_type} 0 spawned"));
+        owner.say(&format!("^spellmaxhppct {spell_type} 100 spawned"));
+        // a type without an engaged priority of its own (a fear, a charm) is never cast in a fight until it has one
+        owner.say(&format!("^spellengagedpriority {spell_type} 1 spawned"));
         let begins = |m: &eq_bot::model::Model| {
             m.op_counts
                 .get(&eq_rof2::ops::OP_BeginCast.0)
@@ -807,4 +812,34 @@ fn a_shaman_bot_casts_its_debuff() {
 #[test]
 fn a_cleric_bot_casts_its_in_combat_buff() {
     engaged_cast("combatbuffowner", 2, 3002, 202, 10, 5, 915, 1900089);
+}
+
+/// A cleric bot stuns its target with Stun (216, cleric level 2), the stun of its list (type 23).
+#[test]
+fn a_cleric_bot_casts_its_stun() {
+    engaged_cast("stunowner", 2, 3002, 216, 23, 5, 916, 1900090);
+}
+
+/// A necromancer bot fears its target with Fear (229, necromancer level 2), the fear of its list (type 22).
+#[test]
+fn a_necromancer_bot_casts_its_fear() {
+    engaged_cast("fearowner", 11, 3011, 229, 22, 5, 917, 1900091);
+}
+
+/// A necromancer bot escapes with Feign Death (366, necromancer level 16), the escape of its list (type 4).
+#[test]
+fn a_necromancer_bot_casts_its_escape() {
+    engaged_cast("escapeowner", 11, 3011, 366, 4, 20, 918, 1900092);
+}
+
+/// An enchanter bot lowers its hate with Memory Blur (301, enchanter level 10), the hate reduction of its list (type 17).
+#[test]
+fn an_enchanter_bot_casts_its_hate_reduction() {
+    engaged_cast("hateowner", 14, 3014, 301, 17, 12, 919, 1900093);
+}
+
+/// An enchanter bot charms its target with Charm (300, enchanter level 11), the charm of its list (type 12).
+#[test]
+fn an_enchanter_bot_casts_its_charm() {
+    engaged_cast("charmowner", 14, 3014, 300, 12, 12, 920, 1900094);
 }

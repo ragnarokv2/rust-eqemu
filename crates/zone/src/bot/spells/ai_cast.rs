@@ -465,7 +465,13 @@ impl Server {
             .target
             .and_then(|x| self.entity.npcs.get(&x))
             .is_some_and(|x| x.bot.is_none());
-        if !n.is_engaged() || !target_is_npc || n.taunting {
+        // `HasTargetReflection`: the mob the bot fights has the bot as its own target
+        let reflected = n
+            .combat
+            .target
+            .and_then(|x| self.entity.npcs.get(&x))
+            .is_some_and(|x| x.combat.target == Some(tar));
+        if !n.is_engaged() || !reflected || !target_is_npc || n.taunting {
             return false;
         }
         let _ = b;

@@ -839,7 +839,7 @@ mod tests {
     #[tokio::test]
     async fn a_bots_pet_is_owned_by_a_bot_for_scripts() {
         let (mut s, bot, npc, _owner) = crate::bot::spells::casting::tests::world().await;
-        let mut add = |s: &mut Server, owner: u16, bot_owner: bool| {
+        let add = |s: &mut Server, owner: u16, bot_owner: bool| {
             let mut st = crate::pets::PetState::new(owner, b"X".to_vec(), pet_type::NORMAL, 5, 0);
             st.owner_npc = true;
             st.owner_bot = bot_owner;

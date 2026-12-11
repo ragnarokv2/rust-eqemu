@@ -247,7 +247,7 @@ zone/bot.cpp Bot::BotHasEnoughMana	present	crates/zone/src/bot/spells/casting.rs
 zone/bot.cpp Bot::BotMeditate	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::BotOrderCampAll	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::BotPassiveCheck	present	crates/zone/src/bot/commands/settings.rs	-	
-zone/bot.cpp Bot::BotProcessBlind	unknown		-	
+zone/bot.cpp Bot::BotProcessBlind	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::BotPullerProcess	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::BotRangedAttack	present	crates/zone/src/bot/ranged.rs	-	
 zone/bot.cpp Bot::BotRemoveEquipItem	unknown		-	
@@ -329,7 +329,7 @@ zone/bot.cpp Bot::DoEnduranceUpkeep	unknown		-
 zone/bot.cpp Bot::DoFinishedSpellGroupTarget	unknown		-	
 zone/bot.cpp Bot::DoFinishedSpellSingleTarget	unknown		-	
 zone/bot.cpp Bot::DoItemClick	unknown		-	
-zone/bot.cpp Bot::DoOutOfCombatChecks	unknown		-	
+zone/bot.cpp Bot::DoOutOfCombatChecks	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::DoResistCheck	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::DoResistCheckBySpellType	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::DoRiposte	present	crates/zone/src/combat.rs	-	
@@ -366,7 +366,7 @@ zone/bot.cpp Bot::GetBotSpellCategoryIDByShortName	present	crates/zone/src/bot/s
 zone/bot.cpp Bot::GetBotSpellCategoryName	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetBotSpellCategoryShortName	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetBotSpellSetting	unknown		-	
-zone/bot.cpp Bot::GetBotTarget	unknown		-	
+zone/bot.cpp Bot::GetBotTarget	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::GetBuffTargets	present	crates/zone/src/bot/spells/targets.rs	-	
 zone/bot.cpp Bot::GetClassHPFactor	present	crates/zone/src/bot/vitals.rs	-	
 zone/bot.cpp Bot::GetClickItem	unknown		-	
@@ -394,7 +394,7 @@ zone/bot.cpp Bot::GetExpansionBitmask	unknown		-
 zone/bot.cpp Bot::GetFirstBotInGroup	unknown		-	
 zone/bot.cpp Bot::GetHPRatioForSpellType	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::GetHPString	unknown		-	
-zone/bot.cpp Bot::GetHandToHandDamage	unknown		-	
+zone/bot.cpp Bot::GetHandToHandDamage	present	crates/zone/src/combat.rs	-	evidence.tsv
 zone/bot.cpp Bot::GetItemReuseRemainingTime	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::GetItemReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::GetMaxAGI	unknown		-	
@@ -420,7 +420,7 @@ zone/bot.cpp Bot::GetOwnerOrSelf	unknown		-
 zone/bot.cpp Bot::GetParentSpellType	present	crates/zone/src/bot/spells/types.rs	-	
 zone/bot.cpp Bot::GetPetBotSpellType	unknown		-	
 zone/bot.cpp Bot::GetPrimarySkillValue	unknown		-	
-zone/bot.cpp Bot::GetProcChances	unknown		-	
+zone/bot.cpp Bot::GetProcChances	present	crates/zone/src/bot/ranged.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/bot.cpp Bot::GetRawACNoShield	unknown		-	
 zone/bot.cpp Bot::GetRawItemAC	unknown		-	
 zone/bot.cpp Bot::GetReverseFactionCon	unknown		-	
@@ -451,16 +451,16 @@ zone/bot.cpp Bot::GroupLeadershipAAOffenseEnhancement	unknown		-
 zone/bot.cpp Bot::HasBotItem	unknown		-	
 zone/bot.cpp Bot::HasControllablePet	unknown		-	
 zone/bot.cpp Bot::HasOrMayGetAggro	present	crates/zone/src/bot/spells/casting.rs	-	
-zone/bot.cpp Bot::HasRequiredLoSForPositioning	unknown		-	
+zone/bot.cpp Bot::HasRequiredLoSForPositioning	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::HasValidAETarget	present	crates/zone/src/bot/spells/prioritized.rs	-	
 zone/bot.cpp Bot::HealRotationChecks	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::HealRotationPokeTarget	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::HealRotationTarget	present	crates/zone/src/bot/heal_rotation.rs	-	
-zone/bot.cpp Bot::IsAIProcessValid	unknown		-	
+zone/bot.cpp Bot::IsAIProcessValid	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::IsAtRange	unknown		-	
 zone/bot.cpp Bot::IsBlockedBuff	unknown		-	
 zone/bot.cpp Bot::IsBlockedPetBuff	unknown		-	
-zone/bot.cpp Bot::IsBotAttackAllowed	unknown		-	
+zone/bot.cpp Bot::IsBotAttackAllowed	present	crates/zone/src/special_attacks.rs	-	
 zone/bot.cpp Bot::IsHealRotationActive	unknown		-	
 zone/bot.cpp Bot::IsHealRotationCaster	unknown		-	
 zone/bot.cpp Bot::IsHealRotationReady	unknown		-	
@@ -468,8 +468,8 @@ zone/bot.cpp Bot::IsImmuneToBotSpell	present	crates/zone/src/bot/spells/immunity
 zone/bot.cpp Bot::IsImmuneToSpell	unknown		-	
 zone/bot.cpp Bot::IsMobEngagedByAnyone	present	crates/zone/src/bot/spells/mez.rs	-	
 zone/bot.cpp Bot::IsMyHealRotationSet	present	crates/zone/src/bot/heal_rotation.rs	-	
-zone/bot.cpp Bot::IsSitting	unknown		-	
-zone/bot.cpp Bot::IsStanding	unknown		-	
+zone/bot.cpp Bot::IsSitting	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
+zone/bot.cpp Bot::IsStanding	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::IsTargetAlreadyReceivingSpell	present	crates/zone/src/bot/spells/targets.rs	-	
 zone/bot.cpp Bot::IsValidBotBaseSetting	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::IsValidBotSpellCategory	present	crates/zone/src/bot/spells/names.rs	-	
@@ -481,7 +481,7 @@ zone/bot.cpp Bot::IsValidRaceClassCombo	present	crates/zone/src/bot/commands/man
 zone/bot.cpp Bot::IsValidSpellTypeBySpellID	present	crates/zone/src/bot/spells/mod.rs	-	
 zone/bot.cpp Bot::IsValidSpellTypeSubType	present	crates/zone/src/bot/spells/prioritized.rs	-	
 zone/bot.cpp Bot::IsValidSubType	unknown		-	
-zone/bot.cpp Bot::IsValidTarget	unknown		-	
+zone/bot.cpp Bot::IsValidTarget	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::IsValidTargetType	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::JoinHealRotationMemberPool	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::LeaveHealRotationMemberPool	present	crates/zone/src/bot/heal_rotation.rs	-	
@@ -516,13 +516,13 @@ zone/bot.cpp Bot::RemoveBotItemBySlot	unknown		-
 zone/bot.cpp Bot::RequiresLoSForPositioning	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::ResetBotSpellSettings	unknown		-	
 zone/bot.cpp Bot::ReturningFlagChecks	present	crates/zone/src/bot/ai.rs	-	
-zone/bot.cpp Bot::RunToGoalWithJitter	unknown		-	
+zone/bot.cpp Bot::RunToGoalWithJitter	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::Save	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::SavePet	present	crates/zone/src/bot/pet_db.rs	-	
 zone/bot.cpp Bot::SendPayload	unknown		-	
 zone/bot.cpp Bot::SendSpellAnim	unknown		-	
 zone/bot.cpp Bot::SetAttackTimer	present	crates/zone/src/combat.rs	-	
-zone/bot.cpp Bot::SetBerserkState	unknown		-	
+zone/bot.cpp Bot::SetBerserkState	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::SetBotBaseSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::SetBotBlockedBuff	unknown		-	
 zone/bot.cpp Bot::SetBotBlockedPetBuff	unknown		-	
@@ -532,7 +532,7 @@ zone/bot.cpp Bot::SetBotSetting	present	crates/zone/src/bot/spells/settings.rs	-
 zone/bot.cpp Bot::SetBotSpellID	unknown		-	
 zone/bot.cpp Bot::SetBotSpellRecastTimer	present	crates/zone/src/bot/spells/ai_cast.rs	-	
 zone/bot.cpp Bot::SetCastedSpellType	unknown		-	
-zone/bot.cpp Bot::SetCombatJitter	unknown		-	
+zone/bot.cpp Bot::SetCombatJitter	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetDefaultBotStance	present	crates/zone/src/bot/mod.rs	-	
 zone/bot.cpp Bot::SetDisciplineReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::SetEndurance	unknown		-	
@@ -553,24 +553,24 @@ zone/bot.cpp Bot::SetSurname	unknown		-
 zone/bot.cpp Bot::SetTarget	unknown		-	
 zone/bot.cpp Bot::SetTitle	unknown		-	
 zone/bot.cpp Bot::Signal	unknown		-	
-zone/bot.cpp Bot::Sit	unknown		-	
+zone/bot.cpp Bot::Sit	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::Spawn	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot.cpp Bot::SpawnedBotCount	unknown		-	
 zone/bot.cpp Bot::SpellEffect	unknown		-	
 zone/bot.cpp Bot::SpellOnTarget	unknown		-	
 zone/bot.cpp Bot::SpellProcess	unknown		-	
-zone/bot.cpp Bot::Stand	unknown		-	
+zone/bot.cpp Bot::Stand	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::TargetValidation	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::TryAutoDefend	present	crates/zone/src/bot/auto_defend.rs	-	
 zone/bot.cpp Bot::TryBardMovementCasts	present	crates/zone/src/bot/spells/ai_check.rs	-	
 zone/bot.cpp Bot::TryEvade	present	crates/zone/src/bot/evade.rs	-	
-zone/bot.cpp Bot::TryFacingTarget	unknown		-	
+zone/bot.cpp Bot::TryFacingTarget	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::TryFinishingBlow	unknown		-	
-zone/bot.cpp Bot::TryIdleChecks	unknown		-	
+zone/bot.cpp Bot::TryIdleChecks	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::TryItemClick	present	crates/zone/src/bot/commands/lists.rs	-	
-zone/bot.cpp Bot::TryMeditate	unknown		-	
+zone/bot.cpp Bot::TryMeditate	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::TryNonCombatMovementChecks	present	crates/zone/src/bot/ai.rs	-	
-zone/bot.cpp Bot::TryPursueTarget	unknown		-	
+zone/bot.cpp Bot::TryPursueTarget	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::UpdateBotSpellSetting	unknown		-	
 zone/bot.cpp Bot::UpdateGroupCastingRoles	present	crates/zone/src/group_npc.rs	-	
 zone/bot.cpp Bot::UseDiscipline	unknown		-	

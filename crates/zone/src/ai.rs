@@ -262,7 +262,7 @@ fn v3(p: &[f32; 4]) -> Vec3 {
     Vec3::new(p[0], p[1], p[2])
 }
 
-fn dist_no_z(a: [f32; 3], b: [f32; 3]) -> f32 {
+pub(crate) fn dist_no_z(a: [f32; 3], b: [f32; 3]) -> f32 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()
 }
 

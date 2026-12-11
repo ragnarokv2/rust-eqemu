@@ -519,8 +519,8 @@ Combat:ClassicTauntSystem	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:TauntSkillFalloff	present	crates/zone/src/special_attacks.rs	-	real
 Combat:EXPFromDmgShield	present	crates/zone/src/death.rs	-	bool
 Combat:QuiverHasteCap	present	crates/zone/src/special_attacks.rs	-	int
-Combat:BerserkerFrenzyStart	present	crates/zone/src/client_process.rs	-	int
-Combat:BerserkerFrenzyEnd	present	crates/zone/src/bot/heal_rotation.rs	-	int
+Combat:BerserkerFrenzyStart	present	crates/zone/src/bot/ai.rs	-	int
+Combat:BerserkerFrenzyEnd	present	crates/zone/src/bot/ai.rs	-	int
 Combat:OneProcPerWeapon	present	crates/zone/src/procs.rs	-	bool
 Combat:ProjectileDmgOnImpact	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:MeleePush	present	crates/zone/src/combat.rs	-	bool
@@ -818,7 +818,7 @@ Bots:ZoneForcedSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
 Bots:AICastSpellTypeDelay	present	crates/zone/src/bot/spells/ai_check.rs	-	int
 Bots:AICastSpellTypeHeldDelay	present	crates/zone/src/bot/spells/ultimate.rs	-	int
 Bots:BotsRequireLoS	present	crates/zone/src/bot/commands/actions.rs	-	bool
-Bots:BlindMoveChance	missing		-	int
+Bots:BlindMoveChance	present	crates/zone/src/bot/ai.rs	-	int
 Chat:ServerWideOOC	present	crates/world/src/console_cmds.rs	-	bool
 Chat:ServerWideAuction	present	crates/world/src/console_cmds.rs	-	bool
 Chat:EnableVoiceMacros	present	crates/world/src/client.rs	-	bool

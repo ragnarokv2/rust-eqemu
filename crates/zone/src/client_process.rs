@@ -708,6 +708,12 @@ impl Server {
                 return false;
             }
             self.feign_forget_tick(id);
+            if self
+                .cl(id)
+                .is_some_and(|c| std::mem::take(&mut c.merc_level_update))
+            {
+                Box::pin(self.client_update_merc_level(id)).await;
+            }
             // UpdateMercTimer and CheckMercSuspendTimer
             if self.entity.clients.get(&id).is_some_and(|c| c.merc_id != 0) {
                 Box::pin(self.update_merc_timer(id)).await;

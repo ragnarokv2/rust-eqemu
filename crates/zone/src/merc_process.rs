@@ -3,9 +3,9 @@
 //! mercs before the NPC loop (which leaves a merc alone: `Merc::Process` never calls `NPC::Process`).
 //!
 //! shortcuts: the swings (the main hand and off hand rounds, `DoClassAttacks`, flurry) are the NPC melee tick's
-//! (`npc_melee_tick`, which leaves a caster merc alone), as the bots' are; the regeneration of the 6 second tic
-//! is `npc_regen_tick`'s until the merc `Calc*` family is ported; `DoEnduranceUpkeep` and the packet that tells the
-//! clients the target's position (`SentPositionPacket`) are not ported. Upgrade with the merc stats phase.
+//! (`npc_melee_tick`, which leaves a caster merc alone), as the bots' are; the regeneration of the 6 second tic,
+//! the hit point update and `DoEnduranceUpkeep` are merc_calc.rs's; the packet that tells the clients the
+//! target's position (`SentPositionPacket`) is not ported.
 
 use crate::Server;
 use crate::merc_ai::{CASTERDPS, HEALER};
@@ -95,6 +95,16 @@ impl Server {
         {
             n.follow_id = owner;
         }
+        // tic_timer: the rest state and the regeneration
+        if self
+            .entity
+            .npcs
+            .get_mut(&id)
+            .is_some_and(|n| n.regen_tic.check())
+        {
+            self.merc_tic(id);
+        }
+        self.merc_timers(id);
         if stunned || mezzed {
             return;
         }

@@ -4335,3 +4335,7 @@ functions	zone/bot_database.cpp BotDatabase::GetSpellCastingChance	present	crate
 functions	zone/bot_database.cpp BotDatabase::DeleteInspectMessage	present	crates/zone/src/bot/commands/inspect.rs	DELETE FROM `{table}` WHERE `bot_id` = {bot_id}
 functions	zone/bot_database.cpp BotDatabase::DeleteAllInspectMessages	present	crates/zone/src/bot/commands/inspect.rs	DELETE FROM `{table}` WHERE `bot_id` IN (SELECT `bot_id` FROM `{bots}` WHERE `owner_id` = {cid})
 functions	zone/bot_database.cpp BotDatabase::SaveAllInspectMessages	present	crates/zone/src/bot/commands/inspect.rs	INSERT INTO `{table}` (`bot_id`, `inspect_message`) SELECT `bot_id`
+functions	zone/merc.cpp Merc::MercGroupSay	present	crates/zone/src/merc_cast.rs	fn merc_group_say
+functions	zone/merc.cpp NPC::GetNumMercenaryTypes	present	crates/zone/src/merc.rs	async fn merchant_merc_rows
+functions	zone/merc.cpp NPC::GetNumberOfMercenaries	present	crates/zone/src/merc.rs	async fn merchant_merc_rows
+functions	zone/merc.cpp NPC::GetMercenaryTypesList	present	crates/zone/src/merc.rs	async fn merchant_merc_rows

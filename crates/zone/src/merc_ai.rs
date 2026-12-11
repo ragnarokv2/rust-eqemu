@@ -57,6 +57,8 @@ pub struct MercAi {
     pub check_target: Timer,
     /// `send_hp_update_timer(2000)`
     pub hp_update: Timer,
+    /// `last_hp_percent` of `SendHPUpdate`
+    pub last_hp_percent: i32,
     /// `_hatedCount`, `_check_confidence`, `_lost_confidence`
     pub hated_count: i32,
     pub check_confidence: bool,
@@ -84,6 +86,7 @@ impl Default for MercAi {
             confidence: Timer::new(6000),
             check_target: Timer::new(2000),
             hp_update: Timer::new(2000),
+            last_hp_percent: 0,
             hated_count: 0,
             check_confidence: false,
             lost_confidence: false,

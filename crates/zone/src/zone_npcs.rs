@@ -1234,6 +1234,7 @@ impl Server {
     pub(crate) fn refresh_npc_item_bonuses(&mut self) {
         let non_pets = self.rules.b("NPC:UseItemBonusesForNonPets");
         let mut bot_ids = vec![];
+        let mut merc_ids = vec![];
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for id in ids {
             let Some(n) = self.entity.npcs.get(&id) else {
@@ -1284,8 +1285,8 @@ impl Server {
                     // Bot::CalcMaxHP / CalcMaxMana instead of the NPC's
                     bot_ids.push(id);
                 } else if n.merc.is_some() {
-                    // Merc::CalcMaxHP / CalcMaxMana
-                    crate::merc_mob::merc_calc_vitals(n);
+                    // Merc::CalcMaxHP / CalcMaxMana / CalcMaxEndurance
+                    merc_ids.push(id);
                 } else {
                     crate::spell_effects::npc_calc_max_hp(n);
                 }
@@ -1293,6 +1294,9 @@ impl Server {
         }
         for id in bot_ids {
             self.bot_calc_vitals(id);
+        }
+        for id in merc_ids {
+            self.merc_calc_vitals(id);
         }
     }
 

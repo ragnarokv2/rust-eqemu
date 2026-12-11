@@ -573,7 +573,7 @@ zone/bot.cpp Bot::TryNonCombatMovementChecks	present	crates/zone/src/bot/ai.rs	-
 zone/bot.cpp Bot::TryPursueTarget	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::UpdateBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::UpdateGroupCastingRoles	present	crates/zone/src/group_npc.rs	-	
-zone/bot.cpp Bot::UseDiscipline	unknown		-	
+zone/bot.cpp Bot::UseDiscipline	excluded	called by nothing upstream (grep zone/); lua_bot does not bind it	-	evidence.tsv
 zone/bot.cpp Bot::UseHealRotationAdaptiveTargeting	unknown		-	
 zone/bot.cpp Bot::UseHealRotationFastHeals	unknown		-	
 zone/bot.cpp Bot::ValidStateCheck	present	crates/zone/src/bot/commands/orders.rs	-	

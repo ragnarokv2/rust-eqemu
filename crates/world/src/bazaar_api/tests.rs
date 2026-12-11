@@ -217,8 +217,7 @@ fn the_pages_read_the_tables() {
         };
         let pool = mysql_async::Pool::new(opts);
         let Ok(mut c) = pool.get_conn().await else {
-            eprintln!("database not reachable, skipping the bazaar pages test");
-            return;
+            eq_db_repos::conn::database_unreachable("the bazaar pages test");
         };
         const TABLES: [&str; 7] = [
             "trader",

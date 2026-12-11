@@ -2134,8 +2134,7 @@ mod tests {
             };
             let pool = mysql_async::Pool::new(opts);
             let Ok(mut c) = pool.get_conn().await else {
-                eprintln!("database not reachable, skipping the shared task load test");
-                return;
+                eq_db_repos::conn::database_unreachable("the shared task load test");
             };
             use mysql_async::prelude::Queryable;
             let prefix = format!("{SCRATCH}load{}_", std::process::id());
@@ -2265,8 +2264,7 @@ mod tests {
             };
             let pool = mysql_async::Pool::new(opts);
             let Ok(mut c) = pool.get_conn().await else {
-                eprintln!("database not reachable, skipping the shared task dz test");
-                return;
+                eq_db_repos::conn::database_unreachable("the shared task dz test");
             };
             use mysql_async::prelude::Queryable;
             let prefix = format!("{SCRATCH}{}_", std::process::id());

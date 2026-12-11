@@ -1022,8 +1022,7 @@ where
         };
         let pool = mysql_async::Pool::new(opts);
         let Ok(mut c) = pool.get_conn().await else {
-            eq_bot::skip("database not reachable");
-            return;
+            eq_db_repos::conn::database_unreachable("the eq-bot scenario");
         };
         let prefix = format!("zz_rustzone_eqbot{}_", std::process::id());
         let p2 = pool.clone();

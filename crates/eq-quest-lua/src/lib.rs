@@ -213,6 +213,7 @@ pub enum Event {
     DeathZone = 82,
     UseSkill = 83,
     CombineValidate = 84,
+    BotCommand = 85,
     Warp = 86,
     Combine = 88,
     Consider = 89,
@@ -234,6 +235,7 @@ pub enum Event {
     GmCommand = 110,
     Despawn = 111,
     DespawnZone = 112,
+    BotCreate = 113,
     EquipItemBot = 116,
     UnequipItemBot = 117,
     AugmentInsertClient = 114,
@@ -268,7 +270,7 @@ pub enum Event {
 }
 
 impl Event {
-    pub const ALL: [Event; 146] = [
+    pub const ALL: [Event; 148] = [
         Event::Say,
         Event::Trade,
         Event::Death,
@@ -363,6 +365,7 @@ impl Event {
         Event::DeathZone,
         Event::UseSkill,
         Event::CombineValidate,
+        Event::BotCommand,
         Event::Warp,
         Event::Combine,
         Event::Consider,
@@ -384,6 +387,7 @@ impl Event {
         Event::GmCommand,
         Event::Despawn,
         Event::DespawnZone,
+        Event::BotCreate,
         Event::EquipItemBot,
         Event::UnequipItemBot,
         Event::AugmentInsertClient,
@@ -521,6 +525,7 @@ impl Event {
             Event::DeathZone => "event_death_zone",
             Event::UseSkill => "event_use_skill",
             Event::CombineValidate => "event_combine_validate",
+            Event::BotCommand => "event_bot_command",
             Event::Warp => "event_warp",
             Event::Combine => "event_combine",
             Event::Consider => "event_consider",
@@ -544,6 +549,7 @@ impl Event {
             Event::GmCommand => "event_gm_command",
             Event::Despawn => "event_despawn",
             Event::DespawnZone => "event_despawn_zone",
+            Event::BotCreate => "event_bot_create",
             Event::AugmentInsertClient => "event_augment_insert_client",
             Event::AugmentRemoveClient => "event_augment_remove_client",
             Event::DamageGiven => "event_damage_given",
@@ -2434,6 +2440,25 @@ impl Inner {
                     args.set(i + 1, w)?;
                 }
                 t.set("args", args)?;
+            }
+            // handle_player_bot_command: the first word without its '^', the others by position
+            Event::BotCommand => {
+                let mut words = data.split_whitespace();
+                let first = words.next().unwrap_or("");
+                t.set("bot_command", first.chars().skip(1).collect::<String>())?;
+                let args = lua.create_table()?;
+                for (i, w) in words.enumerate() {
+                    args.set(i + 1, w)?;
+                }
+                t.set("args", args)?;
+            }
+            // handle_player_bot_create: "name id race class gender"
+            Event::BotCreate => {
+                let mut w = data.split_whitespace();
+                t.set("bot_name", w.next().unwrap_or(""))?;
+                for k in ["bot_id", "bot_race", "bot_class", "bot_gender"] {
+                    t.set(k, w.next().and_then(|v| v.parse::<i64>().ok()).unwrap_or(0))?;
+                }
             }
             Event::GmCommand => t.set("message", data)?,
             // handle_player_crystal_gain_loss: "ebon radiant is_reclaim"

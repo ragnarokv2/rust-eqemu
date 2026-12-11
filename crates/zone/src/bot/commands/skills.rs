@@ -131,12 +131,11 @@ impl Server {
 
     /// `bot_command_pickpocket` (bot_pickpocket.cpp:20): a Rogue bot of the owner steals from the owner's target.
     pub(super) async fn bot_command_pickpocket(&mut self, id: u16, sep: &Sep) {
-        if !self.rules.b("Bots:AllowPickpocketCommand") {
-            self.bot_msg(
-                id,
-                chat::YELLOW,
-                "Bot command pickpocket is not enabled on this server.",
-            );
+        if self.bot_command_disabled(
+            id,
+            self.rules.b("Bots:AllowPickpocketCommand"),
+            "pickpocket",
+        ) {
             return;
         }
         if self.bot_alias_fail(id, "bot_command_pickpocket", &sep.a(0), "pickpocket") {
@@ -345,12 +344,11 @@ impl Server {
     /// `bot_command_apply_poison` (bot_apply_poison.cpp:20): the poison on the owner's cursor goes on the weapon of
     /// the targeted Rogue bot (`Mob::AddProcToWeapon(.., POISON_PROC)`: the bot keeps `poison_proc`).
     pub(super) async fn bot_command_apply_poison(&mut self, id: u16, sep: &Sep) {
-        if !self.rules.b("Bots:AllowApplyPoisonCommand") {
-            self.bot_msg(
-                id,
-                chat::YELLOW,
-                "Bot command applypoison is not enabled on this server.",
-            );
+        if self.bot_command_disabled(
+            id,
+            self.rules.b("Bots:AllowApplyPoisonCommand"),
+            "applypoison",
+        ) {
             return;
         }
         if self.bot_alias_fail(id, "bot_command_apply_poison", &sep.a(0), "applypoison") {

@@ -139,6 +139,25 @@ impl BotCommands {
 }
 
 impl Server {
+    /// `helper_command_disabled(bot_owner, rule_value, command)` (bot_command.cpp:650): the line for a command a rule
+    /// turned off; true when it is off.
+    pub(crate) fn bot_command_disabled(
+        &mut self,
+        id: u16,
+        rule_value: bool,
+        command: &str,
+    ) -> bool {
+        if !rule_value {
+            self.bot_msg(
+                id,
+                chat::YELLOW,
+                &format!("Bot command {command} is not enabled on this server."),
+            );
+            return true;
+        }
+        false
+    }
+
     /// `bot_command_init` (bot_command.cpp:65-304): the table, then the access levels and aliases of
     /// `bot_command_settings`; commands without a row are inserted, rows without a command deleted.
     pub async fn bot_command_init(&mut self) {
@@ -538,7 +557,6 @@ impl Server {
             "bot_command_inventory_give" => self.bot_command_inventory_give(id, sep).await,
             "bot_command_inventory_list" => self.bot_command_inventory_list(id, sep).await,
             "bot_command_inventory_remove" => self.bot_command_inventory_remove(id, sep).await,
-            // TODO(B3): the rest of the table
             _ => {
                 if let Some(c) = self.cl(id) {
                     c.message(chat::YELLOW, UNPORTED);
@@ -548,8 +566,8 @@ impl Server {
     }
 
     /// The `^` branch of `Client::ChannelMessageReceived` (client.cpp:1232 and 1565): the dispatch when
-    /// `Bots:Enabled`, then a script's EVENT_SAY, else "Bot command '..' not recognized."; without the
-    /// rule "Bots are disabled on this server.". Not yet: EVENT_BOT_COMMAND (B8).
+    /// `Bots:Enabled`, then a script's EVENT_BOT_COMMAND or EVENT_SAY, else "Bot command '..' not recognized."; without the
+    /// rule "Bots are disabled on this server.".
     pub(crate) async fn bot_chat_command(&mut self, id: u16, message: &[u8]) {
         if !self.rules.b("Bots:Enabled") {
             if let Some(c) = self.cl(id) {
@@ -561,11 +579,9 @@ impl Server {
             return;
         }
         let text = eq_db_repos::latin1_decode(message);
-        let handled = if self
-            .quests
-            .as_ref()
-            .is_some_and(|q| q.event_mentioned("say"))
-        {
+        let handled = if self.quest_player_has_sub(crate::quest::Event::BotCommand) {
+            self.quest_event_player(crate::quest::Event::BotCommand, id, &text)
+        } else if self.quest_player_has_sub(crate::quest::Event::Say) {
             self.quest_event_player(crate::quest::Event::Say, id, &text)
         } else {
             0
@@ -669,11 +685,17 @@ impl Server {
             }
             lines.push(format!("^{name} - {}", r.desc));
         }
-        let shown = lines.len();
+        let mut shown = lines.len();
         for l in lines {
             self.bot_msg(id, chat::WHITE, &l);
         }
-        // TODO(B8): EVENT_BOT_COMMAND adds the commands a script lists
+        if self.quest_player_has_sub(crate::quest::Event::BotCommand) {
+            let text = eq_db_repos::latin1_decode(&sep.msg);
+            let i = self.quest_event_player(crate::quest::Event::BotCommand, id, &text);
+            if i >= 1 {
+                shown += i as usize;
+            }
+        }
         self.bot_msg(
             id,
             chat::WHITE,

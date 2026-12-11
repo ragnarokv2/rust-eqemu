@@ -284,6 +284,11 @@ impl Server {
     /// `of.GetReverseFactionCon(looker)`: what `looker` (the one doing the looking, an NPC)
     /// thinks of `of` (a client or an NPC).
     pub(crate) fn reverse_faction_con(&self, of: u16, looker: u16) -> i32 {
+        // Bot::GetReverseFactionCon: a bot (`of`) thinks of another bot as an ally, before the NPC rules
+        let is_bot = |id: u16| self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some());
+        if is_bot(of) && is_bot(looker) {
+            return value::ALLY;
+        }
         let looker = self.owner_or_self(looker);
         let looker_faction = self.primary_faction_of(looker);
         let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
@@ -653,6 +658,31 @@ mod tests {
             npc_value,
             ..Default::default()
         }
+    }
+
+    /// bot.cpp:5637 `Bot::GetReverseFactionCon`: a bot looking at another bot sees an ally.
+    #[tokio::test]
+    async fn a_bot_sees_another_bot_as_an_ally() {
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let row = |bot_id: u32| BotData {
+            bot_id,
+            owner_id: 42,
+            name: format!("Bot{bot_id}"),
+            race: 1,
+            class_: 1,
+            level: 20,
+            hp: 500,
+            ..Default::default()
+        };
+        let a = s.add_bot(bot_from_data(&row(1), None));
+        let b = s.add_bot(bot_from_data(&row(2), None));
+        assert_eq!(s.reverse_faction_con(a, b), value::ALLY);
     }
 
     #[test]

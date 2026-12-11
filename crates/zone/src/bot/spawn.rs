@@ -343,6 +343,9 @@ impl Server {
         if has_buffs {
             self.recalculate_buffs(id);
         }
+        // Bot::Bot: `LoadDefaultBotSettings` (and for a loaded bot `LoadBotSettings`) come before the Save of Spawn, so
+        // the Save writes the bot's settings, not an empty set
+        self.bot_load_spell_settings(id).await;
         let saved = self.bot_save(id).await;
         let text = format!(
             "{} {}",

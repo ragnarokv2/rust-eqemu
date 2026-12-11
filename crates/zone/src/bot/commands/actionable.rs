@@ -284,7 +284,23 @@ impl Server {
         }
         let (Some(ca), Some(cb)) = (self.entity.clients.get(&a), self.entity.clients.get(&b))
         else {
-            return false; // TODO(B7): a bot's group and stored raid
+            // a bot is in the group the group rows give its name (its stored raid is B7's)
+            let gid = |s: &Self, id: u16| {
+                let name = s
+                    .entity
+                    .clients
+                    .get(&id)
+                    .map(|c| eq_db_repos::latin1_decode(&c.name))
+                    .or_else(|| {
+                        s.entity
+                            .npcs
+                            .get(&id)
+                            .map(|n| eq_db_repos::latin1_decode(&n.name))
+                    })?;
+                s.groups.get_group_by_client_name(&name).map(|g| g.id)
+            };
+            let (ga, gb) = (gid(self, a), gid(self, b));
+            return ga.is_some() && ga == gb;
         };
         let (na, nb) = (
             String::from_utf8_lossy(&ca.name).into_owned(),

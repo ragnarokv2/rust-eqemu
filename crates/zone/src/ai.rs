@@ -548,7 +548,8 @@ impl Server {
         let Some(n) = self.entity.npcs.get(&id) else {
             return;
         };
-        if !n.spawned || n.p_depop || n.pet.is_some() {
+        // (a bot has Bot::AI_Process of its own: bot/ai.rs)
+        if !n.spawned || n.p_depop || n.pet.is_some() || n.bot.is_some() {
             return;
         }
         let engaged = !n.combat.hate.is_empty();

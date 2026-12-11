@@ -226,7 +226,7 @@ zone/bonuses.cpp Mob::SetHeroicWisBonuses	present	crates/zone/src/bonuses.rs	-
 zone/bonuses.cpp NPC::CalcBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bot.cpp Bot::AI_Bot_Init	unknown		-	
 zone/bot.cpp Bot::AI_Bot_Start	unknown		-	
-zone/bot.cpp Bot::AI_Process	present	crates/zone/src/bot/ai.rs	-	
+zone/bot.cpp Bot::AI_Process	present	crates/zone/src/ai.rs	-	
 zone/bot.cpp Bot::AI_Stop	unknown		-	
 zone/bot.cpp Bot::AddBotItem	unknown		-	
 zone/bot.cpp Bot::AddBotSpellSetting	unknown		-	

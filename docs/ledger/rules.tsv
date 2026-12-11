@@ -484,7 +484,7 @@ Combat:ArcheryCritDifficulty	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:ThrowingCritDifficulty	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:NPCCanCrit	present	crates/eq-formulas/src/rules.rs	-	bool
 Combat:UseIntervalAC	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
-Combat:PetAttackMagicLevel	present	crates/zone/src/special_attacks.rs	-	int
+Combat:PetAttackMagicLevel	present	crates/zone/src/combat.rs	-	int
 Combat:NPCAttackMagicLevel	present	crates/zone/src/special_attacks.rs	-	int
 Combat:LevelDifferenceRollCheck	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:LevelDifferenceRollBonus	present	crates/eq-formulas/src/rules.rs	-	real

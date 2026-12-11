@@ -460,10 +460,6 @@ pub(crate) fn skill_by_item_type(itemtype: u8) -> usize {
     }
 }
 
-/// `NPC::Attack`'s weapon: None without one, Some(None) when the off hand holds no one-handed weapon (the
-/// swing is cancelled), else the skill its item type gives (a bow archery, a throwing item throwing).
-/// The gate of `Mob::DoOffHandAttackRounds` for an NPC: the DualWield ability, the QuadrupleAttack ability under
-/// `Combat:UseLiveCombatRounds`, or a weapon in the secondary slot (`GetEquippedItemFromTextureSlot`).
 /// `Bot::SetAttackTimer`'s delay units of the two hands (`Delay` in tenths of a second times 100, as a client's
 /// `refresh_client_attack_timers`; hand to hand when the hand holds no weapon that has a damage and a delay):
 /// None for an NPC that is no bot.
@@ -476,10 +472,8 @@ fn bot_attack_units(n: &Npc, m: &Mob, rules: &Rules) -> Option<(i32, i32)> {
             n.bot.as_ref().map_or(n.race, |b| b.base_race),
         ),
         i32::from(m.skill[skill::HAND_TO_HAND]),
-        n.equipment
-            .get(12)
-            .and_then(|e| e.as_ref())
-            .is_some_and(|i| i.ID == 10652),
+        // the monk epic counts for a client only (attack.cpp:3497)
+        false,
         rules,
     )
     .1;
@@ -495,6 +489,8 @@ fn bot_attack_units(n: &Npc, m: &Mob, rules: &Rules) -> Option<(i32, i32)> {
     Some((units(SLOT_PRIMARY as usize), units(SLOT_SECONDARY as usize)))
 }
 
+/// The gate of `Mob::DoOffHandAttackRounds` for an NPC: the DualWield ability, the QuadrupleAttack ability under
+/// `Combat:UseLiveCombatRounds`, or a weapon in the secondary slot (`GetEquippedItemFromTextureSlot`).
 pub(crate) fn npc_dual_wields(n: &Npc, m: &Mob, live: bool) -> bool {
     m.special[8] != 0
         || (live && m.special[7] != 0)
@@ -503,6 +499,8 @@ pub(crate) fn npc_dual_wields(n: &Npc, m: &Mob, live: bool) -> bool {
             .is_some_and(Option::is_some)
 }
 
+/// `NPC::Attack`'s weapon: None without one, Some(None) when the off hand holds no one-handed weapon (the
+/// swing is cancelled), else the skill its item type gives (a bow archery, a throwing item throwing).
 fn npc_swing_weapon_skill(n: &Npc, hand: i32) -> Option<Option<usize>> {
     let slot = |h: i32| {
         usize::try_from(h)
@@ -1777,20 +1775,33 @@ impl Server {
         };
         let delay = hasted(units);
         let delay2 = hasted(units2);
+        let is_bot = n.bot.is_some();
+        // a bot's timers follow its weapons and haste every time (`Bot::SetAttackTimer` from `CalcBonuses`)
         if !n.combat.timers.primary.enabled() {
             n.combat.timers.primary.start(delay);
             n.combat.timers.primary.trigger();
+        } else if is_bot {
+            n.combat.timers.primary.set_attack_delay(delay);
         }
         let live = self.rules.b("Combat:UseLiveCombatRounds");
         // NPC::SetAttackTimer: the off hand timer runs for an NPC with the skill (`CanThisClassDualWield`; an NPC
-        // never has a two hander equipped, `has_two_hander_equipped`)
-        let dual = m.get_skill(skill::DUAL_WIELD) > 0;
+        // never has a two hander equipped, `has_two_hander_equipped`); a bot's too, unless its primary is a two hander
+        // (`Bot::SetAttackTimer`, bot.cpp:5794), and it needs no item in the off hand
+        let primary_2h = is_bot
+            && n.equipment
+                .get(SLOT_PRIMARY as usize)
+                .and_then(|e| e.as_ref())
+                .is_some_and(|i| matches!(i.ItemType, 1 | 4 | 35));
+        let dual = m.get_skill(skill::DUAL_WIELD) > 0 && !primary_2h;
         if dual && !n.combat.timers.secondary.enabled() {
             n.combat.timers.secondary.start(delay2);
             n.combat.timers.secondary.trigger();
+        } else if dual && is_bot {
+            n.combat.timers.secondary.set_attack_delay(delay2);
         }
         let primary = n.combat.timers.primary.check();
-        let secondary = dual && n.combat.timers.secondary.check() && npc_dual_wields(n, &m, live);
+        let secondary =
+            dual && n.combat.timers.secondary.check() && (is_bot || npc_dual_wields(n, &m, live));
         let doubles = self.rules.f().can_this_class_double_attack(&m);
         self.npc_engaged_start(id);
         if primary {
@@ -1994,7 +2005,13 @@ impl Server {
     /// the wielder may not use it (`equipable` false: its class or race, or a level below the item's
     /// requirement), the recommended level bonus when the wielder is below the item's recommended level.
     /// Shared by a client's swing and a bot's (`bot_swing`).
-    pub(crate) fn weapon_raw_damage(&self, w: &ItemInstance, level: u8, equipable: bool) -> i64 {
+    pub(crate) fn weapon_raw_damage(
+        &self,
+        w: &ItemInstance,
+        level: u8,
+        equipable: bool,
+        client: bool,
+    ) -> i64 {
         let damage = i64::from(w.item.Damage)
             + (0..6)
                 .filter_map(|i| w.augment(i))
@@ -2008,7 +2025,8 @@ impl Server {
         if req > level || !equipable {
             return -1;
         }
-        if level < w.item.RecLevel {
+        // the recommended level penalty is the client's (attack.cpp:1265)
+        if client && level < w.item.RecLevel {
             return i64::from(self.rules.f().calc_recommended_level_bonus(
                 level,
                 w.item.RecLevel,
@@ -2109,7 +2127,8 @@ impl Server {
             .and_then(|e| e.clone())
             .map(|it| ItemInstance::new(it, 0, &mut crate::item_instance::Serials::default()));
         let w = inst.as_ref();
-        if w.is_some_and(|w| !w.is_weapon() || matches!(w.item.ItemType, 5 | 7 | 19)) {
+        // Mob::Attack cancels for an item that is no weapon only; a bow or thrown item swings on hand to hand
+        if w.is_some_and(|w| !w.is_weapon()) {
             return None;
         }
         let (level, class, race) = (n.level, n.class_, b.base_race);
@@ -2125,17 +2144,19 @@ impl Server {
                 && (allow_race
                     || w.item.Races & u32::from(crate::item_data::player_race_bit(race)) != 0)
         };
-        let hands = n.equipment.get(12).and_then(|e| e.as_ref());
         let fist = || {
             fist_of(
                 (class, level, race),
                 i32::from(a.skill[skill::HAND_TO_HAND]),
-                hands.is_some_and(|i| i.ID == 10652),
+                // the monk epic counts for a client only (attack.cpp:3497)
+                false,
                 &self.rules,
             )
             .0
         };
-        let raw = w.map_or_else(fist, |w| self.weapon_raw_damage(w, level, equipable(w)));
+        let raw = w.map_or_else(fist, |w| {
+            self.weapon_raw_damage(w, level, equipable(w), false)
+        });
         let magical = w.is_some_and(|w| {
             w.item.Magic != 0
                 || (0..6)
@@ -2144,8 +2165,12 @@ impl Server {
                 || a.spellbonuses.more.magic_weapon
                 || a.itembonuses.more.magic_weapon
         }) || (w.is_none()
-            && (hands.is_some_and(|i| i.Magic != 0)
-                || (level >= 30 && matches!(class, class::MONK | class::BEASTLORD))));
+            // fists of a bot: gloves do not count (a client's only), a monk or beastlord from 30, any other
+            // with an owner from `Combat:PetAttackMagicLevel` (attack.cpp:1278-1298)
+            && ((level >= 30 && matches!(class, class::MONK | class::BEASTLORD))
+                || (!matches!(class, class::MONK | class::BEASTLORD)
+                    && b.owner.is_some()
+                    && i32::from(level) >= self.rules.i("Combat:PetAttackMagicLevel"))));
         let bonus = self.weapon_hand_bonus(&a, level, w, hand);
         let weapon = w.map(|w| {
             (
@@ -2220,6 +2245,7 @@ impl Server {
                             w,
                             c.level,
                             w.is_equipable_by(c.pp.race as u16, u16::from(c.class_), c.class_mask),
+                            true,
                         )
                     },
                 );
@@ -4388,5 +4414,32 @@ mod tests {
             .melee_ok = true;
         s.npc_melee_tick(id).await;
         assert!(s.entity.npcs[&id].combat.timers.primary.enabled());
+    }
+
+    /// attack.cpp:1265-1307: the recommended level penalty is a client's; bot.cpp:5808 and attack.cpp:1612: a bow in a
+    /// bot's hand swings on hand to hand (it is no cancelled swing); the monk epic and gloves count for clients only.
+    #[test]
+    fn the_client_only_weapon_rules_do_not_reach_a_bot() {
+        let (s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut it: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        it.ID = 3001;
+        it.Damage = 40;
+        it.Delay = 30;
+        it.RecLevel = 40;
+        let w = ItemInstance::new(
+            std::sync::Arc::new(it),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        assert_eq!(
+            s.weapon_raw_damage(&w, 20, true, false),
+            40,
+            "a bot takes no penalty"
+        );
+        assert!(
+            s.weapon_raw_damage(&w, 20, true, true) < 40,
+            "a client does"
+        );
+        assert_eq!(weapon_skill(5), skill::HAND_TO_HAND);
     }
 }

@@ -295,7 +295,7 @@ zone/bot.cpp Bot::CheckDisciplineReuseTimer	present	crates/zone/src/bot/spells/t
 zone/bot.cpp Bot::CheckDoubleRangedAttack	present	crates/zone/src/bot/ranged.rs	-	
 zone/bot.cpp Bot::CheckHighEnoughLevelForBots	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::CheckIfCasting	present	crates/zone/src/bot/heal_rotation.rs	-	
-zone/bot.cpp Bot::CheckIfIncapacitated	present	crates/zone/src/bot/heal_rotation.rs	-	
+zone/bot.cpp Bot::CheckIfIncapacitated	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::CheckItemReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::CheckLoreConflict	unknown		-	
 zone/bot.cpp Bot::CheckSpawnLimit	present	crates/zone/src/bot/commands/manage.rs	-	
@@ -360,7 +360,7 @@ zone/bot.cpp Bot::GetBotItem	present	crates/zone/src/bot/commands/inventory.rs	-
 zone/bot.cpp Bot::GetBotItemBySlot	unknown		-	
 zone/bot.cpp Bot::GetBotItemSlots	unknown		-	
 zone/bot.cpp Bot::GetBotItems	unknown		-	
-zone/bot.cpp Bot::GetBotRangedValue	unknown		-	
+zone/bot.cpp Bot::GetBotRangedValue	present	crates/zone/src/bot/ranged.rs	-	
 zone/bot.cpp Bot::GetBotSettingCategoryName	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetBotSpellCategoryIDByShortName	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetBotSpellCategoryName	present	crates/zone/src/bot/spells/names.rs	-	
@@ -7333,7 +7333,7 @@ zone/mob.cpp Mob::IsBoat	present	crates/zone/src/npc.rs	-
 zone/mob.cpp Mob::IsCloseToBanker	present	crates/zone/src/inventory.rs	-	
 zone/mob.cpp Mob::IsControllableBoat	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::IsEliteMaterialItem	present	crates/zone/src/quest_mob_reads.rs	-	
-zone/mob.cpp Mob::IsFacingMob	present	crates/zone/src/combat.rs	-	
+zone/mob.cpp Mob::IsFacingMob	present	crates/zone/src/bot/ai.rs	-	
 zone/mob.cpp Mob::IsGuildmaster	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/mob.cpp Mob::IsInGroupOrRaid	present	crates/zone/src/bot/commands/actionable.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::IsIntelligenceCasterClass	present	crates/eq-formulas/src/formulas.rs	-	

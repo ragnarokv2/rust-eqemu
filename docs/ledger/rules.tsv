@@ -207,8 +207,8 @@ Mercs:AllowMercs	present	crates/zone/src/client_packet.rs	-	bool
 Mercs:ChargeMercPurchaseCost	present	crates/zone/src/merc.rs	-	bool
 Mercs:ChargeMercUpkeepCost	present	crates/zone/src/merc.rs	-	bool
 Mercs:AggroRadius	present	crates/zone/src/merc_mob.rs	-	int
-Mercs:AggroRadiusPuller	missing		-	int
-Mercs:ResurrectRadius	missing		-	int
+Mercs:AggroRadiusPuller	present	crates/zone/src/merc_process.rs	-	int
+Mercs:ResurrectRadius	present	crates/zone/src/merc_cast.rs	-	int
 Mercs:ScaleRate	present	crates/zone/src/merc_mob.rs	-	int
 Mercs:AllowMercSuspendInCombat	present	crates/zone/src/merc_mob.rs	-	bool
 Mercs:MercsIgnoreLevelBasedHasteCaps	present	crates/eq-formulas/src/rules.rs	-	bool

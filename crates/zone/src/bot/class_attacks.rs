@@ -1,8 +1,8 @@
 //! `Bot::DoClassAttacks` (zone/bot.cpp:5306): the taunt, the monk's tiger claw timer and the class attack
 //! (bash, kick, frenzy, the monk specials, backstab) of a bot, on its own timers and skill rules.
 //!
-//! Not yet: bots have no AAs here (`GetAA(aa2HandBash)` reads 0), the Master Wu message to the owner
-//! (`booMonkWuMessage`) and `RaidGroupSay("Taunting ...")`.
+//! Not yet: bots have no AAs here (`GetAA(aa2HandBash)` reads 0) and the Master Wu message to the owner
+//! (`booMonkWuMessage`, an owner option the port does not keep yet: it is off by default).
 
 use crate::Server;
 use crate::special_attacks::{ANIM_2H_SLASHING, ANIM_KICK, ANIM_TAIL_RAKE, sk};
@@ -72,6 +72,8 @@ impl Server {
                 .and_then(|t| self.entity.npcs.get(&t))
                 .and_then(|t| t.combat.hate.target());
             if top.is_some_and(|t| t != id) {
+                let text = format!("Taunting {}.", self.bot_clean_name(target));
+                self.bot_raid_group_say(id, &text);
                 self.taunt(id, target, false, 0, false, 0).await;
                 if let Some(b) = self
                     .entity

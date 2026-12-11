@@ -55,7 +55,7 @@ fn sub_type_name(s: u16) -> &'static str {
 
 impl Server {
     /// `Saylink::Silent(command, text)`
-    async fn silent_link(&self, cmd: &str, text: &str) -> String {
+    pub(crate) async fn silent_link(&self, cmd: &str, text: &str) -> String {
         crate::data_bucket::saylink_text(&self.db, cmd, true, text).await
     }
 

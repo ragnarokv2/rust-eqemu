@@ -378,6 +378,10 @@ impl Server {
     /// The `tic_timer` block of `Merc::Process` (merc.cpp:873-905): the rest timer, `Merc::CalcRestState`, then the
     /// regeneration of hit points, mana and endurance.
     pub(crate) fn merc_tic(&mut self, id: u16) {
+        // not engaged: the clients get the position (`SentPositionPacket`) before the rest timer starts
+        if self.entity.npcs.get(&id).is_some_and(|n| !n.is_engaged()) {
+            self.merc_sent_position_packet(id);
+        }
         let rest_enabled = self.rules.b("Character:RestRegenEnabled");
         let rest_secs = self.rules.i("Character:RestRegenTimeToActivate");
         let r = self.merc_regen_rules();

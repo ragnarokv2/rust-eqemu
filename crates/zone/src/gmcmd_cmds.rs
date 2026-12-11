@@ -1078,6 +1078,15 @@ impl Server {
         let up = level > n.level;
         n.level = level;
         if up {
+            self.npc_level_glow(id);
+        }
+        // AppearanceType::WhoLevel
+        self.send_appearance(id, 1, u32::from(level), true);
+    }
+
+    /// `Mob::SendLevelAppearance`: the level-up glow around an NPC (or a bot)
+    pub(crate) fn npc_level_glow(&mut self, id: u16) {
+        {
             // LevelAppearance_Struct: spawn id, then (parm, value a, value b) five times, parms 0x4D..0x51
             let p: [u32; 16] = [
                 u32::from(id),
@@ -1101,8 +1110,6 @@ impl Server {
             self.entity
                 .queue_close_clients(id, false, 200.0, eq_rof2::ops::OP_LevelAppearance, &b);
         }
-        // AppearanceType::WhoLevel
-        self.send_appearance(id, 1, u32::from(level), true);
     }
 
     /// Client::SetLevel(level, command = true), the skill caps and the who-level appearance

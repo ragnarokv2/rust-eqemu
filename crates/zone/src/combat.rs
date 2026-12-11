@@ -488,7 +488,7 @@ fn bot_attack_units(n: &Npc, m: &Mob, rules: &Rules) -> Option<(i32, i32)> {
             w.ItemClass == 0
                 && w.Damage != 0
                 && w.Delay != 0
-                && (w.ItemType <= 28 || matches!(w.ItemType, 35 | 45))
+                && (w.ItemType <= 7 || matches!(w.ItemType, 35 | 45))
         });
         100 * w.map_or(hth, |w| i32::from(w.Delay))
     };

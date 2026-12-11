@@ -249,7 +249,7 @@ zone/bot.cpp Bot::BotOrderCampAll	present	crates/eq-quest-lua/src/bot_api.rs	-
 zone/bot.cpp Bot::BotPassiveCheck	present	crates/zone/src/bot/commands/settings.rs	-	
 zone/bot.cpp Bot::BotProcessBlind	unknown		-	
 zone/bot.cpp Bot::BotPullerProcess	unknown		-	
-zone/bot.cpp Bot::BotRangedAttack	unknown		-	
+zone/bot.cpp Bot::BotRangedAttack	present	crates/zone/src/bot/ranged.rs	-	
 zone/bot.cpp Bot::BotRemoveEquipItem	unknown		-	
 zone/bot.cpp Bot::BotTradeAddItem	unknown		-	
 zone/bot.cpp Bot::CalcAGI	unknown		-	
@@ -292,7 +292,7 @@ zone/bot.cpp Bot::CheckCampSpawnConditions	present	crates/zone/src/bot/commands/
 zone/bot.cpp Bot::CheckCreateLimit	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::CheckDataBucket	present	crates/zone/src/bot/spells/state.rs	-	
 zone/bot.cpp Bot::CheckDisciplineReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
-zone/bot.cpp Bot::CheckDoubleRangedAttack	unknown		-	
+zone/bot.cpp Bot::CheckDoubleRangedAttack	present	crates/zone/src/bot/ranged.rs	-	
 zone/bot.cpp Bot::CheckHighEnoughLevelForBots	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::CheckIfCasting	unknown		-	
 zone/bot.cpp Bot::CheckIfIncapacitated	unknown		-	

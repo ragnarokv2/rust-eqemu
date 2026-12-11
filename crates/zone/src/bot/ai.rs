@@ -577,9 +577,20 @@ impl crate::Server {
     /// its target) and `TryIdleChecks` (`AI_IdleCastCheck` within the follow distance). The bots it returns are
     /// done for this pass (the C++ returns after a cast or while casting): the loop leaves them alone.
     /// Not yet: the heal rotation hooks, `AI_PursueCastCheck`, bard casts on the move and `BotMeditate`.
+    #[cfg(test)]
     pub(crate) fn bot_ai_cast_pass(
         &mut self,
         plans: &std::collections::HashMap<u16, Plan>,
+    ) -> std::collections::HashSet<u16> {
+        self.bot_ai_cast_pass_shots(plans, &mut Vec::new())
+    }
+
+    /// `bot_ai_cast_pass`, also giving the (bot, target) pairs of ranged bots at combat range that did not cast:
+    /// `BotRangedAttack` (an async shot) runs for them after the pass.
+    pub(crate) fn bot_ai_cast_pass_shots(
+        &mut self,
+        plans: &std::collections::HashMap<u16, Plan>,
+        shots: &mut Vec<(u16, u16)>,
     ) -> std::collections::HashSet<u16> {
         let mut done = std::collections::HashSet::new();
         for (&id, plan) in plans {
@@ -611,6 +622,7 @@ impl crate::Server {
             };
             let moving_needed = dist2(n.position, goal) > follow;
             let casting = n.mob.casting.is_casting();
+            let ranged = b.base_settings.ranged;
             let bard = n.class_ == 8;
             // a sitting bot that has to move stands first
             if moving_needed && !engaged && n.appearance == 1 {
@@ -673,6 +685,8 @@ impl crate::Server {
                     && self.bot_ai_engaged_cast_check(id)
                 {
                     done.insert(id);
+                } else if range.at_combat_range && ranged {
+                    shots.push((id, t.id));
                 }
                 continue;
             }

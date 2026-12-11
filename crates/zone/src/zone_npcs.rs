@@ -1349,7 +1349,11 @@ impl Server {
             .collect();
         // the bots' AI plans (bot/ai.rs: group, follow mob)
         let bot_plans = self.bot_ai_plans();
-        let bot_casting = self.bot_ai_cast_pass(&bot_plans);
+        let mut shots = Vec::new();
+        let bot_casting = self.bot_ai_cast_pass_shots(&bot_plans, &mut shots);
+        for (bot, target) in shots {
+            Box::pin(self.bot_ranged_attack(bot, target, false)).await;
+        }
         let mut outcomes = vec![];
         let mut appearance = vec![];
         let mut updates = vec![];

@@ -508,7 +508,7 @@ Combat:MaxRampageTargets	present	crates/zone/src/special_attacks.rs	-	int
 Combat:DefaultRampageTargets	present	crates/zone/src/special_attacks.rs	-	int
 Combat:RampageHitsTarget	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:MaxFlurryHits	present	crates/zone/src/special_attacks.rs	-	int
-Combat:MinHastedDelay	present	crates/zone/src/combat.rs	-	int
+Combat:MinHastedDelay	present	crates/zone/src/bot/ranged.rs	-	int
 Combat:AvgDefProcsPerMinute	present	crates/zone/src/procs.rs	-	real
 Combat:DefProcPerMinAgiContrib	present	crates/zone/src/procs.rs	-	real
 Combat:NPCFlurryChance	present	crates/zone/src/special_attacks.rs	-	int
@@ -771,9 +771,9 @@ Bots:PullSpellID	missing		-	int
 Bots:AllowRangedPulling	missing		-	bool
 Bots:AllowAISpellPulling	missing		-	bool
 Bots:AllowBotEquipAnyClassGear	present	crates/zone/src/bot/commands/itemuse.rs	-	bool
-Bots:BotArcheryConsumesAmmo	missing		-	bool
-Bots:BotThrowingConsumesAmmo	missing		-	bool
-Bots:StackSizeMin	missing		-	int
+Bots:BotArcheryConsumesAmmo	present	crates/zone/src/bot/ranged.rs	-	bool
+Bots:BotThrowingConsumesAmmo	present	crates/zone/src/bot/ranged.rs	-	bool
+Bots:StackSizeMin	present	crates/zone/src/bot/ranged.rs	-	int
 Bots:HasOrMayGetAggroThreshold	present	crates/zone/src/bot/spells/casting.rs	-	int
 Bots:DisableSpecialAbilitiesAtMaxMelee	missing		-	bool
 Bots:MinJitterTimer	present	crates/zone/src/bot/ai.rs	-	int

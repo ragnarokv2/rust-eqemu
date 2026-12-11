@@ -19,6 +19,7 @@ pub mod commands;
 pub mod db;
 pub mod pet_db;
 pub mod process;
+pub mod ranged;
 pub mod spawn;
 pub mod spells;
 pub mod vitals;
@@ -45,6 +46,8 @@ pub struct WornItem {
     pub item: std::sync::Arc<eq_rof2::structs::emu::ItemData>,
     /// `inst_color`, 0 for none (then the item's own color)
     pub color: u32,
+    /// the charges of the instance (`LoadItems`: 65535 -> -1, 0 of a stack -> 1); ammo is spent from here
+    pub charges: i16,
 }
 
 /// What a `Bot` has beyond an `NPC` (zone/bot.h). Grows with the phases; the fields are the C++ names

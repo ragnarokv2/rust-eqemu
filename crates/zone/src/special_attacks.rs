@@ -2390,7 +2390,7 @@ impl Server {
     }
 
     /// `Mob::DoArcheryAttackDmg`
-    async fn do_archery_attack_damage(
+    pub(crate) async fn do_archery_attack_damage(
         &mut self,
         source: u16,
         target: u16,
@@ -2583,6 +2583,57 @@ impl Server {
         Box::pin(self.ranged_procs(source, target, skill, shot)).await;
     }
 
+    /// The damage half of `Mob::DoThrowingAttackDmg` for the shooter `id` (a client or a bot): false when a
+    /// body is missing (the caller then ends its attack as the C++ does).
+    pub(crate) async fn throwing_damage(
+        &mut self,
+        id: u16,
+        target: u16,
+        item_id: u32,
+        used: &ItemView,
+        slot: i16,
+    ) -> bool {
+        let (Some(mut a), Some(d)) = (self.fighter(id), self.fighter(target)) else {
+            return false;
+        };
+        let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        let shot = ShotItems {
+            range_id: item_id,
+            ammo_id: 0,
+            ammo_slot: slot,
+        };
+        if !(d.special[spec::MELEE_IMMUNITY] != 0 || gm) {
+            let w = self.weapon_damage_rolled(id, &d, Some(used), gm);
+            if self.rules.b("Combat:ProjectileDmgOnImpact") {
+                // the thrown item flies and its damage is done when it arrives
+                if self
+                    .try_projectile_attack(id, target, sk::THROWING, w, used.id, 4.0)
+                    .await
+                {
+                    self.set_shot_items(id, shot);
+                }
+            } else {
+                self.send_item_animation(id, target, slot, sk::THROWING);
+                // DoThrowingAttackDmg: no damage at all means an invulnerable hit and no hate
+                let (Some(from), Some(to)) = (self.combat_body(id), self.combat_body(target))
+                else {
+                    return false;
+                };
+                a.behind = behind(from, to);
+                let hit = DamageHitInfo {
+                    base_damage: if w > 0 { w } else { -1 },
+                    skill: sk::THROWING,
+                    hand: SLOT_RANGE,
+                    ..Default::default()
+                };
+                Box::pin(self.finish_special_hit(id, target, a, d, hit, w.max(0), from, to, 0))
+                    .await;
+                Box::pin(self.ranged_procs(id, target, sk::THROWING, shot)).await;
+            }
+        }
+        true
+    }
+
     /// `Client::ThrowingAttack`
     pub(crate) async fn throwing_attack(&mut self, id: u16, target: u16, second: bool) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
@@ -2625,43 +2676,8 @@ impl Server {
             return;
         }
         self.start_ranged_timer(id, item.delay);
-        let (Some(mut a), Some(d)) = (self.fighter(id), self.fighter(target)) else {
+        if !Box::pin(self.throwing_damage(id, target, item.id, &used, slot)).await {
             return;
-        };
-        let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
-        let shot = ShotItems {
-            range_id: item.id,
-            ammo_id: 0,
-            ammo_slot: slot,
-        };
-        if !(d.special[spec::MELEE_IMMUNITY] != 0 || gm) {
-            let w = self.weapon_damage_rolled(id, &d, Some(&used), gm);
-            if self.rules.b("Combat:ProjectileDmgOnImpact") {
-                // the thrown item flies and its damage is done when it arrives
-                if self
-                    .try_projectile_attack(id, target, sk::THROWING, w, used.id, 4.0)
-                    .await
-                {
-                    self.set_shot_items(id, shot);
-                }
-            } else {
-                self.send_item_animation(id, target, slot, sk::THROWING);
-                // DoThrowingAttackDmg: no damage at all means an invulnerable hit and no hate
-                let (Some(from), Some(to)) = (self.combat_body(id), self.combat_body(target))
-                else {
-                    return;
-                };
-                a.behind = behind(from, to);
-                let hit = DamageHitInfo {
-                    base_damage: if w > 0 { w } else { -1 },
-                    skill: sk::THROWING,
-                    hand: SLOT_RANGE,
-                    ..Default::default()
-                };
-                Box::pin(self.finish_special_hit(id, target, a, d, hit, w.max(0), from, to, 0))
-                    .await;
-                Box::pin(self.ranged_procs(id, target, sk::THROWING, shot)).await;
-            }
         }
         if self.rules.b("Combat:ThrowingConsumesAmmo") {
             Box::pin(self.delete_item_in_inventory(id, slot, 1, true, true)).await;

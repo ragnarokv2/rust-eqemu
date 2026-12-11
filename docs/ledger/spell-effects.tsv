@@ -251,7 +251,7 @@ unit	state	rust	eq-bot	note
 248 SecondaryForte	present	crates/zone/src/gm_training.rs	-	argument
 249 SecondaryDmgInc	present	crates/zone/src/aa_bonuses.rs	-	match arm
 250 SpellProcChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
-251 ConsumeProjectile	present	crates/zone/src/special_attacks.rs	-	argument
+251 ConsumeProjectile	present	crates/zone/src/bot/ranged.rs	-	argument
 252 FrontalBackstabChance	present	crates/zone/src/special_attacks.rs	-	argument
 253 FrontalBackstabMinDmg	present	crates/zone/src/aa_bonuses.rs	-	match arm
 254 Blank	present	crates/zone/src/buffs.rs	-	match arm

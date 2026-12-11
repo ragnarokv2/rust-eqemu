@@ -172,10 +172,19 @@ impl Server {
                     if let Some(e) = n.equipment.get_mut(r.slot_id as usize) {
                         *e = Some(item.clone());
                     }
+                    // LoadItems: 32767 is unlimited (-1), no charges of a stackable item is one
+                    let charges = if r.inst_charges == i16::MAX as u16 {
+                        -1
+                    } else if r.inst_charges == 0 && item.Stackable != 0 {
+                        1
+                    } else {
+                        r.inst_charges as i16
+                    };
                     b.worn.push(super::WornItem {
                         slot: r.slot_id as i16,
                         item,
                         color: r.inst_color,
+                        charges,
                     });
                 }
                 None => crate::log!(
@@ -575,11 +584,13 @@ mod tests {
             slot: 0,
             item: Arc::new(charm),
             color: 0,
+            charges: 1,
         });
         b.worn.push(crate::bot::WornItem {
             slot: 13,
             item: Arc::new(sword),
             color: 5,
+            charges: 1,
         });
         let ns = n.fill_spawn_struct(None, false);
         let e = &ns.spawn.equipment;

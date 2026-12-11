@@ -3647,7 +3647,7 @@ zone/heal_rotation.cpp HealRotation::Stop	excluded	S1 bots: the heal rotations o
 zone/heal_rotation.cpp HealRotation::TargetHealingStats1	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::TargetHealingStats2	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::UpdateTargetHealingStats	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
-zone/heal_rotation.cpp HealRotation::bias_targets	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
+zone/heal_rotation.cpp HealRotation::bias_targets	present	crates/zone/src/bot/heal_rotation.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/heal_rotation.cpp HealRotation::cycle_refresh	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::healable_target	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::valid_state	excluded	S1 bots: the heal rotations of bots	-	evidence.tsv

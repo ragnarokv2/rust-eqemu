@@ -73,7 +73,7 @@ Bot:GetBucketExpires	missing		tests/g7c/lua_npc_wander.rs	method
 Bot:GetBucketRemaining	missing		tests/g7c/lua_client_state.rs tests/g7c/lua_npc_wander.rs	method
 Bot:GetClassAbbreviation	missing		tests/g7c/lua_client_profile.rs	method
 Bot:GetDisciplineReuseTimer	missing			method, 2 overloads
-Bot:GetExpansionBitmask	missing			method
+Bot:GetExpansionBitmask	present	crates/eq-quest-lua		method
 Bot:GetGroup	missing		tests/g7c/lua_group.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_raid.rs	method
 Bot:GetHealAmount	missing		tests/g7c/lua_client_state.rs	method
 Bot:GetInstrumentMod	missing		tests/g7c/lua_client_state.rs	method
@@ -87,7 +87,7 @@ Bot:GetSpellDamage	missing		tests/g7c/lua_client_state.rs	method
 Bot:GetSpellRecastTimer	missing			method, 2 overloads
 Bot:HasAugmentEquippedByID	missing		tests/g7c/lua_inventory.rs	method
 Bot:HasBotItem	missing			method
-Bot:HasBotSpellEntry	missing			method
+Bot:HasBotSpellEntry	present	crates/eq-quest-lua		method
 Bot:HasItemEquippedByID	missing		tests/g7c/lua_inventory.rs	method
 Bot:IsGrouped	missing		tests/g7c/lua_client_profile.rs	method
 Bot:IsSitting	present	crates/eq-quest-lua/src/api.rs	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs tests/scenarios/merc_hire.rs	evidence.tsv
@@ -103,7 +103,7 @@ Bot:SendPayload	missing		tests/scenarios/gm_events_points.rs	method, 2 overloads
 Bot:SendSpellAnim	missing			method
 Bot:SetBucket	missing		tests/g7c/lua_client_state.rs tests/g7c/lua_npc_wander.rs	method, 2 overloads
 Bot:SetDisciplineReuseTimer	missing			method, 2 overloads
-Bot:SetExpansionBitmask	missing			method
+Bot:SetExpansionBitmask	present	crates/eq-quest-lua		method
 Bot:SetItemReuseTimer	missing			method, 2 overloads
 Bot:SetSpellDuration	missing		tests/g7c/lua_client_state.rs	method, 4 overloads
 Bot:SetSpellDurationGroup	missing		tests/g7c/lua_client_state.rs	method, 4 overloads
@@ -1580,8 +1580,8 @@ Mob:ChangeSize	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs	method, 2 o
 Mob:ChangeTexture	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs	method
 Mob:Charmed	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:CheckAggro	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/ops_eq/npc_owner_combat.rs	method
-Mob:CheckAggroAmount	present	crates/eq-quest-lua		method, 2 overloads
-Mob:CheckHealAggroAmount	present	crates/eq-quest-lua		method, 2 overloads
+Mob:CheckAggroAmount	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method, 2 overloads
+Mob:CheckHealAggroAmount	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method, 2 overloads
 Mob:CheckLoS	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:CheckLoSToLoc	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 2 overloads
 Mob:CheckNumHitsRemaining	present	crates/eq-quest-lua		method
@@ -1689,7 +1689,7 @@ Mob:GetExtraHaste	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetEyeColor1	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs	method
 Mob:GetEyeColor2	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs	method
 Mob:GetFR	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
-Mob:GetFcDamageAmtIncoming	present	crates/eq-quest-lua		method
+Mob:GetFcDamageAmtIncoming	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method
 Mob:GetFlurryChance	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetGender	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs	method
 Mob:GetGlobal	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
@@ -1705,7 +1705,7 @@ Mob:GetHateClosest	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method,
 Mob:GetHateClosestBot	excluded	S1 bots: a call about the bots of a hate list or an area		evidence.tsv
 Mob:GetHateClosestClient	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method, 2 overloads
 Mob:GetHateClosestNPC	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method, 2 overloads
-Mob:GetHateDamageTop	present	crates/eq-quest-lua		method
+Mob:GetHateDamageTop	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method
 Mob:GetHateList	present	crates/eq-quest-lua	tests/g7c/lua_group_npc.rs tests/g7c/lua_raid.rs	method
 Mob:GetHateListBotCount	excluded	S1 bots: a call about the bots of a hate list or an area		evidence.tsv
 Mob:GetHateListBots	excluded	S1 bots: a call about the bots of a hate list or an area		evidence.tsv
@@ -1750,8 +1750,8 @@ Mob:GetMaxMana	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetMaxSTA	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetMaxSTR	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetMaxWIS	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
-Mob:GetMeleeDamageMod_SE	present	crates/eq-quest-lua		method
-Mob:GetMeleeMinDamageMod_SE	present	crates/eq-quest-lua		method
+Mob:GetMeleeDamageMod_SE	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method
+Mob:GetMeleeMinDamageMod_SE	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method
 Mob:GetMeleeMitigation	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetMobTypeIdentifier	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetModSkillDmgTaken	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method

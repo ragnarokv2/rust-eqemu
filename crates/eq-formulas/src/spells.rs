@@ -995,3 +995,18 @@ pub(crate) fn extra_spell_amt<F: Formulas + ?Sized>(
     }
     extra_spell_amt
 }
+
+#[cfg(test)]
+mod duration_formula_tests {
+    use super::calc_buff_duration_formula as f;
+
+    /// spells.cpp:2994: a spell row with duration 50 and formula 0 (a hand-made row that leaves the formula out) has
+    /// no buff duration, so no buff lands; formula 200 and up is its own tic count, capped by the duration
+    #[test]
+    fn a_zero_formula_gives_no_buff() {
+        assert_eq!(f(20, 0, 50), 0);
+        assert_eq!(f(20, 3, 50), 50);
+        assert_eq!(f(20, 200, 50), 50);
+        assert_eq!(f(20, 7, 0), 20);
+    }
+}

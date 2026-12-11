@@ -615,6 +615,7 @@ impl Server {
             true,
         ))
         .await;
+        self.bot_spell_effect_group_hp(target);
         // SpellOnTarget (zone/spells.cpp:4647): "send the action packet again now that the spell is successful":
         // `effect_flag = 0x04`, to the target (a client other than the caster) and to a client caster, not to those
         // around, and not for a bind affinity (that sends its own)

@@ -4325,3 +4325,6 @@ functions	zone/botspellsai.cpp Bot::GetBestBotSpellForCharm	excluded		no caller:
 functions	zone/botspellsai.cpp Bot::GetBestBotSpellForRez	excluded		no caller: grep of GetBestBotSpellForRez over zone/ world/ common/ finds only the definition and its declaration
 functions	zone/botspellsai.cpp Bot::GetBestBotSpellForResistDebuff	excluded		no caller: grep of GetBestBotSpellForResistDebuff over zone/ world/ common/ finds only the definition and its declaration
 functions	zone/botspellsai.cpp Bot::GetDebuffBotSpell	excluded		no caller: grep of GetDebuffBotSpell over zone/ world/ common/ finds only the definition and its declaration
+functions	zone/bot.cpp Bot::UseDiscipline	excluded		no caller: grep of UseDiscipline over zone/ world/ common/ finds only the definition and its declaration (the ^discipline command goes through AttemptForcedCastSpell)
+functions	zone/bot.cpp Bot::DoBuffTic	excluded		only forwards to Mob::DoBuffTic
+functions	zone/bot.cpp Bot::SpellProcess	present	crates/zone/src/npc_spells.rs	npc_cast_finished

@@ -263,6 +263,31 @@ impl Server {
             && spell.formula.effect_id.contains(&SE_ILLUSION)
     }
 
+    /// `Bot::SpellEffect` (bot.cpp:5879) after `Mob::SpellEffect`: a grouped bot's health goes to the clients of its
+    /// group (`CreateHPPacket`, OP_MobHealth).
+    pub(crate) fn bot_spell_effect_group_hp(&mut self, target: u16) {
+        let Some(n) = self.entity.npcs.get(&target).filter(|n| n.bot.is_some()) else {
+            return;
+        };
+        let body = crate::combat::mob_health(target, n.current_hp, n.max_hp);
+        let Some(names) = self.mob_latin1_name(target).and_then(|me| {
+            self.groups
+                .get_group_by_client_name(&me)
+                .map(|g| g.members.iter().map(|m| m.name.clone()).collect::<Vec<_>>())
+        }) else {
+            return;
+        };
+        for name in names {
+            if let Some(c) = self
+                .entity
+                .by_name(name.as_bytes())
+                .and_then(|id| self.entity.clients.get_mut(&id))
+            {
+                c.queue_connected(eq_rof2::ops::OP_MobHealth, body.clone());
+            }
+        }
+    }
+
     /// `Bot::GetBuffTargets(spell_target)`
     pub fn bot_buff_targets(&self, bot: u16, spell_target: Option<u16>) -> Vec<u16> {
         if self.rules.b("Bots:RaidBuffing") {
@@ -393,5 +418,29 @@ mod tests {
         assert_eq!(s.entity.npcs[&bot].mob.mana, 80);
         s.rules.set("Bots:GroupBuffing", "false");
         assert_eq!(s.bot_single_spell_targets(bot, owner, &sp), None);
+    }
+
+    /// bot.cpp:5879: a grouped bot's health goes to the clients of its group after a spell lands on it.
+    #[tokio::test]
+    async fn a_grouped_bots_health_goes_to_its_group_after_a_spell() {
+        let (mut s, bot, _npc, owner) = world().await;
+        s.bot_spell_effect_group_hp(bot);
+        let told = |s: &crate::Server| {
+            s.entity.clients[&owner]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_MobHealth)
+        };
+        assert!(!told(&s), "not in a group");
+        let (me, you) = (
+            s.mob_latin1_name(bot).unwrap(),
+            s.mob_latin1_name(owner).unwrap(),
+        );
+        let mut g = crate::groups::Group::new(9, you.clone());
+        g.add_member(you, 1, false);
+        g.add_member(me, 2, false);
+        s.groups.groups.insert(9, g);
+        s.bot_spell_effect_group_hp(bot);
+        assert!(told(&s));
     }
 }

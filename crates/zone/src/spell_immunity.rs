@@ -61,13 +61,53 @@ impl Server {
     }
 
     /// `target->IsImmuneToSpell(spell, caster)`: true when the spell must not land (the messages and the
-    /// hate of the attempt are done).
+    /// hate of the attempt are done). A bot target is `Bot::IsImmuneToSpell` (bot.cpp:6018): nothing is checked for a
+    /// sacrifice spell, in the Plane of Knowledge or when the bot casts on itself; else the mob's checks, then a
+    /// bot caster's undead and summoned target types must find that body type.
     pub(crate) fn is_immune_to_spell(
         &mut self,
         caster: u16,
         target: u16,
         spell: &SpellData,
     ) -> bool {
+        let bot_target = self
+            .entity
+            .npcs
+            .get(&target)
+            .is_some_and(|n| n.bot.is_some());
+        if !bot_target {
+            return self.mob_immune_to_spell(caster, target, spell);
+        }
+        const POKNOWLEDGE: u32 = 202;
+        const SE_SACRIFICE: i32 = 95;
+        if caster == 0
+            || spell.formula.effect_id.contains(&SE_SACRIFICE)
+            || self.zone.as_ref().is_some_and(|z| z.zone_id == POKNOWLEDGE)
+            || caster == target
+        {
+            return false;
+        }
+        if self.mob_immune_to_spell(caster, target, spell) {
+            return true;
+        }
+        if self
+            .entity
+            .npcs
+            .get(&caster)
+            .is_some_and(|n| n.bot.is_some())
+        {
+            let body = self.entity.mob_ref(target).map_or(0, |m| m.bodytype);
+            // BodyType::Undead, SummonedUndead, Vampire; Summoned, Summoned2, Summoned3
+            match spell.formula.target_type {
+                10 if !matches!(body, 3 | 8 | 12) => return true,
+                11 if !matches!(body, 8 | 24 | 27 | 28) => return true,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    fn mob_immune_to_spell(&mut self, caster: u16, target: u16, spell: &SpellData) -> bool {
         // LuaMod::IsImmuneToSpell: a Lua mod may answer (ignore_default) with its return_value
         if let Some(o) = self.mod_hook("IsImmuneToSpell", &[target, caster], |s| {
             vec![

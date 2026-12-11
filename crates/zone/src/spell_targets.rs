@@ -531,7 +531,17 @@ impl Server {
         let detrimental = f.detrimental;
         let mut out: Vec<u16> = match action {
             CastAction::Single => {
-                if f.target_type == GROUP_CLIENT_AND_PET && aim != caster {
+                // `Bot::DetermineSpellTargets` (bot.cpp:6048): a bot's group client and pet spell that is not
+                // detrimental (or spell 1768 in zone 202) is a single target spell with no group check
+                let bot_single = self
+                    .entity
+                    .npcs
+                    .get(&caster)
+                    .is_some_and(|n| n.bot.is_some())
+                    && (!detrimental
+                        || (spell.id == 1768
+                            && self.zone.as_ref().is_some_and(|z| z.zone_id == 202)));
+                if f.target_type == GROUP_CLIENT_AND_PET && aim != caster && !bot_single {
                     // the caster's pet or owner, else a member (or a member's pet) of the caster's
                     // group or raid group
                     let side = |s: &Self, id: u16| {

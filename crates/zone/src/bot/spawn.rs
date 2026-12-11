@@ -334,24 +334,29 @@ impl Server {
     /// Done so far: the save and its messages, the position and facing of the owner, the entity list and the
     /// spawn packet. Not yet: wear changes (B4), group and raid links (B7), the timers.
     /// `Mob::CheckHeroicBonusesDataBuckets` for a bot (`GetScopedBucketKeys`: its `bot_id`): the buckets that scale the
-    /// heroic stats, read once at spawn when `Character:HeroicStatsUseDataBucketsToScale` is on (a value that is not a
-    /// number reads 0). The item bonuses are worked out again with them.
-    async fn bot_load_heroic_buckets(&mut self, id: u16, bot_id: u32) {
+    /// heroic stats, read at spawn and on each tic (C++: at every `CalcBonuses`) when
+    /// `Character:HeroicStatsUseDataBucketsToScale` is on (a value that is not a number reads 0). Only a change makes the
+    /// item bonuses be worked out again.
+    pub(crate) async fn bot_load_heroic_buckets(&mut self, id: u16, bot_id: u32) {
         if !self.rules.b("Character:HeroicStatsUseDataBucketsToScale") {
             return;
         }
-        let mut buckets = std::collections::HashMap::new();
-        for name in crate::zone_entry::HEROIC_BUCKETS {
-            let v = crate::data_bucket::bot_bucket_get(&self.db, bot_id, name).await;
-            if let Ok(f) = v.trim().parse::<f32>() {
-                buckets.insert(name.to_string(), f);
-            }
-        }
-        if let Some(n) = self.entity.npcs.get_mut(&id) {
+        let buckets = read_heroic_buckets(self.db.clone(), bot_id).await;
+        self.bot_set_heroic_buckets(id, buckets);
+    }
+
+    /// The buckets a bot scales its heroic stats with; only a change makes its item bonuses be worked out again.
+    pub(crate) fn bot_set_heroic_buckets(
+        &mut self,
+        id: u16,
+        buckets: std::collections::HashMap<String, f32>,
+    ) {
+        if let Some(n) = self.entity.npcs.get_mut(&id)
+            && let Some(b) = n.bot.as_deref_mut()
+            && b.heroic_buckets != buckets
+        {
+            b.heroic_buckets = buckets;
             n.item_key = 0;
-            if let Some(b) = n.bot.as_deref_mut() {
-                b.heroic_buckets = buckets;
-            }
         }
     }
 
@@ -1130,4 +1135,24 @@ mod tests {
         assert_eq!(s.entity.npcs[&id].current_hp, s.entity.npcs[&id].max_hp / 5);
         assert_eq!(s.entity.npcs[&id].mob.mana, 0);
     }
+}
+
+/// The heroic scaling buckets of a bot, by name (a type-erased `Send` future: the callers sit in the async recursion of
+/// the zone's passes).
+pub(crate) fn read_heroic_buckets(
+    db: crate::db::Db,
+    bot_id: u32,
+) -> std::pin::Pin<
+    Box<dyn std::future::Future<Output = std::collections::HashMap<String, f32>> + Send>,
+> {
+    Box::pin(async move {
+        let mut buckets = std::collections::HashMap::new();
+        for name in crate::zone_entry::HEROIC_BUCKETS {
+            let v = crate::data_bucket::bot_bucket_get(&db, bot_id, name).await;
+            if let Ok(f) = v.trim().parse::<f32>() {
+                buckets.insert(name.to_string(), f);
+            }
+        }
+        buckets
+    })
 }

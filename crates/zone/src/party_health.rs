@@ -147,6 +147,55 @@ impl Server {
         }
     }
 
+    /// The tail of `Mob::SendHPUpdate` for the pet of a bot (`GetOwner()->IsBot()`): the bot's owner gets the health, the
+    /// owner's group (`Group::SendHPPacketsFrom`: the pet is no member, so every client of it) gets the three percents,
+    /// and so does every client of the owner's raid (`Raid::SendHPManaEndPacketsFrom`).
+    pub(crate) fn send_bot_pet_packets(&mut self, pet: u16, owner: u16) {
+        let Some(packets) = self.party_packets(pet) else {
+            return;
+        };
+        let Some(name) = self
+            .entity
+            .clients
+            .get(&owner)
+            .map(|c| eq_db_repos::latin1_decode(&c.name))
+        else {
+            return;
+        };
+        if let Some(c) = self.entity.clients.get_mut(&owner) {
+            c.queue_connected(packets[0].0, packets[0].1.clone());
+        }
+        let mut to: Vec<u16> = self
+            .groups
+            .get_group_by_client_name(&name)
+            .map(|g| {
+                g.members
+                    .iter()
+                    .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        to.extend(
+            self.raids
+                .by_member(&name)
+                .map(|r| {
+                    r.members
+                        .iter()
+                        .filter(|m| m.bot_id == 0)
+                        .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default(),
+        );
+        for other in to {
+            if let Some(c) = self.entity.clients.get_mut(&other) {
+                for (op, body) in &packets {
+                    c.queue_connected(*op, body.clone());
+                }
+            }
+        }
+    }
+
     /// `Group::SendHPManaEndPacketsTo` and `Raid::SendHPManaEndPacketsTo`: client `id` gets the three
     /// percents of every member of its party (a member joined, zoned in or changed its raid group).
     pub(crate) fn send_hp_mana_end_packets_to(&mut self, id: u16) {

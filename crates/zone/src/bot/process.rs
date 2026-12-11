@@ -55,6 +55,8 @@ pub struct ProcessState {
     pub ping: Timer,
     /// `mana_timer` (2 s) of `Mob`, read by the raid packets of `Bot::AI_Process`
     pub mana: Timer,
+    /// `last_hp_percent` of the bot's pet (`Mob::SendHPUpdate`)
+    pub pet_hp_percent: i32,
 }
 
 /// A request of the AI step for the server.
@@ -130,6 +132,7 @@ impl Default for ProcessState {
             combat_round_alert: false,
             ping: Timer::disabled(),
             mana: Timer::new(2000),
+            pet_hp_percent: 0,
         }
     }
 }
@@ -259,6 +262,12 @@ impl Server {
             .get_mut(&id)
             .is_some_and(|n| n.regen_tic.check())
         {
+            // shortcut: the heroic buckets are read on this tic, not at every `CalcBonuses` (bot.cpp:6322)
+            let bot_id = self.bot_id_of_entity(id);
+            if self.rules.b("Character:HeroicStatsUseDataBucketsToScale") {
+                let buckets = crate::bot::spawn::read_heroic_buckets(self.db.clone(), bot_id).await;
+                self.bot_set_heroic_buckets(id, buckets);
+            }
             self.bot_tic(id);
         }
         // send_hp_update_timer.Check(false), then SendHPUpdate (which restarts it)
@@ -272,6 +281,8 @@ impl Server {
             self.bot_send_hp_update(id);
             // "hack fix until percentage changes can be implemented": the group gets its mana and endurance too
             self.send_bot_group_mana_end(id);
+            // `if (HasPet()) GetPet()->SendHPUpdate();`
+            self.bot_pet_send_hp_update(id);
         }
         // m_ping_timer: a bot standing still repeats its position to the clients every 5 s (SentPositionPacket, no deltas)
         let ping = self.entity.npcs.get_mut(&id).and_then(|n| {
@@ -457,6 +468,39 @@ impl Server {
             );
             n.mob.endurance = (n.mob.endurance + regen + rest[2]).clamp(0, n.mob.max_end);
         }
+    }
+
+    /// `Mob::SendHPUpdate` for the pet of bot `id` when its health percent changed: whoever targets it, and (a pet of a bot)
+    /// the owner of the bot and its group and raid.
+    fn bot_pet_send_hp_update(&mut self, id: u16) {
+        let Some(pet) = self.pet_of(id) else { return };
+        let Some(owner) = self
+            .entity
+            .npcs
+            .get(&id)
+            .and_then(|n| n.bot.as_deref())
+            .and_then(|b| b.owner)
+        else {
+            return;
+        };
+        let Some(p) = self.entity.npcs.get(&pet) else {
+            return;
+        };
+        let pct = (p.current_hp.max(0) * 100 / p.max_hp.max(1)) as i32;
+        let packet = crate::combat::mob_health(pet, p.current_hp, p.max_hp);
+        let Some(b) = self
+            .entity
+            .npcs
+            .get_mut(&id)
+            .and_then(|n| n.bot.as_deref_mut())
+        else {
+            return;
+        };
+        if std::mem::replace(&mut b.process.pet_hp_percent, pct) == pct {
+            return;
+        }
+        self.queue_mob_health(pet, &packet);
+        self.send_bot_pet_packets(pet, owner);
     }
 
     /// `Mob::SendHPUpdate` for a bot: the clients that target it, and its group, when the percent changed.
@@ -752,5 +796,81 @@ mod tests {
         crate::timer::set_for_test(6001);
         s.bot_process(id).await;
         assert_eq!(s.entity.npcs[&id].mob.current_hp, 50 + 1 + 2 + 3);
+    }
+
+    /// bot.cpp:1713: a bot's pet's health reaches the owner of the bot, and its group, when the percent changes, once.
+    #[tokio::test]
+    async fn the_pet_of_a_bot_tells_the_owner_its_health_once() {
+        use crate::bot::spawn::bot_from_data;
+        use crate::spell_effects::tests::zone_fixture;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, owner, pet) = zone_fixture();
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Botty".into(),
+            race: 1,
+            class_: 13,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .owner = Some(owner);
+        {
+            let p = s.entity.npcs.get_mut(&pet).unwrap();
+            p.max_hp = 100;
+            p.current_hp = 50;
+            p.pet = Some(crate::pets::PetState::new(id, b"Botty".to_vec(), 1, 0, 0));
+        }
+        s.cl(owner).unwrap().outbox.clear();
+        s.bot_pet_send_hp_update(id);
+        let health = |s: &mut Server| {
+            let c = s.cl(owner).unwrap();
+            let n = c
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_MobHealth)
+                .count();
+            c.outbox.clear();
+            n
+        };
+        assert_eq!(health(&mut s), 1);
+        s.bot_pet_send_hp_update(id);
+        assert_eq!(health(&mut s), 0, "the percent has not changed");
+        s.entity.npcs.get_mut(&pet).unwrap().current_hp = 40;
+        s.bot_pet_send_hp_update(id);
+        assert_eq!(health(&mut s), 1);
+    }
+
+    /// bot.cpp:6322: new heroic buckets make the bot's item bonuses be worked out again; the same ones do not.
+    #[tokio::test]
+    async fn changed_heroic_buckets_make_the_item_bonuses_new() {
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        let b = std::collections::HashMap::from([("HSTA-HPRegen".to_string(), 1.0f32)]);
+        s.entity.npcs.get_mut(&id).unwrap().item_key = 5;
+        s.bot_set_heroic_buckets(id, b.clone());
+        assert_eq!(s.entity.npcs[&id].item_key, 0);
+        s.entity.npcs.get_mut(&id).unwrap().item_key = 5;
+        s.bot_set_heroic_buckets(id, b);
+        assert_eq!(s.entity.npcs[&id].item_key, 5);
     }
 }

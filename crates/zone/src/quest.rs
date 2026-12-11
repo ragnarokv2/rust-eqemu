@@ -3138,14 +3138,15 @@ impl Server {
                     it.augments[4],
                     0,
                 ];
-                // to_slot -1 = SlotCursor, no attune, no ornament
+                // to_slot -1 = SlotCursor, no ornament
                 self.summon_item(
                     id as u16,
                     it.item_id,
                     it.charges,
                     augs,
-                    false,
-                    crate::inventory_profile::invslot::slotCursor as u16,
+                    it.attuned,
+                    u16::try_from(it.to_slot)
+                        .unwrap_or(crate::inventory_profile::invslot::slotCursor as u16),
                     (0, 0, 0),
                 )
                 .await;
@@ -3563,7 +3564,9 @@ end"#,
                     SummonItem {
                         item_id: 1001,
                         charges: 3,
-                        augments: [0; 5]
+                        augments: [0; 5],
+                        attuned: false,
+                        to_slot: -1
                     }
                 ),
             ]

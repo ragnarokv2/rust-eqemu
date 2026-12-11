@@ -1178,6 +1178,15 @@ impl Server {
                     Box::pin(self.quest_damage(from as u16, id as u16, damage, spell_id, skill))
                         .await;
                 }
+                eq_quest_lua::MobOp::AddExpCon { exp, conlevel } => {
+                    self.client_add_exp_con(
+                        id as u16,
+                        exp,
+                        conlevel,
+                        crate::death::EXP_SOURCE_QUEST,
+                    )
+                    .await;
+                }
                 eq_quest_lua::MobOp::DamageArea {
                     damage,
                     distance,

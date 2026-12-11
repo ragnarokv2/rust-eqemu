@@ -52,12 +52,16 @@ pub struct BagItem {
     pub attuned: bool,
 }
 
-/// Arguments of `Client:SummonItem(item_id, charges, aug1 .. aug5)`; C++ defaults: charges -1, augs 0.
+/// Arguments of `Client:SummonItem(item_id, charges, aug1 .. aug5, attuned, to_slot)`; C++ defaults: charges -1,
+/// augs 0, not attuned, the cursor (`to_slot` -1 here).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SummonItem {
     pub item_id: u32,
     pub charges: i16,
     pub augments: [u32; 5],
+    pub attuned: bool,
+    /// the inventory slot asked for; -1 is the cursor (`EQ::invslot::slotCursor`)
+    pub to_slot: i32,
 }
 
 /// What a script may read about one entity: a snapshot taken when the event is sent.
@@ -1939,6 +1943,12 @@ pub enum MobOp {
     /// `Bot:Camp([save_to_database])` (`Bot::Camp`)
     BotCamp {
         save: bool,
+    },
+    /// `Client:AddEXP(exp, conlevel)`: `Client::AddEXP(Quest, exp, conlevel)`, the con level of the kill for the experience
+    /// formulas (0xFF: none, what `AddEXP(exp)` gives)
+    AddExpCon {
+        exp: u32,
+        conlevel: u8,
     },
     /// `Client:CampAllBots([class_id])` (`Bot::BotOrderCampAll`): every bot of the client's (of the class, when given)
     BotCampAll {

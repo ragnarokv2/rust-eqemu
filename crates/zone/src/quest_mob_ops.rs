@@ -485,7 +485,7 @@ impl Server {
             MobOp::BotEscape => self.bot_escape(id),
             MobOp::BotSpellAnim { target, spell } => self.bot_send_spell_anim(id, target, spell),
             // awaited in `quest_do` (`Bot::BotOrderCampAll` camps every bot at once)
-            MobOp::BotCampAll { .. } => {}
+            MobOp::BotCampAll { .. } | MobOp::AddExpCon { .. } => {}
             MobOp::BotCamp { save } => {
                 // `Bot::Camp` saves (a database write): the bot's next Process does it
                 if let Some(b) = self

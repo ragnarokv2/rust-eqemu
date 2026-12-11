@@ -173,8 +173,15 @@ impl QuestHost for Fake {
     }
     fn client_summon_item(&self, id: u32, i: &SummonItem) {
         self.rec(format!(
-            "summon {id} {} {} {:?}",
-            i.item_id, i.charges, i.augments
+            "summon {id} {} {} {:?}{}",
+            i.item_id,
+            i.charges,
+            i.augments,
+            if i.attuned || i.to_slot != -1 {
+                format!(" attuned {} slot {}", i.attuned, i.to_slot)
+            } else {
+                String::new()
+            }
         ));
     }
     fn mob_info(&self, id: u32) -> Option<MobInfo> {
@@ -2162,9 +2169,17 @@ end"#,
                 value: 5,
                 temp: 0
             },
+            // Mob::GMMove(x, y, z): the heading 0.01 and the NPC's guard spot saved (mob.h:734)
             A::Teleport {
                 id: 7,
-                pos: [9.0, 8.0, 7.0, 128.0]
+                pos: [9.0, 8.0, 7.0, 0.01]
+            },
+            A::MobOp {
+                id: 7,
+                op: MobOp::SaveGuardSpot {
+                    pos: Some([9.0, 8.0, 7.0, 0.01]),
+                    clear: false
+                }
             },
         ]
     );
@@ -9040,6 +9055,7 @@ fn group_leader_roles_disband_and_message() {
   out[#out + 1] = tostring(g:GetMemberRole(e.self))
   out[#out + 1] = tostring(g:IsLeader("nobody"))
   g:GroupMessage(e.other, "hello group")
+  g:GroupMessage(e.other, 3, "with a language")
   g:GroupMessage(e.self, "an npc cannot")
   g:DisbandGroup()
   e.self:Say(table.concat(out, ","))
@@ -9063,11 +9079,16 @@ end"#,
         sender: CLIENT,
         msg: "hello group".into()
     })));
+    // GroupMessage(sender, language, message): the third argument is the line, not the language number
+    assert!(a.contains(&HostAction::GroupOp(GroupOp::Message {
+        sender: CLIENT,
+        msg: "with a language".into()
+    })));
     assert_eq!(
         a.iter()
             .filter(|x| matches!(x, HostAction::GroupOp(_)))
             .count(),
-        2
+        3
     );
     assert!(
         host.calls().iter().any(|c| c.contains("mob3,107,false")),
@@ -12233,4 +12254,58 @@ fn a_merc_event_does_not_reach_bot_lua_and_a_bot_event_does_not_reach_merc_lua()
     let said = host.calls().join("\n");
     assert_eq!(said.matches("merc lua").count(), 1, "{said}");
     assert_eq!(said.matches("bot lua").count(), 1, "{said}");
+}
+
+/// Overloads the C++ binds that the Rust took in one form only: `Client:SummonItem` with the attuned flag and the slot
+/// (lua_client.cpp:976, 981), `Mob:CalculateDistance(mob)` (lua_mob.cpp:3599), `EntityList:GetRandomClient` with a
+/// client to leave out and a spot at 0, 0 meaning the whole zone (lua_entity_list.cpp:923, entity.cpp:1903),
+/// `Group:GroupMessage(sender, language, message)` (lua_group.cpp:62) and `Mob:GMMove(x, y, z, heading, save_guard_spot)`.
+#[test]
+fn overloads_the_cpp_binds_take_every_form() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:SummonItem(1001, 1, 0, 0, 0, 0, 0, true, 5)
+  local d = e.self:CalculateDistance(e.other)
+  local d3 = e.self:CalculateDistance(12, 22, 32)
+  local all = eq.get_entity_list():GetRandomClient(0, 0, 0, 1, e.other)
+  local other = eq.get_entity_list():GetRandomClient(0, 0, 0, 1)
+  e.self:Say(string.format("%.1f %.1f %s %s", d, d3, tostring(all.null), tostring(other.valid)))
+  e.self:GMMove(1, 2, 3, 4, false)
+  e.other:AddEXP(100)
+  e.other:AddEXP(200, 2, false)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // the NPC at (10, 20, 30) and the client at (12, 22, 32): 3.5 apart; the lone client is the zone's only one, left out
+    // SummonItem(item, charges, aug1 .. aug5, attuned, to_slot): the flag and the slot come through
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c == "summon 3 1001 1 [0, 0, 0, 0, 0] attuned true slot 5"),
+        "{:?}",
+        host.calls()
+    );
+    assert!(
+        host.calls().iter().any(|c| c.contains("3.5 3.5 true true")),
+        "{:?}",
+        host.calls()
+    );
+    let acts = host.actions();
+    assert!(
+        acts.iter().any(
+            |a| matches!(a, HostAction::Teleport { id: 7, pos } if *pos == [1.0, 2.0, 3.0, 4.0])
+        ),
+        "{acts:?}"
+    );
+    assert!(
+        !acts.iter().any(|a| matches!(
+            a,
+            HostAction::MobOp {
+                op: MobOp::SaveGuardSpot { .. },
+                ..
+            }
+        )),
+        "no guard spot when the flag is false: {acts:?}"
+    );
 }

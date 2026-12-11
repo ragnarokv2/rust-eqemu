@@ -3,7 +3,7 @@
 //! mob id 0, the key `Group:<name>` / `Raid:<name>` and the group or raid id as the first argument.
 //! `Raid:BalanceHP` is bound as the no-op the C++ call is (no caster); the rest of the group and raid calls are in `api.rs`.
 
-use mlua::{AnyUserData, UserDataMethods};
+use mlua::{AnyUserData, UserDataMethods, Value};
 
 use crate::api::{Group, Raid, kind_of, mk};
 use crate::bindings::Ent;
@@ -101,7 +101,16 @@ pub(crate) fn add_group_methods<M: UserDataMethods<Group>>(m: &mut M) {
     });
     m.add_method(
         "GroupMessage",
-        |_, g, (sender, msg): (Option<AnyUserData>, String)| {
+        // GroupMessage(sender, message) or GroupMessage(sender, language, message) (lua_group.cpp:57, 62); the language only
+        // garbles the line for members who do not speak it: not kept here
+        |_, g, (sender, a, b): (Option<AnyUserData>, Value, Option<String>)| {
+            let msg = match (a, b) {
+                (_, Some(m)) => m,
+                (Value::String(s), None) => s.to_string_lossy().to_string(),
+                (Value::Integer(n), None) => n.to_string(),
+                (Value::Number(n), None) => n.to_string(),
+                _ => String::new(),
+            };
             let s = sender
                 .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r))
                 .filter(|r| r.kind == EntKind::Client);

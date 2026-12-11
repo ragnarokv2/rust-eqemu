@@ -943,6 +943,8 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 augments: std::array::from_fn(|n| {
                     i.augments.get(n).cloned().flatten().map_or(0, |a| a.id)
                 }),
+                attuned: false,
+                to_slot: -1,
             })
         });
         match item {

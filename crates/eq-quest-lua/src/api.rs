@@ -1384,8 +1384,15 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         };
         mk(lua, &e.host, t.map_or(null(), |t| kind_of(&e.host, t)))
     });
-    m.add_method("CalculateDistance", |_, e, (x, y, z): (f32, f32, f32)| {
-        Ok(info(e).map_or(0.0, |i| dist(i.pos, x, y, Some(z))))
+    // CalculateDistance(x, y, z) or CalculateDistance(mob): the 3D distance (Mob::CalculateDistance, waypoints.cpp:596)
+    m.add_method("CalculateDistance", |_, e, a: Variadic<Value>| {
+        let Some(me) = info(e) else { return Ok(0.0) };
+        if let Some(Value::UserData(o)) = a.first() {
+            let other = o.borrow::<Ent>().ok().and_then(|t| e.host.mob(t.r.id));
+            return Ok(other.map_or(0.0, |t| dist(me.pos, t.pos[0], t.pos[1], Some(t.pos[2]))));
+        }
+        let n = |i: usize| a.get(i).map_or(0.0, num) as f32;
+        Ok(dist(me.pos, n(0), n(1), Some(n(2))))
     });
     m.add_method("HasItem", |_, e, id: u32| {
         // NPC::HasItem: an item of the loot
@@ -3951,13 +3958,24 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     );
     m.add_method(
         "GMMove",
-        |_, e, (x, y, z, h): (f32, f32, f32, Option<f32>)| {
+        |_, e, (x, y, z, h, save_guard_spot): (f32, f32, f32, Option<f32>, Option<bool>)| {
             if e.r.kind != EntKind::Null {
-                let heading = h.or_else(|| info(e).map(|i| i.pos[3])).unwrap_or(0.0);
+                // Mob::GMMove(x, y, z, heading = 0.01, save_guard_spot = true) (mob.h:734)
+                let heading = h.unwrap_or(0.01);
                 e.host.act(HostAction::Teleport {
                     id: e.r.id,
                     pos: [x, y, z, heading],
                 });
+                // an NPC that is moved keeps the new place as its guard spot
+                if e.r.kind == EntKind::Npc && save_guard_spot.unwrap_or(true) {
+                    e.host.act(HostAction::MobOp {
+                        id: e.r.id,
+                        op: MobOp::SaveGuardSpot {
+                            pos: Some([x, y, z, heading]),
+                            clear: false,
+                        },
+                    });
+                }
             }
             Ok(())
         },
@@ -4226,6 +4244,8 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                     item_id: item as u32,
                     charges: -1,
                     augments: [0; 5],
+                    attuned: false,
+                    to_slot: -1,
                 },
             );
         }
@@ -4718,24 +4738,6 @@ impl UserData for EntityList {
                 .into_iter()
                 .find(|r| id != 0 && r.id == id);
             mk(lua, &l.host, r.unwrap_or(null()))
-        });
-        m.add_method("GetRandomClient", |lua, l, args: Variadic<f32>| {
-            // GetRandomClient(x, y, z, distance[, exclude])
-            let c = l.host.entities(EntKind::Client);
-            let near: Vec<EntRef> = c
-                .into_iter()
-                .filter(|r| match (args.len() >= 4, l.host.mob(r.id)) {
-                    (true, Some(i)) => dist(i.pos, args[0], args[1], Some(args[2])) <= args[3],
-                    (true, None) => false,
-                    (false, _) => true,
-                })
-                .collect();
-            let pick = if near.is_empty() {
-                null()
-            } else {
-                near[(l.host.now_ms() as usize) % near.len()]
-            };
-            mk(lua, &l.host, pick)
         });
     }
 }

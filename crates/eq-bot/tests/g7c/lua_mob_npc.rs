@@ -430,7 +430,7 @@ fn group7c_mob_calls_on_an_npc() {
             "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) VALUES ({OTHER}, 'MobOther', 1, 1, 1, 1000, 0, 1, 0, 1)"
         ),
         format!(
-            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg) VALUES ({MOVER}, 'MobMover', 1, 1, 1, 1000, 0, 1, 0, 1)"
+            "INSERT INTO {{p}}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg, runspeed, walkspeed) VALUES ({MOVER}, 'MobMover', 1, 1, 1, 1000, 0, 1, 0, 1, 1.25, 0.7)"
         ),
         "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 200".to_string(),
     ];

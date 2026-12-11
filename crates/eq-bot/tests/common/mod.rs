@@ -278,10 +278,16 @@ pub fn free_udp() -> u16 {
         .unwrap()
         .port()
 }
-/// the first port of `n` consecutive free UDP ports, well above what free_udp hands out next
+/// the first port of `n` consecutive free UDP ports. Each test process looks first at a block of its own (a few ports
+/// of a range cut up by process id), so two processes that run at once do not take the same one between this
+/// looking and the zone's bind; the ports of a free_udp neighbour come only when that block is not free.
 fn free_udp_block(n: u16) -> u16 {
+    let own = 20000 + (std::process::id() % 2000) as u16 * 16;
+    let mut next = Some(own);
     loop {
-        let base = free_udp().saturating_add(300);
+        let base = next
+            .take()
+            .unwrap_or_else(|| free_udp().saturating_add(300));
         if base > 60000 {
             continue;
         }
@@ -403,13 +409,12 @@ pub async fn boot(
         .unwrap();
 
     // ---- world, loaded from the scratch tables, to pick a start zone that has NPCs
-    let wcfg_ls_port = free_tcp();
     let zone_ports = free_udp_block(9);
     let wdb = WorldDb::with_scratch_prefix(pool.clone(), &prefix);
     let json = format!(
         r#"{{"server":{{"world":{{"shortname":"tst","longname":"Bot Test World","key":"{KEY}",
         "address":"127.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
-        "loginserver1":{{"host":"127.0.0.1","port":"{wcfg_ls_port}","account":"a","password":"p"}}}},
+        "loginserver1":{{"host":"127.0.0.1","port":"1","account":"a","password":"p"}}}},
         "ucs":{{"host":"127.0.0.1","port":"7778"}},
         "zones":{{"ports":{{"low":"{zone_ports}","high":"{}"}}}}}}}}"#,
         zone_ports + 8
@@ -569,8 +574,11 @@ pub async fn boot(
     let (ltx, mut lrx) = tokio::sync::mpsc::unbounded_channel();
     let mut login_child = None;
     let mut sod = 0;
+    let mut ls_port = 0;
     for attempt in 1..=3 {
         sod = free_udp();
+        // (the world config names a login port only for show: world::ls_client is given the real one)
+        ls_port = free_tcp();
         let login_cfg = serde_json::json!({
             "database": {"host": d["host"], "port": d["port"].as_str().and_then(|p| p.parse::<u16>().ok()).unwrap_or(3306),
                          "db": d["db"], "user": d["username"], "password": d["password"]},
@@ -578,7 +586,7 @@ pub async fn boot(
             "worldservers": {"unregistered_allowed": true, "show_player_count": true},
             "web_api": {"enabled": false},
             "security": {"mode": 14},
-            "general": {"listen_port": wcfg_ls_port, "bind_address": "127.0.0.1"},
+            "general": {"listen_port": ls_port, "bind_address": "127.0.0.1"},
             "client_configuration": {"titanium_port": free_udp(), "sod_port": sod, "larion_port": free_udp(),
                                      "display_expansions": true, "max_expansions_mask": 524287}
         });
@@ -625,12 +633,7 @@ pub async fn boot(
         KEY.as_bytes().to_vec(),
         tx.clone(),
     ));
-    tokio::spawn(world::ls_client(
-        0,
-        "127.0.0.1".into(),
-        wcfg_ls_port,
-        tx.clone(),
-    ));
+    tokio::spawn(world::ls_client(0, "127.0.0.1".into(), ls_port, tx.clone()));
     if adventures {
         w.adventure_load().await;
     }

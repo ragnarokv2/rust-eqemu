@@ -116,6 +116,8 @@ pub struct MobInfo {
     /// a bot's `bot_data.bot_id` and the character id of its owner (0, 0 for everything else): `Mob:IsBot`
     pub bot_id: u32,
     pub bot_owner_character_id: u32,
+    /// a bot's expansion bitmask (`Bot::GetExpansionBitmask`)
+    pub bot_expansion_bitmask: i32,
     pub gm: bool,
     /// a client's account status (`Client::Admin`)
     pub admin: i32,
@@ -1940,6 +1942,8 @@ pub enum MobOp {
     /// `Bot:OwnerMessage(text)` (`Bot::OwnerMessage`) and `Bot:RaidGroupSay(text)` (`Mob::RaidGroupSay` of the bot)
     BotOwnerMessage(String),
     BotRaidGroupSay(String),
+    /// `Bot:SetExpansionBitmask(mask)` (`Bot::SetExpansionBitmask`: the AAs are loaded again)
+    BotSetExpansionBitmask(i32),
     /// `Mob:SpellEffect(caster, spell_id, partial)`: the spell's buff and effects on the mob at `partial`
     /// percent (no resist, no action packet); caster 0 is the mob itself
     SpellEffect {

@@ -390,6 +390,15 @@ pub(crate) fn add_bot_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         op(e, MobOp::BotRaidGroupSay(text));
         Ok(())
     });
+    m.add_method("GetExpansionBitmask", |_, e, ()| {
+        bot_only(e, "GetExpansionBitmask")?;
+        Ok(crate::api::info(e).map_or(0, |i| i.bot_expansion_bitmask))
+    });
+    m.add_method("SetExpansionBitmask", move |_, e, mask: i32| {
+        bot_only(e, "SetExpansionBitmask")?;
+        op(e, MobOp::BotSetExpansionBitmask(mask));
+        Ok(())
+    });
     m.add_method("GetBotID", |_, e, ()| {
         Ok(crate::api::info(e).map_or(0, |i| i.bot_id))
     });

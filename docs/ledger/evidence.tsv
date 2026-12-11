@@ -4376,7 +4376,7 @@ functions	zone/bot.cpp Bot::SetSurname	present	crates/zone/src/bot/commands/sett
 functions	zone/bot.cpp Bot::SetTitle	present	crates/zone/src/bot/commands/settings.rs	Name::Title => b.title = text.clone()
 functions	zone/bot.cpp Bot::SetSuffix	present	crates/zone/src/bot/commands/settings.rs	Name::Suffix => b.suffix = text.clone()
 functions	zone/bot.cpp Bot::GetExpansionBitmask	present	crates/zone/src/bot/spawn.rs	e.expansion_bitmask = b.expansion_bitmask
-functions	zone/bot.cpp Bot::SetExpansionBitmask	present	crates/zone/src/bot/spawn.rs	expansion_bitmask: e.expansion_bitmask
+functions	zone/bot.cpp Bot::SetExpansionBitmask	present	crates/zone/src/bot/aas.rs	pub(crate) fn bot_set_expansion_bitmask
 functions	zone/bot.cpp Bot::SetBotID	present	crates/zone/src/bot/spawn.rs	bot_id: e.bot_id
 functions	zone/bot.cpp Bot::SetBotSpellID	present	crates/zone/src/bot/spawn.rs	spells_id: spell_id
 functions	zone/bot.cpp EntityList::RemoveBot	excluded		the bot list is the NPC list: a bot leaves it with its entity (remove_entity), there is no second list to erase from

@@ -792,7 +792,13 @@ impl Server {
                 Box::pin(self.do_faction_hits(&n)).await;
             }
         }
-        if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
+        // NPC::Death of a bot: no experience (`!GetOwner()->IsOfClientBot()`, attack.cpp:2752), no task or adventure
+        // credit (a bot has no npc type), no corpse (`!HasOwner()`, attack.cpp:2790) and no EVENT_DEATH_COMPLETE
+        // of an NPC script (Bot::Death raised the bot's own)
+        let is_bot = n.bot.is_some();
+        if let Some(winner) =
+            credited.filter(|&id| self.entity.clients.contains_key(&id) && !is_bot)
+        {
             if n.npc_type.merchanttype == 0 && n.class_ != 62 {
                 Box::pin(self.award_kill_exp(winner, &n)).await;
                 // the XP path's own TrySpellOnKill: the raid's or the group's split, or the solo award (not for
@@ -852,6 +858,10 @@ impl Server {
             }
         }
         self.release_entity_id(target, 1);
+        if is_bot {
+            self.quest_flush().await;
+            return;
+        }
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
             self.pe_killed_npc(&n, winner);
             self.quest_npc_killed_merit(&n, winner);

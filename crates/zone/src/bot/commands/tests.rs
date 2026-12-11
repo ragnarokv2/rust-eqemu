@@ -3085,3 +3085,57 @@ async fn a_bot_is_no_npc_of_the_zone_depop_and_the_npc_list() {
         "the bot stays"
     );
 }
+
+/// attack.cpp:2752 and :2790, `NPC::Death` of a bot with an owner: the client that killed it gets no experience, and no
+/// corpse is left (`!HasOwner()`); the bot is gone (`Bot::Death`).
+#[tokio::test]
+async fn a_bot_killed_by_a_client_gives_no_experience_and_leaves_no_corpse() {
+    use crate::spell_effects::tests::zone_fixture;
+    let (mut s, killer, _npc) = zone_fixture();
+    let owner = client(&mut s, "BotOwner", 77, 0);
+    let bot = spawned(&mut s, owner, 1, "Bota", 1);
+    {
+        let n = s.entity.npcs.get_mut(&bot).unwrap();
+        n.current_hp = 1;
+        n.combat.hate.add(killer, 1, 1);
+    }
+    let exp0 = { s.entity.clients[&killer].pp.exp };
+    let hit = eq_formulas::combat::DamageHitInfo {
+        damage_done: 1,
+        ..Default::default()
+    };
+    s.apply_melee_damage(killer, bot, &hit).await;
+    assert!(
+        s.entity.corpses.is_empty(),
+        "{:?}",
+        s.entity.corpses.keys().collect::<Vec<_>>()
+    );
+    assert!(!s.entity.npcs.contains_key(&bot));
+    let exp1 = { s.entity.clients[&killer].pp.exp };
+    assert_eq!(exp0, exp1);
+}
+
+/// gm_commands/depop.cpp:23, npcsay.cpp:22, attack.cpp:22 and the other NPC-only commands: `!target->IsNPC()` rejects a bot
+/// as a target, so `#depop` leaves it standing and `#npcsay` says nothing for it; `gm_npc_target` is their one check.
+#[tokio::test]
+async fn the_npc_only_gm_commands_refuse_a_bot_target() {
+    use crate::spell_effects::tests::zone_fixture;
+    let (mut s, gm, npc) = zone_fixture();
+    s.entity.clients.get_mut(&gm).unwrap().admin = 255;
+    let bot = spawned(&mut s, gm, 1, "Bota", 1);
+    s.entity.clients.get_mut(&gm).unwrap().combat.target = Some(bot);
+    assert!(s.gm_npc_target(gm).is_none());
+    s.command_dispatch(gm, b"#depop", false).await;
+    s.command_dispatch(gm, b"#npcsay hello", false).await;
+    assert!(
+        s.entity.npcs.get(&bot).is_some_and(|n| !n.p_depop),
+        "the bot stays"
+    );
+    s.entity.clients.get_mut(&gm).unwrap().combat.target = Some(npc);
+    assert!(s.gm_npc_target(gm).is_some());
+    s.command_dispatch(gm, b"#depop", false).await;
+    assert!(
+        s.entity.npcs.get(&npc).is_none_or(|n| n.p_depop),
+        "a plain NPC depops"
+    );
+}

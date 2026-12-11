@@ -32,7 +32,7 @@ impl Server {
             self.gm_msg(id, "Usage: #push [Back Push] [Up Push]");
             return;
         }
-        let Some(Tgt::Npc(t)) = self.gm_target(id) else {
+        let Some(Tgt::Npc(t)) = self.gm_npc_target(id) else {
             self.gm_msg(id, "You must target an NPC to use this command.");
             return;
         };

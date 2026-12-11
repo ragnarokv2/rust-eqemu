@@ -69,27 +69,6 @@ pub fn scale_merc_type(t: &mut NpcType, scalepercent: i32) {
     }
 }
 
-/// `Merc::CalcMaxHP` and `Merc::CalcMaxMana` (zone/merc.cpp:473, 506): the base values are the type's
-/// (scaled) health and mana; mana only for the caster classes. (The group leadership AA enhancements and
-/// the `HPPercCap`/`ManaPercCap` caps come with the AA and spell phases.)
-pub fn merc_calc_vitals(n: &mut Npc) {
-    let item = n.item_bonuses.as_deref();
-    let spell = &n.mob.buffs.stats;
-    let mut hp = n.npc_type.max_hp + item.map_or(0, |b| b.hp);
-    let nd = 10000 + spell.percent_max_hp_change + item.map_or(0, |b| b.percent_max_hp_change);
-    hp = (hp as f32 * nd as f32 / 10000.0) as i64;
-    hp += spell.flat_max_hp_change + item.map_or(0, |b| b.flat_max_hp_change);
-    let mana = if matches!(n.class_, 5 | 8 | 11..=14 | 2..=4 | 6 | 10 | 15) {
-        (n.npc_type.combat.mana + item.map_or(0, |b| b.mana) + spell.mana).max(0)
-    } else {
-        0
-    };
-    n.mob.max_hp = hp;
-    n.mob.current_hp = n.mob.current_hp.min(hp);
-    n.mob.max_mana = mana;
-    n.mob.mana = n.mob.mana.min(mana);
-}
-
 impl Server {
     /// `Merc::GetRandomName` (zone/merc.cpp:4132): a pronounceable name of 5 to 10 letters that passes
     /// the name filter and is not in use.
@@ -403,6 +382,12 @@ impl Server {
             n.innate_procs.melee = Some((p.spell_id, i32::from(p.proc_chance)));
         }
         if let Some(ms) = n.merc.as_deref_mut() {
+            // an empty list disables the AI's autocast timer; a loaded one fires it at once
+            if spells.is_empty() {
+                ms.ai.autocast.disable();
+            } else {
+                ms.ai.autocast.trigger();
+            }
             ms.spells = spells;
         }
     }
@@ -440,7 +425,7 @@ impl Server {
         } else {
             n.item_bonuses = None;
         }
-        merc_calc_vitals(n);
+        crate::merc_calc::calc_max_vitals(n, crate::merc_calc::Leadership::default());
     }
 
     /// `Client::GetMerc` (zone/merc.cpp:5575): the entity id of the owner's spawned merc; clears the link
@@ -608,20 +593,19 @@ impl Server {
             };
             n.endurance = i64::from(i.endurance);
         }
-        n.merc = Some(Box::new(MercState {
+        let mut state = MercState {
             merc_id: if update_from_db { i.mercid } else { 0 },
-            template_id: template.merc_template_id,
-            merc_type: template.merc_type,
-            merc_sub_type: template.merc_sub_type,
-            proficiency_id: template.proficiency_id,
-            tier_id: template.tier_id,
-            cost_formula: template.cost_formula,
             owner: 0,
             owner_character_id: 0,
             suspended: update_from_db && i.is_suspended,
             stance: STANCE_BALANCED,
             spells: vec![],
-        }));
+            ai: crate::merc_ai::MercAi::new(n.class_),
+            ..Default::default()
+        };
+        crate::merc_update::set_merc_data(&mut state, &template);
+        n.merc = Some(Box::new(state));
+
         self.merc_load_equipment(&mut n).await;
         // LoadMercenaryBuffs: with a merc id the saved buffs come back and their rows are deleted
         let db_id = n.merc.as_deref().map_or(0, |m| m.merc_id);
@@ -1101,6 +1085,7 @@ impl Server {
                 let mut g = Group::new(gid, owner_name.clone());
                 g.add_member(owner_name.clone(), cid, false);
                 self.groups.groups.insert(gid, g);
+                // Merc::AddMercToGroup: the member is added, then the merc follows its owner
                 if self.group_add_npc_member(gid, merc, kind).await {
                     self.group_add_to_group_row(gid, &owner_name, cid, 0, 0)
                         .await;
@@ -1120,6 +1105,7 @@ impl Server {
                 }
             }
             Some(gid) => {
+                // Merc::AddMercToGroup again, for the owner's group
                 if self.group_add_npc_member(gid, merc, kind).await {
                     if let Some(n) = self.entity.npcs.get_mut(&merc) {
                         n.follow_id = owner;
@@ -1325,23 +1311,16 @@ impl Server {
         if !self.cl(id).is_some_and(|c| c.merc_timer.check()) {
             return;
         }
-        let (tid, level, carried) = {
+        let (tid, level) = {
             let c = &self.entity.clients[&id];
-            (
-                self.merc_state(merc).map_or(0, |m| m.template_id),
-                c.level,
-                c.get_carried_money(),
-            )
+            (self.merc_state(merc).map_or(0, |m| m.template_id), c.level)
         };
         let upkeep = self
             .zone
             .as_ref()
             .map_or(0, |z| calc_cost(&z.merc, tid, level, 0));
-        let charge_purchase = self.rules.b("Mercs:ChargeMercPurchaseCost");
         let charge_upkeep = self.rules.b("Mercs:ChargeMercUpkeepCost");
-        // CheckCanRetainMerc
-        if charge_purchase && upkeep > 0 && carried < u64::from(upkeep) * 100 {
-            self.send_merc_response_packets(id, 14);
+        if !self.client_check_can_retain_merc(id, upkeep) {
             self.merc_suspend(merc).await;
             return;
         }
@@ -1376,8 +1355,7 @@ impl Server {
     /// `if (GetMerc()) { GetMerc()->Save(); GetMerc()->Depop(); }`: the owner is camping or gone
     pub async fn merc_save_and_depop(&mut self, id: u16) {
         if let Some(m) = self.get_merc(id) {
-            self.merc_save(m).await;
-            self.merc_depop(m).await;
+            self.merc_zone(m).await;
         }
     }
 

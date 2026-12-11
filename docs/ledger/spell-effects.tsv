@@ -154,7 +154,7 @@ unit	state	rust	eq-bot	note
 151 SuspendPet	present	crates/zone/src/spell_effects.rs	-	comparison
 152 TemporaryPets	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 153 BalanceHP	present	crates/zone/src/spell_effects.rs	-	match arm
-154 DispelDetrimental	present	crates/zone/src/spell_dispel.rs	-	match arm
+154 DispelDetrimental	present	crates/zone/src/merc_cast.rs	-	argument
 155 SpellCritDmgIncrease	present	crates/zone/src/spell_crit.rs	-	argument
 156 IllusionCopy	present	crates/zone/src/spell_effects.rs	-	match arm
 157 SpellDamageShield	present	crates/zone/src/spell_mods.rs	-	argument
@@ -199,7 +199,7 @@ unit	state	rust	eq-bot	note
 196 StrikeThrough	present	crates/zone/src/aa_bonuses.rs	-	match arm
 197 SkillDamageTaken	present	crates/zone/src/spell_bonuses.rs	-	match arm
 198 CurrentEnduranceOnce	present	crates/zone/src/spell_effects.rs	-	match arm
-199 Taunt	present	crates/zone/src/spell_effects.rs	-	match arm
+199 Taunt	present	crates/zone/src/merc_cast.rs	-	argument
 200 ProcChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
 201 RangedProc	present	crates/zone/src/procs.rs	-	named constant
 202 IllusionOther	present	crates/zone/src/spell_effects.rs	-	match arm

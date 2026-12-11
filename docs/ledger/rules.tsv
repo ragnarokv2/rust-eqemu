@@ -41,8 +41,8 @@ Character:EnduranceRegenMultiplier	present	crates/zone/src/bot/process.rs	-	int
 Character:OldMinMana	present	crates/zone/src/vitals.rs	-	bool
 Character:HealOnLevel	present	crates/zone/src/vitals.rs	-	bool
 Character:FeignKillsPet	present	crates/zone/src/feign.rs	-	bool
-Character:ItemManaRegenCap	present	crates/zone/src/mob_info.rs	-	int
-Character:ItemHealthRegenCap	present	crates/zone/src/mob_info.rs	-	int
+Character:ItemManaRegenCap	present	crates/zone/src/merc_calc.rs	-	int
+Character:ItemHealthRegenCap	present	crates/zone/src/merc_calc.rs	-	int
 Character:ItemDamageShieldCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemAccuracyCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemAvoidanceCap	present	crates/zone/src/bonuses.rs	-	int
@@ -57,7 +57,7 @@ Character:ItemHealAmtCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemSpellDmgCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemClairvoyanceCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemDSMitigationCap	present	crates/zone/src/bonuses.rs	-	int
-Character:ItemEnduranceRegenCap	present	crates/zone/src/vitals.rs	-	int
+Character:ItemEnduranceRegenCap	present	crates/zone/src/merc_calc.rs	-	int
 Character:ItemExtraDmgCap	present	crates/zone/src/bonuses.rs	-	int
 Character:HasteCap	present	crates/eq-formulas/src/rules.rs	-	int
 Character:Hastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int
@@ -207,8 +207,8 @@ Mercs:AllowMercs	present	crates/zone/src/client_packet.rs	-	bool
 Mercs:ChargeMercPurchaseCost	present	crates/zone/src/merc.rs	-	bool
 Mercs:ChargeMercUpkeepCost	present	crates/zone/src/merc.rs	-	bool
 Mercs:AggroRadius	present	crates/zone/src/merc_mob.rs	-	int
-Mercs:AggroRadiusPuller	missing		-	int
-Mercs:ResurrectRadius	missing		-	int
+Mercs:AggroRadiusPuller	present	crates/zone/src/merc_process.rs	-	int
+Mercs:ResurrectRadius	present	crates/zone/src/merc_cast.rs	-	int
 Mercs:ScaleRate	present	crates/zone/src/merc_mob.rs	-	int
 Mercs:AllowMercSuspendInCombat	present	crates/zone/src/merc_mob.rs	-	bool
 Mercs:MercsIgnoreLevelBasedHasteCaps	present	crates/eq-formulas/src/rules.rs	-	bool
@@ -757,8 +757,8 @@ Bots:MinGroupCureTargets	missing		-	int
 Bots:MinTargetsForAESpell	present	crates/zone/src/bot/spells/settings.rs	-	int
 Bots:MinTargetsForGroupSpell	present	crates/zone/src/bot/spells/settings.rs	-	int
 Bots:AllowBuffingHealingFamiliars	present	crates/zone/src/bot/spells/ai_cast.rs	-	bool
-Bots:RunSpellTypeChecksOnBoot	missing		-	bool
-Bots:UseParentSpellTypeForChecks	missing		-	bool
+Bots:RunSpellTypeChecksOnBoot	present	crates/zone/src/bot/commands/mod.rs	-	bool
+Bots:UseParentSpellTypeForChecks	present	crates/zone/src/bot/spells/checks.rs	-	bool
 Bots:AllowForcedCastsBySpellID	present	crates/zone/src/bot/commands/cast.rs	-	bool
 Bots:AllowCastAAs	present	crates/zone/src/bot/commands/cast.rs	-	bool
 Bots:AllowMagicianEpicPet	present	crates/zone/src/bot/commands/pets.rs	-	bool

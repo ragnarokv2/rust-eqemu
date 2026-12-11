@@ -144,6 +144,7 @@ pub fn bot_from_data(e: &BotData, stance: Option<u8>) -> Npc {
         },
         blocked_buffs: vec![],
         base_settings: Default::default(),
+        inspect_message: String::new(),
         raid: Default::default(),
     }));
     n
@@ -202,6 +203,12 @@ impl Server {
         let rows = super::buffs::load_rows(&self.db, bot_id).await;
         if !rows.is_empty() {
             n.mob.buffs.slots = super::buffs::load_slots(&rows, &self.spells);
+        }
+        // Bot::Bot: LoadInspectMessage
+        if let Some(m) = db::load_inspect_message(&self.db, bot_id).await
+            && let Some(b) = n.bot.as_deref_mut()
+        {
+            b.inspect_message = m;
         }
         Some(n)
     }

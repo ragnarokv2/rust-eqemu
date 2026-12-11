@@ -3,8 +3,12 @@
 
 #[path = "scenarios/bot_commands.rs"]
 mod bot_commands;
+#[path = "scenarios/bot_commands_more.rs"]
+mod bot_commands_more;
 #[path = "scenarios/bot_fight.rs"]
 mod bot_fight;
+#[path = "scenarios/bot_group.rs"]
+mod bot_group;
 #[path = "scenarios/bot_inventory.rs"]
 mod bot_inventory;
 #[path = "scenarios/bot_pet.rs"]
@@ -21,8 +25,14 @@ mod gm_commands;
 mod gm_destructive;
 #[path = "scenarios/gm_sub_commands.rs"]
 mod gm_sub_commands;
+#[path = "scenarios/merc_common.rs"]
+mod merc_common;
+#[path = "scenarios/merc_fight.rs"]
+mod merc_fight;
 #[path = "scenarios/merc_hire.rs"]
 mod merc_hire;
+#[path = "scenarios/merc_zoned.rs"]
+mod merc_zoned;
 #[path = "scenarios/opcodes.rs"]
 mod opcodes;
 #[path = "scenarios/quest_events_g7b.rs"]

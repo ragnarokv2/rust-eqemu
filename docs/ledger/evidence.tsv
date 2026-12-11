@@ -4396,3 +4396,18 @@ functions	zone/bot_command.cpp helper_bot_follow_option_chain	excluded		no calle
 functions	zone/bot_commands/bot_apply_potion.cpp bot_command_apply_potion	excluded		no caller: it is declared in bot_command.h but never registered with bot_command_add, so no `^` line reaches it (grep zone/)
 functions	zone/bot.cpp Bot::Signal	present	crates/zone/src/quest_api.rs	HostAction::SignalNpc { npc, signal }
 functions	zone/bot.cpp Bot::SendPayload	present	crates/zone/src/quest_api.rs	// EVENT_PAYLOAD with "payload_id payload_value"
+functions	zone/bot.cpp Bot::GetAOERange	present	crates/zone/src/spell_targets.rs	pub(crate) fn caster_aoe_range
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForFastHeal	present	crates/zone/src/bot/spells/selectors.rs	pub(crate) fn bot_best_single_heal(
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForRegularSingleTargetHeal	present	crates/zone/src/bot/spells/selectors.rs	pub(crate) fn bot_best_single_heal(
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForVeryFastHeal	present	crates/zone/src/bot/spells/selectors.rs	pub(crate) fn bot_best_single_heal(
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForHealOverTime	present	crates/zone/src/bot/spells/selectors.rs	pub(crate) fn bot_best_single_heal(
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHeal	present	crates/zone/src/bot/spells/selectors.rs	fn bot_best_group_heal(
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForGroupHealOverTime	present	crates/zone/src/bot/spells/selectors.rs	fn bot_best_group_heal(
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForGroupCompleteHeal	present	crates/zone/src/bot/spells/selectors.rs	fn bot_best_group_heal(
+functions	zone/botspellsai.cpp Bot::AddSpellToBotEnforceList	present	crates/zone/src/bot/spells/list.rs	// AddSpellToBotEnforceList stores `maxlevel`
+functions	zone/botspellsai.cpp IsSpellInBotList	present	crates/zone/src/bot/spells/list.rs	!spell_list.entries.iter().any(|s| s.spellid == e.spellid)
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForCharm	excluded		called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForMez	excluded		called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForResistDebuff	excluded		called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)
+functions	zone/botspellsai.cpp Bot::GetBestBotSpellForRez	excluded		called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)
+functions	zone/botspellsai.cpp Bot::GetDebuffBotSpell	excluded		called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)

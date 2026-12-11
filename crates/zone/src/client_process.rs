@@ -173,6 +173,10 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.pp = pp;
         }
+        // Client::Save: SaveBotSettings
+        if self.rules.b("Bots:Enabled") {
+            self.client_save_bot_settings(id).await;
+        }
         ok
     }
 

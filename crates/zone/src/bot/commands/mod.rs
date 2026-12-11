@@ -30,6 +30,7 @@ pub mod orders;
 pub mod owner;
 pub mod pets;
 pub mod settings;
+pub mod spell_family;
 pub mod spelltypes;
 pub mod table;
 
@@ -376,6 +377,66 @@ impl Server {
             "bot_command_stop_melee_level" => self.bot_command_stop_melee_level(id, sep).await,
             "bot_command_spelltype_ids" => self.bot_spell_type_window(id, sep, false),
             "bot_command_spelltype_names" => self.bot_spell_type_window(id, sep, true),
+            "bot_command_spell_holds" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::Holds)
+                    .await
+            }
+            "bot_command_spell_delays" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::Delays)
+                    .await
+            }
+            "bot_command_spell_min_thresholds" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MinThresholds)
+                    .await
+            }
+            "bot_command_spell_max_thresholds" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MaxThresholds)
+                    .await
+            }
+            "bot_command_spell_resist_limits" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::ResistLimits)
+                    .await
+            }
+            "bot_command_spell_aggro_checks" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::AggroChecks)
+                    .await
+            }
+            "bot_command_spell_min_mana_pct" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MinManaPct)
+                    .await
+            }
+            "bot_command_spell_max_mana_pct" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MaxManaPct)
+                    .await
+            }
+            "bot_command_spell_min_hp_pct" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MinHpPct)
+                    .await
+            }
+            "bot_command_spell_max_hp_pct" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MaxHpPct)
+                    .await
+            }
+            "bot_command_spell_idle_priority" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::IdlePriority)
+                    .await
+            }
+            "bot_command_spell_engaged_priority" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::EngagedPriority)
+                    .await
+            }
+            "bot_command_spell_pursue_priority" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::PursuePriority)
+                    .await
+            }
+            "bot_command_spell_target_count" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::TargetCount)
+                    .await
+            }
+            "bot_command_spell_announce_cast" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::AnnounceCast)
+                    .await
+            }
             "bot_command_update" => self.bot_command_update(id, sep),
             "bot_command_cast" => self.bot_command_cast(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,

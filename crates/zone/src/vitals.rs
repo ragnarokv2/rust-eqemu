@@ -830,6 +830,10 @@ impl crate::Server {
         let (level, exp) = (c.level, c.pp.exp);
         if level != old_level {
             self.client_level_changed(id);
+            // Client::SetEXP: the bots follow the level (`Bot::LevelBotWithClient`)
+            if self.rules.b("Bots:Enabled") && self.rules.b("Bots:BotLevelsWithOwner") {
+                self.bot_level_with_client(id, level);
+            }
             let (event, by) = if level > old_level {
                 (crate::quest::Event::LevelUp, level - old_level)
             } else {

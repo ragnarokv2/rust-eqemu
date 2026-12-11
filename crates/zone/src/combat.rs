@@ -176,7 +176,7 @@ impl TimerState {
 
 /// The `ExtraAttackChance` bonuses of the three sources: (summed chance, most attacks); `kind` 0 is the two
 /// hander's (SE 266), 1 the one handed primary (498), 2 the secondary (499).
-fn extra_attacks(m: &Mob, kind: u8) -> (i32, i32) {
+pub(crate) fn extra_attacks(m: &Mob, kind: u8) -> (i32, i32) {
     let pick = |b: &eq_formulas::mob::StatBonuses| match kind {
         0 => b.extra_attack_chance,
         1 => b.extra_attack_chance_primary,
@@ -460,15 +460,20 @@ pub(crate) fn skill_by_item_type(itemtype: u8) -> usize {
     }
 }
 
-/// `NPC::Attack`'s weapon: None without one, Some(None) when the off hand holds no one-handed weapon (the
-/// swing is cancelled), else the skill its item type gives (a bow archery, a throwing item throwing).
-/// The gate of `Mob::DoOffHandAttackRounds` for an NPC: the DualWield ability, the QuadrupleAttack ability under
-/// `Combat:UseLiveCombatRounds`, or a weapon in the secondary slot (`GetEquippedItemFromTextureSlot`).
 /// `Bot::SetAttackTimer`'s delay units of the two hands (`Delay` in tenths of a second times 100, as a client's
 /// `refresh_client_attack_timers`; hand to hand when the hand holds no weapon that has a damage and a delay):
 /// None for an NPC that is no bot.
 fn bot_attack_units(n: &Npc, m: &Mob, rules: &Rules) -> Option<(i32, i32)> {
     n.bot.as_ref()?;
+    Some((
+        bot_slot_units(n, m, rules, SLOT_PRIMARY as usize),
+        bot_slot_units(n, m, rules, SLOT_SECONDARY as usize),
+    ))
+}
+
+/// `Bot::SetAttackTimer`'s delay units of one slot (the range slot too): the item's `Delay` times 100 when it is
+/// a common item with a damage and a delay and a weapon type, else the hand to hand delay.
+pub(crate) fn bot_slot_units(n: &Npc, m: &Mob, rules: &Rules, slot: usize) -> i32 {
     let hth = fist_of(
         (
             n.class_,
@@ -476,25 +481,22 @@ fn bot_attack_units(n: &Npc, m: &Mob, rules: &Rules) -> Option<(i32, i32)> {
             n.bot.as_ref().map_or(n.race, |b| b.base_race),
         ),
         i32::from(m.skill[skill::HAND_TO_HAND]),
-        n.equipment
-            .get(12)
-            .and_then(|e| e.as_ref())
-            .is_some_and(|i| i.ID == 10652),
+        // the monk epic counts for a client only (attack.cpp:3497)
+        false,
         rules,
     )
     .1;
-    let units = |slot: usize| {
-        let w = n.equipment.get(slot).and_then(|e| e.as_ref()).filter(|w| {
-            w.ItemClass == 0
-                && w.Damage != 0
-                && w.Delay != 0
-                && (w.ItemType <= 28 || matches!(w.ItemType, 35 | 45))
-        });
-        100 * w.map_or(hth, |w| i32::from(w.Delay))
-    };
-    Some((units(SLOT_PRIMARY as usize), units(SLOT_SECONDARY as usize)))
+    let w = n.equipment.get(slot).and_then(|e| e.as_ref()).filter(|w| {
+        w.ItemClass == 0
+            && w.Damage != 0
+            && w.Delay != 0
+            && (w.ItemType <= 7 || matches!(w.ItemType, 35 | 45))
+    });
+    100 * w.map_or(hth, |w| i32::from(w.Delay))
 }
 
+/// The gate of `Mob::DoOffHandAttackRounds` for an NPC: the DualWield ability, the QuadrupleAttack ability under
+/// `Combat:UseLiveCombatRounds`, or a weapon in the secondary slot (`GetEquippedItemFromTextureSlot`).
 pub(crate) fn npc_dual_wields(n: &Npc, m: &Mob, live: bool) -> bool {
     m.special[8] != 0
         || (live && m.special[7] != 0)
@@ -503,6 +505,8 @@ pub(crate) fn npc_dual_wields(n: &Npc, m: &Mob, live: bool) -> bool {
             .is_some_and(Option::is_some)
 }
 
+/// `NPC::Attack`'s weapon: None without one, Some(None) when the off hand holds no one-handed weapon (the
+/// swing is cancelled), else the skill its item type gives (a bow archery, a throwing item throwing).
 fn npc_swing_weapon_skill(n: &Npc, hand: i32) -> Option<Option<usize>> {
     let slot = |h: i32| {
         usize::try_from(h)
@@ -795,6 +799,8 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
             m.skill[skill::DUAL_WIELD] = m.skill[skill::DOUBLE_ATTACK];
         }
     }
+    // the last TryDoubleMeleeRoundEffect of a bot (its second round's damage bonus)
+    m.use_double_melee_round_dmg_bonus = n.bot.is_some() && n.combat.double_melee_round;
     // what its equipment gives (`NPC::CalcBonuses`, cached by `refresh_npc_item_bonuses`)
     if let Some(b) = &n.item_bonuses {
         let mut item = (**b).clone();
@@ -1750,6 +1756,19 @@ impl Server {
         if m.special[DISABLE_MELEE] != 0 || n.combat.melee_disabled {
             return;
         }
+        // Bot::AI_Process (bot.cpp:2455): a bot swings only where its AI step reached the swings (at combat range,
+        // facing, nothing cast, not ranged, below its stop melee level), and Mob::Attack cancels while casting
+        // (attack.cpp:1579); the class attacks wait for a taunting bot, no max melee range, or
+        // Bots:DisableSpecialAbilitiesAtMaxMelee off
+        let mut bot_class_attacks = true;
+        if let Some(b) = n.bot.as_deref() {
+            if !b.process.melee_ok || n.mob.casting.is_casting() {
+                return;
+            }
+            bot_class_attacks = n.taunting
+                || !b.base_settings.max_melee_range
+                || !self.rules.b("Bots:DisableSpecialAbilitiesAtMaxMelee");
+        }
         // NPC::SetAttackTimer: the type's delay, hasted, with Hundred Hands
         let haste = self.rules.f().haste(&m, &self.rules.formula, None);
         let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
@@ -1768,17 +1787,34 @@ impl Server {
         };
         let delay = hasted(units);
         let delay2 = hasted(units2);
+        let is_bot = n.bot.is_some();
+        // a bot's timers follow its weapons and haste every time (`Bot::SetAttackTimer` from `CalcBonuses`)
         if !n.combat.timers.primary.enabled() {
             n.combat.timers.primary.start(delay);
             n.combat.timers.primary.trigger();
+        } else if is_bot {
+            n.combat.timers.primary.set_attack_delay(delay);
         }
         let live = self.rules.b("Combat:UseLiveCombatRounds");
         // NPC::SetAttackTimer: the off hand timer runs for an NPC with the skill (`CanThisClassDualWield`; an NPC
-        // never has a two hander equipped, `has_two_hander_equipped`)
-        let dual = m.get_skill(skill::DUAL_WIELD) > 0;
+        // never has a two hander equipped, `has_two_hander_equipped`); a bot's too, unless its primary is a two hander
+        // (`Bot::SetAttackTimer`, bot.cpp:5794), and it needs no item in the off hand
+        let primary_2h = is_bot
+            && n.equipment
+                .get(SLOT_PRIMARY as usize)
+                .and_then(|e| e.as_ref())
+                .is_some_and(|i| matches!(i.ItemType, 1 | 4 | 35));
+        let dual = m.get_skill(skill::DUAL_WIELD) > 0 && !primary_2h;
         if dual && !n.combat.timers.secondary.enabled() {
             n.combat.timers.secondary.start(delay2);
             n.combat.timers.secondary.trigger();
+        } else if dual && is_bot {
+            n.combat.timers.secondary.set_attack_delay(delay2);
+        }
+        if is_bot {
+            // Bot::AI_Process's swings (bot/attack_rounds.rs), not the NPC's rounds and specials
+            Box::pin(self.bot_melee(id, target, dual, bot_class_attacks)).await;
+            return;
         }
         let primary = n.combat.timers.primary.check();
         let secondary = dual && n.combat.timers.secondary.check() && npc_dual_wields(n, &m, live);
@@ -1804,7 +1840,13 @@ impl Server {
             }
         }
         // now the special attacks (kick, bash, ...)
-        Box::pin(self.npc_class_attacks(id, target)).await;
+        if bot_class_attacks {
+            if self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some()) {
+                Box::pin(self.bot_class_attacks(id, target, false)).await;
+            } else {
+                Box::pin(self.npc_class_attacks(id, target)).await;
+            }
+        }
     }
 
     fn npc_double_attack(&mut self, m: &Mob) -> bool {
@@ -1823,11 +1865,18 @@ impl Server {
             let Some(swing) = self.single_swing(source, target, hand, depth != 0) else {
                 break;
             };
+            // Mob::DoRiposte asks whether the riposter faces the attacker; Bot::DoRiposte (bot.cpp:5139) does not
+            let bot_attacker = self
+                .entity
+                .npcs
+                .get(&source)
+                .is_some_and(|n| n.bot.is_some());
             let counter = swing.0.damage_done == DMG_RIPOSTED
-                && self
-                    .combat_body(source)
-                    .zip(self.combat_body(target))
-                    .is_some_and(|(a, d)| is_facing(d, a));
+                && (bot_attacker
+                    || self
+                        .combat_body(source)
+                        .zip(self.combat_body(target))
+                        .is_some_and(|(a, d)| is_facing(d, a)));
             pending.push((source, target, swing));
             // DoRiposte: a Double Riposte (223) or Give Double Riposte (224) roll adds a second counter
             if depth != 0 {
@@ -1979,7 +2028,13 @@ impl Server {
     /// the wielder may not use it (`equipable` false: its class or race, or a level below the item's
     /// requirement), the recommended level bonus when the wielder is below the item's recommended level.
     /// Shared by a client's swing and a bot's (`bot_swing`).
-    pub(crate) fn weapon_raw_damage(&self, w: &ItemInstance, level: u8, equipable: bool) -> i64 {
+    pub(crate) fn weapon_raw_damage(
+        &self,
+        w: &ItemInstance,
+        level: u8,
+        equipable: bool,
+        client: bool,
+    ) -> i64 {
         let damage = i64::from(w.item.Damage)
             + (0..6)
                 .filter_map(|i| w.augment(i))
@@ -1993,7 +2048,8 @@ impl Server {
         if req > level || !equipable {
             return -1;
         }
-        if level < w.item.RecLevel {
+        // the recommended level penalty is the client's (attack.cpp:1265)
+        if client && level < w.item.RecLevel {
             return i64::from(self.rules.f().calc_recommended_level_bonus(
                 level,
                 w.item.RecLevel,
@@ -2094,7 +2150,8 @@ impl Server {
             .and_then(|e| e.clone())
             .map(|it| ItemInstance::new(it, 0, &mut crate::item_instance::Serials::default()));
         let w = inst.as_ref();
-        if w.is_some_and(|w| !w.is_weapon() || matches!(w.item.ItemType, 5 | 7 | 19)) {
+        // Mob::Attack cancels for an item that is no weapon only; a bow or thrown item swings on hand to hand
+        if w.is_some_and(|w| !w.is_weapon()) {
             return None;
         }
         let (level, class, race) = (n.level, n.class_, b.base_race);
@@ -2110,17 +2167,19 @@ impl Server {
                 && (allow_race
                     || w.item.Races & u32::from(crate::item_data::player_race_bit(race)) != 0)
         };
-        let hands = n.equipment.get(12).and_then(|e| e.as_ref());
         let fist = || {
             fist_of(
                 (class, level, race),
                 i32::from(a.skill[skill::HAND_TO_HAND]),
-                hands.is_some_and(|i| i.ID == 10652),
+                // the monk epic counts for a client only (attack.cpp:3497)
+                false,
                 &self.rules,
             )
             .0
         };
-        let raw = w.map_or_else(fist, |w| self.weapon_raw_damage(w, level, equipable(w)));
+        let raw = w.map_or_else(fist, |w| {
+            self.weapon_raw_damage(w, level, equipable(w), false)
+        });
         let magical = w.is_some_and(|w| {
             w.item.Magic != 0
                 || (0..6)
@@ -2129,8 +2188,12 @@ impl Server {
                 || a.spellbonuses.more.magic_weapon
                 || a.itembonuses.more.magic_weapon
         }) || (w.is_none()
-            && (hands.is_some_and(|i| i.Magic != 0)
-                || (level >= 30 && matches!(class, class::MONK | class::BEASTLORD))));
+            // fists of a bot: gloves do not count (a client's only), a monk or beastlord from 30, any other
+            // with an owner from `Combat:PetAttackMagicLevel` (attack.cpp:1278-1298)
+            && ((level >= 30 && matches!(class, class::MONK | class::BEASTLORD))
+                || (!matches!(class, class::MONK | class::BEASTLORD)
+                    && b.owner.is_some()
+                    && i32::from(level) >= self.rules.i("Combat:PetAttackMagicLevel"))));
         let bonus = self.weapon_hand_bonus(&a, level, w, hand);
         let weapon = w.map(|w| {
             (
@@ -2195,7 +2258,9 @@ impl Server {
                     return None;
                 }
                 let w = weapon(c, hand);
-                if w.is_some_and(|w| !w.is_weapon() || matches!(w.item.ItemType, 5 | 7 | 19)) {
+                // Mob::Attack cancels for an item that is no weapon only (attack.cpp:1612); a bow or a thrown item
+                // swings on hand to hand (AttackAnimation's default)
+                if w.is_some_and(|w| !w.is_weapon()) {
                     return None;
                 }
                 let raw = w.map_or_else(
@@ -2205,6 +2270,7 @@ impl Server {
                             w,
                             c.level,
                             w.is_equipable_by(c.pp.race as u16, u16::from(c.class_), c.class_mask),
+                            true,
                         )
                     },
                 );
@@ -4279,7 +4345,12 @@ mod tests {
             let n = s.entity.npcs.get_mut(&id).unwrap();
             n.combat.target = Some(npc);
             n.combat.hate.add(npc, 1, 1);
-            n.bot.as_deref_mut().unwrap().owner = Some(1);
+            let b = n.bot.as_deref_mut().unwrap();
+            b.owner = Some(1);
+            // GetDefaultBotBaseSetting: a melee class never stops meleeing (255)
+            b.base_settings.stop_melee_level = 255;
+            // the AI step reached the swings
+            b.process.melee_ok = true;
         }
         crate::timer::set_for_test(1001);
         s.npc_melee_tick(id).await;
@@ -4302,5 +4373,98 @@ mod tests {
         shield.Slots = 0xffff_ffff;
         s.entity.npcs.get_mut(&id).unwrap().equipment[14] = Some(Arc::new(shield));
         assert!(s.single_swing(id, npc, SLOT_SECONDARY, false).is_none());
+    }
+
+    /// bot.cpp:2455: a bot swings only where its AI step allowed it (`melee_ok`).
+    #[tokio::test]
+    async fn a_bot_swings_only_where_the_ai_step_allows() {
+        use crate::bot::spawn::bot_from_data;
+        use crate::npc_types::NpcType;
+        use eq_db_repos::tables::bot_data::BotData;
+        use std::sync::Arc;
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        crate::timer::set_for_test(1000);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            hp: 500,
+            ..Default::default()
+        };
+        let mut bot = bot_from_data(&row, None);
+        bot.position = [1.0, 2.0, 3.0, 0.0];
+        let id = s.add_bot(bot);
+        let t = NpcType {
+            class_: 1,
+            level: 20,
+            max_hp: 100_000,
+            current_hp: 100_000,
+            ..Default::default()
+        };
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.5, 2.0, 3.0, 0.0], None));
+        let set = |s: &mut crate::Server, ranged: bool, stop: u8| {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.combat.target = Some(npc);
+            n.combat.hate.add(npc, 1, 1);
+            let b = n.bot.as_deref_mut().unwrap();
+            b.owner = Some(1);
+            b.base_settings.ranged = ranged;
+            b.base_settings.stop_melee_level = stop;
+        };
+        set(&mut s, false, 255);
+        s.npc_melee_tick(id).await;
+        assert!(
+            !s.entity.npcs[&id].combat.timers.primary.enabled(),
+            "the AI step has not allowed the swings"
+        );
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .process
+            .melee_ok = true;
+        s.npc_melee_tick(id).await;
+        assert!(s.entity.npcs[&id].combat.timers.primary.enabled());
+    }
+
+    /// attack.cpp:1265-1307: the recommended level penalty is a client's; bot.cpp:5808 and attack.cpp:1612: a bow in a
+    /// bot's hand swings on hand to hand (it is no cancelled swing); the monk epic and gloves count for clients only.
+    #[test]
+    fn the_client_only_weapon_rules_do_not_reach_a_bot() {
+        let (s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut it: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        it.ID = 3001;
+        it.Damage = 40;
+        it.Delay = 30;
+        it.RecLevel = 40;
+        let w = ItemInstance::new(
+            std::sync::Arc::new(it),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        assert_eq!(
+            s.weapon_raw_damage(&w, 20, true, false),
+            40,
+            "a bot takes no penalty"
+        );
+        assert!(
+            s.weapon_raw_damage(&w, 20, true, true) < 40,
+            "a client does"
+        );
+        assert_eq!(weapon_skill(5), skill::HAND_TO_HAND);
     }
 }

@@ -107,3 +107,57 @@ fn a_merc_that_dies_leaves_the_zone_and_ends_the_group() {
         gm.camp(Duration::from_millis(500)).await.expect("camp");
     });
 }
+
+#[test]
+fn a_healer_merc_heals_a_wounded_group_member() {
+    crate::common::run_with(tweaks(&[]), |st| async move {
+        let (gm, _merc, merc_name) = hire(&st, "mercgroupa", "Mercgroupa", 2).await;
+        let mut b = st.new_character("mercgroupb", "Mercgroupb").await;
+        st.enter(&mut b, "Mercgroupb").await;
+        // the owner invites the other player, who joins the group the merc is in
+        let mut ev_b = b.events();
+        gm.group_invite("Mercgroupb");
+        ev_b.wait_for(
+            |e| matches!(e, eq_bot::Event::GroupInvite { .. }),
+            Duration::from_secs(10),
+        )
+        .await
+        .expect("the group invite");
+        b.group_accept("Mercgroupa");
+        b.wait_until(
+            |m| m.group_members.iter().any(|n| n == &merc_name),
+            Duration::from_secs(15),
+        )
+        .await
+        .unwrap_or_else(|e| {
+            panic!(
+                "the member's group lists the merc: {e:?} {:?}",
+                b.with_model(|m| m.group_members.clone())
+            )
+        });
+        // the owner wounds the member (about 66 hit points at level 1): well under half
+        let b_id = b.with_model(|m| m.me.id);
+        gm.target_id(b_id);
+        gm.say("#damage 40");
+        b.wait_until(|m| m.me.hp_pct < 50, Duration::from_secs(10))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the member is wounded: {e:?} {:?}",
+                    b.with_model(|m| m.me.hp_pct)
+                )
+            });
+        let low = b.with_model(|m| m.me.hp_pct);
+        // the merc heals the member, not only its owner: the member's hit points come back
+        b.wait_until(move |m| m.me.hp_pct > low, Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the merc healed the member: {e:?} {:?}",
+                    b.with_model(|m| (low, m.me.hp_pct, m.texts.clone()))
+                )
+            });
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+        b.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}

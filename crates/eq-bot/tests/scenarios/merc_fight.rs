@@ -342,3 +342,54 @@ fn a_merc_takes_up_a_fight_its_owner_started_without_auto_attack() {
         gm.camp(Duration::from_millis(500)).await.expect("camp");
     });
 }
+
+#[test]
+fn a_healer_merc_cures_its_poisoned_owner() {
+    // a quest script that tells the owner whether it carries the poison
+    let quest = "function event_say(e)\n\
+  if e.message ~= 'poisoned' then return end\n\
+  e.self:Message(15, string.format('POISON %s', tostring(e.self:FindBuff(676))))\n\
+end\n";
+    // Cure Poison (203) as the cleric's cure (spell type 1 << 15), and Tashina (676): a poison counter that lasts
+    // over a minute, which the GM casts on itself
+    let t = tweaks(&[
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (203, 676)",
+        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (6, 1, 203, 32768, 0, 1, 255, 3, 0)",
+    ]);
+    crate::common::run_with_quests(
+        t,
+        &[("global/global_player.lua", quest.to_string())],
+        |st| async move {
+            let (mut gm, _merc, _name) = hire(&st, "merccure", "Merccure", 2).await;
+            let answers = |m: &eq_bot::Model| {
+                m.texts
+                    .iter()
+                    .filter(|t| t.starts_with("POISON "))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            };
+            gm.say("#castspell 676");
+            let mut was_poisoned = false;
+            let mut cured = false;
+            for _ in 0..40 {
+                let seen = gm.with_model(|m| answers(m).len());
+                gm.say("poisoned");
+                let _ = gm
+                    .wait_until(move |m| answers(m).len() > seen, Duration::from_secs(3))
+                    .await;
+                match gm.with_model(|m| answers(m).pop()).as_deref() {
+                    Some("POISON true") => was_poisoned = true,
+                    Some("POISON false") if was_poisoned => {
+                        cured = true;
+                        break;
+                    }
+                    _ => {}
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            assert!(was_poisoned, "the poison landed on the owner");
+            assert!(cured, "the merc cured the poison");
+            gm.camp(Duration::from_millis(500)).await.expect("camp");
+        },
+    );
+}

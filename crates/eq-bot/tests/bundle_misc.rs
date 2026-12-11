@@ -3,6 +3,8 @@
 
 #[path = "scenarios/bot_commands.rs"]
 mod bot_commands;
+#[path = "scenarios/bot_inventory.rs"]
+mod bot_inventory;
 #[path = "scenarios/bot_zoned.rs"]
 mod bot_zoned;
 #[allow(dead_code, unused_imports)]

@@ -3,12 +3,12 @@ inventory	missing	unknown	not named by eq-bot
 zone-client-opcodes	0	0	0
 world-client-opcodes	0	0	0
 server-opcodes	0	0	0
-gm-commands	1	0	1
-gm-sub-commands	1	0	1
+gm-commands	0	0	1
+gm-sub-commands	0	0	1
 quest-events	2	0	4
-lua-api	63	0	155
+lua-api	63	0	128
 spell-effects	0	0	0
-rules	22	0	0
+rules	15	0	0
 functions	0	18	0
 db-tables	0	0	0
 db-updates	0	0	0

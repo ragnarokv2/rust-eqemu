@@ -12,7 +12,7 @@ OP_LoginUnknown1	present	crates/world/src/client.rs	tests/coverage.rs	no RoF2 nu
 OP_LoginUnknown2	present	crates/world/src/client.rs	tests/coverage.rs	no RoF2 number
 OP_RandomNameGenerator	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x5954
 OP_SendLoginInfo	present	crates/world/src/client.rs	src/bot.rs	RoF2 0x7a09
-OP_WearChange	present	crates/world/src/client.rs	tests/coverage.rs tests/g7c/lua_mob_npc.rs	RoF2 0x7994
+OP_WearChange	present	crates/world/src/client.rs	tests/coverage.rs tests/g7c/lua_mob_npc.rs tests/scenarios/bot_commands_more.rs	RoF2 0x7994
 OP_WorldClientReady	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x23c1
 OP_WorldComplete	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x4493
 OP_WorldLogout	present	crates/world/src/client.rs	tests/coverage.rs	no RoF2 number

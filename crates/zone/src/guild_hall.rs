@@ -14,6 +14,7 @@ fn scope() -> BucketScope {
         account_id: 0,
         character_id: 0,
         npc_id: 0,
+        bot_id: 0,
         zone_id: 0,
         instance_id: 0,
     }

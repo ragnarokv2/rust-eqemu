@@ -100,6 +100,30 @@ impl Server {
             bot_id: n.bot.as_deref().map_or(0, |b| b.bot_id),
             bot_owner_character_id: n.bot.as_deref().map_or(0, |b| b.owner_character_id),
             bot_expansion_bitmask: n.bot.as_deref().map_or(0, |b| b.expansion_bitmask),
+            // a bot's worn items as `Bot::GetInv()` holds them (the Lua `Inventory` reads of a bot)
+            slot_items: n.bot.as_deref().map_or_else(Vec::new, |b| {
+                b.worn
+                    .iter()
+                    .map(|w| {
+                        (
+                            w.slot,
+                            w.item.ID,
+                            w.inst.as_ref().map_or([0; 6], |i| i.augment_ids()),
+                        )
+                    })
+                    .collect()
+            }),
+            equipped: n.bot.as_deref().map_or_else(Vec::new, |b| {
+                b.worn
+                    .iter()
+                    .filter(|w| {
+                        (crate::inventory_profile::invslot::EQUIPMENT_BEGIN
+                            ..=crate::inventory_profile::invslot::EQUIPMENT_END)
+                            .contains(&w.slot)
+                    })
+                    .map(|w| w.item.ID)
+                    .collect()
+            }),
             eyes: [n.npc_type.eyecolor1, n.npc_type.eyecolor2],
             beard: n.npc_type.beard,
             drakkin: [
@@ -1151,6 +1175,44 @@ impl Server {
                 // `Client:CampAllBots`: `Bot::BotOrderCampAll` camps (and depops) the owner's bots at once
                 eq_quest_lua::MobOp::BotCampAll { class_id } => {
                     self.bot_order_camp_all(id as u16, class_id).await;
+                }
+                // `Bot:AddBotItem` and `Bot:RemoveBotItem`: the item rows are written
+                eq_quest_lua::MobOp::BotAddItem {
+                    slot,
+                    item_id,
+                    charges,
+                    attuned,
+                    augments,
+                } => {
+                    self.load_items(
+                        std::iter::once(item_id)
+                            .chain(augments)
+                            .filter(|&i| i != 0)
+                            .collect(),
+                    )
+                    .await;
+                    self.bot_add_item(id as u16, slot as i16, item_id, charges, attuned, augments)
+                        .await;
+                }
+                eq_quest_lua::MobOp::BotTimer {
+                    op,
+                    kind,
+                    id: item,
+                    value,
+                } => {
+                    if kind == 2 && item != 0 {
+                        self.load_items(vec![item]).await;
+                    }
+                    self.bot_timer_op(
+                        id as u16,
+                        op,
+                        crate::bot::lua_ops::TimerKind::from_code(kind),
+                        item,
+                        value,
+                    );
+                }
+                eq_quest_lua::MobOp::BotRemoveItem(item_id) => {
+                    self.bot_remove_item(id as u16, item_id).await;
                 }
                 eq_quest_lua::MobOp::AddDzLockout {
                     expedition,

@@ -231,7 +231,7 @@ Client:CountAugmentEquippedByID	present	crates/eq-quest-lua	tests/g7c/lua_invent
 Client:CountItem	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:CountItemEquippedByID	present	crates/eq-quest-lua	tests/g7c/lua_inventory.rs	method
 Client:CreateExpedition	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method, 3 overloads
-Client:CreateExpeditionFromTemplate	present	crates/eq-quest-lua		method
+Client:CreateExpeditionFromTemplate	present	crates/eq-quest-lua	tests/g7c/lua_expedition.rs	method
 Client:CreateTaskDynamicZone	present	crates/eq-quest-lua		method
 Client:DecreaseByID	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:DeleteAccountBucket	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
@@ -561,7 +561,7 @@ Client:SetPEQZoneFlag	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	
 Client:SetPVP	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:SetPrimaryWeaponOrnamentation	present	crates/eq-quest-lua	tests/g7c/lua_client_calls.rs	method
 Client:SetRadiantCrystals	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
-Client:SetSecondaryWeaponOrnamentation	present	crates/eq-quest-lua		method
+Client:SetSecondaryWeaponOrnamentation	present	crates/eq-quest-lua	tests/g7c/lua_client_calls.rs	method
 Client:SetSkill	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:SetSkillPoints	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:SetSpellDuration	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 5 overloads

@@ -3,7 +3,7 @@ unit	state	rust	eq-bot	note
 #find aa	present	crates/zone/src/gmcmd_find_data.rs	tests/scenarios/gm_sub_commands.rs	FindAA
 #find account	present	crates/zone/src/gmcmd_find_data.rs	tests/scenarios/gm_sub_commands.rs	FindAccount
 #find body_type	present	crates/zone/src/gmcmd_more.rs	tests/scenarios/gm_sub_commands.rs	FindBodyType
-#find bot	present	crates/zone/src/gmcmd_find_data.rs		FindBot
+#find bot	present	crates/zone/src/gmcmd_find_data.rs	tests/scenarios/bot_commands_more.rs	FindBot
 #find bug_category	present	crates/zone/src/gmcmd_find.rs	tests/scenarios/gm_sub_commands.rs	FindBugCategory
 #find character	present	crates/zone/src/gmcmd_find_data.rs	tests/scenarios/gm_sub_commands.rs	FindCharacter
 #find class	present	crates/zone/src/gmcmd_find.rs	tests/scenarios/gm_sub_commands.rs	FindClass

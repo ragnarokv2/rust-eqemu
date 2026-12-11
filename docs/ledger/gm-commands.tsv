@@ -10,10 +10,10 @@ unit	state	rust	eq-bot	note
 #attack	present	crates/zone/src/gmcmd_more.rs	tests/scenarios/gm_commands.rs	command_attack
 #augmentitem	present	crates/zone/src/gmcmd_rest26.rs	tests/scenarios/gm_commands.rs	command_augmentitem
 #ban	present	crates/zone/src/gmcmd_rest2.rs	tests/scenarios/gm_commands.rs	command_ban
-#bot	present	crates/zone/src/gmcmd_rest16.rs		command_bot
+#bot	present	crates/zone/src/gmcmd_rest16.rs	tests/scenarios/bot_commands_more.rs	command_bot
 #bugs	present	crates/zone/src/gmcmd_rest26.rs	tests/scenarios/gm_commands.rs	command_bugs
 #camerashake	present	crates/zone/src/gmcmd_more.rs	tests/scenarios/gm_commands.rs	command_camerashake
-#castspell	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/scenarios/gm_events_charm.rs tests/scenarios/gm_events_npc_life.rs tests/scenarios/gm_events_spell_blocked.rs tests/scenarios/gm_events_spell_script.rs tests/scenarios/gm_events_translocate.rs tests/scenarios/merc_fight.rs tests/scenarios/quest_events_g7b.rs tests/scenarios/uncovered.rs	command_castspell
+#castspell	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/scenarios/bot_commands_more.rs tests/scenarios/gm_events_charm.rs tests/scenarios/gm_events_npc_life.rs tests/scenarios/gm_events_spell_blocked.rs tests/scenarios/gm_events_spell_script.rs tests/scenarios/gm_events_translocate.rs tests/scenarios/merc_fight.rs tests/scenarios/quest_events_g7b.rs tests/scenarios/uncovered.rs	command_castspell
 #chat	present	crates/zone/src/gmcmd_rest15.rs	tests/scenarios/gm_commands.rs	command_chat
 #clearxtargets	present	crates/zone/src/gmcmd_rest.rs	tests/scenarios/gm_commands.rs	command_clearxtargets
 #copycharacter	present	crates/zone/src/gmcmd_rest26.rs	tests/scenarios/gm_commands.rs	command_copycharacter
@@ -45,7 +45,7 @@ unit	state	rust	eq-bot	note
 #faction	present	crates/zone/src/gmcmd_rest2.rs	tests/scenarios/gm_commands.rs	command_faction
 #factionassociation	present	crates/zone/src/gmcmd_rest2.rs	tests/scenarios/gm_commands.rs	command_faction_association
 #feature	present	crates/zone/src/gmcmd_rest6.rs	tests/scenarios/gm_commands.rs tests/scenarios/gm_destructive.rs	command_feature
-#find	present	crates/zone/src/gmcmd_cmds.rs	tests/scenarios/gm_sub_commands.rs	command_find
+#find	present	crates/zone/src/gmcmd_cmds.rs	tests/scenarios/bot_commands_more.rs tests/scenarios/gm_sub_commands.rs	command_find
 #fish	present	crates/zone/src/gmcmd_more.rs	tests/scenarios/gm_commands.rs	command_fish
 #fixmob	present	crates/zone/src/gmcmd_rest9.rs	tests/scenarios/gm_commands.rs	command_fixmob
 #flagedit	present	crates/zone/src/gmcmd_gap_a.rs	tests/scenarios/gm_commands.rs	command_flagedit

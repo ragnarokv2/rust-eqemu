@@ -39,10 +39,10 @@ EVENT_SCALE_CALC	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_even
 EVENT_ITEM_ENTER_ZONE	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_item_script.rs	event_item_enter_zone
 EVENT_TARGET_CHANGE	present	crates/zone/src/combat.rs	tests/scenarios/gm_events_npc.rs	event_target_change
 EVENT_HATE_LIST	present	crates/zone/src/quest_prox.rs	tests/scenarios/quest_events_g7b.rs	event_hate_list
-EVENT_SPELL_EFFECT_CLIENT	present	crates/zone/src/spell_effects.rs	tests/scenarios/gm_events_spell_script.rs	event_spell_effect
-EVENT_SPELL_EFFECT_NPC	present	crates/zone/src/spell_effects.rs	tests/scenarios/gm_events_spell_script.rs	event_spell_effect
-EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT	present	crates/zone/src/spell_effects.rs	tests/scenarios/gm_events_spell_script.rs	event_spell_buff_tic
-EVENT_SPELL_EFFECT_BUFF_TIC_NPC	present	crates/zone/src/spell_effects.rs	tests/scenarios/gm_events_spell_script.rs	event_spell_buff_tic
+EVENT_SPELL_EFFECT_CLIENT	present	crates/zone/src/spell_effects.rs	tests/scenarios/bot_commands_more.rs tests/scenarios/gm_events_spell_script.rs	event_spell_effect
+EVENT_SPELL_EFFECT_NPC	present	crates/zone/src/spell_effects.rs	tests/scenarios/bot_commands_more.rs tests/scenarios/gm_events_spell_script.rs	event_spell_effect
+EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT	present	crates/zone/src/spell_effects.rs	tests/scenarios/bot_commands_more.rs tests/scenarios/gm_events_spell_script.rs	event_spell_buff_tic
+EVENT_SPELL_EFFECT_BUFF_TIC_NPC	present	crates/zone/src/spell_effects.rs	tests/scenarios/bot_commands_more.rs tests/scenarios/gm_events_spell_script.rs	event_spell_buff_tic
 EVENT_SPELL_FADE	present	crates/zone/src/buffs.rs	tests/scenarios/gm_events_spell_script.rs	event_spell_fade
 EVENT_SPELL_EFFECT_TRANSLOCATE_COMPLETE	present	crates/zone/src/player_skills.rs	tests/scenarios/gm_events_translocate.rs	event_spell_effect_translocate_complete
 EVENT_COMBINE_SUCCESS	present	crates/zone/src/tradeskills.rs	tests/scenarios/gm_events_combine.rs	event_combine_success
@@ -64,7 +64,7 @@ EVENT_DUEL_WIN	present	crates/zone/src/pvp.rs	tests/scenarios/gm_events_duel.rs	
 EVENT_DUEL_LOSE	present	crates/zone/src/pvp.rs	tests/scenarios/gm_events_duel.rs	event_duel_lose
 EVENT_ENCOUNTER_LOAD	present	crates/eq-quest-lua/src/lib.rs	tests/ops_eq/register_events.rs tests/scenarios/quest_events_g7b.rs	event_encounter_load
 EVENT_ENCOUNTER_UNLOAD	present	crates/eq-quest-lua/src/lib.rs	tests/ops_eq/register_events.rs tests/scenarios/quest_events_g7b.rs	event_encounter_unload
-EVENT_COMMAND	present	crates/zone/src/chat.rs	tests/g7c/lua_actions.rs tests/g7c/lua_buff.rs tests/g7c/lua_client_msgs.rs tests/g7c/lua_client_state.rs tests/g7c/lua_client_tasks.rs tests/g7c/lua_corpse.rs tests/g7c/lua_db_random.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_eq_tasks.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_mob_buffs.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/g7c/lua_spell.rs tests/g7c/lua_stat_bonuses.rs tests/g7c/lua_zone_class.rs tests/scenarios/quest_events_g7b.rs tests/scenarios/quest_events_more_g7b.rs	event_command
+EVENT_COMMAND	present	crates/zone/src/chat.rs	tests/g7c/lua_actions.rs tests/g7c/lua_buff.rs tests/g7c/lua_client_book.rs tests/g7c/lua_client_calls.rs tests/g7c/lua_client_dz.rs tests/g7c/lua_client_kick.rs tests/g7c/lua_client_msgs.rs tests/g7c/lua_client_state.rs tests/g7c/lua_client_tasks.rs tests/g7c/lua_corpse.rs tests/g7c/lua_db_random.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_eq_tasks.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_mob_buffs.rs tests/g7c/lua_mob_misc.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_packet.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/g7c/lua_spell.rs tests/g7c/lua_stat_bonuses.rs tests/g7c/lua_zone_class.rs tests/scenarios/quest_events_g7b.rs tests/scenarios/quest_events_more_g7b.rs	event_command
 EVENT_DROP_ITEM	present	crates/zone/src/doors.rs	tests/scenarios/gm_events_item_script.rs	event_drop_item
 EVENT_DESTROY_ITEM	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_item_script.rs	event_destroy_item
 EVENT_FEIGN_DEATH	present	crates/zone/src/feign.rs	tests/scenarios/gm_events_feign.rs	event_feign_death
@@ -116,8 +116,8 @@ EVENT_DESPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/scenarios/gm_event
 EVENT_BOT_CREATE	present	crates/zone/src/bot/commands/manage.rs	tests/scenarios/bot_commands_more.rs	event_bot_create
 EVENT_AUGMENT_INSERT_CLIENT	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_augment.rs	event_augment_insert_client
 EVENT_AUGMENT_REMOVE_CLIENT	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_augment.rs	event_augment_remove_client
-EVENT_EQUIP_ITEM_BOT	present	crates/zone/src/bot/trade.rs		event_equip_item_bot
-EVENT_UNEQUIP_ITEM_BOT	present	crates/zone/src/bot/trade.rs		event_unequip_item_bot
+EVENT_EQUIP_ITEM_BOT	present	crates/zone/src/bot/trade.rs	tests/scenarios/bot_commands_more.rs	event_equip_item_bot
+EVENT_UNEQUIP_ITEM_BOT	present	crates/zone/src/bot/commands/inventory.rs	tests/scenarios/bot_commands_more.rs	event_unequip_item_bot
 EVENT_DAMAGE_GIVEN	present	crates/zone/src/quest_mob_query.rs	tests/scenarios/quest_events_g7b.rs	event_damage_given
 EVENT_DAMAGE_TAKEN	present	crates/zone/src/quest_mob_query.rs	tests/scenarios/quest_events_g7b.rs	event_damage_taken
 EVENT_ITEM_CLICK_CLIENT	present	crates/zone/src/item_scripts.rs	tests/scenarios/gm_events_item_click.rs	event_item_click_client

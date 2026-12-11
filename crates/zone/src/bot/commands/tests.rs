@@ -2958,6 +2958,10 @@ async fn a_spell_script_hears_a_spell_effect_on_a_bot() {
         s.quest_flush().await;
         let hp = s.entity.npcs[&bot].current_hp;
         assert_eq!(hp > 100, !script, "script {script}: hp {hp}");
+        if script {
+            let raised = crate::quest::RAISED_SPELL_EVENTS.with(|v| v.borrow().clone());
+            assert_eq!(raised, [crate::quest::Event::SpellEffectBot]);
+        }
     }
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -2978,4 +2982,80 @@ async fn the_lua_camp_all_bots_camps_the_owners_bots_at_once() {
     assert!(s.entity.npcs[&cleric].p_depop);
     s.quest_do(camp(0)).await;
     assert!(s.entity.npcs[&warrior].p_depop);
+}
+
+/// spell_effects.cpp:3920: a bot's buff tic raises EVENT_SPELL_EFFECT_BUFF_TIC_BOT (not the NPC event), and a non-zero answer of the spell's script skips the tic's effects.
+#[tokio::test]
+async fn a_buff_tic_on_a_bot_raises_the_bot_event_and_can_skip_the_tic() {
+    use crate::spell_effects::tests::spell;
+    for (script, hp) in [(false, 93), (true, 100)] {
+        crate::timer::set_for_test(0);
+        let (mut s, id) = server();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let bot = spawned(&mut s, id, 1, "Bota", 1);
+        let dot = spell(100, 0, -7, 5, true);
+        s.spells.insert_for_test(dot.clone());
+        let dir = if script {
+            Some(crate::quest_events_raised::scripts(
+                &mut s,
+                &[(
+                    "global/spells/100.lua",
+                    "function event_spell_buff_tic(e) return 1 end",
+                )],
+            ))
+        } else {
+            None
+        };
+        {
+            let n = s.entity.npcs.get_mut(&bot).unwrap();
+            n.max_hp = 100;
+            n.current_hp = 100;
+        }
+        let mob = s.spell_mob(id).unwrap();
+        s.land_spell(id, bot, &mob, &dot).await;
+        crate::timer::set_for_test(6001);
+        s.process_spell_ticks().await;
+        s.quest_flush().await;
+        assert_eq!(s.entity.npcs[&bot].current_hp, hp, "script {script}");
+        if let Some(dir) = dir {
+            let raised = crate::quest::RAISED_SPELL_EVENTS.with(|v| v.borrow().clone());
+            assert!(
+                raised.contains(&crate::quest::Event::SpellEffectBuffTicBot)
+                    && !raised.contains(&crate::quest::Event::SpellEffectBuffTicNpc),
+                "{raised:?}"
+            );
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
+/// `Mob::SpellOnTarget` (spells.cpp): a client's beneficial single target spell lands on its bot, as on any mob it is
+/// aimed at; a bot is on its owner's side, so the target list keeps it.
+#[tokio::test]
+async fn a_clients_single_target_buff_lands_on_its_bot() {
+    use crate::spell_effects::tests::spell;
+    let (mut s, id) = server();
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    let bot = spawned(&mut s, id, 1, "Bota", 1);
+    let mut buff = spell(4000, 1, 5, 10, false);
+    buff.formula.target_type = 5;
+    buff.range = 100.0;
+    s.spells.insert_for_test(buff.clone());
+    assert_eq!(s.spell_target_list(id, bot, &buff), [bot]);
+    // and never a target of the owner's detrimental spells (IsAttackAllowed): a single target one, or an area one
+    let mut bolt = spell(4001, 0, -5, 0, true);
+    bolt.formula.target_type = 5;
+    bolt.range = 100.0;
+    s.spells.insert_for_test(bolt.clone());
+    assert!(s.spell_target_list(id, bot, &bolt).is_empty());
+    let mut blast = spell(4002, 0, -5, 0, true);
+    blast.formula.target_type = 8;
+    blast.range = 100.0;
+    blast.aoe_range = 50.0;
+    s.spells.insert_for_test(blast.clone());
+    assert!(!s.spell_target_list(id, bot, &blast).contains(&bot));
 }

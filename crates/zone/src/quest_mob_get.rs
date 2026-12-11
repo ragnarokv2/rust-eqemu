@@ -1140,7 +1140,14 @@ impl Server {
                 "WAR", "CLR", "PAL", "RNG", "SHD", "DRU", "MNK", "BRD", "ROG", "SHM", "NEC", "WIZ",
                 "MAG", "ENC", "BST", "BER",
             ]
-            .get(usize::from(class).wrapping_sub(1))
+            // `Client::GetBaseClass` is the profile's class (`SetBaseClass` changes it, the mob's class stays)
+            .get(
+                self.entity
+                    .clients
+                    .get(&id)
+                    .map_or(usize::from(class), |c| c.pp.class_ as usize)
+                    .wrapping_sub(1),
+            )
             .copied()
             .unwrap_or("UNK")
             .into(),
@@ -2701,6 +2708,10 @@ mod tests {
         assert_eq!(gs(&s, id, "AccountName").as_deref(), Some("acct1"));
         assert_eq!(gs(&s, id, "GetRaceAbbreviation").as_deref(), Some("IKS"));
         assert_eq!(gs(&s, id, "GetClassAbbreviation").as_deref(), Some("SHD"));
+        // `Client::GetBaseClass` is the profile's class: SetBaseClass moves the abbreviation, not the mob's class
+        s.entity.clients.get_mut(&id).unwrap().pp.class_ = 4;
+        assert_eq!(gs(&s, id, "GetClassAbbreviation").as_deref(), Some("RNG"));
+        s.entity.clients.get_mut(&id).unwrap().pp.class_ = 5;
         assert_eq!(get(&s, id, "IsAutoFireEnabled"), Some(0.0));
         s.quest_mob_set(id, "SetDuelTarget", [9.0, 0.0, 0.0, 0.0]);
         s.quest_mob_set(id, "SetDueling", [1.0, 0.0, 0.0, 0.0]);

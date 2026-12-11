@@ -4423,5 +4423,12 @@ rules	Bots:PreventBotCampOnFD	excluded		no reader: the rule is declared in commo
 rules	Bots:PreventBotCampOnEngaged	excluded		no reader: the rule is declared in common/ruletypes.h and nothing in zone/ world/ common/ reads it (grep)
 rules	Bots:AllowApplyPotionCommand	excluded		only bot_command_apply_potion reads it, which is declared in bot_command.h but never registered with bot_command_add, so no `^` line reaches it (grep zone/)
 rules	Bots:RestrictApplyPotionToRogue	excluded		only bot_command_apply_potion reads it, which is declared in bot_command.h but never registered with bot_command_add, so no `^` line reaches it (grep zone/)
+rules	Bots:CommandSpellRank	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	Bots:PreferNoManaCommandSpells	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	Bots:MezFailDelay	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	Bots:MezAEFailDelay	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	Bots:MinGroupHealTargets	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	Bots:MinGroupCureTargets	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+functions	zone/bot.cpp Bot::IsValidSubType	excluded		no caller: grep of IsValidSubType over zone/ world/ common/ finds only the definition and its declaration
 quest-events	EVENT_SPELL_EFFECT_BOT	present	crates/zone/src/spell_effects.rs	crate::quest::Event::SpellEffectBot
 quest-events	EVENT_SPELL_EFFECT_BUFF_TIC_BOT	present	crates/zone/src/spell_effects.rs	crate::quest::Event::SpellEffectBuffTicBot

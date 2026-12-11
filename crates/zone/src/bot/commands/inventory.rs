@@ -237,7 +237,7 @@ impl Server {
                 possessions_slot_name(slot as i16)
             ),
         );
-        // EVENT_UNEQUIP_ITEM_BOT: no bot script here
+        self.bot_item_event(bot, crate::quest::Event::UnequipItemBot, &inst, slot as i16);
     }
 
     /// `bot_command_inventory_give` (bot_inventory.cpp:36): the item on the cursor goes to the bot (to the slot

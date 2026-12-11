@@ -279,7 +279,8 @@ impl Server {
             }
             // the lowest Magician level of each summon spell the bot knows, by the spell's teleport_zone name
             let mut min = [255u8; 5];
-            for sid in self.bot_spells_by_spell_type(b, crate::bot::spells::types::PET) {
+            for pick in self.bot_spells_by_spell_type(b, crate::bot::spells::types::PET) {
+                let sid = pick.spell_id;
                 let Some(sp) = self.spells.get(sid) else {
                     continue;
                 };

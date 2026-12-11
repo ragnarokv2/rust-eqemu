@@ -187,6 +187,7 @@ pub mod log_relay;
 pub mod loop_stats;
 pub mod loot;
 pub mod merc;
+pub mod merc_buffs;
 pub mod merc_mob;
 pub mod merchant;
 pub mod metrics;
@@ -309,6 +310,7 @@ pub mod quest_instances;
 mod quest_item_fields;
 mod quest_learn;
 mod quest_lookup;
+mod quest_merc;
 mod quest_mob_get;
 mod quest_mob_more;
 mod quest_mob_ops;
@@ -531,6 +533,8 @@ pub struct Server {
     pub bot_commands: bot::commands::BotCommands,
     /// the heal rotations of the bots (bot/heal_rotation.rs)
     pub heal_rotations: bot::heal_rotation::HealRotations,
+    /// `BotDatabase::commanded_spell_type_min_levels`
+    pub bot_min_levels: bot::spells::min_levels::MinLevels,
     pub udp_tx: Sender<(std::net::SocketAddr, Vec<u8>)>,
     pub udp_rx: Option<Receiver<(std::net::SocketAddr, Vec<u8>)>>,
     /// timing of `serve`'s arms, for the soak report (None = off)
@@ -733,6 +737,7 @@ impl Server {
             gm_commands: Default::default(),
             bot_commands: Default::default(),
             heal_rotations: Default::default(),
+            bot_min_levels: Default::default(),
             udp_tx,
             udp_rx: Some(udp_rx),
             loop_stats: None,

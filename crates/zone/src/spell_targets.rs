@@ -1135,6 +1135,7 @@ mod tests {
             is_group_leader: false,
             is_raid_leader: false,
             is_looter: false,
+            bot_id: 0,
             main_assister: 0,
             main_marker: 0,
         }

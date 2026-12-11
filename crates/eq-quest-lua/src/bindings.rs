@@ -29,11 +29,12 @@ pub(crate) struct Spell {
 /// luabind classes are global tables that scripts and Lua modules extend (`function Client:Foo()`):
 /// every bound class gets one, and a method missing on the userdata falls back to the tables of its
 /// class chain (Client -> Mob -> Entity), like luabind's class inheritance.
-pub(crate) const CLASSES: [&str; 19] = [
+pub(crate) const CLASSES: [&str; 20] = [
     "Entity",
     "Mob",
     "Client",
     "NPC",
+    "Merc",
     "Corpse",
     "Spell",
     "ItemInst",
@@ -126,6 +127,9 @@ impl UserData for Ent {
         m.add_meta_method(MetaMethod::Index, |lua, e, key: Value| {
             let chain: &[&str] = match e.r.kind {
                 EntKind::Client => &["Client", "Mob", "Entity"],
+                EntKind::Npc if e.host.mob_get(e.r.id, "IsMerc", [0.0; 2]) == Some(1.0) => {
+                    &["Merc", "Mob", "Entity"]
+                }
                 EntKind::Npc => &["NPC", "Mob", "Entity"],
                 EntKind::Corpse => &["Corpse", "Mob", "Entity"],
                 EntKind::Null => &["Mob", "Entity"],
@@ -343,7 +347,7 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
             g.set(c, lua.create_table()?)?;
         }
         // luabind::constructor<>(): `Client()`, `NPC()`, `Mob()` ... make a null object
-        for c in ["Entity", "Mob", "Client", "NPC", "Corpse"] {
+        for c in ["Entity", "Mob", "Client", "NPC", "Merc", "Corpse"] {
             let Some(inn) = me.upgrade() else { break };
             let host = inn.host.clone();
             let mt = lua.create_table()?;

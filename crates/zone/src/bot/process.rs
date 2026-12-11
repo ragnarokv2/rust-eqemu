@@ -24,6 +24,9 @@ pub struct ProcessState {
     pub hp_update: Timer,
     /// `last_hp_percent`
     pub last_hp_percent: i32,
+    /// `BotCastPet` of a wizard: the familiar buff (spell, slot) whose `MakePet` runs in the next `Process`,
+    /// which is async (the spell AI is not)
+    pub pending_familiar: Option<(u16, usize)>,
 }
 
 impl Default for ProcessState {
@@ -38,6 +41,7 @@ impl Default for ProcessState {
             auto_save,
             hp_update: Timer::new(2000),
             last_hp_percent: 0,
+            pending_familiar: None,
         }
     }
 }
@@ -110,6 +114,18 @@ impl Server {
         if b.owner.is_none() {
             return;
         }
+        let familiar = self
+            .entity
+            .npcs
+            .get_mut(&id)
+            .and_then(|n| n.bot.as_deref_mut())
+            .and_then(|b| b.process.pending_familiar.take());
+        if let Some((spell, slot)) = familiar {
+            self.bot_make_familiar(id, spell, slot).await;
+        }
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
         if n.p_depop {
             if let Some(b) = self
                 .entity

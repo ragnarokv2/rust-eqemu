@@ -61,6 +61,8 @@ pub struct MercTemplate {
 pub struct MercTemplates {
     pub templates: BTreeMap<u32, MercTemplate>,
     pub stance_list: HashMap<u32, Vec<MercStanceInfo>>,
+    /// `Zone::merc_spells_list`: by class
+    pub spell_list: HashMap<u32, Vec<MercSpellEntry>>,
 }
 
 /// zone/zonedb.h `MercInfo`: one of the owner's mercenary slots
@@ -112,6 +114,36 @@ pub struct MercState {
     pub suspended: bool,
     /// `GetStance()`
     pub stance: u32,
+    /// `merc_spells` (`Merc::LoadMercenarySpells`): the spells of the merc's class, proficiency and level,
+    /// the highest slot first
+    pub spells: Vec<MercSpell>,
+}
+
+/// zone/zonedb.h `MercSpellEntry`: a row of `merc_spell_list_entries` of a class and proficiency
+#[derive(Clone, Copy, Debug)]
+pub struct MercSpellEntry {
+    pub proficiency_id: u8,
+    pub spell_id: u16,
+    /// 0 = never, must be one (and only one) of the defined spell types
+    pub kind: u32,
+    /// 0 = all stances, + = only this stance, - = all except this stance
+    pub stance: i16,
+    pub min_level: u8,
+    pub max_level: u8,
+    pub slot: i16,
+    pub proc_chance: u16,
+}
+
+/// zone/merc.h `MercSpell`: a spell of one merc
+#[derive(Clone, Copy, Debug)]
+pub struct MercSpell {
+    pub spell_id: u16,
+    pub kind: u32,
+    pub stance: i16,
+    pub slot: i16,
+    pub proc_chance: u16,
+    /// when the merc can cast it next
+    pub time_cancast: u32,
 }
 
 impl MercTemplates {
@@ -253,10 +285,49 @@ impl Server {
             }
         }
         if let Some(z) = self.zone.as_mut() {
+            t.spell_list = std::mem::take(&mut z.merc.spell_list);
             z.merc = t;
         }
     }
 
+    /// `Zone::LoadMercenarySpells` (zone/zone.cpp:818); read only with `Mercs:AllowMercs`.
+    pub async fn load_mercenary_spells(&mut self) {
+        let db = self.db.clone();
+        let rows = db
+            .raw(&format!(
+                "SELECT msl.class_id, msl.proficiency_id, msle.spell_id, msle.spell_type, \
+                 msle.stance_id, msle.minlevel, msle.maxlevel, msle.slot, msle.procChance \
+                 FROM {} msl, {} msle \
+                 WHERE msle.merc_spell_list_id = msl.merc_spell_list_id \
+                 ORDER BY msl.class_id, msl.proficiency_id, msle.spell_type, msle.minlevel, msle.slot",
+                db.t("merc_spell_lists"),
+                db.t("merc_spell_list_entries")
+            ))
+            .await;
+        let mut list: HashMap<u32, Vec<MercSpellEntry>> = HashMap::new();
+        for r in rows {
+            let n = |i: usize| crate::db::cell_u32(&r, i);
+            let signed = |i: usize| {
+                crate::db::cell(&r, i).map_or(0, |v| eq_db_repos::cparse::atoi(v.as_bytes()))
+            };
+            list.entry(n(0)).or_default().push(MercSpellEntry {
+                proficiency_id: n(1) as u8,
+                spell_id: n(2) as u16,
+                kind: n(3),
+                stance: signed(4) as i16,
+                min_level: n(5) as u8,
+                max_level: n(6) as u8,
+                slot: signed(7) as i16,
+                proc_chance: n(8) as u16,
+            });
+        }
+        if let Some(z) = self.zone.as_mut() {
+            z.merc.spell_list = list;
+        }
+    }
+
+    /// `Zone::LoadMercenaryTemplates` and `LoadMercenarySpells` replace their own parts only: keep what
+    /// the other loaded.
     fn merc_templates(&self) -> Option<&MercTemplates> {
         self.zone.as_ref().map(|z| &z.merc)
     }

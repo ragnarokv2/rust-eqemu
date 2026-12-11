@@ -2119,3 +2119,55 @@ async fn timer_sets_reads_and_clears() {
         vec!["Alpha says, 'I do not have that timer currently.'"]
     );
 }
+
+/// `BotDatabase::SaveBotBlockedBuffs` / `LoadBotBlockedBuffs` (bot_database.cpp:2466-2571): the entries that
+/// block something are saved and come back; a list with nothing in it leaves no rows.
+#[tokio::test]
+async fn a_bot_blocked_buff_list_is_saved_and_loaded() {
+    itest::with_scratch(&[], |db| async move {
+        let prefix = db.t("");
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+        for q in eq_db_repos::bot_scratch::statements(&prefix) {
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+        }
+        let (mut s, _) = itest::server(0, db.clone(), vec![]);
+        s.rules.set("Bots:Enabled", "true");
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(500, 0, 1, 0, false));
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(501, 0, 1, 0, false));
+        let id = client(&mut s, "Owner", 9_100_003, 0);
+        let bot = spawned(&mut s, id, 4, "Blocky", 2);
+        s.bot_set_blocked_buff(bot, 500, true, false);
+        s.bot_set_blocked_buff(bot, 501, true, true);
+        assert!(s.bot_save_blocked_buffs(bot).await);
+        let rows = db
+            .raw(&format!(
+                "SELECT `spell_id` FROM `{prefix}bot_blocked_buffs` WHERE `bot_id` = 4"
+            ))
+            .await;
+        assert_eq!(rows.len(), 2);
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .blocked_buffs
+            .clear();
+        s.bot_load_blocked_buffs(bot).await;
+        assert!(s.bot_is_blocked_buff(bot, 500, false) && s.bot_is_blocked_buff(bot, 501, true));
+        // nothing blocked: the rows go and nothing is written
+        s.bot_set_blocked_buff(bot, 500, false, false);
+        s.bot_set_blocked_buff(bot, 501, false, true);
+        assert!(s.bot_save_blocked_buffs(bot).await);
+        let rows = db
+            .raw(&format!("SELECT 1 FROM `{prefix}bot_blocked_buffs`"))
+            .await;
+        assert!(rows.is_empty());
+    })
+    .await;
+}

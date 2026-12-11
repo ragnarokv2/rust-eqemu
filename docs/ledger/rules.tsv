@@ -764,7 +764,7 @@ Bots:AllowCastAAs	present	crates/zone/src/bot/commands/cast.rs	-	bool
 Bots:AllowMagicianEpicPet	present	crates/zone/src/bot/commands/pets.rs	-	bool
 Bots:AllowMagicianEpicPetLevel	present	crates/zone/src/bot/commands/pets.rs	-	int
 Bots:RequiredMagicianEpicPetItemID	present	crates/zone/src/bot/commands/pets.rs	-	int
-Bots:EpicPetSpellName	missing		-	string
+Bots:EpicPetSpellName	present	crates/zone/src/bot/pets.rs	-	string
 Bots:ReclaimEnergySpellID	present	crates/zone/src/bot/commands/pets.rs	-	int
 Bots:UseSpellPulling	missing		-	bool
 Bots:PullSpellID	missing		-	int
@@ -810,7 +810,7 @@ Bots:AllowCommandedLull	present	crates/zone/src/bot/commands/cast.rs	-	bool
 Bots:CampTimer	missing		-	int
 Bots:SendClassRaceOnHelp	present	crates/zone/src/bot/commands/actions.rs	-	bool
 Bots:AllowCrossGroupRaidAssist	missing		-	bool
-Bots:AllowBotBlockedBuffs	present	crates/zone/src/bot/spells/casting.rs	-	bool
+Bots:AllowBotBlockedBuffs	present	crates/zone/src/blocked_buffs.rs	-	bool
 Bots:ZonesWithSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
 Bots:ZoneSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string
 Bots:ZonesWithForcedSpawnLimits	present	crates/eq-quest-lua/src/bot_api.rs	-	string

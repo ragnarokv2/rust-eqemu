@@ -13,6 +13,10 @@ enum Who {
     Mob,
     Npc,
     Client,
+    /// a `Merc` (`Lua_Merc`: the zone says whether the entity is one)
+    Merc,
+    /// `Client` and `Merc` both have the method (`Sit`, `Stand`)
+    ClientOrMerc,
 }
 
 #[derive(Clone, Copy)]
@@ -36,6 +40,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetReverseFactionCon", Mob, Int),
     ("IsEliteMaterialItem", Mob, Int),
     ("GetHerosForgeModel", Mob, Int),
+    ("GetSkill", Mob, Int),
     ("GetSkillDmgAmt", Mob, Int),
     ("GetMeleeDamageMod_SE", Mob, Int),
     ("GetMeleeMinDamageMod_SE", Mob, Int),
@@ -51,6 +56,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("IsControllableBoat", Mob, Bool),
     ("IsHorse", Mob, Bool),
     ("IsPetOwnerNPC", Mob, Bool),
+    ("IsPetOwnerBot", Mob, Bool),
     ("IsPetOwnerOfClientBot", Mob, Bool),
     ("HasSpellEffect", Mob, Bool),
     ("HasProcs", Mob, Bool),
@@ -266,6 +272,24 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetWeaponDamageBonus", Mob, Int),
     ("CalcEXP", Client, Int),
     ("GetInstrumentMod", Client, Int),
+    // lua_merc.cpp
+    ("GetCostFormula", Merc, Int),
+    ("GetHatedCount", Merc, Int),
+    ("GetMaxMeleeRangeToTarget", Merc, Float),
+    ("GetMercenaryCharacterID", Merc, Int),
+    ("GetMercenaryID", Merc, Int),
+    ("GetMercenaryNameType", Merc, Int),
+    ("GetMercenaryOwner", Merc, Ent),
+    ("GetMercenarySubtype", Merc, Int),
+    ("GetMercenaryTemplateID", Merc, Int),
+    ("GetMercenaryType", Merc, Int),
+    ("GetOwnerOrSelf", Merc, Ent),
+    ("GetProficiencyID", Merc, Int),
+    ("GetStance", Merc, Int),
+    ("GetTierID", Merc, Int),
+    ("HasOrMayGetAggro", Merc, Bool),
+    ("IsMercenaryCaster", Merc, Bool),
+    ("IsMercenaryCasterCombatRange", Merc, Bool),
 ];
 
 /// (Lua name, class): `MobOp::Set { key: name, args }` with the numeric arguments of the call
@@ -361,8 +385,8 @@ const SETTERS: &[(&str, Who)] = &[
     ("AddPlatinum", Client),
     ("AddPVPPoints", Client),
     ("SetHunger", Client),
-    ("Stand", Client),
-    ("Sit", Client),
+    ("Stand", ClientOrMerc),
+    ("Sit", ClientOrMerc),
     ("Duck", Client),
     ("Freeze", Client),
     ("UnFreeze", Client),
@@ -417,13 +441,18 @@ const SETTERS: &[(&str, Who)] = &[
     ("UntrainDiscAll", Client),
     ("LearnDisciplines", Client),
     ("SetDestructibleObject", Mob),
+    ("ScaleStats", Merc),
 ];
 
 fn allowed(e: &Ent, who: Who, name: &str) -> mlua::Result<bool> {
+    let is_merc = || e.host.mob_get(e.r.id, "IsMerc", [0.0; 2]) == Some(1.0);
     let ok = match (who, e.r.kind) {
         (_, EntKind::Null) => return Ok(false),
         (Mob, _) => true,
         (Npc, EntKind::Npc) | (Client, EntKind::Client) => true,
+        (Merc, EntKind::Npc) => is_merc(),
+        (ClientOrMerc, EntKind::Client) => true,
+        (ClientOrMerc, EntKind::Npc) => is_merc(),
         _ => false,
     };
     if ok {
@@ -752,4 +781,22 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         });
     }
+    // Lua_Merc::Suspend: false without an owner in the zone (`Merc::Suspend`), else the merc is suspended once
+    // the script's event is over
+    m.add_method("Suspend", |_, e, ()| {
+        if !allowed(e, Merc, "Suspend")? {
+            return Ok(false);
+        }
+        let ok = e.host.mob_get(e.r.id, "MercHasOwner", [0.0; 2]) == Some(1.0);
+        if ok {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::Set {
+                    key: "MercSuspend",
+                    args: [0.0; 4],
+                },
+            });
+        }
+        Ok(ok)
+    });
 }

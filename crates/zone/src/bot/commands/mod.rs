@@ -136,7 +136,7 @@ impl BotCommands {
 impl Server {
     /// `bot_command_init` (bot_command.cpp:65-304): the table, then the access levels and aliases of
     /// `bot_command_settings`; commands without a row are inserted, rows without a command deleted.
-    /// Not yet: `Bots:RunSpellTypeChecksOnBoot` and `MapCommandedSpellTypeMinLevels` (B6).
+    /// Not yet: `Bots:RunSpellTypeChecksOnBoot`.
     pub async fn bot_command_init(&mut self) {
         let mut cmds = BotCommands::built_in();
         cmds.loaded = true;
@@ -184,6 +184,7 @@ impl Server {
                 ))
                 .await;
         }
+        self.bot_map_commanded_spell_type_min_levels().await;
         // the C++ walks a copy of the list, in name order: an alias added below is not walked
         let names: Vec<(String, usize)> = cmds.list.iter().map(|(k, v)| (k.clone(), *v)).collect();
         let mut injected: Vec<String> = vec![];

@@ -1321,6 +1321,32 @@ mod tests {
         assert_eq!(s.entity.clients[&client].combat_hp(), 470);
     }
 
+    /// A bot is an NPC with a worn weapon: its landed hits try that weapon's proc too (`Bot::Attack` ->
+    /// `TryCombatProcs`, bot.cpp:2449), with the proc rate of the weapon's delay in the hand it swung.
+    #[tokio::test]
+    async fn a_bot_hit_tries_its_weapon_procs() {
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, client, _npc) = world();
+        s.spells.insert_for_test(nuke(800, 30));
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Procbot".into(),
+            race: 1,
+            class_: 1,
+            level: 30,
+            hp: 500,
+            ..Default::default()
+        };
+        let bot = s.add_bot(bot_from_data(&row, None));
+        let w = weapon(800, 0, 0);
+        s.entity.npcs.get_mut(&bot).unwrap().equipment[SLOT_PRIMARY as usize] =
+            Some(w.item.clone());
+        s.npc_hit_procs(bot, client, SLOT_PRIMARY).await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), 470);
+    }
+
     /// Edit a test buff's spell: more effects, a hit count.
     fn tweak(s: &mut Server, spell: u16, f: impl FnOnce(&mut SpellData)) {
         let mut d = (**s.spells.get(spell).unwrap()).clone();

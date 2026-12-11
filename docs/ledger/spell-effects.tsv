@@ -21,7 +21,7 @@ unit	state	rust	eq-bot	note
 18 Lull	present	crates/zone/src/bot/commands/cast.rs	-	named constant
 19 AddFaction	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 20 Blind	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-21 Stun	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
+21 Stun	present	crates/zone/src/bot/commands/spell_family.rs	-	named constant
 22 Charm	present	crates/zone/src/bot/commands/cast.rs	-	named constant
 23 Fear	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
 24 Stamina	present	crates/zone/src/spell_bonuses.rs	-	match arm
@@ -74,7 +74,7 @@ unit	state	rust	eq-bot	note
 71 NecPet	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 72 PreserveCorpse	excluded	no upstream code names it	-	
 73 BindSight	present	crates/zone/src/spell_client_ops.rs	-	named constant
-74 FeignDeath	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
+74 FeignDeath	present	crates/zone/src/bot/evade.rs	-	named constant
 75 VoiceGraft	present	crates/zone/src/spell_data.rs	-	named constant
 76 Sentinel	present	crates/zone/src/spell_effects.rs	-	match arm
 77 LocateCorpse	present	crates/zone/src/spell_effects.rs	-	match arm
@@ -83,7 +83,7 @@ unit	state	rust	eq-bot	note
 80 EnchantLight	excluded	no upstream code names it	-	
 81 Revive	present	crates/zone/src/bot/spells/cast.rs	-	SE_ constant
 82 SummonPC	present	crates/zone/src/quest_spell_preds.rs	-	match arm
-83 Teleport	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
+83 Teleport	present	crates/zone/src/bot/commands/pets.rs	-	named constant
 84 TossUp	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 85 WeaponProc	present	crates/zone/src/procs.rs	-	named constant
 86 Harmony	present	crates/zone/src/innates.rs	-	named constant
@@ -101,7 +101,7 @@ unit	state	rust	eq-bot	note
 98 AttackSpeed2	present	crates/zone/src/buffs.rs	-	comparison
 99 Root	present	crates/zone/src/bot/spells/immunity.rs	-	SE_ constant
 100 HealOverTime	present	crates/zone/src/bot/spells/selectors.rs	-	argument
-101 CompleteHeal	present	crates/zone/src/bot/heal_rotation.rs	-	named constant
+101 CompleteHeal	present	crates/zone/src/bot/client_settings.rs	-	named constant
 102 Fearless	present	crates/zone/src/aa_bonuses.rs	-	match arm
 103 CallPet	present	crates/zone/src/spell_effects.rs	-	match arm
 104 Translocate	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
@@ -154,7 +154,7 @@ unit	state	rust	eq-bot	note
 151 SuspendPet	present	crates/zone/src/spell_effects.rs	-	comparison
 152 TemporaryPets	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 153 BalanceHP	present	crates/zone/src/spell_effects.rs	-	match arm
-154 DispelDetrimental	present	crates/zone/src/spell_dispel.rs	-	match arm
+154 DispelDetrimental	present	crates/zone/src/merc_cast.rs	-	argument
 155 SpellCritDmgIncrease	present	crates/zone/src/spell_crit.rs	-	argument
 156 IllusionCopy	present	crates/zone/src/spell_effects.rs	-	match arm
 157 SpellDamageShield	present	crates/zone/src/spell_mods.rs	-	argument
@@ -199,7 +199,7 @@ unit	state	rust	eq-bot	note
 196 StrikeThrough	present	crates/zone/src/aa_bonuses.rs	-	match arm
 197 SkillDamageTaken	present	crates/zone/src/spell_bonuses.rs	-	match arm
 198 CurrentEnduranceOnce	present	crates/zone/src/spell_effects.rs	-	match arm
-199 Taunt	present	crates/zone/src/spell_effects.rs	-	match arm
+199 Taunt	present	crates/zone/src/merc_cast.rs	-	argument
 200 ProcChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
 201 RangedProc	present	crates/zone/src/procs.rs	-	named constant
 202 IllusionOther	present	crates/zone/src/spell_effects.rs	-	match arm
@@ -251,7 +251,7 @@ unit	state	rust	eq-bot	note
 248 SecondaryForte	present	crates/zone/src/gm_training.rs	-	argument
 249 SecondaryDmgInc	present	crates/zone/src/aa_bonuses.rs	-	match arm
 250 SpellProcChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
-251 ConsumeProjectile	present	crates/zone/src/special_attacks.rs	-	argument
+251 ConsumeProjectile	present	crates/zone/src/bot/ranged.rs	-	argument
 252 FrontalBackstabChance	present	crates/zone/src/special_attacks.rs	-	argument
 253 FrontalBackstabMinDmg	present	crates/zone/src/aa_bonuses.rs	-	match arm
 254 Blank	present	crates/zone/src/buffs.rs	-	match arm
@@ -283,7 +283,7 @@ unit	state	rust	eq-bot	note
 280 PetFlurry	present	crates/zone/src/pets.rs	-	argument
 281 FeignedMinion	present	crates/zone/src/pets.rs	-	match arm
 282 ImprovedBindWound	present	crates/zone/src/mend.rs	-	argument
-283 DoubleSpecialAttack	present	crates/zone/src/special_attacks.rs	-	argument
+283 DoubleSpecialAttack	present	crates/zone/src/bot/class_attacks.rs	-	argument
 284 LoHSetHeal	excluded	no upstream code names it	-	
 285 NimbleEvasion	excluded	NimbleEvasion is stored and nothing reads it	-	evidence.tsv
 286 FcDamageAmt	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)

@@ -1234,6 +1234,7 @@ impl Server {
     pub(crate) fn refresh_npc_item_bonuses(&mut self) {
         let non_pets = self.rules.b("NPC:UseItemBonusesForNonPets");
         let mut bot_ids = vec![];
+        let mut merc_ids = vec![];
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for id in ids {
             let Some(n) = self.entity.npcs.get(&id) else {
@@ -1284,8 +1285,8 @@ impl Server {
                     // Bot::CalcMaxHP / CalcMaxMana instead of the NPC's
                     bot_ids.push(id);
                 } else if n.merc.is_some() {
-                    // Merc::CalcMaxHP / CalcMaxMana
-                    crate::merc_mob::merc_calc_vitals(n);
+                    // Merc::CalcMaxHP / CalcMaxMana / CalcMaxEndurance
+                    merc_ids.push(id);
                 } else {
                     crate::spell_effects::npc_calc_max_hp(n);
                 }
@@ -1293,6 +1294,9 @@ impl Server {
         }
         for id in bot_ids {
             self.bot_calc_vitals(id);
+        }
+        for id in merc_ids {
+            self.merc_calc_vitals(id);
         }
     }
 
@@ -1316,6 +1320,8 @@ impl Server {
         for id in bots {
             self.bot_process(id).await;
         }
+        // Merc::Process (merc_process.rs): a merc is never given NPC::Process
+        self.merc_process_all().await;
         self.scan_npc_aggro();
         self.npc_to_npc_aggro_scan();
         self.sync_aggro();
@@ -1352,11 +1358,36 @@ impl Server {
             })
             .collect();
         // the bots' AI plans (bot/ai.rs: group, follow mob)
-        let bot_plans = self.bot_ai_plans();
-        let bot_casting = self.bot_ai_cast_pass(&bot_plans);
+        let mut bot_plans = self.bot_ai_plans();
         let mut outcomes = vec![];
         let mut appearance = vec![];
         let mut updates = vec![];
+        // combat range, positioning and turning come before the casting (bot.cpp:2380-2430)
+        if let Some(z) = self.zone.as_mut() {
+            let sp = &mut z.spawns;
+            let mut ctx = Ctx {
+                map: sp.map.as_ref(),
+                water: sp.water.as_ref(),
+                pathing: sp.pathing.as_mut(),
+                rules: &self.rules,
+                frame_time: sp.frame_time,
+                now: current_time(),
+                out: &mut updates,
+            };
+            for (id, plan) in bot_plans.iter_mut() {
+                if plan.fight
+                    && !plan.returning_move
+                    && let Some(n) = self.entity.npcs.get_mut(id)
+                {
+                    crate::bot::ai::pre_cast(&mut ctx, n, plan, sp.random.as_mut());
+                }
+            }
+        }
+        let mut shots = Vec::new();
+        let bot_casting = self.bot_ai_cast_pass_shots(&bot_plans, &mut shots);
+        for (bot, target) in shots {
+            Box::pin(self.bot_ranged_volley(bot, target)).await;
+        }
         {
             let Some(z) = self.zone.as_mut() else { return };
             let (idle_when_empty, secs_idle) = (z.idle_when_empty, z.seconds_before_idle);
@@ -1388,12 +1419,16 @@ impl Server {
                     }
                     continue;
                 }
+                // a merc's Process (merc_process.rs) ran before the loop; a depopping one goes through the removal
+                if n.merc.is_some() && !n.p_depop {
+                    continue;
+                }
                 // Bot::AI_Process (bot/ai.rs): an engaged bot still falls through to the NPC code
                 if let Some(plan) = bot_plans.get(&id).copied() {
                     if bot_casting.contains(&id) {
                         continue;
                     }
-                    if !n.p_depop && crate::bot::ai::step(&mut ctx, n, plan) {
+                    if !n.p_depop && crate::bot::ai::step(&mut ctx, n, plan, sp.random.as_mut()) {
                         continue;
                     }
                 } else if n.bot.is_some() && !n.p_depop {

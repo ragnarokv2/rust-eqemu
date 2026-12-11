@@ -73,7 +73,7 @@ fn pick_start_city(rows: &[StartZones], city: u32) -> Option<[f32; 4]> {
 /// `Mob::MobAngle(other, ourx, oury)`: the angle in degrees at `other` between where it faces
 /// (`pos` = x, y, z, heading of `other`) and the point (ourx, oury).
 #[allow(clippy::approx_constant)] // the C++ uses 3.1415, kept for the same Sense Heading numbers
-fn mob_angle(pos: [f32; 4], ourx: f32, oury: f32) -> f32 {
+pub(crate) fn mob_angle(pos: [f32; 4], ourx: f32, oury: f32) -> f32 {
     let (mobx, moby) = (-pos[0], pos[1]);
     let mut heading = pos[3] * 360.0 / 512.0;
     if heading < 270.0 {

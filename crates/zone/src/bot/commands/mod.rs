@@ -18,20 +18,28 @@ use crate::gmcmd::Sep;
 pub mod actionable;
 pub mod actions;
 pub mod appearance;
+pub mod base_toggles;
+pub mod blocked_buffs_cmd;
 pub mod cast;
+pub mod copy_settings;
 pub mod db;
+pub mod defaults;
 pub mod heal_rotation;
 pub mod inspect;
 pub mod inventory;
 pub mod itemuse;
 pub mod lists;
 pub mod manage;
+pub mod misc;
 pub mod orders;
 pub mod owner;
 pub mod pets;
 pub mod settings;
+pub mod spell_family;
+pub mod spell_settings;
 pub mod spelltypes;
 pub mod table;
+pub mod timer;
 
 #[cfg(test)]
 mod tests;
@@ -104,6 +112,22 @@ impl BotCommands {
         cmds
     }
 
+    /// `bot_command_aliases.find(arg)` and the aliases of its command: (the command's name when known, the
+    /// aliases of that command in map order, its access).
+    pub fn aliases_of(&self, arg: &str) -> Option<(Option<String>, Vec<String>, i16)> {
+        let target = self.aliases.get(arg)?;
+        let Some(&i) = self.list.get(target).filter(|_| !target.is_empty()) else {
+            return Some((None, Vec::new(), 0));
+        };
+        let shown = self
+            .aliases
+            .iter()
+            .filter(|(_, v)| v.eq_ignore_ascii_case(target))
+            .map(|(k, _)| k.clone())
+            .collect();
+        Some((Some(target.clone()), shown, self.recs[i].access))
+    }
+
     /// The access level of a command by name (tests).
     pub fn access_of(&self, name: &str) -> Option<i16> {
         self.list.get(name).map(|&i| self.recs[i].access)
@@ -113,7 +137,6 @@ impl BotCommands {
 impl Server {
     /// `bot_command_init` (bot_command.cpp:65-304): the table, then the access levels and aliases of
     /// `bot_command_settings`; commands without a row are inserted, rows without a command deleted.
-    /// Not yet: `Bots:RunSpellTypeChecksOnBoot`.
     pub async fn bot_command_init(&mut self) {
         let mut cmds = BotCommands::built_in();
         cmds.loaded = true;
@@ -154,12 +177,30 @@ impl Server {
                 .iter()
                 .map(|k| format!("'{}'", k.replace('\'', "''")))
                 .collect();
-            self.db
+            // UpdateOrphanedBotCommandSettings (bot_database.cpp:150): a failed delete is not logged
+            let deleted = self
+                .db
                 .raw_ok(&format!(
                     "DELETE FROM `{table}` WHERE `bot_command` IN ({})",
                     list.join(",")
                 ))
-                .await;
+                .await
+                .is_some();
+            if deleted {
+                crate::log!(
+                    Info,
+                    "[{}] Orphaned Bot Command{} Deleted",
+                    orphaned.len(),
+                    if orphaned.len() == 1 { "" } else { "s" }
+                );
+            }
+        }
+        if self.rules.b("Bots:RunSpellTypeChecksOnBoot") {
+            crate::log!(
+                BotSpellTypeChecks,
+                "Running SpellType checks. There may be some spells that are mislabeled as incorrect. Use this as a loose guideline."
+            );
+            self.bot_check_spells().await;
         }
         self.bot_map_commanded_spell_type_min_levels().await;
         // the C++ walks a copy of the list, in name order: an alias added below is not walked
@@ -180,12 +221,23 @@ impl Server {
             }
         }
         if !injected.is_empty() {
-            self.db
+            // UpdateInjectedBotCommandSettings (bot_database.cpp:123), with join_pair's quoted pairs
+            let added = self
+                .db
                 .raw_ok(&format!(
                     "REPLACE INTO `{table}`(`bot_command`, `access`) VALUES {}",
                     injected.join(",")
                 ))
-                .await;
+                .await
+                .is_some();
+            if added {
+                crate::log!(
+                    Info,
+                    "[{}] New Bot Command{} Added",
+                    injected.len(),
+                    if injected.len() == 1 { "" } else { "s" }
+                );
+            }
         }
         self.bot_commands = cmds;
     }
@@ -232,6 +284,7 @@ impl Server {
             "bot_command_help" => self.bot_command_help(id, sep),
             "bot_command_bot" => self.bot_command_bot(id, sep).await,
             "bot_command_camp" => self.bot_command_camp(id, sep).await,
+            "bot_command_clone" => self.bot_command_clone(id, sep).await,
             "bot_command_create" => self.bot_command_create(id, sep).await,
             "bot_command_delete" => self.bot_command_delete(id, sep).await,
             "bot_command_list_bots" => self.bot_command_list_bots(id, sep).await,
@@ -244,7 +297,7 @@ impl Server {
             "bot_command_summon" => self.bot_command_summon(id, sep),
             "bot_command_pull" => self.bot_command_pull(id, sep),
             "bot_command_pet" => self.bot_command_pet(id, sep).await,
-            "bot_command_pet_get_lost" => self.bot_command_pet_get_lost(id, sep),
+            "bot_command_pet_get_lost" => self.bot_command_pet_get_lost(id, sep).await,
             "bot_command_pet_remove" => self.bot_command_pet_remove(id, sep),
             "bot_command_pet_set_type" => self.bot_command_pet_set_type(id, sep).await,
             "bot_command_heal_rotation" => self.bot_command_heal_rotation(id, sep).await,
@@ -347,6 +400,123 @@ impl Server {
             "bot_command_stop_melee_level" => self.bot_command_stop_melee_level(id, sep).await,
             "bot_command_spelltype_ids" => self.bot_spell_type_window(id, sep, false),
             "bot_command_spelltype_names" => self.bot_spell_type_window(id, sep, true),
+            "bot_command_spell_holds" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::Holds)
+                    .await
+            }
+            "bot_command_spell_delays" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::Delays)
+                    .await
+            }
+            "bot_command_spell_min_thresholds" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MinThresholds)
+                    .await
+            }
+            "bot_command_spell_max_thresholds" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MaxThresholds)
+                    .await
+            }
+            "bot_command_spell_resist_limits" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::ResistLimits)
+                    .await
+            }
+            "bot_command_spell_aggro_checks" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::AggroChecks)
+                    .await
+            }
+            "bot_command_spell_min_mana_pct" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MinManaPct)
+                    .await
+            }
+            "bot_command_spell_max_mana_pct" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MaxManaPct)
+                    .await
+            }
+            "bot_command_spell_min_hp_pct" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MinHpPct)
+                    .await
+            }
+            "bot_command_spell_max_hp_pct" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::MaxHpPct)
+                    .await
+            }
+            "bot_command_spell_idle_priority" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::IdlePriority)
+                    .await
+            }
+            "bot_command_spell_engaged_priority" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::EngagedPriority)
+                    .await
+            }
+            "bot_command_spell_pursue_priority" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::PursuePriority)
+                    .await
+            }
+            "bot_command_spell_target_count" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::TargetCount)
+                    .await
+            }
+            "bot_command_spell_announce_cast" => {
+                self.bot_command_spell_family(id, sep, spell_family::Kind::AnnounceCast)
+                    .await
+            }
+            "bot_command_spell_list" => self.bot_command_spell_list(id, sep).await,
+            "bot_command_spell_settings_add" => {
+                self.bot_command_spell_settings_add_update(id, sep, false)
+                    .await
+            }
+            "bot_command_spell_settings_update" => {
+                self.bot_command_spell_settings_add_update(id, sep, true)
+                    .await
+            }
+            "bot_command_spell_settings_delete" => {
+                self.bot_command_spell_settings_delete(id, sep).await
+            }
+            "bot_command_spell_settings_list" => {
+                self.bot_command_spell_settings_list(id, sep).await
+            }
+            "bot_command_spell_settings_toggle" => {
+                self.bot_command_spell_settings_toggle(id, sep).await
+            }
+            "bot_spell_info_dialogue_window" => self.bot_spell_info_window(id, sep).await,
+            "bot_command_enforce_spell_list" => self.bot_command_enforce_spell_list(id, sep).await,
+            "bot_command_behind_mob" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::BehindMob)
+                    .await
+            }
+            "bot_command_max_melee_range" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::MaxMeleeRange)
+                    .await
+            }
+            "bot_command_illusion_block" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::IllusionBlock)
+                    .await
+            }
+            "bot_command_distance_ranged" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::DistanceRanged)
+                    .await
+            }
+            "bot_command_sit_hp_percent" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::SitHpPercent)
+                    .await
+            }
+            "bot_command_sit_in_combat" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::SitInCombat)
+                    .await
+            }
+            "bot_command_sit_mana_percent" => {
+                self.bot_command_base_toggle(id, sep, base_toggles::Kind::SitManaPercent)
+                    .await
+            }
+            "bot_command_find_aliases" => self.bot_command_find_aliases(id, sep),
+            "bot_command_bot_settings" => self.bot_command_bot_settings(id, sep).await,
+            "bot_command_precombat" => self.bot_command_precombat(id, sep),
+            "bot_command_set_assistee" => self.bot_command_set_assistee(id, sep),
+            "bot_command_copy_settings" => self.bot_command_copy_settings(id, sep).await,
+            "bot_command_default_settings" => self.bot_command_default_settings(id, sep).await,
+            "bot_command_timer" => self.bot_command_timer(id, sep),
+            "bot_command_blocked_buffs" => self.bot_command_blocked_buffs(id, sep, false).await,
+            "bot_command_blocked_pet_buffs" => self.bot_command_blocked_buffs(id, sep, true).await,
             "bot_command_update" => self.bot_command_update(id, sep),
             "bot_command_cast" => self.bot_command_cast(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,

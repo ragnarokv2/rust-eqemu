@@ -1,7 +1,7 @@
-//! The Lua calls that name bots, with bots out of scope (docs/replacement-plan.md S1): the zone has no
-//! bot, so each answers what the C++ answers when the zone holds none and `bot_data` has no row:
-//! the entity list finds nothing, `eq.get_bot_*` read a missing row, `Entity:CastToBot` is a null object.
-//! The `Client` bot limits are the C++ ones: rules, the GM bypass and the character's data buckets.
+//! The Lua calls that name bots. The zone has no bot object for scripts yet, so the entity list finds nothing and
+//! `Entity:CastToBot` is a null object; `eq.get_bot_*_by_id` and `eq.get_bot_ids_by_character_id` read `bot_data`
+//! through the host. The `Client` bot limits are the C++ ones: rules, the GM bypass and the character's data
+//! buckets.
 
 use crate::Inner;
 use crate::api::{EntityList, mk, null};
@@ -11,23 +11,46 @@ use crate::host::EntKind;
 use mlua::{Lua, Table, UserDataMethods, Variadic};
 use std::rc::Weak;
 
-/// `Class::None`, `Gender::Neuter`, `Race::Doug`: what `BotDatabase::Get*ByID` gives for a bot id with no row.
-pub(crate) fn install(lua: &Lua, eq: &Table, _me: Weak<Inner>) -> mlua::Result<()> {
-    let f = |lua: &Lua, name: &str, v: i64| {
-        eq.set(name, lua.create_function(move |_, _: Variadic<i64>| Ok(v))?)
-    };
-    f(lua, "get_bot_class_by_id", 0)?;
-    f(lua, "get_bot_gender_by_id", 2)?;
-    f(lua, "get_bot_level_by_id", 0)?;
-    f(lua, "get_bot_race_by_id", 0)?;
+/// `eq.get_bot_*_by_id` and `eq.get_bot_ids_by_character_id` (lua_general.cpp:5438-5500): the zone's answer from
+/// `bot_data`; `BotDatabase::Get*ByID` of a bot with no row gives `Class::None`, `Gender::Neuter`, level 0, no name
+/// and `Race::Doug`.
+pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()> {
+    let row = move |me: &Weak<Inner>, id: u32| me.upgrade().and_then(|i| i.host.bot_row(id));
+    let m = me.clone();
+    eq.set(
+        "get_bot_class_by_id",
+        lua.create_function(move |_, id: u32| Ok(row(&m, id).map_or(0, |r| i64::from(r.class))))?,
+    )?;
+    let m = me.clone();
+    eq.set(
+        "get_bot_gender_by_id",
+        lua.create_function(move |_, id: u32| Ok(row(&m, id).map_or(2, |r| i64::from(r.gender))))?,
+    )?;
+    let m = me.clone();
+    eq.set(
+        "get_bot_level_by_id",
+        lua.create_function(move |_, id: u32| Ok(row(&m, id).map_or(0, |r| i64::from(r.level))))?,
+    )?;
+    let m = me.clone();
+    eq.set(
+        "get_bot_race_by_id",
+        lua.create_function(move |_, id: u32| Ok(row(&m, id).map_or(0, |r| i64::from(r.race))))?,
+    )?;
+    let m = me.clone();
     eq.set(
         "get_bot_name_by_id",
-        lua.create_function(|_, _: Variadic<i64>| Ok(String::new()))?,
+        lua.create_function(move |_, id: u32| Ok(row(&m, id).map(|r| r.name).unwrap_or_default()))?,
     )?;
-    // the ids of the owner's bots (optionally one class): an empty table
+    // the ids of the owner's bots (optionally one class)
     eq.set(
         "get_bot_ids_by_character_id",
-        lua.create_function(|lua, _: Variadic<i64>| lua.create_table())?,
+        lua.create_function(move |lua, (character_id, class_id): (u32, Option<u8>)| {
+            let ids = me
+                .upgrade()
+                .map(|i| i.host.bot_ids(character_id, class_id.unwrap_or(0)))
+                .unwrap_or_default();
+            lua.create_sequence_from(ids)
+        })?,
     )?;
     Ok(())
 }

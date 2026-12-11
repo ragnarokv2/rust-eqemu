@@ -145,10 +145,10 @@ impl Server {
                     }
                 }
             }
-        } else if bot_group.is_some() {
-            if let Some(c) = self.entity.clients.get_mut(&id) {
-                c.message_string_args(LIGHT_GRAY, TARGET_ALREADY_IN_GROUP, &[bot_clean.as_bytes()]);
-            }
+        } else if bot_group.is_some()
+            && let Some(c) = self.entity.clients.get_mut(&id)
+        {
+            c.message_string_args(LIGHT_GRAY, TARGET_ALREADY_IN_GROUP, &[bot_clean.as_bytes()]);
         }
     }
 

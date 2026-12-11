@@ -95,6 +95,20 @@ impl Server {
         spell_id: i32,
         skill: i32,
     ) {
+        self.quest_damage_dot(from, to, damage, spell_id, skill, false)
+            .await;
+    }
+
+    /// `Mob::Damage` of a script, `buff_tic` as the `iBuffTic` of the C++ (a damage over time tick)
+    pub(crate) async fn quest_damage_dot(
+        &mut self,
+        from: u16,
+        to: u16,
+        damage: i64,
+        spell_id: i32,
+        skill: i32,
+        buff_tic: bool,
+    ) {
         let hit = eq_formulas::combat::DamageHitInfo {
             damage_done: damage,
             skill: usize::try_from(skill).unwrap_or(0),
@@ -121,7 +135,15 @@ impl Server {
             let dmg = damage.min(n.current_hp);
             n.combat.add_hate(from, damage, dmg, rampage);
         }
-        Box::pin(self.apply_damage(from, to, &hit, spell, false)).await;
+        Box::pin(self.apply_damage(from, to, &hit, spell, buff_tic)).await;
+        // Mob::CommonDamage: a valid spell that is not a tic may break the target's root (attack.cpp:4466-4469)
+        if let Some((sp, _)) = spell
+            && !buff_tic
+            && from != to
+        {
+            let slot = self.damage_opts.map_or(-1, |o| o.1);
+            self.break_root_from_damage(from, to, sp, Some(slot));
+        }
     }
 
     /// `EntityList::DamageArea`: every client / NPC other than the sender, within `distance` (0 = all of the zone;
@@ -145,7 +167,7 @@ impl Server {
             distance == 0 || f64::from((p[0] - me[0]).powi(2) + (p[1] - me[1]).powi(2)) <= d * d
         };
         let mut targets: Vec<u16> = Vec::new();
-        if filter != 2 {
+        if filter == 0 || filter == 1 {
             targets.extend(
                 self.entity
                     .clients
@@ -155,11 +177,20 @@ impl Server {
             );
         }
         if filter != 1 {
+            // `Bot::IsNPC` is false upstream: the NPC filter (2) leaves bots out, the bot filter (3) takes only them
             targets.extend(
                 self.entity
                     .npcs
                     .iter()
-                    .filter(|(i, n)| **i != sender && near(n.position))
+                    .filter(|(i, n)| {
+                        **i != sender
+                            && near(n.position)
+                            && match filter {
+                                2 => n.bot.is_none(),
+                                3 => n.bot.is_some(),
+                                _ => true,
+                            }
+                    })
                     .map(|(&i, _)| i),
             );
         }

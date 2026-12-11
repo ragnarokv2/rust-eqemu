@@ -257,11 +257,20 @@ pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
         });
         mk(lua, &l.host, r.unwrap_or_else(null))
     });
-    // GetRandomMob / GetRandomNPC([x, y, z, distance[, exclude]]): a spot at x = y = 0 means the whole zone
-    for (name, npcs_only) in [("GetRandomMob", false), ("GetRandomNPC", true)] {
+    // GetRandomMob / GetRandomNPC / GetRandomClient([x, y, z, distance[, exclude]]): a spot at x = y = 0 means the
+    // whole zone, `exclude` is left out
+    for (name, npcs, clients) in [
+        ("GetRandomMob", true, true),
+        ("GetRandomNPC", true, false),
+        ("GetRandomClient", false, true),
+    ] {
         m.add_method(name, move |lua, l, a: RandomArgs| {
-            let mut all = l.host.entities(EntKind::Npc);
-            if !npcs_only {
+            let mut all = if npcs {
+                l.host.entities(EntKind::Npc)
+            } else {
+                Vec::new()
+            };
+            if clients {
                 all.extend(l.host.entities(EntKind::Client));
                 all.sort_by_key(|r| r.id);
             }

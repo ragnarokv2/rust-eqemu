@@ -13,8 +13,14 @@ mod lua_client_dz_g7c;
 mod lua_client_kick_g7c;
 #[path = "g7c/lua_client_msgs.rs"]
 mod lua_client_msgs_g7c;
+#[path = "g7c/lua_client_shared_task.rs"]
+mod lua_client_shared_task_g7c;
+#[path = "g7c/lua_client_task_selector.rs"]
+mod lua_client_task_selector_g7c;
 #[path = "g7c/lua_db_random.rs"]
 mod lua_db_random_g7c;
+#[path = "g7c/lua_hate_bots.rs"]
+mod lua_hate_bots_g7c;
 #[path = "g7c/lua_inventory.rs"]
 mod lua_inventory_g7c;
 #[path = "g7c/lua_item.rs"]
@@ -51,6 +57,8 @@ mod lua_raid_g7c;
 mod lua_script_kill_g7c;
 #[path = "g7c/lua_spawn.rs"]
 mod lua_spawn_g7c;
+#[path = "g7c/lua_spell_finished_mana.rs"]
+mod lua_spell_finished_mana_g7c;
 #[path = "g7c/lua_spell.rs"]
 mod lua_spell_g7c;
 #[path = "g7c/lua_stat_bonuses.rs"]

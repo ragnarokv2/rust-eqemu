@@ -13,6 +13,12 @@ mod bot_group;
 mod bot_inventory;
 #[path = "scenarios/bot_leader.rs"]
 mod bot_leader;
+#[path = "scenarios/bot_lua_buckets.rs"]
+mod bot_lua_buckets;
+#[path = "scenarios/bot_lua_items.rs"]
+mod bot_lua_items;
+#[path = "scenarios/bot_lua_timers.rs"]
+mod bot_lua_timers;
 #[path = "scenarios/bot_pet.rs"]
 mod bot_pet;
 #[path = "scenarios/bot_raid.rs"]

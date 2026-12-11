@@ -1613,6 +1613,10 @@ impl Server {
         }
         let t = self.any_target(id);
         let value = to_int(&sep.a(2));
+        if mana && let Tgt::Npc(i) = t {
+            // Mob::SetMana runs CalcMaxMana first
+            self.npc_refresh_max_mana(i);
+        }
         let shown = match t {
             Tgt::Client(i) => self.entity.clients.get_mut(&i).map(|c| {
                 let v = value.min(if mana { c.max_mana } else { c.max_end });

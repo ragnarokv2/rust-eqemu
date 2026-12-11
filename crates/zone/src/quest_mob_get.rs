@@ -217,6 +217,33 @@ impl Server {
         if crate::quest_merc::KEYS.contains(&key) {
             return self.quest_merc_get(id, key, args);
         }
+        // Lua_Bot::GetSpellRecastTimer / GetDisciplineReuseTimer / GetItemReuseTimer: the time left, in ms
+        if key == "BotTimerRemaining" && self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some())
+        {
+            return Some(f64::from(self.lua_timer_remaining(
+                id,
+                crate::bot::lua_ops::TimerKind::from_code(args[0] as u8),
+                args[1] as u32,
+            )));
+        }
+        // Lua_Bot::ReloadBotDataBuckets / ReloadBotOwnerDataBuckets: `Mob::LoadDataBucketsCache` is true for a bot with
+        // an id (the zone keeps no cache in front of the table, so there is nothing to reload); the owner's also needs an owner
+        if matches!(key, "ReloadBotDataBuckets" | "ReloadBotOwnerDataBuckets")
+            && let Some(b) = self.entity.npcs.get(&id).and_then(|n| n.bot.as_deref())
+        {
+            let owned = b
+                .owner
+                .is_some_and(|o| self.entity.clients.contains_key(&o));
+            return Some(f64::from(u8::from(
+                b.bot_id != 0 && (key == "ReloadBotDataBuckets" || owned),
+            )));
+        }
+        // Bot::GetRawItemAC: the common items worn in the bonus slots (the ammo slot is skipped)
+        if key == "GetRawItemAC"
+            && let Some(b) = self.entity.npcs.get(&id).and_then(|n| n.bot.as_deref())
+        {
+            return Some(f64::from(crate::bot::calc::raw_item_ac(&b.worn)));
+        }
         // Lua_Bot::HasBotSpellEntry(spell_id)
         if key == "HasBotSpellEntry" {
             return Some(f64::from(u8::from(
@@ -1036,6 +1063,25 @@ impl Server {
                         .collect::<Vec<_>>()
                         .join("\n"),
                 ),
+                // Group::GetMemberRole(name): "name<TAB>role" per member
+                "Group:MemberRoles" => {
+                    let g = self.groups.get_group(gid)?;
+                    let r = &g.roles;
+                    Some(
+                        g.members
+                            .iter()
+                            .map(|m| {
+                                let is = |n: &str| !n.is_empty() && n.eq_ignore_ascii_case(&m.name);
+                                let role = u8::from(is(&r.main_assist))
+                                    | (u8::from(is(&r.main_tank)) << 1)
+                                    | (u8::from(is(&r.puller)) << 2)
+                                    | (u8::from(is(&g.leader_name)) << 3);
+                                format!("{}\t{role}", m.name)
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    )
+                }
                 "Raid:GetLeaderName" => Some(self.raids.raids.get(&gid)?.leader.clone()),
                 "TaskName" => Some(self.quest_task_name(args[0] as i64 as u32)),
                 // eq.get_aa_name: Zone::GetAAName ("" without a zone)
@@ -1977,6 +2023,8 @@ impl Server {
                 return;
             }
             "RestoreMana" | "SetMana" | "RestoreEndurance" => {
+                // Mob::SetMana runs CalcMaxMana first
+                self.npc_refresh_max_mana(id);
                 if let Some(m) = self.mob_mut(id) {
                     let (v, cap) = match key {
                         "SetMana" => (a[0] as i64, m.max_mana),
@@ -3114,13 +3162,21 @@ mod tests {
         s.quest_mob_set(nid, "Gate", [0.0; 4]);
         assert_eq!(s.entity.npcs[&nid].position[0], sp[0]);
         // mana and HP restores
-        s.entity.npcs.get_mut(&nid).unwrap().mob.max_mana = 100;
-        s.quest_mob_set(nid, "SetMana", [500.0, 0.0, 0.0, 0.0]);
-        assert_eq!(s.entity.npcs[&nid].mob.mana, 100);
+        // SetMana runs CalcMaxMana first: a caster class with a +100 spell mana bonus
+        {
+            let n = s.entity.npcs.get_mut(&nid).unwrap();
+            n.class_ = 12;
+            n.mob.buffs.stats.mana = 100;
+        }
+        s.npc_refresh_max_mana(nid);
+        let max_mana = s.entity.npcs[&nid].mob.max_mana;
+        assert!(max_mana >= 100);
+        s.quest_mob_set(nid, "SetMana", [100_000.0, 0.0, 0.0, 0.0]);
+        assert_eq!(s.entity.npcs[&nid].mob.mana, max_mana);
         s.quest_mob_set(nid, "SetMana", [-5.0, 0.0, 0.0, 0.0]);
         assert_eq!(s.entity.npcs[&nid].mob.mana, 0);
         s.quest_mob_set(nid, "RestoreMana", [0.0; 4]);
-        assert_eq!(s.entity.npcs[&nid].mob.mana, 100);
+        assert_eq!(s.entity.npcs[&nid].mob.mana, max_mana);
         let max = s.entity.npcs[&nid].max_hp;
         s.entity.npcs.get_mut(&nid).unwrap().current_hp = 1;
         s.quest_mob_set(nid, "RestoreHealth", [0.0; 4]);

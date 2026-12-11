@@ -771,7 +771,7 @@ functions	zone/raids.cpp Raid::GroupCount	present	crates/zone/src/raids.rs	pub f
 functions	zone/raids.cpp Raid::HealGroup	present	crates/zone/src/spell_tail.rs	SE_HEAL_GROUP_FROM_MANA => {
 functions	zone/raids.cpp Raid::IsAssister	present	crates/zone/src/raid_roles.rs	fn raid_assisters(&self, rid: u32) -> [String; MAX_RAID_MAIN_ASSISTERS] {
 functions	zone/raids.cpp Raid::IsEngaged	excluded		S1 bots
-functions	zone/raids.cpp Raid::IsGroupLeader	present	crates/eq-quest-lua/src/group_api.rs	m.add_method("IsGroupLeader", |_, r, name: String| {
+functions	zone/raids.cpp Raid::IsGroupLeader	present	crates/eq-quest-lua/src/group_api.rs	m.add_method("IsGroupLeader", |_, r, who: mlua::Value| {
 functions	zone/raids.cpp Raid::IsMarker	present	crates/zone/src/raid_roles.rs	pub(crate) fn raid_is_marker(&self, rid: u32, name: &str) -> bool {
 functions	zone/raids.cpp Raid::IsRaidMember	present	crates/eq-quest-lua/src/api.rs	m.add_method("IsRaidMember", |_, r, who: Value| {
 functions	zone/raids.cpp Raid::LockRaid	present	crates/zone/src/raids.rs	async fn raid_set_lock(&mut self, rid: u32, lock: bool) {
@@ -824,7 +824,7 @@ functions	zone/inventory.cpp Client::FindNumberOfFreeInventorySlotsWithSizeCheck
 functions	zone/inventory.cpp Client::GetAugmentIDAt	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetAugmentIDAt", |_, e, (slot, aug): (i32, usize)| {
 functions	zone/inventory.cpp Client::GetEquipmentColor	present	crates/zone/src/client.rs	s.equipment_tint.Slot[m].Color = if tint != 0 { tint } else { item.Color };
 functions	zone/inventory.cpp Client::GetEquippedItemFromTextureSlot	present	crates/zone/src/client.rs	.get(InventoryProfile::calc_slot_from_material(m as u8));
-functions	zone/inventory.cpp Client::GetItemIDAt	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetItemIDAt", |_, e, slot: i32| {
+functions	zone/inventory.cpp Client::GetItemIDAt	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetItemIDAt", |_, e, slot: i32| item_id_at(e, slot));
 functions	zone/inventory.cpp Client::GetItemLinkHash	excluded		no caller: the body is compiled out under #if 0 and its only call (MakeItemLink) is commented out (grep zone/ world/ common/)
 functions	zone/inventory.cpp Client::InterrogateInventory_	present	crates/zone/src/gmcmd_rest26.rs	fn walk<'a>(
 functions	zone/inventory.cpp Client::PutItemInInventoryWithStacking	present	crates/zone/src/barter.rs	async fn barter_give(
@@ -1528,9 +1528,9 @@ functions	zone/entity.cpp EntityList::GetObjectByDBID	present	crates/eq-quest-lu
 functions	zone/entity.cpp EntityList::GetObjectList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetObjectList", |lua, l, ()| {
 functions	zone/entity.cpp EntityList::GetRaidByClient	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetRaidByClient", |lua, l, c: Option<AnyUserData>| {
 functions	zone/entity.cpp EntityList::GetRaidByID	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("GetRaidByID", |lua, l, id: u32| {
-functions	zone/entity.cpp EntityList::GetRandomClient	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetRandomClient", |lua, l, args: Variadic<f32>| {
-functions	zone/entity.cpp EntityList::GetRandomMob	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, npcs_only) in [("GetRandomMob", false), ("GetRandomNPC", true)] {
-functions	zone/entity.cpp EntityList::GetRandomNPC	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, npcs_only) in [("GetRandomMob", false), ("GetRandomNPC", true)] {
+functions	zone/entity.cpp EntityList::GetRandomClient	present	crates/eq-quest-lua/src/entity_list_api.rs	("GetRandomClient", false, true),
+functions	zone/entity.cpp EntityList::GetRandomMob	present	crates/eq-quest-lua/src/entity_list_api.rs	("GetRandomMob", true, true),
+functions	zone/entity.cpp EntityList::GetRandomNPC	present	crates/eq-quest-lua/src/entity_list_api.rs	("GetRandomNPC", true, false),
 functions	zone/entity.cpp EntityList::GetSpawnByID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetSpawnByID", |lua, l, id: u32| {
 functions	zone/entity.cpp EntityList::GetSpawnList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetSpawnList", |lua, l, ()| {
 functions	zone/entity.cpp EntityList::HalveAggro	present	crates/eq-quest-lua/src/act_api.rs	for (name, double) in [("HalveAggro", false), ("DoubleAggro", true)] {

@@ -376,26 +376,41 @@ impl Server {
             .extend(own.iter().filter(|e| ok(e)).map(row));
     }
 
-    /// NPC::CalcMaxMana (no spell or item mana bonuses): the type's `mana`, or (stat / 2 + 1) * level for a
-    /// caster class; zero for the other classes. The NPC spawns with full mana.
-    pub(crate) fn npc_init_mana(&self, n: &mut Npc) {
+    /// NPC::CalcMaxMana (npc.cpp:2705): the type's `mana`, or (stat / 2 + 1) * level for a caster class, plus
+    /// `spellbonuses.Mana` and `itembonuses.Mana`; zero for the other classes, never below 0. shortcut: the INT / WIS
+    /// are the type's (the port's `npc_mob` takes no stat buffs either).
+    pub(crate) fn npc_calc_max_mana(n: &Npc) -> i64 {
         let t = &n.npc_type.combat;
         let level = i64::from(n.level);
-        let max = match n.class_ {
+        let bonus = n.mob.buffs.stats.mana + n.item_bonuses.as_deref().map_or(0, |b| b.mana);
+        match n.class_ {
             5 | 8 | 11..=14 | 24 | 27 | 30..=33 if t.mana == 0 => {
-                (i64::from(t.intelligence) / 2 + 1) * level
+                (i64::from(t.intelligence) / 2 + 1) * level + bonus
             }
             2..=4 | 6 | 10 | 15 | 21..=23 | 25 | 29 | 34 if t.mana == 0 => {
-                (i64::from(t.wisdom) / 2 + 1) * level
+                (i64::from(t.wisdom) / 2 + 1) * level + bonus
             }
             5 | 8 | 11..=14 | 24 | 27 | 30..=33 | 2..=4 | 6 | 10 | 15 | 21..=23 | 25 | 29 | 34 => {
-                t.mana
+                t.mana + bonus
             }
             _ => 0,
         }
-        .max(0);
+        .max(0)
+    }
+
+    /// The NPC spawns with full mana.
+    pub(crate) fn npc_init_mana(&self, n: &mut Npc) {
+        let max = Self::npc_calc_max_mana(n);
         n.mob.max_mana = max;
         n.mob.mana = max;
+    }
+
+    /// `Mob::CalcMaxMana` where the C++ calls it (CalcBonuses after a buff change, SetMana): the maximum follows the
+    /// bonuses; the current mana is left as it is.
+    pub(crate) fn npc_refresh_max_mana(&mut self, id: u16) {
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.mob.max_mana = Self::npc_calc_max_mana(n);
+        }
     }
 
     /// NPC::Process `tic_timer` mana regen: `mana_regen` plus, with `NPC:UseMeditateBasedManaRegen`, 2
@@ -1438,11 +1453,32 @@ impl Server {
             }
         }
         // SpellFinished: the mana is used up (a script's cast uses the item slot: free)
-        if let Some(n) = self.entity.npcs.get_mut(&id)
-            && let Some(c) = n.mob.casting.active.as_ref()
-            && c.ai_index != usize::MAX
-        {
-            n.mob.mana = (n.mob.mana - i64::from(c.mana)).max(0);
+        // through GetActSpellCost (the cost foci), never more than it has, or paid in hit points (SE_HPToMana)
+        let used = self
+            .entity
+            .npcs
+            .get(&id)
+            .and_then(|n| n.mob.casting.active.as_ref())
+            .filter(|c| c.ai_index != usize::MAX)
+            .map(|c| c.mana as i32);
+        if let Some(used) = used {
+            let cost = i64::from(self.rules.f().act_spell_cost(
+                &mob,
+                spell.id,
+                &spell.formula,
+                used,
+                false,
+                &mut crate::combat::FormulaRandom(
+                    self.zone.as_mut().unwrap().spawns.random.as_mut(),
+                ),
+            ));
+            let have = self.entity.npcs.get(&id).map_or(0, |n| n.mob.mana);
+            let cost = cost.min(have).max(0);
+            if !(cost > 0 && self.do_hp_to_mana_convert(id, cost))
+                && let Some(n) = self.entity.npcs.get_mut(&id)
+            {
+                n.mob.mana = (n.mob.mana - cost).max(0);
+            }
         }
         if is_bot && item_slot >= 0 {
             self.bot_item_click_finished(id, item_slot, charge_slot)
@@ -1799,6 +1835,229 @@ mod tests {
                 .any(|b| b.row.spell_id == 901),
             "the buff landed"
         );
+    }
+
+    /// `Mob:SetBuffDuration(spell, duration, level)` (lua_mob.cpp:2615): the buff lands again at the level given and keeps
+    /// the duration set.
+    #[tokio::test]
+    async fn set_buff_duration_with_a_level_lands_the_buff_at_that_level() {
+        let (mut s, _client, nid) = fixture();
+        let mut b = nuke(902);
+        b.formula.detrimental = false;
+        b.formula.good_effect = 1;
+        b.formula.target_type = 6;
+        b.formula.effect_id[0] = 1;
+        b.formula.base_value[0] = 10;
+        b.formula.buff_duration_formula = 3;
+        b.formula.buff_duration = 50;
+        s.spells.insert_for_test(b);
+        assert!(s.spell_on_target(nid, nid, 902).await);
+        let buff = |s: &Server| {
+            s.entity.npcs[&nid]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .find(|b| b.row.spell_id == 902)
+                .map(|b| (b.row.caster_level, b.row.ticsremaining))
+        };
+        let (level, _) = buff(&s).expect("the buff");
+        assert_ne!(level, 41);
+        s.quest_act(
+            nid,
+            eq_quest_lua::ActOp::SetBuffDuration {
+                spell: 902,
+                duration: 21,
+                level: 41,
+            },
+        )
+        .await;
+        assert_eq!(buff(&s), Some((41, 21)));
+        // no level: the buff stays as it is, with the new duration
+        s.quest_act(
+            nid,
+            eq_quest_lua::ActOp::SetBuffDuration {
+                spell: 902,
+                duration: 9,
+                level: -1,
+            },
+        )
+        .await;
+        assert_eq!(buff(&s), Some((41, 9)));
+    }
+
+    /// `Mob:BuffFadeBySlot(slot, recalc_bonuses)` (lua_mob.cpp:2183): without the recalculation the faded root still holds
+    /// the mob until the next one.
+    #[tokio::test]
+    async fn buff_fade_by_slot_without_recalc_keeps_the_old_bonuses() {
+        use eq_quest_lua::BuffFadeKind as K;
+        let (mut s, _client, nid) = fixture();
+        let mut b = nuke(903);
+        b.formula.effect_id[0] = 99; // SE_Root
+        b.formula.base_value[0] = 0;
+        b.formula.buff_duration_formula = 3;
+        b.formula.buff_duration = 50;
+        s.spells.insert_for_test(b);
+        assert!(s.spell_on_target(nid, nid, 903).await);
+        let slot = s.entity.npcs[&nid]
+            .buffs
+            .slots
+            .iter()
+            .position(|b| b.as_ref().is_some_and(|b| b.row.spell_id == 903))
+            .expect("the root buff");
+        assert!(s.entity.npcs[&nid].buffs.rooted, "rooted by the buff");
+        s.quest_mob_op(
+            nid,
+            eq_quest_lua::MobOp::BuffFade(K::SlotNoRecalc(slot as u32)),
+        );
+        assert!(
+            s.entity.npcs[&nid].buffs.slots[slot].is_none(),
+            "the buff is gone"
+        );
+        assert!(
+            s.entity.npcs[&nid].buffs.rooted,
+            "the bonuses were not recalculated"
+        );
+        s.recalculate_buffs(nid);
+        assert!(!s.entity.npcs[&nid].buffs.rooted);
+        // and with the recalculation (the default form) the root is gone at once
+        assert!(s.spell_on_target(nid, nid, 903).await);
+        let slot = s.entity.npcs[&nid]
+            .buffs
+            .slots
+            .iter()
+            .position(|b| b.as_ref().is_some_and(|b| b.row.spell_id == 903))
+            .expect("the root buff again");
+        s.quest_mob_op(nid, eq_quest_lua::MobOp::BuffFade(K::Slot(slot as u32)));
+        assert!(!s.entity.npcs[&nid].buffs.rooted);
+    }
+
+    /// `Mob:SpellFinished(spell, target, slot, mana, inventory_slot, resist_adjust, proc)` (lua_mob.cpp:970): the spell
+    /// lands at once and the adjust of the call does not outlive it.
+    #[tokio::test]
+    async fn a_script_spell_finished_lands_with_its_resist_adjust() {
+        let (mut s, _client, nid) = fixture();
+        let mut b = nuke(904);
+        b.formula.detrimental = false;
+        b.formula.good_effect = 1;
+        b.formula.target_type = 6;
+        b.formula.effect_id[0] = 1;
+        b.formula.base_value[0] = 10;
+        b.formula.buff_duration_formula = 3;
+        b.formula.buff_duration = 50;
+        s.spells.insert_for_test(b);
+        s.quest_do(eq_quest_lua::HostAction::SpellFinished {
+            caster: u32::from(nid),
+            target: u32::from(nid),
+            spell: 904,
+            resist_adjust: 25,
+            is_proc: false,
+            slot: 22,
+            mana_used: 0,
+        })
+        .await;
+        assert!(
+            s.entity.npcs[&nid]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 904),
+            "the buff landed"
+        );
+        assert_eq!(s.script_resist_adjust, None);
+        assert!(!s.cast_is_proc);
+    }
+
+    /// `Mob:SpellFinished(spell, target, slot, mana_used)` of a client takes `mana_used` mana, except for an item or
+    /// potion belt slot (spells.cpp:2753-2766), and never more than there is.
+    #[tokio::test]
+    async fn a_script_spell_finished_takes_the_mana_used_of_a_client() {
+        let (mut s, client, nid) = fixture();
+        s.spells.insert_for_test(nuke(905));
+        let finish = |slot, mana_used| eq_quest_lua::HostAction::SpellFinished {
+            caster: u32::from(client),
+            target: u32::from(nid),
+            spell: 905,
+            resist_adjust: 0,
+            is_proc: false,
+            slot,
+            mana_used,
+        };
+        s.entity.clients.get_mut(&client).unwrap().mana = 100;
+        s.quest_do(finish(22, 30)).await;
+        assert_eq!(
+            s.entity.clients[&client].mana, 100,
+            "an item click takes none"
+        );
+        s.quest_do(finish(21, 30)).await;
+        assert_eq!(
+            s.entity.clients[&client].mana, 100,
+            "nor a potion belt slot"
+        );
+        s.quest_do(finish(20, 0)).await;
+        assert_eq!(s.entity.clients[&client].mana, 100, "nor no mana");
+        s.quest_do(finish(20, 30)).await;
+        let left = s.entity.clients[&client].mana;
+        assert!((0..100).contains(&left), "an ability slot pays: {left}");
+        s.quest_do(finish(20, 5000)).await;
+        assert_eq!(
+            s.entity.clients[&client].mana, 0,
+            "never more than there is"
+        );
+    }
+
+    /// `NPC::CalcMaxMana` (npc.cpp:2705): (INT / 2 + 1) * level for an INT caster plus `spellbonuses.Mana` (SE 97) and
+    /// `itembonuses.Mana`, never below 0, and 0 for a class that casts no mana; it follows a buff change and `SetMana`.
+    #[tokio::test]
+    async fn an_npcs_max_mana_follows_the_mana_bonuses() {
+        let (mut s, _client, nid) = fixture();
+        s.npc_refresh_max_mana(nid);
+        assert_eq!(s.entity.npcs[&nid].mob.max_mana, 20, "(0 / 2 + 1) * 20");
+        s.entity.npcs.get_mut(&nid).unwrap().mob.buffs.stats.mana = 50;
+        s.npc_refresh_max_mana(nid);
+        assert_eq!(s.entity.npcs[&nid].mob.max_mana, 70, "plus the spell bonus");
+        s.entity.npcs.get_mut(&nid).unwrap().mob.buffs.stats.mana = -500;
+        s.npc_refresh_max_mana(nid);
+        assert_eq!(s.entity.npcs[&nid].mob.max_mana, 0, "never below 0");
+        // SetMana(60) runs CalcMaxMana first and clamps to the new maximum
+        s.entity.npcs.get_mut(&nid).unwrap().mob.buffs.stats.mana = 50;
+        s.quest_mob_set(nid, "SetMana", [60.0, 0.0, 0.0, 0.0]);
+        let m = &s.entity.npcs[&nid].mob;
+        assert_eq!((m.max_mana, m.mana), (70, 60));
+        s.quest_mob_set(nid, "SetMana", [500.0, 0.0, 0.0, 0.0]);
+        assert_eq!(
+            s.entity.npcs[&nid].mob.mana, 70,
+            "clamped to the new maximum"
+        );
+    }
+
+    /// The same for an NPC caster: it pays from its current mana (`mana_used` through the cost foci), never below 0.
+    #[tokio::test]
+    async fn a_script_spell_finished_takes_the_mana_used_of_an_npc() {
+        let (mut s, client, nid) = fixture();
+        s.spells.insert_for_test(nuke(906));
+        let finish = |slot, mana_used| eq_quest_lua::HostAction::SpellFinished {
+            caster: u32::from(nid),
+            target: u32::from(client),
+            spell: 906,
+            resist_adjust: 0,
+            is_proc: false,
+            slot,
+            mana_used,
+        };
+        {
+            let n = &mut s.entity.npcs.get_mut(&nid).unwrap().mob;
+            n.max_mana = 100;
+            n.mana = 100;
+        }
+        s.quest_do(finish(22, 30)).await;
+        assert_eq!(s.entity.npcs[&nid].mob.mana, 100, "an item slot takes none");
+        s.quest_do(finish(20, 30)).await;
+        let left = s.entity.npcs[&nid].mob.mana;
+        assert!((0..100).contains(&left), "an ability slot pays: {left}");
+        s.quest_do(finish(20, 5000)).await;
+        assert_eq!(s.entity.npcs[&nid].mob.mana, 0, "never more than it has");
     }
 
     #[tokio::test]

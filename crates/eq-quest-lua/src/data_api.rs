@@ -524,6 +524,11 @@ pub(crate) fn mob_scope(e: &Ent) -> Option<BucketScope> {
             character_id: i.character_id,
             ..Default::default()
         }),
+        // `Mob::GetScopedBucketKeys`: a bot is no NPC there (`Bot::IsNPC` is false), its key is its bot id
+        EntKind::Npc if i.bot_id != 0 => Some(BucketScope {
+            bot_id: i.bot_id,
+            ..Default::default()
+        }),
         EntKind::Npc => Some(BucketScope {
             npc_id: i.npc_type_id,
             ..Default::default()
@@ -544,8 +549,9 @@ fn global_ids(e: &Ent) -> (u32, i32) {
     }
 }
 
-pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
-    // ---- data buckets of the mob (character or npc) and the account of a client ----
+/// The buckets of a mob (`Mob::GetBucket`, `SetBucket`, `DeleteBucket`, `GetBucketExpires`, `GetBucketRemaining`) under
+/// its scope: a client's character, an NPC's type, a bot's id. `bot_api` registers them for the `Bot` class too.
+pub(crate) fn add_bucket_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("GetBucket", |_, e, key: String| {
         Ok(mob_scope(e).map_or(String::new(), |s| get(&e.host, s, key)))
     });
@@ -569,6 +575,26 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("DeleteBucket", |_, e, key: String| {
         Ok(mob_scope(e).is_some_and(|s| delete(&e.host, s, key)))
     });
+    // Mob::GetBucketExpires / Mob::GetBucketRemaining under the mob's scope
+    for (name, remaining) in [("GetBucketExpires", false), ("GetBucketRemaining", true)] {
+        m.add_method(name, move |_, e, key: String| {
+            Ok(mob_scope(e).map_or_else(
+                || {
+                    if remaining {
+                        "0".to_string()
+                    } else {
+                        String::new()
+                    }
+                },
+                |s| expiry(&e.host, s, key, remaining),
+            ))
+        });
+    }
+}
+
+pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
+    // ---- data buckets of the mob (character or npc) and the account of a client ----
+    add_bucket_methods(m);
     let account = |e: &Ent| -> Option<BucketScope> {
         (e.r.kind == EntKind::Client).then_some(())?;
         let i = e.host.mob(e.r.id)?;
@@ -601,21 +627,6 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     ] {
         m.add_method(name, move |_, e, key: String| {
             Ok(account(e).map_or_else(
-                || {
-                    if remaining {
-                        "0".to_string()
-                    } else {
-                        String::new()
-                    }
-                },
-                |s| expiry(&e.host, s, key, remaining),
-            ))
-        });
-    }
-    // Mob::GetBucketExpires / Mob::GetBucketRemaining under the mob's scope
-    for (name, remaining) in [("GetBucketExpires", false), ("GetBucketRemaining", true)] {
-        m.add_method(name, move |_, e, key: String| {
-            Ok(mob_scope(e).map_or_else(
                 || {
                     if remaining {
                         "0".to_string()

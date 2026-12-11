@@ -417,11 +417,23 @@ impl UserData for Group {
                 },
             )
         });
-        m.add_method("IsGroupMember", |_, g, o: Option<AnyUserData>| {
-            let id = o
-                .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r.id))
-                .unwrap_or(0);
-            Ok(id != 0 && g.members.contains(&id))
+        // IsGroupMember(mob) / IsGroupMember(name) (lua_group.cpp:37-44): the name form is a strcmp
+        // over the group's member names, in the zone or not
+        m.add_method("IsGroupMember", |_, g, o: Value| {
+            Ok(match o {
+                Value::String(n) => {
+                    let n = n.to_str()?.to_string();
+                    g.id != 0
+                        && g.host
+                            .mob_get_str(0, "Group:MemberNames", [f64::from(g.id), 0.0])
+                            .is_some_and(|l| l.split('\n').any(|m| m == n))
+                }
+                Value::UserData(u) => {
+                    let id = u.borrow::<Ent>().map(|e| e.r.id).unwrap_or(0);
+                    id != 0 && g.members.contains(&id)
+                }
+                _ => false,
+            })
         });
     }
 }
@@ -1021,6 +1033,184 @@ pub(crate) fn fling_call(e: &Ent, a: Variadic<Value>) -> mlua::Result<()> {
     Ok(())
 }
 
+/// `Client:AddItem(table)`, `NPC:AddItem(item_id, charges[, equip[, augments]])` and `Corpse:AddItem(...)`.
+pub(crate) fn add_item(e: &Ent, args: mlua::MultiValue) -> mlua::Result<()> {
+    if e.r.kind == EntKind::Npc {
+        // NPC:AddItem(item_id, charges[, equip[, aug1 .. aug6]])
+        let n = |i: usize| match args.iter().nth(i) {
+            Some(Value::Integer(v)) => *v,
+            Some(Value::Number(v)) => *v as i64,
+            _ => 0,
+        };
+        let equip = match args.iter().nth(2) {
+            Some(Value::Boolean(b)) => *b,
+            // the Lua binding's overloads without the flag leave it at the C++ default (true)
+            None => true,
+            _ => false,
+        };
+        let item_id = u32::try_from(n(0)).unwrap_or(0);
+        if item_id != 0 {
+            let mut augments = [0u32; 6];
+            for (k, a) in augments.iter_mut().enumerate() {
+                *a = u32::try_from(n(3 + k)).unwrap_or(0);
+            }
+            e.host.act(HostAction::NpcAddItem {
+                npc: e.r.id,
+                item_id,
+                // a script's number is not trusted: it fits the 16 bits of the C++ argument
+                charges: u16::try_from(n(1)).unwrap_or(0),
+                equip,
+                augments,
+            });
+        }
+        return Ok(());
+    }
+    if e.r.kind == EntKind::Corpse {
+        // Corpse:AddItem(item_id, charges[, slot[, aug1 .. aug5]])
+        let n = |i: usize| match args.iter().nth(i) {
+            Some(Value::Integer(v)) => *v,
+            Some(Value::Number(v)) => *v as i64,
+            _ => 0,
+        };
+        e.host.act(HostAction::CorpseOp {
+            id: e.r.id,
+            op: crate::host::CorpseOp::AddItem {
+                item_id: n(0) as u32,
+                charges: n(1) as u16,
+                slot: n(2) as i16,
+                augs: [
+                    n(3) as u32,
+                    n(4) as u32,
+                    n(5) as u32,
+                    n(6) as u32,
+                    n(7) as u32,
+                ],
+            },
+        });
+        return Ok(());
+    }
+    client_only(e, "AddItem")?;
+    let t = match args.into_iter().next() {
+        Some(Value::Table(t)) => Some(t),
+        _ => None,
+    };
+    let Some(t) = t else { return Ok(()) };
+    let get = |k: &str| t.get::<Option<u32>>(k).ok().flatten();
+    let Some(item_id) = get("item_id") else {
+        return Ok(());
+    };
+    let names = [
+        "augment_one",
+        "augment_two",
+        "augment_three",
+        "augment_four",
+        "augment_five",
+        "augment_six",
+    ];
+    let mut augments = [0u32; 6];
+    for (a, n) in augments.iter_mut().zip(names) {
+        *a = get(n).unwrap_or(0);
+    }
+    e.host.act(HostAction::AddItem {
+        client: e.r.id,
+        item_id,
+        charges: i16::try_from(get("charges").unwrap_or(0)).unwrap_or(i16::MAX),
+        augments,
+        attuned: t
+            .get::<Option<bool>>("attuned")
+            .ok()
+            .flatten()
+            .unwrap_or(false),
+        // EQ::invslot::slotCursor
+        slot: t.get::<Option<i32>>("slot_id").ok().flatten().unwrap_or(33),
+    });
+    Ok(())
+}
+
+/// A client or a bot (`Client::GetInv` and `Bot::GetInv` answer the same Lua calls).
+pub(crate) fn client_or_bot(e: &Ent, method: &str) -> mlua::Result<()> {
+    if e.r.kind == EntKind::Client || info(e).is_some_and(|i| i.bot_id != 0) {
+        Ok(())
+    } else {
+        Err(mlua::Error::runtime(format!(
+            "attempt to call method '{method}' (a nil value)"
+        )))
+    }
+}
+
+pub(crate) fn count_item_equipped(e: &Ent, id: u32) -> mlua::Result<u32> {
+    client_or_bot(e, "CountItemEquippedByID")?;
+    Ok(worn_of(e).iter().filter(|s| s.1 == id).count() as u32)
+}
+
+pub(crate) fn count_augment_equipped(e: &Ent, id: u32) -> mlua::Result<u32> {
+    client_or_bot(e, "CountAugmentEquippedByID")?;
+    Ok(worn_of(e)
+        .iter()
+        .flat_map(|s| s.2)
+        .filter(|&a| a == id && id != 0)
+        .count() as u32)
+}
+
+pub(crate) fn has_augment_equipped(e: &Ent, id: u32) -> mlua::Result<bool> {
+    client_or_bot(e, "HasAugmentEquippedByID")?;
+    Ok(id != 0 && worn_of(e).iter().any(|s| s.2.contains(&id)))
+}
+
+pub(crate) fn has_item_equipped(e: &Ent, item: u32) -> mlua::Result<bool> {
+    client_or_bot(e, "HasItemEquippedByID")?;
+    Ok(info(e).is_some_and(|i| i.equipped.contains(&item)))
+}
+
+/// The item id in the slot, -1 for none.
+pub(crate) fn item_id_at(e: &Ent, slot: i32) -> mlua::Result<i64> {
+    client_or_bot(e, "GetItemIDAt")?;
+    Ok(info(e).map_or(-1i64, |i| {
+        i.slot_items
+            .iter()
+            .find(|s| i32::from(s.0) == slot)
+            .map_or(-1, |s| i64::from(s.1))
+    }))
+}
+
+/// The augment id in a socket of the item in the slot, -1 for none.
+pub(crate) fn augment_id_at(e: &Ent, slot: i32, aug: usize) -> mlua::Result<i64> {
+    client_or_bot(e, "GetAugmentIDAt")?;
+    Ok(info(e).map_or(-1i64, |i| {
+        i.slot_items
+            .iter()
+            .find(|s| i32::from(s.0) == slot)
+            .and_then(|s| s.2.get(aug))
+            .filter(|a| **a != 0)
+            .map_or(-1, |a| i64::from(*a))
+    }))
+}
+
+/// The six sockets' item ids (0 for an empty one), none without an item.
+pub(crate) fn augment_ids_by_slot(lua: &Lua, e: &Ent, slot: i32) -> mlua::Result<mlua::Table> {
+    client_or_bot(e, "GetAugmentIDsBySlotID")?;
+    let augs = info(e).and_then(|i| {
+        i.slot_items
+            .iter()
+            .find(|s| i32::from(s.0) == slot)
+            .map(|s| s.2)
+    });
+    lua.create_sequence_from(augs.into_iter().flatten())
+}
+
+/// The worn items (slots 0 to 22) as the Inventory calls read them
+pub(crate) fn worn_of(e: &Ent) -> Vec<(i16, u32, [u32; 6])> {
+    info(e)
+        .map(|m| {
+            m.slot_items
+                .iter()
+                .filter(|s| (0..=22).contains(&s.0))
+                .copied()
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 pub(crate) fn client_only(e: &Ent, method: &str) -> mlua::Result<()> {
     if e.r.kind == EntKind::Client {
         Ok(())
@@ -1395,8 +1585,15 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         };
         mk(lua, &e.host, t.map_or(null(), |t| kind_of(&e.host, t)))
     });
-    m.add_method("CalculateDistance", |_, e, (x, y, z): (f32, f32, f32)| {
-        Ok(info(e).map_or(0.0, |i| dist(i.pos, x, y, Some(z))))
+    // CalculateDistance(x, y, z) or CalculateDistance(mob): the 3D distance (Mob::CalculateDistance, waypoints.cpp:596)
+    m.add_method("CalculateDistance", |_, e, a: Variadic<Value>| {
+        let Some(me) = info(e) else { return Ok(0.0) };
+        if let Some(Value::UserData(o)) = a.first() {
+            let other = o.borrow::<Ent>().ok().and_then(|t| e.host.mob(t.r.id));
+            return Ok(other.map_or(0.0, |t| dist(me.pos, t.pos[0], t.pos[1], Some(t.pos[2]))));
+        }
+        let n = |i: usize| a.get(i).map_or(0.0, num) as f32;
+        Ok(dist(me.pos, n(0), n(1), Some(n(2))))
     });
     m.add_method("HasItem", |_, e, id: u32| {
         // NPC::HasItem: an item of the loot
@@ -1802,10 +1999,11 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
-    // SpellFinished(spell_id, target[, slot[, mana_used[, ...]]]): the spell lands at once
+    // SpellFinished(spell_id, target[, slot[, mana_used[, inventory_slot[, resist_adjust[, proc]]]]]): the spell lands at
+    // once (lua_mob.cpp:945 .. 973); the resist adjust (default 0) and the proc flag are kept
     m.add_method(
         "SpellFinished",
-        |_, e, (spell, target, _rest): (u32, Option<AnyUserData>, Variadic<Value>)| {
+        |_, e, (spell, target, rest): (u32, Option<AnyUserData>, Variadic<Value>)| {
             let Some(t) = target
                 .and_then(|t| t.borrow::<Ent>().ok().map(|t| t.r))
                 .filter(|t| t.kind != EntKind::Null)
@@ -1815,10 +2013,23 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             if e.r.kind == EntKind::Null || !e.host.is_valid_spell(spell) {
                 return Ok(false);
             }
+            // the arguments after the target: slot, mana_used, inventory_slot, resist_adjust, proc
+            let int = |i: usize, default: i32| match rest.get(i) {
+                Some(Value::Integer(n)) => *n as i32,
+                Some(Value::Number(n)) => *n as i32,
+                _ => default,
+            };
+            // the C++ defaults: CastingSlot::Item (22), no mana
+            let (slot, mana_used, resist_adjust) = (int(0, 22), int(1, 0), int(3, 0));
+            let is_proc = matches!(rest.get(4), Some(Value::Boolean(true)));
             e.host.act(HostAction::SpellFinished {
                 caster: e.r.id,
                 target: t.id,
                 spell,
+                resist_adjust,
+                is_proc,
+                slot,
+                mana_used,
             });
             Ok(true)
         },
@@ -2671,68 +2882,25 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
-    // the worn items (slots 0 to 22) as the Inventory calls read them
-    fn worn_of(e: &Ent) -> Vec<(i16, u32, [u32; 6])> {
-        info(e)
-            .map(|m| {
-                m.slot_items
-                    .iter()
-                    .filter(|s| (0..=22).contains(&s.0))
-                    .copied()
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
+    // the Inventory reads of a client (`Client::GetInv`) and of a bot (`Bot::GetInv`): `bot_api` registers them too
     m.add_method("CountItemEquippedByID", |_, e, id: u32| {
-        client_only(e, "CountItemEquippedByID")?;
-        Ok(worn_of(e).iter().filter(|s| s.1 == id).count() as u32)
+        count_item_equipped(e, id)
     });
     m.add_method("CountAugmentEquippedByID", |_, e, id: u32| {
-        client_only(e, "CountAugmentEquippedByID")?;
-        Ok(worn_of(e)
-            .iter()
-            .flat_map(|s| s.2)
-            .filter(|&a| a == id && id != 0)
-            .count() as u32)
+        count_augment_equipped(e, id)
     });
     m.add_method("HasAugmentEquippedByID", |_, e, id: u32| {
-        client_only(e, "HasAugmentEquippedByID")?;
-        Ok(id != 0 && worn_of(e).iter().any(|s| s.2.contains(&id)))
+        has_augment_equipped(e, id)
     });
     m.add_method("HasItemEquippedByID", |_, e, item: u32| {
-        client_only(e, "HasItemEquippedByID")?;
-        Ok(info(e).is_some_and(|i| i.equipped.contains(&item)))
+        has_item_equipped(e, item)
     });
-    m.add_method("GetItemIDAt", |_, e, slot: i32| {
-        client_only(e, "GetItemIDAt")?;
-        Ok(info(e).map_or(-1i64, |i| {
-            i.slot_items
-                .iter()
-                .find(|s| i32::from(s.0) == slot)
-                .map_or(-1, |s| i64::from(s.1))
-        }))
-    });
+    m.add_method("GetItemIDAt", |_, e, slot: i32| item_id_at(e, slot));
     m.add_method("GetAugmentIDAt", |_, e, (slot, aug): (i32, usize)| {
-        client_only(e, "GetAugmentIDAt")?;
-        Ok(info(e).map_or(-1i64, |i| {
-            i.slot_items
-                .iter()
-                .find(|s| i32::from(s.0) == slot)
-                .and_then(|s| s.2.get(aug))
-                .filter(|a| **a != 0)
-                .map_or(-1, |a| i64::from(*a))
-        }))
+        augment_id_at(e, slot, aug)
     });
-    // GetAugmentIDsBySlotID(slot): the six sockets' item ids (0 for an empty one), none without an item
     m.add_method("GetAugmentIDsBySlotID", |lua, e, slot: i32| {
-        client_only(e, "GetAugmentIDsBySlotID")?;
-        let augs = info(e).and_then(|i| {
-            i.slot_items
-                .iter()
-                .find(|s| i32::from(s.0) == slot)
-                .map(|s| s.2)
-        });
-        lua.create_sequence_from(augs.into_iter().flatten())
+        augment_ids_by_slot(lua, e, slot)
     });
     // HasSkill(skill): Client::HasSkill = GetSkill(skill) > 0 && CanHaveSkill(skill) (a skill cap
     // above 0 for the class at Character:MaxLevel)
@@ -3359,98 +3527,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             == Some("1"))
     });
     // AddItem({item_id = , charges = , augment_one = ..., attuned = , slot_id = })
-    m.add_method("AddItem", |_, e, args: mlua::MultiValue| {
-        if e.r.kind == EntKind::Npc {
-            // NPC:AddItem(item_id, charges[, equip[, aug1 .. aug6]])
-            let n = |i: usize| match args.iter().nth(i) {
-                Some(Value::Integer(v)) => *v,
-                Some(Value::Number(v)) => *v as i64,
-                _ => 0,
-            };
-            let equip = match args.iter().nth(2) {
-                Some(Value::Boolean(b)) => *b,
-                // the Lua binding's overloads without the flag leave it at the C++ default (true)
-                None => true,
-                _ => false,
-            };
-            let item_id = u32::try_from(n(0)).unwrap_or(0);
-            if item_id != 0 {
-                let mut augments = [0u32; 6];
-                for (k, a) in augments.iter_mut().enumerate() {
-                    *a = u32::try_from(n(3 + k)).unwrap_or(0);
-                }
-                e.host.act(HostAction::NpcAddItem {
-                    npc: e.r.id,
-                    item_id,
-                    // a script's number is not trusted: it fits the 16 bits of the C++ argument
-                    charges: u16::try_from(n(1)).unwrap_or(0),
-                    equip,
-                    augments,
-                });
-            }
-            return Ok(());
-        }
-        if e.r.kind == EntKind::Corpse {
-            // Corpse:AddItem(item_id, charges[, slot[, aug1 .. aug5]])
-            let n = |i: usize| match args.iter().nth(i) {
-                Some(Value::Integer(v)) => *v,
-                Some(Value::Number(v)) => *v as i64,
-                _ => 0,
-            };
-            e.host.act(HostAction::CorpseOp {
-                id: e.r.id,
-                op: crate::host::CorpseOp::AddItem {
-                    item_id: n(0) as u32,
-                    charges: n(1) as u16,
-                    slot: n(2) as i16,
-                    augs: [
-                        n(3) as u32,
-                        n(4) as u32,
-                        n(5) as u32,
-                        n(6) as u32,
-                        n(7) as u32,
-                    ],
-                },
-            });
-            return Ok(());
-        }
-        client_only(e, "AddItem")?;
-        let t = match args.into_iter().next() {
-            Some(Value::Table(t)) => Some(t),
-            _ => None,
-        };
-        let Some(t) = t else { return Ok(()) };
-        let get = |k: &str| t.get::<Option<u32>>(k).ok().flatten();
-        let Some(item_id) = get("item_id") else {
-            return Ok(());
-        };
-        let names = [
-            "augment_one",
-            "augment_two",
-            "augment_three",
-            "augment_four",
-            "augment_five",
-            "augment_six",
-        ];
-        let mut augments = [0u32; 6];
-        for (a, n) in augments.iter_mut().zip(names) {
-            *a = get(n).unwrap_or(0);
-        }
-        e.host.act(HostAction::AddItem {
-            client: e.r.id,
-            item_id,
-            charges: i16::try_from(get("charges").unwrap_or(0)).unwrap_or(i16::MAX),
-            augments,
-            attuned: t
-                .get::<Option<bool>>("attuned")
-                .ok()
-                .flatten()
-                .unwrap_or(false),
-            // EQ::invslot::slotCursor
-            slot: t.get::<Option<i32>>("slot_id").ok().flatten().unwrap_or(33),
-        });
-        Ok(())
-    });
+    m.add_method("AddItem", |_, e, args: mlua::MultiValue| add_item(e, args));
     // GetRaid(): a null raid (`valid` false) when the client is in none
     m.add_method("GetRaid", |lua, e, ()| {
         let i = info(e).unwrap_or_default();
@@ -3962,13 +4039,24 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     );
     m.add_method(
         "GMMove",
-        |_, e, (x, y, z, h): (f32, f32, f32, Option<f32>)| {
+        |_, e, (x, y, z, h, save_guard_spot): (f32, f32, f32, Option<f32>, Option<bool>)| {
             if e.r.kind != EntKind::Null {
-                let heading = h.or_else(|| info(e).map(|i| i.pos[3])).unwrap_or(0.0);
+                // Mob::GMMove(x, y, z, heading = 0.01, save_guard_spot = true) (mob.h:734)
+                let heading = h.unwrap_or(0.01);
                 e.host.act(HostAction::Teleport {
                     id: e.r.id,
                     pos: [x, y, z, heading],
                 });
+                // an NPC that is moved keeps the new place as its guard spot
+                if e.r.kind == EntKind::Npc && save_guard_spot.unwrap_or(true) {
+                    e.host.act(HostAction::MobOp {
+                        id: e.r.id,
+                        op: MobOp::SaveGuardSpot {
+                            pos: Some([x, y, z, heading]),
+                            clear: false,
+                        },
+                    });
+                }
             }
             Ok(())
         },
@@ -4237,6 +4325,8 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                     item_id: item as u32,
                     charges: -1,
                     augments: [0; 5],
+                    attuned: false,
+                    to_slot: -1,
                 },
             );
         }
@@ -4727,24 +4817,6 @@ impl UserData for EntityList {
                 .find(|r| id != 0 && r.id == id);
             mk(lua, &l.host, r.unwrap_or(null()))
         });
-        m.add_method("GetRandomClient", |lua, l, args: Variadic<f32>| {
-            // GetRandomClient(x, y, z, distance[, exclude])
-            let c = l.host.entities(EntKind::Client);
-            let near: Vec<EntRef> = c
-                .into_iter()
-                .filter(|r| match (args.len() >= 4, l.host.mob(r.id)) {
-                    (true, Some(i)) => dist(i.pos, args[0], args[1], Some(args[2])) <= args[3],
-                    (true, None) => false,
-                    (false, _) => true,
-                })
-                .collect();
-            let pick = if near.is_empty() {
-                null()
-            } else {
-                near[(l.host.now_ms() as usize) % near.len()]
-            };
-            mk(lua, &l.host, pick)
-        });
     }
 }
 
@@ -5203,6 +5275,10 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
                 caster: o.id,
                 target: o.id,
                 spell,
+                resist_adjust: 0,
+                is_proc: false,
+                slot: 22,
+                mana_used: 0,
             });
         }
         Ok(())
@@ -5219,6 +5295,10 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
                 caster: o.id,
                 target,
                 spell,
+                resist_adjust: 0,
+                is_proc: false,
+                slot: 22,
+                mana_used: 0,
             });
         }
         Ok(())

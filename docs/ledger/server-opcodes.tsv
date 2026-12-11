@@ -243,7 +243,7 @@ zone ServerOP_CZTaskUpdate	present	crates/zone/src/czww.rs	-	0x4508 zone/worldse
 zone ServerOP_CameraShake	present	crates/zone/src/worldserver.rs	-	0x4000 zone/worldserver.cpp
 zone ServerOP_ChangeSharedMem	present	crates/zone/src/worldserver.rs	-	0x0065 zone/worldserver.cpp
 zone ServerOP_ChangeWID	present	crates/zone/src/worldserver.rs	-	0x0029 zone/worldserver.cpp
-zone ServerOP_ChannelMessage	present	crates/zone/src/chat.rs	-	0x0002 zone/worldserver.cpp
+zone ServerOP_ChannelMessage	present	crates/zone/src/bot/lua_ops.rs	-	0x0002 zone/worldserver.cpp
 zone ServerOP_Consent	present	crates/zone/src/worldserver.rs	-	0x0039 zone/worldserver.cpp
 zone ServerOP_Consent_Response	present	crates/zone/src/worldserver.rs	-	0x003a zone/worldserver.cpp
 zone ServerOP_DeleteGuild	present	crates/zone/src/guilds.rs	-	0x0011 zone/guild_mgr.cpp zone/worldserver.cpp
@@ -307,7 +307,7 @@ zone ServerOP_GuildURL	present	crates/zone/src/guilds.rs	-	0x007d zone/guild_mgr
 zone ServerOP_HotReloadQuests	present	crates/zone/src/worldserver.rs	-	0x4001 zone/worldserver.cpp
 zone ServerOP_InstanceUpdateTime	present	crates/zone/src/worldserver.rs	-	0x014f zone/worldserver.cpp
 zone ServerOP_IsOwnerOnline	present	crates/zone/src/worldserver.rs	-	0x0042 zone/worldserver.cpp
-zone ServerOP_KeepAlive	present	crates/zone/src/worldserver.rs	-	0x0001 zone/worldserver.cpp
+zone ServerOP_KeepAlive	present	crates/zone/src/bot/lua_ops.rs	-	0x0001 zone/worldserver.cpp
 zone ServerOP_KickPlayer	present	crates/zone/src/chat.rs	-	0x000d zone/worldserver.cpp
 zone ServerOP_KillPlayer	present	crates/zone/src/worldserver.rs	-	0x001f zone/worldserver.cpp
 zone ServerOP_LFGMatches	present	crates/zone/src/worldserver.rs	-	0x0212 zone/worldserver.cpp

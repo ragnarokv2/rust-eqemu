@@ -485,7 +485,7 @@ impl Server {
             MobOp::BotEscape => self.bot_escape(id),
             MobOp::BotSpellAnim { target, spell } => self.bot_send_spell_anim(id, target, spell),
             // awaited in `quest_do` (`Bot::BotOrderCampAll` camps every bot at once)
-            MobOp::BotCampAll { .. } => {}
+            MobOp::BotCampAll { .. } | MobOp::AddExpCon { .. } => {}
             MobOp::BotCamp { save } => {
                 // `Bot::Camp` saves (a database write): the bot's next Process does it
                 if let Some(b) = self
@@ -501,6 +501,10 @@ impl Server {
             MobOp::BotOwnerMessage(text) => self.bot_owner_message(id, &text),
             MobOp::BotRaidGroupSay(text) => self.bot_raid_group_say(id, &text),
             MobOp::BotSetExpansionBitmask(mask) => self.bot_set_expansion_bitmask(id, mask),
+            // awaited in `quest_do` (the item rows are saved and deleted)
+            MobOp::BotAddItem { .. } | MobOp::BotRemoveItem(_) => {}
+            // awaited in `quest_do` (an item is loaded first)
+            MobOp::BotTimer { .. } => {}
             MobOp::UpdateGroupAas { points, kind } => {
                 // Client::UpdateGroupAAs
                 if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -778,7 +782,7 @@ impl Server {
                     let song = entry.formula.classes[7] < u8::MAX
                         && !self.rules.f().is_discipline(spell, &entry.formula);
                     let hit = match kind {
-                        K::Slot(s) => s as usize == slot,
+                        K::Slot(s) | K::SlotNoRecalc(s) => s as usize == slot,
                         // Mob::BuffFadeBeneficial
                         K::Beneficial => beneficial,
                         // Mob::BuffFadeDetrimental
@@ -789,7 +793,7 @@ impl Server {
                         K::Songs => song,
                     };
                     if hit {
-                        self.fade_spell_buff(id, slot);
+                        self.fade_spell_buff_recalc(id, slot, !matches!(kind, K::SlotNoRecalc(_)));
                     }
                 }
             }
@@ -1712,7 +1716,23 @@ mod tests {
                 .any(|(id, dmg, _)| id == a && dmg == 10),
             "the script's attacker is on the hate list"
         );
-        s.quest_damage_area(a, 20, 10, 2, false).await;
+        // Mob:Damage(.., avoidable, buffslot, buff_tic): the extra arguments are carried and cleared again
+        s.quest_do(eq_quest_lua::HostAction::MobOp {
+            id: u32::from(near),
+            op: MobOp::Damage {
+                from: u32::from(a),
+                damage: 10,
+                spell_id: 0,
+                skill: 1,
+                avoidable: false,
+                buffslot: 2,
+                buff_tic: true,
+            },
+        })
+        .await;
+        assert_eq!(hp(&s, near), 980);
+        assert_eq!(s.damage_opts, None, "the call's flags do not outlive it");
+        s.quest_damage_area(a, 10, 10, 2, false).await;
         assert_eq!((hp(&s, near), hp(&s, far)), (970, 1000), "within 10 only");
         s.quest_damage_area(a, 5, 0, 2, true).await;
         assert_eq!(

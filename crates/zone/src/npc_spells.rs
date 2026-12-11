@@ -1896,6 +1896,41 @@ mod tests {
         assert!(!s.entity.npcs[&nid].buffs.rooted);
     }
 
+    /// `Mob:SpellFinished(spell, target, slot, mana, inventory_slot, resist_adjust, proc)` (lua_mob.cpp:970): the spell
+    /// lands at once and the adjust of the call does not outlive it.
+    #[tokio::test]
+    async fn a_script_spell_finished_lands_with_its_resist_adjust() {
+        let (mut s, _client, nid) = fixture();
+        let mut b = nuke(904);
+        b.formula.detrimental = false;
+        b.formula.good_effect = 1;
+        b.formula.target_type = 6;
+        b.formula.effect_id[0] = 1;
+        b.formula.base_value[0] = 10;
+        b.formula.buff_duration_formula = 3;
+        b.formula.buff_duration = 50;
+        s.spells.insert_for_test(b);
+        s.quest_do(eq_quest_lua::HostAction::SpellFinished {
+            caster: u32::from(nid),
+            target: u32::from(nid),
+            spell: 904,
+            resist_adjust: 25,
+            is_proc: false,
+        })
+        .await;
+        assert!(
+            s.entity.npcs[&nid]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 904),
+            "the buff landed"
+        );
+        assert_eq!(s.script_resist_adjust, None);
+        assert!(!s.cast_is_proc);
+    }
+
     #[tokio::test]
     async fn a_script_cast_runs_the_cast_time_on_an_npc_without_a_spell_list() {
         let (mut s, client, nid) = fixture();

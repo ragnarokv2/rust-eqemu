@@ -513,11 +513,13 @@ impl Server {
         // SpellOnTarget(.., use_resist_adjust = true, ..) for a single target or an area: the callers (procs,
         // triggers, traps) pass the spell's resist_difficulty. shortcut: a script's SpellFinished without a
         // resist_adjust lands with 0 upstream, here with resist_difficulty; pass the script's value when it matters
+        let script_resist = self.script_resist_adjust.take();
         let resist = match crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
         {
             crate::spell_targets::CastAction::Group
             | crate::spell_targets::CastAction::HateList => None,
-            _ => Some(i32::from(entry.formula.resist_difficulty)),
+            // a script's `SpellFinished` lands with the adjust it gave (0 by default)
+            _ => Some(script_resist.unwrap_or_else(|| i32::from(entry.formula.resist_difficulty))),
         };
         for t in targets {
             crate::client_packet::heap(|| self.land_spell_with(caster, t, &mob, entry, resist))

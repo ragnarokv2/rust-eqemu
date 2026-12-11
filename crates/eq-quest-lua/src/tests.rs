@@ -5120,7 +5120,9 @@ end"#,
         A::SpellFinished {
             caster: 7,
             target: 3,
-            spell: 2000
+            spell: 2000,
+            resist_adjust: 0,
+            is_proc: false
         }
     );
     assert_eq!(
@@ -11028,7 +11030,9 @@ end"#,
         vec![HostAction::SpellFinished {
             caster: NPC,
             target: CLIENT,
-            spell: 2000
+            spell: 2000,
+            resist_adjust: 0,
+            is_proc: false
         }]
     );
 }
@@ -12365,6 +12369,8 @@ fn overloads_the_cpp_binds_take_every_form() {
   e.self:Attack(e.other)
   e.self:Attack(e.other, 14, true, false, false, {damage_percent = 2, hate_flat = 5, armor_pen_flat = 'x'})
   e.self:BuffFadeBySlot(3)
+  e.self:SpellFinished(2000, e.other)
+  e.self:SpellFinished(2000, e.other, 10, 5, 0, 77, true)
   e.self:SetBuffDuration(6, 11)
 end"#,
     );

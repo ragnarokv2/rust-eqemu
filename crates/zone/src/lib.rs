@@ -513,6 +513,8 @@ pub struct Server {
     /// `SpellOnTarget`'s `isproc` while a proc (or a landing projectile) is being applied: the hate it adds is capped by
     /// `Aggro:MaxScalingProcAggro`
     pub cast_is_proc: bool,
+    /// the `resist_adjust` of the script's `Mob:SpellFinished` in progress
+    pub(crate) script_resist_adjust: Option<i32>,
     /// `level_override` of the buff proc being cast (`Mob::ExecWeaponProc`): the caster level of the buff's caster, -1 for none
     pub proc_level_override: i32,
     /// hot reload: bumped when rules, spells or items were swapped
@@ -689,6 +691,7 @@ impl Server {
             fade_casts: Vec::new(),
             spell_projectiles: HashMap::new(),
             cast_is_proc: false,
+            script_resist_adjust: None,
             proc_level_override: -1,
             cfg,
             writer: writer::DbWriter::new(db.clone()),

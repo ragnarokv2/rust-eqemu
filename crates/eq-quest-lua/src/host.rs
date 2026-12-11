@@ -829,11 +829,15 @@ pub enum HostAction {
         spawn2_id: u32,
         op: SpawnOp,
     },
-    /// `Mob:SpellFinished(spell_id, target)`: the spell lands at once
+    /// `Mob:SpellFinished(spell_id, target[, slot[, mana_used[, inventory_slot[, resist_adjust[, proc]]]]])`: the spell
+    /// lands at once. shortcut: the slot, the mana used and the inventory slot are not kept. `eq.self_cast` and
+    /// `eq.cast_spell` finish with the C++ defaults (resist adjust 0, no proc).
     SpellFinished {
         caster: u32,
         target: u32,
         spell: u32,
+        resist_adjust: i32,
+        is_proc: bool,
     },
     /// `Client:DeleteItemInInventory(slot, quantity, update_client)`
     DeleteItem {

@@ -943,13 +943,21 @@ impl Server {
                 caster,
                 target,
                 spell,
+                resist_adjust,
+                is_proc,
             } => {
                 if let Some(entry) = u16::try_from(spell)
                     .ok()
                     .and_then(|s| self.spells.get(s).cloned())
                 {
-                    self.spell_finished(caster as u16, target as u16, &entry)
-                        .await;
+                    // `Mob::SpellFinished(.., resist_adjust, isproc)` of a script: the adjust given (0 by default)
+                    // is what the spell lands with, not the spell's resist difficulty
+                    self.script_resist_adjust = Some(resist_adjust);
+                    crate::client_packet::heap(|| {
+                        self.spell_finished_ex(caster as u16, target as u16, &entry, is_proc)
+                    })
+                    .await;
+                    self.script_resist_adjust = None;
                 }
             }
             HostAction::DeleteItem {

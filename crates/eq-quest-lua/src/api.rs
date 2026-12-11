@@ -1798,10 +1798,11 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
-    // SpellFinished(spell_id, target[, slot[, mana_used[, ...]]]): the spell lands at once
+    // SpellFinished(spell_id, target[, slot[, mana_used[, inventory_slot[, resist_adjust[, proc]]]]]): the spell lands at
+    // once (lua_mob.cpp:945 .. 973); the resist adjust (default 0) and the proc flag are kept
     m.add_method(
         "SpellFinished",
-        |_, e, (spell, target, _rest): (u32, Option<AnyUserData>, Variadic<Value>)| {
+        |_, e, (spell, target, rest): (u32, Option<AnyUserData>, Variadic<Value>)| {
             let Some(t) = target
                 .and_then(|t| t.borrow::<Ent>().ok().map(|t| t.r))
                 .filter(|t| t.kind != EntKind::Null)
@@ -1811,10 +1812,19 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             if e.r.kind == EntKind::Null || !e.host.is_valid_spell(spell) {
                 return Ok(false);
             }
+            // the arguments after the target: slot, mana_used, inventory_slot, resist_adjust, proc
+            let resist_adjust = match rest.get(3) {
+                Some(Value::Integer(n)) => *n as i32,
+                Some(Value::Number(n)) => *n as i32,
+                _ => 0,
+            };
+            let is_proc = matches!(rest.get(4), Some(Value::Boolean(true)));
             e.host.act(HostAction::SpellFinished {
                 caster: e.r.id,
                 target: t.id,
                 spell,
+                resist_adjust,
+                is_proc,
             });
             Ok(true)
         },
@@ -5197,6 +5207,8 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
                 caster: o.id,
                 target: o.id,
                 spell,
+                resist_adjust: 0,
+                is_proc: false,
             });
         }
         Ok(())
@@ -5213,6 +5225,8 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
                 caster: o.id,
                 target,
                 spell,
+                resist_adjust: 0,
+                is_proc: false,
             });
         }
         Ok(())

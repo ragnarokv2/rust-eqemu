@@ -710,7 +710,7 @@ fn engaged_cast(
 ) {
     let mut tweaks = base_tweaks();
     tweaks.push(format!(
-        "INSERT IGNORE INTO {{p}}spells_new SELECT * FROM spells_new WHERE id = {spell}"
+        "INSERT IGNORE INTO {{p}}spells_new SELECT * FROM spells_new WHERE id IN ({spell}, 202)"
     ));
     tweaks.push(format!(
         "UPDATE {{p}}spells_new SET mana = 0 WHERE id = {spell}"
@@ -731,7 +731,8 @@ fn engaged_cast(
         }
         // a character name starts with a capital
         let name = format!("{}{}", user[..1].to_uppercase(), &user[1..]);
-        let (owner, bot_id) = owner_with_bot(&st, user, &name, class, gid).await;
+        let (owner, bot_id) =
+            owner_with_bot_as(&st, user, &name, class, gid, spell_type == 9).await;
         let mut c = st.conn().await;
         let p = st.prefix.clone();
         c.query_drop(format!(
@@ -775,8 +776,13 @@ fn engaged_cast(
                 .copied()
                 .unwrap_or(0)
         };
-        let before = owner.with_model(begins);
         owner.target_id(dummy);
+        if spell_type == 9 {
+            // a dispel needs a buff on its target: the GM owner puts Courage (202) on the dummy (a GM may cast on anything)
+            owner.say("#castspell 202");
+            tokio::time::sleep(Duration::from_secs(3)).await;
+        }
+        let before = owner.with_model(begins);
         if commanded {
             // a charm, a fear and the like are cast only when the owner commands it (`^cast <spell type>`)
             owner.say(&format!("^cast {spell_type}"));
@@ -928,4 +934,10 @@ fn a_cleric_bot_casts_its_group_heal() {
 #[test]
 fn a_cleric_bot_casts_its_group_cure() {
     group_cast("grpcureowner", 1521, 25, 922, Some(277));
+}
+
+/// A magician bot dispels the buff of its target with Cancel Magic (48, magician level 10), the dispel of its list (type 9).
+#[test]
+fn a_magician_bot_casts_its_dispel() {
+    engaged_cast("dispelowner", 13, 3013, 48, 9, 12, 923, 1900095, false);
 }

@@ -12273,3 +12273,35 @@ fn a_merc_event_does_not_reach_bot_lua_and_a_bot_event_does_not_reach_merc_lua()
     assert_eq!(said.matches("merc lua").count(), 1, "{said}");
     assert_eq!(said.matches("bot lua").count(), 1, "{said}");
 }
+
+/// `Bot::IsNPC()` is false and a bot is in `mob_list` and `bot_list`, not `npc_list`: `GetNPCList`, `GetNPCByID`,
+/// `GetNPCByNPCTypeID` and `IsNPC` leave a bot out, `GetMobList` keeps it (entity.cpp:5092, bot.h:326).
+#[test]
+fn the_npc_list_and_is_npc_leave_a_bot_out() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        "function event_say(e)
+  local l = eq.get_entity_list()
+  e.self:Say(#l:GetNPCList().entries .. ' ' .. #l:GetMobList().entries .. ' ' .. tostring(l:GetNPCByID(9).null) ..
+    ' ' .. tostring(l:GetMob(9).null) .. ' ' .. tostring(l:GetMob(9):IsNPC()) .. ' ' .. tostring(l:GetMob(8):IsNPC()))
+end",
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(NPC, EntKind::Npc, "Tester", [0.0; 4]);
+    host.add_mob(8, EntKind::Npc, "Orc", [0.0; 4]);
+    host.mobs.borrow_mut().insert(
+        9,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            name: "Botty".into(),
+            bot_id: 7,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let said = host.calls().join("\n");
+    // two NPCs (the speaker and the orc), three mobs, no NPC 9, a mob 9 that is no NPC, an NPC 8
+    assert!(said.contains("2 3 true false false true"), "{said}");
+}

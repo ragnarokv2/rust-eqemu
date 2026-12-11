@@ -61,6 +61,15 @@ impl Server {
         }
     }
 
+    /// `target && target->IsNPC()`: the targeted NPC, which a bot is not (`Bot::IsNPC()` is false, bot.h:326). The one
+    /// check of every NPC-only GM command.
+    pub(crate) fn gm_npc_target(&self, id: u16) -> Option<Tgt> {
+        self.gm_target(id).filter(|t| match t {
+            Tgt::Npc(n) => self.entity.npcs.get(n).is_some_and(|n| n.bot.is_none()),
+            Tgt::Client(_) => true,
+        })
+    }
+
     pub(crate) fn gm_name(&self, t: Tgt) -> String {
         let n = match t {
             Tgt::Client(i) => self.entity.clients.get(&i).map(|c| c.name.clone()),
@@ -652,7 +661,7 @@ impl Server {
     }
 
     async fn cmd_depop(&mut self, id: u16, sep: &Sep) {
-        let Some(Tgt::Npc(n)) = self.gm_target(id) else {
+        let Some(Tgt::Npc(n)) = self.gm_npc_target(id) else {
             self.gm_msg(id, "You must target an NPC to use this command.");
             return;
         };

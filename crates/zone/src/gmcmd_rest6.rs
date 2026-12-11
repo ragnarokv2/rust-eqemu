@@ -81,7 +81,8 @@ impl Server {
                 }
             }
             "npcs" => {
-                for (&i, n) in &self.entity.npcs {
+                // `if (!entity->IsNPC()) continue;`: no bot (list.cpp:169)
+                for (&i, n) in self.entity.npcs.iter().filter(|(_, n)| n.bot.is_none()) {
                     all.push(Entry {
                         entity_id: i,
                         name: text(&n.name),

@@ -100,7 +100,7 @@ Bot:ReloadBotSpellSettings	missing			method
 Bot:ReloadBotSpells	missing			method
 Bot:RemoveBotItem	missing			method
 Bot:SendPayload	missing		tests/scenarios/gm_events_points.rs	method, 2 overloads
-Bot:SendSpellAnim	missing			method
+Bot:SendSpellAnim	present	crates/eq-quest-lua		method
 Bot:SetBucket	missing		tests/g7c/lua_client_state.rs tests/g7c/lua_npc_wander.rs	method, 2 overloads
 Bot:SetDisciplineReuseTimer	missing			method, 2 overloads
 Bot:SetExpansionBitmask	missing			method

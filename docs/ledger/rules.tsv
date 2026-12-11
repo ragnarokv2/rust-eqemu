@@ -668,7 +668,7 @@ Range:Say	present	crates/zone/src/adventure.rs	-	int
 Range:Emote	present	crates/eq-formulas/src/rules.rs	-	int
 Range:BeginCast	present	crates/zone/src/bot/spells/cast.rs	-	int
 Range:Anims	present	crates/zone/src/combat.rs	-	int
-Range:SpellParticles	excluded	read by Client::SendSpellAnim, which no client code calls (only Bot::SendSpellAnim does: S1 bots)	-	evidence.tsv
+Range:SpellParticles	present	crates/zone/src/bot/lua_ops.rs	-	evidence.tsv entry not needed (the scan says present)
 Range:DamageMessages	present	crates/zone/src/combat.rs	-	int
 Range:SpellMessages	present	crates/zone/src/bind_effects.rs	-	int
 Range:SongMessages	present	crates/zone/src/ops_skills.rs	-	int

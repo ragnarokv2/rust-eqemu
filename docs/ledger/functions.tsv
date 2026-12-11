@@ -480,7 +480,7 @@ zone/bot.cpp Bot::IsValidName	present	crates/zone/src/bot/commands/manage.rs	-	2
 zone/bot.cpp Bot::IsValidRaceClassCombo	present	crates/zone/src/bot/commands/manage.rs	-	2 definitions
 zone/bot.cpp Bot::IsValidSpellTypeBySpellID	present	crates/zone/src/bot/spells/mod.rs	-	
 zone/bot.cpp Bot::IsValidSpellTypeSubType	present	crates/zone/src/bot/spells/prioritized.rs	-	
-zone/bot.cpp Bot::IsValidSubType	unknown		-	
+zone/bot.cpp Bot::IsValidSubType	present	crates/zone/src/bot/lua_ops.rs	-	
 zone/bot.cpp Bot::IsValidTarget	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::IsValidTargetType	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::JoinHealRotationMemberPool	present	crates/zone/src/bot/heal_rotation.rs	-	
@@ -520,7 +520,7 @@ zone/bot.cpp Bot::RunToGoalWithJitter	present	crates/zone/src/bot/ai.rs	-	eviden
 zone/bot.cpp Bot::Save	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot.cpp Bot::SavePet	present	crates/zone/src/bot/pet_db.rs	-	
 zone/bot.cpp Bot::SendPayload	present	crates/zone/src/quest_api.rs	-	evidence.tsv
-zone/bot.cpp Bot::SendSpellAnim	unknown		-	
+zone/bot.cpp Bot::SendSpellAnim	present	crates/eq-quest-lua/src/host.rs	-	
 zone/bot.cpp Bot::SetAttackTimer	present	crates/zone/src/combat.rs	-	
 zone/bot.cpp Bot::SetBerserkState	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::SetBotBaseSetting	present	crates/zone/src/bot/spells/settings.rs	-	

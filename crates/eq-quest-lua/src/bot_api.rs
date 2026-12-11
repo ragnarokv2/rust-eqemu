@@ -390,6 +390,11 @@ pub(crate) fn add_bot_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         });
     }
+    m.add_method("SendSpellAnim", move |_, e, (target, spell): (u16, u16)| {
+        bot_only(e, "SendSpellAnim")?;
+        op(e, MobOp::BotSpellAnim { target, spell });
+        Ok(())
+    });
     m.add_method("OwnerMessage", move |_, e, text: String| {
         bot_only(e, "OwnerMessage")?;
         op(e, MobOp::BotOwnerMessage(text));

@@ -1332,12 +1332,22 @@ impl crate::Server {
         let m = self.entity.mob_ref(tar)?;
         let (pos, size, race) = (m.position, m.size, m.race);
         let (mezzed, feared, rooted) = (m.buffs.mezzed, m.buffs.feared, m.buffs.rooted);
-        let npc = self.entity.npcs.get(&tar);
         let owned_by_player = {
             let o = self.ultimate_owner(tar);
             self.entity.clients.contains_key(&o)
                 || self.entity.npcs.get(&o).is_some_and(|n| n.bot.is_some())
         };
+        // `Bot::IsValidTarget`: SetHasLoS(DoLosChecks(tar))
+        let has_los = self.do_los_checks(bot, tar);
+        if let Some(b) = self
+            .entity
+            .npcs
+            .get_mut(&bot)
+            .and_then(|n| n.bot.as_deref_mut())
+        {
+            b.spell_ai.has_los = has_los;
+        }
+        let npc = self.entity.npcs.get(&tar);
         Some(Target {
             id: tar,
             pos,
@@ -1354,7 +1364,7 @@ impl crate::Server {
             enraged: npc.is_some_and(|n| n.combat.enraged),
             reflects: npc.is_some_and(|n| n.combat.target == Some(bot)),
             has_hate: npc.is_some_and(|n| !n.combat.hate.is_empty()),
-            has_los: self.do_los_checks(bot, tar),
+            has_los,
         })
     }
 

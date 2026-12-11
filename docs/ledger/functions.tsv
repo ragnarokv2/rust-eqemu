@@ -481,7 +481,7 @@ zone/bot.cpp Bot::IsValidRaceClassCombo	present	crates/zone/src/bot/commands/man
 zone/bot.cpp Bot::IsValidSpellTypeBySpellID	present	crates/zone/src/bot/spells/mod.rs	-	
 zone/bot.cpp Bot::IsValidSpellTypeSubType	present	crates/zone/src/bot/spells/prioritized.rs	-	
 zone/bot.cpp Bot::IsValidSubType	excluded	no caller: grep of IsValidSubType over zone/ world/ common/ finds only the definition and its declaration	-	evidence.tsv
-zone/bot.cpp Bot::IsValidTarget	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
+zone/bot.cpp Bot::IsValidTarget	present	crates/zone/src/bot/ai.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/bot.cpp Bot::IsValidTargetType	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::JoinHealRotationMemberPool	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::LeaveHealRotationMemberPool	present	crates/zone/src/bot/heal_rotation.rs	-	

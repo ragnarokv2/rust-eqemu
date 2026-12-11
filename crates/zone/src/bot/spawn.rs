@@ -484,6 +484,15 @@ impl Server {
                 }
             }
         }
+        // the spawn packet `add_bot` queued says 0 percent: it says what the bot rose with
+        let ratio = self.entity.npcs.get(&bot).map(|n| n.hp_ratio());
+        if let Some(ratio) = ratio {
+            for ns in self.npcs.spawn_queue.iter_mut() {
+                if u16::try_from({ ns.spawn.spawnId }).is_ok_and(|id| id == bot) {
+                    ns.spawn.curHp = ratio;
+                }
+            }
+        }
         if let Some(spell) = sickness.and_then(|s| u16::try_from(s).ok()) {
             self.spell_on_target(bot, bot, spell).await;
         }

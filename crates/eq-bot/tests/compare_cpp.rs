@@ -680,8 +680,7 @@ fn cpp_and_rust_under_the_same_load() {
         let c = creds(&dir);
         let admin = pool(&c, &c.db);
         let Ok(mut conn) = admin.get_conn().await else {
-            eq_bot::skip("database not reachable");
-            return;
+            eq_db_repos::conn::database_unreachable("the C++ comparison");
         };
         let steps = match std::env::var("EQBOT_COMPARE_STEPS") {
             Ok(s) => s

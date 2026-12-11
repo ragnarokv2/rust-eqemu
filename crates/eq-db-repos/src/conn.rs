@@ -62,3 +62,23 @@ pub fn opts_from_eqemu_config(path: &str) -> Result<OptsBuilder, String> {
 pub fn pool_from_eqemu_config(path: &str) -> Result<Pool, String> {
     opts_from_eqemu_config(path).map(Pool::new)
 }
+
+/// A database test that was told where the server is (`EQEMU_SERVER_DIR`, whose `eqemu_config.json` was read) but
+/// whose database does not answer: it fails, where it used to skip. A dead local database must not look like a pass
+/// (the tests ran in seconds and all were green). Without `EQEMU_SERVER_DIR` the tests still skip.
+pub fn database_unreachable(what: &str) -> ! {
+    panic!(
+        "{what}: EQEMU_SERVER_DIR is set but its database is not reachable; start it (crates/eq-bot/acceptance-db.sh) \
+         or unset EQEMU_SERVER_DIR to skip the database tests"
+    )
+}
+
+#[cfg(test)]
+mod unreachable_tests {
+    /// the failure a database test makes when `EQEMU_SERVER_DIR` is set and its database does not answer
+    #[test]
+    #[should_panic(expected = "EQEMU_SERVER_DIR is set but its database is not reachable")]
+    fn an_unreachable_database_fails_the_test() {
+        super::database_unreachable("a test");
+    }
+}

@@ -1145,8 +1145,7 @@ fn agree(kind: &'static str) {
         let scratch = format!("test_eqbot_diff_{}_{kind}", std::process::id());
         let admin = pool(&c, &c.db);
         if admin.get_conn().await.is_err() {
-            eprintln!("database not reachable, skipping");
-            return;
+            eq_db_repos::conn::database_unreachable("the C++ diff");
         }
         let res = tokio::spawn(run(
             kind,

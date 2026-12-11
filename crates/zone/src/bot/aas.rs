@@ -34,6 +34,20 @@ impl Server {
         }
     }
 
+    /// `Bot::SetExpansionBitmask(mask)` (bot.cpp:8285): the mask, then `LoadAAs` (the ranks the expansions allow).
+    pub(crate) fn bot_set_expansion_bitmask(&mut self, bot: u16, mask: i32) {
+        let Some(b) = self
+            .entity
+            .npcs
+            .get_mut(&bot)
+            .and_then(|n| n.bot.as_deref_mut())
+        else {
+            return;
+        };
+        b.expansion_bitmask = mask;
+        self.bot_load_aas(bot);
+    }
+
     /// `Mob::GetAA(rank_id)` of a bot: the points it has in the ability the rank belongs to.
     pub(crate) fn bot_get_aa(&self, bot: u16, rank_id: i32) -> u32 {
         let Some(z) = self.zone.as_ref() else {
@@ -256,6 +270,41 @@ mod tests {
         assert_eq!(s.bot_get_aa(bot, 710), 0);
         assert_eq!(s.bot_spell_by_aa(bot, 70).map(|r| r.0), Some(5002));
         assert!(s.bot_spell_by_aa(bot, 71).is_none());
+    }
+
+    /// bot.cpp:8285 `SetExpansionBitmask`: the mask is kept and the AAs are loaded again, so a rank of an expansion
+    /// the bot now has is its own.
+    #[tokio::test]
+    async fn setting_the_expansion_bitmask_loads_the_aas_again() {
+        let (mut s, bot, _, _) = world().await;
+        let ab = AaAbility {
+            id: 80,
+            first_rank_id: 800,
+            classes: 65535,
+            races: 65535,
+            deities: 65535,
+            ..Default::default()
+        };
+        // the rank belongs to the third expansion (bit 4)
+        let rk = AaRanks {
+            expansion: 3,
+            ..rank(800, 1, 1, -1)
+        };
+        s.zone.as_mut().unwrap().aa =
+            Arc::new(AaData::from_rows(vec![ab], vec![rk], vec![], vec![]));
+        s.entity.npcs.get_mut(&bot).unwrap().level = 5;
+        s.bot_set_expansion_bitmask(bot, 0);
+        assert_eq!(s.bot_get_aa(bot, 800), 0);
+        s.bot_set_expansion_bitmask(bot, 4);
+        assert_eq!(
+            s.entity.npcs[&bot]
+                .bot
+                .as_deref()
+                .unwrap()
+                .expansion_bitmask,
+            4
+        );
+        assert_eq!(s.bot_get_aa(bot, 800), 1);
     }
 
     /// bot.cpp:11356: a commanded AA cast casts the rank's spell and starts the AA's own recast; the second try is

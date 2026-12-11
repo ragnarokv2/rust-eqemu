@@ -326,8 +326,8 @@ zone/bot.cpp Bot::DoCastSpell	present	crates/zone/src/bot/spells/cast.rs	-
 zone/bot.cpp Bot::DoClassAttacks	unknown		-	
 zone/bot.cpp Bot::DoCombatPositioning	unknown		-	
 zone/bot.cpp Bot::DoEnduranceUpkeep	unknown		-	
-zone/bot.cpp Bot::DoFinishedSpellGroupTarget	unknown		-	
-zone/bot.cpp Bot::DoFinishedSpellSingleTarget	unknown		-	
+zone/bot.cpp Bot::DoFinishedSpellGroupTarget	present	crates/zone/src/bot/spells/targets.rs	-	
+zone/bot.cpp Bot::DoFinishedSpellSingleTarget	present	crates/zone/src/bot/spells/targets.rs	-	
 zone/bot.cpp Bot::DoItemClick	unknown		-	
 zone/bot.cpp Bot::DoOutOfCombatChecks	unknown		-	
 zone/bot.cpp Bot::DoResistCheck	present	crates/zone/src/bot/spells/casting.rs	-	
@@ -348,9 +348,9 @@ zone/bot.cpp Bot::GenerateBaseHitPoints	present	crates/zone/src/bot/vitals.rs	-
 zone/bot.cpp Bot::GenerateBaseManaPoints	present	crates/zone/src/bot/vitals.rs	-	
 zone/bot.cpp Bot::GenerateBaseStats	present	crates/zone/src/bot/base_stats.rs	-	
 zone/bot.cpp Bot::GenerateSpecialAttacks	unknown		-	
-zone/bot.cpp Bot::GetAOERange	unknown		-	
+zone/bot.cpp Bot::GetAOERange	present	crates/zone/src/spell_targets.rs	-	
 zone/bot.cpp Bot::GetATKRating	unknown		-	
-zone/bot.cpp Bot::GetActSpellDuration	unknown		-	
+zone/bot.cpp Bot::GetActSpellDuration	present	crates/eq-formulas/src/spells.rs	-	
 zone/bot.cpp Bot::GetApplySpellList	unknown		-	
 zone/bot.cpp Bot::GetBaseSettingIDByShortName	present	crates/zone/src/bot/spells/names.rs	-	
 zone/bot.cpp Bot::GetBaseSkillDamage	unknown		-	

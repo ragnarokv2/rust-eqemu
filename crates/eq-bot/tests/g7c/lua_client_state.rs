@@ -691,7 +691,7 @@ const ROUND51: &[(&str, &str, &str)] = &[(
 )];
 
 /// the rounds that ask the client to change zone: the bot answers the request and zones in again
-const ZONING_ROUNDS: [usize; 10] = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51];
+const ZONING_ROUNDS: [usize; 14] = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 58, 59, 60, 61];
 
 /// Round 52: small calls: leaving a group alone, reloading flags, the admin level of the account, a language skill, the target ring, the inventory slot list
 const ROUND52: &[(&str, &str, &str)] = &[(
@@ -721,15 +721,48 @@ const ROUND55: &[(&str, &str, &str)] = &[(
     "true",
 )];
 
-/// Round 56: the guild hall of a character without a guild (the zone of the hall is not there: it returns silently)
-const ROUND56: &[(&str, &str, &str)] = &[("e.self:SendToGuildHall()", "'ok'", "ok")];
+/// Round 56: a filtered message to the client itself (the bot checks the line below), the expiry of an account bucket
+const ROUND56: &[(&str, &str, &str)] = &[(
+    "e.self:FilteredMessage(e.self, 15, 1, 'g7c-filtered'); e.self:SetAccountBucket('g7c_a2', 'v', '3600')",
+    "tostring(tonumber(e.self:GetAccountBucketExpires('g7c_a2')) > 1700000000)",
+    "true",
+)];
 
-/// Round 57: an instance of this zone for the character to join (moving into an instance is not asserted: a second
-/// instance zone does not boot in this harness)
+/// Round 57: an instance of this zone for the character to join (its id goes in a data bucket: a zone change starts
+/// the scripts anew); the harness has a spare zone process for one instance only, so SendToInstance (a second
+/// instance) is not used
 const ROUND57: &[(&str, &str, &str)] = &[(
     "local i = eq.create_instance('qcat', 0, 3600); eq.set_data('g7cinst', tostring(i)); e.self:AssignToInstance(i)",
     "tostring(tonumber(eq.get_data('g7cinst')) > 0)",
     "true",
+)];
+
+/// Round 58: the client is sent into the instance (the harness has one spare zone process for it); the bot follows
+const ROUND58: &[(&str, &str, &str)] = &[(
+    "e.self:MovePCInstance(45, tonumber(eq.get_data('g7cinst')), 10, 20, 30, 0)",
+    "'ok'",
+    "ok",
+)];
+
+/// Round 59: the client is sent into the instance (the harness has one spare zone process for it); the bot follows
+const ROUND59: &[(&str, &str, &str)] = &[(
+    "e.self:MoveZoneInstance(tonumber(eq.get_data('g7cinst')))",
+    "'ok'",
+    "ok",
+)];
+
+/// Round 60: the client is sent into the instance (the harness has one spare zone process for it); the bot follows
+const ROUND60: &[(&str, &str, &str)] = &[(
+    "e.self:MoveZoneInstanceGroup(tonumber(eq.get_data('g7cinst')))",
+    "'ok'",
+    "ok",
+)];
+
+/// Round 61: the client is sent into the instance (the harness has one spare zone process for it); the bot follows
+const ROUND61: &[(&str, &str, &str)] = &[(
+    "e.self:MoveZoneInstanceRaid(tonumber(eq.get_data('g7cinst')))",
+    "'ok'",
+    "ok",
 )];
 
 fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
@@ -754,13 +787,13 @@ fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     s
 }
 
-const ALL_ROUNDS: [&[(&str, &str, &str)]; 57] = [
+const ALL_ROUNDS: [&[(&str, &str, &str)]; 61] = [
     ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6, ROUND7, ROUND8, ROUND9, ROUND10, ROUND11,
     ROUND12, ROUND13, ROUND14, ROUND15, ROUND16, ROUND17, ROUND18, ROUND19, ROUND20, ROUND21,
     ROUND22, ROUND23, ROUND24, ROUND25, ROUND26, ROUND27, ROUND28, ROUND29, ROUND30, ROUND31,
     ROUND32, ROUND33, ROUND34, ROUND35, ROUND36, ROUND37, ROUND38, ROUND39, ROUND40, ROUND41,
     ROUND42, ROUND43, ROUND44, ROUND45, ROUND46, ROUND47, ROUND48, ROUND49, ROUND50, ROUND51,
-    ROUND52, ROUND53, ROUND54, ROUND55, ROUND56, ROUND57,
+    ROUND52, ROUND53, ROUND54, ROUND55, ROUND56, ROUND57, ROUND58, ROUND59, ROUND60, ROUND61,
 ];
 
 #[test]
@@ -858,6 +891,13 @@ fn group7c_client_state_round_trips() {
                     .await
                     .unwrap_or_else(|_| panic!("round {n}: the bot never zoned in again"));
                 tokio::time::sleep(Duration::from_millis(4000)).await;
+                if n == 58 {
+                    // the instance process has to boot first
+                    tokio::time::sleep(Duration::from_secs(10)).await;
+                    bot.wait_until(|m| m.zoned_in(), Duration::from_secs(60))
+                        .await
+                        .unwrap_or_else(|_| panic!("round {n}: the bot never zoned in again"));
+                }
             }
             bot.say(&format!("#g7cg{n}"));
             for _ in 0..60 {
@@ -940,6 +980,10 @@ fn group7c_client_state_round_trips() {
         assert!(
             bot.op_count(eq_rof2::ops::OP_SetTitleReply) >= 1,
             "no title reply arrived"
+        );
+        assert!(
+            bot.with_model(|m| m.texts.iter().any(|x| x.contains("g7c-filtered"))),
+            "no filtered line arrived"
         );
         // KeyRingList tells the client the keys it has
         assert!(

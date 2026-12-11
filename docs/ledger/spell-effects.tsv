@@ -18,20 +18,20 @@ unit	state	rust	eq-bot	note
 15 CurrentMana	present	crates/zone/src/aa_bonuses.rs	-	match arm
 16 NPCFrenzy	excluded	no upstream code names it	-	
 17 NPCAwareness	excluded	no upstream code names it	-	
-18 Lull	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
+18 Lull	present	crates/zone/src/bot/commands/cast.rs	-	named constant
 19 AddFaction	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 20 Blind	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 21 Stun	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
-22 Charm	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
+22 Charm	present	crates/zone/src/bot/commands/cast.rs	-	named constant
 23 Fear	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
 24 Stamina	present	crates/zone/src/spell_bonuses.rs	-	match arm
-25 BindAffinity	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
+25 BindAffinity	present	crates/zone/src/bot/commands/cast.rs	-	named constant
 26 Gate	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 27 CancelMagic	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 28 InvisVsUndead	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 29 InvisVsAnimals	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 30 ChangeFrenzyRad	present	crates/zone/src/spell_bonuses.rs	-	match arm
-31 Mez	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
+31 Mez	present	crates/zone/src/bot/commands/cast.rs	-	named constant
 32 SummonItem	present	crates/zone/src/quest_spell_preds.rs	-	match arm
 33 SummonPet	present	crates/zone/src/bot/pets.rs	-	argument
 34 Confuse	excluded	no upstream code names it	-	
@@ -61,7 +61,7 @@ unit	state	rust	eq-bot	note
 58 Illusion	present	crates/zone/src/appearance_ops.rs	-	argument
 59 DamageShield	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 60 TransferItem	excluded	no upstream code names it	-	
-61 Identify	present	crates/zone/src/bot/spells/ai_cast.rs	-	evidence.tsv entry not needed (the scan says present)
+61 Identify	present	crates/zone/src/bot/commands/cast.rs	-	evidence.tsv entry not needed (the scan says present)
 62 ItemID	excluded	no upstream code names it	-	
 63 WipeHateList	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 64 SpinTarget	present	crates/zone/src/quest_spell_preds.rs	-	named constant
@@ -91,7 +91,7 @@ unit	state	rust	eq-bot	note
 88 Succor	present	crates/zone/src/bind_effects.rs	-	comparison
 89 ModelSize	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 90 Cloak	excluded	no upstream code names it	-	
-91 SummonCorpse	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
+91 SummonCorpse	present	crates/zone/src/bot/commands/cast.rs	-	named constant
 92 InstantHate	present	crates/zone/src/bot/spells/spdat.rs	-	named constant
 93 StopRain	present	crates/zone/src/spell_effects.rs	-	match arm
 94 NegateIfCombat	present	crates/zone/src/spell_bonuses.rs	-	match arm

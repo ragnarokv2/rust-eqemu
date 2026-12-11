@@ -101,7 +101,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     }
     // bots and mercenaries are not part of this server: no entity is one (a client is the only
     // "client or bot")
-    for name in ["IsBot", "IsMerc", "IsPetOwnerBot"] {
+    for name in ["IsBot", "IsMerc"] {
         m.add_method(name, |_, _e, ()| Ok(false));
     }
     for name in ["IsOfClientBot", "IsOfClientBotMerc"] {

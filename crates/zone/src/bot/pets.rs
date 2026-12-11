@@ -834,4 +834,27 @@ mod tests {
         );
         assert!(s.entity.npcs[&bot].mob.buffs.slots[1].is_none());
     }
+    /// NPC::PetOnSpawn: the pet of a bot is `IsPetOwnerBot` and `IsPetOwnerOfClientBot`, not `IsPetOwnerNPC`; the
+    /// pet of a plain NPC is the other way round.
+    #[tokio::test]
+    async fn a_bots_pet_is_owned_by_a_bot_for_scripts() {
+        let (mut s, bot, npc, _owner) = crate::bot::spells::casting::tests::world().await;
+        let mut add = |s: &mut Server, owner: u16, bot_owner: bool| {
+            let mut st = crate::pets::PetState::new(owner, b"X".to_vec(), pet_type::NORMAL, 5, 0);
+            st.owner_npc = true;
+            st.owner_bot = bot_owner;
+            let mut p =
+                crate::npc::Npc::new(std::sync::Arc::new(Default::default()), 0, [0.0; 4], None);
+            p.pet = Some(st);
+            s.add_npc(p)
+        };
+        let (bp, np) = (add(&mut s, bot, true), add(&mut s, npc, false));
+        let get = |s: &Server, id: u16, k: &str| s.quest_mob_reads(id, k, [0.0, 0.0]);
+        assert_eq!(get(&s, bp, "IsPetOwnerBot"), Some(1.0));
+        assert_eq!(get(&s, bp, "IsPetOwnerOfClientBot"), Some(1.0));
+        assert_eq!(get(&s, bp, "IsPetOwnerNPC"), Some(0.0));
+        assert_eq!(get(&s, np, "IsPetOwnerBot"), Some(0.0));
+        assert_eq!(get(&s, np, "IsPetOwnerOfClientBot"), Some(0.0));
+        assert_eq!(get(&s, np, "IsPetOwnerNPC"), Some(1.0));
+    }
 }

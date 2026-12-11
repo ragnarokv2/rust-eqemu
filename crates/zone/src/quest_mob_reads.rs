@@ -20,6 +20,7 @@ pub(crate) const KEYS: &[&str] = &[
     "IsControllableBoat",
     "IsHorse",
     "IsPetOwnerNPC",
+    "IsPetOwnerBot",
     "IsPetOwnerOfClientBot",
     "HasSpellEffect",
     "HasProcs",
@@ -108,6 +109,7 @@ impl Server {
             // `pet_owner_npc` / `pet_owner_client` (NPC::PetOnSpawn): the swarm owner, or the owner of a pet that is
             // not charmed, is an NPC / a client
             "IsPetOwnerNPC" => b(npc.is_some_and(|n| self.pet_owner_kind(n).1)),
+            "IsPetOwnerBot" => b(npc.is_some_and(|n| self.pet_owner_kind(n).2)),
             "IsPetOwnerOfClientBot" => b(npc.is_some_and(|n| self.pet_owner_kind(n).0)),
             // Mob::HasSpellEffect: a buff whose spell has the effect id
             "HasSpellEffect" => b(ms.buffs.slots.iter().flatten().any(|bf| {
@@ -238,11 +240,11 @@ impl Server {
     }
 
     /// (owner is a client or a bot, owner is an NPC that is no bot) of a pet: the swarm owner, else the owner of a pet that is not charmed
-    fn pet_owner_kind(&self, n: &crate::npc::Npc) -> (bool, bool) {
+    fn pet_owner_kind(&self, n: &crate::npc::Npc) -> (bool, bool, bool) {
         let owner = match (&n.swarm, &n.pet) {
             (Some(s), _) => s.owner,
             (None, Some(p)) if p.pet_type != crate::pets::pet_type::CHARMED => p.owner,
-            _ => return (false, false),
+            _ => return (false, false, false),
         };
         // NPC::PetOnSpawn: a bot owner sets `pet_owner_bot`, not `pet_owner_npc`
         let bot = self
@@ -253,6 +255,7 @@ impl Server {
         (
             self.entity.clients.contains_key(&owner) || bot,
             self.entity.npcs.contains_key(&owner) && !bot,
+            bot,
         )
     }
 }

@@ -1207,3 +1207,122 @@ fn a_necromancer_bot_summons_its_pet_and_lets_it_go() {
             });
     });
 }
+
+/// A cleric bot with `spell` (a real spell, free of mana) as its only `spell_type` spell and the pet of its GM owner:
+/// the GM's own cast of Cavorting Bones (338) summons the pet (`skel_pet_1_` of the pets table), `#damage` hurts it
+/// when `hurt`; the owner sees the bot begin casting (OP_BeginCast).
+fn owner_pet_cast(user: &'static str, gid: u32, spell: u32, spell_type: u32, hurt: bool) {
+    let mut tweaks = base_tweaks();
+    tweaks.push(format!(
+        "INSERT IGNORE INTO {{p}}spells_new SELECT * FROM spells_new WHERE id IN ({spell}, 338)"
+    ));
+    tweaks.push(format!(
+        "UPDATE {{p}}spells_new SET mana = 0 WHERE id = {spell}"
+    ));
+    tweaks.push(
+        "INSERT IGNORE INTO {p}npc_types SELECT * FROM npc_types WHERE id IN (SELECT npcID FROM pets WHERE type = 'skel_pet_1_')"
+            .to_string(),
+    );
+    tweaks.push("UPDATE {p}npc_types SET hp = 400, mindmg = 1, maxdmg = 2 WHERE id IN (SELECT npcID FROM {p}pets WHERE type = 'skel_pet_1_')".to_string());
+    tweaks.push("CREATE TABLE IF NOT EXISTS {p}npc_spells LIKE npc_spells".to_string());
+    tweaks.push(
+        "INSERT IGNORE INTO {p}npc_spells SELECT * FROM npc_spells WHERE id = 3002".to_string(),
+    );
+    tweaks.push(format!(
+        "INSERT INTO {{p}}bot_spells_entries (npc_spells_id, spell_id, type, minlevel, maxlevel, manacost, recast_delay, priority) \
+         VALUES (3002, {spell}, {spell_type}, 1, 255, -1, -1, 1)"
+    ));
+    run_with(tweaks, move |st| async move {
+        if st.zid == 3 {
+            eq_bot::skip("start zone 3 is the zone the owner zones to");
+            return;
+        }
+        let (owner, bot_id) = owner_with_bot_as(
+            &st,
+            user,
+            &format!("{}{}", user[..1].to_uppercase(), &user[1..]),
+            2,
+            gid,
+            true,
+        )
+        .await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        c.query_drop(format!(
+            "UPDATE {p}bot_data SET level = 10, mana = 500 WHERE bot_id = {bot_id}"
+        ))
+        .await
+        .unwrap();
+        owner.zone_to(3, 0);
+        owner
+            .wait_until(
+                |m| m.me.zone_id == 3 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("the owner zoned");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the bot zoned in with its owner");
+        owner.say(&format!("^spellholds {spell_type} 0 spawned"));
+        owner.say(&format!("^spellmaxthresholds {spell_type} 100 spawned"));
+        owner.say(&format!("^spellaggrochecks {spell_type} 0 spawned"));
+        // the GM summons a pet with the necromancer's spell
+        let before: std::collections::BTreeSet<u16> =
+            owner.with_model(|m| m.spawns.keys().copied().collect());
+        let me = owner.with_model(|m| m.me.id);
+        owner.target_id(me);
+        owner.say("#castspell 338");
+        let b = before.clone();
+        owner
+            .wait_until(
+                move |m| m.spawns.keys().any(|id| !b.contains(id)),
+                Duration::from_secs(20),
+            )
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the GM's pet appeared: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.clone())
+                )
+            });
+        let pet = owner.with_model(|m| {
+            m.spawns
+                .keys()
+                .copied()
+                .find(|id| !before.contains(id))
+                .unwrap()
+        });
+        let begins = |m: &eq_bot::model::Model| {
+            m.op_counts
+                .get(&eq_rof2::ops::OP_BeginCast.0)
+                .copied()
+                .unwrap_or(0)
+        };
+        let b0 = owner.with_model(begins);
+        if hurt {
+            owner.target_id(pet);
+            owner.say("#damage 300");
+        }
+        owner
+            .wait_until(|m| begins(m) > b0, Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the bot begins casting {spell} on the pet: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.clone())
+                )
+            });
+    });
+}
+
+/// `Bot::BotCastHeal` for a pet (botspellsai.cpp:2123): a cleric bot heals the hurt pet of its GM owner with Minor
+/// Healing (200), the pet regular heal of its list (type 48).
+#[test]
+fn a_cleric_bot_heals_its_owners_pet() {
+    owner_pet_cast("petheal", 926, 200, 48, true);
+}

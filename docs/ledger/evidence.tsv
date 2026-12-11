@@ -4352,5 +4352,3 @@ functions	zone/bot.cpp Bot::SetExpansionBitmask	present	crates/zone/src/bot/spaw
 functions	zone/bot.cpp Bot::SetBotID	present	crates/zone/src/bot/spawn.rs	bot_id: e.bot_id
 functions	zone/bot.cpp Bot::SetBotSpellID	present	crates/zone/src/bot/spawn.rs	spells_id: spell_id
 functions	zone/bot.cpp EntityList::RemoveBot	excluded		the bot list is the NPC list: a bot leaves it with its entity (remove_entity), there is no second list to erase from
-functions	zone/bot.cpp Bot::Signal	excluded		EVENT_SIGNAL of a bot needs a bot script (EventBot); this server runs no bot scripts
-functions	zone/bot.cpp Bot::SendPayload	excluded		EVENT_PAYLOAD of a bot needs a bot script (EventBot); this server runs no bot scripts

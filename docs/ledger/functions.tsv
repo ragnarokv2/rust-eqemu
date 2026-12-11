@@ -519,7 +519,7 @@ zone/bot.cpp Bot::ReturningFlagChecks	unknown		-
 zone/bot.cpp Bot::RunToGoalWithJitter	unknown		-	
 zone/bot.cpp Bot::Save	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::SavePet	present	crates/zone/src/bot/pet_db.rs	-	
-zone/bot.cpp Bot::SendPayload	excluded	EVENT_PAYLOAD of a bot needs a bot script (EventBot); this server runs no bot scripts	-	evidence.tsv
+zone/bot.cpp Bot::SendPayload	unknown		-	
 zone/bot.cpp Bot::SendSpellAnim	unknown		-	
 zone/bot.cpp Bot::SetAttackTimer	present	crates/zone/src/combat.rs	-	
 zone/bot.cpp Bot::SetBerserkState	unknown		-	
@@ -552,7 +552,7 @@ zone/bot.cpp Bot::SetSuffix	present	crates/zone/src/bot/commands/settings.rs	-	e
 zone/bot.cpp Bot::SetSurname	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetTarget	unknown		-	
 zone/bot.cpp Bot::SetTitle	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
-zone/bot.cpp Bot::Signal	excluded	EVENT_SIGNAL of a bot needs a bot script (EventBot); this server runs no bot scripts	-	evidence.tsv
+zone/bot.cpp Bot::Signal	unknown		-	
 zone/bot.cpp Bot::Sit	unknown		-	
 zone/bot.cpp Bot::Spawn	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot.cpp Bot::SpawnedBotCount	present	crates/zone/src/bot/commands/manage.rs	-	

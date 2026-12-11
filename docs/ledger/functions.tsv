@@ -618,7 +618,7 @@ zone/bot_commands/bot_appearance.cpp bot_command_hairstyle	present	crates/zone/s
 zone/bot_commands/bot_appearance.cpp bot_command_heritage	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_tattoo	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_woad	present	crates/zone/src/bot/commands/appearance.rs	-	
-zone/bot_commands/bot_apply_poison.cpp bot_command_apply_poison	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_apply_poison.cpp bot_command_apply_poison	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_apply_potion.cpp bot_command_apply_potion	unknown		-	
 zone/bot_commands/bot_attack.cpp bot_command_attack	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_behind_mob.cpp bot_command_behind_mob	present	crates/zone/src/bot/commands/base_toggles.rs	-	
@@ -10842,7 +10842,7 @@ zone/spells.cpp Client::UntrainDiscAll	present	crates/zone/src/quest_mob_get.rs	
 zone/spells.cpp Client::UntrainDiscBySpellID	present	crates/zone/src/quest_mob_get.rs	-	
 zone/spells.cpp Mob::AddBuff	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Mob::AddDefensiveProc	present	crates/zone/src/procs.rs	-	
-zone/spells.cpp Mob::AddProcToWeapon	present	crates/zone/src/procs.rs	-	
+zone/spells.cpp Mob::AddProcToWeapon	present	crates/zone/src/bot/commands/skills.rs	-	
 zone/spells.cpp Mob::AddRangedProc	present	crates/zone/src/procs.rs	-	
 zone/spells.cpp Mob::ApplyBardPulse	present	crates/zone/src/bard.rs	-	
 zone/spells.cpp Mob::BeamDirectional	present	crates/zone/src/spell_targets.rs	-	

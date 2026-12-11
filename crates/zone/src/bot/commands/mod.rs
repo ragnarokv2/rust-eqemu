@@ -495,6 +495,7 @@ impl Server {
             "bot_command_discipline" => self.bot_command_discipline(id, sep).await,
             "bot_command_pick_lock" => self.bot_command_pick_lock(id, sep),
             "bot_command_pickpocket" => self.bot_command_pickpocket(id, sep).await,
+            "bot_command_apply_poison" => self.bot_command_apply_poison(id, sep).await,
             "bot_command_update" => self.bot_command_update(id, sep),
             "bot_command_cast" => self.bot_command_cast(id, sep).await,
             "bot_command_taunt" => self.bot_command_taunt(id, sep).await,

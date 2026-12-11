@@ -341,4 +341,116 @@ impl Server {
         }
         self.bot_msg(id, chat::WHITE, "This target's pockets are empty");
     }
+
+    /// `bot_command_apply_poison` (bot_apply_poison.cpp:20): the poison on the owner's cursor goes on the weapon of
+    /// the targeted Rogue bot (`Mob::AddProcToWeapon(.., POISON_PROC)`: the bot keeps `poison_proc`).
+    pub(super) async fn bot_command_apply_poison(&mut self, id: u16, sep: &Sep) {
+        if !self.rules.b("Bots:AllowApplyPoisonCommand") {
+            self.bot_msg(
+                id,
+                chat::YELLOW,
+                "Bot command applypoison is not enabled on this server.",
+            );
+            return;
+        }
+        if self.bot_alias_fail(id, "bot_command_apply_poison", &sep.a(0), "applypoison") {
+            return;
+        }
+        if is_help_or_usage(&sep.a(1)) {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!("usage: <rogue_bot_target> {}", sep.a(0)),
+            );
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                "note: Applies cursor-held poison to a rogue bot's weapon",
+            );
+            return;
+        }
+        let rogue = self.cmd_target(id).filter(|&t| {
+            self.is_my_bot(id, t) && self.entity.npcs.get(&t).is_some_and(|n| n.class_ == 9)
+        });
+        let Some(bot) = rogue else {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                "You must target a rogue bot that you own to use this command!",
+            );
+            return;
+        };
+        let (level, race, gender) = {
+            let n = &self.entity.npcs[&bot];
+            (n.level, n.race, n.gender)
+        };
+        if level < 18 {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                &format!(
+                    "Your rogue bot must be level 18 before {} can apply poison!",
+                    // Gender::Female
+                    if gender == 1 { "she" } else { "he" }
+                ),
+            );
+            return;
+        }
+        const CURSOR: i16 = 33;
+        let Some(poison) = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.items.inv.get(CURSOR))
+            .map(|i| i.item.clone())
+        else {
+            self.bot_msg(id, chat::WHITE, "No item found on cursor!");
+            return;
+        };
+        // EQ::item::ItemTypePoison
+        if poison.ItemType != 42 {
+            self.bot_msg(id, chat::WHITE, "Item on cursor is not a weapon poison!");
+            return;
+        }
+        if (!poison.Races) & u32::from(crate::item_data::player_race_bit(race)) != 0 {
+            self.bot_msg(id, chat::WHITE, "Invalid race for weapon poison!");
+            return;
+        }
+        if poison.Proc.Level2 > level {
+            self.bot_msg(
+                id,
+                chat::WHITE,
+                "This poison is too powerful for your intended target!",
+            );
+            return;
+        }
+        // generalized from the client's ApplyPoison handler: `.75 + poison_skill / 1000` is integer division
+        let chance_roll = self
+            .zone
+            .as_mut()
+            .map_or(1.0, |z| z.spawns.random.real(0.0, 1.0));
+        let applied = chance_roll < 0.75 && self.spells.is_valid(poison.Proc.Effect as u32);
+        if applied {
+            let dex = self.spell_mob(bot).map_or(0, |m| m.dex);
+            if let Some(n) = self.entity.npcs.get_mut(&bot) {
+                n.poison_proc = Some(crate::bandolier::PoisonProc {
+                    spell: poison.Proc.Effect as u16,
+                    chance: dex / 100 + 103,
+                });
+            }
+        }
+        let name = self.bot_name_of(bot);
+        let text = format!(
+            "{} {} to {name}'s weapon.",
+            if applied {
+                "Successfully applied"
+            } else {
+                "Failed to apply"
+            },
+            poison.name()
+        );
+        self.bot_msg(id, chat::WHITE, &text);
+        self.delete_item_in_inventory(id, CURSOR, 1, true, true)
+            .await;
+    }
 }

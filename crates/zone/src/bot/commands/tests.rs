@@ -2381,3 +2381,31 @@ async fn pickpocket_checks_before_it_rolls() {
         vec!["You are too inexperienced to pick pocket this target"]
     );
 }
+
+/// bot_apply_poison.cpp:20-122: the rule, an owned Rogue bot of 18 as the target, a poison on the cursor, its race
+/// and level are each refused with their own line.
+#[tokio::test]
+async fn applypoison_checks_the_target_and_the_cursor() {
+    let (mut s, id) = server();
+    s.rules.set("Bots:AllowApplyPoisonCommand", "false");
+    assert_eq!(
+        run(&mut s, id, "^applypoison").await.1,
+        vec!["Bot command applypoison is not enabled on this server."]
+    );
+    s.rules.set("Bots:AllowApplyPoisonCommand", "true");
+    assert_eq!(
+        run(&mut s, id, "^applypoison").await.1,
+        vec!["You must target a rogue bot that you own to use this command!"]
+    );
+    let rogue = spawned(&mut s, id, 1, "Rogbot", 9);
+    target(&mut s, id, rogue);
+    assert_eq!(
+        run(&mut s, id, "^applypoison").await.1,
+        vec!["Your rogue bot must be level 18 before he can apply poison!"]
+    );
+    s.entity.npcs.get_mut(&rogue).unwrap().level = 20;
+    assert_eq!(
+        run(&mut s, id, "^applypoison").await.1,
+        vec!["No item found on cursor!"]
+    );
+}

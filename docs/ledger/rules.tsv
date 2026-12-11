@@ -697,7 +697,7 @@ Bots:BotCharacterLevel	present	crates/eq-quest-lua/src/bot_api.rs	-	int
 Bots:CasterStopMeleeLevel	present	crates/zone/src/bot/commands/settings.rs	-	int
 Bots:AllowOwnerOptionAutoDefend	present	crates/zone/src/bot/commands/manage.rs	-	bool
 Bots:LeashDistance	present	crates/zone/src/bot/ai.rs	-	real
-Bots:AllowApplyPoisonCommand	missing		-	bool
+Bots:AllowApplyPoisonCommand	present	crates/zone/src/bot/commands/skills.rs	-	bool
 Bots:AllowApplyPotionCommand	missing		-	bool
 Bots:RestrictApplyPotionToRogue	missing		-	bool
 Bots:OldRaceRezEffects	missing		-	bool

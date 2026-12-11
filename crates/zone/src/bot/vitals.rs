@@ -92,8 +92,8 @@ pub fn base_mana(level: i32, class: u8, int_: i32, wis: i32, sod: bool) -> i32 {
 }
 
 impl crate::Server {
-    /// `Bot::CalcMaxHP` and `Bot::CalcMaxMana` for the bot `id` (the HP cap of `HPPercCap` comes with the AA
-    /// phase).
+    /// `Bot::CalcMaxHP` and `Bot::CalcMaxMana` for the bot `id` (the HP cap of `HPPercCap` and the group
+    /// leadership AA enhancements come with the AA and group phases).
     pub(crate) fn bot_calc_vitals(&mut self, id: u16) {
         // CalcBonuses: the stats, resists, ATK and caps that go with the bonuses
         self.bot_calc_bonuses(id);

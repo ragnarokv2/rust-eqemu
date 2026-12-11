@@ -502,6 +502,7 @@ mod tests {
                 item: std::sync::Arc::new(sword),
                 color: 0,
                 inst: None,
+                charges: 1,
             });
             b.orders.inspect_message = b"Hello".to_vec();
         }

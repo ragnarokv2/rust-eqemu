@@ -192,6 +192,12 @@ impl Server {
                 item: inst.item.clone(),
                 color: inst.color,
                 inst: Some(std::sync::Arc::new(inst.clone())),
+                // LoadItems: no charges of a stackable item is one
+                charges: if inst.charges == 0 && inst.item.Stackable != 0 {
+                    1
+                } else {
+                    inst.charges
+                },
             });
         }
     }
@@ -201,7 +207,10 @@ impl Server {
     pub(crate) fn bot_worn_instance(&mut self, bot: u16, slot: i16) -> Option<ItemInstance> {
         let w = self.bot_item(bot, slot)?.clone();
         if let Some(i) = w.inst {
-            return Some((*i).clone());
+            // the charges the bot holds now (an arrow spent from the stack, an item click)
+            let mut inst = (*i).clone();
+            inst.charges = w.charges;
+            return Some(inst);
         }
         let serials = &mut self.items.serials;
         let mut inst = ItemInstance::create_base(w.item, -1, serials);
@@ -533,10 +542,21 @@ mod tests {
             );
             assert!(db::save_item_by_slot(&db, 7, 14, Some(&inst)).await);
             assert!(db::save_item_by_slot(&db, 8, 13, Some(&inst)).await);
-            assert_eq!(db::load_item_by_slot(&db, 7, 13).await, Some(5001));
-            assert_eq!(db::load_item_by_slot(&db, 7, 3).await, Some(0));
-            assert_eq!(db::load_item_by_slot(&db, 7, 23).await, None);
-            let slots = db::load_item_slots(&db, 7).await.unwrap();
+            // (found, item id): the id is left at 0 for no row
+            let slot_item = |bot: u32, slot: u32| {
+                let db = &db;
+                async move {
+                    let mut id = 0;
+                    db::load_item_by_slot(db, bot, slot, &mut id)
+                        .await
+                        .then_some(id)
+                }
+            };
+            assert_eq!(slot_item(7, 13).await, Some(5001));
+            assert_eq!(slot_item(7, 3).await, Some(0));
+            assert_eq!(slot_item(7, 23).await, None);
+            let mut slots = std::collections::BTreeMap::new();
+            assert!(db::load_item_slots(&db, 7, &mut slots).await);
             assert_eq!(
                 slots.into_iter().collect::<Vec<_>>(),
                 vec![(13, 5001), (14, 5001)]
@@ -560,9 +580,9 @@ mod tests {
             assert_eq!(db::load_item_rows(&db, 7).await[0].inst_color, 0x445566);
             assert!(db::delete_item_by_slot(&db, 7, 13).await);
             assert!(!db::delete_item_by_slot(&db, 7, 23).await);
-            assert_eq!(db::load_item_by_slot(&db, 7, 13).await, Some(0));
+            assert_eq!(slot_item(7, 13).await, Some(0));
             assert_eq!(
-                db::load_item_by_slot(&db, 8, 13).await,
+                slot_item(8, 13).await,
                 Some(5001),
                 "another bot's slot is not touched"
             );

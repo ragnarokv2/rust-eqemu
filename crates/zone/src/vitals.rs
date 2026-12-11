@@ -871,6 +871,12 @@ impl crate::Server {
         self.raid_update_level(&name, level as u8);
         self.guild_member_level_update(id);
         self.client_update_who(id, 0);
+        // UpdateMercLevel
+        if let Some(c) = self.entity.clients.get_mut(&id)
+            && c.merc_id != 0
+        {
+            c.merc_level_update = true;
+        }
     }
 
     /// Client::IncrementAggroCount / DecrementAggroCount for every client: the count of NPCs whose

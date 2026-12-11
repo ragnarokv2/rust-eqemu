@@ -119,6 +119,36 @@ impl InstanceBackend {
             .flatten()
     }
 
+    /// `BotDatabase::GetBot*ByID` for a script: the `bot_data` row.
+    pub fn bot_row(&self, bot_id: u32) -> Option<eq_quest_lua::BotRow> {
+        self.on_rt(|r, db, _| {
+            r.block_on(async {
+                crate::bot::db::find_bot(db, bot_id)
+                    .await
+                    .map(|e| eq_quest_lua::BotRow {
+                        class: e.class_ as u8,
+                        gender: e.gender as u8,
+                        level: e.level,
+                        name: e.name,
+                        race: e.race as u16,
+                    })
+            })
+        })
+        .flatten()
+    }
+
+    /// `BotDatabase::GetBotIDsByCharacterID` for a script.
+    pub fn bot_ids(&self, character_id: u32, class_id: u8) -> Vec<u32> {
+        self.on_rt(|r, db, _| {
+            r.block_on(crate::bot::db::get_bot_ids_by_character_id(
+                db,
+                character_id,
+                class_id,
+            ))
+        })
+        .unwrap_or_default()
+    }
+
     /// A script's `Database` statement.
     pub fn sql(&self, c: eq_quest_lua::SqlCall) -> Option<eq_quest_lua::SqlReply> {
         self.on_rt(|r, db, _| r.block_on(crate::quest_sql::run(db, c)))

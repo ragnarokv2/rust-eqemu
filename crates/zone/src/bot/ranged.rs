@@ -1,0 +1,317 @@
+//! `Bot::BotRangedAttack` (zone/bot.cpp:1861) and `Bot::CheckDoubleRangedAttack`: a bot shoots its bow or
+//! throws its range item. The damage is the client's (`do_archery_attack_damage`, `throwing_damage`) fed with
+//! the bot's worn items; the ammo is spent from the bot's worn list.
+//!
+//! Not yet: the item procs of a bot's ranged hit (the client's read the client inventory), the "I do not
+//! have any ammo!" alert, the quiver haste, and writing the spent ammo back to `bot_inventories`.
+
+use crate::Server;
+use crate::bot::stance;
+use crate::item_instance::{ItemInstance, Serials};
+use crate::special_attacks::{ItemView, view_of};
+
+const SLOT_RANGE: usize = 11;
+const SLOT_AMMO: usize = 22;
+const ITEM_BOW: u8 = 5;
+const ITEM_ARROW: u8 = 27;
+const ITEM_LARGE_THROWING: u8 = 7;
+const ITEM_SMALL_THROWING: u8 = 19;
+
+impl Server {
+    /// `tar->GetSpecialAbility(SpecialAbility::RangedAttackImmunity)`
+    pub(crate) fn bot_target_ranged_immune(&self, target: u16) -> bool {
+        self.fighter(target)
+            .is_some_and(|m| m.special[crate::special_attacks::spec::RANGED_ATTACK_IMMUNITY] != 0)
+    }
+
+    /// `Bot::GetBotRangedValue` (bot.cpp:574): the bow's range and the arrow's, a thrown item's own range when
+    /// the same item is in the ammo slot; 0 without a usable pair.
+    pub(crate) fn bot_ranged_value(&self, id: u16) -> f32 {
+        let (Some(range), Some(ammo)) = (
+            self.bot_item_view(id, SLOT_RANGE),
+            self.bot_item_view(id, SLOT_AMMO),
+        ) else {
+            return 0.0;
+        };
+        match range.item_type {
+            ITEM_BOW if ammo.item_type == ITEM_ARROW => {
+                f32::from(range.range) + f32::from(ammo.range)
+            }
+            ITEM_SMALL_THROWING | ITEM_LARGE_THROWING if range.id == ammo.id => {
+                f32::from(range.range)
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// The view of what a bot wears in `slot`, as the damage formulas read it.
+    pub(crate) fn bot_item_view(&self, id: u16, slot: usize) -> Option<ItemView> {
+        let n = self.entity.npcs.get(&id)?;
+        let w = n
+            .bot
+            .as_deref()?
+            .worn
+            .iter()
+            .find(|w| w.slot as usize == slot)?;
+        let mut inst = ItemInstance::new(w.item.clone(), w.charges, &mut Serials::default());
+        inst.charges = w.charges;
+        Some(view_of(&inst, n.race, n.class_, 0))
+    }
+
+    /// `Bot::BotRangedAttack(other, can_double_attack)`: true when a shot was fired.
+    pub(crate) async fn bot_ranged_attack(
+        &mut self,
+        id: u16,
+        target: u16,
+        can_double: bool,
+    ) -> bool {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return false;
+        };
+        let Some(b) = n.bot.as_deref() else {
+            return false;
+        };
+        let (pulling, returning, st) = (b.orders.pulling, b.orders.returning, b.stance);
+        let blocked = n.mob.casting.is_casting()
+            || n.buffs.divine_aura
+            || n.combat.stun.active()
+            || n.buffs.mezzed
+            || n.appearance == 3;
+        // bot.cpp:1872: a shot waits while the primary attack timer runs, or the ranged timer (`Check` restarts it
+        // when due, the AI starts it again), unless it is the second of a double
+        let waiting = !can_double
+            && ((n.combat.timers.primary.enabled() && !n.combat.timers.primary.check_reset(false))
+                || n.combat.ranged.active());
+        if blocked || waiting || !self.attack_allowed(id, target) {
+            return false;
+        }
+        // a target above 99% is left alone unless the bot is aggressive, pulling or returning
+        if !pulling
+            && !returning
+            && !matches!(st, stance::AGGRESSIVE | stance::BURN | stance::AE_BURN)
+            && self.fighter_hp_ratio(target) > 99.0
+        {
+            return false;
+        }
+        let (Some(range), Some(ammo)) = (
+            self.bot_item_view(id, SLOT_RANGE),
+            self.bot_item_view(id, SLOT_AMMO),
+        ) else {
+            return false;
+        };
+        let bow = range.item_type == ITEM_BOW;
+        let throwing = matches!(range.item_type, ITEM_SMALL_THROWING | ITEM_LARGE_THROWING);
+        let min = self.rules.i("Bots:StackSizeMin");
+        // bot.cpp:1925: the thrown item (not the ammo) must be a full stack or at least StackSizeMin
+        let stack = self
+            .entity
+            .npcs
+            .get(&id)
+            .and_then(|n| n.equipment[SLOT_RANGE].as_ref())
+            .map_or(0, |i| i32::from(i.StackSize));
+        let usable = if bow {
+            ammo.item_type == ITEM_ARROW
+        } else {
+            throwing
+                && ammo.charges >= 1
+                && !((min != -1 && i32::from(range.charges) != stack)
+                    || i32::from(range.charges) < min)
+        };
+        if !usable {
+            return false;
+        }
+        if bow {
+            Box::pin(self.do_archery_attack_damage(id, target, &range, &ammo, SLOT_AMMO as i16))
+                .await;
+            // Endless Quiver (ConsumeProjectile): 100 never spends an arrow
+            let avoid = self.bonus_sum(id, 251) as i32;
+            if self.rules.b("Bots:BotArcheryConsumesAmmo")
+                && (range.expendable_arrow != 0
+                    || avoid == 0
+                    || (avoid < 100 && self.roll_int(0, 99) > avoid))
+            {
+                self.bot_spend_ammo(id);
+            }
+        } else {
+            Box::pin(self.throwing_damage(id, target, range.id, &range, SLOT_RANGE as i16)).await;
+            if self.rules.b("Bots:BotThrowingConsumesAmmo") {
+                self.bot_spend_ammo(id);
+            }
+        }
+        self.common_break_invisible_from_combat(id);
+        true
+    }
+
+    /// One charge of the ammo slot, and the item gone when none are left.
+    fn bot_spend_ammo(&mut self, id: u16) {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        let Some(b) = n.bot.as_deref_mut() else {
+            return;
+        };
+        if let Some(w) = b.worn.iter_mut().find(|w| w.slot as usize == SLOT_AMMO) {
+            w.charges -= 1;
+            if w.charges < 1 {
+                b.worn.retain(|w| w.slot as usize != SLOT_AMMO);
+                n.equipment[SLOT_AMMO] = None;
+            }
+        }
+    }
+
+    /// `ranged_timer.Start()` after a shot of the AI (bot.cpp:2435): the period `SetAttackTimer` gave it, the range
+    /// slot's delay (hand to hand when the item has no damage), hasted, with Hundred Hands.
+    pub(crate) fn bot_start_ranged_timer(&mut self, id: u16) {
+        let Some(m) = self.fighter(id) else { return };
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        let units = crate::combat::bot_slot_units(n, &m, &self.rules, SLOT_RANGE);
+        let haste = self.rules.f().haste(&m, &self.rules.formula, None);
+        let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
+        let ms = crate::combat::hundred_hands_delay(
+            units,
+            crate::combat::delay_ms(units, haste, 1),
+            hh,
+            self.rules.b("Spells:Jun182014HundredHandsRevamp"),
+        )
+        .max(self.rules.i("Combat:MinHastedDelay").max(1) as u32);
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.combat.ranged.start(ms as i32);
+        }
+    }
+
+    /// The shot of the AI: `ranged_timer.Check(false)`, `BotRangedAttack(tar) && CheckDoubleRangedAttack()` then
+    /// `BotRangedAttack(tar, true)`, and `ranged_timer.Start()` whatever came of it.
+    pub(crate) async fn bot_ranged_volley(&mut self, id: u16, target: u16) {
+        if self
+            .entity
+            .npcs
+            .get_mut(&id)
+            .is_none_or(|n| n.combat.ranged.active())
+        {
+            return;
+        }
+        if Box::pin(self.bot_ranged_attack(id, target, false)).await
+            && self.check_double_ranged_attack(id)
+        {
+            Box::pin(self.bot_ranged_attack(id, target, true)).await;
+        }
+        self.bot_start_ranged_timer(id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bot::WornItem;
+    use crate::bot::spawn::bot_from_data;
+    use crate::npc_types::NpcType;
+    use eq_db_repos::tables::bot_data::BotData;
+    use std::sync::Arc;
+
+    fn item(id: u32, ty: u8, dmg: u8, delay: u8, charges: i16) -> WornItem {
+        let mut i: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        i.ID = id;
+        i.ItemType = ty;
+        i.Damage = u32::from(dmg);
+        i.Delay = delay;
+        i.Slots = 0xffff_ffff;
+        i.Classes = 0xffff;
+        i.Races = 0xffff;
+        WornItem {
+            slot: 0,
+            item: Arc::new(i),
+            color: 0,
+            inst: None,
+            charges,
+        }
+    }
+
+    /// bot.cpp:1861-2020: an aggressive bot with a bow and arrows shoots, spends one arrow and waits out the bow's
+    /// delay; without arrows it does not shoot.
+    #[tokio::test]
+    async fn a_bot_shoots_its_bow_and_spends_an_arrow() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        crate::timer::set_for_test(1000);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Archer".into(),
+            race: 1,
+            class_: 4,
+            level: 30,
+            hp: 500,
+            ..Default::default()
+        };
+        let mut bot = bot_from_data(&row, None);
+        bot.position = [1.0, 2.0, 3.0, 0.0];
+        let id = s.add_bot(bot);
+        let t = NpcType {
+            level: 30,
+            max_hp: 100_000,
+            current_hp: 100_000,
+            ..Default::default()
+        };
+        let npc = s.add_npc(crate::npc::Npc::new(
+            Arc::new(t),
+            0,
+            [20.0, 2.0, 3.0, 0.0],
+            None,
+        ));
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            let b = n.bot.as_deref_mut().unwrap();
+            b.stance = stance::AGGRESSIVE;
+            for (slot, w) in [
+                (SLOT_RANGE, item(2001, ITEM_BOW, 0, 40, 1)),
+                (SLOT_AMMO, item(2002, ITEM_ARROW, 5, 0, 2)),
+            ] {
+                n.equipment[slot] = Some(w.item.clone());
+                b.worn.push(WornItem {
+                    slot: slot as i16,
+                    ..w
+                });
+            }
+        }
+        // the AI's volley: the shot, then the timer
+        s.bot_ranged_volley(id, npc).await;
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        assert_eq!(
+            n.bot
+                .as_deref()
+                .unwrap()
+                .worn
+                .iter()
+                .find(|w| w.slot == 22)
+                .unwrap()
+                .charges,
+            1
+        );
+        assert!(n.combat.ranged.active(), "the bow's delay runs");
+        assert!(
+            !s.bot_ranged_attack(id, npc, false).await,
+            "still in the delay"
+        );
+        // a bow with no damage takes the hand to hand delay (bot.cpp:5797)
+        assert!(n_delay_is_positive(&s, id));
+        assert!(
+            s.bot_ranged_attack(id, npc, true).await,
+            "the second shot of a double skips the delay"
+        );
+        let n = &s.entity.npcs[&id];
+        assert!(n.equipment[SLOT_AMMO].is_none(), "the last arrow is gone");
+        assert!(!s.bot_ranged_attack(id, npc, true).await, "no arrows");
+    }
+
+    fn n_delay_is_positive(s: &crate::Server, id: u16) -> bool {
+        s.entity.npcs[&id].combat.ranged.remaining() > 0
+    }
+}

@@ -55,7 +55,7 @@ mod zone_events;
 pub use act_api::{ActOp, NpcOp};
 pub use create_npc_api::NpcSpec;
 pub use host::ExpModScope;
-pub use host::{BagItem, SqlCall, SqlConn, SqlParam, SqlReply, SqlVal};
+pub use host::{BagItem, BotRow, SqlCall, SqlConn, SqlParam, SqlReply, SqlVal};
 pub use host::{
     BucketScope, BuffFadeKind, ClientOp, ClientSpells, CorpseInfo, CorpseOp, DataCall, DoorInfo,
     DoorOp, DzInfo, DzLocArg, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, FactionArgs, GroupOp,

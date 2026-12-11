@@ -1664,6 +1664,7 @@ impl Server {
         self.phase("cc: group", t);
         // client_packet.cpp:1643: the owner's grouped bots zone in with it
         if self.rules.b("Bots:Enabled") {
+            self.client_load_bot_settings(id).await;
             self.bot_load_and_spawn_zoned(id).await;
         }
         let t = self.loop_stats.is_some().then(std::time::Instant::now);

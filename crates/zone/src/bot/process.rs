@@ -27,6 +27,37 @@ pub struct ProcessState {
     pub pending_familiar: Option<(u16, usize)>,
     /// `AI_AddBotSpells` after a level change (level.rs), run by the next `Process`
     pub reload_spells: bool,
+    /// `m_combat_jitter_timer`: a default `Timer` (0 ms) that `Bot::Bot` (the load constructor) starts
+    pub jitter: Timer,
+    /// `monkattack_timer(1000)` and `taunt_timer` (started at 1000 by `CalcBotStats`)
+    pub monk_attack: Timer,
+    pub taunt: Timer,
+    /// `m_rogue_evade_timer` and `m_monk_evade_timer` (started by `Bot::Bot` for a rogue and a monk, due at once)
+    pub rogue_evade: Timer,
+    /// `m_auto_defend_timer`: disabled until `TryAutoDefend` starts it
+    pub auto_defend: Timer,
+    pub monk_evade: Timer,
+    /// what the AI step asks of the server (it has no say or spell of its own)
+    pub events: Vec<AiEvent>,
+    /// the AI step reached the melee swings (bot.cpp:2455: at combat range, facing, no cast, not ranged, below
+    /// the stop melee level): the NPC melee tick swings only then
+    pub melee_ok: bool,
+}
+
+/// A request of the AI step for the server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AiEvent {
+    /// `RaidGroupSay("Pulling {target}.")`
+    Pulling(u16),
+    /// `InterruptSpell`
+    Interrupt,
+}
+
+/// `Timer t; t.Start();` with the default period of 0: enabled and due at once (`Timer::new(0)` is a disabled one).
+fn started() -> Timer {
+    let mut t = Timer::new(0);
+    t.start(0);
+    t
 }
 
 impl Default for ProcessState {
@@ -43,6 +74,14 @@ impl Default for ProcessState {
             last_hp_percent: 0,
             pending_familiar: None,
             reload_spells: false,
+            jitter: started(),
+            monk_attack: Timer::new(1000),
+            taunt: Timer::new(1000),
+            rogue_evade: started(),
+            auto_defend: Timer::disabled(),
+            monk_evade: started(),
+            events: Vec::new(),
+            melee_ok: false,
         }
     }
 }

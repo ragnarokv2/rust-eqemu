@@ -372,10 +372,113 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "moved",
     ),
     (
-        12,
+        26,
         "e.self:RemoveAllNimbusEffects(); e.self:Mesmerize()",
         "e.self:GetNimbusEffect1() .. ',' .. e.self:GetNimbusEffect2() .. ',' .. e.self:GetNimbusEffect3() .. ',' .. tostring(e.self:IsMezzed())",
         "0,0,0,true",
+    ),
+    // a cleric has no block, dodge (at level 5), parry or riposte; the spell figures of a plain NPC are the spell's own,
+    // but for the cleric's innate 5% of healing (spell 200 is Minor Healing)
+    (
+        0,
+        "",
+        "tostring(e.self:CanThisClassBlock()) .. ',' .. tostring(e.self:CanThisClassDodge()) .. ',' .. tostring(e.self:CanThisClassParry()) .. ',' .. tostring(e.self:CanThisClassRiposte())",
+        "false,false,false,false",
+    ),
+    (
+        0,
+        "",
+        "e.self:GetActSpellDamage(200, -100) .. ',' .. e.self:GetActSpellHealing(200, 100) .. ',' .. e.self:GetActDoTDamage(200, -100, gm) .. ',' .. e.self:GetActReflectedSpellDamage(200, -100, 50) .. ',' .. e.self:GetActSpellCost(200, 50) .. ',' .. e.self:GetActSpellDuration(200, 60) .. ',' .. e.self:GetActSpellCasttime(200, 3000) .. ',' .. math.floor(e.self:GetActSpellRange(200, 100))",
+        "-100,105,-100,-50,50,60,3000,100",
+    ),
+    // HealDamage adds the amount (up to the maximum)
+    (
+        12,
+        "e.self:SetHP(10); e.self:HealDamage(20, gm)",
+        "tostring(e.self:GetHP() >= 30 and e.self:GetHP() <= 45)",
+        "true",
+    ),
+    // NPCSpecialAttacks("SE") replaces the abilities with Summon and Enrage; ProcessSpecialAbilities takes id,level,params;
+    // ClearSpecialAbilities zeroes them
+    (
+        13,
+        "e.self:NPCSpecialAttacks('SE', 0)",
+        "e.self:GetSpecialAbility(1) .. ',' .. e.self:GetSpecialAbility(2) .. ',' .. tostring(e.self:HasNPCSpecialAtk('S')) .. ',' .. tostring(e.self:HasNPCSpecialAtk('SE')) .. ',' .. tostring(e.self:HasNPCSpecialAtk('SR')) .. ',' .. e.self:GetSpecialAbility(99)",
+        "1,1,true,true,false,0",
+    ),
+    (
+        14,
+        "e.self:ProcessSpecialAbilities('1,1^2,1,7')",
+        "e.self:GetSpecialAbility(1) .. ',' .. e.self:GetSpecialAbility(2) .. ',' .. e.self:GetSpecialAbilityParam(2, 0)",
+        "1,1,7",
+    ),
+    (
+        15,
+        "e.self:ClearSpecialAbilities()",
+        "e.self:GetSpecialAbility(1) .. ',' .. e.self:GetSpecialAbility(2) .. ',' .. e.self:GetSpecialAbilityParam(2, 0)",
+        "0,0,0",
+    ),
+    // SetTarget, FaceTarget (a moment later the NPC looks at the GM) and QuestSay (the bot checks the line below)
+    (
+        16,
+        "e.self:SetTarget(gm); e.self:FaceTarget(gm); e.self:QuestSay(gm, 'g7c-questsay')",
+        "'ok'",
+        "ok",
+    ),
+    (
+        17,
+        "",
+        "tostring((function() local d = math.abs(e.self:GetHeading() - e.self:CalculateHeadingToTarget(gm:GetX(), gm:GetY())) % 512 return d < 8 or d > 504 end)())",
+        "true",
+    ),
+    // Spin turns the NPC by 5
+    (
+        18,
+        "g7h1 = e.self:GetHeading(); e.self:Spin()",
+        "string.format('%.0f', (e.self:GetHeading() - g7h1) % 512)",
+        "5",
+    ),
+    // the attack calls: a melee skill attack with no weapon damage hurts nobody but gets the NPC hating the target; the
+    // others only hurt (never heal); knockback and throwing do nothing for an NPC; no finishing blow
+    (
+        19,
+        "e.self:DoMeleeSkillAttackDmg(mv, 0, 1, 0, 0, false); e.self:DoSpecialAttackDamage(gm, 1, 10, 1, -1, 0); e.self:DoArcheryAttackDmg(gm); e.self:DoThrowingAttackDmg(gm); e.self:DoKnockback(gm, 5, 5); e.self:ThrowingAttack(gm); e.self:RangedAttack(gm)",
+        "tostring(gm:GetHP() <= gm:GetMaxHP()) .. ',' .. tostring(e.self:TryFinishingBlow(gm, 100))",
+        "true,false",
+    ),
+    // GotoBind and Gate put an NPC back at its spawn point (the mover, then the first NPC)
+    (
+        20,
+        "mv:SendToFixZ(g7sx + 7, g7sy, g7sz)",
+        "tostring(math.abs(mv:GetX() - g7sx) > 4)",
+        "true",
+    ),
+    (
+        21,
+        "mv:GotoBind()",
+        "tostring(math.abs(mv:GetX() - g7sx) < 1)",
+        "true",
+    ),
+    // Gate sends "{name} gates." (string 1031) and puts the NPC at its spawn point
+    (
+        22,
+        "mv:Gate()",
+        "tostring(math.abs(mv:GetX() - g7sx) < 1)",
+        "true",
+    ),
+    // CloneAppearance copies race and gender (not the base race), not the name
+    (
+        24,
+        "e.self:CloneAppearance(mv)",
+        "e.self:GetRace() .. ',' .. e.self:GetGender() .. ',' .. e.self:GetBaseRace() .. ',' .. e.self:GetName()",
+        "1,0,1,Tempy000",
+    ),
+    // idle values: behind itself, not charmed, nothing to stack with; an unknown AA rank is not set
+    (
+        25,
+        "",
+        "tostring(e.self:BehindMob()) .. ',' .. tostring(e.self:BehindMob(e.self)) .. ',' .. tostring(e.self:Charmed()) .. ',' .. e.self:CanBuffStack(200, 5) .. ',' .. tostring(e.self:SetAA(99999999, 1)) .. ',' .. e.self:GetAA(99999999) .. ',' .. e.self:GetAAByAAID(99999999)",
+        "true,true,false,0,false,0,0",
     ),
 ];
 
@@ -471,6 +574,16 @@ fn group7c_mob_calls_on_an_npc() {
             }
         }
         assert!(bad.is_empty(), "{} wrong: {:#?}", bad.len(), bad);
+        // QuestSay sends the line to the client
+        assert!(
+            gm.with_model(|m| m.texts.iter().any(|x| x.contains("g7c-questsay"))),
+            "the client never got the QuestSay line"
+        );
+        // Gate told the zone "gates." (string 1031)
+        assert!(
+            gm.with_model(|m| m.messages.contains(&1031)),
+            "no gates line arrived"
+        );
         // the packets the appearance calls send, and the death of the killed NPC
         for (op, what) in [
             (eq_rof2::ops::OP_WearChange, "OP_WearChange"),

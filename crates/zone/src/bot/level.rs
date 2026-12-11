@@ -50,6 +50,16 @@ impl Server {
         {
             self.bot_set_level(bot, owner_level);
         }
+        // taunt_timer.Start(1000) and, for a monk of level 10 or more, monkattack_timer.Start(1000)
+        if let Some(n) = self.entity.npcs.get_mut(&bot) {
+            let (monk, lv) = (n.class_ == 7, n.level);
+            if let Some(b) = n.bot.as_deref_mut() {
+                b.process.taunt.start(1000);
+                if monk && lv >= 10 {
+                    b.process.monk_attack.start(1000);
+                }
+            }
+        }
         // CalcBonuses
         self.bot_calc_vitals(bot);
         if showtext {

@@ -587,7 +587,7 @@ zone/bot.cpp EntityList::GetBotOwnerByBotID	present	crates/zone/src/bot/owner.rs
 zone/bot.cpp EntityList::GetBotsByBotOwnerCharacterID	present	crates/zone/src/bot/commands/actionable.rs	-	
 zone/bot.cpp EntityList::GetMobByBotID	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp EntityList::RemoveBot	present	crates/zone/src/bot/owner.rs	-	evidence.tsv entry not needed (the scan says present)
-zone/bot.cpp EntityList::ShowSpawnWindow	present	crates/zone/src/bot/owner.rs	-	
+zone/bot.cpp EntityList::ShowSpawnWindow	present	crates/zone/src/bot/commands/track.rs	-	
 zone/bot_command.cpp SendSpellTypeWindow	present	crates/zone/src/bot/commands/spelltypes.rs	-	
 zone/bot_command.cpp bot_command_add	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_command.cpp bot_command_deinit	unknown		-	
@@ -618,7 +618,7 @@ zone/bot_commands/bot_appearance.cpp bot_command_hairstyle	present	crates/zone/s
 zone/bot_commands/bot_appearance.cpp bot_command_heritage	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_tattoo	present	crates/zone/src/bot/commands/appearance.rs	-	
 zone/bot_commands/bot_appearance.cpp bot_command_woad	present	crates/zone/src/bot/commands/appearance.rs	-	
-zone/bot_commands/bot_apply_poison.cpp bot_command_apply_poison	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_apply_poison.cpp bot_command_apply_poison	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_apply_potion.cpp bot_command_apply_potion	unknown		-	
 zone/bot_commands/bot_attack.cpp bot_command_attack	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_behind_mob.cpp bot_command_behind_mob	present	crates/zone/src/bot/commands/base_toggles.rs	-	
@@ -647,7 +647,7 @@ zone/bot_commands/bot_click_item.cpp bot_command_click_item	present	crates/zone/
 zone/bot_commands/bot_copy_settings.cpp bot_command_copy_settings	present	crates/zone/src/bot/commands/copy_settings.rs	-	
 zone/bot_commands/bot_default_settings.cpp bot_command_default_settings	present	crates/zone/src/bot/commands/defaults.rs	-	
 zone/bot_commands/bot_depart.cpp bot_command_depart	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_commands/bot_discipline.cpp bot_command_discipline	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_discipline.cpp bot_command_discipline	present	crates/zone/src/bot/commands/discipline.rs	-	
 zone/bot_commands/bot_distance_ranged.cpp bot_command_distance_ranged	present	crates/zone/src/bot/commands/base_toggles.rs	-	
 zone/bot_commands/bot_find_aliases.cpp bot_command_find_aliases	present	crates/zone/src/bot/commands/misc.rs	-	
 zone/bot_commands/bot_follow.cpp bot_command_follow	present	crates/zone/src/bot/commands/mod.rs	-	
@@ -691,8 +691,8 @@ zone/bot_commands/bot_pet.cpp bot_command_pet	present	crates/zone/src/bot/comman
 zone/bot_commands/bot_pet.cpp bot_command_pet_get_lost	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_pet.cpp bot_command_pet_remove	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_pet.cpp bot_command_pet_set_type	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_commands/bot_pick_lock.cpp bot_command_pick_lock	present	crates/zone/src/bot/commands/table.rs	-	
-zone/bot_commands/bot_pickpocket.cpp bot_command_pickpocket	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_pick_lock.cpp bot_command_pick_lock	present	crates/zone/src/bot/commands/mod.rs	-	
+zone/bot_commands/bot_pickpocket.cpp bot_command_pickpocket	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_precombat.cpp bot_command_precombat	present	crates/zone/src/bot/commands/misc.rs	-	
 zone/bot_commands/bot_pull.cpp bot_command_pull	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_release.cpp bot_command_release	present	crates/zone/src/bot/commands/actions.rs	-	
@@ -728,7 +728,7 @@ zone/bot_commands/bot_spelltypes.cpp bot_command_spelltype_names	present	crates/
 zone/bot_commands/bot_suspend.cpp bot_command_suspend	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_taunt.cpp bot_command_taunt	present	crates/zone/src/bot/commands/actions.rs	-	
 zone/bot_commands/bot_timer.cpp bot_command_timer	present	crates/zone/src/bot/commands/mod.rs	-	
-zone/bot_commands/bot_track.cpp bot_command_track	present	crates/zone/src/bot/commands/table.rs	-	
+zone/bot_commands/bot_track.cpp bot_command_track	present	crates/zone/src/bot/commands/mod.rs	-	
 zone/bot_commands/bot_view_combos.cpp bot_command_view_combos	present	crates/zone/src/bot/commands/lists.rs	-	
 zone/bot_database.cpp BotDatabase::CheckBotSpells	present	crates/zone/src/bot/spells/checks.rs	-	
 zone/bot_database.cpp BotDatabase::CreateCloneBot	present	crates/zone/src/bot/commands/db.rs	-	
@@ -833,7 +833,7 @@ zone/botspellsai.cpp Bot::BotCastHeal	present	crates/zone/src/bot/spells/ai_cast
 zone/botspellsai.cpp Bot::BotCastMez	present	crates/zone/src/bot/spells/mez.rs	-	
 zone/botspellsai.cpp Bot::BotCastNuke	present	crates/zone/src/bot/spells/nukes.rs	-	
 zone/botspellsai.cpp Bot::BotCastPet	present	crates/zone/src/bot/pets.rs	-	
-zone/botspellsai.cpp Bot::CanUseBotSpell	unknown		-	
+zone/botspellsai.cpp Bot::CanUseBotSpell	present	crates/zone/src/bot/commands/discipline.rs	-	
 zone/botspellsai.cpp Bot::GetBestBotMagicianPetSpell	present	crates/zone/src/bot/pets.rs	-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForCharm	unknown		-	
 zone/botspellsai.cpp Bot::GetBestBotSpellForCure	present	crates/zone/src/bot/spells/cure.rs	-	
@@ -10842,7 +10842,7 @@ zone/spells.cpp Client::UntrainDiscAll	present	crates/zone/src/quest_mob_get.rs	
 zone/spells.cpp Client::UntrainDiscBySpellID	present	crates/zone/src/quest_mob_get.rs	-	
 zone/spells.cpp Mob::AddBuff	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Mob::AddDefensiveProc	present	crates/zone/src/procs.rs	-	
-zone/spells.cpp Mob::AddProcToWeapon	present	crates/zone/src/procs.rs	-	
+zone/spells.cpp Mob::AddProcToWeapon	present	crates/zone/src/bot/commands/skills.rs	-	
 zone/spells.cpp Mob::AddRangedProc	present	crates/zone/src/procs.rs	-	
 zone/spells.cpp Mob::ApplyBardPulse	present	crates/zone/src/bard.rs	-	
 zone/spells.cpp Mob::BeamDirectional	present	crates/zone/src/spell_targets.rs	-	

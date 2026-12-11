@@ -374,26 +374,164 @@ impl Server {
         if t == AbType::None {
             return;
         }
-        let _ = sbl; // TODO(B6): the teleport spells of each bot that passes ValidStateCheck
-        let tar = self.cmd_target(id).unwrap_or(id);
-        let name = self
-            .entity
-            .clients
-            .get(&tar)
-            .map(|c| eq_db_repos::latin1_decode(&c.name))
-            .or_else(|| {
-                self.entity
+        let mut tar = self.cmd_target(id).unwrap_or(id);
+        let (single, group, ae) = match sep.a(2).as_str() {
+            "single" => (true, false, false),
+            "group" => (false, true, false),
+            "ae" => (false, false, true),
+            _ => (false, true, false),
+        };
+        let list = destination == "list" || destination.is_empty();
+        let mut is_success = false;
+        let mut list_zones: std::collections::BTreeMap<String, (u8, u8)> = Default::default();
+        for &bot in &sbl {
+            if !self.bot_valid_state(bot, id) {
+                continue;
+            }
+            let spells = self.bot_prioritized_spells_by_type(
+                bot,
+                crate::bot::spells::types::TELEPORT,
+                Some(tar),
+                false,
+                u16::MAX,
+                u16::MAX,
+            );
+            for sp in spells {
+                let Some(spell) = self.spells.get(sp.spell_id).cloned() else {
+                    continue;
+                };
+                let target_type = spell.formula.target_type;
+                let is_group = self.bot_spell_is("is_group_spell", sp.spell_id);
+                let is_ae =
+                    self.with_spell_ctx(|c| crate::bot::spells::spdat::is_any_ae(&spell, c));
+                // ST_Target is 5
+                if (single && target_type != 5) || (group && !is_group) || (ae && !is_ae) {
+                    continue;
+                }
+                let zone = spell.teleport_zone.clone();
+                let class = self.entity.npcs[&bot].class_;
+                if list {
+                    if list_zones
+                        .get(&zone)
+                        .is_some_and(|&(t, c)| t == target_type as u8 && c == class)
+                    {
+                        continue;
+                    }
+                    let name = self.bot_name_of(bot);
+                    let kind = if target_type == 5 {
+                        "single"
+                    } else if is_group {
+                        "group"
+                    } else {
+                        "ae"
+                    };
+                    let long = self
+                        .store
+                        .zone_long_name(self.store.zone_id(&zone))
+                        .unwrap_or("")
+                        .to_string();
+                    let link = crate::data_bucket::saylink_text(
+                        &self.db,
+                        &format!("{arg0} {zone} {kind} byname {name}"),
+                        true,
+                        &long,
+                    )
+                    .await;
+                    self.bot_raid_group_say(bot, &format!("I can port you to {link}."));
+                    list_zones.insert(zone, (target_type as u8, class));
+                    continue;
+                }
+                if destination != zone {
+                    continue;
+                }
+                if let Some(s) = self
+                    .entity
                     .npcs
-                    .get(&tar)
-                    .map(|n| eq_db_repos::latin1_decode(&n.name))
-            })
-            .unwrap_or_else(|| "you".into());
-        self.bot_msg(
-            id,
-            chat::YELLOW,
-            &format!(
-                "No bots are capable of that on {name}. Be sure they are in the same group, raid or raid group if necessary."
-            ),
-        );
+                    .get_mut(&bot)
+                    .and_then(|n| n.bot.as_deref_mut())
+                {
+                    s.spell_ai.commanded_spell = true;
+                }
+                if self.bot_requires_los_to_cast(crate::bot::spells::types::TELEPORT, &spell)
+                    && !self.entity.npcs[&bot]
+                        .bot
+                        .as_deref()
+                        .is_some_and(|s| s.spell_ai.has_los)
+                {
+                    continue;
+                }
+                // IsInvulnerabilitySpell: target self
+                if self.bot_spell_is("is_invulnerability_spell", sp.spell_id) {
+                    tar = bot;
+                }
+                let casting = self.entity.npcs[&bot].mob.casting.is_casting();
+                if casting {
+                    let (bn, tn) = (self.bot_name_of(bot), self.bot_clean_name(tar));
+                    let current = self.entity.npcs[&bot]
+                        .mob
+                        .casting
+                        .active
+                        .as_ref()
+                        .map(|c| c.spell.name.clone())
+                        .unwrap_or_else(|| "my spell".into());
+                    let _ = bn;
+                    self.bot_raid_group_say(
+                        bot,
+                        &format!(
+                            "Interrupting {current}. I have been commanded to try to cast a [{}] spell, {} on {tn}.",
+                            crate::bot::spells::names::spell_type_name(crate::bot::spells::types::TELEPORT),
+                            spell.name
+                        ),
+                    );
+                    self.bot_interrupt_spell(bot);
+                }
+                // CastingSlot::Gem2
+                if self.bot_cast_spell(bot, sp.spell_id, tar, 1, -1, -1) {
+                    let ty = if crate::bot::spells::types::uses_target_settings(
+                        crate::bot::spells::types::TELEPORT,
+                    ) {
+                        u16::MAX
+                    } else {
+                        crate::bot::spells::types::TELEPORT
+                    };
+                    let _ = ty; // SetCastedSpellType: the AI's timers read it (B6)
+                    let who = if tar == bot {
+                        "myself".to_string()
+                    } else {
+                        self.bot_clean_name(tar)
+                    };
+                    self.bot_raid_group_say(
+                        bot,
+                        &format!(
+                            "Casting {} [{}] on {who}.",
+                            spell.name,
+                            crate::bot::spells::names::spell_type_name(
+                                crate::bot::spells::types::TELEPORT
+                            )
+                        ),
+                    );
+                    is_success = true;
+                }
+                if let Some(s) = self
+                    .entity
+                    .npcs
+                    .get_mut(&bot)
+                    .and_then(|n| n.bot.as_deref_mut())
+                {
+                    s.spell_ai.commanded_spell = false;
+                }
+                if is_success {
+                    return;
+                }
+            }
+        }
+        if (list && list_zones.is_empty()) || (!list && !is_success) {
+            let name = self.bot_clean_name(tar);
+            self.bot_msg(
+                id,
+                chat::YELLOW,
+                &format!("No bots are capable of that on {name}. Be sure they are in the same group, raid or raid group if necessary."),
+            );
+        }
     }
 }

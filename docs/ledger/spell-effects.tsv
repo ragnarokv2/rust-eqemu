@@ -83,7 +83,7 @@ unit	state	rust	eq-bot	note
 80 EnchantLight	excluded	no upstream code names it	-	
 81 Revive	present	crates/zone/src/bot/spells/cast.rs	-	SE_ constant
 82 SummonPC	present	crates/zone/src/quest_spell_preds.rs	-	match arm
-83 Teleport	present	crates/zone/src/bot/spells/ai_cast.rs	-	named constant
+83 Teleport	present	crates/zone/src/bot/commands/pets.rs	-	named constant
 84 TossUp	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 85 WeaponProc	present	crates/zone/src/procs.rs	-	named constant
 86 Harmony	present	crates/zone/src/innates.rs	-	named constant

@@ -690,8 +690,80 @@ const ROUND51: &[(&str, &str, &str)] = &[(
     "ok",
 )];
 
-/// the rounds from here on ask the client to change zone: the bot answers the request and zones in again
-const FIRST_ZONING_ROUND: usize = 42;
+/// the rounds that ask the client to change zone: the bot answers the request and zones in again
+const ZONING_ROUNDS: [usize; 14] = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 58, 59, 60, 61];
+
+/// Round 52: small calls: leaving a group alone, reloading flags, the admin level of the account, a language skill, the target ring, the inventory slot list
+const ROUND52: &[(&str, &str, &str)] = &[(
+    "e.self:LeaveGroup(); e.self:LoadZoneFlags(); e.self:LoadPEQZoneFlags(); e.self:ResetTrade(); e.self:NotifyNewTitlesAvailable(); e.self:UpdateAdmin(true); e.self:SetLanguageSkill(5, 10); e.self:IncreaseLanguageSkill(5, 2)",
+    "tostring(e.self:Admin() >= 100) .. ',' .. e.self:GetLanguageSkill(5) .. ',' .. type(e.self:GetPEQZoneFlags()) .. ',' .. e.self:GetTargetRingX() .. ',' .. e.self:GetTargetRingY() .. ',' .. e.self:GetTargetRingZ() .. ',' .. tostring(#e.self:GetInventorySlots() > 100) .. ',' .. type(e.self:IsMedding()) .. ',' .. type(e.self:TGB())",
+    "true,12,table,0,0,0,true,boolean,boolean",
+)];
+
+/// Round 53: a stack of three flasks for SendItemScale and DecreaseByID
+const ROUND53: &[(&str, &str, &str)] = &[(
+    "e.self:AddItem({item_id = 3646, slot_id = 25, charges = 3})",
+    "e.self:GetItemIDAt(25) .. ',' .. e.self:GetInventory():GetItem(25):GetCharges()",
+    "3646,3",
+)];
+
+/// Round 54: the item scale goes to the client; DecreaseByID takes two of the three (they are in the possessions)
+const ROUND54: &[(&str, &str, &str)] = &[(
+    "e.self:SendItemScale(e.self:GetInventory():GetItem(25)); e.self:DecreaseByID(3646, 2)",
+    "e.self:GetInventory():GetItem(25):GetCharges()",
+    "1",
+)];
+
+/// Round 55: a spell on the client (and its group, raid: only itself here) and the duration set for it
+const ROUND55: &[(&str, &str, &str)] = &[(
+    "e.self:ApplySpell(BUFF_X, 60); e.self:ApplySpellGroup(BUFF_X, 60); e.self:ApplySpellRaid(BUFF_X, 60); e.self:SetSpellDuration(BUFF_X, 120); e.self:SetSpellDurationGroup(BUFF_X, 120); e.self:SetSpellDurationRaid(BUFF_X, 120)",
+    "tostring(e.self:FindBuff(BUFF_X))",
+    "true",
+)];
+
+/// Round 56: a filtered message to the client itself (the bot checks the line below), the expiry of an account bucket
+const ROUND56: &[(&str, &str, &str)] = &[(
+    "e.self:FilteredMessage(e.self, 15, 1, 'g7c-filtered'); e.self:SetAccountBucket('g7c_a2', 'v', '3600')",
+    "tostring(tonumber(e.self:GetAccountBucketExpires('g7c_a2')) > 1700000000)",
+    "true",
+)];
+
+/// Round 57: an instance of this zone for the character to join (its id goes in a data bucket: a zone change starts
+/// the scripts anew); the harness has a spare zone process for one instance only, so SendToInstance (a second
+/// instance) is not used
+const ROUND57: &[(&str, &str, &str)] = &[(
+    "local i = eq.create_instance('qcat', 0, 3600); eq.set_data('g7cinst', tostring(i)); e.self:AssignToInstance(i)",
+    "tostring(tonumber(eq.get_data('g7cinst')) > 0)",
+    "true",
+)];
+
+/// Round 58: the client is sent into the instance (the harness has one spare zone process for it); the bot follows
+const ROUND58: &[(&str, &str, &str)] = &[(
+    "e.self:MovePCInstance(45, tonumber(eq.get_data('g7cinst')), 10, 20, 30, 0)",
+    "'ok'",
+    "ok",
+)];
+
+/// Round 59: the client is sent into the instance (the harness has one spare zone process for it); the bot follows
+const ROUND59: &[(&str, &str, &str)] = &[(
+    "e.self:MoveZoneInstance(tonumber(eq.get_data('g7cinst')))",
+    "'ok'",
+    "ok",
+)];
+
+/// Round 60: the client is sent into the instance (the harness has one spare zone process for it); the bot follows
+const ROUND60: &[(&str, &str, &str)] = &[(
+    "e.self:MoveZoneInstanceGroup(tonumber(eq.get_data('g7cinst')))",
+    "'ok'",
+    "ok",
+)];
+
+/// Round 61: the client is sent into the instance (the harness has one spare zone process for it); the bot follows
+const ROUND61: &[(&str, &str, &str)] = &[(
+    "e.self:MoveZoneInstanceRaid(tonumber(eq.get_data('g7cinst')))",
+    "'ok'",
+    "ok",
+)];
 
 fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     let mut s = String::from(
@@ -715,12 +787,13 @@ fn round_script(rounds: &[&[(&str, &str, &str)]]) -> String {
     s
 }
 
-const ALL_ROUNDS: [&[(&str, &str, &str)]; 51] = [
+const ALL_ROUNDS: [&[(&str, &str, &str)]; 61] = [
     ROUND1, ROUND2, ROUND3, ROUND4, ROUND5, ROUND6, ROUND7, ROUND8, ROUND9, ROUND10, ROUND11,
     ROUND12, ROUND13, ROUND14, ROUND15, ROUND16, ROUND17, ROUND18, ROUND19, ROUND20, ROUND21,
     ROUND22, ROUND23, ROUND24, ROUND25, ROUND26, ROUND27, ROUND28, ROUND29, ROUND30, ROUND31,
     ROUND32, ROUND33, ROUND34, ROUND35, ROUND36, ROUND37, ROUND38, ROUND39, ROUND40, ROUND41,
     ROUND42, ROUND43, ROUND44, ROUND45, ROUND46, ROUND47, ROUND48, ROUND49, ROUND50, ROUND51,
+    ROUND52, ROUND53, ROUND54, ROUND55, ROUND56, ROUND57, ROUND58, ROUND59, ROUND60, ROUND61,
 ];
 
 #[test]
@@ -730,6 +803,8 @@ fn group7c_client_state_round_trips() {
     std::fs::create_dir_all(&global).unwrap();
     let tweaks = vec![
         "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1425, 3646, 32601, 5001)".to_string(),
+        // a self buff of the real table (Armor Class, a duration) for the ApplySpell calls
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = (SELECT MIN(id) FROM (SELECT id FROM spells_new WHERE id < 30000 AND effectid1 = 1 AND buffduration > 0 AND goodEffect = 1 AND targettype = 6 AND effectid2 = 254) t)".to_string(),
         // one ability of five ranks (Innate Strength, level 51, cost 1) for the alternate advancement rounds; the loader
         // wants a row in every AA table
         "INSERT IGNORE INTO {p}aa_ability SELECT * FROM aa_ability WHERE id = 1".to_string(),
@@ -755,9 +830,21 @@ fn group7c_client_state_round_trips() {
             .await
             .unwrap()
             .expect("a warrior discipline in the spell table");
+        let buff: u32 = st
+            .conn()
+            .await
+            .query_first(format!(
+                "SELECT MIN(id) FROM {}spells_new WHERE id < 30000 AND effectid1 = 1 AND buffduration > 0 AND goodEffect = 1 AND targettype = 6 AND effectid2 = 254",
+                st.prefix
+            ))
+            .await
+            .unwrap()
+            .expect("a self buff in the spell table");
         std::fs::write(
             global.join("global_player.lua"),
-            round_script(&ALL_ROUNDS).replace("DISC_X", &disc.to_string()),
+            round_script(&ALL_ROUNDS)
+                .replace("DISC_X", &disc.to_string())
+                .replace("BUFF_X", &buff.to_string()),
         )
         .unwrap();
         tokio::time::sleep(Duration::from_millis(3000)).await;
@@ -794,7 +881,7 @@ fn group7c_client_state_round_trips() {
             let before_zone = bot.op_count(eq_rof2::ops::OP_RequestClientZoneChange);
             bot.say(&format!("#g7cs{n}"));
             tokio::time::sleep(Duration::from_millis(2500)).await;
-            if n >= FIRST_ZONING_ROUND {
+            if ZONING_ROUNDS.contains(&n) {
                 // the zone asked the client to change zone (a request at all: the bot answers it)
                 assert!(
                     bot.op_count(eq_rof2::ops::OP_RequestClientZoneChange) > before_zone,
@@ -803,7 +890,14 @@ fn group7c_client_state_round_trips() {
                 bot.wait_until(|m| m.zoned_in(), Duration::from_secs(60))
                     .await
                     .unwrap_or_else(|_| panic!("round {n}: the bot never zoned in again"));
-                tokio::time::sleep(Duration::from_millis(1500)).await;
+                tokio::time::sleep(Duration::from_millis(4000)).await;
+                if n == 58 {
+                    // the instance process has to boot first
+                    tokio::time::sleep(Duration::from_secs(10)).await;
+                    bot.wait_until(|m| m.zoned_in(), Duration::from_secs(60))
+                        .await
+                        .unwrap_or_else(|_| panic!("round {n}: the bot never zoned in again"));
+                }
             }
             bot.say(&format!("#g7cg{n}"));
             for _ in 0..60 {
@@ -829,7 +923,9 @@ fn group7c_client_state_round_trips() {
             let mut bad = Vec::new();
             for (i, (setup, expr, want)) in round.iter().enumerate() {
                 let got = have.get(&format!("v{n}_{i}")).cloned().unwrap_or_default();
-                let want = &want.replace("DISC_X", &disc.to_string());
+                let want = &want
+                    .replace("DISC_X", &disc.to_string())
+                    .replace("BUFF_X", &buff.to_string());
                 if got != *want {
                     let err = have.get(&format!("e{n}_{i}")).cloned().unwrap_or_default();
                     bad.push(format!(
@@ -884,6 +980,10 @@ fn group7c_client_state_round_trips() {
         assert!(
             bot.op_count(eq_rof2::ops::OP_SetTitleReply) >= 1,
             "no title reply arrived"
+        );
+        assert!(
+            bot.with_model(|m| m.texts.iter().any(|x| x.contains("g7c-filtered"))),
+            "no filtered line arrived"
         );
         // KeyRingList tells the client the keys it has
         assert!(

@@ -13,10 +13,10 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | GM commands | `gm-commands.tsv` | 164 | 0 | 164 | 163 | 1 | 0 | 1 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 0 | 134 | 133 | 1 | 0 | 1 |
 | Quest events | `quest-events.tsv` | 150 | 2 | 148 | 146 | 2 | 0 | 4 |
-| Lua API | `lua-api.tsv` | 4680 | 9 | 4671 | 4608 | 63 | 0 | 198 |
+| Lua API | `lua-api.tsv` | 4680 | 9 | 4671 | 4608 | 63 | 0 | 163 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 59 | 468 | 468 | 0 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 38 | 965 | 943 | 22 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 8275 | 6485 | 6460 | 0 | 25 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 8275 | 6485 | 6466 | 0 | 19 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 0 | 250 | 250 | 0 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 320 | 0 | 320 | 320 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |

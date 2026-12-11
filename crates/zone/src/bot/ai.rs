@@ -231,7 +231,7 @@ fn set_owner_target(n: &mut Npc, plan: &Plan) -> Option<Target> {
     {
         n.combat.hate.clear();
         n.combat.hate.add(t.id, 1, 1);
-        n.combat.target = Some(t.id);
+        set_target(n, t.id);
         if let Some(b) = n.bot.as_deref_mut() {
             b.orders.attacking = true;
         }
@@ -259,7 +259,7 @@ fn puller_process(n: &mut Npc, plan: &Plan) -> Option<Target> {
     b.orders.pulling = true;
     n.combat.hate.clear();
     n.combat.hate.add(t.id, 1, 1);
-    n.combat.target = Some(t.id);
+    set_target(n, t.id);
     Some(t)
 }
 
@@ -514,6 +514,13 @@ pub(crate) fn engaged_half_runs(n: &Npc, plan: &Plan) -> bool {
         // CheckIfIncapacitated: a feared, fleeing bot runs from its fear points and does nothing else
         && !(n.ai.currently_fleeing && n.buffs.feared)
         && !(n.mob.casting.is_casting() && n.class_ != 8)
+}
+
+/// `Bot::SetTarget(mob)` (bot.cpp:2093): a bot never targets itself, anything else is `NPC::SetTarget`.
+pub(crate) fn set_target(n: &mut Npc, target: u16) {
+    if target != n.id {
+        n.combat.target = Some(target);
+    }
 }
 
 /// The first half of `AI_Process` past the casting checks (bot.cpp:2204-2300), in the C++ order: `SetOwnerTarget`

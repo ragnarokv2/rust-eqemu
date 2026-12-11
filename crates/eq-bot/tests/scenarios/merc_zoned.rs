@@ -116,6 +116,10 @@ end\n";
                 "the merc keeps its wound: {hurt}% before, {back}% after"
             );
             assert!(back < 100, "the merc did not come back at full health");
+            assert!(
+                back + 5 >= hurt,
+                "the merc keeps its wound: {hurt}% before, {back}% after"
+            );
             gm.say("mercstance");
             gm.wait_until(
                 |m| m.texts.iter().filter(|t| *t == "MERCSTANCE 3").count() >= 2,

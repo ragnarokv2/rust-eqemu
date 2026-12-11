@@ -56,6 +56,7 @@ impl Server {
         );
         cast.slot = slot;
         cast.mana = mana.clamp(0, n.mob.mana.max(0)) as u32;
+        cast.origin = n.position;
         n.mob.casting.active = Some(cast);
         let begin = eq_rof2::structs::emu::BeginCast_Struct {
             caster_id: bot,

@@ -344,7 +344,7 @@ unit	state	rust	eq-bot	note
 341 ItemAttackCapIncrease	present	crates/zone/src/aa_bonuses.rs	-	match arm
 342 ImmuneFleeing	present	crates/zone/src/spell_bonuses.rs	-	match arm
 343 InterruptCasting	present	crates/zone/src/spell_effects.rs	-	comparison
-344 ChannelChanceItems	present	crates/zone/src/spells.rs	-	argument
+344 ChannelChanceItems	present	crates/zone/src/npc_spells.rs	-	argument
 345 AssassinateLevel	present	crates/zone/src/aa_bonuses.rs	-	match arm
 346 HeadShotLevel	present	crates/zone/src/aa_bonuses.rs	-	match arm
 347 DoubleRangedAttack	present	crates/zone/src/special_attacks.rs	-	argument

@@ -292,6 +292,7 @@ impl QuestHost for Fake {
             condition_id: 2,
             kill_count: 4,
             enabled: true,
+            npc_pointer: true,
             pos: [1.5, 2.5, 3.5, 90.0],
         })
     }
@@ -7592,7 +7593,7 @@ fn invul_special_abilities_begin_cast_shop_target_and_spawn_lookups() {
   local list = eq.get_entity_list()
   local found = list:GetNPCBySpawnID(77)
   local none = list:GetNPCBySpawnID(78)
-  e.self:Say(tostring(e.self:GetInvul()) .. found:GetID() .. tostring(none.valid) .. tostring(list:GetSpawnByID(77):NPCPointerValid()) .. tostring(list:GetSpawnByID(78):NPCPointerValid()))
+  e.self:Say(tostring(e.self:GetInvul()) .. found:GetID() .. tostring(none.valid) .. tostring(list:GetSpawnByID(9):NPCPointerValid()) .. tostring(list:GetSpawnByID(78):NPCPointerValid()))
 end"#,
     );
     host.mobs.borrow_mut().insert(

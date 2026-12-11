@@ -225,6 +225,12 @@ impl Server {
         let Some(spell) = self.spells.get(spell_id).filter(|_| spell_id != 0) else {
             return false;
         };
+        // a resurrection is cast at a corpse, which is no client and no NPC here: the switch has no case for it
+        if matches!(spell_type, t::RESURRECT | t::SUMMON_CORPSE)
+            && self.entity.corpses.contains_key(&tar)
+        {
+            return true;
+        }
         let (Some(target), Some(b)) = (
             self.entity
                 .npcs

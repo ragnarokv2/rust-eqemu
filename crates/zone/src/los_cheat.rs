@@ -166,7 +166,11 @@ impl Server {
     /// `Mob::DoLosChecks(other)`: the map's line of sight and the water match, the zone's exemptions, then the door
     /// cheat check.
     pub(crate) fn do_los_checks(&self, id: u16, other: u16) -> bool {
-        let (Some(a), Some(b)) = (self.combat_body(id), self.combat_body(other)) else {
+        // a corpse is a mob of the entity list too (a resurrection is cast at it)
+        let (Some(a), Some(b)) = (
+            self.combat_body_or_corpse(id),
+            self.combat_body_or_corpse(other),
+        ) else {
             return false;
         };
         if !self.melee_los(a, b) || !self.check_water_los(a, b) {

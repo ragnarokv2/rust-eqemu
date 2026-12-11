@@ -941,3 +941,112 @@ fn a_cleric_bot_casts_its_group_cure() {
 fn a_magician_bot_casts_its_dispel() {
     engaged_cast("dispelowner", 13, 3013, 48, 9, 12, 923, 1900095, false);
 }
+
+/// `Bot::BotCastResurrect`-type commanded cast (bot_cast.cpp): a second player is killed by the GM owner (`#kill`), who targets its
+/// corpse and commands the cleric bot to resurrect it (`^cast 16`) with Reanimation (2168, cleric level 12), the
+/// resurrection of its list (type 16): the owner sees the bot begin casting (OP_BeginCast).
+#[test]
+fn a_cleric_bot_resurrects_a_players_corpse() {
+    let mut tweaks = base_tweaks();
+    tweaks.push(
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 2168".to_string(),
+    );
+    tweaks.push("UPDATE {p}spells_new SET mana = 0 WHERE id = 2168".to_string());
+    tweaks.push("CREATE TABLE IF NOT EXISTS {p}npc_spells LIKE npc_spells".to_string());
+    tweaks.push(
+        "INSERT IGNORE INTO {p}npc_spells SELECT * FROM npc_spells WHERE id = 3002".to_string(),
+    );
+    tweaks.push(
+        "INSERT INTO {p}bot_spells_entries (npc_spells_id, spell_id, type, minlevel, maxlevel, manacost, recast_delay, priority) \
+         VALUES (3002, 2168, 16, 1, 255, -1, -1, 1)"
+            .to_string(),
+    );
+    run_with(tweaks, |st| async move {
+        if st.zid == 3 {
+            eq_bot::skip("start zone 3 is the zone the owner zones to");
+            return;
+        }
+        let (owner, bot_id) = owner_with_bot_as(&st, "rezowner", "Rezowner", 2, 924, true).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        c.query_drop(format!(
+            "UPDATE {p}bot_data SET level = 20, mana = 1000 WHERE bot_id = {bot_id}"
+        ))
+        .await
+        .unwrap();
+        owner.zone_to(3, 0);
+        owner
+            .wait_until(
+                |m| m.me.zone_id == 3 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("the owner zoned");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the bot zoned in with its owner");
+        // a second player comes to the zone and is killed by the GM: its corpse stays (the player is sent to its bind)
+        let mut victim = st.new_character("rezvictim", "Rezvictim").await;
+        st.enter(&mut victim, "Rezvictim").await;
+        victim.zone_to(3, 0);
+        victim
+            .wait_until(
+                |m| m.me.zone_id == 3 && m.zoned_in(),
+                Duration::from_secs(30),
+            )
+            .await
+            .expect("the victim zoned");
+        owner
+            .wait_until(
+                |m| {
+                    m.spawns
+                        .values()
+                        .any(|s| s.info.name.starts_with("Rezvictim"))
+                },
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the owner sees the victim");
+        let victim_id = owner.with_model(|m| {
+            m.spawns
+                .values()
+                .find(|s| s.info.name.starts_with("Rezvictim"))
+                .unwrap()
+                .info
+                .id as u16
+        });
+        owner.target_id(victim_id);
+        owner.say("#kill");
+        owner
+            .wait_until(
+                move |m| m.dead.contains_key(&victim_id),
+                Duration::from_secs(20),
+            )
+            .await
+            .expect("the victim died");
+        // the corpse keeps the entity id of the dead player (Corpse::Corpse)
+        let corpse = victim_id;
+        owner.target_id(corpse);
+        let begins = |m: &eq_bot::model::Model| {
+            m.op_counts
+                .get(&eq_rof2::ops::OP_BeginCast.0)
+                .copied()
+                .unwrap_or(0)
+        };
+        let before = owner.with_model(begins);
+        owner.say("^cast 16");
+        owner
+            .wait_until(|m| begins(m) > before, Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the bot begins casting its resurrection: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.clone())
+                )
+            });
+    });
+}

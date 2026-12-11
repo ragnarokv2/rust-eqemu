@@ -7293,7 +7293,7 @@ zone/mob.cpp Mob::GetMobDescription	excluded	only log messages use it	-	evidence
 zone/mob.cpp Mob::GetMobTypeIdentifier	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob.cpp Mob::GetModSkillDmgTaken	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::GetModVulnerability	present	crates/zone/src/quest_mob_get.rs	-	
-zone/mob.cpp Mob::GetOwner	present	crates/zone/src/quest_mob_get.rs	-	
+zone/mob.cpp Mob::GetOwner	present	crates/zone/src/death.rs	-	
 zone/mob.cpp Mob::GetOwnerOrSelf	present	crates/zone/src/faction.rs	-	
 zone/mob.cpp Mob::GetPositionalDmgAmt	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetPositionalDmgTaken	present	crates/eq-formulas/src/combat.rs	-	
@@ -7313,7 +7313,7 @@ zone/mob.cpp Mob::GetSpecialFactionCon	present	crates/eq-formulas/src/formulas.r
 zone/mob.cpp Mob::GetSpellHPBonuses	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::GetSpellStat	excluded	only Perl calls it (Lua's get_spell_stat is GetSpellStatValue)	-	evidence.tsv
 zone/mob.cpp Mob::GetTargetDescription	present	crates/zone/src/gmcmd_cmds.rs	-	
-zone/mob.cpp Mob::GetUltimateOwner	present	crates/zone/src/pets.rs	-	
+zone/mob.cpp Mob::GetUltimateOwner	present	crates/zone/src/death.rs	-	
 zone/mob.cpp Mob::GetVulnerability	present	crates/zone/src/spell_crit.rs	-	
 zone/mob.cpp Mob::GetWeaponSpeedbyHand	present	crates/zone/src/procs.rs	-	
 zone/mob.cpp Mob::GetZoneID	excluded	forwards to the zone's id, which the Rust code reads directly	-	evidence.tsv

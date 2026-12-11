@@ -682,7 +682,7 @@ Door:GetDoorName	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetDoorParam	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetDzSwitchID	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetGuildID	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
-Door:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	method
+Door:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	method
 Door:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
 Door:GetIncline	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
 Door:GetInvertState	present	crates/eq-quest-lua	tests/g7c/lua_door.rs	method
@@ -1526,7 +1526,7 @@ Merc:IsSitting	missing		tests/g7c/lua_client_profile.rs tests/g7c/lua_client_sta
 Merc:IsStanding	missing		tests/g7c/lua_client_profile.rs tests/g7c/lua_client_state.rs	method
 Merc:ScaleStats	missing			method, 2 overloads
 Merc:SendPayload	missing		tests/scenarios/gm_events_points.rs	method
-Merc:SetTarget	missing			method
+Merc:SetTarget	missing		tests/g7c/lua_mob_npc.rs	method
 Merc:Signal	missing		tests/g7c/lua_actions.rs tests/ops_eq/register_events.rs	method
 Merc:Sit	missing		tests/g7c/lua_client_state.rs	method
 Merc:Stand	missing		tests/g7c/lua_client_state.rs	method
@@ -1539,7 +1539,7 @@ Mob:AreaAttack	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 5 o
 Mob:AreaSpell	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 4 overloads
 Mob:Attack	present	crates/eq-quest-lua	tests/g7c/lua_item.rs	method, 6 overloads
 Mob:AttackAnimation	present	crates/eq-quest-lua		method
-Mob:BehindMob	present	crates/eq-quest-lua		method, 4 overloads
+Mob:BehindMob	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 4 overloads
 Mob:BuffCount	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 3 overloads
 Mob:BuffFadeAll	present	crates/eq-quest-lua	tests/g7c/lua_mob_buffs.rs	method
 Mob:BuffFadeBeneficial	present	crates/eq-quest-lua	tests/g7c/lua_mob_buffs.rs	method
@@ -1551,17 +1551,17 @@ Mob:BuffFadeDetrimentalByCaster	present	crates/eq-quest-lua	tests/g7c/lua_mob_bu
 Mob:BuffFadeNonPersistDeath	present	crates/eq-quest-lua	tests/g7c/lua_mob_buffs.rs	method
 Mob:BuffFadeSongs	present	crates/eq-quest-lua	tests/g7c/lua_mob_buffs.rs	method
 Mob:CalculateDistance	present	crates/eq-quest-lua	tests/g7c/lua_group_npc.rs	method, 2 overloads
-Mob:CalculateHeadingToTarget	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs	method
+Mob:CalculateHeadingToTarget	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs	method
 Mob:CameraEffect	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 3 overloads
-Mob:CanBuffStack	present	crates/eq-quest-lua		method, 2 overloads
+Mob:CanBuffStack	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 2 overloads
 Mob:CanClassEquipItem	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:CanRaceEquipItem	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
-Mob:CanThisClassBlock	present	crates/eq-quest-lua		method
-Mob:CanThisClassDodge	present	crates/eq-quest-lua		method
+Mob:CanThisClassBlock	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
+Mob:CanThisClassDodge	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:CanThisClassDoubleAttack	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:CanThisClassDualWield	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
-Mob:CanThisClassParry	present	crates/eq-quest-lua		method
-Mob:CanThisClassRiposte	present	crates/eq-quest-lua		method
+Mob:CanThisClassParry	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
+Mob:CanThisClassRiposte	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:CastSpell	present	crates/eq-quest-lua		method, 7 overloads
 Mob:ChangeBeard	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Mob:ChangeBeardColor	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
@@ -1578,7 +1578,7 @@ Mob:ChangeLuclinFace	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	m
 Mob:ChangeRace	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs	method
 Mob:ChangeSize	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs	method, 2 overloads
 Mob:ChangeTexture	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs	method
-Mob:Charmed	present	crates/eq-quest-lua		method
+Mob:Charmed	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:CheckAggro	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_hate.rs tests/ops_eq/npc_owner_combat.rs	method
 Mob:CheckAggroAmount	present	crates/eq-quest-lua		method, 2 overloads
 Mob:CheckHealAggroAmount	present	crates/eq-quest-lua		method, 2 overloads
@@ -1586,8 +1586,8 @@ Mob:CheckLoS	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:CheckLoSToLoc	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 2 overloads
 Mob:CheckNumHitsRemaining	present	crates/eq-quest-lua		method
 Mob:ClearEntityVariables	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
-Mob:ClearSpecialAbilities	present	crates/eq-quest-lua		method
-Mob:CloneAppearance	present	crates/eq-quest-lua		method, 2 overloads
+Mob:ClearSpecialAbilities	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
+Mob:CloneAppearance	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 2 overloads
 Mob:CombatRange	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:CopyHateList	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method
 Mob:Damage	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_item.rs tests/g7c/lua_script_kill.rs	method, 4 overloads
@@ -1613,35 +1613,35 @@ Mob:DeleteEntityVariable	present	crates/eq-quest-lua	tests/scenarios/gm_events_m
 Mob:Depop	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs tests/g7c/lua_object.rs	method, 2 overloads
 Mob:DivineAura	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
 Mob:DoAnim	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 4 overloads
-Mob:DoArcheryAttackDmg	present	crates/eq-quest-lua		method, 6 overloads
-Mob:DoKnockback	present	crates/eq-quest-lua		method
-Mob:DoMeleeSkillAttackDmg	present	crates/eq-quest-lua		method, 4 overloads
-Mob:DoSpecialAttackDamage	present	crates/eq-quest-lua		method, 4 overloads
-Mob:DoThrowingAttackDmg	present	crates/eq-quest-lua		method, 6 overloads
+Mob:DoArcheryAttackDmg	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 6 overloads
+Mob:DoKnockback	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
+Mob:DoMeleeSkillAttackDmg	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 4 overloads
+Mob:DoSpecialAttackDamage	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 4 overloads
+Mob:DoThrowingAttackDmg	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 6 overloads
 Mob:DoubleAggro	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method
 Mob:Emote	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs	method
 Mob:EntityVariableExists	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
-Mob:FaceTarget	present	crates/eq-quest-lua		method
+Mob:FaceTarget	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:FindBuff	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_buffs.rs tests/g7c/lua_raid.rs tests/ops_eq/npc_owner_misc.rs	method, 2 overloads
 Mob:FindBuffBySlot	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs	method
 Mob:FindGroundZ	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 2 overloads
 Mob:FindType	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 3 overloads
 Mob:GMMove	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs	method, 3 overloads
-Mob:Gate	present	crates/eq-quest-lua		method
-Mob:GetAA	present	crates/eq-quest-lua		method
+Mob:Gate	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
+Mob:GetAA	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetAABonuses	present	crates/eq-quest-lua	tests/g7c/lua_stat_bonuses.rs	method
-Mob:GetAAByAAID	present	crates/eq-quest-lua		method
+Mob:GetAAByAAID	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetAC	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetAGI	present	crates/eq-quest-lua	tests/common/mod.rs tests/g7c/lua_client_profile.rs	method
 Mob:GetATK	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
-Mob:GetActDoTDamage	present	crates/eq-quest-lua		method, 2 overloads
-Mob:GetActReflectedSpellDamage	present	crates/eq-quest-lua		method
-Mob:GetActSpellCasttime	present	crates/eq-quest-lua		method
-Mob:GetActSpellCost	present	crates/eq-quest-lua		method
-Mob:GetActSpellDamage	present	crates/eq-quest-lua		method, 2 overloads
-Mob:GetActSpellDuration	present	crates/eq-quest-lua		method
-Mob:GetActSpellHealing	present	crates/eq-quest-lua		method, 3 overloads
-Mob:GetActSpellRange	present	crates/eq-quest-lua		method
+Mob:GetActDoTDamage	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 2 overloads
+Mob:GetActReflectedSpellDamage	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
+Mob:GetActSpellCasttime	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
+Mob:GetActSpellCost	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
+Mob:GetActSpellDamage	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 2 overloads
+Mob:GetActSpellDuration	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
+Mob:GetActSpellHealing	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 3 overloads
+Mob:GetActSpellRange	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetAggroRange	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetAllowBeneficial	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetAppearance	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs tests/ops_eq/npc_owner_misc.rs	method
@@ -1723,7 +1723,7 @@ Mob:GetHateTop	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method
 Mob:GetHateTopBot	excluded	S1 bots: a call about the bots of a hate list or an area		evidence.tsv
 Mob:GetHateTopClient	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method
 Mob:GetHateTopNPC	present	crates/eq-quest-lua	tests/g7c/lua_mob_hate.rs	method
-Mob:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	method
+Mob:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	method
 Mob:GetHelmTexture	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs	method
 Mob:GetHeroicStrikethrough	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:GetHerosForgeModel	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
@@ -1808,7 +1808,7 @@ Mob:GetWeaponDamageBonus	present	crates/eq-quest-lua		method
 Mob:GetX	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/corpses.rs tests/ops_eq/depop_timer.rs tests/ops_eq/doors_and_npcs.rs tests/ops_eq/merchant_temp.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/proximity.rs tests/ops_eq/spawn_depop.rs tests/ops_eq/spawn_shapes.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/quest_events_more_g7b.rs	method
 Mob:GetY	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/corpses.rs tests/ops_eq/depop_timer.rs tests/ops_eq/doors_and_npcs.rs tests/ops_eq/merchant_temp.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/proximity.rs tests/ops_eq/spawn_depop.rs tests/ops_eq/spawn_shapes.rs tests/scenarios/gm_events_say_buff.rs tests/scenarios/quest_events_more_g7b.rs	method
 Mob:GetZ	present	crates/eq-quest-lua	tests/g7c/lua_corpse.rs tests/g7c/lua_door.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_group_npc.rs tests/g7c/lua_mob_area.rs tests/g7c/lua_mob_look.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_more.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_script_kill.rs tests/g7c/lua_spawn.rs tests/ops_eq/corpses.rs tests/ops_eq/depop_timer.rs tests/ops_eq/doors_and_npcs.rs tests/ops_eq/merchant_temp.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/ops_eq/spawn_shapes.rs tests/scenarios/gm_events_say_buff.rs	method
-Mob:GotoBind	present	crates/eq-quest-lua		method
+Mob:GotoBind	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:HalveAggro	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method
 Mob:HasNPCSpecialAtk	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:HasOwner	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
@@ -1820,7 +1820,7 @@ Mob:HasTimer	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c
 Mob:HasTwoHandBluntEquipped	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:HasTwoHanderEquipped	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:Heal	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
-Mob:HealDamage	present	crates/eq-quest-lua		method, 2 overloads
+Mob:HealDamage	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 2 overloads
 Mob:InterruptSpell	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 2 overloads
 Mob:IsAIControlled	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:IsAlwaysAggro	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
@@ -1875,14 +1875,14 @@ Mob:MessageString	present	crates/eq-quest-lua	tests/g7c/lua_client_msgs.rs	metho
 Mob:Message_StringID	present	crates/eq-quest-lua	tests/g7c/lua_client_msgs.rs	method
 Mob:ModSkillDmgTaken	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:ModVulnerability	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
-Mob:NPCSpecialAttacks	present	crates/eq-quest-lua		method, 3 overloads
+Mob:NPCSpecialAttacks	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 3 overloads
 Mob:NavigateTo	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:PauseTimer	present	crates/eq-quest-lua	tests/g7c/lua_zone_class.rs tests/scenarios/gm_events_more.rs	method
-Mob:ProcessSpecialAbilities	present	crates/eq-quest-lua		method
+Mob:ProcessSpecialAbilities	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:ProjectileAnimation	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 6 overloads
-Mob:QuestSay	present	crates/eq-quest-lua		method, 2 overloads
+Mob:QuestSay	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 2 overloads
 Mob:RandomizeFeatures	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 3 overloads
-Mob:RangedAttack	present	crates/eq-quest-lua		method
+Mob:RangedAttack	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:RemoveAllNimbusEffects	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:RemoveNimbusEffect	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:RemovePet	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
@@ -1905,7 +1905,7 @@ Mob:SendSpellEffect	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method,
 Mob:SendTo	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs	method
 Mob:SendToFixZ	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:SendWearChange	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
-Mob:SetAA	present	crates/eq-quest-lua		method, 2 overloads
+Mob:SetAA	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 2 overloads
 Mob:SetAllowBeneficial	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:SetAppearance	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs	method, 2 overloads
 Mob:SetBodyType	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
@@ -1939,7 +1939,7 @@ Mob:SetSeeInvisibleUndeadLevel	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc
 Mob:SetSlotTint	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:SetSpecialAbility	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:SetSpecialAbilityParam	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
-Mob:SetTarget	present	crates/eq-quest-lua		method
+Mob:SetTarget	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:SetTargetable	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/g7c/lua_npc_state.rs	method
 Mob:SetTexture	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:SetTimer	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs tests/g7c/lua_zone_class.rs tests/scenarios/gm_events_more.rs	method
@@ -1948,15 +1948,15 @@ Mob:Shout	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs	method, 2 overloa
 Mob:Signal	present	crates/eq-quest-lua	tests/g7c/lua_actions.rs tests/ops_eq/register_events.rs	method
 Mob:SpellEffect	present	crates/eq-quest-lua		method
 Mob:SpellFinished	present	crates/eq-quest-lua	tests/g7c/lua_buff.rs tests/g7c/lua_mob_buffs.rs	method, 6 overloads
-Mob:Spin	present	crates/eq-quest-lua		method
+Mob:Spin	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:StopAllTimers	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Mob:StopNavigation	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:StopTimer	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs tests/scenarios/gm_events_more.rs	method
 Mob:Stun	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs	method
 Mob:TarGlobal	present	crates/eq-quest-lua		method
 Mob:TempName	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 2 overloads
-Mob:ThrowingAttack	present	crates/eq-quest-lua		method
-Mob:TryFinishingBlow	present	crates/eq-quest-lua		method
+Mob:ThrowingAttack	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
+Mob:TryFinishingBlow	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
 Mob:TryMoveAlong	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method, 2 overloads
 Mob:UnStun	present	crates/eq-quest-lua	tests/g7c/lua_mob_look.rs	method
 Mob:WalkTo	present	crates/eq-quest-lua	tests/g7c/lua_mob_npc.rs	method
@@ -2132,7 +2132,7 @@ Object:EntityVariableExists	present	crates/eq-quest-lua	tests/g7c/lua_client_sta
 Object:GetDBID	present	crates/eq-quest-lua	tests/g7c/lua_object.rs tests/scenarios/gm_events_click_object.rs	method
 Object:GetEntityVariable	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs tests/ops_eq/cross_zone.rs tests/ops_eq/npc_modify_stat.rs	method
 Object:GetEntityVariables	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
-Object:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	method
+Object:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	method
 Object:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
 Object:GetIcon	present	crates/eq-quest-lua	tests/g7c/lua_object.rs	method
 Object:GetItemID	present	crates/eq-quest-lua	tests/g7c/lua_item_inst.rs tests/g7c/lua_object.rs	method
@@ -2946,7 +2946,7 @@ Spawn:Disable	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method
 Spawn:Enable	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method
 Spawn:Enabled	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs tests/scenarios/bot_commands.rs tests/scenarios/bot_zoned.rs	method
 Spawn:ForceDespawn	present	crates/eq-quest-lua		method
-Spawn:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	method
+Spawn:GetHeading	present	crates/eq-quest-lua	tests/g7c/lua_door.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_object.rs tests/g7c/lua_spawn.rs	method
 Spawn:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/diff_cpp.rs tests/g7c/lua_buff.rs tests/g7c/lua_entity_list.rs tests/g7c/lua_expedition.rs tests/g7c/lua_group.rs tests/g7c/lua_inventory.rs tests/g7c/lua_item_inst.rs tests/g7c/lua_mob_npc.rs tests/g7c/lua_npc_handin.rs tests/g7c/lua_object.rs tests/g7c/lua_raid.rs tests/g7c/lua_spawn.rs tests/ops_eq/augments.rs tests/ops_eq/depop_timer.rs tests/ops_eq/npc_owner_combat.rs tests/ops_eq/npc_owner_misc.rs tests/ops_eq/spawn_depop.rs tests/scenarios/gm_events_augment.rs tests/scenarios/gm_events_fish.rs tests/scenarios/gm_events_forage.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/gm_events_loot.rs	method
 Spawn:GetKillCount	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method
 Spawn:GetSpawnCondition	present	crates/eq-quest-lua	tests/g7c/lua_spawn.rs	method

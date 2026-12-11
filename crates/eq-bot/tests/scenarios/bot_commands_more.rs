@@ -699,3 +699,109 @@ fn a_bots_looks_are_saved() {
         );
     });
 }
+
+/// `^botupdate` (bot_bot.cpp:1888): a spawned bot that is not at its owner's level and not fighting takes the owner's
+/// level (`CalcBotStats`) and the clients are told its new level (`AppearanceType::WhoLevel`); the answer counts them, and a
+/// second update finds nothing to do. The bot's `bot_data` level is set below the owner's before it spawns; the camp saves 10.
+#[test]
+fn botupdate_brings_a_lower_bot_to_the_owners_level() {
+    let mut tweaks = eq_db_repos::bot_scratch::statements("{p}");
+    tweaks.push(
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Bots:Enabled', 'true')"
+            .to_string(),
+    );
+    tweaks.push("UPDATE {p}bot_create_combinations SET classes = 65535".to_string());
+    run_with(tweaks, |st| async move {
+        let mut owner = st.new_character("updowner", "Updowner").await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        c.query_drop(format!(
+            "UPDATE {p}character_data SET level = 10 WHERE name = 'Updowner'"
+        ))
+        .await
+        .unwrap();
+        st.enter(&mut owner, "Updowner").await;
+        owner.say("^create Botone 1 1 male");
+        owner
+            .wait_until(
+                |m| {
+                    m.texts
+                        .iter()
+                        .any(|t| t.contains("Bot Created | Name: Botone"))
+                },
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the bot is created");
+        c.query_drop(format!(
+            "UPDATE {p}bot_data SET level = 4 WHERE name = 'Botone'"
+        ))
+        .await
+        .unwrap();
+        owner.say("^spawn Botone");
+        owner
+            .wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the bot is in the zone");
+        let level = |m: &eq_bot::Model| {
+            m.spawns
+                .values()
+                .find(|s| s.info.name.starts_with("Botone"))
+                .map(|s| s.info.level)
+        };
+        assert_eq!(
+            owner.with_model(|m| level(m)),
+            Some(4),
+            "it spawns at its saved level"
+        );
+        owner.say("^botupdate");
+        owner
+            .wait_until(
+                |m| {
+                    m.texts
+                        .iter()
+                        .any(|t| t.contains("Updated 1 of your 1 spawned bots"))
+                },
+                Duration::from_secs(10),
+            )
+            .await
+            .unwrap_or_else(|_| {
+                panic!(
+                    "no update answer: {:?}",
+                    owner.with_model(|m| m.texts.clone())
+                )
+            });
+        // nothing left to update
+        owner.say("^botupdate");
+        owner
+            .wait_until(
+                |m| {
+                    m.texts
+                        .iter()
+                        .any(|t| t.contains("Updated 0 of your 1 spawned bots"))
+                },
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("a second update has nothing to do");
+        // the camp saves the new level
+        owner.say("^camp spawned");
+        owner
+            .wait_until(
+                |m| !m.spawns.values().any(|s| s.info.name.starts_with("Botone")),
+                Duration::from_secs(10),
+            )
+            .await
+            .expect("the bot is camped");
+        let saved: Option<u8> = c
+            .query_first(format!(
+                "SELECT level FROM {p}bot_data WHERE name = 'Botone'"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(saved, Some(10), "the bot is saved at the owner's level");
+    });
+}

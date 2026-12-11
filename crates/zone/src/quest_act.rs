@@ -639,7 +639,7 @@ mod tests {
         );
         // a plain swing leaves the context as it was too
         s.quest_act(
-            c as u16,
+            c,
             ActOp::Attack {
                 target: u32::from(n),
                 hand: 13,

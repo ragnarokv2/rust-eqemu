@@ -177,15 +177,28 @@ fn a_magician_bot_summons_its_pet_and_the_pet_fights_and_follows() {
                     ))
                 )
             });
-        // the newest spawn that is neither the dummy nor the bot
+        // the newest spawn that is neither the dummy nor the bot, and it is what a pet spell summons: an NPC of the
+        // race of one of the NPC types of the pets table
+        let races: Vec<u32> = c
+            .query(format!(
+                "SELECT DISTINCT race FROM {p}npc_types WHERE id IN (SELECT npcID FROM {p}pets)"
+            ))
+            .await
+            .unwrap();
         let pet = owner.with_model(|m| {
             m.spawns
-                .keys()
-                .copied()
-                .filter(|&id| id != dummy && id != bot)
-                .max()
+                .values()
+                .filter(|s| s.info.id as u16 != dummy && s.info.id as u16 != bot)
+                .max_by_key(|s| s.info.id)
+                .map(|s| (s.info.id as u16, s.info.is_npc, s.info.race))
                 .unwrap()
         });
+        assert!(
+            pet.1 && races.contains(&pet.2),
+            "the new spawn is a pet: {pet:?} {races:?}"
+        );
+        let pet = pet.0;
+        assert_ne!(pet, bot);
 
         // the owner has the group attack the dummy: the pet joins the bot's fight and its swings show
         owner.target_id(dummy);
@@ -193,9 +206,10 @@ fn a_magician_bot_summons_its_pet_and_the_pet_fights_and_follows() {
         owner
             .wait_until(
                 move |m| {
+                    // a hit (damage above 0) of the pet's entity on the dummy
                     m.damage_seen
                         .iter()
-                        .any(|&(t, s, _, _)| t == dummy && s == pet)
+                        .any(|&(t, s, _, d)| t == dummy && s == pet && d > 0)
                 },
                 Duration::from_secs(60),
             )
@@ -209,13 +223,15 @@ fn a_magician_bot_summons_its_pet_and_the_pet_fights_and_follows() {
 
         // `^release` makes the bot and its pet forget the fight
         owner.target_id(bot);
+        let heard = owner.with_model(|m| m.texts.len());
         owner.say("^release");
+        // bot_release.cpp:46, the one line the command answers with, after the command was said
         owner
             .wait_until(
-                |m| {
-                    m.texts
+                move |m| {
+                    m.texts[heard..]
                         .iter()
-                        .any(|t| t.contains("of your bots is released."))
+                        .any(|t| t == "1 of your bots is released.")
                 },
                 Duration::from_secs(10),
             )
@@ -223,13 +239,14 @@ fn a_magician_bot_summons_its_pet_and_the_pet_fights_and_follows() {
             .expect("released");
 
         // `^botsummon` brings the bot and its pet to the owner
+        let heard = owner.with_model(|m| m.texts.len());
         owner.say("^botsummon spawned");
         owner
             .wait_until(
-                |m| {
-                    m.texts
+                move |m| {
+                    m.texts[heard..]
                         .iter()
-                        .any(|t| t.contains("Summoned Botmage to you."))
+                        .any(|t| t == "Summoned Botmage to you.")
                 },
                 Duration::from_secs(10),
             )

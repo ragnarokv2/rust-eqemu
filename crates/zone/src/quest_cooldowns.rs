@@ -89,7 +89,13 @@ impl Server {
                     self.rewrite_item_recast_stamps(id, item, 0);
                     return;
                 }
-                let secs = (a[1] as i64).max(0) as u32;
+                // Client::SetItemCooldown(item, use_saved_timer, in_seconds): the seconds are the third argument (a second
+                // argument above 1 is the older (item, seconds) form), else the item's own recast delay
+                let secs = match (a[2] as i64, a[1] as i64) {
+                    (s, _) if s > 0 => s as u32,
+                    (_, s) if s > 1 => s as u32,
+                    _ => d.RecastDelay,
+                };
                 c.ptimers.clear(ty);
                 c.ptimers.start(ty, secs, now);
                 let sql = format!(

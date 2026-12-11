@@ -1463,58 +1463,6 @@ async fn cast_checks_its_arguments_and_reports_when_no_bot_can() {
     assert_eq!(m, vec!["You cannot attack [Other]."]);
 }
 
-/// `BotDatabase::SaveBotBlockedBuffs` / `LoadBotBlockedBuffs` (bot_database.cpp:2466-2571): the entries that
-/// block something are saved and come back; a list with nothing in it leaves no rows.
-#[tokio::test]
-async fn a_bot_blocked_buff_list_is_saved_and_loaded() {
-    itest::with_scratch(&[], |db| async move {
-        let prefix = db.t("");
-        for t in eq_db_repos::bot_scratch::tables() {
-            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
-        }
-        for q in eq_db_repos::bot_scratch::statements(&prefix) {
-            assert!(db.raw_ok(&q).await.is_some(), "{q}");
-        }
-        let (mut s, _) = itest::server(0, db.clone(), vec![]);
-        s.rules.set("Bots:Enabled", "true");
-        s.spells
-            .insert_for_test(crate::spell_effects::tests::spell(500, 0, 1, 0, false));
-        s.spells
-            .insert_for_test(crate::spell_effects::tests::spell(501, 0, 1, 0, false));
-        let id = client(&mut s, "Owner", 9_100_003, 0);
-        let bot = spawned(&mut s, id, 4, "Blocky", 2);
-        s.bot_set_blocked_buff(bot, 500, true, false);
-        s.bot_set_blocked_buff(bot, 501, true, true);
-        assert!(s.bot_save_blocked_buffs(bot).await);
-        let rows = db
-            .raw(&format!(
-                "SELECT `spell_id` FROM `{prefix}bot_blocked_buffs` WHERE `bot_id` = 4"
-            ))
-            .await;
-        assert_eq!(rows.len(), 2);
-        s.entity
-            .npcs
-            .get_mut(&bot)
-            .unwrap()
-            .bot
-            .as_deref_mut()
-            .unwrap()
-            .blocked_buffs
-            .clear();
-        s.bot_load_blocked_buffs(bot).await;
-        assert!(s.bot_is_blocked_buff(bot, 500, false) && s.bot_is_blocked_buff(bot, 501, true));
-        // nothing blocked: the rows go and nothing is written
-        s.bot_set_blocked_buff(bot, 500, false, false);
-        s.bot_set_blocked_buff(bot, 501, false, true);
-        assert!(s.bot_save_blocked_buffs(bot).await);
-        let rows = db
-            .raw(&format!("SELECT 1 FROM `{prefix}bot_blocked_buffs`"))
-            .await;
-        assert!(rows.is_empty());
-    })
-    .await;
-}
-
 /// The zone fixture of the bot spell tests with the owner "Owner" and the bot "Warbot" in one group.
 async fn grouped_world(class: u8) -> (Server, u16, u16) {
     let (mut s, bot, _npc, owner) = crate::bot::spells::casting::tests::world().await;
@@ -1856,4 +1804,446 @@ async fn the_clients_spell_settings_are_saved_and_loaded() {
         }
     })
     .await;
+}
+
+/// bot_spell.cpp:44-583, bot.cpp:8292-8545: a spell setting is added, listed, toggled, updated and deleted
+/// through `bot_spell_settings`; `^spells` says a bot with no list has no AI spells; `^enforcespellsettings`
+/// toggles.
+#[tokio::test]
+async fn spell_settings_commands_keep_the_bots_rows() {
+    let tables: &[(&str, &str)] = &[];
+    itest::with_scratch(tables, |db| async move {
+        let prefix = db.t("");
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+        for q in eq_db_repos::bot_scratch::statements(&prefix) {
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+        }
+        let (mut s, _) = itest::server(0, db.clone(), vec![]);
+        s.rules.set("Bots:Enabled", "true");
+        s.bot_commands = BotCommands::built_in();
+        s.bot_commands.loaded = true;
+        let id = client(&mut s, "Owner", 9_100_003, 0);
+        let a = spawned(&mut s, id, 31, "Alpha", 2);
+        let mut sp = crate::spell_effects::tests::spell(1000, 0, 0, 0, false);
+        sp.name = "Test Heal".into();
+        s.spells.insert_for_test(sp);
+        assert_eq!(
+            run(&mut s, id, "^spellsettings").await.1,
+            vec!["You must target a bot that you own to use this command."]
+        );
+        target(&mut s, id, a);
+        assert_eq!(
+            run(&mut s, id, "^spellsettingsadd 1000 5 10 90").await.1,
+            vec![
+                "Successfully added spell setting for Alpha.",
+                "Spell Setting Added | Spell: Test Heal (1000) ",
+                "Spell Setting Added | Priority: 5 Health: 10% to 90%",
+            ]
+        );
+        let rows = db
+            .raw(&format!(
+                "SELECT `spell_id`, `priority`, `is_enabled` FROM `{prefix}bot_spell_settings` WHERE `bot_id` = 31"
+            ))
+            .await;
+        assert_eq!(rows.len(), 1);
+        let (_, m) = run(&mut s, id, "^spellsettingsadd 1000 5 10 90").await;
+        assert!(m[0].starts_with("Alpha already has a spell setting for Test Heal (1000), trying using "), "{m:?}");
+        assert_eq!(
+            run(&mut s, id, "^spellsettingsadd 65000 5 10 90").await.1,
+            vec!["Spell ID 65000 is invalid or could not be found."]
+        );
+        let (_, m) = run(&mut s, id, "^spellsettings").await;
+        assert!(m[0].starts_with("Setting 1 | Spell: "), "{m:?}");
+        assert_eq!(m[1], "Alpha has 1 spell setting.");
+        assert_eq!(
+            run(&mut s, id, "^spellsettingstoggle 1000 false").await.1,
+            vec!["Successfully disabled spell for Alpha.", "Spell Disabled | Spell: Test Heal (1000)"]
+        );
+        let rows = db
+            .raw(&format!("SELECT `is_enabled` FROM `{prefix}bot_spell_settings` WHERE `bot_id` = 31"))
+            .await;
+        assert_eq!(rows[0][0].as_deref(), Some(&b"0"[..]));
+        assert_eq!(
+            run(&mut s, id, "^spellsettingsupdate 1000 3 0 0").await.1[2],
+            "Spell Setting Updated | Priority: 3 Health: Any"
+        );
+        assert_eq!(
+            run(&mut s, id, "^spellsettingsdelete 1000").await.1,
+            vec!["Successfully deleted spell setting for Alpha.", "Spell Setting Deleted | Spell: Test Heal (1000)"]
+        );
+        assert_eq!(
+            run(&mut s, id, "^spellsettings").await.1,
+            vec!["Alpha does not have any spell settings."]
+        );
+        assert_eq!(
+            run(&mut s, id, "^spells").await.1,
+            vec!["Alpha has no AI Spells."]
+        );
+        assert_eq!(
+            run(&mut s, id, "^enforcespellsettings").await.1,
+            vec!["Alpha's Spell Settings List entries are now enforced."]
+        );
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+    })
+    .await;
+}
+
+/// bot_behind_mob.cpp, bot_distance_ranged.cpp, bot_sit_mana_percent.cpp, bot_max_melee_range.cpp: the value is
+/// checked and stored as the base setting; one bot answers in its voice, several by count; upstream's stray quote
+/// at the end of the sit messages.
+#[tokio::test]
+async fn base_setting_commands_set_and_read() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 2);
+    assert_eq!(
+        run(&mut s, id, "^behindmob 2 spawned").await.1,
+        vec!["You must enter either 0 for disabled or 1 for enabled."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^behindmob 1 spawned").await.1,
+        vec!["Alpha says, 'I will now stay behind mobs.'"]
+    );
+    assert_eq!(
+        run(&mut s, id, "^behindmob current spawned").await.1,
+        vec!["Alpha says, 'I will stay behind mobs.'"]
+    );
+    assert_eq!(
+        run(&mut s, id, "^distanceranged 301 spawned").await.1,
+        vec!["You must enter a value within the range of 0 - 300."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^distanceranged x").await.1,
+        vec!["Incorrect argument, use ^distanceranged help for a list of options."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^distanceranged 120 spawned").await.1,
+        vec!["Alpha says, 'My Distance Ranged was set to 120.'"]
+    );
+    let b = spawned(&mut s, id, 2, "Bravo", 2);
+    let _ = b;
+    assert_eq!(
+        run(&mut s, id, "^sitmanapercent 35 spawned").await.1,
+        vec!["2 of your bots will now sit in combat whem at or below [35%] mana.'"]
+    );
+    assert_eq!(
+        s.entity.npcs[&a]
+            .bot
+            .as_deref()
+            .unwrap()
+            .get_base_setting(crate::bot::spells::settings::base::SIT_MANA_PCT),
+        35
+    );
+    assert_eq!(
+        run(&mut s, id, "^maxmeleerange 0 spawned").await.1,
+        vec!["2 of your bots will no longer stay at max melee range."]
+    );
+}
+
+/// bot_find_aliases.cpp:20, bot_precombat.cpp:20, bot_set_assistee.cpp:40: the aliases of a command, the
+/// attackable-target check, and assistees only from the group or raid.
+#[tokio::test]
+async fn findaliases_precombat_and_setassistee() {
+    let (mut s, id) = server();
+    assert_eq!(
+        run(&mut s, id, "^findaliases nothing").await.1,
+        vec!["No bot commands or aliases match 'nothing'"]
+    );
+    let (_, m) = run(&mut s, id, "^findaliases botfollowdistance").await;
+    assert_eq!(
+        m[0],
+        "Available bot command aliases for 'botfollowdistance':"
+    );
+    assert_eq!(m.last().unwrap(), "1 bot command alias listed.");
+    assert_eq!(
+        run(&mut s, id, "^precombat").await.1,
+        vec!["This command requires an attackable target."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^setassistee").await.1,
+        vec!["You can only set your bots to assist clients that are in your group or raid."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^botsettings").await.1[0],
+        "Available botsettings management subcommands:"
+    );
+}
+
+/// bot_default_settings.cpp:20-332: an option restores the defaults of the bot's class and stance, for one spell
+/// type or all; an unknown option names the help; one bot answers in its voice.
+#[tokio::test]
+async fn defaultsettings_restores_the_defaults() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 2);
+    let class = s.entity.npcs[&a].class_;
+    let defaults = crate::bot::spells::settings::Defaults {
+        class,
+        rules: &s.rules,
+        in_combat_buff_held: false,
+    };
+    let list = defaults.spell_settings(crate::bot::stance::BALANCED);
+    let default_delay = list[8].delay;
+    s.entity
+        .npcs
+        .get_mut(&a)
+        .unwrap()
+        .bot
+        .as_deref_mut()
+        .unwrap()
+        .spell_ai
+        .type_settings = list;
+    let delay = |s: &Server| {
+        s.entity.npcs[&a]
+            .bot
+            .as_deref()
+            .unwrap()
+            .spell_ai
+            .type_setting(8)
+            .unwrap()
+            .delay
+    };
+    run(&mut s, id, "^spelldelays dots 9000 spawned").await;
+    assert_eq!(delay(&s), 9000);
+    let (_, m) = run(&mut s, id, "^defaultsettings nonsense spawned").await;
+    assert!(m[0].starts_with("Incorrect argument, use "), "{m:?}");
+    assert_eq!(
+        run(&mut s, id, "^defaultsettings spelldelays dots spawned")
+            .await
+            .1,
+        vec!["Alpha says, 'My [DoT] Spell Delays were reset.'"]
+    );
+    assert_eq!(delay(&s), default_delay);
+}
+
+/// bot_copy_settings.cpp:20-384: one setting type is copied from a named bot to another of the owner's; the
+/// checks name the bots; upstream's quirk of naming the first argument in "Could not find" for the target.
+#[tokio::test]
+async fn copysettings_copies_a_type_between_bots() {
+    let (mut s, id) = server();
+    let a = spawned(&mut s, id, 1, "Alpha", 2);
+    let b = spawned(&mut s, id, 2, "Bravo", 2);
+    for &x in &[a, b] {
+        let class = s.entity.npcs[&x].class_;
+        let list = crate::bot::spells::settings::Defaults {
+            class,
+            rules: &s.rules,
+            in_combat_buff_held: false,
+        }
+        .spell_settings(crate::bot::stance::BALANCED);
+        s.entity
+            .npcs
+            .get_mut(&x)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .spell_ai
+            .type_settings = list;
+    }
+    target(&mut s, id, a);
+    run(&mut s, id, "^spelldelays dots 7000").await;
+    let (_, m) = run(&mut s, id, "^copysettings Alpha Bravo bogus").await;
+    assert!(m[0].starts_with("Incorrect argument, use "), "{m:?}");
+    assert_eq!(
+        run(&mut s, id, "^copysettings Nobody Bravo spelldelays")
+            .await
+            .1,
+        vec!["Could not find Nobody."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^copysettings Alpha Nobody spelldelays")
+            .await
+            .1,
+        vec!["Could not find Alpha."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^copysettings Alpha Alpha spelldelays")
+            .await
+            .1,
+        vec!["You cannot copy to the same bot that you're copying from."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^copysettings Alpha Bravo spelldelays dots")
+            .await
+            .1,
+        vec!["Alpha's [DoT] Spell Delays were copied to Bravo."]
+    );
+    let delay = |s: &Server, x: u16| {
+        s.entity.npcs[&x]
+            .bot
+            .as_deref()
+            .unwrap()
+            .spell_ai
+            .type_setting(8)
+            .unwrap()
+            .delay
+    };
+    assert_eq!(delay(&s, b), 7000);
+}
+
+/// bot_timer.cpp:20-211, bot.cpp:8896-9350: a spell timer is set for a number of ms, read back as the time left,
+/// and cleared; 'all' is for clearing only.
+#[tokio::test]
+async fn timer_sets_reads_and_clears() {
+    let (mut s, id) = server();
+    crate::timer::set_for_test(10_000);
+    s.entity.clients.get_mut(&id).unwrap().admin = 255;
+    let _a = spawned(&mut s, id, 1, "Alpha", 2);
+    let mut sp = crate::spell_effects::tests::spell(1100, 0, 0, 0, false);
+    sp.name = "Timed".into();
+    s.spells.insert_for_test(sp);
+    assert_eq!(
+        run(&mut s, id, "^timer has spell all spawned").await.1,
+        vec!["You can only use 'all' for clearing timers."]
+    );
+    assert_eq!(
+        run(&mut s, id, "^timer set spell 1100 90000 spawned")
+            .await
+            .1,
+        vec!["Alpha says, 'Setting Spell timer for 1100 to 90000.'"]
+    );
+    let (_, m) = run(&mut s, id, "^timer has spell 1100 spawned").await;
+    assert!(
+        m[0].starts_with("Alpha says, 'I have ") && m[0].ends_with(" remaining.'"),
+        "{m:?}"
+    );
+    assert_eq!(
+        run(&mut s, id, "^timer clear spell all spawned").await.1,
+        vec!["Alpha says, 'Clearing Spell timers.'"]
+    );
+    assert_eq!(
+        run(&mut s, id, "^timer has spell 1100 spawned").await.1,
+        vec!["Alpha says, 'I do not have that timer currently.'"]
+    );
+}
+
+/// `BotDatabase::SaveBotBlockedBuffs` / `LoadBotBlockedBuffs` (bot_database.cpp:2466-2571): the entries that
+/// block something are saved and come back; a list with nothing in it leaves no rows.
+#[tokio::test]
+async fn a_bot_blocked_buff_list_is_saved_and_loaded() {
+    itest::with_scratch(&[], |db| async move {
+        let prefix = db.t("");
+        for t in eq_db_repos::bot_scratch::tables() {
+            db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+        }
+        for q in eq_db_repos::bot_scratch::statements(&prefix) {
+            assert!(db.raw_ok(&q).await.is_some(), "{q}");
+        }
+        let (mut s, _) = itest::server(0, db.clone(), vec![]);
+        s.rules.set("Bots:Enabled", "true");
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(500, 0, 1, 0, false));
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(501, 0, 1, 0, false));
+        let id = client(&mut s, "Owner", 9_100_003, 0);
+        let bot = spawned(&mut s, id, 4, "Blocky", 2);
+        s.bot_set_blocked_buff(bot, 500, true, false);
+        s.bot_set_blocked_buff(bot, 501, true, true);
+        assert!(s.bot_save_blocked_buffs(bot).await);
+        let rows = db
+            .raw(&format!(
+                "SELECT `spell_id` FROM `{prefix}bot_blocked_buffs` WHERE `bot_id` = 4"
+            ))
+            .await;
+        assert_eq!(rows.len(), 2);
+        s.entity
+            .npcs
+            .get_mut(&bot)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .blocked_buffs
+            .clear();
+        s.bot_load_blocked_buffs(bot).await;
+        assert!(s.bot_is_blocked_buff(bot, 500, false) && s.bot_is_blocked_buff(bot, 501, true));
+        // nothing blocked: the rows go and nothing is written
+        s.bot_set_blocked_buff(bot, 500, false, false);
+        s.bot_set_blocked_buff(bot, 501, false, true);
+        assert!(s.bot_save_blocked_buffs(bot).await);
+        let rows = db
+            .raw(&format!("SELECT 1 FROM `{prefix}bot_blocked_buffs`"))
+            .await;
+        assert!(rows.is_empty());
+    })
+    .await;
+}
+
+/// bot_blocked_buffs.cpp:20-473: spells are added to and removed from a grouped bot's blocked list, the list shows
+/// them with a link, wipe empties it; the pet list is separate; the rule turns the command off.
+#[tokio::test]
+async fn blockedbuffs_add_list_remove_and_wipe() {
+    let (mut s, bot, owner) = grouped_world(1).await;
+    s.rules.set("Bots:AllowBotBlockedBuffs", "false");
+    assert_eq!(
+        run(&mut s, owner, "^blockedbuffs list").await.1,
+        vec!["This command is disabled."]
+    );
+    s.rules.set("Bots:AllowBotBlockedBuffs", "true");
+    let mut sp = crate::spell_effects::tests::spell(202, 0, 1, 0, false);
+    sp.name = "Courage".into();
+    sp.formula.target_type = 5;
+    sp.formula.good_effect = 1;
+    s.spells.insert_for_test(sp);
+    target(&mut s, owner, bot);
+    assert_eq!(
+        run(&mut s, owner, "^blockedbuffs add 99999").await.1,
+        vec!["You must enter a valid spell ID."]
+    );
+    assert_eq!(
+        run(&mut s, owner, "^blockedbuffs add 202").await.1,
+        vec!["Warbot is now blocking Courage [#202]"]
+    );
+    assert!(s.bot_is_blocked_buff(bot, 202, false));
+    assert!(!s.bot_is_blocked_buff(bot, 202, true));
+    let (_, m) = run(&mut s, owner, "^blockedbuffs list").await;
+    assert!(
+        m[0].starts_with("Warbot says, 'Courage [#202] is currently blocked. ["),
+        "{m:?}"
+    );
+    assert_eq!(
+        run(&mut s, owner, "^blockedpetbuffs add 202").await.1,
+        vec!["Warbot is now blocking Courage [#202] on their pet."]
+    );
+    assert_eq!(
+        run(&mut s, owner, "^blockedbuffs wipe").await.1,
+        vec!["Warbot says, I have wiped my blocked buffs list.'"]
+    );
+    assert_eq!(
+        run(&mut s, owner, "^blockedbuffs list").await.1,
+        vec!["Warbot says, 'I am not currently blocking any buffs.'"]
+    );
+}
+
+/// bot_pet.cpp:33-62: `^petgetlost` makes a bot's summoned pet depop and lets the bot go of it; a charmed pet is
+/// kept; the count is of the pets released.
+#[tokio::test]
+async fn petgetlost_releases_summoned_pets_only() {
+    let (mut s, id) = server();
+    let bot = spawned(&mut s, id, 1, "Magebot", 13);
+    let add_pet = |s: &mut Server, owner: u16, ty: u8| {
+        let mut st = crate::pets::PetState::new(owner, b"Magebot".to_vec(), ty, 5, 0);
+        st.owner_bot = true;
+        let mut pet =
+            crate::npc::Npc::new(std::sync::Arc::new(Default::default()), 0, [0.0; 4], None);
+        pet.pet = Some(st);
+        s.add_npc(pet)
+    };
+    let charmed = add_pet(&mut s, bot, crate::pets::pet_type::CHARMED);
+    assert_eq!(
+        run(&mut s, id, "^petgetlost spawned").await.1,
+        vec!["0 of your bots released their summoned pets"]
+    );
+    assert!(!s.entity.npcs[&charmed].p_depop);
+    s.entity.npcs.get_mut(&charmed).unwrap().pet = None;
+    let pet = add_pet(&mut s, bot, crate::pets::pet_type::NORMAL);
+    assert_eq!(
+        run(&mut s, id, "^petgetlost spawned").await.1,
+        vec!["1 of your bots released their summoned pet"]
+    );
+    assert!(s.entity.npcs[&pet].p_depop);
+    assert!(s.pet_of(bot).is_none());
 }

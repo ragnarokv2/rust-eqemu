@@ -213,6 +213,21 @@ pub fn registered() -> Vec<Registered> {
         &["Entity", "Mob", "Client", "NPC", "Merc", "Corpse"],
         &mut out,
     );
+    // the calls of `Lua_Bot`: what `add_bot_methods` registers
+    {
+        let mut r = Recorder::<crate::bindings::Ent> {
+            names: Vec::new(),
+            t: PhantomData,
+        };
+        crate::bot_api::add_bot_methods(&mut r);
+        for (name, kind) in &r.names {
+            out.push(Registered {
+                class: "Bot".to_string(),
+                name: name.clone(),
+                kind,
+            });
+        }
+    }
     record::<crate::bindings::Spell>(&["Spell"], &mut out);
     record::<crate::api::Spawn>(&["Spawn"], &mut out);
     record::<crate::api::Raid>(&["Raid"], &mut out);

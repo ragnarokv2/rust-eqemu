@@ -801,6 +801,8 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     }
     // the last TryDoubleMeleeRoundEffect of a bot (its second round's damage bonus)
     m.use_double_melee_round_dmg_bonus = n.bot.is_some() && n.combat.double_melee_round;
+    // a bot's frenzy (`Bot::SetBerserkState`)
+    m.berserk = n.bot.is_some() && n.combat.berserk;
     // what its equipment gives (`NPC::CalcBonuses`, cached by `refresh_npc_item_bonuses`)
     if let Some(b) = &n.item_bonuses {
         let mut item = (**b).clone();

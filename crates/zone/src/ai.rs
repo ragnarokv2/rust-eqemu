@@ -262,7 +262,7 @@ fn v3(p: &[f32; 4]) -> Vec3 {
     Vec3::new(p[0], p[1], p[2])
 }
 
-fn dist_no_z(a: [f32; 3], b: [f32; 3]) -> f32 {
+pub(crate) fn dist_no_z(a: [f32; 3], b: [f32; 3]) -> f32 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()
 }
 
@@ -548,7 +548,8 @@ impl Server {
         let Some(n) = self.entity.npcs.get(&id) else {
             return;
         };
-        if !n.spawned || n.p_depop || n.pet.is_some() {
+        // (a bot has Bot::AI_Process of its own: bot/ai.rs)
+        if !n.spawned || n.p_depop || n.pet.is_some() || n.bot.is_some() {
             return;
         }
         let engaged = !n.combat.hate.is_empty();

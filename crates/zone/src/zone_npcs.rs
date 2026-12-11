@@ -1333,8 +1333,11 @@ impl Server {
             if self.entity.npcs.get(&id).is_some_and(|n| n.aura.is_some()) {
                 continue;
             }
-            self.npc_engaged_upkeep(id);
-            self.npc_feign_memory_tick(id);
+            // Bot::Process does not run NPC::Process: no hate list ageing, enrage, tether or feign memory
+            if self.entity.npcs.get(&id).is_none_or(|n| n.bot.is_none()) {
+                self.npc_engaged_upkeep(id);
+                self.npc_feign_memory_tick(id);
+            }
             self.npc_melee_tick(id).await;
         }
         let numclients = self.numclients;

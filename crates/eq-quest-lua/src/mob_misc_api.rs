@@ -99,15 +99,20 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             })
         });
     }
-    // Lua Mob:IsBot stays false here; bot entities answer through their own Bot binding
-    m.add_method("IsBot", |_, _e, ()| Ok(false));
+    // Mob:IsBot: a bot entity (an NPC with a bot id); bots and mercenaries answer through their own binding
+    m.add_method("IsBot", |_, e, ()| {
+        Ok(crate::api::info(e).is_some_and(|i| i.bot_id != 0))
+    });
     // Entity::IsMerc: an NPC the zone made a mercenary of
     m.add_method("IsMerc", |_, e, ()| {
         Ok(e.r.kind == EntKind::Npc && e.host.mob_get(e.r.id, "IsMerc", [0.0; 2]) == Some(1.0))
     });
-    m.add_method("IsOfClientBot", |_, e, ()| Ok(e.r.kind == EntKind::Client));
+    m.add_method("IsOfClientBot", |_, e, ()| {
+        Ok(e.r.kind == EntKind::Client || crate::api::info(e).is_some_and(|i| i.bot_id != 0))
+    });
     m.add_method("IsOfClientBotMerc", |_, e, ()| {
         Ok(e.r.kind == EntKind::Client
+            || crate::api::info(e).is_some_and(|i| i.bot_id != 0)
             || (e.r.kind == EntKind::Npc
                 && e.host.mob_get(e.r.id, "IsMerc", [0.0; 2]) == Some(1.0)))
     });

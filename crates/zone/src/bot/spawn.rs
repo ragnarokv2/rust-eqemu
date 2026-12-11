@@ -575,6 +575,28 @@ impl Server {
         self.bot_camp(bot, true).await;
     }
 
+    /// `Bot::BotOrderCampAll(c, class_id)` (bot.cpp:5723): every bot of the owner (of the class, when one is given) camps.
+    pub async fn bot_order_camp_all(&mut self, owner: u16, class_id: u8) {
+        let Some(cid) = self.entity.clients.get(&owner).map(|c| c.character_id) else {
+            return;
+        };
+        let bots: Vec<u16> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| {
+                n.bot
+                    .as_deref()
+                    .is_some_and(|b| b.owner_character_id == cid)
+                    && (class_id == 0 || n.class_ == class_id)
+            })
+            .map(|(&id, _)| id)
+            .collect();
+        for b in bots {
+            self.bot_camp(b, true).await;
+        }
+    }
+
     /// `Bot::Camp(save_to_database)` (bot.cpp:6981): the bot sits, leaves its heal rotation, is saved when asked,
     /// then zones when it is in a group or a raid (`Bot::Zone`: saved again, then depopped), else depops.
     pub async fn bot_camp(&mut self, bot: u16, save_to_database: bool) {

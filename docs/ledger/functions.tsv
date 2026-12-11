@@ -228,7 +228,7 @@ zone/bot.cpp Bot::AI_Bot_Init	present	crates/zone/src/bot/spawn.rs	-
 zone/bot.cpp Bot::AI_Bot_Start	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::AI_Process	present	crates/zone/src/ai.rs	-	
 zone/bot.cpp Bot::AI_Stop	present	crates/zone/src/bot/spawn.rs	-	
-zone/bot.cpp Bot::AddBotItem	present	crates/zone/src/bot/items.rs	-	
+zone/bot.cpp Bot::AddBotItem	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::AddBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::AddBotStartingItems	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot.cpp Bot::AddBotToGroup	present	crates/zone/src/bot/group.rs	-	
@@ -357,7 +357,7 @@ zone/bot.cpp Bot::GetBaseSkillDamage	present	crates/zone/src/bot/class_attacks.r
 zone/bot.cpp Bot::GetBotBaseSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::GetBotByBotClientOwnerAndBotName	present	crates/zone/src/bot/owner.rs	-	
 zone/bot.cpp Bot::GetBotItem	present	crates/zone/src/bot/items.rs	-	
-zone/bot.cpp Bot::GetBotItemBySlot	present	crates/zone/src/bot/items.rs	-	
+zone/bot.cpp Bot::GetBotItemBySlot	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::GetBotItemSlots	present	crates/zone/src/bot/items.rs	-	
 zone/bot.cpp Bot::GetBotItems	present	crates/zone/src/bot/items.rs	-	
 zone/bot.cpp Bot::GetBotRangedValue	present	crates/zone/src/bot/ranged.rs	-	
@@ -422,12 +422,12 @@ zone/bot.cpp Bot::GetPetBotSpellType	present	crates/zone/src/bot/spells/types.rs
 zone/bot.cpp Bot::GetPrimarySkillValue	present	crates/zone/src/bot/calc.rs	-	
 zone/bot.cpp Bot::GetProcChances	present	crates/zone/src/bot/ranged.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/bot.cpp Bot::GetRawACNoShield	present	crates/zone/src/bot/calc.rs	-	
-zone/bot.cpp Bot::GetRawItemAC	present	crates/zone/src/bot/calc.rs	-	
+zone/bot.cpp Bot::GetRawItemAC	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::GetReverseFactionCon	present	crates/zone/src/faction.rs	-	
 zone/bot.cpp Bot::GetSetting	present	crates/zone/src/bot/spells/settings.rs	-	
 zone/bot.cpp Bot::GetSpellByAA	present	crates/zone/src/bot/aas.rs	-	
 zone/bot.cpp Bot::GetSpellByHealType	present	crates/zone/src/bot/spells/selectors.rs	-	
-zone/bot.cpp Bot::GetSpellRecastRemainingTime	present	crates/zone/src/bot/spells/timers.rs	-	
+zone/bot.cpp Bot::GetSpellRecastRemainingTime	present	crates/zone/src/bot/lua_ops.rs	-	
 zone/bot.cpp Bot::GetSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::GetSpellTargetList	present	crates/zone/src/bot/spells/targets.rs	-	
 zone/bot.cpp Bot::GetSpellTypeIDByShortName	present	crates/zone/src/bot/spells/names.rs	-	
@@ -511,7 +511,7 @@ zone/bot.cpp Bot::PullingFlagChecks	present	crates/zone/src/bot/ai.rs	-
 zone/bot.cpp Bot::RaidGroupSay	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::RemoveBotFromGroup	present	crates/zone/src/bot/group.rs	-	
 zone/bot.cpp Bot::RemoveBotFromRaid	present	crates/zone/src/bot/raid.rs	-	
-zone/bot.cpp Bot::RemoveBotItem	present	crates/zone/src/bot/items.rs	-	
+zone/bot.cpp Bot::RemoveBotItem	present	crates/eq-quest-lua/src/host.rs	-	
 zone/bot.cpp Bot::RemoveBotItemBySlot	present	crates/zone/src/bot/items.rs	-	
 zone/bot.cpp Bot::RequiresLoSForPositioning	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::ResetBotSpellSettings	present	crates/zone/src/bot/commands/defaults.rs	-	
@@ -546,7 +546,7 @@ zone/bot.cpp Bot::SetLevel	present	crates/zone/src/bot/level.rs	-
 zone/bot.cpp Bot::SetMyCastingForHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::SetOwnerTarget	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::SetSpellDuration	present	crates/zone/src/bot/apply_spell.rs	-	
-zone/bot.cpp Bot::SetSpellRecastTimer	present	crates/zone/src/bot/spells/timers.rs	-	
+zone/bot.cpp Bot::SetSpellRecastTimer	present	crates/zone/src/bot/lua_ops.rs	-	
 zone/bot.cpp Bot::SetSpellTypePriority	present	crates/zone/src/bot/commands/spell_family.rs	-	
 zone/bot.cpp Bot::SetSuffix	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetSurname	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
@@ -1381,7 +1381,7 @@ zone/client_mods.cpp Client::GetMaxSTR	present	crates/eq-formulas/src/formulas.r
 zone/client_mods.cpp Client::GetMaxStat	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::GetMaxWIS	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::GetRawACNoShield	present	crates/zone/src/stats_window.rs	-	
-zone/client_mods.cpp Client::GetRawItemAC	present	crates/zone/src/quest_mob_get.rs	-	
+zone/client_mods.cpp Client::GetRawItemAC	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/client_mods.cpp Client::LevelRegen	present	crates/zone/src/stats_window.rs	-	
 zone/client_mods.cpp Mob::GetClassLevelFactor	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Mob::GetInstrumentMod	present	crates/zone/src/bard.rs	-	
@@ -2918,7 +2918,7 @@ zone/entity.cpp EntityList::GetRaidByClient	present	crates/eq-quest-lua/src/api.
 zone/entity.cpp EntityList::GetRaidByID	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetRaidByName	present	crates/zone/src/raids.rs	-	
 zone/entity.cpp EntityList::GetRandomBot	excluded	S1 bots	-	evidence.tsv
-zone/entity.cpp EntityList::GetRandomClient	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetRandomClient	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetRandomMob	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetRandomNPC	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetSpawnByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
@@ -3051,7 +3051,7 @@ zone/entity.cpp EntityList::UpdateQGlobal	excluded	the port keeps no quest globa
 zone/entity.cpp EntityList::UpdateWho	present	crates/zone/src/entity.rs	-	
 zone/entity.cpp EntityList::ZoneWho	present	crates/zone/src/chat.rs	-	
 zone/entity.cpp EntityList::~EntityList	excluded	a destructor: the entity list is dropped with the server	-	evidence.tsv
-zone/exp.cpp Client::AddEXP	present	crates/zone/src/death.rs	-	
+zone/exp.cpp Client::AddEXP	present	crates/eq-quest-lua/src/host.rs	-	
 zone/exp.cpp Client::AddLeadershipEXP	present	crates/zone/src/leadership.rs	-	
 zone/exp.cpp Client::AddLevelBasedExp	present	crates/zone/src/quest.rs	-	
 zone/exp.cpp Client::CalcEXP	present	crates/eq-formulas/src/formulas.rs	-	
@@ -3596,7 +3596,7 @@ zone/hate_list.cpp HateList::GetClosestEntOnHateList	present	crates/zone/src/com
 zone/hate_list.cpp HateList::GetDamageTopOnHateList	present	crates/zone/src/death.rs	-	
 zone/hate_list.cpp HateList::GetEntHateAmount	present	crates/eq-quest-lua/src/hate_api.rs	-	
 zone/hate_list.cpp HateList::GetEscapingMobOnHateList	excluded	never called upstream (only declared in hate_list.h and defined)	-	evidence.tsv
-zone/hate_list.cpp HateList::GetFilteredHateList	present	crates/eq-quest-lua/src/hate_api.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::GetFilteredHateList	present	crates/eq-quest-lua/src/hate_api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/hate_list.cpp HateList::GetHateListCount	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/hate_list.cpp HateList::GetHateRatio	present	crates/zone/src/aggro_meter.rs	-	
 zone/hate_list.cpp HateList::GetMobWithMostHateOnList	present	crates/zone/src/combat.rs	-	2 definitions
@@ -7205,7 +7205,7 @@ zone/mob.cpp Mob::ApplyHealthTransferDamage	present	crates/zone/src/spell_rest.r
 zone/mob.cpp Mob::BreakCharmPetIfConditionsMet	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CalcInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CalcMaxHP	present	crates/zone/src/spell_effects.rs	-	
-zone/mob.cpp Mob::CalcMaxMana	excluded	Client, NPC (npc_init_mana), Bot and Merc override it; the base version serves no live mob	-	evidence.tsv
+zone/mob.cpp Mob::CalcMaxMana	present	crates/zone/src/npc_spells.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::CalcSeeInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CameraEffect	present	crates/zone/src/quest_api.rs	-	
 zone/mob.cpp Mob::CanClassEquipItem	present	crates/zone/src/bot/commands/db.rs	-	
@@ -7255,12 +7255,12 @@ zone/mob.cpp Mob::FaceTarget	present	crates/zone/src/quest_mob_ops.rs	-
 zone/mob.cpp Mob::FillSpawnStruct	present	crates/zone/src/client.rs	-	
 zone/mob.cpp Mob::FindDestGroundZ	present	crates/zone/src/movement.rs	-	
 zone/mob.cpp Mob::FindGroundZ	present	crates/eq-quest-lua/src/host.rs	-	
-zone/mob.cpp Mob::GMMove	present	crates/zone/src/ai.rs	-	2 definitions
+zone/mob.cpp Mob::GMMove	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
 zone/mob.cpp Mob::GetActSpellCasttime	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::GetAppearanceValue	present	crates/zone/src/npc.rs	-	
 zone/mob.cpp Mob::GetArchetype	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/mob.cpp Mob::GetArchetypeName	present	crates/zone/src/quest_mob_get.rs	-	
-zone/mob.cpp Mob::GetBucket	present	crates/zone/src/zonedb.rs	-	
+zone/mob.cpp Mob::GetBucket	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::GetBucketExpires	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::GetBucketRemaining	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::GetClassPlural	present	crates/zone/src/npc_emotes.rs	-	
@@ -7299,7 +7299,7 @@ zone/mob.cpp Mob::GetPositionalDmgAmt	present	crates/eq-formulas/src/combat.rs	-
 zone/mob.cpp Mob::GetPositionalDmgTaken	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetPositionalDmgTakenAmt	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetRacePlural	present	crates/zone/src/npc_emotes.rs	-	
-zone/mob.cpp Mob::GetScopedBucketKeys	present	crates/eq-quest-lua/src/data_api.rs	-	
+zone/mob.cpp Mob::GetScopedBucketKeys	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/mob.cpp Mob::GetSeeInvisibleLevelFromNPCStat	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::GetSkillByItemType	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::GetSkillDmgAmt	present	crates/eq-formulas/src/combat.rs	-	
@@ -10937,7 +10937,7 @@ zone/task_client_state.cpp ClientTaskState::ActiveSpeakTask	present	crates/zone/
 zone/task_client_state.cpp ClientTaskState::ActiveTasksInSet	present	crates/zone/src/quest_tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::AddReplayTimer	present	crates/zone/src/task_timers.rs	-	
 zone/task_client_state.cpp ClientTaskState::AreTasksCompleted	present	crates/eq-quest-lua/src/task_api.rs	-	
-zone/task_client_state.cpp ClientTaskState::CanAcceptNewTask	present	crates/zone/src/tasks.rs	-	
+zone/task_client_state.cpp ClientTaskState::CanAcceptNewTask	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanUpdate	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::CancelAllTasks	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::CancelTask	present	crates/zone/src/task_manager.rs	-	evidence.tsv
@@ -11239,7 +11239,7 @@ zone/water_map_v2.cpp WaterMapV2::WaterMapV2	present	crates/eq-map/src/water.rs	
 zone/water_map_v2.cpp WaterMapV2::~WaterMapV2	excluded	a destructor	-	evidence.tsv
 zone/waypoints.cpp Bot::RunTo	excluded	S1 bots	-	evidence.tsv
 zone/waypoints.cpp Bot::WalkTo	excluded	S1 bots	-	evidence.tsv
-zone/waypoints.cpp Mob::CalculateDistance	present	crates/zone/src/movement.rs	-	2 definitions
+zone/waypoints.cpp Mob::CalculateDistance	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
 zone/waypoints.cpp Mob::FixZ	present	crates/zone/src/movement.rs	-	
 zone/waypoints.cpp Mob::GetFixedZ	present	crates/zone/src/gmcmd_edit.rs	-	
 zone/waypoints.cpp Mob::GetZOffset	present	crates/zone/src/gmcmd_gap_a.rs	-	

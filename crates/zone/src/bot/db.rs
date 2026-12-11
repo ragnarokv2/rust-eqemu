@@ -390,7 +390,7 @@ mod inventory_tests {
             assert!(!save_all_armor_colors(&db, 0, 5).await);
             assert!(save_all_armor_colors(&db, 5, 55).await);
             assert_eq!(
-                (color(11, 17).await, color(12, 17).await, color(13, 17).await, color(11, 13).await),
+                (color(11, 17).await, color(12, 17).await, color(13, 17).await, color(12, 13).await),
                 ("55".into(), "55".into(), "0".into(), "0".into())
             );
         })

@@ -373,6 +373,122 @@ pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan) -> bool {
 }
 
 impl crate::Server {
+    /// The casting half of `Bot::AI_Process`, run before the movement loop because it needs the whole server:
+    /// `CheckIfCasting`, the engaged cast check at combat range (`AI_EngagedCastCheck`, after the bot faces
+    /// its target) and `TryIdleChecks` (`AI_IdleCastCheck` within the follow distance). The bots it returns are
+    /// done for this pass (the C++ returns after a cast or while casting): the loop leaves them alone.
+    /// Not yet: the heal rotation hooks, `AI_PursueCastCheck`, bard casts on the move and `BotMeditate`.
+    pub(crate) fn bot_ai_cast_pass(
+        &mut self,
+        plans: &std::collections::HashMap<u16, Plan>,
+    ) -> std::collections::HashSet<u16> {
+        let mut done = std::collections::HashSet::new();
+        for (&id, plan) in plans {
+            let Some(n) = self.entity.npcs.get_mut(&id) else {
+                continue;
+            };
+            let stunned = n.combat.stun.active();
+            let n = &*n;
+            let Some(b) = n.bot.as_deref() else {
+                continue;
+            };
+            // IsAIProcessValid, CheckIfIncapacitated, HOLDING: no casting checks
+            if !plan.in_group
+                || b.orders.pause_ai
+                || b.orders.hold
+                || stunned
+                || n.buffs.mezzed
+                || n.appearance == 3
+            {
+                continue;
+            }
+            let engaged = !n.combat.hate.is_empty() || n.combat.target.is_some();
+            let guarding = b.orders.guard;
+            let follow = b.base_settings.follow_distance_squared as f32;
+            let goal = if guarding {
+                n.guard_point
+            } else {
+                plan.follow_pos
+            };
+            let moving_needed = dist2(n.position, goal) > follow;
+            let casting = n.mob.casting.is_casting();
+            let bard = n.class_ == 8;
+            // CheckIfCasting
+            if casting && !bard {
+                if !engaged && moving_needed {
+                    self.interrupt_active_spell(id);
+                }
+                done.insert(id);
+                continue;
+            }
+            // IsBotNonSpellFighter: warrior, monk, rogue, berserker (a bard is not one)
+            let non_spell_fighter = matches!(n.class_, 1 | 7 | 9 | 16);
+            if non_spell_fighter || !b.spell_ai.has_spells() {
+                continue;
+            }
+            if engaged {
+                let Some(t) = plan.target else {
+                    continue;
+                };
+                // only at combat range, facing the target (the loop turns the bot first)
+                let range = evaluate_combat_range(
+                    n.size,
+                    n.race,
+                    t.size,
+                    t.race,
+                    RangeInput {
+                        taunting: n.taunting,
+                        ranged: b.base_settings.ranged,
+                        ranged_value: 0.0,
+                        distance_ranged: b.base_settings.distance_ranged as f32,
+                        stop_melee_level: n.level >= b.base_settings.stop_melee_level,
+                        max_melee_range: b.base_settings.max_melee_range,
+                        target_distance: {
+                            let (dx, dy) = (n.position[0] - t.pos[0], n.position[1] - t.pos[1]);
+                            (dx * dx + dy * dy).sqrt()
+                        },
+                        hitbox_mod: plan.hitbox_mod,
+                        min_ranged_dist: plan.min_ranged_dist,
+                    },
+                );
+                let heading = eq_map::position::calculate_heading_angle_between_positions(
+                    n.position[0],
+                    n.position[1],
+                    t.pos[0],
+                    t.pos[1],
+                );
+                let diff = (heading - n.position[3]).rem_euclid(512.0);
+                let facing = diff.min(512.0 - diff) <= 80.0;
+                if range.at_combat_range
+                    && (facing || n.appearance == 1)
+                    && self.bot_ai_engaged_cast_check(id)
+                {
+                    done.insert(id);
+                }
+                continue;
+            }
+            // TryIdleChecks: standing within the follow distance, the think timer, no cast running
+            let within = if guarding {
+                dist2(n.position, n.guard_point) <= follow
+            } else {
+                dist2(n.position, plan.follow_pos) <= follow
+            };
+            if within && !n.moving && !casting {
+                let think = self
+                    .entity
+                    .npcs
+                    .get_mut(&id)
+                    .is_some_and(|n| n.ai_think_timer.check());
+                if think {
+                    // (BotMeditate is B5d)
+                    self.bot_ai_idle_cast_check(id);
+                    done.insert(id);
+                }
+            }
+        }
+        done
+    }
+
     /// What the bot `bot` reads of `tar` (`None` when it is not in the zone).
     fn bot_target_info(&mut self, bot: u16, tar: u16) -> Option<Target> {
         let attack_flagged = self.bot_has_attack_flag(bot, tar);
@@ -733,5 +849,30 @@ mod tests {
         crate::timer::set_for_test(50_000);
         assert!(run(&mut n, p, 50_000).0);
         assert!(n.combat.hate.is_empty());
+    }
+
+    /// bot.cpp:2154 and 2422, 2597: no casting checks for a bot with no group, on hold, or that is a non spell
+    /// fighter (a warrior) or has no spells; nothing is cast and the loop keeps the bot.
+    #[tokio::test]
+    async fn the_cast_pass_leaves_bots_that_cannot_cast_alone() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        crate::timer::set_for_test(1000);
+        let warrior = s.add_bot(bot());
+        let mut caster = bot();
+        caster.class_ = 12;
+        let caster = s.add_bot(caster);
+        let mut held = bot();
+        held.class_ = 12;
+        held.bot.as_deref_mut().unwrap().orders.hold = true;
+        let held = s.add_bot(held);
+        let mut plans = std::collections::HashMap::new();
+        for id in [warrior, caster, held] {
+            plans.insert(id, plan(true, [0.0, 0.0, 0.0, 0.0]));
+        }
+        plans.insert(caster, plan(false, [0.0, 0.0, 0.0, 0.0]));
+        assert!(s.bot_ai_cast_pass(&plans).is_empty());
+        // in a group but with no spell list: still nothing
+        plans.insert(caster, plan(true, [0.0, 0.0, 0.0, 0.0]));
+        assert!(s.bot_ai_cast_pass(&plans).is_empty());
     }
 }

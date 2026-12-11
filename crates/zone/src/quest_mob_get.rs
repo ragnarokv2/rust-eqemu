@@ -217,6 +217,22 @@ impl Server {
         if crate::quest_merc::KEYS.contains(&key) {
             return self.quest_merc_get(id, key, args);
         }
+        // Bot::GetBaseSTR ... GetBaseCHA: `_baseSTR` and the rest (what `Save` writes)
+        if let Some(b) = self.entity.npcs.get(&id).and_then(|n| n.bot.as_deref()) {
+            let base = match key {
+                "GetBaseSTR" => Some(b.base.str_),
+                "GetBaseSTA" => Some(b.base.sta),
+                "GetBaseAGI" => Some(b.base.agi),
+                "GetBaseDEX" => Some(b.base.dex),
+                "GetBaseINT" => Some(b.base.int_),
+                "GetBaseWIS" => Some(b.base.wis),
+                "GetBaseCHA" => Some(b.base.cha),
+                _ => None,
+            };
+            if let Some(v) = base {
+                return Some(f64::from(v));
+            }
+        }
         // Lua_Bot::GetSpellRecastTimer / GetDisciplineReuseTimer / GetItemReuseTimer: the time left, in ms
         if key == "BotTimerRemaining" && self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some())
         {
@@ -225,6 +241,13 @@ impl Server {
                 crate::bot::lua_ops::TimerKind::from_code(args[0] as u8),
                 args[1] as u32,
             )));
+        }
+        // Lua_Bot::ReloadBotSpells' answer: `AI_AddBotSpells` is true when the bot's spell list was found (the reload
+        // itself runs after the script, so this is the list the bot holds)
+        if key == "BotHasSpellList"
+            && let Some(b) = self.entity.npcs.get(&id).and_then(|n| n.bot.as_deref())
+        {
+            return Some(f64::from(u8::from(b.spell_ai.lists.is_some())));
         }
         // Lua_Bot::ReloadBotDataBuckets / ReloadBotOwnerDataBuckets: `Mob::LoadDataBucketsCache` is true for a bot with
         // an id (the zone keeps no cache in front of the table, so there is nothing to reload); the owner's also needs an owner

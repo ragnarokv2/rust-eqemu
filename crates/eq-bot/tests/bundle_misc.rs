@@ -17,6 +17,8 @@ mod bot_leader;
 mod bot_lua_buckets;
 #[path = "scenarios/bot_lua_items.rs"]
 mod bot_lua_items;
+#[path = "scenarios/bot_lua_spells.rs"]
+mod bot_lua_spells;
 #[path = "scenarios/bot_lua_timers.rs"]
 mod bot_lua_timers;
 #[path = "scenarios/bot_pet.rs"]
@@ -31,6 +33,8 @@ mod bot_spells;
 mod bot_zoned;
 #[allow(dead_code, unused_imports)]
 mod common;
+#[path = "scenarios/corpse_gate.rs"]
+mod corpse_gate;
 #[path = "scenarios/gm_commands.rs"]
 mod gm_commands;
 #[path = "scenarios/gm_destructive.rs"]

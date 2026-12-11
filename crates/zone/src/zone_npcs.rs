@@ -1263,6 +1263,17 @@ impl Server {
                 } else {
                     crate::bonuses::ItemBonuses::calc_npc(level, &equipment, &self.rules)
                 };
+                let mut ib = ib;
+                if is_bot {
+                    // Bot::CalcBonuses: CalcHeroicBonuses(&itembonuses), scaled by the bot's data buckets
+                    let b = self.entity.npcs.get(&id).and_then(|n| n.bot.as_deref());
+                    let empty = Default::default();
+                    ib.calc_heroic(
+                        self.entity.npcs[&id].class_,
+                        &self.rules,
+                        b.map_or(&empty, |b| &b.heroic_buckets),
+                    );
+                }
                 let mut stat = ib.to_stat_bonuses();
                 let mut worn = ib.worn_effects.clone();
                 worn.extend(ib.focus_effects.iter().map(|&(s, l)| (s, l, false)));

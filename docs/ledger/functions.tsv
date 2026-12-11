@@ -213,7 +213,7 @@ zone/bonuses.cpp Mob::CalcHeroicBonuses	present	crates/zone/src/bonuses.rs	-
 zone/bonuses.cpp Mob::CalcItemBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bonuses.cpp Mob::CalcRecommendedLevelBonus	present	crates/eq-formulas/src/formulas.rs	-	
 zone/bonuses.cpp Mob::CalcSpellBonuses	present	crates/eq-formulas/src/formulas.rs	-	
-zone/bonuses.cpp Mob::CheckHeroicBonusesDataBuckets	present	crates/zone/src/zone_entry.rs	-	
+zone/bonuses.cpp Mob::CheckHeroicBonusesDataBuckets	present	crates/zone/src/bot/mod.rs	-	
 zone/bonuses.cpp Mob::IsFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/bonuses.cpp Mob::NegateSpellEffectBonuses	present	crates/zone/src/spell_bonuses.rs	-	
 zone/bonuses.cpp Mob::ProcessItemCaps	present	crates/zone/src/bonuses.rs	-	
@@ -234,7 +234,7 @@ zone/bot.cpp Bot::AddBotStartingItems	present	crates/zone/src/bot/commands/db.rs
 zone/bot.cpp Bot::AddBotToGroup	present	crates/zone/src/bot/group.rs	-	
 zone/bot.cpp Bot::AdvanceHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::AmICastingForHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
-zone/bot.cpp Bot::ApplySpell	present	crates/zone/src/bot/apply_spell.rs	-	
+zone/bot.cpp Bot::ApplySpell	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::AssignBotSpellsToTypes	present	crates/zone/src/bot/spells/list.rs	-	
 zone/bot.cpp Bot::AttemptAACastSpell	present	crates/zone/src/bot/aas.rs	-	
 zone/bot.cpp Bot::AttemptAICastSpell	present	crates/zone/src/bot/spells/ai_check.rs	-	
@@ -314,7 +314,7 @@ zone/bot.cpp Bot::CreateDefaultNPCTypeStructForBot	present	crates/zone/src/bot/s
 zone/bot.cpp Bot::CreateHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::Damage	present	crates/zone/src/bot/spawn.rs	-	
 zone/bot.cpp Bot::Death	present	crates/zone/src/bot/spawn.rs	-	
-zone/bot.cpp Bot::DeleteBot	present	crates/zone/src/bot/commands/db.rs	-	
+zone/bot.cpp Bot::DeleteBot	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::DeleteBotSpellSetting	present	crates/zone/src/bot/commands/spell_settings.rs	-	
 zone/bot.cpp Bot::DeletePet	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::Depop	present	crates/zone/src/bot/pets.rs	-	
@@ -519,7 +519,7 @@ zone/bot.cpp Bot::ReturningFlagChecks	present	crates/zone/src/bot/ai.rs	-
 zone/bot.cpp Bot::RunToGoalWithJitter	present	crates/zone/src/bot/ai.rs	-	evidence.tsv
 zone/bot.cpp Bot::Save	present	crates/zone/src/bot/blocked_buffs.rs	-	
 zone/bot.cpp Bot::SavePet	present	crates/zone/src/bot/pet_db.rs	-	
-zone/bot.cpp Bot::SendPayload	present	crates/zone/src/quest_api.rs	-	evidence.tsv
+zone/bot.cpp Bot::SendPayload	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/bot.cpp Bot::SendSpellAnim	present	crates/eq-quest-lua/src/host.rs	-	
 zone/bot.cpp Bot::SetAttackTimer	present	crates/zone/src/combat.rs	-	
 zone/bot.cpp Bot::SetBerserkState	present	crates/zone/src/bot/ai.rs	-	
@@ -545,14 +545,14 @@ zone/bot.cpp Bot::SetLeashOwner	present	crates/zone/src/bot/ai.rs	-
 zone/bot.cpp Bot::SetLevel	present	crates/zone/src/bot/level.rs	-	
 zone/bot.cpp Bot::SetMyCastingForHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::SetOwnerTarget	present	crates/zone/src/bot/ai.rs	-	
-zone/bot.cpp Bot::SetSpellDuration	present	crates/zone/src/bot/apply_spell.rs	-	
+zone/bot.cpp Bot::SetSpellDuration	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::SetSpellRecastTimer	present	crates/zone/src/bot/lua_ops.rs	-	
 zone/bot.cpp Bot::SetSpellTypePriority	present	crates/zone/src/bot/commands/spell_family.rs	-	
 zone/bot.cpp Bot::SetSuffix	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetSurname	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
 zone/bot.cpp Bot::SetTarget	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::SetTitle	present	crates/zone/src/bot/commands/settings.rs	-	evidence.tsv
-zone/bot.cpp Bot::Signal	present	crates/zone/src/quest_api.rs	-	evidence.tsv
+zone/bot.cpp Bot::Signal	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/bot.cpp Bot::Sit	present	crates/eq-quest-lua/src/bot_api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/bot.cpp Bot::Spawn	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot.cpp Bot::SpawnedBotCount	present	crates/zone/src/bot/commands/manage.rs	-	
@@ -7293,7 +7293,7 @@ zone/mob.cpp Mob::GetMobDescription	excluded	only log messages use it	-	evidence
 zone/mob.cpp Mob::GetMobTypeIdentifier	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob.cpp Mob::GetModSkillDmgTaken	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::GetModVulnerability	present	crates/zone/src/quest_mob_get.rs	-	
-zone/mob.cpp Mob::GetOwner	present	crates/zone/src/quest_mob_get.rs	-	
+zone/mob.cpp Mob::GetOwner	present	crates/zone/src/death.rs	-	
 zone/mob.cpp Mob::GetOwnerOrSelf	present	crates/zone/src/faction.rs	-	
 zone/mob.cpp Mob::GetPositionalDmgAmt	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetPositionalDmgTaken	present	crates/eq-formulas/src/combat.rs	-	
@@ -7313,7 +7313,7 @@ zone/mob.cpp Mob::GetSpecialFactionCon	present	crates/eq-formulas/src/formulas.r
 zone/mob.cpp Mob::GetSpellHPBonuses	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::GetSpellStat	excluded	only Perl calls it (Lua's get_spell_stat is GetSpellStatValue)	-	evidence.tsv
 zone/mob.cpp Mob::GetTargetDescription	present	crates/zone/src/gmcmd_cmds.rs	-	
-zone/mob.cpp Mob::GetUltimateOwner	present	crates/zone/src/pets.rs	-	
+zone/mob.cpp Mob::GetUltimateOwner	present	crates/zone/src/death.rs	-	
 zone/mob.cpp Mob::GetVulnerability	present	crates/zone/src/spell_crit.rs	-	
 zone/mob.cpp Mob::GetWeaponSpeedbyHand	present	crates/zone/src/procs.rs	-	
 zone/mob.cpp Mob::GetZoneID	excluded	forwards to the zone's id, which the Rust code reads directly	-	evidence.tsv
@@ -12454,8 +12454,8 @@ common/classes.cpp IsCasterClass	present	crates/zone/src/bot/commands/itemuse.rs
 common/classes.cpp IsChainClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsClothClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsFighterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
-common/classes.cpp IsHeroicINTCasterClass	present	crates/zone/src/bonuses.rs	-	evidence.tsv
-common/classes.cpp IsHeroicWISCasterClass	present	crates/zone/src/bonuses.rs	-	evidence.tsv
+common/classes.cpp IsHeroicINTCasterClass	present	crates/zone/src/bot/process.rs	-	evidence.tsv entry not needed (the scan says present)
+common/classes.cpp IsHeroicWISCasterClass	present	crates/zone/src/bot/process.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsHybridClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/classes.cpp IsINTCasterClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsLeatherClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
@@ -14540,7 +14540,7 @@ common/spdat.cpp IsResistDebuffSpell	present	crates/zone/src/quest_spell_preds.r
 common/spdat.cpp IsResistableSpell	present	crates/zone/src/spell_effects.rs	-	
 common/spdat.cpp IsResistanceBuffSpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsResistanceOnlySpell	present	crates/zone/src/bot/spells/spdat.rs	-	evidence.tsv entry not needed (the scan says present)
-common/spdat.cpp IsRestAllowedSpell	present	crates/zone/src/bot/process.rs	-	evidence.tsv entry not needed (the scan says present)
+common/spdat.cpp IsRestAllowedSpell	present	crates/zone/src/client_process.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsResurrectSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/spdat.cpp IsResurrectionEffects	present	crates/zone/src/buffs.rs	-	
 common/spdat.cpp IsResurrectionSicknessSpell	present	crates/eq-formulas/src/formulas.rs	-	

@@ -504,7 +504,7 @@ impl Server {
             // awaited in `quest_do` (the item rows are saved and deleted)
             MobOp::BotAddItem { .. } | MobOp::BotRemoveItem(_) => {}
             // awaited in `quest_do` (an item is loaded first)
-            MobOp::BotTimer { .. } => {}
+            MobOp::BotTimer { .. } | MobOp::BotApplySpell { .. } | MobOp::BotReload { .. } => {}
             MobOp::UpdateGroupAas { points, kind } => {
                 // Client::UpdateGroupAAs
                 if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -1444,7 +1444,10 @@ impl Server {
     /// Client:GetInstrumentMod(spell_id): Mob::GetInstrumentMod, in tenths (10 = no bonus; an unknown
     /// spell reads 10).
     pub(crate) fn quest_instrument_mod(&mut self, id: u16, spell_id: u16) -> Option<f64> {
-        if !self.entity.clients.contains_key(&id) {
+        // a client's, or a bot's (`Lua_Bot::GetInstrumentMod` is `Mob::GetInstrumentMod`)
+        if !self.entity.clients.contains_key(&id)
+            && !self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some())
+        {
             return None;
         }
         let Some(s) = self.spells.get(spell_id).cloned() else {

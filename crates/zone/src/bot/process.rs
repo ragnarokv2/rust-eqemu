@@ -2,10 +2,12 @@
 //! regeneration of hit points, mana and endurance), the hit point update, and the autosave.
 //! `Bot::AI_Process` is B5b..d.
 //!
-//! shortcuts: `CalcRestState` does not look for a detrimental buff that forbids rest
-//! (`IsRestAllowedSpell`); the heroic hit point regen is 0; the keep-alive position packet (`m_ping_timer`) is not sent.
+//! shortcuts: the heroic hit point regen is 0.
 
 use crate::Server;
+
+/// `BOT_KEEP_ALIVE_INTERVAL` (bot.h:35)
+const BOT_KEEP_ALIVE_INTERVAL: u32 = 5000;
 use crate::stats_window::player_race_bit;
 use crate::timer::Timer;
 
@@ -49,6 +51,12 @@ pub struct ProcessState {
     /// `m_combat_round_alert_flag`: the "I do not have any ammo!" and "I can't backstab with this weapon!" lines
     /// are said once a combat round (`BotPullerProcess`, `IsValidTarget` failing and `DoOutOfCombatChecks` clear it)
     pub combat_round_alert: bool,
+    /// `m_ping_timer` (`BOT_KEEP_ALIVE_INTERVAL`, 5 s): off while the bot moves
+    pub ping: Timer,
+    /// `mana_timer` (2 s) of `Mob`, read by the raid packets of `Bot::AI_Process`
+    pub mana: Timer,
+    /// `last_hp_percent` of the bot's pet (`Mob::SendHPUpdate`)
+    pub pet_hp_percent: i32,
 }
 
 /// A request of the AI step for the server.
@@ -122,6 +130,9 @@ impl Default for ProcessState {
             camp: None,
             melee_ok: false,
             combat_round_alert: false,
+            ping: Timer::disabled(),
+            mana: Timer::new(2000),
+            pet_hp_percent: 0,
         }
     }
 }
@@ -155,7 +166,9 @@ pub fn endurance_regen(level: i32, bonus: i64, multiplier: i32) -> i64 {
     ((level * 4 / 10 + 2) as i64 + bonus) * i64::from(multiplier) / 100
 }
 
-/// `Bot::CalcManaRegen` (bot.cpp:6761) before the final rate. `melee` is `GetArchetype() == Melee`.
+/// `Bot::CalcManaRegen` (bot.cpp:6761). `melee` is `GetArchetype() == Melee`; `heroic` is the heroic INT or WIS part
+/// (`HeroicINT * Character:HeroicIntelligenceMultiplier / 25`, a float added to the integer regen); `spell`, `item`,
+/// `aa` are the three `ManaRegen` bonuses.
 #[allow(clippy::too_many_arguments)]
 pub fn mana_regen(
     level: i32,
@@ -163,20 +176,23 @@ pub fn mana_regen(
     sitting: bool,
     melee: bool,
     meditate: i32,
-    spell_item_aa: i64,
-    heroic: i64,
+    (spell, item, aa): (i64, i64, i64),
+    heroic: f64,
     multiplier: i32,
     rate: f32,
 ) -> i64 {
-    // a bard: 2 sitting, else 1, plus the item and AA regen, and nothing else
+    // a bard: 2 sitting, else 1, plus the item and AA regen (not the spell's), and nothing else
     if class == 8 {
-        return (if sitting { 2 } else { 1 }) + spell_item_aa;
+        return (if sitting { 2 } else { 1 }) + item + aa;
     }
     let mut regen: i64 = 2;
     if sitting && !melee {
         regen = i64::from(((meditate / 10) + (level - (level / 4))) / 4 + 4);
     }
-    regen += spell_item_aa + heroic;
+    regen += spell + item;
+    // `regen += float` truncates the sum
+    regen = (regen as f64 + heroic) as i64;
+    regen += aa;
     regen = regen * i64::from(multiplier) / 100;
     (regen as f32 * rate) as i64
 }
@@ -246,6 +262,12 @@ impl Server {
             .get_mut(&id)
             .is_some_and(|n| n.regen_tic.check())
         {
+            // shortcut: the heroic buckets are read on this tic, not at every `CalcBonuses` (bot.cpp:6322)
+            let bot_id = self.bot_id_of_entity(id);
+            if self.rules.b("Character:HeroicStatsUseDataBucketsToScale") {
+                let buckets = crate::bot::spawn::read_heroic_buckets(self.db.clone(), bot_id).await;
+                self.bot_set_heroic_buckets(id, buckets);
+            }
             self.bot_tic(id);
         }
         // send_hp_update_timer.Check(false), then SendHPUpdate (which restarts it)
@@ -257,6 +279,33 @@ impl Server {
             .is_some_and(|b| b.process.hp_update.check_reset(false));
         if hp_due {
             self.bot_send_hp_update(id);
+            // "hack fix until percentage changes can be implemented": the group gets its mana and endurance too
+            self.send_bot_group_mana_end(id);
+            // `if (HasPet()) GetPet()->SendHPUpdate();`
+            self.bot_pet_send_hp_update(id);
+        }
+        // m_ping_timer: a bot standing still repeats its position to the clients every 5 s (SentPositionPacket, no deltas)
+        let ping = self.entity.npcs.get_mut(&id).and_then(|n| {
+            let moving = n.moving;
+            let b = n.bot.as_deref_mut()?;
+            if moving {
+                b.process.ping.disable();
+                return None;
+            }
+            if !b.process.ping.enabled() {
+                b.process.ping.start(BOT_KEEP_ALIVE_INTERVAL);
+            }
+            let due = b.process.ping.check();
+            let mut u = crate::zone_npcs::npc_position_update(n);
+            u.set_delta_x(0);
+            u.set_delta_y(0);
+            u.set_delta_z(0);
+            u.set_delta_heading(0);
+            due.then(|| crate::pod::to_vec(&u))
+        });
+        if let Some(u) = ping {
+            self.entity
+                .queue_clients(Some(id), true, eq_rof2::ops::OP_ClientUpdate, &u);
         }
         // m_auto_save_timer
         let save_due = self
@@ -277,6 +326,22 @@ impl Server {
             }
             self.bot_save(id).await;
         }
+        // `Bot::AI_Process` (it runs unless the bot is mezzed or stunned): a bot of a raid tells the raid its health,
+        // mana and endurance every 2 s (`mana_timer`, or the hit point update timer coming due)
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if n.buffs.mezzed || n.combat.stun.active() {
+            return;
+        }
+        let name = eq_db_repos::latin1_decode(&n.name);
+        let Some(b) = n.bot.as_deref_mut() else {
+            return;
+        };
+        let due = b.process.mana.check() || b.process.hp_update.check();
+        if due && self.raids.by_member(&name).is_some() {
+            self.send_bot_raid_hp_mana_end(id);
+        }
     }
 
     /// The `tic_timer` block of `Bot::Process`: the rest timer, `CalcRestState`, then the regeneration.
@@ -290,6 +355,8 @@ impl Server {
         );
         let bonus_races = self.rules.i("Character:BaseHPRegenBonusRaces");
         let rate = self.rules.r("Bots:ManaRegen").max(0.0);
+        let heroic_int_mult = f64::from(self.rules.r("Character:HeroicIntelligenceMultiplier"));
+        let heroic_wis_mult = f64::from(self.rules.r("Character:HeroicWisdomMultiplier"));
         let fast = self.zone.as_ref().map(|z| {
             [
                 i64::from(z.newzone_data.fast_regen_hp).max(1),
@@ -298,6 +365,25 @@ impl Server {
             ]
         });
         let group_regen = i64::from(self.bot_group_aa_health_regeneration(id));
+        // CalcManaRegen (bot.cpp:6761): a sitting bot below full mana drops the buffs that do not allow sitting
+        if self
+            .entity
+            .npcs
+            .get(&id)
+            .is_some_and(|n| n.appearance == 1 && n.mob.mana < n.mob.max_mana)
+        {
+            self.fade_sit_modifier_buffs(id);
+        }
+        // CalcRestState (bot.cpp:6689): a detrimental buff with tics left that does not allow rest
+        let rest_blocked = self.entity.npcs.get(&id).is_some_and(|n| {
+            n.mob.buffs.slots.iter().flatten().any(|b| {
+                b.row.ticsremaining > 0
+                    && self
+                        .spells
+                        .get(b.row.spell_id)
+                        .is_some_and(|s| !s.is_beneficial() && s.extra.ints.allow_rest == 0)
+            })
+        });
         // GetSkill(Meditate): a bot's skills are the caps of its class and level
         let meditate = self.entity.npcs.get(&id).map_or(0, |n| {
             i32::from(self.bot_max_skill(crate::vitals::MEDITATE, n.class_, n.level))
@@ -310,6 +396,8 @@ impl Server {
         let (level, class) = (i32::from(n.level), n.class_);
         let item = n.item_bonuses.clone();
         let spell = n.mob.buffs.stats.clone();
+        // aabonuses (Bot::LoadAAs)
+        let aa = n.aa.as_ref().map(|a| a.bonuses.clone()).unwrap_or_default();
         let base_race = n.bot.as_deref().map_or(n.race, |b| b.base_race);
         let Some(b) = n.bot.as_deref_mut() else {
             return;
@@ -321,7 +409,7 @@ impl Server {
         // CalcRestState
         if rest_enabled {
             b.process.rest_regen = [0; 3];
-            if !engaged && sitting && b.process.rest.check_reset(false) {
+            if !engaged && sitting && b.process.rest.check_reset(false) && !rest_blocked {
                 let f = fast.unwrap_or([1; 3]);
                 b.process.rest_regen = [
                     6 * (n.mob.max_hp / f[0]),
@@ -332,10 +420,14 @@ impl Server {
         }
         let rest = b.process.rest_regen;
         let ib = |f: fn(&eq_formulas::StatBonuses) -> i64| item.as_deref().map_or(0, f);
+        let ib_i32 = |f: fn(&eq_formulas::StatBonuses) -> i32| item.as_deref().map_or(0, f);
         if n.mob.current_hp < n.mob.max_hp {
+            let heroic_hp_regen = ib(|b| b.heroic_hp_regen);
             let regen = level_regen(level, sitting, base_race, bonus_races)
                 + ib(|b| b.hp_regen)
                 + spell.hp_regen
+                + heroic_hp_regen
+                + aa.hp_regen
                 + group_regen;
             let regen = regen * i64::from(hp_mult) / 100;
             n.mob.current_hp = (n.mob.current_hp + regen + rest[0]).clamp(0, n.mob.max_hp);
@@ -343,14 +435,26 @@ impl Server {
         if n.mob.mana < n.mob.max_mana {
             // Archetype::Melee: warrior, monk, rogue, berserker
             let melee = matches!(class, 1 | 7 | 9 | 16);
+            // IsHeroicINTCasterClass / IsHeroicWISCasterClass (classes.cpp:471)
+            let heroic = match class {
+                5 | 11..=14 => f64::from(ib_i32(|b| b.more.heroic_int)) * heroic_int_mult / 25.0,
+                2..=4 | 6 | 10 | 15 => {
+                    f64::from(ib_i32(|b| b.more.heroic_wis)) * heroic_wis_mult / 25.0
+                }
+                _ => 0.0,
+            };
             let regen = mana_regen(
                 level,
                 class,
                 sitting,
                 melee,
                 meditate,
-                spell.more.mana_regen + ib(|b| b.more.mana_regen),
-                0,
+                (
+                    spell.more.mana_regen,
+                    ib(|b| b.more.mana_regen),
+                    aa.more.mana_regen,
+                ),
+                heroic,
                 mana_mult,
                 rate,
             );
@@ -364,6 +468,39 @@ impl Server {
             );
             n.mob.endurance = (n.mob.endurance + regen + rest[2]).clamp(0, n.mob.max_end);
         }
+    }
+
+    /// `Mob::SendHPUpdate` for the pet of bot `id` when its health percent changed: whoever targets it, and (a pet of a bot)
+    /// the owner of the bot and its group and raid.
+    fn bot_pet_send_hp_update(&mut self, id: u16) {
+        let Some(pet) = self.pet_of(id) else { return };
+        let Some(owner) = self
+            .entity
+            .npcs
+            .get(&id)
+            .and_then(|n| n.bot.as_deref())
+            .and_then(|b| b.owner)
+        else {
+            return;
+        };
+        let Some(p) = self.entity.npcs.get(&pet) else {
+            return;
+        };
+        let pct = (p.current_hp.max(0) * 100 / p.max_hp.max(1)) as i32;
+        let packet = crate::combat::mob_health(pet, p.current_hp, p.max_hp);
+        let Some(b) = self
+            .entity
+            .npcs
+            .get_mut(&id)
+            .and_then(|n| n.bot.as_deref_mut())
+        else {
+            return;
+        };
+        if std::mem::replace(&mut b.process.pet_hp_percent, pct) == pct {
+            return;
+        }
+        self.queue_mob_health(pet, &packet);
+        self.send_bot_pet_packets(pet, owner);
     }
 
     /// `Mob::SendHPUpdate` for a bot: the clients that target it, and its group, when the percent changed.
@@ -415,13 +552,35 @@ mod tests {
         assert_eq!(endurance_regen(20, 3, 100), 13); // 20 * 4 / 10 + 2 + 3
         assert_eq!(endurance_regen(20, 3, 50), 6);
         // a bard sitting
-        assert_eq!(mana_regen(30, 8, true, false, 0, 2, 0, 100, 2.0), 4);
+        assert_eq!(
+            mana_regen(30, 8, true, false, 0, (9, 1, 1), 0.0, 100, 2.0),
+            4
+        );
         // a caster standing: 2 + bonuses, times the rate
-        assert_eq!(mana_regen(30, 12, false, false, 0, 1, 0, 100, 2.0), 6);
+        assert_eq!(
+            mana_regen(30, 12, false, false, 0, (1, 0, 0), 0.0, 100, 2.0),
+            6
+        );
         // a caster sitting with 100 meditate: ((10 + 30 - 7) / 4) + 4 = 12, times the rate
-        assert_eq!(mana_regen(30, 12, true, false, 100, 0, 0, 100, 2.0), 24);
+        assert_eq!(
+            mana_regen(30, 12, true, false, 100, (0, 0, 0), 0.0, 100, 2.0),
+            24
+        );
+        // the heroic part is a float added to the integer regen (truncated), the AA part comes after it;
+        // a bard takes the item and AA regen only (bot.cpp:6772)
+        assert_eq!(
+            mana_regen(30, 12, false, false, 0, (1, 1, 2), 3.5, 100, 1.0),
+            9
+        );
+        assert_eq!(
+            mana_regen(30, 8, false, false, 0, (50, 1, 2), 3.5, 100, 1.0),
+            4
+        );
         // a melee class sitting keeps the standing value
-        assert_eq!(mana_regen(30, 1, true, true, 100, 0, 0, 100, 1.0), 2);
+        assert_eq!(
+            mana_regen(30, 1, true, true, 100, (0, 0, 0), 0.0, 100, 1.0),
+            2
+        );
     }
 
     /// bot.cpp:1672-1700 (`Process`): after the 6 s tic a hurt bot regenerates `LevelRegen` (a level 20
@@ -464,5 +623,255 @@ mod tests {
         crate::timer::set_for_test(12002);
         s.bot_process(other).await;
         assert_eq!(s.entity.npcs[&other].mob.current_hp, 5);
+    }
+
+    /// bot.cpp:6689 (`CalcRestState`): a sitting bot gets the rest regeneration unless a detrimental buff with tics
+    /// left forbids rest; bot.cpp:6761 (`CalcManaRegen`): a sitting bot below full mana drops its no-sit buffs.
+    #[tokio::test]
+    async fn a_detrimental_buff_stops_the_bots_rest_regen_and_sitting_drops_no_sit_buffs() {
+        use crate::bot::spawn::bot_from_data;
+        use crate::spell_effects::tests::{spell, zone_fixture};
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, caster, npc) = zone_fixture();
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            hp: 100,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.mob.max_hp = 100;
+            n.mob.current_hp = 50;
+            n.appearance = 1;
+            n.bot.as_deref_mut().unwrap().owner = Some(caster);
+            n.bot.as_deref_mut().unwrap().process.rest = crate::timer::Timer::new(1);
+            n.combat.hate.clear();
+        }
+        let mob = s.spell_mob(npc).unwrap();
+        let mut dot = spell(106, 0, -1, 5, true);
+        s.spells.insert_for_test(dot.clone());
+        s.land_spell(npc, id, &mob, &dot).await;
+        crate::timer::set_for_test(20_000);
+        s.bot_tic(id);
+        assert_eq!(
+            s.entity.npcs[&id]
+                .bot
+                .as_deref()
+                .unwrap()
+                .process
+                .rest_regen,
+            [0; 3]
+        );
+        dot.extra.ints.allow_rest = 1;
+        s.spells.insert_for_test(dot);
+        crate::timer::set_for_test(40_000);
+        s.bot_tic(id);
+        assert!(
+            s.entity.npcs[&id]
+                .bot
+                .as_deref()
+                .unwrap()
+                .process
+                .rest_regen[0]
+                > 0
+        );
+        // a no-sit buff fades while the bot sits below full mana
+        let mut buff = spell(108, 0, 1, 5, false);
+        buff.disallow_sit = true;
+        s.spells.insert_for_test(buff.clone());
+        s.land_spell(caster, id, &mob, &buff).await;
+        // buffs landing work the maximum out again (a warrior has no mana): give it some after
+        s.entity.npcs.get_mut(&id).unwrap().mob.max_mana = 100;
+        assert!(
+            s.entity.npcs[&id]
+                .mob
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 108)
+        );
+        s.bot_tic(id);
+        assert!(
+            !s.entity.npcs[&id]
+                .mob
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 108)
+        );
+    }
+
+    /// bot.cpp:1740-1752: a bot that stands still repeats its position (`OP_ClientUpdate`, no deltas) every 5 s;
+    /// a moving bot stops the timer.
+    #[tokio::test]
+    async fn a_standing_bot_pings_its_position_every_five_seconds() {
+        use crate::bot::spawn::bot_from_data;
+        use crate::spell_effects::tests::zone_fixture;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, owner, _npc) = zone_fixture();
+        crate::timer::set_for_test(1000);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .owner = Some(owner);
+        let pings = |s: &mut Server| {
+            let c = s.entity.clients.get_mut(&owner).unwrap();
+            let n = c
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_ClientUpdate)
+                .count();
+            c.outbox.clear();
+            n
+        };
+        s.bot_process(id).await;
+        pings(&mut s);
+        crate::timer::set_for_test(4000);
+        s.bot_process(id).await;
+        assert_eq!(pings(&mut s), 0, "not yet");
+        crate::timer::set_for_test(6100);
+        s.bot_process(id).await;
+        assert_eq!(pings(&mut s), 1, "5 s later");
+        // moving: the timer is off
+        s.entity.npcs.get_mut(&id).unwrap().moving = true;
+        crate::timer::set_for_test(20_000);
+        s.bot_process(id).await;
+        assert_eq!(pings(&mut s), 0);
+    }
+
+    /// bot.cpp:6752 (`CalcHPRegen`): the items' heroic STA / 20 (`SetHeroicStaBonuses`) and the AA hit point regen
+    /// join the level regen.
+    #[tokio::test]
+    async fn heroic_stamina_and_aa_add_to_the_hit_point_regen() {
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.mob.max_hp = 100;
+            n.mob.current_hp = 50;
+            n.bot.as_deref_mut().unwrap().owner = Some(1);
+            // CalcHeroicBonuses: heroic STA 45 / 20
+            let item = eq_formulas::StatBonuses {
+                heroic_hp_regen: 2,
+                ..Default::default()
+            };
+            n.item_bonuses = Some(Box::new(item));
+            let mut aa = crate::aa::ClientAa::default();
+            aa.bonuses.hp_regen = 3;
+            n.aa = Some(Box::new(aa));
+        }
+        crate::timer::set_for_test(6001);
+        s.bot_process(id).await;
+        assert_eq!(s.entity.npcs[&id].mob.current_hp, 50 + 1 + 2 + 3);
+    }
+
+    /// bot.cpp:1713: a bot's pet's health reaches the owner of the bot, and its group, when the percent changes, once.
+    #[tokio::test]
+    async fn the_pet_of_a_bot_tells_the_owner_its_health_once() {
+        use crate::bot::spawn::bot_from_data;
+        use crate::spell_effects::tests::zone_fixture;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, owner, pet) = zone_fixture();
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Botty".into(),
+            race: 1,
+            class_: 13,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .bot
+            .as_deref_mut()
+            .unwrap()
+            .owner = Some(owner);
+        {
+            let p = s.entity.npcs.get_mut(&pet).unwrap();
+            p.max_hp = 100;
+            p.current_hp = 50;
+            p.pet = Some(crate::pets::PetState::new(id, b"Botty".to_vec(), 1, 0, 0));
+        }
+        s.cl(owner).unwrap().outbox.clear();
+        s.bot_pet_send_hp_update(id);
+        let health = |s: &mut Server| {
+            let c = s.cl(owner).unwrap();
+            let n = c
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_MobHealth)
+                .count();
+            c.outbox.clear();
+            n
+        };
+        assert_eq!(health(&mut s), 1);
+        s.bot_pet_send_hp_update(id);
+        assert_eq!(health(&mut s), 0, "the percent has not changed");
+        s.entity.npcs.get_mut(&pet).unwrap().current_hp = 40;
+        s.bot_pet_send_hp_update(id);
+        assert_eq!(health(&mut s), 1);
+    }
+
+    /// bot.cpp:6322: new heroic buckets make the bot's item bonuses be worked out again; the same ones do not.
+    #[tokio::test]
+    async fn changed_heroic_buckets_make_the_item_bonuses_new() {
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        let b = std::collections::HashMap::from([("HSTA-HPRegen".to_string(), 1.0f32)]);
+        s.entity.npcs.get_mut(&id).unwrap().item_key = 5;
+        s.bot_set_heroic_buckets(id, b.clone());
+        assert_eq!(s.entity.npcs[&id].item_key, 0);
+        s.entity.npcs.get_mut(&id).unwrap().item_key = 5;
+        s.bot_set_heroic_buckets(id, b);
+        assert_eq!(s.entity.npcs[&id].item_key, 5);
     }
 }

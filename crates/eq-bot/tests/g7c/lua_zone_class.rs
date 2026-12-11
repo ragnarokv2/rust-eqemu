@@ -85,6 +85,8 @@ const FIXED: &[(&str, &str)] = &[
     ("z:IsRaining()", "false"),
     ("z:IsSnowing()", "false"),
     ("z:IsUCSServerAvailable()", "false"),
+    // a static zone is one whose process was started with a zone name: the harness boots it as a dynamic one
+    ("z:IsStaticZone()", "false"),
     ("z:GetInstanceVersion()", "0"),
     ("z:VariableExists('g7c_none')", "false"),
     // hardcoded: only Kedge and the Plane of Water below zero are water zones; a few zones have a special bind
@@ -95,6 +97,13 @@ const FIXED: &[(&str, &str)] = &[
 
 /// (round, statements, check, expected): the statements of a round run on `#g7czsN`, its checks on `#g7czgN`
 const ROUND: &[(u8, &str, &str, &str)] = &[
+    // the respawn timer calls (no readback: they must not break the zone) and the popup of the zone's global loot
+    (
+        5,
+        "z:ClearSpawnTimers(); z:DisableRespawnTimers(); z:Despawn(1); z:ShowZoneGlobalLoot(e.self)",
+        "'ok'",
+        "ok",
+    ),
     (
         1,
         "z:SetVariable('g7c_v', 'zv')",
@@ -261,7 +270,7 @@ fn group7c_zone_class_getters() {
         let mut script = String::from(
             "local function g(k, f)\n  local ok, v = pcall(f)\n  eq.set_data('g7c:z' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))\nend\nlocal function r(k, f)\n  local ok, v = pcall(f)\n  if not ok then eq.set_data('g7c:ze' .. k, tostring(v)) end\nend\nfunction event_command(e)\n  local z = eq.get_zone()\n",
         );
-        for n in 1..=4u8 {
+        for n in 1..=5u8 {
             script += &format!("  if e.command == 'g7czs{n}' then\n");
             for (i, (round, setup, _, _)) in ROUND.iter().enumerate() {
                 if *round == n {
@@ -286,7 +295,7 @@ fn group7c_zone_class_getters() {
         tokio::time::sleep(Duration::from_millis(3000)).await;
         st.enter(&mut bot, "Zonebot").await;
         let mut have: HashMap<String, String> = HashMap::new();
-        for n in 1..=4 {
+        for n in 1..=5 {
             bot.say(&format!("#g7czs{n}"));
             tokio::time::sleep(Duration::from_millis(3000)).await;
             bot.say(&format!("#g7czg{n}"));
@@ -345,6 +354,11 @@ fn group7c_zone_class_getters() {
             "{} wrong: {:#?}",
             bad.len(),
             &bad[..bad.len().min(80)]
+        );
+        // ShowZoneGlobalLoot is a window (the level message popup)
+        assert!(
+            bot.op_count(eq_rof2::ops::OP_OnLevelMessage) >= 1,
+            "no global loot window arrived"
         );
         let _ = std::fs::remove_file(global.join("global_player.lua"));
     });

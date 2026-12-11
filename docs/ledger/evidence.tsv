@@ -771,7 +771,7 @@ functions	zone/raids.cpp Raid::GroupCount	present	crates/zone/src/raids.rs	pub f
 functions	zone/raids.cpp Raid::HealGroup	present	crates/zone/src/spell_tail.rs	SE_HEAL_GROUP_FROM_MANA => {
 functions	zone/raids.cpp Raid::IsAssister	present	crates/zone/src/raid_roles.rs	fn raid_assisters(&self, rid: u32) -> [String; MAX_RAID_MAIN_ASSISTERS] {
 functions	zone/raids.cpp Raid::IsEngaged	excluded		S1 bots
-functions	zone/raids.cpp Raid::IsGroupLeader	present	crates/eq-quest-lua/src/group_api.rs	m.add_method("IsGroupLeader", |_, r, name: String| {
+functions	zone/raids.cpp Raid::IsGroupLeader	present	crates/eq-quest-lua/src/group_api.rs	m.add_method("IsGroupLeader", |_, r, who: mlua::Value| {
 functions	zone/raids.cpp Raid::IsMarker	present	crates/zone/src/raid_roles.rs	pub(crate) fn raid_is_marker(&self, rid: u32, name: &str) -> bool {
 functions	zone/raids.cpp Raid::IsRaidMember	present	crates/eq-quest-lua/src/api.rs	m.add_method("IsRaidMember", |_, r, who: Value| {
 functions	zone/raids.cpp Raid::LockRaid	present	crates/zone/src/raids.rs	async fn raid_set_lock(&mut self, rid: u32, lock: bool) {

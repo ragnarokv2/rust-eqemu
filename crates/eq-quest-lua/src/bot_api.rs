@@ -733,6 +733,8 @@ pub(crate) fn add_bot_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 MobOp::BotApplySpell {
                     spell: n(0) as i32,
                     duration: n(1) as i32,
+                    // the C++ default level is -1
+                    level: if args.len() > 2 { n(2) as i32 } else { -1 },
                     kind,
                     allow_pets: flag(3, pets_default),
                     raid_group_only: flag(4, true),

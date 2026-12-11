@@ -460,6 +460,77 @@ impl Server {
         self.cast_is_proc = before;
     }
 
+    /// The mana and endurance `Mob::SpellFinished` takes after the spell lands (spells.cpp:2753-2780): `mana_used`
+    /// through the cost foci (twice for an MGB, never more than there is, not for an item or potion belt slot)
+    /// and, for a client, the spell's endurance cost unless it is a proc. shortcut: no endurance for an NPC and no
+    /// recast timers (spells.cpp:2789-2840).
+    pub(crate) async fn script_spell_costs(
+        &mut self,
+        caster: u16,
+        entry: &Arc<SpellData>,
+        slot: i32,
+        mana_used: i32,
+        is_proc: bool,
+    ) {
+        const POTION_BELT: i32 = 21;
+        const ITEM: i32 = 22;
+        let is_client = self.entity.clients.contains_key(&caster);
+        if !is_client && !self.entity.npcs.contains_key(&caster) {
+            return;
+        }
+        let Some(mob) = self.spell_mob_for(caster, entry) else {
+            return;
+        };
+        let have = if is_client {
+            self.entity.clients[&caster].mana
+        } else {
+            self.entity.npcs[&caster].mob.mana
+        };
+        let mgb = is_client && entry.can_mgb && self.entity.clients[&caster].combat.mgb;
+        let mut cost = 0;
+        if slot != ITEM && slot != POTION_BELT && mana_used > 0 {
+            cost = i64::from(self.rules.f().act_spell_cost(
+                &mob,
+                entry.id,
+                &entry.formula,
+                mana_used,
+                false,
+                &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
+            ));
+            if mgb {
+                cost *= 2;
+            }
+            cost = cost.min(have).max(0);
+        }
+        let paid_in_hp = cost > 0 && self.do_hp_to_mana_convert(caster, cost);
+        if !is_client {
+            if cost > 0 && !paid_in_hp {
+                let n = self.entity.npcs.get_mut(&caster).unwrap();
+                n.mob.mana = (n.mob.mana - cost).max(0);
+            }
+            return;
+        }
+        let end_cost = if is_proc {
+            0
+        } else {
+            i64::from(entry.formula.endurance_cost.max(0)) * if mgb { 2 } else { 1 }
+        };
+        if mgb {
+            self.entity.clients.get_mut(&caster).unwrap().combat.mgb = false;
+        }
+        let c = self.entity.clients.get_mut(&caster).unwrap();
+        if cost > 0 && !paid_in_hp {
+            c.mana -= cost;
+        }
+        if end_cost > 0 {
+            let end = c.endurance;
+            c.set_endurance(end - end_cost.min(end));
+        }
+        if (cost > 0 && !paid_in_hp) || end_cost > 0 {
+            crate::client_packet::heap(|| self.try_trigger_on_cast_requirement(caster)).await;
+        }
+    }
+
     async fn spell_finished_body(
         &mut self,
         caster: u16,
@@ -513,11 +584,13 @@ impl Server {
         // SpellOnTarget(.., use_resist_adjust = true, ..) for a single target or an area: the callers (procs,
         // triggers, traps) pass the spell's resist_difficulty. shortcut: a script's SpellFinished without a
         // resist_adjust lands with 0 upstream, here with resist_difficulty; pass the script's value when it matters
+        let script_resist = self.script_resist_adjust.take();
         let resist = match crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
         {
             crate::spell_targets::CastAction::Group
             | crate::spell_targets::CastAction::HateList => None,
-            _ => Some(i32::from(entry.formula.resist_difficulty)),
+            // a script's `SpellFinished` lands with the adjust it gave (0 by default)
+            _ => Some(script_resist.unwrap_or_else(|| i32::from(entry.formula.resist_difficulty))),
         };
         for t in targets {
             crate::client_packet::heap(|| self.land_spell_with(caster, t, &mob, entry, resist))

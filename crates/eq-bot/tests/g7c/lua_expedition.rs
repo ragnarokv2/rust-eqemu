@@ -221,3 +221,74 @@ end
         let _ = std::fs::remove_file(global.join("global_player.lua"));
     });
 }
+
+/// `Client:CreateExpeditionFromTemplate(template_id)` (client.cpp:10208, `DynamicZoneBase::LoadTemplate`): an
+/// expedition with the name, players, switch, compass, safe return and zone in point of the `dynamic_zone_templates`
+/// row; the zone's own expedition of the character is the same one afterwards; a template that does not exist gives a
+/// null expedition.
+#[test]
+fn group7c_expedition_from_template() {
+    let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
+    let global = qdir.join("quests").join("global");
+    std::fs::create_dir_all(&global).unwrap();
+    let tweaks = vec![
+        "INSERT INTO {p}dynamic_zone_templates (id, zone_id, zone_version, name, min_players, max_players, duration_seconds, dz_switch_id, compass_zone_id, compass_x, compass_y, compass_z, return_zone_id, return_x, return_y, return_z, return_h, override_zone_in, zone_in_x, zone_in_y, zone_in_z, zone_in_h) \
+         VALUES (9701, {zid}, 0, 'G7c Template', 1, 3, 1200, 77, {zid}, 11.5, 22.5, 33.5, {zid}, 1.5, 2.5, 3.5, 4.5, 1, 5.5, 6.5, 7.5, 8.5)"
+            .to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        let p = st.prefix.clone();
+        let mut c = st.conn().await;
+        let script = r#"local function rec(k, f)
+  local ok, v = pcall(f)
+  eq.set_data('g7c:n' .. k, ok and tostring(v) or ('ERR ' .. tostring(v)))
+end
+function event_command(e)
+  local me = e.self
+  if e.command == 'g7cxt1' then
+    local x = me:CreateExpeditionFromTemplate(9701)
+    rec('valid', function() return tostring(x.valid) .. ',' .. x:GetName() .. ',' .. x:GetMinPlayers() .. ',' .. x:GetMaxPlayers() end)
+    local none = me:CreateExpeditionFromTemplate(424242)
+    rec('none', function() return tostring(none.valid) end)
+  end
+  eq.set_data('g7c:done' .. e.command, '1')
+end
+"#;
+        std::fs::write(global.join("global_player.lua"), script).unwrap();
+        tokio::time::sleep(Duration::from_millis(3000)).await;
+        let mut bot = st.new_character("tmplbot", "Tmplbot").await;
+        st.enter(&mut bot, "Tmplbot").await;
+        tokio::time::sleep(Duration::from_millis(2000)).await;
+        bot.say("#g7cxt1");
+        let have = wait_key(&mut c, &p, "doneg7cxt1").await;
+        tokio::time::sleep(Duration::from_millis(2500)).await;
+        let mut bad: Vec<String> = Vec::new();
+        for (k, want) in [("valid", "true,G7c Template,1,3"), ("none", "false")] {
+            let got = have.get(&format!("n{k}")).cloned().unwrap_or_default();
+            if got != want {
+                bad.push(format!("{k}: want {want:?} got {got:?}"));
+            }
+        }
+        let zid: u32 = c
+            .query_first(format!(
+                "SELECT zone_id FROM {p}character_data WHERE name = 'Tmplbot'"
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        let row: Option<String> = c
+            .query_first(format!(
+                "SELECT CONCAT_WS(',', name, min_players, max_players, dz_switch_id, compass_zone_id, compass_x, compass_y, compass_z, safe_return_zone_id, safe_return_x, safe_return_y, safe_return_z, safe_return_heading, zone_in_x, zone_in_y, zone_in_z, zone_in_heading, has_zone_in) FROM {p}dynamic_zones ORDER BY id DESC LIMIT 1"
+            ))
+            .await
+            .unwrap();
+        let want = format!(
+            "G7c Template,1,3,77,{zid},11.5,22.5,33.5,{zid},1.5,2.5,3.5,4.5,5.5,6.5,7.5,8.5,1"
+        );
+        if row.as_deref() != Some(want.as_str()) {
+            bad.push(format!("dynamic_zones row: want {want:?} got {row:?}"));
+        }
+        assert!(bad.is_empty(), "{} wrong: {:#?}", bad.len(), bad);
+        let _ = std::fs::remove_file(global.join("global_player.lua"));
+    });
+}

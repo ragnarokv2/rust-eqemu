@@ -38,6 +38,17 @@ pub(crate) fn item_field(d: &ItemData, name: &str) -> Option<ItemVal> {
                         ),
                 ))
             }
+            // IsEquipable(slot_id): ItemInstance::is_equipable_slot with the stock slot mask
+            "IsEquipableSlot" => {
+                let slot: i16 = arg.parse().ok()?;
+                Some(Bool(
+                    { d.Slots } != 0
+                        && (crate::inventory_profile::invslot::EQUIPMENT_BEGIN
+                            ..=crate::inventory_profile::invslot::EQUIPMENT_END)
+                            .contains(&slot)
+                        && { d.Slots } & (1u32 << slot) != 0,
+                ))
+            }
             _ => None,
         };
     }
@@ -244,6 +255,20 @@ mod tests {
         assert_eq!(item_field(&d, "AugSlotVisible:2"), Some(ItemVal::Int(1)));
         assert_eq!(item_field(&d, "EvolvingMax"), Some(ItemVal::Int(9)));
         assert_eq!(item_field(&d, "IsEquipable:1:1"), Some(ItemVal::Bool(true)));
+        // IsEquipable(slot_id): slot 13 is in the mask, 14 is not, 22 is past the equipment slots
+        let slotted = test_item(80, |d| d.Slots = 1 << 13);
+        assert_eq!(
+            item_field(&slotted, "IsEquipableSlot:13"),
+            Some(ItemVal::Bool(true))
+        );
+        assert_eq!(
+            item_field(&slotted, "IsEquipableSlot:14"),
+            Some(ItemVal::Bool(false))
+        );
+        assert_eq!(
+            item_field(&slotted, "IsEquipableSlot:-1"),
+            Some(ItemVal::Bool(false))
+        );
         let none = test_item(79, |d| d.Slots = 0);
         assert_eq!(
             item_field(&none, "IsEquipable:1:1"),

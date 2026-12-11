@@ -2918,7 +2918,7 @@ zone/entity.cpp EntityList::GetRaidByClient	present	crates/eq-quest-lua/src/api.
 zone/entity.cpp EntityList::GetRaidByID	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetRaidByName	present	crates/zone/src/raids.rs	-	
 zone/entity.cpp EntityList::GetRandomBot	excluded	S1 bots	-	evidence.tsv
-zone/entity.cpp EntityList::GetRandomClient	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetRandomClient	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetRandomMob	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetRandomNPC	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetSpawnByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
@@ -3051,7 +3051,7 @@ zone/entity.cpp EntityList::UpdateQGlobal	excluded	the port keeps no quest globa
 zone/entity.cpp EntityList::UpdateWho	present	crates/zone/src/entity.rs	-	
 zone/entity.cpp EntityList::ZoneWho	present	crates/zone/src/chat.rs	-	
 zone/entity.cpp EntityList::~EntityList	excluded	a destructor: the entity list is dropped with the server	-	evidence.tsv
-zone/exp.cpp Client::AddEXP	present	crates/zone/src/death.rs	-	
+zone/exp.cpp Client::AddEXP	present	crates/eq-quest-lua/src/host.rs	-	
 zone/exp.cpp Client::AddLeadershipEXP	present	crates/zone/src/leadership.rs	-	
 zone/exp.cpp Client::AddLevelBasedExp	present	crates/zone/src/quest.rs	-	
 zone/exp.cpp Client::CalcEXP	present	crates/eq-formulas/src/formulas.rs	-	
@@ -3596,7 +3596,7 @@ zone/hate_list.cpp HateList::GetClosestEntOnHateList	present	crates/zone/src/com
 zone/hate_list.cpp HateList::GetDamageTopOnHateList	present	crates/zone/src/death.rs	-	
 zone/hate_list.cpp HateList::GetEntHateAmount	present	crates/eq-quest-lua/src/hate_api.rs	-	
 zone/hate_list.cpp HateList::GetEscapingMobOnHateList	excluded	never called upstream (only declared in hate_list.h and defined)	-	evidence.tsv
-zone/hate_list.cpp HateList::GetFilteredHateList	present	crates/eq-quest-lua/src/hate_api.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::GetFilteredHateList	present	crates/eq-quest-lua/src/hate_api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/hate_list.cpp HateList::GetHateListCount	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/hate_list.cpp HateList::GetHateRatio	present	crates/zone/src/aggro_meter.rs	-	
 zone/hate_list.cpp HateList::GetMobWithMostHateOnList	present	crates/zone/src/combat.rs	-	2 definitions
@@ -7205,7 +7205,7 @@ zone/mob.cpp Mob::ApplyHealthTransferDamage	present	crates/zone/src/spell_rest.r
 zone/mob.cpp Mob::BreakCharmPetIfConditionsMet	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CalcInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CalcMaxHP	present	crates/zone/src/spell_effects.rs	-	
-zone/mob.cpp Mob::CalcMaxMana	excluded	Client, NPC (npc_init_mana), Bot and Merc override it; the base version serves no live mob	-	evidence.tsv
+zone/mob.cpp Mob::CalcMaxMana	present	crates/zone/src/npc_spells.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::CalcSeeInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CameraEffect	present	crates/zone/src/quest_api.rs	-	
 zone/mob.cpp Mob::CanClassEquipItem	present	crates/zone/src/bot/commands/db.rs	-	
@@ -7255,7 +7255,7 @@ zone/mob.cpp Mob::FaceTarget	present	crates/zone/src/quest_mob_ops.rs	-
 zone/mob.cpp Mob::FillSpawnStruct	present	crates/zone/src/client.rs	-	
 zone/mob.cpp Mob::FindDestGroundZ	present	crates/zone/src/movement.rs	-	
 zone/mob.cpp Mob::FindGroundZ	present	crates/eq-quest-lua/src/host.rs	-	
-zone/mob.cpp Mob::GMMove	present	crates/zone/src/ai.rs	-	2 definitions
+zone/mob.cpp Mob::GMMove	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
 zone/mob.cpp Mob::GetActSpellCasttime	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::GetAppearanceValue	present	crates/zone/src/npc.rs	-	
 zone/mob.cpp Mob::GetArchetype	present	crates/zone/src/bot/spells/casting.rs	-	
@@ -10937,7 +10937,7 @@ zone/task_client_state.cpp ClientTaskState::ActiveSpeakTask	present	crates/zone/
 zone/task_client_state.cpp ClientTaskState::ActiveTasksInSet	present	crates/zone/src/quest_tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::AddReplayTimer	present	crates/zone/src/task_timers.rs	-	
 zone/task_client_state.cpp ClientTaskState::AreTasksCompleted	present	crates/eq-quest-lua/src/task_api.rs	-	
-zone/task_client_state.cpp ClientTaskState::CanAcceptNewTask	present	crates/zone/src/tasks.rs	-	
+zone/task_client_state.cpp ClientTaskState::CanAcceptNewTask	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanUpdate	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::CancelAllTasks	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::CancelTask	present	crates/zone/src/task_manager.rs	-	evidence.tsv
@@ -11239,7 +11239,7 @@ zone/water_map_v2.cpp WaterMapV2::WaterMapV2	present	crates/eq-map/src/water.rs	
 zone/water_map_v2.cpp WaterMapV2::~WaterMapV2	excluded	a destructor	-	evidence.tsv
 zone/waypoints.cpp Bot::RunTo	excluded	S1 bots	-	evidence.tsv
 zone/waypoints.cpp Bot::WalkTo	excluded	S1 bots	-	evidence.tsv
-zone/waypoints.cpp Mob::CalculateDistance	present	crates/zone/src/movement.rs	-	2 definitions
+zone/waypoints.cpp Mob::CalculateDistance	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
 zone/waypoints.cpp Mob::FixZ	present	crates/zone/src/movement.rs	-	
 zone/waypoints.cpp Mob::GetFixedZ	present	crates/zone/src/gmcmd_edit.rs	-	
 zone/waypoints.cpp Mob::GetZOffset	present	crates/zone/src/gmcmd_gap_a.rs	-	

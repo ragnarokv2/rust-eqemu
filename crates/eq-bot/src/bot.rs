@@ -694,6 +694,13 @@ impl Bot {
     pub fn accept_task(&self, task_id: u32) {
         self.send_raw(ops::OP_AcceptNewTask, wire::accept_new_task(task_id));
     }
+    /// Accept the shared task that the NPC with this entity id offered (OP_SharedTaskAcceptNew).
+    pub fn accept_shared_task(&self, task_id: u32, master: u32) {
+        self.send_raw(
+            ops::OP_SharedTaskAcceptNew,
+            wire::shared_task_accept(task_id, master),
+        );
+    }
     /// Combine what is in the container at this main inventory slot (OP_TradeSkillCombine).
     pub fn combine(&self, container_slot: i16) {
         self.send_raw(ops::OP_TradeSkillCombine, wire::combine(container_slot));

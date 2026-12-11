@@ -137,12 +137,14 @@ impl Server {
     }
 
     /// `Bot::SetSpellDuration(spell_id, duration, level, apply_type, allow_pets, is_raid_group_only)`: each of the list
-    /// gets `Mob::SetBuffDuration`. shortcut: the level override is not passed on.
+    /// gets `Mob::SetBuffDuration` (with the level).
+    #[allow(clippy::too_many_arguments)] // the C++ signature
     pub fn bot_set_spell_duration(
         &mut self,
         bot: u16,
         spell_id: i32,
         duration: i32,
+        level: i32,
         apply_type: ApplySpellType,
         allow_pets: bool,
         is_raid_group_only: bool,
@@ -155,6 +157,7 @@ impl Server {
                     eq_quest_lua::ActOp::SetBuffDuration {
                         spell: spell_id,
                         duration,
+                        level,
                     },
                 )
                 .await;

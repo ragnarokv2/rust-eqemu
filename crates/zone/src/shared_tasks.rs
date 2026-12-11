@@ -442,7 +442,7 @@ impl Server {
         let offered = u16::try_from(npc).ok().is_some_and(|m| {
             self.cl(id)
                 .is_some_and(|c| c.tasks.can_accept_new_task(task_id, m))
-        });
+        }) && self.task_giver_near(id, u16::try_from(npc).ok());
         if offered && let Ok(npc) = u16::try_from(npc) {
             self.accept_task(id, task_id, npc, true).await;
         }
@@ -1623,6 +1623,20 @@ mod tests {
         put(&mut a, 8, 40);
         put(&mut a, 12, 7);
         s.handle_shared_task_accept(id, &a).await;
+        assert!(!s.entity.clients[&id].tasks.can_accept_new_task(7, 40));
+    }
+
+    /// `Handle_OP_SharedTaskAccept` -> `CanAcceptNewTask`: the offering NPC has to be in the zone (and within 60 of the
+    /// client); an offer of an NPC that is gone is dropped and world is not asked.
+    #[tokio::test]
+    async fn a_shared_task_offered_by_a_missing_npc_is_not_requested() {
+        let (mut s, id, mut rx) = world();
+        s.handle_task_quest_set_selector(id, 40, &[7], false);
+        let mut a = vec![0u8; 20];
+        put(&mut a, 8, 40);
+        put(&mut a, 12, 7);
+        s.handle_shared_task_accept(id, &a).await;
+        assert!(to_world(&mut rx).is_empty(), "no NPC 40 in the zone");
         assert!(!s.entity.clients[&id].tasks.can_accept_new_task(7, 40));
     }
 

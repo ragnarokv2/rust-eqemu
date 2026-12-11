@@ -770,9 +770,20 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         },
     );
     // Mob::Damage(from, damage, spell_id, skill[, avoidable[, buffslot[, buff_tic]]])
+    #[allow(clippy::type_complexity)]
     m.add_method(
         "Damage",
-        move |_, e, (from, damage, spell_id, skill): (Option<AnyUserData>, i64, i32, i32)| {
+        move |_,
+              e,
+              (from, damage, spell_id, skill, avoidable, buffslot, buff_tic): (
+            Option<AnyUserData>,
+            i64,
+            i32,
+            i32,
+            Option<bool>,
+            Option<i32>,
+            Option<bool>,
+        )| {
             op(
                 e,
                 MobOp::Damage {
@@ -780,6 +791,9 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                     damage,
                     spell_id,
                     skill,
+                    avoidable: avoidable.unwrap_or(true),
+                    buffslot: buffslot.unwrap_or(-1),
+                    buff_tic: buff_tic.unwrap_or(false),
                 },
             );
             Ok(())
@@ -799,7 +813,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
-    // Mob::DamageArea*(damage[, distance]): every mob (0), the clients (1) or the NPCs (2) around
+    // Mob::DamageArea*(damage[, distance]): every mob (0), the clients (1), the NPCs (2, no bots) or the bots (3) around
     for (name, filter, percent) in [
         ("DamageArea", 0u8, false),
         ("DamageAreaPercentage", 0, true),
@@ -807,6 +821,8 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         ("DamageAreaClientsPercentage", 1, true),
         ("DamageAreaNPCs", 2, false),
         ("DamageAreaNPCsPercentage", 2, true),
+        ("DamageAreaBots", 3, false),
+        ("DamageAreaBotsPercentage", 3, true),
     ] {
         m.add_method(name, move |_, e, (damage, distance): (i64, Option<u32>)| {
             op(
@@ -928,6 +944,8 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 augments: std::array::from_fn(|n| {
                     i.augments.get(n).cloned().flatten().map_or(0, |a| a.id)
                 }),
+                attuned: false,
+                to_slot: -1,
             })
         });
         match item {
@@ -948,12 +966,21 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         });
     }
-    m.add_method("BuffFadeBySlot", move |_, e, slot: i64| {
-        if let Ok(slot) = u32::try_from(slot) {
-            op(e, MobOp::BuffFade(BuffFadeKind::Slot(slot)));
-        }
-        Ok(())
-    });
+    // BuffFadeBySlot(slot[, recalc_bonuses = true]) (lua_mob.cpp:2178, 2183)
+    m.add_method(
+        "BuffFadeBySlot",
+        move |_, e, (slot, recalc): (i64, Option<bool>)| {
+            if let Ok(slot) = u32::try_from(slot) {
+                let kind = if recalc.unwrap_or(true) {
+                    BuffFadeKind::Slot(slot)
+                } else {
+                    BuffFadeKind::SlotNoRecalc(slot)
+                };
+                op(e, MobOp::BuffFade(kind));
+            }
+            Ok(())
+        },
+    );
     m.add_method(
         "BuffFadeDetrimentalByCaster",
         move |_, e, caster: Option<AnyUserData>| {

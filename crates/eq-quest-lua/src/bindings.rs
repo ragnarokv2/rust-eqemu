@@ -210,17 +210,38 @@ impl UserData for Ent {
             }
             Ok(())
         });
-        m.add_method("AddEXP", |_, e, exp: u32| {
-            e.client_only("AddEXP")?;
-            e.host.client_add_exp(e.r.id, exp);
-            Ok(())
-        });
+        // AddEXP(exp[, conlevel[, resexp]]) (lua_client.cpp:271 .. 285)
+        m.add_method(
+            "AddEXP",
+            |_, e, (exp, conlevel, resexp): (u32, Option<i32>, Option<bool>)| {
+                e.client_only("AddEXP")?;
+                match conlevel {
+                    Some(c) => e.host.act(crate::host::HostAction::MobOp {
+                        id: e.r.id,
+                        op: crate::MobOp::AddExpCon {
+                            exp,
+                            conlevel: c as u8,
+                            resexp: resexp.unwrap_or(false),
+                        },
+                    }),
+                    None => e.host.client_add_exp(e.r.id, exp),
+                }
+                Ok(())
+            },
+        );
         // ReturnItem(item_id[, charges[, aug1 ..]]) is Client::SummonItem upstream too
         for name in ["SummonItem", "ReturnItem"] {
-            m.add_method(name, move |lua, e, args: Variadic<i64>| {
+            m.add_method(name, move |lua, e, args: Variadic<Value>| {
                 e.client_only(name)?;
-                // SummonItem(item_id[, charges[, aug1 .. aug5]]); charges is an int16 upstream (default -1)
-                let arg = |i: usize| args.get(i).copied();
+                // SummonItem(item_id[, charges[, aug1 .. aug5[, attuned[, to_slot]]]]); charges is an int16 upstream
+                // (default -1); the attuned flag and the slot (default the cursor) are the 8th and 9th arguments
+                let arg = |i: usize| match args.get(i) {
+                    Some(Value::Integer(n)) => Some(*n),
+                    Some(Value::Number(n)) => Some(*n as i64),
+                    Some(Value::String(s)) => s.to_str().ok().and_then(|s| s.parse().ok()),
+                    _ => None,
+                };
+                let attuned = matches!(args.get(7), Some(Value::Boolean(true)));
                 let item_id = arg(0)
                     .ok_or_else(|| mlua::Error::runtime("SummonItem: item_id expected"))?
                     as u32;
@@ -232,6 +253,8 @@ impl UserData for Ent {
                         item_id,
                         charges,
                         augments,
+                        attuned,
+                        to_slot: arg(8).map_or(-1, |s| s as i32),
                     },
                 );
                 // Client::SummonItem records the item as returned to the player outside the hand-in

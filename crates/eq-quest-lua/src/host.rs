@@ -52,12 +52,16 @@ pub struct BagItem {
     pub attuned: bool,
 }
 
-/// Arguments of `Client:SummonItem(item_id, charges, aug1 .. aug5)`; C++ defaults: charges -1, augs 0.
+/// Arguments of `Client:SummonItem(item_id, charges, aug1 .. aug5, attuned, to_slot)`; C++ defaults: charges -1,
+/// augs 0, not attuned, the cursor (`to_slot` -1 here).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SummonItem {
     pub item_id: u32,
     pub charges: i16,
     pub augments: [u32; 5],
+    pub attuned: bool,
+    /// the inventory slot asked for; -1 is the cursor (`EQ::invslot::slotCursor`)
+    pub to_slot: i32,
 }
 
 /// What a script may read about one entity: a snapshot taken when the event is sent.
@@ -825,11 +829,19 @@ pub enum HostAction {
         spawn2_id: u32,
         op: SpawnOp,
     },
-    /// `Mob:SpellFinished(spell_id, target)`: the spell lands at once
+    /// `Mob:SpellFinished(spell_id, target[, slot[, mana_used[, inventory_slot[, resist_adjust[, proc]]]]])`: the spell
+    /// lands at once and takes the mana (`mana_used` through the spell's cost foci, not for an item or potion
+    /// belt slot) and the endurance cost of a client caster (an NPC pays the mana from its current mana). shortcut: no recast timers, and the inventory slot is not
+    /// kept (it only picks the item recast timer). `eq.self_cast` and `eq.cast_spell` finish with the C++ defaults
+    /// (item slot 22, no mana, resist adjust 0, no proc).
     SpellFinished {
         caster: u32,
         target: u32,
         spell: u32,
+        resist_adjust: i32,
+        is_proc: bool,
+        slot: i32,
+        mana_used: i32,
     },
     /// `Client:DeleteItemInInventory(slot, quantity, update_client)`
     DeleteItem {
@@ -1258,6 +1270,8 @@ pub struct SpawnInfo {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum BuffFadeKind {
     Slot(u32),
+    /// `BuffFadeBySlot(slot, false)`: no recalculation of the bonuses afterwards
+    SlotNoRecalc(u32),
     Beneficial,
     Detrimental,
     DetrimentalByCaster(u32),
@@ -1378,8 +1392,13 @@ pub enum ObjectOp {
 pub enum GroupOp {
     /// `Group:DisbandGroup()`
     Disband(u32),
-    /// `Group:GroupMessage(sender, message)`: the group chat of the client `sender`
-    Message { sender: u32, msg: String },
+    /// `Group:GroupMessage(sender, [language,] message)`: the group chat of the client `sender`, in the language given
+    /// (0, the common tongue, for the form without one)
+    Message {
+        sender: u32,
+        language: u8,
+        msg: String,
+    },
     /// `Group:SplitMoney(copper, silver, gold, platinum, splitter)` (`coin` in that order)
     SplitMoney { splitter: u32, coin: [u32; 4] },
     /// `Group:SplitExp(exp, mob)` / `Raid:SplitExp`: `mob` is the killed NPC
@@ -1583,12 +1602,16 @@ pub enum DoorOp {
 /// What a script changes about one mob (`HostAction::MobOp`), applied by the zone after the event.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MobOp {
-    /// `Mob:Damage(from, damage, spell_id, skill)`: `Mob::Damage` with the entity `from` (0 = none)
+    /// `Mob:Damage(from, damage, spell_id, skill[, avoidable[, buffslot[, buff_tic]]])`: `Mob::Damage` with the entity
+    /// `from` (0 = none); the defaults of mob.h:553 are `true`, -1 and `false`
     Damage {
         from: u32,
         damage: i64,
         spell_id: i32,
         skill: i32,
+        avoidable: bool,
+        buffslot: i32,
+        buff_tic: bool,
     },
     /// `Mob:BuffFadeBySlot(slot)` and the `BuffFadeBeneficial` / `BuffFadeDetrimental` /
     /// `BuffFadeDetrimentalByCaster(caster)` / `BuffFadeSongs` sweeps
@@ -1598,7 +1621,7 @@ pub enum MobOp {
         amount: u64,
         caster: u32,
     },
-    /// `Mob:DamageArea*`: `EntityList::DamageArea` around the mob; filter 0 = every mob, 1 = clients, 2 = NPCs
+    /// `Mob:DamageArea*`: `EntityList::DamageArea` around the mob; filter 0 = every mob, 1 = clients, 2 = NPCs (no bots), 3 = bots
     DamageArea {
         damage: i64,
         distance: u32,
@@ -1940,6 +1963,14 @@ pub enum MobOp {
     BotCamp {
         save: bool,
     },
+    /// `Client:AddEXP(exp, conlevel)`: `Client::AddEXP(Quest, exp, conlevel)`, the con level of the kill for the experience
+    /// formulas (0xFF: none, what `AddEXP(exp)` gives)
+    AddExpCon {
+        exp: u32,
+        conlevel: u8,
+        /// `resexp`: resurrection experience (no rate, modifiers or AA split)
+        resexp: bool,
+    },
     /// `Client:CampAllBots([class_id])` (`Bot::BotOrderCampAll`): every bot of the client's (of the class, when given)
     BotCampAll {
         class_id: u8,
@@ -1968,6 +1999,7 @@ pub enum MobOp {
     BotApplySpell {
         spell: i32,
         duration: i32,
+        level: i32,
         kind: u8,
         allow_pets: bool,
         raid_group_only: bool,

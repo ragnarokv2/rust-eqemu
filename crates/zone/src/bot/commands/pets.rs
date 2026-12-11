@@ -1,6 +1,5 @@
 //! `^pet`, `^petgetlost`, `^petremove`, `^petsettype` (zone/bot_commands/bot_pet.cpp).
 //!
-//! TODO(B7): bot pets do not exist yet, so `^petgetlost` finds no pet and `^petsettype` cannot clear the old pet's link.
 
 use super::actionable::{AbType, abm};
 use super::chat;
@@ -37,7 +36,7 @@ impl Server {
     }
 
     /// `bot_command_pet_get_lost` (bot_pet.cpp:34)
-    pub(crate) fn bot_command_pet_get_lost(&mut self, id: u16, sep: &Sep) {
+    pub(crate) async fn bot_command_pet_get_lost(&mut self, id: u16, sep: &Sep) {
         if self.bot_alias_fail(id, "bot_command_pet_get_lost", &sep.a(0), "petgetlost") {
             return;
         }
@@ -45,12 +44,30 @@ impl Server {
             self.bot_msg(id, chat::WHITE, &format!("usage: {} ([actionable: target | byname | ownergroup | ownerraid | targetgroup | namesgroup | healrotationmembers | healrotationtargets | mmr | byclass | byrace | spawned] ([actionable_name]))", sep.a(0)));
             return;
         }
-        let (t, _sbl) = self.bot_populate_sbl(id, &sep.a(1), u32::MAX, Some(&sep.a(2)), 0);
+        let (t, sbl) = self.bot_populate_sbl(id, &sep.a(1), u32::MAX, Some(&sep.a(2)), 0);
         if t == AbType::None {
             return;
         }
-        // TODO(B7): a bot's summoned pet is told to get lost, depopped and its saved rows deleted
-        let released = 0;
+        let mut released = 0;
+        for &bot in &sbl {
+            let charmed = self.pet_of(bot).is_none_or(|p| {
+                self.entity
+                    .npcs
+                    .get(&p)
+                    .and_then(|n| n.pet.as_ref())
+                    .is_some_and(|s| s.pet_type == crate::pets::pet_type::CHARMED)
+            });
+            if charmed {
+                continue;
+            }
+            self.bot_pet_get_lost(id, bot);
+            let bot_id = self.entity.npcs[&bot]
+                .bot
+                .as_deref()
+                .map_or(0, |b| b.bot_id);
+            crate::bot::pet_db::delete_pet(&self.db, bot_id).await;
+            released += 1;
+        }
         self.bot_msg(
             id,
             chat::WHITE,
@@ -59,6 +76,22 @@ impl Server {
                 if released == 1 { "" } else { "s" }
             ),
         );
+    }
+
+    /// `GetPet()->SayString(PET_GETLOST_STRING); GetPet()->Depop(false); SetPetID(0);`
+    fn bot_pet_get_lost(&mut self, to: u16, bot: u16) {
+        let Some(pet) = self.pet_of(bot) else { return };
+        self.pet_say_to(
+            pet,
+            to,
+            chat::PET_RESPONSE,
+            crate::pets::sid::PET_GETLOST_STRING,
+            &[],
+        );
+        if let Some(n) = self.entity.npcs.get_mut(&pet) {
+            n.p_depop = true;
+        }
+        self.bot_orphan_pet(bot);
     }
 
     /// `bot_command_pet_remove` (bot_pet.cpp:63)
@@ -112,7 +145,7 @@ impl Server {
                 summoned += 1;
                 continue;
             }
-            // TODO(B7): the bot's summoned pet gets lost
+            self.bot_pet_get_lost(id, b);
             self.set_bot_charmer(b, true);
             if one {
                 self.bot_raid_group_say(b, "Available for Charming");
@@ -324,8 +357,8 @@ impl Server {
             {
                 s.base_settings.pet_chooser_id = pet_type;
             }
-            // TODO(B7): SetPetID(0) before the cast, so the old pet is not counted as the bot's
             if let Some(pet_id) = pet {
+                self.bot_orphan_pet(b);
                 let reclaim = self.rules.i("Bots:ReclaimEnergySpellID") as u16;
                 self.bot_cast_spell(b, reclaim, pet_id, 1, -1, -1);
             }

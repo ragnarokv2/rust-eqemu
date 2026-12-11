@@ -2217,3 +2217,33 @@ async fn blockedbuffs_add_list_remove_and_wipe() {
         vec!["Warbot says, 'I am not currently blocking any buffs.'"]
     );
 }
+
+/// bot_pet.cpp:33-62: `^petgetlost` makes a bot's summoned pet depop and lets the bot go of it; a charmed pet is
+/// kept; the count is of the pets released.
+#[tokio::test]
+async fn petgetlost_releases_summoned_pets_only() {
+    let (mut s, id) = server();
+    let bot = spawned(&mut s, id, 1, "Magebot", 13);
+    let add_pet = |s: &mut Server, owner: u16, ty: u8| {
+        let mut st = crate::pets::PetState::new(owner, b"Magebot".to_vec(), ty, 5, 0);
+        st.owner_bot = true;
+        let mut pet =
+            crate::npc::Npc::new(std::sync::Arc::new(Default::default()), 0, [0.0; 4], None);
+        pet.pet = Some(st);
+        s.add_npc(pet)
+    };
+    let charmed = add_pet(&mut s, bot, crate::pets::pet_type::CHARMED);
+    assert_eq!(
+        run(&mut s, id, "^petgetlost spawned").await.1,
+        vec!["0 of your bots released their summoned pets"]
+    );
+    assert!(!s.entity.npcs[&charmed].p_depop);
+    s.entity.npcs.get_mut(&charmed).unwrap().pet = None;
+    let pet = add_pet(&mut s, bot, crate::pets::pet_type::NORMAL);
+    assert_eq!(
+        run(&mut s, id, "^petgetlost spawned").await.1,
+        vec!["1 of your bots released their summoned pet"]
+    );
+    assert!(s.entity.npcs[&pet].p_depop);
+    assert!(s.pet_of(bot).is_none());
+}

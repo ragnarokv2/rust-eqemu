@@ -268,7 +268,7 @@ impl Server {
             "bot_command_summon" => self.bot_command_summon(id, sep),
             "bot_command_pull" => self.bot_command_pull(id, sep),
             "bot_command_pet" => self.bot_command_pet(id, sep).await,
-            "bot_command_pet_get_lost" => self.bot_command_pet_get_lost(id, sep),
+            "bot_command_pet_get_lost" => self.bot_command_pet_get_lost(id, sep).await,
             "bot_command_pet_remove" => self.bot_command_pet_remove(id, sep),
             "bot_command_pet_set_type" => self.bot_command_pet_set_type(id, sep).await,
             "bot_command_heal_rotation" => self.bot_command_heal_rotation(id, sep).await,

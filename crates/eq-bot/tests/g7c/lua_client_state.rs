@@ -387,12 +387,12 @@ const ROUND16: &[(&str, &str, &str)] = &[
         "e.self:GetHealAmount() .. ',' .. e.self:GetSpellDamage() .. ',' .. e.self:GetInstrumentMod(200) .. ',' .. e.self:CalcATK() .. ',' .. tostring(e.self:CalcPriceMod(nil) == 1)",
         "0,0,10,0,true",
     ),
+    // the faction value of the character: its stored value (0) and the race (50) and deity (round 1 left deity 396,
+    // which has no entry) mods; 219 and an unknown faction have nothing
     (
-        "e.self:SetFactionLevel(e.self:CharacterID(), 0, 1, 1, 201); e.self:SetFactionLevel2(e.self:CharacterID(), 221, 1, 1, 201, 50, 0)",
+        "",
         "e.self:GetModCharacterFactionLevel(221) .. ',' .. e.self:GetModCharacterFactionLevel(219) .. ',' .. e.self:GetModCharacterFactionLevel(99999999)",
-        // 221 is 150 for the character (a base of 100 and 50 of its deity) until round 1 gives it another deity:
-        // 100 is what is left, 219 and an unknown faction have nothing; a GM is not moved by SetFactionLevel
-        "100,0,0",
+        "50,0,0",
     ),
     (
         "",
@@ -425,6 +425,12 @@ const ROUND17: &[(&str, &str, &str)] = &[
         "true",
     ),
     ("e.self:KeyRingClear()", "'ok'", "ok"),
+    // a GM is not moved by SetFactionLevel and SetFactionLevel2
+    (
+        "e.self:SetFactionLevel(e.self:CharacterID(), 0, 1, 1, 201); e.self:SetFactionLevel2(e.self:CharacterID(), 221, 1, 1, 201, 50, 0)",
+        "e.self:GetModCharacterFactionLevel(221)",
+        "50",
+    ),
 ];
 
 /// Round 18: the name change is cleared again, the key ring is empty

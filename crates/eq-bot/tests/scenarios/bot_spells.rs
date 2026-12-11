@@ -1019,6 +1019,8 @@ fn a_cleric_bot_resurrects_a_players_corpse() {
                 .info
                 .id as u16
         });
+        // where the victim dies is where its corpse lies, and where the resurrection puts it back
+        let (x0, y0) = victim.with_model(|m| (m.me.x, m.me.y));
         owner.target_id(victim_id);
         owner.say("#kill");
         owner
@@ -1048,5 +1050,50 @@ fn a_cleric_bot_resurrects_a_players_corpse() {
                     owner.with_model(|m| m.texts.clone())
                 )
             });
+        // the spell lands: the dead player is asked to accept the resurrection (OP_RezzRequest)
+        victim
+            .wait_until(|m| !m.last_rezz_request.is_empty(), Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the victim is asked to accept the resurrection: {e:?} {:?}",
+                    victim.with_model(|m| (m.me.zone_id, m.texts.clone()))
+                )
+            });
+        // the offer back with action 1 (RoF2 Resurrect_Struct: action at 224): the player stands at the corpse again
+        let mut answer = victim.with_model(|m| m.last_rezz_request.clone());
+        assert!(
+            answer.len() >= 228,
+            "the offer is a Resurrect_Struct: {}",
+            answer.len()
+        );
+        answer[224..228].copy_from_slice(&1u32.to_le_bytes());
+        victim.send_raw(eq_rof2::ops::OP_RezzAnswer, answer);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        victim
+            .wait_until(|m| m.zoned_in(), Duration::from_secs(30))
+            .await
+            .expect("the victim is back in the zone");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let (x1, y1) = victim.with_model(|m| (m.me.x, m.me.y));
+        assert!(
+            ((x1 - x0).powi(2) + (y1 - y0).powi(2)).sqrt() < 30.0,
+            "the victim stands at the corpse again: ({x1}, {y1}) from ({x0}, {y0})"
+        );
+        // and the corpse is marked resurrected in the table (MarkCorpseAsResurrected)
+        let mut rezzed: Option<u8> = None;
+        for _ in 0..10 {
+            rezzed = c
+                .query_first(format!(
+                    "SELECT is_rezzed FROM {p}character_corpses WHERE charname = 'Rezvictim'"
+                ))
+                .await
+                .unwrap();
+            if rezzed == Some(1) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        assert_eq!(rezzed, Some(1), "the corpse is marked resurrected");
     });
 }

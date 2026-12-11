@@ -10246,7 +10246,7 @@ zone/questmgr.cpp QuestManager::DoesAugmentFit	present	crates/eq-quest-lua/src/e
 zone/questmgr.cpp QuestManager::EnableRecipe	present	crates/eq-quest-lua/src/recipe_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::EndCurrentDzTask	present	crates/eq-quest-lua/src/eq_world_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::EndQuest	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::FactionValue	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::FactionValue	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/questmgr.cpp QuestManager::FlagInstanceByGroupLeader	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::FlagInstanceByRaidLeader	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::FlyMode	present	crates/eq-quest-lua/src/api.rs	-	

@@ -10283,7 +10283,7 @@ end"#,
         say: false
     }));
     assert!(
-        host.calls().iter().any(|c| c.contains("fv 3 exp ")),
+        host.calls().iter().any(|c| c.contains("fv 7 exp ")),
         "{:?}",
         host.calls()
     );

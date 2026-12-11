@@ -1,7 +1,7 @@
 //! `Bot::DoClassAttacks` (zone/bot.cpp:5306): the taunt, the monk's tiger claw timer and the class attack
 //! (bash, kick, frenzy, the monk specials, backstab) of a bot, on its own timers and skill rules.
 //!
-//! Not yet: bots have no AAs here (`GetAA(aa2HandBash)` reads 0) and the Master Wu message to the owner
+//! Not yet: the Master Wu message to the owner
 //! (`booMonkWuMessage`, an owner option the port does not keep yet: it is off by default).
 
 use crate::Server;
@@ -132,7 +132,7 @@ impl Server {
                 let two_hander_aa = self
                     .bot_item_view(id, SLOT_PRIMARY)
                     .is_some_and(|i| matches!(i.item_type, 1 | 4 | 35))
-                    && self.aa_ranks_of(id, 3) >= 1;
+                    && self.bot_get_aa(id, crate::bot::aas::AA_2H_BASH) >= 1;
                 (large || (skill(sk::BASH) && (shield || two_hander_aa))).then_some(sk::BASH)
             }
             class::RANGER | class::BEASTLORD => skill(sk::KICK).then_some(sk::KICK),

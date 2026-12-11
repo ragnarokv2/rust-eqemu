@@ -1931,6 +1931,11 @@ pub enum MobOp {
     },
     /// `Bot:Escape()` (`Bot::Escape`)
     BotEscape,
+    /// `Bot:SendSpellAnim(target_id, spell_id)` (`Bot::SendSpellAnim`)
+    BotSpellAnim {
+        target: u16,
+        spell: u16,
+    },
     /// `Bot:Camp([save_to_database])` (`Bot::Camp`)
     BotCamp {
         save: bool,

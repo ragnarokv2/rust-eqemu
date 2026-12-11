@@ -659,6 +659,9 @@ async fn summon_brings_the_bots_to_the_owner() {
         !s.entity.npcs[&a].mv.commands.is_empty(),
         "the teleport is queued"
     );
+    // the follow goal is the owner's place, so the AI's NavigateTo does not drop the queued teleport
+    let nav = s.entity.npcs[&a].mv.nav;
+    assert_eq!((nav[0], nav[1], nav[2]), (10.0, 20.0, 30.0));
 }
 
 /// bot_suspend.cpp:20 and bot_release.cpp:20: `_pauseAI` set and cleared, with the count line.

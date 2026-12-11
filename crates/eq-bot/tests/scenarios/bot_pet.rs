@@ -4,7 +4,9 @@
 //! dummy (an NPC with a lot of hit points that does no damage and does not aggro). The bot summons its pet by itself;
 //! the owner targets the dummy and says `^attack`: the pet's damage shows on the dummy; `^release` is
 //! answered (the dummy hits back at whoever hits it, so the pet's fight does not end with it); `^botsummon` brings the
-//! pet to the owner; a camp and a spawn again bring back the same pet. Only what the client sees is asserted. In this crate "bot" is the test
+//! pet to the owner; a camp and a spawn again bring back the pet;
+//! `^petsettype` reclaims the pet
+//! and the magician summons a new one, `^petgetlost` lets it go. Only what the client sees is asserted. In this crate "bot" is the test
 //! client: the EQEmu bot is Botmage. Skips without EQEMU_SERVER_DIR.
 
 #[allow(dead_code, unused_imports)]
@@ -31,7 +33,8 @@ fn a_magician_bot_summons_its_pet_and_the_pet_fights_and_follows() {
     );
     // the pet spells of a magician (SE_SummonPet) and what they summon: the pets table and the pets' NPC types
     tweaks.push(
-        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE effectid1 = 33 AND classes13 <= 20"
+        // and Reclaim Energy (Bots:ReclaimEnergySpellID, 331) that `^petsettype` casts on a pet that is out
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE (effectid1 = 33 AND classes13 <= 20) OR id = 331"
             .to_string(),
     );
     tweaks.push(
@@ -261,6 +264,143 @@ fn a_magician_bot_summons_its_pet_and_the_pet_fights_and_follows() {
             )
         });
 
+        // `^petsettype` (bot_pet.cpp): `current` says what the magician summons, a kind sets it
+        owner.target_id(bot);
+        let said = |line: &'static str| {
+            let owner = &owner;
+            async move {
+                let heard = owner.with_model(|m| m.texts.len());
+                owner.say(line);
+                owner
+                    .wait_until(
+                        move |m| {
+                            m.texts[heard..]
+                                .iter()
+                                .any(|t| t.contains("currently summoning"))
+                        },
+                        Duration::from_secs(10),
+                    )
+                    .await
+                    .expect("the magician says what it summons");
+                owner.with_model(|m| {
+                    m.texts[heard..]
+                        .iter()
+                        .find(|t| t.contains("currently summoning"))
+                        .cloned()
+                        .unwrap()
+                })
+            }
+        };
+        assert_eq!(
+            said("^petsettype current").await,
+            "Botmage says, 'I'm currently summoning auto pets.'"
+        );
+        // a kind with a pet out: the magician reclaims the pet (Reclaim Energy) and summons a new one of that kind
+        let old_pet = pet;
+        let heard = owner.with_model(|m| m.texts.len());
+        owner.say("^petsettype water");
+        owner
+            .wait_until(
+                move |m| {
+                    m.texts[heard..]
+                        .iter()
+                        .any(|t| t == "Botmage says, 'I will now summon water pets.'")
+                        && !m.spawns.contains_key(&old_pet)
+                },
+                Duration::from_secs(15),
+            )
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the old pet is gone: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.iter().rev().take(4).cloned().collect::<Vec<_>>())
+                )
+            });
+        assert_eq!(
+            said("^petsettype current").await,
+            "Botmage says, 'I'm currently summoning water pets.'"
+        );
+        owner
+            .wait_until(
+                move |m| {
+                    m.spawns.values().any(|s| {
+                        s.info.name.starts_with("Botmage`s_pet") && s.info.id as u16 != old_pet
+                    })
+                },
+                Duration::from_secs(60),
+            )
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the magician summons a new pet: {e:?} {:?}",
+                    owner.with_model(|m| (
+                        m.texts.iter().rev().take(6).cloned().collect::<Vec<_>>(),
+                        m.spawns
+                            .values()
+                            .map(|s| (s.info.id, s.info.name.clone()))
+                            .collect::<Vec<_>>()
+                    ))
+                )
+            });
+        let pet = owner.with_model(|m| {
+            m.spawns
+                .values()
+                .find(|s| s.info.name.starts_with("Botmage`s_pet"))
+                .unwrap()
+                .info
+                .id as u16
+        });
+
+        // `^petgetlost` lets the pet go: it leaves the zone and the saved rows are deleted (`DeletePetStats` and the
+        // others)
+        let heard = owner.with_model(|m| m.texts.len());
+        owner.say("^petgetlost");
+        owner
+            .wait_until(
+                move |m| {
+                    m.texts[heard..]
+                        .iter()
+                        .any(|t| t == "1 of your bots released their summoned pet")
+                        && !m.spawns.contains_key(&pet)
+                },
+                Duration::from_secs(10),
+            )
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the pet is let go: {e:?} {:?}",
+                    owner.with_model(|m| m.texts.iter().rev().take(4).cloned().collect::<Vec<_>>())
+                )
+            });
+        let rows: Vec<u32> = c
+            .query(format!(
+                "SELECT pets_index FROM {p}bot_pets WHERE bot_id = {bot_id}"
+            ))
+            .await
+            .unwrap();
+        assert!(rows.is_empty(), "the saved pet is deleted: {rows:?}");
+
+        // the water magician summons again, and that pet is the one that fights below
+        owner
+            .wait_until(
+                |m| {
+                    m.spawns
+                        .values()
+                        .any(|s| s.info.name.starts_with("Botmage`s_pet"))
+                },
+                Duration::from_secs(60),
+            )
+            .await
+            .expect("the magician summons a pet again");
+        let pet = owner.with_model(|m| {
+            m.spawns
+                .values()
+                .find(|s| s.info.name.starts_with("Botmage`s_pet"))
+                .unwrap()
+                .info
+                .id as u16
+        });
+
         // the owner has the group attack the dummy: the pet joins the bot's fight and its swings show
         owner.target_id(dummy);
         owner.say("^attack");
@@ -299,7 +439,13 @@ fn a_magician_bot_summons_its_pet_and_the_pet_fights_and_follows() {
             .await
             .expect("released");
 
-        // `^botsummon` brings the bot and its pet to the owner
+        // `^botsummon` brings the bot and its pet to the owner: the owner has walked far from where they fought, so only the teleport brings them at once (the run of a follower takes
+        // longer than the 1.5 s allowed)
+        let z = owner.with_model(|m| m.me.z);
+        owner
+            .move_to_and_wait(-120.0, 10.0, z, Duration::from_secs(30))
+            .await
+            .expect("the owner walked away");
         let heard = owner.with_model(|m| m.texts.len());
         owner.say("^botsummon spawned");
         owner
@@ -313,14 +459,29 @@ fn a_magician_bot_summons_its_pet_and_the_pet_fights_and_follows() {
             )
             .await
             .expect("summoned");
-        tokio::time::sleep(Duration::from_secs(2)).await;
-        owner.with_model(|m| {
-            let d = |id: u16| {
-                let s = &m.spawns[&id].info;
-                ((s.x - m.me.x).powi(2) + (s.y - m.me.y).powi(2)).sqrt()
-            };
-            assert!(d(bot) < 60.0, "the bot is at the owner: {}", d(bot));
-            assert!(d(pet) < 60.0, "the pet came along: {}", d(pet));
-        });
+        // both are at the owner at once (the teleport), before the pet can walk back to the dummy
+        owner
+            .wait_until(
+                move |m| {
+                    let d = |id: u16| {
+                        m.spawns.get(&id).map_or(f32::MAX, |s| {
+                            ((s.info.x - m.me.x).powi(2) + (s.info.y - m.me.y).powi(2)).sqrt()
+                        })
+                    };
+                    d(bot) < 15.0 && d(pet) < 15.0
+                },
+                Duration::from_millis(1500),
+            )
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the bot and its pet are at the owner: {e:?} {:?}",
+                    owner.with_model(|m| (
+                        (m.me.x, m.me.y),
+                        m.spawns.get(&bot).map(|s| (s.info.x, s.info.y)),
+                        m.spawns.get(&pet).map(|s| (s.info.x, s.info.y))
+                    ))
+                )
+            });
     });
 }

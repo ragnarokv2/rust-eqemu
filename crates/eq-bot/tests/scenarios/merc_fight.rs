@@ -11,6 +11,7 @@ use crate::common;
 use std::time::Duration;
 
 use eq_rof2::ops;
+use mysql_async::prelude::Queryable;
 
 use crate::merc_common::{dummy_type, engage, hire, hire_at, sees_heal, spawn_dummy, tweaks};
 
@@ -591,5 +592,89 @@ fn a_caster_merc_casts_an_area_nuke_on_what_it_fights() {
         );
         gm.auto_attack(false);
         gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}
+
+#[test]
+fn a_merc_defends_its_owner_against_an_npc_that_aggros_it() {
+    // a raider of a faction that scowls at everyone (faction_list.base -2000, the player's race and class
+    // modifiers none) aggros the owner on its own; a player who is no GM is what an NPC aggros. The merc, which
+    // stands beside its owner, takes the raider on (`Merc::CheckHateList`: what hates the owner) without the owner
+    // lifting a finger. A GM spawns the liaison and the raider.
+    let t = tweaks(&[
+        "INSERT INTO {p}faction_list (id, name, base) VALUES (99001, 'merc raiders', -2000)",
+        "INSERT INTO {p}npc_faction (id, name, primaryfaction, ignore_primary_assist) VALUES (99001, 'merc raiders', 99001, 0)",
+        "INSERT INTO {p}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg, aggroradius, assistradius, npc_faction_id) \
+         VALUES (1900082, 'Raider_MercDefend', 1, 1, 1, 100000, 0, 1, 1, 2, 200, 0, 99001)",
+    ]);
+    crate::common::run_with(t, |st| async move {
+        let mut helper = st.new_gm("mercdefgm", "Mercdefgm").await;
+        st.enter(&mut helper, "Mercdefgm").await;
+        let mut owner = st.new_character("mercdefown", "Mercdefown").await;
+        st.enter(&mut owner, "Mercdefown").await;
+        let p = st.prefix.clone();
+        let liaison_type: u32 = st
+            .conn()
+            .await
+            .query_first(format!(
+                "SELECT merchant_id FROM {p}merc_merchant_entries WHERE merc_merchant_entry_id = 1"
+            ))
+            .await
+            .unwrap()
+            .expect("the liaison's npc type");
+        let liaison = crate::merc_common::spawn_npc(&mut helper, liaison_type).await;
+        let known: std::collections::HashSet<u16> =
+            owner.with_model(|m| m.spawns.keys().copied().collect());
+        let mut body = Vec::new();
+        for v in [1u32, u32::from(liaison), 0, 0] {
+            body.extend_from_slice(&v.to_le_bytes());
+        }
+        owner.send_raw(ops::OP_MercenaryHire, body);
+        let last_name = "Mercdefown's Mercenary".to_string();
+        owner
+            .wait_until(
+                |m| {
+                    m.spawns
+                        .iter()
+                        .any(|(k, s)| !known.contains(k) && s.info.last_name == last_name)
+                },
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the hired mercenary spawns");
+        let merc = owner.with_model(|m| {
+            *m.spawns
+                .iter()
+                .find(|(k, s)| !known.contains(k) && s.info.last_name == last_name)
+                .unwrap()
+                .0
+        });
+        let raider = spawn_dummy(&mut helper, 1900082, "Raider_MercDefend").await;
+        owner
+            .wait_until(
+                move |m| {
+                    m.damage_seen
+                        .iter()
+                        .any(|&(t, s, spell, _)| t == raider && s == merc && spell == 0xFFFF)
+                },
+                Duration::from_secs(90),
+            )
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the merc fought the raider: {e:?} {:?}",
+                    owner.with_model(|m| (m.damage_seen.clone(), m.texts.clone()))
+                )
+            });
+        // (the raider went for the owner first: it did hit it)
+        assert!(
+            owner.with_model(|m| m
+                .damage_seen
+                .iter()
+                .any(|&(t, s, _, _)| s == raider && t == m.me.id)),
+            "the raider attacked the owner"
+        );
+        owner.camp(Duration::from_millis(500)).await.expect("camp");
+        helper.camp(Duration::from_millis(500)).await.expect("camp");
     });
 }

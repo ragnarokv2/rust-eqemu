@@ -9,7 +9,7 @@ use crate::gmcmd::{Sep, to_int};
 use crate::gmcmd_rest::CommandHelp;
 
 /// `EQ::skills::SkillTaunt`
-const SKILL_TAUNT: usize = 73;
+pub(super) const SKILL_TAUNT: usize = 73;
 
 impl Server {
     /// `ab_arg` (the actionable word) and its name or class/race argument

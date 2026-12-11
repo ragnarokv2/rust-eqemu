@@ -49,12 +49,19 @@ const FULL: &[&str] = &[
     "damageshieldtypes",
     // Lua Zones:GetGraveyardX... read the graveyard row the zone row names
     "graveyard",
+    // Pet::Pet / NPC::MakePet: what a pet spell summons (a bot's pet too), its equipment set and the beastlord faces
+    "pets",
+    "pets_equipmentset",
+    "pets_equipmentset_entries",
+    "pets_beastlord_data",
     // Zone::LoadLevelEXPMods: read at zone boot with Zone:LevelBasedEXPMods (on in the PEQ rule set); an
     // empty copy would zero every experience gain
     "level_exp_mods",
 ];
 /// empty copies: what the flows write or look up
 const EMPTY: &[&str] = &[
+    // `GetBotSpells` (a bot's spell list is the `npc_spells` row of its class, 3001 + class - 1, with its `bot_spells_entries`)
+    "npc_spells",
     "account",
     // Client:SetAccountFlag / GetAccountFlag
     "account_flags",

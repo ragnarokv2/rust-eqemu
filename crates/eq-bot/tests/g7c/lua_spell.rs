@@ -32,6 +32,8 @@ const GETTERS: &[&str] = &[
     ":Components",
     ":Deities",
     ":DescNum",
+    ":DirectionalEnd",
+    ":DirectionalStart",
     ":DisallowSit",
     ":DispelFlag",
     ":EffectDescNum",
@@ -64,6 +66,7 @@ const GETTERS: &[&str] = &[
     ":PVPResistCalc",
     ":PVPResistCap",
     ":PersistDeath",
+    ":PowerfulFlag",
     ":Player1",
     ":PushBack",
     ":PushUp",
@@ -114,11 +117,14 @@ const PICKS: &[&str] = &[
 
 fn column(columns: &[String], name: &str) -> Option<String> {
     let norm = |s: &str| s.replace('_', "").to_lowercase();
-    // `DispelFlag` is the column `nodispell`
-    let name = if name == "DispelFlag" {
-        "nodispell"
-    } else {
-        name
+    // `DispelFlag` is the column `nodispell`; the directional spells and the powerful flag are the cone angles (columns 194, 195) and column 209
+    // of the row (the dump names them `field194` ...)
+    let name = match name {
+        "DispelFlag" => "nodispell",
+        "DirectionalStart" => "ConeStartAngle",
+        "DirectionalEnd" => "ConeStopAngle",
+        "PowerfulFlag" => "field209",
+        name => name,
     };
     columns
         .iter()

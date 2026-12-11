@@ -406,6 +406,22 @@ pub(crate) fn item_slot_material(item: &crate::item_data::ItemData, slot: u8) ->
 }
 
 impl Npc {
+    /// What the item bonuses and the light are made from: the NPC's `equipment[]`, but a bot's is the bots's inventory
+    /// (`m_inv`), as `Bot::CalcItemBonuses` and `Bot::UpdateEquipmentLight` read it (`equipment[]` of a bot holds
+    /// only the slots that show, `Bot::BotAddEquipItem`).
+    pub fn item_source(&self) -> [Option<Arc<crate::item_data::ItemData>>; 23] {
+        let Some(b) = self.bot.as_deref() else {
+            return self.equipment.clone();
+        };
+        let mut e: [Option<Arc<crate::item_data::ItemData>>; 23] = Default::default();
+        for w in &b.worn {
+            if let Some(s) = e.get_mut(w.slot as usize) {
+                *s = Some(w.item.clone());
+            }
+        }
+        e
+    }
+
     /// Mob::UpdateActiveLight's pick (GetActiveLightType): the innate light, or the equipment's when it is brighter.
     pub fn active_light(&self) -> u8 {
         use crate::inventory_profile::light_type_to_level as lvl;

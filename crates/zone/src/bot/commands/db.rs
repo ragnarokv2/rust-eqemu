@@ -277,3 +277,69 @@ pub async fn delete_bot(db: &Db, bot_id: u32, name: &str, soft_deletes: bool) ->
     ))
     .await
 }
+
+impl crate::Server {
+    /// `Bot::AddBotStartingItems(race_id, class_id)` (bot.cpp:8843): the `bot_starting_items` rows of the race and
+    /// class (and the content filter) that the bot can wear, inserted into `bot_inventories`.
+    pub(crate) async fn bot_add_starting_items(&mut self, bot_id: u32, race: u16, class: u8) {
+        use eq_db_repos::tables::bot_starting_items::BotStartingItems;
+        if !crate::npc::is_player_race(race) || !(1..=16).contains(&class) {
+            return;
+        }
+        let race_bit = crate::item_data::player_race_bit(race);
+        let class_bit = crate::item_data::player_class_bit(u16::from(class));
+        let filter = format!(
+            "(races & {race_bit} OR races = 0) AND (classes & {class_bit} OR classes = 0) {}",
+            self.content.filter_criteria()
+        );
+        let rows = match self.db.conn().await {
+            Ok(mut c) => self
+                .db
+                .repo::<BotStartingItems>()
+                .get_where(&mut c, &filter)
+                .await
+                .unwrap_or_default(),
+            Err(_) => return,
+        };
+        if rows.is_empty() {
+            return;
+        }
+        self.load_items(rows.iter().map(|r| r.item_id).collect())
+            .await;
+        let any_race = self.rules.b("Bots:AllowBotEquipAnyRaceGear");
+        let mut out = vec![];
+        for e in rows {
+            let Some(item) = self.get_item(e.item_id) else {
+                continue;
+            };
+            // Mob::CanClassEquipItem, Mob::CanRaceEquipItem (the base race is the race of a new bot)
+            let class_ok = item.Classes == 65535 || item.Classes & u32::from(class_bit) != 0;
+            let race_ok = item.Races == 65535 || item.Races & u32::from(race_bit) != 0;
+            if class_ok && (race_ok || any_race) {
+                out.push(BotInventories {
+                    bot_id,
+                    slot_id: e.slot_id as u32,
+                    item_id: e.item_id,
+                    inst_charges: u16::from(e.item_charges),
+                    augment_1: e.augment_one,
+                    augment_2: e.augment_two,
+                    augment_3: e.augment_three,
+                    augment_4: e.augment_four,
+                    augment_5: e.augment_five,
+                    augment_6: e.augment_six,
+                    ..Default::default()
+                });
+            }
+        }
+        if out.is_empty() {
+            return;
+        }
+        if let Ok(mut c) = self.db.conn().await {
+            let _ = self
+                .db
+                .repo::<BotInventories>()
+                .insert_many(&mut c, &out)
+                .await;
+        }
+    }
+}

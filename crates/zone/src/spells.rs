@@ -367,6 +367,21 @@ const NO_CAST_ON_PET: u32 = 4045;
 const TARGET_TOO_CLOSE: u32 = 4602;
 
 impl Server {
+    /// `Mob::TrySympatheticProc(target, spell)`: a beneficial proc of a beneficial spell lands on the target, a
+    /// detrimental one on the caster (a cursed item); the other way round for a detrimental spell.
+    pub(crate) async fn try_sympathetic_proc(&mut self, id: u16, target: u16, entry: &SpellData) {
+        if let Some(proc) = self.sympathetic_proc(id, entry)
+            && let Some(ps) = self.spells.get(proc).cloned()
+        {
+            let on = if ps.is_beneficial() == entry.is_beneficial() {
+                target
+            } else {
+                id
+            };
+            self.spell_finished(id, on, &ps).await;
+        }
+    }
+
     /// `TryTwincast` and `TryTriggerOnCastFocusEffect` after a cast landed (out of line: the cast future is big).
     async fn after_cast_foci(
         &mut self,
@@ -376,18 +391,8 @@ impl Server {
         targets: &[u16],
         target: Option<u16>,
     ) {
-        // Mob::TrySympatheticProc: a beneficial proc of a beneficial spell lands on the target, a
-        // detrimental one on the caster (a cursed item); the other way round for a detrimental spell
-        if let Some(t) = target
-            && let Some(proc) = self.sympathetic_proc(id, entry)
-            && let Some(ps) = self.spells.get(proc).cloned()
-        {
-            let on = if ps.is_beneficial() == entry.is_beneficial() {
-                t
-            } else {
-                id
-            };
-            self.spell_finished(id, on, &ps).await;
+        if let Some(t) = target {
+            self.try_sympathetic_proc(id, t, entry).await;
         }
         // Mob::TryTwincast
         // TryTwincast: the focus is the chance of casting it once more for free
@@ -2888,8 +2893,9 @@ mod knight_tests {
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
         let now = crate::unix_now() as u32;
         let c = s.entity.clients.get_mut(&client).unwrap();
-        assert_eq!(c.ptimers.remaining(SPELL_START + 700, now), 60);
-        assert_eq!(c.ptimers.remaining(LINKED_SPELL_REUSE_START + 3, now), 60);
+        // 59 when the clock's second ticked between the cast and `now`
+        assert!((59..=60).contains(&c.ptimers.remaining(SPELL_START + 700, now)));
+        assert!((59..=60).contains(&c.ptimers.remaining(LINKED_SPELL_REUSE_START + 3, now)));
         let start = crate::timer::current_time() / 1000;
         let linked: Vec<_> = c
             .outbox

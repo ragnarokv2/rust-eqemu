@@ -15,6 +15,23 @@ use crate::special_attacks::{
 };
 
 impl Server {
+    /// Who `NPC::Death` pays for a kill of `id`'s: a pet's or merc's kill is its owner's (`GetUltimateOwner`), a merc's
+    /// only when it is in a group or raid with that owner (`give_exp->IsInGroupOrRaid(ultimate_owner)`), else nobody's.
+    pub(crate) fn exp_credit_of(&self, id: u16) -> u16 {
+        let owner = self
+            .entity
+            .npcs
+            .get(&id)
+            .and_then(|n| n.merc.as_deref())
+            .map(|m| m.owner)
+            .filter(|o| self.entity.clients.contains_key(o));
+        match owner {
+            Some(o) if self.mob_in_group_or_raid(id, o, false) => o,
+            Some(_) => 0,
+            None => self.ultimate_owner(id),
+        }
+    }
+
     /// `IsMerc()` of an entity id
     pub(crate) fn is_merc_entity(&self, id: u16) -> bool {
         self.entity.npcs.get(&id).is_some_and(|n| n.merc.is_some())

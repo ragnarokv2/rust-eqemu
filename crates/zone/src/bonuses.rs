@@ -218,6 +218,8 @@ struct Ctx<'a> {
     npc_recommended: bool,
     /// `Spells:NPC_UseFocusFromItems`
     npc_focus: bool,
+    /// a merc: `IsOfClientBotMerc()` (the caps of `CalcCappedItemBonus`, the focus items), no equip or level checks
+    is_merc: bool,
 }
 
 /// Mob::AddItemBonuses for a client. `recommended_override` is the parent's level for augments.
@@ -262,7 +264,7 @@ fn add_item(
     };
     // CalcCappedItemBonus: only a client, bot or merc is capped
     let capped = |cur: i32, v: i32, cap: i32| -> i32 {
-        if cx.is_client {
+        if cx.is_client || cx.is_merc {
             cap.min(cur + bonus(v))
         } else {
             cur + bonus(v)
@@ -366,7 +368,8 @@ fn add_item(
             .push((item.Worn.Effect as u16, item.Worn.Level, additive));
     }
     // a focus effect item (`ItemEffectFocus`, 6): its spell goes through ApplySpellsBonuses with no worn type
-    if item.Focus.Effect > 0 && item.Focus.Type == 6 && (cx.is_client || cx.npc_focus) {
+    if item.Focus.Effect > 0 && item.Focus.Type == 6 && (cx.is_client || cx.is_merc || cx.npc_focus)
+    {
         b.focus_effects
             .push((item.Focus.Effect as u16, item.Focus.Level));
     }
@@ -504,6 +507,25 @@ impl ItemBonuses {
         equipment: &[Option<std::sync::Arc<crate::item_data::ItemData>>],
         rules: &Rules,
     ) -> ItemBonuses {
+        Self::calc_npc_of(level, equipment, rules, false)
+    }
+
+    /// [`Self::calc_npc`] for a merc: it is capped like a client (`CalcCappedItemBonus`, `ProcessItemCaps`) and its
+    /// focus items count whatever `Spells:NPC_UseFocusFromItems` says (`AddItemBonuses`: `IsOfClientBotMerc()`).
+    pub fn calc_merc(
+        level: u8,
+        equipment: &[Option<std::sync::Arc<crate::item_data::ItemData>>],
+        rules: &Rules,
+    ) -> ItemBonuses {
+        Self::calc_npc_of(level, equipment, rules, true)
+    }
+
+    fn calc_npc_of(
+        level: u8,
+        equipment: &[Option<std::sync::Arc<crate::item_data::ItemData>>],
+        rules: &Rules,
+        merc: bool,
+    ) -> ItemBonuses {
         let cx = Ctx {
             level,
             race: 0,
@@ -514,6 +536,7 @@ impl ItemBonuses {
             is_client: false,
             npc_recommended: rules.b("Items:NPCUseRecommendedLevels"),
             npc_focus: rules.b("Spells:NPC_UseFocusFromItems"),
+            is_merc: merc,
         };
         let mut b = ItemBonuses::default();
         let mut serials = crate::item_instance::Serials::default();
@@ -541,6 +564,7 @@ impl ItemBonuses {
             is_client: true,
             npc_recommended: false,
             npc_focus: false,
+            is_merc: false,
         };
         let mut b = ItemBonuses::default();
         for slot in 0..=BONUS_END {

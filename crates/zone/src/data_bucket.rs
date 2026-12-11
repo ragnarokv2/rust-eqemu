@@ -158,10 +158,11 @@ fn filters(s: &BucketScope) -> String {
         "zone_id = 0 AND instance_id = 0".to_string()
     };
     format!(
-        "{} AND {} AND {} AND bot_id = 0 AND {zone}",
+        "{} AND {} AND {} AND {} AND {zone}",
         eq("character_id", s.character_id),
         eq("account_id", s.account_id),
         eq("npc_id", s.npc_id),
+        eq("bot_id", s.bot_id),
     )
 }
 
@@ -335,20 +336,22 @@ async fn bucket_set(db: &Db, scope: &BucketScope, key: &str, value: &str, expire
         }
         None => {
             // the scope goes in as upstream does: character, else account, else npc, else zone
-            let (cid, aid, nid, zid, iid) = if scope.character_id > 0 {
-                (scope.character_id, 0, 0, 0, 0)
+            let (cid, aid, nid, bid, zid, iid) = if scope.character_id > 0 {
+                (scope.character_id, 0, 0, 0, 0, 0)
             } else if scope.account_id > 0 {
-                (0, scope.account_id, 0, 0, 0)
+                (0, scope.account_id, 0, 0, 0, 0)
             } else if scope.npc_id > 0 {
-                (0, 0, scope.npc_id, 0, 0)
+                (0, 0, scope.npc_id, 0, 0, 0)
+            } else if scope.bot_id > 0 {
+                (0, 0, 0, scope.bot_id, 0, 0)
             } else if scope.zone_id > 0 {
-                (0, 0, 0, scope.zone_id, scope.instance_id)
+                (0, 0, 0, 0, scope.zone_id, scope.instance_id)
             } else {
-                (0, 0, 0, 0, 0)
+                (0, 0, 0, 0, 0, 0)
             };
             db.raw(&format!(
                 "INSERT INTO {t} (`key`, `value`, expires, account_id, character_id, npc_id, bot_id, zone_id, instance_id) \
-                 VALUES ('{}', '{}', {expires}, {aid}, {cid}, {nid}, 0, {zid}, {iid})",
+                 VALUES ('{}', '{}', {expires}, {aid}, {cid}, {nid}, {bid}, {zid}, {iid})",
                 esc(parts[0]),
                 esc(&stored)
             ))

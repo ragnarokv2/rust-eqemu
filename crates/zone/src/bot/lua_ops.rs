@@ -128,3 +128,155 @@ mod tests {
         assert_eq!(actions(&mut s), 1);
     }
 }
+
+/// Which of a bot's three timer lists a Lua call names (`BotTimer::is_spell`, `is_disc`, `is_item`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TimerKind {
+    Spell,
+    Disc,
+    Item,
+}
+
+impl TimerKind {
+    pub(crate) fn from_code(k: u8) -> TimerKind {
+        match k {
+            0 => TimerKind::Spell,
+            1 => TimerKind::Disc,
+            _ => TimerKind::Item,
+        }
+    }
+}
+
+impl Server {
+    /// `Bot::GetSpellRecastRemainingTime(spell_id)`, `GetDisciplineReuseRemainingTime(spell_id)` and
+    /// `GetItemReuseRemainingTime(item_id)`: what is left of the timer in ms (0 for none; 0 as the id is the first
+    /// timer of the kind). An id that names no spell or item is 0 here (and says so to the owner: `bot_timer_op`).
+    pub(crate) fn lua_timer_remaining(&self, bot: u16, kind: TimerKind, id: u32) -> u32 {
+        let now = crate::timer::current_time();
+        let Some(b) = self.entity.npcs.get(&bot).and_then(|n| n.bot.as_deref()) else {
+            return 0;
+        };
+        let mut timers = b.spell_ai.timers.clone();
+        match kind {
+            TimerKind::Spell | TimerKind::Disc => {
+                let spell_id = id as u16;
+                let Some(timer_id) = self.lua_timer_spell(id) else {
+                    return 0;
+                };
+                if kind == TimerKind::Spell {
+                    timers.get_spell_recast_remaining_time(spell_id, timer_id, now)
+                } else {
+                    timers.get_disc_reuse_remaining_time(spell_id, timer_id, now)
+                }
+            }
+            TimerKind::Item => {
+                if id != 0 && self.get_item(id).is_none() {
+                    return 0;
+                }
+                let recast_type = self.get_item(id).map_or(0, |i| i.RecastType);
+                timers.get_item_reuse_remaining_time(id, recast_type, now)
+            }
+        }
+    }
+
+    /// The spell timer id of `spells[spell_id].timer_id`; `Some(0)` for spell 0, None for an id that is no spell.
+    fn lua_timer_spell(&self, spell_id: u32) -> Option<u32> {
+        if spell_id == 0 {
+            return Some(0);
+        }
+        let id = u16::try_from(spell_id).ok()?;
+        if !self.spells.is_valid(spell_id) {
+            return None;
+        }
+        self.spells
+            .get(id)
+            .map(|s| s.extra.ints.endur_timer_index as u32)
+    }
+
+    /// The `Lua_Bot` timer calls that write or complain (`Bot::SetSpellRecastTimer`, `SetDisciplineReuseTimer`,
+    /// `SetItemReuseTimer`, the three `Clear...Timer`, and the validity messages of the three gets). `op` 0 is a get
+    /// (only the message of a bad id), 1 a set, 2 a clear; `value` is the recast delay or reuse time in ms (0 for the
+    /// spell's or item's own).
+    pub(crate) fn bot_timer_op(&mut self, bot: u16, op: u8, kind: TimerKind, id: u32, value: u32) {
+        let now = crate::timer::current_time();
+        let spell = self.lua_timer_spell(id);
+        let item = (kind == TimerKind::Item && id != 0).then(|| self.get_item(id));
+        let (msg, bad) = match (op, kind) {
+            (0, TimerKind::Spell) => (
+                "Failed to get spell recast timer.".to_string(),
+                spell.is_none(),
+            ),
+            (0, TimerKind::Disc) => (String::new(), false),
+            (0, TimerKind::Item) => (
+                "Failed to get item reuse timer.".to_string(),
+                item.as_ref().is_some_and(|i| i.is_none()),
+            ),
+            (1, TimerKind::Spell) => (
+                "Failed to set spell recast timer.".to_string(),
+                spell.is_none() || id == 0,
+            ),
+            (1, TimerKind::Disc) => (
+                "Failed to set discipline reuse timer.".to_string(),
+                spell.is_none() || id == 0,
+            ),
+            (1, TimerKind::Item) => (
+                "Failed to set item reuse timer.".to_string(),
+                item.as_ref().is_none_or(|i| i.is_none()),
+            ),
+            (_, TimerKind::Spell) => (format!("{id} is not a valid spell ID."), spell.is_none()),
+            // (upstream's message has a stray quote after the period)
+            (_, TimerKind::Disc) => (format!("{id} is not a valid spell ID.'"), spell.is_none()),
+            (_, TimerKind::Item) => (
+                format!("{id} is not a valid item ID."),
+                item.as_ref().is_some_and(|i| i.is_none()),
+            ),
+        };
+        if bad {
+            if !msg.is_empty() {
+                self.bot_owner_message(bot, &msg);
+            }
+            return;
+        }
+        let recast = |s: &Self, spell_id: u32| {
+            s.spells.get(spell_id as u16).map_or((0, 0), |sp| {
+                (sp.formula.recast_time, sp.formula.recovery_time)
+            })
+        };
+        let (recast_time, recovery_time) = recast(self, id);
+        let item_data = item.flatten();
+        let Some(b) = self
+            .entity
+            .npcs
+            .get_mut(&bot)
+            .and_then(|n| n.bot.as_deref_mut())
+        else {
+            return;
+        };
+        let t = &mut b.spell_ai.timers;
+        let timer_id = spell.unwrap_or(0);
+        match (op, kind) {
+            (1, TimerKind::Spell) => t.set_spell_recast_timer(
+                id as u16,
+                timer_id,
+                recast_time,
+                recovery_time,
+                value,
+                now,
+            ),
+            (1, TimerKind::Disc) => {
+                t.set_disc_reuse_timer(id as u16, timer_id, recast_time, recovery_time, value, now)
+            }
+            (1, TimerKind::Item) => {
+                if let Some(i) = item_data {
+                    t.set_item_reuse_timer(i.ID, i.RecastDelay as i32, i.RecastType, value, now);
+                }
+            }
+            (2, TimerKind::Spell) => t.clear_spell_recast_timer(id as u16, timer_id, now),
+            (2, TimerKind::Disc) => t.clear_disc_reuse_timer(id as u16, timer_id, now),
+            (2, TimerKind::Item) => {
+                t.clear_item_reuse_timer(id, item_data.map_or(0, |i| i.RecastType), now)
+            }
+            _ => {}
+        }
+    }
+}

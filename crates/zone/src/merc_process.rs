@@ -1155,6 +1155,67 @@ pub(crate) mod tests {
         }
     }
 
+    /// zone/merc.cpp:1017-1067: when the number of mobs that hate the merc rises and its confidence check fails, the
+    /// confidence timer starts; when it fires and the check fails again the merc loses confidence and runs (fear
+    /// pathing) instead of fighting, until a check passes. The zone's random source is the scripted one that is out of
+    /// numbers: every roll gives its lowest, so every check with a chance of loss fails.
+    #[tokio::test]
+    async fn a_merc_that_fails_its_confidence_check_runs_and_comes_back() {
+        let (mut s, _o, m, npc) = world(1, vec![]);
+        s.zone.as_mut().unwrap().can_combat = true;
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Scripted::new(&[]));
+        {
+            let n = s.entity.npcs.get_mut(&m).unwrap();
+            n.spawned = true;
+            n.combat.target = Some(npc);
+            n.combat.hate.add(npc, 5, 0);
+            n.position = [10.0, 20.0, 0.0, 0.0];
+            n.merc.as_deref_mut().unwrap().proficiency_id = 0;
+        }
+        {
+            let t = s.entity.npcs.get_mut(&npc).unwrap();
+            t.position = [10.0, 25.0, 0.0, 0.0];
+            t.level = 20;
+            t.max_hp = 100_000;
+            t.current_hp = 100_000;
+            std::sync::Arc::make_mut(&mut t.npc_type).aggroradius = 70;
+            t.combat.hate.add(m, 5, 0);
+            t.combat.target = Some(m);
+        }
+        let lost = |s: &Server| {
+            s.entity.npcs[&m]
+                .merc
+                .as_deref()
+                .unwrap()
+                .ai
+                .lost_confidence
+        };
+        crate::timer::set_for_test(1000);
+        s.merc_process(m).await;
+        assert!(
+            !lost(&s),
+            "the check that starts the timer does not yet run the merc"
+        );
+        assert!(
+            s.entity.npcs[&m]
+                .merc
+                .as_deref()
+                .unwrap()
+                .ai
+                .confidence
+                .enabled()
+        );
+        // the timer (10 s) fires: the second failed check loses the confidence
+        crate::timer::set_for_test(12_000);
+        s.merc_process(m).await;
+        assert!(lost(&s), "the merc lost its confidence");
+        // the mob that frightened it is gone (no hate on the merc, no rating): the next check passes
+        s.entity.npcs.get_mut(&npc).unwrap().combat.hate.clear();
+        crate::timer::set_for_test(23_000);
+        s.merc_process(m).await;
+        assert!(!lost(&s), "the merc regained its confidence");
+    }
+
     /// zone/merc.cpp:947-1385: a grouped, idle merc far from the owner it follows runs to it (a path is queued); an
     /// ungrouped merc does nothing.
     #[tokio::test]

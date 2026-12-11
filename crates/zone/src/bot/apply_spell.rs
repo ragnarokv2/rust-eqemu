@@ -48,7 +48,7 @@ impl Server {
     ) -> Vec<u16> {
         let mut l = vec![];
         let me = self.mob_latin1_name(bot);
-        let mut with = |s: &Self, client: u16, l: &mut Vec<u16>| {
+        let with = |s: &Self, client: u16, l: &mut Vec<u16>| {
             l.push(client);
             if allow_pets && let Some(p) = s.pet_of(client) {
                 l.push(p);

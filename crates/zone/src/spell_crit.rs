@@ -177,12 +177,21 @@ impl Server {
         buffs + aas + items
     }
 
-    /// `GetAA(id)`: the ranks of an AA the client has (0 for an NPC or none).
-    pub(crate) fn aa_ranks_of(&self, id: u16, aa: u32) -> i64 {
+    /// `GetAA(rank_id)`: the ranks of an AA the client has (0 for an NPC or none). The AA constants (aa.h) are rank
+    /// ids, the client's ranks are kept by ability id: the rank's ability is looked up first (none: 0, as the C++).
+    pub(crate) fn aa_ranks_of(&self, id: u16, rank_id: u32) -> i64 {
+        let Some(ability) = self
+            .zone
+            .as_ref()
+            .and_then(|z| z.aa.ability_by_rank(rank_id as i32))
+            .map(|a| a.id)
+        else {
+            return 0;
+        };
         self.entity
             .clients
             .get(&id)
-            .and_then(|c| c.aa.ranks.get(&(aa as i32)))
+            .and_then(|c| c.aa.ranks.get(&ability))
             .map_or(0, |r| i64::from(r.0))
     }
 

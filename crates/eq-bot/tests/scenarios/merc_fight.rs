@@ -11,6 +11,7 @@ use crate::common;
 use std::time::Duration;
 
 use eq_rof2::ops;
+use mysql_async::prelude::Queryable;
 
 use crate::merc_common::{dummy_type, engage, hire, hire_at, sees_heal, spawn_dummy, tweaks};
 
@@ -340,5 +341,341 @@ fn a_merc_takes_up_a_fight_its_owner_started_without_auto_attack() {
             )
         });
         gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}
+
+#[test]
+fn a_healer_merc_cures_its_poisoned_owner() {
+    // a quest script that tells the owner whether it carries the poison
+    let quest = "function event_say(e)\n\
+  if e.message ~= 'poisoned' then return end\n\
+  e.self:Message(15, string.format('POISON %s', tostring(e.self:FindBuff(676))))\n\
+end\n";
+    // Cure Poison (203) as the cleric's cure (spell type 1 << 15), and Tashina (676): a poison counter that lasts
+    // over a minute, which the GM casts on itself
+    let t = tweaks(&[
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (203, 676)",
+        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (6, 1, 203, 32768, 0, 1, 255, 3, 0)",
+    ]);
+    crate::common::run_with_quests(
+        t,
+        &[("global/global_player.lua", quest.to_string())],
+        |st| async move {
+            let (gm, _merc, _name) = hire(&st, "merccure", "Merccure", 2).await;
+            let answers = |m: &eq_bot::Model| {
+                m.texts
+                    .iter()
+                    .filter(|t| t.starts_with("POISON "))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            };
+            gm.say("#castspell 676");
+            let mut was_poisoned = false;
+            let mut cured = false;
+            for _ in 0..40 {
+                let seen = gm.with_model(|m| answers(m).len());
+                gm.say("poisoned");
+                let _ = gm
+                    .wait_until(move |m| answers(m).len() > seen, Duration::from_secs(3))
+                    .await;
+                match gm.with_model(|m| answers(m).pop()).as_deref() {
+                    Some("POISON true") => was_poisoned = true,
+                    Some("POISON false") if was_poisoned => {
+                        cured = true;
+                        break;
+                    }
+                    _ => {}
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            assert!(was_poisoned, "the poison landed on the owner");
+            assert!(cured, "the merc cured the poison");
+            gm.camp(Duration::from_millis(500)).await.expect("camp");
+        },
+    );
+}
+
+#[test]
+fn a_healer_merc_resurrects_a_dead_group_member() {
+    // Reanimation (2168, 150 mana, 6 s) as the cleric's resurrection (spell type 1 << 16)
+    // (the rule `Mercs:ResurrectRadius` is a squared distance, 50 by default: the merc, which stands a few
+    // steps from its owner, would be too far from a corpse beside the owner)
+    let t = tweaks(&[
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 2168",
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Mercs:ResurrectRadius', '10000')",
+        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (7, 1, 2168, 65536, 0, 1, 255, 3, 0)",
+    ]);
+    crate::common::run_with(t, |st| async move {
+        // the owner's own death suspends its merc (`Client::Death`): another member of the group dies instead
+        let (gm, _merc, merc_name) = hire(&st, "mercreza", "Mercreza", 2).await;
+        let mut b = st.new_character("mercrezb", "Mercrezb").await;
+        st.enter(&mut b, "Mercrezb").await;
+        let mut ev_b = b.events();
+        gm.group_invite("Mercrezb");
+        ev_b.wait_for(
+            |e| matches!(e, eq_bot::Event::GroupInvite { .. }),
+            Duration::from_secs(10),
+        )
+        .await
+        .expect("the group invite");
+        b.group_accept("Mercreza");
+        b.wait_until(
+            |m| m.group_members.iter().any(|n| n == &merc_name),
+            Duration::from_secs(15),
+        )
+        .await
+        .expect("the member's group lists the merc");
+        let since = b.op_count(ops::OP_RezzRequest);
+        let b_id = b.with_model(|m| m.me.id);
+        gm.target_id(b_id);
+        gm.say("#kill");
+        let offered = b
+            .wait_op(ops::OP_RezzRequest, since, Duration::from_secs(60))
+            .await;
+        assert!(
+            offered,
+            "the merc offered the dead member a resurrection: {:?}",
+            b.with_model(|m| m.texts.clone())
+        );
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+        b.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}
+
+#[test]
+fn a_melee_dps_merc_casts_its_escape_spell_when_it_holds_the_hate() {
+    // Fade (375, one second, on the caster) as the rogue's escape (spell type 1 << 4); the rogue's own list
+    // (class 9, proficiency 1) has nothing else, so the only cast the owner sees is the escape
+    let t = tweaks(&[
+        &dummy_type(1900076, "Dummy_MercEscape"),
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 375",
+        "INSERT IGNORE INTO {p}merc_spell_lists (merc_spell_list_id, class_id, proficiency_id, name) VALUES (4, 9, 1, 'rogue apprentice')",
+        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (8, 4, 375, 16, 0, 1, 255, 1, 0)",
+    ]);
+    crate::common::run_with(t, |st| async move {
+        let begun = |m: &eq_bot::Model| m.op_counts.get(&ops::OP_BeginCast.0).copied().unwrap_or(0);
+        let (mut gm, _merc, _name) = hire(&st, "mercescape", "Mercescape", 4).await;
+        let dummy = spawn_dummy(&mut gm, 1900076, "Dummy_MercEscape").await;
+        let before = gm.with_model(begun);
+        engage(&gm, dummy);
+        gm.wait_until(move |m| begun(m) > before, Duration::from_secs(90))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the rogue merc cast its escape spell: {e:?} {:?}",
+                    gm.with_model(|m| (m.damage_seen.clone(), m.texts.clone()))
+                )
+            });
+        gm.auto_attack(false);
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}
+
+#[test]
+fn a_tank_merc_taunts_a_target_whose_hate_its_owner_holds() {
+    // Mercenary Taunt (17189) as the warrior's nuke (spell type 1): a tank taunts when it is not the top of the
+    // target's hate list (`Merc::CheckTaunt`); the warrior's own list (class 1, proficiency 1) has nothing else
+    let t = tweaks(&[
+        &dummy_type(1900077, "Dummy_MercTaunt"),
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (17189, 30698)",
+        "INSERT IGNORE INTO {p}merc_spell_lists (merc_spell_list_id, class_id, proficiency_id, name) VALUES (5, 1, 1, 'warrior apprentice')",
+        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (9, 5, 17189, 1, 0, 1, 255, 1, 0)",
+    ]);
+    crate::common::run_with(t, |st| async move {
+        let begun = |m: &eq_bot::Model| m.op_counts.get(&ops::OP_BeginCast.0).copied().unwrap_or(0);
+        let (mut gm, merc, _name) = hire(&st, "merctank", "Merctank", 1).await;
+        let dummy = spawn_dummy(&mut gm, 1900077, "Dummy_MercTaunt").await;
+        // the merc joins the fight and, its swings making the most hate, holds the top of the dummy's hate list
+        gm.target_id(dummy);
+        gm.say("#damage 1");
+        gm.wait_until(
+            move |m| {
+                m.damage_seen
+                    .iter()
+                    .any(|&(t, s, spell, _)| t == dummy && s == merc && spell == 0xFFFF)
+            },
+            Duration::from_secs(60),
+        )
+        .await
+        .expect("the merc fights");
+        // (the merc's own taunt recasts after 6 s: wait that out first)
+        tokio::time::sleep(Duration::from_secs(8)).await;
+        let before = gm.with_model(begun);
+        // the owner's own taunt (Ageless Enmity, 1000 hate) takes the top of the hate list whatever the merc's
+        // swings made: the tank has to take it back (the owner's own cast is no packet to itself, so the one it
+        // sees is the merc's)
+        gm.say("#castspell 30698");
+        gm.wait_until(move |m| begun(m) > before, Duration::from_secs(30))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the tank merc taunted: {e:?} {:?}",
+                    gm.with_model(|m| m.texts.clone())
+                )
+            });
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}
+
+#[test]
+fn a_melee_dps_merc_casts_its_in_combat_buff_on_itself_only_while_fighting() {
+    // Briarbark (8595, a self buff with a cast time) as the rogue's in-combat buff (spell type 1 << 10); a rogue
+    // casts it in `AI_EngagedCastCheck` only, so the owner sees no cast before the fight
+    let t = tweaks(&[
+        &dummy_type(1900078, "Dummy_MercCombatBuff"),
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 8595",
+        "INSERT IGNORE INTO {p}merc_spell_lists (merc_spell_list_id, class_id, proficiency_id, name) VALUES (4, 9, 1, 'rogue apprentice')",
+        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (10, 4, 8595, 1024, 0, 1, 255, 1, 0)",
+    ]);
+    crate::common::run_with(t, |st| async move {
+        let begun = |m: &eq_bot::Model| m.op_counts.get(&ops::OP_BeginCast.0).copied().unwrap_or(0);
+        let (mut gm, _merc, _name) = hire(&st, "merccombatbuff", "Merccombatbuff", 4).await;
+        let dummy = spawn_dummy(&mut gm, 1900078, "Dummy_MercCombatBuff").await;
+        // at rest for a while: no cast
+        tokio::time::sleep(Duration::from_secs(8)).await;
+        let before = gm.with_model(begun);
+        assert_eq!(before, 0, "no cast before the fight");
+        engage(&gm, dummy);
+        gm.wait_until(move |m| begun(m) > before, Duration::from_secs(90))
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the rogue merc cast its buff in the fight: {e:?} {:?}",
+                    gm.with_model(|m| m.texts.clone())
+                )
+            });
+        gm.auto_attack(false);
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}
+
+#[test]
+fn a_caster_merc_casts_an_area_nuke_on_what_it_fights() {
+    // Sand Storm (1030, an area nuke around the target, 20 units) beside Blast of Cold on the wizard's list: with
+    // three dummies standing together, the Balanced stance's targeted area nuke wants two near the target
+    let t = tweaks(&[
+        &dummy_type(1900079, "Dummy_MercAe"),
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id = 1030",
+        "INSERT IGNORE INTO {p}merc_spell_list_entries (merc_spell_list_entry_id, merc_spell_list_id, spell_id, spell_type, stance_id, minlevel, maxlevel, slot, procChance) VALUES (11, 2, 1030, 1, 0, 1, 255, 2, 0)",
+    ]);
+    crate::common::run_with(t, |st| async move {
+        let (mut gm, merc, _name) = hire_at(&st, "mercae", "Mercae", 3, 20).await;
+        let mut dummies = vec![spawn_dummy(&mut gm, 1900079, "Dummy_MercAe").await];
+        for _ in 0..2 {
+            dummies.push(crate::merc_common::spawn_npc(&mut gm, 1900079).await);
+        }
+        engage(&gm, dummies[0]);
+        // the area nuke lands on the dummy the merc fights (the others are not on the merc's hate list: an NPC's
+        // area spell reaches an NPC only by hate or faction) and never on the owner standing beside it
+        let first = dummies[0];
+        gm.wait_until(
+            move |m| {
+                m.damage_seen
+                    .iter()
+                    .any(|&(t, s, spell, _)| t == first && s == merc && spell == 1030)
+            },
+            Duration::from_secs(120),
+        )
+        .await
+        .unwrap_or_else(|e| {
+            panic!(
+                "the area nuke hit the dummy: {e:?} {:?}",
+                gm.with_model(|m| m.damage_seen.clone())
+            )
+        });
+        let me = gm.with_model(|m| m.me.id);
+        assert!(
+            gm.with_model(|m| m
+                .damage_seen
+                .iter()
+                .all(|&(t, _, spell, _)| !(t == me && spell == 1030))),
+            "the owner took no area nuke of its merc"
+        );
+        gm.auto_attack(false);
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
+    });
+}
+
+#[test]
+fn a_merc_defends_its_owner_against_an_npc_that_aggros_it() {
+    // a raider of a faction that scowls at everyone (faction_list.base -2000, the player's race and class
+    // modifiers none) aggros the owner on its own; a player who is no GM is what an NPC aggros. The merc, which
+    // stands beside its owner, takes the raider on (`Merc::CheckHateList`: what hates the owner) without the owner
+    // lifting a finger. A GM spawns the liaison and the raider.
+    let t = tweaks(&[
+        "INSERT INTO {p}faction_list (id, name, base) VALUES (99001, 'merc raiders', -2000)",
+        "INSERT INTO {p}npc_faction (id, name, primaryfaction, ignore_primary_assist) VALUES (99001, 'merc raiders', 99001, 0)",
+        "INSERT INTO {p}npc_types (id, name, level, race, class, hp, gender, bodytype, mindmg, maxdmg, aggroradius, assistradius, npc_faction_id) \
+         VALUES (1900082, 'Raider_MercDefend', 1, 1, 1, 100000, 0, 1, 1, 2, 200, 0, 99001)",
+    ]);
+    crate::common::run_with(t, |st| async move {
+        let mut helper = st.new_gm("mercdefgm", "Mercdefgm").await;
+        st.enter(&mut helper, "Mercdefgm").await;
+        let mut owner = st.new_character("mercdefown", "Mercdefown").await;
+        st.enter(&mut owner, "Mercdefown").await;
+        let p = st.prefix.clone();
+        let liaison_type: u32 = st
+            .conn()
+            .await
+            .query_first(format!(
+                "SELECT merchant_id FROM {p}merc_merchant_entries WHERE merc_merchant_entry_id = 1"
+            ))
+            .await
+            .unwrap()
+            .expect("the liaison's npc type");
+        let liaison = crate::merc_common::spawn_npc(&mut helper, liaison_type).await;
+        let known: std::collections::HashSet<u16> =
+            owner.with_model(|m| m.spawns.keys().copied().collect());
+        let mut body = Vec::new();
+        for v in [1u32, u32::from(liaison), 0, 0] {
+            body.extend_from_slice(&v.to_le_bytes());
+        }
+        owner.send_raw(ops::OP_MercenaryHire, body);
+        let last_name = "Mercdefown's Mercenary".to_string();
+        owner
+            .wait_until(
+                |m| {
+                    m.spawns
+                        .iter()
+                        .any(|(k, s)| !known.contains(k) && s.info.last_name == last_name)
+                },
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the hired mercenary spawns");
+        let merc = owner.with_model(|m| {
+            *m.spawns
+                .iter()
+                .find(|(k, s)| !known.contains(k) && s.info.last_name == last_name)
+                .unwrap()
+                .0
+        });
+        let raider = spawn_dummy(&mut helper, 1900082, "Raider_MercDefend").await;
+        owner
+            .wait_until(
+                move |m| {
+                    m.damage_seen
+                        .iter()
+                        .any(|&(t, s, spell, _)| t == raider && s == merc && spell == 0xFFFF)
+                },
+                Duration::from_secs(90),
+            )
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the merc fought the raider: {e:?} {:?}",
+                    owner.with_model(|m| (m.damage_seen.clone(), m.texts.clone()))
+                )
+            });
+        // (the raider went for the owner first: it did hit it)
+        assert!(
+            owner.with_model(|m| m
+                .damage_seen
+                .iter()
+                .any(|&(t, s, _, _)| s == raider && t == m.me.id)),
+            "the raider attacked the owner"
+        );
+        owner.camp(Duration::from_millis(500)).await.expect("camp");
+        helper.camp(Duration::from_millis(500)).await.expect("camp");
     });
 }

@@ -1241,6 +1241,25 @@ mod combat_tests {
         assert!(s.entity.npcs[&m].is_engaged());
     }
 
+    /// `Mob::IsAttackAllowed` reads `GetOwner()`, which is a merc's owner: a merc never attacks the client that
+    /// hired it, and its detrimental area spells reach the NPCs around, not the owner and not its own side.
+    #[tokio::test]
+    async fn a_merc_fights_on_its_owners_side() {
+        let (s, owner, m, npc) = world(12, vec![]);
+        assert_eq!(s.ultimate_owner(m), owner);
+        assert!(!s.attack_allowed(m, owner), "not its owner");
+        assert!(s.attack_allowed(m, npc));
+        assert!(
+            s.spell_affects(m, npc, true),
+            "a detrimental area spell reaches the NPC"
+        );
+        assert!(!s.spell_affects(m, owner, true), "not the owner");
+        assert!(
+            s.spell_affects(m, owner, false),
+            "a beneficial one reaches the owner"
+        );
+    }
+
     /// zone/merc.cpp:1215-1330: a merc at combat range swings (the target loses hit points over some rounds); a
     /// caster merc never does.
     #[tokio::test]

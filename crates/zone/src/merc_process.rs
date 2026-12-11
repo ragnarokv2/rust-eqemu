@@ -2,10 +2,8 @@
 //! `FindTarget`, `MercMeditate`, `Sit`/`Stand` and `EntityList::GetHatedCount`. Run once per pass over the zone's
 //! mercs before the NPC loop (which leaves a merc alone: `Merc::Process` never calls `NPC::Process`).
 //!
-//! shortcuts: the swings (the main hand and off hand rounds, `DoClassAttacks`, flurry) are the NPC melee tick's
-//! (`npc_melee_tick`, which leaves a caster merc alone), as the bots' are; the regeneration of the 6 second tic,
-//! the hit point update and `DoEnduranceUpkeep` are merc_calc.rs's; the packet that tells the clients the
-//! target's position (`SentPositionPacket`) is not ported.
+//! The swings and `DoClassAttacks` are merc_combat.rs's; the regeneration of the 6 second tic, the hit point
+//! update and `DoEnduranceUpkeep` are merc_calc.rs's. shortcut: `SetRunAnimSpeed` is not modeled.
 
 use crate::Server;
 use crate::merc_ai::{CASTERDPS, HEALER};
@@ -108,7 +106,28 @@ impl Server {
         if stunned || mezzed {
             return;
         }
-        self.merc_ai_process(id).await;
+        Box::pin(self.merc_ai_process(id)).await;
+    }
+
+    /// `Mob::SentPositionPacket(0, 0, 0, 0, 0)`: where the merc stands, to every client (it never moves them by it).
+    pub(crate) fn merc_sent_position_packet(&mut self, id: u16) {
+        use crate::client::{float_to_eq10, float_to_eq12, float_to_eq19};
+        let Some(p) = self.entity.npcs.get(&id).map(|n| n.position) else {
+            return;
+        };
+        let mut u: crate::structs::emu::PlayerPositionUpdateServer_Struct = crate::pod::zeroed();
+        u.spawn_id = id;
+        u.set_x_pos(float_to_eq19(p[0]));
+        u.set_y_pos(float_to_eq19(p[1]));
+        u.set_z_pos(float_to_eq19(p[2]));
+        u.set_heading(float_to_eq12(p[3]));
+        u.set_delta_heading(float_to_eq10(0.0));
+        self.entity.queue_clients(
+            None,
+            false,
+            eq_rof2::ops::OP_ClientUpdate,
+            crate::pod::bytes(&u),
+        );
     }
 
     /// Runs `f` with the movement context of the zone and the merc; the position updates it queues go out.
@@ -605,6 +624,10 @@ impl Server {
                 }
             }
             if self.merc_position_around(id, t, tp, class, melee_distance) {
+                return;
+            }
+            // the swings
+            if Box::pin(self.merc_attack_rounds(id, t)).await {
                 return;
             }
         } else {
@@ -1126,5 +1149,90 @@ pub(crate) mod tests {
         crate::timer::set_for_test(5000);
         s2.merc_process(m2).await;
         assert!(s2.entity.npcs[&m2].mv.commands.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod combat_tests {
+    use super::tests::{entry, heal, world};
+    use crate::merc_ai::spell_type as st;
+
+    /// zone/merc.cpp:3977: a warrior merc of level 6 and up kicks or bashes and its class attack timer takes the reuse.
+    #[tokio::test]
+    async fn a_warrior_merc_uses_its_class_attack_then_waits() {
+        let (mut s, _o, m, npc) = world(1, vec![]);
+        s.entity.npcs.get_mut(&m).unwrap().combat.target = Some(npc);
+        crate::timer::set_for_test(5000);
+        assert!(
+            s.entity
+                .npcs
+                .get_mut(&m)
+                .unwrap()
+                .combat
+                .classattack
+                .check_reset(false)
+        );
+        s.merc_do_class_attacks(m, npc).await;
+        assert!(
+            !s.entity
+                .npcs
+                .get_mut(&m)
+                .unwrap()
+                .combat
+                .classattack
+                .check_reset(false)
+        );
+    }
+
+    /// zone/merc.cpp:1215-1330: a merc at combat range swings (the target loses hit points over some rounds); a
+    /// caster merc never does.
+    #[tokio::test]
+    async fn a_merc_swings_and_a_caster_does_not() {
+        for (class, swings) in [(1u8, true), (12, false)] {
+            let (mut s, _o, m, npc) = world(class, vec![]);
+            {
+                let n = s.entity.npcs.get_mut(&m).unwrap();
+                let t = std::sync::Arc::make_mut(&mut n.npc_type);
+                t.combat.min_damage = 20;
+                t.combat.max_damage = 40;
+                t.combat.attack_delay = 20;
+                n.combat.target = Some(npc);
+                n.position = [1.0, 1.0, 0.0, 0.0];
+            }
+            {
+                let t = s.entity.npcs.get_mut(&npc).unwrap();
+                t.position = [1.0, 2.0, 0.0, 0.0];
+                t.max_hp = 100_000;
+                t.current_hp = 100_000;
+                t.combat.hate.add(m, 1, 0);
+            }
+            for i in 1..60 {
+                crate::timer::set_for_test(i * 3000);
+                s.merc_attack_rounds(m, npc).await;
+            }
+            let hurt = s.entity.npcs[&npc].current_hp < 100_000;
+            assert_eq!(hurt, swings, "class {class}");
+        }
+    }
+
+    /// zone/merc.cpp:4090: a merc that dies is saved and suspended (its owner is in the zone), or depops.
+    #[tokio::test]
+    async fn a_dying_merc_is_suspended_or_goes() {
+        let (mut s, _o, m, _n) = world(1, vec![]);
+        s.entity.npcs.get_mut(&m).unwrap().current_hp = 0;
+        s.merc_death(m).await;
+        let n = &s.entity.npcs[&m];
+        assert!(n.p_depop, "the merc is gone from the zone");
+    }
+
+    /// zone/merc.cpp:1571-1625: `AIDoSpellCast` starts the cast with the cast time the spell has and hands back the
+    /// time the target may be tried again, `now + cast time + 100`.
+    #[tokio::test]
+    async fn the_cast_finish_time_is_the_cast_time_plus_a_little() {
+        let (mut s, owner, m, _n) = world(2, vec![entry(900, st::HEAL, 1)]);
+        s.spells.insert_for_test(heal(900, 3000));
+        crate::timer::set_for_test(1000);
+        let until = s.merc_ai_do_spell_cast(m, 900, owner, -1);
+        assert_eq!(until, Some(1000 + 3000 + 100));
     }
 }

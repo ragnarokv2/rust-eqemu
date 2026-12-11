@@ -801,10 +801,17 @@ impl Server {
             .map(|(&id, _)| id)
     }
 
-    /// `(IsPet() || IsTempPet()) && IsPetOwnerOfClientBot()`: the owning client of a pet.
+    /// `(IsPet() || IsTempPet()) && IsPetOwnerOfClientBot()`: the owning client or bot of a pet.
     pub(crate) fn pet_bonus_owner(&self, id: u16) -> Option<u16> {
         let owner = self.entity.npcs.get(&id)?.pet.as_ref()?.owner;
-        self.entity.clients.contains_key(&owner).then_some(owner)
+        // `IsPetOwnerOfClientBot`: a client or a bot
+        (self.entity.clients.contains_key(&owner)
+            || self
+                .entity
+                .npcs
+                .get(&owner)
+                .is_some_and(|n| n.bot.is_some()))
+        .then_some(owner)
     }
 
     /// `owner->aabonuses.PetFlurry + spellbonuses.PetFlurry` (the item bonuses are not computed).

@@ -4340,6 +4340,38 @@ functions	zone/bot.cpp Bot::GetHandToHandDamage	present	crates/zone/src/combat.r
 lua-api	Bot:IsSitting	present	crates/eq-quest-lua/src/api.rs	read!("IsSitting"
 lua-api	Bot:IsStanding	present	crates/eq-quest-lua/src/api.rs	m.add_method("IsStanding"
 lua-api	Bot:GetOwner	present	crates/eq-quest-lua/src/api.rs	a bot's owner is the client of its owner's character
+functions	zone/bot.cpp Bot::CalcAGI	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
+functions	zone/bot.cpp Bot::CalcCHA	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
+functions	zone/bot.cpp Bot::CalcDEX	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
+functions	zone/bot.cpp Bot::CalcINT	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
+functions	zone/bot.cpp Bot::CalcSTA	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
+functions	zone/bot.cpp Bot::CalcWIS	present	crates/zone/src/bot/calc.rs	pub fn calc_stat
+functions	zone/bot.cpp Bot::CalcCR	present	crates/zone/src/bot/calc.rs	pub fn calc_resist
+functions	zone/bot.cpp Bot::CalcCorrup	present	crates/zone/src/bot/calc.rs	pub fn calc_resist
+functions	zone/bot.cpp Bot::CalcDR	present	crates/zone/src/bot/calc.rs	pub fn calc_resist
+functions	zone/bot.cpp Bot::CalcFR	present	crates/zone/src/bot/calc.rs	pub fn calc_resist
+functions	zone/bot.cpp Bot::CalcPR	present	crates/zone/src/bot/calc.rs	pub fn calc_resist
+functions	zone/bot.cpp Bot::GetMaxAGI	present	crates/zone/src/bot/calc.rs	pub fn get_max_stat
+functions	zone/bot.cpp Bot::GetMaxCHA	present	crates/zone/src/bot/calc.rs	pub fn get_max_stat
+functions	zone/bot.cpp Bot::GetMaxDEX	present	crates/zone/src/bot/calc.rs	pub fn get_max_stat
+functions	zone/bot.cpp Bot::GetMaxINT	present	crates/zone/src/bot/calc.rs	pub fn get_max_stat
+functions	zone/bot.cpp Bot::GetMaxSTA	present	crates/zone/src/bot/calc.rs	pub fn get_max_stat
+functions	zone/bot.cpp Bot::GetMaxWIS	present	crates/zone/src/bot/calc.rs	pub fn get_max_stat
+functions	zone/bot.cpp Bot::GetMaxCR	present	crates/zone/src/bot/calc.rs	pub fn get_max_resist
+functions	zone/bot.cpp Bot::GetMaxCorrup	present	crates/zone/src/bot/calc.rs	pub fn get_max_resist
+functions	zone/bot.cpp Bot::GetMaxDR	present	crates/zone/src/bot/calc.rs	pub fn get_max_resist
+functions	zone/bot.cpp Bot::GetMaxFR	present	crates/zone/src/bot/calc.rs	pub fn get_max_resist
+functions	zone/bot.cpp Bot::GetMaxPR	present	crates/zone/src/bot/calc.rs	pub fn get_max_resist
+functions	zone/bot.cpp Bot::CalcHPRegen	present	crates/zone/src/bot/process.rs	+ group_regen
+functions	zone/bot.cpp Bot::CalcRestState	present	crates/zone/src/bot/process.rs	// CalcRestState
+functions	zone/bot.cpp Bot::SetSurname	present	crates/zone/src/bot/commands/settings.rs	Name::Surname => b.surname = text.clone()
+functions	zone/bot.cpp Bot::SetTitle	present	crates/zone/src/bot/commands/settings.rs	Name::Title => b.title = text.clone()
+functions	zone/bot.cpp Bot::SetSuffix	present	crates/zone/src/bot/commands/settings.rs	Name::Suffix => b.suffix = text.clone()
+functions	zone/bot.cpp Bot::GetExpansionBitmask	present	crates/zone/src/bot/spawn.rs	e.expansion_bitmask = b.expansion_bitmask
+functions	zone/bot.cpp Bot::SetExpansionBitmask	present	crates/zone/src/bot/spawn.rs	expansion_bitmask: e.expansion_bitmask
+functions	zone/bot.cpp Bot::SetBotID	present	crates/zone/src/bot/spawn.rs	bot_id: e.bot_id
+functions	zone/bot.cpp Bot::SetBotSpellID	present	crates/zone/src/bot/spawn.rs	spells_id: spell_id
+functions	zone/bot.cpp EntityList::RemoveBot	excluded		the bot list is the NPC list: a bot leaves it with its entity (remove_entity), there is no second list to erase from
 functions	zone/bot_database.cpp BotDatabase::LoadBotCommandSettings	present	crates/zone/src/bot/commands/mod.rs	SELECT `bot_command`, `access`, `aliases` FROM
 functions	zone/bot_database.cpp join_pair	present	crates/zone/src/bot/commands/mod.rs	REPLACE INTO `{table}`(`bot_command`, `access`) VALUES
 functions	zone/bot_database.cpp BotDatabase::UpdateInjectedBotCommandSettings	present	crates/zone/src/bot/commands/mod.rs	New Bot Command{} Added

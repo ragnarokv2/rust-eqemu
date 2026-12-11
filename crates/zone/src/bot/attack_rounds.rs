@@ -6,7 +6,6 @@
 use crate::Server;
 use crate::combat::FormulaRandom;
 use crate::combat::extra_attacks;
-use crate::item_instance::{ItemInstance, Serials};
 use eq_formulas::mob::{Mob, class, skill};
 use eq_formulas::rng::EqRandom;
 
@@ -16,25 +15,9 @@ const NPC_FLURRY: u32 = 1045;
 const CHAT_NPC_FLURRY: u32 = 305;
 
 impl Server {
-    /// The bot's worn item as an instance (`GetBotItem(slot)`), for the proc code that reads one.
-    fn bot_worn_instance(&self, id: u16, slot: i32) -> Option<ItemInstance> {
-        let w = self
-            .entity
-            .npcs
-            .get(&id)?
-            .bot
-            .as_deref()?
-            .worn
-            .iter()
-            .find(|w| i32::from(w.slot) == slot)?;
-        let mut i = ItemInstance::new(w.item.clone(), w.charges, &mut Serials::default());
-        i.charges = w.charges;
-        Some(i)
-    }
-
     /// `TryCombatProcs(item, tar, hand)` of the bot's hand, then (`defensive`) `TriggerDefensiveProcs`.
     async fn bot_hand_procs(&mut self, id: u16, target: u16, hand: i32, defensive: bool) {
-        let inst = self.bot_worn_instance(id, hand);
+        let inst = self.bot_worn_instance(id, hand as i16);
         Box::pin(self.try_combat_procs(id, target, hand, inst)).await;
         if defensive {
             Box::pin(self.trigger_defensive_procs(id, target, hand)).await;

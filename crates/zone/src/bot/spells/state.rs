@@ -585,6 +585,7 @@ mod tests {
             base_settings: Default::default(),
             inspect_message: String::new(),
             raid: Default::default(),
+            calc: Default::default(),
             worn: Default::default(),
             process: Default::default(),
         };

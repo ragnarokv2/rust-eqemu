@@ -857,4 +857,43 @@ mod tests {
         assert_eq!(get(&s, np, "IsPetOwnerOfClientBot"), Some(0.0));
         assert_eq!(get(&s, np, "IsPetOwnerNPC"), Some(1.0));
     }
+    /// `IsPetOwnerOfClientBot`: the pet of a bot reads its owner's buffs for `GetPetACBonusFromOwner` and the like.
+    #[tokio::test]
+    async fn a_bots_pet_reads_the_bots_pet_bonuses() {
+        use crate::spell_effects::tests::spell;
+        let (mut s, bot, npc, _owner) = crate::bot::spells::casting::tests::world().await;
+        let mut sp = spell(985, 397, 7, 100, false);
+        sp.name = "Pet armor".into();
+        s.spells.insert_for_test(sp.clone());
+        let row = eq_db_repos::tables::character_buffs::CharacterBuffs {
+            spell_id: 985,
+            caster_level: 20,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        s.add_spell_buff(bot, &sp, crate::buffs::Buff { row, caster: bot })
+            .unwrap();
+        let mut st = crate::pets::PetState::new(bot, b"X".to_vec(), pet_type::NORMAL, 5, 0);
+        st.owner_npc = true;
+        st.owner_bot = true;
+        let mut p =
+            crate::npc::Npc::new(std::sync::Arc::new(Default::default()), 0, [0.0; 4], None);
+        p.pet = Some(st);
+        let pet = s.add_npc(p);
+        // an NPC caster's pet has no such owner
+        let mut st = crate::pets::PetState::new(npc, b"Y".to_vec(), pet_type::NORMAL, 5, 0);
+        st.owner_npc = true;
+        let mut q =
+            crate::npc::Npc::new(std::sync::Arc::new(Default::default()), 0, [0.0; 4], None);
+        q.pet = Some(st);
+        let npc_pet = s.add_npc(q);
+        assert_eq!(s.pet_bonus_owner(pet), Some(bot));
+        assert_eq!(s.pet_bonus_owner(npc_pet), None);
+        s.refresh_pet_owner_bonuses();
+        assert_eq!(s.entity.npcs[&pet].pet.as_ref().unwrap().owner_bonus.ac, 7);
+        assert_eq!(
+            s.entity.npcs[&npc_pet].pet.as_ref().unwrap().owner_bonus.ac,
+            0
+        );
+    }
 }

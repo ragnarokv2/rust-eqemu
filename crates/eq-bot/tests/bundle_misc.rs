@@ -19,8 +19,14 @@ mod gm_commands;
 mod gm_destructive;
 #[path = "scenarios/gm_sub_commands.rs"]
 mod gm_sub_commands;
+#[path = "scenarios/merc_common.rs"]
+mod merc_common;
+#[path = "scenarios/merc_fight.rs"]
+mod merc_fight;
 #[path = "scenarios/merc_hire.rs"]
 mod merc_hire;
+#[path = "scenarios/merc_zoned.rs"]
+mod merc_zoned;
 #[path = "scenarios/opcodes.rs"]
 mod opcodes;
 #[path = "scenarios/quest_events_g7b.rs"]

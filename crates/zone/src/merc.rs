@@ -872,6 +872,16 @@ impl Server {
             if (option as usize) < num {
                 let stance = t.stances[(option as usize).min(MAX_MERC_STANCE_ID - 1)];
                 c.merc_info[slot].stance = stance;
+                // merc->SetStance(mercTemplate->Stances[option])
+                let merc = c.merc_id;
+                if let Some(m) = self
+                    .entity
+                    .npcs
+                    .get_mut(&merc)
+                    .and_then(|n| n.merc.as_deref_mut())
+                {
+                    m.stance = stance;
+                }
                 log!(Mercenaries, "Set Stance: {} for slot {}", stance, slot);
             }
         }

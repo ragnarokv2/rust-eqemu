@@ -4411,3 +4411,7 @@ functions	zone/botspellsai.cpp Bot::GetBestBotSpellForMez	excluded		called by no
 functions	zone/botspellsai.cpp Bot::GetBestBotSpellForResistDebuff	excluded		called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)
 functions	zone/botspellsai.cpp Bot::GetBestBotSpellForRez	excluded		called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)
 functions	zone/botspellsai.cpp Bot::GetDebuffBotSpell	excluded		called by nothing upstream (grep zone/); the bot AI picks these spell types from the prioritized list (bot_prioritized_spells_by_type)
+rules	Bots:PreventBotCampOnFD	excluded		no reader: the rule is declared in common/ruletypes.h and nothing in zone/ world/ common/ reads it (grep)
+rules	Bots:PreventBotCampOnEngaged	excluded		no reader: the rule is declared in common/ruletypes.h and nothing in zone/ world/ common/ reads it (grep)
+rules	Bots:AllowApplyPotionCommand	excluded		only bot_command_apply_potion reads it, which is declared in bot_command.h but never registered with bot_command_add, so no `^` line reaches it (grep zone/)
+rules	Bots:RestrictApplyPotionToRogue	excluded		only bot_command_apply_potion reads it, which is declared in bot_command.h but never registered with bot_command_add, so no `^` line reaches it (grep zone/)

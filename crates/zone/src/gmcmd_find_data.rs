@@ -25,6 +25,7 @@ impl Server {
             "FindRecipe" => self.find_recipe(id, sep).await,
             "FindAccount" => self.find_account(id, sep).await,
             "FindCharacter" => self.find_character(id, sep).await,
+            "FindBot" => self.find_bot(id, sep).await,
             _ => return false,
         }
         true
@@ -457,6 +458,68 @@ impl Server {
                 &format!("Character '{name}' is not attached to an account."),
             ),
         }
+    }
+
+    /// `FindBot` (gm_commands/find/find_bot.cpp). As upstream, an empty answer prints "No bots found" and
+    /// still goes on to the "0 Bots found" line.
+    async fn find_bot(&mut self, id: u16, sep: &Sep) {
+        let t = self.db.t("bot_data");
+        self.writer.flush_all().await;
+        if sep.is_number(2) {
+            let bid = u32::try_from(to_int(&sep.a(2)).max(0)).unwrap_or(0);
+            let rows = self
+                .db
+                .raw(&format!(
+                    "SELECT bot_id, `name` FROM {t} WHERE bot_id = {bid}"
+                ))
+                .await;
+            match rows.first() {
+                Some(r) => self.gm_msg(
+                    id,
+                    &format!("Bot ID {bid} | {}", cell(r, 1).unwrap_or_default()),
+                ),
+                None => self.gm_msg(id, &format!("Bot ID {bid} does not exist or is invalid.")),
+            }
+            return;
+        }
+        let needle = sep.plus(2).to_lowercase();
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT bot_id, `name` FROM {t} WHERE LOWER(`name`) LIKE '%{}%' AND `name` NOT LIKE '%-deleted-%' ORDER BY `bot_id` ASC LIMIT 50",
+                eq_db_repos::escape(&needle)
+            ))
+            .await;
+        if rows.is_empty() {
+            self.gm_msg(id, &format!("No bots found matching '{}'.", sep.plus(2)));
+        }
+        let mut found = 0;
+        for r in &rows {
+            let shown = commify(cell(r, 0).and_then(|v| v.parse().ok()).unwrap_or(0));
+            self.gm_msg(
+                id,
+                &format!("Bot ID {shown} | {}", cell(r, 1).unwrap_or_default()),
+            );
+            found += 1;
+            if found == 50 {
+                break;
+            }
+        }
+        if found == 50 {
+            self.gm_msg(
+                id,
+                &format!("50 Bots found matching '{}', max reached.", sep.plus(2)),
+            );
+            return;
+        }
+        self.gm_msg(
+            id,
+            &format!(
+                "{found} Bot{} found matching '{}'.",
+                if found != 1 { "s" } else { "" },
+                sep.plus(2)
+            ),
+        );
     }
 
     async fn find_character(&mut self, id: u16, sep: &Sep) {

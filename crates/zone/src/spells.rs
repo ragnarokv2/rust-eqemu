@@ -677,10 +677,31 @@ impl Server {
     }
 
     /// Spells:CazicTouchTargetsPetOwner: Cazic Touch and Touch of Vinitras aimed at a pet go to its owner
+    /// (and with Bots:CazicTouchBotsOwner those aimed at a bot go to its owner)
     /// (`SPELL_CAZIC_TOUCH` 982, `SPELL_TOUCH_OF_VINITRAS` 2859)
     pub(crate) fn cazic_touch_target(&self, target: u16, spell_id: u16) -> u16 {
-        if matches!(spell_id, 982 | 2859) && self.rules.b("Spells:CazicTouchTargetsPetOwner") {
+        let is_bot = self
+            .entity
+            .npcs
+            .get(&target)
+            .is_some_and(|n| n.bot.is_some());
+        if matches!(spell_id, 982 | 2859)
+            && !is_bot
+            && self.rules.b("Spells:CazicTouchTargetsPetOwner")
+        {
             return self.pet_owner_of(target).unwrap_or(target);
+        }
+        // Bots:CazicTouchBotsOwner (spells.cpp:2416): the same for a bot, whose owner takes the spell
+        if matches!(spell_id, 982 | 2859)
+            && self.rules.b("Bots:CazicTouchBotsOwner")
+            && let Some(owner) = self
+                .entity
+                .npcs
+                .get(&target)
+                .and_then(|n| n.bot.as_deref())
+                .and_then(|b| b.owner)
+        {
+            return owner;
         }
         target
     }

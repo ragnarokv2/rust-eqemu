@@ -5,8 +5,8 @@
 //!
 //! As upstream, a trade from the window is cancelled whatever it holds: `FinishTrade` returns at once when the
 //! client's trade is still in the `Trading` state, which it is when the accept click arrives. Not done: the bot
-//! quest events (`EVENT_TRADE`, `EVENT_EQUIP_ITEM_BOT`, `EVENT_UNEQUIP_ITEM_BOT`: no bot has a script here, so
-//! an item no slot takes goes back), the partial stack rule that upstream marks as not implemented, and
+//! quest events are raised (`EVENT_TRADE` takes the items no slot takes when a bot script has it, `EVENT_EQUIP_ITEM_BOT`,
+//! `EVENT_UNEQUIP_ITEM_BOT`). Not done: the partial stack rule that upstream marks as not implemented, and
 //! `m_inv.PopItem` keeping the instance (the instance a bot returns is the one it holds).
 
 use super::db;
@@ -193,6 +193,12 @@ impl Server {
 
         let mut client_trade: Vec<ClientTrade> = vec![];
         let mut client_return: Vec<ClientReturn> = vec![];
+        // EVENT_TRADE of a bot script takes over the items the bot cannot use (it returns them itself)
+        let trade_event_exists = self
+            .quests
+            .as_ref()
+            .is_some_and(|q| q.bot_has_sub(crate::quest::Event::Trade));
+        let mut event_trade: Vec<ClientTrade> = vec![];
         let fv = self.rules.i("World:FVNoDropFlag");
         let stack_min = self.rules.i("Bots:StackSizeMin");
         let any_class_gear = self.rules.b("Bots:AllowBotEquipAnyClassGear");
@@ -225,6 +231,14 @@ impl Server {
             }
             if stack_min != -1 {
                 if inst.is_stackable() && i32::from(inst.charges) < stack_min {
+                    if trade_event_exists {
+                        event_trade.push(ClientTrade {
+                            inst,
+                            from_client_slot: trade_index,
+                            to_bot_slot: INVALID,
+                        });
+                        continue;
+                    }
                     self.client_msg(
                         client,
                         YELLOW,
@@ -263,6 +277,14 @@ impl Server {
                 return;
             }
             if self.bot_check_lore_conflict(bot, &inst.item) {
+                if trade_event_exists {
+                    event_trade.push(ClientTrade {
+                        inst,
+                        from_client_slot: trade_index,
+                        to_bot_slot: INVALID,
+                    });
+                    continue;
+                }
                 self.client_msg(
                     client,
                     YELLOW,
@@ -272,6 +294,14 @@ impl Server {
                 return;
             }
             if !inst.is_class_common() {
+                if trade_event_exists {
+                    event_trade.push(ClientTrade {
+                        inst,
+                        from_client_slot: trade_index,
+                        to_bot_slot: INVALID,
+                    });
+                    continue;
+                }
                 self.trade_cancel_for(client, true).await;
                 return;
             }
@@ -284,6 +314,14 @@ impl Server {
                 || level < inst.item.ReqLevel
                 || (!race_ok && !any_race_gear)
             {
+                if trade_event_exists {
+                    event_trade.push(ClientTrade {
+                        inst,
+                        from_client_slot: trade_index,
+                        to_bot_slot: INVALID,
+                    });
+                    continue;
+                }
                 self.trade_cancel_for(client, true).await;
                 return;
             }
@@ -402,10 +440,12 @@ impl Server {
             }
         }
 
-        // move unassignable items from the trade list to the return list (no EVENT_TRADE)
+        // move unassignable items from the trade list to the event list (a bot script takes them) or the return list
         let mut keep = vec![];
         for t in client_trade {
-            if t.to_bot_slot == INVALID {
+            if t.to_bot_slot == INVALID && trade_event_exists {
+                event_trade.push(t);
+            } else if t.to_bot_slot == INVALID {
                 client_return.push(ClientReturn {
                     inst: t.inst,
                     from_bot_slot: t.from_client_slot,
@@ -519,6 +559,14 @@ impl Server {
                     b.worn.retain(|w| w.slot != r.from_bot_slot);
                 }
                 self.bot_remove_equip_item(bot, r.from_bot_slot);
+                if let Some(back) = &popped {
+                    self.bot_item_event(
+                        bot,
+                        crate::quest::Event::UnequipItemBot,
+                        back,
+                        r.from_bot_slot,
+                    );
+                }
                 if let Some(back) = popped {
                     self.bot_owner_message(
                         bot,
@@ -553,6 +601,7 @@ impl Server {
             }
             self.bot_put_item(bot, t.to_bot_slot, &inst);
             self.bot_add_equip_item(bot, t.to_bot_slot, inst.id());
+            self.bot_item_event(bot, crate::quest::Event::EquipItemBot, &inst, t.to_bot_slot);
             self.delete_item_in_inventory(
                 client,
                 t.from_client_slot,
@@ -577,5 +626,60 @@ impl Server {
                 .unwrap_or(false);
             self.bot_calc_bot_stats(bot, text);
         }
+        if !event_trade.is_empty() {
+            // the items of the trade slots (the cursor for ^inventorygive), null where empty, go to the script and
+            // are taken from the client
+            let range: Vec<i16> = if begin == invslot::slotCursor {
+                vec![invslot::slotCursor]
+            } else {
+                (invslot::TRADE_BEGIN..=invslot::TRADE_END).collect()
+            };
+            let mut items = vec![];
+            for i in range {
+                let inst = self
+                    .entity
+                    .clients
+                    .get(&client)
+                    .and_then(|c| c.items.inv.get(i).cloned());
+                items.push(inst.as_ref().map(crate::item_scripts::item_info));
+                if inst.is_some() {
+                    self.delete_item_in_inventory(client, i, 0, i == invslot::slotCursor, true)
+                        .await;
+                }
+            }
+            self.quest_event_bot_items(
+                crate::quest::Event::Trade,
+                bot,
+                Some(eq_quest_lua::EntRef::client(u32::from(client))),
+                "",
+                0,
+                items,
+            );
+            self.bot_calc_bot_stats(bot, false);
+        }
+    }
+
+    /// `parse->EventBot(EVENT_EQUIP_ITEM_BOT / EVENT_UNEQUIP_ITEM_BOT, bot, nullptr, "<quantity> <slot>", item id,
+    /// &{item})`
+    fn bot_item_event(
+        &mut self,
+        bot: u16,
+        event: crate::quest::Event,
+        inst: &ItemInstance,
+        slot: i16,
+    ) {
+        let qty = if inst.is_stackable() {
+            i32::from(inst.charges)
+        } else {
+            1
+        };
+        self.quest_event_bot_items(
+            event,
+            bot,
+            None,
+            &format!("{qty} {slot}"),
+            inst.id(),
+            vec![Some(crate::item_scripts::item_info(inst))],
+        );
     }
 }

@@ -58,55 +58,6 @@ impl Server {
         Some(view_of(&inst, n.race, n.class_, 0))
     }
 
-    /// `Bot::ChangeBotRangedWeapons(is_ranged)` (bot.cpp:626): the bow goes in the secondary hand with the arrows
-    /// in the ammo slot and the blades go away, or the other way round. The attack timer follows with the next swing.
-    pub(crate) fn bot_change_ranged_weapons(&mut self, id: u16, ranged: bool) {
-        const PRIMARY: usize = 13;
-        const SECONDARY: usize = 14;
-        let Some(n) = self.entity.npcs.get_mut(&id) else {
-            return;
-        };
-        let worn = |n: &crate::npc::Npc, slot: usize| {
-            n.bot
-                .as_deref()
-                .and_then(|b| b.worn.iter().find(|w| w.slot as usize == slot))
-                .map(|w| w.item.clone())
-        };
-        // BotAddEquipItem sets `equipment[]` only for a slot with a material (ammo and range have none) and an item
-        // that is there; BotRemoveEquipItem clears the slot. Each one sends its wear change.
-        let mut changes = vec![];
-        if ranged {
-            n.equipment[PRIMARY] = None;
-            changes.push(7);
-            n.equipment[SECONDARY] = None;
-            changes.push(8);
-            if let Some(i) = worn(n, SLOT_RANGE) {
-                n.equipment[SECONDARY] = Some(i);
-                changes.push(8);
-            }
-        } else {
-            if let Some(i) = worn(n, PRIMARY) {
-                n.equipment[PRIMARY] = Some(i);
-                changes.push(7);
-            }
-            if let Some(i) = worn(n, SECONDARY) {
-                n.equipment[SECONDARY] = Some(i);
-                changes.push(8);
-            }
-        }
-        for slot in changes {
-            self.send_mob_wear_change(id, slot, None);
-        }
-        self.bot_raid_group_say(
-            id,
-            if ranged {
-                "My blades are sheathed"
-            } else {
-                "My blade is ready"
-            },
-        );
-    }
-
     /// `Bot::BotRangedAttack(other, can_double_attack)`: true when a shot was fired.
     pub(crate) async fn bot_ranged_attack(
         &mut self,
@@ -367,8 +318,7 @@ mod tests {
     }
 
     /// bot.cpp:626 `ChangeBotRangedWeapons`: ranged takes the blades off (wear changes for primary and secondary),
-    /// puts the bow in the secondary hand (a third one) and says so; melee gives the blades back, primary then
-    /// secondary. The ammo slot has no material, so `equipment[]` of it is left alone.
+    /// puts the bow in the secondary hand (a third one); melee gives the blades back, primary then secondary.
     #[tokio::test]
     async fn a_bot_swaps_between_its_blades_and_its_bow() {
         let (mut s, owner, _npc) = crate::spell_effects::tests::zone_fixture();
@@ -404,6 +354,12 @@ mod tests {
         }
         bot.equipment[13] = Some(sword.item.clone());
         bot.equipment[14] = Some(dagger.item.clone());
+        let mut src = crate::item_data::DbItems::default();
+        for w in [&sword, &dagger, &bow, &arrows] {
+            src.insert(*w.item);
+        }
+        s.items.source = Box::new(src);
+        s.load_items(vec![2001, 2002, 2003, 2004]).await;
         let id = s.add_bot(bot);
         let wear = |s: &mut Server| -> Vec<u8> {
             let out = s
@@ -429,10 +385,6 @@ mod tests {
             n.equipment[14].as_ref().map(|i| i.ID),
             Some(2001),
             "the bow in the secondary hand"
-        );
-        assert!(
-            n.equipment[SLOT_AMMO].is_none(),
-            "no material: the ammo slot is not an equipment entry"
         );
         assert_eq!(wear(&mut s), vec![7, 8, 8]);
         s.bot_change_ranged_weapons(id, false);

@@ -1384,8 +1384,13 @@ pub enum ObjectOp {
 pub enum GroupOp {
     /// `Group:DisbandGroup()`
     Disband(u32),
-    /// `Group:GroupMessage(sender, message)`: the group chat of the client `sender`
-    Message { sender: u32, msg: String },
+    /// `Group:GroupMessage(sender, [language,] message)`: the group chat of the client `sender`, in the language given
+    /// (0, the common tongue, for the form without one)
+    Message {
+        sender: u32,
+        language: u8,
+        msg: String,
+    },
     /// `Group:SplitMoney(copper, silver, gold, platinum, splitter)` (`coin` in that order)
     SplitMoney { splitter: u32, coin: [u32; 4] },
     /// `Group:SplitExp(exp, mob)` / `Raid:SplitExp`: `mob` is the killed NPC

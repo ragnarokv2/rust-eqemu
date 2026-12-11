@@ -9090,11 +9090,13 @@ end"#,
     assert!(a.contains(&HostAction::GroupOp(GroupOp::Disband(5))));
     assert!(a.contains(&HostAction::GroupOp(GroupOp::Message {
         sender: CLIENT,
+        language: 0,
         msg: "hello group".into()
     })));
     // GroupMessage(sender, language, message): the third argument is the line, not the language number
     assert!(a.contains(&HostAction::GroupOp(GroupOp::Message {
         sender: CLIENT,
+        language: 3,
         msg: "with a language".into()
     })));
     assert_eq!(

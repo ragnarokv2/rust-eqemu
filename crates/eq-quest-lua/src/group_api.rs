@@ -101,22 +101,26 @@ pub(crate) fn add_group_methods<M: UserDataMethods<Group>>(m: &mut M) {
     });
     m.add_method(
         "GroupMessage",
-        // GroupMessage(sender, message) or GroupMessage(sender, language, message) (lua_group.cpp:57, 62); the language only
-        // garbles the line for members who do not speak it: not kept here
+        // GroupMessage(sender, message) or GroupMessage(sender, language, message) (lua_group.cpp:57, 62)
         |_, g, (sender, a, b): (Option<AnyUserData>, Value, Option<String>)| {
-            let msg = match (a, b) {
-                (_, Some(m)) => m,
-                (Value::String(s), None) => s.to_string_lossy().to_string(),
-                (Value::Integer(n), None) => n.to_string(),
-                (Value::Number(n), None) => n.to_string(),
-                _ => String::new(),
+            let (language, msg) = match (a, b) {
+                (Value::Integer(n), Some(m)) => (n as u8, m),
+                (Value::Number(n), Some(m)) => (n as u8, m),
+                (_, Some(m)) => (0, m),
+                (Value::String(s), None) => (0, s.to_string_lossy().to_string()),
+                (Value::Integer(n), None) => (0, n.to_string()),
+                (Value::Number(n), None) => (0, n.to_string()),
+                _ => (0, String::new()),
             };
             let s = sender
                 .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r))
                 .filter(|r| r.kind == EntKind::Client);
             if let (true, Some(s)) = (g.id != 0, s) {
-                g.host
-                    .act(HostAction::GroupOp(GroupOp::Message { sender: s.id, msg }));
+                g.host.act(HostAction::GroupOp(GroupOp::Message {
+                    sender: s.id,
+                    language,
+                    msg,
+                }));
             }
             Ok(())
         },

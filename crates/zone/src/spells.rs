@@ -3567,6 +3567,43 @@ mod knight_tests {
         assert_eq!(s.act_spell_damage(client, &other, -100, client), -100);
     }
 
+    /// The AA constants (aa.h) are rank ids and the client's ranks are kept by ability id: with Mnemonic Retention's
+    /// ability id not its first rank id, four ranks still open gem 12. Before, the rank id was read as the ability id
+    /// and the character had no ranks.
+    #[tokio::test]
+    async fn mnemonic_retention_ranks_are_found_through_the_rank_id() {
+        use eq_db_repos::tables::aa_ability::AaAbility;
+        let (mut s, client, npc) = world(5);
+        s.spells.insert_for_test(spell(88, -100, 5, true));
+        let ability = AaAbility {
+            id: 50,
+            first_rank_id: 1071,
+            classes: 65535,
+            ..Default::default()
+        };
+        s.zone.as_mut().unwrap().aa = Arc::new(crate::aa::AaData::from_rows(
+            vec![ability],
+            vec![crate::aa_tests::rank(1071, 1, 1, -1)],
+            vec![],
+            vec![],
+        ));
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .aa
+            .ranks
+            .insert(50, (4, 0));
+        assert_eq!(s.aa_ranks_of(client, 1071), 4);
+        s.handle_cast_spell(client, &gem_cast(11, 88, npc)).await;
+        assert!(
+            !s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(_, b)| String::from_utf8_lossy(b).contains("required AA"))
+        );
+    }
+
     /// An NPC Shadow Knight touches its target, an NPC Paladin lays hands on itself below 20 percent, each then
     /// waits 4300 s; a healthy Paladin looks again in two seconds.
     #[tokio::test]
@@ -3611,26 +3648,6 @@ mod knight_tests {
         s.spells.insert_for_test(spell(88, -100, 5, true));
         s.handle_cast_spell(client, &gem_cast(8, 88, npc)).await;
         assert!(said(&s, client));
-        let (mut s, client, npc) = world(5);
-        s.spells.insert_for_test(spell(88, -100, 5, true));
-        s.entity
-            .clients
-            .get_mut(&client)
-            .unwrap()
-            .aa
-            .ranks
-            .insert(1071, Default::default());
-        s.entity
-            .clients
-            .get_mut(&client)
-            .unwrap()
-            .aa
-            .ranks
-            .get_mut(&1071)
-            .unwrap()
-            .0 = 1;
-        s.handle_cast_spell(client, &gem_cast(8, 88, npc)).await;
-        assert!(!said(&s, client));
     }
 }
 

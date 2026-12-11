@@ -248,7 +248,7 @@ zone/bot.cpp Bot::BotMeditate	present	crates/zone/src/bot/ai.rs	-
 zone/bot.cpp Bot::BotOrderCampAll	present	crates/eq-quest-lua/src/bot_api.rs	-	
 zone/bot.cpp Bot::BotPassiveCheck	present	crates/zone/src/bot/commands/settings.rs	-	
 zone/bot.cpp Bot::BotProcessBlind	unknown		-	
-zone/bot.cpp Bot::BotPullerProcess	unknown		-	
+zone/bot.cpp Bot::BotPullerProcess	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::BotRangedAttack	present	crates/zone/src/bot/ranged.rs	-	
 zone/bot.cpp Bot::BotRemoveEquipItem	unknown		-	
 zone/bot.cpp Bot::BotTradeAddItem	unknown		-	
@@ -507,7 +507,7 @@ zone/bot.cpp Bot::ProcessBotGroupInvite	unknown		-
 zone/bot.cpp Bot::ProcessBotInspectionRequest	unknown		-	
 zone/bot.cpp Bot::ProcessBotOwnerRefDelete	unknown		-	
 zone/bot.cpp Bot::ProcessClientZoneChange	unknown		-	
-zone/bot.cpp Bot::PullingFlagChecks	unknown		-	
+zone/bot.cpp Bot::PullingFlagChecks	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::RaidGroupSay	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::RemoveBotFromGroup	unknown		-	
 zone/bot.cpp Bot::RemoveBotFromRaid	unknown		-	
@@ -515,7 +515,7 @@ zone/bot.cpp Bot::RemoveBotItem	unknown		-
 zone/bot.cpp Bot::RemoveBotItemBySlot	unknown		-	
 zone/bot.cpp Bot::RequiresLoSForPositioning	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::ResetBotSpellSettings	unknown		-	
-zone/bot.cpp Bot::ReturningFlagChecks	unknown		-	
+zone/bot.cpp Bot::ReturningFlagChecks	present	crates/zone/src/bot/ai.rs	-	
 zone/bot.cpp Bot::RunToGoalWithJitter	unknown		-	
 zone/bot.cpp Bot::Save	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot.cpp Bot::SavePet	present	crates/zone/src/bot/pet_db.rs	-	

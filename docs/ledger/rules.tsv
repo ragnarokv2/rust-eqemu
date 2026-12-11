@@ -768,8 +768,8 @@ Bots:EpicPetSpellName	missing		-	string
 Bots:ReclaimEnergySpellID	missing		-	int
 Bots:UseSpellPulling	missing		-	bool
 Bots:PullSpellID	missing		-	int
-Bots:AllowRangedPulling	missing		-	bool
-Bots:AllowAISpellPulling	missing		-	bool
+Bots:AllowRangedPulling	present	crates/zone/src/bot/ai.rs	-	bool
+Bots:AllowAISpellPulling	present	crates/zone/src/bot/ai.rs	-	bool
 Bots:AllowBotEquipAnyClassGear	present	crates/zone/src/bot/commands/itemuse.rs	-	bool
 Bots:BotArcheryConsumesAmmo	present	crates/zone/src/bot/ranged.rs	-	bool
 Bots:BotThrowingConsumesAmmo	present	crates/zone/src/bot/ranged.rs	-	bool

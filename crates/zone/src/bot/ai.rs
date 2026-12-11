@@ -6,6 +6,7 @@
 //! (`GetBotTarget`, combat range, positioning, `DoClassAttacks`). Not yet here: `TryAutoDefend`,
 //! `TryIdleChecks` (idle casting and meditation, B6) and `SetOwnerTarget` (the attack flag, B5c).
 
+use crate::bot::process::AiEvent;
 use crate::movement::{self, Ctx, Mode};
 use crate::npc::Npc;
 use crate::random::ZoneRandom;
@@ -24,6 +25,10 @@ pub struct Plan {
     pub owner_attack: Option<Target>,
     /// the bot's current target
     pub target: Option<Target>,
+    /// the owner's current target (the pull order's) and `bot_owner->GetBotPulling()`: one of the owner's bots
+    /// pulls or returns
+    pub owner_target: Option<Target>,
+    pub owner_pulling: bool,
     /// `Bots:LeashDistance` (a squared distance)
     pub leash: f32,
     /// `Combat:HitBoxMod`, `Combat:MinRangedAttackDist`
@@ -57,6 +62,8 @@ pub struct Target {
     pub enraged: bool,
     /// `HasTargetReflection()`: the target's own target is the bot
     pub reflects: bool,
+    /// `GetHateList().size()` of the target is not 0
+    pub has_hate: bool,
 }
 
 /// `CombatRangeOutput` (zone/bot.h)
@@ -195,10 +202,8 @@ fn non_combat_movement(ctx: &mut Ctx, n: &mut Npc, follow_pos: [f32; 4], casting
 
 /// `Bot::SetOwnerTarget` (bot.cpp:3518) without the pet: the orders end; unless holding or passive, the
 /// owner's flagged target becomes the only enemy and the target.
-fn set_owner_target(n: &mut Npc, plan: &Plan) {
-    let Some(b) = n.bot.as_deref_mut() else {
-        return;
-    };
+fn set_owner_target(n: &mut Npc, plan: &Plan) -> Option<Target> {
+    let b = n.bot.as_deref_mut()?;
     b.orders.attack = false;
     b.orders.attacking = false;
     b.orders.pull = false;
@@ -215,7 +220,83 @@ fn set_owner_target(n: &mut Npc, plan: &Plan) {
         if let Some(b) = n.bot.as_deref_mut() {
             b.orders.attacking = true;
         }
+        return Some(t);
     }
+    None
+}
+
+/// `Bot::BotPullerProcess` (bot.cpp:3549) without the pet: the pull order ends; unless holding or passive, the
+/// owner's target is announced, becomes the only enemy and the target, and this bot pulls.
+fn puller_process(n: &mut Npc, plan: &Plan) -> Option<Target> {
+    let b = n.bot.as_deref_mut()?;
+    b.orders.attack = false;
+    b.orders.attacking = false;
+    b.orders.pull = false;
+    b.orders.pulling = false;
+    b.orders.returning = false;
+    let (hold, passive) = (b.orders.hold, b.stance == crate::bot::stance::PASSIVE);
+    if hold || passive {
+        return None;
+    }
+    let t = plan.owner_target?;
+    b.process.events.push(AiEvent::Pulling(t.id));
+    b.process.events.push(AiEvent::Interrupt);
+    b.orders.pulling = true;
+    n.combat.hate.clear();
+    n.combat.hate.add(t.id, 1, 1);
+    n.combat.target = Some(t.id);
+    Some(t)
+}
+
+/// `Bot::PullingFlagChecks` (bot.cpp:3309): false when the checks ended the pull (no target: the fight is
+/// off; a target that has someone on its hate list: the pull worked and the bot returns).
+/// Not yet: the pet and `SendRemovePlayerState(Aggressive)`.
+fn pulling_flag_checks(n: &mut Npc, plan: &Plan) -> bool {
+    let Some(t) = plan.target else {
+        clear_fight(n);
+        return false;
+    };
+    if t.has_hate {
+        if let Some(b) = n.bot.as_deref_mut() {
+            b.orders.pulling = false;
+            b.orders.returning = true;
+        }
+        return false;
+    }
+    true
+}
+
+/// `Bot::ReturningFlagChecks` (bot.cpp:3261): true while the bot is still on its way back. Back (near the follow
+/// mob or the guard point, and the target far or gone) clears the flags so the other bots join in.
+fn returning_flag_checks(ctx: &mut Ctx, n: &mut Npc, plan: &Plan) -> bool {
+    let Some(b) = n.bot.as_deref() else {
+        return false;
+    };
+    let (guarding, follow) = (
+        b.orders.guard,
+        b.base_settings.follow_distance_squared as f32,
+    );
+    let target_check = plan
+        .target
+        .is_none_or(|t| dist2(n.position, t.pos).sqrt() <= 75.0);
+    let returned = if guarding {
+        dist2(n.position, n.guard_point) <= follow
+    } else {
+        dist2(n.position, plan.follow_pos) <= follow
+    };
+    if target_check && returned {
+        clear_fight(n);
+        return false;
+    }
+    if !n.moving {
+        let goal = if guarding {
+            n.guard_point
+        } else {
+            plan.follow_pos
+        };
+        movement::navigate_to(ctx, n, goal[0], goal[1], goal[2], Mode::Running);
+    }
+    true
 }
 
 /// `Mob::MobAngle(other, ourx, oury)` of the mob at `pos` (x, y, z, heading) towards the point.
@@ -471,7 +552,28 @@ fn engaged_step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom
             min_ranged_dist: plan.min_ranged_dist,
         },
     );
-    if range.at_combat_range {
+    // another of the owner's bots pulls: this one neither fights nor pursues (bot bot.cpp:2397)
+    let (pulling, returning) = n
+        .bot
+        .as_deref()
+        .map_or((false, false), |b| (b.orders.pulling, b.orders.returning));
+    let other_pulling = plan.owner_pulling && !pulling && !returning;
+    if let Some(b) = n.bot.as_deref_mut() {
+        b.process.stand_aside = other_pulling;
+    }
+    if other_pulling {
+        return true;
+    }
+    // PULLING FLAG (ACTIONABLE RANGE): at range and in sight the bot waits for its shot (the ranged pull is the
+    // cast pass's); else it goes to the target. Not yet: the spell pulls (`Bots:UseSpellPulling`,
+    // `Bots:AllowAISpellPulling`).
+    if pulling && range.at_combat_range && has_los {
+        if n.moving {
+            movement::stop_navigation(n);
+        }
+        return true;
+    }
+    if range.at_combat_range && !pulling {
         // DoCombatPositioning; a bot that is moving to a new place waits for it
         // InFrontMob(tar, x, y) / BehindMob(tar, x, y): the angle at the target between its facing and the bot
         let angle = mob_angle(t.pos, n.position[0], n.position[1]);
@@ -554,12 +656,32 @@ pub fn step(ctx: &mut Ctx, n: &mut Npc, plan: Plan, rng: &mut dyn ZoneRandom) ->
         non_combat_movement(ctx, n, plan.follow_pos, false);
         return true;
     }
-    // SetOwnerTarget: the attack order puts the owner's target on the hate list
-    if n.bot.as_deref().is_some_and(|b| b.orders.attack) {
-        set_owner_target(n, &plan);
+    // SetOwnerTarget: the attack order puts the owner's target on the hate list; else BotPullerProcess for the
+    // pull order. The target they set is the one the rest of the pass reads.
+    let mut plan = plan;
+    let (attack, pull) = n
+        .bot
+        .as_deref()
+        .map_or((false, false), |b| (b.orders.attack, b.orders.pull));
+    if attack {
+        if let Some(t) = set_owner_target(n, &plan) {
+            plan.target = Some(t);
+        }
+    } else if pull && let Some(t) = puller_process(n, &plan) {
+        plan.target = Some(t);
     }
     let engaged = !n.combat.hate.is_empty() || n.combat.target.is_some();
     if engaged {
+        let (pulling, returning) = n
+            .bot
+            .as_deref()
+            .map_or((false, false), |b| (b.orders.pulling, b.orders.returning));
+        if pulling && !pulling_flag_checks(n, &plan) {
+            return true;
+        }
+        if returning && returning_flag_checks(ctx, n, &plan) {
+            return true;
+        }
         return engaged_step(ctx, n, plan, rng);
     }
     // DoOutOfCombatChecks: the attack, pull and return orders end, the target goes
@@ -593,6 +715,28 @@ impl crate::Server {
         shots: &mut Vec<(u16, u16)>,
     ) -> std::collections::HashSet<u16> {
         let mut done = std::collections::HashSet::new();
+        let allow_ranged_pull = self.rules.b("Bots:AllowRangedPulling");
+        let allow_spell_pull = self.rules.b("Bots:AllowAISpellPulling");
+        // what the AI step asked of the server (the say of a pull, its interrupt)
+        let ids: Vec<u16> = plans.keys().copied().collect();
+        for id in ids {
+            let events = self
+                .entity
+                .npcs
+                .get_mut(&id)
+                .and_then(|n| n.bot.as_deref_mut())
+                .map(|b| std::mem::take(&mut b.process.events))
+                .unwrap_or_default();
+            for e in events {
+                match e {
+                    crate::bot::process::AiEvent::Pulling(t) => {
+                        let text = format!("Pulling {}.", self.bot_clean_name(t));
+                        self.bot_raid_group_say(id, &text);
+                    }
+                    crate::bot::process::AiEvent::Interrupt => self.interrupt_active_spell(id),
+                }
+            }
+        }
         for (&id, plan) in plans {
             let Some(n) = self.entity.npcs.get_mut(&id) else {
                 continue;
@@ -613,6 +757,9 @@ impl crate::Server {
                 continue;
             }
             let engaged = !n.combat.hate.is_empty() || n.combat.target.is_some();
+            let (pulling, returning) = (b.orders.pulling, b.orders.returning);
+            // the engaged casting of a bot that pulls (ranged or spell pulls) or stands aside for a puller
+            let other_pulling = plan.owner_pulling && !pulling && !returning;
             let guarding = b.orders.guard;
             let follow = b.base_settings.follow_distance_squared as f32;
             let goal = if guarding {
@@ -680,6 +827,22 @@ impl crate::Server {
                 );
                 let diff = (heading - n.position[3]).rem_euclid(512.0);
                 let facing = diff.min(512.0 - diff) <= 80.0;
+                if other_pulling {
+                    continue;
+                }
+                if pulling {
+                    // bot.cpp:2327: a ranged bot pulls with its shot (`Bots:AllowRangedPulling`); the AI spell pull
+                    // is the cast check (`Bots:AllowAISpellPulling`)
+                    if range.at_combat_range {
+                        if ranged && allow_ranged_pull {
+                            shots.push((id, t.id));
+                            done.insert(id);
+                        } else if allow_spell_pull && self.bot_ai_engaged_cast_check(id) {
+                            done.insert(id);
+                        }
+                    }
+                    continue;
+                }
                 if range.at_combat_range
                     && (facing || n.appearance == 1)
                     && self.bot_ai_engaged_cast_check(id)
@@ -796,6 +959,7 @@ impl crate::Server {
             aggro_on_bot: npc.is_some_and(|n| n.combat.hate.contains(bot)),
             enraged: npc.is_some_and(|n| n.combat.enraged),
             reflects: npc.is_some_and(|n| n.combat.target == Some(bot)),
+            has_hate: npc.is_some_and(|n| !n.combat.hate.is_empty()),
         })
     }
 
@@ -884,6 +1048,28 @@ impl crate::Server {
                 _ => None,
             };
             let target = target_id.and_then(|t| self.bot_target_info(id, t));
+            // the pull order puts the owner's target on the hate list; `bot_owner->GetBotPulling()` is held by the
+            // owner's bots that pull or return
+            let pull_order = self
+                .entity
+                .npcs
+                .get(&id)
+                .and_then(|n| n.bot.as_deref())
+                .is_some_and(|b| b.orders.pull);
+            let owner_target = if pull_order {
+                self.entity
+                    .clients
+                    .get(&owner)
+                    .and_then(|c| c.combat.target)
+                    .and_then(|t| self.bot_target_info(id, t))
+            } else {
+                None
+            };
+            let owner_pulling = self.entity.npcs.values().any(|o| {
+                o.bot.as_deref().is_some_and(|b| {
+                    b.owner == Some(owner) && (b.orders.pulling || b.orders.returning)
+                })
+            });
             plans.insert(
                 id,
                 Plan {
@@ -892,6 +1078,8 @@ impl crate::Server {
                     owner_pos,
                     owner_attack,
                     target,
+                    owner_target,
+                    owner_pulling,
                     leash: self.rules.r("Bots:LeashDistance"),
                     hitbox_mod: self.rules.r("Combat:HitBoxMod"),
                     min_ranged_dist: self.rules.i("Combat:MinRangedAttackDist") as f32,
@@ -926,6 +1114,8 @@ mod tests {
             owner_pos: follow,
             owner_attack: None,
             target: None,
+            owner_target: None,
+            owner_pulling: false,
             leash: 562_500.0,
             hitbox_mod: 1.0,
             min_ranged_dist: 25.0,
@@ -1032,6 +1222,7 @@ mod tests {
             aggro_on_bot: false,
             enraged: false,
             reflects: false,
+            has_hate: false,
         }
     }
 
@@ -1222,5 +1413,56 @@ mod tests {
         assert!(handled);
         assert!(cmds <= 1, "at most the turn to face the target");
         assert!(!n.moving);
+    }
+
+    /// bot.cpp:3549 BotPullerProcess, 3309 PullingFlagChecks, 3261 ReturningFlagChecks: the pull order makes the
+    /// owner's target the only enemy and this bot the puller; once the target has someone on its hate list the
+    /// bot returns; back at the follow mob the flags go and the others may join.
+    #[test]
+    fn a_pull_goes_out_then_returns_and_ends() {
+        let mut n = bot();
+        crate::timer::set_for_test(30_000);
+        let mut p = plan(true, [0.0, 0.0, 0.0, 0.0]);
+        p.owner_target = Some(target(200.0));
+        n.bot.as_deref_mut().unwrap().orders.pull = true;
+        let (handled, cmds) = run(&mut n, p, 30_000);
+        let b = n.bot.as_deref().unwrap();
+        assert!(handled && b.orders.pulling && !b.orders.pull);
+        assert_eq!(n.combat.target, Some(9));
+        assert_eq!(
+            b.process.events,
+            vec![AiEvent::Pulling(9), AiEvent::Interrupt]
+        );
+        assert!(cmds > 0, "it goes to the target");
+        // the target has aggro on someone: the pull worked, the bot returns
+        let mut p = plan(true, [0.0, 0.0, 0.0, 0.0]);
+        let mut t = target(200.0);
+        t.has_hate = true;
+        p.target = Some(t);
+        crate::timer::set_for_test(40_000);
+        run(&mut n, p, 40_000);
+        let b = n.bot.as_deref().unwrap();
+        assert!(!b.orders.pulling && b.orders.returning);
+        // back at the follow mob with the target within 75 (bot.cpp:3262): the flags and the fight are over
+        n.position = [0.0, 0.0, 0.0, 0.0];
+        let mut t = target(50.0);
+        t.has_hate = true;
+        let mut p = plan(true, [0.0, 0.0, 0.0, 0.0]);
+        p.target = Some(t);
+        crate::timer::set_for_test(50_000);
+        run(&mut n, p, 50_000);
+        let b = n.bot.as_deref().unwrap();
+        assert!(!b.orders.returning && n.combat.target.is_none());
+        // another bot's pull: this bot stands aside
+        let mut n = bot();
+        n.combat.target = Some(9);
+        n.combat.hate.add(9, 1, 1);
+        n.position = [0.0, 0.0, 0.0, 0.0];
+        let mut p = plan(true, [0.0, 0.0, 0.0, 0.0]);
+        p.target = Some(target(5.0));
+        p.owner_pulling = true;
+        crate::timer::set_for_test(60_000);
+        run(&mut n, p, 60_000);
+        assert!(n.bot.as_deref().unwrap().process.stand_aside);
     }
 }

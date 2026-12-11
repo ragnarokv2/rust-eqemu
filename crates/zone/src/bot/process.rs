@@ -29,6 +29,20 @@ pub struct ProcessState {
     /// `monkattack_timer(1000)` and `taunt_timer` (started at 1000 by `CalcBotStats`)
     pub monk_attack: Timer,
     pub taunt: Timer,
+    /// what the AI step asks of the server (it has no say or spell of its own)
+    pub events: Vec<AiEvent>,
+    /// `other_bot_pulling` (bot.cpp:2397) of the last AI step: another of the owner's bots pulls, this one
+    /// stands aside (no melee, no casting)
+    pub stand_aside: bool,
+}
+
+/// A request of the AI step for the server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AiEvent {
+    /// `RaidGroupSay("Pulling {target}.")`
+    Pulling(u16),
+    /// `InterruptSpell`
+    Interrupt,
 }
 
 impl Default for ProcessState {
@@ -46,6 +60,8 @@ impl Default for ProcessState {
             jitter: Timer::new(0),
             monk_attack: Timer::new(1000),
             taunt: Timer::new(1000),
+            events: Vec::new(),
+            stand_aside: false,
         }
     }
 }

@@ -1750,7 +1750,12 @@ impl Server {
         // attacks wait for a taunting bot, no max melee range, or Bots:DisableSpecialAbilitiesAtMaxMelee off
         let mut bot_class_attacks = true;
         if let Some(b) = n.bot.as_deref() {
-            if b.base_settings.ranged || n.level >= b.base_settings.stop_melee_level {
+            if b.base_settings.ranged
+                || n.level >= b.base_settings.stop_melee_level
+                || b.process.stand_aside
+                || b.orders.pulling
+                || b.orders.returning
+            {
                 return;
             }
             bot_class_attacks = n.taunting

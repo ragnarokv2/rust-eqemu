@@ -1916,6 +1916,8 @@ mod tests {
             spell: 904,
             resist_adjust: 25,
             is_proc: false,
+            slot: 22,
+            mana_used: 0,
         })
         .await;
         assert!(
@@ -1929,6 +1931,44 @@ mod tests {
         );
         assert_eq!(s.script_resist_adjust, None);
         assert!(!s.cast_is_proc);
+    }
+
+    /// `Mob:SpellFinished(spell, target, slot, mana_used)` of a client takes `mana_used` mana, except for an item or
+    /// potion belt slot (spells.cpp:2753-2766), and never more than there is.
+    #[tokio::test]
+    async fn a_script_spell_finished_takes_the_mana_used_of_a_client() {
+        let (mut s, client, nid) = fixture();
+        s.spells.insert_for_test(nuke(905));
+        let finish = |slot, mana_used| eq_quest_lua::HostAction::SpellFinished {
+            caster: u32::from(client),
+            target: u32::from(nid),
+            spell: 905,
+            resist_adjust: 0,
+            is_proc: false,
+            slot,
+            mana_used,
+        };
+        s.entity.clients.get_mut(&client).unwrap().mana = 100;
+        s.quest_do(finish(22, 30)).await;
+        assert_eq!(
+            s.entity.clients[&client].mana, 100,
+            "an item click takes none"
+        );
+        s.quest_do(finish(21, 30)).await;
+        assert_eq!(
+            s.entity.clients[&client].mana, 100,
+            "nor a potion belt slot"
+        );
+        s.quest_do(finish(20, 0)).await;
+        assert_eq!(s.entity.clients[&client].mana, 100, "nor no mana");
+        s.quest_do(finish(20, 30)).await;
+        let left = s.entity.clients[&client].mana;
+        assert!((0..100).contains(&left), "an ability slot pays: {left}");
+        s.quest_do(finish(20, 5000)).await;
+        assert_eq!(
+            s.entity.clients[&client].mana, 0,
+            "never more than there is"
+        );
     }
 
     #[tokio::test]

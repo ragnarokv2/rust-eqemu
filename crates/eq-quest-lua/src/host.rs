@@ -830,14 +830,18 @@ pub enum HostAction {
         op: SpawnOp,
     },
     /// `Mob:SpellFinished(spell_id, target[, slot[, mana_used[, inventory_slot[, resist_adjust[, proc]]]]])`: the spell
-    /// lands at once. shortcut: the slot, the mana used and the inventory slot are not kept. `eq.self_cast` and
-    /// `eq.cast_spell` finish with the C++ defaults (resist adjust 0, no proc).
+    /// lands at once and takes the mana (`mana_used` through the spell's cost foci, not for an item or potion
+    /// belt slot) and the endurance cost of a client caster. shortcut: no recast timers, and the inventory slot is not
+    /// kept (it only picks the item recast timer). `eq.self_cast` and `eq.cast_spell` finish with the C++ defaults
+    /// (item slot 22, no mana, resist adjust 0, no proc).
     SpellFinished {
         caster: u32,
         target: u32,
         spell: u32,
         resist_adjust: i32,
         is_proc: bool,
+        slot: i32,
+        mana_used: i32,
     },
     /// `Client:DeleteItemInInventory(slot, quantity, update_client)`
     DeleteItem {

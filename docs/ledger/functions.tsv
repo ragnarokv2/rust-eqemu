@@ -10937,7 +10937,7 @@ zone/task_client_state.cpp ClientTaskState::ActiveSpeakTask	present	crates/zone/
 zone/task_client_state.cpp ClientTaskState::ActiveTasksInSet	present	crates/zone/src/quest_tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::AddReplayTimer	present	crates/zone/src/task_timers.rs	-	
 zone/task_client_state.cpp ClientTaskState::AreTasksCompleted	present	crates/eq-quest-lua/src/task_api.rs	-	
-zone/task_client_state.cpp ClientTaskState::CanAcceptNewTask	present	crates/zone/src/tasks.rs	-	
+zone/task_client_state.cpp ClientTaskState::CanAcceptNewTask	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanUpdate	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::CancelAllTasks	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::CancelTask	present	crates/zone/src/task_manager.rs	-	evidence.tsv

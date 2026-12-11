@@ -460,6 +460,64 @@ impl Server {
         self.cast_is_proc = before;
     }
 
+    /// The mana and endurance `Mob::SpellFinished` takes after the spell lands (spells.cpp:2753-2780): `mana_used`
+    /// through the cost foci (twice for an MGB, never more than there is, not for an item or potion belt slot)
+    /// and the spell's endurance cost unless it is a proc. shortcut: a client caster only (an NPC's current mana
+    /// is not kept), and no recast timers (spells.cpp:2789-2840).
+    pub(crate) async fn script_spell_costs(
+        &mut self,
+        caster: u16,
+        entry: &Arc<SpellData>,
+        slot: i32,
+        mana_used: i32,
+        is_proc: bool,
+    ) {
+        const POTION_BELT: i32 = 21;
+        const ITEM: i32 = 22;
+        if !self.entity.clients.contains_key(&caster) {
+            return;
+        }
+        let Some(mob) = self.spell_mob_for(caster, entry) else {
+            return;
+        };
+        let mgb = entry.can_mgb && self.entity.clients[&caster].combat.mgb;
+        let mut cost = 0;
+        if slot != ITEM && slot != POTION_BELT && mana_used > 0 {
+            cost = i64::from(self.rules.f().act_spell_cost(
+                &mob,
+                entry.id,
+                &entry.formula,
+                mana_used,
+                false,
+                &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
+            ));
+            if mgb {
+                cost *= 2;
+            }
+            cost = cost.min(self.entity.clients[&caster].mana).max(0);
+        }
+        let paid_in_hp = cost > 0 && self.do_hp_to_mana_convert(caster, cost);
+        let end_cost = if is_proc {
+            0
+        } else {
+            i64::from(entry.formula.endurance_cost.max(0)) * if mgb { 2 } else { 1 }
+        };
+        if mgb {
+            self.entity.clients.get_mut(&caster).unwrap().combat.mgb = false;
+        }
+        let c = self.entity.clients.get_mut(&caster).unwrap();
+        if cost > 0 && !paid_in_hp {
+            c.mana -= cost;
+        }
+        if end_cost > 0 {
+            let end = c.endurance;
+            c.set_endurance(end - end_cost.min(end));
+        }
+        if (cost > 0 && !paid_in_hp) || end_cost > 0 {
+            crate::client_packet::heap(|| self.try_trigger_on_cast_requirement(caster)).await;
+        }
+    }
+
     async fn spell_finished_body(
         &mut self,
         caster: u16,

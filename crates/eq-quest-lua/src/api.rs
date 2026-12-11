@@ -1836,11 +1836,13 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 return Ok(false);
             }
             // the arguments after the target: slot, mana_used, inventory_slot, resist_adjust, proc
-            let resist_adjust = match rest.get(3) {
+            let int = |i: usize, default: i32| match rest.get(i) {
                 Some(Value::Integer(n)) => *n as i32,
                 Some(Value::Number(n)) => *n as i32,
-                _ => 0,
+                _ => default,
             };
+            // the C++ defaults: CastingSlot::Item (22), no mana
+            let (slot, mana_used, resist_adjust) = (int(0, 22), int(1, 0), int(3, 0));
             let is_proc = matches!(rest.get(4), Some(Value::Boolean(true)));
             e.host.act(HostAction::SpellFinished {
                 caster: e.r.id,
@@ -1848,6 +1850,8 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 spell,
                 resist_adjust,
                 is_proc,
+                slot,
+                mana_used,
             });
             Ok(true)
         },
@@ -5229,6 +5233,8 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
                 spell,
                 resist_adjust: 0,
                 is_proc: false,
+                slot: 22,
+                mana_used: 0,
             });
         }
         Ok(())
@@ -5247,6 +5253,8 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
                 spell,
                 resist_adjust: 0,
                 is_proc: false,
+                slot: 22,
+                mana_used: 0,
             });
         }
         Ok(())

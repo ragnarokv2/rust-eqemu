@@ -945,6 +945,8 @@ impl Server {
                 spell,
                 resist_adjust,
                 is_proc,
+                slot,
+                mana_used,
             } => {
                 if let Some(entry) = u16::try_from(spell)
                     .ok()
@@ -958,6 +960,8 @@ impl Server {
                     })
                     .await;
                     self.script_resist_adjust = None;
+                    self.script_spell_costs(caster as u16, &entry, slot, mana_used, is_proc)
+                        .await;
                 }
             }
             HostAction::DeleteItem {

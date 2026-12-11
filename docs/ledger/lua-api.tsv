@@ -253,7 +253,7 @@ Client:EnableAreaHPRegen	present	crates/eq-quest-lua	tests/g7c/lua_client_state.
 Client:EnableAreaManaRegen	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:EnableAreaRegens	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:EnableTitleSet	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
-Client:EndSharedTask	present	crates/eq-quest-lua		method, 2 overloads
+Client:EndSharedTask	present	crates/eq-quest-lua	tests/g7c/lua_client_shared_task.rs	method, 2 overloads
 Client:Escape	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:FailTask	present	crates/eq-quest-lua	tests/scenarios/gm_events_points.rs	method
 Client:FilteredMessage	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
@@ -449,7 +449,7 @@ Client:LearnRecipe	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	met
 Client:LeaveGroup	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:LoadPEQZoneFlags	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
 Client:LoadZoneFlags	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method
-Client:LockSharedTask	present	crates/eq-quest-lua		method
+Client:LockSharedTask	present	crates/eq-quest-lua	tests/g7c/lua_client_shared_task.rs	method
 Client:MarkSingleCompassLoc	present	crates/eq-quest-lua	tests/g7c/lua_client_state.rs	method, 2 overloads
 Client:Marquee	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs	method, 3 overloads
 Client:MaxSkill	present	crates/eq-quest-lua	tests/g7c/lua_client_profile.rs	method
@@ -4629,7 +4629,7 @@ eq.stop_timer	present	crates/eq-quest-lua	tests/g7c/lua_mob_area.rs tests/g7c/lu
 eq.summon_all_player_corpses	present	crates/eq-quest-lua		function
 eq.summon_buried_player_corpse	present	crates/eq-quest-lua	tests/ops_eq/corpses.rs	function
 eq.target_global	present	crates/eq-quest-lua		function
-eq.task_selector	present	crates/eq-quest-lua	tests/ops_eq/task_selector.rs	function, 2 overloads
+eq.task_selector	present	crates/eq-quest-lua	tests/g7c/lua_client_shared_task.rs tests/ops_eq/task_selector.rs	function, 2 overloads
 eq.task_set_selector	present	crates/eq-quest-lua	tests/ops_eq/task_selector.rs	function, 2 overloads
 eq.task_time_left	present	crates/eq-quest-lua	tests/ops_eq/tasks_more.rs	function
 eq.time_to_seconds	present	crates/eq-quest-lua	tests/ops_eq/names.rs	function

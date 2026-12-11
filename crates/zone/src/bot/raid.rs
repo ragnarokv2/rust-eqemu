@@ -318,7 +318,7 @@ impl Server {
         group_invite: bool,
         raid: Option<u32>,
     ) {
-        let invitee_name = self.name_of(invitee);
+        let invitee_name = self.mob_latin1_name(invitee).unwrap_or_default();
         let inv_name = self.name_of(invitor);
         let g_invitee = self.groups.get_group_by_client_name(&invitee_name).cloned();
         let g_invitor = self.groups.get_group_by_client_name(&inv_name).cloned();
@@ -711,5 +711,19 @@ mod tests {
             .await;
         assert_eq!(s.raids.raids[&1].count(), 2);
         assert!(!s.entity.clients[&owner].outbox.is_empty());
+    }
+    /// bot.cpp CreateBotRaid: a bot that is in a group and does not lead it cannot be invited alone.
+    #[tokio::test]
+    async fn a_grouped_bot_that_does_not_lead_is_not_invited_alone() {
+        let (mut s, bot, _npc, owner) = world().await;
+        s.entity.clients.get_mut(&owner).unwrap().name = b"Owner".to_vec();
+        let name = String::from_utf8_lossy(&s.entity.npcs[&bot].name).into_owned();
+        let mut g = crate::groups::Group::new(3, "Owner".into());
+        g.add_member("Owner".into(), 42, false);
+        g.add_member(name.clone(), 0, false);
+        s.groups.groups.insert(3, g);
+        s.bot_process_raid_invite(bot, owner, false).await;
+        assert!(s.raid_id_of("Owner").is_none());
+        assert!(s.raid_id_of(&name).is_none());
     }
 }

@@ -231,7 +231,7 @@ zone/bot.cpp Bot::AI_Stop	unknown		-
 zone/bot.cpp Bot::AddBotItem	unknown		-	
 zone/bot.cpp Bot::AddBotSpellSetting	unknown		-	
 zone/bot.cpp Bot::AddBotStartingItems	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot.cpp Bot::AddBotToGroup	unknown		-	
+zone/bot.cpp Bot::AddBotToGroup	present	crates/zone/src/bot/group.rs	-	
 zone/bot.cpp Bot::AdvanceHealRotation	present	crates/zone/src/bot/heal_rotation.rs	-	
 zone/bot.cpp Bot::AmICastingForHealRotation	unknown		-	
 zone/bot.cpp Bot::ApplySpell	unknown		-	
@@ -391,7 +391,7 @@ zone/bot.cpp Bot::GetDefaultSpellTypeResistLimit	present	crates/zone/src/bot/spe
 zone/bot.cpp Bot::GetDisciplineReuseRemainingTime	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::GetDisciplineReuseTimer	present	crates/zone/src/bot/spells/timers.rs	-	
 zone/bot.cpp Bot::GetExpansionBitmask	unknown		-	
-zone/bot.cpp Bot::GetFirstBotInGroup	unknown		-	
+zone/bot.cpp Bot::GetFirstBotInGroup	present	crates/zone/src/bot/group.rs	-	
 zone/bot.cpp Bot::GetHPRatioForSpellType	present	crates/zone/src/bot/spells/casting.rs	-	
 zone/bot.cpp Bot::GetHPString	unknown		-	
 zone/bot.cpp Bot::GetHandToHandDamage	unknown		-	
@@ -443,7 +443,7 @@ zone/bot.cpp Bot::GetUltimateSpellTypeHold	present	crates/zone/src/bot/spells/ul
 zone/bot.cpp Bot::GetUltimateSpellTypeMaxThreshold	present	crates/zone/src/bot/spells/ultimate.rs	-	
 zone/bot.cpp Bot::GetUltimateSpellTypeMinThreshold	present	crates/zone/src/bot/spells/ultimate.rs	-	
 zone/bot.cpp Bot::GetUltimateSpellTypeRecastCheck	present	crates/zone/src/bot/spells/ultimate.rs	-	
-zone/bot.cpp Bot::GroupHasBot	unknown		-	
+zone/bot.cpp Bot::GroupHasBot	present	crates/zone/src/bot/group.rs	-	
 zone/bot.cpp Bot::GroupLeadershipAAHealthEnhancement	unknown		-	
 zone/bot.cpp Bot::GroupLeadershipAAHealthRegeneration	unknown		-	
 zone/bot.cpp Bot::GroupLeadershipAAManaEnhancement	unknown		-	
@@ -502,14 +502,14 @@ zone/bot.cpp Bot::PerformTradeWithClient	unknown		-
 zone/bot.cpp Bot::PlotBotPositionAroundTarget	unknown		-	
 zone/bot.cpp Bot::PrecastChecks	present	crates/zone/src/bot/spells/ultimate.rs	-	
 zone/bot.cpp Bot::Process	present	crates/zone/src/bot/mod.rs	-	
-zone/bot.cpp Bot::ProcessBotGroupDisband	unknown		-	
-zone/bot.cpp Bot::ProcessBotGroupInvite	present	crates/zone/src/groups.rs	-	
+zone/bot.cpp Bot::ProcessBotGroupDisband	present	crates/zone/src/bot/group.rs	-	
+zone/bot.cpp Bot::ProcessBotGroupInvite	present	crates/zone/src/bot/group.rs	-	
 zone/bot.cpp Bot::ProcessBotInspectionRequest	unknown		-	
 zone/bot.cpp Bot::ProcessBotOwnerRefDelete	unknown		-	
 zone/bot.cpp Bot::ProcessClientZoneChange	unknown		-	
 zone/bot.cpp Bot::PullingFlagChecks	unknown		-	
 zone/bot.cpp Bot::RaidGroupSay	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot.cpp Bot::RemoveBotFromGroup	unknown		-	
+zone/bot.cpp Bot::RemoveBotFromGroup	present	crates/zone/src/bot/group.rs	-	
 zone/bot.cpp Bot::RemoveBotFromRaid	present	crates/zone/src/bot/raid.rs	-	
 zone/bot.cpp Bot::RemoveBotItem	unknown		-	
 zone/bot.cpp Bot::RemoveBotItemBySlot	unknown		-	

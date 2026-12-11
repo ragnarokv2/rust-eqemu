@@ -17,6 +17,7 @@ pub mod base_stats;
 pub mod buffs;
 pub mod commands;
 pub mod db;
+pub mod group;
 pub mod heal_rotation;
 pub mod pet_db;
 pub mod pets;

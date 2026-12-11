@@ -1016,7 +1016,7 @@ impl Server {
                         }
                         return;
                     }
-                    let bot_name = self.name_of(bot);
+                    let bot_name = self.mob_latin1_name(bot).unwrap_or_default();
                     if self.entity.npcs[&bot]
                         .bot
                         .as_deref()

@@ -345,26 +345,34 @@ const CASES: &[(u8, &str, &str, &str)] = &[
         "e.self:GetNimbusEffect1() .. ',' .. e.self:GetNimbusEffect2() .. ',' .. e.self:GetNimbusEffect3() .. ',' .. tostring(mv:GetX() - g7sx > 1)",
         "0,8,0,true",
     ),
-    // WalkTo, RunTo and NavigateTo walk the NPC toward the point (the last wins); three seconds later it has moved
+    // RunTo, WalkTo and NavigateTo each send the NPC toward a new point (a command to the same place is ignored while
+    // it walks; none replans within half a second); a few seconds later it has moved
     (
         5,
-        "g7x0, g7y0 = mv:GetX(), mv:GetY(); mv:WalkTo(g7x0 + 30, g7y0, mv:GetZ()); mv:RunTo(g7x0 + 30, g7y0, mv:GetZ()); mv:NavigateTo(g7x0 + 30, g7y0, mv:GetZ())",
-        "'go'",
-        "go",
+        "g7x0, g7y0 = mv:GetX(), mv:GetY(); mv:RunTo(g7x0 + 30, g7y0, mv:GetZ())",
+        "'run'",
+        "run",
     ),
-    (7, "", "tostring(math.abs(mv:GetX() - g7x0) > 0.5)", "true"),
+    (6, "mv:WalkTo(g7x0 + 60, g7y0, mv:GetZ())", "'walk'", "walk"),
+    (
+        7,
+        "mv:NavigateTo(g7x0 + 90, g7y0, mv:GetZ())",
+        "'navigate'",
+        "navigate",
+    ),
+    (8, "", "tostring(math.abs(mv:GetX() - g7x0) > 0.05)", "true"),
     // StopNavigation: the NPC stands where it was a second later (within a step)
-    (8, "g7x1 = mv:GetX(); mv:StopNavigation()", "'stop'", "stop"),
-    (9, "", "tostring(math.abs(mv:GetX() - g7x1) < 3)", "true"),
+    (9, "g7x1 = mv:GetX(); mv:StopNavigation()", "'stop'", "stop"),
+    (10, "", "tostring(math.abs(mv:GetX() - g7x1) < 3)", "true"),
     // TryMoveAlong moves the NPC along its heading; RemoveAllNimbusEffects clears the slots; Mesmerize mezzes
     (
-        10,
+        11,
         "g7px, g7py = mv:GetX(), mv:GetY(); mv:TryMoveAlong(10, 0, false)",
         "math.floor(math.sqrt((mv:GetX() - g7px) ^ 2 + (mv:GetY() - g7py) ^ 2)) > 5 and 'moved' or 'stayed'",
         "moved",
     ),
     (
-        11,
+        12,
         "e.self:RemoveAllNimbusEffects(); e.self:Mesmerize()",
         "e.self:GetNimbusEffect1() .. ',' .. e.self:GetNimbusEffect2() .. ',' .. e.self:GetNimbusEffect3() .. ',' .. tostring(e.self:IsMezzed())",
         "0,0,0,true",

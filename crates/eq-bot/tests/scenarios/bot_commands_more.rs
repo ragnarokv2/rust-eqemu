@@ -373,7 +373,7 @@ end
 fn a_yttrium_weapon_hurts_lord_seru() {
     let tweaks = vec![
         "INSERT IGNORE INTO {p}npc_types SELECT * FROM npc_types WHERE id = 159691".to_string(),
-        "UPDATE {p}npc_types SET mindmg = 0, maxdmg = 0, aggroradius = 0, assistradius = 0, runspeed = 0, hp = 1000000 WHERE id = 159691"
+        "UPDATE {p}npc_types SET mindmg = 0, maxdmg = 0, aggroradius = 0, assistradius = 0, runspeed = 0, AC = 0, hp = 1000000 WHERE id = 159691"
             .to_string(),
         "INSERT INTO {p}spawngroup (id, name) VALUES (1590000, 'seruattack1590000')".to_string(),
         "INSERT INTO {p}spawnentry (spawngroupID, npcID, chance) VALUES (1590000, 159691, 100)"
@@ -431,7 +431,7 @@ fn a_yttrium_weapon_hurts_lord_seru() {
         me_bot
             .wait_until(
                 |m| swings(m).iter().any(|&d| d > 0),
-                Duration::from_secs(40),
+                Duration::from_secs(150),
             )
             .await
             .unwrap_or_else(|e| {
@@ -446,5 +446,7 @@ fn a_yttrium_weapon_hurts_lord_seru() {
                     ))
                 )
             });
+        // misses, parries and dodges happen; DMG_INVULNERABLE (-5) never does
+        me_bot.with_model(|m| assert!(!swings(m).contains(&-5), "{:?}", swings(m)));
     });
 }

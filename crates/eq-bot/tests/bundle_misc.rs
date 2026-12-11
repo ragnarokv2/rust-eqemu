@@ -9,6 +9,8 @@ mod bot_commands_more;
 mod bot_fight;
 #[path = "scenarios/bot_group.rs"]
 mod bot_group;
+#[path = "scenarios/bot_guard.rs"]
+mod bot_guard;
 #[path = "scenarios/bot_inventory.rs"]
 mod bot_inventory;
 #[path = "scenarios/bot_leader.rs"]

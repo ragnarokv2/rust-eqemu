@@ -141,6 +141,261 @@ pub async fn load_item_rows(db: &Db, bot_id: u32) -> Vec<BotInventories> {
         .collect()
 }
 
+/// `EQ::invslot::EQUIPMENT_END`
+const EQUIPMENT_END: u32 = 22;
+
+/// `BotDatabase::LoadItemBySlot` (bot_database.cpp:1075): the item of a slot into `item_id`, left as it was for
+/// no row; false for no bot or a slot past the equipment.
+pub async fn load_item_by_slot(db: &Db, bot_id: u32, slot_id: u32, item_id: &mut u32) -> bool {
+    if bot_id == 0 || slot_id > EQUIPMENT_END {
+        return false;
+    }
+    let Ok(mut c) = db.conn().await else {
+        return true;
+    };
+    let l = db
+        .repo::<BotInventories>()
+        .get_where(
+            &mut c,
+            &format!("`bot_id` = {bot_id} AND `slot_id` = {slot_id} LIMIT 1"),
+        )
+        .await
+        .unwrap_or_default();
+    if let Some(e) = l.first() {
+        *item_id = e.item_id;
+    }
+    true
+}
+
+/// `BotDatabase::LoadItemSlots` (bot_database.cpp:1101): slot -> item of every row of the bot into `m`
+/// (`emplace`: a slot already in `m` keeps its value; no range check).
+pub async fn load_item_slots(
+    db: &Db,
+    bot_id: u32,
+    m: &mut std::collections::BTreeMap<u16, u32>,
+) -> bool {
+    if bot_id == 0 {
+        return false;
+    }
+    let Ok(mut c) = db.conn().await else {
+        return true;
+    };
+    let l = db
+        .repo::<BotInventories>()
+        .get_where(&mut c, &format!("`bot_id` = {bot_id}"))
+        .await
+        .unwrap_or_default();
+    for e in l {
+        m.entry(e.slot_id as u16).or_insert(e.item_id);
+    }
+    true
+}
+
+/// `BotDatabase::DeleteItemBySlot` (bot_database.cpp:1178)
+pub async fn delete_item_by_slot(db: &Db, bot_id: u32, slot_id: u32) -> bool {
+    if bot_id == 0 || slot_id > EQUIPMENT_END {
+        return false;
+    }
+    if let Ok(mut c) = db.conn().await {
+        let _ = db
+            .repo::<BotInventories>()
+            .delete_where(
+                &mut c,
+                &format!("`bot_id` = {bot_id} AND `slot_id` = {slot_id}"),
+            )
+            .await;
+    }
+    true
+}
+
+/// `BotDatabase::SaveItemBySlot` (bot_database.cpp:1126): the row of an item in a slot (the slot's row
+/// before it is deleted); true without an item, false for no bot or a slot past the equipment.
+pub async fn save_item_by_slot(
+    db: &Db,
+    bot_id: u32,
+    slot_id: u32,
+    inst: Option<&crate::item_instance::ItemInstance>,
+) -> bool {
+    if bot_id == 0 || slot_id > EQUIPMENT_END {
+        return false;
+    }
+    let Some(inst) = inst.filter(|i| i.id() != 0) else {
+        return true;
+    };
+    delete_item_by_slot(db, bot_id, slot_id).await;
+    let aug = inst.augment_ids();
+    let e = BotInventories {
+        bot_id,
+        slot_id,
+        item_id: inst.id(),
+        inst_charges: if inst.charges >= 0 {
+            inst.charges as u16
+        } else {
+            i16::MAX as u16
+        },
+        inst_color: inst.color,
+        inst_no_drop: u8::from(inst.attuned),
+        inst_custom_data: inst.custom_data_string(),
+        ornament_icon: inst.ornament_icon,
+        ornament_id_file: inst.ornament_idfile,
+        ornament_hero_model: inst.ornament_hero_model(-1) as i32,
+        augment_1: aug[0],
+        augment_2: aug[1],
+        augment_3: aug[2],
+        augment_4: aug[3],
+        augment_5: aug[4],
+        augment_6: aug[5],
+        ..Default::default()
+    };
+    let Ok(mut c) = db.conn().await else {
+        return false;
+    };
+    db.repo::<BotInventories>()
+        .insert_one(&mut c, e)
+        .await
+        .is_ok_and(|e| e.inventories_index != 0)
+}
+
+/// `BotDatabase::SaveEquipmentColor` (bot_database.cpp:1196): the colour of one equipment slot of a bot, or of
+/// the seven armour slots for slot -2 (`BotInventoriesRepository::UpdateItemColors`).
+pub async fn save_equipment_color(db: &Db, bot_id: u32, slot_id: i16, color: u32) -> bool {
+    if bot_id == 0 {
+        return false;
+    }
+    let all = slot_id == -2;
+    if !(0..=EQUIPMENT_END as i16).contains(&slot_id) && !all {
+        return false;
+    }
+    // slotHead, slotArms, slotWrist1, slotHands, slotChest, slotLegs, slotFeet
+    let clause = if all {
+        "IN (2, 7, 9, 12, 17, 18, 19)".to_string()
+    } else {
+        format!("= {slot_id}")
+    };
+    db.raw_ok(&format!(
+        "UPDATE `{}` SET `inst_color` = {color} WHERE `bot_id` = {bot_id} AND `slot_id` {clause}",
+        db.t("bot_inventories")
+    ))
+    .await
+    .is_some()
+}
+
+/// `BotDatabase::SaveAllArmorColorBySlot` (bot_database.cpp:1678): the colour of one slot of every bot of the
+/// owner; true whatever the update gave.
+pub async fn save_all_armor_color_by_slot(db: &Db, owner_id: u32, slot_id: i16, rgb: u32) -> bool {
+    if owner_id == 0 {
+        return false;
+    }
+    db.raw_ok(&format!(
+        "UPDATE `{}` SET `inst_color` = {rgb} WHERE `slot_id` = {slot_id} AND `bot_id` IN (SELECT `bot_id` FROM `{}` WHERE `owner_id` = {owner_id})",
+        db.t("bot_inventories"),
+        db.t("bot_data")
+    ))
+    .await;
+    true
+}
+
+/// `BotDatabase::SaveAllArmorColors` (bot_database.cpp:1689). Upstream's query lists eight slots (Head, Chest,
+/// Arms, Wrist1, Wrist2, Hands, Legs, Feet) for seven `{}` and the owner `{}` after them: `fmt` takes the extra
+/// argument off the end, so the seven armour slots are coloured for the bots whose `owner_id` is 19 (`slotFeet`),
+/// not the owner's. Kept as it is.
+pub async fn save_all_armor_colors(db: &Db, owner_id: u32, rgb: u32) -> bool {
+    if owner_id == 0 {
+        return false;
+    }
+    db.raw_ok(&format!(
+        "UPDATE `{}` SET `inst_color` = {rgb} WHERE `slot_id` IN (2, 17, 7, 9, 10, 12, 18) AND `bot_id` IN (SELECT `bot_id` FROM `{}` WHERE `owner_id` = 19)",
+        db.t("bot_inventories"),
+        db.t("bot_data")
+    ))
+    .await
+    .is_some()
+}
+
+#[cfg(test)]
+mod inventory_tests {
+    use super::*;
+    use crate::itest;
+
+    /// bot_database.cpp:1075-1228, 1678-1696: the one-slot reads and writes of `bot_inventories`, the colour
+    /// updates, and the owner-wide colour calls (`SaveAllArmorColors` colours the bots of owner 19, see its doc).
+    #[tokio::test]
+    async fn the_slot_reads_writes_and_colours() {
+        itest::with_scratch(&[], |db| async move {
+            let prefix = db.t("");
+            for t in eq_db_repos::bot_scratch::tables() {
+                db.raw(&format!("DROP TABLE IF EXISTS `{prefix}{t}`")).await;
+            }
+            for q in eq_db_repos::bot_scratch::statements(&prefix) {
+                assert!(db.raw_ok(&q).await.is_some(), "{q}");
+            }
+            for (id, owner) in [(11, 5), (12, 5), (13, 19)] {
+                let sql = format!(
+                    "INSERT INTO `{prefix}bot_data` (`bot_id`, `owner_id`, `name`) VALUES ({id}, {owner}, 'Bot{id}x')"
+                );
+                assert!(db.raw_ok(&sql).await.is_some(), "{sql}");
+                for slot in [2, 13, 17] {
+                    let sql = format!(
+                        "INSERT INTO `{prefix}bot_inventories` (`bot_id`, `slot_id`, `item_id`) VALUES ({id}, {slot}, {})",
+                        1000 + slot
+                    );
+                    assert!(db.raw_ok(&sql).await.is_some(), "{sql}");
+                }
+            }
+            let prefix = &prefix;
+            let color = |bot: u32, slot: u32| {
+                let db = &db;
+                async move {
+                    let r = db
+                        .raw(&format!(
+                            "SELECT `inst_color` FROM `{prefix}bot_inventories` WHERE `bot_id` = {bot} AND `slot_id` = {slot}"
+                        ))
+                        .await;
+                    String::from_utf8(r[0][0].clone().unwrap()).unwrap()
+                }
+            };
+            let mut item = 7;
+            assert!(!load_item_by_slot(&db, 0, 2, &mut item).await);
+            assert!(!load_item_by_slot(&db, 11, 23, &mut item).await);
+            assert!(load_item_by_slot(&db, 11, 3, &mut item).await);
+            assert_eq!(item, 7, "no row leaves the value");
+            assert!(load_item_by_slot(&db, 11, 2, &mut item).await);
+            assert_eq!(item, 1002);
+            let mut m = std::collections::BTreeMap::new();
+            assert!(!load_item_slots(&db, 0, &mut m).await);
+            assert!(load_item_slots(&db, 11, &mut m).await);
+            assert_eq!(m.into_iter().collect::<Vec<_>>(), [(2, 1002), (13, 1013), (17, 1017)]);
+            assert!(!delete_item_by_slot(&db, 11, 23).await);
+            assert!(delete_item_by_slot(&db, 11, 13).await);
+            assert!(delete_item_by_slot(&db, 11, 13).await);
+            let mut m = std::collections::BTreeMap::new();
+            load_item_slots(&db, 11, &mut m).await;
+            assert_eq!(m.len(), 2);
+            assert!(save_item_by_slot(&db, 11, 5, None).await, "no item is true");
+            assert!(!save_item_by_slot(&db, 0, 5, None).await);
+            // one slot
+            assert!(save_equipment_color(&db, 11, 2, 77).await);
+            assert_eq!((color(11, 2).await, color(11, 17).await), ("77".into(), "0".into()));
+            assert!(!save_equipment_color(&db, 0, 2, 1).await);
+            assert!(!save_equipment_color(&db, 11, 23, 1).await);
+            assert!(!save_equipment_color(&db, 11, -1, 1).await);
+            // -2: the seven armour slots of that bot only
+            assert!(save_equipment_color(&db, 11, -2, 88).await);
+            assert_eq!((color(11, 2).await, color(11, 17).await), ("88".into(), "88".into()));
+            assert_eq!(color(12, 17).await, "0");
+            // owner-wide, one slot
+            assert!(!save_all_armor_color_by_slot(&db, 0, 2, 5).await);
+            assert!(save_all_armor_color_by_slot(&db, 5, 2, 99).await);
+            assert_eq!((color(11, 2).await, color(12, 2).await, color(13, 2).await), ("99".into(), "99".into(), "0".into()));
+            // the quirk: the bots of owner 19 get it, whoever the owner is
+            assert!(!save_all_armor_colors(&db, 0, 5).await);
+            assert!(save_all_armor_colors(&db, 5, 55).await);
+            assert_eq!((color(13, 17).await, color(11, 17).await, color(13, 13).await), ("55".into(), "88".into(), "0".into()));
+        })
+        .await;
+    }
+}
+
 #[cfg(test)]
 mod getter_tests {
     use super::*;

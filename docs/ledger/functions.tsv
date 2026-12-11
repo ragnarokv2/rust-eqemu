@@ -741,7 +741,7 @@ zone/bot_database.cpp BotDatabase::DeleteBotSettings	present	crates/zone/src/bot
 zone/bot_database.cpp BotDatabase::DeleteBuffs	present	crates/zone/src/bot/buffs.rs	-	
 zone/bot_database.cpp BotDatabase::DeleteHealRotation	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
 zone/bot_database.cpp BotDatabase::DeleteInspectMessage	present	crates/zone/src/bot/commands/inspect.rs	-	evidence.tsv
-zone/bot_database.cpp BotDatabase::DeleteItemBySlot	unknown		-	
+zone/bot_database.cpp BotDatabase::DeleteItemBySlot	present	crates/zone/src/bot/db.rs	-	
 zone/bot_database.cpp BotDatabase::DeleteItems	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::DeletePetBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::DeletePetItems	unknown		-	
@@ -772,8 +772,8 @@ zone/bot_database.cpp BotDatabase::LoadHealRotationIDByBotID	present	crates/zone
 zone/bot_database.cpp BotDatabase::LoadHealRotationMembers	present	crates/zone/src/bot/commands/heal_rotation.rs	-	evidence.tsv
 zone/bot_database.cpp BotDatabase::LoadHealRotationTargets	present	crates/zone/src/bot/commands/heal_rotation.rs	-	evidence.tsv
 zone/bot_database.cpp BotDatabase::LoadInspectMessage	present	crates/zone/src/bot/db.rs	-	
-zone/bot_database.cpp BotDatabase::LoadItemBySlot	unknown		-	
-zone/bot_database.cpp BotDatabase::LoadItemSlots	unknown		-	
+zone/bot_database.cpp BotDatabase::LoadItemBySlot	present	crates/zone/src/bot/db.rs	-	
+zone/bot_database.cpp BotDatabase::LoadItemSlots	present	crates/zone/src/bot/db.rs	-	
 zone/bot_database.cpp BotDatabase::LoadItems	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot_database.cpp BotDatabase::LoadOwnerOptions	present	crates/zone/src/bot/commands/manage.rs	-	
 zone/bot_database.cpp BotDatabase::LoadPetBuffs	unknown		-	
@@ -787,17 +787,17 @@ zone/bot_database.cpp BotDatabase::MapCommandedSpellTypeMinLevels	present	crates
 zone/bot_database.cpp BotDatabase::QueryBotCount	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::QueryInventoryCount	present	crates/zone/src/bot/commands/inventory.rs	-	
 zone/bot_database.cpp BotDatabase::QueryNameAvailability	present	crates/zone/src/bot/commands/manage.rs	-	
-zone/bot_database.cpp BotDatabase::SaveAllArmorColorBySlot	unknown		-	
-zone/bot_database.cpp BotDatabase::SaveAllArmorColors	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveAllArmorColorBySlot	present	crates/zone/src/bot/db.rs	-	
+zone/bot_database.cpp BotDatabase::SaveAllArmorColors	present	crates/zone/src/bot/db.rs	-	
 zone/bot_database.cpp BotDatabase::SaveAllInspectMessages	present	crates/zone/src/bot/commands/inspect.rs	-	evidence.tsv
 zone/bot_database.cpp BotDatabase::SaveBot	present	crates/zone/src/bot/commands/settings.rs	-	
 zone/bot_database.cpp BotDatabase::SaveBotBlockedBuffs	unknown		-	
 zone/bot_database.cpp BotDatabase::SaveBotSettings	present	crates/zone/src/bot/spells/state.rs	-	
 zone/bot_database.cpp BotDatabase::SaveBuffs	present	crates/zone/src/bot/buffs.rs	-	
-zone/bot_database.cpp BotDatabase::SaveEquipmentColor	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveEquipmentColor	present	crates/zone/src/bot/db.rs	-	
 zone/bot_database.cpp BotDatabase::SaveHealRotation	present	crates/zone/src/bot/commands/heal_rotation.rs	-	
 zone/bot_database.cpp BotDatabase::SaveInspectMessage	present	crates/zone/src/bot/commands/inspect.rs	-	
-zone/bot_database.cpp BotDatabase::SaveItemBySlot	unknown		-	
+zone/bot_database.cpp BotDatabase::SaveItemBySlot	present	crates/zone/src/bot/db.rs	-	
 zone/bot_database.cpp BotDatabase::SaveNewBot	present	crates/zone/src/bot/commands/db.rs	-	
 zone/bot_database.cpp BotDatabase::SaveOwnerOption	present	crates/zone/src/bot/commands/owner.rs	-	2 definitions
 zone/bot_database.cpp BotDatabase::SavePetBuffs	unknown		-	

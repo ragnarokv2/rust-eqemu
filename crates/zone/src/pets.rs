@@ -7,8 +7,8 @@
 //!
 //! A pet is an `Npc` whose `pet` field is set: the owner link (`PetState::owner`, the C++
 //! ownerid) lives on the pet, and `Server::pet_of(owner)` is the C++ `Mob::GetPet()`.
-//! Only clients own pets here (NPC, bot and merc owners, charmed pets, swarm pets and suspended
-//! minions are not ported: see PORTING_STATUS.md).
+//! The owner is a mob: a client, an NPC caster or a bot (an NPC with `bot` set). Merc owners, charmed pets,
+//! swarm pets and suspended minions of a bot are not ported: see PORTING_STATUS.md.
 
 use std::sync::Arc;
 
@@ -166,7 +166,7 @@ pub enum PetOrder {
 /// m_pet_order, held, gheld, nocast, focused, pet_stop, pet_regroup, taunting, ...).
 #[derive(Clone, Debug)]
 pub struct PetState {
-    /// the owning client's entity id (ownerid)
+    /// the owning mob's entity id (ownerid): a client, an NPC or a bot
     pub owner: u16,
     pub owner_name: Vec<u8>,
     pub pet_type: u8,
@@ -190,6 +190,8 @@ pub struct PetState {
     pub owner_bonus: PetOwnerBonus,
     /// the owner is an NPC (an NPC caster's pet): fights as a plain NPC, IsPetOwnerClient false
     pub owner_npc: bool,
+    /// the owner is a bot (`pet_owner_bot`); `owner_npc` is also true then: both mean "no client owns it"
+    pub owner_bot: bool,
 }
 
 /// The owner's bonuses a pet fights with: `PetMeleeMitigation`, `PetAvoidance` and `PetCriticalHit` (plus
@@ -231,6 +233,7 @@ impl PetState {
             hott_target: None,
             owner_bonus: PetOwnerBonus::default(),
             owner_npc: false,
+            owner_bot: false,
         }
     }
 
@@ -1092,7 +1095,16 @@ impl Server {
         // we copy the npc_type data because we need to edit it a bit
         let mut t = (*base).clone();
         // If pet power is set to -1 in the DB, use stat scaling (a client's or bot's pet only)
-        if pet_stats_scale(self.entity.clients.contains_key(&owner), record.petpower) {
+        let owner_bot = self
+            .entity
+            .npcs
+            .get(&owner)
+            .is_some_and(|n| n.bot.is_some());
+        // `(IsClient() || IsBot()) && record.petpower == -1`
+        if pet_stats_scale(
+            self.entity.clients.contains_key(&owner) || owner_bot,
+            record.petpower,
+        ) {
             let cap = self.rules.r("Pets:PetPowerLevelCap");
             let (hp, ac, level, min, max, size) = scale_pet_stats(
                 act_power,
@@ -1263,6 +1275,7 @@ impl Server {
         let mut npc = Npc::new(Arc::new(t), 0, pos, None);
         npc.pet = Some(PetState {
             owner_npc: !self.entity.clients.contains_key(&owner),
+            owner_bot,
             ..PetState::new(
                 owner,
                 owner_name.clone(),
@@ -1313,11 +1326,11 @@ impl Server {
         self.flush_spawn_now();
         // We need to handle PetType 5 (the owner's target is the only thing the pet fights)
         if pet_type_now == pet_type::TARGET_LOCK {
-            let target = self
-                .entity
-                .clients
-                .get(&owner)
-                .and_then(|c| c.combat.target);
+            // Mob::GetTarget of the owner: a client's, an NPC's or a bot's
+            let target = match self.entity.clients.get(&owner) {
+                Some(c) => c.combat.target,
+                None => self.entity.npcs.get(&owner).and_then(|n| n.combat.target),
+            };
             let target_type = self.spells.get(spell_id).map(|s| s.formula.target_type);
             let mut activate = false;
             if let Some(t) = target.filter(|&t| t != owner)
@@ -2058,6 +2071,11 @@ impl Server {
         if c.combat.dead {
             return None;
         }
+        self.pet_state_of(owner)
+    }
+
+    /// `NPC::GetPetState` of the owner's pet, whoever the owner is (a client's, an NPC's or a bot's).
+    pub(crate) fn pet_state_of(&self, owner: u16) -> Option<SavedPet> {
         let pet = self.pet_of(owner)?;
         let n = self.entity.npcs.get(&pet)?;
         let p = n.pet.as_ref().filter(|p| p.spell_id != 0)?;
@@ -3569,5 +3587,70 @@ mod tests {
         assert!(n.p_depop && n.pet.is_none());
         s.pets_tick();
         assert!(s.pet_of(other).is_none());
+    }
+    /// A client's pet is saved as before the owner was generalised: `pet_to_save` is `pet_state_of` plus the
+    /// owner-is-a-living-client check, and the pet is not a bot's.
+    #[test]
+    fn a_clients_pet_saves_as_before() {
+        let (mut s, owner, other, pet) = fixture();
+        s.entity
+            .npcs
+            .get_mut(&pet)
+            .unwrap()
+            .pet
+            .as_mut()
+            .unwrap()
+            .spell_id = 0;
+        assert!(
+            s.pet_to_save(owner).is_none(),
+            "no spell: not a summoned pet"
+        );
+        let n = s.entity.npcs.get_mut(&pet).unwrap();
+        n.pet.as_mut().unwrap().spell_id = 5;
+        n.current_hp = 7;
+        n.mana = 3;
+        n.name = b"Gobbler".to_vec();
+        let p = s.pet_to_save(owner).unwrap();
+        assert_eq!(
+            (p.spell_id, p.hp, p.mana, p.name.as_str()),
+            (5, 7, 3, "Gobbler")
+        );
+        assert_eq!(
+            format!("{p:?}"),
+            format!("{:?}", s.pet_state_of(owner).unwrap())
+        );
+        // the pet is the client's own: not an NPC's, not a bot's
+        let st = s.entity.npcs[&pet].pet.as_ref().unwrap();
+        assert!(!st.owner_npc && !st.owner_bot);
+        // another client has none
+        assert!(s.pet_to_save(other).is_none());
+        // a dead client saves no pet (Client::Save), the pet itself is still there
+        s.entity.clients.get_mut(&owner).unwrap().combat.dead = true;
+        assert!(s.pet_to_save(owner).is_none());
+        assert!(s.pet_state_of(owner).is_some());
+        // an entity that is no client has nothing to save through the client path
+        assert!(s.pet_to_save(pet).is_none());
+    }
+
+    /// A bot owns a pet like any mob: `pet_of` finds it and `pet_state_of` reads its state (`NPC::GetPetState`),
+    /// while the client-only `pet_to_save` stays out of it.
+    #[tokio::test]
+    async fn a_bots_pet_is_found_and_its_state_read() {
+        let (mut s, bot, _npc, owner) = crate::bot::spells::casting::tests::world().await;
+        assert!(s.pet_of(bot).is_none() && s.pet_state_of(bot).is_none());
+        let mut st = PetState::new(bot, b"Warbot".to_vec(), pet_type::NORMAL, 5, 0);
+        st.owner_npc = true;
+        st.owner_bot = true;
+        let mut pet = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+        pet.pet = Some(st);
+        pet.current_hp = 9;
+        pet.mana = 4;
+        let pet = s.add_npc(pet);
+        assert_eq!(s.pet_of(bot), Some(pet));
+        // the bot's owner, a client, has no pet of its own
+        assert!(s.pet_of(owner).is_none());
+        let p = s.pet_state_of(bot).unwrap();
+        assert_eq!((p.spell_id, p.hp, p.mana), (5, 9, 4));
+        assert!(s.pet_to_save(bot).is_none());
     }
 }

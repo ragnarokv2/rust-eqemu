@@ -7907,7 +7907,7 @@ fn item_getters_read_through_the_host() {
         r#"function event_say(e)
   local it = e.other:GetInventory():GetItem(13):GetItem()
   e.self:Say(it:ID() .. " " .. it:Name() .. " " .. it:AC() .. " " .. tostring(it:Magic()) .. " " .. it:Weight()
-    .. " [" .. it:Lore() .. "] " .. it:HP() .. " " .. tostring(it.valid))
+    .. " [" .. it:Lore() .. "] " .. it:HP() .. " " .. tostring(it:valid()))
 end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
@@ -9034,7 +9034,7 @@ fn item_inst_reads_the_instance_data_and_the_item_columns() {
   out[#out + 1] = tostring(i:GetTotalItemCount()) .. tostring(i:GetSerialNumber()) .. tostring(i:GetTaskDeliveredCount())
   out[#out + 1] = tostring(i:IsWeapon()) .. tostring(i:IsAmmo()) .. tostring(i:IsExpendable()) .. tostring(i:IsAugmentable()) .. tostring(i:IsType(0))
   out[#out + 1] = tostring(i:IsEquipable(1, 1)) .. tostring(i:IsEquipable(13)) .. tostring(i:IsEquipable(14)) .. tostring(i:IsEvolving()) .. tostring(i:GetItemScriptID()) .. tostring(i:GetMaxEvolveLvl())
-  out[#out + 1] = tostring(i:Clone():GetID()) .. tostring(i:GetUnscaledItem().null)
+  out[#out + 1] = tostring(i:Clone():GetID()) .. tostring(i:GetUnscaledItem():null())
   e.self:Say(table.concat(out, ","))
 end"#,
     );
@@ -10283,7 +10283,7 @@ end"#,
         say: false
     }));
     assert!(
-        host.calls().iter().any(|c| c.contains("fv 3 exp ")),
+        host.calls().iter().any(|c| c.contains("fv 7 exp ")),
         "{:?}",
         host.calls()
     );

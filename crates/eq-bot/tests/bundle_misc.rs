@@ -23,6 +23,8 @@ mod bot_leader;
 mod bot_lua_buckets;
 #[path = "scenarios/bot_lua_items.rs"]
 mod bot_lua_items;
+#[path = "scenarios/bot_lua_misc.rs"]
+mod bot_lua_misc;
 #[path = "scenarios/bot_lua_spells.rs"]
 mod bot_lua_spells;
 #[path = "scenarios/bot_lua_timers.rs"]
@@ -51,10 +53,24 @@ mod gm_commands;
 mod gm_destructive;
 #[path = "scenarios/gm_sub_commands.rs"]
 mod gm_sub_commands;
+#[path = "scenarios/lua_names_a.rs"]
+mod lua_names_a;
+#[path = "scenarios/lua_names_b.rs"]
+mod lua_names_b;
+#[path = "scenarios/lua_names_c.rs"]
+mod lua_names_c;
+#[path = "scenarios/lua_names_d.rs"]
+mod lua_names_d;
+#[path = "scenarios/lua_names_e.rs"]
+mod lua_names_e;
+#[path = "scenarios/lua_names_f.rs"]
+mod lua_names_f;
 #[path = "scenarios/merc_common.rs"]
 mod merc_common;
 #[path = "scenarios/merc_fight.rs"]
 mod merc_fight;
+#[path = "scenarios/merc_gear.rs"]
+mod merc_gear;
 #[path = "scenarios/merc_hire.rs"]
 mod merc_hire;
 #[path = "scenarios/merc_zoned.rs"]

@@ -261,7 +261,10 @@ impl Server {
         if rooted && let Some(n) = self.entity.npcs.get_mut(&id) {
             crate::movement::stop_navigation(n);
         }
-        if self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some()) {
+        if self.entity.npcs.get(&id).is_some_and(|n| n.merc.is_some()) {
+            // Mob::CalcBonuses of a merc: Merc::CalcBonuses and its CalcMaxHP / CalcMaxMana / CalcMaxEndurance
+            self.merc_calc_vitals(id);
+        } else if self.entity.npcs.get(&id).is_some_and(|n| n.bot.is_some()) {
             // Mob::CalcBonuses of a bot: Bot::CalcBonuses and its CalcMaxHP / CalcMaxMana / CalcMaxEndurance
             self.bot_calc_vitals(id);
         } else if let Some(n) = self.entity.npcs.get_mut(&id) {

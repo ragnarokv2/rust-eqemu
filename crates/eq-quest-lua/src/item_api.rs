@@ -29,11 +29,11 @@ pub(crate) struct Item {
 }
 
 impl UserData for Item {
-    fn add_fields<F: mlua::UserDataFields<Self>>(f: &mut F) {
-        f.add_field_method_get("valid", |_, i| Ok(i.id != 0));
-        f.add_field_method_get("null", |_, i| Ok(i.id == 0));
-    }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        // `.def("null", &Lua_Item::Null)` and `.def("valid", &Lua_Item::Valid)`: methods of an `Item` (not the
+        // properties of the other pointer classes: `item.null` is a function there)
+        m.add_method("null", |_, i, ()| Ok(i.id == 0));
+        m.add_method("valid", |_, i, ()| Ok(i.id != 0));
         m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
             crate::bindings::class_lookup(lua, &["Item"], key)
         });

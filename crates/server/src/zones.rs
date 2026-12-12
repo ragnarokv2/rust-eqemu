@@ -26,6 +26,15 @@ const PASS: Duration = Duration::from_millis(250);
 /// A zone loop that has not finished a pass for this long is reported (once, until it moves again).
 const STUCK: Duration = Duration::from_secs(10);
 
+/// Static zones that are starting or loading their zone at once. A zone thread has a database pool of its own and opens about
+/// a dozen connections while it loads: 32 static zones started together passed MariaDB's default
+/// `max_connections` (151) and failed queries with error 1040. The rest start as these finish.
+const MAX_STARTING: usize = 6;
+
+/// A static zone that is not booted this long after its thread started no longer holds back the next ones
+/// (a zone that cannot boot must not keep the others down).
+const LOADING: Duration = Duration::from_secs(20);
+
 /// A zone that ends this soon after its start did not start properly.
 const QUICK: Duration = Duration::from_secs(10);
 
@@ -396,12 +405,20 @@ impl Supervisor {
             return;
         }
         let max = self.cfg.max_zones as usize;
+        let mut starting = self
+            .slots
+            .iter()
+            .filter(|s| {
+                s.is_static && s.status.state() != State::Booted && s.started.elapsed() < LOADING
+            })
+            .count();
         for name in self.cfg.static_zones.clone() {
-            if self.slots.len() >= max {
+            if self.slots.len() >= max || starting >= MAX_STARTING {
                 break;
             }
             if !self.slots.iter().any(|s| s.is_static && s.name == name) {
                 self.start(name, true);
+                starting += 1;
             }
         }
         let mut ready = self
@@ -556,5 +573,41 @@ mod tests {
         h.worked();
         assert!(!h.holding(t));
         assert_eq!(h.failed(t), Duration::from_millis(250));
+    }
+
+    /// 32 static zones are not all loading at once: the next ones start as the first ones are up.
+    #[test]
+    fn static_zones_start_a_few_at_a_time() {
+        use std::sync::Mutex;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let seen = Arc::new(Mutex::new(Vec::<Arc<Status>>::new()));
+        let done = Arc::new(AtomicBool::new(false));
+        let (s2, d2) = (seen.clone(), done.clone());
+        let main: ZoneMain = Arc::new(move |z: ZoneStart| {
+            s2.lock().unwrap().push(z.hosted.status.clone());
+            while !d2.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            0
+        });
+        let cfg = HostConfig {
+            static_zones: (0..MAX_STARTING * 2).map(|i| format!("z{i}")).collect(),
+            spare_zones: 0,
+            max_zones: 100,
+            ..Default::default()
+        };
+        let mut sup = Supervisor::new(cfg, main, None);
+        sup.pass();
+        sup.pass();
+        assert_eq!(sup.zones().len(), MAX_STARTING);
+        while seen.lock().unwrap().len() < MAX_STARTING {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        for st in seen.lock().unwrap().iter() {
+            st.set_state(State::Booted);
+        }
+        sup.pass();
+        assert_eq!(sup.zones().len(), MAX_STARTING * 2);
+        done.store(true, Ordering::Relaxed);
     }
 }

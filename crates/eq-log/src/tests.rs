@@ -848,3 +848,56 @@ fn a_thread_scope_logs_as_its_own_program() {
     assert!(line("cast in world").trim_start().starts_with("World"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// What the one log system of a process costs the zone threads that share it: each thread of a `rust-server`
+/// logs through a scope of its own (own file) to the same `LogSys`. Time per line with 1 thread against 16.
+/// `cargo test -p eq-log --release -- --ignored --nocapture log_lines_of_scoped_threads`
+#[test]
+#[ignore = "manual benchmark"]
+fn log_lines_of_scoped_threads() {
+    let dir = std::env::temp_dir().join(format!("eqlog_bench_{}", std::process::id()));
+    let sys = Arc::new(LogSys::new());
+    sys.load_defaults(Platform::Zone);
+    sys.set_log_path(dir.to_str().unwrap());
+    sys.set_settings_of(
+        Category::Spells,
+        LogSettings {
+            log_to_file: 1,
+            ..Default::default()
+        },
+    );
+    sys.mark_file_logs_enabled();
+    const LINES: usize = 20_000;
+    let run = |threads: usize| {
+        let t0 = std::time::Instant::now();
+        let hs: Vec<_> = (0..threads)
+            .map(|i| {
+                let sys = sys.clone();
+                std::thread::spawn(move || {
+                    sys.enter_thread_scope(Platform::Zone);
+                    sys.start_file_logs(&format!("bench{threads}_{i}"));
+                    for n in 0..LINES {
+                        sys.out(
+                            Level::General,
+                            Category::Spells,
+                            "src/zone/spells.cpp",
+                            "CastSpell",
+                            10,
+                            &format!("casting {n}"),
+                        );
+                    }
+                    sys.leave_thread_scope();
+                })
+            })
+            .collect();
+        for h in hs {
+            h.join().unwrap();
+        }
+        t0.elapsed().as_secs_f64() * 1e6 / LINES as f64
+    };
+    let (one, many) = (run(1), run(4));
+    eprintln!(
+        "per line, 1 thread: {one:.2} us; 4 threads at once: {many:.2} us (each thread's own line)"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

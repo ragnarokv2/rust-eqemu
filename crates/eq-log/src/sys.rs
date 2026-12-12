@@ -651,6 +651,19 @@ impl LogSys {
 
     /// `ProcessLogWrite`: the crash log for `Crash`, then the process log (the thread's own, when it has a scope).
     fn process_log_write(&self, c: Category, message: &str) {
+        // a thread with a log file of its own (a zone thread of `rust-server`) writes to it without
+        // the process-wide state lock, which the other zone threads would queue on for every line
+        if c != Category::Crash {
+            let line = format!("{} {message}\n", time_stamp());
+            let wrote = scope(|s| {
+                if let Some(f) = s.file.as_mut() {
+                    let _ = f.write_all(line.as_bytes());
+                }
+            });
+            if wrote.is_some() {
+                return;
+            }
+        }
         let mut st = lock(&self.state);
         let own_name = scope(|s| s.platform_file_name.clone());
         if c == Category::Crash {

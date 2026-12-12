@@ -1310,6 +1310,10 @@ async fn run_with(
     if let Some(p) = port {
         cfg.zone_port = p;
     }
+    if hosted.is_some() {
+        cfg.db = cfg.db.hosted();
+        cfg.content_db = cfg.content_db.map(config::DbCfg::hosted);
+    }
     let mut db = Db::connect(&cfg.db);
     // multi-tenancy: the content tables from the content database (content_db.Connect)
     if let Some(c) = &cfg.content_db {

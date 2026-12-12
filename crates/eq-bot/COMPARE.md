@@ -107,3 +107,23 @@ Below the table, each stack's processes with their own figures. Logs stay in the
 - In a single `compare_cpp` run the order is C++ first, then Rust, and the database server keeps its cache between
   the two; the rounds script warms both up first.
 - The bots run on the same machine and take CPU too; their share is the same for both stacks.
+
+## The zone threads of one `rust-server` (`rust_server_zone_scaling`)
+
+The same file has a second, manual test: one `rust-server` process with `EQBOT_SCALE_ZONES` static zones (8 by
+default), `EQBOT_SCALE_BOTS` bots in each (2) logging in, walking and talking for `EQBOT_SCALE_SECS` (60), after
+`EQBOT_SCALE_SETTLE` seconds (15) in which the zones are up and idle. It prints, per zone and over all zones, what
+one zone-loop pass costs (`zone_tick_seconds` wall and CPU, `zone_tick_lag_seconds`, read from each zone's
+`/metrics`), the CPU of each thread of the process (`/proc/<pid>/task`), and the connections MariaDB counts: with
+the zones up, at the peak and 20 s after the last client left. `EQBOT_SCALE_POOL_MAX` sets
+`server.database.pool_max`. `EQBOT_RUST_BIN` is a folder with `rust-server`.
+
+```
+EQEMU_SERVER_DIR=<server folder> EQBOT_SCALE_ZONES=32 \
+  cargo test -p eq-bot --test compare_cpp rust_server_zone_scaling -- --ignored --nocapture
+```
+
+Raise MariaDB's `max_connections` for 32 zones (`set global max_connections=1000`): at the default of 151 zone-ins
+fail with error 1040 (see the connection numbers above). Two micro benchmarks time the shared pieces on their
+own: `cargo test -p eq-log --release --lib -- --ignored --nocapture log_lines_of_scoped_threads` and
+`cargo test -p rust-zone --release --lib -- --ignored --nocapture shared_queue_submit_cost`.

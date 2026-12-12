@@ -12,6 +12,11 @@ use crate::stats_window::player_race_bit;
 use crate::timer::Timer;
 
 /// What a bot keeps for `Process`: `rest_timer`, `RestRegen*`, `m_auto_save_timer`, `send_hp_update_timer`.
+/// What [`Server::bot_regen_totals`] gives.
+pub(crate) struct BotRegen {
+    pub rows: [crate::stats_window::Regen; 3],
+}
+
 #[derive(Clone)]
 pub struct ProcessState {
     /// `rest_timer(1)`, disabled by the constructor
@@ -346,6 +351,94 @@ impl Server {
         if due && self.raids.by_member(&name).is_some() {
             self.send_bot_raid_hp_mana_end(id);
         }
+    }
+
+    /// `Bot::CalcHPRegen`, `CalcManaRegen` and `CalcEnduranceRegen` with the regeneration caps, as `bot_tic` adds them
+    /// (the stats window reads the same numbers). `rows` are health, mana, endurance; the base of mana is 0 there.
+    pub(crate) fn bot_regen_totals(&self, id: u16) -> Option<BotRegen> {
+        let n = self.entity.npcs.get(&id)?;
+        let b = n.bot.as_deref()?;
+        let (level, class, sitting) = (i32::from(n.level), n.class_, n.appearance == 1);
+        let rules = &self.rules;
+        let caps = (
+            b.calc.hp_regen_cap,
+            b.calc.mana_regen_cap,
+            b.calc.endurance_regen_cap,
+        );
+        let held = |v: i64, cap: i64| if cap == 0 { v } else { v.min(cap) };
+        let item = n.item_bonuses.as_deref();
+        let ib = |f: fn(&eq_formulas::StatBonuses) -> i64| item.map_or(0, f);
+        let ib_i32 = |f: fn(&eq_formulas::StatBonuses) -> i32| item.map_or(0, f);
+        let spell = &n.mob.buffs.stats;
+        let aa = n.aa.as_ref().map(|a| a.bonuses.clone()).unwrap_or_default();
+        let base = level_regen(
+            level,
+            sitting,
+            b.base_race,
+            rules.i("Character:BaseHPRegenBonusRaces"),
+        );
+        let hp = (base
+            + held(ib(|b| b.hp_regen), caps.0)
+            + spell.hp_regen
+            + ib(|b| b.heroic_hp_regen)
+            + aa.hp_regen
+            + i64::from(self.bot_group_aa_health_regeneration(id)))
+            * i64::from(rules.i("Character:HPRegenMultiplier"))
+            / 100;
+        let heroic = match class {
+            5 | 11..=14 => {
+                f64::from(ib_i32(|b| b.more.heroic_int))
+                    * f64::from(rules.r("Character:HeroicIntelligenceMultiplier"))
+                    / 25.0
+            }
+            2..=4 | 6 | 10 | 15 => {
+                f64::from(ib_i32(|b| b.more.heroic_wis))
+                    * f64::from(rules.r("Character:HeroicWisdomMultiplier"))
+                    / 25.0
+            }
+            _ => 0.0,
+        };
+        let meditate = i32::from(self.bot_max_skill(crate::vitals::MEDITATE, n.class_, n.level));
+        let mana = mana_regen(
+            level,
+            class,
+            sitting,
+            matches!(class, 1 | 7 | 9 | 16),
+            meditate,
+            (
+                spell.more.mana_regen,
+                held(ib(|b| b.more.mana_regen), caps.1),
+                aa.more.mana_regen,
+            ),
+            heroic,
+            rules.i("Character:ManaRegenMultiplier"),
+            rules.r("Bots:ManaRegen").max(0.0),
+        );
+        let end = endurance_regen(
+            level,
+            spell.endurance_regen + held(ib(|b| b.endurance_regen), caps.2),
+            rules.i("Character:EnduranceRegenMultiplier"),
+        );
+        use crate::stats_window::Regen;
+        Some(BotRegen {
+            rows: [
+                Regen {
+                    base,
+                    cap: caps.0,
+                    total: hp,
+                },
+                Regen {
+                    base: 0,
+                    cap: caps.1,
+                    total: mana,
+                },
+                Regen {
+                    base: 0,
+                    cap: caps.2,
+                    total: end,
+                },
+            ],
+        })
     }
 
     /// The `tic_timer` block of `Bot::Process`: the rest timer, `CalcRestState`, then the regeneration.

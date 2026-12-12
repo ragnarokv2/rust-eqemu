@@ -1729,7 +1729,11 @@ impl Server {
 
     /// #show stats / npc_stats: a short form of Mob::ShowStats
     pub(crate) fn show_stats(&mut self, id: u16, npc_only: bool) {
-        let t = self.gm_target(id);
+        let t = if npc_only {
+            self.gm_npc_target(id)
+        } else {
+            self.gm_target(id)
+        };
         let t = match (t, npc_only) {
             (Some(Tgt::Npc(n)), _) => Tgt::Npc(n),
             (_, true) => {
@@ -1740,6 +1744,11 @@ impl Server {
             (None, false) => Tgt::Client(id),
         };
         let lines = match t {
+            // Bot::IsNPC() is false: Mob::ShowStats takes the client / bot branch
+            Tgt::Npc(i) if self.entity.npcs.get(&i).is_some_and(|n| n.bot.is_some()) => {
+                self.show_bot_stats(id, i);
+                return;
+            }
             Tgt::Npc(i) => {
                 self.npc_show_stats(id, i);
                 return;

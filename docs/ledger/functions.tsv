@@ -266,7 +266,7 @@ zone/bot.cpp Bot::CalcDR	present	crates/zone/src/bot/calc.rs	-	evidence.tsv
 zone/bot.cpp Bot::CalcEnduranceRegen	present	crates/zone/src/bot/process.rs	-	
 zone/bot.cpp Bot::CalcEnduranceRegenCap	present	crates/zone/src/bot/calc.rs	-	
 zone/bot.cpp Bot::CalcFR	present	crates/zone/src/bot/calc.rs	-	evidence.tsv
-zone/bot.cpp Bot::CalcHPRegen	present	crates/zone/src/bot/process.rs	-	evidence.tsv
+zone/bot.cpp Bot::CalcHPRegen	present	crates/zone/src/bot/process.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/bot.cpp Bot::CalcHPRegenCap	present	crates/zone/src/bot/calc.rs	-	
 zone/bot.cpp Bot::CalcINT	present	crates/zone/src/bot/calc.rs	-	evidence.tsv
 zone/bot.cpp Bot::CalcItemATKCap	present	crates/zone/src/bot/calc.rs	-	

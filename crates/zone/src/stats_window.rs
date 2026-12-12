@@ -3,13 +3,17 @@
 //! rule off or a text of 4096 characters or more, as chat lines; then the lines every ShowStats ends with.
 //! Also `Client::LevelRegen` (`Character:BaseHPRegenBonusRaces`), which the window shows as the base health regen.
 //!
-//! A client's texture and helmet texture are 0xFF (this port keeps no illusion textures for a client). Bots do not exist.
+//! A client's texture and helmet texture are 0xFF (this port keeps no illusion textures for a client). A bot's window reads
+//! its `BotState::calc` and its npc item bonuses (`View` holds what either gives).
 
 use crate::Server;
+use crate::bonuses::ItemBonuses;
 use crate::client::{Client, ClientState};
 use crate::combat::client_mob;
 use crate::gmcmd::commify;
 use crate::inventory_profile::invslot;
+use eq_formulas::StatBonuses;
+use eq_formulas::mob::{Mob, skill as sk};
 
 /// `POPUPID_UPDATE_SHOWSTATSWINDOW`
 pub(crate) const POPUPID_UPDATE_SHOWSTATSWINDOW: u32 = 1_000_000;
@@ -149,6 +153,61 @@ pub(crate) fn player_race_bit(race: u16) -> u32 {
     }
 }
 
+/// One row of the regeneration table.
+#[derive(Clone, Copy)]
+pub(crate) struct Regen {
+    pub base: i64,
+    pub cap: i64,
+    pub total: i64,
+}
+
+/// The lines only a client has (`IsClient()`).
+struct ClientLine {
+    afk: bool,
+    lfg: bool,
+    anon: bool,
+    pvp: bool,
+    gm: bool,
+    flymode: u8,
+    gmspeed: bool,
+    hide_me: bool,
+    invul: bool,
+    link_dead: bool,
+    tellsoff: bool,
+}
+
+/// What `SendStatsWindow` reads of a client or bot.
+struct View {
+    m: Mob,
+    ib: ItemBonuses,
+    sp: StatBonuses,
+    st: [i32; 7],
+    skill: usize,
+    hp: i64,
+    max_hp: i64,
+    mana: i64,
+    max_mana: i64,
+    end: i64,
+    max_end: i64,
+    /// health, mana, endurance
+    regen: [Regen; 3],
+    mana_regen_chat: i64,
+    runes: (u32, u32),
+    shield_ac: i32,
+    runspeed: i32,
+    extra_haste: i32,
+    total_atk: i64,
+    name: Vec<u8>,
+    lastname: Vec<u8>,
+    base_race: u16,
+    race: u16,
+    class: u8,
+    level: u8,
+    size: f32,
+    weight: i32,
+    client: Option<ClientLine>,
+}
+
 impl Client {
     /// `Client::LevelRegen`: the base health regeneration of the level (the races of
     /// `Character:BaseHPRegenBonusRaces` get more of it).
@@ -279,20 +338,199 @@ impl Server {
         }
     }
 
-    /// `Mob::SendStatsWindow(c, use_window)` for the client `who`, shown to `to`.
-    pub(crate) fn send_stats_window(&mut self, to: u16, who: u16, use_window: bool) {
-        let Some(c) = self.entity.clients.get(&who) else {
+    /// What `SendStatsWindow` reads of the client or bot `who`.
+    fn stats_view(&self, who: u16) -> Option<View> {
+        let (data, rules) = (&*self.combat_data, &self.rules);
+        if let Some(c) = self.entity.clients.get(&who) {
+            let m = client_mob(c, data, rules);
+            let (_, shield_ac) = c.raw_ac_no_shield(data, rules);
+            let mut runes = (0, 0);
+            for b in c.mob.buffs.slots.iter().flatten() {
+                runes.0 += b.row.melee_rune;
+                runes.1 += b.row.magic_rune;
+            }
+            return Some(View {
+                ib: c.vitals.item.clone(),
+                sp: c.mob.buffs.stats.clone(),
+                st: c.vitals.stats,
+                skill: c.stats_skill(),
+                hp: c.combat_hp(),
+                max_hp: c.max_hp,
+                mana: c.mana,
+                max_mana: c.max_mana,
+                end: c.endurance,
+                max_end: c.max_end,
+                // the window shows the regeneration in combat, the chat lines the mana regeneration out of it
+                regen: [
+                    Regen {
+                        base: c.level_regen(rules.i("Character:BaseHPRegenBonusRaces")),
+                        cap: c.calc_hp_regen_cap(rules),
+                        total: c.calc_hp_regen(data, rules, true),
+                    },
+                    Regen {
+                        base: c.calc_base_mana_regen(),
+                        cap: c.calc_mana_regen_cap(rules),
+                        total: c.calc_mana_regen(rules, true),
+                    },
+                    Regen {
+                        base: 0,
+                        cap: c.calc_end_regen_cap(rules),
+                        total: c.calc_end_regen(data, rules, true),
+                    },
+                ],
+                mana_regen_chat: c.calc_mana_regen(rules, false),
+                runes,
+                shield_ac,
+                runspeed: self.client_run_speed(who).unwrap_or(0),
+                extra_haste: c.extra_haste,
+                total_atk: i64::from(crate::stats_record::stats_record(c, data, rules).attack),
+                name: c.name.clone(),
+                lastname: c.mob.lastname.clone(),
+                base_race: c.pp.race as u16,
+                race: c.mob.race,
+                class: c.class_,
+                level: c.level,
+                size: c.mob.size,
+                weight: c.vitals.weight,
+                client: Some(ClientLine {
+                    afk: c.is_afk,
+                    lfg: c.lfg,
+                    anon: c.pp.anon != 0,
+                    pvp: c.pp.pvp != 0,
+                    gm: c.pp.gm != 0,
+                    flymode: c.flymode,
+                    gmspeed: c.gmspeed,
+                    hide_me: c.gm_hide_me,
+                    invul: c.gminvul,
+                    link_dead: c.client_state == ClientState::LinkDead,
+                    tellsoff: c.tellsoff,
+                }),
+                m,
+            });
+        }
+        let n = self.entity.npcs.get(&who)?;
+        let b = n.bot.as_deref()?;
+        let m = crate::combat::npc_mob(n, data, rules);
+        let regen = self.bot_regen_totals(who)?;
+        let ib = ItemBonuses::from_stat_bonuses(&m.itembonuses);
+        let mut runes = (0, 0);
+        for s in n.mob.buffs.slots.iter().flatten() {
+            runes.0 += s.row.melee_rune;
+            runes.1 += s.row.magic_rune;
+        }
+        // Bot::GetRunspeed: `_GetRunSpeed() * 1.785714285`
+        let speed = crate::run_speed::SpeedIn {
+            base_run: n.base_runspeed,
+            buff_speed: n.buffs.speed,
+            immobile: n.buffs.rooted || n.buffs.mezzed || n.combat.stun.is_active(),
+            gm_speed: false,
+            horse: false,
+            rule_cap: rules.i("Character:BaseRunSpeedCap"),
+        };
+        let runspeed = (crate::run_speed::client_run_speed(&m, &speed) as f32 * 1.785_714_3) as i32;
+        let skill = match &n.item_source()[crate::inventory_profile::invslot::slotPrimary as usize]
+        {
+            Some(it) => match it.ItemType {
+                0 => sk::ONE_HAND_SLASHING,
+                1 => sk::TWO_HAND_SLASHING,
+                2 => sk::ONE_HAND_PIERCING,
+                3 => sk::ONE_HAND_BLUNT,
+                4 => sk::TWO_HAND_BLUNT,
+                35 => sk::TWO_HAND_PIERCING,
+                _ => sk::HAND_TO_HAND,
+            },
+            None => sk::HAND_TO_HAND,
+        };
+        Some(View {
+            ib,
+            sp: n.mob.buffs.stats.clone(),
+            st: b.calc.stats,
+            skill,
+            hp: n.mob.current_hp,
+            max_hp: n.mob.max_hp,
+            mana: n.mob.mana,
+            max_mana: n.mob.max_mana,
+            end: n.mob.endurance,
+            max_end: n.mob.max_end,
+            mana_regen_chat: regen.rows[1].total,
+            regen: regen.rows,
+            runes,
+            shield_ac: b.calc.shield_ac,
+            runspeed,
+            extra_haste: n.extra_haste,
+            total_atk: i64::from(b.calc.total_atk),
+            name: n.name.clone(),
+            lastname: n.lastname.clone(),
+            base_race: b.base_race,
+            race: n.race,
+            class: n.class_,
+            level: n.level,
+            size: n.mob.size,
+            weight: b.calc.weight as i32,
+            client: None,
+            m,
+        })
+    }
+
+    /// `Mob::ShowStats(c)` of a bot: the stats window (or its chat form) and the lines every ShowStats ends with.
+    pub(crate) fn show_bot_stats(&mut self, to: u16, bot: u16) {
+        let window = self.rules.b("Character:UseNewStatsWindow");
+        self.send_stats_window(to, bot, window);
+        let Some(n) = self.entity.npcs.get(&bot) else {
             return;
         };
-        let (data, rules) = (&*self.combat_data, &self.rules);
-        let m = client_mob(c, data, rules);
+        let Some(b) = n.bot.as_deref() else { return };
+        let gender_name = |g: u8| match g {
+            0 => "Male",
+            1 => "Female",
+            _ => "Neuter",
+        };
+        let line = format!(
+            "Base Race: {} ({}) Gender: {} ({}) Base Gender: {} ({}) Texture: {} Helmet Texture: {}",
+            crate::names::race_name(b.base_race),
+            b.base_race,
+            gender_name(n.mob.gender),
+            n.mob.gender,
+            gender_name(b.base_gender),
+            b.base_gender,
+            n.texture,
+            n.helmtexture,
+        );
+        let gm_line = (self.entity.clients.get(&to).map_or(0, |t| t.admin) >= 80).then(|| {
+            format!(
+                "ID: {} Entity ID: {} Pet ID: {} Owner ID: {} AI Controlled: Yes Targeted: 0",
+                b.bot_id,
+                bot,
+                self.pet_of(bot).unwrap_or(0),
+                self.mob_owner_of(bot).unwrap_or(0),
+            )
+        });
+        if let Some(t) = self.entity.clients.get_mut(&to) {
+            t.message(crate::worldserver::chat::WHITE, &line);
+            if let Some(l) = gm_line {
+                t.message(crate::worldserver::chat::WHITE, &l);
+            }
+        }
+    }
+
+    /// `Mob::SendStatsWindow(c, use_window)` for the client or bot `who`, shown to `to`.
+    pub(crate) fn send_stats_window(&mut self, to: u16, who: u16, use_window: bool) {
+        let Some(v) = self.stats_view(who) else {
+            return;
+        };
+        self.render_stats_window(to, &v, use_window);
+    }
+
+    fn render_stats_window(&mut self, to: u16, v: &View, use_window: bool) {
+        let rules = &self.rules;
+        let m = &v.m;
         let f = rules.f();
         let r = &rules.formula;
-        let ib = &c.vitals.item;
-        let sp = &c.mob.buffs.stats;
+        let ib = &v.ib;
+        let sp = &v.sp;
         let aa = &m.aabonuses;
-        let st = c.vitals.stats;
-        let skill = c.stats_skill();
+        let st = v.st;
+        let skill = v.skill;
         let rule_i = |n: &str| rules.i(n);
         let (red, blue, green, bright_green, bright_red, gold) = (
             "red_1",
@@ -306,9 +544,9 @@ impl Server {
         // Health, Mana and Endurance
         let mut hme_rows = String::new();
         let vitals = [
-            ("Health ", c.combat_hp(), c.max_hp, red, true),
-            ("Mana ", c.mana, c.max_mana, blue, c.max_mana != 0),
-            ("Endurance ", c.endurance, c.max_end, green, true),
+            ("Health ", v.hp, v.max_hp, red, true),
+            ("Mana ", v.mana, v.max_mana, blue, v.max_mana != 0),
+            ("Endurance ", v.end, v.max_end, green, true),
         ];
         for (name, cur, max, hme_color, shown) in vitals {
             if !shown {
@@ -333,42 +571,38 @@ impl Server {
 
         // Regen
         let mut regen = String::new();
-        let in_combat = true;
-        let hp_total = c.calc_hp_regen(data, rules, in_combat);
-        let mana_total = c.calc_mana_regen(rules, in_combat);
-        let end_total = c.calc_end_regen(data, rules, in_combat);
         let rows = [
             (
                 "Health",
                 red,
-                c.level_regen(rule_i("Character:BaseHPRegenBonusRaces")),
+                v.regen[0].base,
                 i64::from(ib.hp_regen) + ib.heroic_hp_regen,
-                c.calc_hp_regen_cap(rules),
+                v.regen[0].cap,
                 sp.hp_regen,
                 aa.hp_regen,
-                hp_total,
+                v.regen[0].total,
                 true,
             ),
             (
                 "Mana",
                 blue,
-                c.calc_base_mana_regen(),
+                v.regen[1].base,
                 i64::from(ib.mana_regen) + ib.heroic_mana_regen,
-                c.calc_mana_regen_cap(rules),
+                v.regen[1].cap,
                 sp.more.mana_regen,
                 aa.more.mana_regen,
-                mana_total,
-                c.max_mana > 0,
+                v.regen[1].total,
+                v.max_mana > 0,
             ),
             (
                 "Endurance",
                 green,
-                i64::from(c.level) * 4 / 10 + 2,
+                i64::from(v.level) * 4 / 10 + 2,
                 i64::from(ib.end_regen) + ib.heroic_end_regen,
-                c.calc_end_regen_cap(rules),
+                v.regen[2].cap,
                 sp.endurance_regen,
                 aa.endurance_regen,
-                end_total,
+                v.regen[2].total,
                 true,
             ),
         ];
@@ -392,7 +626,7 @@ impl Server {
 
         // Stats and resists
         use eq_formulas::stats::ResistKind as K;
-        let resist = |k: K| i64::from(f.calc_resist(&m, k));
+        let resist = |k: K| i64::from(f.calc_resist(m, k));
         let heroic = |i: usize, spell: i32| i64::from(ib.heroic[i] + spell);
         let hres = |i: usize, spell: i32| i64::from(ib.heroic_resist[i] + spell);
         let stat_rows = [
@@ -525,12 +759,8 @@ impl Server {
         }
 
         // runes of the buffs
-        let (mut rune, mut magic_rune) = (0u32, 0u32);
-        for b in c.mob.buffs.slots.iter().flatten() {
-            rune += b.row.melee_rune;
-            magic_rune += b.row.magic_rune;
-        }
-        let (_, shield_ac) = c.raw_ac_no_shield(data, rules);
+        let (rune, magic_rune) = v.runes;
+        let shield_ac = v.shield_ac;
 
         let skill_name = |s: usize| {
             crate::gm_names::SKILL_NAMES
@@ -578,7 +808,7 @@ impl Server {
             }
         }
         let mut bard_info = String::new();
-        if c.class_ == 8 {
+        if v.class == 8 {
             for (name, v) in [
                 ("Brass", ib.bard[1]),
                 ("Percussion", ib.bard[3]),
@@ -592,18 +822,18 @@ impl Server {
             }
         }
 
-        let tohit = i64::from(f.compute_tohit(&m, r, skill));
-        let total_tohit = i64::from(f.total_to_hit(&m, r, skill, 0));
-        let offense = i64::from(f.offense(&m, r, skill));
-        let haste_total = f.haste(&m, r, None);
-        let runspeed = self.client_run_speed(who).unwrap_or(0);
+        let tohit = i64::from(f.compute_tohit(m, r, skill));
+        let total_tohit = i64::from(f.total_to_hit(m, r, skill, 0));
+        let offense = i64::from(f.offense(m, r, skill));
+        let haste_total = f.haste(m, r, None);
+        let runspeed = v.runspeed;
         let mut text = String::new();
         // Class, Level and Race
         text += &table(&row(&format!(
             "{}{}{}",
-            cell(&format!("Race: {}", race_abbreviation(c.pp.race as u16))),
-            cell(&format!("Class: {}", class_abbreviation(c.class_))),
-            cell(&format!("Level: {}", c.level))
+            cell(&format!("Race: {}", race_abbreviation(v.base_race))),
+            cell(&format!("Class: {}", class_abbreviation(v.class))),
+            cell(&format!("Level: {}", v.level))
         )));
         if rune != 0 || magic_rune != 0 {
             text += &table(&row(&format!(
@@ -650,8 +880,8 @@ impl Server {
         );
         text += &format!(
             "Defense: {} / {}{}{}{}",
-            commify(i64::from(f.compute_defense(&m, r))),
-            commify(i64::from(f.total_defense(&m, r))),
+            commify(i64::from(f.compute_defense(m, r))),
+            commify(i64::from(f.total_defense(m, r))),
             if sp.ac != 0 {
                 format!(" | Spell: {}", commify(i64::from(sp.ac)))
             } else {
@@ -683,7 +913,7 @@ impl Server {
                 "{}{}{}{}",
                 cell(&commify(i64::from(ib.haste))),
                 cell(&commify(i64::from(sp.haste + sp.hastetype2))),
-                cell(&commify(i64::from(sp.hastetype3 + c.extra_haste))),
+                cell(&commify(i64::from(sp.hastetype3 + v.extra_haste))),
                 cell(&format!(
                     "{} ({})",
                     commify(i64::from(haste_total)),
@@ -766,7 +996,7 @@ impl Server {
         if ib.clairvoyance != 0 || ib.ds_mitigation != 0 {
             text += &br(1);
         }
-        if c.class_ == 8 {
+        if v.class == 8 {
             text += &(bard_info.clone() + &br(1));
         }
         if !skill_mods.is_empty() {
@@ -785,8 +1015,8 @@ impl Server {
         if use_window {
             if text.len() < 4096 {
                 let title = {
-                    let mut t = eq_db_repos::latin1_decode(&c.name);
-                    let last = eq_db_repos::latin1_decode(&c.mob.lastname);
+                    let mut t = eq_db_repos::latin1_decode(&v.name);
+                    let last = eq_db_repos::latin1_decode(&v.lastname);
                     if !last.is_empty() {
                         t.push(' ');
                         t.push_str(&last);
@@ -817,31 +1047,31 @@ impl Server {
                     .into(),
             );
         }
-        let name = crate::chat::clean_mob_name(&c.name);
+        let name = crate::chat::clean_mob_name(&v.name);
         let name = eq_db_repos::latin1_decode(&name);
-        let cl = c.class_;
+        let cl = v.class;
         lines.push(format!(
             "Statistics Information for {name} {}",
-            eq_db_repos::latin1_decode(&c.mob.lastname)
+            eq_db_repos::latin1_decode(&v.lastname)
         ));
         lines.push(format!(
             "Level: {} Class: {} ({cl}) Race: {} ({}) Damage Shield: {}/{} Size: {:.1} Run Speed: {runspeed} Weight: {:.1}/{}",
-            c.level,
+            v.level,
             crate::names::class_name(cl),
-            crate::names::race_name(c.mob.race),
-            c.mob.race,
+            crate::names::race_name(v.race),
+            v.race,
             commify(i64::from(ib.damage_shield)),
             commify(i64::from(rule_i("Character:ItemDamageShieldCap"))),
-            c.mob.size,
-            c.vitals.weight as f32 / 10.0,
+            v.size,
+            v.weight as f32 / 10.0,
             commify(i64::from(st[0])),
         ));
         lines.push(format!(
             "Health: {}/{} Regen: {}/{}",
-            c.combat_hp(),
-            c.max_hp,
-            commify(hp_total),
-            c.calc_hp_regen_cap(rules)
+            v.hp,
+            v.max_hp,
+            commify(v.regen[0].total),
+            v.regen[0].cap
         ));
         lines.push(format!(
             "To Hit: {} Total: {}",
@@ -850,50 +1080,51 @@ impl Server {
         ));
         lines.push(format!(
             "Defense: {} Total: {}",
-            commify(i64::from(f.compute_defense(&m, r))),
-            commify(i64::from(f.total_defense(&m, r)))
+            commify(i64::from(f.compute_defense(m, r))),
+            commify(i64::from(f.total_defense(m, r)))
         ));
         lines.push(format!(
             "Offense: {} Mitigation AC: {}",
             commify(offense),
             commify(i64::from(m.mitigation_ac))
         ));
-        lines.push(format!(
-            " AFK: {} LFG: {} Anon: {} PVP: {} GM: {} Fly Mode: {} ({}) GM Speed: {} Hide Me: {} Invulnerability: {} LD: {} Client Version: {} Tells Off: {}",
-            yn(c.is_afk),
-            yn(c.lfg),
-            yn(c.pp.anon != 0),
-            yn(c.pp.pvp != 0),
-            if c.pp.gm != 0 { "On" } else { "Off" },
-            fly_mode_name(c.flymode),
-            c.flymode,
-            if c.gmspeed { "On" } else { "Off" },
-            if c.gm_hide_me { "On" } else { "Off" },
-            if c.gminvul { "On" } else { "Off" },
-            yn(c.client_state == ClientState::LinkDead),
-            0x40,
-            yn(c.tellsoff),
-        ));
-        if c.max_mana != 0 {
+        if let Some(x) = &v.client {
+            lines.push(format!(
+                " AFK: {} LFG: {} Anon: {} PVP: {} GM: {} Fly Mode: {} ({}) GM Speed: {} Hide Me: {} Invulnerability: {} LD: {} Client Version: {} Tells Off: {}",
+                yn(x.afk),
+                yn(x.lfg),
+                yn(x.anon),
+                yn(x.pvp),
+                if x.gm { "On" } else { "Off" },
+                fly_mode_name(x.flymode),
+                x.flymode,
+                if x.gmspeed { "On" } else { "Off" },
+                if x.hide_me { "On" } else { "Off" },
+                if x.invul { "On" } else { "Off" },
+                yn(x.link_dead),
+                0x40,
+                yn(x.tellsoff),
+            ));
+        }
+        if v.max_mana != 0 {
             lines.push(format!(
                 "Mana: {}/{} Regen: {}/{}",
-                commify(c.mana),
-                commify(c.max_mana),
-                commify(c.calc_mana_regen(rules, false)),
-                commify(c.calc_mana_regen_cap(rules))
+                commify(v.mana),
+                commify(v.max_mana),
+                commify(v.mana_regen_chat),
+                commify(v.regen[1].cap)
             ));
         }
         lines.push(format!(
             "Endurance: {}/{} Regen: {}/{}",
-            commify(c.endurance),
-            commify(c.max_end),
-            commify(end_total),
-            commify(c.calc_end_regen_cap(rules))
+            commify(v.end),
+            commify(v.max_end),
+            commify(v.regen[2].total),
+            commify(v.regen[2].cap)
         ));
-        let record = crate::stats_record::stats_record(c, data, rules);
         lines.push(format!(
             "Attack: {} Item and Spell Attack: {}/{} Server Side Attack: {}",
-            commify(i64::from(record.attack)),
+            commify(v.total_atk),
             commify(i64::from(ib.atk + sp.atk)),
             commify(i64::from(rule_i("Character:ItemATKCap"))),
             commify(i64::from(m.atk + sp.atk))
@@ -905,7 +1136,7 @@ impl Server {
                 commify(i64::from(rule_i("Character:HasteCap"))),
                 commify(i64::from(ib.haste)),
                 commify(i64::from(sp.haste + sp.hastetype2)),
-                commify(i64::from(sp.hastetype3 + c.extra_haste))
+                commify(i64::from(sp.hastetype3 + v.extra_haste))
             ));
         }
         let seven = |label: &str, v: [i64; 7]| {
@@ -980,7 +1211,7 @@ impl Server {
                 commify(i64::from(ib.ds_mitigation))
             ));
         }
-        if c.class_ == 8 && ib.bard.iter().any(|v| *v != 0) {
+        if v.class == 8 && ib.bard.iter().any(|v| *v != 0) {
             lines.push(format!(
                 "Brass: {} Percussion: {} Singing: {} String: {} Wind: {}",
                 commify(i64::from(ib.bard[1])),

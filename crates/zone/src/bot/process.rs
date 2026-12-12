@@ -399,6 +399,19 @@ impl Server {
         let sitting = n.appearance == 1;
         let (level, class) = (i32::from(n.level), n.class_);
         let item = n.item_bonuses.clone();
+        let caps = n
+            .bot
+            .as_deref()
+            .map(|b| {
+                (
+                    b.calc.hp_regen_cap,
+                    b.calc.mana_regen_cap,
+                    b.calc.endurance_regen_cap,
+                )
+            })
+            .unwrap_or_default();
+        // ProcessItemCaps: the items' regeneration is held to the caps (0: not worked out yet)
+        let held = |v: i64, cap: i64| if cap == 0 { v } else { v.min(cap) };
         let spell = n.mob.buffs.stats.clone();
         // aabonuses (Bot::LoadAAs)
         let aa = n.aa.as_ref().map(|a| a.bonuses.clone()).unwrap_or_default();
@@ -428,7 +441,7 @@ impl Server {
         if n.mob.current_hp < n.mob.max_hp {
             let heroic_hp_regen = ib(|b| b.heroic_hp_regen);
             let regen = level_regen(level, sitting, base_race, bonus_races)
-                + ib(|b| b.hp_regen)
+                + held(ib(|b| b.hp_regen), caps.0)
                 + spell.hp_regen
                 + heroic_hp_regen
                 + aa.hp_regen
@@ -455,7 +468,7 @@ impl Server {
                 meditate,
                 (
                     spell.more.mana_regen,
-                    ib(|b| b.more.mana_regen),
+                    held(ib(|b| b.more.mana_regen), caps.1),
                     aa.more.mana_regen,
                 ),
                 heroic,
@@ -467,7 +480,7 @@ impl Server {
         if n.mob.endurance < n.mob.max_end {
             let regen = endurance_regen(
                 level,
-                spell.endurance_regen + ib(|b| b.endurance_regen),
+                spell.endurance_regen + held(ib(|b| b.endurance_regen), caps.2),
                 end_mult,
             );
             n.mob.endurance = (n.mob.endurance + regen + rest[2]).clamp(0, n.mob.max_end);

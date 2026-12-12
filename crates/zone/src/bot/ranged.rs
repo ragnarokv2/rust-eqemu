@@ -661,4 +661,46 @@ mod tests {
         s.try_backstab(id, npc, 9000).await;
         assert_eq!(said(&mut s, "I can't backstab with this weapon!"), 1);
     }
+
+    /// DoArcheryAttackDmg's procs read what the shooter holds when the shot lands: a bot's worn bow and arrow, only while
+    /// they are still the shot's (the bow's, the arrow's and the skill procs had no bot to look at before).
+    #[tokio::test]
+    async fn a_bots_shot_sees_its_worn_bow_and_arrow() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Archer".into(),
+            race: 1,
+            class_: 4,
+            level: 30,
+            ..Default::default()
+        };
+        let mut bot = bot_from_data(&row, None);
+        let (mut bow, mut arrow) = (
+            item(2001, ITEM_BOW, 0, 40, 1),
+            item(2002, ITEM_ARROW, 5, 0, 20),
+        );
+        bow.slot = SLOT_RANGE as i16;
+        arrow.slot = SLOT_AMMO as i16;
+        bot.bot.as_deref_mut().unwrap().worn.extend([bow, arrow]);
+        let id = s.add_bot(bot);
+        assert_eq!(
+            s.held_item(id, SLOT_RANGE as i16, 2001).map(|i| i.id()),
+            Some(2001)
+        );
+        assert_eq!(
+            s.held_item(id, SLOT_AMMO as i16, 2002).map(|i| i.id()),
+            Some(2002)
+        );
+        assert!(
+            s.held_item(id, SLOT_RANGE as i16, 9999).is_none(),
+            "changed mid-flight"
+        );
+        assert!(s.held_item(id, SLOT_AMMO as i16, 0).is_none());
+    }
 }

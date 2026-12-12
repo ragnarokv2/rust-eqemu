@@ -1,9 +1,8 @@
 //! `Bot::GenerateBaseHitPoints`, `Bot::CalcMaxHP`, `Bot::GenerateBaseManaPoints`, `Bot::CalcMaxMana`
 //! (zone/bot.cpp:1274, 6834, 6078, 5750) and `Bot::GetClassHPFactor` (bot.cpp:6803).
 //!
-//! shortcut: the stats the formulas read (`GetSTA`, `INT`, `WIS`) are the bot's base stat plus the item
-//! and spell bonuses, without the item caps of `ProcessItemCaps` (`CalcSTA` ...): add them with the rest of
-//! `CalcBonuses`.
+//! The stats the formulas read (`GetSTA`, `INT`, `WIS`, ...) are the bot's calculated ones (`BotState::calc`: base stat,
+//! item, spell and AA bonuses, capped as `CalcSTA` ... do), and `HPPercCap` / `EndPercCap` hold the current values down.
 
 use crate::npc::Npc;
 
@@ -105,20 +104,41 @@ impl crate::Server {
             return;
         }
         let lm = self.rules.f().class_level_factor(&n.as_formula_mob());
-        let (mut hp, mut mana) = calc(n, lm, sod);
+        // GetSTR ... GetCHA: the bot's calculated stats (with the item caps and the AA bonuses), and `aabonuses`
+        let stats = n.bot.as_deref().map_or([0; 7], |b| b.calc.stats);
+        let zero = eq_formulas::StatBonuses::default();
+        let aa = n.aa.as_ref().map_or(&zero, |a| &a.bonuses);
+        let (mut hp, mut mana) = calc(n, lm, sod, stats, aa);
         // GroupLeadershipAAHealthEnhancement / ManaEnhancement (flat, a caster's mana only)
         hp += i64::from(self.bot_group_aa_health_enhancement(id));
         if matches!(n.class_, 5 | 8 | 11..=14 | 2..=4 | 6 | 10 | 15) {
             mana += i64::from(self.bot_group_aa_mana_enhancement(id));
         }
-        let end = calc_end(n, sod);
+        let end = calc_end(n, sod, stats);
+        let (hp_cap, end_cap) = (
+            n.mob.buffs.stats.hp_perc_cap,
+            n.mob.buffs.stats.end_perc_cap,
+        );
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.mob.max_hp = hp;
             n.mob.current_hp = n.mob.current_hp.min(hp);
+            // HPPercCap / EndPercCap of the spells: the current value is held to a percent (and to a flat amount)
+            let capped = |cur: i64, max: i64, cap: [i32; 2]| {
+                if cap[0] == 0 {
+                    return cur;
+                }
+                let by_pct = max * i64::from(cap[0]) / 100;
+                if cur > by_pct || (cap[1] != 0 && cur > i64::from(cap[1])) {
+                    by_pct
+                } else {
+                    cur
+                }
+            };
+            n.mob.current_hp = capped(n.mob.current_hp, hp, hp_cap);
             n.mob.max_mana = mana;
             n.mob.mana = n.mob.mana.min(mana);
             n.mob.max_end = end;
-            n.mob.endurance = n.mob.endurance.min(end);
+            n.mob.endurance = capped(n.mob.endurance.min(end), end, end_cap);
         }
     }
 }
@@ -164,25 +184,28 @@ pub fn base_endurance(level: i32, stats: [i32; 4], heroic_max_end: i32, sod: boo
 }
 
 /// (max HP, max mana) of a bot: `CalcMaxHP` and `CalcMaxMana`.
-fn calc(n: &Npc, lm: u32, sod: bool) -> (i64, i64) {
+fn calc(n: &Npc, lm: u32, sod: bool, stats: [i32; 7], aa: &eq_formulas::StatBonuses) -> (i64, i64) {
     let item = n.item_bonuses.as_deref();
     let spell = &n.mob.buffs.stats;
-    let c = &n.npc_type.combat;
     let (level, class) = (i32::from(n.level), n.class_);
-    let sta = c.stamina + item.map_or(0, |b| b.sta) + spell.sta;
+    let sta = stats[1];
     // CalcMaxHP
     let mut hp = i64::from(base_hp(level, sta, class, lm, sod)) + item.map_or(0, |b| b.hp);
     hp += item.map_or(0, |b| b.heroic_max_hp);
-    let pct = 10000 + spell.percent_max_hp_change + item.map_or(0, |b| b.percent_max_hp_change);
+    let pct = 10000
+        + aa.percent_max_hp_change
+        + spell.percent_max_hp_change
+        + item.map_or(0, |b| b.percent_max_hp_change);
     hp = (hp as f32 * pct as f32 / 10000.0) as i64;
-    hp += spell.flat_max_hp_change + item.map_or(0, |b| b.flat_max_hp_change);
+    hp +=
+        spell.flat_max_hp_change + aa.flat_max_hp_change + item.map_or(0, |b| b.flat_max_hp_change);
     // CalcMaxMana: casters only
     let mana = if matches!(class, 5 | 8 | 11..=14 | 2..=4 | 6 | 10 | 15) {
-        let int_ = c.intelligence + item.map_or(0, |b| b.int) + spell.int;
-        let wis = c.wisdom + item.map_or(0, |b| b.wis) + spell.wis;
+        let (int_, wis) = (stats[4], stats[5]);
         i64::from(base_mana(level, class, int_, wis, sod))
             + item.map_or(0, |b| b.mana)
             + spell.mana
+            + aa.mana
             + item.map_or(0, |b| b.heroic_max_mana)
     } else {
         0
@@ -191,19 +214,11 @@ fn calc(n: &Npc, lm: u32, sod: bool) -> (i64, i64) {
 }
 
 /// `Bot::CalcMaxEndurance` (bot.cpp:6857) without the `EndPercCap`.
-fn calc_end(n: &Npc, sod: bool) -> i64 {
+fn calc_end(n: &Npc, sod: bool, calc: [i32; 7]) -> i64 {
     let item = n.item_bonuses.as_deref();
     let spell = &n.mob.buffs.stats;
-    let c = &n.npc_type.combat;
-    let st = |base: i32, i: fn(&eq_formulas::StatBonuses) -> i32| -> i32 {
-        base + item.map_or(0, i) + i(spell)
-    };
-    let stats = [
-        st(c.strength, |b| b.str),
-        st(c.stamina, |b| b.sta),
-        st(c.dexterity, |b| b.dex),
-        st(c.agility, |b| b.agi),
-    ];
+    // GetSTR, GetSTA, GetDEX, GetAGI
+    let stats = [calc[0], calc[1], calc[3], calc[2]];
     let heroic = item.map_or(0, |b| b.heroic_max_end) as i32;
     let base = i64::from(base_endurance(i32::from(n.level), stats, heroic, sod));
     (base + spell.endurance + item.map_or(0, |b| b.endurance)).max(0)
@@ -289,5 +304,204 @@ mod tests {
         assert_eq!(n.max_hp, i64::from(base_hp(20, 115, 1, lm, false)));
         assert_eq!(n.max_mana, 0);
         assert!(n.current_hp <= n.max_hp);
+    }
+
+    /// bot.cpp:6834 `CalcMaxHP` with `GetSTA()` (held to 255 up to level 60), the AA hit point bonuses and `HPPercCap`.
+    #[tokio::test]
+    async fn the_hit_points_follow_the_calculated_stamina_the_aas_and_the_percent_cap() {
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        let sod = s.rules.b("Character:SoDClientUseSoDHPManaEnd");
+        {
+            // 500 stamina of the items: the stat is held to 255 below level 61
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.item_bonuses = Some(Box::new(eq_formulas::StatBonuses {
+                sta: 500,
+                ..Default::default()
+            }));
+        }
+        s.bot_calc_vitals(id);
+        let n = &s.entity.npcs[&id];
+        let lm = s.rules.f().class_level_factor(&n.as_formula_mob());
+        let plain = i64::from(base_hp(20, 255, 1, lm, sod));
+        assert_eq!(n.max_hp, plain, "STA 255, not 500 or the raw base");
+        // AA: +10% and +7 hit points
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            let mut aa = crate::aa::ClientAa::default();
+            aa.bonuses.percent_max_hp_change = 1000;
+            aa.bonuses.flat_max_hp_change = 7;
+            n.aa = Some(Box::new(aa));
+        }
+        s.bot_calc_vitals(id);
+        assert_eq!(
+            s.entity.npcs[&id].max_hp,
+            (plain as f32 * 11000.0 / 10000.0) as i64 + 7
+        );
+        // a spell holds the hit points to 50%
+        let max = s.entity.npcs[&id].max_hp;
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.current_hp = max;
+            n.mob.buffs.stats.hp_perc_cap = [50, 0];
+        }
+        s.bot_calc_vitals(id);
+        assert_eq!(s.entity.npcs[&id].current_hp, max * 50 / 100);
+    }
+
+    /// A buff landing or fading works the bot's maximums out with `Bot::CalcMaxHP` again, not with the NPC's formula
+    /// (which would put the NPC row's hit points over the bot's).
+    #[tokio::test]
+    async fn a_buff_change_keeps_the_bots_own_maximums() {
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            hp: 1,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        s.bot_calc_vitals(id);
+        let max = s.entity.npcs[&id].max_hp;
+        assert!(max > 100, "{max}");
+        s.recalculate_buffs(id);
+        assert_eq!(s.entity.npcs[&id].max_hp, max);
+    }
+
+    /// A bot fights with its calculated stats and resists (`GetSTR()` ... of `Bot::CalcBonuses`), so gear counts.
+    #[tokio::test]
+    async fn a_bot_fights_with_its_calculated_stats() {
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        s.entity.npcs.get_mut(&id).unwrap().item_bonuses =
+            Some(Box::new(eq_formulas::StatBonuses {
+                str: 40,
+                mr: 30,
+                ..Default::default()
+            }));
+        s.bot_calc_vitals(id);
+        let n = &s.entity.npcs[&id];
+        let raw = n.npc_type.combat.strength;
+        let m = crate::combat::npc_mob(n, &s.combat_data, &s.rules);
+        assert_eq!(m.str, raw + 40, "the gear's strength counts");
+        assert_eq!(m.str, n.bot.as_deref().unwrap().calc.stats[0]);
+        assert_eq!(m.mr, n.bot.as_deref().unwrap().calc.resists[0]);
+        assert!(m.mr >= n.npc_type.combat.resists[0] + 30);
+    }
+
+    /// bot.h:311 (`Bot::GetATK`): the offense of a bot's blows reads `ATK` + the item and spell ATK + (STR + Offense) * 9 / 10,
+    /// the item ATK held to `CalcItemATKCap`.
+    #[tokio::test]
+    async fn a_bots_attack_is_its_get_atk() {
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let row = BotData {
+            bot_id: 7,
+            owner_id: 42,
+            name: "Warbot".into(),
+            race: 1,
+            class_: 1,
+            level: 20,
+            ..Default::default()
+        };
+        let id = s.add_bot(bot_from_data(&row, None));
+        s.entity.npcs.get_mut(&id).unwrap().item_bonuses =
+            Some(Box::new(eq_formulas::StatBonuses {
+                atk: 1000, // far over the cap
+                ..Default::default()
+            }));
+        s.bot_calc_vitals(id);
+        let n = &s.entity.npcs[&id];
+        let b = n.bot.as_deref().unwrap();
+        let cap = b.calc.item_atk_cap;
+        assert!(cap > 0 && cap < 1000, "{cap}");
+        assert_eq!(b.calc.atk, cap, "CalcATK sees the capped item ATK");
+        let m = crate::combat::npc_mob(n, &s.combat_data, &s.rules);
+        let offense = i32::from(m.skill[eq_formulas::mob::skill::OFFENSE]);
+        assert_eq!(m.itembonuses.atk, cap);
+        assert_eq!(m.atk, cap + cap + (m.str + offense) * 9 / 10);
+    }
+
+    /// bot.cpp:6347 (`CalcAC`: `ACSum`): a bot's armor class counts the AC of its gear and its shield (the shield lifts the
+    /// soft cap), so a geared bot has a higher mitigation than a bare one.
+    #[tokio::test]
+    async fn a_bot_with_gear_has_more_armor_class() {
+        use crate::bot::WornItem;
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        use std::sync::Arc;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let row = |id: u32| BotData {
+            bot_id: id,
+            owner_id: 42,
+            name: format!("Warbot{id}"),
+            race: 1,
+            class_: 1,
+            level: 50,
+            ..Default::default()
+        };
+        let bare = s.add_bot(bot_from_data(&row(7), None));
+        let geared = s.add_bot(bot_from_data(&row(8), None));
+        let mut shield: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        shield.ID = 5100;
+        shield.ItemType = 8;
+        shield.AC = 40;
+        {
+            let n = s.entity.npcs.get_mut(&geared).unwrap();
+            n.bot.as_deref_mut().unwrap().worn.push(WornItem {
+                slot: 14,
+                item: Arc::new(shield),
+                color: 0,
+                inst: None,
+                charges: 1,
+            });
+            n.item_bonuses = Some(Box::new(eq_formulas::StatBonuses {
+                ac: 150,
+                ..Default::default()
+            }));
+        }
+        for id in [bare, geared] {
+            s.bot_calc_vitals(id);
+        }
+        let mob = |s: &crate::Server, id: u16| {
+            crate::combat::npc_mob(&s.entity.npcs[&id], &s.combat_data, &s.rules)
+        };
+        let (a, b) = (mob(&s, bare), mob(&s, geared));
+        assert!(b.has_shield_item && b.shield_item.ac == 40 && !a.has_shield_item);
+        assert!(
+            b.mitigation_ac > a.mitigation_ac,
+            "{} against {}",
+            b.mitigation_ac,
+            a.mitigation_ac
+        );
     }
 }

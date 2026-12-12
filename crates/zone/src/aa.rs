@@ -1013,6 +1013,18 @@ impl Server {
         if value == 0 || (ability.charges > 0 && charges < 1) {
             return;
         }
+        // GetDynamicAATimer: an AA the table gave no slot (no recast on its first rank, grant only) takes one now
+        if self
+            .entity
+            .clients
+            .get(&id)
+            .is_some_and(|c| !c.aa_timer_slots.contains_key(&ability.id))
+        {
+            let new = self.hooks.clone().aa_timer_slots(self, id, &[ability.id]);
+            if let Some(c) = self.cl(id) {
+                c.aa_timer_slots.extend(new);
+            }
+        }
         let slot = self.entity.clients.get(&id).map_or(rank.spell_type, |c| {
             c.aa_slot(Some(ability.id), rank.spell_type)
         });

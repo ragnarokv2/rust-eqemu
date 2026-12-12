@@ -230,7 +230,7 @@ async fn mortal_coil_triggers_mortal_residue_and_the_residue_blocks_the_coil() {
 }
 
 /// What `Hooks::aa_timer_slots` of the NMS overlay does (one slot per ability it is asked about, in order).
-struct Slots;
+struct Slots(std::sync::atomic::AtomicI32);
 impl crate::hooks::ZoneHooks for Slots {
     fn aa_timer_slots(
         &self,
@@ -238,7 +238,15 @@ impl crate::hooks::ZoneHooks for Slots {
         _client: u16,
         abilities: &[i32],
     ) -> std::collections::HashMap<i32, i32> {
-        abilities.iter().copied().zip(1..).collect()
+        abilities
+            .iter()
+            .map(|&a| {
+                (
+                    a,
+                    self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1,
+                )
+            })
+            .collect()
     }
 }
 
@@ -249,7 +257,7 @@ impl crate::hooks::ZoneHooks for Slots {
 #[tokio::test]
 async fn class_aas_of_a_multiclass_character_do_not_share_a_stock_timer() {
     let (mut s, client, _npc) = world(1, 85);
-    s.hooks = Arc::new(Slots);
+    s.hooks = Arc::new(Slots(Default::default()));
     s.spells
         .insert_for_test(peq_spell(21773, &[(200, 10000, 0, 100)], (3, 2)));
     s.spells
@@ -294,4 +302,51 @@ async fn class_aas_of_a_multiclass_character_do_not_share_a_stock_timer() {
         has_buff(&s, client, 2740),
         "Divine Arbitration was not locked out by Rage's timer"
     );
+}
+
+/// GetDynamicAATimer on activation: two class AAs that share a stock `spell_type` and were never in a table send
+/// (no slots yet) take a slot each when pressed, so the second is not locked out by the first.
+#[tokio::test]
+async fn an_aa_without_a_slot_takes_one_when_it_is_activated() {
+    let (mut s, client, _npc) = world(1, 85);
+    s.hooks = Arc::new(Slots(Default::default()));
+    s.spells
+        .insert_for_test(peq_spell(21773, &[(200, 10000, 0, 100)], (3, 2)));
+    s.spells
+        .insert_for_test(peq_spell(2740, &[(1, 5, 0, 100)], (3, 10)));
+    let ab = |id: u32, first: i32, classes: i32| AaAbility {
+        id,
+        first_rank_id: first,
+        classes,
+        ..Default::default()
+    };
+    let rk = |id: u32, spell: i32| AaRanks {
+        id,
+        cost: 1,
+        level_req: 1,
+        spell,
+        spell_type: 9,
+        recast_time: 1800,
+        next_id: -1,
+        prev_id: -1,
+        ..Default::default()
+    };
+    s.zone.as_mut().unwrap().aa = Arc::new(AaData::from_rows(
+        vec![ab(131, 8303, 1), ab(507, 5070, 2)],
+        vec![rk(8303, 21773), rk(5070, 2740)],
+        vec![],
+        vec![],
+    ));
+    let c = s.entity.clients.get_mut(&client).unwrap();
+    c.class_mask = 0b110;
+    c.aa.ranks.insert(131, (1, 0));
+    c.aa.ranks.insert(507, (1, 0));
+    s.activate_aa(client, 8303, 0).await;
+    assert!(has_buff(&s, client, 21773), "Rage");
+    crate::timer::set_for_test(20_000);
+    s.activate_aa(client, 5070, 0).await;
+    assert!(has_buff(&s, client, 2740), "Divine Arbitration");
+    let slots = &s.entity.clients[&client].aa_timer_slots;
+    assert_eq!(slots.len(), 2);
+    assert_ne!(slots[&131], slots[&507]);
 }

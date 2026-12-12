@@ -805,3 +805,48 @@ fn a_fork_timer_slot_replaces_the_rank_spell_type_in_the_packet_and_the_lookup()
         .1;
     assert_eq!(&p[44..48], &77i32.to_le_bytes());
 }
+
+/// The fork timer slots (`Hooks::aa_timer_slots`) are asked for every ability the AA table lists to a multiclass
+/// character (class mask) as usable by every class, not only the abilities of all classes: Rage of Rallos Zek
+/// (warrior, `spell_type` 9) shared timer 9 with Divine Arbitration, Wake the Dead, Taste of Blood and the rest.
+#[test]
+fn timer_slots_are_asked_for_every_class_ability_a_multiclass_character_can_use() {
+    let ab = |id: u32, first: i32, classes: i32, grant: i8| AaAbility {
+        id,
+        first_rank_id: first,
+        classes,
+        grant_only: grant,
+        ..Default::default()
+    };
+    let rk = |id: u32, recast: i32| AaRanks {
+        recast_time: recast,
+        spell: 100,
+        spell_type: 9,
+        level_req: 1,
+        ..rank(id, 1, 1, -1)
+    };
+    let d = AaData::from_rows(
+        vec![
+            ab(131, 8303, 1, 0), // warrior: Rage of Rallos Zek (the dump's class bits: warrior is bit 0)
+            ab(507, 5070, 2, 0), // cleric: Divine Arbitration
+            ab(188, 1880, 4, 0), // paladin
+            ab(901, 9010, 2, 1), // grant only
+            ab(902, 9020, 2, 0), // no recast
+        ],
+        vec![
+            rk(8303, 1800),
+            rk(5070, 600),
+            rk(1880, 600),
+            rk(9010, 60),
+            rk(9020, 0),
+        ],
+        vec![],
+        vec![],
+    );
+    let mut e = env(&d, 1, 60);
+    // one class (no class mask): none, as the fork's `aai->classes == 0xFFFFFFF` is the multiclass value only
+    assert!(e.timer_slot_abilities().is_empty());
+    // warrior and cleric (`Hooks::class_mask` is the class bits shifted by one)
+    e.who.class_mask = 0b110;
+    assert_eq!(e.timer_slot_abilities(), vec![131, 507]);
+}

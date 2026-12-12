@@ -158,7 +158,8 @@ pub trait ZoneHooks: Send + Sync {
         0
     }
 
-    /// The AA timer slot of each of `abilities` (the abilities of every class that have a recast) for this
+    /// The AA timer slot of each of `abilities` (the abilities with a recast that the AA table lists to this client as
+    /// usable by every class: those of all classes, and with a class mask those of its classes) for this
     /// client, as the AA table tells the client; stock uses each rank's `spell_type` (an empty map). Called
     /// when the AA table is sent; the zone keeps the map for activation, resets and the table.
     fn aa_timer_slots(

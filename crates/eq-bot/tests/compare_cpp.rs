@@ -92,6 +92,8 @@ const COMBAT_SKILLS: &[u32] = &[0, 1, 36, 28, 33];
 enum Kind {
     Cpp,
     Rust,
+    /// `rust-server`: login, world and the zones as threads of one process
+    Host,
 }
 
 impl Kind {
@@ -99,12 +101,14 @@ impl Kind {
         match self {
             Kind::Cpp => "C++",
             Kind::Rust => "Rust",
+            Kind::Host => "rust-server",
         }
     }
     fn tag(self) -> &'static str {
         match self {
             Kind::Cpp => "cpp",
             Kind::Rust => "rust",
+            Kind::Host => "host",
         }
     }
     /// The program of a role ("login", "world", "zone").
@@ -112,6 +116,7 @@ impl Kind {
         let base = match (self, role) {
             (Kind::Cpp, "login") => "loginserver",
             (Kind::Cpp, r) => r,
+            (Kind::Host, _) => return format!("rust-server{}", std::env::consts::EXE_SUFFIX),
             (Kind::Rust, r) => return format!("rust-{r}{}", std::env::consts::EXE_SUFFIX),
         };
         format!("{base}{}", std::env::consts::EXE_SUFFIX)
@@ -172,6 +177,20 @@ fn pool(c: &Creds, db: &str) -> mysql_async::Pool {
     mysql_async::Pool::new(eq_db_repos::conn::opts(
         &c.host, c.port, &c.user, &c.pass, db,
     ))
+}
+
+/// A pool of the harness itself, kept small so that its connections do not stand for the server's in the
+/// database's connection count (the scaling run reads that count).
+fn small_pool(c: &Creds, db: &str) -> mysql_async::Pool {
+    mysql_async::Pool::new(
+        mysql_async::OptsBuilder::from_opts(eq_db_repos::conn::opts(
+            &c.host, c.port, &c.user, &c.pass, db,
+        ))
+        .pool_opts(
+            mysql_async::PoolOpts::default()
+                .with_constraints(mysql_async::PoolConstraints::new(1, 6).unwrap()),
+        ),
+    )
 }
 
 fn env_num(k: &str, default: u64) -> u64 {
@@ -341,7 +360,7 @@ fn rust_bin() -> PathBuf {
 /// What the build is: the commit of this tree for Rust, the folder for C++.
 fn describe(kind: Kind, bin: &Path) -> String {
     match kind {
-        Kind::Rust => {
+        Kind::Rust | Kind::Host => {
             let sha = Command::new("git")
                 .args(["rev-parse", "--short", "HEAD"])
                 .output()
@@ -443,6 +462,12 @@ async fn wait_until(what: &str, secs: u64, mut f: impl FnMut() -> bool) {
     }
 }
 
+/// What `rust-server` is started with: the zones that are always up, and the port the zones' metrics follow.
+struct HostPlan {
+    zones: Vec<String>,
+    metrics_port: u16,
+}
+
 struct Stack {
     world_udp: u16,
     login_udp: u16,
@@ -453,6 +478,7 @@ struct Stack {
 
 /// Starts the login server, world and `zones` sleeping zone processes of `kind` in `tmp`, and waits
 /// until world is registered with the login server and every zone process with world.
+#[allow(clippy::too_many_arguments)] // one stack, started the way the run names
 async fn start(
     kind: Kind,
     bin: &Path,
@@ -461,6 +487,7 @@ async fn start(
     db: &str,
     zones: usize,
     patches: Option<&Path>,
+    host: Option<&HostPlan>,
 ) -> Stack {
     std::fs::create_dir_all(tmp.join("logs")).unwrap();
     if let Some(p) = patches {
@@ -483,8 +510,12 @@ async fn start(
     }
     let (ltcp, sod, wudp, wtcp, ports) =
         (free_tcp(), free_udp(), free_udp(), free_tcp(), free_udp());
-    let dbj = serde_json::json!({"host": c.host, "port": c.port.to_string(), "username": c.user,
+    let mut dbj = serde_json::json!({"host": c.host, "port": c.port.to_string(), "username": c.user,
         "password": c.pass, "db": db});
+    // EQBOT_SCALE_POOL_MAX: `server.database.pool_max`, the most connections each zone thread opens
+    if let (Some(_), Ok(m)) = (host, std::env::var("EQBOT_SCALE_POOL_MAX")) {
+        dbj["pool_max"] = m.into();
+    }
     let cfg = serde_json::json!({"server": {
         "zones": {"defaultstatus": "0", "ports": {"low": ports.to_string(), "high": (ports + 2 * zones as u16 + 9).to_string()}},
         "world": {"address": "127.0.0.1", "localaddress": "127.0.0.1", "bind_address": "127.0.0.1",
@@ -495,6 +526,13 @@ async fn start(
         "database": dbj, "qsdatabase": dbj,
         "ucs": {"host": "127.0.0.1", "port": free_tcp().to_string()},
         "directories": {"shared_memory": "shared/", "logs": "logs/", "maps": "maps/", "quests": "quests/"}}});
+    let mut cfg = cfg;
+    if let Some(h) = host {
+        // no sleeping spares: the zones the bots use are static, so every zone thread has its zone from the start
+        cfg["server"]["host"] = serde_json::json!({"static_zones": h.zones, "spare_zones": 0,
+            "ucs": false, "queryserv": false, "login": true});
+        cfg["server"]["metrics"] = serde_json::json!({"port": h.metrics_port.to_string()});
+    }
     std::fs::write(tmp.join("eqemu_config.json"), cfg.to_string()).unwrap();
     let login = serde_json::json!({
         "database": {"host": c.host, "port": c.port, "db": db, "user": c.user, "password": c.pass},
@@ -551,21 +589,28 @@ async fn start(
         procs.push((name, Guard(child)));
         path
     };
-    spawn("login", "login".into(), &[]);
+    spawn(
+        if host.is_some() { "server" } else { "login" },
+        if host.is_some() { "server" } else { "login" }.into(),
+        &[],
+    );
     wait_until(
         &format!("{} login server listening", kind.label()),
         60,
         || std::net::TcpStream::connect(("127.0.0.1", ltcp)).is_ok(),
     )
     .await;
-    let world_log = spawn("world", "world".into(), &[]);
+    let world_log = match host {
+        Some(_) => tmp.join("server.log"),
+        None => spawn("world", "world".into(), &[]),
+    };
     wait_until(
         &format!("{} world connected to the login server", kind.label()),
         120,
         || count_in(&world_log, "Connected to Loginserver") > 0,
     )
     .await;
-    for i in 1..=zones {
+    for i in 1..=if host.is_some() { 0 } else { zones } {
         let arg = format!("dynamic_cmp{i}");
         spawn("zone", format!("zone{i}"), &[arg.as_str()]);
     }
@@ -611,7 +656,7 @@ async fn run_side(
         kind.tag()
     ));
     let _ = std::fs::remove_dir_all(&tmp);
-    let stack = start(kind, bin, &tmp, c, &scratch, plan.zones, patches).await;
+    let stack = start(kind, bin, &tmp, c, &scratch, plan.zones, patches, None).await;
     eprintln!(
         "compare: {} stack ready in {} ms; {} bots for {} s",
         kind.label(),
@@ -749,5 +794,373 @@ fn cpp_and_rust_under_the_same_load() {
                 s.label
             );
         }
+    });
+}
+
+// ---- zone threads of one rust-server under load -------------------------------------------------------
+
+/// CPU seconds per thread name of a process (Linux: `/proc/<pid>/task/*`); threads of one name are summed.
+fn thread_cpu(pid: u32) -> std::collections::BTreeMap<String, f64> {
+    let mut out = std::collections::BTreeMap::new();
+    let Ok(dir) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
+        return out;
+    };
+    for t in dir.flatten() {
+        let (Ok(name), Ok(stat)) = (
+            std::fs::read_to_string(t.path().join("comm")),
+            std::fs::read_to_string(t.path().join("stat")),
+        ) else {
+            continue;
+        };
+        // fields after the "(comm)": state is the first, utime and stime the 12th and 13th
+        let f: Vec<&str> = stat
+            .rsplit_once(')')
+            .map_or("", |r| r.1)
+            .split_whitespace()
+            .collect();
+        let ticks: f64 = [11, 12]
+            .iter()
+            .filter_map(|&i| f.get(i)?.parse::<f64>().ok())
+            .sum();
+        *out.entry(name.trim().to_string()).or_insert(0.0) += ticks / 100.0;
+    }
+    out
+}
+
+/// A histogram of a zone's `/metrics`: (le, cumulative count), sum seconds, count.
+#[derive(Clone, Default)]
+struct Hist {
+    buckets: Vec<(f64, f64)>,
+    sum: f64,
+    count: f64,
+}
+
+impl Hist {
+    fn since(&self, before: &Hist) -> Hist {
+        Hist {
+            buckets: self
+                .buckets
+                .iter()
+                .zip(before.buckets.iter().chain(std::iter::repeat(&(0.0, 0.0))))
+                .map(|(a, b)| (a.0, a.1 - b.1))
+                .collect(),
+            sum: self.sum - before.sum,
+            count: self.count - before.count,
+        }
+    }
+    fn mean_ms(&self) -> f64 {
+        if self.count > 0.0 {
+            self.sum / self.count * 1e3
+        } else {
+            0.0
+        }
+    }
+    fn p95_ms(&self) -> f64 {
+        let want = self.count * 0.95;
+        self.buckets
+            .iter()
+            .find(|b| b.1 >= want)
+            .map_or(0.0, |b| b.0 * 1e3)
+    }
+}
+
+/// The series of `name` whose label set contains `label` (`kind="wall"`), from a Prometheus text body.
+fn hist(body: &str, name: &str, label: &str) -> Hist {
+    let mut h = Hist::default();
+    for l in body
+        .lines()
+        .filter(|l| l.starts_with(name) && l.contains(label))
+    {
+        let Some((series, v)) = l.rsplit_once(' ') else {
+            continue;
+        };
+        let v: f64 = v.parse().unwrap_or(0.0);
+        if series.starts_with(&format!("{name}_bucket")) {
+            let le = series
+                .split("le=\"")
+                .nth(1)
+                .and_then(|r| r.split('"').next())
+                .unwrap_or("");
+            h.buckets.push((le.parse().unwrap_or(f64::INFINITY), v));
+        } else if series.starts_with(&format!("{name}_sum")) {
+            h.sum = v;
+        } else if series.starts_with(&format!("{name}_count")) {
+            h.count = v;
+        }
+    }
+    h
+}
+
+fn scrape(port: u16) -> Option<String> {
+    use std::io::Write;
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
+    s.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+    s.write_all(b"GET /metrics HTTP/1.0\r\n\r\n").ok()?;
+    let mut body = String::new();
+    s.read_to_string(&mut body).ok()?;
+    Some(body)
+}
+
+/// Every zone's metrics: the ports are `metrics_port + 1 + (zone port - low)`, so the first `span` are asked.
+fn scrape_all(metrics_port: u16, span: u16) -> Vec<(u16, String)> {
+    (1..=span)
+        .filter_map(|o| Some((o, scrape(metrics_port + o)?)))
+        .collect()
+}
+
+fn gauge(body: &str, name: &str) -> f64 {
+    body.lines()
+        .find(|l| l.starts_with(name) && !l.starts_with('#'))
+        .and_then(|l| l.rsplit_once(' ')?.1.parse().ok())
+        .unwrap_or(0.0)
+}
+
+/// `EQBOT_SCALE_ZONES` zone threads of one `rust-server`, each with `EQBOT_SCALE_BOTS` bots walking and talking
+/// in it, for `EQBOT_SCALE_SECS` seconds. Prints, per zone and in all, what a zone loop pass costs
+/// (wall, CPU, how late it starts: `zone_tick_seconds`, `zone_tick_lag_seconds`) and what each thread used.
+/// `EQBOT_RUST_BIN` is a folder with `rust-server` (else it is built with `cargo build --release -p rust-server`).
+#[test]
+#[ignore = "manual: the zone threads of one rust-server under bot load (crates/eq-bot/COMPARE.md)"]
+fn rust_server_zone_scaling() {
+    rust_world::run_big_stack(async {
+        let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
+            eq_bot::skip("EQEMU_SERVER_DIR not set");
+            return;
+        };
+        let c = creds(&dir);
+        let (zones, per_zone, secs) = (
+            env_num("EQBOT_SCALE_ZONES", 8) as usize,
+            env_num("EQBOT_SCALE_BOTS", 2) as usize,
+            env_num("EQBOT_SCALE_SECS", 60),
+        );
+        let admin = small_pool(&c, &c.db);
+        let mut conn = admin.get_conn().await.expect("the source database");
+        // classic zones a character may enter: name, number and where to stand
+        let rows: Vec<(String, u32, f32, f32, f32)> = conn
+            .exec(
+                "SELECT short_name, MIN(zoneidnumber) AS n, MIN(safe_x), MIN(safe_y), MIN(safe_z) FROM zone WHERE min_status = 0 \
+                 AND zoneidnumber BETWEEN 1 AND 200 AND short_name NOT LIKE '%tutorial%' AND short_name <> 'bazaar' \
+                 GROUP BY short_name ORDER BY n LIMIT ?",
+                (zones as u64,),
+            )
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), zones, "{zones} zones to run in");
+        let spec = pick_spec(&mut conn, 2).await;
+        drop(conn);
+
+        let bin = {
+            let b = std::env::var("EQBOT_RUST_BIN")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| {
+                    let ok =
+                        Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+                            .args(["build", "--release", "-p", "rust-server"])
+                            .status()
+                            .expect("run cargo")
+                            .success();
+                    assert!(ok, "cargo build --release -p rust-server");
+                    PathBuf::from("target/release")
+                });
+            b.canonicalize().unwrap_or(b)
+        };
+        let scratch = format!("test_eqbot_cmp_{}_host", std::process::id());
+        seed(&admin, &c.db, &scratch, spec.class).await;
+        let tmp = std::env::temp_dir().join(format!("eqbot-scale-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let metrics_port = free_tcp().min(60000);
+        let plan = HostPlan {
+            zones: rows.iter().map(|r| r.0.clone()).collect(),
+            metrics_port,
+        };
+        let stack = start(
+            Kind::Host,
+            &bin,
+            &tmp,
+            &c,
+            &scratch,
+            zones,
+            None,
+            Some(&plan),
+        )
+        .await;
+        let pid = stack
+            .procs
+            .iter()
+            .find(|p| p.0 == "server")
+            .unwrap()
+            .1
+            .0
+            .id();
+        eprintln!(
+            "scale: {zones} zones up in {} ms (logs in {})",
+            stack.ready_ms,
+            tmp.display()
+        );
+
+        let scratch_pool = small_pool(&c, &scratch);
+        let logs = ServerLogCollector::new();
+        let tail = Tail::start(stack.logs.clone(), logs.clone());
+        let span = (2 * zones + 10) as u16;
+        // players come after the zones are up, not while they load: the connections a zone opened to load
+        // are given back after `HOSTED_POOL_IDLE_SECS`
+        tokio::time::sleep(Duration::from_secs(env_num("EQBOT_SCALE_SETTLE", 15))).await;
+        // what the zones hold open once they are up, before any client
+        let mut sampler = admin.get_conn().await.unwrap();
+        let idle_conns: u64 = sampler
+            .query_first::<(String, u64), _>("SHOW STATUS LIKE 'Threads_connected'")
+            .await
+            .unwrap_or(None)
+            .map_or(0, |n| n.1);
+        let (cpu0, t0) = (thread_cpu(pid), Instant::now());
+        let before = scrape_all(metrics_port, span);
+        let mut runs = Vec::new();
+        for (k, z) in rows.iter().enumerate().filter(|_| per_zone > 0) {
+            let mut cfg = SoakConfig::default_for(
+                SocketAddr::from(([127, 0, 0, 1], stack.world_udp)),
+                per_zone,
+                Duration::from_secs(secs),
+            );
+            cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], stack.login_udp)));
+            cfg.char_spec = spec.clone();
+            // steps that need nothing of the zone: logging in, walking, talking
+            cfg.steps = Some(vec![StepKind::ZoneIn, StepKind::Walk, StepKind::Say]);
+            cfg.start_zone_id = z.1;
+            cfg.name_base = k * per_zone;
+            cfg.stagger_interval = Duration::from_millis(300);
+            let (base, sp, z) = (
+                after_create(scratch_pool.clone()),
+                scratch_pool.clone(),
+                z.clone(),
+            );
+            cfg.after_create = Some(Arc::new(move |name: String| {
+                let (base, sp, z) = (base.clone(), sp.clone(), z.clone());
+                Box::pin(async move {
+                    base(name.clone()).await;
+                    if let Ok(mut c) = sp.get_conn().await {
+                        let _ = c
+                            .exec_drop(
+                                "UPDATE character_data SET zone_id = ?, zone_instance = 0, x = ?, y = ?, z = ? WHERE name = ?",
+                                (z.1, z.2, z.3, z.4, name),
+                            )
+                            .await;
+                    }
+                })
+            }));
+            cfg.output_dir = tmp.clone();
+            let runner = MultiBotRunner::new(cfg, logs.clone());
+            runs.push(tokio::spawn(async move { runner.run().await }));
+        }
+        // the longest a pass of any zone and the most MariaDB connections seen while the bots play
+        let (mut max_conns, mut peak_clients) = (0u64, 0.0f64);
+        let sampler = admin.get_conn().await.unwrap();
+        let mut sampler = sampler;
+        let idle_until = Instant::now() + Duration::from_secs(secs);
+        while runs.iter().any(|r| !r.is_finished()) || Instant::now() < idle_until && per_zone == 0
+        {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            let n: Option<(String, u64)> = sampler
+                .query_first("SHOW STATUS LIKE 'Threads_connected'")
+                .await
+                .unwrap_or(None);
+            max_conns = max_conns.max(n.map_or(0, |n| n.1));
+            let now: f64 = scrape_all(metrics_port, span)
+                .iter()
+                .map(|z| gauge(&z.1, "zone_clients"))
+                .sum();
+            peak_clients = peak_clients.max(now);
+        }
+        let (mut loops, mut findings) = (0, 0);
+        for r in runs {
+            let rep = r.await.expect("a bot run");
+            loops += rep.total_loops;
+            findings += rep.findings_count;
+        }
+        // what the zones still hold 20 s after the last client left
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        let kept_conns: u64 = sampler
+            .query_first::<(String, u64), _>("SHOW STATUS LIKE 'Threads_connected'")
+            .await
+            .unwrap_or(None)
+            .map_or(0, |n| n.1);
+        let (cpu1, wall) = (thread_cpu(pid), t0.elapsed().as_secs_f64());
+        let after = scrape_all(metrics_port, span);
+        tail.finish();
+
+        let mut out = format!(
+            "## {zones} zones x {per_zone} bots, {secs} s (+ login/stagger: {wall:.0} s window), {}\n\n\
+             bot loops {loops}, findings {findings}, clients in all zones at most {peak_clients}, MariaDB connections: {idle_conns} open with the zones up and no client, peak {max_conns}, {kept_conns} 20 s after the last client left\n\n\
+             | zone | passes | wall mean ms | wall p95 ms | cpu mean ms | lag mean ms | lag p95 ms |\n|---|---:|---:|---:|---:|---:|---:|\n",
+            machine()
+        );
+        let (mut all_wall, mut all_cpu, mut all_lag) =
+            (Hist::default(), Hist::default(), Hist::default());
+        for (o, body) in &after {
+            let Some((_, b)) = before.iter().find(|b| b.0 == *o) else {
+                continue;
+            };
+            let d = |n, l| hist(body, n, l).since(&hist(b, n, l));
+            let (w, cpu, lag) = (
+                d("zone_tick_seconds", "wall"),
+                d("zone_tick_seconds", "cpu"),
+                d("zone_tick_lag_seconds", ""),
+            );
+            out += &format!(
+                "| {o} | {} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} |\n",
+                w.count,
+                w.mean_ms(),
+                w.p95_ms(),
+                cpu.mean_ms(),
+                lag.mean_ms(),
+                lag.p95_ms()
+            );
+            for (a, h) in [(&mut all_wall, w), (&mut all_cpu, cpu), (&mut all_lag, lag)] {
+                if a.buckets.is_empty() {
+                    a.buckets = h.buckets.clone();
+                } else {
+                    for (x, y) in a.buckets.iter_mut().zip(&h.buckets) {
+                        x.1 += y.1;
+                    }
+                }
+                a.sum += h.sum;
+                a.count += h.count;
+            }
+        }
+        out += &format!(
+            "\nall zones: wall mean {:.2} ms p95 {:.2} ms, cpu mean {:.2} ms, lag mean {:.2} ms p95 {:.2} ms\n\n| thread | CPU s | CPU % of one core |\n|---|---:|---:|\n",
+            all_wall.mean_ms(),
+            all_wall.p95_ms(),
+            all_cpu.mean_ms(),
+            all_lag.mean_ms(),
+            all_lag.p95_ms()
+        );
+        let mut tot = 0.0;
+        let (mut zone_cpu, mut zmax) = (0.0, 0.0f64);
+        for (n, v) in &cpu1 {
+            let d = v - cpu0.get(n).copied().unwrap_or(0.0);
+            tot += d;
+            if n.starts_with("zone-") {
+                zone_cpu += d;
+                zmax = zmax.max(d);
+            } else if d > 0.0 {
+                out += &format!("| {n} | {d:.1} | {:.0} |\n", d / wall * 100.0);
+            }
+        }
+        out += &format!(
+            "| zone-N (sum of {zones}) | {zone_cpu:.1} | {:.0} |\n| busiest zone thread | {zmax:.1} | {:.0} |\n| process total | {tot:.1} | {:.0} |\n",
+            zone_cpu / wall * 100.0,
+            zmax / wall * 100.0,
+            tot / wall * 100.0
+        );
+        println!("{out}");
+        let _ = std::fs::write(tmp.join("scaling.md"), &out);
+        drop((stack.procs, sampler));
+        if let Ok(mut c) = admin.get_conn().await {
+            let _ = c
+                .query_drop(format!("DROP DATABASE IF EXISTS {scratch}"))
+                .await;
+        }
+        // the bot runs leave tasks behind that keep the runtime from ending: a manual benchmark just exits
+        std::process::exit(0);
     });
 }

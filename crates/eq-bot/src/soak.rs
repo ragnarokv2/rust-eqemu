@@ -434,6 +434,9 @@ pub struct SoakConfig {
     /// server that lacks a system (the vanilla C++ build of DIFF.md has no Lua) names the steps both
     /// servers can do ([`StepKind::COMPARABLE`]).
     pub steps: Option<Vec<StepKind>>,
+    /// added to a bot's index in its account and character names: runs that share a server (one per zone)
+    /// then do not meet each other's accounts
+    pub name_base: usize,
 }
 
 /// `$EQBOT_SOAK_OUT`, else a folder in the temp dir.
@@ -466,6 +469,7 @@ impl SoakConfig {
             timeout: Duration::from_secs(40),
             output_dir: default_output_dir(),
             steps: None,
+            name_base: 0,
         }
     }
 }
@@ -818,15 +822,15 @@ impl BotWorker {
     }
 
     fn username(&self) -> String {
-        format!("soak_user_{}", self.idx)
+        format!("soak_user_{}", self.cfg.name_base + self.idx)
     }
 
     fn password(&self) -> String {
-        format!("soak_pass_{}", self.idx)
+        format!("soak_pass_{}", self.cfg.name_base + self.idx)
     }
 
     fn charname(&self) -> String {
-        bot_char_name(self.idx)
+        bot_char_name(self.cfg.name_base + self.idx)
     }
 
     fn record_finding(&self, kind: &str, step: &str, detail: &str) {

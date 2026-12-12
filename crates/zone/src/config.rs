@@ -19,6 +19,26 @@ pub struct DbCfg {
     pub pool_idle_secs: u64,
 }
 
+impl DbCfg {
+    /// The pool of a zone that is a thread of a process with other zones (`rust-server`): each zone has a
+    /// pool of its own, so the defaults of a zone process (10 connections kept for good, idle ones for
+    /// 120 s) times the zones went past MariaDB's `max_connections` (151) at 16 zones. A zone keeps one
+    /// connection and gives the ones a zone-in burst opened back after `HOSTED_POOL_IDLE_SECS`; what the
+    /// config sets stays.
+    pub fn hosted(mut self) -> DbCfg {
+        if self.pool_min == 0 {
+            self.pool_min = 1;
+        }
+        if self.pool_idle_secs == 0 {
+            self.pool_idle_secs = HOSTED_POOL_IDLE_SECS;
+        }
+        self
+    }
+}
+
+/// How long a zone thread keeps an idle connection above its one.
+pub const HOSTED_POOL_IDLE_SECS: u64 = 10;
+
 #[derive(Clone, Debug, Default)]
 pub struct Config {
     pub dir: PathBuf,
@@ -170,5 +190,18 @@ mod tests {
             Path::new("."),
         );
         assert_eq!((c.metrics_port, c.zone_port_low), (9100, 7200));
+    }
+
+    #[test]
+    fn a_hosted_zone_keeps_one_connection_unless_the_config_says_more() {
+        let d = DbCfg::default().hosted();
+        assert_eq!((d.pool_min, d.pool_idle_secs), (1, HOSTED_POOL_IDLE_SECS));
+        let d = DbCfg {
+            pool_min: 5,
+            pool_idle_secs: 60,
+            ..Default::default()
+        }
+        .hosted();
+        assert_eq!((d.pool_min, d.pool_idle_secs), (5, 60));
     }
 }

@@ -418,6 +418,57 @@ mod tests {
         w.flush(8).await;
     }
 
+    /// What the one shared queue costs the zone threads that submit to it (`rust-server`): time per `submit`
+    /// with 1 zone thread against 3, each with characters of its own. The jobs run on a thread of their own,
+    /// as the host's save queue does.
+    /// `cargo test -p rust-zone --release --lib -- --ignored --nocapture shared_queue_submit_cost`
+    #[test]
+    #[ignore = "manual benchmark"]
+    fn shared_queue_submit_cost() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (tx, stop) = tokio::sync::oneshot::channel::<()>();
+        let handle = rt.handle().clone();
+        let host = std::thread::spawn(move || {
+            rt.block_on(async {
+                let _ = stop.await;
+            })
+        });
+        let w = DbWriter::shared(Db::none(), handle);
+        const JOBS: u32 = 20_000;
+        let run = |zones: u32| {
+            let t0 = std::time::Instant::now();
+            let hs: Vec<_> = (0..zones)
+                .map(|z| {
+                    let w = w.clone();
+                    std::thread::spawn(move || {
+                        let rt = tokio::runtime::Builder::new_current_thread()
+                            .enable_all()
+                            .build()
+                            .unwrap();
+                        rt.block_on(async {
+                            for n in 0..JOBS {
+                                w.submit(z * 1000 + n % 50, |_| async {}).await;
+                            }
+                        });
+                    })
+                })
+                .collect();
+            for h in hs {
+                h.join().unwrap();
+            }
+            t0.elapsed().as_secs_f64() * 1e6 / f64::from(JOBS)
+        };
+        let (one, many) = (run(1), run(3));
+        eprintln!(
+            "per submit, 1 zone: {one:.2} us; 3 zones at once: {many:.2} us (each zone's own)"
+        );
+        let _ = tx.send(());
+        let _ = host.join();
+    }
+
     #[tokio::test]
     async fn a_panicking_job_does_not_stop_the_shard_or_hang_flush() {
         let w = DbWriter::new(Db::none());

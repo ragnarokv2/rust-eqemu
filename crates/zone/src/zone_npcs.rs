@@ -1027,17 +1027,17 @@ impl Server {
             }
         }
         // NPC::NPC: RemoveNumbers then MakeNameUnique over the mob list (clients and NPCs)
-        let names: Vec<Vec<u8>> = self
-            .entity
-            .clients
-            .values()
-            .map(|c| c.name.clone())
-            .chain(self.entity.npcs.values().map(|n| n.name.clone()))
-            .collect();
+        let (clients, npcs) = (&self.entity.clients, &self.entity.npcs);
+        let names = || {
+            clients
+                .values()
+                .map(|c| c.name.as_slice())
+                .chain(npcs.values().map(|n| n.name.as_slice()))
+        };
         // all 300 suffixes taken: the C++ prefixes '!' and recurses
         let mut name = npc.name.clone();
         for _ in 0..64 {
-            let u = make_name_unique(&name, names.iter().map(|v| v.as_slice()));
+            let u = make_name_unique(&name, names());
             let full = u.first() == Some(&b'!') && u.len() == name.len().min(61) + 1;
             name = u;
             if !full {

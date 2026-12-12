@@ -55,6 +55,7 @@ async fn bench(clients: usize, mobs: usize, area: f32, npc_aggro: bool) {
         c.current_hp = 500;
         s.entity.add_client(c);
     }
+    let spawn_started = Instant::now();
     for _ in 0..mobs {
         let mut t = NpcType {
             class_: 1,
@@ -71,6 +72,10 @@ async fn bench(clients: usize, mobs: usize, area: f32, npc_aggro: bool) {
         n.spawned = true;
         n.npc_aggro = npc_aggro;
     }
+    println!(
+        "spawning {mobs} NPCs: {} ms",
+        spawn_started.elapsed().as_millis()
+    );
     // every client sends a new position: each update goes to the clients within Range:ClientPositionUpdates
     let ids: Vec<u16> = s.entity.clients.keys().copied().collect();
     println!("clients: {}", s.entity.clients.len());

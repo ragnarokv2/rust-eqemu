@@ -727,6 +727,72 @@ impl ItemBonuses {
         }
     }
 
+    /// The inverse of [`Self::to_stat_bonuses`] for what the stats window shows of a bot's `itembonuses`.
+    pub fn from_stat_bonuses(b: &StatBonuses) -> Self {
+        let more = &b.more;
+        Self {
+            heroic: [
+                more.heroic_str,
+                more.heroic_sta,
+                b.heroic_dex,
+                b.heroic_agi,
+                more.heroic_int,
+                more.heroic_wis,
+                b.heroic_cha,
+            ],
+            heroic_resist: [
+                more.heroic_mr,
+                more.heroic_fr,
+                more.heroic_cr,
+                more.heroic_pr,
+                more.heroic_dr,
+                more.heroic_corrup,
+            ],
+            bard: [
+                b.singing_mod,
+                b.brass_mod,
+                b.stringed_mod,
+                b.percussion_mod,
+                b.wind_mod,
+            ],
+            skill_damage_amount: b
+                .skill_damage_amount
+                .iter()
+                .enumerate()
+                .filter(|(_, v)| **v != 0)
+                .map(|(i, v)| (i, *v))
+                .collect(),
+            skillmod: more
+                .skillmod
+                .iter()
+                .enumerate()
+                .filter(|(_, v)| **v != 0)
+                .map(|(i, v)| (i, *v))
+                .collect(),
+            atk: b.atk,
+            hp_regen: b.hp_regen as i32,
+            mana_regen: more.mana_regen as i32,
+            end_regen: b.endurance_regen as i32,
+            damage_shield: more.damage_shield,
+            spell_shield: more.spell_shield,
+            melee_mitigation: more.melee_mitigation,
+            stun_resist: more.stun_resist,
+            strike_through: b.strike_through,
+            avoid_melee_chance: b.avoid_melee_chance,
+            hit_chance: b.hit_chance,
+            proc_chance: more.proc_chance,
+            dot_shielding: more.do_t_shielding,
+            heal_amt: more.heal_amt,
+            spell_dmg: more.spell_dmg,
+            clairvoyance: b.clairvoyance,
+            ds_mitigation: more.ds_mitigation,
+            haste: b.haste,
+            heroic_hp_regen: b.heroic_hp_regen,
+            heroic_mana_regen: b.heroic_mana_regen,
+            ..Self::default()
+        }
+    }
+
     /// The numbers the formulas crate reads.
     pub fn to_stat_bonuses(&self) -> StatBonuses {
         StatBonuses {

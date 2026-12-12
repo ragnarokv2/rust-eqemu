@@ -266,7 +266,7 @@ zone/bot.cpp Bot::CalcDR	present	crates/zone/src/bot/calc.rs	-	evidence.tsv
 zone/bot.cpp Bot::CalcEnduranceRegen	present	crates/zone/src/bot/process.rs	-	
 zone/bot.cpp Bot::CalcEnduranceRegenCap	present	crates/zone/src/bot/calc.rs	-	
 zone/bot.cpp Bot::CalcFR	present	crates/zone/src/bot/calc.rs	-	evidence.tsv
-zone/bot.cpp Bot::CalcHPRegen	present	crates/zone/src/bot/process.rs	-	evidence.tsv
+zone/bot.cpp Bot::CalcHPRegen	present	crates/zone/src/bot/process.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/bot.cpp Bot::CalcHPRegenCap	present	crates/zone/src/bot/calc.rs	-	
 zone/bot.cpp Bot::CalcINT	present	crates/zone/src/bot/calc.rs	-	evidence.tsv
 zone/bot.cpp Bot::CalcItemATKCap	present	crates/zone/src/bot/calc.rs	-	
@@ -12454,8 +12454,8 @@ common/classes.cpp IsCasterClass	present	crates/zone/src/bot/commands/itemuse.rs
 common/classes.cpp IsChainClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsClothClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsFighterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
-common/classes.cpp IsHeroicINTCasterClass	present	crates/zone/src/bot/process.rs	-	evidence.tsv entry not needed (the scan says present)
-common/classes.cpp IsHeroicWISCasterClass	present	crates/zone/src/bot/process.rs	-	evidence.tsv entry not needed (the scan says present)
+common/classes.cpp IsHeroicINTCasterClass	present	crates/zone/src/bonuses.rs	-	evidence.tsv
+common/classes.cpp IsHeroicWISCasterClass	present	crates/zone/src/bonuses.rs	-	evidence.tsv
 common/classes.cpp IsHybridClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/classes.cpp IsINTCasterClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)
 common/classes.cpp IsLeatherClass	present	crates/zone/src/bot/commands/itemuse.rs	-	evidence.tsv entry not needed (the scan says present)

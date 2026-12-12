@@ -361,7 +361,10 @@ impl Server {
                     .clients
                     .get(&id)
                     .and_then(|c| c.combat.target)
-                    .filter(|t| self.entity.clients.contains_key(t))
+                    .filter(|t| {
+                        self.entity.clients.contains_key(t)
+                            || self.entity.npcs.get(t).is_some_and(|n| n.bot.is_some())
+                    })
                     .unwrap_or(id);
                 self.send_stats_window(id, who, true);
                 return;

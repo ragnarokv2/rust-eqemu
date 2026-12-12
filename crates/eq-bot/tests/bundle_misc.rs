@@ -39,6 +39,8 @@ mod bot_raid;
 mod bot_script;
 #[path = "scenarios/bot_spells.rs"]
 mod bot_spells;
+#[path = "scenarios/bot_stats.rs"]
+mod bot_stats;
 #[path = "scenarios/bot_zoned.rs"]
 mod bot_zoned;
 #[allow(dead_code, unused_imports)]

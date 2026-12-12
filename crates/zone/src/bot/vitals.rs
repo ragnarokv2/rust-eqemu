@@ -504,4 +504,83 @@ mod tests {
             a.mitigation_ac
         );
     }
+
+    /// mob.cpp:1750 (`SendStatsWindow`) for a bot: `#showstats` on a bot shows its window (race, class, level, the
+    /// mitigation AC with the shield of its secondary slot, the attack of `Bot::GetTotalATK`), else the chat lines.
+    #[tokio::test]
+    async fn the_stats_window_of_a_bot() {
+        use crate::bot::WornItem;
+        use crate::bot::spawn::bot_from_data;
+        use eq_db_repos::tables::bot_data::BotData;
+        use std::sync::Arc;
+        let has = |b: &[u8], t: &[u8]| b.windows(t.len()).any(|w| w == t);
+        let (mut s, c, _) = crate::spell_effects::tests::zone_fixture();
+        let bot = s.add_bot(bot_from_data(
+            &BotData {
+                bot_id: 7,
+                owner_id: 42,
+                name: "Warbot".into(),
+                race: 1,
+                class_: 1,
+                level: 50,
+                ..Default::default()
+            },
+            None,
+        ));
+        let mut shield: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        shield.ID = 5100;
+        shield.ItemType = 8;
+        shield.AC = 40;
+        {
+            let n = s.entity.npcs.get_mut(&bot).unwrap();
+            n.bot.as_deref_mut().unwrap().worn.push(WornItem {
+                slot: 14,
+                item: Arc::new(shield),
+                color: 0,
+                inst: None,
+                charges: 1,
+            });
+            n.item_bonuses = Some(Box::new(eq_formulas::StatBonuses {
+                ac: 150,
+                atk: 30,
+                ..Default::default()
+            }));
+        }
+        s.bot_calc_vitals(bot);
+        let (total_atk, ac) = {
+            let n = &s.entity.npcs[&bot];
+            let m = crate::combat::npc_mob(n, &s.combat_data, &s.rules);
+            (n.bot.as_deref().unwrap().calc.total_atk, m.mitigation_ac)
+        };
+        for window in [true, false] {
+            s.rules.set(
+                "Character:UseNewStatsWindow",
+                if window { "true" } else { "false" },
+            );
+            s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+            s.show_bot_stats(c, bot);
+            let outbox = &s.entity.clients[&c].outbox;
+            let popup = outbox
+                .iter()
+                .find(|(op, _)| *op == eq_rof2::ops::OP_OnLevelMessage);
+            assert_eq!(popup.is_some(), window);
+            if let Some((_, p)) = popup {
+                assert!(has(p, b"Race: HUM") && has(p, b"Class: WAR") && has(p, b"Level: 50"));
+                assert!(has(p, format!("Mitigation AC: {ac}").as_bytes()));
+                assert!(has(p, b"Shield: 40"), "the shield AC");
+                assert!(has(p, b"Item: 30 /"), "the item attack");
+            } else {
+                assert!(
+                    outbox
+                        .iter()
+                        .any(|(_, b)| has(b, b"Statistics Information for"))
+                );
+                assert!(outbox.iter().any(|(_, b)| has(
+                    b,
+                    format!("Attack: {total_atk} Item and Spell Attack: 30/").as_bytes()
+                )));
+            }
+            assert!(outbox.iter().any(|(_, b)| has(b, b"Base Race: Human")));
+        }
+    }
 }

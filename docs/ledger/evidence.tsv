@@ -4370,7 +4370,7 @@ functions	zone/bot.cpp Bot::GetMaxCorrup	present	crates/zone/src/bot/calc.rs	pub
 functions	zone/bot.cpp Bot::GetMaxDR	present	crates/zone/src/bot/calc.rs	pub fn get_max_resist
 functions	zone/bot.cpp Bot::GetMaxFR	present	crates/zone/src/bot/calc.rs	pub fn get_max_resist
 functions	zone/bot.cpp Bot::GetMaxPR	present	crates/zone/src/bot/calc.rs	pub fn get_max_resist
-functions	zone/bot.cpp Bot::CalcHPRegen	present	crates/zone/src/bot/process.rs	+ group_regen
+functions	zone/bot.cpp Bot::CalcHPRegen	present	crates/zone/src/bot/process.rs	bot_group_aa_health_regeneration
 functions	zone/bot.cpp Bot::CalcRestState	present	crates/zone/src/bot/process.rs	// CalcRestState
 functions	zone/bot.cpp Bot::SetSurname	present	crates/zone/src/bot/commands/settings.rs	Name::Surname => b.surname = text.clone()
 functions	zone/bot.cpp Bot::SetTitle	present	crates/zone/src/bot/commands/settings.rs	Name::Title => b.title = text.clone()

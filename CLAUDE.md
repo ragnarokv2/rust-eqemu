@@ -11,6 +11,13 @@ cargo test --workspace
 cargo run -p eq-ledger -- check
 ```
 
+## Hook traits (`ZoneHooks`, `NpcHooks`, `WorldHooks`, `ItemHooks`)
+
+They are the plugin interface (`crates/eq-plugin`, `docs/plugins.md`). Adding, removing or changing a method
+there needs: the method forwarded in `crates/eq-plugin/src/chain_*.rs`, a row in `docs/plugins.md`, `API_VERSION`
+raised (minor for a new method with a vanilla default, major otherwise) and `api.txt` rewritten with
+`EQ_PLUGIN_BLESS=1 cargo test -p eq-plugin --test api`; `cargo test -p eq-plugin` fails without them.
+
 ## The ledger (`docs/ledger/`)
 
 `docs/ledger/` is generated from the source. The last CI command fails when it does not match what the

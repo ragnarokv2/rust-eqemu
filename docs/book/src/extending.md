@@ -2,6 +2,8 @@
 
 Use the [forking guide](https://github.com/ragnarokv2/rust-eqemu/blob/main/docs/forking.md) when building a custom server. It shows how to supply implementations from another Cargo workspace. Extension points include `WorldHooks`, zone `Hooks` with `ZoneHooks` and `NpcHooks` (plus `rust_server::Hooks` for single-process builds), `LuaExtension`, `ItemHooks`, game formulas, shared-memory layouts and RoF2 packet extensions.
 
+To bundle hook sets as versioned plugins, several of which can run in one server, use the [plugin interface](https://github.com/ragnarokv2/rust-eqemu/blob/main/docs/plugins.md) (`eq-plugin`); it builds the same `Hooks` structs.
+
 ## Add a Lua binding
 
 Find the upstream signature and behaviour in `zone/lua_*.cpp`. Add the binding to the corresponding userdata or `eq.*` module in `eq-quest-lua`. If it needs game state or a state change, use the `QuestHost` interface and implement the zone side in `rust-zone`. Add a Lua test that calls the binding through the engine’s fake host, with a zone test for any gameplay side effect. [Quest engine guide](https://github.com/ragnarokv2/rust-eqemu/blob/main/crates/eq-quest-lua/README.md)

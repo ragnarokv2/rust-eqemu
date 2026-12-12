@@ -470,30 +470,55 @@ impl Server {
                 due.then_some(id)
             })
             .collect();
+        // The victims of a scanner are the NPCs `WillAggro::pass` can accept: it refuses, before it rolls
+        // anything, an NPC more than the scanner's aggro range away on any axis. A grid over their
+        // positions hands over the ones near enough, in id order, so the rolls and the hate list adds come
+        // in the order of the full walk. Hate adds can raise script events that move or remove NPCs, so the
+        // grid is built again after a scanner that added.
+        let eligible = |o: &Npc| {
+            // `if (!mob->IsNPC()) continue;`: a bot is no victim of the scan (npc.cpp:4141)
+            o.bot.is_none() && o.spawned && !o.p_depop && o.current_hp > 0 && o.aura.is_none()
+        };
+        let mut grid: Option<crate::spatial_grid::SpatialGrid> = None;
         for id in due {
-            let victims: Vec<u16> = self
+            // a scanner an earlier add removed still draws its next timer below (as the full walk did)
+            let (at, radius) = self
                 .entity
                 .npcs
-                .iter()
-                .filter(|&(&other, o)| {
-                    // `if (!mob->IsNPC()) continue;`: a bot is no victim of the scan (npc.cpp:4141)
-                    other != id
-                        && o.bot.is_none()
-                        && o.spawned
-                        && !o.p_depop
-                        && o.current_hp > 0
-                        && o.aura.is_none()
-                })
-                .map(|(&other, _)| other)
-                .collect();
+                .get(&id)
+                .map_or(([0.0; 4], -1.0), |n| (n.position, n.aggro_range()));
+            let g = grid.get_or_insert_with(|| {
+                crate::spatial_grid::SpatialGrid::from_positions(
+                    radius.clamp(50.0, 500.0),
+                    self.entity
+                        .npcs
+                        .iter()
+                        .filter(|&(_, n)| eligible(n))
+                        .map(|(&o, n)| (o, n.position)),
+                )
+            });
+            let victims: Vec<u16> = if self.entity.npcs.contains_key(&id) {
+                g.near(at, radius)
+                    .into_iter()
+                    .filter(|&other| {
+                        other != id && self.entity.npcs.get(&other).is_some_and(eligible)
+                    })
+                    .collect()
+            } else {
+                vec![]
+            };
             let mut hits = vec![];
             for other in victims {
                 if self.npc_will_aggro_npc(id, other) {
                     hits.push(other);
                 }
             }
+            let added = !hits.is_empty();
             for other in hits {
                 self.npc_add_to_hate_list(id, other, 0, true);
+            }
+            if added {
+                grid = None;
             }
             let (min, max) = (
                 self.rules.i("NPC:NPCToNPCAggroTimerMin"),
@@ -841,5 +866,66 @@ mod tests {
         assert!(c.may_assist());
         assert!(is_friend(value::ALLY) && is_friend(value::AMIABLY));
         assert!(!is_friend(value::INDIFFERENTLY));
+    }
+
+    /// `npc_to_npc_aggro_scan` hands `npc_will_aggro_npc` only the NPCs its grid returns for the scanner's
+    /// aggro range. Every NPC the full walk would have found a victim is among them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_npc_scan_grid_holds_every_victim_the_full_walk_finds() {
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+        let (mut s, _rx) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        let mut seed = 11u64;
+        let mut rand = move |hi: f32| {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((seed >> 33) as f32) / (u32::MAX as f32 / 2.0) * hi
+        };
+        for i in 0..240 {
+            let mut t = NpcType {
+                class_: 1,
+                level: 20,
+                max_hp: 1000,
+                current_hp: 1000,
+                // a mix of ranges, and one that is not a number's friend
+                aggroradius: [70, 40, 120, 0][i % 4],
+                ..Default::default()
+            };
+            // the scanners are faction 1, what they fight is faction -4 (`special_minus_four`)
+            t.combat.faction = if i % 3 == 0 { 1 } else { -4 };
+            let p = [rand(500.0), rand(500.0), 3.0, 0.0];
+            let id = s.add_npc(crate::npc::Npc::new(Arc::new(t), 0, p, None));
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.spawned = true;
+            n.npc_aggro = true;
+        }
+        let ids: Vec<u16> = s.entity.npcs.keys().copied().collect();
+        let mut finds = 0;
+        for &scanner in &ids {
+            let (at, radius) = {
+                let n = &s.entity.npcs[&scanner];
+                (n.position, n.aggro_range())
+            };
+            let grid = crate::spatial_grid::SpatialGrid::from_positions(
+                radius.clamp(50.0, 500.0),
+                s.entity.npcs.iter().map(|(&id, n)| (id, n.position)),
+            );
+            let near = grid.near(at, radius);
+            for &victim in ids.iter().filter(|&&v| v != scanner) {
+                if s.npc_will_aggro_npc(scanner, victim) {
+                    finds += 1;
+                    assert!(near.contains(&victim), "{scanner} -> {victim} at {radius}");
+                }
+            }
+        }
+        assert!(finds > 20, "the scan finds victims here: {finds}");
     }
 }

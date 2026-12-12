@@ -39,11 +39,32 @@ impl std::fmt::Debug for FormulaHandle {
     }
 }
 
+/// FNV-1a for the rule map: its keys are short names the zone reads thousands of times a tick, and
+/// SipHash of the name was most of a rule read.
+struct Fnv(u64);
+
+impl Default for Fnv {
+    fn default() -> Self {
+        Fnv(0xcbf2_9ce4_8422_2325)
+    }
+}
+
+impl std::hash::Hasher for Fnv {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = (self.0 ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Rules {
     // shared: a clone (the zone clones the rules around every awaited database call) copies a pointer;
     // `set` copies the map first when another clone still holds it
-    values: std::sync::Arc<HashMap<&'static str, Val>>,
+    values: std::sync::Arc<HashMap<&'static str, Val, std::hash::BuildHasherDefault<Fnv>>>,
     pub(crate) formula: std::sync::Arc<eq_formulas::Rules>,
     /// the formula implementation (`Hooks::formulas`)
     pub formulas: FormulaHandle,

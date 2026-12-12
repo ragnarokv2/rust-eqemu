@@ -2540,9 +2540,24 @@ impl Server {
                 hate += bane;
             }
         }
+        // `NPC::Attack`'s `GetWeaponDamage(against, ItemData*)` (attack.cpp:1194): against a target that only bane hurts an NPC
+        // gets through with a weapon whose bane damage matches the target's body type or race, or with the BaneAttack special
+        let npc_bane = d.special[22] != 0
+            && !a.is_client
+            && (a.special[9] != 0
+                || self
+                    .entity
+                    .npcs
+                    .get(&source)
+                    .and_then(|n| n.equipment.get(usize::try_from(hand).ok()?))
+                    .and_then(|w| w.as_ref())
+                    .is_some_and(|w| {
+                        (w.BaneDmgBody == u32::from(d.bodytype) && w.BaneDmgAmt != 0)
+                            || (w.BaneDmgRace == u32::from(d.race) && w.BaneDmgRaceAmt != 0)
+                    }));
         // a target that only a bane weapon hurts takes the hit of one
         if d.special[19] != 0
-            || (d.special[22] != 0 && bane == 0)
+            || (d.special[22] != 0 && bane == 0 && !npc_bane)
             || (d.special[23] != 0 && !magical)
         {
             base = -1;

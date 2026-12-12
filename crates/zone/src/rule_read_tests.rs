@@ -785,6 +785,64 @@ fn a_yttrium_weapon_hurts_lord_seru() {
     assert!(hit >= 19, "the Yttrium sword hurts him: {hit}");
 }
 
+/// `NPC::Attack` against a target that is "melee immune except bane" (attack.cpp:1194, Lord Inquisitor Seru: race 236,
+/// bodytype 16): an NPC (a pet too) hurts it with a weapon whose bane damage matches the target's race or body type, or with
+/// the BaneAttack special ability (9); a plain weapon or none does nothing (DMG_INVULNERABLE).
+#[test]
+fn an_npc_hurts_a_bane_only_target_with_a_bane_weapon_or_the_bane_attack_special() {
+    let mut s = fixture();
+    let foe = s.add_npc(Npc::new(
+        Arc::new(NpcType {
+            class_: 1,
+            race: 236,
+            bodytype: 16,
+            level: 66,
+            max_hp: 1_201_500,
+            current_hp: 1_201_500,
+            special_abilities: "22,1".into(),
+            ..Default::default()
+        }),
+        0,
+        [0.0; 4],
+        None,
+    ));
+    let attacker = |s: &mut Server, specials: &str, bane: Option<(u32, u32, u32, u32)>| {
+        let a = npc(s, 60, specials);
+        let n = s.entity.npcs.get_mut(&a).unwrap();
+        let ty = Arc::make_mut(&mut n.npc_type);
+        ty.combat.min_damage = 10;
+        ty.combat.max_damage = 20;
+        if let Some((body, body_amt, race, race_amt)) = bane {
+            let mut w: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            w.ID = 8002;
+            w.BaneDmgBody = body;
+            w.BaneDmgAmt = body_amt as i32;
+            w.BaneDmgRace = race;
+            w.BaneDmgRaceAmt = race_amt;
+            n.equipment[13] = Some(Arc::new(w));
+        }
+        a
+    };
+    let base = |s: &mut Server, a: u16| {
+        s.single_swing(a, foe, 13, false)
+            .map_or(-99, |(h, _)| h.base_damage)
+    };
+    let plain = attacker(&mut s, "", None);
+    assert_eq!(base(&mut s, plain), -1, "no weapon");
+    let wrong = attacker(&mut s, "", Some((3, 6, 7, 6)));
+    assert_eq!(
+        base(&mut s, wrong),
+        -1,
+        "bane against other bodies and races"
+    );
+    let race = attacker(&mut s, "", Some((0, 0, 236, 6)));
+    assert!(base(&mut s, race) > 0, "bane against his race");
+    let body = attacker(&mut s, "", Some((16, 6, 0, 0)));
+    assert!(base(&mut s, body) > 0, "bane against his body type");
+    let special = attacker(&mut s, "9,1", None);
+    assert!(base(&mut s, special) > 0, "the BaneAttack special ability");
+}
+
 /// `Client::GetSkill`: a worn item's skill modifier raises the skill by its percent (combat reads it through
 /// the fighter's skills; fishing, forage and a tradeskill combine through `modded_skill`); a modifier below
 /// zero changes nothing. Before, the modifiers were collected and read by nothing.

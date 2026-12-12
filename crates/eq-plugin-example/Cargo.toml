@@ -1,0 +1,24 @@
+[package]
+name = "eq-plugin-example"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "an example plugin for eq-plugin: `#hello` and one log line per connecting client (docs/plugins.md)"
+publish = false
+
+[lib]
+name = "eq_plugin_example"
+path = "src/lib.rs"
+
+[[bin]]
+name = "eq-plugin-example"
+path = "src/main.rs"
+
+[dependencies]
+eq-plugin = { path = "../eq-plugin" }
+eq-log = { path = "../eq-log" }
+eq-rof2 = { path = "../eq-rof2" }
+
+[dev-dependencies]
+rust-zone = { path = "../zone", features = ["test-support"] }
+tokio = { version = "1", features = ["rt", "macros"] }

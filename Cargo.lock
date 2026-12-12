@@ -472,6 +472,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "eq-plugin"
+version = "0.1.0"
+dependencies = [
+ "eq-db-repos",
+ "eq-formulas",
+ "eq-log",
+ "eq-quest-lua",
+ "eq-rof2",
+ "rust-server",
+ "rust-world",
+ "rust-zone",
+ "tokio",
+]
+
+[[package]]
+name = "eq-plugin-example"
+version = "0.1.0"
+dependencies = [
+ "eq-log",
+ "eq-plugin",
+ "eq-rof2",
+ "rust-zone",
+ "tokio",
+]
+
+[[package]]
 name = "eq-quest-lua"
 version = "0.1.0"
 dependencies = [

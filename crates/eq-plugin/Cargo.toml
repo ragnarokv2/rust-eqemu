@@ -1,0 +1,21 @@
+[package]
+name = "eq-plugin"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "the plugin interface of the server: versioned hook traits, the Plugin trait and how several plugins compose (docs/plugins.md)"
+publish = false
+
+[dependencies]
+rust-server = { path = "../server" }
+rust-zone = { path = "../zone" }
+rust-world = { path = "../world" }
+eq-formulas = { path = "../eq-formulas" }
+eq-quest-lua = { path = "../eq-quest-lua" }
+eq-db-repos = { path = "../eq-db-repos" }
+eq-rof2 = { path = "../eq-rof2" }
+eq-log = { path = "../eq-log" }
+
+[dev-dependencies]
+rust-zone = { path = "../zone", features = ["test-support"] }
+tokio = { version = "1", features = ["rt", "macros"] }

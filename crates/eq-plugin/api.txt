@@ -1,0 +1,203 @@
+# The hooks of eq-plugin API 1.0: trait, method, signature. Written by `EQ_PLUGIN_BLESS=1 cargo test -p eq-plugin --test api`; do not edit.
+version	1.0
+ZoneHooks	player_trade	fn player_trade(&self, z: &Server, trade: &crate::trade_pc::PlayerTradeLog)
+ZoneHooks	client_packet	fn client_packet<'a>( &'a self, z: &'a mut Server, client: u16, op: EmuOp, d: &'a [u8], ) -> Fut<'a, bool>
+ZoneHooks	character_loaded	fn character_loaded<'a>( &'a self, z: &'a Server, client: u16, char_id: u32, pp: &'a mut PlayerProfile_Struct, ) -> Fut<'a, ()>
+ZoneHooks	class_mask	fn class_mask(&self, client: u16, class: u8) -> u32
+ZoneHooks	extra_skills	fn extra_skills(&self) -> &'static [(u8, &'static str)]
+ZoneHooks	ranged_skill	fn ranged_skill(&self, z: &Server, client: u16, range_item: u32) -> Option<usize>
+ZoneHooks	send_extra_aa	fn send_extra_aa(&self) -> bool
+ZoneHooks	before_profile_send	fn before_profile_send<'a>( &'a self, z: &'a Server, client: u16, pp: &'a mut PlayerProfile_Struct, extra_aa: &'a mut Vec<AA_Array>, ) -> Fut<'a, ()>
+ZoneHooks	complete_connect	fn complete_connect<'a>(&'a self, z: &'a mut Server, client: u16) -> Fut<'a, ()>
+ZoneHooks	client_tick	fn client_tick<'a>(&'a self, z: &'a mut Server, client: u16) -> Fut<'a, ()>
+ZoneHooks	self_stats_sent	fn self_stats_sent(&self, z: &mut Server, client: u16, mask: u8)
+ZoneHooks	kill_exp	fn kill_exp<'a>( &'a self, z: &'a mut Server, client: u16, consider: u8, xp_rate: i32, ) -> Fut<'a, ()>
+ZoneHooks	kill_exp_mods	fn kill_exp_mods(&self, z: &Server, client: u16, consider: u8) -> KillExpMods
+ZoneHooks	client_dropped	fn client_dropped<'a>(&'a self, z: &'a mut Server, client: u16) -> Fut<'a, ()>
+ZoneHooks	tracking_base_skill	fn tracking_base_skill(&self, z: &Server, client: u16) -> i32
+ZoneHooks	camp_delay_ms	fn camp_delay_ms(&self, z: &Server, client: u16) -> Option<u32>
+ZoneHooks	zone_version	fn zone_version(&self, rules: &Rules, zone_id: u32, version: i32) -> i32
+ZoneHooks	leave_group_on_disconnect	fn leave_group_on_disconnect(&self) -> bool
+ZoneHooks	shutdown	fn shutdown<'a>(&'a self, z: &'a mut Server) -> Fut<'a, ()>
+ZoneHooks	aa_instant_cast	fn aa_instant_cast(&self, z: &Server, client: u16, rank_spell: u16) -> bool
+ZoneHooks	exp_bonus_percent	fn exp_bonus_percent(&self, z: &Server, client: u16) -> u32
+ZoneHooks	aa_timer_slots	fn aa_timer_slots( &self, z: &Server, client: u16, abilities: &[i32], ) -> std::collections::HashMap<i32, i32>
+ZoneHooks	aa_activate	fn aa_activate<'a>( &'a self, z: &'a mut Server, client: u16, ability_id: u32, timer_type: u32, recast: i32, ) -> Fut<'a, bool>
+ZoneHooks	weapon_proc	fn weapon_proc<'a>( &'a self, z: &'a mut Server, client: u16, target: u16, hand: u16, proc_chance: f32, level: i32, ) -> Fut<'a, ()>
+ZoneHooks	can_group_with	fn can_group_with(&self, z: &Server, client: u16, other: u16) -> Option<&'static str>
+ZoneHooks	can_loot_corpse	fn can_loot_corpse(&self, z: &Server, client: u16, corpse: u16) -> Option<&'static str>
+ZoneHooks	corpse_loot_check	fn corpse_loot_check<'a>( &'a self, z: &'a Server, client: u16, corpse: u16, ) -> Fut<'a, Option<String>>
+ZoneHooks	npc_corpse_created	fn npc_corpse_created<'a>( &'a self, z: &'a mut Server, corpse: u16, killer: Option<u16>, ) -> Fut<'a, ()>
+ZoneHooks	lua_extension	fn lua_extension(&self) -> Option<eq_quest_lua::LuaExtension>
+ZoneHooks	quest_custom_action	fn quest_custom_action<'a>( &'a self, z: &'a mut Server, name: &'a str, id: u32, args: &'a [String], ) -> Fut<'a, ()>
+ZoneHooks	client_died	fn client_died<'a>( &'a self, z: &'a mut Server, client: u16, killer: Option<u16>, ) -> Fut<'a, bool>
+ZoneHooks	transfer_check	fn transfer_check<'a>( &'a self, z: &'a Server, client: u16, what: Transfer, other: Option<u32>, ) -> Fut<'a, Option<String>>
+ZoneHooks	tradeskill_supply	fn tradeskill_supply<'a>( &'a self, z: &'a Server, client: u16, short: &'a [(u32, u32)], ) -> Fut<'a, Vec<u32>>
+ZoneHooks	tradeskill_take_supply	fn tradeskill_take_supply<'a>( &'a self, z: &'a mut Server, client: u16, taken: &'a [(u32, u32)], ) -> Fut<'a, bool>
+ZoneHooks	world_message	fn world_message(&self, z: &mut Server, op: u16, d: &[u8]) -> bool
+NpcHooks	content_version	fn content_version(&self, _rules: &Rules, version: u16) -> u16
+NpcHooks	spawn2_row	fn spawn2_row(&self, _rules: &Rules, _version: u16, _row: &mut Spawn2Row, _enabled: &mut bool)
+NpcHooks	before_populate	fn before_populate<'a>(&'a self, _s: &'a mut Server) -> HookFuture<'a>
+NpcHooks	npc_type	fn npc_type(&self, _rules: &Rules, _t: &NpcType) -> Option<NpcType>
+NpcHooks	loot_item	fn loot_item( &self, _rules: &Rules, _t: &NpcType, _item_id: u32, _rng: &mut dyn ZoneRandom, _exists: &dyn Fn(u32) -> bool, ) -> Option<u32>
+NpcHooks	loot_item_candidates	fn loot_item_candidates(&self, _rules: &Rules, _item_id: u32) -> Vec<u32>
+NpcHooks	extra_spell_lists	fn extra_spell_lists(&self, _t: &NpcType) -> Vec<ExtraSpellList>
+NpcHooks	after_populate	fn after_populate<'a>(&'a self, _s: &'a mut Server) -> HookFuture<'a>
+WorldHooks	client_packet	fn client_packet<'a>( &'a self, w: &'a mut World, client: u64, op: EmuOp, d: &'a [u8], ) -> Fut<'a, Option<bool>>
+WorldHooks	client_connected	fn client_connected<'a>(&'a self, w: &'a mut World, client: u64) -> Fut<'a, ()>
+WorldHooks	client_dropped	fn client_dropped<'a>(&'a self, w: &'a mut World, client: u64) -> Fut<'a, ()>
+WorldHooks	char_select_characters	fn char_select_characters<'a>( &'a self, w: &'a mut World, client: u64, account: u32, stock: Vec<CharacterData>, ) -> Fut<'a, Vec<CharacterData>>
+WorldHooks	char_select_prefetch	fn char_select_prefetch<'a>(&'a self, w: &'a World, ids: &'a [u32]) -> Fut<'a, ()>
+WorldHooks	char_select_entry_start	fn char_select_entry_start( &self, w: &World, ch: &CharacterData, e: &mut CharacterSelectEntry_Struct, )
+WorldHooks	char_select_entry_end	fn char_select_entry_end( &self, w: &World, ch: &CharacterData, inventory: &[&Inventory], items: &[ItemInfo], e: &mut CharacterSelectEntry_Struct, )
+WorldHooks	before_char_info	fn before_char_info<'a>( &'a self, w: &'a mut World, client: u64, ) -> Fut<'a, Vec<(EmuOp, Vec<u8>)>>
+WorldHooks	allow_create	fn allow_create<'a>( &'a self, w: &'a mut World, client: u64, cc: &'a CharCreate_Struct, ) -> Fut<'a, bool>
+WorldHooks	adjust_new_character	fn adjust_new_character(&self, w: &World, cc: &CharCreate_Struct, pp: &mut Profile)
+WorldHooks	after_create	fn after_create<'a>( &'a self, w: &'a mut World, client: u64, char_id: u32, cc: &'a CharCreate_Struct, ) -> Fut<'a, ()>
+WorldHooks	after_delete	fn after_delete<'a>(&'a self, w: &'a mut World, client: u64, name: &'a str) -> Fut<'a, ()>
+WorldHooks	who_class	fn who_class<'a>(&'a self, w: &'a World, cle: &'a Cle, class: u32) -> Fut<'a, u32>
+WorldHooks	ip_exempt	fn ip_exempt(&self, w: &World, cle: &Cle) -> Option<bool>
+WorldHooks	ip_over_limit	fn ip_over_limit(&self, count: i32, limit: i32, exemption: bool) -> bool
+WorldHooks	enter_world_ip_check	fn enter_world_ip_check(&self, zone_id: u32) -> bool
+WorldHooks	fresh_login_group	fn fresh_login_group(&self, w: &World, char_id: u32, name: &str) -> FreshLoginGroup
+WorldHooks	client_checksum	fn client_checksum<'a>( &'a self, w: &'a mut World, account: u32, op: EmuOp, checksum: u64, ) -> Fut<'a, ()>
+WorldHooks	extra_character_tables	fn extra_character_tables(&self) -> &'static [(&'static str, &'static str)]
+WorldHooks	name_char_ok	fn name_char_ok(&self, c: u8) -> bool
+WorldHooks	zone_message	fn zone_message(&self, w: &mut World, zs: u32, op: u16, d: &[u8]) -> bool
+ItemHooks	on_item_loaded	fn on_item_loaded(&self, _row: &Items, _item: &mut ItemData)
+ItemHooks	is_equipable	fn is_equipable(&self, item: &ItemData, race: u16, class: u16, class_mask: u32) -> bool
+ItemHooks	equip_slots	fn equip_slots(&self, inst: &crate::item_instance::ItemInstance) -> u32
+ItemHooks	on_swap	fn on_swap( &self, _inv: &mut crate::inventory_profile::InventoryProfile, _from: i16, _to: i16, _number_in_stack: u32, ) -> Option<bool>
+Formulas	is_warrior_class	fn is_warrior_class(&self, m: &Self::M, _r: &Self::R) -> bool
+Formulas	can_this_class_double_attack	fn can_this_class_double_attack(&self, m: &Self::M) -> bool
+Formulas	can_this_class_parry	fn can_this_class_parry(&self, m: &Self::M) -> bool
+Formulas	can_this_class_dodge	fn can_this_class_dodge(&self, m: &Self::M) -> bool
+Formulas	can_this_class_riposte	fn can_this_class_riposte(&self, m: &Self::M) -> bool
+Formulas	can_this_class_block	fn can_this_class_block(&self, m: &Self::M) -> bool
+Formulas	is_player_class	fn is_player_class(&self, class_id: u8) -> bool
+Formulas	player_class_bit	fn player_class_bit(&self, class_id: u8) -> u32
+Formulas	mob_fixed_offense_skill	fn mob_fixed_offense_skill(&self, m: &Self::M) -> i32
+Formulas	mob_fixed_weapon_skill	fn mob_fixed_weapon_skill(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	compute_tohit	fn compute_tohit(&self, m: &Self::M, r: &Self::R, skillinuse: usize) -> i32
+Formulas	total_to_hit	fn total_to_hit(&self, m: &Self::M, r: &Self::R, s: usize, chance_mod: i32) -> i32
+Formulas	compute_defense	fn compute_defense(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	total_defense	fn total_defense(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	check_hit_chance	fn check_hit_chance( &self, m: &Self::M, r: &Self::R, _attacker: &Self::M, hit: &DamageHitInfo, rng: &mut dyn EqRandom, ) -> bool
+Formulas	avoid_damage	fn avoid_damage( &self, m: &Self::M, r: &Self::R, attacker: &mut Self::M, hit: &mut DamageHitInfo, rng: &mut dyn EqRandom, skill_up: &mut dyn FnMut(usize), ) -> bool
+Formulas	get_ac_softcap	fn get_ac_softcap(&self, m: &Self::M, _r: &Self::R) -> i32
+Formulas	softcap_returns	fn softcap_returns(&self, m: &Self::M, _r: &Self::R) -> f64
+Formulas	class_race_ac_bonus	fn class_race_ac_bonus(&self, m: &Self::M, _r: &Self::R) -> i32
+Formulas	ac_sum	fn ac_sum(&self, m: &Self::M, r: &Self::R, skip_caps: bool) -> i32
+Formulas	best_melee_skill	fn best_melee_skill(&self, m: &Self::M) -> i32
+Formulas	offense	fn offense(&self, m: &Self::M, r: &Self::R, s: usize) -> i32
+Formulas	roll_d20	fn roll_d20(&self, m: &Self::M, offense: i32, mitigation: i32, rng: &mut dyn EqRandom) -> f64
+Formulas	melee_mitigation	fn melee_mitigation( &self, m: &Self::M, r: &Self::R, attacker: &Self::M, hit: &mut DamageHitInfo, opts: Option<&ArmorPen>, rng: &mut dyn EqRandom, )
+Formulas	damage_table	fn damage_table(&self, m: &Self::M, r: &Self::R) -> DamageTable
+Formulas	apply_damage_table	fn apply_damage_table( &self, m: &Self::M, r: &Self::R, hit: &mut DamageHitInfo, rng: &mut dyn EqRandom, )
+Formulas	critical_chance_bonus	fn critical_chance_bonus(&self, m: &Self::M, s: usize) -> i32
+Formulas	crit_dmg_mod	fn crit_dmg_mod(&self, m: &Self::M, s: usize) -> i16
+Formulas	melee_damage_mod_se	fn melee_damage_mod_se(&self, m: &Self::M, s: usize) -> i32
+Formulas	melee_min_damage_mod_se	fn melee_min_damage_mod_se(&self, m: &Self::M, s: usize) -> i32
+Formulas	skill_dmg_amt	fn skill_dmg_amt(&self, m: &Self::M, s: usize) -> i32
+Formulas	skill_dmg_taken_se	fn skill_dmg_taken_se(&self, m: &Self::M, s: usize) -> i32
+Formulas	apply_melee_damage_mods	fn apply_melee_damage_mods(&self, a: &Self::M, d: &Self::M, skill: usize, damage: &mut i64)
+Formulas	try_head_shot	fn try_head_shot( &self, m: &Self::M, r: &Self::R, defender: &Self::M, s: usize, rng: &mut dyn EqRandom, ) -> i64
+Formulas	try_assassinate	fn try_assassinate( &self, m: &Self::M, r: &Self::R, defender: &Self::M, s: usize, rng: &mut dyn EqRandom, ) -> i64
+Formulas	outgoing_archery_backstab	fn outgoing_archery_backstab( &self, m: &Self::M, r: &Self::R, defender: &Self::M, hit: &mut DamageHitInfo, rng: &mut dyn EqRandom, ) -> i64
+Formulas	cripp_blow_chance	fn cripp_blow_chance(&self, m: &Self::M) -> i16
+Formulas	try_finishing_blow	fn try_finishing_blow( &self, m: &Self::M, r: &Self::R, defender: &Self::M, damage: &mut i64, rng: &mut dyn EqRandom, ) -> bool
+Formulas	try_critical_hit	fn try_critical_hit( &self, m: &Self::M, r: &Self::R, defender: &Self::M, hit: &mut DamageHitInfo, rng: &mut dyn EqRandom, ) -> Option<i32>
+Formulas	client_check_double_attack	fn client_check_double_attack( &self, m: &Self::M, _r: &Self::R, rng: &mut dyn EqRandom, ) -> bool
+Formulas	client_check_triple_attack	fn client_check_triple_attack(&self, m: &Self::M, r: &Self::R, rng: &mut dyn EqRandom) -> bool
+Formulas	check_double_attack	fn check_double_attack(&self, m: &Self::M, rng: &mut dyn EqRandom) -> bool
+Formulas	check_dual_wield	fn check_dual_wield(&self, m: &Self::M, rng: &mut dyn EqRandom) -> bool
+Formulas	client_check_dual_wield	fn client_check_dual_wield(&self, m: &Self::M, rng: &mut dyn EqRandom) -> bool
+Formulas	haste	fn haste(&self, m: &Self::M, r: &Self::R, owner_level: Option<u8>) -> i32
+Formulas	client_calc_haste	fn client_calc_haste(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	calc_recommended_level_bonus	fn calc_recommended_level_bonus( &self, current_level: u8, recommended_level: u8, base_stat: i32, ) -> i32
+Formulas	exp_for_level	fn exp_for_level(&self, m: &Self::M, r: &Self::R, check_level: u16) -> u32
+Formulas	calc_exp	fn calc_exp( &self, m: &Self::M, r: &Self::R, z: &ExpZone, consider_level: u8, ignore_modifiers: bool, ) -> u64
+Formulas	required_aa_experience	fn required_aa_experience(&self, m: &Self::M, r: &Self::R) -> u32
+Formulas	calculate_normalized_aa_exp	fn calculate_normalized_aa_exp( &self, m: &Self::M, r: &Self::R, add_aaxp: u64, conlevel: u8, resexp: bool, ) -> u64
+Formulas	calculate_standard_aa_exp	fn calculate_standard_aa_exp( &self, m: &Self::M, r: &Self::R, z: &ExpZone, add_aaxp: u64, conlevel: u8, resexp: bool, ) -> u64
+Formulas	calculate_exp	fn calculate_exp( &self, m: &Self::M, r: &Self::R, z: &ExpZone, in_add_exp: u64, conlevel: u8, resexp: bool, ) -> (u64, u64)
+Formulas	con_level_modifier_percent	fn con_level_modifier_percent(&self, r: &Self::R, conlevel: u32) -> f32
+Formulas	level_con	fn level_con(&self, r: &Self::R, mylevel: u8, other: u8) -> u32
+Formulas	scale_aa_xp_based_on_current_aa_total	fn scale_aa_xp_based_on_current_aa_total( &self, _m: &Self::M, r: &Self::R, earned_aa: i32, add_aaxp: u64, ) -> u64
+Formulas	group_split_exp	fn group_split_exp( &self, r: &Self::R, exp: u64, members: &[Option<GroupMember>], count: u32, highest: u8, other: SplitTarget, ) -> Vec<ExpShare>
+Formulas	raid_split_exp	fn raid_split_exp( &self, r: &Self::R, exp: u64, members: &[Option<RaidMember>], count: u32, highest: u8, other: SplitTarget, ) -> Vec<ExpShare>
+Formulas	experience_for_kill	fn experience_for_kill(&self, against: Option<&Self::M>) -> u64
+Formulas	faction_level	fn faction_level( &self, m: &Self::M, r: &Self::R, char_id: u32, race: u32, player_class: u32, deity: u32, faction_id: i32, faction: Option<&Faction>, target: Option<FactionTarget<'_, Self::M>>, zone_can_do_combat: bool, ) -> i32
+Formulas	update_personal_faction	fn update_personal_faction( &self, m: &Self::M, npc_value: i32, current: i32, min: i32, max: i32, rng: &mut dyn EqRandom, ) -> (i32, bool)
+Formulas	mod_character_faction_level	fn mod_character_faction_level(&self, m: &Self::M, faction: Option<&Faction>) -> i32
+Formulas	calculate_faction	fn calculate_faction( &self, r: &Self::R, fm: Option<&FactionMods>, character_value: i32, ) -> i32
+Formulas	is_of_equal_race	fn is_of_equal_race(&self, r1: i32, r2: i32) -> bool
+Formulas	is_of_indiff_race	fn is_of_indiff_race(&self, r1: i32, r2: i32) -> bool
+Formulas	faction_data	fn faction_data( &self, faction: Option<&Faction>, class_mod: u32, race_mod: u32, deity_mod: u32, ) -> Option<FactionMods>
+Formulas	special_faction_con	fn special_faction_con(&self, me: &Self::M, other: Option<&Self::M>) -> i32
+Formulas	calc_spell_effect_value_formula	fn calc_spell_effect_value_formula( &self, m: &Self::M, formula: u32, base_value: i64, max_value: i64, caster_level: i32, s: &Spell, ticsremaining: i32, rng: &mut dyn EqRandom, ) -> EffectValue
+Formulas	calc_spell_effect_value	fn calc_spell_effect_value( &self, m: &Self::M, _r: &Self::R, spell_id: u16, s: &Spell, effect_id: i32, a: EffectArgs<'_, Self::M>, rng: &mut dyn EqRandom, ) -> i64
+Formulas	get_resist	fn get_resist(&self, m: &Self::M, resist_type: u8) -> i32
+Formulas	calc_resist_chance_bonus	fn calc_resist_chance_bonus(&self, m: &Self::M) -> i16
+Formulas	calc_fear_resist_chance	fn calc_fear_resist_chance(&self, m: &Self::M) -> i16
+Formulas	try_spell_effect_resist	fn try_spell_effect_resist( &self, m: &Self::M, spell_id: u16, s: &Spell, rng: &mut dyn EqRandom, ) -> bool
+Formulas	resist_spell	fn resist_spell( &self, m: &Self::M, r: &Self::R, resist_type: u8, spell_id: u16, s: &Spell, caster: Option<&Self::M>, own_owner: Option<&Self::M>, o: ResistOptions, rng: &mut dyn EqRandom, ) -> f32
+Formulas	specialize_skill_value	fn specialize_skill_value(&self, m: &Self::M, s: &Spell) -> u16
+Formulas	act_spell_cost	fn act_spell_cost( &self, m: &Self::M, spell_id: u16, s: &Spell, cost: i32, full_focus_buff: bool, rng: &mut dyn EqRandom, ) -> i32
+Formulas	act_spell_duration	fn act_spell_duration(&self, m: &Self::M, spell_id: u16, s: &Spell, duration: i32) -> i32
+Formulas	act_spell_casttime	fn act_spell_casttime(&self, m: &Self::M, _r: &Self::R, s: &Spell, casttime: i32) -> i32
+Formulas	act_spell_range	fn act_spell_range(&self, m: &Self::M, range: f32) -> f32
+Formulas	is_valid_spell	fn is_valid_spell(&self, id: u16, s: &Spell) -> bool
+Formulas	is_effect_in_spell	fn is_effect_in_spell(&self, id: u16, s: &Spell, effect: i32) -> bool
+Formulas	is_blank_spell_effect	fn is_blank_spell_effect(&self, id: u16, s: &Spell, i: usize) -> bool
+Formulas	is_instrument_modifier_applied	fn is_instrument_modifier_applied(&self, id: u16, s: &Spell, effect: i32) -> bool
+Formulas	is_lifetap_spell	fn is_lifetap_spell(&self, id: u16, s: &Spell) -> bool
+Formulas	is_damage_spell	fn is_damage_spell(&self, id: u16, s: &Spell) -> bool
+Formulas	is_partial_resistable_spell	fn is_partial_resistable_spell(&self, id: u16, s: &Spell) -> bool
+Formulas	is_dispel_spell	fn is_dispel_spell(&self, id: u16, s: &Spell) -> bool
+Formulas	is_fear_spell	fn is_fear_spell(&self, id: u16, s: &Spell) -> bool
+Formulas	is_harmony_spell	fn is_harmony_spell(&self, id: u16, s: &Spell) -> bool
+Formulas	is_harm_touch_spell	fn is_harm_touch_spell(&self, id: u16) -> bool
+Formulas	is_resurrection_sickness_spell	fn is_resurrection_sickness_spell(&self, id: u16) -> bool
+Formulas	is_discipline	fn is_discipline(&self, id: u16, s: &Spell) -> bool
+Formulas	is_pure_nuke_spell	fn is_pure_nuke_spell(&self, id: u16, s: &Spell) -> bool
+Formulas	is_bard_instrument_skill	fn is_bard_instrument_skill(&self, skill: i32) -> bool
+Formulas	calc_buff_duration_formula	fn calc_buff_duration_formula(&self, level: i32, formula: i32, duration: i32) -> i32
+Formulas	calc_buff_duration	fn calc_buff_duration( &self, r: &Self::R, spell_id: u16, s: &Spell, caster: &Self::M, target: &Self::M, caster_level_override: i32, ) -> i32
+Formulas	resist_physical	fn resist_physical(&self, level_diff: i32, caster_level: u8) -> i32
+Formulas	extra_spell_amt	fn extra_spell_amt( &self, r: &Self::R, s: &Spell, extra_spell_amt: i64, base_spell_dmg: i64, ) -> i64
+Formulas	max_stat	fn max_stat(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	max_resist	fn max_resist(&self, m: &Self::M) -> i32
+Formulas	max_str	fn max_str(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	max_sta	fn max_sta(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	max_dex	fn max_dex(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	max_agi	fn max_agi(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	max_int	fn max_int(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	max_wis	fn max_wis(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	max_cha	fn max_cha(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	class_level_factor	fn class_level_factor(&self, m: &Self::M) -> u32
+Formulas	base_hp	fn base_hp(&self, m: &Self::M, r: &Self::R, rows: &[BaseData]) -> i64
+Formulas	calc_max_hp	fn calc_max_hp(&self, m: &Self::M, r: &Self::R, rows: &[BaseData]) -> Pool
+Formulas	is_intelligence_caster_class	fn is_intelligence_caster_class(&self, m: &Self::M, _r: &Self::R) -> bool
+Formulas	is_wisdom_caster_class	fn is_wisdom_caster_class(&self, m: &Self::M, _r: &Self::R) -> bool
+Formulas	base_mana	fn base_mana(&self, m: &Self::M, r: &Self::R, rows: &[BaseData]) -> i64
+Formulas	calc_max_mana	fn calc_max_mana(&self, m: &Self::M, r: &Self::R, rows: &[BaseData]) -> Pool
+Formulas	base_endurance	fn base_endurance(&self, m: &Self::M, r: &Self::R, rows: &[BaseData]) -> i64
+Formulas	calc_max_endurance	fn calc_max_endurance(&self, m: &Self::M, r: &Self::R, rows: &[BaseData]) -> Pool
+Formulas	alcohol_physical_effect	fn alcohol_physical_effect(&self, m: &Self::M) -> i32
+Formulas	calc_str	fn calc_str(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	calc_sta	fn calc_sta(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	calc_dex	fn calc_dex(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	calc_agi	fn calc_agi(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	calc_int	fn calc_int(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	calc_wis	fn calc_wis(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	calc_cha	fn calc_cha(&self, m: &Self::M, r: &Self::R) -> i32
+Formulas	calc_resist	fn calc_resist(&self, m: &Self::M, kind: stats::ResistKind) -> i32
+Formulas	adjust_item_bonuses	fn adjust_item_bonuses(&self, _m: &Self::M, _r: &Self::R, _bonuses: &mut StatBonuses)
+Formulas	adjust_aa_bonuses	fn adjust_aa_bonuses(&self, _m: &Self::M, _r: &Self::R, _bonuses: &mut StatBonuses)
+Formulas	adjust_spell_bonuses	fn adjust_spell_bonuses(&self, _m: &Self::M, _r: &Self::R, _bonuses: &mut StatBonuses)
+Formulas	adjust_hp_regen	fn adjust_hp_regen(&self, _m: &Self::M, _r: &Self::R, regen: i64, _in_combat: bool) -> i64
+Formulas	adjust_mana_regen	fn adjust_mana_regen(&self, _m: &Self::M, _r: &Self::R, regen: i64, _in_combat: bool) -> i64
+Formulas	adjust_end_regen	fn adjust_end_regen(&self, _m: &Self::M, _r: &Self::R, regen: i64, _in_combat: bool) -> i64
+Formulas	skill_cap	fn skill_cap(&self, _class_id: u8, _level: u8, _skill: usize, db_cap: u16) -> u16
+Formulas	base_data_for	fn base_data_for(&self, rows: &[BaseData], level: u8, class_id: u8) -> BaseData

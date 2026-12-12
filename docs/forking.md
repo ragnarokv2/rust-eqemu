@@ -23,6 +23,9 @@ workspace that depends on the public crates as libraries.
   - [Golden replays](#golden-replays)
   - [End-to-end, soak, and differential testing with `eq-bot`](#end-to-end-soak-and-differential-testing-with-eq-bot)
 
+To bundle several hook sets as plugins with a version check and a rule for two plugins answering the same hook, see
+[plugins.md](plugins.md); the raw `Hooks` structs described below keep working.
+
 Every extension point defaults to upstream EQEmu behaviour (`Vanilla`, `Hooks::vanilla()`,
 `Extension::NONE`). Nothing changes until your binary registers an extension or overrides a hook method.
 Programs you do not customize (`rust-login`, `rust-ucs`, `rust-queryserv`, `eqlaunch`) can be run directly

@@ -13,14 +13,14 @@ unit	state	rust	eq-bot	note
 #bot	present	crates/zone/src/gmcmd_rest16.rs	tests/scenarios/bot_commands_more.rs	command_bot
 #bugs	present	crates/zone/src/gmcmd_rest26.rs	tests/scenarios/gm_commands.rs	command_bugs
 #camerashake	present	crates/zone/src/gmcmd_more.rs	tests/scenarios/gm_commands.rs	command_camerashake
-#castspell	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/scenarios/bot_commands_more.rs tests/scenarios/bot_spells.rs tests/scenarios/gm_events_charm.rs tests/scenarios/gm_events_npc_life.rs tests/scenarios/gm_events_spell_blocked.rs tests/scenarios/gm_events_spell_script.rs tests/scenarios/gm_events_translocate.rs tests/scenarios/merc_fight.rs tests/scenarios/quest_events_g7b.rs tests/scenarios/uncovered.rs	command_castspell
+#castspell	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/scenarios/bot_commands_more.rs tests/scenarios/bot_spells.rs tests/scenarios/gm_events_charm.rs tests/scenarios/gm_events_npc_life.rs tests/scenarios/gm_events_spell_blocked.rs tests/scenarios/gm_events_spell_script.rs tests/scenarios/gm_events_translocate.rs tests/scenarios/lua_names_b.rs tests/scenarios/lua_names_e.rs tests/scenarios/merc_fight.rs tests/scenarios/merc_gear.rs tests/scenarios/quest_events_g7b.rs tests/scenarios/uncovered.rs	command_castspell
 #chat	present	crates/zone/src/gmcmd_rest15.rs	tests/scenarios/gm_commands.rs	command_chat
 #clearxtargets	present	crates/zone/src/gmcmd_rest.rs	tests/scenarios/gm_commands.rs	command_clearxtargets
 #copycharacter	present	crates/zone/src/gmcmd_rest26.rs	tests/scenarios/gm_commands.rs	command_copycharacter
 #corpse	present	crates/zone/src/gmcmd_rest4.rs	tests/scenarios/gm_commands.rs	command_corpse
 #corpsefix	present	crates/zone/src/gmcmd_gap_a.rs	tests/scenarios/gm_commands.rs	command_corpsefix
 #countitem	present	crates/zone/src/gmcmd_more.rs	tests/scenarios/gm_commands.rs	command_countitem
-#damage	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/scenarios/bot_group.rs tests/scenarios/bot_heal_rotation.rs tests/scenarios/bot_spells.rs tests/scenarios/gm_events_loot.rs tests/scenarios/gm_events_respawn.rs tests/scenarios/merc_fight.rs tests/scenarios/merc_zoned.rs tests/scenarios/quest_events_g7b.rs tests/scenarios/quest_events_more_g7b.rs	command_damage
+#damage	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/g7c/lua_corpse.rs tests/g7c/lua_entity_list.rs tests/scenarios/bot_group.rs tests/scenarios/bot_heal_rotation.rs tests/scenarios/bot_spells.rs tests/scenarios/gm_events_loot.rs tests/scenarios/gm_events_respawn.rs tests/scenarios/lua_names_a.rs tests/scenarios/lua_names_b.rs tests/scenarios/merc_fight.rs tests/scenarios/merc_zoned.rs tests/scenarios/quest_events_g7b.rs tests/scenarios/quest_events_more_g7b.rs	command_damage
 #databuckets	present	crates/zone/src/gmcmd_rest12.rs	tests/scenarios/gm_commands.rs	command_databuckets
 #dbspawn2	present	crates/zone/src/gmcmd_gap_b.rs	tests/scenarios/gm_commands.rs	command_dbspawn2
 #delacct	present	crates/zone/src/gmcmd_gap_b.rs	tests/scenarios/gm_commands.rs	command_delacct
@@ -138,7 +138,7 @@ unit	state	rust	eq-bot	note
 #stun	present	crates/zone/src/gmcmd_more.rs	tests/scenarios/gm_commands.rs	command_stun
 #summon	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/scenarios/gm_events_loot.rs	command_summon
 #summonburiedplayercorpse	present	crates/zone/src/gmcmd_rest9.rs	tests/scenarios/gm_commands.rs	command_summonburiedplayercorpse
-#summonitem	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/quest_events_g7b.rs	command_summonitem
+#summonitem	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/scenarios/gm_events_item_script.rs tests/scenarios/lua_names_a.rs tests/scenarios/quest_events_g7b.rs	command_summonitem
 #suspend	present	crates/zone/src/gmcmd_rest2.rs	tests/scenarios/gm_commands.rs	command_suspend
 #suspendmulti	present	crates/zone/src/gmcmd_gap_b.rs	tests/scenarios/gm_commands.rs	command_suspendmulti
 #takeplatinum	present	crates/zone/src/gmcmd_more.rs	tests/scenarios/gm_commands.rs	command_takeplatinum

@@ -904,13 +904,16 @@ function eq.scribe_spells(max_level, min_level)
     if not c then return 0 end
     return c:ScribeSpells(min_level or 1, max_level)
 end
--- the initiator's faction with the owner as 1 (ally) .. 9 (scowls), 0 without both
+-- QuestManager::FactionValue: the initiator's faction with the owner reordered so that higher is better, 1 (scowls)
+-- .. 9 (ally); 0 without both (`FACTION_VALUE` counts the other way: 1 ally .. 9 scowls)
 function eq.faction_value()
     local c, o = initiator(), eq.get_owner()
     if not c or not o.valid or not o:IsNPC() then return 0 end
     local n = o:CastToNPC()
-    return c:GetFactionLevel(c:CharacterID(), n:GetID(), c:GetRace(), c:GetClass(), c:GetDeity(),
+    local level = c:GetFactionLevel(c:CharacterID(), n:GetID(), c:GetRace(), c:GetClass(), c:GetDeity(),
         n:GetPrimaryFaction(), n)
+    if level < 1 or level > 9 then return 0 end
+    return 10 - level
 end
 -- Client:AssignToInstance(instance_id): Client::AssignToInstance (the character joins the instance)
 function Client:AssignToInstance(instance_id)

@@ -850,6 +850,14 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     m.berserk = n.bot.is_some() && n.combat.berserk;
     // `Bot::IsNPC()` is false and `IsBot()` true: the IsOfClientBot / IsOfClientBotMerc branches of the formulas
     m.is_bot = n.bot.is_some();
+    // a merc's `GetSTR()` ... `GetCHA()` and its resists are the ones `Merc::CalcBonuses` leaves (the type's base, the
+    // items and the buffs, not under 1), not the NPC row's
+    if n.merc.is_some() {
+        let c = crate::merc_calc::calc_stats(n, 0);
+        [m.str, m.sta, m.agi, m.dex, m.int, m.wis, m.cha] =
+            [c.str_, c.sta, c.agi, c.dex, c.int, c.wis, c.cha];
+        [m.mr, m.fr, m.cr, m.pr, m.dr, m.corrup] = [c.mr, c.fr, c.cr, c.pr, c.dr, c.corrup];
+    }
     // a bot's `GetSTR()` ... `GetCHA()` and its resists are the calculated ones (`Bot::CalcBonuses`: the class and race
     // base, the items, the buffs and the AAs, capped), not the NPC row's
     if let Some(b) = n.bot.as_deref() {

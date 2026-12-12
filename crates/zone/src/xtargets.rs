@@ -615,6 +615,11 @@ impl Server {
             }
         }
         self.queue_npc_health_aa(mob, packet);
+        // `Mob::CreateHPPacket`: an NPC whose hit point percentage crossed the mark a script set (EVENT_HP) says so
+        // whenever its health packet is made, a heal's too (the damage path calls it as well: the marks clear)
+        if self.entity.npcs.contains_key(&mob) {
+            self.npc_hp_events(mob);
+        }
     }
 }
 

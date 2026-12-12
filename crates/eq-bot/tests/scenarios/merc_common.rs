@@ -122,7 +122,37 @@ pub async fn hire_at(
     template: u32,
     level: u8,
 ) -> (Bot, u16, String) {
+    hire_prepared(st, user, name, template, level, &[]).await
+}
+
+/// `hire_at` with `before_enter`: statements run before the owner enters the zone (`{p}` is the table prefix, `{id}`
+/// the owner's character id), for what the zone reads when the character loads.
+pub async fn hire_prepared(
+    st: &Stack,
+    user: &str,
+    name: &str,
+    template: u32,
+    level: u8,
+    before_enter: &[&str],
+) -> (Bot, u16, String) {
     let mut gm = st.new_gm(user, name).await;
+    for q in before_enter {
+        let p = &st.prefix;
+        let id: u32 = st
+            .conn()
+            .await
+            .query_first(format!(
+                "SELECT id FROM {p}character_data WHERE name = '{name}'"
+            ))
+            .await
+            .unwrap()
+            .expect("the owner's row");
+        st.conn()
+            .await
+            .query_drop(q.replace("{p}", p).replace("{id}", &id.to_string()))
+            .await
+            .unwrap();
+    }
     if level != 1 {
         let p = &st.prefix;
         st.conn()

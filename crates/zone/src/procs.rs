@@ -1252,6 +1252,32 @@ mod tests {
         assert_eq!(s.entity.clients[&client].combat_hp(), 460);
     }
 
+    /// Rage of Rallos Zek (spell 21773: SE_ProcChance +10000): a weapon with a modest proc rate procs on every swing
+    /// while the buff is up, and not on every swing without it.
+    #[tokio::test]
+    async fn rage_of_rallos_zek_makes_every_weapon_proc_land() {
+        let (mut s, client, npc) = world();
+        s.rules.set("Combat:AvgProcsPerMinute", "2");
+        s.spells.insert_for_test(nuke(800, 1));
+        let hits = async |s: &mut Server| {
+            let mut n = 0;
+            for _ in 0..40 {
+                let before = s.entity.npcs[&npc].current_hp;
+                s.try_combat_procs(client, npc, SLOT_PRIMARY, Some(weapon(800, 0, 0)))
+                    .await;
+                n += i32::from(s.entity.npcs[&npc].current_hp < before);
+            }
+            n
+        };
+        assert!(
+            hits(&mut s).await < 40,
+            "a plain weapon does not proc on every swing"
+        );
+        proc_buff(&mut s, client, 21773, 200, 10000, 0);
+        s.recalculate_buffs(client);
+        assert_eq!(hits(&mut s).await, 40, "Rage: every swing procs");
+    }
+
     /// `Mob::AddProcToWeapon` / `ExecWeaponProc` (`level_override`): a buff's proc casts at the level of the buff's
     /// caster, not the level of the one who procs. Before, a proc granted by a stronger caster's buff cast at the
     /// wearer's own level.

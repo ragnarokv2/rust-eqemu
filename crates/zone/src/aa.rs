@@ -446,6 +446,31 @@ pub struct Env<'a> {
 }
 
 impl<'a> Env<'a> {
+    /// The abilities `Hooks::aa_timer_slots` is asked about: a recast, not grant only, and the AA table tells the client
+    /// every class may use it: an ability of all classes, or (a subject with a class mask) one of its classes that it
+    /// can use (`rank_packet` sends 0xFFF_FFFF for those, and the fork's `aai->classes == 0xFFFFFFF` check hands them
+    /// a slot). Before only the all-class abilities got one, so a class AA (Rage of Rallos Zek) kept its rank's stock
+    /// `spell_type` and shared its recast with every other AA of that `spell_type`.
+    pub fn timer_slot_abilities(&self) -> Vec<i32> {
+        self.data
+            .abilities
+            .values()
+            .filter(|a| !a.grant_only)
+            .filter(|a| {
+                a.classes as u32 == 0xFFF_FFFF
+                    || (self.who.class_mask != 0
+                        && a.classes as u32 & self.who.class_mask != 0
+                        && self.can_use(self.data.rank(a.first_rank_id)))
+            })
+            .filter(|a| {
+                self.data
+                    .rank(a.first_rank_id)
+                    .is_some_and(|r| r.recast_time > 0)
+            })
+            .map(|a| a.id)
+            .collect()
+    }
+
     /// Mob::CanUseAlternateAdvancementRank (RoF2 only: the Titanium charges exclusion is moot)
     pub fn can_use(&self, rank: Option<&Rank>) -> bool {
         let Some(rank) = rank else { return false };
@@ -1541,25 +1566,19 @@ impl Server {
         let Some((data, rules, required)) = self.aa_parts(id) else {
             return;
         };
-        let abilities: Vec<i32> = data
-            .abilities
-            .values()
-            .filter(|a| a.classes as u32 == 0xFFF_FFFF && !a.grant_only)
-            .filter(|a| {
-                data.rank(a.first_rank_id)
-                    .is_some_and(|r| r.recast_time > 0)
-            })
-            .map(|a| a.id)
-            .collect();
-        let slots = self.hooks.clone().aa_timer_slots(self, id, &abilities);
-        let Some(c) = self.cl(id) else { return };
-        c.aa_timer_slots = slots;
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
         let env = Env {
             data: &data,
             rules,
             who: Subject::of(c),
             required_exp: required,
         };
+        let abilities = env.timer_slot_abilities();
+        let slots = self.hooks.clone().aa_timer_slots(self, id, &abilities);
+        let Some(c) = self.cl(id) else { return };
+        c.aa_timer_slots = slots;
         c.send_aa_table(&env);
     }
 

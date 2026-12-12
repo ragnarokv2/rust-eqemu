@@ -11,8 +11,12 @@
 
 pub mod aa;
 #[cfg(test)]
+mod aa_ability_tests;
+#[cfg(test)]
 mod aa_audit_tests;
 pub mod aa_bonuses;
+#[cfg(test)]
+mod aa_sweep_tests;
 #[cfg(test)]
 mod aa_tests;
 pub mod adventure;

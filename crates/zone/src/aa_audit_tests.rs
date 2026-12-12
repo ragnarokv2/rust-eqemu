@@ -20,9 +20,9 @@ use crate::spell_data::SpellData;
 use crate::spell_mods::FocusKind;
 
 /// One rank row of the dump: (slot, effect id, base1, base2).
-type Row = (u32, i32, i32, i32);
+pub(crate) type Row = (u32, i32, i32, i32);
 
-fn world(class: u8, level: u8) -> (Server, u16, u16) {
+pub(crate) fn world(class: u8, level: u8) -> (Server, u16, u16) {
     crate::timer::set_for_test(10_000);
     let (mut s, _) = crate::itest::server(
         0,
@@ -55,7 +55,7 @@ fn world(class: u8, level: u8) -> (Server, u16, u16) {
 }
 
 /// The client owns rank 1 of each ability `(ability id = rank id, rows)`.
-fn give(s: &mut Server, client: u16, abilities: &[(u32, &[Row])]) {
+pub(crate) fn give(s: &mut Server, client: u16, abilities: &[(u32, &[Row])]) {
     let mut ab = vec![];
     let mut ranks = vec![];
     let mut effects = vec![];
@@ -92,6 +92,10 @@ fn give(s: &mut Server, client: u16, abilities: &[(u32, &[Row])]) {
     let c = s.entity.clients.get_mut(&client).unwrap();
     c.aa.bonuses = env.calc_bonuses(&c.aa);
     c.calc_bonuses(&s.combat_data, &s.rules);
+}
+
+pub(crate) fn world_aabonuses(s: &Server, client: u16) -> eq_formulas::StatBonuses {
+    aa_bonuses(s, client)
 }
 
 fn aa_bonuses(s: &Server, client: u16) -> eq_formulas::StatBonuses {

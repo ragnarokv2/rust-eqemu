@@ -2914,6 +2914,22 @@ impl Server {
         let mut taunt_fades: Vec<(u16, i32)> = vec![];
         // a client's health is the same for every NPC that hates it: its `Mob` is made once a scan
         let hp_ratios = std::cell::RefCell::new(std::collections::HashMap::<u16, f32>::new());
+        // the rules do not change during a scan: read once, not once per NPC (a rule read hashes its name)
+        let smart = r.b("Aggro:SmartAggroList");
+        let melee_range_mod = r.i("Aggro:MeleeRangeAggroMod");
+        let hitbox = r.r("Combat:HitBoxMod");
+        // With many clients due for a scan, the NPCs look the clients up in a grid: the pair test below
+        // refuses a client farther than the NPC's aggro range, and the grid hands over those near enough
+        // in id order (the order of `scanning`). Nothing in the scan moves a client.
+        let client_grid = (scanning.len() >= 32).then(|| {
+            crate::spatial_grid::SpatialGrid::from_positions(
+                100.0,
+                scanning
+                    .iter()
+                    .filter_map(|id| self.entity.clients.get(id))
+                    .map(|c| (c.id, c.position)),
+            )
+        });
         for n in self
             .entity
             .npcs
@@ -2923,8 +2939,12 @@ impl Server {
             let a: Body = (&*n).into();
             let radius = n.aggro_range();
             // a pet never aggros on a client by itself
+            let near: Vec<u16>;
             let scan_clients: &[u16] = if n.pet.is_some() {
                 &[]
+            } else if let Some(g) = &client_grid {
+                near = g.near(a.pos, radius);
+                &near
             } else {
                 scanning.as_slice()
             };
@@ -2978,9 +2998,8 @@ impl Server {
                     proximity_aggro: special[PROXIMITY_AGGRO] != 0,
                     undead: n.bodytype == 3,
                     frustrated: n.buffs.rooted
-                        && target_in_reach
-                            .is_none_or(|t| !in_range(a, t, r.r("Combat:HitBoxMod"), true)),
-                    in_combat_range: in_range(a, b, r.r("Combat:HitBoxMod"), true),
+                        && target_in_reach.is_none_or(|t| !in_range(a, t, hitbox, true)),
+                    in_combat_range: in_range(a, b, hitbox, true),
                     npc_level: n.level,
                     npc_int: n.npc_type.combat.intelligence,
                     always_aggro: n.npc_type.combat.always_aggro,
@@ -3066,9 +3085,6 @@ impl Server {
                 }
                 taunt_fades.push((n.id, n.buffs.stats.more.improved_taunt[2]));
             }
-            let smart = r.b("Aggro:SmartAggroList");
-            let melee_range_mod = r.i("Aggro:MeleeRangeAggroMod");
-            let hitbox = r.r("Combat:HitBoxMod");
             let top = n.combat.hate.target_by(|id, hate| {
                 if !self.entity.clients.contains_key(&id) {
                     // another NPC (a pet or what fights one): alive, not our own owner

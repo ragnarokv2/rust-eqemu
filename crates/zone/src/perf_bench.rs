@@ -17,6 +17,24 @@ fn lcg(s: &mut u64) -> f32 {
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "timing"]
 async fn perf_bench_200_mobs_200_clients() {
+    bench(200, 200, 600.0, false).await;
+}
+
+/// a busy zone: 1000 NPCs and 100 clients over a 3000 x 3000 map
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "timing"]
+async fn perf_bench_1000_mobs_100_clients() {
+    bench(100, 1000, 3000.0, false).await;
+}
+
+/// the same zone with every NPC scanning for other NPCs to fight (`NPC::DoNpcToNpcAggroScan`)
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "timing"]
+async fn perf_bench_1000_mobs_npc_to_npc_aggro() {
+    bench(100, 1000, 3000.0, true).await;
+}
+
+async fn bench(clients: usize, mobs: usize, area: f32, npc_aggro: bool) {
     let (mut s, _rx) = crate::itest::server(
         0,
         crate::itest::dead_db(),
@@ -26,8 +44,7 @@ async fn perf_bench_200_mobs_200_clients() {
     z.can_combat = true;
     s.zone = Some(z);
     let mut seed = 7u64;
-    let area = 600.0;
-    for i in 0..200 {
+    for i in 0..clients {
         let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
         c.class_ = 1 + (i % 15) as u8;
         c.level = 20;
@@ -38,7 +55,7 @@ async fn perf_bench_200_mobs_200_clients() {
         c.current_hp = 500;
         s.entity.add_client(c);
     }
-    for _ in 0..200 {
+    for _ in 0..mobs {
         let mut t = NpcType {
             class_: 1,
             level: 20,
@@ -50,7 +67,9 @@ async fn perf_bench_200_mobs_200_clients() {
         t.combat.faction = -4;
         let p = [lcg(&mut seed) * area, lcg(&mut seed) * area, 3.0, 0.0];
         let id = s.add_npc(Npc::new(Arc::new(t), 0, p, None));
-        s.entity.npcs.get_mut(&id).unwrap().spawned = true;
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.spawned = true;
+        n.npc_aggro = npc_aggro;
     }
     // every client sends a new position: each update goes to the clients within Range:ClientPositionUpdates
     let ids: Vec<u16> = s.entity.clients.keys().copied().collect();
@@ -81,7 +100,7 @@ async fn perf_bench_200_mobs_200_clients() {
         t.elapsed().as_nanos() / updates
     );
     let ticks = 200;
-    let (mut aggro, mut npcs, mut clients) = (0u128, 0u128, 0u128);
+    let (mut aggro, mut npcs_us, mut clients_us) = (0u128, 0u128, 0u128);
     for k in 0..ticks {
         crate::timer::set_for_test(1000 + k * 32);
         let t = Instant::now();
@@ -89,16 +108,16 @@ async fn perf_bench_200_mobs_200_clients() {
         aggro += t.elapsed().as_micros();
         let t = Instant::now();
         s.npc_process_all().await;
-        npcs += t.elapsed().as_micros();
+        npcs_us += t.elapsed().as_micros();
         let t = Instant::now();
         s.process_clients().await;
-        clients += t.elapsed().as_micros();
+        clients_us += t.elapsed().as_micros();
     }
     let n = ticks as u128;
     println!(
-        "200 mobs, 200 clients, per tick: scan_npc_aggro {} us, npc_process_all {} us (includes the scan), process_clients {} us",
+        "{mobs} mobs, {clients} clients, per tick: scan_npc_aggro {} us, npc_process_all {} us (includes the scan), process_clients {} us",
         aggro / n,
-        npcs / n,
-        clients / n
+        npcs_us / n,
+        clients_us / n
     );
 }

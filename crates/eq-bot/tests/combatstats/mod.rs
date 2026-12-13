@@ -1873,8 +1873,8 @@ fn what_a_kill_gives() {
     t.exact(
         cfg,
         "experience per kill (character_data.exp after camping)",
-        per(&p.cpp, &|r| r.exp_db as f64),
-        per(&p.rust, &|r| r.exp_db as f64),
+        per(&p.cpp, &|r| r.exp_db as f64 - exp_floor(40) as f64),
+        per(&p.rust, &|r| r.exp_db as f64 - exp_floor(40) as f64),
         0.02,
     );
     let fac = |r: &CharRun| r.factions.iter().map(|(_, v)| *v as f64).sum::<f64>();

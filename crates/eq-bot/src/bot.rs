@@ -581,6 +581,15 @@ impl Bot {
             wire::cast_spell(spell_id, target_id, slot),
         );
     }
+    /// Activate an alternate advancement ability (OP_AAAction, action 0; `rank_id` is the id of the rank
+    /// the client owns, `target_id` the spawn it is aimed at).
+    pub fn aa_activate(&self, rank_id: u32, target_id: u32) {
+        let mut b = 0u32.to_le_bytes().to_vec();
+        b.extend(rank_id.to_le_bytes());
+        b.extend(target_id.to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        self.send_raw(ops::OP_AAAction, b);
+    }
     /// Invite a player to group (OP_GroupInvite).
     pub fn group_invite(&self, target_name: &str) {
         let my_name = self.with_model(|m| m.me.name.clone());

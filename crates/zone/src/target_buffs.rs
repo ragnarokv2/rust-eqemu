@@ -7,7 +7,7 @@
 //!
 //! Not ported: bots and mercenaries (no pets of theirs), and the SoD+ client mask (RoF2 only).
 
-use eq_rof2::ops::OP_BuffCreate;
+use eq_rof2::ops::OP_TargetBuffs;
 
 use crate::Server;
 use crate::leadership::GROUP_AA_INSPECT_BUFFS;
@@ -51,7 +51,7 @@ impl Server {
     /// Mob::AddBuff / BuffFadeBySlot: the buff list of `mob` to every client that targets it and may see it
     /// (`QueueClientsByTarget`), and to the mob itself when it targets itself.
     pub(crate) fn queue_buffs_to_targeters(&mut self, mob: u16) {
-        let Some(packet) = self.make_buffs_packet(mob) else {
+        let Some(packet) = self.make_buffs_packet(mob, true) else {
             return;
         };
         let public = self.buffs_are_public(mob);
@@ -92,7 +92,7 @@ impl Server {
         }
         for cid in sends {
             if let Some(c) = self.cl(cid) {
-                c.queue(OP_BuffCreate, packet.clone());
+                c.queue(OP_TargetBuffs, packet.clone());
             }
         }
         // IsClient() && GetTarget() == this
@@ -101,7 +101,7 @@ impl Server {
             && self.entity.clients[&mob].combat.target == Some(mob)
             && let Some(c) = self.cl(mob)
         {
-            c.queue(OP_BuffCreate, packet);
+            c.queue(OP_TargetBuffs, packet);
         }
     }
 }

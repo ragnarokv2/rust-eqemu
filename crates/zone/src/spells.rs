@@ -2114,6 +2114,24 @@ impl Server {
         }
         let f = &entry.formula;
         let slot = 0xFF;
+        // Mob::CastSpell's DoCastingChecksOnTarget(check_on_casting): no target for a spell that needs one cancels
+        // the cast without a word (no cast bar, no message, an AA's timer untouched)
+        if self.entity.mob_ref(requested).is_none()
+            && !self.entity.corpses.contains_key(&requested)
+            && !matches!(
+                f.target_type,
+                crate::spell_targets::st::AE_CLIENT_V1
+                    | crate::spell_targets::st::AE_CASTER
+                    | crate::spell_targets::st::RING
+                    | crate::spell_targets::st::BEAM
+                    | crate::spell_targets::st::GROUP
+                    | crate::spell_targets::st::AE_BARD
+                    | crate::spell_targets::st::GROUP_TELEPORT
+                    | crate::spell_targets::st::SELF
+            )
+        {
+            return false;
+        }
         let target = match self.cast_center_why(id, requested, &entry, &mob, false) {
             Ok(t) => t,
             Err(why) => {
@@ -2380,6 +2398,12 @@ impl Server {
     pub(crate) fn send_spell_mana(&mut self, id: u16, spell: u16, slot: i32, keep_casting: bool) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
+        };
+        // StopCasting: only a gem is named; an AA, an item, a discipline or a potion belt cast says -1
+        let slot = if (0..MAX_GEMS as i32).contains(&slot) {
+            slot
+        } else {
+            -1
         };
         let mut packet = (c.mana as u32).to_le_bytes().to_vec();
         packet.extend((c.endurance as u32).to_le_bytes());
@@ -3091,6 +3115,31 @@ mod knight_tests {
                 .iter()
                 .any(|(op, _)| *op == eq_rof2::ops::OP_LinkedReuse)
         );
+    }
+
+    /// `Mob::StopCasting` (zone/spells.cpp:1364): `casting_slot` of the OP_ManaChange is the gem when the cast came from
+    /// one (`casting_spell_slot < MaxGems`) and -1 for everything else (an AA is slot 0xFF, an item 22).
+    /// Before, the AA and item casts told the client slot 255 / 22.
+    #[tokio::test]
+    async fn the_mana_report_of_an_aa_or_item_cast_names_no_gem() {
+        let (mut s, client, _npc) = world(5);
+        for (slot, wire) in [
+            (3, 3i32),
+            (11, 11),
+            (12, -1),
+            (22, -1),
+            (0xFF, -1),
+            (-1, -1),
+        ] {
+            s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+            s.send_spell_mana(client, 700, slot, false);
+            let (_, mc) = s.entity.clients[&client]
+                .outbox
+                .iter()
+                .find(|(o, _)| *o == eq_rof2::ops::OP_ManaChange)
+                .expect("a mana change");
+            assert_eq!(mc[16..20], wire.to_le_bytes(), "slot {slot}");
+        }
     }
 
     /// `Mob::CastSpell` refuses a cast while one is going on or the last one is still recovering with

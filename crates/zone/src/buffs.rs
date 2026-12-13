@@ -12,7 +12,7 @@ use crate::spell_data::{SpellData, Spells};
 use crate::structs::emu::PlayerProfile_Struct;
 use crate::timer::Timer;
 
-const LONG_SLOTS: usize = 42;
+pub(crate) const LONG_SLOTS: usize = 42;
 /// Client::GetCurrentSongSlots: RoF2's short buff (song) slots
 const SHORT_SLOTS: usize = 20;
 /// RoF2 `DISC_BUFFS`: the one slot after the long and short ones (62) holds a discipline buff
@@ -903,6 +903,19 @@ impl Server {
         if fade {
             packet.buff.spellid = u32::MAX;
             c.queue(OP_Buff, pod::bytes(&packet).to_vec());
+            // MakeBuffFadePacket(send_message): the spell's fade text, Chat::Spells (sent even when empty)
+            let text = self
+                .spells
+                .get(buff.row.spell_id)
+                .map_or_else(Vec::new, |sp| {
+                    eq_db_repos::latin1_encode(&sp.extra.spell_fades)
+                });
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                let mut body = 264u32.to_le_bytes().to_vec();
+                body.extend(text);
+                body.push(0);
+                c.queue(eq_rof2::ops::OP_ColoredText, body);
+            }
         }
     }
 }

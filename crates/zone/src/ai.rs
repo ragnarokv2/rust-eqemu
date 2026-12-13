@@ -410,7 +410,7 @@ pub(crate) fn engaged_step(
     rng: &mut dyn ZoneRandom,
     target: Option<(Body, bool)>,
 ) -> bool {
-    let rooted = n.buffs.rooted;
+    let rooted = n.is_rooted();
     let mut engaged = target.is_some();
     // Begin: the fear code
     if ctx.rules.b("Combat:EnableFearPathing") && n.ai.currently_fleeing {

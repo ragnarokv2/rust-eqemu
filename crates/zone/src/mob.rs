@@ -46,6 +46,9 @@ pub struct MobState {
     pub appearance_effects: [(i32, i32); 20],
     pub runspeed: f32,
     pub walkspeed: f32,
+    /// `Mob::permarooted`: `(runspeed > 0) ? false : true` in the constructor (mob.cpp:439), never changed after:
+    /// every NPC type with a run speed of 0 stands rooted for `IsRooted()`
+    pub perma_rooted: bool,
     /// Mob::current_hp / max_hp (a client's max comes from CalcMaxHP, an NPC's from its type)
     pub current_hp: i64,
     pub max_hp: i64,
@@ -71,6 +74,11 @@ pub struct MobState {
 }
 
 impl MobState {
+    /// `Mob::IsRooted` (mob.h:1227): rooted by a spell, or rooted for good (a run speed of 0)
+    pub fn is_rooted(&self) -> bool {
+        self.buffs.rooted || self.perma_rooted
+    }
+
     /// Mob::SetMobTextureProfile's material: the nine material slots, others do nothing
     pub fn set_texture_profile(&mut self, slot: u8, texture: u32) {
         if let Some(t) = self.texture_profile.get_mut(usize::from(slot)) {

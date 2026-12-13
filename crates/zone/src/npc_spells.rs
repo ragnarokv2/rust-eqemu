@@ -1217,7 +1217,7 @@ impl Server {
                 if self.rules.b("Combat:EnableFearPathing")
                     && self.entity.npcs.get(&id).is_some_and(|n| {
                         n.ai.currently_fleeing
-                            && !(n.buffs.rooted || (n.mob.buffs.stats.more.is_blind && close))
+                            && !(n.is_rooted() || (n.mob.buffs.stats.more.is_blind && close))
                     })
                 {
                     continue;

@@ -1808,7 +1808,7 @@ impl Server {
         // rooted one, or a blind one with its enemy in reach, fights where it stands
         if self.rules.b("Combat:EnableFearPathing")
             && n.ai.currently_fleeing
-            && !(n.buffs.rooted || (n.mob.buffs.stats.more.is_blind && reach))
+            && !(n.is_rooted() || (n.mob.buffs.stats.more.is_blind && reach))
         {
             return;
         }
@@ -2722,7 +2722,7 @@ impl Server {
         heading: f32,
     ) -> f32 {
         let target_client = self.entity.clients.contains_key(&target);
-        let rooted = self.entity.mob_ref(target).is_some_and(|m| m.buffs.rooted);
+        let rooted = self.entity.mob_ref(target).is_some_and(|m| m.is_rooted());
         if !self.rules.b("Combat:MeleePush")
             || hit.damage_done <= 0
             || rooted
@@ -3012,7 +3012,7 @@ impl Server {
                     engaged: !n.combat.hate.is_empty(),
                     proximity_aggro: special[PROXIMITY_AGGRO] != 0,
                     undead: n.bodytype == 3,
-                    frustrated: n.buffs.rooted
+                    frustrated: n.is_rooted()
                         && target_in_reach.is_none_or(|t| !in_range(a, t, hitbox, true)),
                     in_combat_range: in_range(a, b, hitbox, true),
                     npc_level: n.level,
@@ -3066,7 +3066,7 @@ impl Server {
             // `Mob::AI_Process`: a rooted NPC (without `SpecialAbility::IgnoreRootAggroRules`) or a blind one
             // fights the closest entity of its hate list (`HateList::GetClosestEntOnHateList`: the distance
             // without z; of two at the same distance the later entry), whatever the hate
-            if (n.buffs.rooted && n.ai.special[IGNORE_ROOT_AGGRO_RULES] == 0)
+            if (n.is_rooted() && n.ai.special[IGNORE_ROOT_AGGRO_RULES] == 0)
                 || n.mob.buffs.stats.more.is_blind
             {
                 let mut closest: Option<(u16, f32)> = None;

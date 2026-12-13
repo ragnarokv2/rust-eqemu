@@ -399,6 +399,7 @@ impl Client {
                 deity: 0,
                 size: 0.0,
                 runspeed: 0.7,
+                perma_rooted: false,
                 walkspeed: 0.3,
                 current_hp: 0,
                 combat_record: Default::default(),

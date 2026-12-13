@@ -474,6 +474,8 @@ async fn a_rooted_or_blind_npc_fights_the_closest_hater() {
     let npc = *s.entity.npcs.keys().next().unwrap();
     let n = s.entity.npcs.get_mut(&npc).unwrap();
     n.spawned = true;
+    // a mobile NPC: a run speed of 0 roots for good (below)
+    n.perma_rooted = false;
     n.position = [2.0, 5.0, 0.0, 0.0];
     s.npc_add_to_hate_list(npc, far, 1000, false);
     s.npc_add_to_hate_list(npc, near, 10, false);
@@ -492,6 +494,52 @@ async fn a_rooted_or_blind_npc_fights_the_closest_hater() {
     // the closest one is gone: the other
     s.entity.clients.get_mut(&near).unwrap().combat.dead = true;
     assert_eq!(target(&mut s, true, false, 0), Some(far));
+}
+
+/// `Mob::Mob` (mob.cpp:439) sets `permarooted = (runspeed > 0) ? false : true` and `IsRooted()` is `rooted || permarooted`
+/// (mob.h:1227): an NPC type with a run speed of 0 fights the closest entity of its hate list (`Mob::AI_Process`,
+/// mob_ai.cpp:1062) whatever the hate, with no spell on it, and that is what two players at one spot see of a stationary
+/// NPC (the combat statistics: the NPC went to whoever stood a hair closer, and the Rust zone kept the first hater).
+#[tokio::test(flavor = "current_thread")]
+async fn an_npc_without_a_run_speed_is_rooted_for_good() {
+    let (mut s, _, _) = populated_with("function event_say(e) end", 1, 2);
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().can_combat = true;
+    let clients: Vec<u16> = s.entity.clients.keys().copied().collect();
+    let (far, near) = (clients[0], clients[1]);
+    for c in s.entity.clients.values_mut() {
+        c.calc_bonuses(&s.combat_data, &s.rules);
+        c.mob.current_hp = c.max_hp;
+    }
+    s.entity.clients.get_mut(&far).unwrap().position = [60.0, 5.0, 0.0, 0.0];
+    s.entity.clients.get_mut(&near).unwrap().position = [4.0, 5.0, 0.0, 0.0];
+    let npc = *s.entity.npcs.keys().next().unwrap();
+    let n = s.entity.npcs.get_mut(&npc).unwrap();
+    n.spawned = true;
+    n.position = [2.0, 5.0, 0.0, 0.0];
+    s.npc_add_to_hate_list(npc, far, 1000, false);
+    s.npc_add_to_hate_list(npc, near, 10, false);
+    let target = |s: &mut Server, speed_0: bool| {
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.perma_rooted = speed_0;
+        assert!(!n.buffs.rooted, "no root spell on it");
+        assert_eq!(n.is_rooted(), speed_0);
+        s.scan_npc_aggro();
+        s.entity.npcs[&npc].combat.target
+    };
+    assert_eq!(target(&mut s, false), Some(far), "mobile: the hate top");
+    assert_eq!(target(&mut s, true), Some(near), "run speed 0: the closest");
+    // the flag is set from the type when the NPC is made, and a client has none
+    let mut t = crate::npc_types::NpcType::default();
+    t.runspeed = 0.0;
+    let n = crate::npc::Npc::new(std::sync::Arc::new(t.clone()), 0, [0.0; 4], None);
+    assert!(n.perma_rooted);
+    t.runspeed = 1.25;
+    let n = crate::npc::Npc::new(std::sync::Arc::new(t), 0, [0.0; 4], None);
+    assert!(!n.perma_rooted);
+    assert!(!s.entity.clients[&near].is_rooted());
 }
 
 /// `HateList::GetMobWithMostHateOnList`: an NPC at the hate top (a pet) does not hold the mob while a player on

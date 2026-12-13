@@ -1030,8 +1030,10 @@ impl Server {
                     button_two: "Update".into(),
                     // Buttons 1 for SoD and later
                     window_type: 1,
-                    popup_id: POPUPID_UPDATE_SHOWSTATSWINDOW,
-                    negative_id: 0,
+                    // SendWindow(0, POPUPID_UPDATE_SHOWSTATSWINDOW, ...): button one's id is PopupID, button two's
+                    // NegativeID
+                    popup_id: 0,
+                    negative_id: POPUPID_UPDATE_SHOWSTATSWINDOW,
                     expire_seconds: 0,
                     ..Default::default()
                 };

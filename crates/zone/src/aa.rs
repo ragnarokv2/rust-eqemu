@@ -397,6 +397,17 @@ pub struct Subject {
     pub drakkin_heritage: u32,
 }
 
+/// `ZoneHooks::class_mask` as the zone keeps it (`Client::class_mask`, `Subject::class_mask`): a stock character's
+/// answer is its own class bit, which is "0: its one class". Only a mask with other classes is a multiclass one:
+/// it alone makes `rank_packet` tell the client every class may use a rank, as a fork's AA window wants.
+pub(crate) fn stored_class_mask(mask: u32, class: u8) -> u32 {
+    if Some(mask) == 1u32.checked_shl(u32::from(class)) {
+        0
+    } else {
+        mask
+    }
+}
+
 impl Subject {
     pub fn of(c: &Client) -> Subject {
         Subject {
@@ -1628,7 +1639,10 @@ impl Server {
             rules: AaRules::from_rules(&self.rules),
             who: Subject {
                 class: pp.class_ as u8,
-                class_mask: self.hooks.class_mask(id, pp.class_ as u8),
+                class_mask: stored_class_mask(
+                    self.hooks.class_mask(id, pp.class_ as u8),
+                    pp.class_ as u8,
+                ),
                 level: pp.level as u8,
                 base_race: pp.race as u16,
                 deity: pp.deity,
@@ -1705,6 +1719,8 @@ impl Server {
             };
             // CalcBonuses: the new rank's bonuses reach the vitals
             c.calc_bonuses(&self.combat_data, &self.rules);
+            // CalcAABonuses: SpellEffect::ForageSkill grants the skill
+            self.grant_forage_skill(id).await;
             if rank.cost != 0 {
                 self.notify_new_aa_title(id).await;
             }

@@ -1109,7 +1109,8 @@ impl Server {
         c.buffs = buffs;
         c.ptimers = ptimers;
         c.aa = aa_state;
-        c.class_mask = hooks.class_mask(id, pp.class_ as u8);
+        c.class_mask =
+            crate::aa::stored_class_mask(hooks.class_mask(id, pp.class_ as u8), pp.class_ as u8);
         c.pp = pp;
         // Deviation: the character's GM flag counts only with GM status on the account (upstream trusts the
         // flag); the cleared flag is saved with the character
@@ -1124,6 +1125,9 @@ impl Server {
 
         // CalcSpellBonuses reads the buffs LoadBuffs filled: the buff bonuses come first
         self.recalculate_buffs(id);
+        // CalcBonuses' CalcAABonuses: an owned SpellEffect::ForageSkill rank gives a client without Forage one
+        // point (Mob::ApplyAABonuses), before the profile is sent
+        self.grant_forage_skill(id).await;
         // CalcBonuses, the logged-off replenishment, then SetHP/SetMana/SetEndurance (the profile
         // below keeps the saved values: the C++ only changes the mob's current ones)
         let Some(c) = self.entity.clients.get_mut(&id) else {

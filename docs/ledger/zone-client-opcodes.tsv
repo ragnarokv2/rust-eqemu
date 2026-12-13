@@ -260,8 +260,8 @@ OP_SafePoint	present	crates/zone/src/client_packet.rs	tests/ops_eq/zone_opcodes.
 OP_Save	present	crates/zone/src/client_packet.rs	tests/scenarios/uncovered.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x4a39; decoded by the RoF2 patch; upstream's handler reads nothing
 OP_SaveOnZoneReq	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x600d
 OP_SelectTribute	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x79fc; upstream's handler tests app->size!=sizeof(SelectTributeReq_Struct)
-OP_SendAAStats	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connecting; RoF2 0x43c8; upstream's handler reads nothing
-OP_SendAATable	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connecting; RoF2 0x66b5; upstream's handler reads nothing
+OP_SendAAStats	present	crates/zone/src/client_packet.rs	src/bot.rs tests/coverage.rs	connecting; RoF2 0x43c8; upstream's handler reads nothing
+OP_SendAATable	present	crates/zone/src/client_packet.rs	src/bot.rs tests/coverage.rs	connecting; RoF2 0x66b5; upstream's handler reads nothing
 OP_SendExpZonein	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connecting; RoF2 0x5f8e; upstream's handler reads nothing
 OP_SendTributes	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connecting; RoF2 0x729b; upstream's handler reads nothing
 OP_SenseHeading	present	crates/zone/src/client_packet.rs	tests/diff_cpp.rs tests/scenarios/opcodes.rs tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x260a; upstream's handler reads nothing
@@ -316,7 +316,7 @@ OP_TributeNPC	present	crates/zone/src/client_packet.rs	tests/ops_eq/zone_opcodes
 OP_TributeToggle	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x241d; upstream's handler tests app->size!=sizeof(uint32)
 OP_TributeUpdate	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x5961; upstream's handler tests app->size!=sizeof(TributeInfo_Struct)
 OP_UnderWorld	present	crates/zone/src/client_packet.rs	tests/scenarios/opcodes.rs	connected; RoF2 0x2eb3; upstream's handler tests app->size!=sizeof(UnderWorld)
-OP_UpdateAA	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connecting; RoF2 0x66f0; upstream's handler reads nothing
+OP_UpdateAA	present	crates/zone/src/client_packet.rs	src/bot.rs tests/coverage.rs	connecting; RoF2 0x66f0; upstream's handler reads nothing
 OP_UpdateAura	present	crates/zone/src/ops_w3.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1456; upstream's handler tests app->size!=sizeof(AuraDestory_Struct)
 OP_VetClaimRequest	present	crates/zone/src/client_packet.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x1126; decoded by the RoF2 patch; upstream's handler tests app->size<sizeof(VeteranClaim)
 OP_VoiceMacroIn	present	crates/zone/src/ops_w3.rs	tests/scenarios/zone_opcodes_g7b.rs	connected; RoF2 0x17fd; upstream's handler tests app->size!=sizeof(VoiceMacroIn_Struct)

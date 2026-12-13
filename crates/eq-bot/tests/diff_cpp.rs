@@ -298,6 +298,14 @@ fn masks() -> Vec<Mask> {
             "entity ids of the object and the clicker",
         ),
         Mask {
+            op: "OP_RespondAA",
+            from: 0,
+            len: 0,
+            after_name: false,
+            custom: Some(sort_aa_list),
+            why: "the list follows `zone->aa_abilities` (a std::unordered_map): same entries, the library's order",
+        },
+        Mask {
             op: "OP_CharInventory",
             from: 0,
             len: 0,
@@ -306,6 +314,20 @@ fn masks() -> Vec<Mask> {
             why: "item serial numbers come from a global counter (one apart between the stacks)",
         },
     ]
+}
+
+/// OP_RespondAA (RoF2 `AATable_Struct`): 24 bytes of totals, then 300 entries of (AA, value, charges), the unused
+/// ones zero at the end. Sorts the used entries by AA.
+fn sort_aa_list(b: &mut [u8]) {
+    const HEAD: usize = 24;
+    if b.len() < HEAD + 12 {
+        return;
+    }
+    let (list, _) = b[HEAD..].as_chunks_mut::<12>();
+    list.sort_by_key(|x| {
+        let aa = u32::from_le_bytes(x[..4].try_into().unwrap());
+        (aa == 0, aa)
+    });
 }
 
 /// RoF2 item headers start with the serial as 16 ASCII digits and hold the instance id (the same
@@ -357,6 +379,9 @@ const KNOWN_DB_DIFFS: &[(&str, &str)] = &[
 
 /// Opcodes compared as sets: the order the zone walks its spawns in is not defined.
 const UNORDERED: &[&str] = &[
+    // Client::SendAlternateAdvancementTable walks `zone->aa_abilities`, a std::unordered_map: the order is the
+    // standard library's, and the client does not depend on it
+    "OP_SendAATable",
     "OP_ZoneEntry",
     "OP_WearChange",
     "OP_GroundSpawn",
@@ -608,6 +633,7 @@ async fn run_bot(
     let cap = Capture::default();
     cfg.capture = Some(cap.clone());
     cfg.timeout = Duration::from_secs(30);
+    cfg.request_aa = kind.starts_with("aa");
     let mut steps: Steps = vec![];
     let mut plan = AaPlan::default();
     let err = async {
@@ -1345,6 +1371,13 @@ async fn run(
     if kind != "basic" {
         // NPC spell casting is random and the Rust copy has no npc_spells: no NPC casts in these scenarios
         conn.query_drop("UPDATE npc_types SET npc_spells_id = 0")
+            .await
+            .unwrap();
+    }
+    if kind.starts_with("aa") {
+        // no faction fights between NPCs: the C++ zone here has no map, and a fleeing NPC dereferences it
+        // (Mob::CalculateNewFearpoint -> Map::FindCeiling on null), which takes the oracle down
+        conn.query_drop("UPDATE npc_types SET npc_faction_id = 0")
             .await
             .unwrap();
     }
@@ -2415,7 +2448,8 @@ async fn passive_aa_seed(
     p: &str,
     spec: &CharSpec,
 ) -> Result<Vec<String>, String> {
-    let bit = 1u32 << spec.class;
+    // the zone shifts the column one bit left on load (the client counts classes from 1)
+    let bit = 1u32 << (spec.class - 1);
     let abilities: Vec<(u32, u32, u32)> = c
         .query(format!(
             "SELECT id, first_rank_id, charges FROM {p}aa_ability WHERE enabled = 1 AND (classes & {bit}) != 0 ORDER BY id"
@@ -2510,12 +2544,13 @@ type Chain = Vec<(u32, u32, u32, u32)>;
 /// purchases that should succeed, plus one.
 async fn aabuy_plan(c: &mut mysql_async::Conn, p: &str, spec: &CharSpec) -> Result<AaPlan, String> {
     let q = |e: mysql_async::Error| format!("aa plan: {e}");
-    let bit = 1u32 << spec.class;
+    // the zone shifts the column one bit left on load (the client counts classes from 1)
+    let bit = 1u32 << (spec.class - 1);
     // (ability id, first rank id, classes)
     let abilities: Vec<(u32, u32, u32)> = c
         .query(format!(
             "SELECT id, first_rank_id, classes FROM {p}aa_ability \
-             WHERE enabled = 1 AND grant_only = 0 AND charges = 0 AND category = 1 AND races = 65535 AND deities = 131071 \
+             WHERE enabled = 1 AND grant_only = 0 AND charges = 0 AND category NOT IN (3, 4) AND races = 65535 AND deities = 131071 \
              AND status = 0 ORDER BY id"
         ))
         .await
@@ -2564,13 +2599,33 @@ async fn aabuy_plan(c: &mut mysql_async::Conn, p: &str, spec: &CharSpec) -> Resu
         .filter(|a| a.2 & bit != 0 && simple(a.1))
         .collect();
     let first_of = |a: &&(u32, u32, u32)| chain(a.1)[0];
+    // an ability of the class whose first rank has one prerequisite of one rank, the prerequisite being simple
+    let (pre, pre_first) = abilities
+        .iter()
+        .filter(|a| a.2 & bit != 0)
+        .find_map(|a| {
+            let ch = chain(a.1);
+            if ch.is_empty() || ch.iter().any(|r| r.3 > 19) {
+                return None;
+            }
+            let pr = prereqs.get(&a.1)?;
+            if pr.len() != 1 || pr[0].1 != 1 {
+                return None;
+            }
+            let pa = abilities
+                .iter()
+                .find(|b| b.0 == pr[0].0 && b.2 & bit != 0)?;
+            let pch = chain(pa.1);
+            simple(pa.1).then_some(((a.0, ch), (pa.0, pch)))
+        })
+        .ok_or("aa plan: no ability with a prerequisite")?;
     // the level: one where a first rank wants it and another wants one more
-    let level = (51..=100u32)
+    let level = (pre.1[0].2.max(pre_first.1[0].2).max(51)..=100u32)
         .find(|l| {
             mine.iter().any(|a| first_of(a).2 == *l) && mine.iter().any(|a| first_of(a).2 == *l + 1)
         })
         .ok_or("aa plan: no level with an ability at it and one above it")?;
-    let mut used = std::collections::HashSet::new();
+    let mut used = std::collections::HashSet::from([pre.0, pre_first.0]);
     let mut pick = |f: &dyn Fn(&AbilityRow, &Chain) -> bool| -> Option<(u32, Chain)> {
         let a = mine.iter().find(|a| {
             let ch = chain(a.1);
@@ -2588,27 +2643,6 @@ async fn aabuy_plan(c: &mut mysql_async::Conn, p: &str, spec: &CharSpec) -> Resu
     let e2 = pick(&|_, ch| ch[0].2 == level + 1).ok_or("aa plan: no ability above the level")?;
     // the rank that costs more than the one point that is left
     let x = pick(&|_, ch| ch[0].2 <= level && ch[0].1 >= 2).ok_or("aa plan: no costly ability")?;
-    // an ability of the class whose first rank has one prerequisite of one rank, the prerequisite being simple
-    let (pre, pre_first) = abilities
-        .iter()
-        .filter(|a| a.2 & bit != 0)
-        .find_map(|a| {
-            let ch = chain(a.1);
-            if ch.is_empty() || ch[0].2 > level || ch.iter().any(|r| r.3 > 19) {
-                return None;
-            }
-            let pr = prereqs.get(&a.1)?;
-            if pr.len() != 1 || pr[0].1 != 1 {
-                return None;
-            }
-            let pa = abilities
-                .iter()
-                .find(|b| b.0 == pr[0].0 && b.2 & bit != 0)?;
-            let pch = chain(pa.1);
-            (simple(pa.1) && pch[0].2 <= level && !used.contains(&pa.0) && !used.contains(&a.0))
-                .then_some(((a.0, ch), (pa.0, pch)))
-        })
-        .ok_or("aa plan: no ability with a prerequisite")?;
     // an ability the class cannot use
     let u = abilities
         .iter()

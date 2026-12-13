@@ -620,6 +620,79 @@ async fn increment_aa_grants_the_next_rank_of_the_ability() {
     assert_eq!(points(&s), 2);
 }
 
+/// `Mob::ApplyAABonuses` SpellEffect::ForageSkill (372), reached by `Client::CalcBonuses` at the end of
+/// `Client::FinishAlternateAdvancementPurchase`: a client that buys a rank with the effect and has no Forage
+/// skill gets 1 point of it (`SetSkill`: the profile skill, `OP_SkillUpdate`); a skill it already has stays.
+/// Before, only the toggled purchase of a passive gave the point; a bought rank did not.
+#[tokio::test]
+async fn buying_a_forage_rank_gives_a_client_without_the_skill_one_point() {
+    use crate::client::{ClientState, ConnState};
+    use std::sync::Arc;
+    crate::timer::set_for_test(0);
+    const FORAGE: usize = 27;
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().aa = Arc::new(AaData::from_rows(
+        vec![AaAbility {
+            id: 50,
+            first_rank_id: 500,
+            classes: 65535,
+            ..Default::default()
+        }],
+        vec![rank(500, 1, 5, -1)],
+        vec![AaRankEffects {
+            rank_id: 500,
+            slot: 1,
+            effect_id: 372,
+            base1: 1,
+            base2: 0,
+        }],
+        vec![],
+    ));
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.class_ = 1;
+    c.level = 20;
+    c.pp.aapoints = 3;
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    let id = s.entity.add_client(c);
+    s.purchase_aa_rank(id, 500).await;
+    let c = &s.entity.clients[&id];
+    assert_eq!(c.aa.ranks.get(&50).map(|r| r.0), Some(1), "bought");
+    assert_eq!({ c.pp.skills[FORAGE] }, 1);
+    assert!(
+        c.outbox
+            .iter()
+            .any(|(op, b)| *op == eq_rof2::ops::OP_SkillUpdate
+                && b[..8] == [27, 0, 0, 0, 1, 0, 0, 0]),
+        "the skill update"
+    );
+}
+
+/// `Client::SendAlternateAdvancementRank` sends `ability->classes` as it is. The stock `ZoneHooks::class_mask` answer
+/// (the character's own class bit) is kept as 0, so the rank packet only tells the client every class may use a rank
+/// for a character whose mask holds other classes. Before, the stock mask counted as a multiclass one and every AA
+/// rank packet carried classes 0xFFFFFFF.
+#[test]
+fn a_stock_class_mask_is_no_multiclass_mask() {
+    assert_eq!(stored_class_mask(1 << 5, 5), 0);
+    assert_eq!(stored_class_mask(0b110, 2), 0b110);
+    assert_eq!(stored_class_mask(0, 5), 0);
+    let d = data();
+    for (mask, classes) in [(stored_class_mask(1 << 1, 1), 131_070), (0b110, 0xFFF_FFFF)] {
+        let mut e = env(&d, 1, 20);
+        e.who.class_mask = mask;
+        let p = e.rank_packet(10, 1).unwrap();
+        assert_eq!(i32::from_le_bytes(p[52..56].try_into().unwrap()), classes);
+    }
+}
+
 /// eq.get_aa_name: the ability's name by any of its rank ids, "" for rank 0 or an unknown rank.
 /// Before, the function did not exist.
 #[tokio::test]

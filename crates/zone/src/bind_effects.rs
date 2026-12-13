@@ -447,6 +447,49 @@ mod tests {
         assert_eq!(flags, [0, 4]);
     }
 
+    /// SpellOnTarget (zone/spells.cpp:4681): "the complete sequence is 2 actions and 1 damage message": a spell that is
+    /// no lifetap, bind affinity or damage spell also sends an OP_Damage of the spell with no damage to the clients
+    /// near the target, unless their "PC spells" filter hides it. Before, the buffs, heals and utility spells
+    /// (and every AA among them) sent the two actions only.
+    #[tokio::test]
+    async fn a_landed_spell_that_does_no_damage_sends_the_spell_message_packet() {
+        let (mut s, a, b) = fixture();
+        zone(&mut s, true, false);
+        land(&mut s, a, a, spell(2051, 1, 5)).await;
+        let msg: Vec<_> = s
+            .cl(b)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_Damage)
+            .map(|(_, p)| (p[0..2].to_vec(), p[2..4].to_vec(), p[4], p[5..7].to_vec()))
+            .collect();
+        // target a, source a, type 231, spell 2051
+        assert_eq!(
+            msg,
+            [(
+                a.to_le_bytes().to_vec(),
+                a.to_le_bytes().to_vec(),
+                0xe7,
+                2051u16.to_le_bytes().to_vec()
+            )]
+        );
+        // a damage spell reports its damage itself
+        s.cl(b).unwrap().outbox.clear();
+        land(&mut s, a, a, spell(2052, 0, -5)).await;
+        assert!(
+            !s.cl(b).unwrap().outbox.iter().any(|(o, p)| *o == OP_Damage
+                && p[5..7] == 2052u16.to_le_bytes()
+                && p[7..11] == [0; 4]),
+            "no empty spell message for a damage spell"
+        );
+        // the filter
+        s.cl(b).unwrap().outbox.clear();
+        s.cl(b).unwrap().filters[crate::filtered_msgs::F_PC_SPELLS] = crate::live_opcodes::HIDE;
+        land(&mut s, a, a, spell(2053, 1, 5)).await;
+        assert_eq!(sent(&mut s, b, OP_Damage), 0);
+    }
+
     #[tokio::test]
     async fn bind_affinity_outside_a_city_needs_the_caster_to_be_the_target() {
         let (mut s, a, b) = fixture();

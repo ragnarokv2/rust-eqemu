@@ -685,6 +685,41 @@ impl Server {
                     c.queue_connected(OP_Action, packet.clone());
                 }
             }
+            // "the complete sequence is 2 actions and 1 damage message": an OP_Damage of the spell with no damage
+            // goes to everybody near the target (and the target), under the spell filter of the caster's owner, for
+            // a spell that is no lifetap, bind affinity or damage spell (those report their own damage)
+            let f = self.rules.f();
+            if !f.is_lifetap_spell(entry.id, &entry.formula)
+                && !f.is_damage_spell(entry.id, &entry.formula)
+            {
+                let owner = self.pet_owner_of(caster).unwrap_or(caster);
+                let filter = if self.entity.clients.contains_key(&owner) {
+                    crate::filtered_msgs::F_PC_SPELLS
+                } else {
+                    crate::filtered_msgs::F_NPC_SPELLS
+                };
+                let damage = eq_rof2::structs::emu::CombatDamage_Struct {
+                    target,
+                    source: caster,
+                    r#type: action.r#type,
+                    spellid: entry.id,
+                    damage: 0,
+                    force: action.force,
+                    hit_heading: action.hit_heading,
+                    hit_pitch: action.hit_pitch,
+                    special: 0,
+                };
+                let range = self.rules.i("Range:SpellMessages") as f32;
+                self.queue_close_filtered(
+                    target,
+                    eq_rof2::ops::OP_Damage,
+                    eq_rof2::pod::bytes(&damage),
+                    false,
+                    range,
+                    None,
+                    filter,
+                );
+            }
         }
     }
 

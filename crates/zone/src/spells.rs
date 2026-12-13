@@ -648,7 +648,7 @@ impl Server {
 
     /// `Mob::CheckItemRaceClassDietyRestrictionsOnCast` (a RoF2 client): the item in `item_slot` refuses its click
     /// effect to a class its class mask leaves out ("Your race, class, or deity cannot use this item." for
-    /// ItemEffectClick2, MUST_EQUIP_ITEM for ItemEffectEquipClick), and an equip-click item works only worn.
+    /// ItemEffectClick2, MUST_EQUIP_ITEM for ItemEffectEquipClick), and an equip-click item works only worn or attuned.
     /// Only the class is checked, as upstream.
     fn item_click_allowed(&mut self, caster: u16, item_slot: i16) -> bool {
         const EQUIP_CLICK: u8 = 4;
@@ -660,11 +660,11 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&caster) else {
             return true;
         };
-        let Some((classes, kind)) = c
+        let Some((classes, kind, attuned)) = c
             .items
             .inv
             .get(item_slot)
-            .map(|i| (i.item.Classes, i.item.Click.Type))
+            .map(|i| (i.item.Classes, i.item.Click.Type, i.attuned))
         else {
             return true;
         };
@@ -681,7 +681,8 @@ impl Server {
         let worn = (crate::inventory_profile::invslot::EQUIPMENT_BEGIN
             ..=crate::inventory_profile::invslot::EQUIPMENT_END)
             .contains(&item_slot);
-        if kind == EQUIP_CLICK && (!class_ok || !worn) {
+        // an attuned equip-click item of a class that can wear it works from a bag too (upstream's third check)
+        if kind == EQUIP_CLICK && (!class_ok || !(worn || attuned)) {
             c.message_string(crate::inventory::chat_color::RED, MUST_EQUIP_ITEM);
             return false;
         }

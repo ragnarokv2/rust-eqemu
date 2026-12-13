@@ -420,7 +420,7 @@ impl Server {
             target = self.pet_of(id).unwrap_or(0);
         }
         // CastSpell's check of an item click (the item's or one of its augments'): Mob::CheckItemRaceClassDietyRestrictionsOnCast
-        if item_type != ITEM_TYPE_SPELL && !self.item_cast_allowed(id, slot, &inst.item) {
+        if item_type != ITEM_TYPE_SPELL && !self.item_cast_allowed(id, slot, &inst) {
             return;
         }
         if item_type == ITEM_TYPE_SPELL {
@@ -459,7 +459,13 @@ impl Server {
 
     /// `Mob::CheckItemRaceClassDietyRestrictionsOnCast`: an equip-click or Click2 effect of an item the class cannot
     /// use, or an equip-click effect of an item that is not worn, does not go off (RoF2 messages)
-    fn item_cast_allowed(&mut self, id: u16, slot: i16, item: &crate::item_data::ItemData) -> bool {
+    fn item_cast_allowed(
+        &mut self,
+        id: u16,
+        slot: i16,
+        inst: &crate::item_instance::ItemInstance,
+    ) -> bool {
+        let item = &inst.item;
         const EQUIP_CLICK: u8 = 4;
         const CLICK2: u8 = 5;
         let Some(c) = self.entity.clients.get_mut(&id) else {
@@ -479,7 +485,11 @@ impl Server {
                 return false;
             }
         }
-        if click_type == EQUIP_CLICK && slot > crate::inventory_profile::invslot::EQUIPMENT_END {
+        // an attuned item of a class that can wear it works from a bag (the C++ `IsAttuned` check)
+        if click_type == EQUIP_CLICK
+            && slot > crate::inventory_profile::invslot::EQUIPMENT_END
+            && !(inst.attuned && item.Classes & bit != 0)
+        {
             c.message_string(13, 179);
             return false;
         }
@@ -893,6 +903,30 @@ mod tests {
         s.handle_item_verify_request(id, &request(2, u32::from(id)))
             .await;
         assert!(casting(&s));
+    }
+
+    /// the C++ third check lets an attuned equip-click item of a class that can wear it work from a bag
+    #[tokio::test]
+    async fn an_attuned_equip_click_works_from_a_bag() {
+        let (mut s, id) = fixture();
+        s.spells.insert_for_test(spell(900));
+        s.spells.records = 901;
+        put(
+            &mut s,
+            id,
+            24,
+            |d| {
+                d.Click.Effect = 900;
+                d.Click.Type = 4;
+                d.CastTime = 1000;
+            },
+            3,
+        );
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.items.inv.get_mut(24).unwrap().attuned = true;
+        s.handle_item_verify_request(id, &request(24, u32::from(id)))
+            .await;
+        assert!(s.entity.clients[&id].casting.is_casting());
     }
 
     #[tokio::test]

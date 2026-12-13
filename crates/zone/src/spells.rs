@@ -2163,6 +2163,24 @@ impl Server {
         }
         let f = &entry.formula;
         let slot = 0xFF;
+        // DoCastingChecksOnTarget(check_on_casting): with no target a spell that is no area, group or self spell is
+        // cancelled at once and without a word (ST_Pet with no pet: "NO_PET" is DetermineSpellTargets', after the
+        // cast time, and never reached)
+        {
+            use crate::spell_targets::st;
+            let area = matches!(
+                f.target_type,
+                st::AE_CLIENT_V1 | st::AE_CASTER | st::RING | st::BEAM
+            );
+            let group = matches!(f.target_type, st::AE_BARD | st::GROUP | st::GROUP_TELEPORT);
+            if !area
+                && !group
+                && f.target_type != st::SELF
+                && (requested == 0 || self.entity.mob_ref(requested).is_none())
+            {
+                return false;
+            }
+        }
         let target = match self.cast_center_why(id, requested, &entry, &mob, false) {
             Ok(t) => t,
             Err(why) => {

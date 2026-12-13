@@ -2659,8 +2659,12 @@ pub(crate) mod tests {
                 .iter()
                 .filter(|(op, p)| {
                     *op == OP_Buff
-                        && pod::read::<eq_rof2::structs::emu::SpellBuffPacket_Struct>(p)
-                            .is_ok_and(|b| b.bufffade == 0 && b.buff.spellid == 995)
+                        && pod::read::<eq_rof2::structs::emu::SpellBuffPacket_Struct>(p).is_ok_and(
+                            |b| {
+                                // SendBuffDurationPacket carries the hits left
+                                b.bufffade == 0 && b.buff.spellid == 995 && b.buff.num_hits == 10
+                            },
+                        )
                 })
                 .count()
         };

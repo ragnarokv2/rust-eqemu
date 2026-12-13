@@ -908,11 +908,28 @@ impl Server {
         packet.buff.effect_type = 2;
         packet.buff.spellid = u32::from(buff.row.spell_id);
         if !fade {
+            // Client::SendBuffDurationPacket
             packet.buff.duration = buff.row.ticsremaining;
-            packet.buff.level = buff.row.caster_level;
+            packet.buff.level = if buff.row.caster_level > 0 {
+                buff.row.caster_level
+            } else {
+                c.level
+            };
             packet.buff.bard_modifier = buff.row.instrument_mod as u8;
-            packet.buff.counters = buff.row.counters;
+            packet.buff.counters = [
+                buff.row.dot_rune as u32,
+                buff.row.magic_rune,
+                buff.row.melee_rune,
+                buff.row.counters,
+            ]
+            .into_iter()
+            .find(|&v| v != 0)
+            .unwrap_or(0);
             packet.buff.player_id = u32::from(buff.caster);
+            packet.buff.num_hits = buff.row.numhits;
+            packet.buff.y = buff.row.caston_y as f32;
+            packet.buff.x = buff.row.caston_x as f32;
+            packet.buff.z = buff.row.caston_z as f32;
         }
         c.queue(OP_Buff, pod::bytes(&packet).to_vec());
         if fade {

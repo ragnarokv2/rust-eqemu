@@ -512,10 +512,13 @@ async fn bard_instant_aa_while_casting_and_the_instant_cast_hook() {
 
 /// An instant AA of a self CurrentHP effect of `base` is activated: what its client was sent.
 async fn instant_aa_outbox(base: i32) -> Vec<(eq_rof2::EmuOp, Vec<u8>)> {
+    instant_aa_outbox_at(base, 6).await
+}
+
+/// `instant_aa_outbox` for a spell of target type `target_type`, nothing targeted.
+async fn instant_aa_outbox_at(base: i32, target_type: i32) -> Vec<(eq_rof2::EmuOp, Vec<u8>)> {
     use crate::Server;
     use crate::client::{ClientState, ConnState};
-    use crate::spell_data::SpellData;
-    use eq_db_repos::tables::spells_new::SpellsNew;
     use std::sync::Arc;
 
     struct Instant;
@@ -542,7 +545,7 @@ async fn instant_aa_outbox(base: i32) -> Vec<(eq_rof2::EmuOp, Vec<u8>)> {
         15,
         false,
     );
-    sp.formula.target_type = 6;
+    sp.formula.target_type = target_type;
     sp.numhits = 10;
     s.spells.insert_for_test(sp);
     s.zone.as_mut().unwrap().can_combat = true;
@@ -561,7 +564,10 @@ async fn instant_aa_outbox(base: i32) -> Vec<(eq_rof2::EmuOp, Vec<u8>)> {
         vec![],
         vec![],
     ));
-    s.hooks = Arc::new(Instant);
+    // (a pet spell goes the stock way: a 0 cast time AA begins and ends at once)
+    if target_type != 14 {
+        s.hooks = Arc::new(Instant);
+    }
     let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
     c.class_ = 2;
     c.level = 10;
@@ -649,6 +655,22 @@ async fn an_aa_cast_of_a_spell_with_hit_numbers_resends_the_buff_with_its_hits()
         })
         .collect();
     assert_eq!(one_buff.len(), 1);
+}
+
+/// `Mob::DoCastingChecksOnTarget(check_on_casting)`: with no target, a spell that is no area, group or self spell is
+/// cancelled when the cast starts and without a word (an AA sends no spell bar packet either): a pet AA with no pet
+/// ("You do not have a pet" is `DetermineSpellTargets`, never reached). Before, the zone said NO_PET and interrupted.
+#[tokio::test]
+async fn a_pet_aa_with_no_pet_is_cancelled_quietly() {
+    let out = instant_aa_outbox_at(5, 14).await;
+    let ops: Vec<_> = out.iter().map(|(o, _)| *o).collect();
+    assert!(
+        !ops.iter().any(|o| matches!(
+            *o,
+            OP_InterruptCast | OP_SimpleMessage | OP_ManaChange | OP_BeginCast
+        )),
+        "{ops:?}"
+    );
 }
 
 /// The `aa_activate` hook sees an AA the client owns, and returning true skips the stock cast and

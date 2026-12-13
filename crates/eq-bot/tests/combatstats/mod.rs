@@ -85,6 +85,9 @@ const TANK_ID: u32 = 99_990_002;
 #[derive(Default)]
 pub struct CharRun {
     pub label: String,
+    /// the character's name and its NPC's
+    pub name: String,
+    pub npc_name: String,
     pub cap: Vec<Captured>,
     pub me: u16,
     pub npc: u16,
@@ -250,6 +253,8 @@ async fn one_bot(
     cfg.timeout = Duration::from_secs(30);
     let mut run = CharRun {
         label: f.label.clone(),
+        name: spec.name.clone(),
+        npc_name: npc_name(i),
         ..Default::default()
     };
     let ready = async {
@@ -552,16 +557,26 @@ pub fn swings(cap: &[Captured]) -> Vec<Swing> {
         .collect()
 }
 
-/// (string id, time) of the OP_FormattedMessage and OP_SimpleMessage packets.
-pub fn messages(cap: &[Captured]) -> Vec<(u32, Instant)> {
+/// (string id, time, first argument) of the OP_FormattedMessage and OP_SimpleMessage packets. The first argument of a
+/// combat message is the name of whoever it is about: the bots stand close to each other and hear one another's.
+pub fn messages(cap: &[Captured]) -> Vec<(u32, Instant, String)> {
     cap.iter()
         .filter(|c| !c.sent)
         .filter_map(|c| match op_of(c).as_str() {
-            "OP_SimpleMessage" if c.body.len() >= 4 => {
-                Some((u32::from_le_bytes(c.body[0..4].try_into().unwrap()), c.at))
-            }
+            "OP_SimpleMessage" if c.body.len() >= 4 => Some((
+                u32::from_le_bytes(c.body[0..4].try_into().unwrap()),
+                c.at,
+                String::new(),
+            )),
             "OP_FormattedMessage" if c.body.len() >= 8 => {
-                Some((u32::from_le_bytes(c.body[4..8].try_into().unwrap()), c.at))
+                let arg0 = c.body.get(12..).map_or(String::new(), |a| {
+                    String::from_utf8_lossy(a.split(|&x| x == 0).next().unwrap_or(&[])).into_owned()
+                });
+                Some((
+                    u32::from_le_bytes(c.body[4..8].try_into().unwrap()),
+                    c.at,
+                    arg0,
+                ))
             }
             _ => None,
         })
@@ -621,7 +636,7 @@ impl Tally {
 }
 
 /// Swings of `from` at `to` inside the fight window (white damage only: no spell).
-pub fn tally(r: &CharRun, from: u16, to: u16) -> Tally {
+pub fn tally(r: &CharRun, from: u16, to: u16, owner: &str) -> Tally {
     let mut t = Tally::default();
     let Some((t0, t1)) = r.window else { return t };
     t.secs = t1.duration_since(t0).as_secs_f64();
@@ -674,8 +689,8 @@ pub fn tally(r: &CharRun, from: u16, to: u16) -> Tally {
     if size > 0 {
         t.ticks[(size - 1).min(3)] += 1;
     }
-    for (id, at) in messages(&r.cap) {
-        if at >= t0 && at <= t1 {
+    for (id, at, who) in messages(&r.cap) {
+        if at >= t0 && at <= t1 && who.starts_with(owner) {
             *t.msgs.entry(id).or_default() += 1;
         }
     }
@@ -889,7 +904,8 @@ fn fighters(npc: impl Fn(u32, u32) -> Npc, mode: Mode, tank: bool) -> Vec<Fighte
     let mut v = vec![];
     for (class, name) in [(1u32, "warrior"), (7, "monk")] {
         for level in [20u32, 60] {
-            for _ in 0..bots_per_config() {
+            // fists are slow (a swing in two seconds or so): four times the bots for about the same number of swings
+            for _ in 0..bots_per_config() * if class == 7 { 4 } else { 1 } {
                 v.push(Fighter {
                     label: format!("{name}{level}"),
                     class,
@@ -919,12 +935,12 @@ fn configs(p: &Played) -> Vec<String> {
 fn sum_dir(runs: &[CharRun], label: &str, player_attacks: bool) -> Tally {
     let mut t = Tally::default();
     for r in runs.iter().filter(|r| r.label == label) {
-        let (from, to) = if player_attacks {
-            (r.me, r.npc)
+        let (from, to, owner) = if player_attacks {
+            (r.me, r.npc, r.name.as_str())
         } else {
-            (r.npc, r.me)
+            (r.npc, r.me, r.npc_name.as_str())
         };
-        t.add(&tally(r, from, to));
+        t.add(&tally(r, from, to, owner));
     }
     t
 }
